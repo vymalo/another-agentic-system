@@ -246,6 +246,11 @@ services:
 
   mock-openai:
     profiles: !override [offline-mocks]
+  # The injector fronts mock-openai (the prompt-statement scenario): a mock like it, so it goes with the mocks. Without this
+  # the live override leaves `mock-injector` in the `app` profile with a dependency the file no longer enables, and Compose
+  # refuses the project (`service "mock-injector" depends on undefined service "mock-openai"`).
+  mock-injector:
+    profiles: !override [offline-mocks]
   mock-github:
     profiles: !override [offline-mocks]
   mock-github-mcp:
