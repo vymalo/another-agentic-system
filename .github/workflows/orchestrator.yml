@@ -211,6 +211,9 @@ jobs:
       # binary hosting an echo agent, and the roles splitting the work) against the database.
       - run: cargo clippy -p orchestrator --features agent-local --all-targets --locked -- -D warnings
       - run: cargo test -p orchestrator --features agent-local --locked
+      # The window tools on the fake adapter (ADR 0092, slice 3) are a Cargo feature of the binary too, off by default and
+      # not in the image that ships: lint it, so that it cannot rot until dev/windows-e2e.sh builds it.
+      - run: cargo clippy -p orchestrator --features window-fake --bins --locked -- -D warnings
       - name: The disk the test build left
         # Printed even when a step failed: the number that says whether the budget holds.
         if: always()

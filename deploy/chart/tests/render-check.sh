@@ -3079,6 +3079,42 @@ refused_says "needs auth.browser.enabled: false" "2 replicas with browser tokens
 refused_says "must be a whole number from 1 to 10" "replicas 0" --set orchestrator.replicas=0
 refused_says "must be a whole number from 1 to 10" "replicas 1.5" --set orchestrator.replicas=1.5
 refused_says "must be a whole number from 1 to 10" "replicas as a string" --set-string orchestrator.replicas=2
+# An external database behind the deployer's own pooler: `database.external.directUriKey` (docs/api/config.md, "Database behind a pooler").
+check "external: values.yaml leaves directUriKey empty" sh -c "awk '/^  external:\$/ {f=1} f && /directUriKey: \"\"/ {c=1} END {exit !c}' '$chart/values.yaml'"
+render --set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false
+config_of config.yaml "$cfg"
+check "external, no directUriKey: no directUrl and one key mounted (as before)" sh -c "! grep -Eq 'directUrl' '$cfg' && ! grep -Eq 'path: direct-uri' '$out'"
+render --set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false --set database.external.uriKey=pooled --set database.external.directUriKey=direct
+config_of config.yaml "$cfg"
+check "external pooler: url is the uri file and directUrl the direct-uri file, both references" cfg_all '^  url: \{ file: /run/secrets/db/uri \}$' '^  directUrl: \{ file: /run/secrets/db/direct-uri \}$'
+check "external pooler: the Secret's two keys are mounted, the pooled one as uri and the direct one as direct-uri" sh -c "
+  grep -Eq '^              - key: pooled\$' '$out' && grep -Eq '^                path: uri\$' '$out' && grep -Eq '^              - key: direct\$' '$out' && grep -Eq '^                path: direct-uri\$' '$out'"
+check "external pooler: no URL in the render, no Cluster, no Pooler" sh -c "! grep -Eq 'postgres(ql)?://' '$out' && ! grep -Eq '^kind: (Cluster|Pooler)\$' '$out'"
+refused_says "directUriKey must not be the key of database.external.uriKey" "external, the direct key is the pooled key" --set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false --set database.external.directUriKey=uri
+refused_says "database.external.directUriKey must be a Secret key" "external, a direct key with a slash" --set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false --set database.external.directUriKey=a/b
+
+# ---- The orchestrator's pool and statement bound: `orchestrator.database` (docs/api/config.md, "The pool") ----------------------------------------
+render
+config_of config.yaml "$cfg"
+check "pool: the default render writes no pool and no statementTimeoutMs, so the pinned image need not know them" cfg_lacks 'pool:|statementTimeoutMs|maxConnections'
+render --set orchestrator.database.pool.maxConnections=20 --set orchestrator.database.pool.minConnections=2 --set orchestrator.database.pool.acquireTimeoutMs=5000 --set orchestrator.database.pool.idleTimeoutMs=60000 --set orchestrator.database.pool.maxLifetimeMs=1800000 --set orchestrator.database.statementTimeoutMs=15000
+config_of config.yaml "$cfg"
+check "pool: every value is written under database.pool, as an integer" cfg_all '^  pool:$' '^    maxConnections: 20$' '^    minConnections: 2$' '^    acquireTimeoutMs: 5000$' '^    idleTimeoutMs: 60000$' '^    maxLifetimeMs: 1800000$'
+check "pool: statementTimeoutMs is written under database" cfg_has '^  statementTimeoutMs: 15000$'
+render --set orchestrator.database.pool.maxLifetimeMs=1800000
+config_of config.yaml "$cfg"
+check "pool: only what is set is written" sh -c "grep -Eq '^    maxLifetimeMs: 1800000\$' '$cfg' && ! grep -Eq 'maxConnections|minConnections|acquireTimeoutMs|idleTimeoutMs|statementTimeoutMs' '$cfg'"
+render --set orchestrator.database.statementTimeoutMs=0
+config_of config.yaml "$cfg"
+check "pool: a statement bound of 0 (none) is written, not dropped" cfg_has '^  statementTimeoutMs: 0$'
+render --set orchestrator.database.pool.maxConnections=3 --set orchestrator.database.pool.minConnections=3
+check "pool: a minimum equal to the size renders" true
+for bad in "pool.maxConnections=1" "pool.maxConnections=1001" "pool.maxConnections=2.5" "pool.minConnections=-1" "pool.acquireTimeoutMs=0" "pool.idleTimeoutMs=-1" "pool.maxLifetimeMs=604800001" "statementTimeoutMs=-1" "statementTimeoutMs=3600001"; do
+  refused_says "orchestrator.database." "pool: orchestrator.database.$bad" --set "orchestrator.database.$bad"
+done
+refused_says "orchestrator.database.pool.maxConnections is a whole number" "pool: a size that is text" --set-string orchestrator.database.pool.maxConnections=ten
+refused_says "minConnections (11) must be at most the pool size" "pool: a minimum above the default size of 10" --set orchestrator.database.pool.minConnections=11
+refused_says "minConnections (5) must be at most the pool size" "pool: a minimum above the size set" --set orchestrator.database.pool.maxConnections=4 --set orchestrator.database.pool.minConnections=5
 
 # ---- The shipped values.yaml --------------------------------------------------------------------------------------------
 check "values.yaml leaves the deployment's own values empty (host, issuer, model)" sh -c "

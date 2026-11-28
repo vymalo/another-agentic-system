@@ -636,7 +636,7 @@ const MODEL_BASE_URL: &[&str] = &["models", "endpoints", "default", "baseUrl"];
 const GENERIC_SECRETS: &[&str] = &["webhooks", "generic", "secrets"];
 const GITHUB_SECRETS: &[&str] = &["webhooks", "github", "secrets"];
 
-/// Every variable that has a key (51 of the 53 names; `HOSTNAME` and `RUST_LOG` have none), the
+/// Every variable that has a key (57 of the 59 names; `HOSTNAME` and `RUST_LOG` have none), the
 /// first of a group before the rest of it.
 const SETTINGS: &[Setting] = &[
     setting("DATABASE_URL", &["database", "url"], Kind::Secret, |a| {
@@ -907,6 +907,42 @@ const SETTINGS: &[Setting] = &[
         &["database", "maxConnections"],
         Kind::Uint,
         |a| &a.database_max_connections,
+    ),
+    setting(
+        "DATABASE_POOL_MAX_CONNECTIONS",
+        &["database", "pool", "maxConnections"],
+        Kind::Uint,
+        |a| &a.database_pool_max_connections,
+    ),
+    setting(
+        "DATABASE_POOL_MIN_CONNECTIONS",
+        &["database", "pool", "minConnections"],
+        Kind::Uint,
+        |a| &a.database_pool_min_connections,
+    ),
+    setting(
+        "DATABASE_POOL_ACQUIRE_TIMEOUT_MS",
+        &["database", "pool", "acquireTimeoutMs"],
+        Kind::Uint,
+        |a| &a.database_pool_acquire_timeout_ms,
+    ),
+    setting(
+        "DATABASE_POOL_IDLE_TIMEOUT_MS",
+        &["database", "pool", "idleTimeoutMs"],
+        Kind::Uint,
+        |a| &a.database_pool_idle_timeout_ms,
+    ),
+    setting(
+        "DATABASE_POOL_MAX_LIFETIME_MS",
+        &["database", "pool", "maxLifetimeMs"],
+        Kind::Uint,
+        |a| &a.database_pool_max_lifetime_ms,
+    ),
+    setting(
+        "DATABASE_STATEMENT_TIMEOUT_MS",
+        &["database", "statementTimeoutMs"],
+        Kind::Uint,
+        |a| &a.database_statement_timeout_ms,
     ),
     setting(
         "DISPATCHER_CONCURRENCY",
@@ -1461,6 +1497,7 @@ fn project(
     // The prompt statement (ADR 0087): its aud and its signer, or signing off.
     let (prompt_statement_aud, prompt_signer) = prompt_signer_of(valid)?;
     let set_in_tree = |key: &[&str]| get(tree, key).is_some();
+    let pool = c.database.pool_values();
     let some = |v: String| Some(v);
     let join = |v: &[String]| (!v.is_empty()).then(|| v.join(","));
     let mut a = Args {
@@ -1484,7 +1521,11 @@ fn project(
         shutdown_grace_secs: some(c.server.shutdown_grace_secs.to_string()),
         instance_id: c.server.instance_id.clone(),
         log_format: some(c.log.format.as_str().to_owned()),
-        database_max_connections: some(c.database.max_connections.to_string()),
+        database_pool_max_connections: some(pool.max_connections.to_string()),
+        database_pool_min_connections: some(pool.min_connections.to_string()),
+        database_pool_acquire_timeout_ms: some(pool.acquire_timeout_ms.to_string()),
+        database_pool_idle_timeout_ms: some(pool.idle_timeout_ms.to_string()),
+        database_pool_max_lifetime_ms: some(pool.max_lifetime_ms.to_string()),
         database_statement_timeout_ms: some(c.database.statement_timeout_ms.to_string()),
         dispatcher_concurrency: some(c.dispatcher.concurrency.to_string()),
         outbox_lease_secs: some(c.dispatcher.outbox_lease_secs.to_string()),
@@ -1574,6 +1615,9 @@ fn project(
                     windowed: c.ui.history.windowed,
                 }),
             },
+            // the capability of the process, set where the surfaces are known
+            // (`Config::public_config`)
+            windows: None,
         }),
         // The retention of the usage ledger and its price table (ADR 0065), read exactly.
         usage: usage_of(valid)?,
@@ -2660,6 +2704,56 @@ auth:
         assert_eq!(from_file.listen_addr.port(), 9000);
         assert!(!from_file.steps_record_io);
         assert_eq!(from_file.log_format, LogFormat::Text);
+    }
+
+    #[test]
+    fn the_pool_keys_of_the_file_reach_the_config_and_a_variable_wins_over_them() {
+        let file = FILE.replace(
+            "  maxConnections: 7\n",
+            "  pool: { maxConnections: 21, minConnections: 3, acquireTimeoutMs: 4000, idleTimeoutMs: 90000, maxLifetimeMs: 600000 }\n  statementTimeoutMs: 15000\n",
+        );
+        let loaded = load_file_only(&base(), &file).unwrap();
+        let c = &loaded.config;
+        assert_eq!(
+            (
+                c.database_max_connections,
+                c.database_min_connections,
+                c.database_acquire_timeout_ms,
+                c.database_idle_timeout_ms,
+                c.database_max_lifetime_ms,
+                c.database_statement_timeout_ms,
+            ),
+            (21, 3, 4000, 90_000, 600_000, 15_000)
+        );
+        let mut pairs = base();
+        pairs.extend([
+            ("DATABASE_POOL_MIN_CONNECTIONS", "5"),
+            ("DATABASE_STATEMENT_TIMEOUT_MS", "0"),
+        ]);
+        let c = load_file_only(&pairs, &file).unwrap().config;
+        assert_eq!(c.database_min_connections, 5);
+        assert_eq!(c.database_statement_timeout_ms, 0);
+        // the older name, set in the file, and the new one, set by a variable, must agree
+        let mut pairs = base();
+        pairs.push(("DATABASE_POOL_MAX_CONNECTIONS", "12"));
+        let errors = lines(load_file_only(&pairs, FILE));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.starts_with("database.maxConnections: is the alias")),
+            "{errors:?}"
+        );
+        // a minimum above the size is a refusal naming its key
+        let errors = lines(load_file_only(
+            &base(),
+            &FILE.replace("  maxConnections: 7\n", "  pool: { minConnections: 11 }\n"),
+        ));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.starts_with("database.pool.minConnections")),
+            "{errors:?}"
+        );
     }
 
     #[test]
@@ -3948,13 +4042,13 @@ provisioner:
                 s.var
             );
         }
-        // 56 variables have a key; the build without `agent-local` has no flag for one of them.
+        // 62 variables have a key; the build without `agent-local` has no flag for one of them.
         assert_eq!(
             SETTINGS.len(),
             if cfg!(feature = "agent-local") {
-                56
+                62
             } else {
-                55
+                61
             }
         );
     }

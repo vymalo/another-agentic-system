@@ -103,7 +103,7 @@ struct Unmapped {
 
 /// What a report found: every relation, every unmapped owner, and whether the map holds them all.
 #[derive(Debug, Serialize)]
-struct Report {
+pub(crate) struct Report {
     relations: Vec<Relation>,
     unmapped: Vec<Unmapped>,
     complete: bool,
@@ -118,7 +118,7 @@ struct Moved {
 
 /// What a move did, and (for a move) the owners it left as they were.
 #[derive(Debug, Serialize)]
-struct MoveReport {
+pub(crate) struct MoveReport {
     reverted: bool,
     moved: Vec<Moved>,
     total: i64,
