@@ -1316,11 +1316,11 @@ impl ConfiguredSigner {
     /// is a message that is not sent, and a deployment with no `promptStatement` sends today's.
     #[must_use]
     pub fn as_signer(&self) -> Option<Arc<Self>> {
-        match self {
-            ConfiguredSigner::None => None,
-            #[cfg(feature = "prompt-signer-static")]
-            ConfiguredSigner::Static(_) => Some(Arc::new(self.clone())),
+        #[cfg(feature = "prompt-signer-static")]
+        if matches!(self, ConfiguredSigner::Static(_)) {
+            return Some(Arc::new(self.clone()));
         }
+        None
     }
 }
 

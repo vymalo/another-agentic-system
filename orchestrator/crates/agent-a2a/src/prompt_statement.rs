@@ -122,6 +122,9 @@ pub(crate) async fn entry(
         SignerError::Failed { detail } => AgentError::NotSent {
             detail: format!("the prompt statement could not be signed ({detail})"),
         },
+        // `SignerError` is non-exhaustive: a kind added later is not a renewal, and a message that
+        // should carry a statement is never sent without one.
+        _ => AgentError::not_sent("the prompt statement could not be signed"),
     })?;
     let mut entry = Map::new();
     entry.insert("statement".to_owned(), Value::String(signed.into_string()));

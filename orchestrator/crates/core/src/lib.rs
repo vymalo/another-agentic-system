@@ -145,6 +145,10 @@ pub use notify::{
     Notify, NotifyClass, NotifyIntent, NotifyKind, NotifyTtl, ThreadRole,
     collapse as collapse_notifications, fold as fold_notifications,
 };
+/// What started a run, as the prompt statement names it (ADR 0087): the closed set of
+/// `orch-prompt-statement`, re-exported so that a surface or an adapter that only knows the core
+/// can say it without depending on the wire-format crate.
+pub use orch_prompt_statement::Source as PromptSource;
 pub use pick::{
     AgentModelChoice, AgentPick, EffortOffer, Listing, MAX_MODEL_ID_LEN, MODEL_PICK_EXTENSION,
     ModelChoice, ModelId, ModelPick, ModelPickOffer, PickError, PickListings, PickRefusal,
@@ -156,10 +160,6 @@ pub use pricing::{
     PricedMonth, PricedSandbox, PricedTotal, SandboxPrice, Unpriced, UnpricedSummary, price_month,
 };
 pub use prompt_signature::{PromptClaims, PromptSignature, SignedPrompt};
-/// What started a run, as the prompt statement names it (ADR 0087): the closed set of
-/// `orch-prompt-statement`, re-exported so that a surface or an adapter that only knows the core
-/// can say it without depending on the wire-format crate.
-pub use orch_prompt_statement::Source as PromptSource;
 pub use rank::{MAX_RANK_LEN, RankError, between, is_valid_rank, spread};
 pub use reasoning::{AgentReasoningData, MAX_REASONING_BYTES, bound_reasoning};
 pub use redact::{REDACTED, is_secret_key, redact_text, redact_value};

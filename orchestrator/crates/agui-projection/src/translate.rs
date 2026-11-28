@@ -607,7 +607,8 @@ pub fn translate_with_warnings(
         Some(SignedSource::Resume { .. }) => orch_core::PromptSource::Resume,
         Some(SignedSource::Message { .. }) | None => orch_core::PromptSource::Chat,
     };
-    let signed_prompt = signed_prompt.map(|envelope| SignedPrompt::envelope_only(envelope).with_source(src));
+    let signed_prompt =
+        signed_prompt.map(|envelope| SignedPrompt::envelope_only(envelope).with_source(src));
     let user = thread.user().clone();
     let run_id = Some(input.run_id.to_string());
     if let Some(mut action) = action {

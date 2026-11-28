@@ -33,7 +33,9 @@ pub fn statement_exp(iat: u64, leaf_not_after: u64) -> u64 {
 /// It is also the value the core carries from intake to the send, inside the person's signed
 /// prompt (a resumed answer attests `resume`), so it serialises and defaults to
 /// [`Chat`](Source::Chat): a request that says nothing is a person's message.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Source {
     /// A person's message on the run route.

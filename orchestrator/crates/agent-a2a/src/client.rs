@@ -1005,9 +1005,14 @@ impl AgentClient for A2aAgentClient {
         };
         let mut message = user_message(&req, ui.as_ref(), catalog, riders, &reporting);
         let mut activate = extensions_of(&req, ui.as_ref(), catalog, riders, &reporting);
+        // The links of the message's files, signed as late as they can be, after every check that
+        // can refuse the message. All of them or nothing is sent.
+        let files = attachment_parts(&req, self.cfg.attachment_links.as_deref()).await?;
+        message.parts.extend(files);
         // The prompt statement (ADR 0087, the cloud path): built and signed here, from the parts
-        // that go on the wire, for this message only, and only when the live card lists the exact
-        // URI. A deployment with no signer, or no `aud`, signs nothing and the message is today's.
+        // that go on the wire (the files' links included), for this message only, and only when
+        // the live card lists the exact URI. A deployment with no signer, or no `aud`, signs
+        // nothing and the message is today's.
         if let (Some(signer), Some(aud), Some(prompt)) = (
             self.prompt_signer.as_deref(),
             self.statement_aud.as_deref(),
@@ -1036,11 +1041,6 @@ impl AgentClient for A2aAgentClient {
         }
         let client = Arc::new(self.client_for(&req.endpoint, &card, activate).await?);
         let reader = self.task_reader(&req.endpoint, &reporting, &client);
-        // The links of the message's files, signed as late as they can be, after every check that
-        // can refuse the message. All of them or nothing is sent.
-        let files = attachment_parts(&req, self.cfg.attachment_links.as_deref()).await?;
-        let mut message = user_message(&req, ui.as_ref(), catalog, riders, &reporting);
-        message.parts.extend(files);
         let request = SendMessageRequest {
             message,
             configuration: None,

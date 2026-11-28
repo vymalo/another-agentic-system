@@ -32,6 +32,9 @@ tracing.workspace = true
 
 [dev-dependencies]
 uuid.workspace = true
+base64.workspace = true
+# A real signer, so that "the configured key signs the statement" is one end-to-end test (ANR-1425).
+orch-prompt-signer-static.workspace = true
 tracing-subscriber.workspace = true
 orch-ports = { workspace = true, features = ["testkit"] }
 orch-testsupport.workspace = true

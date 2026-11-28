@@ -155,7 +155,7 @@ async fn a_signing_client_gets_a_statement_of_the_requests_parts() {
     // `content_sha256` is the hash of the parts exactly as the agent received them.
     assert_eq!(
         statement["content_sha256"].as_str(),
-        Some(hash_of(call.message_parts.as_ref().expect("the parts")).as_str()),
+        Some(hash_of(&Value::Array(call.parts.clone())).as_str()),
     );
     // The person's claims are not carried to the send path yet: the statement does not claim them.
     assert_eq!(statement["user"], Value::Null);
@@ -273,7 +273,11 @@ impl PromptSigner for BrokenSigner {
         &self,
         _payload: &AttestedPayload,
     ) -> impl Future<Output = Result<SignedStatement, SignerError>> + Send {
-        async { Err(SignerError::Failed { detail: "the key is gone" }) }
+        async {
+            Err(SignerError::Failed {
+                detail: "the key is gone",
+            })
+        }
     }
 
     fn state(&self) -> SignerState {
@@ -327,4 +331,52 @@ async fn a_resumed_answer_attests_resume() {
     let payloads = payloads.lock().unwrap();
     let statement: Value = serde_json::from_slice(&payloads[0]).unwrap();
     assert_eq!(statement["src"], "resume");
+}
+
+/// The configured signer signs the statement: a real `StaticPromptSigner` over the test-only key,
+/// the way the binary hands its `ConfiguredSigner` to the client (ANR-1425).
+#[tokio::test]
+async fn the_configured_key_signs_the_statement() {
+    use base64::Engine as _;
+
+    // the test-only key and chain the static signer's own vector uses
+    let vectors = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../prompt-signer-static/tests/vectors");
+    let key = std::fs::read_to_string(vectors.join("orchestrator.test-only.key.pem")).unwrap();
+    let chain = std::fs::read_to_string(vectors.join("chain.test-only.pem")).unwrap();
+    let signer = orch_prompt_signer_static::StaticPromptSigner::from_pem(&key, &chain).unwrap();
+    let fake = agent(true).await;
+    let ep = fake.endpoint("coder", None);
+    send(
+        &signed(Arc::new(signer), "https://models.test.invalid"),
+        request(&ep, None),
+    )
+    .await;
+
+    let calls = fake.calls();
+    let [call] = calls.as_slice() else {
+        panic!("{calls:?}")
+    };
+    let metadata = call.message_metadata.as_ref().expect("metadata");
+    let statement = metadata[PROMPT_STATEMENT_EXTENSION]["statement"]
+        .as_str()
+        .expect("a statement");
+    let parts: Vec<&str> = statement.split('.').collect();
+    let [header, payload, signature] = parts.as_slice() else {
+        panic!("not a compact JWS: {statement}");
+    };
+    let decode = |part: &str| {
+        base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(part)
+            .unwrap()
+    };
+    let header: Value = serde_json::from_slice(&decode(header)).unwrap();
+    assert_eq!(header["alg"], "EdDSA");
+    // the certificate chain the deployment configured rides in the header
+    assert!(header["x5c"].as_array().is_some_and(|c| !c.is_empty()));
+    assert!(!decode(signature).is_empty());
+    // and the payload is the statement's own members
+    let payload: Value = serde_json::from_slice(&decode(payload)).unwrap();
+    assert_eq!(payload["sub"], "alice@example.com");
+    assert_eq!(payload["thread"], "thread-1");
 }
