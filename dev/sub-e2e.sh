@@ -23,6 +23,7 @@
 # It prints one ok or FAIL line per check and exits 1 if any failed:
 #   * as dev@example.com: one thread (the chat agent answers "hi") and its usage; as prompts@example.com: one prompt; as
 #     tool-maker@example.com: one MCP server that wants nothing; as someone-else@example.com: one thread;
+#   * the map holds every owner of the database (other scenarios' people too);
 #   * `orchestrator owners report` says the map is complete and `orchestrator owners migrate` moves the rows (exit 0);
 #   * restarted with `userClaim: sub`: dev finds the thread and the same usage, prompts finds the prompt, tool-maker finds
 #     the server, someone-else finds their thread, and neither sees the other's thread;
@@ -183,13 +184,20 @@ tasks_before=$(field .tasks)
 [ -n "$tasks_before" ] && ok "dev: the usage ledger counts $tasks_before task(s) before the move" || bad "dev: no usage before the move"
 
 # --- the map, and the move ------------------------------------------------------------------------------------
+# The database may hold the people of every scenario that ran before this one (dev/e2e-all.sh runs them on one stack),
+# and the move refuses an incomplete map: the map takes the four people of this scenario and every other owner that the
+# report names as unmapped.
+others=$(compose run --rm --no-deps orchestrator owners report 2>/dev/null | jq -r '.unmapped[]?.owner' 2>/dev/null | sort -u)
 rows=""
-for email in dev@example.com someone-else@example.com prompts@example.com tool-maker@example.com; do
+seen=""
+for email in dev@example.com someone-else@example.com prompts@example.com tool-maker@example.com $others; do
+  case " $seen " in *" $email "*) continue ;; esac
+  seen="$seen $email"
   rows="$rows${rows:+, }('$email', '$(subject_of "$email")')"
 done
 # shellcheck disable=SC2015
-psql "INSERT INTO owner_sub_map (email, sub) VALUES $rows" >/dev/null 2>"$tmp/err" &&
-  ok "the map holds the four people" || bad "the map could not be loaded: $(cat "$tmp/err")"
+psql "INSERT INTO owner_sub_map (email, sub) VALUES $rows ON CONFLICT DO NOTHING" >/dev/null 2>"$tmp/err" &&
+  ok "the map holds the four people and every other owner" || bad "the map could not be loaded: $(cat "$tmp/err")"
 
 report=$(compose run --rm --no-deps orchestrator owners report 2>"$tmp/err")
 code=$?
