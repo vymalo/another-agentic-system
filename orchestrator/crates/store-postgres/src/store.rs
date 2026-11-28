@@ -78,6 +78,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0039_thread_suggestions.sql",
         "0040_orch_claims.sql",
         "0041_owner_sub_map.sql",
+        "0042_owner_move.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)

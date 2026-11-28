@@ -51,7 +51,55 @@ impl OwnerReport {
     }
 }
 
+/// One relation the move (or its revert) went through, and how many of its rows it moved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnerMove {
+    /// The relation's name, in this schema.
+    pub relation: String,
+    /// How many rows it moved (0 for a second run).
+    pub moved: i64,
+}
+
 impl PgStore {
+    /// Moves every mapped owner to its `sub` (`orch_owner_move()`, migration `0042`), in one
+    /// statement: a failure moves nothing. A row whose owner the map does not hold is left as it is.
+    ///
+    /// # Errors
+    /// [`StoreError::Unavailable`] when the database cannot be written, [`StoreError::Internal`] when
+    /// the functions are not there (the migrations have not run).
+    pub async fn owner_move(&self) -> Result<Vec<OwnerMove>, StoreError> {
+        let rows = query("SELECT relation, moved FROM orch_owner_move() ORDER BY relation")
+            .fetch_all(self.pool())
+            .await
+            .map_err(store_err)?;
+        Ok(rows
+            .iter()
+            .map(|row| OwnerMove {
+                relation: row.get(0),
+                moved: row.get(1),
+            })
+            .collect())
+    }
+
+    /// Moves every `sub` back to its e-mail (`orch_owner_revert()`, migration `0042`). Refused when
+    /// one `sub` has more than one e-mail in the map: the revert cannot say which row was whose.
+    ///
+    /// # Errors
+    /// As [`owner_move`](Self::owner_move), and [`StoreError::Internal`] for the ambiguous map.
+    pub async fn owner_revert(&self) -> Result<Vec<OwnerMove>, StoreError> {
+        let rows = query("SELECT relation, moved FROM orch_owner_revert() ORDER BY relation")
+            .fetch_all(self.pool())
+            .await
+            .map_err(store_err)?;
+        Ok(rows
+            .iter()
+            .map(|row| OwnerMove {
+                relation: row.get(0),
+                moved: row.get(1),
+            })
+            .collect())
+    }
+
     /// Reads the dry run: `orch_owner_report()` and `orch_owner_unmapped()` (migration `0041`).
     ///
     /// # Errors

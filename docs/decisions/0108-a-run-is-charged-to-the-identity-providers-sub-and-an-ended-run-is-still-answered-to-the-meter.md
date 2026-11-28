@@ -175,8 +175,11 @@ that exist today are still the person's.
   search index (ADR 0068), the notification devices and settings (ADR 0077), and `Job.route` (ADR 0103).
 - **How.** `owner_sub_map` (migration `0041`) holds the `sub` ↔ e-mail mapping, loaded from the identity provider's export;
   no row is guessed. `orchestrator owners report` (ANR-1523) is the dry run: per owner column, the rows the map holds and
-  the owners it does not, which the operator decides (keep, erase, a support procedure). The migration of the rows is
-  ANR-1524 (idempotent and reversible in a documented way, applied in CI to a seeded database), and the `userClaim: sub`
-  e2e is ANR-1525.
+  the owners it does not, which the operator decides (keep, erase, a support procedure). The move itself is
+  **operator-driven** (ANR-1524): `orchestrator owners migrate` runs `orch_owner_move()` (migration `0042`) in one
+  transaction over every relation with an `owner` column — the secrets store's tables included, which is why it cannot be a
+  boot migration — leaves a row whose owner is not in the map as it is, refuses while any owner has no `sub`, and moves
+  nothing on a second run. `--revert` reads the map the other way and is refused when one `sub` has two e-mails (a merge
+  cannot be split). The `userClaim: sub` e2e is ANR-1525.
 - **Until it has run**, switching the claim on a deployment with rows makes them not theirs; the startup rule still refuses
   a `provisioner` or the meter under `email`, and its message points at the report and the migration.

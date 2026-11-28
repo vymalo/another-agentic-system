@@ -472,6 +472,33 @@ The binary's fifth command (ANR-1523, the dry run of the owner-key migration, AN
 | `75` | nothing failed, but some owners have no `sub` (`complete` is `false`): decide them and run it again |
 | `78` | the configuration (no file, a database URL that does not resolve) |
 
+## The command `owners migrate`
+
+```text
+orchestrator owners migrate [--revert] [--allow-unmapped] [--config <file>]
+```
+
+The owner-key move itself (ANR-1524, ANR-1517 / ANR-Q181): every relation with an `owner` column, from the e-mail to the identity provider's `sub`, through `owner_sub_map` (migration `0041`). **Operator-driven**: nothing moves at boot (the map is operator data that arrives after the schema, and the relations include the secrets store's tables, which its own migrator creates). It reads only `database.url`, applies the thread store's migrations, then runs `orch_owner_move()` (migration `0042`) in **one transaction**: a failure moves nothing, and a second run moves nothing (the owners are no longer e-mails).
+
+**Before it runs.** Start the service once (with `secrets` configured, if the deployment has one) so the secrets store's tables exist: the move goes through the relations the schema has, and it cannot create another store's tables. Then `orchestrator owners report`; while any owner has no `sub` the command **refuses** (exit `75`, printing the report) unless `--allow-unmapped` says the operator has decided those rows. A row whose owner is not in the map is left as it is, and the JSON's `left` lists it.
+
+**The revert.** `--revert` reads the map the other way. It is **refused** (exit `70`) when one `sub` has more than one e-mail in the map: two addresses of one person were merged by the move, and a revert cannot say which row was whose. Narrow the map to one e-mail per `sub` and run it again.
+
+**The report** is stdout: one line of JSON. `moved` is one entry per relation (`relation`, `moved`), `total` the rows moved in all, and `left` the owners a move left as they were (`--revert` has none).
+
+```json
+{"reverted":false,"moved":[{"relation":"threads","moved":10}],"total":10,"left":[]}
+```
+
+| Exit | Meaning |
+|---|---|
+| `0` | the move (or its revert) ran |
+| `2` | a usage error (clap): an unknown flag, `owners` alone, a flag of the service, `--print-config` |
+| `69` | the database could not be reached or failed: run it again |
+| `70` | the revert met a `sub` with more than one e-mail, the migrations do not match this build, or another internal error |
+| `75` | nothing moved: some owners have no `sub` (the report is printed), decide them or pass `--allow-unmapped` |
+| `78` | the configuration (no file, a database URL that does not resolve) |
+
 ## Features
 
 | Feature | Default | Compiles in |
