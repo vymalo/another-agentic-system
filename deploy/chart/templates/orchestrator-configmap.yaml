@@ -17,6 +17,9 @@ data:
     server:
       environment: production
       role: all
+      # The port of the Deployment's `http` container port. Written here so the image's LISTEN_ADDR (deprecated,
+      # which the orchestrator warns about at start) is never the source of it.
+      listen: "0.0.0.0:8080"
       surfaces:
         {{- toYaml .Values.orchestrator.surfaces | nindent 8 }}
       publicUrl: {{ printf "https://%s" .Values.host | quote }}
