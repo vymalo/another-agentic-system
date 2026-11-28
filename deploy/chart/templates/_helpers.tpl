@@ -123,6 +123,10 @@ each coder (`sharedDatabase.coders`, or with `sharedDatabase.coder.enabled` the 
 adam-rs's chart from an existing Secret). Each of the last two has a role of its own (CNPG managed roles) whose Secret an
 ExternalSecret fills: `username`, `password` and `uri`.
 */}}
+{{/* The Secret and the key the orchestrator reads its connection string from: the CNPG app Secret `<cluster>-app`, key `uri`, or, with
+database.external.enabled, the deployer's own (README.md, "An external database"). */}}
+{{- define "agentic.db.uriSecret" -}}{{- if .Values.database.external.enabled -}}{{- .Values.database.external.existingSecret -}}{{- else -}}{{- include "agentic.db.orchestrator" . -}}-app{{- end -}}{{- end -}}
+{{- define "agentic.db.uriKey" -}}{{- if .Values.database.external.enabled -}}{{- .Values.database.external.uriKey -}}{{- else -}}uri{{- end -}}{{- end -}}
 {{- define "agentic.db.host" -}}{{- printf "%s-rw.%s.svc" (include "agentic.db.orchestrator" .) .Release.Namespace -}}{{- end -}}
 
 {{/*

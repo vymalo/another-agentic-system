@@ -348,6 +348,27 @@ An orchestrator that took the host apart from the credential (a `database.host`,
 [`tests/pooler-e2e`](tests/pooler-e2e/README.md) (`pooler-e2e.yml`) applies the chart's own objects to a kind cluster: three instances with the resources above and a pooler of two pods, then the orchestrator
 image the chart pins, with the chart's configuration, a mock issuer and a mock agent. It asserts what the database and the pooler say about who connected. **It had not run when this was written.**
 
+## An external database
+
+The orchestrator's database may live on a PostgreSQL this chart does not make, such as one cluster shared by several services. Set `database.external.enabled: true` and
+name a Secret of the release's namespace; **off by default**, and then nothing of it is rendered (the default render is `tests/golden`'s byte for byte).
+
+| Value | What it does |
+|---|---|
+| `database.external.enabled` | renders no CloudNativePG `Cluster`, no `Database`, no managed role and no `Pooler`: `templates/cnpg-clusters.yaml` renders nothing |
+| `database.external.existingSecret` | required: the Secret the orchestrator reads its connection string from. The deployer's own (an `ExternalSecret` of its own, say): no Secret of this chart is made or named for it |
+| `database.external.uriKey` | the key of that Secret that holds the URI, default `uri`. It is mounted at the file the orchestrator has always read (`/run/secrets/db/uri`, `database.url: { file: ... }`), so the configuration is the same |
+
+The URI is `postgresql://<role>:<password>@<host>:5432/<database>`, with the password URL-escaped. The role must own its database and be able to create what the migrations make (the orchestrator
+migrates at start). PostgreSQL 18 is the floor ([ADR 0107](../../docs/decisions/0107-the-sql-adapters-keep-their-rules-in-the-database.md)); the chart cannot check the external server's version,
+and the orchestrator refuses an older one at its first migration (exit 78).
+
+**Refused with it** (the render stops, `_validate.tpl`): `database.pooler.enabled` (a `Pooler` is a CloudNativePG object over a cluster of this release; put a pooler in front of the external
+database and name it in the URI), `backup.enabled` (back up the external database where it is made), `chat.enabled` and `browser.enabled` (their database `agent` and its role are made in the
+release's own cluster), and `sharedDatabase.coders` or `sharedDatabase.coder` (the same; a coder reads its own database through its chart's `database.existingSecret`). `database.instances`,
+`name`, `owner`, `storage`, `imageName` and `resources` are then not read. The chart's NetworkPolicies do not restrict the database ([Not in v0](#not-in-v0)); a policy of the cluster that
+holds the database must admit this release's pods on 5432. *Proven on renders only* (`tests/render-check.sh`, "external:"); no external database was connected to.
+
 ## Backups
 
 Continuous backups of the one database cluster, **off by default** (`backup.enabled: false`; the render is then exactly what it was without them, asserted by

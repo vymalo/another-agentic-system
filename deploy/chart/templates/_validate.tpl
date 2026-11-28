@@ -925,6 +925,31 @@ missing identity must fail the render rather than silently serve a link another 
        value is found when it is written and not the day the pooler is turned on. The ceiling is a typo guard (a PVC per instance), not CloudNativePG's. */ -}}
 {{- include "agentic.checkWhole" (dict "name" "database.instances" "value" .Values.database.instances "min" 1 "max" 20) -}}
 {{- include "agentic.checkWhole" (dict "name" "database.pooler.instances" "value" .Values.database.pooler.instances "min" 1 "max" 20) -}}
+{{- /* An external database (README.md, "An external database"): the Secret is named, and nothing that needs a cluster of this release is on. */ -}}
+{{- $ext := .Values.database.external -}}
+{{- if not (kindIs "bool" $ext.enabled) -}}
+{{- fail (printf "database.external.enabled must be true or false, got %q of type %s" (toString $ext.enabled) (kindOf $ext.enabled)) -}}
+{{- end -}}
+{{- if $ext.enabled -}}
+{{- if not (and (kindIs "string" $ext.existingSecret) (regexMatch "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" $ext.existingSecret) (le (len $ext.existingSecret) 253)) -}}
+{{- fail (printf "database.external.existingSecret must be the name of a Secret in the release's namespace (lower-case letters, digits, - and ., at most 253), got %q: it holds the orchestrator's connection string" (toString $ext.existingSecret)) -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $ext.uriKey) (regexMatch "^[-._a-zA-Z0-9]+$" $ext.uriKey) (ne $ext.uriKey ".") (ne $ext.uriKey "..")) -}}
+{{- fail (printf "database.external.uriKey must be a Secret key (letters, digits, - . _), got %q" (toString $ext.uriKey)) -}}
+{{- end -}}
+{{- if .Values.database.pooler.enabled -}}
+{{- fail "database.external.enabled needs database.pooler.enabled: false: the Pooler is a CloudNativePG object over a cluster of this release, and there is none; put a pooler in front of the external database and name it in the Secret's URI" -}}
+{{- end -}}
+{{- if .Values.backup.enabled -}}
+{{- fail "database.external.enabled needs backup.enabled: false: the backups are of the cluster of this release, which is not rendered; back up the external database where it is made" -}}
+{{- end -}}
+{{- if or .Values.chat.enabled .Values.browser.enabled -}}
+{{- fail "database.external.enabled needs chat.enabled: false and browser.enabled: false: their database `agent` and its role are made in the cluster of this release, which is not rendered" -}}
+{{- end -}}
+{{- if or .Values.sharedDatabase.coders .Values.sharedDatabase.coder.enabled -}}
+{{- fail "database.external.enabled needs sharedDatabase.coders empty and sharedDatabase.coder.enabled: false: the coders' roles and databases are made in the cluster of this release, which is not rendered; a coder reads its own database through its own `database.existingSecret`" -}}
+{{- end -}}
+{{- end -}}
 {{- if not (kindIs "bool" .Values.database.pooler.enabled) -}}
 {{- fail (printf "database.pooler.enabled must be true or false, got %q of type %s" (toString .Values.database.pooler.enabled) (kindOf .Values.database.pooler.enabled)) -}}
 {{- end -}}

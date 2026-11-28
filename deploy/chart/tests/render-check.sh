@@ -3026,6 +3026,34 @@ check "bff only: a BFF namespace without pod labels is refused (an empty selecto
 check "bff only: BFF pod labels without a namespace are refused" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" --set edge.enabled=false --set ingress.enabled=false --set-json 'networkPolicy.bff.matchLabels={"app.kubernetes.io/name":"bff"}'
 check "bff only: with the policies off, no BFF is needed" renders --set edge.enabled=false --set ingress.enabled=false --set networkPolicy.enabled=false
 
+# ---- An external database: `database.external` (README.md, "An external database") ---------------------------------------------------------
+# On: no CNPG Cluster, Database, Pooler or role, and the orchestrator mounts the key of the deployer's Secret. Off (the default): nothing of it, and the
+# Cluster and the `<cluster>-app` Secret are what they were (the goldens above hold the rest byte for byte).
+check "external: values.yaml leaves it off, with no Secret named and the key uri" sh -c "
+  awk '/^  external:\$/ {f=1} f && /enabled: false/ {a=1} f && /existingSecret: \"\"/ {b=1} f && /uriKey: uri/ {c=1} END {exit !(a && b && c)}' '$chart/values.yaml'"
+render
+check "external: off, the Cluster is rendered and the orchestrator reads its app Secret's uri" sh -c "
+  [ \"\$(grep -Ec '^kind: Cluster\$' '$out')\" -eq 1 ] && grep -Eq 'secretName: another-agentic-db-app\$' '$out'"
+render --set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false
+check "external: no Cluster, no Database, no Pooler and no ObjectStore" lacks '^kind: (Cluster|Database|Pooler|ObjectStore|ScheduledBackup)$'
+check "external: the orchestrator mounts the deployer's Secret, key uri, at the file it always read" sh -c "
+  grep -Eq '^            secretName: orchestrator-database\$' '$out' && grep -Eq '^              - key: uri\$' '$out' && ! grep -Eq 'another-agentic-db-app' '$out'"
+check "external: the Secret is the deployer's: no ExternalSecret or Secret of the chart is named orchestrator-database" sh -c "
+  ! doc ExternalSecret '' | grep -q 'orchestrator-database' && ! doc Secret '' | grep -q 'orchestrator-database'"
+render --set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false --set database.external.uriKey=jdbc
+check "external: another key is the one mounted" sh -c "grep -Eq '^              - key: jdbc\$' '$out' && grep -Eq '^                path: uri\$' '$out'"
+check "external: the configuration still names the file, and holds no URL" sh -c "
+  helm template another-agentic-system '$chart' --namespace another-agentic-system -f '$base' --set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false | grep -Eq 'url: \{ file: /run/secrets/db/uri \}' &&
+  ! grep -Eq 'postgres(ql)?://' '$out'"
+refused_says "database.external.existingSecret must be the name of a Secret" "external, no Secret named" --set database.external.enabled=true
+refused_says "database.external.existingSecret must be the name of a Secret" "external, a Secret name with an upper-case letter" --set database.external.enabled=true --set database.external.existingSecret=Orchestrator_DB
+refused_says "database.external.uriKey must be a Secret key" "external, a key with a slash" --set database.external.enabled=true --set database.external.existingSecret=x --set chat.enabled=false --set database.external.uriKey=a/b
+refused_says "database.external.enabled must be true or false" "external.enabled as the string true" --set-string database.external.enabled=true
+refused_says "needs database.pooler.enabled: false" "external with the pooler" --set database.external.enabled=true --set database.external.existingSecret=x --set chat.enabled=false --set database.pooler.enabled=true
+refused_says "needs backup.enabled: false" "external with the backups" --set database.external.enabled=true --set database.external.existingSecret=x --set chat.enabled=false -f "$chart/tests/backup.values.yaml"
+refused_says "needs chat.enabled: false" "external with the chat agent" --set database.external.enabled=true --set database.external.existingSecret=x
+refused_says "needs sharedDatabase.coders empty" "external with a shared coder database" --set database.external.enabled=true --set database.external.existingSecret=x --set chat.enabled=false --set sharedDatabase.coder.enabled=true
+
 # ---- The shipped values.yaml --------------------------------------------------------------------------------------------
 check "values.yaml leaves the deployment's own values empty (host, issuer, model)" sh -c "
   grep -Eq '^host: \"\"$' '$chart/values.yaml' && grep -Eq '^  issuer: \"\"$' '$chart/values.yaml' && grep -Eq '^  baseUrl: \"\"$' '$chart/values.yaml'"
