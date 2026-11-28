@@ -165,12 +165,12 @@ jobs:
           # as `build.args` of the `web` service in compose.yaml: a 401 sends the page to oauth2-proxy's sign-in
           build-args: NEXT_PUBLIC_SIGN_IN_PATH=/oauth2/start
           cache-from: type=gha,scope=web
-      - name: Pull the coder and build the git server, the mock CI, the mock web search and the mock OIDC issuer
+      - name: Pull the coder and build the git server, the mock CI, the mock web search, the mock OIDC issuer and the mock injector
         # One adam-rs image is the coder and, with another entrypoint, the chat and the researcher (compose.yaml,
         # `x-adam-image`): pulling `coder` pulls all three. The model mock of the two is WireMock, pulled by `up`.
         run: |
           docker compose pull coder
-          docker compose build git-server mock-ci mock-mcp-search mock-oidc
+          docker compose build git-server mock-ci mock-mcp-search mock-oidc mock-injector
       - name: Start the stack
         run: docker compose up -d --no-build --wait --wait-timeout 600
       - name: Every scenario of the local stack (dev/e2e-all.sh)
