@@ -89,7 +89,7 @@ that hold secrets.
 | `ORCH_ASK_MAX_PER_JOB` | `16` | 1 to 64 (`--ask-max-per-job`; `asks.maxPerJob`); the asks one job may make, those that ended included |
 | `ORCH_ASK_MAX_RUNNING` | `4` | 1 to 16 (`--ask-max-running`; `asks.maxRunning`); the asks of one thread that may run at once |
 | `ORCH_ASK_TIMEOUT_SECS` | `1800` | 10 to 7200 (`--ask-timeout-secs`; `asks.timeoutSecs`); an ask that runs this long ends `timed_out` and the asked agent is told to stop; a call may ask for less, never for more |
-| `ORCH_TITLE_MODEL` | unset | the model that writes thread titles (`--title-model`; **deprecated: `tasks.title.model`, [`config.md`](../../../docs/api/config.md#steps-asks-models-tasks-ui), which also has a model, endpoint, guidance and language rule per task and the description task**; [ADR 0005](../../../docs/decisions/0005-openai-compatible-model-endpoint.md)): after the agent's first reply it is asked for a 3 to 6 word title, which replaces the first words of the first message unless a person renamed the thread. **Unset turns titles off** (and `ORCH_MODEL_*` are not read). Set, it needs `ORCH_MODEL_BASE_URL` (exit 78 otherwise) |
+| `ORCH_TITLE_MODEL` | unset | the model that writes thread titles (`--title-model`; **deprecated: `tasks.title.model`, [`config.md`](../../../docs/api/config.md#steps-asks-models-tasks-ui), which also has a model, endpoint, guidance and language rule per task and the description and suggestions tasks**; [ADR 0005](../../../docs/decisions/0005-openai-compatible-model-endpoint.md)): after the agent's first reply it is asked for a 3 to 6 word title, which replaces the first words of the first message unless a person renamed the thread. **Unset turns titles off** (and `ORCH_MODEL_*` are not read). Set, it needs `ORCH_MODEL_BASE_URL` (exit 78 otherwise) |
 | `ORCH_MODEL_BASE_URL` | unset | the OpenAI-compatible endpoint the title model is asked at (`--model-base-url`), up to and not including `/chat/completions` (`https://api.openai.com/v1`; a trailing slash is cut); must start with `http://` or `https://` (exit 78). The file's `models.endpoints.<name>.baseUrl` may instead be `{ env: NAME }` or `{ file: PATH }` (the gateway's address kept in a secret store, [`config.md`](../../../docs/api/config.md)): it is read at startup and held to the same rule, and `EndpointSettings::shown_url` (what a `Debug` and the startup log line print) is then the reference, never the address; this variable stays text |
 | `ORCH_MODEL_API_KEY` | unset | the bearer token that endpoint wants, when it wants one (`--model-api-key`). A sensitive header, never logged, in no error and not in `Debug` |
 | `ORCH_MODEL_TIMEOUT_SECS` | `20` | at least 1 (`--model-timeout-secs`); how long one question to the model may take. A model that is slow, down or says nothing usable costs the thread nothing: it keeps the first message's words |
@@ -450,6 +450,60 @@ It reads the configuration file (`--config` or `ORCH_CONFIG_FILE`) but **only `d
 
 `tests/search.rs` runs it as a process: the exit codes, no database URL in a stream, and (with `ORCH_TEST_DATABASE_URL`) an index emptied by hand, indexed in pages of two, searched the same as before, a second run finding nothing, a thread under another fold version found again by the run and `--rebuild` going through all three, and no word of a thread in any stream. The startup warning (its text, one line, the count) is a unit test of `src/search.rs`.
 
+## The command `owners report`
+
+```text
+orchestrator owners report [--config <file>]
+```
+
+The binary's fifth command (ANR-1523, the dry run of the owner-key migration, ANR-1517 / ANR-Q181). It reports, for **every relation of the schema with an `owner` column**, how many of its rows the e-mail -> `sub` map (`owner_sub_map`, migration `0041`) holds, and every owner the map does not hold, with how many rows each relation names them in. It **moves nothing and writes nothing**, so it is safe on a live database: run it before the migration (ANR-1524) and decide the owners it names (keep, erase, a support procedure).
+
+**The configuration.** `--config` (or `ORCH_CONFIG_FILE`) and `--log-format` are the shared flags; **only** `database.url` is checked and read, as `usage backfill` does. It applies the store's migrations first, so a database that has not run the service has the table and the two read-only functions.
+
+**The map.** `owner_sub_map (email text PRIMARY KEY, sub text NOT NULL)` is operator data: load it from the identity provider's export (an `INSERT`, or a file the operator's own tooling writes). No row is guessed, and two addresses may share one `sub` (one person), which the migration merges. Load `sub` **as the orchestrator reads the claim**: trimmed and lower-cased (the JWT adapter's normalization), so the owner the migration writes is the one a request names.
+
+**The report** is stdout: one line of JSON. `relations` is one entry per owner column (`relation`, `total`, `mapped`, `unmapped`), `unmapped` one per owner the map does not hold (`owner`, `relation`, `rows`), and `complete` is true only when `unmapped` is empty.
+
+```json
+{"complete":false,"relations":[{"relation":"threads","total":12,"mapped":10,"unmapped":2}],"unmapped":[{"owner":"old@example.com","relation":"threads","rows":2}]}
+```
+
+| Exit | Meaning |
+|---|---|
+| `0` | the map holds every owner: the migration can move every row |
+| `2` | a usage error (clap): an unknown flag, `owners` alone, a flag of the service, `--print-config` |
+| `69` | the database could not be reached or failed: run it again |
+| `70` | the history of the store's migrations does not match this build, or another internal error |
+| `75` | nothing failed, but some owners have no `sub` (`complete` is `false`): decide them and run it again |
+| `78` | the configuration (no file, a database URL that does not resolve) |
+
+## The command `owners migrate`
+
+```text
+orchestrator owners migrate [--revert] [--allow-unmapped] [--config <file>]
+```
+
+The owner-key move itself (ANR-1524, ANR-1517 / ANR-Q181): every relation with an `owner` column, from the e-mail to the identity provider's `sub`, through `owner_sub_map` (migration `0041`). **Operator-driven**: nothing moves at boot (the map is operator data that arrives after the schema, and the relations include the secrets store's tables, which its own migrator creates). It reads only `database.url`, applies the thread store's migrations, then runs `orch_owner_move()` (migration `0042`) in **one transaction**: a failure moves nothing, and a second run moves nothing (the owners are no longer e-mails).
+
+**Before it runs.** Start the service once (with `secrets` configured, if the deployment has one) so the secrets store's tables exist: the move goes through the relations the schema has, and it cannot create another store's tables. Then `orchestrator owners report`; while any owner has no `sub` the command **refuses** (exit `75`, printing the report) unless `--allow-unmapped` says the operator has decided those rows. A row whose owner is not in the map is left as it is, and the JSON's `left` lists it.
+
+**The revert.** `--revert` reads the map the other way. It is **refused** (exit `70`) when one `sub` has more than one e-mail in the map: two addresses of one person were merged by the move, and a revert cannot say which row was whose. Narrow the map to one e-mail per `sub` and run it again.
+
+**The report** is stdout: one line of JSON. `moved` is one entry per relation (`relation`, `moved`), `total` the rows moved in all, and `left` the owners a move left as they were (`--revert` has none).
+
+```json
+{"reverted":false,"moved":[{"relation":"threads","moved":10}],"total":10,"left":[]}
+```
+
+| Exit | Meaning |
+|---|---|
+| `0` | the move (or its revert) ran |
+| `2` | a usage error (clap): an unknown flag, `owners` alone, a flag of the service, `--print-config` |
+| `69` | the database could not be reached or failed: run it again |
+| `70` | the revert met a `sub` with more than one e-mail, the migrations do not match this build, or another internal error |
+| `75` | nothing moved: some owners have no `sub` (the report is printed), decide them or pass `--allow-unmapped` |
+| `78` | the configuration (no file, a database URL that does not resolve) |
+
 ## Features
 
 | Feature | Default | Compiles in |
@@ -467,6 +521,7 @@ It reads the configuration file (`--config` or `ORCH_CONFIG_FILE`) but **only `d
 | `secrets-pg` | yes | [`orch-secrets-pg`](../../crates/secrets-pg/README.md): `secrets.store: pg`, a person's own credentials sealed with AES-256-GCM in a table of the orchestrator's own Postgres, and the command [`secrets rewrap`](#the-command-secrets-rewrap) ([ADR 0046](../../../docs/decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md)); ten packages more in the lock file (RustCrypto's `aes-gcm` and what it stands on), no second TLS stack. On by default so that the image can be configured for it; without the feature a file that names `pg` is refused (78) and the command answers 78 naming the feature. The service builds the store (and the credential broker over it, which is not behind a feature: it adds no third-party crate) only when `userToolServers.enabled`; no route uses it yet (ADR 0046, slice 4a). Without the feature, `userToolServers.enabled` with no `secrets` section still works, and keeps no credential |
 | `secrets-openbao` | yes | [`orch-secrets-openbao`](../../crates/secrets-openbao/README.md): `secrets.store: openbao`, a person's own credentials in a KV v2 mount of a self-hosted OpenBao (the address, the mount, the token by reference, an optional CA file: [`config.md`](../../../docs/api/config.md#secrets)). No keys of ours and no migration: the process builds the client and sends nothing at startup. On by default; without the feature a file that names `openbao` is refused (78). Not covered by the command `secrets rewrap`, which exits 78 for it |
 | `agent-local` | **no** | [`orch-agent-adam`](../../crates/agent-adam/README.md) and the adam-rs runtime: `transport: local` agents run in this process ([ADR 0015](../../../docs/decisions/0015-control-plane-and-workers-on-adam-rs.md)); the variable `AGENT_LOCAL_CONCURRENCY` |
+| `prompt-signer-static` | **no** | [`orch-prompt-signer-static`](../../crates/prompt-signer-static/README.md): `promptStatement.signer: static` ([ADR 0087](../../../docs/decisions/0087-a-signing-app-signs-each-prompt-and-the-orchestrator-refuses-an-unsigned-one.md)), the test signer, built at startup from `promptStatement.static.key` and `.chain` and put in the port set as `ConfiguredSigner` ([`config.md`](../../../docs/api/config.md#promptstatement)). Without the feature a file that selects it is refused (78, naming the feature), never quietly signed with nothing. A `production` file never selects it: the file's rules refuse the static signer there (78), because it never renews or revokes its certificate |
 
 The store features (`artifacts-fs`, `artifacts-s3`, `secrets-pg`, `secrets-openbao`) are independent of the rest and of each other: the binary builds and lints (`cargo clippy -p orchestrator --bins --locked -- -D warnings`) with both artifact stores, with neither (`--no-default-features`), and with only one (`--no-default-features --features artifacts-fs`, or `artifacts-s3`); CI runs the default build and `--no-default-features`.
 

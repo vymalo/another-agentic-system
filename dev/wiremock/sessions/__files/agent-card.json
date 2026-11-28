@@ -20,7 +20,27 @@
           "agents": [
             {
               "name": "planner",
-              "description": "Breaks a request into steps."
+              "description": "Breaks a request into steps.",
+              "config": {
+                "maxTurns": {
+                  "min": 1,
+                  "max": 50
+                },
+                "maxOutputTokens": {
+                  "min": 256,
+                  "max": 4096
+                },
+                "contextWindow": {
+                  "min": 28000
+                },
+                "tools": [
+                  "read_output",
+                  "github__*"
+                ],
+                "models": [
+                  "alias-a"
+                ]
+              }
             }
           ],
           "maxOpen": 4

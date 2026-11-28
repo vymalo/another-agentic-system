@@ -24,7 +24,7 @@ use std::fmt;
 use std::io;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-#[cfg(feature = "surface-thread-tools")]
+#[cfg(any(feature = "surface-thread-tools", feature = "prompt-signer-static"))]
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -39,7 +39,10 @@ use orch_core::{
     AccountId, AgentId, AskLimits, CheckSource, DEFAULT_CI_TIMEOUT_SECS, DEFAULT_MAX_ATTEMPTS,
     DEFAULT_VERIFIER_TIMEOUT_SECS, GatePolicy, MAX_ACCOUNT_ID_LEN, TaskKind, UserId,
 };
-use orch_ports::{AgentEndpoint, ToolServerEndpoint};
+use orch_ports::{
+    AgentEndpoint, AttestedPayload, PromptSigner, SignedStatement, SignerError, SignerState,
+    ToolServerEndpoint,
+};
 #[cfg(feature = "surface-webhook")]
 use orch_surface_webhook::{GenericConfig, GithubConfig, Secrets};
 #[cfg(feature = "surface-thread-tools")]
@@ -56,6 +59,8 @@ use crate::user_tools::UserToolsSettings;
 
 const DEFAULT_LISTEN_ADDR: &str = "0.0.0.0:8080";
 const DEFAULT_DATABASE_MAX_CONNECTIONS: u32 = 10;
+/// How long one statement of a request may run, unless the file or the variable says otherwise.
+const DEFAULT_DATABASE_STATEMENT_TIMEOUT_MS: u64 = 30_000;
 const DEFAULT_DISPATCHER_CONCURRENCY: usize = 32;
 const DEFAULT_OUTBOX_LEASE_SECS: u64 = 30;
 const DEFAULT_VERIFIER_WATCH_SECS: u64 = 5;
@@ -277,6 +282,20 @@ pub enum ConfigError {
         /// The environment variable that should hold the token.
         var: String,
     },
+    /// `promptStatement.signer: static` is not in this build. Fail closed, like a surface that is
+    /// not compiled in: the setting is never quietly ignored and the process never starts with
+    /// signing off where the file asked for it.
+    #[cfg(not(feature = "prompt-signer-static"))]
+    #[error(
+        "promptStatement.signer is \"static\", and this build has no static prompt signer; it \
+         needs the Cargo feature \"prompt-signer-static\" (ADR 0087)"
+    )]
+    PromptSignerNotCompiled,
+    /// `promptStatement` names a signer that cannot be built: the key or the chain is unusable.
+    /// The text names the key and never holds the key.
+    #[cfg(feature = "prompt-signer-static")]
+    #[error("{0}")]
+    PromptSigner(String),
 }
 
 /// The MCP server's configuration (ADR 0019), read when the surface `mcp` is mounted.
@@ -1018,6 +1037,11 @@ pub struct Args {
     #[arg(long, env = "DATABASE_MAX_CONNECTIONS", value_name = "N")]
     pub database_max_connections: Option<String>,
 
+    /// How long one statement of a request may run, in milliseconds (default 30000; 0 is no
+    /// limit).
+    #[arg(long, env = "DATABASE_STATEMENT_TIMEOUT_MS", value_name = "MS")]
+    pub database_statement_timeout_ms: Option<String>,
+
     /// Outbox rows processed at once, at least 1 (default 32).
     #[arg(long, env = "DISPATCHER_CONCURRENCY", value_name = "N")]
     pub dispatcher_concurrency: Option<String>,
@@ -1275,6 +1299,54 @@ fn policy_of(auth: &orch_config::Auth) -> Policy {
     policy
 }
 
+/// The prompt signer the file selected (ADR 0087). A closed value rather than a trait object: the
+/// `PromptSigner` port returns an `impl Future` and is not dyn-compatible, so the bundle dispatches
+/// it statically, like every other port. [`None`](ConfiguredSigner::None) is signing off: nothing is
+/// signed, and no statement goes with an agent's messages.
+#[derive(Clone, Default)]
+pub enum ConfiguredSigner {
+    /// `promptStatement` is absent: nothing is signed.
+    #[default]
+    None,
+    /// `promptStatement.signer: static`, built from its key and chain. It is a test signer, and a
+    /// `production` file never reaches here (the file's rules refuse it).
+    #[cfg(feature = "prompt-signer-static")]
+    Static(Arc<orch_prompt_signer_static::StaticPromptSigner>),
+}
+
+impl fmt::Debug for ConfiguredSigner {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ConfiguredSigner::None => f.write_str("None"),
+            #[cfg(feature = "prompt-signer-static")]
+            ConfiguredSigner::Static(signer) => f.debug_tuple("Static").field(signer).finish(),
+        }
+    }
+}
+
+impl PromptSigner for ConfiguredSigner {
+    async fn sign(&self, payload: &AttestedPayload) -> Result<SignedStatement, SignerError> {
+        match self {
+            ConfiguredSigner::None => {
+                let _ = payload;
+                Err(SignerError::Unavailable {
+                    detail: "no prompt signer is configured",
+                })
+            }
+            #[cfg(feature = "prompt-signer-static")]
+            ConfiguredSigner::Static(signer) => signer.sign(payload).await,
+        }
+    }
+
+    fn state(&self) -> SignerState {
+        match self {
+            ConfiguredSigner::None => SignerState::Unavailable,
+            #[cfg(feature = "prompt-signer-static")]
+            ConfiguredSigner::Static(signer) => signer.state(),
+        }
+    }
+}
+
 /// The complete, validated configuration.
 pub struct Config {
     /// `DATABASE_URL`. May contain a password: never logged.
@@ -1333,6 +1405,11 @@ pub struct Config {
     pub auth: AuthSettings,
     /// `DATABASE_MAX_CONNECTIONS` (at least 2: the wakeup listener holds one).
     pub database_max_connections: u32,
+    /// `database.statementTimeoutMs`: how long one statement of a request may run, in
+    /// milliseconds; `0` is no limit. Every transaction sets it as a `SET LOCAL`, so a
+    /// transaction-mode pooler is unaffected, and the `LISTEN` connection and the migrations are
+    /// exempt.
+    pub database_statement_timeout_ms: u64,
     /// `DISPATCHER_CONCURRENCY`: outbox rows processed at once.
     pub dispatcher_concurrency: usize,
     /// `AGENT_LOCAL_CONCURRENCY`: runs of local agents stepped at once.
@@ -1411,6 +1488,14 @@ pub struct Config {
     /// `server.publicOrigin` (ADR 0087): the `aud` kept beside a signed prompt. `None` when the
     /// file gives none or an empty one, which a file that lists a signing client may not.
     pub public_origin: Option<String>,
+    /// `promptStatement.aud` (ADR 0087): the `aud` of the statement the orchestrator signs, the
+    /// model gateway's origin. `None` without the section, and then nothing is signed.
+    pub prompt_statement_aud: Option<String>,
+    /// The prompt signer `promptStatement.signer` selected, built at startup (ADR 0087). Its
+    /// `None` is signing off: no statement is signed, and none goes with an agent's messages even
+    /// to an agent whose card lists `prompt-statement/v1` (its first user is ANR-1431). `Debug`
+    /// shows whether there is one, never a key.
+    pub prompt_signer: ConfiguredSigner,
     /// `server.history` (ADR 0059): what one page of a thread's history may hold. The defaults from
     /// the environment alone (the section has no variable).
     pub history: orch_app::HistorySettings,
@@ -1449,6 +1534,10 @@ impl fmt::Debug for Config {
             .field("auth_dev_user", &self.auth_dev_user)
             .field("auth", &self.auth)
             .field("database_max_connections", &self.database_max_connections)
+            .field(
+                "database_statement_timeout_ms",
+                &self.database_statement_timeout_ms,
+            )
             .field("dispatcher_concurrency", &self.dispatcher_concurrency)
             .field("outbox_lease", &self.outbox_lease)
             .field("verifier_watch", &self.verifier_watch)
@@ -1461,6 +1550,8 @@ impl fmt::Debug for Config {
             .field("cors_allowed_origins", &self.cors_allowed_origins)
             .field("min_client_version", &self.min_client_version)
             .field("public_origin", &self.public_origin)
+            .field("prompt_statement_aud", &self.prompt_statement_aud)
+            .field("prompt_signer", &self.prompt_signer)
             .field("history", &self.history)
             .field("internal", &self.internal)
             .field("dispatcher_order", &self.dispatcher_order)
@@ -1767,6 +1858,12 @@ impl Config {
             DEFAULT_DATABASE_MAX_CONNECTIONS,
             2,
         )?;
+        let database_statement_timeout_ms = number(
+            clean(args.database_statement_timeout_ms),
+            "DATABASE_STATEMENT_TIMEOUT_MS",
+            DEFAULT_DATABASE_STATEMENT_TIMEOUT_MS,
+            0,
+        )?;
         let dispatcher_concurrency = number(
             clean(args.dispatcher_concurrency),
             "DISPATCHER_CONCURRENCY",
@@ -1883,6 +1980,7 @@ impl Config {
             auth_dev_user,
             auth,
             database_max_connections,
+            database_statement_timeout_ms,
             dispatcher_concurrency,
             #[cfg(feature = "agent-local")]
             agent_local_concurrency,
@@ -1908,6 +2006,8 @@ impl Config {
             cors_allowed_origins: resolved.cors_allowed_origins,
             min_client_version: resolved.min_client_version,
             public_origin: resolved.public_origin,
+            prompt_statement_aud: resolved.prompt_statement_aud,
+            prompt_signer: resolved.prompt_signer,
             history: resolved.history,
             internal: resolved.internal,
             dispatcher_order: resolved.dispatcher_order,
@@ -3000,6 +3100,10 @@ struct Resolved {
     min_client_version: Option<String>,
     /// `server.publicOrigin`.
     public_origin: Option<String>,
+    /// `promptStatement.aud` (ADR 0087).
+    prompt_statement_aud: Option<String>,
+    /// `promptStatement.signer`, built (ADR 0087); `None` is signing off.
+    prompt_signer: ConfiguredSigner,
     /// `server.history`.
     history: orch_app::HistorySettings,
     /// `server.internal` (ADR 0084 decision 5): the listener, its tokens and the agents' read.
@@ -3492,6 +3596,7 @@ mod tests {
                 "WEBHOOK_GENERIC_MAX_SKEW_SECS" => &mut args.webhook_generic_max_skew_secs,
                 "AUTH_DEV_USER" => &mut args.auth_dev_user,
                 "DATABASE_MAX_CONNECTIONS" => &mut args.database_max_connections,
+                "DATABASE_STATEMENT_TIMEOUT_MS" => &mut args.database_statement_timeout_ms,
                 "DISPATCHER_CONCURRENCY" => &mut args.dispatcher_concurrency,
                 #[cfg(feature = "agent-local")]
                 "AGENT_LOCAL_CONCURRENCY" => &mut args.agent_local_concurrency,
@@ -5671,6 +5776,7 @@ mod tests {
         let directory = AgentDirectory::new(cfg.agents.clone());
         let app = App::new(
             PortSet {
+                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: MemoryStore::new(),
                 wakeup: MemoryWakeup::new(),

@@ -75,7 +75,10 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0036_outbox_open_owner_due.sql",
         "0037_orch_commit_open.sql",
         "0038_orch_admit.sql",
+        "0039_thread_suggestions.sql",
         "0040_orch_claims.sql",
+        "0041_owner_sub_map.sql",
+        "0042_owner_move.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -116,7 +119,28 @@ impl PgStore {
     /// # Errors
     /// [`StoreError::Unavailable`] if the database cannot be reached.
     pub async fn connect_with(url: &str, max_connections: u32) -> Result<Self, StoreError> {
-        let pool = PgPool::new(parse_url(url)?, max_connections).map_err(store_err)?;
+        Self::connect_with_statement_timeout(
+            url,
+            max_connections,
+            Some(crate::sql::DEFAULT_STATEMENT_TIMEOUT),
+        )
+        .await
+    }
+
+    /// [`connect_with`](Self::connect_with) with the statement timeout every transaction sets
+    /// (`SET LOCAL`), as `database.statementTimeoutMs` says it; `None` is no bound. The default
+    /// is [`DEFAULT_STATEMENT_TIMEOUT`](crate::sql::DEFAULT_STATEMENT_TIMEOUT).
+    ///
+    /// # Errors
+    /// [`StoreError::Unavailable`] if the database cannot be reached.
+    pub async fn connect_with_statement_timeout(
+        url: &str,
+        max_connections: u32,
+        statement_timeout: Option<Duration>,
+    ) -> Result<Self, StoreError> {
+        let pool =
+            PgPool::with_statement_timeout(parse_url(url)?, max_connections, statement_timeout)
+                .map_err(store_err)?;
         // One connection now, as sqlx's `connect_with` made one: a database that cannot be reached
         // fails here (after the pool's wait), not at the first call. It stays in the pool.
         drop(pool.acquire().await.map_err(store_err)?);
@@ -1195,10 +1219,11 @@ macro_rules! outbox_due {
 /// The per-thread rule: a delegate row is held back while an older delegate of the same thread is
 /// `pending` or `inflight` (whatever its lease or due time says), which also covers an older row
 /// the very statement claims; a steer row likewise waits for an older steer, and for no delegate
-/// (ADR 0036); an ask row waits for nothing, as a verify row does (ADR 0026).
+/// (ADR 0036); an ask row waits for nothing, as a verify, title, description or suggestions row
+/// does (ADR 0026, ADR 0035).
 macro_rules! outbox_thread_rule {
     () => {
-        "(o.kind IN ('cancel', 'verify', 'ask', 'title', 'description') OR NOT EXISTS ( \
+        "(o.kind IN ('cancel', 'verify', 'ask', 'title', 'description', 'suggestions') OR NOT EXISTS ( \
             SELECT 1 FROM outbox p \
             WHERE p.thread_id = o.thread_id AND p.kind = o.kind \
               AND p.ord < o.ord AND p.status IN ('pending', 'inflight')))"
@@ -2876,7 +2901,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 39);
+        assert_eq!(migrator.migrations().len(), 40);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and

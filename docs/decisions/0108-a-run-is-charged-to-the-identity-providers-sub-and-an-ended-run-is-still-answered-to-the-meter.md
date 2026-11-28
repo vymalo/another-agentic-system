@@ -9,7 +9,7 @@ sidebarTitle: "0108 · A run is charged to the sub"
   hours; the run id the meter sends is the annotation, not the hash.* Amends [ADR 0084](0084-the-run-lease-the-broker-binds-a-run-and-lends-its-model-credential.md)
   (decision 6 and the two status notes of 2026-11-24 on `accountId`). **Open: ANR-Q139** (the owner's, on the board): whether the account
   is to be the `sub` exactly as the provider issues it rather than the orchestrator's trimmed, lower-cased `UserId`; this record
-  states what holds today. **Amended (2026-11-27, ANR-1163):** the MCP surface's known gap (below) is closed. **Amended (2026-11-27, ANR-1186):** under a claim other than `email` and `sub` an MCP user is what that claim yields. **Amended (2026-11-28, ANR-1321):** the same `sub` is the account of a person's own agent (the platform's `AgentService.spec.account`), and a `provisioner` section is held to the meter's startup rule of decision 1, `auth.mode: jwt` with `auth.jwt.userClaim: sub` ([ADR 0103](0103-a-persons-own-agent-is-made-and-kept-ready-before-their-message-is-accepted.md), amended the same day).
+  states what holds today. **Amended (2026-11-27, ANR-1163):** the MCP surface's known gap (below) is closed. **Amended (2026-11-27, ANR-1186):** under a claim other than `email` and `sub` an MCP user is what that claim yields. **Amended (2026-11-28, ANR-1321):** the same `sub` is the account of a person's own agent (the platform's `AgentService.spec.account`), and a `provisioner` section is held to the meter's startup rule of decision 1, `auth.mode: jwt` with `auth.jwt.userClaim: sub` ([ADR 0103](0103-a-persons-own-agent-is-made-and-kept-ready-before-their-message-is-accepted.md), amended the same day). **Amended (2026-11-28, ANR-Q181):** the owner key itself becomes the `sub` — every owner column moves, see the last note.
 - **Numbering (2026-11-27):** written as 0106, renumbered to 0107 because an open pull request (#616) took 0106, and to 0108 because #620 (the SQL adapters' ADR) landed 0107.
 
 ## Context
@@ -162,3 +162,24 @@ stateDiagram-v2
   deployment, and a refusal at the far end is a leak at the near one.
 - **Accepting the hash label at the route.** It cannot be reversed to the run; the broker would have to keep the hash beside
   every run, and a collision (12 hex) would charge one person's pod to another.
+
+## Amended (2026-11-28, ANR-Q181): the owner key itself is the `sub`
+
+The owner answered Q85 (ANR-Q181, 2026-11-28): *"Migrate to sub"*. The account the meter and a person's own agent see is no
+longer the only `sub`: **every owner key becomes the `sub`**, so a deployment can run `auth.jwt.userClaim: sub` and the rows
+that exist today are still the person's.
+
+- **What moves.** `Principal.user` is filled from `auth.jwt.userClaim`; the rows that hold an e-mail today move through one
+  map: `threads.owner` (and everything keyed by a thread), a person's MCP servers and their sealed credential,
+  `account_links`, the memory notes and settings (ADR 0091), the prompt library (ADR 0070), the usage ledger (ADR 0065), the
+  search index (ADR 0068), the notification devices and settings (ADR 0077), and `Job.route` (ADR 0103).
+- **How.** `owner_sub_map` (migration `0041`) holds the `sub` ↔ e-mail mapping, loaded from the identity provider's export;
+  no row is guessed. `orchestrator owners report` (ANR-1523) is the dry run: per owner column, the rows the map holds and
+  the owners it does not, which the operator decides (keep, erase, a support procedure). The move itself is
+  **operator-driven** (ANR-1524): `orchestrator owners migrate` runs `orch_owner_move()` (migration `0042`) in one
+  transaction over every relation with an `owner` column — the secrets store's tables included, which is why it cannot be a
+  boot migration — leaves a row whose owner is not in the map as it is, refuses while any owner has no `sub`, and moves
+  nothing on a second run. `--revert` reads the map the other way and is refused when one `sub` has two e-mails (a merge
+  cannot be split). The `userClaim: sub` e2e is ANR-1525.
+- **Until it has run**, switching the claim on a deployment with rows makes them not theirs; the startup rule still refuses
+  a `provisioner` or the meter under `email`, and its message points at the report and the migration.

@@ -19,6 +19,12 @@ export const ACTIVITY = {
   /** A message on a finished thread started the thread's next job (ADR 0020): `{job}`, from 2. */
   job: "vymalo.job",
   /**
+   * The next things the person could say, offered under a job's final answer (ADR 0035, amended
+   * 2026-11-28). They **fill the message box and never send** (ADR 0013, rule 7): the card carries
+   * the job and at most three suggestions, and a tap is a draft, not a message.
+   */
+  suggestions: "vymalo.suggestions",
+  /**
    * The thread began as a copy of another (ADR 0029): where the copy ends. A run of its own; the
    * chat draws it as a divider.
    */
@@ -379,6 +385,14 @@ export type AskContent = WithActor<{
   artifacts?: AskArtifact[];
   error?: string;
 }>;
+
+/**
+ * `vymalo.suggestions` (ADR 0035, amended 2026-11-28): the next things the person could say, after
+ * the final answer of `job`. They are not the thread's state: a card of their own, scoped to the
+ * job, and a tap fills the message box (it never sends, ADR 0013 rule 7). Untrusted text, bounded
+ * by the contract: at most three strings of at most 80 characters each.
+ */
+export type SuggestionsContent = WithActor<{ job: number; suggestions: string[] }>;
 
 /** `job` of a `STATE_SNAPSHOT` and of `Thread` (chat-api.yaml, `ThreadJob`): only under a gate. */
 export type JobView = {
@@ -860,6 +874,37 @@ export function parseJob(v: unknown): JobView | null {
     maxAttempts,
     gate: Array.isArray(v.gate) ? v.gate.filter((x): x is string => typeof x === "string") : [],
     ...(sha ? { sha } : {}),
+  };
+}
+
+/** How many suggestions a card may carry, and how long each may be (docs/api/agui.md). */
+const MAX_SUGGESTIONS = 3;
+const MAX_SUGGESTION = 80;
+
+/**
+ * `vymalo.suggestions`; a payload without a job or with no suggestion this build can show renders
+ * nothing. A suggestion that is not a string, is empty or is longer than the contract's 80
+ * characters is dropped and the card is kept (the orchestrator's door checked it already, and the
+ * log is data).
+ */
+export function parseSuggestions(v: unknown): SuggestionsContent | null {
+  if (!isRecord(v)) return null;
+  const job = positiveInt(v.job);
+  if (job === undefined) return null;
+  const suggestions = Array.isArray(v.suggestions)
+    ? v.suggestions
+        .filter((s): s is string => typeof s === "string")
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0 && [...s].length <= MAX_SUGGESTION)
+        .slice(0, MAX_SUGGESTIONS)
+    : [];
+  if (suggestions.length === 0) return null;
+  const actor = readActor(v.actor);
+  return {
+    job,
+    suggestions,
+    ...(actor ? { actor } : {}),
+    ...readAt(v),
   };
 }
 

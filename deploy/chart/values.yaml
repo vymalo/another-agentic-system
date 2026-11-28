@@ -505,7 +505,7 @@ web:
     repository: ghcr.io/vymalo/another-agentic-system/web
     # Bumped by .github/workflows/web.yml. The image is built with NEXT_PUBLIC_SIGN_IN_PATH=/oauth2/start,
     # which Next inlines at build time: images before the one of this chart's first release have none.
-    tag: sha-1ed5335
+    tag: sha-acd51c6
     pullPolicy: IfNotPresent
   replicas: 1
   resources:
@@ -915,6 +915,15 @@ database:
       max_client_conn: "1000"
       default_pool_size: "20"
   # Backups of this cluster are `backup` below (OFF by default; deploy/chart/README.md, "Backups").
+  # An EXTERNAL database: the orchestrator's database is on a PostgreSQL this chart does not make (a cluster shared by several services, say). With
+  # `enabled: true` the chart renders no CNPG `Cluster`, no `Database`, no managed role and no `Pooler`, and the orchestrator reads its connection
+  # string from the key `uriKey` of the existing Secret `existingSecret`, in the release's namespace (README.md, "An external database"). The
+  # Secret is the deployer's: nothing of it passes through this chart. Refused with it: `database.pooler`, `backup`, `chat`, `browser` and
+  # `sharedDatabase` (each needs a cluster of this release, to make its own role and database). OFF: nothing of it is rendered.
+  external:
+    enabled: false
+    existingSecret: ""
+    uriKey: uri
 
 # Continuous backups of the database cluster above to an S3 bucket, by the barman-cloud plugin of CloudNativePG (issue #151; ADR 0041,
 # amended 2026-10-17): WAL archiving and a daily base backup, a restore into a NEW cluster (README.md, "Backups"). OFF: nothing of it is

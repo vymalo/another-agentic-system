@@ -51,8 +51,9 @@ public `ui` subset of this file from [`GET /api/config`](#get-apiconfig).
   none: a rule cannot be checked on a value that is not there.
 - **Anchors and aliases** are resolved by the parser and merge keys (`<<:`) are applied before validation; a YAML tag
   (`!something`) is an error.
-- **A key that selects an implementation** (`artifacts.store`, `secrets.store`, `auth.mode`, a surface in `server.surfaces`) names only
-  what this build compiled in; anything else is exit 78 naming the Cargo feature, as `ORCH_SURFACES` does today.
+- **A key that selects an implementation** (`artifacts.store`, `secrets.store`, `auth.mode`, a surface in `server.surfaces`,
+  `promptStatement.signer`) names only what this build compiled in; anything else is exit 78 naming the Cargo feature, as
+  `ORCH_SURFACES` does today.
 - The JSON Schema of the file is generated from the Rust types (`schemars`) and committed at
   [`docs/api/config.schema.json`](config.schema.json); a test fails when the types and the committed file differ
   (regenerate with `UPDATE_SCHEMA=1 cargo test -p orch-config --test schema`, as the goldens do with `UPDATE_GOLDEN=1`).
@@ -112,6 +113,10 @@ tasks:
     system: { inline: "Say in one or two sentences what the person wants and where it stands." }
     maxTokens: 160
     recompute: { minNewMessages: 4 }
+  suggestions:
+    endpoint: small
+    model: small-model
+    maxTokens: 200
 ui:
   showDescriptions: true
   languages: [en-GB, fr-FR, gsw-CH, fur-IT]
@@ -198,7 +203,7 @@ secret variable of today stands for a reference to itself: `ORCH_MODEL_API_KEY` 
 | `server.role` | `all` \| `control-plane` \| `worker`, `all` | `ORCH_ROLE` (**kept**: a process override, see below) | now |
 | `server.instanceId` | string, `$HOSTNAME-<uuid>` | `ORCH_INSTANCE_ID` (**kept**: a process override) | now |
 | `server.surfaces` | list of `agui`, `mcp`, `thread-tools`, `webhook-generic`, `webhook-github`; `[agui]` | `ORCH_SURFACES` (a comma list) | now |
-| `server.publicOrigin` | origin in its normal form (`http` or `https`, lower-case host, an international name as punycode, no default port, credentials, path, query, fragment or trailing slash); none | — | now; [ADR 0087](../decisions/0087-a-signing-app-signs-each-prompt-and-the-orchestrator-refuses-an-unsigned-one.md), card ANR-1422. The deployment's canonical API origin: the `aud` kept beside a person's signed prompt, **never** taken from a request. **Required when `auth.signingClients` lists a client**: absent or empty, the process does not start (78, naming the key). With none listed it may be absent, and an envelope an unlisted client sends is then carried with no claims. `production` refuses `http://` except for `localhost` and a loopback address. There is no variable. It is not `server.publicUrl`, which makes links |
+| `server.publicOrigin` | origin in its normal form (`http` or `https`, lower-case host, an international name as punycode, no default port, credentials, path, query, fragment or trailing slash); none | — | now; [ADR 0087](../decisions/0087-a-signing-app-signs-each-prompt-and-the-orchestrator-refuses-an-unsigned-one.md), card ANR-1422. The deployment's canonical API origin: the `aud` kept beside a person's signed prompt (a run's and, since ANR-1441, a helper-session start's), **never** taken from a request. **Required when `auth.signingClients` lists a client**: absent or empty, the process does not start (78, naming the key). With none listed it may be absent, and an envelope an unlisted client sends is then carried with no claims. `production` refuses `http://` except for `localhost` and a loopback address. There is no variable. It is not `server.publicUrl`, which makes links |
 | `server.publicUrl` | origin, none | `ORCH_PUBLIC_URL` | now |
 | `server.minClientVersion` | one to four dotted decimal numbers of at most nine digits (`1.4.0`); none (no client is refused) | — | now. The lowest application version served: see [client-version.md](client-version.md). A request of the resource API whose client states a lower version in `X-Client-Version`, an unreadable one or none gets the problem `client_update_required` (426); the health, public-share and OAuth routes are not asked |
 | `server.cors.allowedOrigins` | list of at least one exact origin, `scheme://host[:port]` with no path, query, fragment, credentials or trailing slash, any scheme (`tauri://localhost`, `http://tauri.localhost`), an `http(s)` one as a browser sends it (lower case, no default port, the host in ASCII: `https://xn--bcher-kva.example`, not `https://bücher.example:443`), never `*` or `null`, each once; none (no CORS header at all) | — | now; [ADR 0047](../decisions/0047-one-ui-for-web-desktop-and-mobile-each-signs-in-as-a-public-oauth-client.md). The pages of these origins may call every route (the desktop and mobile apps): a preflight is answered before identity (any origin's, but only a listed one gets `Access-Control-Allow-Origin`), the request headers `Authorization`, `DPoP`, `Content-Type`, `Accept`, `Last-Event-ID`, `X-Web-Revision` and `X-Client-Version` are allowed, `WWW-Authenticate`, `Date` and `Content-Disposition` are exposed, and **credentials never are** (no cookie crosses origins; the apps send DPoP-bound tokens). `production` refuses `http://` except for `localhost`, a loopback address and a name under `.localhost` |
@@ -213,6 +218,7 @@ secret variable of today stands for a reference to itself: `ORCH_MODEL_API_KEY` 
 | `database.url` | **secret** (required) | `DATABASE_URL` | now |
 | `database.directUrl` | **secret**, none; never the same text as `database.url` (exit 78 naming the key) | `DATABASE_DIRECT_URL` | now; [Database behind a pooler](#database-behind-a-pooler). The database itself, for what cannot go through a transaction-mode pooler: the migrations at boot, the `LISTEN` connection and the commands that open the database. Absent: everything uses `database.url`, as before |
 | `database.maxConnections` | ≥ 2, `10` | `DATABASE_MAX_CONNECTIONS` | now |
+| `database.statementTimeoutMs` | ≥ 0 (`0` is no limit), `30000` | `DATABASE_STATEMENT_TIMEOUT_MS` | now; card ANR-845. How long one statement of a request may run, in milliseconds: every transaction sets it as a `SET LOCAL statement_timeout`, so a statement the planner or a lock makes misbehave is canceled by the server (`57014`) and its pooled connection comes back instead of starving the pool. A transaction-mode pooler is unaffected (the setting ends with the transaction); the `LISTEN` connection and the migrations are exempt; `0` turns it off |
 | `dispatcher.concurrency` | ≥ 1, `32` | `DISPATCHER_CONCURRENCY` | now |
 | `dispatcher.outboxLeaseSecs` | ≥ 3, `30` | `OUTBOX_LEASE_SECS` | now |
 | `dispatcher.order` | `fair` \| `fifo`, `fair` | — | now; [ADR 0066](../decisions/0066-a-fair-share-of-the-dispatcher.md). Which due rows a claim takes first when more are waiting than there are free slots. `fair`: the person (the owner of the row's thread) with the fewest jobs running gets the next free slot, and among equals the oldest row; with one person it is the oldest-first order, and a `cancel` row always goes first. `fifo`: the oldest row first, whoever it is for, as before the ADR; a switch to roll back to. A job that runs is never taken back. |
@@ -286,7 +292,7 @@ With the feature `agent-local`, the URL the in-process agents' notifier listens 
 - **`LISTEN`.** PgBouncer's own feature map lists `LISTEN` as never supported in transaction pooling (pgbouncer.org/features.html). Observed against PgBouncer 1.22.0: a listener taken from a pooled pool believes it is attached and hears nothing, and PgBouncer logs `got packet 'A' from server when not linked`. A `NOTIFY` is a single statement and pools fine.
 - **The migration lock.** `sqlx-postgres` 0.9.0 takes `SELECT pg_advisory_lock($1)` and releases it with `pg_advisory_unlock` (`src/migrate.rs`, read at 0.9.0), and `orch-pg-migrate`, which the thread store and the secret store migrate with since sys#382 E1, takes the same lock (`crates/pg-migrate`). Observed against PgBouncer 1.22.0: eight replicas migrating through a pooled pool race, so a migration runs twice and fails (`column ... already exists`) or a lock is left held on a server connection nobody owns, which would stop the next replica's migration. Each replica's migration therefore runs on one connection of its own to `directUrl`, closed when it is done.
 
-**What is safe through a pooler:** every other lock the orchestrator takes is transaction-scoped (`pg_advisory_xact_lock`, in the thread store, the people's server definitions, the secret store and adam-rs's journal), and every setting is `SET LOCAL lock_timeout`, `set_config(.., true)` or `SET TRANSACTION`, so none outlives its transaction. *Verified 2026-10-28* by reading every `advisory`, `SET` and `set_config` in `orchestrator/crates` and `orchestrator/bin`, and by running the whole of `orch-store-postgres`, `orch-secrets-pg` and the binary's Postgres tests through PgBouncer in transaction mode (`orchestrator.yml`, job `pooler`).
+**What is safe through a pooler:** every other lock the orchestrator takes is transaction-scoped (`pg_advisory_xact_lock`, in the thread store, the people's server definitions, the secret store and adam-rs's journal), and every setting is `SET LOCAL lock_timeout`, `set_config(.., true)` or `SET TRANSACTION`, so none outlives its transaction. The request pool's `database.statementTimeoutMs` is one of them: each transaction sets it with `SET LOCAL statement_timeout` (default 30 s), so a slow statement cannot hold a pooled connection past it. *Verified 2026-10-28* by reading every `advisory`, `SET` and `set_config` in `orchestrator/crates` and `orchestrator/bin`, and by running the whole of `orch-store-postgres`, `orch-secrets-pg` and the binary's Postgres tests through PgBouncer in transaction mode (`orchestrator.yml`, job `pooler`).
 
 **What the pooler must be:**
 
@@ -349,6 +355,7 @@ with the same member names as an agent entry's `gate` in the agents file, plus t
 | `tasks.description.endpoint`, `.model`, `.system`, `.maxTokens`, `.language` | as the title's; `maxTokens` 1 to 1024, `160`; default guidance: "Describe in one or two sentences what the conversation is about now: what the person wants and where it stands." | — | now. **No `tasks.description`, no descriptions**: no row, no model call |
 | `tasks.description.maxChars` | 40 to 500, `300`; the cleaned answer is cut to it at a word | — | now |
 | `tasks.description.recompute.minNewMessages` | ≥ 1, `4`; the messages (the person's, and the agent's final words) since the last description before a new one is asked for; fewer is **no model call** | — | now |
+| `tasks.suggestions.endpoint`, `.model`, `.system`, `.maxTokens`, `.language` | as the title's; `maxTokens` 1 to 512, `200`; default guidance: "Offer up to three short next things the person could say or ask, one per line." | — | now. **No `tasks.suggestions`, no suggestions**: no row, no model call. Asked for after a job's final answer (`done` or `blocked`), at most once per job, from the **last exchange only**; the answer is at most 3 suggestions of at most 80 characters each (the core's fixed form, not a setting), logged as one `thread_suggested`, and they **fill the message box and never send** (ADR 0013, rule 7). A fork inherits none |
 | `tasks.turnSummary`, `tasks.stepLabel` | names kept for later tasks | — | reserved, no PR yet: refused |
 | `ui.showDescriptions` | boolean, `true`; whether the web shows a thread's description (the API returns it either way) | — | now, served by [`GET /api/config`](#get-apiconfig); the web reads it (PR S19) |
 | `ui.languages` | a list of 1 to 32 language tags, none twice (subtags are case-insensitive); each a **language, an optional script of 4 letters and an optional region of 2 letters or 3 digits**, at most 35 bytes — the shape the picker sends, narrower than the tag a message may carry; default `en-GB`, `fr-FR`, `gsw-CH`, `fur-IT` ([ADR 0085](../decisions/0085-the-interface-language-travels-with-the-message-as-a-hint.md)). **The interface languages this deployment offers**: the web draws a picker for exactly these, and the tag a person picks rides each message as `locale/v1`. A tag is data, not a protocol variant, so a deployment names its own list | — | now, served by [`GET /api/config`](#get-apiconfig); the web reads it (ANR-957). An image that does not know the key refuses it (the `ui` section is closed), and a tag outside the picker's shape is refused at startup rather than offered to nobody |
@@ -596,6 +603,38 @@ The refusals name the key path (`usage.prices.models[1].cachedInput`) and say wh
 line is priced (one division per line, rounded half up, and what makes a line unpriced) is in
 [`chat-api.yaml`](chat-api.yaml) `GET /api/me/usage` and ADR 0065.
 
+### `promptStatement`
+
+*Built 2026-11-28 (ANR-1430; [ADR 0087](../decisions/0087-a-signing-app-signs-each-prompt-and-the-orchestrator-refuses-an-unsigned-one.md),
+the note of 2026-11-25).* On the cloud path the orchestrator signs a **prompt statement** of its own beside the person's
+envelope, and the verifier behind the model gateway's authorizer checks it. This section is the statement's `aud` and the
+key it signs with. **Absent: signing is off.** The process starts, and **no statement metadata goes with an agent's
+messages**, even to an agent whose card lists the `prompt-statement/v1` extension; a verifier must then refuse those
+calls. The file is read once at startup, so a change is a restart. The section has no variable.
+
+| Key | Type, default | Replaces | When |
+|---|---|---|---|
+| `promptStatement.aud` | an origin in its normal form, like `https://gateway.example.com`: `http` or `https`, a lower-case host (an international name as punycode), a port only when it is not the scheme's default, and nothing after it, not even a slash; required with the section. The model gateway's origin: the `aud` of every statement, taken from here and never from a request. A deployment's value, not a constant | — | now |
+| `promptStatement.signer` | `static`, required with the section. The only signer built: an Ed25519 key and a certificate chain read from files, **never renewed or revoked**, which is why it is for tests and a `production` process refuses it. It needs the binary's off-by-default Cargo feature `prompt-signer-static`; a build without it refuses the file (exit 78) rather than signing nothing. The PKI signer is its own change | — | now |
+| `promptStatement.static.key` | **secret**, required with `signer: static`. The Ed25519 private key, a PKCS#8 PEM block (`openssl genpkey -algorithm ed25519`), by reference. A value that is not one stops the process at startup (exit 78), naming this key and never its text | — | now |
+| `promptStatement.static.chain` | a file of PEM certificates, 1 to 1024 characters, required with `signer: static`: the leaf first, the root left out. Relative to the configuration file's directory, read at startup, and the file must hold a `CERTIFICATE` block | — | now |
+
+A `production` process refuses `promptStatement.signer: static` (exit 78, naming the key): a deployment's signer is
+certified by a PKI and renews itself, and this one is a test signer. The same file starts in `development`, where the
+binary decides whether its feature is in the build. `promptStatement.aud` follows `server.publicOrigin`'s rules: an
+origin in its normal form, and `production` refuses a plain `http://` one except for `localhost`, `127.0.0.1` and
+`[::1]`. With no signer, nothing is signed: the section is the only way to have one, and a section without a signer is a
+shape error.
+
+```yaml [orchestrator.yaml]
+promptStatement:
+  aud: https://gateway.example.com
+  signer: static
+  static:
+    key: { file: /run/secrets/orchestrator/prompt-signer.key }
+    chain: /etc/orchestrator/prompt-signer-chain.pem
+```
+
 ### `toolServers`
 
 *Built 2026-10-02 ([ADR 0024](../decisions/0024-mcp-tools-attached-per-conversation.md), slice 8).* The MCP servers a person may
@@ -624,8 +663,8 @@ application, the API and the log hold only the part that is not secret. Replaces
 
 A server's `signing.key` is a secret of the contract too, by the same rules (a reference, resolved at startup, printed by `--print-config` as the
 reference): **the nineteenth in the schema**, counting the ones that later changes added (the run routes'
-`server.internal.token` and `server.internal.agents`, ADR 0084; `secrets.openbao.token` is the twentieth, and `server.internal.meter`, ADR 0108, the twenty-first); the list the test
-`the_secrets_are_the_twenty_one_the_contract_names` keeps is the authority. A server's `bearer` and each of its `headers` are two of the **fourteen** secrets of the contract (the ten of ADR 0032, the
+`server.internal.token` and `server.internal.agents`, ADR 0084; `secrets.openbao.token` is the twentieth, `server.internal.meter`, ADR 0108, the twenty-first, and `promptStatement.static.key`, ADR 0087, the twenty-second); the list the test
+`the_secrets_are_the_twenty_two_the_contract_names` keeps is the authority. A server's `bearer` and each of its `headers` are two of the **fourteen** secrets of the contract (the ten of ADR 0032, the
 two here and the two of `sharing`): a reference, resolved at startup, with an error that names the key and the variable or path and never a value, and
 printed by `--print-config` as the reference. The public part of each server (`id`, `name`, `description`, `icon`, `tools`,
 `agents`, the timeout) is what reaches the application; `GET /api/tool-servers` shows the first four and `agents`, never the

@@ -395,6 +395,7 @@ type Stack = PortSet<
     ConfiguredAuth,
     ConfiguredArtifacts,
     ConfiguredUserTools,
+    crate::config::ConfiguredSigner,
 >;
 
 /// The platform's registry client, when `AGENT_REGISTRY_URL` is set.
@@ -489,9 +490,16 @@ struct Shared {
 
 /// Connects, migrates and builds the [`App`] every role runs on.
 async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
-    let store = PgStore::connect_with(&cfg.database_url, cfg.database_max_connections)
-        .await
-        .context("cannot connect to Postgres (DATABASE_URL)")?;
+    // `0` is no bound, as `database.statementTimeoutMs` says it.
+    let statement_timeout = (cfg.database_statement_timeout_ms > 0)
+        .then(|| Duration::from_millis(cfg.database_statement_timeout_ms));
+    let store = PgStore::connect_with_statement_timeout(
+        &cfg.database_url,
+        cfg.database_max_connections,
+        statement_timeout,
+    )
+    .await
+    .context("cannot connect to Postgres (DATABASE_URL)")?;
     // Idempotent and serialised by the migrator's advisory lock (sqlx's, taken by orch-pg-migrate):
     // every replica may run it at boot. That lock is a session lock, so with a pooler in front
     // (`database.directUrl`) the migrations run on a connection of the database itself, and so does
@@ -608,6 +616,9 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
                     .context("cannot build the model endpoints (models.endpoints)")?,
                 auth,
                 registry: CompositeRegistry::new(directory.fixed_registry(), platform),
+                // The prompt signer the file selected, if any (ADR 0087): ANR-1431 is its first
+                // user, and nothing reads it yet.
+                prompt_signer: cfg.prompt_signer.clone(),
             },
             directory,
             app_config,
@@ -765,8 +776,10 @@ fn control_plane_router(cfg: &Config, app: &Arc<App<Stack>>) -> Result<Router, C
             })
             .transpose()?,
         client_metadata,
-        // the same list the AG-UI surface is given (ADR 0087): `startChildSession` asks it too
+        // the same list and origin the AG-UI surface is given (ADR 0087): `startChildSession`
+        // asks the list and keeps the claims `server.publicOrigin` gives them an `aud` for
         signing_clients: cfg.auth.signing_clients.clone(),
+        public_origin: cfg.public_origin.as_deref().map(Arc::from),
         ..ApiConfig::default()
     };
     // Public sharing needs the rate limit of the public routes (ADR 0040, section 10): the order

@@ -1489,7 +1489,7 @@ export class Projector {
     };
   }
 
-  private openRun(e: Event, out: Ev[], superseding = false) {
+  private openRun(e: Event, out: Ev[], superseding = false, snapshot = true) {
     const runId = str(e.data.runId) ?? `run-${e.seq}`;
     this.run = { runId };
     // a rename (or a description) says what the thread is in and changes none of it, and neither
@@ -1497,6 +1497,8 @@ export class Projector {
     if (
       e.kind !== "thread_titled" &&
       e.kind !== "thread_described" &&
+      // the suggestions are a card, not the thread's state: a run of their own changes nothing
+      e.kind !== "thread_suggested" &&
       e.kind !== "ask_started" &&
       e.kind !== "ask_finished" &&
       e.kind !== "model_usage" &&
@@ -1518,7 +1520,7 @@ export class Projector {
       runId,
       protocolVersion: "1.0",
     });
-    out.push(this.snapshot());
+    if (snapshot) out.push(this.snapshot());
   }
 
   private ensureInvocation(e: Event, out: Ev[]): Invocation {
@@ -1753,11 +1755,13 @@ export class Projector {
     if (!this.run && finished && e.kind === "user_message") this.beginJob(this.jobNumber + 1);
     if (jobStart !== undefined && jobStart !== this.jobNumber) this.beginJob(jobStart);
     const wasOpen = this.run !== null;
-    // (a session event opens a run only when it says something: `ensureRun`, in its own handler)
+    // (a session event opens a run only when it says something: `ensureRun`, in its own handler;
+    // the suggestions open their run themselves, with the snapshot where the real projection says it)
     if (
       !this.run &&
       e.kind !== "user_message" &&
       e.kind !== "thread_state" &&
+      e.kind !== "thread_suggested" &&
       !isSessionKind(e.kind)
     ) {
       this.openRun(e, out);
@@ -2217,6 +2221,35 @@ export class Projector {
           this.checksFailed && e.data.retryable !== true ? "checks_failed" : "delivery_failed";
         this.failure = { message, code };
         this.lastWasError = true;
+        break;
+      }
+      // The suggestions under a job's final answer (ADR 0035, amended 2026-11-28; the real
+      // projection's `on_thread_suggested`): a card of their own, `suggestions-<job>`, which fills
+      // the message box and never sends (ADR 0013, rule 7). Inside a run: the card. Outside any run
+      // with the thread active: the run opens (with the snapshot) and holds it. Otherwise a
+      // producer-initiated run of its own holds the card and closes at once, which the web drops
+      // when it has nothing else to show for it.
+      case "thread_suggested": {
+        const active =
+          this.state === "queued" || this.state === "working" || this.state === "verifying";
+        // the real `open_run(.., snapshot = active)`: an active thread's run opens with the
+        // snapshot, and one that is over closes at once with the snapshot after the card
+        if (!this.run) this.openRun(e, out, false, active);
+        const job = Number(e.data.job);
+        out.push({
+          type: "ACTIVITY_SNAPSHOT",
+          messageId: `suggestions-${job}`,
+          activityType: "vymalo.suggestions",
+          content: {
+            job,
+            suggestions: Array.isArray(e.data.suggestions)
+              ? e.data.suggestions.filter((s): s is string => typeof s === "string")
+              : [],
+            at: e.at,
+          },
+          metadata: actorMeta(e),
+        });
+        if (!wasOpen) this.settle(out);
         break;
       }
       // A person renamed the thread (the real projection's `on_thread_titled`), or the thread was

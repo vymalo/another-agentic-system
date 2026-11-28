@@ -492,6 +492,13 @@
           "minimum": 2,
           "type": "integer"
         },
+        "statementTimeoutMs": {
+          "default": 30000,
+          "description": "How long one statement of a request may run, in milliseconds (default 30000; `0` is no limit). Applied to every transaction as a `SET LOCAL statement_timeout`, so a transaction that the planner or a lock makes misbehave gives its pooled connection back instead of holding it (a transaction-mode pooler is unaffected: the setting ends with the transaction). The `LISTEN` connection and the migrations are exempt. Replaces `DATABASE_STATEMENT_TIMEOUT_MS`.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
         "url": {
           "$ref": "#/$defs/SecretRef",
           "description": "The connection string, a secret. Replaces `DATABASE_URL`."
@@ -919,6 +926,57 @@
           "type": "object"
         }
       ]
+    },
+    "PromptSignerKind": {
+      "description": "Which prompt signer the deployment uses (ADR 0087). Closed, so a kind added later fails to compile wherever one is matched.",
+      "enum": [
+        "static"
+      ],
+      "type": "string"
+    },
+    "PromptStatement": {
+      "additionalProperties": false,
+      "description": "The prompt statement the orchestrator signs on the cloud path (ADR 0087, the note of 2026-11-25).",
+      "properties": {
+        "aud": {
+          "description": "The statement's `aud`: the model gateway's origin, the one the verifier behind its authorizer expects (ADR 0087, the note of 2026-11-25). It is a deployment's value, so it is configuration and not a constant. Written in its normal form like `server.publicOrigin`: `http` or `https`, a lower-case host (an international name as punycode), a port only when it is not the scheme's default, and nothing after it, not even a slash, for example `https://gateway.example.com`; a `production` process takes `http` only for the loopback.",
+          "type": "string"
+        },
+        "signer": {
+          "$ref": "#/$defs/PromptSignerKind",
+          "description": "The signer. `static` is the only one built: an Ed25519 key and a certificate chain from files, never renewed, **for tests**; it needs the Cargo feature `prompt-signer-static` of the binary and is refused when `server.environment` is `production` (a deployment's signer is certified by a PKI, its own change). The section is absent when nothing is signed."
+        },
+        "static": {
+          "$ref": "#/$defs/PromptStatementStatic",
+          "description": "`promptStatement.static`: the key and chain of the static signer. Required with `signer: static`, and refused with any other signer."
+        }
+      },
+      "required": [
+        "aud",
+        "signer"
+      ],
+      "type": "object"
+    },
+    "PromptStatementStatic": {
+      "additionalProperties": false,
+      "description": "The static prompt signer's two files (ADR 0087). **Not for a deployment.**",
+      "properties": {
+        "chain": {
+          "description": "A file of PEM certificates: the leaf first, the root left out. Relative to the configuration file's directory, read at startup. A certificate is public, but it is read through the same door as a secret.",
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        },
+        "key": {
+          "$ref": "#/$defs/SecretRef",
+          "description": "The Ed25519 private key the statement is signed with, a PKCS#8 PEM block (`openssl genpkey -algorithm ed25519`), **a secret** by reference. A value that is not one stops the process at startup (exit 78), naming this key and never its text."
+        }
+      },
+      "required": [
+        "key",
+        "chain"
+      ],
+      "type": "object"
     },
     "ProvisionedKind": {
       "description": "The kinds of agent made for each person. The shared chat agent is never one of them.",
@@ -1498,6 +1556,44 @@
       },
       "type": "object"
     },
+    "SuggestionsTask": {
+      "additionalProperties": false,
+      "description": "The suggestions task: after a job's final answer, the model is asked for at most three short next things the person could say (ADR 0035, amended 2026-11-28).",
+      "properties": {
+        "endpoint": {
+          "description": "The name of an endpoint in `models.endpoints`.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "language": {
+          "$ref": "#/$defs/Language",
+          "default": "conversation",
+          "description": "The language of the suggestions: the person's (`conversation`, the default) or a fixed one."
+        },
+        "maxTokens": {
+          "default": 200,
+          "description": "Most tokens of answer, 1 to 512 (default 200).",
+          "format": "uint32",
+          "maximum": 512,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "model": {
+          "description": "The model's name at the endpoint.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "system": {
+          "$ref": "#/$defs/Prompt",
+          "description": "The guidance that says what to write and in what style, in place of the core's own; read once at startup. The core always adds the form of the answer (at most three suggestions, one per line, at most 80 characters each), the data clause, the fence around the conversation and the language line, last, whatever this says."
+        }
+      },
+      "required": [
+        "endpoint",
+        "model"
+      ],
+      "type": "object"
+    },
     "Surface": {
       "description": "An interaction surface: a set of HTTP routes the orchestrator can mount. `agui`: the AG-UI routes the web speaks (ADR 0012). `mcp`: the MCP server at `/mcp` (ADR 0019; needs `mcp.tokensFile` and `mcp.allowedHosts`). `thread-tools`: the per-thread MCP endpoint (`thread-tools/v1`; needs `threadTools.url` and `secret`). `webhook-generic`: `POST /webhooks/ci`, the generic signed CI report (needs `webhooks.generic`). `webhook-github`: `POST /webhooks/github`, GitHub's own deliveries (needs `webhooks.github`).",
       "enum": [
@@ -1516,6 +1612,10 @@
         "description": {
           "$ref": "#/$defs/DescriptionTask",
           "description": "The thread description. Absent: threads have none."
+        },
+        "suggestions": {
+          "$ref": "#/$defs/SuggestionsTask",
+          "description": "The suggestions offered under a job's finished answer. Absent: none are offered."
         },
         "title": {
           "$ref": "#/$defs/TitleTask",
@@ -2236,6 +2336,10 @@
         "endpoints": {}
       },
       "description": "The OpenAI-compatible endpoints the orchestrator asks itself (ADR 0005, ADR 0035)."
+    },
+    "promptStatement": {
+      "$ref": "#/$defs/PromptStatement",
+      "description": "The prompt statement the orchestrator signs on the cloud path (ADR 0087, the note of 2026-11-25): the `aud` it is for and the signer. Absent: signing is off, and **no statement metadata goes with an agent's messages**, even to an agent whose card lists the `prompt-statement/v1` extension."
     },
     "provisioner": {
       "$ref": "#/$defs/Provisioner",

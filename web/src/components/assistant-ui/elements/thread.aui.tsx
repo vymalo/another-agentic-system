@@ -32,6 +32,7 @@ import { type EarlierControl, useEarlierControl } from "@/features/chat/componen
 import { LiveDraft, useLiveDrafts } from "@/features/chat/components/live-drafts";
 import { QuoteButton } from "@/features/chat/components/quote";
 import { TurnSummaryLine } from "@/features/chat/components/steps/turn-summary";
+import { SuggestionChips } from "@/features/chat/components/suggestion-chips";
 import { reasoningIdOf, Thinking } from "@/features/chat/components/thinking";
 import { useThreadView } from "@/features/chat/components/thread-view";
 import { drawnDrafts, drawnReasoning } from "@/features/chat/lib/agui/live-drafts";
@@ -44,6 +45,7 @@ import {
   parseActorRun,
   parseAnswers,
   parseFork,
+  parseSuggestions,
   parseTools,
 } from "@/features/chat/lib/agui/vymalo";
 import { drawsPart, isAnswerPart, isStepPart } from "@/features/chat/lib/steps";
@@ -614,6 +616,13 @@ export const AssistantMessage: FC = () => {
   const starts = content.flatMap((p) =>
     p.type === "data" && p.name === startPart && isHomeCard(p.data) ? [p.data] : [],
   );
+  // the suggestions under a job's final answer (ADR 0035, amended 2026-11-28): a card of their
+  // own that fills the message box and never sends (ADR 0013 rule 7). Only the newest job's are
+  // offered: the chips go under the last answer, not an older one's.
+  const suggestionPart = content.find(
+    (p) => p.type === "data" && p.name === activityPartName(ACTIVITY.suggestions),
+  );
+  const suggestions = suggestionPart ? parseSuggestions(suggestionPart.data) : null;
   // the marker of a fork (ADR 0029) is a run of its own: a divider, not a turn
   const marker = content.find(
     (p) => p.type === "data" && p.name === activityPartName(ACTIVITY.fork),
@@ -629,7 +638,18 @@ export const AssistantMessage: FC = () => {
     tools.length === 0 &&
     starts.length === 0
   ) {
-    return null;
+    // a suggestions card normally arrives in a producer-initiated run of its own (the model
+    // answers after the job's end): that run is the chips and nothing else, with no turn header
+    if (!suggestions || !isLast) return null;
+    return (
+      <MessagePrimitive.Root
+        data-slot="suggestion-turn"
+        data-message-id={messageId}
+        className="flex min-w-0 flex-col gap-3 sm:pl-10"
+      >
+        <SuggestionChips suggestions={suggestions.suggestions} />
+      </MessagePrimitive.Root>
+    );
   }
   // the answer and the working text of the turn (ADR 0031); Copy takes the answer
   const roles = textRoles(content, running);
@@ -677,6 +697,7 @@ export const AssistantMessage: FC = () => {
         className="flex min-w-0 flex-col gap-3"
       >
         {answered}
+        {isLast && suggestions ? <SuggestionChips suggestions={suggestions.suggestions} /> : null}
       </MessagePrimitive.Root>
     );
   }
@@ -734,6 +755,7 @@ export const AssistantMessage: FC = () => {
         ))}
         <TurnCards words={[textWords, ...writing.map((d) => d.text)].join("\n\n")} />
         <TurnActions text={ownWords} runId={runId} last={isLast} began={began} />
+        {isLast && suggestions ? <SuggestionChips suggestions={suggestions.suggestions} /> : null}
       </div>
     </MessagePrimitive.Root>
   );

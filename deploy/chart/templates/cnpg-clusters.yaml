@@ -1,3 +1,4 @@
+{{- if not .Values.database.external.enabled }}
 # The one Postgres of the deployment (CloudNativePG): the orchestrator's event log (the only durable state, ADR 0001) and, in
 # databases of their own, the run stores of the agents that run beside it. CloudNativePG creates the database `orchestrator`, its
 # owner and the Secret `<name>-app`, whose key `uri` is the connection string the orchestrator reads as a file
@@ -102,4 +103,5 @@ spec:
     name: {{ $cluster }}
   name: {{ $db }}
   owner: {{ $db }}
+{{- end }}
 {{- end }}

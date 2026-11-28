@@ -2472,6 +2472,30 @@ al_in_use_emitted() { al_exprs | grep -Fq 'db_pool_connections{state="in_use"}' 
 al_check_names() { # al_check_names <description>: like check, but what is missing is printed
   if why=$(al_all_emitted 2>&1); then echo "ok   $1"; else echo "FAIL $1"; printf '%s\n' "$why"; fail=1; fi
 }
+# al_threshold <selector> <threshold> <rule>: the `expr` block of the rule that holds <selector> holds <threshold> too, and such a rule exists.
+# The patterns are given as POSIX character classes (`[(]`, `[.]`), never as backslash escapes: `awk -v` processes escapes, so `\(` arrives as `(`,
+# which is a group in the regex and no longer matches the literal text (the deploy job's three checks failed exactly there).
+# The block, not the line after a selector: `expr: |-` is the renderer's layout of the chart's multi-line expression, and a check on adjacency is a
+# check on whitespace the chart does not decide. On a miss it prints the block it looked at, so a failure says what was rendered.
+al_threshold() {
+  awk -v sel="$1" -v thr="$2" -v rule="$3" '
+    function judge() {
+      if (block ~ sel) { seen = 1; if (block ~ thr) hit = 1; last = block }
+    }
+    /^          expr: \|-/ { inblock = 1; block = ""; next }
+    inblock && /^            / { block = block $0 "\n"; next }
+    inblock { judge(); inblock = 0 }
+    END {
+      if (inblock) judge()
+      if (!(seen && hit)) { print "  " rule ": the expr block rendered was:"; printf "%s", last }
+      exit !(seen && hit)
+    }
+  ' "$out"
+}
+al_threshold_check() { # al_threshold_check <description> <selector> <threshold> <rule>: like check, but what was rendered is printed
+  desc=$1; shift
+  if why=$(al_threshold "$@" 2>&1); then echo "ok   $desc"; else echo "FAIL $desc"; printf '%s\n' "$why"; fail=1; fi
+}
 al_alerts() { doc PrometheusRule | sed -n 's/^ *- alert: //p' | tr '\n' ' '; }
 al_alerts_are() { [ "$(al_alerts)" = "$1 " ]; }
 al_base_alerts='AgenticDispatcherSlotsNearLimit AgenticOutboxOldestDueTooOld AgenticDbPoolNearSize'
@@ -2501,9 +2525,9 @@ render -f "$al_values"
 check "alerts on, values set: the four rules" al_alerts_are "$al_base_alerts AgenticRunPodQuotaNearLimit"
 check "alerts on, quota on: the one name that is not ours is kube_resourcequota" al_names_are "db_pool_connections db_pool_max_connections dispatcher_slots_configured dispatcher_slots_in_use kube_resourcequota orch_outbox_oldest_due_age_seconds"
 al_check_names "alerts on, quota on: every other metric a rule reads is emitted by metrics.rs"
-check "alerts on, values set: the slots' threshold" line_after "$out" '/ \(sum by \(namespace\) \(dispatcher_slots_configured\) > 0\)$' 1 '>= 0\.75$'
-check "alerts on, values set: the outbox's seconds" line_after "$out" '^            max by \(namespace\) \(orch_outbox_oldest_due_age_seconds\)$' 1 '> 123$'
-check "alerts on, values set: the pool's threshold" line_after "$out" '/ \(sum by \(namespace, pool\) \(db_pool_max_connections\) > 0\)$' 1 '>= 0\.85$'
+al_threshold_check "alerts on, values set: the slots' threshold" 'sum by [(]namespace[)] [(]dispatcher_slots_configured[)] > 0' '>= 0[.]75' AgenticDispatcherSlotsNearLimit
+al_threshold_check "alerts on, values set: the outbox's seconds" 'max by [(]namespace[)] [(]orch_outbox_oldest_due_age_seconds[)]' '> 123' AgenticOutboxOldestDueTooOld
+al_threshold_check "alerts on, values set: the pool's threshold" 'sum by [(]namespace, pool[)] [(]db_pool_max_connections[)] > 0' '>= 0[.]85' AgenticDbPoolNearSize
 check "alerts on, values set: the quota's threshold, namespace and resource" out_all '>= 0\.7$' 'namespace="run-pods", resource="requests\.cpu", type="used"' 'namespace="run-pods", resource="requests\.cpu", type="hard"'
 check "alerts on, values set: each for is its rule's" sh -c "
   [ \"\$(sed -n 's/^          for: //p' '$out' | tr '\n' ' ')\" = '\"7m\" \"3m\" \"11m\" \"13m\" ' ]"
@@ -3001,6 +3025,34 @@ check "bff only: the policies on, the edge off and no BFF are refused (nobody co
 check "bff only: a BFF namespace without pod labels is refused (an empty selector admits the namespace)" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" --set edge.enabled=false --set ingress.enabled=false --set networkPolicy.bff.namespace=bff
 check "bff only: BFF pod labels without a namespace are refused" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" --set edge.enabled=false --set ingress.enabled=false --set-json 'networkPolicy.bff.matchLabels={"app.kubernetes.io/name":"bff"}'
 check "bff only: with the policies off, no BFF is needed" renders --set edge.enabled=false --set ingress.enabled=false --set networkPolicy.enabled=false
+
+# ---- An external database: `database.external` (README.md, "An external database") ---------------------------------------------------------
+# On: no CNPG Cluster, Database, Pooler or role, and the orchestrator mounts the key of the deployer's Secret. Off (the default): nothing of it, and the
+# Cluster and the `<cluster>-app` Secret are what they were (the goldens above hold the rest byte for byte).
+check "external: values.yaml leaves it off, with no Secret named and the key uri" sh -c "
+  awk '/^  external:\$/ {f=1} f && /enabled: false/ {a=1} f && /existingSecret: \"\"/ {b=1} f && /uriKey: uri/ {c=1} END {exit !(a && b && c)}' '$chart/values.yaml'"
+render
+check "external: off, the Cluster is rendered and the orchestrator reads its app Secret's uri" sh -c "
+  [ \"\$(grep -Ec '^kind: Cluster\$' '$out')\" -eq 1 ] && grep -Eq 'secretName: another-agentic-db-app\$' '$out'"
+render --set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false
+check "external: no Cluster, no Database, no Pooler and no ObjectStore" lacks '^kind: (Cluster|Database|Pooler|ObjectStore|ScheduledBackup)$'
+check "external: the orchestrator mounts the deployer's Secret, key uri, at the file it always read" sh -c "
+  grep -Eq '^            secretName: orchestrator-database\$' '$out' && grep -Eq '^              - key: uri\$' '$out' && ! grep -Eq 'another-agentic-db-app' '$out'"
+check "external: the Secret is the deployer's: no ExternalSecret or Secret of the chart is named orchestrator-database" sh -c "
+  ! doc ExternalSecret '' | grep -q 'orchestrator-database' && ! doc Secret '' | grep -q 'orchestrator-database'"
+render --set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false --set database.external.uriKey=jdbc
+check "external: another key is the one mounted" sh -c "grep -Eq '^              - key: jdbc\$' '$out' && grep -Eq '^                path: uri\$' '$out'"
+check "external: the configuration still names the file, and holds no URL" sh -c "
+  helm template another-agentic-system '$chart' --namespace another-agentic-system -f '$base' --set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false | grep -Eq 'url: \{ file: /run/secrets/db/uri \}' &&
+  ! grep -Eq 'postgres(ql)?://' '$out'"
+refused_says "database.external.existingSecret must be the name of a Secret" "external, no Secret named" --set database.external.enabled=true
+refused_says "database.external.existingSecret must be the name of a Secret" "external, a Secret name with an upper-case letter" --set database.external.enabled=true --set database.external.existingSecret=Orchestrator_DB
+refused_says "database.external.uriKey must be a Secret key" "external, a key with a slash" --set database.external.enabled=true --set database.external.existingSecret=x --set chat.enabled=false --set database.external.uriKey=a/b
+refused_says "database.external.enabled must be true or false" "external.enabled as the string true" --set-string database.external.enabled=true
+refused_says "needs database.pooler.enabled: false" "external with the pooler" --set database.external.enabled=true --set database.external.existingSecret=x --set chat.enabled=false --set database.pooler.enabled=true
+refused_says "needs backup.enabled: false" "external with the backups" --set database.external.enabled=true --set database.external.existingSecret=x --set chat.enabled=false -f "$chart/tests/backup.values.yaml"
+refused_says "needs chat.enabled: false" "external with the chat agent" --set database.external.enabled=true --set database.external.existingSecret=x
+refused_says "needs sharedDatabase.coders empty" "external with a shared coder database" --set database.external.enabled=true --set database.external.existingSecret=x --set chat.enabled=false --set sharedDatabase.coder.enabled=true
 
 # ---- The shipped values.yaml --------------------------------------------------------------------------------------------
 check "values.yaml leaves the deployment's own values empty (host, issuer, model)" sh -c "

@@ -8,10 +8,6 @@ name: Orchestrator
 #        for queries and the direct URL for what must be direct (the migrations, the LISTEN connection). A pinned
 #        edoburu/pgbouncer image (tag and digest) with the configuration of crates/store-postgres/tests/pgbouncer;
 #        its version and its pool mode are asserted before the tests run.
-# signed-request-interop: the signed requests to a tool server (ADR 0080) against the real cratestack-cose 0.17.2: a crate
-#        of its own, outside the workspace, with its own toolchain file (orchestrator/crates/signed-request/interop, 1.98.1;
-#        the workspace moved to 1.98 in ANR-1328). The real `open_claims` opens what the orchestrator signs and the real
-#        `sign_claims` writes the same bytes.
 # image: builds the container image (pull requests: build only, to validate the Dockerfile;
 #        main: build and push to ghcr.io) and, before anything is pushed, runs it against a
 #        Postgres service: non-root, /healthz and /readyz answer, SIGTERM exits cleanly.
@@ -127,6 +123,13 @@ jobs:
       ORCH_TEST_S3_ACCESS_KEY: ci-access-key
       ORCH_TEST_S3_SECRET_KEY: ci-secret-key-0123456789
       CARGO_TERM_COLOR: always
+      # The test build used to fill a GitHub runner's disk (ANR-1491: rustc's temp dir and `ld`
+      # dying with "No space left" / a bus error, after the first test binaries passed). Debug info
+      # and incremental artifacts are the bulk of it and no CI job reads them: the same tests, a
+      # far smaller target dir.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
     defaults:
       run:
         working-directory: orchestrator
@@ -135,6 +138,15 @@ jobs:
         with:
           # The migrations guard diffs against the base branch.
           fetch-depth: 0
+      - name: Free the runner's preinstalled toolchains
+        # GitHub's ubuntu-latest image carries SDKs this workspace never uses (dotnet, the Android
+        # SDK, ghc, CodeQL's databases). Reclaiming them is the difference between a full disk and a
+        # test build (ANR-1491); the two `df -h` lines are the evidence in the job's log.
+        working-directory: .
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
       - name: Applied migrations stay append-only
         if: github.event_name == 'pull_request'
         # A migration that has run anywhere is history: editing, renaming or deleting it makes
@@ -199,9 +211,18 @@ jobs:
       # binary hosting an echo agent, and the roles splitting the work) against the database.
       - run: cargo clippy -p orchestrator --features agent-local --all-targets --locked -- -D warnings
       - run: cargo test -p orchestrator --features agent-local --locked
+<<<<<<< HEAD
       # The window tools on the fake adapter (ADR 0092, slice 3) are a Cargo feature of the binary too, off by default and
       # not in the image that ships: lint it, so that it cannot rot until dev/windows-e2e.sh builds it.
       - run: cargo clippy -p orchestrator --features window-fake --bins --locked -- -D warnings
+||||||| 40506545
+=======
+      - name: The disk the test build left
+        # Printed even when a step failed: the number that says whether the budget holds.
+        if: always()
+        working-directory: .
+        run: df -h /
+>>>>>>> origin/main
 
   # The store suites on PostgreSQL 18, the floor (ADR 0107 decision 4, the owner's decision 5), beside `check`'s 19.0: the crates of
   # the two PostgreSQL stores and their migrator and connection (the floor test and the fresh-database tests among them) and the
@@ -278,23 +299,6 @@ jobs:
             printf '%s\n' "$found"
             exit 1
           fi
-
-  signed-request-interop:
-    runs-on: ubuntu-latest
-    env:
-      CARGO_TERM_COLOR: always
-    defaults:
-      run:
-        working-directory: orchestrator/crates/signed-request/interop
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install the toolchain the crate pins
-        # the crate's own toolchain file, independent of the workspace's 1.98
-        run: rustup toolchain install 1.98.1 --profile minimal
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "orchestrator/crates/signed-request/interop -> target"
-      - run: cargo +1.98.1 test --locked
 
   pooler:
     runs-on: ubuntu-latest

@@ -2165,6 +2165,9 @@ export const LONG_FAILURE = [
  *   exports of 2026-10-06: a type checker's output with code frames, one line a path too long to wrap): the
  *   failure callout shows its first line and the rest behind "Show details".
  * - `talk`: a status with text, one agent message, the result.
+ * - `suggest`: the `talk` story, then the suggestions the orchestrator's model writes for the job
+ *   (`thread_suggested`, ADR 0035 amended 2026-11-28; the `suggestions` golden). They fill the
+ *   message box and never send (ADR 0013, rule 7).
  * - `describe`: the same as `talk`, then, after the thread is done, the description the orchestrator's model
  *   writes for it (`thread_described`, `source: model`, ADR 0035; the `description` golden). `describe-long`: the
  *   same with a description of three sentences, longer than a line (`Plan …` is that one in plain words, for the
@@ -3701,6 +3704,29 @@ export function scriptFor(text: string): {
             data: { messageId: nextMessageId(), final: true, text: "Plan: add a test" },
           },
           ...finish(`echo: ${text}`),
+        ],
+      };
+    // the `talk` story, then the suggestions the orchestrator's model writes after the job ends
+    // (ADR 0035, amended 2026-11-28; the `suggestions` golden). They fill the message box and
+    // never send (ADR 0013, rule 7).
+    case "suggest":
+      return {
+        start: [
+          working,
+          {
+            kind: "agent_status",
+            data: { status: "working", detail: "Reading the repository" },
+          },
+          {
+            kind: "agent_message",
+            data: { messageId: nextMessageId(), final: true, text: "Plan: add a test" },
+          },
+          ...finish(`echo: ${text}`),
+          {
+            kind: "thread_suggested",
+            system: true,
+            data: { job: 1, suggestions: ["Run the tests", "Open a pull request"] },
+          },
         ],
       };
     case "trusted": {
