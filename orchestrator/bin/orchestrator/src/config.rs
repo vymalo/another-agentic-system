@@ -59,6 +59,8 @@ use crate::user_tools::UserToolsSettings;
 
 const DEFAULT_LISTEN_ADDR: &str = "0.0.0.0:8080";
 const DEFAULT_DATABASE_MAX_CONNECTIONS: u32 = 10;
+/// How long one statement of a request may run, unless the file or the variable says otherwise.
+const DEFAULT_DATABASE_STATEMENT_TIMEOUT_MS: u64 = 30_000;
 const DEFAULT_DISPATCHER_CONCURRENCY: usize = 32;
 const DEFAULT_OUTBOX_LEASE_SECS: u64 = 30;
 const DEFAULT_VERIFIER_WATCH_SECS: u64 = 5;
@@ -1035,6 +1037,11 @@ pub struct Args {
     #[arg(long, env = "DATABASE_MAX_CONNECTIONS", value_name = "N")]
     pub database_max_connections: Option<String>,
 
+    /// How long one statement of a request may run, in milliseconds (default 30000; 0 is no
+    /// limit).
+    #[arg(long, env = "DATABASE_STATEMENT_TIMEOUT_MS", value_name = "MS")]
+    pub database_statement_timeout_ms: Option<String>,
+
     /// Outbox rows processed at once, at least 1 (default 32).
     #[arg(long, env = "DISPATCHER_CONCURRENCY", value_name = "N")]
     pub dispatcher_concurrency: Option<String>,
@@ -1398,6 +1405,11 @@ pub struct Config {
     pub auth: AuthSettings,
     /// `DATABASE_MAX_CONNECTIONS` (at least 2: the wakeup listener holds one).
     pub database_max_connections: u32,
+    /// `database.statementTimeoutMs`: how long one statement of a request may run, in
+    /// milliseconds; `0` is no limit. Every transaction sets it as a `SET LOCAL`, so a
+    /// transaction-mode pooler is unaffected, and the `LISTEN` connection and the migrations are
+    /// exempt.
+    pub database_statement_timeout_ms: u64,
     /// `DISPATCHER_CONCURRENCY`: outbox rows processed at once.
     pub dispatcher_concurrency: usize,
     /// `AGENT_LOCAL_CONCURRENCY`: runs of local agents stepped at once.
@@ -1522,6 +1534,10 @@ impl fmt::Debug for Config {
             .field("auth_dev_user", &self.auth_dev_user)
             .field("auth", &self.auth)
             .field("database_max_connections", &self.database_max_connections)
+            .field(
+                "database_statement_timeout_ms",
+                &self.database_statement_timeout_ms,
+            )
             .field("dispatcher_concurrency", &self.dispatcher_concurrency)
             .field("outbox_lease", &self.outbox_lease)
             .field("verifier_watch", &self.verifier_watch)
@@ -1842,6 +1858,12 @@ impl Config {
             DEFAULT_DATABASE_MAX_CONNECTIONS,
             2,
         )?;
+        let database_statement_timeout_ms = number(
+            clean(args.database_statement_timeout_ms),
+            "DATABASE_STATEMENT_TIMEOUT_MS",
+            DEFAULT_DATABASE_STATEMENT_TIMEOUT_MS,
+            0,
+        )?;
         let dispatcher_concurrency = number(
             clean(args.dispatcher_concurrency),
             "DISPATCHER_CONCURRENCY",
@@ -1957,6 +1979,7 @@ impl Config {
             auth_dev_user,
             auth,
             database_max_connections,
+            database_statement_timeout_ms,
             dispatcher_concurrency,
             #[cfg(feature = "agent-local")]
             agent_local_concurrency,
@@ -3557,6 +3580,7 @@ mod tests {
                 "WEBHOOK_GENERIC_MAX_SKEW_SECS" => &mut args.webhook_generic_max_skew_secs,
                 "AUTH_DEV_USER" => &mut args.auth_dev_user,
                 "DATABASE_MAX_CONNECTIONS" => &mut args.database_max_connections,
+                "DATABASE_STATEMENT_TIMEOUT_MS" => &mut args.database_statement_timeout_ms,
                 "DISPATCHER_CONCURRENCY" => &mut args.dispatcher_concurrency,
                 #[cfg(feature = "agent-local")]
                 "AGENT_LOCAL_CONCURRENCY" => &mut args.agent_local_concurrency,

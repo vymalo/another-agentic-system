@@ -117,7 +117,28 @@ impl PgStore {
     /// # Errors
     /// [`StoreError::Unavailable`] if the database cannot be reached.
     pub async fn connect_with(url: &str, max_connections: u32) -> Result<Self, StoreError> {
-        let pool = PgPool::new(parse_url(url)?, max_connections).map_err(store_err)?;
+        Self::connect_with_statement_timeout(
+            url,
+            max_connections,
+            Some(crate::sql::DEFAULT_STATEMENT_TIMEOUT),
+        )
+        .await
+    }
+
+    /// [`connect_with`](Self::connect_with) with the statement timeout every transaction sets
+    /// (`SET LOCAL`), as `database.statementTimeoutMs` says it; `None` is no bound. The default
+    /// is [`DEFAULT_STATEMENT_TIMEOUT`](crate::sql::DEFAULT_STATEMENT_TIMEOUT).
+    ///
+    /// # Errors
+    /// [`StoreError::Unavailable`] if the database cannot be reached.
+    pub async fn connect_with_statement_timeout(
+        url: &str,
+        max_connections: u32,
+        statement_timeout: Option<Duration>,
+    ) -> Result<Self, StoreError> {
+        let pool =
+            PgPool::with_statement_timeout(parse_url(url)?, max_connections, statement_timeout)
+                .map_err(store_err)?;
         // One connection now, as sqlx's `connect_with` made one: a database that cannot be reached
         // fails here (after the pool's wait), not at the first call. It stays in the pool.
         drop(pool.acquire().await.map_err(store_err)?);

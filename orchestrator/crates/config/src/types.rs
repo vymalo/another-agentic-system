@@ -653,10 +653,22 @@ pub struct Database {
     #[serde(default = "default_max_connections")]
     #[schemars(range(min = 2))]
     pub max_connections: u64,
+    /// How long one statement of a request may run, in milliseconds (default 30000; `0` is no
+    /// limit). Applied to every transaction as a `SET LOCAL statement_timeout`, so a transaction
+    /// that the planner or a lock makes misbehave gives its pooled connection back instead of
+    /// holding it (a transaction-mode pooler is unaffected: the setting ends with the
+    /// transaction). The `LISTEN` connection and the migrations are exempt. Replaces
+    /// `DATABASE_STATEMENT_TIMEOUT_MS`.
+    #[serde(default = "default_statement_timeout_ms")]
+    pub statement_timeout_ms: u64,
 }
 
 fn default_max_connections() -> u64 {
     10
+}
+
+fn default_statement_timeout_ms() -> u64 {
+    30_000
 }
 
 /// The dispatcher.

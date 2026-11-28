@@ -1485,6 +1485,7 @@ fn project(
         instance_id: c.server.instance_id.clone(),
         log_format: some(c.log.format.as_str().to_owned()),
         database_max_connections: some(c.database.max_connections.to_string()),
+        database_statement_timeout_ms: some(c.database.statement_timeout_ms.to_string()),
         dispatcher_concurrency: some(c.dispatcher.concurrency.to_string()),
         outbox_lease_secs: some(c.dispatcher.outbox_lease_secs.to_string()),
         inbox_lease_secs: some(c.inbox.lease_secs.to_string()),

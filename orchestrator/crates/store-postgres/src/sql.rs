@@ -43,6 +43,11 @@ use crate::error::refused_while_starting;
 /// this crate had.
 pub const DEFAULT_WAIT: Duration = Duration::from_secs(30);
 
+/// How long one statement of a transaction may run when the deployment does not say: 30 seconds
+/// (ADR 0076, the store's bound). It is `SET LOCAL statement_timeout`, so it ends with the
+/// transaction and a transaction-mode pooler is untouched.
+pub const DEFAULT_STATEMENT_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// A statement that takes longer is logged at `warn`, as sqlx's default `log_slow_statements`.
 const SLOW_STATEMENT: Duration = Duration::from_secs(1);
 
@@ -79,6 +84,9 @@ pub struct PgPool {
     options: Arc<PgOptions>,
     closed: Arc<watch::Sender<bool>>,
     tasks: ConnectionTasks,
+    /// What every transaction of this pool sets as its `statement_timeout` (`SET LOCAL`), or
+    /// `None` for no bound. See [`DEFAULT_STATEMENT_TIMEOUT`].
+    statement_timeout: Option<Duration>,
 }
 
 impl std::fmt::Debug for PgPool {
@@ -120,7 +128,28 @@ impl PgPool {
             options: Arc::new(options),
             closed: Arc::new(closed),
             tasks,
+            statement_timeout: Some(DEFAULT_STATEMENT_TIMEOUT),
         })
+    }
+
+    /// [`with_wait`](Self::with_wait) with the statement timeout the deployment asks for (`None`
+    /// for no bound), as `database.statementTimeoutMs` says it.
+    ///
+    /// # Errors
+    /// As [`new`](Self::new).
+    pub fn with_statement_timeout(
+        options: PgOptions,
+        max_connections: u32,
+        statement_timeout: Option<Duration>,
+    ) -> Result<Self, SqlError> {
+        let mut pool = Self::with_wait(options, max_connections, DEFAULT_WAIT)?;
+        pool.statement_timeout = statement_timeout;
+        Ok(pool)
+    }
+
+    /// The statement timeout every transaction of this pool sets, if any.
+    pub fn statement_timeout(&self) -> Option<Duration> {
+        self.statement_timeout
     }
 
     /// The options the pool connects with.
@@ -181,12 +210,23 @@ impl PgPool {
         self.begin_with("BEGIN").await
     }
 
-    /// `statement` (a `BEGIN ...`) on a connection of the pool.
+    /// `statement` (a `BEGIN ...`) on a connection of the pool, with the pool's statement timeout
+    /// as a `SET LOCAL` when it has one: a statement that the planner or a lock makes misbehave is
+    /// canceled by the server (`57014`) instead of holding the connection.
     ///
     /// # Errors
-    /// As [`begin`](Self::begin).
+    /// As [`begin`](Self::begin), and the driver's error for the `SET LOCAL` (the transaction is
+    /// then rolled back as a dropped one is).
     pub async fn begin_with(&self, statement: &str) -> Result<Tx, SqlError> {
-        Tx::begin(self.acquire().await?, statement).await
+        let mut tx = Tx::begin(self.acquire().await?, statement).await?;
+        if let Some(timeout) = self.statement_timeout {
+            let ms = u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX);
+            query("SELECT set_config('statement_timeout', $1, true)")
+                .bind(format!("{ms}ms"))
+                .execute(&mut *tx)
+                .await?;
+        }
+        Ok(tx)
     }
 
     /// Closes the pool: every later call fails as a closed pool ([`SqlError::Pool`]), idle

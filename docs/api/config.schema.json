@@ -492,6 +492,13 @@
           "minimum": 2,
           "type": "integer"
         },
+        "statementTimeoutMs": {
+          "default": 30000,
+          "description": "How long one statement of a request may run, in milliseconds (default 30000; `0` is no limit). Applied to every transaction as a `SET LOCAL statement_timeout`, so a transaction that the planner or a lock makes misbehave gives its pooled connection back instead of holding it (a transaction-mode pooler is unaffected: the setting ends with the transaction). The `LISTEN` connection and the migrations are exempt. Replaces `DATABASE_STATEMENT_TIMEOUT_MS`.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
         "url": {
           "$ref": "#/$defs/SecretRef",
           "description": "The connection string, a secret. Replaces `DATABASE_URL`."
