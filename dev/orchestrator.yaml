@@ -76,6 +76,12 @@ tasks:
     system: { inline: "Say in one sentence what the person wants and where it stands." }
     maxTokens: 120
     recompute: { minNewMessages: 2 }
+  # The next things the person could say, after a job's final answer (ADR 0035, amended 2026-11-28; ANR-1407). Off
+  # unless this section is here: no `tasks.suggestions`, no row and no model call. `dev/suggestions-e2e.sh` proves the
+  # three suggestions, the language line, none on a timeout, and that a fork inherits none.
+  suggestions:
+    endpoint: small
+    model: mock-suggestions
 
 # What the web is told (GET /api/config): the only part of this file it reads. The description is shown in the sidebar's
 # hover card and under the thread's header; `false` hides it there, and the API still returns it.

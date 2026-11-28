@@ -9,7 +9,7 @@ sidebarTitle: "0087 · A signing app signs each prompt"
   key** ([adam-rs ADR 0068](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0068-adam-signs-its-own-history.md),
   `TurnKeys`); **the orchestrator checks prompt signatures and refuses an unsigned or badly signed prompt** from those
   apps; **the web app does not sign.** What follows (names, shapes, limits, codes) is the proposal that builds that
-  decision, which the owner may change by a dated note. **Nothing is built.** *Amended (2026-11-27): parts are built since; see [the status note of 2026-11-27](#status-note-2026-11-27-what-is-built).* Extends
+  decision, which the owner may change by a dated note. **Nothing is built.** *Amended (2026-11-27): parts are built since; see [the status note of 2026-11-27](#status-note-2026-11-27-what-is-built).* *Amended (2026-11-28): the statement now goes on the agent's messages; see [the status note of 2026-11-28](#status-note-2026-11-28-the-statement-goes-on-the-agents-messages-anr-1425).* Extends
   [ADR 0077](0077-push-notifications-for-a-persons-runs.md) (a person's devices),
   [ADR 0047](0047-one-ui-for-web-desktop-and-mobile-each-signs-in-as-a-public-oauth-client.md) (one public client per
   platform) and [ADR 0033](0033-the-orchestrator-is-an-oauth2-resource-server.md) (who the person is).
@@ -343,13 +343,41 @@ now `ForkAt::Replace.signed_prompt`.
   made from it could differ from the app's. `content` is the message's `content`, or an answer's whole `payload`.
 - **`server.publicOrigin` is built,** in decision 2's normal form. A file that lists a signing client with the key
   absent or empty **does not start**. `production` refuses `http://` except for the loopback. With no signing client it
-  may be absent; an envelope an unlisted client sends is then carried with no claims. The resource API is not given it:
-  its two signing routes, `startChildSession` and `forkThread`, keep no claims.
-- **The claims are optional as a whole.** A helper-session start (`POST /api/threads/{id}/sessions`) carries the
-  envelope **only**: it has no AG-UI message id, `content`, `forwardedProps` or `agentId` segment, and this record does
-  not say what it signs, so nothing is made up. **It is signed and not yet verifiable. The verifier's work (ANR-903)
-  must refuse a helper start from a signing client until the contract says what such a start signs. Open.** The intake
-  behaviour of ANR-1383 is unchanged: today the start is accepted.
+  may be absent; an envelope an unlisted client sends is then carried with no claims. The resource API's two signing
+  routes, `startChildSession` and `forkThread`, keep claims of their own (the first since 2026-11-28, below; the second
+  still open, below).
+- **A helper-session start signs these claims (decided 2026-11-28).** `POST /api/threads/{threadId}/sessions` has no
+  AG-UI `content`, `forwardedProps` or `agentId` segment, so each claim is taken from what the route does carry: `aud` is
+  the configuration's `server.publicOrigin` (decision 2, as on a run); `thread` is the **parent** thread's id, from the
+  path (the child context does not exist when the request arrives); `agent` is the body's `agent`, the helper's name
+  **exactly as the card lists it** (ADR 0049's aliases name orchestrator agents, not helpers, so they do not apply);
+  `msg` is the body's `id`, the request id the caller chooses so that a repeat is recognised; `content` is the body's
+  `text`, one JSON string, so `content_sha256` is `base64url(SHA-256(JCS(text)))`; and `props_sha256` is the hash of the
+  empty object, `base64url(SHA-256("{}"))`, since the route has no `forwardedProps`. `thread` and `msg` are the ids in
+  their **normal form** — lower case, hyphenated — not as the caller wrote them, because both are parsed into a UUID and
+  printed again; a client that signs an upper-case id signs a different payload. The claims, for the text
+  `List every place that writes the session header.`:
+
+  ```json
+  {
+    "aud": "https://chat.example.com",
+    "thread": "0194a6c2-6b1e-7c3a-9f40-5d2e8b7a1c33",
+    "agent": "planner",
+    "msg": "0194a6c2-7c10-7a1e-8f42-1b2c3d4e5f60",
+    "content_sha256": "zJA-Pfw1qI_cyfimdG87eRX4_7u91p6bvhHsKwaCM8E",
+    "props_sha256": "RBNvo1WzZ4oRRq0W9-hknpT7T8If536DEMBg9hyq_4o"
+  }
+  ```
+
+  (`zJA-…` is the SHA-256 of `"List every place that writes the session header."`, quotes included, and `RBNv…` of `{}`;
+  both were computed outside the orchestrator's code, as the other vectors are. The **signed payload** is not this
+  object: it is decision 2's `{typ, aud, thread, agent, msg, content_sha256, props_sha256, nonce, iat}`, canonicalised,
+  of which these six members are the part this route supplies.) **This is the contract for what a client signs. The
+  route did not build the claims when this was written** — it kept the envelope **alone**
+  (`SignedPrompt::envelope_only`, `orchestrator/crates/api/src/routes.rs`, and `ApiConfig` carried no
+  `server.publicOrigin`) — so a start was **signed and not verifiable**, and ANR-903 had to refuse one from a signing
+  client until **ANR-1441** kept them. *ANR-1441 does now: the note at the end of this section.* The intake behaviour
+  of ANR-1383 is unchanged.
 - **The same holds for the REST fork and edit** (`POST /api/threads/{id}/fork`, ANR-1375): its body has no AG-UI
   `content`, `forwardedProps` or `agentId` segment, and its `messageId` is optional, so it carries the envelope
   **only**. **It is signed and not yet verifiable, and the verifier (ANR-903) must refuse it from a signing client
@@ -358,9 +386,115 @@ now `ForkAt::Replace.signed_prompt`.
   `prompt_signature` and `afterStopPromptSignature` were. There is no migration and no reading of the old members:
   they are ignored. **During a rolling upgrade, a message queued or held across it loses its signature and goes out
   unsigned.** With a verifier on, that message is refused downstream, which fails closed; today nothing shows it.
-- **Open: no time of intake is kept.** A held or queued message can reach the verifier long after it was signed, and
-  whether the verifier compares the signature's `iat` with its own clock or with an intake time is not decided; adding
-  `received_at` would change the statement contract and its vectors, so it waits for that decision.
+- **The verifier's own clock, not an intake time (decided 2026-11-28).** It compares the signature's `iat` with **its**
+  clock inside decision 4's window — **300 seconds in the past and 60 seconds in the future** — and both bounds are a
+  deployment's value, not this contract's. No `received_at` is kept and the statement contract and its vectors do not
+  change. (The cloud path checks no `iat` at intake today, presence only; the window is the device path's, and this
+  decision extends it to the verifier.) **The consequence belongs to the hold, not to this record:** a Stop & send
+  message that outlives the window is refused by the verifier, and neither the held envelope (ANR-1376, merged) nor the
+  claims kept at intake (ANR-1422) re-signs anything. Two answers are buildable: the hold is **bounded by the window**
+  (Stop & send refuses a message that would outlive it) or the held message is **dropped at delivery** when it is too
+  old and the person is told to send it again. A third — the client re-signing at delivery — needs a server-to-client
+  flow that does not exist. **ANR-1442** decides which.
+
+*Verified 2026-11-28 by reading `main`'s code: `ChildSessionStart`'s `id` is required (`docs/api/chat-api.yaml`), the
+route passes `body.agent` to the card's `agents` as an exact string (`orchestrator/crates/api/src/routes.rs`,
+`core/src/child_sessions.rs`), `text` is not trimmed (`crates/app/src/app.rs`), the body has no `forwardedProps`
+(`deny_unknown_fields`), and the route kept `SignedPrompt::envelope_only` with no `public_origin` on `ApiConfig`
+*(superseded by ANR-1441, the note at the end of this section).*
 
 *Unverified: nothing of this change was built or run where it was written; CI is the first build. The shared vectors
 have no resume case; the test of one compares with a hash computed outside the orchestrator's code.*
+
+*Added 2026-11-28 (ANR-1430: the statement's `aud` and the signer are configuration):* the two values the statement
+needs are keys of the configuration file, not constants, because both are a deployment's: `promptStatement.aud` is the
+**model gateway's origin** the statement is for (written in `server.publicOrigin`'s normal form, and `production` takes
+`http://` only for the loopback), and `promptStatement.signer` selects the signer, with `promptStatement.static { key,
+chain }` for the only kind built. **An absent section is signing off**: the process starts, and **no statement metadata
+goes with an agent's messages**, even to an agent whose card lists `prompt-statement/v1`; a verifier must then refuse
+those calls. Nothing sends a statement yet (ANR-1431 is its first caller), so today the absence is observable only as
+the port set's signer being `NoPromptSigner`.
+
+- **The static signer is not a deployment's.** It is behind the binary's **off-by-default** Cargo feature
+  `prompt-signer-static`; a build without it refuses a file that selects it (exit 78, naming the feature) rather than
+  signing nothing, and a `production` file is refused by the file's rules (exit 78, naming the key) whatever the build,
+  because the signer never renews or revokes its certificate. The PKI signer is its own change.
+- **The bundle carries it, statically.** `PortSet` gained `prompt_signer: P = NoPromptSigner` and `Ports` gained
+  `type Signer: PromptSigner` / `prompt_signer()`, like every other port: `PromptSigner::sign` returns an `impl Future`,
+  so the trait is **not dyn-compatible** and no `Arc<dyn PromptSigner>` is possible. `NoPromptSigner` is always
+  `Unavailable`, so a caller asks `state()` and sends no statement; the binary's `ConfiguredSigner` is `None` or the
+  static signer.
+- **The key is the twenty-second secret of the schema** (`promptStatement.static.key`, a reference, resolved at startup
+  and never printed); the chain is a file path read through the same resolver and must hold a certificate. A key that is
+  not a PKCS#8 Ed25519 one, or a leaf that certifies another key, stops startup naming the key and never its text.
+- **Not built:** the PKI signer, the statement on the agent's messages, and the verifier's refusal of a call whose agent
+  lists the extension while this deployment signs nothing.
+
+*Verified 2026-11-28 on this branch: `cargo test -p orch-config` (the section, its rules, the schema) and
+`cargo test -p orchestrator` pass without and with the feature, and the production refusal was seen to fail when its
+guard was removed. The missing-feature refusal is a unit test of the binary (`a_static_prompt_signer_without_its_feature_stops_startup`).*
+
+*Added 2026-11-28 (ANR-1441: the helper-session start keeps its claims).* The gap the ANR-1422 note above recorded is
+closed: `POST /api/threads/{threadId}/sessions` builds the six members decided there, from the body and the path, and
+keeps them beside the envelope as `SignedPrompt { envelope, claims }`, exactly as a run does.
+
+- **`server.publicOrigin` reaches the resource API.** The key already existed (decision 2, and `docs/api/config.md`); only
+  the wiring was missing. `orch_api::ApiConfig` gains `public_origin: Option<Arc<str>>`, the binary fills it from
+  `cfg.public_origin` as it already does for the AG-UI surface's `Intake`, and `ApiState` carries it to the route. It is
+  the `aud` and is **never** taken from the request. With none configured the envelope goes alone, as before; a
+  deployment that lists a signing client cannot reach that state (the file refuses to start without the key).
+- **Each member, from what the route has:** `aud` is the configured public origin; `thread` is the parent of the path;
+  `agent` is the body's `agent`, the helper's exact name; `msg` is the body's `id`; `content` is the body's `text` as one
+  JSON string, so `content_sha256` is `base64url(SHA-256(JCS(text)))`; `props_sha256` is the hash of `{}`. `thread` and
+  `msg` are parsed into a UUID and printed again, so they are in their **normal form** — an upper-case `id` in the
+  request signs the lower-case `msg`. The builder is `orch_api::prompt_claims` over `Received`, the same one the run
+  route uses, so the two cannot hash differently.
+- **Where they ride:** round 1's outbox row (`OutboxPayload::SessionStart.signed_prompt`) and the dispatcher's
+  `SendRequest`, unchanged, as a run's do. No event, frame, step, export or log line holds the envelope or a hash; the
+  request id the parent's `child_session_start_asked` records is the same value as `msg`, as it was before, and is not
+  the claim.
+- **The REST fork and edit** (`forkThread`) still keeps the envelope alone: that part of the ANR-1422 note stands.
+
+*Verified 2026-11-28 by reading `main`'s code and the change; nothing was compiled or run on this host (owner ANR-Q79),
+so CI is the compiler. Unverified: the flipped `crates/surface-agui/tests/prompt_signature.rs` and the new
+`crates/app/tests/prompt_signature.rs` case have not been executed.*
+
+## Status note, 2026-11-28: the statement goes on the agent's messages (ANR-1425)
+
+*Added 2026-11-28 (ANR-1425).* The amendment of 2026-11-25 said the orchestrator **attests**; this builds that half:
+the A2A client builds and signs a **prompt statement** for a message and puts it in the message's metadata. It is
+configured by the section ANR-1430 added (`promptStatement { aud, signer, static { key, chain } }`), so there is one
+way to configure a signer and one signer in the port set (`PortSet.prompt_signer`, `ConfiguredSigner`).
+
+- **Built and signed at send time, only when the card says so.** `SendRequest.prompt` (`PromptRequest { thread, sub,
+  azp, src }`) carries the members only the sender knows; the adapter fills `aud` from its configuration, `agent` and
+  `a2a` from the message it sends, and `content_sha256` from the parts **as they go on the wire**. The statement is
+  built and signed only when the **live card lists the exact `prompt-statement/v1` URI** (ADR 0008: read for this
+  call, never remembered, fail closed), and then the URI is activated on the request and in the message's own
+  `extensions`. A deployment with no signer, or a card that lists no extension, sends today's message.
+- **The person's envelope rides beside it.** The metadata entry is `{statement, user}`, `user` being adam's name for
+  the envelope (adam-rs ADR 0077), byte for byte. `sub` is the thread's owner and `azp` the client the person's token
+  was issued to, both from intake and **never from the request**; a message whose token names no client (the proxy
+  header, an MCP static token, a schedule) has no `azp` to name and is sent with no statement.
+- **`src` attests what started the run.** `SignedPrompt` gained `src` (`orch_core::PromptSource`, the closed set of
+  `orch-prompt-statement`), set at intake from the projection's `SignedSource`: an answer from a `resume` entry is
+  `resume`, anything else `chat`. The dispatcher names it in `PromptRequest` instead of the `chat` it used to hardcode.
+  A client that signs nothing attests `chat`, which is the member's default: the source rides the person's signed
+  prompt, the one value the whole path already carries.
+- **`user` is `null` in the statement, and the integrity rule still ran.** The claims are computed at intake, where the
+  request as it arrived is in hand (`PromptClaims`, ANR-1422; the statement's `attest` compares them with the envelope
+  and refuses a difference with `403 prompt_signature_invalid`), but the adapter has the envelope and not the claims'
+  type, so the statement names no `user` and the envelope is forwarded for the verifier to check on its own against
+  what it can rebuild. A statement that named the A2A parts as the person's payload would bind the envelope to the
+  wrong bytes, which is worse than naming none. **Not built:** the carriage of `PromptClaims` into the statement's
+  `user`, and the PKI signer (the static one is a test signer, refused in `production`).
+- **A signer that is renewing is retried, not dropped.** `SignerError::Unavailable` (a certificate renewal) becomes
+  `AgentError::Unavailable`, class `Transient`, so the dispatcher retries the row; only a signer that fails
+  (`SignerError::Failed`) or a statement that cannot be built is `NotSent` and dead-letters the message.
+- **Nothing of it is in the log.** Neither the statement nor the envelope is in an event, a frame, a step or an
+  export; `SendRequest`'s and `PromptRequest`'s `Debug` show the lengths of the person's and the client's ids, never
+  their values.
+
+*Verified 2026-11-28 by the crate tests of this change (the A2A client's own, with a recording signer, and the
+application's): see the pull request's Verification section. Nothing was built against a real gateway's verifier, so
+the statement's acceptance downstream is unverified.*

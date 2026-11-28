@@ -38,6 +38,7 @@ mod redact;
 pub mod search;
 mod share;
 mod step;
+mod suggestions;
 mod task;
 mod team;
 mod thread;
@@ -155,6 +156,10 @@ pub use pricing::{
     PricedMonth, PricedSandbox, PricedTotal, SandboxPrice, Unpriced, UnpricedSummary, price_month,
 };
 pub use prompt_signature::{PromptClaims, PromptSignature, SignedPrompt};
+/// What started a run, as the prompt statement names it (ADR 0087): the closed set of
+/// `orch-prompt-statement`, re-exported so that a surface or an adapter that only knows the core
+/// can say it without depending on the wire-format crate.
+pub use orch_prompt_statement::Source as PromptSource;
 pub use rank::{MAX_RANK_LEN, RankError, between, is_valid_rank, spread};
 pub use reasoning::{AgentReasoningData, MAX_REASONING_BYTES, bound_reasoning};
 pub use redact::{REDACTED, is_secret_key, redact_text, redact_value};
@@ -168,6 +173,10 @@ pub use step::{
     MCP_SERVER_ICON_PREFIX, STEP_ICONS, STEP_INPUT_MAX_BYTES, STEP_INPUT_STRING_MAX_CHARS,
     STEP_OUTPUT_MAX_BYTES, StepKind, StepLedger, StepOutput, StepPhase, StepReport, StepSource,
     StepState, record_step,
+};
+pub use suggestions::{
+    MAX_SUGGESTION_CHARS, MAX_SUGGESTIONS, SuggestionsError, SuggestionsLedger,
+    ThreadSuggestedData, check_suggestions, clean_suggestions, has_exchange,
 };
 pub use task::{
     DESCRIPTION_MESSAGES, LanguageRule, MAX_GUIDANCE_BYTES, TaskKind, TaskLanguageError,

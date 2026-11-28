@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use futures::StreamExt;
 use orch_agent_a2a::{A2aAgentClient, A2aConfig};
-use orch_core::PROMPT_STATEMENT_EXTENSION;
+use orch_core::{Classify, PROMPT_STATEMENT_EXTENSION};
 use orch_ports::{
     AgentClient, AgentEndpoint, AttestedPayload, PromptRequest, PromptSigner, PromptSource,
     SendContent, SendRequest, SignedStatement, SignerError, SignerState,
@@ -61,7 +61,7 @@ fn client() -> A2aAgentClient {
     .unwrap()
 }
 
-fn signed(signer: Arc<RecordingSigner>, aud: &str) -> A2aAgentClient {
+fn signed<S: PromptSigner>(signer: Arc<S>, aud: &str) -> A2aAgentClient {
     client()
         .with_prompt_signer(Some(signer))
         .with_statement_aud(aud.to_owned())
@@ -247,4 +247,84 @@ async fn a_message_with_no_client_is_signed_for_nobody() {
         "{metadata}"
     );
     assert!(!call.activates(PROMPT_STATEMENT_EXTENSION));
+}
+
+/// A signer that has no certificate it may sign with: it is renewing one (ADR 0087).
+struct RenewingSigner;
+
+impl PromptSigner for RenewingSigner {
+    fn sign(
+        &self,
+        _payload: &AttestedPayload,
+    ) -> impl Future<Output = Result<SignedStatement, SignerError>> + Send {
+        async { Err(SignerError::Unavailable { detail: "renewing" }) }
+    }
+
+    fn state(&self) -> SignerState {
+        SignerState::Unavailable
+    }
+}
+
+/// A signer that failed for good: never a retry.
+struct BrokenSigner;
+
+impl PromptSigner for BrokenSigner {
+    fn sign(
+        &self,
+        _payload: &AttestedPayload,
+    ) -> impl Future<Output = Result<SignedStatement, SignerError>> + Send {
+        async { Err(SignerError::Failed { detail: "the key is gone" }) }
+    }
+
+    fn state(&self) -> SignerState {
+        SignerState::Ready
+    }
+}
+
+#[tokio::test]
+async fn a_renewing_signer_waits_and_a_failed_one_drops_the_message() {
+    let fake = agent(true).await;
+    let ep = fake.endpoint("coder", None);
+    // A certificate renewal is not a refusal: the message waits, and the dispatcher retries it.
+    let err = signed(Arc::new(RenewingSigner), "https://models.test.invalid")
+        .send_stream(request(&ep, None))
+        .await
+        .err()
+        .expect("no statement, no message");
+    assert!(
+        matches!(err, orch_ports::AgentError::Unavailable { .. }),
+        "{err:?}"
+    );
+    assert!(err.is_retryable(), "a renewal is cured by waiting");
+    // A signer that failed is a bug or a lost key: never retried, and the person is told.
+    let err = signed(Arc::new(BrokenSigner), "https://models.test.invalid")
+        .send_stream(request(&ep, None))
+        .await
+        .err()
+        .expect("no statement, no message");
+    assert!(
+        matches!(err, orch_ports::AgentError::NotSent { .. }),
+        "{err:?}"
+    );
+    assert!(!err.is_retryable());
+    // Nothing reached the agent in either case.
+    assert!(fake.calls().is_empty(), "{:?}", fake.calls());
+}
+
+#[tokio::test]
+async fn a_resumed_answer_attests_resume() {
+    let (signer, payloads) = RecordingSigner::new();
+    let fake = agent(true).await;
+    let ep = fake.endpoint("coder", None);
+    let mut req = request(&ep, None);
+    req.prompt = Some(PromptRequest {
+        thread: "thread-1".to_owned(),
+        sub: "alice@example.com".to_owned(),
+        azp: "another-direct".to_owned(),
+        src: PromptSource::Resume,
+    });
+    send(&signed(signer, "https://models.test.invalid"), req).await;
+    let payloads = payloads.lock().unwrap();
+    let statement: Value = serde_json::from_slice(&payloads[0]).unwrap();
+    assert_eq!(statement["src"], "resume");
 }

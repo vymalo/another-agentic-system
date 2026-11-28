@@ -24,7 +24,7 @@ use std::fmt;
 use std::io;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-#[cfg(feature = "surface-thread-tools")]
+#[cfg(any(feature = "surface-thread-tools", feature = "prompt-signer-static"))]
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -39,7 +39,10 @@ use orch_core::{
     AccountId, AgentId, AskLimits, CheckSource, DEFAULT_CI_TIMEOUT_SECS, DEFAULT_MAX_ATTEMPTS,
     DEFAULT_VERIFIER_TIMEOUT_SECS, GatePolicy, MAX_ACCOUNT_ID_LEN, TaskKind, UserId,
 };
-use orch_ports::{AgentEndpoint, ToolServerEndpoint};
+use orch_ports::{
+    AgentEndpoint, AttestedPayload, PromptSigner, SignedStatement, SignerError, SignerState,
+    ToolServerEndpoint,
+};
 #[cfg(feature = "surface-webhook")]
 use orch_surface_webhook::{GenericConfig, GithubConfig, Secrets};
 #[cfg(feature = "surface-thread-tools")]
@@ -277,6 +280,20 @@ pub enum ConfigError {
         /// The environment variable that should hold the token.
         var: String,
     },
+    /// `promptStatement.signer: static` is not in this build. Fail closed, like a surface that is
+    /// not compiled in: the setting is never quietly ignored and the process never starts with
+    /// signing off where the file asked for it.
+    #[cfg(not(feature = "prompt-signer-static"))]
+    #[error(
+        "promptStatement.signer is \"static\", and this build has no static prompt signer; it \
+         needs the Cargo feature \"prompt-signer-static\" (ADR 0087)"
+    )]
+    PromptSignerNotCompiled,
+    /// `promptStatement` names a signer that cannot be built: the key or the chain is unusable.
+    /// The text names the key and never holds the key.
+    #[cfg(feature = "prompt-signer-static")]
+    #[error("{0}")]
+    PromptSigner(String),
 }
 
 /// The MCP server's configuration (ADR 0019), read when the surface `mcp` is mounted.
@@ -1275,6 +1292,71 @@ fn policy_of(auth: &orch_config::Auth) -> Policy {
     policy
 }
 
+/// The prompt signer the file selected (ADR 0087). A closed value rather than a trait object: the
+/// `PromptSigner` port returns an `impl Future` and is not dyn-compatible, so the bundle dispatches
+/// it statically, like every other port. [`None`](ConfiguredSigner::None) is signing off: nothing is
+/// signed, and no statement goes with an agent's messages.
+#[derive(Clone, Default)]
+pub enum ConfiguredSigner {
+    /// `promptStatement` is absent: nothing is signed.
+    #[default]
+    None,
+    /// `promptStatement.signer: static`, built from its key and chain. It is a test signer, and a
+    /// `production` file never reaches here (the file's rules refuse it).
+    #[cfg(feature = "prompt-signer-static")]
+    Static(Arc<orch_prompt_signer_static::StaticPromptSigner>),
+}
+
+impl ConfiguredSigner {
+    /// The signer, shared, when the file selected one; `None` is signing off.
+    ///
+    /// The A2A client takes its signer behind a `dyn` handle (`PromptSigner::sign` returns an
+    /// `impl Future`, so the port is not dyn-compatible and the client boxes the future). Signing
+    /// off is handed over as **nothing**, never as a signer that refuses every statement: a refusal
+    /// is a message that is not sent, and a deployment with no `promptStatement` sends today's.
+    #[must_use]
+    pub fn as_signer(&self) -> Option<Arc<Self>> {
+        match self {
+            ConfiguredSigner::None => None,
+            #[cfg(feature = "prompt-signer-static")]
+            ConfiguredSigner::Static(_) => Some(Arc::new(self.clone())),
+        }
+    }
+}
+
+impl fmt::Debug for ConfiguredSigner {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ConfiguredSigner::None => f.write_str("None"),
+            #[cfg(feature = "prompt-signer-static")]
+            ConfiguredSigner::Static(signer) => f.debug_tuple("Static").field(signer).finish(),
+        }
+    }
+}
+
+impl PromptSigner for ConfiguredSigner {
+    async fn sign(&self, payload: &AttestedPayload) -> Result<SignedStatement, SignerError> {
+        match self {
+            ConfiguredSigner::None => {
+                let _ = payload;
+                Err(SignerError::Unavailable {
+                    detail: "no prompt signer is configured",
+                })
+            }
+            #[cfg(feature = "prompt-signer-static")]
+            ConfiguredSigner::Static(signer) => signer.sign(payload).await,
+        }
+    }
+
+    fn state(&self) -> SignerState {
+        match self {
+            ConfiguredSigner::None => SignerState::Unavailable,
+            #[cfg(feature = "prompt-signer-static")]
+            ConfiguredSigner::Static(signer) => signer.state(),
+        }
+    }
+}
+
 /// The complete, validated configuration.
 pub struct Config {
     /// `DATABASE_URL`. May contain a password: never logged.
@@ -1387,10 +1469,6 @@ pub struct Config {
     /// `provisioner` of the configuration file: a person's own agents on the platform. `None`
     /// without the section (it has no variable), and then nothing changes. Redacted in `Debug`.
     pub provisioner: Option<ProvisionerSettings>,
-    /// `promptSigning` of the configuration file (ADR 0087, the cloud path): the model gateway's
-    /// canonical origin and the key the orchestrator's statement is signed with. `None` without
-    /// the section, and then nothing is signed.
-    pub prompt_signing: Option<PromptSigningSettings>,
     /// `sharing` of the configuration file (ADR 0040): the cap on what can be shared, the secret
     /// the links are made with and what a public reader may see. Disabled without the section (and
     /// always from the environment alone: the section has no variable). Its `Debug` never shows a
@@ -1415,6 +1493,14 @@ pub struct Config {
     /// `server.publicOrigin` (ADR 0087): the `aud` kept beside a signed prompt. `None` when the
     /// file gives none or an empty one, which a file that lists a signing client may not.
     pub public_origin: Option<String>,
+    /// `promptStatement.aud` (ADR 0087): the `aud` of the statement the orchestrator signs, the
+    /// model gateway's origin. `None` without the section, and then nothing is signed.
+    pub prompt_statement_aud: Option<String>,
+    /// The prompt signer `promptStatement.signer` selected, built at startup (ADR 0087). Its
+    /// `None` is signing off: no statement is signed, and none goes with an agent's messages even
+    /// to an agent whose card lists `prompt-statement/v1` (its first user is ANR-1431). `Debug`
+    /// shows whether there is one, never a key.
+    pub prompt_signer: ConfiguredSigner,
     /// `server.history` (ADR 0059): what one page of a thread's history may hold. The defaults from
     /// the environment alone (the section has no variable).
     pub history: orch_app::HistorySettings,
@@ -1465,6 +1551,8 @@ impl fmt::Debug for Config {
             .field("cors_allowed_origins", &self.cors_allowed_origins)
             .field("min_client_version", &self.min_client_version)
             .field("public_origin", &self.public_origin)
+            .field("prompt_statement_aud", &self.prompt_statement_aud)
+            .field("prompt_signer", &self.prompt_signer)
             .field("history", &self.history)
             .field("internal", &self.internal)
             .field("dispatcher_order", &self.dispatcher_order)
@@ -1902,7 +1990,6 @@ impl Config {
             shutdown_grace: Duration::from_secs(shutdown_grace_secs),
             log_format,
             artifacts: resolved.artifacts,
-            prompt_signing: resolved.prompt_signing,
             user_tools: resolved.user_tools,
             provisioner: resolved.provisioner,
             usage: resolved.usage,
@@ -1912,6 +1999,8 @@ impl Config {
             cors_allowed_origins: resolved.cors_allowed_origins,
             min_client_version: resolved.min_client_version,
             public_origin: resolved.public_origin,
+            prompt_statement_aud: resolved.prompt_statement_aud,
+            prompt_signer: resolved.prompt_signer,
             history: resolved.history,
             internal: resolved.internal,
             dispatcher_order: resolved.dispatcher_order,
@@ -2959,26 +3048,12 @@ impl WebhookSecrets {
     }
 }
 
-/// `promptSigning` (ADR 0087, the cloud path): the statement's `aud` and the key it is signed with.
-/// Paths are resolved against the configuration file's directory.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PromptSigningSettings {
-    /// The model gateway's canonical origin: the statement's `aud`.
-    pub aud: String,
-    /// The PKCS#8 Ed25519 private key, PEM.
-    pub key_file: PathBuf,
-    /// The certificate chain, PEM: the leaf first, the root left out.
-    pub chain_file: PathBuf,
-}
-
 /// What the typed file path hands to [`Config::load_with`] beside [`Args`]: the values that
 /// cannot go through a string without being read again (a secret that has a comma in it).
 #[derive(Default)]
 struct Resolved {
     /// `artifacts`, read as the file said it (it has no variable).
     artifacts: Option<ArtifactSettings>,
-    /// `promptSigning`, read as the file said it (it has no variable).
-    prompt_signing: Option<PromptSigningSettings>,
     /// `userToolServers` and the keys of `secrets`, when the feature is enabled (no variable).
     user_tools: Option<UserToolsSettings>,
     /// `provisioner`, read as the file said it (it has no variable).
@@ -3003,6 +3078,10 @@ struct Resolved {
     min_client_version: Option<String>,
     /// `server.publicOrigin`.
     public_origin: Option<String>,
+    /// `promptStatement.aud` (ADR 0087).
+    prompt_statement_aud: Option<String>,
+    /// `promptStatement.signer`, built (ADR 0087); `None` is signing off.
+    prompt_signer: ConfiguredSigner,
     /// `server.history`.
     history: orch_app::HistorySettings,
     /// `server.internal` (ADR 0084 decision 5): the listener, its tokens and the agents' read.
@@ -5674,6 +5753,7 @@ mod tests {
         let directory = AgentDirectory::new(cfg.agents.clone());
         let app = App::new(
             PortSet {
+                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: MemoryStore::new(),
                 wakeup: MemoryWakeup::new(),
@@ -6653,5 +6733,34 @@ mod tests {
         let mut env = base();
         env.extend([("THREAD_TOOLS_SECRET", "x")]);
         assert!(load(&env, AGENTS).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod signer_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+
+    use super::ConfiguredSigner;
+
+    /// Signing off is handed to an adapter as **nothing**, never as a signer that refuses every
+    /// statement: a refusal is a message that is not sent, and a deployment with no
+    /// `promptStatement` sends today's (ANR-1425).
+    #[test]
+    fn signing_off_hands_the_client_no_signer() {
+        assert!(ConfiguredSigner::None.as_signer().is_none());
+    }
+
+    #[cfg(feature = "prompt-signer-static")]
+    #[test]
+    fn a_configured_signer_is_shared_with_the_client() {
+        // the test-only key and chain the static signer's own vector uses
+        let vectors = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../crates/prompt-signer-static/tests/vectors");
+        let key = std::fs::read_to_string(vectors.join("orchestrator.test-only.key.pem")).unwrap();
+        let chain = std::fs::read_to_string(vectors.join("chain.test-only.pem")).unwrap();
+        let signer = orch_prompt_signer_static::StaticPromptSigner::from_pem(&key, &chain).unwrap();
+        let configured = ConfiguredSigner::Static(std::sync::Arc::new(signer));
+        let shared = configured.as_signer().expect("a signer is configured");
+        assert!(matches!(*shared, ConfiguredSigner::Static(_)));
     }
 }

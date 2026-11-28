@@ -11,13 +11,18 @@
 //! live card lists the exact URI** (ADR 0008: read for this very call, never remembered, fail
 //! closed). The URI is activated on the request and in the message's own `extensions`.
 //!
-//! **`user` is `null` today.** The statement's `user` member holds the members of the person's
-//! signed payload, which only the AG-UI request has; they are not carried to the send path yet, so
-//! the statement does not claim them. The person's envelope still rides beside it (as `user` in the
-//! metadata, which is adam's name for the envelope), byte for byte, for a verifier to check on its
-//! own. A statement that named the A2A parts as the person's payload would bind the envelope to the
-//! wrong bytes, which is worse than naming none. `docs/api/prompt-statement-v1.md` (ANR-903) and
-//! the `server.publicOrigin` of ADR 0087's P2 are where the claims come from.
+//! **`user` is `null` today, and the integrity rule still ran.** The statement's `user` member
+//! holds the members of the person's signed payload, which only the AG-UI request has; they are
+//! computed **at intake**, where that request is in hand (ANR-903: `orch_core::PromptClaims`, and
+//! `Statement::attest`'s comparison of `user` against the request, a difference being a `403` and
+//! nothing signed), but they are not carried to this send path yet, so the statement does not
+//! claim them. The person's envelope still rides beside it (as `user` in the metadata, which is
+//! adam's name for the envelope), byte for byte, for a verifier to check on its own. A statement
+//! that named the A2A parts as the person's payload would bind the envelope to the wrong bytes,
+//! which is worse than naming none. The carriage of `PromptClaims` here is the remaining work.
+//!
+//! **`src` says what started the run** (ADR 0087): it comes from the person's signed prompt, so an
+//! answer that resumes a blocked job attests `resume` and not `chat`.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -62,8 +67,10 @@ pub(crate) fn offered(card: &AgentCard) -> bool {
 /// `{statement}` alone, or `{statement, user}` when the person's envelope rides with it.
 ///
 /// # Errors
-/// [`AgentError::NotSent`] when the statement cannot be built or signed: a message that should
-/// carry one is never sent without it. The detail holds no key, token, URL or envelope.
+/// [`AgentError::Unavailable`] while the signer has no certificate it may sign with (a renewal):
+/// retryable, so the message waits. [`AgentError::NotSent`] when the statement cannot be built or
+/// the signer failed: a message that should carry one is never sent without it. A detail holds no
+/// key, token, URL or envelope.
 pub(crate) async fn entry(
     signer: &dyn Sign,
     aud: &str,
@@ -104,12 +111,18 @@ pub(crate) async fn entry(
     let payload = statement.attest(None).map_err(|e| AgentError::NotSent {
         detail: format!("the prompt statement is not valid ({})", e.log_reason()),
     })?;
-    let signed = signer
-        .sign(&payload)
-        .await
-        .map_err(|e| AgentError::NotSent {
-            detail: format!("the prompt statement could not be signed ({e})"),
-        })?;
+    // A signer with no certificate it may sign with is **renewing one**, not refusing: the
+    // message waits (a retryable error, so the dispatcher retries the row) instead of being
+    // dead-lettered, which would drop the person's words for a certificate that is about to be
+    // there. Only a signer that failed, or a statement that cannot be built, is `NotSent`.
+    let signed = signer.sign(&payload).await.map_err(|e| match e {
+        SignerError::Unavailable { detail } => AgentError::Unavailable {
+            detail: format!("the prompt signer is unavailable ({detail})"),
+        },
+        SignerError::Failed { detail } => AgentError::NotSent {
+            detail: format!("the prompt statement could not be signed ({detail})"),
+        },
+    })?;
     let mut entry = Map::new();
     entry.insert("statement".to_owned(), Value::String(signed.into_string()));
     if let Some(envelope) = envelope {

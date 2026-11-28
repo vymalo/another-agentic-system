@@ -51,8 +51,9 @@ public `ui` subset of this file from [`GET /api/config`](#get-apiconfig).
   none: a rule cannot be checked on a value that is not there.
 - **Anchors and aliases** are resolved by the parser and merge keys (`<<:`) are applied before validation; a YAML tag
   (`!something`) is an error.
-- **A key that selects an implementation** (`artifacts.store`, `secrets.store`, `auth.mode`, a surface in `server.surfaces`) names only
-  what this build compiled in; anything else is exit 78 naming the Cargo feature, as `ORCH_SURFACES` does today.
+- **A key that selects an implementation** (`artifacts.store`, `secrets.store`, `auth.mode`, a surface in `server.surfaces`,
+  `promptStatement.signer`) names only what this build compiled in; anything else is exit 78 naming the Cargo feature, as
+  `ORCH_SURFACES` does today.
 - The JSON Schema of the file is generated from the Rust types (`schemars`) and committed at
   [`docs/api/config.schema.json`](config.schema.json); a test fails when the types and the committed file differ
   (regenerate with `UPDATE_SCHEMA=1 cargo test -p orch-config --test schema`, as the goldens do with `UPDATE_GOLDEN=1`).
@@ -112,6 +113,10 @@ tasks:
     system: { inline: "Say in one or two sentences what the person wants and where it stands." }
     maxTokens: 160
     recompute: { minNewMessages: 4 }
+  suggestions:
+    endpoint: small
+    model: small-model
+    maxTokens: 200
 ui:
   showDescriptions: true
   languages: [en-GB, fr-FR, gsw-CH, fur-IT]
@@ -198,7 +203,7 @@ secret variable of today stands for a reference to itself: `ORCH_MODEL_API_KEY` 
 | `server.role` | `all` \| `control-plane` \| `worker`, `all` | `ORCH_ROLE` (**kept**: a process override, see below) | now |
 | `server.instanceId` | string, `$HOSTNAME-<uuid>` | `ORCH_INSTANCE_ID` (**kept**: a process override) | now |
 | `server.surfaces` | list of `agui`, `mcp`, `thread-tools`, `webhook-generic`, `webhook-github`; `[agui]` | `ORCH_SURFACES` (a comma list) | now |
-| `server.publicOrigin` | origin in its normal form (`http` or `https`, lower-case host, an international name as punycode, no default port, credentials, path, query, fragment or trailing slash); none | — | now; [ADR 0087](../decisions/0087-a-signing-app-signs-each-prompt-and-the-orchestrator-refuses-an-unsigned-one.md), card ANR-1422. The deployment's canonical API origin: the `aud` kept beside a person's signed prompt, **never** taken from a request. **Required when `auth.signingClients` lists a client**: absent or empty, the process does not start (78, naming the key). With none listed it may be absent, and an envelope an unlisted client sends is then carried with no claims. `production` refuses `http://` except for `localhost` and a loopback address. There is no variable. It is not `server.publicUrl`, which makes links |
+| `server.publicOrigin` | origin in its normal form (`http` or `https`, lower-case host, an international name as punycode, no default port, credentials, path, query, fragment or trailing slash); none | — | now; [ADR 0087](../decisions/0087-a-signing-app-signs-each-prompt-and-the-orchestrator-refuses-an-unsigned-one.md), card ANR-1422. The deployment's canonical API origin: the `aud` kept beside a person's signed prompt (a run's and, since ANR-1441, a helper-session start's), **never** taken from a request. **Required when `auth.signingClients` lists a client**: absent or empty, the process does not start (78, naming the key). With none listed it may be absent, and an envelope an unlisted client sends is then carried with no claims. `production` refuses `http://` except for `localhost` and a loopback address. There is no variable. It is not `server.publicUrl`, which makes links |
 | `server.publicUrl` | origin, none | `ORCH_PUBLIC_URL` | now |
 | `server.minClientVersion` | one to four dotted decimal numbers of at most nine digits (`1.4.0`); none (no client is refused) | — | now. The lowest application version served: see [client-version.md](client-version.md). A request of the resource API whose client states a lower version in `X-Client-Version`, an unreadable one or none gets the problem `client_update_required` (426); the health, public-share and OAuth routes are not asked |
 | `server.cors.allowedOrigins` | list of at least one exact origin, `scheme://host[:port]` with no path, query, fragment, credentials or trailing slash, any scheme (`tauri://localhost`, `http://tauri.localhost`), an `http(s)` one as a browser sends it (lower case, no default port, the host in ASCII: `https://xn--bcher-kva.example`, not `https://bücher.example:443`), never `*` or `null`, each once; none (no CORS header at all) | — | now; [ADR 0047](../decisions/0047-one-ui-for-web-desktop-and-mobile-each-signs-in-as-a-public-oauth-client.md). The pages of these origins may call every route (the desktop and mobile apps): a preflight is answered before identity (any origin's, but only a listed one gets `Access-Control-Allow-Origin`), the request headers `Authorization`, `DPoP`, `Content-Type`, `Accept`, `Last-Event-ID`, `X-Web-Revision` and `X-Client-Version` are allowed, `WWW-Authenticate`, `Date` and `Content-Disposition` are exposed, and **credentials never are** (no cookie crosses origins; the apps send DPoP-bound tokens). `production` refuses `http://` except for `localhost`, a loopback address and a name under `.localhost` |
@@ -349,6 +354,7 @@ with the same member names as an agent entry's `gate` in the agents file, plus t
 | `tasks.description.endpoint`, `.model`, `.system`, `.maxTokens`, `.language` | as the title's; `maxTokens` 1 to 1024, `160`; default guidance: "Describe in one or two sentences what the conversation is about now: what the person wants and where it stands." | — | now. **No `tasks.description`, no descriptions**: no row, no model call |
 | `tasks.description.maxChars` | 40 to 500, `300`; the cleaned answer is cut to it at a word | — | now |
 | `tasks.description.recompute.minNewMessages` | ≥ 1, `4`; the messages (the person's, and the agent's final words) since the last description before a new one is asked for; fewer is **no model call** | — | now |
+| `tasks.suggestions.endpoint`, `.model`, `.system`, `.maxTokens`, `.language` | as the title's; `maxTokens` 1 to 512, `200`; default guidance: "Offer up to three short next things the person could say or ask, one per line." | — | now. **No `tasks.suggestions`, no suggestions**: no row, no model call. Asked for after a job's final answer (`done` or `blocked`), at most once per job, from the **last exchange only**; the answer is at most 3 suggestions of at most 80 characters each (the core's fixed form, not a setting), logged as one `thread_suggested`, and they **fill the message box and never send** (ADR 0013, rule 7). A fork inherits none |
 | `tasks.turnSummary`, `tasks.stepLabel` | names kept for later tasks | — | reserved, no PR yet: refused |
 | `ui.showDescriptions` | boolean, `true`; whether the web shows a thread's description (the API returns it either way) | — | now, served by [`GET /api/config`](#get-apiconfig); the web reads it (PR S19) |
 | `ui.languages` | a list of 1 to 32 language tags, none twice (subtags are case-insensitive); each a **language, an optional script of 4 letters and an optional region of 2 letters or 3 digits**, at most 35 bytes — the shape the picker sends, narrower than the tag a message may carry; default `en-GB`, `fr-FR`, `gsw-CH`, `fur-IT` ([ADR 0085](../decisions/0085-the-interface-language-travels-with-the-message-as-a-hint.md)). **The interface languages this deployment offers**: the web draws a picker for exactly these, and the tag a person picks rides each message as `locale/v1`. A tag is data, not a protocol variant, so a deployment names its own list | — | now, served by [`GET /api/config`](#get-apiconfig); the web reads it (ANR-957). An image that does not know the key refuses it (the `ui` section is closed), and a tag outside the picker's shape is refused at startup rather than offered to nobody |
@@ -497,25 +503,6 @@ as an unauthenticated call), and it never falls back to a token. No key, request
 [README](../../orchestrator/crates/platform-credentials-openbao/README.md). **Status: unverified against a live OpenBao or platform**
 (tested against a stand-in of OpenBao and a real TLS listener).
 
-### `promptSigning`
-
-The prompt statement the orchestrator signs for the model gateway (ADR 0087, the cloud path; adam-rs ADR 0077).
-**Absent is off**: nothing is signed and no agent is told `prompt-statement/v1`. With the section, the A2A client
-builds a statement at send time, from the parts it sends, and signs it with the configured key; the person's envelope
-goes beside it, byte for byte. A message from a client the token names (`azp`) gets a statement; one with no client
-(the proxy header, an MCP static token) gets none. Nothing of the statement or the envelope is written to the log.
-
-| Key | Meaning |
-|---|---|
-| `aud` | The model gateway's canonical origin, the statement's `aud`: `http` or `https`, a host, no credentials, path, query or fragment. An `https` one when `server.environment` is `production` (an `http` one only for localhost). |
-| `keyFile` | The PKCS#8 Ed25519 private key, a PEM file (`-----BEGIN PRIVATE KEY-----`), relative to the configuration file's directory. |
-| `chainFile` | The certificate chain of that key, a PEM file, the leaf first and the root left out. |
-
-The binary builds `prompt-signer-static`, a **test signer**: its key sits in a file and its certificate is never
-renewed, so a deployment needs the certified signer of ADR 0087, which is not built yet. The statement's `user` member
-is `null` today: the person's signed claims are not carried to the send path, so the statement does not claim them, and
-the envelope is still forwarded for a verifier to check on its own.
-
 ### `userToolServers`
 
 *Built 2026-10-14 ([ADR 0046](../decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md), slice 4a: the section, the composition root and the store), 2026-10-15 (slice 4b: the routes, [`/api/user-tool-servers`](chat-api.yaml) and their servers in `GET /api/tool-servers`) and 2026-10-15 (slice 4c: authorizing an OAuth server, its callback and the Client ID Metadata Document). Attaching a person's server to a thread is the next slice.* People can add **MCP servers of their own** (a URL, and how to authenticate to it), and the orchestrator calls them for the person with a credential it keeps for them. The deployment's own [`toolServers`](#toolservers) stay as they are and a person's are only ever added on top. **Off unless `enabled: true`**: with it off or absent **nothing is built and nothing is opened**, the keys of `secrets` are only checked, and nothing changes. Adding a server also needs the permission [`tools.user.add`](#roles-and-permissions), which no role holds by default.
@@ -615,6 +602,48 @@ The refusals name the key path (`usage.prices.models[1].cachedInput`) and say wh
 line is priced (one division per line, rounded half up, and what makes a line unpriced) is in
 [`chat-api.yaml`](chat-api.yaml) `GET /api/me/usage` and ADR 0065.
 
+### `promptStatement`
+
+*Built 2026-11-28 (ANR-1430; [ADR 0087](../decisions/0087-a-signing-app-signs-each-prompt-and-the-orchestrator-refuses-an-unsigned-one.md),
+the note of 2026-11-25).* On the cloud path the orchestrator signs a **prompt statement** of its own beside the person's
+envelope, and the verifier behind the model gateway's authorizer checks it. This section is the statement's `aud` and the
+key it signs with. **Absent: signing is off.** The process starts, and **no statement metadata goes with an agent's
+messages**, even to an agent whose card lists the `prompt-statement/v1` extension; a verifier must then refuse those
+calls. The file is read once at startup, so a change is a restart. The section has no variable.
+
+**The statement goes on the messages (ANR-1425, 2026-11-28):** with the section, the A2A client builds one at send time
+from the parts it sends (`content_sha256`, the A2A ids, `aud`, `agent`, and the `sub`, `azp`, `thread` and `src` the
+dispatcher knows) and signs it with the configured key, **only** when the live card lists the exact URI (ADR 0008, fail
+closed); it puts `{statement, user}` in the message's metadata with the URI activated. A message from a client the token
+names (`azp`) gets one; a message with no client (the proxy header, an MCP static token, a schedule) and every message
+of the orchestrator's own (a rework, an ask, the verifier) gets none. Nothing of the statement or the envelope is
+written to the log. The statement's `user` member is **`null`** today: the person's claims are computed at intake, where
+the integrity rule runs (ANR-903), but they are not carried to the send path, so the envelope rides beside the statement
+for the verifier to check on its own.
+
+| Key | Type, default | Replaces | When |
+|---|---|---|---|
+| `promptStatement.aud` | an origin in its normal form, like `https://gateway.example.com`: `http` or `https`, a lower-case host (an international name as punycode), a port only when it is not the scheme's default, and nothing after it, not even a slash; required with the section. The model gateway's origin: the `aud` of every statement, taken from here and never from a request. A deployment's value, not a constant | — | now |
+| `promptStatement.signer` | `static`, required with the section. The only signer built: an Ed25519 key and a certificate chain read from files, **never renewed or revoked**, which is why it is for tests and a `production` process refuses it. It needs the binary's off-by-default Cargo feature `prompt-signer-static`; a build without it refuses the file (exit 78) rather than signing nothing. The PKI signer is its own change | — | now |
+| `promptStatement.static.key` | **secret**, required with `signer: static`. The Ed25519 private key, a PKCS#8 PEM block (`openssl genpkey -algorithm ed25519`), by reference. A value that is not one stops the process at startup (exit 78), naming this key and never its text | — | now |
+| `promptStatement.static.chain` | a file of PEM certificates, 1 to 1024 characters, required with `signer: static`: the leaf first, the root left out. Relative to the configuration file's directory, read at startup, and the file must hold a `CERTIFICATE` block | — | now |
+
+A `production` process refuses `promptStatement.signer: static` (exit 78, naming the key): a deployment's signer is
+certified by a PKI and renews itself, and this one is a test signer. The same file starts in `development`, where the
+binary decides whether its feature is in the build. `promptStatement.aud` follows `server.publicOrigin`'s rules: an
+origin in its normal form, and `production` refuses a plain `http://` one except for `localhost`, `127.0.0.1` and
+`[::1]`. With no signer, nothing is signed: the section is the only way to have one, and a section without a signer is a
+shape error.
+
+```yaml [orchestrator.yaml]
+promptStatement:
+  aud: https://gateway.example.com
+  signer: static
+  static:
+    key: { file: /run/secrets/orchestrator/prompt-signer.key }
+    chain: /etc/orchestrator/prompt-signer-chain.pem
+```
+
 ### `toolServers`
 
 *Built 2026-10-02 ([ADR 0024](../decisions/0024-mcp-tools-attached-per-conversation.md), slice 8).* The MCP servers a person may
@@ -643,8 +672,8 @@ application, the API and the log hold only the part that is not secret. Replaces
 
 A server's `signing.key` is a secret of the contract too, by the same rules (a reference, resolved at startup, printed by `--print-config` as the
 reference): **the nineteenth in the schema**, counting the ones that later changes added (the run routes'
-`server.internal.token` and `server.internal.agents`, ADR 0084; `secrets.openbao.token` is the twentieth, and `server.internal.meter`, ADR 0108, the twenty-first); the list the test
-`the_secrets_are_the_twenty_one_the_contract_names` keeps is the authority. A server's `bearer` and each of its `headers` are two of the **fourteen** secrets of the contract (the ten of ADR 0032, the
+`server.internal.token` and `server.internal.agents`, ADR 0084; `secrets.openbao.token` is the twentieth, `server.internal.meter`, ADR 0108, the twenty-first, and `promptStatement.static.key`, ADR 0087, the twenty-second); the list the test
+`the_secrets_are_the_twenty_two_the_contract_names` keeps is the authority. A server's `bearer` and each of its `headers` are two of the **fourteen** secrets of the contract (the ten of ADR 0032, the
 two here and the two of `sharing`): a reference, resolved at startup, with an error that names the key and the variable or path and never a value, and
 printed by `--print-config` as the reference. The public part of each server (`id`, `name`, `description`, `icon`, `tools`,
 `agents`, the timeout) is what reaches the application; `GET /api/tool-servers` shows the first four and `agents`, never the

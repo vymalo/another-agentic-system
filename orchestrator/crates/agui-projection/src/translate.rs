@@ -602,7 +602,12 @@ pub fn translate_with_warnings(
     }
 
     // No claims yet: they are made of the request as it arrived, which this crate does not see.
-    let signed_prompt = signed_prompt.map(SignedPrompt::envelope_only);
+    // What started the run rides beside them (ADR 0087): a resumed answer attests `resume`.
+    let src = match signed_source {
+        Some(SignedSource::Resume { .. }) => orch_core::PromptSource::Resume,
+        Some(SignedSource::Message { .. }) | None => orch_core::PromptSource::Chat,
+    };
+    let signed_prompt = signed_prompt.map(|envelope| SignedPrompt::envelope_only(envelope).with_source(src));
     let user = thread.user().clone();
     let run_id = Some(input.run_id.to_string());
     if let Some(mut action) = action {

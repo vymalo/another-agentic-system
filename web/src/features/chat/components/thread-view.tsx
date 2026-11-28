@@ -38,6 +38,11 @@ export type ThreadView = {
   sessionStarts?: ReadonlyMap<string, SessionStartCard> | undefined;
   /** In a subagent's own thread: the live `session-self` card, its state as the stream said it last. */
   self?: SessionCard | null | undefined;
+  /**
+   * Puts text in the message box and moves the focus there, without sending it: what a suggestion
+   * chip under the last answer does (ADR 0035, ADR 0013 rule 7).
+   */
+  fillComposer?: ((text: string) => void) | undefined;
 };
 
 const Context = createContext<ThreadView>({ state: undefined, waiting: false, agentId: null });

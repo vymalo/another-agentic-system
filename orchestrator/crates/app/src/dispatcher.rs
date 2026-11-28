@@ -36,6 +36,7 @@ mod description;
 mod files;
 mod live;
 mod sessions;
+mod suggestions;
 mod title;
 mod utility;
 mod verify;
@@ -585,6 +586,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             OutboxKind::Verify => Box::pin(self.verify(row)).await,
             OutboxKind::Title => Box::pin(self.title(row)).await,
             OutboxKind::Description => Box::pin(self.description(row)).await,
+            OutboxKind::Suggestions => Box::pin(self.suggestions(row)).await,
             OutboxKind::Ask => Box::pin(self.ask(row)).await,
         }
     }
@@ -750,6 +752,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             | OutboxPayload::Verify { .. }
             | OutboxPayload::Title { .. }
             | OutboxPayload::Description { .. }
+            | OutboxPayload::Suggestions { .. }
             | OutboxPayload::Ask { .. } => self.give_up(row, reason, operator, false).await,
         }
     }
@@ -1181,6 +1184,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             | OutboxPayload::Verify { .. }
             | OutboxPayload::Title { .. }
             | OutboxPayload::Description { .. }
+            | OutboxPayload::Suggestions { .. }
             | OutboxPayload::Ask { .. } => {
                 return self
                     .finish(
@@ -1358,7 +1362,10 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             thread: row.thread_id.to_string(),
             sub: owner.to_string(),
             azp,
-            src: orch_ports::PromptSource::Chat,
+            // what started the run, from the person's prompt: a resumed answer attests `resume`
+            src: signed_prompt
+                .as_ref()
+                .map_or(orch_ports::PromptSource::Chat, |signed| signed.src),
         });
         let req = SendRequest {
             endpoint: ctx.endpoint.clone(),
@@ -1367,6 +1374,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             task_id: continues.clone(),
             reference_task_ids,
             content,
+            attachments: Vec::new(),
             release,
             ui_catalog,
             // Who the agent is to be given the thread's tools as, and which servers are attached
@@ -1771,7 +1779,10 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             thread: row.thread_id.to_string(),
             sub: owner.to_string(),
             azp,
-            src: orch_ports::PromptSource::Chat,
+            // what started the run, from the person's prompt: a resumed answer attests `resume`
+            src: signed_prompt
+                .as_ref()
+                .map_or(orch_ports::PromptSource::Chat, |signed| signed.src),
         });
         let req = SendRequest {
             endpoint: ctx.endpoint.clone(),
@@ -1782,6 +1793,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             task_id: Some(task_id.clone()),
             reference_task_ids: Vec::new(),
             content: SendContent::Text(text),
+            attachments: Vec::new(),
             release: None,
             ui_catalog: None,
             thread_tools: Some(

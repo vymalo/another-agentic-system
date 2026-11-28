@@ -1,0 +1,98 @@
+{
+  "mappings": [
+    {
+      "name": "suggestions: the three next things, one per line (dev/suggestions-e2e.sh)",
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-suggestions"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "chatcmpl-suggestions",
+          "object": "chat.completion",
+          "created": 1700000000,
+          "model": "mock-suggestions",
+          "system_fingerprint": "fp_mock",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "Show me the failing check\nWhat does the diff change?\nOpen a pull request"
+              },
+              "logprobs": null,
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 100,
+            "completion_tokens": 20,
+            "total_tokens": 120
+          }
+        }
+      }
+    },
+    {
+      "name": "suggestions: a model that never answers in time (the task's endpoint timeout is 10 s), so the thread gets none and no error (dev/suggestions-e2e.sh)",
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-suggestions"
+            }
+          },
+          {
+            "contains": "[mock:suggestions-slow]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "fixedDelayMilliseconds": 15000,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "chatcmpl-suggestions-slow",
+          "object": "chat.completion",
+          "created": 1700000000,
+          "model": "mock-suggestions",
+          "system_fingerprint": "fp_mock",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "This one is too late to be shown"
+              },
+              "logprobs": null,
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 100,
+            "completion_tokens": 9,
+            "total_tokens": 109
+          }
+        }
+      }
+    }
+  ]
+}

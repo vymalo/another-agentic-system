@@ -383,6 +383,7 @@ type Stack = PortSet<
     ConfiguredAuth,
     ConfiguredArtifacts,
     ConfiguredUserTools,
+    crate::config::ConfiguredSigner,
 >;
 
 /// The platform's registry client, when `AGENT_REGISTRY_URL` is set.
@@ -516,24 +517,20 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     }
 
     let a2a = A2aAgentClient::new(a2a_config(cfg)).context("cannot build the A2A client")?;
-    // The prompt statement of the cloud path (ADR 0087): signed only when the file configures a
-    // key. `prompt-signer-static` is a test adapter (its key sits in a file and its certificate is
-    // never renewed); a deployment needs the certified signer, which is not built yet.
-    let a2a = match &cfg.prompt_signing {
-        Some(signing) => {
-            let signer = orch_prompt_signer_static::StaticPromptSigner::from_files(
-                &signing.key_file,
-                &signing.chain_file,
-            )
-            .context("cannot read the prompt signing key (promptSigning)")?;
-            tracing::warn!(
-                aud = %signing.aud,
-                "prompt statements are signed with prompt-signer-static, a test signer: a deployment needs the certified key of ADR 0087"
+    // The prompt statement of the cloud path (ADR 0087): the signer `promptStatement` selected,
+    // built at startup from its key and chain, and the `aud` it signs for. A file with no
+    // `promptStatement` (or one built without `prompt-signer-static`, which the file's rules
+    // refuse) hands the client nothing, and every message is today's.
+    let a2a = match (cfg.prompt_signer.as_signer(), &cfg.prompt_statement_aud) {
+        (Some(signer), Some(aud)) => {
+            tracing::info!(
+                aud = %aud,
+                "prompt statements are signed for the model gateway (promptStatement, ADR 0087)"
             );
-            a2a.with_prompt_signer(Some(Arc::new(signer)))
-                .with_statement_aud(signing.aud.clone())
+            a2a.with_prompt_signer(Some(signer))
+                .with_statement_aud(aud.clone())
         }
-        None => a2a,
+        _ => a2a,
     };
     // After the orchestrator's own migrations, before the app: every role creates the local
     // agents' journal too (idempotent, and serialised by its own advisory lock).
@@ -615,6 +612,9 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
                     .context("cannot build the model endpoints (models.endpoints)")?,
                 auth,
                 registry: CompositeRegistry::new(directory.fixed_registry(), platform),
+                // The prompt signer the file selected, if any (ADR 0087): ANR-1431 is its first
+                // user, and nothing reads it yet.
+                prompt_signer: cfg.prompt_signer.clone(),
             },
             directory,
             app_config,
@@ -772,8 +772,10 @@ fn control_plane_router(cfg: &Config, app: &Arc<App<Stack>>) -> Result<Router, C
             })
             .transpose()?,
         client_metadata,
-        // the same list the AG-UI surface is given (ADR 0087): `startChildSession` asks it too
+        // the same list and origin the AG-UI surface is given (ADR 0087): `startChildSession`
+        // asks the list and keeps the claims `server.publicOrigin` gives them an `aud` for
         signing_clients: cfg.auth.signing_clients.clone(),
+        public_origin: cfg.public_origin.as_deref().map(Arc::from),
         ..ApiConfig::default()
     };
     // Public sharing needs the rate limit of the public routes (ADR 0040, section 10): the order
