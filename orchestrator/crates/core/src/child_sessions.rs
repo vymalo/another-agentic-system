@@ -1229,10 +1229,8 @@ pub(crate) fn round_started(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    #![allow(clippy::expect_used)] // the fixtures below are constants; a bad one fails its test
-
     use serde_json::json;
 
     use super::*;
