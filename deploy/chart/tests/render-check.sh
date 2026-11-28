@@ -3080,19 +3080,18 @@ refused_says "must be a whole number from 1 to 10" "replicas 0" --set orchestrat
 refused_says "must be a whole number from 1 to 10" "replicas 1.5" --set orchestrator.replicas=1.5
 refused_says "must be a whole number from 1 to 10" "replicas as a string" --set-string orchestrator.replicas=2
 # An external database behind the deployer's own pooler: `database.external.directUriKey` (docs/api/config.md, "Database behind a pooler").
-ext='--set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false'
 check "external: values.yaml leaves directUriKey empty" sh -c "awk '/^  external:\$/ {f=1} f && /directUriKey: \"\"/ {c=1} END {exit !c}' '$chart/values.yaml'"
-render $ext
+render --set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false
 config_of config.yaml "$cfg"
 check "external, no directUriKey: no directUrl and one key mounted (as before)" sh -c "! grep -Eq 'directUrl' '$cfg' && ! grep -Eq 'path: direct-uri' '$out'"
-render $ext --set database.external.uriKey=pooled --set database.external.directUriKey=direct
+render --set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false --set database.external.uriKey=pooled --set database.external.directUriKey=direct
 config_of config.yaml "$cfg"
 check "external pooler: url is the uri file and directUrl the direct-uri file, both references" cfg_all '^  url: \{ file: /run/secrets/db/uri \}$' '^  directUrl: \{ file: /run/secrets/db/direct-uri \}$'
 check "external pooler: the Secret's two keys are mounted, the pooled one as uri and the direct one as direct-uri" sh -c "
   grep -Eq '^              - key: pooled\$' '$out' && grep -Eq '^                path: uri\$' '$out' && grep -Eq '^              - key: direct\$' '$out' && grep -Eq '^                path: direct-uri\$' '$out'"
 check "external pooler: no URL in the render, no Cluster, no Pooler" sh -c "! grep -Eq 'postgres(ql)?://' '$out' && ! grep -Eq '^kind: (Cluster|Pooler)\$' '$out'"
-refused_says "directUriKey must not be the key of database.external.uriKey" "external, the direct key is the pooled key" $ext --set database.external.directUriKey=uri
-refused_says "database.external.directUriKey must be a Secret key" "external, a direct key with a slash" $ext --set database.external.directUriKey=a/b
+refused_says "directUriKey must not be the key of database.external.uriKey" "external, the direct key is the pooled key" --set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false --set database.external.directUriKey=uri
+refused_says "database.external.directUriKey must be a Secret key" "external, a direct key with a slash" --set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false --set database.external.directUriKey=a/b
 
 # ---- The orchestrator's pool and statement bound: `orchestrator.database` (docs/api/config.md, "The pool") ----------------------------------------
 render
