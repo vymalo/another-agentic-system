@@ -125,6 +125,28 @@ mod tests {
     }
 
     #[test]
+    fn a_helper_config_reaches_the_offer_and_a_malformed_one_is_dropped() {
+        let card = card_with(vec![entry(
+            CHILD_SESSIONS_EXTENSION,
+            Some(json!({
+                "agents": [
+                    {"name": "planner", "description": "Plans.",
+                     "config": {"maxTurns": {"min": 1, "max": 50}, "tools": ["a"]}},
+                    {"name": "researcher", "description": "Reads.",
+                     "config": {"maxTurns": "many"}}
+                ],
+                "maxOpen": 4
+            })),
+        )]);
+        let offer = child_sessions_from_card(&card).expect("an offer");
+        let planner = offer.agents()[0].config.as_ref().expect("a config");
+        assert_eq!(planner.options().len(), 2);
+        // a malformed config is no config at all: the helper is still offered, with none
+        assert!(offer.offers_agent("researcher"));
+        assert_eq!(offer.agents()[1].config, None);
+    }
+
+    #[test]
     fn a_card_that_does_not_list_it_well_offers_nothing() {
         for (why, card) in [
             ("no extensions", card_with(vec![])),

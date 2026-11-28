@@ -13,6 +13,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 use crate::access_tier::AccessTier;
 use crate::agent::AgentTaskState;
@@ -33,13 +34,169 @@ pub const CHILD_SESSIONS_EXTENSION: &str =
     "https://agents.vymalo.com/a2a/extensions/child-sessions/v1";
 
 /// One helper a session can be started with: the agent's own name and description (untrusted
-/// card text, drawn as text).
+/// card text, drawn as text) and, when the card lists it, the options it takes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ChildAgent {
     /// The helper's name, as a `start` names it; never empty.
     pub name: String,
     /// What the helper does, for the person.
     pub description: String,
+    /// The options the helper takes and their bounds (ADR 0054 decision 8, contract section 1):
+    /// `None` when the card lists none, or lists them badly. A malformed config is no config at
+    /// all, never a shorter one (fail closed, ADR 0008); the helper is still offered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub config: Option<ChildAgentConfig>,
+}
+
+/// The options one helper takes, with the values each admits (ADR 0054 decision 8, contract
+/// section 1): what a client draws a form from. A map from the option's camelCase name to its
+/// bound, sorted by name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub struct ChildAgentConfig {
+    options: BTreeMap<String, ChildAgentOption>,
+}
+
+/// What one option of a helper admits (contract section 1): a whole number's range, or the names
+/// of a set (`tools`, `denyTools`, `models`, `skills`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum ChildAgentOption {
+    /// A whole number from `min` to `max`; `max` absent when the helper sets no upper bound, or
+    /// the deployment does not know it.
+    Range {
+        /// The smallest value the option admits.
+        min: u64,
+        /// The largest value the option admits, when it has one.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        max: Option<u64>,
+    },
+    /// The names the option admits, at least one.
+    Names(Vec<String>),
+}
+
+/// The most options one helper's `config` may list.
+pub const MAX_AGENT_OPTIONS: usize = 32;
+/// The most names one option's set may list.
+pub const MAX_AGENT_OPTION_NAMES: usize = 256;
+/// The most characters one name of an option's set may hold.
+pub const MAX_AGENT_OPTION_NAME_CHARS: usize = 200;
+/// The largest number a bound may say: JSON integers above it lose precision, so a card's bound
+/// stops there (ADR 0054's `token_budget` ceiling is `2^53 - 1`).
+pub const MAX_AGENT_OPTION_BOUND: u64 = 1 << 53;
+/// The same ceiling as a double, for a card that hands a number back as one: exact, since it is a
+/// power of two.
+const MAX_AGENT_OPTION_BOUND_F64: f64 = 9_007_199_254_740_992.0;
+
+impl ChildAgentConfig {
+    /// Reads one helper's `config`: a JSON object of option name to bound. Unknown option names
+    /// are ignored (a newer agent may list an option this build does not know), and an empty
+    /// result is `None` (no config at all). A member that is neither a range nor a set of names, a
+    /// range whose `max` is below its `min` or whose numbers are not whole, a name that is blank
+    /// or too long, or more than [`MAX_AGENT_OPTIONS`] options make the whole config `None`.
+    pub fn from_value(value: &Value) -> Option<ChildAgentConfig> {
+        let listed = value.as_object()?;
+        let mut options = BTreeMap::new();
+        for (name, raw) in listed {
+            if !KNOWN_AGENT_OPTIONS.contains(&name.as_str()) {
+                continue;
+            }
+            let option = ChildAgentOption::from_value(raw)?;
+            if options.len() >= MAX_AGENT_OPTIONS {
+                return None;
+            }
+            options.insert(name.clone(), option);
+        }
+        if options.is_empty() {
+            return None;
+        }
+        Some(ChildAgentConfig { options })
+    }
+
+    /// The options, by their camelCase name.
+    pub fn options(&self) -> &BTreeMap<String, ChildAgentOption> {
+        &self.options
+    }
+
+    /// What the option `name` admits, when the card lists it.
+    pub fn option(&self, name: &str) -> Option<&ChildAgentOption> {
+        self.options.get(name)
+    }
+}
+
+impl ChildAgentOption {
+    /// Reads one option's bound: an array of names, or an object `{min, max}` with `max`
+    /// optional and nothing else.
+    fn from_value(value: &Value) -> Option<ChildAgentOption> {
+        if let Some(listed) = value.as_array() {
+            if listed.is_empty() || listed.len() > MAX_AGENT_OPTION_NAMES {
+                return None;
+            }
+            let mut names = Vec::with_capacity(listed.len());
+            for entry in listed {
+                let name = entry.as_str()?;
+                if name.trim().is_empty() || name.chars().count() > MAX_AGENT_OPTION_NAME_CHARS {
+                    return None;
+                }
+                names.push(name.to_owned());
+            }
+            return Some(ChildAgentOption::Names(names));
+        }
+        let range = value.as_object()?;
+        if range
+            .keys()
+            .any(|key| key.as_str() != "min" && key.as_str() != "max")
+        {
+            return None;
+        }
+        let min = whole_bound(range.get("min")?)?;
+        let max = match range.get("max") {
+            Some(raw) => Some(whole_bound(raw)?),
+            None => None,
+        };
+        if max.is_some_and(|max| max < min) {
+            return None;
+        }
+        Some(ChildAgentOption::Range { min, max })
+    }
+}
+
+/// The options the contract names (section 1), camelCase as the wire spells them: the ones a
+/// bound can be read for. An option a newer agent adds is ignored until this list names it.
+const KNOWN_AGENT_OPTIONS: [&str; 14] = [
+    "maxTurns",
+    "maxToolCalls",
+    "maxOutputTokens",
+    "contextWindow",
+    "maxParallelToolCalls",
+    "timeLimit",
+    "maxRounds",
+    "tokenBudget",
+    "instructions",
+    "reportSchema",
+    "tools",
+    "denyTools",
+    "models",
+    "skills",
+];
+
+/// A JSON number that is a whole number in `0..=MAX_AGENT_OPTION_BOUND`; a card's numbers may come
+/// back as doubles from an SDK, so `20.0` counts as 20.
+fn whole_bound(value: &Value) -> Option<u64> {
+    let n = match value.as_u64() {
+        Some(n) => n,
+        None => {
+            let f = value.as_f64()?;
+            if f.fract() != 0.0 || f < 0.0 || f > MAX_AGENT_OPTION_BOUND_F64 {
+                return None;
+            }
+            // whole and in range, checked above
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let n = f as u64;
+            n
+        }
+    };
+    (n <= MAX_AGENT_OPTION_BOUND).then_some(n)
 }
 
 /// The `params` of a card's `child-sessions/v1` entry, well formed.
@@ -52,8 +209,10 @@ pub struct ChildSessionsOffer {
 
 impl ChildSessionsOffer {
     /// Reads the `params` of the card's entry: `agents`, a non-empty array of `{name,
-    /// description}` (both strings, `name` not blank and each name once), and `maxOpen`, a whole
-    /// number of at least 1. Unknown members are ignored. `None` for anything else.
+    /// description, config?}` (`name` and `description` strings, `name` not blank and each name
+    /// once; `config` read by [`ChildAgentConfig::from_value`], a malformed one being no config at
+    /// all), and `maxOpen`, a whole number of at least 1. Unknown members are ignored. `None` for
+    /// anything else.
     pub fn from_params(params: &Value) -> Option<ChildSessionsOffer> {
         let listed = params.get("agents")?.as_array()?;
         let mut agents: Vec<ChildAgent> = Vec::with_capacity(listed.len());
@@ -66,6 +225,7 @@ impl ChildSessionsOffer {
             agents.push(ChildAgent {
                 name: name.to_owned(),
                 description: description.to_owned(),
+                config: entry.get("config").and_then(ChildAgentConfig::from_value),
             });
         }
         if agents.is_empty() {
@@ -1309,6 +1469,159 @@ mod tests {
             ChildSessionsOffer::from_params(&params).unwrap().max_open(),
             1
         );
+    }
+
+    fn one_helper(config: Value) -> ChildSessionsOffer {
+        ChildSessionsOffer::from_params(&json!({
+            "agents": [{"name": "planner", "description": "Plans.", "config": config}],
+            "maxOpen": 4
+        }))
+        .expect("the helper is offered whatever its config says")
+    }
+
+    #[test]
+    fn a_helper_config_is_read_into_the_offer() {
+        let offer = one_helper(json!({
+            "maxTurns": {"min": 1, "max": 50},
+            "maxOutputTokens": {"min": 256, "max": 4096},
+            "contextWindow": {"min": 28000},
+            "tokenBudget": {"min": 1000, "max": 9007199254740991_u64},
+            "tools": ["read_output", "github__*"],
+            "models": ["alias-a"]
+        }));
+        let config = offer.agents()[0].config.as_ref().expect("a config");
+        assert_eq!(
+            config.option("maxTurns"),
+            Some(&ChildAgentOption::Range {
+                min: 1,
+                max: Some(50)
+            })
+        );
+        // a range with no upper bound is a range, not a malformed one
+        assert_eq!(
+            config.option("contextWindow"),
+            Some(&ChildAgentOption::Range {
+                min: 28_000,
+                max: None
+            })
+        );
+        // a whole double from an SDK is a whole number, as `maxOpen`'s reader has it
+        assert_eq!(
+            config.option("maxOutputTokens"),
+            Some(&ChildAgentOption::Range {
+                min: 256,
+                max: Some(4096)
+            })
+        );
+        assert_eq!(
+            config.option("tools"),
+            Some(&ChildAgentOption::Names(vec![
+                "read_output".to_owned(),
+                "github__*".to_owned()
+            ]))
+        );
+        assert_eq!(
+            config.option("models"),
+            Some(&ChildAgentOption::Names(vec!["alias-a".to_owned()]))
+        );
+        assert_eq!(config.options().len(), 6);
+    }
+
+    #[test]
+    fn a_config_serialises_as_the_card_has_it() {
+        let offer = one_helper(json!({
+            "maxTurns": {"min": 1, "max": 50},
+            "contextWindow": {"min": 28000},
+            "tools": ["a"]
+        }));
+        assert_eq!(
+            serde_json::to_value(&offer).unwrap()["agents"][0]["config"],
+            json!({
+                "contextWindow": {"min": 28000},
+                "maxTurns": {"min": 1, "max": 50},
+                "tools": ["a"]
+            })
+        );
+    }
+
+    #[test]
+    fn a_malformed_config_is_no_config_at_all_and_the_helper_stays() {
+        let too_many_names: Vec<Value> = (0..=MAX_AGENT_OPTION_NAMES)
+            .map(|i| json!(format!("tool-{i}")))
+            .collect();
+        let bad: Vec<(&str, Value)> = vec![
+            ("not an object", json!("maxTurns")),
+            ("a member that is neither form", json!({"maxTurns": "many"})),
+            ("a range with no min", json!({"maxTurns": {"max": 50}})),
+            (
+                "a max below its min",
+                json!({"maxTurns": {"min": 50, "max": 1}}),
+            ),
+            (
+                "a range with another member",
+                json!({"maxTurns": {"min": 1, "max": 50, "step": 5}}),
+            ),
+            (
+                "a number that is not whole",
+                json!({"maxTurns": {"min": 1.5, "max": 50}}),
+            ),
+            (
+                "a number past the ceiling",
+                json!({"maxTurns": {"min": 1, "max": 9007199254740993_u64}}),
+            ),
+            (
+                "a negative number",
+                json!({"maxTurns": {"min": -1, "max": 50}}),
+            ),
+            ("an empty set of names", json!({"tools": []})),
+            ("a blank name", json!({"tools": [" "]})),
+            (
+                "a name too long",
+                json!({"tools": ["x".repeat(MAX_AGENT_OPTION_NAME_CHARS + 1)]}),
+            ),
+            ("a name that is not text", json!({"tools": [3]})),
+            (
+                "more names than the bound",
+                json!({"tools": too_many_names}),
+            ),
+        ];
+        for (why, config) in bad {
+            let offer = one_helper(config);
+            assert_eq!(
+                offer.agents()[0].config,
+                None,
+                "{why}: a malformed config is no config at all"
+            );
+            assert!(offer.offers_agent("planner"), "{why}: the helper stays");
+        }
+    }
+
+    #[test]
+    fn an_unknown_option_is_ignored_and_a_config_of_none_is_no_config() {
+        // a newer agent may list an option this build does not know: it is ignored, not refused
+        let offer = one_helper(json!({
+            "maxTurns": {"min": 1, "max": 50},
+            "aFutureOption": {"min": 1, "max": 2}
+        }));
+        let config = offer.agents()[0].config.as_ref().expect("a config");
+        assert_eq!(config.options().len(), 1);
+        assert_eq!(config.option("aFutureOption"), None);
+
+        // nothing known is nothing to draw a form from
+        assert_eq!(one_helper(json!({})).agents()[0].config, None);
+        assert_eq!(
+            one_helper(json!({"aFutureOption": ["x"]})).agents()[0].config,
+            None
+        );
+    }
+
+    #[test]
+    fn a_card_without_a_config_is_unchanged() {
+        let offer = ChildSessionsOffer::from_params(&good()).unwrap();
+        assert!(offer.agents().iter().all(|a| a.config.is_none()));
+        // and the capabilities document carries no `config` key at all
+        let value = serde_json::to_value(&offer).unwrap();
+        assert!(value["agents"][0].get("config").is_none());
     }
 
     #[test]

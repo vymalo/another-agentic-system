@@ -146,6 +146,13 @@ case " $agents " in
   *) echo "the agent 'mock-sessions' is not listed by GET /api/agents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
 esac
 ok "GET /api/agents lists mock-sessions"
+# The card's `agents[].config` (ADR 0054 decision 8, docs/api/child-sessions-v1.md section 1): the orchestrator reads it into the
+# offer, a range or a set of names, and the capabilities document carries it as the card has it.
+caps=$(api GET "/agui/agents/mock-sessions/capabilities" 2>/dev/null || true)
+# `-S` sorts the keys: the document's maps are serde_json maps, which are sorted, and the assertion is about the values.
+config=$(printf '%s' "$caps" | jq -cS --arg u "$sessions_uri" '.custom[$u].agents[0].config // empty' 2>/dev/null || true)
+expect "the card's agents[].config reaches the capabilities document" "$config" \
+  '{"contextWindow":{"min":28000},"maxOutputTokens":{"max":4096,"min":256},"maxTurns":{"max":50,"min":1},"models":["alias-a"],"tools":["read_output","github__*"]}'
 _code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X DELETE "$mock/__admin/requests" || true)
 if [ "$_code" = 200 ]; then ok "journal reset: $mock"; else bad "journal reset: $mock answered HTTP $_code"; fi
 month "$tmp/month.before.json"

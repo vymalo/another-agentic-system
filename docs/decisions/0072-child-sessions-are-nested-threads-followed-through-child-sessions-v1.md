@@ -297,3 +297,33 @@ Nothing of the contract changed.
 *Verified 2026-11-27*: `dev/e2e-all.sh` (37 scenarios), `dev/agents-e2e.sh`, `dev/child-sessions-e2e.sh` and
 `dev/check-agent-mocks.sh` green against the `app` profile on this host with the pinned image; CI runs the scenario in `Coder E2E`
 (`dev/e2e-all.sh`) and the mock checks in `Compose`.
+
+## Amended (2026-11-28, ANR-224)
+
+The contract takes what adam-rs ADR 0054 decides beyond `start.config`, so that its slice 10 (the A2A front) can be built
+against it ([`child-sessions-v1.md`](../api/child-sessions-v1.md)):
+
+- **The card says what a helper takes.** `params.agents[].config` lists, per helper, the options of `start.config` and `edit` and
+  the bounds of each — a whole number's `{min, max}` (no `max` when the helper sets none or the deployment does not know it) or
+  the names of a set (`tools`, `denyTools`, `models`, `skills`) — so a client can draw a form and send nothing a helper refuses.
+  A malformed config is no config for that helper, which stays offered (fail closed, ADR 0008). The orchestrator reads it into
+  its offer and shows it to nobody yet, and the web draws the start form from the name and description alone.
+- **`start.config` gains the two tool lists**, `tools` and `denyTools` (the front has taken them since adam-rs #464; the runtime
+  since ADR 0054 slice 3): the page's "seven members" was behind the front's ten. `tokenBudget` joins them, and `instructions`, `reportSchema`, `models`
+  and `skills` are named for the slices that will let the front take them.
+- **A person edits a session** with `metadata[URI].edit {config}`, a patch whose `null` returns an option to the folder's,
+  admitted against the bounds of the time of the edit; a working session takes it at its next step, an idle one as a round that
+  calls no model and counts toward its most rounds, and it is reported as a `round` event's whole config (adam-rs ADR 0054
+  decision 11).
+- **A person deletes a session** with `close {cancel: true, delete: true}`: the `closed` event and the closing round's session
+  object say `deleted: true`, the sessions object never lists it, its place under `maxOpen` is free, and its context and rounds
+  are `TaskNotFound` (adam-rs ADR 0054 decision 10). **The orchestrator keeps the child thread and its log** (ADR 0039 keeps
+  history unrewritten); the thread stays readable under its parent and takes no message. That is the orchestrator's decision the
+  ADR left open.
+- **The `max_working` refusal** was already the contract's (section 7: a start or a message to an idle session past the agent's
+  limit of working rounds, adam-rs #186), so this amendment adds nothing there.
+
+*Status:* the page is written and the orchestrator's card reader takes `agents[].config` (a malformed one is no config, the
+helper stays). **The agent's front serves `start.config` and `edit` today and neither `close.delete` nor the card's
+`agents[].config`** (adam-rs ADR 0054 slice 10, read at `2a6300b`), so a client sends `delete` only to an agent known to honour
+it; nothing of this is verified against a real agent yet.
