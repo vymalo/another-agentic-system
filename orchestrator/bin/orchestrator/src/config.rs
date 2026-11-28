@@ -1345,7 +1345,7 @@ impl ConfiguredSigner {
     /// off is handed over as **nothing**, never as a signer that refuses every statement: a refusal
     /// is a message that is not sent, and a deployment with no `promptStatement` sends today's.
     #[must_use]
-    pub fn as_signer(&self) -> Option<Arc<Self>> {
+    pub fn as_signer(&self) -> Option<std::sync::Arc<Self>> {
         #[cfg(feature = "prompt-signer-static")]
         if matches!(self, ConfiguredSigner::Static(_)) {
             return Some(Arc::new(self.clone()));
