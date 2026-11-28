@@ -1,8 +1,8 @@
 ---
-sidebarTitle: "0112 · Docs for people, docs for agents"
+sidebarTitle: "0113 · Docs for people, docs for agents"
 ---
 
-# ADR 0112 — Docs for people and docs for agents live apart
+# ADR 0113 — Docs for people and docs for agents live apart
 
 - **Status:** **proposed (2026-11-28)**, card ANR-1003. It adopts, for this repository, the decision adam-rs took in
   [ADR 0079](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0079-docs-for-people-and-docs-for-agents-live-apart.md)

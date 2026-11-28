@@ -68,7 +68,7 @@ function unclosedInDepth(src) {
 }
 const failures = [];
 
-// Docs for people and docs for agents (ADR 0112, adam-rs ADR 0079): `docs/` is what the site publishes and
+// Docs for people and docs for agents (ADR 0113, adam-rs ADR 0079): `docs/` is what the site publishes and
 // carries no `path:line` outside the dated records (the ADRs); the evidence lives in `.agents/docs/` at the
 // same relative path, and each pair links the other. A page that is still mixed is named here until it is
 // split, so the rule cannot pass by nobody having looked.
@@ -328,7 +328,7 @@ if (fs.existsSync(path.join(root, indexRel))) {
   }
 }
 
-// The split of the two docs trees (ADR 0112): every file under .agents/docs/ pairs with the page at the
+// The split of the two docs trees (ADR 0113): every file under .agents/docs/ pairs with the page at the
 // same relative path under docs/, and each links the other. A pair with one side missing, or with a link
 // only one way, is a page whose reader cannot reach the other half.
 // Two files are agents' only, with no page for people, because they hold procedure rather than an answer
