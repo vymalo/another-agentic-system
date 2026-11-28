@@ -3054,6 +3054,32 @@ refused_says "needs backup.enabled: false" "external with the backups" --set dat
 refused_says "needs chat.enabled: false" "external with the chat agent" --set database.external.enabled=true --set database.external.existingSecret=x
 refused_says "needs sharedDatabase.coders empty" "external with a shared coder database" --set database.external.enabled=true --set database.external.existingSecret=x --set chat.enabled=false --set sharedDatabase.coder.enabled=true
 
+# ---- Several orchestrator replicas (owner, 2026-11-28): `orchestrator.replicas`, default 1, no HPA -----------------------------------
+s3args="--set orchestrator.artifacts.store=s3 --set orchestrator.artifacts.s3.bucket=agentic-files --set orchestrator.artifacts.s3.endpoint=https://s3.example.org"
+orch=another-agentic-orchestrator
+render
+check "replicas default: one replica and Recreate" dhas Deployment $orch '^  replicas: 1$'
+check "replicas default: Recreate" dhas Deployment $orch '^    type: Recreate$'
+check "replicas default: no PodDisruptionBudget and no HorizontalPodAutoscaler" lacks '^kind: (PodDisruptionBudget|HorizontalPodAutoscaler)$'
+# shellcheck disable=SC2086
+render $s3args --set orchestrator.replicas=2
+check "replicas 2 with s3: two replicas" dhas Deployment $orch '^  replicas: 2$'
+check "replicas 2: RollingUpdate and no Recreate" dhas Deployment $orch '^    type: RollingUpdate$'
+check "replicas 2: maxUnavailable 0" dhas Deployment $orch '^      maxUnavailable: 0$'
+check "replicas 2: maxSurge 1" dhas Deployment $orch '^      maxSurge: 1$'
+check "replicas 2: not Recreate" dlacks Deployment $orch 'type: Recreate'
+check "replicas 2: one PodDisruptionBudget" count '^kind: PodDisruptionBudget$' 1
+check "replicas 2: the budget allows one pod down" dhas PodDisruptionBudget $orch '^  maxUnavailable: 1$'
+check "replicas 2: the budget selects the orchestrator's pods" dhas PodDisruptionBudget $orch 'app.kubernetes.io/component: orchestrator'
+check "replicas 2: no HorizontalPodAutoscaler" lacks '^kind: HorizontalPodAutoscaler$'
+check "replicas 2 with s3: no artifacts volume claim" lacks '^  name: another-agentic-artifacts$'
+refused_says "needs orchestrator.artifacts.store: s3" "2 replicas with the directory store (a ReadWriteOnce volume)" --set orchestrator.replicas=2
+# shellcheck disable=SC2086
+refused_says "needs auth.browser.enabled: false" "2 replicas with browser tokens (DPoP replay memory is per process)" $s3args --set orchestrator.replicas=2 --set auth.browser.enabled=true
+refused_says "must be a whole number from 1 to 10" "replicas 0" --set orchestrator.replicas=0
+refused_says "must be a whole number from 1 to 10" "replicas 1.5" --set orchestrator.replicas=1.5
+refused_says "must be a whole number from 1 to 10" "replicas as a string" --set-string orchestrator.replicas=2
+
 # ---- The shipped values.yaml --------------------------------------------------------------------------------------------
 check "values.yaml leaves the deployment's own values empty (host, issuer, model)" sh -c "
   grep -Eq '^host: \"\"$' '$chart/values.yaml' && grep -Eq '^  issuer: \"\"$' '$chart/values.yaml' && grep -Eq '^  baseUrl: \"\"$' '$chart/values.yaml'"

@@ -614,6 +614,20 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if not (has (toString .Values.orchestrator.artifacts.store) (list "fs" "s3")) -}}
 {{- fail (printf "orchestrator.artifacts.store must be fs or s3, got %q" (toString .Values.orchestrator.artifacts.store)) -}}
 {{- end -}}
+{{- /* Several orchestrator processes (role `all` each): claims are rows with leases, the wakeups are LISTEN/NOTIFY every process hears, the migrations take an advisory lock,
+       and any process serves any stream, so the log needs nothing of the pod (docs/architecture.md, ADR 0001, ADR 0015). What is per process is refused or named in the README. */ -}}
+{{- $reps := .Values.orchestrator.replicas -}}
+{{- if or (not (or (kindIs "float64" $reps) (kindIs "int64" $reps) (kindIs "int" $reps))) (lt (float64 $reps) 1.0) (gt (float64 $reps) 10.0) (ne (float64 (int64 $reps)) (float64 $reps)) -}}
+{{- fail (printf "orchestrator.replicas must be a whole number from 1 to 10, got %v" $reps) -}}
+{{- end -}}
+{{- if gt (int $reps) 1 -}}
+{{- if ne (toString .Values.orchestrator.artifacts.store) "s3" -}}
+{{- fail (printf "orchestrator.replicas %v needs orchestrator.artifacts.store: s3: the directory store is one ReadWriteOnce volume that a second pod cannot mount, and two writers on it are not a store (ADR 0032)" $reps) -}}
+{{- end -}}
+{{- if include "agentic.browser" . -}}
+{{- fail (printf "orchestrator.replicas %v needs auth.browser.enabled: false: the orchestrator remembers the jti of a DPoP proof in the memory of its process, so several processes would accept a replayed proof once each (docs/api/config.md, DPoP)" $reps) -}}
+{{- end -}}
+{{- end -}}
 {{- if not (kindIs "bool" .Values.rustfs.enabled) -}}
 {{- fail (printf "rustfs.enabled must be true or false, got %v" .Values.rustfs.enabled) -}}
 {{- end -}}
