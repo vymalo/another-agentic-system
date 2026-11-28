@@ -1,0 +1,22 @@
+# The override of dev/prompt-statement-e2e.sh (ANR-1540, docs/api/prompt-statement-v1.md): the coder's model calls go
+# through the mock injector with `MODEL_AUTH=injector` (so adam lists `prompt-statement/v1` and forwards the statement and
+# the person's envelope as headers), and the orchestrator is built with the test signer (`prompt-signer-static`, off by
+# default and refused under `server.environment: production`).
+#
+#   docker compose -f compose.yaml -f dev/compose.prompt-statement.yaml --profile app up -d --build --wait
+#
+# The scenario restarts the orchestrator on a copy of its configuration with a `promptStatement` section; this override only
+# makes the pieces exist.
+services:
+  coder:
+    environment:
+      MODEL_BASE_URL: http://mock-injector:8080/v1
+      MODEL_AUTH: injector
+      MODEL_API_KEY: ""
+    depends_on:
+      mock-injector:
+        condition: service_healthy
+  orchestrator:
+    build:
+      args:
+        ORCH_FEATURES: prompt-signer-static
