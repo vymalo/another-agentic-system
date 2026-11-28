@@ -29,6 +29,8 @@ pub enum Command {
     Usage(crate::usage::UsageArgs),
     /// Operations on the search index of the people's threads (ADR 0068).
     Search(crate::search::SearchArgs),
+    /// Operations on the owner key of the people (ANR-1517, the move to the identity provider's `sub`).
+    Owners(crate::owners::OwnersArgs),
 }
 
 /// `orchestrator artifacts ...`

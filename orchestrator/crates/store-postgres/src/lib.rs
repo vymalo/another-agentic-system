@@ -39,6 +39,7 @@
 
 mod codec;
 mod error;
+mod owner_map;
 mod pending_authorizations;
 mod prompts;
 mod run_leases;
@@ -51,6 +52,7 @@ mod user_tool_servers;
 mod wakeup;
 
 pub use error::DbFailure;
+pub use owner_map::{OwnerRelation, OwnerReport, OwnerUnmapped};
 pub use pending_authorizations::{PENDING_LOCK_TIMEOUT, PgPendingAuthorizations};
 pub use prompts::{
     LOCK_TIMEOUT as PROMPT_LOCK_TIMEOUT, PROMPT_OWNER_LOCK_CLASS, list_sql as prompt_list_sql,

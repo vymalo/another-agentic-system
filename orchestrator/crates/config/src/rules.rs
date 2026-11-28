@@ -668,7 +668,8 @@ impl Checker<'_> {
                     "provisioner",
                     "needs auth.mode jwt with auth.jwt.userClaim: sub: a person's own agent is \
                      charged to the identity provider's sub, never an e-mail address or another \
-                     claim (ADR 0108)",
+                     claim (ADR 0108). The owner key moves to the sub with the owner-key \
+                     migration (ANR-1524): run `orchestrator owners report` first (ANR-1523)",
                 );
             }
         }
@@ -815,7 +816,9 @@ impl Checker<'_> {
             self.invalid(
                 "server.internal.meter",
                 "needs auth.mode jwt with auth.jwt.userClaim: sub: the meter is answered the \
-                 identity provider's sub, never an e-mail address (ADR 0108)",
+                 identity provider's sub, never an e-mail address (ADR 0108). The owner key moves \
+                 to the sub with the owner-key migration (ANR-1524): run `orchestrator owners \
+                 report` first (ANR-1523)",
             );
         }
         for agent in internal.agents.keys() {

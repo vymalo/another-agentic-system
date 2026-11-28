@@ -445,6 +445,33 @@ It reads the configuration file (`--config` or `ORCH_CONFIG_FILE`) but **only `d
 
 `tests/search.rs` runs it as a process: the exit codes, no database URL in a stream, and (with `ORCH_TEST_DATABASE_URL`) an index emptied by hand, indexed in pages of two, searched the same as before, a second run finding nothing, a thread under another fold version found again by the run and `--rebuild` going through all three, and no word of a thread in any stream. The startup warning (its text, one line, the count) is a unit test of `src/search.rs`.
 
+## The command `owners report`
+
+```text
+orchestrator owners report [--config <file>]
+```
+
+The binary's fifth command (ANR-1523, the dry run of the owner-key migration, ANR-1517 / ANR-Q181). It reports, for **every relation of the schema with an `owner` column**, how many of its rows the e-mail -> `sub` map (`owner_sub_map`, migration `0041`) holds, and every owner the map does not hold, with how many rows each relation names them in. It **moves nothing and writes nothing**, so it is safe on a live database: run it before the migration (ANR-1524) and decide the owners it names (keep, erase, a support procedure).
+
+**The configuration.** `--config` (or `ORCH_CONFIG_FILE`) and `--log-format` are the shared flags; **only** `database.url` is checked and read, as `usage backfill` does. It applies the store's migrations first, so a database that has not run the service has the table and the two read-only functions.
+
+**The map.** `owner_sub_map (email text PRIMARY KEY, sub text NOT NULL)` is operator data: load it from the identity provider's export (an `INSERT`, or a file the operator's own tooling writes). No row is guessed, and two addresses may share one `sub` (one person), which the migration merges. Load `sub` **as the orchestrator reads the claim**: trimmed and lower-cased (the JWT adapter's normalization), so the owner the migration writes is the one a request names.
+
+**The report** is stdout: one line of JSON. `relations` is one entry per owner column (`relation`, `total`, `mapped`, `unmapped`), `unmapped` one per owner the map does not hold (`owner`, `relation`, `rows`), and `complete` is true only when `unmapped` is empty.
+
+```json
+{"complete":false,"relations":[{"relation":"threads","total":12,"mapped":10,"unmapped":2}],"unmapped":[{"owner":"old@example.com","relation":"threads","rows":2}]}
+```
+
+| Exit | Meaning |
+|---|---|
+| `0` | the map holds every owner: the migration can move every row |
+| `2` | a usage error (clap): an unknown flag, `owners` alone, a flag of the service, `--print-config` |
+| `69` | the database could not be reached or failed: run it again |
+| `70` | the history of the store's migrations does not match this build, or another internal error |
+| `75` | nothing failed, but some owners have no `sub` (`complete` is `false`): decide them and run it again |
+| `78` | the configuration (no file, a database URL that does not resolve) |
+
 ## Features
 
 | Feature | Default | Compiles in |
