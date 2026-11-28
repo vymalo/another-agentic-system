@@ -13,6 +13,7 @@ import {
   parseRework,
   parseStatus,
   parseStep,
+  parseSuggestions,
   parseToolIds,
   parseTools,
   parseTrustedRequest,
@@ -701,6 +702,37 @@ describe("vymalo.tools", () => {
     expect(parseToolIds(undefined)).toBeUndefined();
     expect(parseToolIds("a")).toBeUndefined();
     expect(parseToolIds(["a", 1, "B"])).toEqual(["a"]);
+  });
+});
+
+describe("vymalo.suggestions (ADR 0035, amended 2026-11-28)", () => {
+  it("reads the job and its suggestions, with the actor and the time", () => {
+    expect(
+      parseSuggestions({
+        job: 2,
+        suggestions: ["Run the tests", "Open a pull request"],
+        at: "2027-01-15T08:00:08Z",
+        actor: { type: "system", name: "orchestrator" },
+      }),
+    ).toEqual({
+      job: 2,
+      suggestions: ["Run the tests", "Open a pull request"],
+      at: "2027-01-15T08:00:08Z",
+      actor: { type: "system", name: "orchestrator" },
+    });
+  });
+
+  it("drops what the contract does not allow, and is nothing when no suggestion is left", () => {
+    const long = "x".repeat(81);
+    expect(
+      parseSuggestions({ job: 1, suggestions: ["  ok  ", long, 7, "", "also ok", "third"] }),
+    ).toEqual({ job: 1, suggestions: ["ok", "also ok", "third"] });
+    expect(parseSuggestions({ job: 1, suggestions: [] })).toBeNull();
+    expect(parseSuggestions({ job: 1, suggestions: [long, 7] })).toBeNull();
+    expect(parseSuggestions({ job: 0, suggestions: ["ok"] })).toBeNull();
+    expect(parseSuggestions({ suggestions: ["ok"] })).toBeNull();
+    expect(parseSuggestions({ job: 1, suggestions: "ok" })).toBeNull();
+    expect(parseSuggestions(null)).toBeNull();
   });
 });
 

@@ -156,6 +156,18 @@ const SCENARIOS: Record<string, (id: string) => Promise<{ agent: string; last: T
       expect(res.status).toBe(200);
       return { agent: "reviewer", last: "done" };
     },
+    // the model's suggestions after the job's end (ADR 0035, amended 2026-11-28): `thread_suggested`
+    // is the log's eighth event, after the `done` that `waitForState` returns at
+    suggestions: async (id) => {
+      const res = await postRun(base, "reviewer", {
+        threadId: id,
+        runId: "run-1",
+        messages: [{ id: "evt-1", role: "user", content: "suggest talk to me" }],
+      });
+      expect(res.status).toBe(200);
+      await waitForSeq(id, 8);
+      return { agent: "reviewer", last: "done" };
+    },
     // a file the agent hands over (ADR 0032): the artifact holds the reference to the kept file
     file: async (id) => {
       const res = await postRun(base, "reviewer", {
@@ -525,7 +537,9 @@ function normalise(list: Frame[], threadId: string): Frame[] {
     // the mock picks the script of `stream` by its first word, which the golden's message lacks
     .replaceAll("stream write fibonacci", "write fibonacci")
     // likewise `describe`, the script that has the model describe the thread
-    .replaceAll("describe talk to me", "talk to me");
+    .replaceAll("describe talk to me", "talk to me")
+    // and `suggest`, the script that has the model suggest what to say next
+    .replaceAll("suggest talk to me", "talk to me");
   const out = JSON.parse(text) as Frame[];
   // the mock names agent messages m-<n>; the golden msg-<seq of the END frame>, and think-<seq> for the
   // reasoning (ADR 0044), which ends with a REASONING_END
@@ -604,13 +618,6 @@ const SESSIONS = [
   "sessions-start-failed",
 ];
 
-/**
- * Suggestions (ADR 0035, amended 2026-11-28): the golden is written from the projection's rules,
- * and the web's mock does not serve or project `thread_suggested` until the chips land (ANR-1408).
- * Until then it is read by `tools/agui-conformance` alone, and this suite has no scenario for it.
- */
-const SUGGESTIONS = ["suggestions"];
-
 /** The events golden with its placeholders made real, as the Rust golden test makes them. */
 function forkLog(name: string): Event[] {
   const raw = JSON.parse(
@@ -634,6 +641,9 @@ describe("the mock's projection against the AG-UI goldens of a fork, a descripti
     ...AGAIN,
     ...SESSIONS,
     "description",
+    // the model's suggestions after the job's end (ADR 0035, amended 2026-11-28): a card of its
+    // own, `suggestions-1`, in a producer-initiated run that closes at once
+    "suggestions",
   ]) {
     it(`reads the golden log and tells the golden stream: ${name}`, () => {
       const log = forkLog(name);
@@ -673,8 +683,7 @@ describe("the mock server against the AG-UI goldens", () => {
           !ASKS.includes(f) &&
           !USAGE.includes(f) &&
           !AGAIN.includes(f) &&
-          !SESSIONS.includes(f) &&
-          !SUGGESTIONS.includes(f),
+          !SESSIONS.includes(f),
       );
     expect(files.sort()).toEqual(Object.keys(SCENARIOS).sort());
   });

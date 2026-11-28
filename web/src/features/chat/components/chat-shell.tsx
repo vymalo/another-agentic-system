@@ -463,6 +463,16 @@ function Chat({ threadId }: { threadId: string | null }) {
         </BranchesProvider>
       </ForkProvider>
     );
+  // A suggestion chip fills the message box and focuses it, never sends (ADR 0035, ADR 0013 rule 7). The
+  // composer is the runtime's own thread's: this component is outside the runtime's provider, so it cannot
+  // call `useAui` itself.
+  const fillComposer = useCallback(
+    (text: string) => {
+      runtime.thread.composer.setText(text);
+      composerRef.current?.focus();
+    },
+    [runtime],
+  );
   const view = useMemo(
     () => ({
       state,
@@ -476,6 +486,8 @@ function Chat({ threadId }: { threadId: string | null }) {
       sessions: snapshot.sessions,
       sessionStarts: snapshot.sessionStarts,
       self: snapshot.self,
+      // a thread the person may only read has no box to fill: it offers no chip
+      fillComposer: readOnly ? undefined : fillComposer,
     }),
     [
       state,
@@ -490,6 +502,8 @@ function Chat({ threadId }: { threadId: string | null }) {
       snapshot.sessions,
       snapshot.sessionStarts,
       snapshot.self,
+      fillComposer,
+      readOnly,
     ],
   );
 
