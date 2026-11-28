@@ -300,7 +300,7 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 export BASE_URL="$base"
 
-all="greeting agents choices cards tools steer reasoning mentions browser usage usage-ledger tier tier-real pick pick-real commands locale locale-real child-sessions title description suggestions fork rail search prompts prompt-signature delete share registry rbac user-tools user-tools-relay coder workspace artifact verify verifier mcp ci folder"
+all="greeting agents choices cards tools steer reasoning mentions browser usage usage-ledger tier tier-real pick pick-real commands locale locale-real child-sessions title description suggestions fork rail search prompts prompt-signature delete share sub registry rbac user-tools user-tools-relay coder workspace artifact verify verifier mcp ci folder"
 # shellcheck disable=SC2086 # the list is words on purpose
 [ "$#" -gt 0 ] || set -- $all
 for s in "$@"; do
@@ -561,6 +561,7 @@ for s in "$@"; do
     prompt-signature) run prompt-signature sh "$here/prompt-signature-e2e.sh" ;;
     delete) run delete sh "$here/delete-e2e.sh" ;;
     share) run share sh "$here/share-e2e.sh" ;;
+    sub) run sub sh "$here/sub-e2e.sh" ;;
     registry) run registry sh "$here/registry-e2e.sh" ;;
     rbac) run rbac sh "$here/rbac-e2e.sh" ;;
     user-tools) run user-tools sh "$here/user-tools-e2e.sh" ;;
