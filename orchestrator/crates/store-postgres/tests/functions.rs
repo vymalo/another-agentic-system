@@ -151,6 +151,11 @@ const ROUTINES: &[(&str, Option<&str>)] = &[
              THEN RAISE EXCEPTION 'park'; END IF; END $$",
         ),
     ),
+    // 0041 and 0042 (ANR-1524): the owner-key migration's four functions, read-only or moving rows.
+    ("orch_owner_report()", None),
+    ("orch_owner_unmapped()", None),
+    ("orch_owner_move()", None),
+    ("orch_owner_revert()", None),
 ];
 
 /// The functions (of any kind) and the views of `schema`, sorted.
