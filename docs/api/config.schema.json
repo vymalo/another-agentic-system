@@ -768,7 +768,7 @@
           "type": "string"
         },
         "jwksUrl": {
-          "description": "Where the issuer's keys (a JWKS) are, when not in its discovery document.",
+          "description": "Where the issuer's keys (a JWKS) are, when not in its discovery document: for example the issuer's in-cluster Service, while `issuer` stays its public name (`iss` is still compared with `issuer`). `https://`, or in production `http://` to a cluster-local name (`<service>.<namespace>.svc`).",
           "type": "string"
         },
         "rolesClaim": {

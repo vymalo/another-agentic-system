@@ -301,6 +301,15 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if hasSuffix "/" (toString .Values.auth.issuer) -}}
 {{- fail "auth.issuer must not end with a slash: it is compared with `iss` exactly" -}}
 {{- end -}}
+{{- /* The keys that decide who is calling: https, or plain http to a cluster-local name (the orchestrator's own rule in production, docs/api/config.md). */ -}}
+{{- if .Values.auth.jwksUrl -}}
+{{- if not (kindIs "string" .Values.auth.jwksUrl) -}}
+{{- fail "auth.jwksUrl must be a string" -}}
+{{- end -}}
+{{- if not (or (hasPrefix "https://" .Values.auth.jwksUrl) (regexMatch "^http://[a-z0-9-]+(\\.[a-z0-9-]+)+\\.svc(\\.cluster\\.local)?(:[0-9]{1,5})?(/[^?#@\\s]*)?$" .Values.auth.jwksUrl)) -}}
+{{- fail "auth.jwksUrl must be https, or http to a cluster-local name (<service>.<namespace>.svc or .svc.cluster.local): the orchestrator runs in production and refuses any other plain http address for the issuer's keys" -}}
+{{- end -}}
+{{- end -}}
 {{- if not .Values.auth.clientId -}}
 {{- fail "auth.clientId is required: the Keycloak client of oauth2-proxy" -}}
 {{- end -}}

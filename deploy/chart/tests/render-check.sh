@@ -498,6 +498,20 @@ refused "no issuer" --set auth.issuer=
 refused "a plain http issuer" --set auth.issuer=http://auth.example.org/realms/x
 refused "an issuer with a trailing slash" --set auth.issuer=https://auth.example.org/realms/x/
 refused "no client id" --set auth.clientId=
+check "no auth.jwksUrl by default: the render has no jwksUrl key" cfg_lacks 'jwksUrl'
+render --set auth.jwksUrl=http://another-idp.another-authz.svc.cluster.local:8100/jwks.json
+config_of config.yaml "$cfg"
+check "auth.jwksUrl is written as auth.jwt.jwksUrl, beside the public issuer" line_after "$cfg" '^    issuer: "https://' 1 '^        jwksUrl: "http://another-idp.another-authz.svc.cluster.local:8100/jwks.json"$|^ *jwksUrl: "http://another-idp.another-authz.svc.cluster.local:8100/jwks.json"$'
+check "auth.jwksUrl leaves the issuer public" cfg_has '^    issuer: "https://'
+render --set auth.jwksUrl=http://another-idp.another-authz.svc:8100/jwks.json
+check "auth.jwksUrl takes the short cluster-local name" renders --set auth.jwksUrl=http://another-idp.another-authz.svc:8100/jwks.json
+check "auth.jwksUrl takes https" renders --set auth.jwksUrl=https://id.example.org/jwks.json
+refused_says "auth.jwksUrl must be https, or http to a cluster-local name" "a plain http jwksUrl at a public name" --set auth.jwksUrl=http://id.example.org/jwks.json
+refused_says "auth.jwksUrl must be https, or http to a cluster-local name" "a jwksUrl with a name that only ends like a cluster-local one" --set auth.jwksUrl=http://idp.svc.example.org/jwks.json
+refused_says "auth.jwksUrl must be https, or http to a cluster-local name" "a jwksUrl at an address" --set auth.jwksUrl=http://10.0.0.5:8100/jwks.json
+refused_says "auth.jwksUrl must be https, or http to a cluster-local name" "a jwksUrl with credentials" --set auth.jwksUrl=http://u:p@idp.authz.svc:8100/jwks.json
+render
+config_of config.yaml "$cfg"
 refused "a role that reads any thread" --set auth.roles.admin.scope=any
 refused "a role that reads any thread, in the long form" --set auth.roles.admin.scope.read=any
 refused "no roles claim" --set auth.rolesClaim=
