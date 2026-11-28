@@ -302,13 +302,14 @@ The same list stands behind every "built" above:
   orchestrator without a browser. No test drives the real web against the compose stack; `system.yml` drives the real web in Chromium
   against the real orchestrator on Postgres, with fake agents.
 - **CI.** The scenarios are run by the `Coder E2E` workflow. Several were written where no container could start, and say so in
-  [`dev/README.md`](../dev/README.md); this page does not claim a green run that no one saw. Every scenario of `dev/e2e-all.sh`, and the split, browser-auth,
-  provisioner and chat-browser stacks, passed in the latest run; the run, its commit and its date are in [the evidence page](../.agents/docs/vision.md#not-proven-the-runs).
+  [`dev/README.md`](../dev/README.md); this page does not claim a green run that no one saw. The run, its commit and its
+  date for every scenario of `dev/e2e-all.sh`, and for the split, browser-auth, provisioner and chat-browser stacks, are in
+  [the evidence page](../.agents/docs/vision.md#not-proven-the-runs).
 
 ## A message, end to end
 
-How a conversation looks now that capabilities 1 to 5 are built (the pieces are asserted by the scenarios of the table
-above, not this whole sequence in one run, and `Registry` is a mock). The catalog goes once at the start; a newer UI resends
+How a conversation looks now that capabilities 1 to 5 are built (the pieces are asserted by the scenarios of `dev/`, whose
+assertions are in [the evidence page](../.agents/docs/vision.md), not this whole sequence in one run, and `Registry` is a mock). The catalog goes once at the start; a newer UI resends
 it; an agent can refetch it; an agent answers with a component; the person answers through it; a mention brings in a second
 agent, which the addressed agent asks.
 

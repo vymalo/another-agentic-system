@@ -9,7 +9,12 @@
 //   6. every Rust crate (a directory with a Cargo.toml under orchestrator/crates/ or
 //      orchestrator/bin/) has a README.md next to it, and
 //   7. every extension contract page of docs/api says the status that its row of extensions.md says, both ways, and so
-//      does the page's row in the contract table of docs/api/README.md.
+//      does the page's row in the contract table of docs/api/README.md,
+//   8. a page under docs/ that is not a dated record carries no `path:line` (the evidence belongs to .agents/docs/,
+//      ADR 0113), and a page still mixed with one is named in MIXED_PAGES until it is split — then it must leave the
+//      list, which is what keeps the list shrinking — and
+//   9. every file under .agents/docs/ pairs with the page at the same relative path under docs/, each linking the
+//      other, unless it is one of the agents-only files.
 // Usage (from the repo root):  npm --prefix tools/docs-check ci && node tools/docs-check/check-docs.mjs
 // Exits 1 on any failure, listing file:line for each.
 import fs from 'node:fs';
@@ -75,11 +80,17 @@ const failures = [];
 const MIXED_PAGES = new Set([
   'docs/architecture.md',
   'docs/open-questions.md',
-  'docs/vendor-check-2026-11-24.md',
   'docs/api/locale-v1.md',
   'docs/api/signed-turns-v1.md',
 ]);
-const PATH_LINE = /\b[\w./-]+\.(?:rs|ts|tsx|mjs|js|sql|sh|toml|ya?ml|json|md):\d+\b/;
+// Dated records keep their evidence as written (ADR 0113, decision 1): the ADRs, and a review of a vendor or a
+// dependency whose whole point is the commit it was checked at.
+const isDatedRecord = (relPosix) => relPosix.startsWith('docs/decisions/') || /^docs\/vendor-check-\d{4}-\d{2}-\d{2}\.md$/.test(relPosix);
+// Any `name.ext:12` whose extension is a file a change is made in. A list rather than "any word after a dot", which
+// would read a JSON field (`job.attempt:1`) or a host:port as a citation; `127.0.0.1:9000` and `3.5:1` never match
+// either, and a match inside a URL is skipped below.
+const CODE_EXT = 'rs|ts|tsx|js|jsx|mjs|cjs|sql|sh|bash|zsh|toml|ya?ml|json|jsonc|mdx?|py|go|java|kt|kts|rb|php|css|scss|sass|less|html?|xml|proto|c|h|cc|cpp|hpp|cs|swift|dart|lock|txt|csv|ini|conf|cfg|env|vue|svelte|ex|exs|erl|hs|ml|clj|lua|pl|scala|zig|nim|tf|tfvars|hcl|gradle';
+const PATH_LINE = new RegExp(`\\b[\\w./-]+\\.(?:${CODE_EXT}):\\d+\\b`, 'g');
 const linksOut = new Map();
 
 // GitHub's slug of a heading, which is also the docs site's (docs/.vitepress/config.ts sets markdown.anchor.slugify to
@@ -132,7 +143,8 @@ function anchorsOf(file) {
   anchorCache.set(key, ids);
   return ids;
 }
-const checksAnchors = (rel) => path.basename(rel) === 'README.md' || rel.startsWith('docs' + path.sep);
+const checksAnchors = (rel) => path.basename(rel) === 'README.md' || rel.startsWith('docs' + path.sep)
+  || rel.startsWith('.agents' + path.sep + 'docs' + path.sep);
 
 // A committed merge conflict. `<<<<<<< ` and `>>>>>>> ` are git's markers at column 0 and never
 // legitimate Markdown; `=======` alone is a setext underline, so it counts only inside a block a
@@ -193,12 +205,19 @@ for (const file of markdownFiles(root)) {
 
   // A page for people names files, never a line of one: the evidence belongs to `.agents/docs/`. Read from the
   // source with the fenced blocks blanked and the inline code kept, because a citation is almost always written in
-  // backticks (a rule that reads `prose`, which blanks them, cannot see one).
-  if (rel.startsWith('docs' + path.sep) && !rel.startsWith(path.join('docs', 'decisions') + path.sep) && !MIXED_PAGES.has(rel)) {
+  // backticks (a rule that reads `prose`, which blanks them, cannot see one). A page still mixed is named in
+  // MIXED_PAGES and excused, and once it no longer carries one it must leave that list: that is what keeps the
+  // list shrinking instead of granting a page immunity for good.
+  const relPosix = rel.split(path.sep).join('/');
+  if (relPosix.startsWith('docs/') && !isDatedRecord(relPosix)) {
     const noFences = src.replace(/```[\s\S]*?```/g, blank);
-    const found = PATH_LINE.exec(noFences);
-    if (found) {
-      failures.push(`${rel}:${lineOf(src, found.index)} path:line in a page for people (${found[0]}): the evidence belongs in .agents/docs/${path.relative('docs', rel)}`);
+    const found = [...noFences.matchAll(PATH_LINE)].filter((m) => !/(?:https?:)?\/\//.test(noFences.slice(Math.max(0, m.index - 24), m.index)));
+    if (MIXED_PAGES.has(relPosix)) {
+      if (found.length === 0) failures.push(`${relPosix}:1 no longer carries a path:line: remove it from MIXED_PAGES (the list can only shrink)`);
+    } else {
+      for (const m of found) {
+        failures.push(`${relPosix}:${lineOf(src, m.index)} path:line in a page for people (${m[0]}): the evidence belongs in .agents/docs/${relPosix.slice('docs/'.length)}`);
+      }
     }
   }
   for (const m of prose.matchAll(/\]\(([^)\s]+)\)/g)) {
@@ -331,14 +350,14 @@ if (fs.existsSync(path.join(root, indexRel))) {
 // The split of the two docs trees (ADR 0113): every file under .agents/docs/ pairs with the page at the
 // same relative path under docs/, and each links the other. A pair with one side missing, or with a link
 // only one way, is a page whose reader cannot reach the other half.
-// Two files are agents' only, with no page for people, because they hold procedure rather than an answer
+// Two files are agents' only, with no page under docs/, because they hold procedure rather than an answer
 // (the scenarios' assertions and the invariants to check). A new file under .agents/docs/ must either pair
 // with a page for people or be named here, so the choice is made rather than forgotten.
 const AGENT_ONLY = new Set(['scenarios.md', 'invariants.md']);
 const agentsDocs = path.join(root, '.agents', 'docs');
 if (fs.existsSync(agentsDocs)) {
   for (const file of markdownFiles(agentsDocs)) {
-    const rel = path.relative(agentsDocs, file);
+    const rel = path.relative(agentsDocs, file).split(path.sep).join('/');
     const people = path.join(root, 'docs', rel);
     const relPeople = path.relative(root, people);
     const relAgents = path.relative(root, file);
@@ -353,6 +372,9 @@ if (fs.existsSync(agentsDocs)) {
     pairs++;
   }
 }
+// A tree with no pair at all — or no .agents/docs/ at all — would print "0 docs pairs checked" and pass: the count is
+// asserted, not only printed.
+if (pairs === 0) failures.push('.agents/docs:1 no pair checked: the agents\' pages pair with docs/, so at least one exists');
 
 // Every crate documents itself: a directory under these roots with a Cargo.toml needs a
 // README.md, updated in the same change as any change to its public API, environment

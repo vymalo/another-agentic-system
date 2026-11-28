@@ -53,7 +53,7 @@ for evidence.
    the gates. It is not published: the site builds from `docs/` only, and the skills CLI reads only
    `.agents/skills/*/SKILL.md`, so a page here is neither a page of the site nor an installable skill.
 3. **A pair shares its relative path.** The agent page of `docs/architecture.md` is `.agents/docs/architecture.md`.
-   The page for people links to it, and the agent page opens with a link back. An agent page with no counterpart (the
+   The page for people links to it, and the agent page opens with a link back. An agent page with no page under `docs/` (the
    invariants, the scenarios) sits at the top of `.agents/docs/`. The `<name>.agent.md` form is not used: `*.agent.md`
    already means a subagent file in an agent folder
    ([ADR 0038](0038-one-agent-definition-linked-into-each-tool.md)).
@@ -106,11 +106,12 @@ stateDiagram-v2
 - **The check of decision 6 lands with it.** `tools/docs-check` counts the pairs, refuses a pair whose two pages do
   not link each other, and names the pages that still mix the two kinds of text.
 - **Still mixed after this change**, and to be split one page at a time (the list the check carries):
-  `docs/architecture.md`, `docs/open-questions.md`, `docs/api/signed-turns-v1.md`, `docs/api/locale-v1.md` and
-  `docs/vendor-check-2026-11-24.md` (their `path:line` citations), and the crate `README.md`s, which are written for
-  people who change or embed a crate and keep their file citations. The check found one more on the first run —
-  `docs/api/extensions.md` cited `docs/reference/parity.md:98` — and that line number is gone rather than the page
-  listed.
+  `docs/architecture.md`, `docs/open-questions.md`, `docs/api/signed-turns-v1.md` and `docs/api/locale-v1.md` (their
+  `path:line` citations), and the crate `README.md`s, which are written for people who change or embed a crate and keep
+  their file citations. The check found one more on the first run — `docs/api/extensions.md` cited
+  `docs/reference/parity.md:98` — and that line number is gone rather than the page listed.
+- **The list of still-mixed pages can only shrink, and the check says so**: a page named there that no longer carries a
+  `path:line` fails until it is removed from the list, so an exemption cannot outlive the reason for it.
 - **`docs/writing-docs.md` does not yet say this rule.** Stating it there is the next change.
 - **A new agent page is added with its pair link**, and one that answers nothing for a person is named as agents'
   only; the check refuses it otherwise.

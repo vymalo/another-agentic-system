@@ -45,7 +45,7 @@ Scenario scripts, one per scenario, each asserting the chain end to end against 
 
 1. **Protocols only (ADR 0007).** No dependency on an agent host, gateway product or host SDK; an agent is an A2A agent-card URL, a model an OpenAI-compatible endpoint named in the configuration (ADR 0005, ADR 0035). Amended by ADR 0015: `adam-host` is a git dependency, and a worker may host adam agents in-process behind the off-by-default feature `agent-local`; remote agents stay plain A2A.
 2. **Host conveniences are optional extensions (ADR 0008).** Capability-detected from a standard protocol's extension mechanism, read live, never cached, fail closed, removable without breaking plain A2A.
-3. **Stateless processes, one event log (ADR 0001).** Only the job ledger and event log (the chat) persist, in Postgres; twelve amendments widen what else is durable state beside the log, and they are in full on the agent page (ADR 0015, 0032, 0042, 0046, 0065, 0068, 0070, 0076, 0077, 0064, 0091, 0111).
+3. **Stateless processes, one event log (ADR 0001).** Only the job ledger and event log (the chat) persist, in Postgres; twelve amendments widen what else is durable state beside the log, and they are in full on the agent page (ADR 0015, 0032, 0042, 0046, 0065, 0068, 0070, 0064, 0076, 0077, 0091, 0111).
 4. **Verification over consensus (ADR 0002)** and **git is the artifact (ADR 0003).**
 5. **The core is pure (orchestrator.md).** `transition(&state, &event)` has no I/O; protocols are closed enums (ADR 0004).
 6. **Swappable implementations (ADR 0009).** Every infrastructure boundary is a trait in the `ports` crate, with a conformance testkit; implementations are separate crates; binaries are only compositions. No implementation types in trait signatures. Swapping happens at build time (features + config, or your own composition root) — not via runtime plugins.
@@ -144,14 +144,17 @@ sh deploy/chart/tests/render-check.sh     # needs helm: the chart's guarantees o
 git config core.hooksPath .githooks       # once per clone: local Conventional Commits hook
 ```
 
-## Pull requests and commits
+## Commits
+
+- Conventional Commits, enforced by `tools/commit-lint.sh` (local hook and CI): `<type>[(scope)][!]: <description>`, types `feat fix docs style refactor perf test build ci chore revert`; the PR title is validated too.
+
+## Pull requests
 
 - Work on a branch; open a PR against `main`. `gh` and `git push` need the interactive zsh profile for credentials: `zsh -i -c 'git push …'`.
 - The body must follow `.github/PULL_REQUEST_TEMPLATE.md` (AI governance): Summary with a source-of-truth link, Intent, Scope, Verification
   with evidence, Risk, AI Usage Declaration, Reviewer Focus. The `AI Governance` check fails otherwise.
   Source: https://adorsys-gis.github.io/ai-governance/
 - Checks: `AI Governance`, `Commit Lint`, `Docs`.
-- Conventional Commits, enforced by `tools/commit-lint.sh` (local hook and CI): `<type>[(scope)][!]: <description>`, types `feat fix docs style refactor perf test build ci chore revert`; the PR title is validated too.
 
 ## Related repositories
 
