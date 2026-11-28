@@ -23,6 +23,7 @@
 # It prints one ok or FAIL line per check and exits 1 if any failed:
 #   * as dev@example.com: one thread (the chat agent answers "hi") and its usage; as prompts@example.com: one prompt; as
 #     tool-maker@example.com: one MCP server that wants nothing; as someone-else@example.com: one thread;
+#   * the map holds every owner of the database (other scenarios' people too);
 #   * `orchestrator owners report` says the map is complete and `orchestrator owners migrate` moves the rows (exit 0);
 #   * restarted with `userClaim: sub`: dev finds the thread and the same usage, prompts finds the prompt, tool-maker finds
 #     the server, someone-else finds their thread, and neither sees the other's thread;
@@ -131,6 +132,7 @@ wait_state() { # wait_state THREAD [HEADER]: the thread's state once it stops mo
 }
 
 psql() { # psql SQL: run it on the stack's database
+  # shellcheck disable=SC2016
   compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -tAc "$1"' sh "$1"
 }
 
@@ -146,6 +148,7 @@ expect "dev: POST /agui/agents/chat answers 200" "$code" "200"
 expect "dev: the thread ends done" "$(wait_state "$dev_thread" "$h_dev")" "done"
 dev_title=$(api "$h_dev" GET "/api/threads/$dev_thread" 2>/dev/null | jq -r '.title // empty' 2>/dev/null || true)
 dev_messages=$(api "$h_dev" GET "/api/threads/$dev_thread/export" 2>/dev/null | jq -r '[.events[] | select(.kind == "agent_message") | .data.text] | join("\n")' 2>/dev/null || true)
+# shellcheck disable=SC2015
 [ -n "$dev_title" ] && ok "dev: the thread has a title" || bad "dev: the thread has no title"
 
 other_thread=$(uuid)
@@ -177,15 +180,24 @@ esac
 
 expect "dev: GET /api/me/usage answers 200" "$(call "$h_dev" GET /api/me/usage)" "200"
 tasks_before=$(field .tasks)
+# shellcheck disable=SC2015
 [ -n "$tasks_before" ] && ok "dev: the usage ledger counts $tasks_before task(s) before the move" || bad "dev: no usage before the move"
 
 # --- the map, and the move ------------------------------------------------------------------------------------
+# The database may hold the people of every scenario that ran before this one (dev/e2e-all.sh runs them on one stack),
+# and the move refuses an incomplete map: the map takes the four people of this scenario and every other owner that the
+# report names as unmapped.
+others=$(compose run --rm --no-deps orchestrator owners report 2>/dev/null | jq -r '.unmapped[]?.owner' 2>/dev/null | sort -u)
 rows=""
-for email in dev@example.com someone-else@example.com prompts@example.com tool-maker@example.com; do
+seen=""
+for email in dev@example.com someone-else@example.com prompts@example.com tool-maker@example.com $others; do
+  case " $seen " in *" $email "*) continue ;; esac
+  seen="$seen $email"
   rows="$rows${rows:+, }('$email', '$(subject_of "$email")')"
 done
-psql "INSERT INTO owner_sub_map (email, sub) VALUES $rows" >/dev/null 2>"$tmp/err" &&
-  ok "the map holds the four people" || bad "the map could not be loaded: $(cat "$tmp/err")"
+# shellcheck disable=SC2015
+psql "INSERT INTO owner_sub_map (email, sub) VALUES $rows ON CONFLICT DO NOTHING" >/dev/null 2>"$tmp/err" &&
+  ok "the map holds the four people and every other owner" || bad "the map could not be loaded: $(cat "$tmp/err")"
 
 report=$(compose run --rm --no-deps orchestrator owners report 2>"$tmp/err")
 code=$?
@@ -197,16 +209,19 @@ moved=$(compose run --rm --no-deps orchestrator owners migrate 2>"$tmp/err")
 code=$?
 expect "owners migrate exits 0" "$code" "0"
 moved_total=$(printf '%s' "$moved" | jq -r '.total' 2>/dev/null || echo 0)
+# shellcheck disable=SC2015
 [ "$moved_total" -gt 0 ] 2>/dev/null && ok "owners migrate moved $moved_total row(s)" || bad "owners migrate moved nothing: $moved"
 
 # --- the same people, under the sub claim ---------------------------------------------------------------------
 awk '/^    audiences: \[dev-chat\]$/ { print; print "    userClaim: sub"; next } { print }' \
   "$root/dev/orchestrator.yaml" >"$tmp/orchestrator.sub.yaml"
+# shellcheck disable=SC2015
 grep -q "userClaim: sub" "$tmp/orchestrator.sub.yaml" &&
   ok "the copy of the configuration reads the sub" || bad "the copy has no userClaim: sub"
 chmod a+r "$tmp/orchestrator.sub.yaml"
 # The MCP tokens file names a person too: with `userClaim: sub` its user must be the sub (ADR 0108, ANR-1163), not an address.
 sed "s|^- user: dev@example.com$|- user: $(subject_of dev@example.com)|" "$root/dev/mcp-tokens.yaml" >"$tmp/mcp-tokens.sub.yaml"
+# shellcheck disable=SC2015
 grep -q "^- user: $(subject_of dev@example.com)$" "$tmp/mcp-tokens.sub.yaml" &&
   ok "the copy of the MCP tokens file names the sub" || bad "the MCP tokens copy still names an address"
 chmod a+r "$tmp/mcp-tokens.sub.yaml"
@@ -219,6 +234,7 @@ services:
       - "$tmp/mcp-tokens.sub.yaml:/etc/orchestrator/mcp-tokens.yaml:ro"
 EOF
 restart_needed=1
+# shellcheck disable=SC2015
 compose_sub up -d --no-build --no-deps --wait --wait-timeout 180 orchestrator >/dev/null 2>"$tmp/err" &&
   ok "the orchestrator restarted with auth.jwt.userClaim: sub" || bad "the orchestrator did not restart: $(tail -3 "$tmp/err")"
 

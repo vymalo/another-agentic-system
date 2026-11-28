@@ -195,6 +195,25 @@ orchestrator:
   # PodDisruptionBudget (maxUnavailable 1), no HPA (the owner's decision, 2026-11-28). Refused unless `artifacts.store: s3` (the directory store is
   # one ReadWriteOnce volume) and `auth.browser.enabled: false` (DPoP replay memory is per process). README.md, "Several orchestrator replicas".
   replicas: 1
+  # The orchestrator's connection pool and statement bound (docs/api/config.md, "The pool"; the owner, 2026-11-28). Every key is `null`: nothing is written
+  # to the configuration and the orchestrator's own defaults stand (10 connections, a 30 s wait, no minimum, no idle timeout, no lifetime, a 30 s statement
+  # bound), which the pinned image also knows. A value is written under `database.pool` and `database.statementTimeoutMs` of the file, so the image must be
+  # one that knows them; a whole number, in the range below, or the render is refused.
+  database:
+    pool:
+      # The most connections one orchestrator process holds, 2 to 1000. With a pooler in front, a small number (`database.pooler.parameters.default_pool_size`
+      # bounds what reaches the database); without one, replicas x this must stay under the database's `max_connections`.
+      maxConnections: null
+      # Connections kept open when idle, 0 to `maxConnections` (10 when that is null).
+      minConnections: null
+      # How long a call waits for a connection, in milliseconds, 1 to 3600000.
+      acquireTimeoutMs: null
+      # An idle connection above `minConnections` is closed after this many milliseconds, 0 to 86400000 (0 is never).
+      idleTimeoutMs: null
+      # A connection is replaced after this many milliseconds, 0 to 604800000 (0 is never).
+      maxLifetimeMs: null
+    # How long one statement of a request may run, in milliseconds, 0 to 3600000 (0 is no limit; the orchestrator's default is 30000).
+    statementTimeoutMs: null
   # RUST_LOG.
   logLevel: info
   # What is mounted (docs/api/config.md, `server.surfaces`). The edge routes agui and the resource API
@@ -933,6 +952,11 @@ database:
     enabled: false
     existingSecret: ""
     uriKey: uri
+    # Behind a pooler of the deployer's own (PgBouncer, a CloudNativePG `Pooler` in another release, a managed one): `uriKey` is then the POOLED URL, the one
+    # of the requests, and `directUriKey` names ANOTHER key of the same Secret that holds the URL of the database itself, for the migrations, the `LISTEN`
+    # connection and the commands (docs/api/config.md, "Database behind a pooler"; README.md, "An external database"). Empty: no pooler, everything uses
+    # `uriKey`, as before. The two keys must differ, and so must the two URLs (the orchestrator refuses equal ones at start).
+    directUriKey: ""
 
 # Continuous backups of the database cluster above to an S3 bucket, by the barman-cloud plugin of CloudNativePG (issue #151; ADR 0041,
 # amended 2026-10-17): WAL archiving and a daily base backup, a restore into a NEW cluster (README.md, "Backups"). OFF: nothing of it is

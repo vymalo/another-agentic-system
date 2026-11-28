@@ -648,11 +648,16 @@ pub struct Database {
     /// be the same text as `url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direct_url: Option<SecretRef>,
-    /// The pool size, at least 2: the wakeup listener holds one (default 10). Replaces
-    /// `DATABASE_MAX_CONNECTIONS`.
-    #[serde(default = "default_max_connections")]
+    /// The pool size, at least 2 (default 10): the alias of `pool.maxConnections`, kept so that a
+    /// file written before `pool` keeps working; the new name is preferred. Setting both to
+    /// different numbers is an error. Replaces `DATABASE_MAX_CONNECTIONS`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(range(min = 2))]
-    pub max_connections: u64,
+    pub max_connections: Option<u64>,
+    /// The pool on `url`: its size, the connections it keeps, how long a call waits and how long a
+    /// connection lives. Every key is optional and the defaults are what the pool always did.
+    #[serde(default, skip_serializing_if = "DatabasePool::is_empty")]
+    pub pool: DatabasePool,
     /// How long one statement of a request may run, in milliseconds (default 30000; `0` is no
     /// limit). Applied to every transaction as a `SET LOCAL statement_timeout`, so a transaction
     /// that the planner or a lock makes misbehave gives its pooled connection back instead of
@@ -663,9 +668,90 @@ pub struct Database {
     pub statement_timeout_ms: u64,
 }
 
-fn default_max_connections() -> u64 {
-    10
+/// The pool of `database.url` (ADR 0076, amended 2026-11-28). Deadpool has a size and the three
+/// timeouts of a wait, a creation and a recycling; the minimum, the idle timeout and the lifetime
+/// are kept by a task of the orchestrator (`orch-pg-connect`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DatabasePool {
+    /// The most connections the pool holds, at least 2 (default 10). The same setting as the alias
+    /// `database.maxConnections`, whose name is older. Replaces `DATABASE_POOL_MAX_CONNECTIONS`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 2))]
+    pub max_connections: Option<u64>,
+    /// Connections kept open when idle, from `0` (the default) to `maxConnections`: the pool opens
+    /// them in the background and an idle timeout never closes below them. Replaces
+    /// `DATABASE_POOL_MIN_CONNECTIONS`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_connections: Option<u64>,
+    /// How long a call waits for a connection, for the making of one and for the check of one it
+    /// takes back, in milliseconds, at least 1 (default 30000). Replaces
+    /// `DATABASE_POOL_ACQUIRE_TIMEOUT_MS`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1))]
+    pub acquire_timeout_ms: Option<u64>,
+    /// An idle connection above `minConnections` is closed after this many milliseconds; `0` is
+    /// never (the default). Replaces `DATABASE_POOL_IDLE_TIMEOUT_MS`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_timeout_ms: Option<u64>,
+    /// A connection is replaced once it is this many milliseconds old (when it is idle); `0` is
+    /// never (the default). Replaces `DATABASE_POOL_MAX_LIFETIME_MS`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_lifetime_ms: Option<u64>,
 }
+
+impl DatabasePool {
+    /// No key is set.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self == &Self::default()
+    }
+}
+
+/// The pool's numbers with every default and the alias applied ([`Database::pool_values`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PoolValues {
+    /// The most connections.
+    pub max_connections: u64,
+    /// Connections kept open when idle.
+    pub min_connections: u64,
+    /// The wait for a connection, in milliseconds.
+    pub acquire_timeout_ms: u64,
+    /// An idle connection above the minimum is closed after this; `0` is never.
+    pub idle_timeout_ms: u64,
+    /// A connection is replaced after this; `0` is never.
+    pub max_lifetime_ms: u64,
+}
+
+impl Database {
+    /// The size the file asks for: `pool.maxConnections`, else its alias `maxConnections`.
+    #[must_use]
+    pub fn effective_max_connections(&self) -> Option<u64> {
+        self.pool.max_connections.or(self.max_connections)
+    }
+
+    /// The pool's numbers, the defaults applied.
+    #[must_use]
+    pub fn pool_values(&self) -> PoolValues {
+        PoolValues {
+            max_connections: self
+                .effective_max_connections()
+                .unwrap_or(DEFAULT_POOL_MAX_CONNECTIONS),
+            min_connections: self.pool.min_connections.unwrap_or(0),
+            acquire_timeout_ms: self
+                .pool
+                .acquire_timeout_ms
+                .unwrap_or(DEFAULT_POOL_ACQUIRE_TIMEOUT_MS),
+            idle_timeout_ms: self.pool.idle_timeout_ms.unwrap_or(0),
+            max_lifetime_ms: self.pool.max_lifetime_ms.unwrap_or(0),
+        }
+    }
+}
+
+/// The default `database.pool.maxConnections`.
+pub const DEFAULT_POOL_MAX_CONNECTIONS: u64 = 10;
+/// The default `database.pool.acquireTimeoutMs`.
+pub const DEFAULT_POOL_ACQUIRE_TIMEOUT_MS: u64 = 30_000;
 
 fn default_statement_timeout_ms() -> u64 {
     30_000

@@ -294,6 +294,22 @@ setting two clients collide on a server connection (`prepared statement "s0" alr
 server connections, and with the migrations' and the listeners' (one each per orchestrator process), the agents' and the operator's own it must stay well below the
 database's `max_connections` (PostgreSQL's default is 100; CloudNativePG does not set one). 2 pods x 20 is 40. Nothing here measured it.
 
+### The orchestrator's own pool (`orchestrator.database`)
+
+The size of the orchestrator's pool and its statement bound are values too, **all `null` by default**: nothing is written to the configuration and the orchestrator's own defaults stand
+(`tests/render-check.sh` asserts the default render has no `pool` and no `statementTimeoutMs`, so the pinned image need not know them). Each value that is set is written under
+`database.pool` (or `database.statementTimeoutMs`) of the orchestrator's configuration file, [`docs/api/config.md`, "The pool"](../../docs/api/config.md#the-pool); a number out of its range
+is refused at render, with the key.
+
+| Value | Range | What it does |
+|---|---|---|
+| `orchestrator.database.pool.maxConnections` | 2 to 1000 (10) | the most connections one orchestrator process holds on `database.url`. Replicas x this is what reaches the database or the pooler |
+| `orchestrator.database.pool.minConnections` | 0 to the size (0) | connections kept open when idle |
+| `orchestrator.database.pool.acquireTimeoutMs` | 1 to 3600000 (30000) | how long a call waits for a connection before it fails |
+| `orchestrator.database.pool.idleTimeoutMs` | 0 to 86400000 (0, never) | an idle connection above the minimum is closed after this |
+| `orchestrator.database.pool.maxLifetimeMs` | 0 to 604800000 (0, never) | an idle connection this old is replaced |
+| `orchestrator.database.statementTimeoutMs` | 0 to 3600000 (30000; 0 is none) | how long one statement of a request may run (`SET LOCAL statement_timeout`) |
+
 ### What it costs
 
 With `instances: 3` and the pooler on with two pods, the starting resources above come to five pods where the default render has one, with
@@ -360,13 +376,14 @@ name a Secret of the release's namespace; **off by default**, and then nothing o
 | `database.external.enabled` | renders no CloudNativePG `Cluster`, no `Database`, no managed role and no `Pooler`: `templates/cnpg-clusters.yaml` renders nothing |
 | `database.external.existingSecret` | required: the Secret the orchestrator reads its connection string from. The deployer's own (an `ExternalSecret` of its own, say): no Secret of this chart is made or named for it |
 | `database.external.uriKey` | the key of that Secret that holds the URI, default `uri`. It is mounted at the file the orchestrator has always read (`/run/secrets/db/uri`, `database.url: { file: ... }`), so the configuration is the same |
+| `database.external.directUriKey` | optional: another key of the same Secret that holds the URI of the database **itself**. Empty (the default): no pooler, everything uses `uriKey`. Set: `uriKey` is the **pooled** URI (a PgBouncer, a CloudNativePG `Pooler` of another release, a managed pooler: the chart makes none), and the orchestrator reads the direct one from `/run/secrets/db/direct-uri` as `database.directUrl: { file: ... }`, so the migrations, the `LISTEN` connection and the commands go to the database and the requests to the pooler ([`docs/api/config.md`, "Database behind a pooler"](../../docs/api/config.md#database-behind-a-pooler); the pooler must be in transaction mode with `max_prepared_statements` above 0). The two keys must differ, and the orchestrator refuses two equal URLs at start. *Proven on renders only* |
 
 The URI is `postgresql://<role>:<password>@<host>:5432/<database>`, with the password URL-escaped. The role must own its database and be able to create what the migrations make (the orchestrator
 migrates at start). PostgreSQL 18 is the floor ([ADR 0107](../../docs/decisions/0107-the-sql-adapters-keep-their-rules-in-the-database.md)); the chart cannot check the external server's version,
 and the orchestrator refuses an older one at its first migration (exit 78).
 
 **Refused with it** (the render stops, `_validate.tpl`): `database.pooler.enabled` (a `Pooler` is a CloudNativePG object over a cluster of this release; put a pooler in front of the external
-database and name it in the URI), `backup.enabled` (back up the external database where it is made), `chat.enabled` and `browser.enabled` (their database `agent` and its role are made in the
+database and name it with `uriKey` and `directUriKey`), `backup.enabled` (back up the external database where it is made), `chat.enabled` and `browser.enabled` (their database `agent` and its role are made in the
 release's own cluster), and `sharedDatabase.coders` or `sharedDatabase.coder` (the same; a coder reads its own database through its chart's `database.existingSecret`). `database.instances`,
 `name`, `owner`, `storage`, `imageName` and `resources` are then not read. The chart's NetworkPolicies do not restrict the database ([Not in v0](#not-in-v0)); a policy of the cluster that
 holds the database must admit this release's pods on 5432. *Proven on renders only* (`tests/render-check.sh`, "external:"); no external database was connected to.

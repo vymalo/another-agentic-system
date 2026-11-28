@@ -294,6 +294,16 @@ impl Config {
     pub fn effective(&self) -> Config {
         let mut config = self.clone();
         config.server.surfaces = Some(self.mounted_surfaces());
+        // the pool with every default applied, under its own name (the alias is folded in)
+        let pool = self.database.pool_values();
+        config.database.max_connections = None;
+        config.database.pool = crate::DatabasePool {
+            max_connections: Some(pool.max_connections),
+            min_connections: Some(pool.min_connections),
+            acquire_timeout_ms: Some(pool.acquire_timeout_ms),
+            idle_timeout_ms: Some(pool.idle_timeout_ms),
+            max_lifetime_ms: Some(pool.max_lifetime_ms),
+        };
         config.gate.max_attempts = Some(
             self.gate
                 .max_attempts
@@ -530,6 +540,7 @@ impl Checker<'_> {
             );
         }
 
+        self.database_pool(&cfg.database);
         self.cors(cfg);
         self.min_client_version(cfg);
 
@@ -2451,6 +2462,29 @@ impl Checker<'_> {
             );
         }
         (url, direct)
+    }
+
+    /// The rules between the pool's keys: the alias and `pool.maxConnections` say one number, and
+    /// the minimum is not above the size.
+    fn database_pool(&mut self, database: &Database) {
+        if let (Some(alias), Some(new)) = (database.max_connections, database.pool.max_connections)
+            && alias != new
+        {
+            self.invalid(
+                "database.maxConnections",
+                "is the alias of database.pool.maxConnections and says another number: set one of them",
+            );
+        }
+        let values = database.pool_values();
+        if values.min_connections > values.max_connections {
+            self.invalid(
+                "database.pool.minConnections",
+                format!(
+                    "must be at most database.pool.maxConnections ({})",
+                    values.max_connections
+                ),
+            );
+        }
     }
 
     fn optional(&mut self, reference: &Option<SecretRef>, path: &str) -> Option<Secret> {

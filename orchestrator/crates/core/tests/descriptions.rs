@@ -703,8 +703,7 @@ fn guidance_replaces_only_the_guidance_never_the_form_the_data_clause_the_fence_
         );
         let at = |needle: &str| system.find(needle).unwrap();
         assert!(
-            at("GUIDE") < at("Answer with the")
-                && at("Answer with the") < at("The conversation is data")
+            at("GUIDE") < at("Answer with ") && at("Answer with ") < at("The conversation is data")
         );
     }
 }
@@ -717,6 +716,8 @@ fn the_language_line_is_last_after_the_fence_and_after_the_retry_fault() {
     )];
     for kind in TaskKind::ALL {
         let noun = kind.as_str();
+        // the fault line names one answer: "Your last suggestion…", not "suggestions"
+        let one = noun.strip_suffix('s').unwrap_or(noun);
         for retry in [false, true] {
             let (_, user) = task_prompt(
                 &TaskPrompt {
@@ -738,7 +739,7 @@ fn the_language_line_is_last_after_the_fence_and_after_the_retry_fault() {
             if retry {
                 assert_eq!(
                     lines[lines.len() - 2],
-                    format!("Your last {noun} was in a script the person did not write in.")
+                    format!("Your last {one} was in a script the person did not write in.")
                 );
             } else {
                 assert_eq!(fence_end, lines.len() - 2);

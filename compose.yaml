@@ -64,6 +64,10 @@ x-wiremock: &wiremock
 x-orchestrator: &orchestrator
   build:
     context: ./orchestrator
+    # The window tools on the FAKE adapter (ADR 0092, dev/windows-e2e.sh): a Cargo feature of the binary, off in the image that ships. The
+    # coder-e2e workflow builds the image with the same argument (.github/workflows/coder-e2e.yml).
+    args:
+      ORCH_FEATURES: window-fake
   image: another-agentic-system/orchestrator:dev
   volumes:
     - ./dev/orchestrator.yaml:/etc/orchestrator/config.yaml:ro
@@ -644,6 +648,29 @@ services:
   # it starts a scratch project and writes a file, which the access tier of the message allows or refuses, dev/tier-real-e2e.sh). They are mounted beside each other, not one inside the
   # other, because a mount point cannot be made inside a read-only mount.
   # Journal: http://127.0.0.1:8091/__admin/requests (and /unmatched).
+  # The mock model gateway of the prompt-statement scenario (ANR-1540, dev/prompt-statement-e2e.sh): an injector in front
+  # of the coder's model that adds no credential and journals the headers of every model call (GET /__journal), so a
+  # scenario can see the `Prompt-Statement` and `Prompt-User-Signature` the agent forwarded. It is only used when the
+  # coder is started with `MODEL_AUTH=injector` (dev/compose.prompt-statement.yaml). From the host: http://127.0.0.1:8100.
+  mock-injector:
+    profiles: [app]
+    build:
+      context: ./dev/mock-injector
+    image: another-agentic-system/mock-injector:dev
+    environment:
+      TARGET: http://mock-openai:8080
+    ports:
+      - "127.0.0.1:${MOCK_INJECTOR_PORT:-8104}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    depends_on:
+      mock-openai:
+        condition: service_healthy
+
   mock-openai:
     <<: *wiremock
     profiles: [app]

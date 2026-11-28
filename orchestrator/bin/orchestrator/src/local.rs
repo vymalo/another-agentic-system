@@ -70,6 +70,13 @@ mod enabled {
                 lease_ttl: cfg.outbox_lease,
                 poll_interval: POLL_INTERVAL,
                 steps,
+                pool: orch_agent_adam::PoolTuning {
+                    acquire_timeout: Duration::from_millis(cfg.database_acquire_timeout_ms),
+                    idle_timeout: (cfg.database_idle_timeout_ms > 0)
+                        .then(|| Duration::from_millis(cfg.database_idle_timeout_ms)),
+                    max_lifetime: (cfg.database_max_lifetime_ms > 0)
+                        .then(|| Duration::from_millis(cfg.database_max_lifetime_ms)),
+                },
             };
             let hosted: Vec<LocalKind> = kinds.iter().copied().map(hosted).collect();
             let agents = LocalAgents::connect(
