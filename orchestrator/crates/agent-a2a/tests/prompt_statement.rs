@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use futures::StreamExt;
 use orch_agent_a2a::{A2aAgentClient, A2aConfig};
-use orch_core::{Classify, PROMPT_STATEMENT_EXTENSION};
+use orch_core::{Classify, PROMPT_STATEMENT_EXTENSION, STEER_EXTENSION};
 use orch_ports::{
     AgentClient, AgentEndpoint, AttestedPayload, PromptRequest, PromptSigner, PromptSource,
     SendContent, SendRequest, SignedStatement, SignerError, SignerState,
@@ -16,6 +16,9 @@ use orch_ports::{
 use orch_prompt_statement::hash_of;
 use orch_testsupport::{FakeAgent, FakeAgentOptions};
 use serde_json::Value;
+
+/// The payloads a [`RecordingSigner`] was given.
+type Payloads = Arc<Mutex<Vec<Vec<u8>>>>;
 
 /// A signer that records each payload it is given and answers a fixed, well-formed compact JWS.
 /// The payload names the person, so it is kept only for the test to read.
@@ -374,4 +377,51 @@ async fn the_configured_key_signs_the_statement() {
     let payload: Value = serde_json::from_slice(&decode(payload)).unwrap();
     assert_eq!(payload["sub"], "alice@example.com");
     assert_eq!(payload["thread"], "thread-1");
+}
+
+/// A steer is a message like any other: it carries a statement of its own, not the one the run's
+/// first message was sent under. adam keeps a run's earlier values when a later message brings none
+/// (adam-rs ADR 0077 decision 2), so an unsigned steer would be read under the previous statement.
+#[tokio::test]
+async fn a_steer_carries_its_own_statement() {
+    let (signer, payloads) = RecordingSigner::new();
+    // a steer needs the card to list `steer/v1` as well
+    let fake = FakeAgent::spawn(FakeAgentOptions {
+        card_extensions: vec![
+            (PROMPT_STATEMENT_EXTENSION.to_owned(), Value::Null),
+            (STEER_EXTENSION.to_owned(), Value::Null),
+        ],
+        ..FakeAgentOptions::default()
+    })
+    .await;
+    let ep = fake.endpoint("coder", None);
+    let client = signed(signer, "https://models.test.invalid");
+    send(&client, request(&ep, Some("eyJhbGciOiJFZERTQSJ9..c2ln"))).await;
+
+    let mut steer = request(&ep, Some("eyJhbGciOiJFZERTQSJ9..c2ln"));
+    steer.message_id = "msg-2".to_owned();
+    steer.content = SendContent::Text("actually, the other file".to_owned());
+    steer.steer = true;
+    send(&client, steer).await;
+
+    // one statement per message: the steer is not left under the first one's
+    let payloads = payloads.lock().unwrap();
+    assert_eq!(payloads.len(), 2, "a steer is signed too");
+    let statement: Value = serde_json::from_slice(&payloads[1]).unwrap();
+    assert_eq!(statement["a2a"]["messageId"], "msg-2");
+
+    let calls = fake.calls();
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    let steer = calls.last().expect("the steer");
+    // its hash is the steer's own parts, and its metadata holds its own statement
+    assert_eq!(
+        statement["content_sha256"].as_str(),
+        Some(hash_of(&Value::Array(steer.parts.clone())).as_str()),
+    );
+    let metadata = steer.message_metadata.as_ref().expect("metadata");
+    assert_eq!(
+        metadata[PROMPT_STATEMENT_EXTENSION]["statement"],
+        "aGVhZA.cGF5bG9hZA.c2ln"
+    );
+    assert!(steer.activates(PROMPT_STATEMENT_EXTENSION));
 }
