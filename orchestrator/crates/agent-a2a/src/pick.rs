@@ -163,6 +163,7 @@ mod tests {
             locale: None,
             pick,
             signed_prompt: None,
+            prompt: None,
         }
     }
 

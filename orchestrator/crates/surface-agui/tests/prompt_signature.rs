@@ -967,6 +967,8 @@ async fn a_signed_helper_start_opens_the_session_with_the_same_bytes_and_logs_no
         panic!("one helper send: {helper:?}")
     };
     assert_eq!(sent.envelope.as_str(), ENVELOPE, "byte for byte");
+    // a helper start is a person's message on a REST route (ANR-1425)
+    assert_eq!(sent.src, orch_core::PromptSource::Chat);
     let got = sent.claims.as_ref().expect("the claims of a helper start");
     assert_eq!(got.aud, PUBLIC_ORIGIN);
     assert_eq!(got.thread, parent);
@@ -985,6 +987,7 @@ async fn a_signed_helper_start_opens_the_session_with_the_same_bytes_and_logs_no
                 HELPER_CONTENT_SHA256,
                 HELPER_PROPS_SHA256,
             )),
+            src: orch_core::PromptSource::Chat,
         }
     );
     assert!(
@@ -1099,6 +1102,7 @@ async fn every_claim_of_a_run_reaches_the_agents_request_as_the_request_held_it(
                 v[name]["content_sha256"].as_str().unwrap(),
                 props_sha256.as_str().unwrap(),
             )),
+            src: orch_core::PromptSource::Chat,
         };
         assert_eq!(signed_sends(&h), [Some(expected)], "{name}");
     }
@@ -1177,4 +1181,6 @@ async fn a_resumed_answers_claims_name_the_interrupt_and_hash_its_whole_payload(
     );
     let last = signed_sends(&h).pop().unwrap().unwrap();
     assert_eq!(last.claims, Some(expected));
+    // What started the run rides the prompt (ANR-1425): an answer attests `resume`, not `chat`.
+    assert_eq!(last.src, orch_core::PromptSource::Resume);
 }

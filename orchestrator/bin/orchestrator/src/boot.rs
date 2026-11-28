@@ -536,6 +536,21 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     }
 
     let a2a = A2aAgentClient::new(a2a_config(cfg)).context("cannot build the A2A client")?;
+    // The prompt statement of the cloud path (ADR 0087): the signer `promptStatement` selected,
+    // built at startup from its key and chain, and the `aud` it signs for. A file with no
+    // `promptStatement` (or one built without `prompt-signer-static`, which the file's rules
+    // refuse) hands the client nothing, and every message is today's.
+    let a2a = match (cfg.prompt_signer.as_signer(), &cfg.prompt_statement_aud) {
+        (Some(signer), Some(aud)) => {
+            tracing::info!(
+                aud = %aud,
+                "prompt statements are signed for the model gateway (promptStatement, ADR 0087)"
+            );
+            a2a.with_prompt_signer(Some(signer))
+                .with_statement_aud(aud.clone())
+        }
+        _ => a2a,
+    };
     // After the orchestrator's own migrations, before the app: every role creates the local
     // agents' journal too (idempotent, and serialised by its own advisory lock).
     let local = Local::start(cfg).await?;

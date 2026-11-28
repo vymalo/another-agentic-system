@@ -588,6 +588,7 @@ fn message(text: &str, id: &str) -> Input {
         locale: None,
         pick: None,
         signed_prompt: None,
+        client: None,
     }
 }
 

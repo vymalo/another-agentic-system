@@ -100,8 +100,9 @@ pub use event::{
     MessagePurpose, Origin, Preview, ThreadStateData, UserMessageData,
 };
 pub use extension::{
-    KnownExtension, MENTIONS_EXTENSION, STEER_EXTENSION, STEPS_EXTENSION, TEXT_STREAM_EXTENSION,
-    THREAD_TOOLS_EXTENSION, UI_CATALOG_EXTENSION, UPLOADS_EXTENSION, USAGE_EXTENSION,
+    KnownExtension, MENTIONS_EXTENSION, PROMPT_STATEMENT_EXTENSION, STEER_EXTENSION,
+    STEPS_EXTENSION, TEXT_STREAM_EXTENSION, THREAD_TOOLS_EXTENSION, UI_CATALOG_EXTENSION,
+    UPLOADS_EXTENSION, USAGE_EXTENSION,
 };
 pub use fork::{
     BranchPoint, EditLink, ForkError, ForkHistory, ForkKind, ForkNode, ForkPoint, ForkSource,
@@ -146,6 +147,10 @@ pub use notify::{
     Notify, NotifyClass, NotifyIntent, NotifyKind, NotifyTtl, ThreadRole,
     collapse as collapse_notifications, fold as fold_notifications,
 };
+/// What started a run, as the prompt statement names it (ADR 0087): the closed set of
+/// `orch-prompt-statement`, re-exported so that a surface or an adapter that only knows the core
+/// can say it without depending on the wire-format crate.
+pub use orch_prompt_statement::Source as PromptSource;
 pub use pick::{
     AgentModelChoice, AgentPick, EffortOffer, Listing, MAX_MODEL_ID_LEN, MODEL_PICK_EXTENSION,
     ModelChoice, ModelId, ModelPick, ModelPickOffer, PickError, PickListings, PickRefusal,

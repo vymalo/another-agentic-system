@@ -103,6 +103,12 @@ pub enum Input {
         /// the delegation's outbox row and then the agent's request. `None` for a message that
         /// carries none.
         signed_prompt: Option<SignedPrompt>,
+        /// The client the person's token was issued to (`azp`, ADR 0087), as the intake received it
+        /// (`Some("")` is the token-with-no-client sentinel). **Not conversation content**: it is
+        /// written in no event, and it rides the delegation's outbox row to the dispatcher, which
+        /// names it in the prompt statement it signs. `None` for a credential that names no client
+        /// (the proxy header, an MCP static token).
+        client: Option<String>,
     },
     /// The user sent a message with "Stop & send" (ADR 0036): the same fields as
     /// [`Input::UserMessage`], and a different decision while a job runs. On a thread that is
@@ -144,6 +150,11 @@ pub enum Input {
         /// steer of a stop the agent refuses. A held message and a second one are never joined if
         /// either is signed ([`TransitionError::StopPending`]).
         signed_prompt: Option<SignedPrompt>,
+        /// The client the person's token was issued to (`azp`, ADR 0087), as for
+        /// [`Input::UserMessage`]. When the message **stops a running job** it is held with its
+        /// text ([`Job::after_stop_client`]) and goes to the next job's delegation, or to the
+        /// steer of a stop the agent refuses.
+        client: Option<String>,
     },
     /// The user acted on an A2UI surface (a button with an event action). Like a message, it
     /// answers a blocked thread and is delegated to the agent; unlike one it carries no text.
@@ -197,6 +208,10 @@ pub enum Input {
         /// The person's prompt signature the message was written with (ADR 0087), as the
         /// delegation's outbox row holds it (never the log): the redelivery carries it to the agent.
         signed_prompt: Option<SignedPrompt>,
+        /// The client the person's token was issued to (`azp`, ADR 0087), as the delegation's
+        /// outbox row holds it (never the log): the redelivery carries it, so that the statement
+        /// names the same client.
+        client: Option<String>,
     },
     /// The user asked to cancel.
     Cancel {
@@ -689,6 +704,11 @@ pub enum Command {
         /// behind the model gateway can check it. `None` for a message that carries none and for a
         /// rework, which is the core's own words.
         signed_prompt: Option<SignedPrompt>,
+        /// The client the person's token was issued to (`azp`, ADR 0087), as for the person's
+        /// prompt signature: the application writes it on the delegation's outbox row (never in the
+        /// log), and the dispatcher names it in the statement it signs. `None` for a message that
+        /// names none and for a rework.
+        client: Option<String>,
     },
     /// Send this text to the agent's **running task** (ADR 0036): a message written while a job
     /// runs, with no stop on its way. The application writes a `steer` outbox row, and the
@@ -715,6 +735,10 @@ pub enum Command {
         /// The person's prompt signature, as for [`Command::Delegate`]: a steer carries it into the
         /// running task, and the delegation it becomes keeps it.
         signed_prompt: Option<SignedPrompt>,
+        /// The client the person's token was issued to (`azp`), as for [`Command::Delegate`]: a
+        /// steer carries it into the running task's statement, and the delegation it becomes keeps
+        /// it.
+        client: Option<String>,
     },
     /// Follow a round of the thread's child session without sending anything (ADR 0072): the
     /// application writes an `observe` row, and the dispatcher answers with
@@ -1101,6 +1125,9 @@ struct Said<'a> {
     pick: Option<ModelPick>,
     /// The person's prompt signature (ADR 0087): carried to the delegation, never to the event.
     signed_prompt: Option<&'a SignedPrompt>,
+    /// The client the person's token was issued to (ADR 0087): carried to the delegation, never to
+    /// the event.
+    client: Option<&'a String>,
 }
 
 /// The `user_message` event for `said`, with how it reached the running job (ADR 0036).
@@ -1141,6 +1168,7 @@ fn user_message(job: &mut Job, said: &Said<'_>) -> Vec<Command> {
         locale: said.locale.clone(),
         pick: said.pick.clone(),
         signed_prompt: said.signed_prompt.cloned(),
+        client: said.client.cloned(),
     });
     cmds
 }
@@ -1165,6 +1193,7 @@ fn steered_message(job: &mut Job, said: &Said<'_>) -> Vec<Command> {
         locale: said.locale.clone(),
         pick: said.pick.clone(),
         signed_prompt: said.signed_prompt.cloned(),
+        client: said.client.cloned(),
     });
     cmds
 }
@@ -1199,6 +1228,8 @@ fn stopping_message(job: &mut Job, said: &Said<'_>) -> Result<Vec<Command>, Tran
     job.after_stop = Some(held);
     // the first message's, or none: the check above lets nothing signed be joined
     job.after_stop_signed_prompt = said.signed_prompt.cloned();
+    // held with the text and the envelope: the next job's statement names the same client
+    job.after_stop_client = said.client.cloned();
     let room = MAX_MENTIONS.saturating_sub(job.after_stop_mentions.len());
     job.after_stop_mentions
         .extend(said.mentions.iter().take(room).map(|m| m.shifted(in_front)));
@@ -1234,6 +1265,7 @@ fn stopping_message(job: &mut Job, said: &Said<'_>) -> Result<Vec<Command>, Tran
 fn start_after_stop(job: &mut Job) -> Vec<Command> {
     let text = job.after_stop.take().unwrap_or_default();
     let signed_prompt = job.after_stop_signed_prompt.take();
+    let client = job.after_stop_client.take();
     let mentions = std::mem::take(&mut job.after_stop_mentions);
     let tier = job.after_stop_tier.take();
     let tier_cap = job.after_stop_tier_cap.take();
@@ -1259,6 +1291,8 @@ fn start_after_stop(job: &mut Job) -> Vec<Command> {
             pick,
             // the held message's own (ADR 0087): `text` is that message and nothing else
             signed_prompt,
+            // and the client its token named, held with it
+            client,
         },
     ]
 }
@@ -1285,6 +1319,7 @@ fn redelegate(
     locale: Option<LocaleHint>,
     pick: Option<ModelPick>,
     signed_prompt: Option<&SignedPrompt>,
+    client: Option<&String>,
 ) -> Command {
     job.answer.reset();
     job.tier = tier;
@@ -1299,6 +1334,7 @@ fn redelegate(
         locale,
         pick,
         signed_prompt: signed_prompt.cloned(),
+        client: client.cloned(),
     }
 }
 
@@ -1315,6 +1351,7 @@ fn redelegation(
     locale: Option<LocaleHint>,
     pick: Option<ModelPick>,
     signed_prompt: Option<&SignedPrompt>,
+    client: Option<&String>,
 ) -> Vec<Command> {
     if sent {
         job.answer.reset();
@@ -1335,6 +1372,7 @@ fn redelegation(
             locale,
             pick,
             signed_prompt,
+            client,
         )]
     }
 }
@@ -1531,6 +1569,7 @@ pub fn start_thread(
             locale,
             pick,
             signed_prompt,
+            client,
         }
         | Input::StopAndSend {
             user,
@@ -1545,6 +1584,7 @@ pub fn start_thread(
             locale,
             pick,
             signed_prompt,
+            client,
         } => {
             let said = Said {
                 user,
@@ -1559,6 +1599,7 @@ pub fn start_thread(
                 locale: locale.clone(),
                 pick: pick.clone(),
                 signed_prompt: signed_prompt.as_ref(),
+                client: client.as_ref(),
             };
             let mut job = Job::with_gate(gate);
             note_task(&mut job, text);
@@ -1649,6 +1690,7 @@ fn decide(
             locale,
             pick,
             signed_prompt,
+            client,
         } => {
             let said = Said {
                 user,
@@ -1663,6 +1705,7 @@ fn decide(
                 locale: locale.clone(),
                 pick: pick.clone(),
                 signed_prompt: signed_prompt.as_ref(),
+                client: client.as_ref(),
             };
             message(state, job, &said, false)
         }
@@ -1679,6 +1722,7 @@ fn decide(
             locale,
             pick,
             signed_prompt,
+            client,
         } => {
             let said = Said {
                 user,
@@ -1693,6 +1737,7 @@ fn decide(
                 locale: locale.clone(),
                 pick: pick.clone(),
                 signed_prompt: signed_prompt.as_ref(),
+                client: client.as_ref(),
             };
             message(state, job, &said, true)
         }
@@ -1705,6 +1750,7 @@ fn decide(
             locale,
             pick,
             signed_prompt,
+            client,
         } => match state {
             // The thread moved on while the message waited (an earlier redelivery started the next
             // job): the message joins that job, as one written during it would, and is sent
@@ -1733,6 +1779,7 @@ fn decide(
                         locale.clone(),
                         pick.clone(),
                         signed_prompt.as_ref(),
+                        client.as_ref(),
                     ),
                 ))
             }
@@ -1753,6 +1800,7 @@ fn decide(
                         locale.clone(),
                         pick.clone(),
                         signed_prompt.as_ref(),
+                        client.as_ref(),
                     ),
                 ))
             }
@@ -1770,6 +1818,7 @@ fn decide(
                     locale.clone(),
                     pick.clone(),
                     signed_prompt.as_ref(),
+                    client.as_ref(),
                 ));
                 Ok((ThreadState::Queued, cmds))
             }
@@ -1813,6 +1862,7 @@ fn decide(
                 // (ADR 0036, row 9).
                 job.after_stop = None;
                 job.after_stop_signed_prompt = None;
+                job.after_stop_client = None;
                 job.after_stop_mentions.clear();
                 job.after_stop_tier = None;
                 job.after_stop_tier_cap = None;
@@ -1936,6 +1986,7 @@ fn decide(
             {
                 let text = job.after_stop.take().unwrap_or_default();
                 let signed_prompt = job.after_stop_signed_prompt.take();
+                let client = job.after_stop_client.take();
                 let mentions = std::mem::take(&mut job.after_stop_mentions);
                 let tier = job.after_stop_tier.take();
                 let tier_cap = job.after_stop_tier_cap.take();
@@ -1965,6 +2016,7 @@ fn decide(
                             locale,
                             pick,
                             signed_prompt,
+                            client,
                         },
                     ],
                 ))

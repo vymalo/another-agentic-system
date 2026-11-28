@@ -1,8 +1,9 @@
 {{- $root := dict "root" . "component" "orchestrator" -}}
 {{- $name := include "agentic.component" $root -}}
-# The orchestrator: one process, role `all` (the control plane and the dispatcher together). One replica and
-# `Recreate`: the artifact store is a directory on a ReadWriteOnce volume (ADR 0032), and a second process would
-# need S3. Stateless otherwise: the log is in Postgres (ADR 0001).
+# The orchestrator: role `all` (the control plane and the dispatcher together) per process. One replica and
+# `Recreate` by default: the artifact store is a directory on a ReadWriteOnce volume (ADR 0032), and a second process
+# needs S3. `orchestrator.replicas` above 1 (S3 only, `_validate.tpl`) is a RollingUpdate with a PodDisruptionBudget.
+# Stateless otherwise: the log is in Postgres, claims are rows and leases, every process listens (ADR 0001, ADR 0015).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -10,9 +11,17 @@ metadata:
   labels:
     {{- include "agentic.labels" $root | nindent 4 }}
 spec:
-  replicas: 1
+  replicas: {{ .Values.orchestrator.replicas }}
+  {{- if gt (int .Values.orchestrator.replicas) 1 }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  {{- else }}
   strategy:
     type: Recreate
+  {{- end }}
   selector:
     matchLabels:
       {{- include "agentic.selectorLabels" $root | nindent 6 }}
@@ -253,3 +262,18 @@ spec:
           emptyDir:
             sizeLimit: 64Mi
       {{- include "agentic.placement" . | nindent 6 }}
+{{- if gt (int .Values.orchestrator.replicas) 1 }}
+---
+# One replica may be down at a time (a node drain); the others keep serving and keep the dispatcher's claims moving.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "agentic.labels" $root | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "agentic.selectorLabels" $root | nindent 6 }}
+{{- end }}

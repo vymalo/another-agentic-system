@@ -461,6 +461,9 @@ pub fn fork_commit(
             locale: replacement.locale,
             pick: replacement.pick,
             signed_prompt: replacement.signed_prompt,
+            // A fork's first message is not signed yet: the client its token named does not ride
+            // the fork request (a follow-up), so no statement is made for it.
+            client: None,
         },
     )?;
     commands.extend(more);

@@ -54,6 +54,7 @@ fn user_says(text: &str) -> Input {
         locale: None,
         pick: None,
         signed_prompt: None,
+        client: None,
         user: UserId::new("me@example.com"),
         text: text.into(),
         message_id: None,

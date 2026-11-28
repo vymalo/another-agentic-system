@@ -16,6 +16,8 @@ use crate::artifacts::{
     ArtifactError, ArtifactKey, ArtifactStore, PresignedGet, ResponseOverrides,
 };
 
+use crate::PromptSource;
+
 /// How to reach an agent, one variant per way (ADR 0004: a closed enum, so the compiler lists
 /// every `match` a new transport must handle). It lives in the ports, not in the core, because it
 /// carries a secret that `transition` never sees. `Debug` never prints the bearer token.
@@ -398,6 +400,47 @@ pub struct SendRequest {
     /// (ANR-903) is made from it, and nothing of it is stored in the log. `None` for a message that
     /// carries none and for the orchestrator's own messages (a rework, an ask, the verifier).
     pub signed_prompt: Option<orch_core::SignedPrompt>,
+    /// What the adapter needs to **build and sign** the cloud path's prompt statement for this
+    /// message (ADR 0087, the amendment of 2026-11-25): the thread, the person, the token's client
+    /// and what started the run. The adapter builds the statement from the parts it sends and signs
+    /// it with its configured `PromptSigner`, and puts it (with the person's envelope) in the
+    /// message's metadata under `prompt-statement/v1` **only when the live card lists the exact
+    /// URI**. `None` for a message with no client to name (the proxy header, an MCP static token, a
+    /// schedule), for the orchestrator's own messages, and in every deployment that configures no
+    /// signer: then nothing is signed and the message is today's.
+    pub prompt: Option<PromptRequest>,
+}
+
+/// The members of a prompt statement that only the send path knows (ADR 0087, the cloud path). The
+/// adapter fills `aud` from its configuration, `agent` and `a2a` from the message it sends, and
+/// `content_sha256` from the parts as sent.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PromptRequest {
+    /// The thread the message belongs to: the statement's `thread`.
+    pub thread: String,
+    /// The person, the thread's owner: the statement's `sub`.
+    pub sub: String,
+    /// The client the person's token was issued to (`azp`), as the intake received it: an empty
+    /// string is the token-with-no-client sentinel and is named as it is. Never read from the
+    /// request.
+    pub azp: String,
+    /// What started the run: the statement's `src`.
+    pub src: PromptSource,
+}
+
+impl fmt::Debug for PromptRequest {
+    /// The person and their client are **identities**, so they show as lengths and never as
+    /// values, as the prompt signature's own `Debug` does: a `{:?}` of a request must not put a
+    /// user id or a client id in a log line. The thread and what started the run name nobody and
+    /// are already in the log.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PromptRequest")
+            .field("thread", &self.thread)
+            .field("sub", &format_args!("<{} bytes>", self.sub.len()))
+            .field("azp", &format_args!("<{} bytes>", self.azp.len()))
+            .field("src", &self.src)
+            .finish()
+    }
 }
 
 impl fmt::Debug for SendRequest {
@@ -424,6 +467,7 @@ impl fmt::Debug for SendRequest {
             .field("locale", &self.locale)
             .field("pick", &self.pick)
             .field("signed_prompt", &self.signed_prompt)
+            .field("prompt", &self.prompt)
             .finish()
     }
 }
@@ -571,6 +615,15 @@ pub enum AgentError {
         /// Why, in this side's words, without URLs or secrets: what the chat may show.
         detail: String,
     },
+    /// Nothing was sent **yet**, because what this side must carry is not available at this
+    /// moment and will be: the prompt signer has no certificate it may sign with while it renews
+    /// one (ADR 0087). Retryable ([`ErrorClass::Transient`]), so the message waits instead of being
+    /// dead-lettered; the detail holds no key, token or URL.
+    #[error("the message waits: {detail}")]
+    Unavailable {
+        /// What is missing, in this side's words, without URLs or secrets.
+        detail: String,
+    },
 }
 
 impl AgentError {
@@ -617,7 +670,8 @@ impl AgentError {
             | AgentError::NotCancelable(_)
             | AgentError::Unauthenticated { .. }
             | AgentError::RateLimited { .. }
-            | AgentError::NotSent { .. } => {}
+            | AgentError::NotSent { .. }
+            | AgentError::Unavailable { .. } => {}
         }
         self
     }
@@ -637,7 +691,7 @@ impl AgentError {
                 "the agent did not accept the orchestrator's credentials".to_owned()
             }
             AgentError::RateLimited { .. } => "the agent is limiting requests".to_owned(),
-            AgentError::NotSent { detail } => detail.clone(),
+            AgentError::NotSent { detail } | AgentError::Unavailable { detail } => detail.clone(),
         }
     }
 }
@@ -653,6 +707,7 @@ impl Classify for AgentError {
             AgentError::Unsupported(_) => ErrorClass::Unsupported,
             AgentError::NotCancelable(_) => ErrorClass::Rejected,
             AgentError::NotSent { .. } => ErrorClass::Internal,
+            AgentError::Unavailable { .. } => ErrorClass::Transient,
         }
     }
 
@@ -725,6 +780,9 @@ mod tests {
             AgentError::unauthenticated("401"),
             AgentError::RateLimited { retry_after: None },
             AgentError::not_sent("the ask was not sent: no thread-tools token could be minted"),
+            AgentError::Unavailable {
+                detail: "the prompt signer is unavailable".into(),
+            },
         ]
     }
 
@@ -778,6 +836,15 @@ mod tests {
                     content_sha256: "content-hash".into(),
                     props_sha256: "props-hash".into(),
                 }),
+                src: orch_core::PromptSource::Chat,
+            }),
+            // the members only the send path knows: the person and their client are identities,
+            // and the statement's thread and source name nobody
+            prompt: Some(PromptRequest {
+                thread: "0192f0a1-0000-7000-8000-000000000000".into(),
+                sub: "alice@example.com".into(),
+                azp: "desktop-client".into(),
+                src: PromptSource::Resume,
             }),
         };
         let text = format!("{request:?}");
@@ -789,6 +856,8 @@ mod tests {
             "message-id-as-sent",
             "content-hash",
             "props-hash",
+            "alice@example.com",
+            "desktop-client",
         ] {
             assert!(!text.contains(value), "{value}: {text}");
         }
@@ -797,6 +866,11 @@ mod tests {
                 && text.contains("content_sha256: <12 bytes>"),
             "{text}"
         );
+        assert!(
+            text.contains("sub: <17 bytes>") && text.contains("azp: <14 bytes>"),
+            "{text}"
+        );
+        assert!(text.contains("src: Resume"), "{text}");
         let none = SendRequest {
             signed_prompt: None,
             ..request
@@ -831,6 +905,7 @@ mod tests {
             locale: None,
             pick: None,
             signed_prompt: None,
+            prompt: None,
         };
         let text = format!("{request:?}");
         assert!(!text.contains("holiday-photo"), "{text}");
@@ -882,6 +957,7 @@ mod tests {
                 AgentError::Unsupported(_) => ErrorClass::Unsupported,
                 AgentError::NotCancelable(_) => ErrorClass::Rejected,
                 AgentError::NotSent { .. } => ErrorClass::Internal,
+                AgentError::Unavailable { .. } => ErrorClass::Transient,
             };
             assert_eq!(e.class(), expected, "{e}");
             assert_eq!(e.is_retryable(), expected.is_retryable());

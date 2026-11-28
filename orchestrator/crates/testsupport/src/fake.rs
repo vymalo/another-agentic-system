@@ -2006,14 +2006,6 @@ fn a2ui_messages(message: Option<&Message>) -> Vec<Value> {
 }
 
 /// The parts of `message`, each as its JSON.
-fn parts_of(message: Option<&Message>) -> Vec<Value> {
-    message
-        .into_iter()
-        .flat_map(|m| m.parts.iter())
-        .map(|p| serde_json::to_value(p).unwrap_or(Value::Null))
-        .collect()
-}
-
 /// The user's text; for a message that is an A2UI action, `ui-action <name>`, so scripts can
 /// tell what was done.
 fn text_of(message: Option<&Message>) -> String {
@@ -2108,6 +2100,15 @@ fn metadata_of(message: Option<&Message>) -> Option<Value> {
         .metadata
         .as_ref()
         .map(|m| Value::Object(m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()))
+}
+
+/// The message's `parts`, serialised as they were received.
+fn parts_of(message: Option<&Message>) -> Vec<Value> {
+    message
+        .into_iter()
+        .flat_map(|m| m.parts.iter())
+        .map(|p| serde_json::to_value(p).unwrap_or(Value::Null))
+        .collect()
 }
 
 /// `metadata[access-tier/v1]` of the message (ADR 0061): the tier the person picked.

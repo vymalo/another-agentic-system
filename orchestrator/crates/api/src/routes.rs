@@ -815,6 +815,8 @@ pub(crate) async fn start_child_session<P: Ports>(
         orch_core::SignedPrompt {
             envelope: envelope.to_owned().into(),
             claims,
+            // a helper start is a person's message on a REST route
+            src: orch_core::PromptSource::Chat,
         }
     });
     state

@@ -612,6 +612,16 @@ key it signs with. **Absent: signing is off.** The process starts, and **no stat
 messages**, even to an agent whose card lists the `prompt-statement/v1` extension; a verifier must then refuse those
 calls. The file is read once at startup, so a change is a restart. The section has no variable.
 
+**The statement goes on the messages (ANR-1425, 2026-11-28):** with the section, the A2A client builds one at send time
+from the parts it sends (`content_sha256`, the A2A ids, `aud`, `agent`, and the `sub`, `azp`, `thread` and `src` the
+dispatcher knows) and signs it with the configured key, **only** when the live card lists the exact URI (ADR 0008, fail
+closed); it puts `{statement, user}` in the message's metadata with the URI activated. A message from a client the token
+names (`azp`) gets one; a message with no client (the proxy header, an MCP static token, a schedule) and every message
+of the orchestrator's own (a rework, an ask, the verifier) gets none. Nothing of the statement or the envelope is
+written to the log. The statement's `user` member is **`null`** today: the person's claims are computed at intake, where
+the integrity rule runs (ANR-903), but they are not carried to the send path, so the envelope rides beside the statement
+for the verifier to check on its own.
+
 | Key | Type, default | Replaces | When |
 |---|---|---|---|
 | `promptStatement.aud` | an origin in its normal form, like `https://gateway.example.com`: `http` or `https`, a lower-case host (an international name as punycode), a port only when it is not the scheme's default, and nothing after it, not even a slash; required with the section. The model gateway's origin: the `aud` of every statement, taken from here and never from a request. A deployment's value, not a constant | — | now |

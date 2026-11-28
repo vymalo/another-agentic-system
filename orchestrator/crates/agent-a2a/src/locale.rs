@@ -115,6 +115,7 @@ mod tests {
             locale: locale.map(|tag| LocaleHint::parse(tag).unwrap()),
             pick: None,
             signed_prompt: None,
+            prompt: None,
         }
     }
 

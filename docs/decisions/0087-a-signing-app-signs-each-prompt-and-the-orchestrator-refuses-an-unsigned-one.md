@@ -9,7 +9,7 @@ sidebarTitle: "0087 · A signing app signs each prompt"
   key** ([adam-rs ADR 0068](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0068-adam-signs-its-own-history.md),
   `TurnKeys`); **the orchestrator checks prompt signatures and refuses an unsigned or badly signed prompt** from those
   apps; **the web app does not sign.** What follows (names, shapes, limits, codes) is the proposal that builds that
-  decision, which the owner may change by a dated note. **Nothing is built.** *Amended (2026-11-27): parts are built since; see [the status note of 2026-11-27](#status-note-2026-11-27-what-is-built).* Extends
+  decision, which the owner may change by a dated note. **Nothing is built.** *Amended (2026-11-27): parts are built since; see [the status note of 2026-11-27](#status-note-2026-11-27-what-is-built).* *Amended (2026-11-28): the statement now goes on the agent's messages; see [the status note of 2026-11-28](#status-note-2026-11-28-the-statement-goes-on-the-agents-messages-anr-1425).* Extends
   [ADR 0077](0077-push-notifications-for-a-persons-runs.md) (a person's devices),
   [ADR 0047](0047-one-ui-for-web-desktop-and-mobile-each-signs-in-as-a-public-oauth-client.md) (one public client per
   platform) and [ADR 0033](0033-the-orchestrator-is-an-oauth2-resource-server.md) (who the person is).
@@ -458,3 +458,43 @@ keeps them beside the envelope as `SignedPrompt { envelope, claims }`, exactly a
 *Verified 2026-11-28 by reading `main`'s code and the change; nothing was compiled or run on this host (owner ANR-Q79),
 so CI is the compiler. Unverified: the flipped `crates/surface-agui/tests/prompt_signature.rs` and the new
 `crates/app/tests/prompt_signature.rs` case have not been executed.*
+
+## Status note, 2026-11-28: the statement goes on the agent's messages (ANR-1425)
+
+*Added 2026-11-28 (ANR-1425).* The amendment of 2026-11-25 said the orchestrator **attests**; this builds that half:
+the A2A client builds and signs a **prompt statement** for a message and puts it in the message's metadata. It is
+configured by the section ANR-1430 added (`promptStatement { aud, signer, static { key, chain } }`), so there is one
+way to configure a signer and one signer in the port set (`PortSet.prompt_signer`, `ConfiguredSigner`).
+
+- **Built and signed at send time, only when the card says so.** `SendRequest.prompt` (`PromptRequest { thread, sub,
+  azp, src }`) carries the members only the sender knows; the adapter fills `aud` from its configuration, `agent` and
+  `a2a` from the message it sends, and `content_sha256` from the parts **as they go on the wire**. The statement is
+  built and signed only when the **live card lists the exact `prompt-statement/v1` URI** (ADR 0008: read for this
+  call, never remembered, fail closed), and then the URI is activated on the request and in the message's own
+  `extensions`. A deployment with no signer, or a card that lists no extension, sends today's message.
+- **The person's envelope rides beside it.** The metadata entry is `{statement, user}`, `user` being adam's name for
+  the envelope (adam-rs ADR 0077), byte for byte. `sub` is the thread's owner and `azp` the client the person's token
+  was issued to, both from intake and **never from the request**; a message whose token names no client (the proxy
+  header, an MCP static token, a schedule) has no `azp` to name and is sent with no statement.
+- **`src` attests what started the run.** `SignedPrompt` gained `src` (`orch_core::PromptSource`, the closed set of
+  `orch-prompt-statement`), set at intake from the projection's `SignedSource`: an answer from a `resume` entry is
+  `resume`, anything else `chat`. The dispatcher names it in `PromptRequest` instead of the `chat` it used to hardcode.
+  A client that signs nothing attests `chat`, which is the member's default: the source rides the person's signed
+  prompt, the one value the whole path already carries.
+- **`user` is `null` in the statement, and the integrity rule still ran.** The claims are computed at intake, where the
+  request as it arrived is in hand (`PromptClaims`, ANR-1422; the statement's `attest` compares them with the envelope
+  and refuses a difference with `403 prompt_signature_invalid`), but the adapter has the envelope and not the claims'
+  type, so the statement names no `user` and the envelope is forwarded for the verifier to check on its own against
+  what it can rebuild. A statement that named the A2A parts as the person's payload would bind the envelope to the
+  wrong bytes, which is worse than naming none. **Not built:** the carriage of `PromptClaims` into the statement's
+  `user`, and the PKI signer (the static one is a test signer, refused in `production`).
+- **A signer that is renewing is retried, not dropped.** `SignerError::Unavailable` (a certificate renewal) becomes
+  `AgentError::Unavailable`, class `Transient`, so the dispatcher retries the row; only a signer that fails
+  (`SignerError::Failed`) or a statement that cannot be built is `NotSent` and dead-letters the message.
+- **Nothing of it is in the log.** Neither the statement nor the envelope is in an event, a frame, a step or an
+  export; `SendRequest`'s and `PromptRequest`'s `Debug` show the lengths of the person's and the client's ids, never
+  their values.
+
+*Verified 2026-11-28 by the crate tests of this change (the A2A client's own, with a recording signer, and the
+application's): see the pull request's Verification section. Nothing was built against a real gateway's verifier, so
+the statement's acceptance downstream is unverified.*

@@ -178,6 +178,7 @@ fn request(
         locale: None,
         pick: None,
         signed_prompt: None,
+        prompt: None,
     }
 }
 

@@ -34,6 +34,7 @@ fn said(text: &str, signed_prompt: Option<&str>) -> Input {
         locale: None,
         pick: None,
         signed_prompt: signed_prompt.map(signature),
+        client: None,
     }
 }
 
@@ -74,6 +75,26 @@ fn stop(text: &str, signed_prompt: Option<&str>) -> Input {
         locale: None,
         pick: None,
         signed_prompt: signed_prompt.map(signature),
+        client: None,
+    }
+}
+
+/// A Stop & send that names the client the token was issued to (ANR-1425).
+fn stop_from_client(text: &str, client: &str) -> Input {
+    Input::StopAndSend {
+        user: user(),
+        text: text.into(),
+        message_id: None,
+        run_id: None,
+        origin: Origin::Agui,
+        catalog: None,
+        mentions: Vec::new(),
+        tier: None,
+        tier_cap: None,
+        locale: None,
+        pick: None,
+        signed_prompt: None,
+        client: Some(client.to_owned()),
     }
 }
 
@@ -265,6 +286,23 @@ fn pressing_stop_drops_the_held_envelope_with_the_text() {
 }
 
 #[test]
+fn pressing_stop_drops_the_held_client_with_the_text() {
+    // The client of the held message rides with the text (ANR-1425); Stop clears it with the
+    // text, so no later job is sent naming the client of a message nobody sends.
+    let mut snapshot = Snapshot::queued(GatePolicy::default());
+    snapshot.state = Working;
+    let (stopped, _) = step(&snapshot, &stop_from_client("do X", "another-direct"));
+    assert_eq!(
+        stopped.job.after_stop_client.as_deref(),
+        Some("another-direct")
+    );
+    let (after, _) = step(&stopped, &Input::Cancel { user: user() });
+    assert_eq!(after.job.after_stop, None);
+    assert_eq!(after.job.after_stop_client, None);
+    assert!(!format!("{:?}", after.job).contains("another-direct"));
+}
+
+#[test]
 fn nothing_signed_is_ever_joined_to_a_held_message() {
     for (why, first, second) in [
         ("signed then signed", Some(ENVELOPE), Some(OTHER)),
@@ -388,6 +426,7 @@ fn a_redelivery_carries_what_its_row_holds() {
             locale: None,
             pick: None,
             signed_prompt: Some(signature(ENVELOPE)),
+            client: None,
         },
     );
     assert_eq!(sent(&cmds), Some(ENVELOPE.to_owned()));

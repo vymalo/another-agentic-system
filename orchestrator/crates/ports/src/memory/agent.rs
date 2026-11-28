@@ -127,6 +127,9 @@ pub struct SendCall {
     /// The person's prompt signature the request carried (ADR 0087): what an adapter would pass on
     /// to the agent's message, byte for byte.
     pub signed_prompt: Option<orch_core::SignedPrompt>,
+    /// What the adapter was told to build and sign the message's prompt statement for (ADR 0087,
+    /// the cloud path): the thread, the person, the token's client and what started the run.
+    pub prompt: Option<crate::PromptRequest>,
 }
 
 /// How a [`ScriptedAgent`] that plays the verifier answers whatever it is asked
@@ -1843,6 +1846,7 @@ impl AgentClient for ScriptedAgent {
                 locale: req.locale.clone(),
                 pick: req.pick.clone(),
                 signed_prompt: req.signed_prompt.clone(),
+                prompt: req.prompt.clone(),
             })));
             if let Some(hook) = st.on_send.take() {
                 hook();

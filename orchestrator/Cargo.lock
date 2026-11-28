@@ -2839,11 +2839,15 @@ dependencies = [
  "a2a-client-lf",
  "a2a-lf",
  "async-trait",
+ "base64 0.22.1",
  "futures",
+ "getrandom 0.3.4",
  "jiff",
  "orch-a2a-mapping",
  "orch-core",
  "orch-ports",
+ "orch-prompt-signer-static",
+ "orch-prompt-statement",
  "orch-testsupport",
  "orch-thread-token",
  "percent-encoding",
@@ -3093,6 +3097,7 @@ name = "orch-core"
 version = "0.1.0"
 dependencies = [
  "jiff",
+ "orch-prompt-statement",
  "proptest",
  "regex",
  "serde",
@@ -3313,6 +3318,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "ryu-js",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "thiserror",

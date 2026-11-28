@@ -90,6 +90,7 @@ fn request(fake: &FakeAgent, message_id: &str, thread_tools: Option<ToolsGrant>)
         locale: None,
         pick: None,
         signed_prompt: None,
+        prompt: None,
     }
 }
 

@@ -9,6 +9,7 @@ description = "Pure orchestrator core: contract types and the transition functio
 readme = "README.md"
 
 [dependencies]
+orch-prompt-statement.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

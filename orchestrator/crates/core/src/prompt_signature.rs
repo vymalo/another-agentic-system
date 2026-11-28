@@ -68,6 +68,12 @@ pub struct SignedPrompt {
     /// configures no public origin keeps none either.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claims: Option<PromptClaims>,
+    /// What started the run this prompt was written for (ADR 0087): the statement's `src`, so that
+    /// a resumed answer attests `resume` and not `chat`. It rides here because this is the one
+    /// value the whole path already carries; a request that says nothing is a person's message.
+    /// A row written before the member existed reads as [`Source::Chat`](orch_prompt_statement::Source::Chat).
+    #[serde(default)]
+    pub src: orch_prompt_statement::Source,
 }
 
 impl SignedPrompt {
@@ -76,7 +82,16 @@ impl SignedPrompt {
         Self {
             envelope: received.into(),
             claims: None,
+            src: orch_prompt_statement::Source::Chat,
         }
+    }
+
+    /// The same prompt, saying what started its run (ADR 0087): a resumed answer is
+    /// [`Resume`](orch_prompt_statement::Source::Resume).
+    #[must_use]
+    pub fn with_source(mut self, src: orch_prompt_statement::Source) -> Self {
+        self.src = src;
+        self
     }
 }
 

@@ -225,7 +225,7 @@ for (const file of markdownFiles(root)) {
 // so a second one cannot hide.
 const statusBullet = /^[\s>]*(?:[-*+]|\d+[.)])\s+(\*\*|__)\s*status\s*(?::\s*\1|\1\s*:)/i;
 // These rows have no contract page in docs/api: a new row without a page is a failure until it is named here.
-const rowsWithoutPage = new Set(['Identity', 'Prompt statement', 'Build', 'Credential request']);
+const rowsWithoutPage = new Set(['Identity', 'Build', 'Credential request']);
 let statuses = 0;
 const indexRel = path.join('docs', 'api', 'extensions.md');
 const apiDir = path.join(root, 'docs', 'api');

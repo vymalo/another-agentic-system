@@ -941,6 +941,7 @@ async fn an_ask_carries_what_the_person_said_in_the_whole_thread_and_nothing_of_
             locale: None,
             pick: None,
             signed_prompt: None,
+            client: None,
         },
         None,
     )
@@ -1682,6 +1683,7 @@ async fn sent_and_forgotten(
             locale: None,
             pick: None,
             signed_prompt: None,
+            prompt: None,
         },
     )
     .await

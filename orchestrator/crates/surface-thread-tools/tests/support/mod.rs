@@ -351,6 +351,7 @@ impl Harness {
                     mentions: Vec::new(),
                     tier: None,
                     signed_prompt: None,
+                    client: None,
                 },
                 None,
                 None,
@@ -388,6 +389,7 @@ impl Harness {
                     mentions: Vec::new(),
                     tier: None,
                     signed_prompt: None,
+                    client: None,
                 },
                 None,
             )

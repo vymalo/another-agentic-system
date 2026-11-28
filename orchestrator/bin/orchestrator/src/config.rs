@@ -1314,6 +1314,23 @@ pub enum ConfiguredSigner {
     Static(Arc<orch_prompt_signer_static::StaticPromptSigner>),
 }
 
+impl ConfiguredSigner {
+    /// The signer, shared, when the file selected one; `None` is signing off.
+    ///
+    /// The A2A client takes its signer behind a `dyn` handle (`PromptSigner::sign` returns an
+    /// `impl Future`, so the port is not dyn-compatible and the client boxes the future). Signing
+    /// off is handed over as **nothing**, never as a signer that refuses every statement: a refusal
+    /// is a message that is not sent, and a deployment with no `promptStatement` sends today's.
+    #[must_use]
+    pub fn as_signer(&self) -> Option<Arc<Self>> {
+        #[cfg(feature = "prompt-signer-static")]
+        if matches!(self, ConfiguredSigner::Static(_)) {
+            return Some(Arc::new(self.clone()));
+        }
+        None
+    }
+}
+
 impl fmt::Debug for ConfiguredSigner {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -6756,5 +6773,34 @@ mod tests {
         let mut env = base();
         env.extend([("THREAD_TOOLS_SECRET", "x")]);
         assert!(load(&env, AGENTS).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod signer_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+
+    use super::ConfiguredSigner;
+
+    /// Signing off is handed to an adapter as **nothing**, never as a signer that refuses every
+    /// statement: a refusal is a message that is not sent, and a deployment with no
+    /// `promptStatement` sends today's (ANR-1425).
+    #[test]
+    fn signing_off_hands_the_client_no_signer() {
+        assert!(ConfiguredSigner::None.as_signer().is_none());
+    }
+
+    #[cfg(feature = "prompt-signer-static")]
+    #[test]
+    fn a_configured_signer_is_shared_with_the_client() {
+        // the test-only key and chain the static signer's own vector uses
+        let vectors = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../crates/prompt-signer-static/tests/vectors");
+        let key = std::fs::read_to_string(vectors.join("orchestrator.test-only.key.pem")).unwrap();
+        let chain = std::fs::read_to_string(vectors.join("chain.test-only.pem")).unwrap();
+        let signer = orch_prompt_signer_static::StaticPromptSigner::from_pem(&key, &chain).unwrap();
+        let configured = ConfiguredSigner::Static(std::sync::Arc::new(signer));
+        let shared = configured.as_signer().expect("a signer is configured");
+        assert!(matches!(*shared, ConfiguredSigner::Static(_)));
     }
 }

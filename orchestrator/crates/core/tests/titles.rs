@@ -25,6 +25,7 @@ fn message(text: &str) -> Input {
         locale: None,
         pick: None,
         signed_prompt: None,
+        client: None,
         user: user(),
         text: text.into(),
         message_id: None,
