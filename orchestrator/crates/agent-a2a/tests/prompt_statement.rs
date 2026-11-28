@@ -19,12 +19,14 @@ use serde_json::Value;
 
 /// A signer that records each payload it is given and answers a fixed, well-formed compact JWS.
 /// The payload names the person, so it is kept only for the test to read.
+type Payloads = Arc<Mutex<Vec<Vec<u8>>>>;
+
 struct RecordingSigner {
-    payloads: Arc<Mutex<Vec<Vec<u8>>>>,
+    payloads: Payloads,
 }
 
 impl RecordingSigner {
-    fn new() -> (Arc<Self>, Arc<Mutex<Vec<Vec<u8>>>>) {
+    fn new() -> (Arc<Self>, Payloads) {
         let payloads = Arc::new(Mutex::new(Vec::new()));
         (
             Arc::new(RecordingSigner {
@@ -254,11 +256,8 @@ async fn a_message_with_no_client_is_signed_for_nobody() {
 struct RenewingSigner;
 
 impl PromptSigner for RenewingSigner {
-    fn sign(
-        &self,
-        _payload: &AttestedPayload,
-    ) -> impl Future<Output = Result<SignedStatement, SignerError>> + Send {
-        async { Err(SignerError::Unavailable { detail: "renewing" }) }
+    async fn sign(&self, _payload: &AttestedPayload) -> Result<SignedStatement, SignerError> {
+        Err(SignerError::Unavailable { detail: "renewing" })
     }
 
     fn state(&self) -> SignerState {
@@ -270,15 +269,10 @@ impl PromptSigner for RenewingSigner {
 struct BrokenSigner;
 
 impl PromptSigner for BrokenSigner {
-    fn sign(
-        &self,
-        _payload: &AttestedPayload,
-    ) -> impl Future<Output = Result<SignedStatement, SignerError>> + Send {
-        async {
-            Err(SignerError::Failed {
-                detail: "the key is gone",
-            })
-        }
+    async fn sign(&self, _payload: &AttestedPayload) -> Result<SignedStatement, SignerError> {
+        Err(SignerError::Failed {
+            detail: "the key is gone",
+        })
     }
 
     fn state(&self) -> SignerState {

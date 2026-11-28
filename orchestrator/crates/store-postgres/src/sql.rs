@@ -27,10 +27,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use deadpool_postgres::{Object, Pool, PoolError};
+use orch_pg_connect::{ConnectionTasks, LINGER};
 /// The options a [`PgPool`] connects with (`orch-pg-connect`'s), re-exported for callers of
 /// [`PgPool::new`].
-pub use orch_pg_connect::PgOptions;
-use orch_pg_connect::{ConnectionTasks, LINGER};
+pub use orch_pg_connect::{PgOptions, PoolSettings};
 use tokio::sync::watch;
 use tokio_postgres::types::{FromSql, ToSql, Type};
 /// A connection of no pool, and a row, as `tokio-postgres` has them.
@@ -118,9 +118,30 @@ impl PgPool {
         wait: Duration,
     ) -> Result<Self, SqlError> {
         let max = usize::try_from(max_connections.max(1)).unwrap_or(usize::MAX);
+        Self::with_settings(
+            options,
+            &PoolSettings::new(max, wait),
+            Some(DEFAULT_STATEMENT_TIMEOUT),
+        )
+    }
+
+    /// A pool with every knob of [`PoolSettings`] (a minimum of idle connections, an idle timeout
+    /// and a lifetime among them) and the statement timeout the deployment asks for (`None` for
+    /// no bound). It connects to nothing yet, except that a pool with a minimum opens its
+    /// connections in the background. A pool that needs the settings' keeper task must be built
+    /// inside a Tokio runtime.
+    ///
+    /// # Errors
+    /// As [`new`](Self::new), and [`SqlError::Connect`] when a keeper task is needed and no
+    /// runtime is running.
+    pub fn with_settings(
+        options: PgOptions,
+        settings: &PoolSettings,
+        statement_timeout: Option<Duration>,
+    ) -> Result<Self, SqlError> {
         let tasks = ConnectionTasks::default();
         let pool = options
-            .pool_tracked(max, wait, &tasks)
+            .pool_with(settings, &tasks)
             .map_err(SqlError::Connect)?;
         let (closed, _) = watch::channel(false);
         Ok(Self {
@@ -128,7 +149,7 @@ impl PgPool {
             options: Arc::new(options),
             closed: Arc::new(closed),
             tasks,
-            statement_timeout: Some(DEFAULT_STATEMENT_TIMEOUT),
+            statement_timeout,
         })
     }
 

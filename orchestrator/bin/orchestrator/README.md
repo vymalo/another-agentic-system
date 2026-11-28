@@ -79,7 +79,12 @@ that hold secrets.
 | `LISTEN_ADDR` | `0.0.0.0:8080` | control plane: the API; worker: the probes only. A port of `0` asks the operating system for a free one: the line `orchestrator listening` (`info`, every role) has the address that was bound in its `addr`, which is how the process tests find it, and SIGTERM and SIGINT are a graceful stop from that line on (the signal handlers are installed before the address is bound) |
 | `ORCH_ROLE` | `all` | `all`, `control-plane` or `worker` (`--role`); see [Roles](#roles). Unknown is a startup error (78) |
 | `AUTH_DEV_USER` | unset | e-mail served for requests without `X-Auth-Request-Email`; development only, logs a warning; the file refuses it unless `auth.mode` is `proxy_header` |
-| `DATABASE_MAX_CONNECTIONS` | `10` | at least 2 |
+| `DATABASE_POOL_MAX_CONNECTIONS` | `10` | at least 2; `database.pool.maxConnections` |
+| `DATABASE_MAX_CONNECTIONS` | | the older name of the same setting (`database.maxConnections`); two different numbers are refused |
+| `DATABASE_POOL_MIN_CONNECTIONS` | `0` | `0` to the size: connections kept open when idle |
+| `DATABASE_POOL_ACQUIRE_TIMEOUT_MS` | `30000` | at least 1: the wait for a connection (and for the making and the check of one) |
+| `DATABASE_POOL_IDLE_TIMEOUT_MS` | `0` | `0` is never: an idle connection above the minimum is closed after this |
+| `DATABASE_POOL_MAX_LIFETIME_MS` | `0` | `0` is never: an idle connection this old is replaced |
 | `DISPATCHER_CONCURRENCY` | `32` | |
 | `OUTBOX_LEASE_SECS` | `30` | also the lease of a local agent's run |
 | *(`dispatcher.order`)* | `fair` | `fair` or `fifo`, **a key of the file only** (no variable): which due rows a claim takes first when more are waiting than there are free slots ([ADR 0066](../../../docs/decisions/0066-a-fair-share-of-the-dispatcher.md)); `Config.dispatcher_order` (an `orch_ports::ClaimOrder`) is what `DispatcherConfig.order` is built from. `fifo` is the oldest-first claim of before, the way back |
@@ -532,7 +537,7 @@ binary is `orchestrator` (`cargo run -p orchestrator`).
 **Local agents (`agent-local`).** An `AGENTS_FILE` entry with `transport: local` needs a build with
 `cargo run -p orchestrator --features agent-local`; without it the entry is refused at startup (78). With it and at
 least one such entry, every role opens a pool of its own on `DATABASE_URL` (`AGENT_LOCAL_CONCURRENCY + 4`
-connections, on top of `DATABASE_MAX_CONNECTIONS`) and creates the journal's tables, `orch_agent_runs`,
+connections, on top of `DATABASE_POOL_MAX_CONNECTIONS`) and creates the journal's tables, `orch_agent_runs`,
 `orch_agent_journal` and `orch_agent_meta` (prefix `orch_agent_`), after the orchestrator's own migrations; both are
 idempotent. The `worker` and `all` roles register the agents' worker (and its `NOTIFY` listener on the channels
 `orch_agent_events` and `orch_agent_signals`) as a worker component next to the dispatcher; the `control-plane` role

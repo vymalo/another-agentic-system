@@ -148,6 +148,23 @@ impl PgStore {
         Ok(Self { pool })
     }
 
+    /// [`connect_with_statement_timeout`](Self::connect_with_statement_timeout) with every knob of
+    /// the pool ([`PoolSettings`](crate::sql::PoolSettings): size, minimum of idle connections,
+    /// the wait for a connection, an idle timeout, a lifetime), as `database.pool` says it.
+    ///
+    /// # Errors
+    /// [`StoreError::Unavailable`] if the database cannot be reached.
+    pub async fn connect_with_settings(
+        url: &str,
+        settings: &crate::sql::PoolSettings,
+        statement_timeout: Option<Duration>,
+    ) -> Result<Self, StoreError> {
+        let pool = PgPool::with_settings(parse_url(url)?, settings, statement_timeout)
+            .map_err(store_err)?;
+        drop(pool.acquire().await.map_err(store_err)?);
+        Ok(Self { pool })
+    }
+
     /// Wraps an existing pool (tests use it to pin a `search_path`).
     pub fn from_pool(pool: PgPool) -> Self {
         Self { pool }

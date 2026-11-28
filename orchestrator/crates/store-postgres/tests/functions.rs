@@ -71,6 +71,10 @@ const ROUTINES: &[(&str, Option<&str>)] = &[
         ),
     ),
     // 0040 (P3): when an outbox row is due.
+    ("orch_owner_move()", None),
+    ("orch_owner_report()", None),
+    ("orch_owner_revert()", None),
+    ("orch_owner_unmapped()", None),
     (
         "orch_outbox_due_at(p_status text, p_next_attempt_at timestamp with time zone, \
          p_lease_until timestamp with time zone, p_now timestamp with time zone)",
@@ -151,11 +155,6 @@ const ROUTINES: &[(&str, Option<&str>)] = &[
              THEN RAISE EXCEPTION 'park'; END IF; END $$",
         ),
     ),
-    // 0041 and 0042 (ANR-1524): the owner-key migration's four functions, read-only or moving rows.
-    ("orch_owner_report()", None),
-    ("orch_owner_unmapped()", None),
-    ("orch_owner_move()", None),
-    ("orch_owner_revert()", None),
 ];
 
 /// The functions (of any kind) and the views of `schema`, sorted.

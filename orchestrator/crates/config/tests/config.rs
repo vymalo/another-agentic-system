@@ -62,7 +62,7 @@ fn a_minimal_file_is_valid_and_every_default_is_filled_in() {
     assert_eq!(c.server.listen, "0.0.0.0:8080");
     assert_eq!(c.server.role, Role::All);
     assert_eq!(c.server.shutdown_grace_secs, 15);
-    assert_eq!(c.database.max_connections, 10);
+    assert_eq!(c.database.pool_values().max_connections, 10);
     assert_eq!(c.dispatcher.concurrency, 32);
     assert_eq!(c.dispatcher.outbox_lease_secs, 30);
     assert_eq!(c.dispatcher.order, DispatcherOrder::Fair);

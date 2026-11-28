@@ -217,7 +217,12 @@ secret variable of today stands for a reference to itself: `ORCH_MODEL_API_KEY` 
 | `log.format` | `json` \| `text`, `json` | `LOG_FORMAT` | now |
 | `database.url` | **secret** (required) | `DATABASE_URL` | now |
 | `database.directUrl` | **secret**, none; never the same text as `database.url` (exit 78 naming the key) | `DATABASE_DIRECT_URL` | now; [Database behind a pooler](#database-behind-a-pooler). The database itself, for what cannot go through a transaction-mode pooler: the migrations at boot, the `LISTEN` connection and the commands that open the database. Absent: everything uses `database.url`, as before |
-| `database.maxConnections` | ≥ 2, `10` | `DATABASE_MAX_CONNECTIONS` | now |
+| `database.pool.maxConnections` | ≥ 2, `10` | `DATABASE_POOL_MAX_CONNECTIONS` | now; [The pool](#the-pool). The most connections the pool on `database.url` holds |
+| `database.maxConnections` | ≥ 2 | `DATABASE_MAX_CONNECTIONS` | now; the **alias** of `database.pool.maxConnections` (the new name is preferred). Both set to different numbers is an error naming this key |
+| `database.pool.minConnections` | `0` to the size, `0` | `DATABASE_POOL_MIN_CONNECTIONS` | now; connections the pool keeps open when idle: it opens them in the background and an idle timeout never closes below them. Above the size is an error |
+| `database.pool.acquireTimeoutMs` | ≥ 1, `30000` | `DATABASE_POOL_ACQUIRE_TIMEOUT_MS` | now; how long a call waits for a connection, for the making of a new one and for the check of one it takes back, before it fails |
+| `database.pool.idleTimeoutMs` | ≥ 0 (`0` is never), `0` | `DATABASE_POOL_IDLE_TIMEOUT_MS` | now; an idle connection above `minConnections` is closed after this |
+| `database.pool.maxLifetimeMs` | ≥ 0 (`0` is never), `0` | `DATABASE_POOL_MAX_LIFETIME_MS` | now; an idle connection this old is closed (and one opened in its place up to the minimum); one in use is never cut |
 | `database.statementTimeoutMs` | ≥ 0 (`0` is no limit), `30000` | `DATABASE_STATEMENT_TIMEOUT_MS` | now; card ANR-845. How long one statement of a request may run, in milliseconds: every transaction sets it as a `SET LOCAL statement_timeout`, so a statement the planner or a lock makes misbehave is canceled by the server (`57014`) and its pooled connection comes back instead of starving the pool. A transaction-mode pooler is unaffected (the setting ends with the transaction); the `LISTEN` connection and the migrations are exempt; `0` turns it off |
 | `dispatcher.concurrency` | ≥ 1, `32` | `DISPATCHER_CONCURRENCY` | now |
 | `dispatcher.outboxLeaseSecs` | ≥ 3, `30` | `OUTBOX_LEASE_SECS` | now |
@@ -300,9 +305,23 @@ With the feature `agent-local`, the URL the in-process agents' notifier listens 
 - `max_prepared_statements` above 0, which needs **PgBouncer 1.21.0 (2023-10-16) or later** (its changelog: "Add support for protocol-level named prepared statements"; pgbouncer.org/changelog.html, *verified 2026-10-28*). The drivers cache named prepared statements per connection (`tokio-postgres` names them `s0`, `s1`, ... in each process, read in its `src/prepare.rs` at 0.7.18; sqlx `sqlx_s_1`, ...); the setting is what lets PgBouncer keep them across server connections. With `max_prepared_statements = 0` the first statements of two clients collide on a server connection (`prepared statement "sqlx_s_1" already exists`, SQLSTATE 42P05; *verified 2026-10-28* against PgBouncer 1.22.0 with sqlx; *unverified* with `tokio-postgres`' names), so the orchestrator would fail at boot or under load. CI runs 200.
 - No startup option in either URL (`options=-c ...`): PgBouncer refuses the ones it does not track (`unsupported startup parameter in options`). The orchestrator does not send `extra_float_digits` either (sqlx's default, which `tokio-postgres` does not send), which PgBouncer 1.22.0 refuses (`unsupported startup parameter: extra_float_digits`), so `ignore_startup_parameters` needs no entry for it.
 
-`database.maxConnections` stays the size of the request pool. With `directUrl` the wakeup's listener is no longer taken from it, so the pool of at least 2 is for the requests alone; the listener, the migrations and a command's session are extra connections to the database itself (one each, per process).
+`database.pool.maxConnections` (alias `database.maxConnections`) stays the size of the request pool. With `directUrl` the wakeup's listener is no longer taken from it, so the pool of at least 2 is for the requests alone; the listener, the migrations and a command's session are extra connections to the database itself (one each, per process).
 
 The chart can deploy one: a CloudNativePG `Pooler` in transaction mode with `max_prepared_statements` set, the orchestrator's `url` the pooler and its `directUrl` the cluster's `-rw` Service ([`deploy/chart/README.md`](../../deploy/chart/README.md#scaling-the-database-issue-290), off by default; its kind end-to-end had not run when this was written).
+
+#### The pool
+
+*The owner, 2026-11-28: "we need external control over the db-pool for better scaling."* The pool on `database.url` takes five settings under `database.pool` (the rows above); each has a variable, `DATABASE_POOL_*`, and the chart writes them from `orchestrator.database.pool.*` into the file. Nothing changes until a deployment sets one: the defaults are the pool's behaviour before they existed (10 connections, a 30 s wait, no minimum, no idle timeout, no lifetime). A bad value stops the process at start (exit 78) naming the key; the URLs are never in a message.
+
+| Setting | What it becomes |
+|---|---|
+| `maxConnections` | deadpool's `max_size` |
+| `acquireTimeoutMs` | deadpool's `wait_timeout`, `create_timeout` and `recycle_timeout`, all three (the wait for a free connection, the making of a new one, and the empty query that checks a connection before it is handed out again) |
+| `minConnections`, `idleTimeoutMs`, `maxLifetimeMs` | **not in deadpool**: a task of the pool (`orch-pg-connect`, `PoolSettings`), started only when one of the three is set |
+
+*Verified 2026-11-28* against `deadpool` 0.13.1 and `deadpool-postgres` 0.14.2 (their sources): the pool has a size and the three timeouts above, and nothing for a minimum, an idle timeout or a lifetime. `Pool::retain` takes a predicate over each **idle** connection and its `Metrics` (`age()` since creation, `last_used()` since it last came back), so the task, every quarter of the shorter of the two timeouts (100 ms to 30 s; 30 s with a minimum alone), closes the idle connections past their lifetime, closes those idle for longer than `idleTimeoutMs` only while the pool keeps `minConnections`, and then opens connections up to the minimum. A connection that is checked out is never cut: it goes at the first pass after it has come back. The task ends at its next pass after the pool is closed. What it cannot do: close a connection that is in use, and make an idle timeout exact (it is the pass's grain); the minimum is opened in the background, so a pool is not warm before the first pass.
+
+The in-process agents' pool (`transport: local`, feature `agent-local`) is its own, sized from `agents.localConcurrency`; it takes the **wait**, the **idle timeout** and the **lifetime** from `database.pool` and not the size or the minimum. The `directUrl` connections (the migrations, the `LISTEN`, a command's session, the agents' two-connection direct pool) are not pooled by these settings.
 
 Not proven here: other poolers (Pgpool-II, Supavisor), PgBouncer versions other than 1.22.0 and 1.26.1 (the chart's `Pooler` runs the operator's default, 1.25.2 in CloudNativePG 1.30.1), and a real load: the suites run on a pooler with a few connections, and measure nothing.
 

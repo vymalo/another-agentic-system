@@ -291,6 +291,25 @@ impl PgOptions {
         wait: Duration,
         tasks: &ConnectionTasks,
     ) -> Result<Pool, ConnectError> {
+        self.pool_with(&PoolSettings::new(max_size, wait), tasks)
+    }
+
+    /// [`pool_tracked`](Self::pool_tracked) with every knob of [`PoolSettings`]: `max_size` and
+    /// `acquire_timeout` as deadpool takes them (`max_size`, and `wait_timeout`, `create_timeout`
+    /// and `recycle_timeout` all from `acquire_timeout`), and, when the settings ask for a
+    /// minimum of idle connections, an idle timeout or a lifetime, which deadpool does not have,
+    /// a task that keeps them (see [`PoolSettings`]). With none of those asked, no task is
+    /// started and the pool is deadpool's own.
+    ///
+    /// # Errors
+    ///
+    /// As [`pool`](Self::pool), and [`ConnectError::Pool`] when the pool needs a task and no Tokio
+    /// runtime is running.
+    pub fn pool_with(
+        &self,
+        settings: &PoolSettings,
+        tasks: &ConnectionTasks,
+    ) -> Result<Pool, ConnectError> {
         let manager = Manager::from_connect(
             self.wire_config(),
             Graceful {
@@ -301,15 +320,144 @@ impl PgOptions {
                 recycling_method: RecyclingMethod::Verified,
             },
         );
-        Pool::builder(manager)
-            .max_size(max_size.max(1))
+        let wait = settings.acquire_timeout;
+        let pool = Pool::builder(manager)
+            .max_size(settings.max_size.max(1))
             .wait_timeout(Some(wait))
             .create_timeout(Some(wait))
             // the ping of `Verified` on a socket that is half open must not hang a call
             .recycle_timeout(Some(wait))
             .runtime(Runtime::Tokio1)
             .build()
-            .map_err(|e| ConnectError::Pool(e.to_string()))
+            .map_err(|e| ConnectError::Pool(e.to_string()))?;
+        if settings.needs_keeper() {
+            let handle = tokio::runtime::Handle::try_current().map_err(|_| {
+                ConnectError::Pool(
+                    "a pool with a minimum, an idle timeout or a lifetime needs a running Tokio runtime"
+                        .to_owned(),
+                )
+            })?;
+            handle.spawn(keep(pool.clone(), settings.clone()));
+        }
+        Ok(pool)
+    }
+}
+
+/// What a pool is built with ([`PgOptions::pool_with`]). Deadpool has `max_size` and the three
+/// timeouts of a wait, a creation and a recycling, and nothing else: no minimum of idle
+/// connections, no idle timeout, no lifetime. Those three are kept by one task per pool
+/// (started only when one is asked for), which every [`interval`](Self::keeper_interval) closes
+/// the idle connections that are too old (`Pool::retain` with the connection's `Metrics`) and
+/// opens connections up to the minimum. The task ends at its next tick after the pool is closed.
+///
+/// *Verified 2026-11-28* against `deadpool` 0.13.1 and `deadpool-postgres` 0.14.2 (the sources
+/// in the Cargo registry): `Pool::retain` looks at the idle connections only, never at one that
+/// is checked out, and hands the predicate the connection's `Metrics` (`age()`, `last_used()`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PoolSettings {
+    /// The most connections the pool holds (at least one).
+    pub max_size: usize,
+    /// Connections kept open when idle: the pool opens up to this many, and an idle timeout never
+    /// closes below it. `0` keeps none (the default). At most `max_size`.
+    pub min_idle: usize,
+    /// How long a call waits for a connection, for the making of a new one and for the check of
+    /// a connection it takes back: deadpool's `wait`, `create` and `recycle` timeouts.
+    pub acquire_timeout: Duration,
+    /// An idle connection above `min_idle` is closed after this long unused. `None`: never.
+    pub idle_timeout: Option<Duration>,
+    /// A connection is closed, when idle, once it is this old; a new one replaces it up to
+    /// `min_idle`. `None`: never. A connection in use is not interrupted: it goes at the first
+    /// pass of the task after it came back to the pool.
+    pub max_lifetime: Option<Duration>,
+    /// How often the task looks, when the default (a quarter of the shorter of the idle timeout
+    /// and the lifetime, between 100 ms and 30 s; 30 s with neither) is not wanted.
+    pub keeper_interval: Option<Duration>,
+}
+
+impl PoolSettings {
+    /// `max_size` connections at most and `acquire_timeout`, nothing else: deadpool as it is.
+    pub fn new(max_size: usize, acquire_timeout: Duration) -> Self {
+        Self {
+            max_size,
+            min_idle: 0,
+            acquire_timeout,
+            idle_timeout: None,
+            max_lifetime: None,
+            keeper_interval: None,
+        }
+    }
+
+    /// Whether the pool needs the task that keeps its minimum, idle timeout and lifetime.
+    pub fn needs_keeper(&self) -> bool {
+        self.min_idle > 0 || self.idle_timeout.is_some() || self.max_lifetime.is_some()
+    }
+
+    /// How often the task looks.
+    pub fn keeper_interval(&self) -> Duration {
+        self.keeper_interval.unwrap_or_else(|| {
+            let shortest = [self.idle_timeout, self.max_lifetime]
+                .into_iter()
+                .flatten()
+                .min();
+            match shortest {
+                Some(d) => (d / 4).clamp(Duration::from_millis(100), Duration::from_secs(30)),
+                None => Duration::from_secs(30),
+            }
+        })
+    }
+
+    /// Whether an idle connection of this age and idle time goes. `spare` is how many connections
+    /// the pool may still close for being idle without going under `min_idle`; it is used up by
+    /// each one that goes for that reason. A connection past its lifetime goes whatever `spare`
+    /// says (the keeper opens another when the minimum needs it).
+    pub fn evicts(&self, age: Duration, idle: Duration, spare: &mut usize) -> bool {
+        if self.max_lifetime.is_some_and(|max| age >= max) {
+            return true;
+        }
+        if self.idle_timeout.is_some_and(|max| idle >= max) && *spare > 0 {
+            *spare -= 1;
+            return true;
+        }
+        false
+    }
+}
+
+/// One pass of the keeper: the idle connections that are too old go, then the pool opens
+/// connections up to its minimum. Returns how many were closed.
+async fn keep_once(pool: &Pool, settings: &PoolSettings) -> usize {
+    let mut spare = pool.status().size.saturating_sub(settings.min_idle);
+    let removed = if settings.idle_timeout.is_some() || settings.max_lifetime.is_some() {
+        pool.retain(|_, metrics| !settings.evicts(metrics.age(), metrics.last_used(), &mut spare))
+            .removed
+            .len()
+    } else {
+        0
+    };
+    if settings.min_idle > 0 {
+        // `get` hands out an idle connection before it makes one, so holding each makes the next
+        // one new, until the pool has its minimum.
+        let mut held = Vec::new();
+        while pool.status().size < settings.min_idle.min(settings.max_size) {
+            match pool.get().await {
+                Ok(object) => held.push(object),
+                Err(error) => {
+                    tracing::debug!(%error, "the pool could not open a connection to keep its minimum");
+                    break;
+                }
+            }
+        }
+    }
+    removed
+}
+
+async fn keep(pool: Pool, settings: PoolSettings) {
+    let interval = settings.keeper_interval();
+    loop {
+        if pool.is_closed() {
+            return;
+        }
+        keep_once(&pool, &settings).await;
+        tokio::time::sleep(interval).await;
     }
 }
 
