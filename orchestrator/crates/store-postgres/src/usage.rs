@@ -491,10 +491,13 @@ impl UsageLedger for PgStore {
         owner: &UserId,
         month: UsageMonth,
     ) -> Result<UsageMonthTotals, StoreError> {
-        // one snapshot for the four reads, so a commit between them cannot make them disagree
-        let mut tx = self.pool().begin().await.map_err(store_err)?;
-        query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-            .execute(&mut *tx)
+        // one snapshot for the four reads, so a commit between them cannot make them disagree. The
+        // isolation level is part of the `BEGIN`: a `SET TRANSACTION` after the pool's own
+        // `SET LOCAL statement_timeout` (ANR-845) is refused with `25001`, the transaction having
+        // already run a query.
+        let mut tx = self
+            .pool()
+            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
             .await
             .map_err(store_err)?;
         let who = owner.as_str();
@@ -603,10 +606,10 @@ impl UsageLedger for PgStore {
         thread: ThreadId,
     ) -> Result<Vec<UsageRow>, StoreError> {
         // one snapshot for the three reads, so a commit between them cannot hand a task the lines of
-        // another version of it
-        let mut conn = self.pool().begin().await.map_err(store_err)?;
-        query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-            .execute(&mut *conn)
+        // another version of it. As in `month`, the isolation level is part of the `BEGIN`.
+        let mut conn = self
+            .pool()
+            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
             .await
             .map_err(store_err)?;
         let tasks = query(format!(
