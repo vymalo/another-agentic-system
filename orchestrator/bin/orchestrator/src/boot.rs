@@ -481,9 +481,9 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     // `0` is no bound, as `database.statementTimeoutMs` says it.
     let statement_timeout = (cfg.database_statement_timeout_ms > 0)
         .then(|| Duration::from_millis(cfg.database_statement_timeout_ms));
-    let store = PgStore::connect_with_statement_timeout(
+    let store = PgStore::connect_with_settings(
         &cfg.database_url,
-        cfg.database_max_connections,
+        &cfg.database_pool_settings(),
         statement_timeout,
     )
     .await

@@ -69,6 +69,26 @@ data:
       directUrl: { env: ORCH_DB_DIRECT_URL }
       {{- else }}
       url: { file: /run/secrets/db/uri }
+      {{- /* An external database behind the deployer's own pooler: the Secret's second key is the database itself (docs/api/config.md, "Database behind a pooler"). */}}
+      {{- if include "agentic.db.directUriKey" . }}
+      directUrl: { file: /run/secrets/db/direct-uri }
+      {{- end }}
+      {{- end }}
+      {{- /* Only what is set (docs/api/config.md, "The pool"): the default render has no `pool` and no `statementTimeoutMs`, which the pinned image may not know. */}}
+      {{- $odb := .Values.orchestrator.database | default dict }}
+      {{- $opool := $odb.pool | default dict }}
+      {{- $keys := list }}
+      {{- range $k := list "maxConnections" "minConnections" "acquireTimeoutMs" "idleTimeoutMs" "maxLifetimeMs" }}
+      {{- if not (kindIs "invalid" (index $opool $k)) }}{{- $keys = append $keys $k }}{{- end }}
+      {{- end }}
+      {{- if $keys }}
+      pool:
+        {{- range $k := $keys }}
+        {{ $k }}: {{ int64 (index $opool $k) }}
+        {{- end }}
+      {{- end }}
+      {{- if not (kindIs "invalid" (index $odb "statementTimeoutMs")) }}
+      statementTimeoutMs: {{ int64 (index $odb "statementTimeoutMs") }}
       {{- end }}
     agents:
       file: agents.yaml

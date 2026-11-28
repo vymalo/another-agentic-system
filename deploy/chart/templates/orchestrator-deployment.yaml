@@ -252,6 +252,10 @@ spec:
             items:
               - key: {{ include "agentic.db.uriKey" . }}
                 path: uri
+              {{- if include "agentic.db.directUriKey" . }}
+              - key: {{ include "agentic.db.directUriKey" . }}
+                path: direct-uri
+              {{- end }}
         {{- end }}
         {{- if not (include "agentic.artifactsS3" .) }}
         - name: artifacts
