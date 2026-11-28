@@ -43,7 +43,7 @@ const { default: mermaid } = await import('mermaid');
 mermaid.initialize({ startOnLoad: false });
 
 const lineOf = (src, index) => src.slice(0, index).split('\n').length;
-let diagrams = 0, links = 0, images = 0, anchors = 0;
+let diagrams = 0, links = 0, images = 0, anchors = 0, pairs = 0;
 
 // `::: name` opens a container and a bare `:::` closes the innermost one; a fenced block is code (the same
 // character, at least as long, nothing after it closes it). Returns the line of each `::: in-depth` left open.
@@ -67,6 +67,20 @@ function unclosedInDepth(src) {
   return open.filter((o) => o.name === 'in-depth').map((o) => o.line);
 }
 const failures = [];
+
+// Docs for people and docs for agents (ADR 0112, adam-rs ADR 0079): `docs/` is what the site publishes and
+// carries no `path:line` outside the dated records (the ADRs); the evidence lives in `.agents/docs/` at the
+// same relative path, and each pair links the other. A page that is still mixed is named here until it is
+// split, so the rule cannot pass by nobody having looked.
+const MIXED_PAGES = new Set([
+  'docs/architecture.md',
+  'docs/open-questions.md',
+  'docs/vendor-check-2026-11-24.md',
+  'docs/api/locale-v1.md',
+  'docs/api/signed-turns-v1.md',
+]);
+const PATH_LINE = /\b[\w./-]+\.(?:rs|ts|tsx|mjs|js|sql|sh|toml|ya?ml|json|md):\d+\b/;
+const linksOut = new Map();
 
 // GitHub's slug of a heading, which is also the docs site's (docs/.vitepress/config.ts sets markdown.anchor.slugify to
 // github-slugger), so one link works on both: lowercase, punctuation dropped (not turned into a hyphen: "dispatcher's"
@@ -176,6 +190,17 @@ for (const file of markdownFiles(root)) {
   const prose = src
     .replace(/```[\s\S]*?```/g, blank)
     .replace(/`[^`\n]+`/g, blank);
+
+  // A page for people names files, never a line of one: the evidence belongs to `.agents/docs/`. Read from the
+  // source with the fenced blocks blanked and the inline code kept, because a citation is almost always written in
+  // backticks (a rule that reads `prose`, which blanks them, cannot see one).
+  if (rel.startsWith('docs' + path.sep) && !rel.startsWith(path.join('docs', 'decisions') + path.sep) && !MIXED_PAGES.has(rel)) {
+    const noFences = src.replace(/```[\s\S]*?```/g, blank);
+    const found = PATH_LINE.exec(noFences);
+    if (found) {
+      failures.push(`${rel}:${lineOf(src, found.index)} path:line in a page for people (${found[0]}): the evidence belongs in .agents/docs/${path.relative('docs', rel)}`);
+    }
+  }
   for (const m of prose.matchAll(/\]\(([^)\s]+)\)/g)) {
     const [target, ...frag] = m[1].split('#');
     const fragment = frag.join('#');
@@ -184,6 +209,8 @@ for (const file of markdownFiles(root)) {
     if (target) {
       links++;
       resolved = path.resolve(path.dirname(file), decodeURI(target));
+      if (!linksOut.has(file)) linksOut.set(file, new Set());
+      linksOut.get(file).add(resolved);
       if (!fs.existsSync(resolved)) {
         failures.push(`${rel}:${lineOf(src, m.index)} broken link: ${m[1]}`);
         continue;
@@ -301,6 +328,32 @@ if (fs.existsSync(path.join(root, indexRel))) {
   }
 }
 
+// The split of the two docs trees (ADR 0112): every file under .agents/docs/ pairs with the page at the
+// same relative path under docs/, and each links the other. A pair with one side missing, or with a link
+// only one way, is a page whose reader cannot reach the other half.
+// Two files are agents' only, with no page for people, because they hold procedure rather than an answer
+// (the scenarios' assertions and the invariants to check). A new file under .agents/docs/ must either pair
+// with a page for people or be named here, so the choice is made rather than forgotten.
+const AGENT_ONLY = new Set(['scenarios.md', 'invariants.md']);
+const agentsDocs = path.join(root, '.agents', 'docs');
+if (fs.existsSync(agentsDocs)) {
+  for (const file of markdownFiles(agentsDocs)) {
+    const rel = path.relative(agentsDocs, file);
+    const people = path.join(root, 'docs', rel);
+    const relPeople = path.relative(root, people);
+    const relAgents = path.relative(root, file);
+    if (!fs.existsSync(people)) {
+      if (!AGENT_ONLY.has(rel)) failures.push(`${relAgents}:1 has no page for people at ${relPeople} and is not in AGENT_ONLY`);
+      continue;
+    }
+    const out = linksOut.get(file) ?? new Set();
+    const back = linksOut.get(people) ?? new Set();
+    if (!out.has(people)) failures.push(`${relAgents}:1 does not link its page for people (${relPeople})`);
+    if (!back.has(file)) failures.push(`${relPeople}:1 does not link the agents' half (${relAgents})`);
+    pairs++;
+  }
+}
+
 // Every crate documents itself: a directory under these roots with a Cargo.toml needs a
 // README.md, updated in the same change as any change to its public API, environment
 // variables or tests (CLAUDE.md, "Code").
@@ -320,7 +373,7 @@ for (const crateRoot of crateRoots) {
   }
 }
 
-console.log(`${diagrams} diagrams, ${links} relative links, ${anchors} anchors, ${images} image paths, ${crates} crate READMEs, ${statuses} extension statuses checked`);
+console.log(`${diagrams} diagrams, ${links} relative links, ${anchors} anchors, ${images} image paths, ${crates} crate READMEs, ${statuses} extension statuses, ${pairs} docs pairs checked`);
 if (failures.length) {
   console.error(failures.join('\n'));
   console.error(`${failures.length} problem(s)`);
