@@ -6,8 +6,8 @@ sidebarTitle: "0115 · Only tokio::sync, no std locks"
 
 - **Status:** **Accepted (2026-11-29).** The owner's rule, given in the session
   <https://claude.ai/code/session_011WiJDpScs3rscaRKSiuPd1> and quoted below. The same rule was applied the same day to
-  `vymalo/another-agentic-platform` (AD-081, PR 260) and `skyengpro/another-backend` (ADR-0056, PR 306); this record
-  adopts it here, and the patterns below are theirs.
+  `vymalo/another-agentic-platform` (AD-081, PR 260) and to the operator's own backend; this record adopts it here, and
+  the patterns below are theirs.
 
 ## Context
 
