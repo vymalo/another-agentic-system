@@ -9,27 +9,44 @@ publish = false
 readme = "../README.md"
 
 # Its own workspace: the orchestrator's workspace never builds it, and it pins its own dependencies (Cargo.lock).
+# ADR 0047 chose a separate workspace on purpose (a Tauri build and the orchestrator's do not share a target dir or a
+# feature set). Its dependencies and its lints are still declared once, here, like the orchestrator's.
 [workspace]
+
+[workspace.dependencies]
+tauri = { version = "=2.12.1", features = [] }
+tauri-build = { version = "=2.7.1", features = [] }
+tauri-plugin-deep-link = "=2.6.1"
+tauri-plugin-opener = "=2.7.0"
+serde_json = "1"
+tokio = { version = "1", features = ["net", "io-util", "time", "sync"] }
+url = "2"
+
+# The package's lints, declared once for this workspace (ANR-1602). The orchestrator's workspace keeps its own; the two
+# are separate on purpose (ADR 0047), so the rule is repeated here rather than inherited from a workspace that never
+# builds this crate.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
 
 [lib]
 name = "agentic_desktop"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "=2.7.1", features = [] }
-serde_json = "1"
+tauri-build.workspace = true
+serde_json.workspace = true
 
 [dependencies]
-serde_json = "1"
-tauri = { version = "=2.12.1", features = [] }
-tauri-plugin-deep-link = "=2.6.1"
-tauri-plugin-opener = "=2.7.0"
-tokio = { version = "1", features = ["net", "io-util", "time", "sync"] }
-url = "2"
+serde_json.workspace = true
+tauri.workspace = true
+tauri-plugin-deep-link.workspace = true
+tauri-plugin-opener.workspace = true
+tokio.workspace = true
+url.workspace = true
 
-[lints.rust]
-unsafe_code = "forbid"
-
-[lints.clippy]
-unwrap_used = "warn"
-expect_used = "warn"
+[lints]
+workspace = true

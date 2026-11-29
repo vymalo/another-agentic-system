@@ -27,7 +27,7 @@ axum.workspace = true
 jiff.workspace = true
 # The mTLS test: a real TLS listener that checks client certificates against a root minted in the test.
 rcgen.workspace = true
-time = { version = "0.3", default-features = false }
+time.workspace = true
 tokio-rustls.workspace = true
 secrecy.workspace = true
 serde_json.workspace = true
