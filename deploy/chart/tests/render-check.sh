@@ -462,6 +462,15 @@ check "Context7 alone: its server in the configuration, no websearch" sh -c "gre
 check "Context7 alone: nothing of the search pod or its key in the render" lacks 'websearch|search-mcp|search_mcp|brave'
 check "Context7 alone: its key is read by the orchestrator's ExternalSecret, still four ExternalSecrets" sh -c "
   [ \"\$(grep -Ec 'property: context7_api_key\$' '$out')\" -eq 1 ] && [ \"\$(grep -Ec '^kind: ExternalSecret\$' '$out')\" -eq 4 ]"
+# An external MCP search server (ADR 0114): attached by URL, with no search pod.
+render --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp --set 'orchestrator.toolServers.websearch.tools={web_search}' --set 'orchestrator.toolServers.websearch.agents={chat}'
+config_of config.yaml "$cfg"
+check "external search: websearch is the URL given, on the same id" cfg_all 'id: websearch$' 'url: http://foundya.search.svc:8080/mcp$'
+check "external search: only the tools named are exposed" sh -c "grep -Eq -- '- web_search\$' '$cfg' && ! grep -Eq -- '- fetch\$' '$cfg'"
+check "external search: the bearer is still the file of the orchestrator's secret" cfg_has 'file: /run/secrets/orchestrator/search-mcp-token$'
+check "external search: no search pod, Service, policy or Brave key" lacks 'another-agentic-websearch|brave|searxng'
+doc ExternalSecret another-agentic-orchestrator > "$sec"
+check "external search: the orchestrator's ExternalSecret reads search_mcp_token" sec_all 'secretKey: search-mcp-token$' 'property: search_mcp_token$'
 # The properties and a server's settings are values.
 render -f "$ws_values" --set externalSecrets.properties.searchMcpToken=other_token --set externalSecrets.properties.context7ApiKey=other_c7 --set externalSecrets.properties.braveApiKey=other_brave --set webSearch.provider=brave
 check "the three new AWS properties are values (a rename is a values change)" out_all 'property: other_token$' 'property: other_c7$' 'property: other_brave$'
@@ -555,6 +564,10 @@ refused "the search pod on Brave with no AWS property for the key" --set webSear
 refused "the search pod with no AWS property for the bearer" --set webSearch.enabled=true --set webSearch.image.tag=sha-abc1234 --set externalSecrets.properties.searchMcpToken=
 refused "the websearch tool server without the search pod" --set orchestrator.toolServers.websearch.enabled=true
 refused "the websearch tool server with no property for its bearer" -f "$ws_values" --set externalSecrets.properties.searchMcpToken=
+refused "the websearch URL together with the search pod (one source of search)" $ws_on --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp
+refused "the websearch URL with a credential in it" --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://user:pw@foundya.search.svc:8080/mcp
+refused "the websearch URL with a query" --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp?key=x
+refused "the websearch URL that is not http(s)" --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=ftp://foundya.search.svc/mcp
 refused "the Context7 tool server with no property for its key" --set orchestrator.toolServers.context7.enabled=true --set externalSecrets.properties.context7ApiKey=
 refused "the Context7 tool server over plain http (the key would travel in clear)" --set orchestrator.toolServers.context7.enabled=true --set orchestrator.toolServers.context7.url=http://mcp.context7.com/mcp
 refused "a Context7 URL with a credential in it" --set orchestrator.toolServers.context7.enabled=true --set orchestrator.toolServers.context7.url=https://user:key@mcp.context7.com/mcp

@@ -960,8 +960,16 @@ missing identity must fail the render rather than silently serve a link another 
 {{- end -}}
 {{- end -}}
 {{- end -}}
-{{- if and .Values.orchestrator.toolServers.websearch.enabled (not .Values.webSearch.enabled) -}}
-{{- fail "orchestrator.toolServers.websearch.enabled points at the search pod, which webSearch.enabled=false does not deploy" -}}
+{{- if and .Values.orchestrator.toolServers.websearch.enabled (not .Values.webSearch.enabled) (not .Values.orchestrator.toolServers.websearch.url) -}}
+{{- fail "orchestrator.toolServers.websearch.enabled points at the search pod, which webSearch.enabled=false does not deploy: enable the pod, or give orchestrator.toolServers.websearch.url, the MCP search server to attach instead" -}}
+{{- end -}}
+{{- with .Values.orchestrator.toolServers.websearch.url -}}
+{{- if not (regexMatch "^https?://[^/@?#[:space:]]+(/[^?#[:space:]]*)?$" (toString .)) -}}
+{{- fail "orchestrator.toolServers.websearch.url must be an http(s) URL with a host and no user name, password, query or fragment: the token goes in the bearer header, never in the URL" -}}
+{{- end -}}
+{{- if $.Values.webSearch.enabled -}}
+{{- fail "orchestrator.toolServers.websearch.url attaches a search server that is not the pod, and webSearch.enabled deploys the pod: choose one source of search" -}}
+{{- end -}}
 {{- end -}}
 {{- /* What the orchestrator image refuses at startup (exit 78, a full outage with `Recreate`) fails the render instead:
        the rules of `toolServers` in docs/api/config.md, orch-config's rules.rs and types.rs `ToolServer`. */ -}}

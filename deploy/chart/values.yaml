@@ -457,6 +457,12 @@ orchestrator:
       enabled: false
       name: Web search
       description: Search the web (Brave), and read a page.
+      # EMPTY: the search pod of this release (`webSearch`). A URL (`http(s)://host[:port]/path`, no user name, password, query or
+      # fragment) attaches an MCP search server that is not this release's pod instead, with no pod (ADR 0114): the
+      # same bearer (`externalSecrets.properties.searchMcpToken`, the property of that server's token) and the same tool names.
+      # E.g. foundya, http://foundya.<namespace>.svc:8080/mcp, which offers `web_search` and not `fetch`: set `tools: [web_search]`.
+      # Refused together with `webSearch.enabled` (one source of search).
+      url: ""
       icon: data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNGE4YzRkIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PGNpcmNsZSBjeD0iMTEiIGN5PSIxMSIgcj0iNyIvPjxwYXRoIGQ9Im0yMCAyMC0zLjUtMy41Ii8+PC9zdmc+
       tools: [web_search, fetch]
       agents: []
