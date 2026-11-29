@@ -8,7 +8,7 @@ sidebarTitle: "0116 · The agent guide is an index"
 
 ## Decision
 
-`CLAUDE.md` keeps the rules that override a skill, the eight invariants as one line each, and the commit types: under 400 words, held by `context-budget --strict` in the docs CI. Its layout table, skills, development agents, working rules and status move, unchanged, to reference pages.
+`CLAUDE.md` keeps the rules that override a skill, the eight invariants as one line each, and the commit types. It stays under 400 words, held by `context-budget --strict` in the docs CI. Its layout table, skills, development agents, working rules and status move, unchanged, to reference pages.
 
 It builds on [ADR 0113](0113-docs-for-people-and-docs-for-agents-live-apart.md), which keeps the two trees. This ADR adds `reference/` to each: `docs/reference/` for people, `.agents/docs/reference/` for agents.
 
