@@ -35,11 +35,6 @@ ignore = [
   # `humantime`, through `object_store` (the S3 artifact store, ADR 0032): no fixed version exists.
   # Removed when `object_store` drops it.
   "RUSTSEC-2026-0542",
-  # `rmcp` 3.5.0: three advisories whose fix is one upgrade, `>= 3.9.0` (a minor bump of the MCP SDK the
-  # MCP surface and the MCP client are built on). ANR-1615 carries the upgrade; this entry goes with it.
-  "RUSTSEC-2026-0457",
-  "RUSTSEC-2026-0461",
-  "RUSTSEC-2026-0462",
 ]
 
 [bans]
