@@ -49,6 +49,9 @@ pub(crate) trait Sign: Send + Sync + 'static {
 
     /// The end of the leaf's validity, as [`PromptSigner::not_after`] gives it.
     fn not_after(&self) -> Option<u64>;
+
+    /// Whether the signer is renewing its certificate ([`PromptSigner::state`] is `Unavailable`).
+    fn renewing(&self) -> bool;
 }
 
 impl<T: PromptSigner> Sign for T {
@@ -58,6 +61,10 @@ impl<T: PromptSigner> Sign for T {
 
     fn not_after(&self) -> Option<u64> {
         PromptSigner::not_after(self).and_then(|end| u64::try_from(end.as_second()).ok())
+    }
+
+    fn renewing(&self) -> bool {
+        PromptSigner::state(self) == orch_ports::SignerState::Unavailable
     }
 }
 
@@ -98,8 +105,18 @@ pub(crate) async fn entry(
         iat,
         // The statement never lives longer than a day, and never past the leaf's end: a signer that
         // reports no end (no certificate) refuses rather than guesses, so no statement is sent.
-        exp: statement_exp_of(iat, signer.not_after()).map_err(|e| AgentError::NotSent {
-            detail: format!("the statement's exp is refused: {e}"),
+        // A signer that is renewing has no certificate, so no end either: that is a wait (a
+        // retryable error), not a refusal, exactly as it is when it is asked to sign.
+        exp: statement_exp_of(iat, signer.not_after()).map_err(|e| {
+            if signer.renewing() {
+                AgentError::Unavailable {
+                    detail: "the prompt signer is unavailable (renewing)".to_owned(),
+                }
+            } else {
+                AgentError::NotSent {
+                    detail: format!("the statement's exp is refused: {e}"),
+                }
+            }
         })?,
         jti,
         src: prompt.src,

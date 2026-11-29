@@ -343,6 +343,26 @@ async fn a_resumed_answer_attests_resume() {
 
 /// The configured signer signs the statement: a real `StaticPromptSigner` over the test-only key,
 /// the way the binary hands its `ConfiguredSigner` to the client (ANR-1425).
+/// The static signer, with a leaf that ends in an hour whatever the vector's certificate says.
+struct LeafEndsLater(orch_prompt_signer_static::StaticPromptSigner);
+
+impl PromptSigner for LeafEndsLater {
+    fn sign(
+        &self,
+        payload: &AttestedPayload,
+    ) -> impl Future<Output = Result<SignedStatement, SignerError>> + Send {
+        PromptSigner::sign(&self.0, payload)
+    }
+
+    fn state(&self) -> SignerState {
+        PromptSigner::state(&self.0)
+    }
+
+    fn not_after(&self) -> Option<orch_core::Timestamp> {
+        orch_core::Timestamp::from_second(orch_core::Timestamp::now().as_second() + 3600).ok()
+    }
+}
+
 #[tokio::test]
 async fn the_configured_key_signs_the_statement() {
     use base64::Engine as _;
@@ -353,6 +373,9 @@ async fn the_configured_key_signs_the_statement() {
     let key = std::fs::read_to_string(vectors.join("orchestrator.test-only.key.pem")).unwrap();
     let chain = std::fs::read_to_string(vectors.join("chain.test-only.pem")).unwrap();
     let signer = orch_prompt_signer_static::StaticPromptSigner::from_pem(&key, &chain).unwrap();
+    // The vector's leaf is a test certificate with a fixed, short validity that has ended: the
+    // statement's exp is bounded by the leaf's end, so the test lends it an end of its own.
+    let signer = LeafEndsLater(signer);
     let fake = agent(true).await;
     let ep = fake.endpoint("coder", None);
     send(
