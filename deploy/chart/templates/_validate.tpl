@@ -997,6 +997,12 @@ missing identity must fail the render rather than silently serve a link another 
 {{- fail (printf "%s.timeoutSecs must be a whole number of seconds from 1 to 600 (the orchestrator refuses anything else at startup), got %v" $at $secs) -}}
 {{- end -}}
 {{- end -}}
+{{- /* protocol: the MCP revision the server speaks; empty is omitted, so an image from before the key still starts. */ -}}
+{{- with $t.protocol -}}
+{{- if not (has (toString .) (list "legacy" "2026-07-28")) -}}
+{{- fail (printf "%s.protocol must be \"legacy\" or \"2026-07-28\" (quote it: an unquoted 2026-07-28 is a date in some YAML tools), got %v" $at .) -}}
+{{- end -}}
+{{- end -}}
 {{- /* agents: ids of agents this chart lists. */ -}}
 {{- if $t.agents -}}
 {{- if not (kindIs "slice" $t.agents) -}}{{- fail (printf "%s.agents must be a list of agent ids" $at) -}}{{- end -}}
