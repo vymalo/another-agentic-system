@@ -24,7 +24,7 @@ uuid.workspace = true
 [dev-dependencies]
 jiff.workspace = true
 orch-ports = { workspace = true, features = ["testkit"] }
-tempfile = "3"
+tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [lints]
