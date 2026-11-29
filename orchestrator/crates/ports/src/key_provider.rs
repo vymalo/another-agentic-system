@@ -348,6 +348,36 @@ mod tests {
     }
 
     #[test]
+    fn a_prefix_another_provider_issues_inside_one_of_ours_is_refused() {
+        // OpenAI's `sk-` is a prefix of Anthropic's `sk-ant-`, so without the foreign rule an
+        // Anthropic key offered as an OpenAI one would be accepted and **saved**. The integration
+        // test of `secret_collect` found it; the rule belongs to this module's tests (ANR-644).
+        let error = check_format(KeyProvider::OpenAi, ANTHROPIC).unwrap_err();
+        assert_eq!(error.provider, KeyProvider::OpenAi);
+        assert_eq!(
+            error.reason,
+            "it starts with the prefix another provider issues"
+        );
+        // the reason names the shape and never the value
+        let shown = error.to_string();
+        assert!(
+            !shown.contains(ANTHROPIC),
+            "the value is quoted back: {shown}"
+        );
+        assert!(!shown.contains("sk-ant"), "{shown}");
+
+        // and the mirror: an OpenAI key is not Anthropic's
+        let mirror = check_format(KeyProvider::Anthropic, OPENAI).unwrap_err();
+        assert_eq!(mirror.provider, KeyProvider::Anthropic);
+        assert!(!mirror.to_string().contains(OPENAI), "{mirror}");
+
+        // the owner of the prefix still accepts its own keys, a project key included
+        assert_eq!(check_format(KeyProvider::Anthropic, ANTHROPIC), Ok(()));
+        assert_eq!(check_format(KeyProvider::OpenAi, OPENAI), Ok(()));
+        assert_eq!(check_format(KeyProvider::OpenAi, OPENAI_PROJECT), Ok(()));
+    }
+
+    #[test]
     fn a_value_over_the_bound_is_refused_before_it_is_looked_at() {
         let long = format!("sk-{}", "a".repeat(MAX_KEY_BYTES));
         assert_eq!(
