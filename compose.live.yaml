@@ -261,8 +261,6 @@ services:
     profiles: !override [offline-mocks]
   mock-model:
     profiles: !override [offline-mocks]
-  mock-injector:
-    profiles: !override [offline-mocks]
 
   orchestrator:
     # The anchor's volumes are replaced again: the live configuration (a whole file, the same path), the live agents file,
