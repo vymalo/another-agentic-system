@@ -2351,6 +2351,7 @@ threadTools:
         // Everything the profile does not name is what it was: the built-in defaults and the
         // person's own variables.
         assert_eq!(c.role.as_str(), "all");
+        #[cfg(feature = "surface-thread-tools")]
         assert!(c.thread_tools.is_none());
         assert_eq!(c.auth_dev_user, None);
     }
