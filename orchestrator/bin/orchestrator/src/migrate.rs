@@ -31,6 +31,8 @@ pub enum Command {
     Search(crate::search::SearchArgs),
     /// Operations on the owner key of the people (ANR-1517, the move to the identity provider's `sub`).
     Owners(crate::owners::OwnersArgs),
+    /// Write the OpenAPI document of the routes the axum handlers annotate (ANR-1120).
+    Openapi(crate::openapi::OpenapiArgs),
 }
 
 /// `orchestrator artifacts ...`

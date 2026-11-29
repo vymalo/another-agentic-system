@@ -12,6 +12,7 @@ mod local;
 mod logging;
 mod migrate;
 mod model;
+mod openapi;
 mod owners;
 mod provisioner;
 mod run_bindings;
@@ -150,6 +151,7 @@ async fn main() -> ExitCode {
             migrate::Command::Usage(usage) => usage::run_command(usage, args, &matches).await,
             migrate::Command::Search(search) => search::run_command(search, args, &matches).await,
             migrate::Command::Owners(owners) => owners::run_command(owners, args, &matches).await,
+            migrate::Command::Openapi(openapi) => openapi::run_command(openapi, &matches),
         };
     }
     let print = args.print_config;

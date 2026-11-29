@@ -40,11 +40,12 @@ Running it, the container image, configuration and shutdown are documented in
 
 | File | What |
 |---|---|
-| `src/main.rs` | the command line (clap), `--print-config`, tracing setup, signals (SIGTERM, SIGINT), sysexits-style exit codes (`78` configuration, `69` database unavailable (the thread store's, the local agents' or the secret store's outage: a connection, the pool or a lock that timed out; **not** a statement the database refused, which is `1` as the thread store's), `71` listen address, `70` a component of the service stopped, ended early or panicked (`adam_host::HostError`), `1` otherwise). With a command (`artifacts migrate`, `secrets rewrap`) it hands over to `src/migrate.rs` or `src/secrets.rs` before anything of the service starts; with none it is the service, as ever |
+| `src/main.rs` | the command line (clap), `--print-config`, tracing setup, signals (SIGTERM, SIGINT), sysexits-style exit codes (`78` configuration, `69` database unavailable (the thread store's, the local agents' or the secret store's outage: a connection, the pool or a lock that timed out; **not** a statement the database refused, which is `1` as the thread store's), `71` listen address, `70` a component of the service stopped, ended early or panicked (`adam_host::HostError`), `1` otherwise). With a command (`artifacts migrate`, `secrets rewrap`, `openapi`) it hands over to `src/migrate.rs`, `src/secrets.rs` or `src/openapi.rs` before anything of the service starts; with none it is the service, as ever |
 | `src/migrate.rs` | the binary's first command, [`artifacts migrate`](#the-command-artifacts-migrate) ([ADR 0058](../../../docs/decisions/0058-large-files-go-up-through-a-presigned-url-the-orchestrator-gives-the-agent.md) A5.4): the clap types (`Command` (`Artifacts` and `Secrets`), `refuse_service_flags(matches, command)` shared by both commands, `ArtifactsCommand::Migrate(MigrateArgs { from, to, fs_root, dry_run, allow_empty })`, `Source::Fs`, `Target::S3`, the only values), `run_command` (the configuration of the store alone, logging on stderr, the store built as the service builds it, the directory opened read-only, [`orch_artifacts_fs::migrate`](../../crates/artifacts-fs/README.md), the report on stdout, the exit code), `exit_code` and `summary`. A build without the two store features has the same command line and answers it with exit 78 naming them |
 | `src/credentials.rs` | `ConfiguredCredentials`, the one `orch_ports::ModelCredentials` of the binary: the bearer a run's lease lends, by endpoint name, from the keys the configuration already resolved (`models.endpoints.<name>.apiKey`). **Fail closed**: a model with no endpoint, an endpoint with no key and a blank key are `RunLeaseError::Unavailable`, never an empty header; the `Debug` shows the model names and no key. A vault is S9's ([ADR 0084](../../../docs/decisions/0084-the-run-lease-the-broker-binds-a-run-and-lends-its-model-credential.md) decision 4) |
 | `src/secrets.rs` | the binary's second command, [`secrets rewrap`](#the-command-secrets-rewrap) ([ADR 0046](../../../docs/decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md), slice 3): the clap types (`SecretsArgs`, `SecretsCommand::Rewrap`, no flag of its own), `run_command` (the database and the secret store of the configuration alone, logging on stderr, the keyring built from `secrets.pg`, the crate's migrations applied, [`PgSecretStore::rewrap`](../../crates/secrets-pg/README.md), the report on stdout, the exit code), `exit_code`, `error_exit_code` and `summary`. A build without the feature `secrets-pg` has the same command line and answers it with exit 78 naming it |
 | `src/search.rs` | the binary's fourth command, [`search backfill`](#the-command-search-backfill) ([ADR 0068](../../../docs/decisions/0068-a-person-searches-their-own-threads.md)): indexes the logs that predate the search index |
+| `src/openapi.rs` | the binary's sixth command, [`openapi`](#the-command-openapi) (ANR-1120, slice 1 of ANR-870): `OpenapiArgs { out }`, `run_command` and `write`. It reads no configuration, database or agent: the document is a function of the compiled handlers alone |
 | `src/usage.rs` | the binary's third command, [`usage backfill`](#the-command-usage-backfill) ([ADR 0065](../../../docs/decisions/0065-a-usage-ledger-per-person.md)): `UsageArgs`, `BackfillArgs { page }`, `run_command`, the report (`summary`) and the exit codes (`exit_code`, `error_exit_code`). The work is `UsageLedger::backfill` of `orch-store-postgres` |
 | `src/run_bindings.rs` | the broker's internal run routes in the composition root ([ADR 0084](../../../docs/decisions/0084-the-run-lease-the-broker-binds-a-run-and-lends-its-model-credential.md)): `ConfiguredRunBindings`, the one `RunBindings` type of the binary's dispatcher — `Off(NoRunBindings)` when `RUN_BINDING_URL` is unset, so nothing is bound, or `Client(RunBindingClient)` with `RUN_BINDING_TOKEN` and `RUN_BINDING_TIMEOUT_SECS`. `build(settings)` refuses a URL the client refuses as exit 78 naming `RUN_BINDING_URL` and never the token, and logs where the runs are bound. `boot::dispatcher` hands it to `Dispatcher::with_run_bindings` |
 | `src/model.rs` | `ConfiguredModel`, the one `ChatModel` type of the binary's `PortSet`: `Off(NoModel)` or `OpenAi(OpenAiChat)` (from `orch-model-openai`), built from `Config.models` (`ConfiguredModel::build`): `OpenAiChat` over **every** endpoint of `models.endpoints`, each with its own base URL, key and timeout, and one startup log line per task that is on (the task, its endpoint, URL, model and tokens, and whether its guidance is the core's or configured); `Off` when no task is configured. Static dispatch over two variants, so tasks on and off are the same build |
@@ -508,6 +509,28 @@ The owner-key move itself (ANR-1524, ANR-1517 / ANR-Q181): every relation with a
 | `70` | the revert met a `sub` with more than one e-mail, the migrations do not match this build, or another internal error |
 | `75` | nothing moved: some owners have no `sub` (the report is printed), decide them or pass `--allow-unmapped` |
 | `78` | the configuration (no file, a database URL that does not resolve) |
+
+## The command `openapi`
+
+```text
+orchestrator openapi --out <file>
+```
+
+The binary's sixth command (ANR-1120, slice 1 of ANR-870): it writes the **OpenAPI document generated from the axum handlers** that carry `#[utoipa::path]` — the six thread operations of `listThreads`, `getThread`, `patchThread`, `deleteThread`, `forkThread` and `exportThread`, with the tags, summaries and operation ids of `docs/api/chat-api.yaml` — and the wire types they take and answer ([`orch_api::openapi`](../../crates/api/README.md)). **Every other route is still the hand-written YAML's**; this slice annotates the thread routes and leaves the cutover to slice 4. A route that is not annotated yet is simply absent from the file: the command writes what is annotated, and nothing else.
+
+**No configuration is read.** There is no database, no agents file, no key and no log line: the document is a function of the compiled handlers alone, so the command runs wherever the binary does and writes nothing but the file. `--out` is required and overwritten when it exists. The file is pretty-printed JSON, one object with `openapi`, `info`, `paths`, `components` and `tags`, and ends with a newline.
+
+```sh
+orchestrator openapi --out openapi.json
+```
+
+`crates/api/tests/openapi_drift.rs` is the drift test: the generated document's thread operations must equal the committed `docs/api/chat-api.yaml`'s, compared as normalised JSON. Its module comment says exactly what is normalised (path-level parameters hoisted, shared `$ref`s resolved, descriptions and examples dropped, `format` dropped, body schemas compared by reference name, property names and required set) and why. There is no `UPDATE_*` regeneration: the committed artifact is the hand-written YAML, which this slice does not generate, so a drift is fixed on the annotated side or in both.
+
+| Exit | Meaning |
+|---|---|
+| `0` | the document was written |
+| `1` | the file could not be written (the error says which) |
+| `2` | a usage error (clap): `--out` missing, an unknown flag, a flag of the service, `--print-config` |
 
 ## Features
 

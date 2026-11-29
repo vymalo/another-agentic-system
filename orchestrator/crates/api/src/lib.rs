@@ -31,6 +31,7 @@ mod host;
 pub mod limiter;
 mod metrics;
 mod oauth;
+pub mod openapi;
 mod problem;
 mod prompt_signature;
 mod prompts;
