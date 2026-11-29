@@ -51,11 +51,11 @@ orch_ports::memory_note_store_conformance!(make_store);
 
 // ------------------------------------------------------------------------------- the migration
 
-/// Migration 0039 on a database that has run 0001 to 0038: the tables are not there, `migrate()`
-/// applies 0039 next (then any later migration), and the store works on what it made, a note and
+/// Migration 0044 on a database that has run 0001 to 0043: the tables are not there, `migrate()`
+/// applies 0044 next (then any later migration), and the store works on what it made, a note and
 /// a grant included.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn migration_0039_applies_to_a_database_at_the_previous_number() {
+async fn migration_0044_applies_to_a_database_at_the_previous_number() {
     let db = TestDb::new().await.expect("ORCH_TEST_DATABASE_URL");
     let pool = db.pool("orch-test-upgrade", 4).await;
     let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
@@ -65,7 +65,7 @@ async fn migration_0039_applies_to_a_database_at_the_previous_number() {
     for entry in std::fs::read_dir(&source).unwrap() {
         let path = entry.unwrap().path();
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        if name.as_str() < "0039" {
+        if name.as_str() < "0044" {
             std::fs::copy(&path, dir.join(&name)).unwrap();
         }
     }
@@ -80,7 +80,7 @@ async fn migration_0039_applies_to_a_database_at_the_previous_number() {
         rows.into_iter().map(|(v,)| v).collect::<Vec<_>>()
     };
     let before = versions(pool.clone()).await;
-    assert_eq!(before.last(), Some(&38), "the database is at 0038");
+    assert_eq!(before.last(), Some(&43), "the database is at 0043");
     assert!(
         query("SELECT 1 FROM user_memories")
             .execute(&pool)
@@ -99,10 +99,18 @@ async fn migration_0039_applies_to_a_database_at_the_previous_number() {
     let store = PgStore::from_pool(pool.clone());
     store.migrate().await.unwrap();
     let after = versions(pool).await;
-    // Later migrations run too (0040 and on); what this test owns is that 0039 is the next one
-    // applied, right after 0038, and that the history before it is untouched.
-    assert_eq!(after[..before.len()], before[..], "the earlier history is unchanged");
-    assert_eq!(after.get(before.len()), Some(&39), "0039 is applied next, after 0038");
+    // Later migrations run too (0045 and on); what this test owns is that 0044 is the next one
+    // applied, right after 0043, and that the history before it is untouched.
+    assert_eq!(
+        after[..before.len()],
+        before[..],
+        "the earlier history is unchanged"
+    );
+    assert_eq!(
+        after.get(before.len()),
+        Some(&44),
+        "0044 is applied next, after 0043"
+    );
 
     let a = owner();
     let saved = store

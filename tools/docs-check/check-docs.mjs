@@ -9,7 +9,12 @@
 //   6. every Rust crate (a directory with a Cargo.toml under orchestrator/crates/ or
 //      orchestrator/bin/) has a README.md next to it, and
 //   7. every extension contract page of docs/api says the status that its row of extensions.md says, both ways, and so
-//      does the page's row in the contract table of docs/api/README.md.
+//      does the page's row in the contract table of docs/api/README.md,
+//   8. a page under docs/ that is not a dated record carries no `path:line` (the evidence belongs to .agents/docs/,
+//      ADR 0113), and a page still mixed with one is named in MIXED_PAGES until it is split — then it must leave the
+//      list, which is what keeps the list shrinking — and
+//   9. every file under .agents/docs/ pairs with the page at the same relative path under docs/, each linking the
+//      other, unless it is one of the agents-only files.
 // Usage (from the repo root):  npm --prefix tools/docs-check ci && node tools/docs-check/check-docs.mjs
 // Exits 1 on any failure, listing file:line for each.
 import fs from 'node:fs';
@@ -43,7 +48,7 @@ const { default: mermaid } = await import('mermaid');
 mermaid.initialize({ startOnLoad: false });
 
 const lineOf = (src, index) => src.slice(0, index).split('\n').length;
-let diagrams = 0, links = 0, images = 0, anchors = 0;
+let diagrams = 0, links = 0, images = 0, anchors = 0, pairs = 0;
 
 // `::: name` opens a container and a bare `:::` closes the innermost one; a fenced block is code (the same
 // character, at least as long, nothing after it closes it). Returns the line of each `::: in-depth` left open.
@@ -67,6 +72,26 @@ function unclosedInDepth(src) {
   return open.filter((o) => o.name === 'in-depth').map((o) => o.line);
 }
 const failures = [];
+
+// Docs for people and docs for agents (ADR 0113, adam-rs ADR 0079): `docs/` is what the site publishes and
+// carries no `path:line` outside the dated records (the ADRs); the evidence lives in `.agents/docs/` at the
+// same relative path, and each pair links the other. A page that is still mixed is named here until it is
+// split, so the rule cannot pass by nobody having looked.
+const MIXED_PAGES = new Set([
+  'docs/architecture.md',
+  'docs/open-questions.md',
+  'docs/api/locale-v1.md',
+  'docs/api/signed-turns-v1.md',
+]);
+// Dated records keep their evidence as written (ADR 0113, decision 1): the ADRs, and a review of a vendor or a
+// dependency whose whole point is the commit it was checked at.
+const isDatedRecord = (relPosix) => relPosix.startsWith('docs/decisions/') || /^docs\/vendor-check-\d{4}-\d{2}-\d{2}\.md$/.test(relPosix);
+// Any `name.ext:12` whose extension is a file a change is made in. A list rather than "any word after a dot", which
+// would read a JSON field (`job.attempt:1`) or a host:port as a citation; `127.0.0.1:9000` and `3.5:1` never match
+// either, and a match inside a URL is skipped below.
+const CODE_EXT = 'rs|ts|tsx|js|jsx|mjs|cjs|sql|sh|bash|zsh|toml|ya?ml|json|jsonc|mdx?|py|go|java|kt|kts|rb|php|css|scss|sass|less|html?|xml|proto|c|h|cc|cpp|hpp|cs|swift|dart|lock|txt|csv|ini|conf|cfg|env|vue|svelte|ex|exs|erl|hs|ml|clj|lua|pl|scala|zig|nim|tf|tfvars|hcl|gradle';
+const PATH_LINE = new RegExp(`\\b[\\w./-]+\\.(?:${CODE_EXT}):\\d+\\b`, 'g');
+const linksOut = new Map();
 
 // GitHub's slug of a heading, which is also the docs site's (docs/.vitepress/config.ts sets markdown.anchor.slugify to
 // github-slugger), so one link works on both: lowercase, punctuation dropped (not turned into a hyphen: "dispatcher's"
@@ -118,7 +143,8 @@ function anchorsOf(file) {
   anchorCache.set(key, ids);
   return ids;
 }
-const checksAnchors = (rel) => path.basename(rel) === 'README.md' || rel.startsWith('docs' + path.sep);
+const checksAnchors = (rel) => path.basename(rel) === 'README.md' || rel.startsWith('docs' + path.sep)
+  || rel.startsWith('.agents' + path.sep + 'docs' + path.sep);
 
 // A committed merge conflict. `<<<<<<< ` and `>>>>>>> ` are git's markers at column 0 and never
 // legitimate Markdown; `=======` alone is a setext underline, so it counts only inside a block a
@@ -176,6 +202,24 @@ for (const file of markdownFiles(root)) {
   const prose = src
     .replace(/```[\s\S]*?```/g, blank)
     .replace(/`[^`\n]+`/g, blank);
+
+  // A page for people names files, never a line of one: the evidence belongs to `.agents/docs/`. Read from the
+  // source with the fenced blocks blanked and the inline code kept, because a citation is almost always written in
+  // backticks (a rule that reads `prose`, which blanks them, cannot see one). A page still mixed is named in
+  // MIXED_PAGES and excused, and once it no longer carries one it must leave that list: that is what keeps the
+  // list shrinking instead of granting a page immunity for good.
+  const relPosix = rel.split(path.sep).join('/');
+  if (relPosix.startsWith('docs/') && !isDatedRecord(relPosix)) {
+    const noFences = src.replace(/```[\s\S]*?```/g, blank);
+    const found = [...noFences.matchAll(PATH_LINE)].filter((m) => !/(?:https?:)?\/\//.test(noFences.slice(Math.max(0, m.index - 24), m.index)));
+    if (MIXED_PAGES.has(relPosix)) {
+      if (found.length === 0) failures.push(`${relPosix}:1 no longer carries a path:line: remove it from MIXED_PAGES (the list can only shrink)`);
+    } else {
+      for (const m of found) {
+        failures.push(`${relPosix}:${lineOf(src, m.index)} path:line in a page for people (${m[0]}): the evidence belongs in .agents/docs/${relPosix.slice('docs/'.length)}`);
+      }
+    }
+  }
   for (const m of prose.matchAll(/\]\(([^)\s]+)\)/g)) {
     const [target, ...frag] = m[1].split('#');
     const fragment = frag.join('#');
@@ -184,6 +228,8 @@ for (const file of markdownFiles(root)) {
     if (target) {
       links++;
       resolved = path.resolve(path.dirname(file), decodeURI(target));
+      if (!linksOut.has(file)) linksOut.set(file, new Set());
+      linksOut.get(file).add(resolved);
       if (!fs.existsSync(resolved)) {
         failures.push(`${rel}:${lineOf(src, m.index)} broken link: ${m[1]}`);
         continue;
@@ -225,7 +271,7 @@ for (const file of markdownFiles(root)) {
 // so a second one cannot hide.
 const statusBullet = /^[\s>]*(?:[-*+]|\d+[.)])\s+(\*\*|__)\s*status\s*(?::\s*\1|\1\s*:)/i;
 // These rows have no contract page in docs/api: a new row without a page is a failure until it is named here.
-const rowsWithoutPage = new Set(['Identity', 'Prompt statement', 'Build', 'Credential request']);
+const rowsWithoutPage = new Set(['Identity', 'Build', 'Credential request']);
 let statuses = 0;
 const indexRel = path.join('docs', 'api', 'extensions.md');
 const apiDir = path.join(root, 'docs', 'api');
@@ -301,6 +347,35 @@ if (fs.existsSync(path.join(root, indexRel))) {
   }
 }
 
+// The split of the two docs trees (ADR 0113): every file under .agents/docs/ pairs with the page at the
+// same relative path under docs/, and each links the other. A pair with one side missing, or with a link
+// only one way, is a page whose reader cannot reach the other half.
+// Two files are agents' only, with no page under docs/, because they hold procedure rather than an answer
+// (the scenarios' assertions and the invariants to check). A new file under .agents/docs/ must either pair
+// with a page for people or be named here, so the choice is made rather than forgotten.
+const AGENT_ONLY = new Set(['scenarios.md', 'invariants.md']);
+const agentsDocs = path.join(root, '.agents', 'docs');
+if (fs.existsSync(agentsDocs)) {
+  for (const file of markdownFiles(agentsDocs)) {
+    const rel = path.relative(agentsDocs, file).split(path.sep).join('/');
+    const people = path.join(root, 'docs', rel);
+    const relPeople = path.relative(root, people);
+    const relAgents = path.relative(root, file);
+    if (!fs.existsSync(people)) {
+      if (!AGENT_ONLY.has(rel)) failures.push(`${relAgents}:1 has no page for people at ${relPeople} and is not in AGENT_ONLY`);
+      continue;
+    }
+    const out = linksOut.get(file) ?? new Set();
+    const back = linksOut.get(people) ?? new Set();
+    if (!out.has(people)) failures.push(`${relAgents}:1 does not link its page for people (${relPeople})`);
+    if (!back.has(file)) failures.push(`${relPeople}:1 does not link the agents' half (${relAgents})`);
+    pairs++;
+  }
+}
+// A tree with no pair at all — or no .agents/docs/ at all — would print "0 docs pairs checked" and pass: the count is
+// asserted, not only printed.
+if (pairs === 0) failures.push('.agents/docs:1 no pair checked: the agents\' pages pair with docs/, so at least one exists');
+
 // Every crate documents itself: a directory under these roots with a Cargo.toml needs a
 // README.md, updated in the same change as any change to its public API, environment
 // variables or tests (CLAUDE.md, "Code").
@@ -320,7 +395,7 @@ for (const crateRoot of crateRoots) {
   }
 }
 
-console.log(`${diagrams} diagrams, ${links} relative links, ${anchors} anchors, ${images} image paths, ${crates} crate READMEs, ${statuses} extension statuses checked`);
+console.log(`${diagrams} diagrams, ${links} relative links, ${anchors} anchors, ${images} image paths, ${crates} crate READMEs, ${statuses} extension statuses, ${pairs} docs pairs checked`);
 if (failures.length) {
   console.error(failures.join('\n'));
   console.error(`${failures.length} problem(s)`);

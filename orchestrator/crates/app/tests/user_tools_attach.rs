@@ -204,6 +204,7 @@ impl Rig {
         let app = Arc::new(
             App::new(
                 PortSet {
+                    prompt_signer: orch_ports::NoPromptSigner,
                     store: MemoryStore::new(),
                     wakeup: MemoryWakeup::new(),
                     agents: ScriptedAgent::new(),
@@ -821,6 +822,7 @@ async fn a_fork_in_a_deployment_that_turned_the_feature_off_detaches_a_persons_s
     // the same thread store under an application whose bundle is off
     let off = App::new(
         PortSet {
+            prompt_signer: orch_ports::NoPromptSigner,
             store: on.app.ports().store.clone(),
             wakeup: MemoryWakeup::new(),
             agents: ScriptedAgent::new(),
@@ -970,7 +972,8 @@ async fn every_entry_that_starts_a_job_detaches_what_the_owner_may_no_longer_use
                 tier_cap: None,
                 locale: None,
                 pick: None,
-                prompt_signature: None,
+                signed_prompt: None,
+                client: None,
             },
             None,
         )
@@ -1052,7 +1055,7 @@ async fn a_fork_made_with_its_first_message_by_an_owner_who_lost_the_permission_
                 tier: None,
                 locale: None,
                 pick: None,
-                prompt_signature: None,
+                signed_prompt: None,
             },
         )
         .await

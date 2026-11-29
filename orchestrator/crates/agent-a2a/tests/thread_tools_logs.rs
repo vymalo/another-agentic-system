@@ -96,6 +96,7 @@ async fn the_token_is_in_the_message_and_nowhere_else() {
         task_id: None,
         reference_task_ids: Vec::new(),
         content: SendContent::Text("echo hi".to_owned()),
+        attachments: Vec::new(),
         release: None,
         ui_catalog: None,
         thread_tools: Some(grant()),
@@ -106,7 +107,8 @@ async fn the_token_is_in_the_message_and_nowhere_else() {
         tier_cap: None,
         locale: None,
         pick: None,
-        prompt_signature: None,
+        signed_prompt: None,
+        prompt: None,
     };
     let req = request();
     let shown_request = format!("{req:?}");

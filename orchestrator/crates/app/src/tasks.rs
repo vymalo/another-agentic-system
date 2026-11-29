@@ -35,8 +35,9 @@ pub struct TaskSettings {
 
 impl TaskSettings {
     /// The settings of `kind` at `endpoint` with `model`, and the defaults of ADR 0035 for the
-    /// rest: the core's guidance, 32 tokens for a title and 160 for a description, the person's
-    /// language, a 20 second timeout, 300 characters and 4 new messages.
+    /// rest: the core's guidance, 32 tokens for a title, 160 for a description and 200 for
+    /// suggestions, the person's language, a 20 second timeout, 300 characters and 4 new
+    /// messages.
     pub fn new(kind: TaskKind, endpoint: impl Into<String>, model: impl Into<String>) -> Self {
         TaskSettings {
             endpoint: endpoint.into(),
@@ -45,6 +46,7 @@ impl TaskSettings {
             max_tokens: match kind {
                 TaskKind::Title => 32,
                 TaskKind::Description => 160,
+                TaskKind::Suggestions => 200,
             },
             language: LanguageRule::Conversation,
             timeout: Duration::from_secs(20),
@@ -68,6 +70,20 @@ impl TaskSettings {
 pub struct PublicConfig {
     /// The `ui` section.
     pub ui: UiSettings,
+    /// `windows` (ADR 0092 decision 8): **present only when this deployment serves the window
+    /// tools**, so a client draws nothing where it is absent. It is the capability of the process,
+    /// not a key of the file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub windows: Option<WindowsSettings>,
+}
+
+/// `windows` of `GET /api/config` (ADR 0092 decision 8, `docs/api/windows-v1.md`): which adapters
+/// the deployment's window tools run on. A later slice adds `headless` and `preview`; today the
+/// only one is `fake`, which draws made-up frames and touches no network.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct WindowsSettings {
+    /// The adapters, by name.
+    pub adapters: Vec<String>,
 }
 
 /// The `ui` section: what the web is told about how to show things. A key is added here, in the

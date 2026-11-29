@@ -51,8 +51,9 @@ public `ui` subset of this file from [`GET /api/config`](#get-apiconfig).
   none: a rule cannot be checked on a value that is not there.
 - **Anchors and aliases** are resolved by the parser and merge keys (`<<:`) are applied before validation; a YAML tag
   (`!something`) is an error.
-- **A key that selects an implementation** (`artifacts.store`, `secrets.store`, `auth.mode`, a surface in `server.surfaces`) names only
-  what this build compiled in; anything else is exit 78 naming the Cargo feature, as `ORCH_SURFACES` does today.
+- **A key that selects an implementation** (`artifacts.store`, `secrets.store`, `auth.mode`, a surface in `server.surfaces`,
+  `promptStatement.signer`) names only what this build compiled in; anything else is exit 78 naming the Cargo feature, as
+  `ORCH_SURFACES` does today.
 - The JSON Schema of the file is generated from the Rust types (`schemars`) and committed at
   [`docs/api/config.schema.json`](config.schema.json); a test fails when the types and the committed file differ
   (regenerate with `UPDATE_SCHEMA=1 cargo test -p orch-config --test schema`, as the goldens do with `UPDATE_GOLDEN=1`).
@@ -112,6 +113,10 @@ tasks:
     system: { inline: "Say in one or two sentences what the person wants and where it stands." }
     maxTokens: 160
     recompute: { minNewMessages: 4 }
+  suggestions:
+    endpoint: small
+    model: small-model
+    maxTokens: 200
 ui:
   showDescriptions: true
   languages: [en-GB, fr-FR, gsw-CH, fur-IT]
@@ -198,6 +203,7 @@ secret variable of today stands for a reference to itself: `ORCH_MODEL_API_KEY` 
 | `server.role` | `all` \| `control-plane` \| `worker`, `all` | `ORCH_ROLE` (**kept**: a process override, see below) | now |
 | `server.instanceId` | string, `$HOSTNAME-<uuid>` | `ORCH_INSTANCE_ID` (**kept**: a process override) | now |
 | `server.surfaces` | list of `agui`, `mcp`, `thread-tools`, `webhook-generic`, `webhook-github`; `[agui]` | `ORCH_SURFACES` (a comma list) | now |
+| `server.publicOrigin` | origin in its normal form (`http` or `https`, lower-case host, an international name as punycode, no default port, credentials, path, query, fragment or trailing slash); none | — | now; [ADR 0087](../decisions/0087-a-signing-app-signs-each-prompt-and-the-orchestrator-refuses-an-unsigned-one.md), card ANR-1422. The deployment's canonical API origin: the `aud` kept beside a person's signed prompt (a run's and, since ANR-1441, a helper-session start's), **never** taken from a request. **Required when `auth.signingClients` lists a client**: absent or empty, the process does not start (78, naming the key). With none listed it may be absent, and an envelope an unlisted client sends is then carried with no claims. `production` refuses `http://` except for `localhost` and a loopback address. There is no variable. It is not `server.publicUrl`, which makes links |
 | `server.publicUrl` | origin, none | `ORCH_PUBLIC_URL` | now |
 | `server.minClientVersion` | one to four dotted decimal numbers of at most nine digits (`1.4.0`); none (no client is refused) | — | now. The lowest application version served: see [client-version.md](client-version.md). A request of the resource API whose client states a lower version in `X-Client-Version`, an unreadable one or none gets the problem `client_update_required` (426); the health, public-share and OAuth routes are not asked |
 | `server.cors.allowedOrigins` | list of at least one exact origin, `scheme://host[:port]` with no path, query, fragment, credentials or trailing slash, any scheme (`tauri://localhost`, `http://tauri.localhost`), an `http(s)` one as a browser sends it (lower case, no default port, the host in ASCII: `https://xn--bcher-kva.example`, not `https://bücher.example:443`), never `*` or `null`, each once; none (no CORS header at all) | — | now; [ADR 0047](../decisions/0047-one-ui-for-web-desktop-and-mobile-each-signs-in-as-a-public-oauth-client.md). The pages of these origins may call every route (the desktop and mobile apps): a preflight is answered before identity (any origin's, but only a listed one gets `Access-Control-Allow-Origin`), the request headers `Authorization`, `DPoP`, `Content-Type`, `Accept`, `Last-Event-ID`, `X-Web-Revision` and `X-Client-Version` are allowed, `WWW-Authenticate`, `Date` and `Content-Disposition` are exposed, and **credentials never are** (no cookie crosses origins; the apps send DPoP-bound tokens). `production` refuses `http://` except for `localhost`, a loopback address and a name under `.localhost` |
@@ -207,11 +213,17 @@ secret variable of today stands for a reference to itself: `ORCH_MODEL_API_KEY` 
 | `server.internal.token` | **secret**, required, at least 32 bytes | — | now. The orchestrator's own bearer on the run routes: `POST /internal/runs` and `DELETE /internal/runs/{run}` |
 | `server.internal.agents` | map from an agent id (`a-z`, `0-9`, `-`, at most 63) to a **secret**, at least 32 bytes each; none | — | now. Each agent's bearer on the internal listener, so an agent is told apart and refused: binding or unbinding is `403`, and it may not read a run's lease, its own run included (ADR 0084 decision 2, amended 2026-11-24). No two callers may share a token (exit 78 naming the second key) |
 | `server.internal.meter` | **secret**, at least 32 bytes, not another caller's token; none | — | now; [ADR 0108](../decisions/0108-a-run-is-charged-to-the-identity-providers-sub-and-an-ended-run-is-still-answered-to-the-meter.md), card ANR-1099. The operator's pod-minute meter's bearer on the run routes: the one caller of `GET /internal/runs/{run}/account`. **Refused (exit 78 naming this key) unless `auth.mode` is `jwt` and `auth.jwt.userClaim` is `sub`**: the meter is answered the person's `UserId` under the identity provider's `sub` (trimmed and lower-cased), never an e-mail address. Absent: nobody may ask |
-| `server.environment` | `development` \| `production`, `development` | — (plan 10 §3.4 called it `ORCH_ENV`; it is a key, not a variable) | now. A `production` process refuses `auth.mode: proxy_header`, and an `http://` `auth.jwt.issuer` or `jwksUrl` ([Authentication](#authentication)) |
+| `server.environment` | `development` \| `production`, `development` | — (plan 10 §3.4 called it `ORCH_ENV`; it is a key, not a variable) | now. A `production` process refuses `auth.mode: proxy_header`, and an `http://` `auth.jwt.issuer`, or a `jwksUrl` over `http://` that is not a cluster-local name ([Authentication](#authentication)) |
 | `log.format` | `json` \| `text`, `json` | `LOG_FORMAT` | now |
 | `database.url` | **secret** (required) | `DATABASE_URL` | now |
 | `database.directUrl` | **secret**, none; never the same text as `database.url` (exit 78 naming the key) | `DATABASE_DIRECT_URL` | now; [Database behind a pooler](#database-behind-a-pooler). The database itself, for what cannot go through a transaction-mode pooler: the migrations at boot, the `LISTEN` connection and the commands that open the database. Absent: everything uses `database.url`, as before |
-| `database.maxConnections` | ≥ 2, `10` | `DATABASE_MAX_CONNECTIONS` | now |
+| `database.pool.maxConnections` | ≥ 2, `10` | `DATABASE_POOL_MAX_CONNECTIONS` | now; [The pool](#the-pool). The most connections the pool on `database.url` holds |
+| `database.maxConnections` | ≥ 2 | `DATABASE_MAX_CONNECTIONS` | now; the **alias** of `database.pool.maxConnections` (the new name is preferred). Both set to different numbers is an error naming this key |
+| `database.pool.minConnections` | `0` to the size, `0` | `DATABASE_POOL_MIN_CONNECTIONS` | now; connections the pool keeps open when idle: it opens them in the background and an idle timeout never closes below them. Above the size is an error |
+| `database.pool.acquireTimeoutMs` | ≥ 1, `30000` | `DATABASE_POOL_ACQUIRE_TIMEOUT_MS` | now; how long a call waits for a connection, for the making of a new one and for the check of one it takes back, before it fails |
+| `database.pool.idleTimeoutMs` | ≥ 0 (`0` is never), `0` | `DATABASE_POOL_IDLE_TIMEOUT_MS` | now; an idle connection above `minConnections` is closed after this |
+| `database.pool.maxLifetimeMs` | ≥ 0 (`0` is never), `0` | `DATABASE_POOL_MAX_LIFETIME_MS` | now; an idle connection this old is closed (and one opened in its place up to the minimum); one in use is never cut |
+| `database.statementTimeoutMs` | ≥ 0 (`0` is no limit), `30000` | `DATABASE_STATEMENT_TIMEOUT_MS` | now; card ANR-845. How long one statement of a request may run, in milliseconds: every transaction sets it as a `SET LOCAL statement_timeout`, so a statement the planner or a lock makes misbehave is canceled by the server (`57014`) and its pooled connection comes back instead of starving the pool. A transaction-mode pooler is unaffected (the setting ends with the transaction); the `LISTEN` connection and the migrations are exempt; `0` turns it off |
 | `dispatcher.concurrency` | ≥ 1, `32` | `DISPATCHER_CONCURRENCY` | now |
 | `dispatcher.outboxLeaseSecs` | ≥ 3, `30` | `OUTBOX_LEASE_SECS` | now |
 | `dispatcher.order` | `fair` \| `fifo`, `fair` | — | now; [ADR 0066](../decisions/0066-a-fair-share-of-the-dispatcher.md). Which due rows a claim takes first when more are waiting than there are free slots. `fair`: the person (the owner of the row's thread) with the fewest jobs running gets the next free slot, and among equals the oldest row; with one person it is the oldest-first order, and a `cancel` row always goes first. `fifo`: the oldest row first, whoever it is for, as before the ADR; a switch to roll back to. A job that runs is never taken back. |
@@ -285,7 +297,7 @@ With the feature `agent-local`, the URL the in-process agents' notifier listens 
 - **`LISTEN`.** PgBouncer's own feature map lists `LISTEN` as never supported in transaction pooling (pgbouncer.org/features.html). Observed against PgBouncer 1.22.0: a listener taken from a pooled pool believes it is attached and hears nothing, and PgBouncer logs `got packet 'A' from server when not linked`. A `NOTIFY` is a single statement and pools fine.
 - **The migration lock.** `sqlx-postgres` 0.9.0 takes `SELECT pg_advisory_lock($1)` and releases it with `pg_advisory_unlock` (`src/migrate.rs`, read at 0.9.0), and `orch-pg-migrate`, which the thread store and the secret store migrate with since sys#382 E1, takes the same lock (`crates/pg-migrate`). Observed against PgBouncer 1.22.0: eight replicas migrating through a pooled pool race, so a migration runs twice and fails (`column ... already exists`) or a lock is left held on a server connection nobody owns, which would stop the next replica's migration. Each replica's migration therefore runs on one connection of its own to `directUrl`, closed when it is done.
 
-**What is safe through a pooler:** every other lock the orchestrator takes is transaction-scoped (`pg_advisory_xact_lock`, in the thread store, the people's server definitions, the secret store and adam-rs's journal), and every setting is `SET LOCAL lock_timeout`, `set_config(.., true)` or `SET TRANSACTION`, so none outlives its transaction. *Verified 2026-10-28* by reading every `advisory`, `SET` and `set_config` in `orchestrator/crates` and `orchestrator/bin`, and by running the whole of `orch-store-postgres`, `orch-secrets-pg` and the binary's Postgres tests through PgBouncer in transaction mode (`orchestrator.yml`, job `pooler`).
+**What is safe through a pooler:** every other lock the orchestrator takes is transaction-scoped (`pg_advisory_xact_lock`, in the thread store, the people's server definitions, the secret store and adam-rs's journal), and every setting is `SET LOCAL lock_timeout`, `set_config(.., true)` or `SET TRANSACTION`, so none outlives its transaction. The request pool's `database.statementTimeoutMs` is one of them: each transaction sets it with `SET LOCAL statement_timeout` (default 30 s), so a slow statement cannot hold a pooled connection past it. *Verified 2026-10-28* by reading every `advisory`, `SET` and `set_config` in `orchestrator/crates` and `orchestrator/bin`, and by running the whole of `orch-store-postgres`, `orch-secrets-pg` and the binary's Postgres tests through PgBouncer in transaction mode (`orchestrator.yml`, job `pooler`).
 
 **What the pooler must be:**
 
@@ -293,9 +305,23 @@ With the feature `agent-local`, the URL the in-process agents' notifier listens 
 - `max_prepared_statements` above 0, which needs **PgBouncer 1.21.0 (2023-10-16) or later** (its changelog: "Add support for protocol-level named prepared statements"; pgbouncer.org/changelog.html, *verified 2026-10-28*). The drivers cache named prepared statements per connection (`tokio-postgres` names them `s0`, `s1`, ... in each process, read in its `src/prepare.rs` at 0.7.18; sqlx `sqlx_s_1`, ...); the setting is what lets PgBouncer keep them across server connections. With `max_prepared_statements = 0` the first statements of two clients collide on a server connection (`prepared statement "sqlx_s_1" already exists`, SQLSTATE 42P05; *verified 2026-10-28* against PgBouncer 1.22.0 with sqlx; *unverified* with `tokio-postgres`' names), so the orchestrator would fail at boot or under load. CI runs 200.
 - No startup option in either URL (`options=-c ...`): PgBouncer refuses the ones it does not track (`unsupported startup parameter in options`). The orchestrator does not send `extra_float_digits` either (sqlx's default, which `tokio-postgres` does not send), which PgBouncer 1.22.0 refuses (`unsupported startup parameter: extra_float_digits`), so `ignore_startup_parameters` needs no entry for it.
 
-`database.maxConnections` stays the size of the request pool. With `directUrl` the wakeup's listener is no longer taken from it, so the pool of at least 2 is for the requests alone; the listener, the migrations and a command's session are extra connections to the database itself (one each, per process).
+`database.pool.maxConnections` (alias `database.maxConnections`) stays the size of the request pool. With `directUrl` the wakeup's listener is no longer taken from it, so the pool of at least 2 is for the requests alone; the listener, the migrations and a command's session are extra connections to the database itself (one each, per process).
 
 The chart can deploy one: a CloudNativePG `Pooler` in transaction mode with `max_prepared_statements` set, the orchestrator's `url` the pooler and its `directUrl` the cluster's `-rw` Service ([`deploy/chart/README.md`](../../deploy/chart/README.md#scaling-the-database-issue-290), off by default; its kind end-to-end had not run when this was written).
+
+#### The pool
+
+*The owner, 2026-11-28: "we need external control over the db-pool for better scaling."* The pool on `database.url` takes five settings under `database.pool` (the rows above); each has a variable, `DATABASE_POOL_*`, and the chart writes them from `orchestrator.database.pool.*` into the file. Nothing changes until a deployment sets one: the defaults are the pool's behaviour before they existed (10 connections, a 30 s wait, no minimum, no idle timeout, no lifetime). A bad value stops the process at start (exit 78) naming the key; the URLs are never in a message.
+
+| Setting | What it becomes |
+|---|---|
+| `maxConnections` | deadpool's `max_size` |
+| `acquireTimeoutMs` | deadpool's `wait_timeout`, `create_timeout` and `recycle_timeout`, all three (the wait for a free connection, the making of a new one, and the empty query that checks a connection before it is handed out again) |
+| `minConnections`, `idleTimeoutMs`, `maxLifetimeMs` | **not in deadpool**: a task of the pool (`orch-pg-connect`, `PoolSettings`), started only when one of the three is set |
+
+*Verified 2026-11-28* against `deadpool` 0.13.1 and `deadpool-postgres` 0.14.2 (their sources): the pool has a size and the three timeouts above, and nothing for a minimum, an idle timeout or a lifetime. `Pool::retain` takes a predicate over each **idle** connection and its `Metrics` (`age()` since creation, `last_used()` since it last came back), so the task, every quarter of the shorter of the two timeouts (100 ms to 30 s; 30 s with a minimum alone), closes the idle connections past their lifetime, closes those idle for longer than `idleTimeoutMs` only while the pool keeps `minConnections`, and then opens connections up to the minimum. A connection that is checked out is never cut: it goes at the first pass after it has come back. The task ends at its next pass after the pool is closed. What it cannot do: close a connection that is in use, and make an idle timeout exact (it is the pass's grain); the minimum is opened in the background, so a pool is not warm before the first pass.
+
+The in-process agents' pool (`transport: local`, feature `agent-local`) is its own, sized from `agents.localConcurrency`; it takes the **wait**, the **idle timeout** and the **lifetime** from `database.pool` and not the size or the minimum. The `directUrl` connections (the migrations, the `LISTEN`, a command's session, the agents' two-connection direct pool) are not pooled by these settings.
 
 Not proven here: other poolers (Pgpool-II, Supavisor), PgBouncer versions other than 1.22.0 and 1.26.1 (the chart's `Pooler` runs the operator's default, 1.25.2 in CloudNativePG 1.30.1), and a real load: the suites run on a pooler with a few connections, and measure nothing.
 
@@ -348,6 +374,7 @@ with the same member names as an agent entry's `gate` in the agents file, plus t
 | `tasks.description.endpoint`, `.model`, `.system`, `.maxTokens`, `.language` | as the title's; `maxTokens` 1 to 1024, `160`; default guidance: "Describe in one or two sentences what the conversation is about now: what the person wants and where it stands." | — | now. **No `tasks.description`, no descriptions**: no row, no model call |
 | `tasks.description.maxChars` | 40 to 500, `300`; the cleaned answer is cut to it at a word | — | now |
 | `tasks.description.recompute.minNewMessages` | ≥ 1, `4`; the messages (the person's, and the agent's final words) since the last description before a new one is asked for; fewer is **no model call** | — | now |
+| `tasks.suggestions.endpoint`, `.model`, `.system`, `.maxTokens`, `.language` | as the title's; `maxTokens` 1 to 512, `200`; default guidance: "Offer up to three short next things the person could say or ask, one per line." | — | now. **No `tasks.suggestions`, no suggestions**: no row, no model call. Asked for after a job's final answer (`done` or `blocked`), at most once per job, from the **last exchange only**; the answer is at most 3 suggestions of at most 80 characters each (the core's fixed form, not a setting), logged as one `thread_suggested`, and they **fill the message box and never send** (ADR 0013, rule 7). A fork inherits none |
 | `tasks.turnSummary`, `tasks.stepLabel` | names kept for later tasks | — | reserved, no PR yet: refused |
 | `ui.showDescriptions` | boolean, `true`; whether the web shows a thread's description (the API returns it either way) | — | now, served by [`GET /api/config`](#get-apiconfig); the web reads it (PR S19) |
 | `ui.languages` | a list of 1 to 32 language tags, none twice (subtags are case-insensitive); each a **language, an optional script of 4 letters and an optional region of 2 letters or 3 digits**, at most 35 bytes — the shape the picker sends, narrower than the tag a message may carry; default `en-GB`, `fr-FR`, `gsw-CH`, `fur-IT` ([ADR 0085](../decisions/0085-the-interface-language-travels-with-the-message-as-a-hint.md)). **The interface languages this deployment offers**: the web draws a picker for exactly these, and the tag a person picks rides each message as `locale/v1`. A tag is data, not a protocol variant, so a deployment names its own list | — | now, served by [`GET /api/config`](#get-apiconfig); the web reads it (ANR-957). An image that does not know the key refuses it (the `ui` section is closed), and a tag outside the picker's shape is refused at startup rather than offered to nobody |
@@ -376,7 +403,7 @@ with the same member names as an agent entry's `gate` in the agents file, plus t
 | `auth.mode` | `proxy_header` \| `jwt` \| `jwt_or_proxy_header`, `proxy_header` (nothing changes); a mode whose Cargo feature (`auth-jwt`, `auth-header`) is not in the build is refused (78) | — | now |
 | `auth.jwt.issuer` | `http(s)` URL without credentials, query or fragment; required with a mode that reads tokens. `iss` must equal it exactly, as **one text** (a list that holds it is refused). Over plain `http` (development only; `production` refuses it) the process logs one warning at startup: the keys then travel in the clear | — | now; the warning and the one-text `iss` 2026-10-16 |
 | `auth.jwt.audiences` | list of at least one non-empty text; required with `issuer` | — | now |
-| `auth.jwt.jwksUrl` | `http(s)` URL without credentials, none (the keys are found from `<issuer>/.well-known/openid-configuration`) | — | now |
+| `auth.jwt.jwksUrl` | `http(s)` URL without credentials, none (the keys are found from `<issuer>/.well-known/openid-configuration`). When set, no discovery is fetched and `iss` is still compared with `issuer`, so the keys can be read at the issuer's in-cluster Service while `issuer` stays its public name. `production` takes `https://`, or `http://` to a cluster-local name (`<service>.<namespace>.svc`, `….svc.cluster.local`, at least two labels) or a loopback address; any other plain-http host is refused | — | now; the cluster-local `http://` in production 2026-11-28 |
 | `auth.jwt.userClaim` | the claim whose value is the user, `email`. A deployment behind its own BFF, which presents the BFF's token, sets `sub`: the person is then the token's subject (and the token's `aud` names the orchestrator, `auth.jwt.audiences: [orchestrator]`). Its value must be text that is not blank and has no control character (Unicode Cc: U+0000–U+001F, U+007F–U+009F), or the token is refused | — | now; the control character 2026-10-16 |
 | `auth.jwt.rolesClaim` | a dotted path (`realm_access.roles`, `groups`), none (no roles) | — | now; read into `Principal.roles`, which `auth.roles` maps to permissions (S15) |
 | `auth.dpop.publicOrigins` | list of at least one `http(s)` origin (`https://chat.example.com`: no path, query, fragment or credentials, no trailing slash); required with `auth.dpop`, which is only for a mode that reads tokens. **A proof's `htu` must be one of them followed by the request's path** (the process sits behind a proxy and cannot rebuild the public URL). `production` refuses `http://` except for `localhost`, `127.0.0.1` and `[::1]` | — | now; [ADR 0054](../decisions/0054-the-web-holds-its-own-tokens-dpop-bound-in-indexeddb.md) |
@@ -397,7 +424,7 @@ with the same member names as an agent entry's `gate` in the agents file, plus t
 | `auth.roles.<role>.limits.modelCallsInFlight` | the orchestrator's own model calls in flight for the person (titles, descriptions); at least 1 | `4` | now (ADR 0081, parsing only) |
 | `auth.roles.<role>.limits.admissionWaitSecs` | seconds a run waits for a slot before it parks; at least 1 | the dispatcher's short wait | now (ADR 0081, parsing only) |
 | `auth.defaultRole` | a role of `auth.roles`, or `null` for none. Absent: `user` when `auth.roles` is absent (the built-ins, so a deployment that configures nothing is as it was), `null` when `auth.roles` is given. The one key where `null` is a value | — | now (S15) |
-| `auth.signingClients` | the clients of the issuer (the token's `azp`, or `client_id`) whose prompts must carry `vymalo.promptSignature` ([ADR 0087](../decisions/0087-a-signing-app-signs-each-prompt-and-the-orchestrator-refuses-an-unsigned-one.md)): at most 64, each 1 to 256 printable characters with no space, none twice, none the `auth.browser.clientId`. Absent or `[]`: no signing client | — | now (ANR-719; the **presence check at intake** reads it since ANR-1338: a prompt from a listed client — or from a token that names no client at all (fail closed, `Some("")`) — whose new user message (for an answer, its `resume` entry; for `startChildSession`, the body) carries no `metadata["vymalo.promptSignature"]`, or one that is not a compact JWS, is a **403** `prompt_signature_invalid` with `reason: invalid` before anything is written; an attach, a cancel and an A2UI action are never checked. No cryptography happens there; the rule that a `production` profile refuses an empty list is not built yet) |
+| `auth.signingClients` | the clients of the issuer (the token's `azp`, or `client_id`) whose prompts must carry `vymalo.promptSignature` ([ADR 0087](../decisions/0087-a-signing-app-signs-each-prompt-and-the-orchestrator-refuses-an-unsigned-one.md)): at most 64, each 1 to 256 printable characters with no space, none twice, none the `auth.browser.clientId`. Absent or `[]`: no signing client | — | now (ANR-719; the **presence check at intake** reads it since ANR-1338: a prompt from a listed client — or from a token that names no client at all (fail closed, `Some("")`) — whose new user message (for an answer, its `resume` entry; for `startChildSession`, the body) carries no `metadata["vymalo.promptSignature"]`, or one that is not a compact JWS, is a **403** `prompt_signature_invalid` with `reason: invalid` before anything is written; an attach, a cancel and an A2UI action are never checked. No cryptography happens there; the rule that a `production` profile refuses an empty list is not built yet. A list that names a client needs `server.publicOrigin`) |
 | `artifacts` | the artifact store ([ADR 0032](../decisions/0032-files-from-agents-live-in-an-artifact-store.md)). Absent: no store, and a file an agent hands over is refused with "no artifact store configured". Present: `store` is required | — | now (S10) |
 | `artifacts.store` | `fs` \| `s3`; required with the section. Names only what this build compiled in: `fs` needs the Cargo feature `artifacts-fs`, `s3` needs `artifacts-s3`, else exit 78 naming it. The section of the store chosen is required and the other one is an error | — | now |
 | `artifacts.fs.root` | path (relative to this file's directory); required with `store: fs`. Made (mode `0700`) when missing. Every role must see the same directory (one machine, or a shared volume) | — | now |
@@ -595,6 +622,48 @@ The refusals name the key path (`usage.prices.models[1].cachedInput`) and say wh
 line is priced (one division per line, rounded half up, and what makes a line unpriced) is in
 [`chat-api.yaml`](chat-api.yaml) `GET /api/me/usage` and ADR 0065.
 
+### `promptStatement`
+
+*Built 2026-11-28 (ANR-1430; [ADR 0087](../decisions/0087-a-signing-app-signs-each-prompt-and-the-orchestrator-refuses-an-unsigned-one.md),
+the note of 2026-11-25).* On the cloud path the orchestrator signs a **prompt statement** of its own beside the person's
+envelope, and the verifier behind the model gateway's authorizer checks it. This section is the statement's `aud` and the
+key it signs with. **Absent: signing is off.** The process starts, and **no statement metadata goes with an agent's
+messages**, even to an agent whose card lists the `prompt-statement/v1` extension; a verifier must then refuse those
+calls. The file is read once at startup, so a change is a restart. The section has no variable.
+
+**The statement goes on the messages (ANR-1425, 2026-11-28):** with the section, the A2A client builds one at send time
+from the parts it sends (`content_sha256`, the A2A ids, `aud`, `agent`, and the `sub`, `azp`, `thread` and `src` the
+dispatcher knows) and signs it with the configured key, **only** when the live card lists the exact URI (ADR 0008, fail
+closed); it puts `{statement, user}` in the message's metadata with the URI activated. A message from a client the token
+names (`azp`) gets one; a message with no client (the proxy header, an MCP static token, a schedule) and every message
+of the orchestrator's own (a rework, an ask, the verifier) gets none. Nothing of the statement or the envelope is
+written to the log. The statement's `user` member is **`null`** today: the person's claims are computed at intake, where
+the integrity rule runs (ANR-903), but they are not carried to the send path, so the envelope rides beside the statement
+for the verifier to check on its own.
+
+| Key | Type, default | Replaces | When |
+|---|---|---|---|
+| `promptStatement.aud` | an origin in its normal form, like `https://gateway.example.com`: `http` or `https`, a lower-case host (an international name as punycode), a port only when it is not the scheme's default, and nothing after it, not even a slash; required with the section. The model gateway's origin: the `aud` of every statement, taken from here and never from a request. A deployment's value, not a constant | — | now |
+| `promptStatement.signer` | `static`, required with the section. The only signer built: an Ed25519 key and a certificate chain read from files, **never renewed or revoked**, which is why it is for tests and a `production` process refuses it. It needs the binary's off-by-default Cargo feature `prompt-signer-static`; a build without it refuses the file (exit 78) rather than signing nothing. The PKI signer is its own change | — | now |
+| `promptStatement.static.key` | **secret**, required with `signer: static`. The Ed25519 private key, a PKCS#8 PEM block (`openssl genpkey -algorithm ed25519`), by reference. A value that is not one stops the process at startup (exit 78), naming this key and never its text | — | now |
+| `promptStatement.static.chain` | a file of PEM certificates, 1 to 1024 characters, required with `signer: static`: the leaf first, the root left out. Relative to the configuration file's directory, read at startup, and the file must hold a `CERTIFICATE` block | — | now |
+
+A `production` process refuses `promptStatement.signer: static` (exit 78, naming the key): a deployment's signer is
+certified by a PKI and renews itself, and this one is a test signer. The same file starts in `development`, where the
+binary decides whether its feature is in the build. `promptStatement.aud` follows `server.publicOrigin`'s rules: an
+origin in its normal form, and `production` refuses a plain `http://` one except for `localhost`, `127.0.0.1` and
+`[::1]`. With no signer, nothing is signed: the section is the only way to have one, and a section without a signer is a
+shape error.
+
+```yaml [orchestrator.yaml]
+promptStatement:
+  aud: https://gateway.example.com
+  signer: static
+  static:
+    key: { file: /run/secrets/orchestrator/prompt-signer.key }
+    chain: /etc/orchestrator/prompt-signer-chain.pem
+```
+
 ### `toolServers`
 
 *Built 2026-10-02 ([ADR 0024](../decisions/0024-mcp-tools-attached-per-conversation.md), slice 8).* The MCP servers a person may
@@ -623,8 +692,8 @@ application, the API and the log hold only the part that is not secret. Replaces
 
 A server's `signing.key` is a secret of the contract too, by the same rules (a reference, resolved at startup, printed by `--print-config` as the
 reference): **the nineteenth in the schema**, counting the ones that later changes added (the run routes'
-`server.internal.token` and `server.internal.agents`, ADR 0084; `secrets.openbao.token` is the twentieth, and `server.internal.meter`, ADR 0108, the twenty-first); the list the test
-`the_secrets_are_the_twenty_one_the_contract_names` keeps is the authority. A server's `bearer` and each of its `headers` are two of the **fourteen** secrets of the contract (the ten of ADR 0032, the
+`server.internal.token` and `server.internal.agents`, ADR 0084; `secrets.openbao.token` is the twentieth, `server.internal.meter`, ADR 0108, the twenty-first, and `promptStatement.static.key`, ADR 0087, the twenty-second); the list the test
+`the_secrets_are_the_twenty_two_the_contract_names` keeps is the authority. A server's `bearer` and each of its `headers` are two of the **fourteen** secrets of the contract (the ten of ADR 0032, the
 two here and the two of `sharing`): a reference, resolved at startup, with an error that names the key and the variable or path and never a value, and
 printed by `--print-config` as the reference. The public part of each server (`id`, `name`, `description`, `icon`, `tools`,
 `agents`, the timeout) is what reaches the application; `GET /api/tool-servers` shows the first four and `agents`, never the
@@ -858,6 +927,9 @@ GET /api/config
 - `prompts` is **not configuration either**: it is the capability of the build ([ADR 0070](../decisions/0070-a-persons-prompt-library.md)). Its presence says this orchestrator serves the prompt library
   ([`prompts-v1.md`](prompts-v1.md)); an older one leaves it out and a client then offers no library. There is no switch to turn it off. `limit` (prompts per person and per page), `maxVariables`,
   `maxBodyBytes` and `maxRenderedBytes` are what the server enforces.
+- `windows` is **not configuration either**, and is **absent** unless this process serves the window tools ([ADR 0092](../decisions/0092-a-window-is-a-port-on-the-runs-side-and-the-orchestrator-serves-its-tools.md) decision 8,
+  [`windows-v1.md`](windows-v1.md)): `{ "adapters": ["fake"] }`, the adapters it has. Today the only one is `fake`, in a build with the Cargo feature `window-fake` (off in the image that ships), so a
+  client draws no window feature where the member is missing. It has no key in the file.
 - **Behind the identity layer**, like every `/api/*` route (401 without an identity, fail closed). The web asks for it
   after the edge has let the browser in, and nothing in it is needed before that.
 - `ui.history` is the one key that can be **absent**: it is served only by a process that serves the history route

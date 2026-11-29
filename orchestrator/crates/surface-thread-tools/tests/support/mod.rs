@@ -146,6 +146,7 @@ impl Harness {
         let app = Arc::new(
             App::new(
                 PortSet {
+                    prompt_signer: orch_ports::NoPromptSigner,
                     artifacts: orch_ports::NoArtifacts,
                     store: MemoryStore::new(),
                     wakeup: MemoryWakeup::new(),
@@ -349,7 +350,8 @@ impl Harness {
                     catalog: Some(catalog.clone()),
                     mentions: Vec::new(),
                     tier: None,
-                    prompt_signature: None,
+                    signed_prompt: None,
+                    client: None,
                 },
                 None,
                 None,
@@ -386,7 +388,8 @@ impl Harness {
                     catalog: Some(catalog.clone()),
                     mentions: Vec::new(),
                     tier: None,
-                    prompt_signature: None,
+                    signed_prompt: None,
+                    client: None,
                 },
                 None,
             )

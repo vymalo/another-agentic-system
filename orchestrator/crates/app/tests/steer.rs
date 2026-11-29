@@ -504,7 +504,8 @@ async fn mention_coder(app: &TestApp, id: ThreadId) {
                 tier_cap: None,
                 locale: None,
                 pick: None,
-                prompt_signature: None,
+                signed_prompt: None,
+                client: None,
                 user: alice(),
                 text: "echo @coder later".to_owned(),
                 message_id: Some("m-2".to_owned()),
@@ -705,6 +706,7 @@ fn gated_app(w: &World) -> Arc<TestApp> {
     Arc::new(
         App::new(
             PortSet {
+                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: w.store.clone(),
                 wakeup: w.wakeup.clone(),

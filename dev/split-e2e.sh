@@ -40,7 +40,7 @@
 #   COMPOSE_PROFILES  app,split unless set, so `docker compose` can address the worker services
 #   TIMEOUT           120    seconds to wait for each step
 #
-# Needs curl, jq and docker compose (and /proc or uuidgen for a UUID; the metrics are read from inside the network, through the `edge`
+# Needs curl, jq and docker compose (and python3 for a v7 UUID; /proc or uuidgen, which make a v4, are the fallback; the metrics are read from inside the network, through the `edge`
 # container, and the database through the `postgres` container). Verified by CI only, in
 # .github/workflows/coder-e2e.yml.
 set -eu
@@ -82,7 +82,7 @@ api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2
   curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
 }
 
-uuid() { cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }
+uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
 metrics() { # metrics SERVICE: the /metrics text of a service, read from inside the compose network
   docker compose exec -T edge wget -qO- "http://$1:8080/metrics"
@@ -218,11 +218,13 @@ fi
 
 # --- the events -----------------------------------------------------------------------------------------------------
 # The frames are cut into runs at each RUN_STARTED. A run whose frames are all RUN_STARTED, STATE_SNAPSHOT and
-# RUN_FINISHED holds no work of the agent (a title or a rename outside a run is one: docs/api/agui.md "Titles"),
-# so only the other runs are the agent's. Any RUN_ERROR frame counts, in whatever run.
+# RUN_FINISHED holds no work of the agent (a title or a rename outside a run is one: docs/api/agui.md "Titles"), and
+# neither does one that adds only the suggestions card (`vymalo.suggestions`, ADR 0035, which dev/orchestrator.yaml
+# turns on: docs/api/agui.md "Suggestions"), so only the other runs are the agent's. Any RUN_ERROR frame counts, in whatever run.
 # shellcheck disable=SC2016 # a jq program: its $ are jq's
 agent_runs='def runs: reduce .[] as $f ([]; if $f.type == "RUN_STARTED" then . + [[$f]] elif length == 0 then . else .[length - 1] += [$f] end);
-  def state_only: all(.[]; .type == "RUN_STARTED" or .type == "STATE_SNAPSHOT" or .type == "RUN_FINISHED");
+  def state_only: all(.[]; .type == "RUN_STARTED" or .type == "STATE_SNAPSHOT" or .type == "RUN_FINISHED"
+    or (.type == "ACTIVITY_SNAPSHOT" and .activityType == "vymalo.suggestions"));
   [runs[] | select(state_only | not)]'
 dones=$(jq -r "$agent_runs"' | [.[] | select(.[-1].type == "RUN_FINISHED" and (.[-1].outcome.type // "success") == "success")] | length' "$events" 2>/dev/null || echo '?')
 agent_total=$(jq -r "$agent_runs"' | length' "$events" 2>/dev/null || echo '?')

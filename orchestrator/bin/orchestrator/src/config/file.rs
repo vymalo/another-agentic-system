@@ -27,6 +27,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::{self, Read as _};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+#[cfg(feature = "prompt-signer-static")]
+use std::sync::Arc;
 use std::time::Duration;
 
 use orch_app::{PublicConfig, TaskSettings, ToolServerInfo, UiHistory, UiSettings};
@@ -37,8 +39,8 @@ use secrecy::SecretString;
 use serde_json::{Map, Value};
 
 use super::{
-    Args, Config, ConfigError, EndpointSettings, InternalSettings, LogFormat, ModelsSettings,
-    Resolved, Surface, flag, number, parse_surfaces,
+    Args, Config, ConfigError, ConfiguredSigner, EndpointSettings, InternalSettings, LogFormat,
+    ModelsSettings, Resolved, Surface, flag, number, parse_surfaces,
 };
 use crate::artifacts::{ArtifactSettings, S3Settings, StoreSettings, UploadLimits};
 use crate::user_tools::UserToolsSettings;
@@ -634,7 +636,7 @@ const MODEL_BASE_URL: &[&str] = &["models", "endpoints", "default", "baseUrl"];
 const GENERIC_SECRETS: &[&str] = &["webhooks", "generic", "secrets"];
 const GITHUB_SECRETS: &[&str] = &["webhooks", "github", "secrets"];
 
-/// Every variable that has a key (51 of the 53 names; `HOSTNAME` and `RUST_LOG` have none), the
+/// Every variable that has a key (57 of the 59 names; `HOSTNAME` and `RUST_LOG` have none), the
 /// first of a group before the rest of it.
 const SETTINGS: &[Setting] = &[
     setting("DATABASE_URL", &["database", "url"], Kind::Secret, |a| {
@@ -905,6 +907,42 @@ const SETTINGS: &[Setting] = &[
         &["database", "maxConnections"],
         Kind::Uint,
         |a| &a.database_max_connections,
+    ),
+    setting(
+        "DATABASE_POOL_MAX_CONNECTIONS",
+        &["database", "pool", "maxConnections"],
+        Kind::Uint,
+        |a| &a.database_pool_max_connections,
+    ),
+    setting(
+        "DATABASE_POOL_MIN_CONNECTIONS",
+        &["database", "pool", "minConnections"],
+        Kind::Uint,
+        |a| &a.database_pool_min_connections,
+    ),
+    setting(
+        "DATABASE_POOL_ACQUIRE_TIMEOUT_MS",
+        &["database", "pool", "acquireTimeoutMs"],
+        Kind::Uint,
+        |a| &a.database_pool_acquire_timeout_ms,
+    ),
+    setting(
+        "DATABASE_POOL_IDLE_TIMEOUT_MS",
+        &["database", "pool", "idleTimeoutMs"],
+        Kind::Uint,
+        |a| &a.database_pool_idle_timeout_ms,
+    ),
+    setting(
+        "DATABASE_POOL_MAX_LIFETIME_MS",
+        &["database", "pool", "maxLifetimeMs"],
+        Kind::Uint,
+        |a| &a.database_pool_max_lifetime_ms,
+    ),
+    setting(
+        "DATABASE_STATEMENT_TIMEOUT_MS",
+        &["database", "statementTimeoutMs"],
+        Kind::Uint,
+        |a| &a.database_statement_timeout_ms,
     ),
     setting(
         "DISPATCHER_CONCURRENCY",
@@ -1456,7 +1494,10 @@ fn project(
 ) -> Result<(Args, Resolved), ConfigError> {
     let c = &valid.config;
     let s = &valid.secrets;
+    // The prompt statement (ADR 0087): its aud and its signer, or signing off.
+    let (prompt_statement_aud, prompt_signer) = prompt_signer_of(valid)?;
     let set_in_tree = |key: &[&str]| get(tree, key).is_some();
+    let pool = c.database.pool_values();
     let some = |v: String| Some(v);
     let join = |v: &[String]| (!v.is_empty()).then(|| v.join(","));
     let mut a = Args {
@@ -1480,7 +1521,12 @@ fn project(
         shutdown_grace_secs: some(c.server.shutdown_grace_secs.to_string()),
         instance_id: c.server.instance_id.clone(),
         log_format: some(c.log.format.as_str().to_owned()),
-        database_max_connections: some(c.database.max_connections.to_string()),
+        database_pool_max_connections: some(pool.max_connections.to_string()),
+        database_pool_min_connections: some(pool.min_connections.to_string()),
+        database_pool_acquire_timeout_ms: some(pool.acquire_timeout_ms.to_string()),
+        database_pool_idle_timeout_ms: some(pool.idle_timeout_ms.to_string()),
+        database_pool_max_lifetime_ms: some(pool.max_lifetime_ms.to_string()),
+        database_statement_timeout_ms: some(c.database.statement_timeout_ms.to_string()),
         dispatcher_concurrency: some(c.dispatcher.concurrency.to_string()),
         outbox_lease_secs: some(c.dispatcher.outbox_lease_secs.to_string()),
         inbox_lease_secs: some(c.inbox.lease_secs.to_string()),
@@ -1569,6 +1615,9 @@ fn project(
                     windowed: c.ui.history.windowed,
                 }),
             },
+            // the capability of the process, set where the surfaces are known
+            // (`Config::public_config`)
+            windows: None,
         }),
         // The retention of the usage ledger and its price table (ADR 0065), read exactly.
         usage: usage_of(valid)?,
@@ -1593,6 +1642,14 @@ fn project(
             .map(|cors| cors.allowed_origins.clone())
             .unwrap_or_default(),
         min_client_version: c.server.min_client_version.clone(),
+        // an empty value is none; the file's rules have refused it where one is needed
+        public_origin: c
+            .server
+            .public_origin
+            .clone()
+            .filter(|origin| !origin.is_empty()),
+        prompt_statement_aud,
+        prompt_signer,
         // The run routes' own listener (ADR 0084 decision 5), only when the file has the section.
         internal: internal_settings(valid)?,
         #[cfg(feature = "surface-webhook")]
@@ -1601,6 +1658,49 @@ fn project(
         webhook_github: webhook_values(&s.webhook_github, "WEBHOOK_GITHUB_SECRETS"),
     };
     Ok((a, resolved))
+}
+
+/// The prompt statement (ADR 0087): its `aud`, and the signer when the file selects one. A build
+/// without the feature `prompt-signer-static` **refuses** a file that selects the static signer
+/// (exit 78), never quietly signing nothing; the key and the chain were read and checked by the
+/// rules pass, and the signer refuses a key that is not an Ed25519 one or a leaf that certifies
+/// another key. The error names the key and never holds the key.
+fn prompt_signer_of(valid: &Validated) -> Result<(Option<String>, ConfiguredSigner), ConfigError> {
+    let Some(statement) = &valid.config.prompt_statement else {
+        return Ok((None, ConfiguredSigner::None));
+    };
+    let aud = statement.aud.clone();
+    #[cfg(not(feature = "prompt-signer-static"))]
+    {
+        let _ = (&statement.signer, &aud);
+        Err(ConfigError::PromptSignerNotCompiled)
+    }
+    #[cfg(feature = "prompt-signer-static")]
+    {
+        match statement.signer {
+            orch_config::PromptSignerKind::Static => {
+                let missing = |key: &str| ConfigError::PromptSigner(format!("{key}: required"));
+                let key = valid
+                    .secrets
+                    .prompt_statement_key
+                    .as_ref()
+                    .ok_or_else(|| missing("promptStatement.static.key"))?;
+                let chain = valid
+                    .secrets
+                    .prompt_statement_chain
+                    .as_ref()
+                    .ok_or_else(|| missing("promptStatement.static.chain"))?;
+                let signer = orch_prompt_signer_static::StaticPromptSigner::from_pem(
+                    key.expose(),
+                    chain.expose(),
+                )
+                .map_err(|error| {
+                    ConfigError::PromptSigner(format!("promptStatement.static: {error}"))
+                })?;
+                Ok((Some(aud), ConfiguredSigner::Static(Arc::new(signer))))
+            }
+        }
+    }
 }
 
 /// The artifact store of the valid file, in the terms of this process: the directory resolved
@@ -1787,6 +1887,20 @@ fn models_of(valid: &Validated) -> ModelsSettings {
                 max_chars: usize::try_from(t.max_chars).unwrap_or(usize::MAX),
                 min_new_messages: t.recompute.min_new_messages,
                 ..TaskSettings::new(TaskKind::Description, &t.endpoint, &t.model)
+                    .with_timeout(timeout)
+            },
+        );
+    }
+    if let Some(t) = &c.tasks.suggestions
+        && let Some(timeout) = timeout_of(&t.endpoint)
+    {
+        tasks.insert(
+            TaskKind::Suggestions,
+            TaskSettings {
+                guidance: valid.prompts.suggestions.clone(),
+                max_tokens: t.max_tokens,
+                language: language_rule(t.language),
+                ..TaskSettings::new(TaskKind::Suggestions, &t.endpoint, &t.model)
                     .with_timeout(timeout)
             },
         );
@@ -2132,6 +2246,13 @@ threadTools:
                 "/etc/orch/prompts/description.md",
                 "Say what the person wants.\n".to_owned(),
             ),
+            (
+                "/etc/orch/prompt-chain.pem",
+                include_str!(
+                    "../../../../crates/prompt-signer-static/tests/vectors/chain.test-only.pem"
+                )
+                .to_owned(),
+            ),
         ]);
         Loaded::load(args_of(pairs), flags, env_of(pairs), move |path| {
             files
@@ -2150,6 +2271,64 @@ threadTools:
             ConfigError::Document(lines) => lines,
             other => vec![other.to_string()],
         }
+    }
+
+    /// The prompt statement (ADR 0087): its signer is built only with the feature, and a build
+    /// without it refuses a file that selects it (exit 78), never signing nothing.
+    const STATEMENT: &str = "\
+promptStatement:
+  aud: https://gateway.example.com
+  signer: static
+  static:
+    key: { env: PROMPT_SIGNER_KEY }
+    chain: /etc/orch/prompt-chain.pem
+";
+
+    #[cfg(not(feature = "prompt-signer-static"))]
+    #[test]
+    fn a_static_prompt_signer_without_its_feature_stops_startup() {
+        let mut pairs = base();
+        pairs.push(("PROMPT_SIGNER_KEY", KEY));
+        let Err(error) = load_file_only(&pairs, &format!("{FILE}{STATEMENT}")) else {
+            panic!("a build without the feature must refuse the static signer");
+        };
+        assert!(
+            matches!(error, ConfigError::PromptSignerNotCompiled),
+            "{error:?}"
+        );
+        assert!(
+            error.to_string().contains("prompt-signer-static"),
+            "{error}"
+        );
+    }
+
+    #[cfg(feature = "prompt-signer-static")]
+    #[test]
+    fn the_static_prompt_signer_is_built_when_its_feature_is_in() {
+        use orch_ports::{PromptSigner as _, SignerState};
+        let mut pairs = base();
+        pairs.push((
+            "PROMPT_SIGNER_KEY",
+            include_str!(
+                "../../../../crates/prompt-signer-static/tests/vectors/orchestrator.test-only.key.pem"
+            ),
+        ));
+        let config = load_file_only(&pairs, &format!("{FILE}{STATEMENT}"))
+            .unwrap()
+            .config;
+        assert_eq!(
+            config.prompt_statement_aud.as_deref(),
+            Some("https://gateway.example.com")
+        );
+        assert!(matches!(&config.prompt_signer, ConfiguredSigner::Static(_)));
+        assert_eq!(config.prompt_signer.state(), SignerState::Ready);
+    }
+
+    #[test]
+    fn no_prompt_statement_leaves_signing_off() {
+        let config = load_file_only(&base(), FILE).unwrap().config;
+        assert!(config.prompt_statement_aud.is_none());
+        assert!(matches!(config.prompt_signer, ConfiguredSigner::None));
     }
 
     const JWT: &str = "\
@@ -2525,6 +2704,56 @@ auth:
         assert_eq!(from_file.listen_addr.port(), 9000);
         assert!(!from_file.steps_record_io);
         assert_eq!(from_file.log_format, LogFormat::Text);
+    }
+
+    #[test]
+    fn the_pool_keys_of_the_file_reach_the_config_and_a_variable_wins_over_them() {
+        let file = FILE.replace(
+            "  maxConnections: 7\n",
+            "  pool: { maxConnections: 21, minConnections: 3, acquireTimeoutMs: 4000, idleTimeoutMs: 90000, maxLifetimeMs: 600000 }\n  statementTimeoutMs: 15000\n",
+        );
+        let loaded = load_file_only(&base(), &file).unwrap();
+        let c = &loaded.config;
+        assert_eq!(
+            (
+                c.database_max_connections,
+                c.database_min_connections,
+                c.database_acquire_timeout_ms,
+                c.database_idle_timeout_ms,
+                c.database_max_lifetime_ms,
+                c.database_statement_timeout_ms,
+            ),
+            (21, 3, 4000, 90_000, 600_000, 15_000)
+        );
+        let mut pairs = base();
+        pairs.extend([
+            ("DATABASE_POOL_MIN_CONNECTIONS", "5"),
+            ("DATABASE_STATEMENT_TIMEOUT_MS", "0"),
+        ]);
+        let c = load_file_only(&pairs, &file).unwrap().config;
+        assert_eq!(c.database_min_connections, 5);
+        assert_eq!(c.database_statement_timeout_ms, 0);
+        // the older name, set in the file, and the new one, set by a variable, must agree
+        let mut pairs = base();
+        pairs.push(("DATABASE_POOL_MAX_CONNECTIONS", "12"));
+        let errors = lines(load_file_only(&pairs, FILE));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.starts_with("database.maxConnections: is the alias")),
+            "{errors:?}"
+        );
+        // a minimum above the size is a refusal naming its key
+        let errors = lines(load_file_only(
+            &base(),
+            &FILE.replace("  maxConnections: 7\n", "  pool: { minConnections: 11 }\n"),
+        ));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.starts_with("database.pool.minConnections")),
+            "{errors:?}"
+        );
     }
 
     #[test]
@@ -2977,6 +3206,11 @@ tasks:
     system: { file: prompts/description.md }
     maxChars: 200
     recompute: { minNewMessages: 6 }
+  suggestions:
+    endpoint: small
+    model: small-model
+    system: { inline: 'Offer three next questions.' }
+    maxTokens: 128
 ui: { showDescriptions: false, history: { initialTurns: 5, pageTurns: 8, windowed: false }, languages: [fr-FR, de-DE] }
 server: { history: { maxTurns: 30, maxPageBytes: 1048576 } }
 ";
@@ -3008,6 +3242,21 @@ server: { history: { maxTurns: 30, maxPageBytes: 1048576 } }
         );
         assert_eq!(description.max_tokens, 160);
         assert_eq!(description.timeout, Duration::from_secs(9));
+        let suggestions = &app.tasks[&TaskKind::Suggestions];
+        assert_eq!(
+            (suggestions.endpoint.as_str(), suggestions.model.as_str()),
+            ("small", "small-model")
+        );
+        assert_eq!(
+            suggestions.guidance.as_deref(),
+            Some("Offer three next questions.")
+        );
+        assert_eq!(suggestions.max_tokens, 128);
+        assert_eq!(
+            suggestions.timeout,
+            Duration::from_secs(4),
+            "its endpoint's"
+        );
         assert!(!app.public.ui.show_descriptions);
         assert_eq!(app.public.ui.languages, ["fr-FR", "de-DE"]);
         // `ui.history` and `server.history` (ADR 0059) reach the application: the key of the
@@ -3793,13 +4042,13 @@ provisioner:
                 s.var
             );
         }
-        // 56 variables have a key; the build without `agent-local` has no flag for one of them.
+        // 62 variables have a key; the build without `agent-local` has no flag for one of them.
         assert_eq!(
             SETTINGS.len(),
             if cfg!(feature = "agent-local") {
-                56
+                62
             } else {
-                55
+                61
             }
         );
     }

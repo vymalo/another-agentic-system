@@ -172,6 +172,12 @@ pub struct Config {
     /// Authentication.
     #[serde(default)]
     pub auth: Auth,
+    /// The prompt statement the orchestrator signs on the cloud path (ADR 0087, the note of
+    /// 2026-11-25): the `aud` it is for and the signer. Absent: signing is off, and **no statement
+    /// metadata goes with an agent's messages**, even to an agent whose card lists the
+    /// `prompt-statement/v1` extension.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_statement: Option<PromptStatement>,
     /// The MCP servers a person may attach to a conversation (ADR 0024), in the order the web
     /// lists them. Absent or empty: nothing is attachable. At most 64.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -427,6 +433,16 @@ pub struct Server {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(length(min = 1))]
     pub surfaces: Option<Vec<Surface>>,
+    /// The deployment's canonical API origin, the `aud` a person's signed prompt is for (ADR 0087,
+    /// decision 2). It is taken from here and **never** from a request (`Host` and `X-Forwarded-*`
+    /// included); a signing app takes it from its own configuration. Written in its normal form: `http`
+    /// or `https`, a lower-case host (an international name as punycode), a port only when it is not the
+    /// scheme's default, and nothing after it, not even a slash, for example
+    /// `https://chat.example.com`; a `production` process takes `http` only for the loopback.
+    /// **Required when `auth.signingClients` lists a client** (absent or empty, the process does not
+    /// start); with none listed it may be absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_origin: Option<String>,
     /// The public origin of the chat, for example `https://chat.example.com`: the MCP surface
     /// gives `start_job` a `web_url` from it. Replaces `ORCH_PUBLIC_URL`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -575,6 +591,7 @@ impl Default for Server {
             role: Role::default(),
             instance_id: None,
             surfaces: None,
+            public_origin: None,
             public_url: None,
             shutdown_grace_secs: default_shutdown_grace_secs(),
             environment: Environment::default(),
@@ -631,15 +648,113 @@ pub struct Database {
     /// be the same text as `url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direct_url: Option<SecretRef>,
-    /// The pool size, at least 2: the wakeup listener holds one (default 10). Replaces
-    /// `DATABASE_MAX_CONNECTIONS`.
-    #[serde(default = "default_max_connections")]
+    /// The pool size, at least 2 (default 10): the alias of `pool.maxConnections`, kept so that a
+    /// file written before `pool` keeps working; the new name is preferred. Setting both to
+    /// different numbers is an error. Replaces `DATABASE_MAX_CONNECTIONS`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(range(min = 2))]
-    pub max_connections: u64,
+    pub max_connections: Option<u64>,
+    /// The pool on `url`: its size, the connections it keeps, how long a call waits and how long a
+    /// connection lives. Every key is optional and the defaults are what the pool always did.
+    #[serde(default, skip_serializing_if = "DatabasePool::is_empty")]
+    pub pool: DatabasePool,
+    /// How long one statement of a request may run, in milliseconds (default 30000; `0` is no
+    /// limit). Applied to every transaction as a `SET LOCAL statement_timeout`, so a transaction
+    /// that the planner or a lock makes misbehave gives its pooled connection back instead of
+    /// holding it (a transaction-mode pooler is unaffected: the setting ends with the
+    /// transaction). The `LISTEN` connection and the migrations are exempt. Replaces
+    /// `DATABASE_STATEMENT_TIMEOUT_MS`.
+    #[serde(default = "default_statement_timeout_ms")]
+    pub statement_timeout_ms: u64,
 }
 
-fn default_max_connections() -> u64 {
-    10
+/// The pool of `database.url` (ADR 0076, amended 2026-11-28). Deadpool has a size and the three
+/// timeouts of a wait, a creation and a recycling; the minimum, the idle timeout and the lifetime
+/// are kept by a task of the orchestrator (`orch-pg-connect`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DatabasePool {
+    /// The most connections the pool holds, at least 2 (default 10). The same setting as the alias
+    /// `database.maxConnections`, whose name is older. Replaces `DATABASE_POOL_MAX_CONNECTIONS`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 2))]
+    pub max_connections: Option<u64>,
+    /// Connections kept open when idle, from `0` (the default) to `maxConnections`: the pool opens
+    /// them in the background and an idle timeout never closes below them. Replaces
+    /// `DATABASE_POOL_MIN_CONNECTIONS`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_connections: Option<u64>,
+    /// How long a call waits for a connection, for the making of one and for the check of one it
+    /// takes back, in milliseconds, at least 1 (default 30000). Replaces
+    /// `DATABASE_POOL_ACQUIRE_TIMEOUT_MS`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1))]
+    pub acquire_timeout_ms: Option<u64>,
+    /// An idle connection above `minConnections` is closed after this many milliseconds; `0` is
+    /// never (the default). Replaces `DATABASE_POOL_IDLE_TIMEOUT_MS`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_timeout_ms: Option<u64>,
+    /// A connection is replaced once it is this many milliseconds old (when it is idle); `0` is
+    /// never (the default). Replaces `DATABASE_POOL_MAX_LIFETIME_MS`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_lifetime_ms: Option<u64>,
+}
+
+impl DatabasePool {
+    /// No key is set.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self == &Self::default()
+    }
+}
+
+/// The pool's numbers with every default and the alias applied ([`Database::pool_values`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PoolValues {
+    /// The most connections.
+    pub max_connections: u64,
+    /// Connections kept open when idle.
+    pub min_connections: u64,
+    /// The wait for a connection, in milliseconds.
+    pub acquire_timeout_ms: u64,
+    /// An idle connection above the minimum is closed after this; `0` is never.
+    pub idle_timeout_ms: u64,
+    /// A connection is replaced after this; `0` is never.
+    pub max_lifetime_ms: u64,
+}
+
+impl Database {
+    /// The size the file asks for: `pool.maxConnections`, else its alias `maxConnections`.
+    #[must_use]
+    pub fn effective_max_connections(&self) -> Option<u64> {
+        self.pool.max_connections.or(self.max_connections)
+    }
+
+    /// The pool's numbers, the defaults applied.
+    #[must_use]
+    pub fn pool_values(&self) -> PoolValues {
+        PoolValues {
+            max_connections: self
+                .effective_max_connections()
+                .unwrap_or(DEFAULT_POOL_MAX_CONNECTIONS),
+            min_connections: self.pool.min_connections.unwrap_or(0),
+            acquire_timeout_ms: self
+                .pool
+                .acquire_timeout_ms
+                .unwrap_or(DEFAULT_POOL_ACQUIRE_TIMEOUT_MS),
+            idle_timeout_ms: self.pool.idle_timeout_ms.unwrap_or(0),
+            max_lifetime_ms: self.pool.max_lifetime_ms.unwrap_or(0),
+        }
+    }
+}
+
+/// The default `database.pool.maxConnections`.
+pub const DEFAULT_POOL_MAX_CONNECTIONS: u64 = 10;
+/// The default `database.pool.acquireTimeoutMs`.
+pub const DEFAULT_POOL_ACQUIRE_TIMEOUT_MS: u64 = 30_000;
+
+fn default_statement_timeout_ms() -> u64 {
+    30_000
 }
 
 /// The dispatcher.
@@ -1180,6 +1295,9 @@ pub struct Tasks {
     /// The thread description. Absent: threads have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<DescriptionTask>,
+    /// The suggestions offered under a job's finished answer. Absent: none are offered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggestions: Option<SuggestionsTask>,
 }
 
 /// The title task: after the agent's first reply, the model is asked for a 3 to 6 word title.
@@ -1264,6 +1382,36 @@ pub struct Recompute {
 
 fn default_min_new_messages() -> u32 {
     4
+}
+
+/// The suggestions task: after a job's final answer, the model is asked for at most three short
+/// next things the person could say (ADR 0035, amended 2026-11-28).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SuggestionsTask {
+    /// The name of an endpoint in `models.endpoints`.
+    #[schemars(length(min = 1))]
+    pub endpoint: String,
+    /// The model's name at the endpoint.
+    #[schemars(length(min = 1))]
+    pub model: String,
+    /// The guidance that says what to write and in what style, in place of the core's own; read
+    /// once at startup. The core always adds the form of the answer (at most three suggestions,
+    /// one per line, at most 80 characters each), the data clause, the fence around the
+    /// conversation and the language line, last, whatever this says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system: Option<Prompt>,
+    /// Most tokens of answer, 1 to 512 (default 200).
+    #[serde(default = "default_suggestions_max_tokens")]
+    #[schemars(range(min = 1, max = 512))]
+    pub max_tokens: u32,
+    /// The language of the suggestions: the person's (`conversation`, the default) or a fixed one.
+    #[serde(default)]
+    pub language: Language,
+}
+
+fn default_suggestions_max_tokens() -> u32 {
+    200
 }
 
 impl Default for Recompute {
@@ -2279,6 +2427,63 @@ pub struct Auth {
     pub roles: Option<BTreeMap<String, AuthRole>>,
 }
 
+/// The prompt statement the orchestrator signs on the cloud path (ADR 0087, the note of 2026-11-25).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PromptStatement {
+    /// The statement's `aud`: the model gateway's origin, the one the verifier behind its
+    /// authorizer expects (ADR 0087, the note of 2026-11-25). It is a deployment's value, so it is
+    /// configuration and not a constant. Written in its normal form like `server.publicOrigin`:
+    /// `http` or `https`, a lower-case host (an international name as punycode), a port only when it
+    /// is not the scheme's default, and nothing after it, not even a slash, for example
+    /// `https://gateway.example.com`; a `production` process takes `http` only for the loopback.
+    pub aud: String,
+    /// The signer. `static` is the only one built: an Ed25519 key and a certificate chain from
+    /// files, never renewed, **for tests**; it needs the Cargo feature `prompt-signer-static` of
+    /// the binary and is refused when `server.environment` is `production` (a deployment's signer is
+    /// certified by a PKI, its own change). The section is absent when nothing is signed.
+    pub signer: PromptSignerKind,
+    /// `promptStatement.static`: the key and chain of the static signer. Required with
+    /// `signer: static`, and refused with any other signer.
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "static")]
+    pub static_signer: Option<PromptStatementStatic>,
+}
+
+/// Which prompt signer the deployment uses (ADR 0087). Closed, so a kind added later fails to
+/// compile wherever one is matched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum PromptSignerKind {
+    /// An Ed25519 key and a certificate chain read from files, never renewed or revoked. It is
+    /// **not for a deployment**: it is the test signer, refused when `server.environment` is
+    /// `production`, and it needs the binary's off-by-default Cargo feature `prompt-signer-static`.
+    Static,
+}
+
+impl PromptSignerKind {
+    /// The name used in the file.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            PromptSignerKind::Static => "static",
+        }
+    }
+}
+
+/// The static prompt signer's two files (ADR 0087). **Not for a deployment.**
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PromptStatementStatic {
+    /// The Ed25519 private key the statement is signed with, a PKCS#8 PEM block
+    /// (`openssl genpkey -algorithm ed25519`), **a secret** by reference. A value that is not one
+    /// stops the process at startup (exit 78), naming this key and never its text.
+    pub key: SecretRef,
+    /// A file of PEM certificates: the leaf first, the root left out. Relative to the configuration
+    /// file's directory, read at startup. A certificate is public, but it is read through the same
+    /// door as a secret.
+    #[schemars(length(min = 1, max = 1024))]
+    pub chain: String,
+}
+
 /// How DPoP proofs are checked (`auth.dpop`, RFC 9449, ADR 0054).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2626,7 +2831,10 @@ pub struct Jwt {
     /// oauth2-proxy passing the ID token this is oauth2-proxy's client id.
     #[schemars(length(min = 1))]
     pub audiences: Vec<String>,
-    /// Where the issuer's keys (a JWKS) are, when not in its discovery document.
+    /// Where the issuer's keys (a JWKS) are, when not in its discovery document: for example the
+    /// issuer's in-cluster Service, while `issuer` stays its public name (`iss` is still compared
+    /// with `issuer`). `https://`, or in production `http://` to a cluster-local name
+    /// (`<service>.<namespace>.svc`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jwks_url: Option<String>,
     /// The claim whose value is the user, and so the owner of what the person creates (default

@@ -25,6 +25,7 @@ pub mod bearer;
 pub mod chat_model;
 pub mod credential_broker;
 pub mod entitlement;
+pub mod key_prover;
 pub mod memory_notes;
 pub mod pending_authorizations;
 pub mod platform_client_certificates;
@@ -85,6 +86,7 @@ macro_rules! thread_store_conformance {
             delegate_rows_keep_their_mentions steer_rows_keep_their_mentions
             ui_catalog_event_by_digest agent_step_roundtrip thread_titled_roundtrip
             title_rows_are_unordered_and_roundtrip thread_described_roundtrip
+            thread_suggested_roundtrip
             a_fork_starts_with_the_description_it_is_given
             inbox_dedupes_by_source_and_key inbox_claims_are_leases_and_lapse
             inbox_claimers_never_share_a_row inbox_parks_and_rearms_in_one_commit
@@ -233,6 +235,7 @@ macro_rules! agent_client_conformance {
             a_plain_message_under_a_cap_is_not_sent_to_an_agent_that_lists_tiers
             a_locale_never_holds_a_message_back
             a_pick_is_refused_by_an_agent_that_does_not_offer_it
+            attachments_are_carried_or_refused_never_dropped
         );
     };
     (@cases $make:path; $($case:ident)*) => {

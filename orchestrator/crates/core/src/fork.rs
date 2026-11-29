@@ -20,7 +20,8 @@ use crate::ids::{AgentId, ThreadId, UserId};
 use crate::locale::LocaleHint;
 use crate::mention::Mention;
 use crate::pick::ModelPick;
-use crate::prompt_signature::PromptSignature;
+use crate::prompt_signature::SignedPrompt;
+use crate::suggestions::SuggestionsLedger;
 use crate::thread::{AgentTarget, ThreadRecord, ThreadState};
 use crate::title::{TitleLedger, agent_words};
 use crate::tools::attached_by;
@@ -215,6 +216,7 @@ pub fn fork_cut(events: &[Event], parent: ThreadState, at: ForkPoint) -> Result<
                 | EventKind::AgentStep
                 | EventKind::ThreadTitled
                 | EventKind::ThreadDescribed
+                | EventKind::ThreadSuggested
                 | EventKind::ToolsAttached
                 | EventKind::ToolsDetached
                 | EventKind::AskStarted
@@ -251,6 +253,9 @@ pub fn fork_cut(events: &[Event], parent: ThreadState, at: ForkPoint) -> Result<
 /// * `description`: the parent's ledger ([`DescriptionLedger`]) with nothing in flight and no job
 ///   asked: the fork has the parent's description, a person's stays final, and the fork's first job
 ///   to end asks as any job does (ADR 0035).
+/// * `suggestions`: **nothing** ([`SuggestionsLedger::inherited`](crate::SuggestionsLedger::inherited)):
+///   suggestions are scoped to the job that asked, and the fork's jobs are its own, so its first
+///   job to end asks (ADR 0035, amended 2026-11-28).
 /// * `tools`: the servers the copied events leave attached ([`attached_by`]): the copy says they
 ///   were attached, so the fork has them. (The application drops those its agent may not use.)
 /// * the UI catalog ledger is **empty**: a fork is a new A2A context and its agent has been sent
@@ -292,6 +297,7 @@ pub fn forked_snapshot(
             verification,
             title: title.inherited(),
             description: description.inherited(),
+            suggestions: SuggestionsLedger::default().inherited(),
             tools: attached_by(copied),
             ..Job::default()
         },
@@ -381,11 +387,11 @@ pub struct Replacement {
     pub locale: Option<LocaleHint>,
     /// The model and reasoning effort picked for the message (ADR 0086), checked against the live card before anything is written, and carried as the tier is.
     pub pick: Option<ModelPick>,
-    /// The person's prompt signature for the message (ADR 0087), as for
+    /// The person's signed prompt for the message (ADR 0087), as for
     /// [`Input::UserMessage`](crate::Input::UserMessage): carried to the fork's delegation, never to
     /// the log. An edit carries one too: what it replaces is the person's words, written by them
     /// through the route that edits (ADR 0087, decision 3).
-    pub prompt_signature: Option<PromptSignature>,
+    pub signed_prompt: Option<SignedPrompt>,
     /// The run (AG-UI `runId`) the message opens, which names the response that streams it.
     pub run_id: Option<String>,
     /// Where the message came from.
@@ -393,14 +399,14 @@ pub struct Replacement {
 }
 
 impl Replacement {
-    /// The replacement of an edit: the screen's message with its catalog and the person's prompt
-    /// signature (ADR 0087: an edit is the person's words too), no mentions, no run, from the AG-UI
+    /// The replacement of an edit: the screen's message with its catalog and the person's signed
+    /// prompt (ADR 0087: an edit is the person's words too), no mentions, no run, from the AG-UI
     /// surface (the only one that edits).
     pub fn edit(
         text: String,
         message_id: Option<String>,
         catalog: Option<UiCatalogData>,
-        prompt_signature: Option<PromptSignature>,
+        signed_prompt: Option<SignedPrompt>,
     ) -> Self {
         Self {
             text,
@@ -411,7 +417,7 @@ impl Replacement {
             tier_cap: None,
             locale: None,
             pick: None,
-            prompt_signature,
+            signed_prompt,
             run_id: None,
             origin: Origin::Agui,
         }
@@ -454,7 +460,10 @@ pub fn fork_commit(
             tier_cap: replacement.tier_cap,
             locale: replacement.locale,
             pick: replacement.pick,
-            prompt_signature: replacement.prompt_signature,
+            signed_prompt: replacement.signed_prompt,
+            // A fork's first message is not signed yet: the client its token named does not ride
+            // the fork request (a follow-up), so no statement is made for it.
+            client: None,
         },
     )?;
     commands.extend(more);
@@ -629,6 +638,7 @@ pub fn fork_history(copied: &[Event]) -> ForkHistory {
             | EventBody::AgentStep(_)
             | EventBody::ThreadTitled(_)
             | EventBody::ThreadDescribed(_)
+            | EventBody::ThreadSuggested(_)
             | EventBody::ToolsAttached(_)
             | EventBody::ToolsDetached(_)
             | EventBody::AskStarted(_)

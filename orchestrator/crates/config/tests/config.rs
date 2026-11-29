@@ -62,7 +62,7 @@ fn a_minimal_file_is_valid_and_every_default_is_filled_in() {
     assert_eq!(c.server.listen, "0.0.0.0:8080");
     assert_eq!(c.server.role, Role::All);
     assert_eq!(c.server.shutdown_grace_secs, 15);
-    assert_eq!(c.database.max_connections, 10);
+    assert_eq!(c.database.pool_values().max_connections, 10);
     assert_eq!(c.dispatcher.concurrency, 32);
     assert_eq!(c.dispatcher.outbox_lease_secs, 30);
     assert_eq!(c.dispatcher.order, DispatcherOrder::Fair);
@@ -91,6 +91,7 @@ fn a_minimal_file_is_valid_and_every_default_is_filled_in() {
     assert_eq!(c.mcp.wait_max_per_user, 16);
     assert!(c.tasks.title.is_none(), "no task, titles are off");
     assert!(c.tasks.description.is_none(), "no task, no descriptions");
+    assert!(c.tasks.suggestions.is_none(), "no task, no suggestions");
     assert!(
         c.ui.show_descriptions,
         "the web shows descriptions by default"
@@ -1710,6 +1711,12 @@ fn no_error_carries_a_value() {
         "version: 1\ndatabase: { url: { env: DATABASE_URL } }\nagents: { file: a }\n\
          threadTools: { url: 'http://o:8080', secret: { env: SHORT }, previousSecret: { env: SHORT } }\n"
             .to_owned(),
+        // The prompt statement: a secret as its aud (never shown); its key's reference and its
+        // chain's path are named, as every reference is.
+        format!(
+            "version: 1\ndatabase: {{ url: {{ env: DATABASE_URL }} }}\nagents: {{ file: a }}\n\
+             promptStatement: {{ aud: '{SECRET}', signer: static, static: {{ key: {{ env: SHORT }}, chain: chain.pem }} }}\n"
+        ),
     ];
     let fake = minimal_env()
         .env("SHORT", SECRET)
@@ -2419,6 +2426,37 @@ fn a_production_process_refuses_the_proxy_header() {
         assert!(
             errors.iter().any(|l| l.starts_with(key)),
             "{key}: {errors:?}"
+        );
+    }
+    // The keys may be read at the issuer's in-cluster Service, over plain http, while `iss` stays
+    // the public issuer; any other plain-http host is refused.
+    let internal = |url: &str| {
+        production(&format!(
+            "auth: {{ mode: jwt, jwt: {{ issuer: 'https://id.example', audiences: [a], jwksUrl: '{url}' }} }}\n"
+        ))
+    };
+    for good in [
+        "http://idp.authz.svc.cluster.local:8100/jwks.json",
+        "http://idp.authz.svc:8100/jwks.json",
+        "HTTP://Idp.Authz.Svc.Cluster.Local./jwks.json",
+        "https://id.example/jwks.json",
+    ] {
+        assert!(load(&internal(good), &minimal_env()).is_ok(), "{good}");
+    }
+    for bad in [
+        "http://id.example/jwks.json",
+        "http://svc/jwks.json",
+        "http://idp.svc.example.com/jwks.json",
+        "http://evil.svc.cluster.local.example.com/jwks.json",
+        "http://10.0.0.5:8100/jwks.json",
+        "http://.svc/jwks.json",
+    ] {
+        let errors = lines(load(&internal(bad), &minimal_env()));
+        assert!(
+            errors
+                .iter()
+                .any(|l| l.starts_with("auth.jwt.jwksUrl: an https:// URL")),
+            "{bad}: {errors:?}"
         );
     }
     // Development is the default and takes the header.
@@ -3307,7 +3345,7 @@ fn min_client_version_is_off_by_default_and_reads_dotted_numbers() {
 fn signing_clients_are_read_and_default_to_none() {
     let valid = load(MINIMAL, &minimal_env()).unwrap();
     assert!(valid.config.auth.signing_clients.is_empty());
-    let text = format!("{MINIMAL}{JWT}  signingClients: [desktop, ios, android]\n");
+    let text = format!("{MINIMAL}{ORIGIN}{JWT}  signingClients: [desktop, ios, android]\n");
     let valid = load(&text, &minimal_env()).unwrap();
     assert_eq!(
         valid.config.auth.signing_clients,
@@ -3334,6 +3372,270 @@ fn signing_client_rules_name_their_key_and_quote_nothing() {
     }
     assert!(
         errors.iter().all(|l| !l.contains("has space")),
+        "{errors:?}"
+    );
+}
+
+const ORIGIN: &str = "server: { publicOrigin: 'https://chat.example.com' }\n";
+
+#[test]
+fn signing_clients_with_no_public_origin_do_not_start() {
+    // Fail closed: the `aud` of a signed prompt is configured, never read from a request.
+    let want = "server.publicOrigin: required when auth.signingClients lists a client: it is the \
+                aud of a signed prompt, which is never taken from a request";
+    for server in ["", "server: { publicOrigin: '' }\n"] {
+        let text = format!("{MINIMAL}{server}{JWT}  signingClients: [desktop]\n");
+        let errors = lines(load(&text, &minimal_env()));
+        assert!(errors.iter().any(|l| l == want), "{server:?}: {errors:?}");
+    }
+}
+
+#[test]
+fn with_no_signing_client_the_public_origin_may_be_absent() {
+    for text in [
+        MINIMAL.to_owned(),
+        format!("{MINIMAL}{JWT}"),
+        format!("{MINIMAL}{JWT}  signingClients: []\n"),
+        format!("{MINIMAL}server: {{ publicOrigin: '' }}\n{JWT}"),
+    ] {
+        let valid = load(&text, &minimal_env()).unwrap();
+        assert!(
+            valid
+                .config
+                .server
+                .public_origin
+                .is_none_or(|origin| origin.is_empty()),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_public_origin_is_written_in_its_normal_form() {
+    let with = |origin: &str| format!("{MINIMAL}server: {{ publicOrigin: '{origin}' }}\n");
+    for ok in [
+        "https://chat.example.com",
+        "https://chat.example.com:8443",
+        "http://127.0.0.1:8080",
+        "http://[::1]:8080",
+        "https://xn--bcher-kva.example",
+    ] {
+        assert!(load(&with(ok), &minimal_env()).is_ok(), "{ok}");
+    }
+    for bad in [
+        "https://chat.example.com/",
+        "https://chat.example.com/api",
+        "https://chat.example.com:443",
+        "http://chat.example.com:80",
+        "https://Chat.example.com",
+        "HTTPS://chat.example.com",
+        "https://bücher.example",
+        "https://user@chat.example.com",
+        "https://chat.example.com?a=1",
+        "https://chat.example.com#a",
+        " https://chat.example.com",
+        "tauri://localhost",
+        "chat.example.com",
+    ] {
+        let errors = lines(load(&with(bad), &minimal_env()));
+        assert!(
+            errors.iter().any(
+                |l| l.starts_with("server.publicOrigin: expected an origin in its normal form")
+            ),
+            "{bad}: {errors:?}"
+        );
+    }
+}
+
+#[test]
+fn a_production_process_takes_a_plain_http_public_origin_only_for_the_loopback() {
+    let production = |origin: &str| {
+        format!("{MINIMAL}server: {{ environment: production, publicOrigin: '{origin}' }}\n{JWT}")
+    };
+    for ok in ["https://chat.example.com", "http://localhost:8080"] {
+        assert!(load(&production(ok), &minimal_env()).is_ok(), "{ok}");
+    }
+    let errors = lines(load(&production("http://chat.example.com"), &minimal_env()));
+    assert!(
+        errors.iter().any(|l| l.starts_with(
+            "server.publicOrigin: an https:// origin when server.environment is production"
+        )),
+        "{errors:?}"
+    );
+}
+
+/// The static signer's files, as the rules pass reads them: the key need not be a real one here
+/// (the binary checks that), and the chain must hold a certificate.
+const CHAIN: &str = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
+
+fn statement_env() -> Fake {
+    minimal_env()
+        .env("PROMPT_SIGNER_KEY", LONG)
+        .file("/etc/orchestrator/prompt-chain.pem", CHAIN)
+}
+
+const STATEMENT: &str = "\
+promptStatement:
+  aud: https://gateway.example.com
+  signer: static
+  static:
+    key: { env: PROMPT_SIGNER_KEY }
+    chain: prompt-chain.pem
+";
+
+#[test]
+fn the_prompt_statement_is_read_and_its_signer_resolved() {
+    use orch_config::PromptSignerKind;
+    let valid = load(&format!("{MINIMAL}{STATEMENT}"), &statement_env()).unwrap();
+    let statement = valid.config.prompt_statement.as_ref().unwrap();
+    assert_eq!(statement.aud, "https://gateway.example.com");
+    assert_eq!(statement.signer, PromptSignerKind::Static);
+    let signer = statement.static_signer.as_ref().unwrap();
+    assert_eq!(signer.key, SecretRef::Env("PROMPT_SIGNER_KEY".to_owned()));
+    assert_eq!(signer.chain, "prompt-chain.pem");
+    assert_eq!(
+        valid
+            .secrets
+            .prompt_statement_key
+            .as_ref()
+            .map(|key| key.expose()),
+        Some(LONG)
+    );
+    assert!(
+        valid
+            .secrets
+            .prompt_statement_chain
+            .as_ref()
+            .is_some_and(|chain| chain.expose().contains("BEGIN CERTIFICATE"))
+    );
+}
+
+#[test]
+fn with_no_prompt_statement_signing_is_off() {
+    let valid = load(MINIMAL, &minimal_env()).unwrap();
+    assert!(valid.config.prompt_statement.is_none());
+    assert!(valid.secrets.prompt_statement_key.is_none());
+    assert!(valid.secrets.prompt_statement_chain.is_none());
+}
+
+#[test]
+fn the_statement_aud_is_an_origin_in_its_normal_form() {
+    let with = |aud: &str| {
+        format!(
+            "{MINIMAL}promptStatement:\n  aud: '{aud}'\n  signer: static\n  \
+             static: {{ key: {{ env: PROMPT_SIGNER_KEY }}, chain: prompt-chain.pem }}\n"
+        )
+    };
+    for ok in [
+        "https://gateway.example.com",
+        "https://gateway.example.com:8443",
+        "http://127.0.0.1:8080",
+    ] {
+        assert!(load(&with(ok), &statement_env()).is_ok(), "{ok}");
+    }
+    for bad in [
+        "https://gateway.example.com/",
+        "https://gateway.example.com/v1",
+        "https://Gateway.example.com",
+        "https://gateway.example.com:443",
+        "gateway.example.com",
+        "",
+    ] {
+        let errors = lines(load(&with(bad), &statement_env()));
+        assert!(
+            errors.iter().any(
+                |l| l.starts_with("promptStatement.aud: expected an origin in its normal form")
+            ),
+            "{bad}: {errors:?}"
+        );
+    }
+}
+
+#[test]
+fn a_production_process_refuses_the_static_prompt_signer() {
+    let production = |environment: &str| {
+        format!("{MINIMAL}server: {{ environment: {environment} }}\n{STATEMENT}")
+    };
+    let errors = lines(load(&production("production"), &statement_env()));
+    assert!(
+        errors
+            .iter()
+            .any(|l| l.starts_with("promptStatement.signer: the static signer is for tests")),
+        "{errors:?}"
+    );
+    // The same file starts in development: the signer is a test one, and the binary decides
+    // whether its feature is in the build.
+    assert!(load(&production("development"), &statement_env()).is_ok());
+}
+
+#[test]
+fn a_production_process_takes_a_plain_http_statement_aud_only_for_the_loopback() {
+    let with = |aud: &str| {
+        format!(
+            "{MINIMAL}server: {{ environment: production }}\n\
+             promptStatement:\n  aud: '{aud}'\n  signer: static\n  \
+             static: {{ key: {{ env: PROMPT_SIGNER_KEY }}, chain: prompt-chain.pem }}\n"
+        )
+    };
+    // The signer itself is refused in production, so the aud's rule is read with it: a loopback
+    // http aud is accepted, a remote one is refused, and the signer's refusal is the other line.
+    for aud in ["https://gateway.example.com", "http://localhost:8080"] {
+        let errors = lines(load(&with(aud), &statement_env()));
+        assert!(
+            errors
+                .iter()
+                .all(|l| !l.starts_with("promptStatement.aud:")),
+            "{aud}: {errors:?}"
+        );
+    }
+    let errors = lines(load(&with("http://gateway.example.com"), &statement_env()));
+    assert!(
+        errors.iter().any(|l| l.starts_with(
+            "promptStatement.aud: an https:// origin when server.environment is production"
+        )),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn the_static_signer_needs_its_key_and_chain() {
+    let text = format!(
+        "{MINIMAL}promptStatement:\n  aud: https://gateway.example.com\n  signer: static\n"
+    );
+    let errors = lines(load(&text, &statement_env()));
+    assert!(
+        errors.iter().any(|l| l
+            .starts_with("promptStatement.static: required with promptStatement.signer: static")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn the_static_signer_key_is_a_secret_by_reference_and_its_chain_a_certificate() {
+    let plain = format!(
+        "{MINIMAL}promptStatement:\n  aud: https://gateway.example.com\n  signer: static\n  \
+         static: {{ key: not-a-reference, chain: prompt-chain.pem }}\n"
+    );
+    let errors = lines(load(&plain, &statement_env()));
+    assert!(
+        errors
+            .iter()
+            .any(|l| l.starts_with("promptStatement.static.key: a secret is a reference")),
+        "{errors:?}"
+    );
+    let no_certificate = format!(
+        "{MINIMAL}promptStatement:\n  aud: https://gateway.example.com\n  signer: static\n  \
+         static: {{ key: {{ env: PROMPT_SIGNER_KEY }}, chain: no-cert.pem }}\n"
+    );
+    let errors = lines(load(
+        &no_certificate,
+        &statement_env().file("/etc/orchestrator/no-cert.pem", "not a certificate"),
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|l| l
+                .starts_with("promptStatement.static.chain: the file holds no PEM certificate")),
         "{errors:?}"
     );
 }

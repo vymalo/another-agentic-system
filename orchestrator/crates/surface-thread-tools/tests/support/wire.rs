@@ -138,6 +138,7 @@ impl WireRig {
         let app = Arc::new(
             App::new(
                 PortSet {
+                    prompt_signer: orch_ports::NoPromptSigner,
                     store: MemoryStore::new(),
                     wakeup: MemoryWakeup::new(),
                     agents: ScriptedAgent::new(),
@@ -181,7 +182,7 @@ impl WireRig {
                     Arc::clone(&app),
                     sse_keepalive,
                     sse_lifetime,
-                    Arc::from(Vec::<String>::new()),
+                    orch_surface_agui::Intake::default(),
                 ),
                 orch_surface_thread_tools::routes(Arc::clone(&app), config),
             ],

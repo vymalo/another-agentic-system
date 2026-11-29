@@ -52,6 +52,7 @@ fn app_with(w: &World, attempts: u32) -> Arc<TestApp> {
     Arc::new(
         App::new(
             PortSet {
+                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: w.store.clone(),
                 wakeup: w.wakeup.clone(),
@@ -104,7 +105,8 @@ async fn verifying_with(
                 tier_cap: None,
                 locale: None,
                 pick: None,
-                prompt_signature: None,
+                signed_prompt: None,
+                client: None,
                 user: alice(),
                 text: "and mind the style".into(),
                 message_id: None,
@@ -398,7 +400,7 @@ async fn the_verifier_is_not_told_the_conversation_a_fork_of_the_authors_thread_
                     tier: None,
                     locale: None,
                     pick: None,
-                    prompt_signature: None,
+                    signed_prompt: None,
                 },
                 target: None,
                 id: None,
@@ -625,6 +627,7 @@ async fn a_verifier_that_is_not_configured_any_more_holds_the_thread() {
     let lean = Arc::new(
         App::new(
             PortSet {
+                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: w.store.clone(),
                 wakeup: w.wakeup.clone(),
@@ -888,6 +891,7 @@ async fn a_request_that_reached_the_verifier_before_the_crash_is_found_not_resen
             task_id: None,
             reference_task_ids: Vec::new(),
             content: orch_ports::SendContent::Text("review".into()),
+            attachments: Vec::new(),
             release: None,
             ui_catalog: None,
             thread_tools: None,
@@ -898,7 +902,8 @@ async fn a_request_that_reached_the_verifier_before_the_crash_is_found_not_resen
             tier_cap: None,
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            prompt: None,
         },
     )
     .await
@@ -1001,6 +1006,7 @@ async fn sent_and_forgotten(w: &World, _t: &ThreadRecord, row: &OutboxItem) {
             task_id: None,
             reference_task_ids: Vec::new(),
             content: orch_ports::SendContent::Text("review".into()),
+            attachments: Vec::new(),
             release: None,
             ui_catalog: None,
             thread_tools: None,
@@ -1011,7 +1017,8 @@ async fn sent_and_forgotten(w: &World, _t: &ThreadRecord, row: &OutboxItem) {
             tier_cap: None,
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            prompt: None,
         },
     )
     .await

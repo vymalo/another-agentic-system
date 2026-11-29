@@ -248,6 +248,8 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts> Embedded<
             registry,
             artifacts: parts.artifacts,
             user_tools: parts.user_tools,
+            // an embedded application signs nothing: the statement rider is a deployment's (ADR 0087)
+            prompt_signer: orch_ports::NoPromptSigner,
         };
         let config = AppConfig {
             stream_poll: std::time::Duration::from_millis(50),
@@ -370,7 +372,9 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts> Embedded<
             pick: None,
             // The device path (ADR 0087): an embedded orchestrator runs in the app that holds the
             // prompt key, so there is no cloud path to attest and no envelope to carry.
-            prompt_signature: None,
+            signed_prompt: None,
+            // and no token's client to name
+            client: None,
         };
         // a retry is not new work: only the first send asks the admission
         let key = format!("embed-message:{thread}:{client_message_id}");

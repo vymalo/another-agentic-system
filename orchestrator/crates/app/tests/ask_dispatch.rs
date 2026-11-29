@@ -73,6 +73,7 @@ fn app3(w: &World) -> Arc<TestApp> {
     Arc::new(
         App::new(
             PortSet {
+                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: w.store.clone(),
                 wakeup: w.wakeup.clone(),
@@ -939,7 +940,8 @@ async fn an_ask_carries_what_the_person_said_in_the_whole_thread_and_nothing_of_
             tier_cap: None,
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            client: None,
         },
         None,
     )
@@ -1373,6 +1375,7 @@ fn app_over(w: &World, registry: &MemoryRegistry) -> Arc<App<RegistryPorts>> {
     Arc::new(
         App::new(
             PortSet {
+                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: w.store.clone(),
                 wakeup: w.wakeup.clone(),
@@ -1668,6 +1671,7 @@ async fn sent_and_forgotten(
             task_id: None,
             reference_task_ids: Vec::new(),
             content: SendContent::Text(text.to_owned()),
+            attachments: Vec::new(),
             release: None,
             ui_catalog: None,
             thread_tools: None,
@@ -1678,7 +1682,8 @@ async fn sent_and_forgotten(
             tier_cap: None,
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            prompt: None,
         },
     )
     .await

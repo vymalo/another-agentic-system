@@ -681,6 +681,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             task_id: continue_task,
             reference_task_ids,
             content: SendContent::Text(text),
+            attachments: Vec::new(),
             release: None,
             ui_catalog,
             thread_tools: Some(grant),
@@ -693,7 +694,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             tier_cap: plain_cap(tier, a.tier_cap),
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            prompt: None,
         };
         self.app
             .record_agent_build(a.row.thread_id, &a.endpoint)

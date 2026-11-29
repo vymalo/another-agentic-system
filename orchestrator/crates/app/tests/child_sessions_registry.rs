@@ -41,6 +41,7 @@ fn app_over(w: &World, registry: &MemoryRegistry) -> Arc<RegistryApp> {
     Arc::new(
         App::new(
             PortSet {
+                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: w.store.clone(),
                 wakeup: w.wakeup.clone(),
@@ -88,7 +89,7 @@ fn start(request: &str, keep_open: bool) -> StartChildSession {
         text: "echo x".into(),
         keep_open,
         tier: None,
-        prompt_signature: None,
+        signed_prompt: None,
     }
 }
 

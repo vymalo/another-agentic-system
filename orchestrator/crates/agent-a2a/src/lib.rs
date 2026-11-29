@@ -65,6 +65,11 @@
 //! live card lists `uploads/v1` and `thread-tools/v1`, a grant was minted for the message and the
 //! request's grant offers uploads.
 //!
+//! The files of a message (`docs/api/attachments.md`) are plain A2A, no extension: one **URL part**
+//! per file after the text, with its `mediaType` and `filename`, never the bytes. The URL is a
+//! signed link asked of [`A2aConfig::attachment_links`] while the message is sent; it is in the
+//! message and in no log line. A message whose files cannot all be sent that way is not sent.
+//!
 //! Release channels (ADR 0008) are an optional extension: [`releases_from_card`] reads them
 //! from the live card, and a selected release is sent as the `A2A-Extensions` header plus
 //! namespaced message metadata. Nothing here depends on a specific agent host.
@@ -85,9 +90,15 @@
 //! ([`trusted_components_from_card`]); the agent then asks the client to draw one in its
 //! `Message` metadata, and a request for a component the card did not offer is dropped
 //! (`orch_a2a_mapping` reads the request).
+//!
+//! The prompt statement (`prompt-statement/v1`, ADR 0087, the cloud path) is built and signed at
+//! send time, from the parts this adapter sends, and only when the live card lists the exact URI:
+//! the message's metadata carries `{statement}` (and the person's envelope as `user` when there is
+//! one) and the URI is activated. A deployment with no `PromptSigner` signs nothing.
 
 mod a2ui;
 mod access_tier;
+mod attachments;
 mod child_sessions;
 mod client;
 mod commands;
@@ -97,6 +108,7 @@ mod files;
 mod locale;
 mod mentions;
 mod pick;
+mod prompt_statement;
 mod releases;
 mod thread_tools;
 mod trusted;

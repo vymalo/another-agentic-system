@@ -223,6 +223,9 @@ pub enum OutboxKind {
     Title,
     /// Ask the model for a description of the thread (ADR 0035).
     Description,
+    /// Ask the model for the next things the person could say, under a job's finished answer
+    /// (ADR 0035, amended 2026-11-28).
+    Suggestions,
     /// Send a message into the agent's **running task** (`steer/v1`, ADR 0036). Claimed beside the
     /// thread's delegation in flight and in order among the thread's other steer rows; a row the
     /// agent cannot take becomes a `delegate` ([`ThreadStore::requeue_as_delegate`]).
@@ -299,12 +302,19 @@ pub enum OutboxPayload {
         /// it so that a redelivery sends the same bytes. The dispatcher puts it on the agent's
         /// request and the adapter never decodes it. *(Amended 2026-11-28, ANR-1376: the row was
         /// called the only durable place it has. The job ledger may hold it too, for the one held
-        /// message of a Stop & send, [`Job::after_stop_prompt_signature`](orch_core::Job), until
+        /// message of a Stop & send, [`Job::after_stop_signed_prompt`](orch_core::Job), until
         /// that message gets its row: the held text is in the ledger already, and a side table
         /// would be a migration and a new store operation for one field. The thread export takes
         /// it out of the ledger, and `Debug` shows its length.)*
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        prompt_signature: Option<orch_core::PromptSignature>,
+        signed_prompt: Option<orch_core::SignedPrompt>,
+        /// The client the person's token was issued to (`azp`, ADR 0087), as the intake received it:
+        /// the dispatcher names it in the prompt statement it signs for this message. **Not
+        /// conversation content and not a secret**: it is in no event, frame, step or export, and
+        /// the row keeps it so that a redelivery signs the same `azp`. Absent in a row written
+        /// before the field existed, and for a message with no client to name.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        client: Option<String>,
     },
     /// Delegate the user's action on an A2UI surface (ADR 0013), with the time it happened. It is
     /// a `delegate` row like a message: the same claim, resume and retry rules apply.
@@ -366,6 +376,13 @@ pub enum OutboxPayload {
         /// The job whose end asks.
         job: u32,
     },
+    /// Ask the model for the next things the person could say, under the final answer of `job`
+    /// (`orch_core::Command::RequestSuggestions`, ADR 0035, amended 2026-11-28). The answer is one
+    /// `thread_suggested` event, scoped to the job.
+    Suggestions {
+        /// The job whose end asks.
+        job: u32,
+    },
     /// Send `text` to the agent's running task (`orch_core::Command::Steer`, ADR 0036). It holds
     /// what the delegation it may become holds, so that the fallback is that delegation byte for
     /// byte; the message itself carries no catalog (`steer/v1` has none).
@@ -409,7 +426,12 @@ pub enum OutboxPayload {
         /// [`OutboxPayload::Delegate`]: a steer carries it into the running task, and the delegation
         /// it becomes keeps it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        prompt_signature: Option<orch_core::PromptSignature>,
+        signed_prompt: Option<orch_core::SignedPrompt>,
+        /// The client the person's token was issued to (`azp`), as for
+        /// [`OutboxPayload::Delegate`]: a steer carries it into the running task's statement, and
+        /// the delegation it becomes keeps it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        client: Option<String>,
     },
     /// Ask `agent` to do `text` for the job's agent (`orch_core::Command::Ask`, ADR 0026). `job` and
     /// `ask` say which ask of which job this is: a row whose ask has ended (its deadline, a stop,
@@ -494,7 +516,7 @@ pub enum OutboxPayload {
         /// byte for byte and put on round 1's request. A row written before the field existed has
         /// none.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        prompt_signature: Option<orch_core::PromptSignature>,
+        signed_prompt: Option<orch_core::SignedPrompt>,
     },
     /// Close the session this child thread is (`orch_core::Command::CloseSession`, ADR 0072): on
     /// the `steer` lane, so a close with `cancel` reaches a working round now. As
@@ -516,6 +538,7 @@ impl OutboxPayload {
             OutboxPayload::Verify { .. } => OutboxKind::Verify,
             OutboxPayload::Title { .. } => OutboxKind::Title,
             OutboxPayload::Description { .. } => OutboxKind::Description,
+            OutboxPayload::Suggestions { .. } => OutboxKind::Suggestions,
             OutboxPayload::Steer { .. }
             | OutboxPayload::SessionStart { .. }
             | OutboxPayload::SessionClose { .. } => OutboxKind::Steer,
@@ -538,7 +561,8 @@ impl OutboxPayload {
                 tier_cap,
                 locale,
                 pick,
-                prompt_signature,
+                signed_prompt,
+                client,
             } => Some(OutboxPayload::Delegate {
                 text: text.clone(),
                 release: release.clone(),
@@ -549,7 +573,8 @@ impl OutboxPayload {
                 tier_cap: *tier_cap,
                 locale: locale.clone(),
                 pick: pick.clone(),
-                prompt_signature: prompt_signature.clone(),
+                signed_prompt: signed_prompt.clone(),
+                client: client.clone(),
             }),
             OutboxPayload::Delegate { .. }
             | OutboxPayload::Action { .. }
@@ -557,6 +582,7 @@ impl OutboxPayload {
             | OutboxPayload::Verify { .. }
             | OutboxPayload::Title { .. }
             | OutboxPayload::Description { .. }
+            | OutboxPayload::Suggestions { .. }
             | OutboxPayload::Observe { .. }
             | OutboxPayload::SessionStart { .. }
             | OutboxPayload::SessionClose { .. }
@@ -1693,7 +1719,8 @@ mod payload_tests {
             tier_cap: None,
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            client: None,
             text: "echo @coder".to_owned(),
             release: None,
             ui_catalog: None,

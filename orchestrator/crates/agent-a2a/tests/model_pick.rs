@@ -58,6 +58,7 @@ fn request(fake: &FakeAgent, pick: Option<ModelPick>) -> SendRequest {
         task_id: None,
         reference_task_ids: Vec::new(),
         content: SendContent::Text("go".to_owned()),
+        attachments: Vec::new(),
         release: None,
         ui_catalog: None,
         thread_tools: None,
@@ -68,7 +69,8 @@ fn request(fake: &FakeAgent, pick: Option<ModelPick>) -> SendRequest {
         tier_cap: None,
         locale: None,
         pick,
-        prompt_signature: None,
+        signed_prompt: None,
+        prompt: None,
     }
 }
 

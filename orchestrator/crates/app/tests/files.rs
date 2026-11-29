@@ -43,6 +43,7 @@ fn app_with<X: ArtifactStore>(w: &World, store: X, files: FileLimits) -> Arc<App
     Arc::new(
         App::new(
             PortSet {
+                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: store,
                 store: w.store.clone(),
                 wakeup: w.wakeup.clone(),
@@ -592,7 +593,7 @@ fn first_message(text: &str) -> FirstMessage {
         tier: None,
         locale: None,
         pick: None,
-        prompt_signature: None,
+        signed_prompt: None,
     }
 }
 
@@ -694,7 +695,7 @@ async fn an_edit_fork_opens_the_files_before_the_message_it_replaces() {
                     tier: None,
                     locale: None,
                     pick: None,
-                    prompt_signature: None,
+                    signed_prompt: None,
                 },
                 target: None,
                 id: None,

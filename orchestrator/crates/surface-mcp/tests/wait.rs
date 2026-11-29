@@ -105,6 +105,7 @@ impl World {
         Arc::new(
             App::new(
                 PortSet {
+                    prompt_signer: orch_ports::NoPromptSigner,
                     artifacts: orch_ports::NoArtifacts,
                     store: self.store.clone(),
                     wakeup: self.wakeup.clone(),
@@ -482,7 +483,8 @@ async fn a_blocked_job_returns_blocked_and_waiting_again_after_the_answer_waits(
             tier_cap: None,
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            client: None,
             user: alice(),
             text: "main".to_owned(),
             message_id: None,

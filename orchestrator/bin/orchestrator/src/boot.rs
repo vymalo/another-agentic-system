@@ -89,21 +89,23 @@ fn surface_routes<P: orch_ports::Ports>(
     app: &Arc<App<P>>,
     sse_keepalive: Duration,
     sse_lifetime: Duration,
-    signing_clients: &Arc<[String]>,
     cfg: &Config,
 ) -> Result<SurfaceRoutes, ConfigError> {
-    let _ = signing_clients;
     match surface {
         #[cfg(feature = "surface-agui")]
         Surface::Agui => {
-            // The clients whose prompts must be signed (ADR 0087, decision 1): the deployment's
-            // `auth.signingClients`, read once by the composition root and given to the resource
-            // API's fork route too. Empty asks nobody.
+            // What a prompt is asked for and what is kept beside it (ADR 0087): the deployment's
+            // `auth.signingClients` and `server.publicOrigin`, read once here. No signing client
+            // asks nobody.
+            let intake = orch_surface_agui::Intake {
+                signing_clients: Arc::from(cfg.auth.signing_clients.clone()),
+                public_origin: cfg.public_origin.as_deref().map(Arc::from),
+            };
             Ok(orch_surface_agui::routes(
                 Arc::clone(app),
                 sse_keepalive,
                 sse_lifetime,
-                Arc::clone(signing_clients),
+                intake,
             ))
         }
         #[cfg(not(feature = "surface-agui"))]
@@ -269,6 +271,18 @@ fn thread_tools_routes<P: orch_ports::Ports>(
     } else {
         config
     };
+    // The window tools (ADR 0092, `windows-v1`) on the FAKE adapter: made-up frames, no network. It is
+    // a build option for the dev stack and the tests (`window-fake`, off in the image that ships), until
+    // a real adapter lands (slice 4); a deployment that wants windows with no adapter has none.
+    #[cfg(feature = "window-fake")]
+    let config = {
+        tracing::warn!(
+            "the window tools are on the FAKE adapter (the `window-fake` build): frames are made up"
+        );
+        config.with_provider(orch_surface_thread_tools::WindowTools::new(Arc::new(
+            orch_window::testkit::FakeWindow::new(),
+        )))
+    };
     tracing::info!(
         allowed_hosts = %settings.allowed_hosts.join(","),
         "the thread-tools endpoint is mounted at {}",
@@ -381,6 +395,7 @@ type Stack = PortSet<
     ConfiguredAuth,
     ConfiguredArtifacts,
     ConfiguredUserTools,
+    crate::config::ConfiguredSigner,
 >;
 
 /// The platform's registry client, when `AGENT_REGISTRY_URL` is set.
@@ -475,9 +490,16 @@ struct Shared {
 
 /// Connects, migrates and builds the [`App`] every role runs on.
 async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
-    let store = PgStore::connect_with(&cfg.database_url, cfg.database_max_connections)
-        .await
-        .context("cannot connect to Postgres (DATABASE_URL)")?;
+    // `0` is no bound, as `database.statementTimeoutMs` says it.
+    let statement_timeout = (cfg.database_statement_timeout_ms > 0)
+        .then(|| Duration::from_millis(cfg.database_statement_timeout_ms));
+    let store = PgStore::connect_with_settings(
+        &cfg.database_url,
+        &cfg.database_pool_settings(),
+        statement_timeout,
+    )
+    .await
+    .context("cannot connect to Postgres (DATABASE_URL)")?;
     // Idempotent and serialised by the migrator's advisory lock (sqlx's, taken by orch-pg-migrate):
     // every replica may run it at boot. That lock is a session lock, so with a pooler in front
     // (`database.directUrl`) the migrations run on a connection of the database itself, and so does
@@ -514,6 +536,21 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     }
 
     let a2a = A2aAgentClient::new(a2a_config(cfg)).context("cannot build the A2A client")?;
+    // The prompt statement of the cloud path (ADR 0087): the signer `promptStatement` selected,
+    // built at startup from its key and chain, and the `aud` it signs for. A file with no
+    // `promptStatement` (or one built without `prompt-signer-static`, which the file's rules
+    // refuse) hands the client nothing, and every message is today's.
+    let a2a = match (cfg.prompt_signer.as_signer(), &cfg.prompt_statement_aud) {
+        (Some(signer), Some(aud)) => {
+            tracing::info!(
+                aud = %aud,
+                "prompt statements are signed for the model gateway (promptStatement, ADR 0087)"
+            );
+            a2a.with_prompt_signer(Some(signer))
+                .with_statement_aud(aud.clone())
+        }
+        _ => a2a,
+    };
     // After the orchestrator's own migrations, before the app: every role creates the local
     // agents' journal too (idempotent, and serialised by its own advisory lock).
     let local = Local::start(cfg).await?;
@@ -594,6 +631,9 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
                     .context("cannot build the model endpoints (models.endpoints)")?,
                 auth,
                 registry: CompositeRegistry::new(directory.fixed_registry(), platform),
+                // The prompt signer the file selected, if any (ADR 0087): ANR-1431 is its first
+                // user, and nothing reads it yet.
+                prompt_signer: cfg.prompt_signer.clone(),
             },
             directory,
             app_config,
@@ -738,10 +778,6 @@ fn control_plane_router(cfg: &Config, app: &Arc<App<Stack>>) -> Result<Router, C
         public_limits: Some(cfg.public_limits),
         browser_auth,
         cors_allowed_origins: cfg.cors_allowed_origins.clone(),
-        // The clients whose prompts must be signed (ADR 0087, decision 1): read once here and given
-        // to the resource API (a fork's first message or edit) and to the AG-UI surface, so there
-        // is one source of truth. Empty asks nobody.
-        signing_clients: Arc::from(cfg.auth.signing_clients.clone()),
         min_client_version: cfg
             .min_client_version
             .as_deref()
@@ -755,8 +791,10 @@ fn control_plane_router(cfg: &Config, app: &Arc<App<Stack>>) -> Result<Router, C
             })
             .transpose()?,
         client_metadata,
-        // the same list the AG-UI surface is given (ADR 0087): `startChildSession` asks it too
+        // the same list and origin the AG-UI surface is given (ADR 0087): `startChildSession`
+        // asks the list and keeps the claims `server.publicOrigin` gives them an `aud` for
         signing_clients: cfg.auth.signing_clients.clone(),
+        public_origin: cfg.public_origin.as_deref().map(Arc::from),
         ..ApiConfig::default()
     };
     // Public sharing needs the rate limit of the public routes (ADR 0040, section 10): the order
@@ -771,16 +809,7 @@ fn control_plane_router(cfg: &Config, app: &Arc<App<Stack>>) -> Result<Router, C
     let surfaces = cfg
         .surfaces
         .iter()
-        .map(|&surface| {
-            surface_routes(
-                surface,
-                app,
-                api.sse_keepalive,
-                api.sse_lifetime,
-                &api.signing_clients,
-                cfg,
-            )
-        })
+        .map(|&surface| surface_routes(surface, app, api.sse_keepalive, api.sse_lifetime, cfg))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(orch_api::router_with_surfaces(
         Arc::clone(app),

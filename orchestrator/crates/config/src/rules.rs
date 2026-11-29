@@ -22,8 +22,9 @@ use crate::types::{
     ArtifactDownloads, ArtifactStoreKind, Artifacts, Auth, AuthMode, AuthPermission, AuthScope,
     AuthScopes, Config, Database, Environment, LogFormat, MAX_PRESIGN_TTL_SECS,
     MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS,
-    OAUTH_CALLBACK_PATH, Prompt, Provisioner, ProvisionerCredentials, SecretRef, SecretStoreKind,
-    SharingMode, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets, UserToolServers,
+    OAUTH_CALLBACK_PATH, Prompt, PromptSignerKind, Provisioner, ProvisionerCredentials, SecretRef,
+    SecretStoreKind, SharingMode, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets,
+    UserToolServers,
 };
 
 /// The tokens of the run routes: the orchestrator's own, each agent's, the meter's.
@@ -118,6 +119,13 @@ pub struct Secrets {
     /// `provisioner.credentials.serverCaFile` (`openbao-pki`), read: the PEM text of the
     /// certificates the platform's listener is checked against.
     pub provisioner_server_ca: Option<Secret>,
+    /// `promptStatement.static.key` (ADR 0087): the Ed25519 private key of the static signer.
+    /// `None` without the section or with another signer.
+    pub prompt_statement_key: Option<Secret>,
+    /// `promptStatement.static.chain` (ADR 0087): the PEM chain of the static signer, read. A
+    /// certificate is public, but it is held as a `Secret` for the one reader that resolves a file
+    /// the same way.
+    pub prompt_statement_chain: Option<Secret>,
 }
 
 /// One key of `secrets.pg.keys`, resolved. `Debug` shows the reference, never the key.
@@ -151,6 +159,8 @@ pub struct Prompts {
     pub title: Option<String>,
     /// `tasks.description.system`.
     pub description: Option<String>,
+    /// `tasks.suggestions.system`.
+    pub suggestions: Option<String>,
 }
 
 /// A configuration that passed the three passes: the keys (defaults filled in), the secrets and
@@ -284,6 +294,16 @@ impl Config {
     pub fn effective(&self) -> Config {
         let mut config = self.clone();
         config.server.surfaces = Some(self.mounted_surfaces());
+        // the pool with every default applied, under its own name (the alias is folded in)
+        let pool = self.database.pool_values();
+        config.database.max_connections = None;
+        config.database.pool = crate::DatabasePool {
+            max_connections: Some(pool.max_connections),
+            min_connections: Some(pool.min_connections),
+            acquire_timeout_ms: Some(pool.acquire_timeout_ms),
+            idle_timeout_ms: Some(pool.idle_timeout_ms),
+            max_lifetime_ms: Some(pool.max_lifetime_ms),
+        };
         config.gate.max_attempts = Some(
             self.gate
                 .max_attempts
@@ -520,6 +540,7 @@ impl Checker<'_> {
             );
         }
 
+        self.database_pool(&cfg.database);
         self.cors(cfg);
         self.min_client_version(cfg);
 
@@ -612,6 +633,10 @@ impl Checker<'_> {
                 "tasks.description",
                 cfg.tasks.description.as_ref().map(|t| &t.endpoint),
             ),
+            (
+                "tasks.suggestions",
+                cfg.tasks.suggestions.as_ref().map(|t| &t.endpoint),
+            ),
         ];
         for (path, endpoint) in tasks {
             if let Some(endpoint) = endpoint
@@ -623,6 +648,9 @@ impl Checker<'_> {
                 );
             }
         }
+
+        // promptStatement (ADR 0087)
+        self.prompt_statement(cfg);
 
         // artifacts
         if let Some(artifacts) = &cfg.artifacts {
@@ -651,7 +679,8 @@ impl Checker<'_> {
                     "provisioner",
                     "needs auth.mode jwt with auth.jwt.userClaim: sub: a person's own agent is \
                      charged to the identity provider's sub, never an e-mail address or another \
-                     claim (ADR 0108)",
+                     claim (ADR 0108). The owner key moves to the sub with the owner-key \
+                     migration (ANR-1524): run `orchestrator owners report` first (ANR-1523)",
                 );
             }
         }
@@ -798,7 +827,9 @@ impl Checker<'_> {
             self.invalid(
                 "server.internal.meter",
                 "needs auth.mode jwt with auth.jwt.userClaim: sub: the meter is answered the \
-                 identity provider's sub, never an e-mail address (ADR 0108)",
+                 identity provider's sub, never an e-mail address (ADR 0108). The owner key moves \
+                 to the sub with the owner-key migration (ANR-1524): run `orchestrator owners \
+                 report` first (ANR-1523)",
             );
         }
         for agent in internal.agents.keys() {
@@ -996,6 +1027,7 @@ impl Checker<'_> {
         }
         self.roles(auth);
         self.signing_clients(auth);
+        self.public_origin(cfg);
         match (&auth.jwt, auth.mode.reads_tokens()) {
             (None, true) => self.invalid(
                 "auth.jwt",
@@ -1045,11 +1077,19 @@ impl Checker<'_> {
                              keys decide who is calling",
                         );
                     }
-                    if jwt.jwks_url.as_deref().is_some_and(plain) {
+                    // A cluster-local name (`<service>.<namespace>.svc`, `.svc.cluster.local`) is the
+                    // in-cluster address of an issuer whose public name is `auth.jwt.issuer`: the keys
+                    // never leave the cluster network, and `iss` is still compared with the public issuer.
+                    if jwt
+                        .jwks_url
+                        .as_deref()
+                        .is_some_and(|u| plain(u) && !is_cluster_local_url(u))
+                    {
                         self.invalid(
                             "auth.jwt.jwksUrl",
-                            "an https:// URL when server.environment is production: the issuer's \
-                             keys decide who is calling",
+                            "an https:// URL when server.environment is production, or an http:// URL \
+                             to a cluster-local name (`<service>.<namespace>.svc`): the issuer's keys \
+                             decide who is calling",
                         );
                     }
                 }
@@ -1255,6 +1295,41 @@ impl Checker<'_> {
         }
     }
 
+    /// `server.publicOrigin` (ADR 0087): there, in its normal form, whenever a signing client is
+    /// listed, because the `aud` of a signed prompt is never read from a request. An empty value is
+    /// no value (fail closed). With no signing client the key may be absent, and a value that is
+    /// given is checked all the same.
+    fn public_origin(&mut self, cfg: &Config) {
+        const KEY: &str = "server.publicOrigin";
+        let given = cfg.server.public_origin.as_deref();
+        match given.filter(|origin| !origin.is_empty()) {
+            None if cfg.auth.signing_clients.is_empty() => {}
+            None => self.invalid(
+                KEY,
+                "required when auth.signingClients lists a client: it is the aud of a signed \
+                 prompt, which is never taken from a request",
+            ),
+            Some(origin) if !is_normal_origin(origin) => self.invalid(
+                KEY,
+                "expected an origin in its normal form, like https://chat.example.com: http or \
+                 https, a lower-case host (an international name as punycode), no default port, \
+                 credentials, path, query, fragment or trailing slash",
+            ),
+            Some(origin)
+                if cfg.server.environment == Environment::Production
+                    && is_plain_http_origin(origin)
+                    && !is_loopback_origin(origin) =>
+            {
+                self.invalid(
+                    KEY,
+                    "an https:// origin when server.environment is production (http:// only for \
+                     localhost, 127.0.0.1 and [::1])",
+                );
+            }
+            Some(_) => {}
+        }
+    }
+
     /// `auth.signingClients` (ADR 0087): client ids that can be told apart, bounded, and never the web's.
     /// An error names the key and the index, never the value.
     fn signing_clients(&mut self, auth: &Auth) {
@@ -1283,6 +1358,52 @@ impl Checker<'_> {
                     at,
                     "the web's client (auth.browser.clientId) is not a signing client",
                 );
+            }
+        }
+    }
+
+    /// `promptStatement` (ADR 0087, the note of 2026-11-25): the statement's `aud` is an origin in
+    /// its normal form, the static signer has its files, and **a production process never signs with
+    /// the static signer** (it never renews or revokes its certificate; a deployment's signer is
+    /// certified by a PKI). An absent section is signing off, and it is the only way to have none.
+    fn prompt_statement(&mut self, cfg: &Config) {
+        let Some(statement) = &cfg.prompt_statement else {
+            return;
+        };
+        const AUD: &str = "promptStatement.aud";
+        if !is_normal_origin(&statement.aud) {
+            self.invalid(
+                AUD,
+                "expected an origin in its normal form, like https://gateway.example.com: http or \
+                 https, a lower-case host (an international name as punycode), no default port, \
+                 credentials, path, query, fragment or trailing slash",
+            );
+        } else if cfg.server.environment == Environment::Production
+            && is_plain_http_origin(&statement.aud)
+            && !is_loopback_origin(&statement.aud)
+        {
+            self.invalid(
+                AUD,
+                "an https:// origin when server.environment is production (http:// only for \
+                 localhost, 127.0.0.1 and [::1])",
+            );
+        }
+        match statement.signer {
+            PromptSignerKind::Static => {
+                if cfg.server.environment == Environment::Production {
+                    self.invalid(
+                        "promptStatement.signer",
+                        "the static signer is for tests: it never renews or revokes its \
+                         certificate, and is refused when server.environment is production (a \
+                         deployment's signer is certified by a PKI, ADR 0087)",
+                    );
+                }
+                if statement.static_signer.is_none() {
+                    self.invalid(
+                        "promptStatement.static",
+                        "required with promptStatement.signer: static: its key and chain",
+                    );
+                }
             }
         }
     }
@@ -1803,6 +1924,18 @@ impl Checker<'_> {
             Some(section) => self.user_secrets_openbao(section),
             None => (None, None),
         };
+        let (prompt_statement_key, prompt_statement_chain) = match &cfg.prompt_statement {
+            Some(statement) if statement.signer == PromptSignerKind::Static => {
+                match &statement.static_signer {
+                    Some(signer) => (
+                        self.resolve(&signer.key, "promptStatement.static.key", true),
+                        self.pem_file(Some(signer.chain.as_str()), "promptStatement.static.chain"),
+                    ),
+                    None => (None, None),
+                }
+            }
+            _ => (None, None),
+        };
         let (provisioner_client_secret, provisioner_openbao_ca, provisioner_server_ca) =
             match &cfg.provisioner {
                 Some(Provisioner {
@@ -1856,6 +1989,8 @@ impl Checker<'_> {
             provisioner_client_secret,
             provisioner_openbao_ca,
             provisioner_server_ca,
+            prompt_statement_key,
+            prompt_statement_chain,
         })
     }
 
@@ -2329,6 +2464,29 @@ impl Checker<'_> {
         (url, direct)
     }
 
+    /// The rules between the pool's keys: the alias and `pool.maxConnections` say one number, and
+    /// the minimum is not above the size.
+    fn database_pool(&mut self, database: &Database) {
+        if let (Some(alias), Some(new)) = (database.max_connections, database.pool.max_connections)
+            && alias != new
+        {
+            self.invalid(
+                "database.maxConnections",
+                "is the alias of database.pool.maxConnections and says another number: set one of them",
+            );
+        }
+        let values = database.pool_values();
+        if values.min_connections > values.max_connections {
+            self.invalid(
+                "database.pool.minConnections",
+                format!(
+                    "must be at most database.pool.maxConnections ({})",
+                    values.max_connections
+                ),
+            );
+        }
+    }
+
     fn optional(&mut self, reference: &Option<SecretRef>, path: &str) -> Option<Secret> {
         reference.as_ref().and_then(|r| self.resolve(r, path, true))
     }
@@ -2369,9 +2527,15 @@ impl Checker<'_> {
             .description
             .as_ref()
             .and_then(|t| t.system.as_ref());
+        let suggestions = cfg
+            .tasks
+            .suggestions
+            .as_ref()
+            .and_then(|t| t.system.as_ref());
         Prompts {
             title: title.and_then(|p| self.prompt(p, "tasks.title.system")),
             description: description.and_then(|p| self.prompt(p, "tasks.description.system")),
+            suggestions: suggestions.and_then(|p| self.prompt(p, "tasks.suggestions.system")),
         }
     }
 
@@ -2790,6 +2954,33 @@ fn is_http_url(raw: &str) -> bool {
 }
 
 /// `http` or `https` with a host, and no user name or password.
+/// A URL whose host is a cluster-local name: `<service>.<namespace>.svc` or
+/// `<service>.<namespace>.svc.cluster.local` (at least a service and a namespace label), or a
+/// loopback address. Anything else, another IP address or a public name included, is not.
+fn is_cluster_local_url(raw: &str) -> bool {
+    let Ok(u) = Url::parse(raw.trim()) else {
+        return false;
+    };
+    match u.host() {
+        Some(Host::Domain(d)) => {
+            let d = d.trim_end_matches('.').to_ascii_lowercase();
+            d.strip_suffix(".svc.cluster.local")
+                .or_else(|| d.strip_suffix(".svc"))
+                .is_some_and(|n| {
+                    let labels: Vec<&str> = n.split('.').collect();
+                    labels.len() >= 2
+                        && labels.iter().all(|l| {
+                            !l.is_empty()
+                                && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                        })
+                })
+        }
+        Some(Host::Ipv4(a)) => a.is_loopback(),
+        Some(Host::Ipv6(a)) => a.is_loopback(),
+        None => false,
+    }
+}
+
 fn is_plain_http_url(raw: &str) -> bool {
     Url::parse(raw).is_ok_and(|u| {
         matches!(u.scheme(), "http" | "https")
@@ -2812,6 +3003,14 @@ fn is_origin(raw: &str) -> bool {
     })
 }
 
+/// An `http(s)` origin written as it is compared: exactly its own ASCII serialisation (RFC 6454),
+/// so lower case, no default port, no credentials, path, query, fragment or trailing slash.
+fn is_normal_origin(raw: &str) -> bool {
+    Url::parse(raw).is_ok_and(|u| {
+        matches!(u.scheme(), "http" | "https") && raw == u.origin().ascii_serialization()
+    })
+}
+
 /// Whether an origin is `http://` and not `https://`.
 fn is_plain_http_origin(raw: &str) -> bool {
     Url::parse(raw).is_ok_and(|u| u.scheme() == "http")
@@ -2820,9 +3019,9 @@ fn is_plain_http_origin(raw: &str) -> bool {
 /// Whether an origin's host is this machine: `localhost`, `127.0.0.1`, `[::1]`.
 fn is_loopback_origin(raw: &str) -> bool {
     Url::parse(raw).is_ok_and(|u| match u.host() {
-        Some(url::Host::Domain(name)) => name.eq_ignore_ascii_case("localhost"),
-        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
-        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        Some(Host::Domain(name)) => name.eq_ignore_ascii_case("localhost"),
+        Some(Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(Host::Ipv6(ip)) => ip.is_loopback(),
         None => false,
     })
 }
@@ -2855,7 +3054,7 @@ fn is_cors_origin(raw: &str) -> bool {
 fn is_local_origin(raw: &str) -> bool {
     is_loopback_origin(raw)
         || Url::parse(raw).is_ok_and(|u| {
-            matches!(u.host(), Some(url::Host::Domain(name)) if name.to_ascii_lowercase().ends_with(".localhost"))
+            matches!(u.host(), Some(Host::Domain(name)) if name.to_ascii_lowercase().ends_with(".localhost"))
         })
 }
 

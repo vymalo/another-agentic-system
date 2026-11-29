@@ -137,6 +137,7 @@ mod tests {
             task_id: None,
             reference_task_ids: Vec::new(),
             content: SendContent::Text("go".to_owned()),
+            attachments: Vec::new(),
             release: None,
             ui_catalog: None,
             thread_tools: None,
@@ -147,7 +148,8 @@ mod tests {
             tier_cap: None,
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            prompt: None,
         }
     }
 
@@ -192,6 +194,7 @@ mod tests {
             task_id: None,
             reference_task_ids: Vec::new(),
             content: SendContent::Text("hi".into()),
+            attachments: Vec::new(),
             release: None,
             ui_catalog: None,
             thread_tools: None,
@@ -202,7 +205,8 @@ mod tests {
             tier_cap: cap,
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            prompt: None,
         }
     }
 

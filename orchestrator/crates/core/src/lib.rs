@@ -38,6 +38,7 @@ mod redact;
 pub mod search;
 mod share;
 mod step;
+mod suggestions;
 mod task;
 mod team;
 mod thread;
@@ -72,16 +73,18 @@ pub use build::{
     MAX_BUILDS,
 };
 pub use child_sessions::{
-    CHILD_SESSIONS_EXTENSION, ChildAgent, ChildLedger, ChildOf, ChildSessionCloseAskedData,
-    ChildSessionClosedData, ChildSessionOpenedData, ChildSessionReportedData,
-    ChildSessionStartAskedData, ChildSessionStartEndedData, ChildSessionStateData,
-    ChildSessionsOffer, MAX_CHILD_SESSIONS, MAX_PENDING_STARTS, MAX_REQUEST_BYTES,
-    MAX_SESSION_AGENT_BYTES, MAX_SESSION_CONTEXT_BYTES, MAX_SESSION_DESCRIPTION_CHARS,
-    MAX_SESSION_ID_BYTES, MAX_SESSION_TASK_BYTES, MAX_SESSIONS_LISTED, MAX_START_DESCRIPTION_CHARS,
-    MAX_START_REASON_BYTES, ObservedRound, PendingStart, PersonPrompt, RoundReport, RoundTrack,
-    SessionBy, SessionEvent, SessionInvalid, SessionLedger, SessionNews, SessionNote,
-    SessionOutcome, SessionRefusal, SessionReport, SessionStartOutcome, SessionState,
-    StartOutcomeKind, child_title, report_of, start_child, start_child_for,
+    CHILD_SESSIONS_EXTENSION, ChildAgent, ChildAgentConfig, ChildAgentOption, ChildLedger, ChildOf,
+    ChildSessionCloseAskedData, ChildSessionClosedData, ChildSessionOpenedData,
+    ChildSessionReportedData, ChildSessionStartAskedData, ChildSessionStartEndedData,
+    ChildSessionStateData, ChildSessionsOffer, MAX_AGENT_OPTION_BOUND, MAX_AGENT_OPTION_NAME_CHARS,
+    MAX_AGENT_OPTION_NAMES, MAX_AGENT_OPTIONS, MAX_CHILD_SESSIONS, MAX_PENDING_STARTS,
+    MAX_REQUEST_BYTES, MAX_SESSION_AGENT_BYTES, MAX_SESSION_CONTEXT_BYTES,
+    MAX_SESSION_DESCRIPTION_CHARS, MAX_SESSION_ID_BYTES, MAX_SESSION_TASK_BYTES,
+    MAX_SESSIONS_LISTED, MAX_START_DESCRIPTION_CHARS, MAX_START_REASON_BYTES, ObservedRound,
+    PendingStart, PersonPrompt, RoundReport, RoundTrack, SessionBy, SessionEvent, SessionInvalid,
+    SessionLedger, SessionNews, SessionNote, SessionOutcome, SessionRefusal, SessionReport,
+    SessionStartOutcome, SessionState, StartOutcomeKind, child_title, report_of, start_child,
+    start_child_for,
 };
 pub use commands::{COMMANDS_EXTENSION, CommandSpec, CommandsListing, CommandsOffer};
 pub use delete::{NotDeletable, deletable};
@@ -97,8 +100,9 @@ pub use event::{
     MessagePurpose, Origin, Preview, ThreadStateData, UserMessageData,
 };
 pub use extension::{
-    KnownExtension, MENTIONS_EXTENSION, STEER_EXTENSION, STEPS_EXTENSION, TEXT_STREAM_EXTENSION,
-    THREAD_TOOLS_EXTENSION, UI_CATALOG_EXTENSION, UPLOADS_EXTENSION, USAGE_EXTENSION,
+    KnownExtension, MENTIONS_EXTENSION, PROMPT_STATEMENT_EXTENSION, STEER_EXTENSION,
+    STEPS_EXTENSION, TEXT_STREAM_EXTENSION, THREAD_TOOLS_EXTENSION, UI_CATALOG_EXTENSION,
+    UPLOADS_EXTENSION, USAGE_EXTENSION,
 };
 pub use fork::{
     BranchPoint, EditLink, ForkError, ForkHistory, ForkKind, ForkNode, ForkPoint, ForkSource,
@@ -143,6 +147,10 @@ pub use notify::{
     Notify, NotifyClass, NotifyIntent, NotifyKind, NotifyTtl, ThreadRole,
     collapse as collapse_notifications, fold as fold_notifications,
 };
+/// What started a run, as the prompt statement names it (ADR 0087): the closed set of
+/// `orch-prompt-statement`, re-exported so that a surface or an adapter that only knows the core
+/// can say it without depending on the wire-format crate.
+pub use orch_prompt_statement::Source as PromptSource;
 pub use pick::{
     AgentModelChoice, AgentPick, EffortOffer, Listing, MAX_MODEL_ID_LEN, MODEL_PICK_EXTENSION,
     ModelChoice, ModelId, ModelPick, ModelPickOffer, PickError, PickListings, PickRefusal,
@@ -153,7 +161,7 @@ pub use pricing::{
     Micros, ModelKey, ModelPrice, PriceTable, PriceTableError, PriceTableId, PricedModel,
     PricedMonth, PricedSandbox, PricedTotal, SandboxPrice, Unpriced, UnpricedSummary, price_month,
 };
-pub use prompt_signature::PromptSignature;
+pub use prompt_signature::{PromptClaims, PromptSignature, SignedPrompt};
 pub use rank::{MAX_RANK_LEN, RankError, between, is_valid_rank, spread};
 pub use reasoning::{AgentReasoningData, MAX_REASONING_BYTES, bound_reasoning};
 pub use redact::{REDACTED, is_secret_key, redact_text, redact_value};
@@ -167,6 +175,10 @@ pub use step::{
     MCP_SERVER_ICON_PREFIX, STEP_ICONS, STEP_INPUT_MAX_BYTES, STEP_INPUT_STRING_MAX_CHARS,
     STEP_OUTPUT_MAX_BYTES, StepKind, StepLedger, StepOutput, StepPhase, StepReport, StepSource,
     StepState, record_step,
+};
+pub use suggestions::{
+    MAX_SUGGESTION_CHARS, MAX_SUGGESTIONS, SuggestionsError, SuggestionsLedger,
+    ThreadSuggestedData, check_suggestions, clean_suggestions, has_exchange,
 };
 pub use task::{
     DESCRIPTION_MESSAGES, LanguageRule, MAX_GUIDANCE_BYTES, TaskKind, TaskLanguageError,

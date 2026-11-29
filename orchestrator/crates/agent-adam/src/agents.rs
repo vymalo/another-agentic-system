@@ -11,7 +11,7 @@ use adam_postgres::PgConfig;
 use adam_runtime::{BroadcastSink, Runtime, RuntimeBuilder};
 use adam_store_postgres::PgStore;
 use deadpool_postgres::Pool;
-use orch_pg_connect::PgOptions;
+use orch_pg_connect::{ConnectionTasks, PgOptions, PoolSettings};
 use tokio_util::sync::CancellationToken;
 
 use crate::client::{Entry, LocalAgentClient};
@@ -43,10 +43,15 @@ fn unparsable() -> LocalAgentsError {
 
 /// A pool of at most `size` connections to `url`, one of them made now: a database that cannot be
 /// reached fails here, as sqlx's `connect_with` failed, not at the first statement.
-async fn connect_pool(url: &str, size: u32) -> Result<Pool, LocalAgentsError> {
+async fn connect_pool(url: &str, size: u32, tuning: &PoolTuning) -> Result<Pool, LocalAgentsError> {
     let size = usize::try_from(size.max(1)).unwrap_or(usize::MAX);
+    let settings = PoolSettings {
+        idle_timeout: tuning.idle_timeout,
+        max_lifetime: tuning.max_lifetime,
+        ..PoolSettings::new(size, tuning.acquire_timeout)
+    };
     let pool = options(url)?
-        .pool(size, POOL_WAIT)
+        .pool_with(&settings, &ConnectionTasks::default())
         .map_err(LocalAgentsError::unavailable)?;
     drop(pool.get().await.map_err(LocalAgentsError::unavailable)?);
     Ok(pool)
@@ -67,6 +72,28 @@ fn listener(url: &str) -> Result<PgConfig, LocalAgentsError> {
         ))));
     }
     PgConfig::parse(url).map_err(|_| unparsable())
+}
+
+/// The timings of the pools [`LocalAgents::connect`] makes (`database.pool` of the orchestrator's
+/// configuration). Their size is not here: it follows `concurrency`, and they hold no minimum.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PoolTuning {
+    /// How long a call waits for a connection (and for the making of one): 30 s by default.
+    pub acquire_timeout: Duration,
+    /// An idle connection is closed after this long. `None`: never (the default).
+    pub idle_timeout: Option<Duration>,
+    /// A connection is replaced once it is this old. `None`: never (the default).
+    pub max_lifetime: Option<Duration>,
+}
+
+impl Default for PoolTuning {
+    fn default() -> Self {
+        Self {
+            acquire_timeout: POOL_WAIT,
+            idle_timeout: None,
+            max_lifetime: None,
+        }
+    }
 }
 
 /// A kind of agent this crate can host in the orchestrator's process.
@@ -129,6 +156,8 @@ pub struct LocalOptions {
     /// Whether this process steps runs. `false` registers the agents' starters only: it can
     /// start, read and cancel runs but never advances one (the control plane).
     pub steps: bool,
+    /// The timings of the pools [`LocalAgents::connect`] makes.
+    pub pool: PoolTuning,
 }
 
 impl LocalOptions {
@@ -141,6 +170,7 @@ impl LocalOptions {
             lease_ttl: Duration::from_secs(30),
             poll_interval: Duration::from_millis(250),
             steps: true,
+            pool: PoolTuning::default(),
         }
     }
 }
@@ -224,11 +254,11 @@ impl LocalAgents {
     ) -> Result<Self, LocalAgentsError> {
         let headroom = if direct_url.is_some() { 2 } else { 3 };
         let size = u32::try_from(opts.concurrency.saturating_add(headroom)).unwrap_or(u32::MAX);
-        let pool = connect_pool(database_url, size).await?;
+        let pool = connect_pool(database_url, size, &opts.pool).await?;
         match direct_url {
             None => Self::postgres(pool, database_url, opts, kinds),
             Some(direct_url) => {
-                let direct = connect_pool(direct_url, DIRECT_CONNECTIONS).await?;
+                let direct = connect_pool(direct_url, DIRECT_CONNECTIONS, &opts.pool).await?;
                 Self::postgres_direct(pool, direct, direct_url, opts, kinds)
             }
         }

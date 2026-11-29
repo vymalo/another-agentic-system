@@ -23,8 +23,9 @@ use crate::ids::{AgentId, ThreadId};
 use crate::locale::LocaleHint;
 use crate::mention::Mention;
 use crate::pick::ModelPick;
-use crate::prompt_signature::PromptSignature;
+use crate::prompt_signature::SignedPrompt;
 use crate::step::StepLedger;
+use crate::suggestions::SuggestionsLedger;
 use crate::thread::ThreadState;
 use crate::title::TitleLedger;
 use crate::ui_catalog::UiCatalogLedger;
@@ -362,6 +363,12 @@ pub struct Job {
     /// has no description, which is what its thread has.
     #[serde(skip_serializing_if = "DescriptionLedger::is_empty")]
     pub description: DescriptionLedger,
+    /// Which job last asked the model for suggestions (ADR 0035, amended 2026-11-28): a job asks
+    /// at most once, and the next job asks again. Belongs to the conversation in the ledger, but
+    /// is per job in what it means; a fork starts with none ([`SuggestionsLedger::inherited`]).
+    /// A ledger stored before the field existed has none.
+    #[serde(skip_serializing_if = "SuggestionsLedger::is_empty")]
+    pub suggestions: SuggestionsLedger,
     /// The MCP servers attached to the thread (ADR 0024): their ids, sorted and unique, at most
     /// [`MAX_ATTACHED_SERVERS`](crate::MAX_ATTACHED_SERVERS). Belongs to the conversation, not to
     /// a job: a new job keeps it ([`Job::next`]) until a person detaches a server. A ledger stored
@@ -394,7 +401,14 @@ pub struct Job {
     /// the thread export takes it out, and `Debug` shows its length. A ledger stored before the
     /// field existed has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub after_stop_prompt_signature: Option<PromptSignature>,
+    pub after_stop_signed_prompt: Option<SignedPrompt>,
+    /// The client the token of the message [`Job::after_stop`] holds was issued to (`azp`, ADR
+    /// 0087), held with it exactly as the envelope is and for the same reason: the next job's
+    /// statement must name the same client. **Not conversation content**: the thread export takes
+    /// it out, and `Debug` is the derived one (a client id is not a secret). A ledger stored before
+    /// the field existed has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_stop_client: Option<String>,
     /// The agents the person's messages of **this job** mentioned (ADR 0026, `mentions/v1`): the
     /// agents the addressed agent may ask in this job. The union of the mentions of every message
     /// that reached the job (the first, those sent while it ran, an answer to a blocked job);
@@ -521,10 +535,12 @@ impl Default for Job {
             answer: AnswerLedger::default(),
             title: TitleLedger::default(),
             description: DescriptionLedger::default(),
+            suggestions: SuggestionsLedger::default(),
             tools: Vec::new(),
             builds: Vec::new(),
             after_stop: None,
-            after_stop_prompt_signature: None,
+            after_stop_signed_prompt: None,
+            after_stop_client: None,
             mentioned: BTreeSet::new(),
             mentioned_caps: BTreeMap::new(),
             after_stop_mentions: Vec::new(),
@@ -586,7 +602,9 @@ impl Job {
     /// starts with none and numbers its own from 1.
     ///
     /// `sessions` and `child` are **kept** (they belong to the conversation); `observed` is
-    /// **forgotten** (it is the round this job follows, ADR 0072).
+    /// **forgotten** (it is the round this job follows, ADR 0072). `suggestions` is **kept**
+    /// because it names the job that asked: the new number is not that job, so the next job asks
+    /// the model again (ADR 0035, amended 2026-11-28).
     #[must_use]
     pub fn next(&self) -> Job {
         Job {
@@ -596,6 +614,7 @@ impl Job {
             catalog: self.catalog.clone(),
             title: self.title,
             description: self.description,
+            suggestions: self.suggestions,
             tools: self.tools.clone(),
             builds: self.builds.clone(),
             sessions: self.sessions.clone(),

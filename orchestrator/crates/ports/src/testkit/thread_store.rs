@@ -8,8 +8,8 @@ use orch_core::{
     Actor, AgentId, AgentStatus, AgentStatusData, AgentTarget, AgentTaskState, CheckResult,
     CheckSource, CheckStatus, CiConclusion, CiProvider, CiReport, Classify, ErrorClass, Event,
     EventBody, EventKind, GatePolicy, Hold, Job, Origin, PushedRef, ReworkData, SourceFindings,
-    ThreadId, ThreadState, Timer, UiCatalogData, UiCatalogLedger, UiDelivery, UserId,
-    UserMessageData, WatchKey,
+    SuggestionsLedger, ThreadId, ThreadState, Timer, UiCatalogData, UiCatalogLedger, UiDelivery,
+    UserId, UserMessageData, WatchKey,
 };
 use uuid::Uuid;
 
@@ -98,7 +98,8 @@ fn delegate(n: u128) -> NewOutbox {
             tier_cap: Some(orch_core::AccessTier::Edits),
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            client: None,
         },
     }
 }
@@ -115,7 +116,8 @@ fn steer_row(n: u128) -> NewOutbox {
             tier_cap: Some(orch_core::AccessTier::Auto),
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            client: None,
         },
     }
 }
@@ -2875,7 +2877,8 @@ pub async fn steer_rows_claim_beside_an_inflight_delegate<S: ThreadStore>(store:
             tier_cap: Some(orch_core::AccessTier::Auto),
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            client: None,
         }
     );
     assert_eq!(stored.sent_at, None);
@@ -2939,6 +2942,23 @@ pub async fn steer_rows_claim_beside_an_inflight_delegate<S: ThreadStore>(store:
     );
 }
 
+/// A signed prompt with every claim, so that a store that dropped one would be seen. (The claims
+/// are the route's to build; a store does not know them, and keeps what it is given.)
+fn signed_prompt(envelope: &str) -> orch_core::SignedPrompt {
+    orch_core::SignedPrompt {
+        envelope: envelope.to_owned().into(),
+        claims: Some(orch_core::PromptClaims {
+            aud: "https://api.test.invalid".to_owned(),
+            thread: "thread-as-sent".to_owned(),
+            agent: "agent-as-sent".to_owned(),
+            msg: "message-id-as-sent".to_owned(),
+            content_sha256: "K8rpkPgbh7xKFEA3Gls76MNqPvNQeKp1OnLWUgCDNj4".to_owned(),
+            props_sha256: "RBNvo1WzZ4oRRq0W9-hknpT7T8If536DEMBg9hyq_4o".to_owned(),
+        }),
+        src: orch_core::PromptSource::Chat,
+    }
+}
+
 fn session_start_row(n: u128) -> NewOutbox {
     NewOutbox {
         id: outbox_id(n),
@@ -2951,7 +2971,7 @@ fn session_start_row(n: u128) -> NewOutbox {
             tier: Some(orch_core::AccessTier::Edits),
             tier_cap: None,
             // a store keeps the envelope byte for byte (ADR 0087)
-            prompt_signature: Some("eyJhbGciOiJFZERTQSJ9..c2ln-_x".to_owned().into()),
+            signed_prompt: Some(signed_prompt("eyJhbGciOiJFZERTQSJ9..c2ln-_x")),
         },
     }
 }
@@ -3100,7 +3120,8 @@ pub async fn a_requeued_steer_waits_behind_the_delegation_in_flight<S: ThreadSto
             tier_cap: Some(orch_core::AccessTier::Auto),
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            client: None,
         }
     );
     assert_eq!(row.status, OutboxStatus::Pending);
@@ -3476,12 +3497,15 @@ fn busy_job() -> Job {
         answer: orch_core::AnswerLedger::default(),
         title: orch_core::TitleLedger::of(orch_core::TitleSource::User),
         description: orch_core::DescriptionLedger::of(orch_core::DescriptionSource::Model),
+        suggestions: SuggestionsLedger::of(2, true),
         usage: orch_core::UsageLedger::of(42, 3),
         tools: vec!["docs".to_owned(), "websearch".to_owned()],
         // ADR 0036: the text a job being stopped holds for the next one
         after_stop: Some("do X instead".to_owned()),
         // ADR 0087: and its prompt signature, which survives a restart with the text
-        after_stop_prompt_signature: Some("eyJhbGciOiJFZERTQSJ9..aGVsZA-_x".to_owned().into()),
+        after_stop_signed_prompt: Some(signed_prompt("eyJhbGciOiJFZERTQSJ9..aGVsZA-_x")),
+        // ANR-1425: and the client the token of the held message named, held with them
+        after_stop_client: Some("another-direct".to_owned()),
         // ADR 0026: the agents the job's messages mentioned, and the mentions of the held text
         mentioned: [AgentId::new("researcher"), AgentId::new("coder")].into(),
         // ADR 0061: the cap of the person's role on a mentioned agent, pinned by the mention
@@ -3773,14 +3797,14 @@ pub async fn job_roundtrip<S: ThreadStore>(store: S) {
     next.results.clear();
     next.hold = None;
     // ADR 0087: a cleared signature stays cleared, and is not left behind by the earlier write
-    next.after_stop_prompt_signature = None;
+    next.after_stop_signed_prompt = None;
     let mut c = commit(ThreadState::Verifying, vec![user_event("x", None)], vec![]);
     c.job = Some(next.clone());
     let (record, _) = applied(store.commit(thread_id(2), 1, c).await.unwrap());
     assert_eq!((record.state, &record.job), (ThreadState::Verifying, &next));
     let got = store.get_thread(None, thread_id(2)).await.unwrap().unwrap();
     assert_eq!(got, record);
-    assert_eq!(got.job.after_stop_prompt_signature, None);
+    assert_eq!(got.job.after_stop_signed_prompt, None);
 
     // A commit with no job changes the state and leaves the job.
     let (record, _) = applied(
@@ -4229,6 +4253,70 @@ pub async fn thread_described_roundtrip<S: ThreadStore>(store: S) {
     );
 }
 
+/// A `thread_suggested` is one transaction like a description, but nothing of the thread's row
+/// changes: the event (job-scoped) reads back as written, and a `suggestions` row is the
+/// orchestrator's own and depends on nothing, like a `title` row.
+pub async fn thread_suggested_roundtrip<S: ThreadStore>(store: S) {
+    use orch_core::ThreadSuggestedData;
+    seed(&store, &alice(), 1).await;
+    let event = NewEvent {
+        at: t0(),
+        actor: Actor::system(),
+        body: EventBody::ThreadSuggested(ThreadSuggestedData {
+            job: 2,
+            suggestions: vec!["Run the tests".to_owned(), "Open a pull request".to_owned()],
+        }),
+        idempotency_key: Some("s".to_owned()),
+    };
+    let before = store.get_thread(None, thread_id(1)).await.unwrap().unwrap();
+    let (record, events) = applied(
+        store
+            .commit(
+                thread_id(1),
+                1,
+                commit(ThreadState::Queued, vec![event], vec![]),
+            )
+            .await
+            .unwrap(),
+    );
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind(), EventKind::ThreadSuggested);
+    assert_eq!(events[0].kind().as_str(), "thread_suggested");
+    assert_eq!(
+        record.job.suggestions, before.job.suggestions,
+        "the ledger is not written by the event: the ask is the worker's"
+    );
+    let read = store.list_events(thread_id(1), 1, 10).await.unwrap();
+    assert_eq!(read, events, "the event reads back as it was written");
+
+    // A `suggestions` row depends on nothing: claimable while the delegate is in flight.
+    seed(&store, &alice(), 2).await;
+    let row = NewOutbox {
+        id: outbox_id(301),
+        payload: OutboxPayload::Suggestions { job: 2 },
+    };
+    applied(
+        store
+            .commit(
+                thread_id(2),
+                1,
+                commit(ThreadState::Working, vec![], vec![row]),
+            )
+            .await
+            .unwrap(),
+    );
+    let stored = store.get_outbox(outbox_id(301)).await.unwrap().unwrap();
+    assert_eq!(stored.kind, OutboxKind::Suggestions);
+    assert_eq!(stored.payload, OutboxPayload::Suggestions { job: 2 });
+    assert_eq!(stored.task_id, None);
+    let got = claim(&store, "t", t0()).await;
+    assert!(
+        got.iter()
+            .any(|r| r.id == outbox_id(301) && r.kind == OutboxKind::Suggestions),
+        "not held back by the delegate of its thread"
+    );
+}
+
 /// A fork starts with the description it is given (its parent's), which the listing and the
 /// thread resource say.
 pub async fn a_fork_starts_with_the_description_it_is_given<S: ThreadStore>(store: S) {
@@ -4295,7 +4383,8 @@ pub async fn delegate_rows_keep_their_mentions<S: ThreadStore>(store: S) {
             tier_cap: None,
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            client: None,
             text: "\u{1F604} @researcher then @coder".to_owned(),
             release: None,
             new_job: false,
@@ -4361,7 +4450,8 @@ pub async fn steer_rows_keep_their_mentions<S: ThreadStore>(store: S) {
             tier_cap: None,
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            client: None,
             text: "\u{1F604} @researcher then @coder".to_owned(),
             release: None,
             ui_catalog: None,
@@ -4416,7 +4506,8 @@ pub async fn steer_rows_keep_their_mentions<S: ThreadStore>(store: S) {
             tier_cap: None,
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            client: None,
             text: "\u{1F604} @researcher then @coder".to_owned(),
             release: None,
             new_job: false,
@@ -4456,7 +4547,8 @@ pub async fn steer_rows_keep_their_mentions<S: ThreadStore>(store: S) {
             tier_cap: None,
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            client: None,
             text: "\u{1F604} @researcher then @coder".to_owned(),
             release: None,
             new_job: false,
@@ -4485,7 +4577,8 @@ pub async fn ui_catalog_roundtrip<S: ThreadStore>(store: S) {
             tier_cap: None,
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            client: None,
             text: format!("do {n}"),
             release: None,
             new_job: false,
@@ -4525,7 +4618,8 @@ pub async fn ui_catalog_roundtrip<S: ThreadStore>(store: S) {
             tier_cap: None,
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            client: None,
             text: "do 1".into(),
             release: None,
             new_job: false,

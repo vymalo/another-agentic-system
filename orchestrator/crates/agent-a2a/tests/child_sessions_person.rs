@@ -42,6 +42,7 @@ fn request(ep: &AgentEndpoint, context: &str, content: SendContent) -> SendReque
         task_id: None,
         reference_task_ids: Vec::new(),
         content,
+        attachments: Vec::new(),
         release: None,
         ui_catalog: None,
         thread_tools: None,
@@ -52,7 +53,8 @@ fn request(ep: &AgentEndpoint, context: &str, content: SendContent) -> SendReque
         tier_cap: None,
         locale: None,
         pick: None,
-        prompt_signature: None,
+        signed_prompt: None,
+        prompt: None,
     }
 }
 

@@ -24,7 +24,7 @@ use std::fmt;
 use std::io;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-#[cfg(feature = "surface-thread-tools")]
+#[cfg(any(feature = "surface-thread-tools", feature = "prompt-signer-static"))]
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -39,7 +39,10 @@ use orch_core::{
     AccountId, AgentId, AskLimits, CheckSource, DEFAULT_CI_TIMEOUT_SECS, DEFAULT_MAX_ATTEMPTS,
     DEFAULT_VERIFIER_TIMEOUT_SECS, GatePolicy, MAX_ACCOUNT_ID_LEN, TaskKind, UserId,
 };
-use orch_ports::{AgentEndpoint, ToolServerEndpoint};
+use orch_ports::{
+    AgentEndpoint, AttestedPayload, PromptSigner, SignedStatement, SignerError, SignerState,
+    ToolServerEndpoint,
+};
 #[cfg(feature = "surface-webhook")]
 use orch_surface_webhook::{GenericConfig, GithubConfig, Secrets};
 #[cfg(feature = "surface-thread-tools")]
@@ -56,6 +59,9 @@ use crate::user_tools::UserToolsSettings;
 
 const DEFAULT_LISTEN_ADDR: &str = "0.0.0.0:8080";
 const DEFAULT_DATABASE_MAX_CONNECTIONS: u32 = 10;
+const DEFAULT_DATABASE_ACQUIRE_TIMEOUT_MS: u64 = 30_000;
+/// How long one statement of a request may run, unless the file or the variable says otherwise.
+const DEFAULT_DATABASE_STATEMENT_TIMEOUT_MS: u64 = 30_000;
 const DEFAULT_DISPATCHER_CONCURRENCY: usize = 32;
 const DEFAULT_OUTBOX_LEASE_SECS: u64 = 30;
 const DEFAULT_VERIFIER_WATCH_SECS: u64 = 5;
@@ -277,6 +283,20 @@ pub enum ConfigError {
         /// The environment variable that should hold the token.
         var: String,
     },
+    /// `promptStatement.signer: static` is not in this build. Fail closed, like a surface that is
+    /// not compiled in: the setting is never quietly ignored and the process never starts with
+    /// signing off where the file asked for it.
+    #[cfg(not(feature = "prompt-signer-static"))]
+    #[error(
+        "promptStatement.signer is \"static\", and this build has no static prompt signer; it \
+         needs the Cargo feature \"prompt-signer-static\" (ADR 0087)"
+    )]
+    PromptSignerNotCompiled,
+    /// `promptStatement` names a signer that cannot be built: the key or the chain is unusable.
+    /// The text names the key and never holds the key.
+    #[cfg(feature = "prompt-signer-static")]
+    #[error("{0}")]
+    PromptSigner(String),
 }
 
 /// The MCP server's configuration (ADR 0019), read when the surface `mcp` is mounted.
@@ -1014,9 +1034,36 @@ pub struct Args {
     #[arg(long, env = "AUTH_DEV_USER", value_name = "EMAIL")]
     pub auth_dev_user: Option<String>,
 
-    /// Pool size, at least 2 (default 10).
+    /// Pool size, at least 2 (default 10): the alias of `DATABASE_POOL_MAX_CONNECTIONS`.
     #[arg(long, env = "DATABASE_MAX_CONNECTIONS", value_name = "N")]
     pub database_max_connections: Option<String>,
+
+    /// Pool size, at least 2 (default 10). The same setting as `DATABASE_MAX_CONNECTIONS`, which
+    /// is older.
+    #[arg(long, env = "DATABASE_POOL_MAX_CONNECTIONS", value_name = "N")]
+    pub database_pool_max_connections: Option<String>,
+
+    /// Connections the pool keeps open when idle, from 0 (default) to the pool size.
+    #[arg(long, env = "DATABASE_POOL_MIN_CONNECTIONS", value_name = "N")]
+    pub database_pool_min_connections: Option<String>,
+
+    /// How long a call waits for a connection, in milliseconds, at least 1 (default 30000).
+    #[arg(long, env = "DATABASE_POOL_ACQUIRE_TIMEOUT_MS", value_name = "MS")]
+    pub database_pool_acquire_timeout_ms: Option<String>,
+
+    /// An idle connection above the minimum is closed after this many milliseconds (default 0:
+    /// never).
+    #[arg(long, env = "DATABASE_POOL_IDLE_TIMEOUT_MS", value_name = "MS")]
+    pub database_pool_idle_timeout_ms: Option<String>,
+
+    /// A connection is replaced after this many milliseconds (default 0: never).
+    #[arg(long, env = "DATABASE_POOL_MAX_LIFETIME_MS", value_name = "MS")]
+    pub database_pool_max_lifetime_ms: Option<String>,
+
+    /// How long one statement of a request may run, in milliseconds (default 30000; 0 is no
+    /// limit).
+    #[arg(long, env = "DATABASE_STATEMENT_TIMEOUT_MS", value_name = "MS")]
+    pub database_statement_timeout_ms: Option<String>,
 
     /// Outbox rows processed at once, at least 1 (default 32).
     #[arg(long, env = "DISPATCHER_CONCURRENCY", value_name = "N")]
@@ -1275,6 +1322,71 @@ fn policy_of(auth: &orch_config::Auth) -> Policy {
     policy
 }
 
+/// The prompt signer the file selected (ADR 0087). A closed value rather than a trait object: the
+/// `PromptSigner` port returns an `impl Future` and is not dyn-compatible, so the bundle dispatches
+/// it statically, like every other port. [`None`](ConfiguredSigner::None) is signing off: nothing is
+/// signed, and no statement goes with an agent's messages.
+#[derive(Clone, Default)]
+pub enum ConfiguredSigner {
+    /// `promptStatement` is absent: nothing is signed.
+    #[default]
+    None,
+    /// `promptStatement.signer: static`, built from its key and chain. It is a test signer, and a
+    /// `production` file never reaches here (the file's rules refuse it).
+    #[cfg(feature = "prompt-signer-static")]
+    Static(Arc<orch_prompt_signer_static::StaticPromptSigner>),
+}
+
+impl ConfiguredSigner {
+    /// The signer, shared, when the file selected one; `None` is signing off.
+    ///
+    /// The A2A client takes its signer behind a `dyn` handle (`PromptSigner::sign` returns an
+    /// `impl Future`, so the port is not dyn-compatible and the client boxes the future). Signing
+    /// off is handed over as **nothing**, never as a signer that refuses every statement: a refusal
+    /// is a message that is not sent, and a deployment with no `promptStatement` sends today's.
+    #[must_use]
+    pub fn as_signer(&self) -> Option<std::sync::Arc<Self>> {
+        #[cfg(feature = "prompt-signer-static")]
+        if matches!(self, ConfiguredSigner::Static(_)) {
+            return Some(Arc::new(self.clone()));
+        }
+        None
+    }
+}
+
+impl fmt::Debug for ConfiguredSigner {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ConfiguredSigner::None => f.write_str("None"),
+            #[cfg(feature = "prompt-signer-static")]
+            ConfiguredSigner::Static(signer) => f.debug_tuple("Static").field(signer).finish(),
+        }
+    }
+}
+
+impl PromptSigner for ConfiguredSigner {
+    async fn sign(&self, payload: &AttestedPayload) -> Result<SignedStatement, SignerError> {
+        match self {
+            ConfiguredSigner::None => {
+                let _ = payload;
+                Err(SignerError::Unavailable {
+                    detail: "no prompt signer is configured",
+                })
+            }
+            #[cfg(feature = "prompt-signer-static")]
+            ConfiguredSigner::Static(signer) => signer.sign(payload).await,
+        }
+    }
+
+    fn state(&self) -> SignerState {
+        match self {
+            ConfiguredSigner::None => SignerState::Unavailable,
+            #[cfg(feature = "prompt-signer-static")]
+            ConfiguredSigner::Static(signer) => signer.state(),
+        }
+    }
+}
+
 /// The complete, validated configuration.
 pub struct Config {
     /// `DATABASE_URL`. May contain a password: never logged.
@@ -1331,8 +1443,23 @@ pub struct Config {
     pub auth_dev_user: Option<UserId>,
     /// `auth.mode` and `auth.jwt`: how requests are authenticated (the proxy header, without a file).
     pub auth: AuthSettings,
-    /// `DATABASE_MAX_CONNECTIONS` (at least 2: the wakeup listener holds one).
+    /// `database.pool.maxConnections` (alias `database.maxConnections`, `DATABASE_POOL_MAX_CONNECTIONS`
+    /// or `DATABASE_MAX_CONNECTIONS`), at least 2: the wakeup listener holds one.
     pub database_max_connections: u32,
+    /// `database.pool.minConnections`: connections kept open when idle (default 0).
+    pub database_min_connections: u32,
+    /// `database.pool.acquireTimeoutMs`: how long a call waits for a connection, at least 1.
+    pub database_acquire_timeout_ms: u64,
+    /// `database.pool.idleTimeoutMs`: an idle connection above the minimum is closed after this;
+    /// `0` is never.
+    pub database_idle_timeout_ms: u64,
+    /// `database.pool.maxLifetimeMs`: a connection is replaced after this; `0` is never.
+    pub database_max_lifetime_ms: u64,
+    /// `database.statementTimeoutMs`: how long one statement of a request may run, in
+    /// milliseconds; `0` is no limit. Every transaction sets it as a `SET LOCAL`, so a
+    /// transaction-mode pooler is unaffected, and the `LISTEN` connection and the migrations are
+    /// exempt.
+    pub database_statement_timeout_ms: u64,
     /// `DISPATCHER_CONCURRENCY`: outbox rows processed at once.
     pub dispatcher_concurrency: usize,
     /// `AGENT_LOCAL_CONCURRENCY`: runs of local agents stepped at once.
@@ -1408,6 +1535,17 @@ pub struct Config {
     /// `server.minClientVersion`: the lowest application version served. `None`: no client is
     /// refused.
     pub min_client_version: Option<String>,
+    /// `server.publicOrigin` (ADR 0087): the `aud` kept beside a signed prompt. `None` when the
+    /// file gives none or an empty one, which a file that lists a signing client may not.
+    pub public_origin: Option<String>,
+    /// `promptStatement.aud` (ADR 0087): the `aud` of the statement the orchestrator signs, the
+    /// model gateway's origin. `None` without the section, and then nothing is signed.
+    pub prompt_statement_aud: Option<String>,
+    /// The prompt signer `promptStatement.signer` selected, built at startup (ADR 0087). Its
+    /// `None` is signing off: no statement is signed, and none goes with an agent's messages even
+    /// to an agent whose card lists `prompt-statement/v1` (its first user is ANR-1431). `Debug`
+    /// shows whether there is one, never a key.
+    pub prompt_signer: ConfiguredSigner,
     /// `server.history` (ADR 0059): what one page of a thread's history may hold. The defaults from
     /// the environment alone (the section has no variable).
     pub history: orch_app::HistorySettings,
@@ -1446,6 +1584,17 @@ impl fmt::Debug for Config {
             .field("auth_dev_user", &self.auth_dev_user)
             .field("auth", &self.auth)
             .field("database_max_connections", &self.database_max_connections)
+            .field("database_min_connections", &self.database_min_connections)
+            .field(
+                "database_acquire_timeout_ms",
+                &self.database_acquire_timeout_ms,
+            )
+            .field("database_idle_timeout_ms", &self.database_idle_timeout_ms)
+            .field("database_max_lifetime_ms", &self.database_max_lifetime_ms)
+            .field(
+                "database_statement_timeout_ms",
+                &self.database_statement_timeout_ms,
+            )
             .field("dispatcher_concurrency", &self.dispatcher_concurrency)
             .field("outbox_lease", &self.outbox_lease)
             .field("verifier_watch", &self.verifier_watch)
@@ -1457,6 +1606,9 @@ impl fmt::Debug for Config {
             .field("public_limits", &self.public_limits)
             .field("cors_allowed_origins", &self.cors_allowed_origins)
             .field("min_client_version", &self.min_client_version)
+            .field("public_origin", &self.public_origin)
+            .field("prompt_statement_aud", &self.prompt_statement_aud)
+            .field("prompt_signer", &self.prompt_signer)
             .field("history", &self.history)
             .field("internal", &self.internal)
             .field("dispatcher_order", &self.dispatcher_order)
@@ -1492,6 +1644,23 @@ impl fmt::Debug for Config {
 }
 
 impl Config {
+    /// The pool of `database.url` as `database.pool` says it. Deadpool has the size and the wait;
+    /// the minimum, the idle timeout and the lifetime are kept by a task of the pool
+    /// (`orch-pg-connect`). A `0` idle timeout or lifetime is none.
+    pub fn database_pool_settings(&self) -> orch_store_postgres::sql::PoolSettings {
+        let ms = std::time::Duration::from_millis;
+        let some = |n: u64| (n > 0).then(|| ms(n));
+        orch_store_postgres::sql::PoolSettings {
+            min_idle: usize::try_from(self.database_min_connections).unwrap_or(usize::MAX),
+            idle_timeout: some(self.database_idle_timeout_ms),
+            max_lifetime: some(self.database_max_lifetime_ms),
+            ..orch_store_postgres::sql::PoolSettings::new(
+                usize::try_from(self.database_max_connections).unwrap_or(usize::MAX),
+                ms(self.database_acquire_timeout_ms),
+            )
+        }
+    }
+
     /// Validates `args` against the process environment (for `tokenEnv`) and the real file
     /// system.
     pub fn from_args(args: Args) -> Result<Self, ConfigError> {
@@ -1757,11 +1926,63 @@ impl Config {
             }
         }
 
-        let database_max_connections = number(
-            clean(args.database_max_connections),
-            "DATABASE_MAX_CONNECTIONS",
-            DEFAULT_DATABASE_MAX_CONNECTIONS,
-            2,
+        // `DATABASE_MAX_CONNECTIONS` is the older name of `DATABASE_POOL_MAX_CONNECTIONS`: one of
+        // them, or both saying one number.
+        let pool_max = clean(args.database_pool_max_connections);
+        let alias_max = clean(args.database_max_connections);
+        let (max_var, max_raw) = match (pool_max, alias_max) {
+            (Some(new), Some(old)) => {
+                if new.parse::<u64>().ok() != old.parse::<u64>().ok() {
+                    return Err(ConfigError::Invalid {
+                        var: "DATABASE_MAX_CONNECTIONS",
+                        reason: "is the alias of DATABASE_POOL_MAX_CONNECTIONS and says another \
+                                 number: set one of them"
+                            .to_owned(),
+                    });
+                }
+                ("DATABASE_POOL_MAX_CONNECTIONS", Some(new))
+            }
+            (Some(new), None) => ("DATABASE_POOL_MAX_CONNECTIONS", Some(new)),
+            (None, Some(old)) => ("DATABASE_MAX_CONNECTIONS", Some(old)),
+            (None, None) => ("DATABASE_POOL_MAX_CONNECTIONS", None),
+        };
+        let database_max_connections =
+            number(max_raw, max_var, DEFAULT_DATABASE_MAX_CONNECTIONS, 2)?;
+        let database_min_connections = number(
+            clean(args.database_pool_min_connections),
+            "DATABASE_POOL_MIN_CONNECTIONS",
+            0,
+            0,
+        )?;
+        if database_min_connections > database_max_connections {
+            return Err(ConfigError::Invalid {
+                var: "DATABASE_POOL_MIN_CONNECTIONS",
+                reason: format!("must be at most the pool size ({database_max_connections})"),
+            });
+        }
+        let database_acquire_timeout_ms = number(
+            clean(args.database_pool_acquire_timeout_ms),
+            "DATABASE_POOL_ACQUIRE_TIMEOUT_MS",
+            DEFAULT_DATABASE_ACQUIRE_TIMEOUT_MS,
+            1,
+        )?;
+        let database_idle_timeout_ms = number(
+            clean(args.database_pool_idle_timeout_ms),
+            "DATABASE_POOL_IDLE_TIMEOUT_MS",
+            0,
+            0,
+        )?;
+        let database_max_lifetime_ms = number(
+            clean(args.database_pool_max_lifetime_ms),
+            "DATABASE_POOL_MAX_LIFETIME_MS",
+            0,
+            0,
+        )?;
+        let database_statement_timeout_ms = number(
+            clean(args.database_statement_timeout_ms),
+            "DATABASE_STATEMENT_TIMEOUT_MS",
+            DEFAULT_DATABASE_STATEMENT_TIMEOUT_MS,
+            0,
         )?;
         let dispatcher_concurrency = number(
             clean(args.dispatcher_concurrency),
@@ -1811,6 +2032,7 @@ impl Config {
                 history: Some(orch_app::UiHistory::default()),
                 ..orch_app::UiSettings::default()
             },
+            windows: None,
         });
         let tool_servers = resolved.tool_servers;
         let tool_endpoints = resolved.tool_endpoints;
@@ -1878,6 +2100,11 @@ impl Config {
             auth_dev_user,
             auth,
             database_max_connections,
+            database_min_connections,
+            database_acquire_timeout_ms,
+            database_idle_timeout_ms,
+            database_max_lifetime_ms,
+            database_statement_timeout_ms,
             dispatcher_concurrency,
             #[cfg(feature = "agent-local")]
             agent_local_concurrency,
@@ -1902,6 +2129,9 @@ impl Config {
             public_limits: resolved.public_limits,
             cors_allowed_origins: resolved.cors_allowed_origins,
             min_client_version: resolved.min_client_version,
+            public_origin: resolved.public_origin,
+            prompt_statement_aud: resolved.prompt_statement_aud,
+            prompt_signer: resolved.prompt_signer,
             history: resolved.history,
             internal: resolved.internal,
             dispatcher_order: resolved.dispatcher_order,
@@ -1941,7 +2171,22 @@ impl Config {
             history.max_turns = u32::try_from(self.history.max_turns).unwrap_or(u32::MAX);
             history
         });
+        // Its presence is the capability (ADR 0092 decision 8): only a process whose thread-tools
+        // endpoint carries the window tools says so.
+        public.windows = self.serves_windows().then(|| orch_app::WindowsSettings {
+            adapters: vec!["fake".to_owned()],
+        });
         public
+    }
+
+    /// Whether the thread-tools endpoint of this process carries the window tools: the build has
+    /// the fake adapter (`window-fake`, never in a release image), the surface is mounted and the
+    /// role serves routes.
+    fn serves_windows(&self) -> bool {
+        cfg!(feature = "window-fake")
+            && cfg!(feature = "surface-thread-tools")
+            && self.surfaces.contains(&Surface::ThreadTools)
+            && self.role.runs_control_plane()
     }
 
     /// Whether the history route is mounted: the AG-UI surface is built in and listed, on a role
@@ -2977,6 +3222,12 @@ struct Resolved {
     cors_allowed_origins: Vec<String>,
     /// `server.minClientVersion`.
     min_client_version: Option<String>,
+    /// `server.publicOrigin`.
+    public_origin: Option<String>,
+    /// `promptStatement.aud` (ADR 0087).
+    prompt_statement_aud: Option<String>,
+    /// `promptStatement.signer`, built (ADR 0087); `None` is signing off.
+    prompt_signer: ConfiguredSigner,
     /// `server.history`.
     history: orch_app::HistorySettings,
     /// `server.internal` (ADR 0084 decision 5): the listener, its tokens and the agents' read.
@@ -3469,6 +3720,12 @@ mod tests {
                 "WEBHOOK_GENERIC_MAX_SKEW_SECS" => &mut args.webhook_generic_max_skew_secs,
                 "AUTH_DEV_USER" => &mut args.auth_dev_user,
                 "DATABASE_MAX_CONNECTIONS" => &mut args.database_max_connections,
+                "DATABASE_POOL_MAX_CONNECTIONS" => &mut args.database_pool_max_connections,
+                "DATABASE_POOL_MIN_CONNECTIONS" => &mut args.database_pool_min_connections,
+                "DATABASE_POOL_ACQUIRE_TIMEOUT_MS" => &mut args.database_pool_acquire_timeout_ms,
+                "DATABASE_POOL_IDLE_TIMEOUT_MS" => &mut args.database_pool_idle_timeout_ms,
+                "DATABASE_POOL_MAX_LIFETIME_MS" => &mut args.database_pool_max_lifetime_ms,
+                "DATABASE_STATEMENT_TIMEOUT_MS" => &mut args.database_statement_timeout_ms,
                 "DISPATCHER_CONCURRENCY" => &mut args.dispatcher_concurrency,
                 #[cfg(feature = "agent-local")]
                 "AGENT_LOCAL_CONCURRENCY" => &mut args.agent_local_concurrency,
@@ -4469,6 +4726,12 @@ mod tests {
             ("LISTEN_ADDR", "localhost"),
             ("DATABASE_MAX_CONNECTIONS", "1"),
             ("DATABASE_MAX_CONNECTIONS", "many"),
+            ("DATABASE_POOL_MAX_CONNECTIONS", "1"),
+            ("DATABASE_POOL_MIN_CONNECTIONS", "-1"),
+            ("DATABASE_POOL_MIN_CONNECTIONS", "11"),
+            ("DATABASE_POOL_ACQUIRE_TIMEOUT_MS", "0"),
+            ("DATABASE_POOL_IDLE_TIMEOUT_MS", "soon"),
+            ("DATABASE_POOL_MAX_LIFETIME_MS", "-5"),
             ("DISPATCHER_CONCURRENCY", "0"),
             ("OUTBOX_LEASE_SECS", "2"),
             ("ORCH_VERIFIER_WATCH_SECS", "0"),
@@ -4501,6 +4764,103 @@ mod tests {
                 .unwrap()
                 .database_max_connections,
             2
+        );
+    }
+
+    #[test]
+    fn the_pool_has_its_defaults_and_each_variable_reaches_the_settings() {
+        let cfg = load(&base(), AGENTS).unwrap();
+        assert_eq!(
+            (
+                cfg.database_max_connections,
+                cfg.database_min_connections,
+                cfg.database_acquire_timeout_ms,
+                cfg.database_idle_timeout_ms,
+                cfg.database_max_lifetime_ms,
+            ),
+            (10, 0, 30_000, 0, 0)
+        );
+        let settings = cfg.database_pool_settings();
+        assert!(!settings.needs_keeper(), "the default pool needs no task");
+        assert_eq!(settings.max_size, 10);
+        assert_eq!(settings.acquire_timeout, std::time::Duration::from_secs(30));
+
+        let mut env = base();
+        env.extend([
+            ("DATABASE_POOL_MAX_CONNECTIONS", "20"),
+            ("DATABASE_POOL_MIN_CONNECTIONS", "5"),
+            ("DATABASE_POOL_ACQUIRE_TIMEOUT_MS", "2500"),
+            ("DATABASE_POOL_IDLE_TIMEOUT_MS", "60000"),
+            ("DATABASE_POOL_MAX_LIFETIME_MS", "1800000"),
+        ]);
+        let settings = load(&env, AGENTS).unwrap().database_pool_settings();
+        assert_eq!((settings.max_size, settings.min_idle), (20, 5));
+        assert_eq!(
+            settings.acquire_timeout,
+            std::time::Duration::from_millis(2500)
+        );
+        assert_eq!(
+            settings.idle_timeout,
+            Some(std::time::Duration::from_secs(60))
+        );
+        assert_eq!(
+            settings.max_lifetime,
+            Some(std::time::Duration::from_secs(1800))
+        );
+    }
+
+    #[test]
+    fn the_old_size_variable_is_an_alias_and_two_different_sizes_are_refused() {
+        let with = |pairs: &[(&'static str, &'static str)]| {
+            let mut env = base();
+            env.extend_from_slice(pairs);
+            load(&env, AGENTS)
+        };
+        assert_eq!(
+            with(&[("DATABASE_MAX_CONNECTIONS", "7")])
+                .unwrap()
+                .database_max_connections,
+            7
+        );
+        assert_eq!(
+            with(&[
+                ("DATABASE_MAX_CONNECTIONS", "7"),
+                ("DATABASE_POOL_MAX_CONNECTIONS", "7")
+            ])
+            .unwrap()
+            .database_max_connections,
+            7
+        );
+        let err = with(&[
+            ("DATABASE_MAX_CONNECTIONS", "7"),
+            ("DATABASE_POOL_MAX_CONNECTIONS", "8"),
+        ])
+        .unwrap_err();
+        assert!(
+            matches!(
+                &err,
+                ConfigError::Invalid {
+                    var: "DATABASE_MAX_CONNECTIONS",
+                    ..
+                }
+            ),
+            "{err}"
+        );
+        // the minimum is checked against the size the alias says
+        let err = with(&[
+            ("DATABASE_MAX_CONNECTIONS", "4"),
+            ("DATABASE_POOL_MIN_CONNECTIONS", "5"),
+        ])
+        .unwrap_err();
+        assert!(
+            matches!(
+                &err,
+                ConfigError::Invalid {
+                    var: "DATABASE_POOL_MIN_CONNECTIONS",
+                    ..
+                }
+            ),
+            "{err}"
         );
     }
 
@@ -5648,6 +6008,7 @@ mod tests {
         let directory = AgentDirectory::new(cfg.agents.clone());
         let app = App::new(
             PortSet {
+                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: MemoryStore::new(),
                 wakeup: MemoryWakeup::new(),
@@ -6627,5 +6988,34 @@ mod tests {
         let mut env = base();
         env.extend([("THREAD_TOOLS_SECRET", "x")]);
         assert!(load(&env, AGENTS).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod signer_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+
+    use super::ConfiguredSigner;
+
+    /// Signing off is handed to an adapter as **nothing**, never as a signer that refuses every
+    /// statement: a refusal is a message that is not sent, and a deployment with no
+    /// `promptStatement` sends today's (ANR-1425).
+    #[test]
+    fn signing_off_hands_the_client_no_signer() {
+        assert!(ConfiguredSigner::None.as_signer().is_none());
+    }
+
+    #[cfg(feature = "prompt-signer-static")]
+    #[test]
+    fn a_configured_signer_is_shared_with_the_client() {
+        // the test-only key and chain the static signer's own vector uses
+        let vectors = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../crates/prompt-signer-static/tests/vectors");
+        let key = std::fs::read_to_string(vectors.join("orchestrator.test-only.key.pem")).unwrap();
+        let chain = std::fs::read_to_string(vectors.join("chain.test-only.pem")).unwrap();
+        let signer = orch_prompt_signer_static::StaticPromptSigner::from_pem(&key, &chain).unwrap();
+        let configured = ConfiguredSigner::Static(std::sync::Arc::new(signer));
+        let shared = configured.as_signer().expect("a signer is configured");
+        assert!(matches!(*shared, ConfiguredSigner::Static(_)));
     }
 }

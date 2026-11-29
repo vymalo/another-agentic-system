@@ -486,10 +486,20 @@
           "description": "The connection string of the database itself, a secret, for what cannot go through a transaction-mode pooler (PgBouncer): the migrations at boot, the `LISTEN` connection of the wakeup, and the commands that open the database. Optional: without it everything uses `url`, as before. When it is set, `url` is the pooled endpoint of every other connection. It must not be the same text as `url`."
         },
         "maxConnections": {
-          "default": 10,
-          "description": "The pool size, at least 2: the wakeup listener holds one (default 10). Replaces `DATABASE_MAX_CONNECTIONS`.",
+          "description": "The pool size, at least 2 (default 10): the alias of `pool.maxConnections`, kept so that a file written before `pool` keeps working; the new name is preferred. Setting both to different numbers is an error. Replaces `DATABASE_MAX_CONNECTIONS`.",
           "format": "uint64",
           "minimum": 2,
+          "type": "integer"
+        },
+        "pool": {
+          "$ref": "#/$defs/DatabasePool",
+          "description": "The pool on `url`: its size, the connections it keeps, how long a call waits and how long a connection lives. Every key is optional and the defaults are what the pool always did."
+        },
+        "statementTimeoutMs": {
+          "default": 30000,
+          "description": "How long one statement of a request may run, in milliseconds (default 30000; `0` is no limit). Applied to every transaction as a `SET LOCAL statement_timeout`, so a transaction that the planner or a lock makes misbehave gives its pooled connection back instead of holding it (a transaction-mode pooler is unaffected: the setting ends with the transaction). The `LISTEN` connection and the migrations are exempt. Replaces `DATABASE_STATEMENT_TIMEOUT_MS`.",
+          "format": "uint64",
+          "minimum": 0,
           "type": "integer"
         },
         "url": {
@@ -500,6 +510,43 @@
       "required": [
         "url"
       ],
+      "type": "object"
+    },
+    "DatabasePool": {
+      "additionalProperties": false,
+      "description": "The pool of `database.url` (ADR 0076, amended 2026-11-28). Deadpool has a size and the three timeouts of a wait, a creation and a recycling; the minimum, the idle timeout and the lifetime are kept by a task of the orchestrator (`orch-pg-connect`).",
+      "properties": {
+        "acquireTimeoutMs": {
+          "description": "How long a call waits for a connection, for the making of one and for the check of one it takes back, in milliseconds, at least 1 (default 30000). Replaces `DATABASE_POOL_ACQUIRE_TIMEOUT_MS`.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "idleTimeoutMs": {
+          "description": "An idle connection above `minConnections` is closed after this many milliseconds; `0` is never (the default). Replaces `DATABASE_POOL_IDLE_TIMEOUT_MS`.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "maxConnections": {
+          "description": "The most connections the pool holds, at least 2 (default 10). The same setting as the alias `database.maxConnections`, whose name is older. Replaces `DATABASE_POOL_MAX_CONNECTIONS`.",
+          "format": "uint64",
+          "minimum": 2,
+          "type": "integer"
+        },
+        "maxLifetimeMs": {
+          "description": "A connection is replaced once it is this many milliseconds old (when it is idle); `0` is never (the default). Replaces `DATABASE_POOL_MAX_LIFETIME_MS`.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "minConnections": {
+          "description": "Connections kept open when idle, from `0` (the default) to `maxConnections`: the pool opens them in the background and an idle timeout never closes below them. Replaces `DATABASE_POOL_MIN_CONNECTIONS`.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
       "type": "object"
     },
     "DescriptionTask": {
@@ -761,7 +808,7 @@
           "type": "string"
         },
         "jwksUrl": {
-          "description": "Where the issuer's keys (a JWKS) are, when not in its discovery document.",
+          "description": "Where the issuer's keys (a JWKS) are, when not in its discovery document: for example the issuer's in-cluster Service, while `issuer` stays its public name (`iss` is still compared with `issuer`). `https://`, or in production `http://` to a cluster-local name (`<service>.<namespace>.svc`).",
           "type": "string"
         },
         "rolesClaim": {
@@ -919,6 +966,57 @@
           "type": "object"
         }
       ]
+    },
+    "PromptSignerKind": {
+      "description": "Which prompt signer the deployment uses (ADR 0087). Closed, so a kind added later fails to compile wherever one is matched.",
+      "enum": [
+        "static"
+      ],
+      "type": "string"
+    },
+    "PromptStatement": {
+      "additionalProperties": false,
+      "description": "The prompt statement the orchestrator signs on the cloud path (ADR 0087, the note of 2026-11-25).",
+      "properties": {
+        "aud": {
+          "description": "The statement's `aud`: the model gateway's origin, the one the verifier behind its authorizer expects (ADR 0087, the note of 2026-11-25). It is a deployment's value, so it is configuration and not a constant. Written in its normal form like `server.publicOrigin`: `http` or `https`, a lower-case host (an international name as punycode), a port only when it is not the scheme's default, and nothing after it, not even a slash, for example `https://gateway.example.com`; a `production` process takes `http` only for the loopback.",
+          "type": "string"
+        },
+        "signer": {
+          "$ref": "#/$defs/PromptSignerKind",
+          "description": "The signer. `static` is the only one built: an Ed25519 key and a certificate chain from files, never renewed, **for tests**; it needs the Cargo feature `prompt-signer-static` of the binary and is refused when `server.environment` is `production` (a deployment's signer is certified by a PKI, its own change). The section is absent when nothing is signed."
+        },
+        "static": {
+          "$ref": "#/$defs/PromptStatementStatic",
+          "description": "`promptStatement.static`: the key and chain of the static signer. Required with `signer: static`, and refused with any other signer."
+        }
+      },
+      "required": [
+        "aud",
+        "signer"
+      ],
+      "type": "object"
+    },
+    "PromptStatementStatic": {
+      "additionalProperties": false,
+      "description": "The static prompt signer's two files (ADR 0087). **Not for a deployment.**",
+      "properties": {
+        "chain": {
+          "description": "A file of PEM certificates: the leaf first, the root left out. Relative to the configuration file's directory, read at startup. A certificate is public, but it is read through the same door as a secret.",
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        },
+        "key": {
+          "$ref": "#/$defs/SecretRef",
+          "description": "The Ed25519 private key the statement is signed with, a PKCS#8 PEM block (`openssl genpkey -algorithm ed25519`), **a secret** by reference. A value that is not one stops the process at startup (exit 78), naming this key and never its text."
+        }
+      },
+      "required": [
+        "key",
+        "chain"
+      ],
+      "type": "object"
     },
     "ProvisionedKind": {
       "description": "The kinds of agent made for each person. The shared chat agent is never one of them.",
@@ -1274,6 +1372,10 @@
           "description": "The lowest application version this deployment serves: one to four dotted decimal numbers (`1.4.0`). A client states its version in the request header `X-Client-Version`; a request of the resource API from a lower version, or from a client that states none or an unreadable one, is refused with the problem `client_update_required` (status 426), which the application shows as \"update the application\" (`docs/api/client-version.md`). Absent: no client is refused. A hard cutover raises it.",
           "type": "string"
         },
+        "publicOrigin": {
+          "description": "The deployment's canonical API origin, the `aud` a person's signed prompt is for (ADR 0087, decision 2). It is taken from here and **never** from a request (`Host` and `X-Forwarded-*` included); a signing app takes it from its own configuration. Written in its normal form: `http` or `https`, a lower-case host (an international name as punycode), a port only when it is not the scheme's default, and nothing after it, not even a slash, for example `https://chat.example.com`; a `production` process takes `http` only for the loopback. **Required when `auth.signingClients` lists a client** (absent or empty, the process does not start); with none listed it may be absent.",
+          "type": "string"
+        },
         "publicUrl": {
           "description": "The public origin of the chat, for example `https://chat.example.com`: the MCP surface gives `start_job` a `web_url` from it. Replaces `ORCH_PUBLIC_URL`.",
           "type": "string"
@@ -1494,6 +1596,44 @@
       },
       "type": "object"
     },
+    "SuggestionsTask": {
+      "additionalProperties": false,
+      "description": "The suggestions task: after a job's final answer, the model is asked for at most three short next things the person could say (ADR 0035, amended 2026-11-28).",
+      "properties": {
+        "endpoint": {
+          "description": "The name of an endpoint in `models.endpoints`.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "language": {
+          "$ref": "#/$defs/Language",
+          "default": "conversation",
+          "description": "The language of the suggestions: the person's (`conversation`, the default) or a fixed one."
+        },
+        "maxTokens": {
+          "default": 200,
+          "description": "Most tokens of answer, 1 to 512 (default 200).",
+          "format": "uint32",
+          "maximum": 512,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "model": {
+          "description": "The model's name at the endpoint.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "system": {
+          "$ref": "#/$defs/Prompt",
+          "description": "The guidance that says what to write and in what style, in place of the core's own; read once at startup. The core always adds the form of the answer (at most three suggestions, one per line, at most 80 characters each), the data clause, the fence around the conversation and the language line, last, whatever this says."
+        }
+      },
+      "required": [
+        "endpoint",
+        "model"
+      ],
+      "type": "object"
+    },
     "Surface": {
       "description": "An interaction surface: a set of HTTP routes the orchestrator can mount. `agui`: the AG-UI routes the web speaks (ADR 0012). `mcp`: the MCP server at `/mcp` (ADR 0019; needs `mcp.tokensFile` and `mcp.allowedHosts`). `thread-tools`: the per-thread MCP endpoint (`thread-tools/v1`; needs `threadTools.url` and `secret`). `webhook-generic`: `POST /webhooks/ci`, the generic signed CI report (needs `webhooks.generic`). `webhook-github`: `POST /webhooks/github`, GitHub's own deliveries (needs `webhooks.github`).",
       "enum": [
@@ -1512,6 +1652,10 @@
         "description": {
           "$ref": "#/$defs/DescriptionTask",
           "description": "The thread description. Absent: threads have none."
+        },
+        "suggestions": {
+          "$ref": "#/$defs/SuggestionsTask",
+          "description": "The suggestions offered under a job's finished answer. Absent: none are offered."
         },
         "title": {
           "$ref": "#/$defs/TitleTask",
@@ -2232,6 +2376,10 @@
         "endpoints": {}
       },
       "description": "The OpenAI-compatible endpoints the orchestrator asks itself (ADR 0005, ADR 0035)."
+    },
+    "promptStatement": {
+      "$ref": "#/$defs/PromptStatement",
+      "description": "The prompt statement the orchestrator signs on the cloud path (ADR 0087, the note of 2026-11-25): the `aud` it is for and the signer. Absent: signing is off, and **no statement metadata goes with an agent's messages**, even to an agent whose card lists the `prompt-statement/v1` extension."
     },
     "provisioner": {
       "$ref": "#/$defs/Provisioner",

@@ -98,7 +98,8 @@ fn message(text: &str) -> Input {
         tier_cap: None,
         locale: None,
         pick: None,
-        prompt_signature: None,
+        signed_prompt: None,
+        client: None,
         user: alice(),
         text: text.to_owned(),
         message_id: None,
@@ -302,7 +303,7 @@ async fn the_first_message_of_a_fork_keeps_the_cap_when_the_card_offers_no_tier_
                         tier: None,
                         locale: None,
                         pick: None,
-                        prompt_signature: None,
+                        signed_prompt: None,
                     }),
                 },
                 target: None,
@@ -579,6 +580,7 @@ fn lost_registry_app(w: &World, cap: Option<AccessTier>) -> Arc<TestApp> {
     Arc::new(
         App::new(
             PortSet {
+                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: w.store.clone(),
                 wakeup: w.wakeup.clone(),

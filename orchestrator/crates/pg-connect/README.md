@@ -63,6 +63,14 @@ wait for a free connection, the making of a new one and that check (so a socket 
 as sqlx's `acquire_timeout` did. `connect()` makes one
 connection; an error that ends it is logged (`tracing`, warn).
 
+`PgOptions::pool_with(&PoolSettings, &tasks)` is the same pool with every knob (`database.pool` of the orchestrator's configuration,
+[ADR 0112](../../../docs/decisions/0112-the-database-pool-is-set-from-outside.md)): `max_size`, `acquire_timeout` (all three of deadpool's timeouts: wait, create, recycle),
+and the three deadpool has no knob for, `min_idle`, `idle_timeout` and `max_lifetime`. Those are kept by one task per pool, started only when one of them is set (it
+needs a running Tokio runtime then, or the call is a `ConnectError::Pool`): every pass (a quarter of the shorter of the two timeouts, 100 ms to 30 s) it
+`Pool::retain`s away the idle connections past their lifetime and those idle longer than the idle timeout while `min_idle` is kept, and opens connections up to the
+minimum. A connection in use is never cut; the task ends at its next pass after the pool is closed. *Verified 2026-11-28* against `deadpool` 0.13.1 and `deadpool-postgres` 0.14.2.
+`PoolSettings::evicts` is the pure decision, tested without a server; the rest of `tests/pool_settings.rs` needs `ORCH_TEST_DATABASE_URL` and skips without it.
+
 **A connection the pool drops ends as a client ends one.** `deadpool-postgres`' own connector aborts the task that drives
 a connection when the pool drops it, so the server reads an end of stream with no `Terminate` and, under TLS, no
 `close_notify`, and logs `could not receive data from client: Connection reset by peer` for it (*verified 2026-11-21*

@@ -29,7 +29,8 @@ fn um(text: &str) -> Input {
         tier_cap: None,
         locale: None,
         pick: None,
-        prompt_signature: None,
+        signed_prompt: None,
+        client: None,
         user: user(),
         text: text.into(),
         message_id: None,
@@ -68,6 +69,7 @@ fn bodies(cmds: &[Command]) -> Vec<&EventBody> {
             | Command::RequestTitle { .. }
             | Command::SetDescription(_)
             | Command::RequestDescription { .. }
+            | Command::RequestSuggestions { .. }
             | Command::Ask { .. }
             | Command::Observe { .. }
             | Command::StartSession { .. }
@@ -118,7 +120,8 @@ fn row1_user_message_in_queued_or_working() {
                 tier_cap: None,
                 locale: None,
                 pick: None,
-                prompt_signature: None,
+                signed_prompt: None,
+                client: None,
                 text: "hi".into(),
                 catalog: None,
                 mentions: Vec::new(),
@@ -134,7 +137,8 @@ fn row1b_a_surface_names_the_message_and_the_run_and_the_log_records_both() {
         tier_cap: None,
         locale: None,
         pick: None,
-        prompt_signature: None,
+        signed_prompt: None,
+        client: None,
         user: user(),
         text: "hi".into(),
         message_id: Some("m-1".into()),
@@ -175,7 +179,8 @@ fn row1b_a_surface_names_the_message_and_the_run_and_the_log_records_both() {
                     tier_cap: None,
                     locale: None,
                     pick: None,
-                    prompt_signature: None,
+                    signed_prompt: None,
+                    client: None,
                     text,
                     catalog: None,
                     mentions: Vec::new(),
@@ -186,7 +191,8 @@ fn row1b_a_surface_names_the_message_and_the_run_and_the_log_records_both() {
                     tier_cap: None,
                     locale: None,
                     pick: None,
-                    prompt_signature: None,
+                    signed_prompt: None,
+                    client: None,
                     text,
                     catalog: None,
                     mentions: Vec::new(),
@@ -203,7 +209,8 @@ fn row1c_the_origin_of_a_message_is_recorded_in_the_log() {
         tier_cap: None,
         locale: None,
         pick: None,
-        prompt_signature: None,
+        signed_prompt: None,
+        client: None,
         user: user(),
         text: "hi".into(),
         message_id: None,
@@ -239,7 +246,8 @@ fn row2_user_message_in_blocked_requeues() {
             tier_cap: None,
             locale: None,
             pick: None,
-            prompt_signature: None,
+            signed_prompt: None,
+            client: None,
             text: "main".into(),
             catalog: None,
             mentions: Vec::new(),
@@ -278,7 +286,8 @@ fn row3_user_message_in_terminal_starts_the_next_job() {
                 tier_cap: None,
                 locale: None,
                 pick: None,
-                prompt_signature: None,
+                signed_prompt: None,
+                client: None,
                 text: "again".into(),
                 catalog: None,
                 mentions: Vec::new(),
@@ -371,9 +380,11 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
             job: Job {
                 after_stop: None,
                 // ADR 0087: the signature of a held message is the job's: the next job has none
-                after_stop_prompt_signature: Some(PromptSignature::from(
+                after_stop_signed_prompt: Some(SignedPrompt::envelope_only(
                     "eyJhbGciOiJFZERTQSJ9..c2ln".to_owned(),
                 )),
+                // no text is held, so no client is held with it (ANR-1425)
+                after_stop_client: None,
                 route: None,
                 after_stop_locale: None,
                 after_stop_pick: None,
@@ -406,6 +417,7 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
                 answer: announced.clone(),
                 title: TitleLedger::default(),
                 description: DescriptionLedger::default(),
+                suggestions: SuggestionsLedger::default(),
                 tools: vec!["docs".into(), "websearch".into()],
                 // the builds of the agents that worked belong to the conversation
                 builds: vec![orch_core::AgentBuild::new(
@@ -492,7 +504,8 @@ fn a_redelivery_that_was_sent_changes_the_thread_as_one_that_was_not_and_delegat
         tier_cap: None,
         locale: None,
         pick: None,
-        prompt_signature: None,
+        signed_prompt: None,
+        client: None,
         text: text.into(),
         sent: true,
         mentions: Vec::new(),
@@ -548,7 +561,8 @@ fn row3c_redelivery_starts_the_next_job_unless_the_person_stopped() {
                 tier_cap: None,
                 locale: None,
                 pick: None,
-                prompt_signature: None,
+                signed_prompt: None,
+                client: None,
                 text: "x".into(),
                 sent: false,
                 mentions: Vec::new(),
@@ -570,7 +584,8 @@ fn row3c_redelivery_starts_the_next_job_unless_the_person_stopped() {
                 tier_cap: None,
                 locale: None,
                 pick: None,
-                prompt_signature: None,
+                signed_prompt: None,
+                client: None,
                 text: "x".into(),
                 catalog: None,
                 mentions: Vec::new(),
@@ -585,7 +600,8 @@ fn row3c_redelivery_starts_the_next_job_unless_the_person_stopped() {
                 tier_cap: None,
                 locale: None,
                 pick: None,
-                prompt_signature: None,
+                signed_prompt: None,
+                client: None,
                 text: "x".into(),
                 sent: false,
                 mentions: Vec::new(),
@@ -603,7 +619,8 @@ fn row3c_redelivery_starts_the_next_job_unless_the_person_stopped() {
                     tier_cap: None,
                     locale: None,
                     pick: None,
-                    prompt_signature: None,
+                    signed_prompt: None,
+                    client: None,
                     text: "x".into(),
                     sent: false,
                     mentions: Vec::new(),
@@ -616,7 +633,8 @@ fn row3c_redelivery_starts_the_next_job_unless_the_person_stopped() {
                     tier_cap: None,
                     locale: None,
                     pick: None,
-                    prompt_signature: None,
+                    signed_prompt: None,
+                    client: None,
                     text: "x".into(),
                     catalog: None,
                     mentions: Vec::new(),
@@ -1518,7 +1536,8 @@ fn um_with(text: &str, catalog: &UiCatalogData) -> Input {
         tier_cap: None,
         locale: None,
         pick: None,
-        prompt_signature: None,
+        signed_prompt: None,
+        client: None,
         user: user(),
         text: text.into(),
         message_id: None,
@@ -1563,6 +1582,7 @@ fn delivery(cmds: &[Command]) -> Option<&UiDelivery> {
         | Command::RequestTitle { .. }
         | Command::SetDescription(_)
         | Command::RequestDescription { .. }
+        | Command::RequestSuggestions { .. }
         | Command::Ask { .. }
         | Command::Observe { .. }
         | Command::StartSession { .. }
@@ -1743,7 +1763,8 @@ fn row_cat9_a_new_job_without_a_catalog_keeps_the_conversations_and_a_redelivery
                 tier_cap: None,
                 locale: None,
                 pick: None,
-                prompt_signature: None,
+                signed_prompt: None,
+                client: None,
                 text: "x".into(),
                 sent: false,
                 mentions: Vec::new(),
@@ -1766,7 +1787,8 @@ fn row_cat9_a_new_job_without_a_catalog_keeps_the_conversations_and_a_redelivery
                 tier_cap: None,
                 locale: None,
                 pick: None,
-                prompt_signature: None,
+                signed_prompt: None,
+                client: None,
                 text: "x".into(),
                 sent: false,
                 mentions: Vec::new(),

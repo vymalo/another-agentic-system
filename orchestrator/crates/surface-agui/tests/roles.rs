@@ -99,6 +99,7 @@ impl Rig {
         let app = Arc::new(
             App::new(
                 PortSet {
+                    prompt_signer: orch_ports::NoPromptSigner,
                     artifacts: NoArtifacts,
                     store: MemoryStore::new(),
                     wakeup: MemoryWakeup::new(),
@@ -140,7 +141,7 @@ impl Rig {
                 Arc::clone(&app),
                 keepalive,
                 lifetime,
-                Arc::from(Vec::<String>::new()),
+                orch_surface_agui::Intake::default(),
             )],
         );
         let server = tokio::spawn(async move {

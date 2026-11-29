@@ -42,6 +42,7 @@ fn text(ep: &AgentEndpoint, text: &str, task_id: Option<String>) -> SendRequest 
         task_id,
         reference_task_ids: Vec::new(),
         content: SendContent::Text(text.to_owned()),
+        attachments: Vec::new(),
         release: None,
         ui_catalog: None,
         thread_tools: None,
@@ -52,7 +53,8 @@ fn text(ep: &AgentEndpoint, text: &str, task_id: Option<String>) -> SendRequest 
         tier_cap: None,
         locale: None,
         pick: None,
-        prompt_signature: None,
+        signed_prompt: None,
+        prompt: None,
     }
 }
 
@@ -424,6 +426,7 @@ async fn an_action_goes_back_as_a_data_part_of_the_same_task() {
             action: go("s1"),
             at,
         },
+        attachments: Vec::new(),
         release: None,
         ui_catalog: None,
         thread_tools: None,
@@ -434,7 +437,8 @@ async fn an_action_goes_back_as_a_data_part_of_the_same_task() {
         tier_cap: None,
         locale: None,
         pick: None,
-        prompt_signature: None,
+        signed_prompt: None,
+        prompt: None,
     };
     let second = drain(c.send_stream(request).await.unwrap()).await;
     assert_eq!(
@@ -529,6 +533,7 @@ async fn an_action_is_a_v1_0_message_whatever_the_card_says() {
             action,
             at: "2026-09-29T12:00:00Z".parse().unwrap(),
         },
+        attachments: Vec::new(),
         release: None,
         ui_catalog: None,
         thread_tools: None,
@@ -539,7 +544,8 @@ async fn an_action_is_a_v1_0_message_whatever_the_card_says() {
         tier_cap: None,
         locale: None,
         pick: None,
-        prompt_signature: None,
+        signed_prompt: None,
+        prompt: None,
     };
     drain(c.send_stream(request).await.unwrap()).await;
     let call = &fake.executions()[1];

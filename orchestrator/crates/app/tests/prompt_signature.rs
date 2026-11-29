@@ -11,15 +11,36 @@
 
 mod support;
 
-use orch_app::{AppError, ApplyOutcome, Creation, Inbound, NewThread};
-use orch_core::{Input, KnownExtension, Origin, PromptSignature, ThreadId, ThreadState};
+use orch_app::{AppError, ApplyOutcome, Creation, Inbound, NewThread, StartChildSession};
+use orch_core::{
+    ChildSessionsOffer, Input, KnownExtension, Origin, PromptClaims, SignedPrompt, ThreadId,
+    ThreadState,
+};
 use orch_ports::memory::Call;
 use orch_ports::{AgentError, OutboxPayload, ThreadStore};
+use serde_json::json;
 use support::*;
 
 /// A compact JWS of three base64url parts with a detached payload: what a signing app sends.
 const ENVELOPE: &str =
     "eyJhbGciOiJFZERTQSIsImtpZCI6ImRldmljZS0xI3YxIn0..c2lnbmF0dXJlLW9mLXRoZS1wcm9tcHQ";
+
+/// A signed prompt as the run route makes it, with claims, so that "byte for byte" below is about
+/// every member.
+fn signed(envelope: &str) -> SignedPrompt {
+    SignedPrompt {
+        envelope: envelope.to_owned().into(),
+        claims: Some(PromptClaims {
+            aud: "https://aud.test.invalid".into(),
+            thread: "thread-as-sent".into(),
+            agent: "agent-as-sent".into(),
+            msg: "message-id-as-sent".into(),
+            content_sha256: "content-hash".into(),
+            props_sha256: "props-hash".into(),
+        }),
+        src: orch_core::PromptSource::Chat,
+    }
+}
 
 fn new_thread(text: &str) -> NewThread {
     NewThread {
@@ -29,8 +50,8 @@ fn new_thread(text: &str) -> NewThread {
     }
 }
 
-/// A thread created with a first message that carries `prompt_signature`.
-async fn start(w: &World, text: &str, prompt_signature: Option<&str>) -> ThreadId {
+/// A thread created with a first message that carries `signed_prompt`.
+async fn start(w: &World, text: &str, signed_prompt: Option<&str>) -> ThreadId {
     let app = w.app();
     let thread = ThreadId(uuid::Uuid::now_v7());
     match app
@@ -40,7 +61,7 @@ async fn start(w: &World, text: &str, prompt_signature: Option<&str>) -> ThreadI
             new_thread(text),
             Inbound {
                 origin: Origin::Agui,
-                prompt_signature: prompt_signature.map(str::to_owned),
+                signed_prompt: signed_prompt.map(signed),
                 ..Inbound::default()
             },
         )
@@ -75,16 +96,10 @@ async fn the_envelope_rides_the_row_and_the_send_and_is_in_no_event() {
     let [row] = rows.as_slice() else {
         panic!("{rows:?}")
     };
-    let OutboxPayload::Delegate {
-        prompt_signature, ..
-    } = &row.payload
-    else {
+    let OutboxPayload::Delegate { signed_prompt, .. } = &row.payload else {
         panic!("{:?}", row.payload)
     };
-    assert_eq!(
-        prompt_signature.as_ref().map(PromptSignature::as_str),
-        Some(ENVELOPE)
-    );
+    assert_eq!(*signed_prompt, Some(signed(ENVELOPE)));
     let shown = format!("{:?}", row.payload);
     assert!(!shown.contains(ENVELOPE), "{shown}");
 
@@ -95,7 +110,7 @@ async fn the_envelope_rides_the_row_and_the_send_and_is_in_no_event() {
         "the envelope is in the log: {export}"
     );
     assert!(
-        !export.contains("promptSignature") && !export.contains("prompt_signature"),
+        !export.to_lowercase().contains("signedprompt") && !export.contains("signed_prompt"),
         "the log names the envelope: {export}"
     );
 
@@ -103,20 +118,16 @@ async fn the_envelope_rides_the_row_and_the_send_and_is_in_no_event() {
     let run = spawn_dispatcher(&w.app(), fast(), "d1");
     wait_state(&w.app(), &alice(), thread, ThreadState::Done).await;
     run.shutdown().await;
-    let sent: Vec<Option<String>> = w
+    let sent: Vec<Option<SignedPrompt>> = w
         .agent
         .sends()
         .into_iter()
         .filter_map(|call| match call {
-            Call::Send(call) => Some(
-                call.prompt_signature
-                    .clone()
-                    .map(PromptSignature::into_string),
-            ),
+            Call::Send(call) => Some(call.signed_prompt.clone()),
             _ => None,
         })
         .collect();
-    assert_eq!(sent, [Some(ENVELOPE.to_owned())], "the send carries it");
+    assert_eq!(sent, [Some(signed(ENVELOPE))], "the send carries it");
 
     // Even after the row was worked: the log still holds nothing of it.
     let export = exported(&w, thread).await;
@@ -130,22 +141,18 @@ async fn a_message_that_carries_no_envelope_has_no_member_on_the_row() {
     let rows = w.store.list_open_outbox(thread).await.unwrap();
     let row = serde_json::to_value(&rows[0].payload).unwrap();
     assert!(
-        row["delegate"].get("prompt_signature").is_none(),
+        row["delegate"].get("signed_prompt").is_none(),
         "no member on the row: {row}"
     );
     let run = spawn_dispatcher(&w.app(), fast(), "d1");
     wait_state(&w.app(), &alice(), thread, ThreadState::Done).await;
     run.shutdown().await;
-    let sent: Vec<Option<String>> = w
+    let sent: Vec<Option<SignedPrompt>> = w
         .agent
         .sends()
         .into_iter()
         .filter_map(|call| match call {
-            Call::Send(call) => Some(
-                call.prompt_signature
-                    .clone()
-                    .map(PromptSignature::into_string),
-            ),
+            Call::Send(call) => Some(call.signed_prompt.clone()),
             _ => None,
         })
         .collect();
@@ -166,7 +173,8 @@ fn signed_stop(text: &str, envelope: &str) -> Input {
         tier_cap: None,
         locale: None,
         pick: None,
-        prompt_signature: Some(PromptSignature::from(envelope.to_owned())),
+        signed_prompt: Some(signed(envelope)),
+        client: None,
     }
 }
 
@@ -189,17 +197,12 @@ async fn a_signed_stop_and_send_reaches_the_next_job_byte_for_byte() {
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     run.shutdown().await;
 
-    let sent: Vec<(String, Option<String>)> = w
+    let sent: Vec<(String, Option<SignedPrompt>)> = w
         .agent
         .sends()
         .into_iter()
         .filter_map(|call| match call {
-            Call::Send(call) => Some((
-                call.text.clone(),
-                call.prompt_signature
-                    .clone()
-                    .map(PromptSignature::into_string),
-            )),
+            Call::Send(call) => Some((call.text.clone(), call.signed_prompt.clone())),
             _ => None,
         })
         .collect();
@@ -207,11 +210,11 @@ async fn a_signed_stop_and_send_reaches_the_next_job_byte_for_byte() {
         sent,
         [
             ("slow job".to_owned(), None),
-            ("echo do X instead".to_owned(), Some(ENVELOPE.to_owned())),
+            ("echo do X instead".to_owned(), Some(signed(ENVELOPE))),
         ]
     );
     let thread = app.get_thread(&alice(), t.id).await.unwrap();
-    assert_eq!(thread.job.after_stop_prompt_signature, None);
+    assert_eq!(thread.job.after_stop_signed_prompt, None);
     assert!(!exported(&w, t.id).await.contains(ENVELOPE));
 }
 
@@ -232,17 +235,14 @@ async fn a_refused_cancel_steers_the_held_message_with_its_envelope() {
         .await
         .unwrap();
     let steered = eventually("the held message was steered", || async {
-        let steered: Vec<(String, Option<String>)> = w
+        let steered: Vec<(String, Option<SignedPrompt>)> = w
             .agent
             .sends()
             .into_iter()
             .filter_map(|call| match call {
-                Call::Send(call) if call.steer => Some((
-                    call.text.clone(),
-                    call.prompt_signature
-                        .clone()
-                        .map(PromptSignature::into_string),
-                )),
+                Call::Send(call) if call.steer => {
+                    Some((call.text.clone(), call.signed_prompt.clone()))
+                }
                 _ => None,
             })
             .collect();
@@ -251,10 +251,10 @@ async fn a_refused_cancel_steers_the_held_message_with_its_envelope() {
     .await;
     assert_eq!(
         steered,
-        [("do X instead".to_owned(), Some(ENVELOPE.to_owned()))]
+        [("do X instead".to_owned(), Some(signed(ENVELOPE)))]
     );
     let thread = app.get_thread(&alice(), t.id).await.unwrap();
-    assert_eq!(thread.job.after_stop_prompt_signature, None);
+    assert_eq!(thread.job.after_stop_signed_prompt, None);
 
     w.agent.release_gate();
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
@@ -274,24 +274,23 @@ async fn the_ledger_holds_a_stops_envelope_and_an_export_does_not() {
 
     // the positive control: the ledger as the store keeps it has it
     let stored = w.store.get_thread(None, thread).await.unwrap().unwrap();
-    assert_eq!(
-        stored
-            .job
-            .after_stop_prompt_signature
-            .as_ref()
-            .map(PromptSignature::as_str),
-        Some(ENVELOPE)
-    );
+    assert_eq!(stored.job.after_stop_signed_prompt, Some(signed(ENVELOPE)));
     let shown = format!("{stored:?}");
     assert!(!shown.contains(ENVELOPE), "{shown}");
 
     let export = exported(&w, thread).await;
     assert!(export.contains("\"afterStop\""), "not stopping: {export}");
+    // the whole value is taken out: no claim of it either
+    for value in [
+        "aud.test.invalid",
+        "thread-as-sent",
+        "content-hash",
+        "props-hash",
+    ] {
+        assert!(!export.contains(value), "{value}: {export}");
+    }
     assert!(!export.contains(ENVELOPE), "{export}");
-    assert!(
-        !export.to_lowercase().contains("promptsignature"),
-        "{export}"
-    );
+    assert!(!export.to_lowercase().contains("signedprompt"), "{export}");
 }
 
 #[tokio::test]
@@ -353,4 +352,210 @@ async fn a_repeat_of_a_signed_stop_is_a_duplicate_and_another_message_is_a_confl
     );
     let after = w.store.get_thread(None, thread).await.unwrap().unwrap();
     assert_eq!(after, before, "nothing was written");
+}
+
+/// A thread created with a first message that carries `client`.
+async fn start_with_client(w: &World, text: &str, client: Option<&str>) -> ThreadId {
+    let app = w.app();
+    let thread = ThreadId(uuid::Uuid::now_v7());
+    match app
+        .create_thread_as(
+            &alice(),
+            thread,
+            new_thread(text),
+            Inbound {
+                origin: Origin::Agui,
+                client: client.map(str::to_owned),
+                ..Inbound::default()
+            },
+        )
+        .await
+        .unwrap()
+    {
+        Creation::Created { .. } => thread,
+        Creation::Exists => panic!("a fresh id"),
+    }
+}
+
+/// ANR-1425: the client the token was issued to (`azp`) rides the delegation's outbox row and the
+/// dispatcher's request, so that a statement can name it, and it is in no event, frame or export.
+#[tokio::test]
+async fn the_client_rides_the_row_and_the_send_and_is_in_no_event() {
+    let w = World::new();
+    let thread = start_with_client(&w, "echo hi", Some("another-direct")).await;
+
+    // The row carries it, so a redelivery signs the same `azp`.
+    let rows = w.store.list_open_outbox(thread).await.unwrap();
+    let [row] = rows.as_slice() else {
+        panic!("{rows:?}")
+    };
+    let OutboxPayload::Delegate { client, .. } = &row.payload else {
+        panic!("{:?}", row.payload)
+    };
+    assert_eq!(client.as_deref(), Some("another-direct"));
+
+    // The log holds none of it.
+    let export = exported(&w, thread).await;
+    assert!(!export.contains("another-direct"), "{export}");
+
+    // And the dispatcher hands it to the adapter, with the thread and the person.
+    let run = spawn_dispatcher(&w.app(), fast(), "d1");
+    wait_state(&w.app(), &alice(), thread, ThreadState::Done).await;
+    run.shutdown().await;
+    let sent: Vec<Option<orch_ports::PromptRequest>> = w
+        .agent
+        .sends()
+        .into_iter()
+        .filter_map(|call| match call {
+            Call::Send(call) => Some(call.prompt.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sent,
+        [Some(orch_ports::PromptRequest {
+            thread: thread.to_string(),
+            sub: "alice@example.com".to_owned(),
+            azp: "another-direct".to_owned(),
+            src: orch_ports::PromptSource::Chat,
+        })],
+        "the send carries the client"
+    );
+
+    // Even after the row was worked: the log still holds nothing of it.
+    let export = exported(&w, thread).await;
+    assert!(!export.contains("another-direct"), "{export}");
+}
+
+/// A message with no client to name hands the adapter none: there is no statement to make.
+#[tokio::test]
+async fn a_message_with_no_client_hands_the_adapter_none() {
+    let w = World::new();
+    let thread = start_with_client(&w, "echo hi", None).await;
+    let run = spawn_dispatcher(&w.app(), fast(), "d1");
+    wait_state(&w.app(), &alice(), thread, ThreadState::Done).await;
+    run.shutdown().await;
+    let sent: Vec<Option<orch_ports::PromptRequest>> = w
+        .agent
+        .sends()
+        .into_iter()
+        .filter_map(|call| match call {
+            Call::Send(call) => Some(call.prompt.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sent, [None]);
+}
+
+/// A helper start's signed prompt (ANR-1441): the envelope **and** the claims ADR 0087 decided for
+/// it (the note of 2026-11-28) reach round 1's outbox row and the dispatcher's request unchanged,
+/// and neither is in the log. The claims are what the route builds; the application only carries
+/// them, so this pins the seam between the two.
+#[tokio::test]
+async fn a_helper_starts_signed_prompt_rides_the_row_and_the_send_with_its_claims() {
+    let w = World::new();
+    w.agent.set_child_sessions(
+        "plain",
+        Some(
+            ChildSessionsOffer::from_params(&json!({
+                "agents": [{"name": "planner", "description": "Plans"}],
+                "maxOpen": 16
+            }))
+            .unwrap(),
+        ),
+    );
+    let app = w.app();
+    // the parent answers once, so the agent has assigned it the context a session starts in
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let parent = create(&app, &alice(), "plain", "echo hi").await;
+    wait_state(&app, &alice(), parent.id, ThreadState::Done).await;
+    eventually("the context a session starts in", || async {
+        w.store
+            .get_binding(parent.id)
+            .await
+            .unwrap()
+            .and_then(|binding| binding.context_id)
+    })
+    .await;
+    run.shutdown().await;
+
+    const HELPER_PROMPT: &str = "echo list every banana";
+    app.start_child_session(
+        &alice(),
+        parent.id,
+        StartChildSession {
+            request: "req-claims".to_owned(),
+            agent: "planner".to_owned(),
+            description: Some("Find the writers".to_owned()),
+            text: HELPER_PROMPT.to_owned(),
+            keep_open: false,
+            tier: None,
+            signed_prompt: Some(signed(ENVELOPE)),
+        },
+    )
+    .await
+    .unwrap();
+
+    // The row carries the value, envelope and every claim, byte for byte.
+    let rows = w.store.list_open_outbox(parent.id).await.unwrap();
+    let row = rows
+        .iter()
+        .find(|row| matches!(&row.payload, OutboxPayload::SessionStart { .. }))
+        .expect("the start's row");
+    let OutboxPayload::SessionStart { signed_prompt, .. } = &row.payload else {
+        unreachable!("found above")
+    };
+    assert_eq!(*signed_prompt, Some(signed(ENVELOPE)));
+    let shown = format!("{:?}", row.payload);
+    assert!(!shown.contains(ENVELOPE), "{shown}");
+
+    // The dispatcher puts it on round 1's request, unchanged.
+    let run = spawn_dispatcher(&app, fast(), "d2");
+    let sent = eventually("round 1 of the helper", || async {
+        let sent: Vec<Option<SignedPrompt>> = w
+            .agent
+            .sends()
+            .into_iter()
+            .filter_map(|call| match call {
+                Call::Send(call) if call.text == HELPER_PROMPT => Some(call.signed_prompt.clone()),
+                _ => None,
+            })
+            .collect();
+        (!sent.is_empty()).then_some(sent)
+    })
+    .await;
+    let child = eventually("the helper's thread", || async {
+        w.store
+            .child_threads(&alice(), parent.id)
+            .await
+            .unwrap()
+            .first()
+            .map(|record| record.id)
+    })
+    .await;
+    run.shutdown().await;
+    assert_eq!(sent, [Some(signed(ENVELOPE))], "the send carries it");
+
+    // The log holds neither: no event, and so no frame and no export, for the parent or the child.
+    for thread in [parent.id, child] {
+        let export = exported(&w, thread).await;
+        assert!(
+            !export.contains(ENVELOPE),
+            "the envelope is in the log: {export}"
+        );
+        assert!(
+            !export.to_lowercase().contains("signedprompt") && !export.contains("signed_prompt"),
+            "the log names the envelope: {export}"
+        );
+        for value in [
+            "aud.test.invalid",
+            "thread-as-sent",
+            "agent-as-sent",
+            "message-id-as-sent",
+            "content-hash",
+            "props-hash",
+        ] {
+            assert!(!export.contains(value), "a claim is in the log: {value}");
+        }
+    }
 }

@@ -36,10 +36,11 @@ use crate::ids::{AgentId, ThreadId, UserId};
 use crate::locale::LocaleHint;
 use crate::mention::{MAX_MENTIONS, Mention, utf16_len};
 use crate::pick::ModelPick;
-use crate::prompt_signature::PromptSignature;
+use crate::prompt_signature::SignedPrompt;
 use crate::reasoning::{AgentReasoningData, bound_reasoning};
 use crate::share::{ShareLevel, ShareNonce, ThreadSharedData, ThreadUnsharedData};
 use crate::step::{StepReport, StepSource, record_step};
+use crate::suggestions::{ThreadSuggestedData, check_suggestions};
 use crate::thread::ThreadState;
 use crate::thread_tools::Caller;
 use crate::title::{ThreadTitledData, TitleSource, TitledBy, check_title, speaks};
@@ -101,7 +102,13 @@ pub enum Input {
         /// it is never written to the log (no event, no frame, no step, no export), and it rides
         /// the delegation's outbox row and then the agent's request. `None` for a message that
         /// carries none.
-        prompt_signature: Option<PromptSignature>,
+        signed_prompt: Option<SignedPrompt>,
+        /// The client the person's token was issued to (`azp`, ADR 0087), as the intake received it
+        /// (`Some("")` is the token-with-no-client sentinel). **Not conversation content**: it is
+        /// written in no event, and it rides the delegation's outbox row to the dispatcher, which
+        /// names it in the prompt statement it signs. `None` for a credential that names no client
+        /// (the proxy header, an MCP static token).
+        client: Option<String>,
     },
     /// The user sent a message with "Stop & send" (ADR 0036): the same fields as
     /// [`Input::UserMessage`], and a different decision while a job runs. On a thread that is
@@ -139,10 +146,15 @@ pub enum Input {
         pick: Option<ModelPick>,
         /// The person's prompt signature of the message (ADR 0087), as for [`Input::UserMessage`].
         /// When the message **stops a running job** the envelope is held with its text
-        /// ([`Job::after_stop_prompt_signature`]) and goes to the next job's delegation, or to the
+        /// ([`Job::after_stop_signed_prompt`]) and goes to the next job's delegation, or to the
         /// steer of a stop the agent refuses. A held message and a second one are never joined if
         /// either is signed ([`TransitionError::StopPending`]).
-        prompt_signature: Option<PromptSignature>,
+        signed_prompt: Option<SignedPrompt>,
+        /// The client the person's token was issued to (`azp`, ADR 0087), as for
+        /// [`Input::UserMessage`]. When the message **stops a running job** it is held with its
+        /// text ([`Job::after_stop_client`]) and goes to the next job's delegation, or to the
+        /// steer of a stop the agent refuses.
+        client: Option<String>,
     },
     /// The user acted on an A2UI surface (a button with an event action). Like a message, it
     /// answers a blocked thread and is delegated to the agent; unlike one it carries no text.
@@ -195,7 +207,11 @@ pub enum Input {
         pick: Option<ModelPick>,
         /// The person's prompt signature the message was written with (ADR 0087), as the
         /// delegation's outbox row holds it (never the log): the redelivery carries it to the agent.
-        prompt_signature: Option<PromptSignature>,
+        signed_prompt: Option<SignedPrompt>,
+        /// The client the person's token was issued to (`azp`, ADR 0087), as the delegation's
+        /// outbox row holds it (never the log): the redelivery carries it, so that the statement
+        /// names the same client.
+        client: Option<String>,
     },
     /// The user asked to cancel.
     Cancel {
@@ -365,6 +381,24 @@ pub enum Input {
         /// The job whose end asked.
         job: u32,
     },
+    /// The model wrote the suggestions offered under the final answer of `job`, asked for by
+    /// [`Command::RequestSuggestions`] at the end of `job` (ADR 0035, amended 2026-11-28). The
+    /// dispatcher built them from the model's answer ([`clean_suggestions`](crate::clean_suggestions));
+    /// the core checks them again ([`check_suggestions`](crate::check_suggestions)). They are
+    /// logged as one `thread_suggested`, scoped to the job, and fill the message box; they are
+    /// never sent. An answer to an ask that is not the one in flight is ignored.
+    Suggested {
+        /// The job whose end asked.
+        job: u32,
+        /// At most [`MAX_SUGGESTIONS`](crate::MAX_SUGGESTIONS) suggestions.
+        suggestions: Vec<String>,
+    },
+    /// The model had no suggestions to give for the ask of `job` (nothing to suggest, it could
+    /// not be reached, the answer was not usable): nothing changes and nothing is logged.
+    SuggestionsDeclined {
+        /// The job whose end asked.
+        job: u32,
+    },
     /// The user set the MCP servers attached to the thread (ADR 0024): `servers` is the whole set
     /// they want, by id. Valid in every state, finished or not: the set belongs to the
     /// conversation and applies to the next message sent. The caller has checked it
@@ -530,7 +564,7 @@ pub enum Input {
         tier_cap: Option<AccessTier>,
         /// The person's prompt signature of `text` (ADR 0087), as for [`Input::UserMessage`]: it
         /// goes to [`Command::StartSession`] and is written in no event and held in no ledger.
-        prompt_signature: Option<PromptSignature>,
+        signed_prompt: Option<SignedPrompt>,
     },
     /// A start a person asked for ended (ADR 0072, S3): the session opened and its child thread
     /// exists, or it did not. Drops the pending start and writes `child_session_start_ended`; a
@@ -599,6 +633,8 @@ impl Input {
             Input::SetDescription { .. } => "set description",
             Input::Described { .. } => "description",
             Input::DescriptionDeclined { .. } => "description declined",
+            Input::Suggested { .. } => "suggestions",
+            Input::SuggestionsDeclined { .. } => "suggestions declined",
             Input::SetTools { .. } => "set tools",
             Input::AgentBuild { .. } => "agent build",
             Input::Ask { .. } => "ask",
@@ -667,7 +703,12 @@ pub enum Command {
         /// and the dispatcher puts it on the agent's request byte for byte, so that the verifier
         /// behind the model gateway can check it. `None` for a message that carries none and for a
         /// rework, which is the core's own words.
-        prompt_signature: Option<PromptSignature>,
+        signed_prompt: Option<SignedPrompt>,
+        /// The client the person's token was issued to (`azp`, ADR 0087), as for the person's
+        /// prompt signature: the application writes it on the delegation's outbox row (never in the
+        /// log), and the dispatcher names it in the statement it signs. `None` for a message that
+        /// names none and for a rework.
+        client: Option<String>,
     },
     /// Send this text to the agent's **running task** (ADR 0036): a message written while a job
     /// runs, with no stop on its way. The application writes a `steer` outbox row, and the
@@ -693,7 +734,11 @@ pub enum Command {
         pick: Option<ModelPick>,
         /// The person's prompt signature, as for [`Command::Delegate`]: a steer carries it into the
         /// running task, and the delegation it becomes keeps it.
-        prompt_signature: Option<PromptSignature>,
+        signed_prompt: Option<SignedPrompt>,
+        /// The client the person's token was issued to (`azp`), as for [`Command::Delegate`]: a
+        /// steer carries it into the running task's statement, and the delegation it becomes keeps
+        /// it.
+        client: Option<String>,
     },
     /// Follow a round of the thread's child session without sending anything (ADR 0072): the
     /// application writes an `observe` row, and the dispatcher answers with
@@ -730,7 +775,7 @@ pub enum Command {
         tier_cap: Option<AccessTier>,
         /// The person's prompt signature of `text`, as for [`Command::Delegate`]: the bytes
         /// received, for round 1's request.
-        prompt_signature: Option<PromptSignature>,
+        signed_prompt: Option<SignedPrompt>,
     },
     /// Close the session this child thread is (ADR 0072, S3): the application writes a `steer`
     /// row, so a close with `cancel` reaches a working round now.
@@ -815,6 +860,14 @@ pub enum Command {
     /// answers with exactly one [`Input::Described`] or [`Input::DescriptionDeclined`] for it.
     /// An application with no description task drops it.
     RequestDescription {
+        /// The job whose end asks.
+        job: u32,
+    },
+    /// Ask the model for the next things the person could say (outbox kind `suggestions`), because
+    /// `job` has just ended or paused for the person: at most once per job. The dispatcher answers
+    /// with exactly one [`Input::Suggested`] or [`Input::SuggestionsDeclined`] for it. An
+    /// application with no suggestions task drops it.
+    RequestSuggestions {
         /// The job whose end asks.
         job: u32,
     },
@@ -1071,7 +1124,10 @@ struct Said<'a> {
     locale: Option<LocaleHint>,
     pick: Option<ModelPick>,
     /// The person's prompt signature (ADR 0087): carried to the delegation, never to the event.
-    prompt_signature: Option<&'a PromptSignature>,
+    signed_prompt: Option<&'a SignedPrompt>,
+    /// The client the person's token was issued to (ADR 0087): carried to the delegation, never to
+    /// the event.
+    client: Option<&'a String>,
 }
 
 /// The `user_message` event for `said`, with how it reached the running job (ADR 0036).
@@ -1111,7 +1167,8 @@ fn user_message(job: &mut Job, said: &Said<'_>) -> Vec<Command> {
         tier_cap: said.tier_cap,
         locale: said.locale.clone(),
         pick: said.pick.clone(),
-        prompt_signature: said.prompt_signature.cloned(),
+        signed_prompt: said.signed_prompt.cloned(),
+        client: said.client.cloned(),
     });
     cmds
 }
@@ -1135,7 +1192,8 @@ fn steered_message(job: &mut Job, said: &Said<'_>) -> Vec<Command> {
         tier_cap: said.tier_cap,
         locale: said.locale.clone(),
         pick: said.pick.clone(),
-        prompt_signature: said.prompt_signature.cloned(),
+        signed_prompt: said.signed_prompt.cloned(),
+        client: said.client.cloned(),
     });
     cmds
 }
@@ -1148,7 +1206,7 @@ fn steered_message(job: &mut Job, said: &Said<'_>) -> Vec<Command> {
 /// would pass for what was signed.
 fn stopping_message(job: &mut Job, said: &Said<'_>) -> Result<Vec<Command>, TransitionError> {
     if job.after_stop.is_some()
-        && (job.after_stop_prompt_signature.is_some() || said.prompt_signature.is_some())
+        && (job.after_stop_signed_prompt.is_some() || said.signed_prompt.is_some())
     {
         return Err(TransitionError::StopPending);
     }
@@ -1169,7 +1227,9 @@ fn stopping_message(job: &mut Job, said: &Said<'_>) -> Result<Vec<Command>, Tran
     let first = job.after_stop.is_none();
     job.after_stop = Some(held);
     // the first message's, or none: the check above lets nothing signed be joined
-    job.after_stop_prompt_signature = said.prompt_signature.cloned();
+    job.after_stop_signed_prompt = said.signed_prompt.cloned();
+    // held with the text and the envelope: the next job's statement names the same client
+    job.after_stop_client = said.client.cloned();
     let room = MAX_MENTIONS.saturating_sub(job.after_stop_mentions.len());
     job.after_stop_mentions
         .extend(said.mentions.iter().take(room).map(|m| m.shifted(in_front)));
@@ -1204,7 +1264,8 @@ fn stopping_message(job: &mut Job, said: &Said<'_>) -> Result<Vec<Command>, Tran
 /// The thread is `queued` again.
 fn start_after_stop(job: &mut Job) -> Vec<Command> {
     let text = job.after_stop.take().unwrap_or_default();
-    let prompt_signature = job.after_stop_prompt_signature.take();
+    let signed_prompt = job.after_stop_signed_prompt.take();
+    let client = job.after_stop_client.take();
     let mentions = std::mem::take(&mut job.after_stop_mentions);
     let tier = job.after_stop_tier.take();
     let tier_cap = job.after_stop_tier_cap.take();
@@ -1229,7 +1290,9 @@ fn start_after_stop(job: &mut Job) -> Vec<Command> {
             locale,
             pick,
             // the held message's own (ADR 0087): `text` is that message and nothing else
-            prompt_signature,
+            signed_prompt,
+            // and the client its token named, held with it
+            client,
         },
     ]
 }
@@ -1255,7 +1318,8 @@ fn redelegate(
     tier_cap: Option<AccessTier>,
     locale: Option<LocaleHint>,
     pick: Option<ModelPick>,
-    prompt_signature: Option<&PromptSignature>,
+    signed_prompt: Option<&SignedPrompt>,
+    client: Option<&String>,
 ) -> Command {
     job.answer.reset();
     job.tier = tier;
@@ -1269,7 +1333,8 @@ fn redelegate(
         tier_cap,
         locale,
         pick,
-        prompt_signature: prompt_signature.cloned(),
+        signed_prompt: signed_prompt.cloned(),
+        client: client.cloned(),
     }
 }
 
@@ -1285,7 +1350,8 @@ fn redelegation(
     tier_cap: Option<AccessTier>,
     locale: Option<LocaleHint>,
     pick: Option<ModelPick>,
-    prompt_signature: Option<&PromptSignature>,
+    signed_prompt: Option<&SignedPrompt>,
+    client: Option<&String>,
 ) -> Vec<Command> {
     if sent {
         job.answer.reset();
@@ -1305,7 +1371,8 @@ fn redelegation(
             tier_cap,
             locale,
             pick,
-            prompt_signature,
+            signed_prompt,
+            client,
         )]
     }
 }
@@ -1376,6 +1443,7 @@ pub fn transition(
     let mut commands = commands;
     end_asks(snapshot.state, state, &mut job, input, &mut commands);
     ask_for_description(snapshot.state, state, &mut job, &mut commands);
+    ask_for_suggestions(snapshot.state, state, &mut job, &mut commands);
     Ok((Snapshot { state, job }, commands))
 }
 
@@ -1432,6 +1500,26 @@ fn ask_for_description(
     }
 }
 
+/// A job has just ended (`done`) or paused for the person (`blocked`): the model is asked for the
+/// next things the person could say, once for the job (ADR 0035, amended 2026-11-28). `failed` and
+/// `cancelled` never ask, and a state the thread was in already asks nothing: only the transition
+/// that gets there does. A **child thread** never asks: its jobs follow the rounds of a helper
+/// session, which are not a conversation with the person to suggest the next words of, and each
+/// round would bill a call for suggestions nobody reads. Unlike a description, nothing a person
+/// wrote makes it final: a later job asks again.
+fn ask_for_suggestions(
+    before: ThreadState,
+    after: ThreadState,
+    job: &mut Job,
+    cmds: &mut Vec<Command>,
+) {
+    let stops = matches!(after, ThreadState::Done | ThreadState::Blocked);
+    if stops && before != after && job.child.is_none() && job.suggestions.may_ask(job.number) {
+        job.suggestions.asked(job.number);
+        cmds.push(Command::RequestSuggestions { job: job.number });
+    }
+}
+
 /// Most bytes of a verifier failure's reason that reach the log.
 const MAX_HOLD_REASON_BYTES: usize = 512;
 
@@ -1480,7 +1568,8 @@ pub fn start_thread(
             tier_cap,
             locale,
             pick,
-            prompt_signature,
+            signed_prompt,
+            client,
         }
         | Input::StopAndSend {
             user,
@@ -1494,7 +1583,8 @@ pub fn start_thread(
             tier_cap,
             locale,
             pick,
-            prompt_signature,
+            signed_prompt,
+            client,
         } => {
             let said = Said {
                 user,
@@ -1508,7 +1598,8 @@ pub fn start_thread(
                 tier_cap: *tier_cap,
                 locale: locale.clone(),
                 pick: pick.clone(),
-                prompt_signature: prompt_signature.as_ref(),
+                signed_prompt: signed_prompt.as_ref(),
+                client: client.as_ref(),
             };
             let mut job = Job::with_gate(gate);
             note_task(&mut job, text);
@@ -1598,7 +1689,8 @@ fn decide(
             tier_cap,
             locale,
             pick,
-            prompt_signature,
+            signed_prompt,
+            client,
         } => {
             let said = Said {
                 user,
@@ -1612,7 +1704,8 @@ fn decide(
                 tier_cap: *tier_cap,
                 locale: locale.clone(),
                 pick: pick.clone(),
-                prompt_signature: prompt_signature.as_ref(),
+                signed_prompt: signed_prompt.as_ref(),
+                client: client.as_ref(),
             };
             message(state, job, &said, false)
         }
@@ -1628,7 +1721,8 @@ fn decide(
             tier_cap,
             locale,
             pick,
-            prompt_signature,
+            signed_prompt,
+            client,
         } => {
             let said = Said {
                 user,
@@ -1642,7 +1736,8 @@ fn decide(
                 tier_cap: *tier_cap,
                 locale: locale.clone(),
                 pick: pick.clone(),
-                prompt_signature: prompt_signature.as_ref(),
+                signed_prompt: signed_prompt.as_ref(),
+                client: client.as_ref(),
             };
             message(state, job, &said, true)
         }
@@ -1654,7 +1749,8 @@ fn decide(
             tier_cap,
             locale,
             pick,
-            prompt_signature,
+            signed_prompt,
+            client,
         } => match state {
             // The thread moved on while the message waited (an earlier redelivery started the next
             // job): the message joins that job, as one written during it would, and is sent
@@ -1682,7 +1778,8 @@ fn decide(
                         *tier_cap,
                         locale.clone(),
                         pick.clone(),
-                        prompt_signature.as_ref(),
+                        signed_prompt.as_ref(),
+                        client.as_ref(),
                     ),
                 ))
             }
@@ -1702,7 +1799,8 @@ fn decide(
                         *tier_cap,
                         locale.clone(),
                         pick.clone(),
-                        prompt_signature.as_ref(),
+                        signed_prompt.as_ref(),
+                        client.as_ref(),
                     ),
                 ))
             }
@@ -1719,7 +1817,8 @@ fn decide(
                     *tier_cap,
                     locale.clone(),
                     pick.clone(),
-                    prompt_signature.as_ref(),
+                    signed_prompt.as_ref(),
+                    client.as_ref(),
                 ));
                 Ok((ThreadState::Queued, cmds))
             }
@@ -1762,7 +1861,8 @@ fn decide(
                 // not continued. The text they sent stays in the log and is never sent
                 // (ADR 0036, row 9).
                 job.after_stop = None;
-                job.after_stop_prompt_signature = None;
+                job.after_stop_signed_prompt = None;
+                job.after_stop_client = None;
                 job.after_stop_mentions.clear();
                 job.after_stop_tier = None;
                 job.after_stop_tier_cap = None;
@@ -1885,7 +1985,8 @@ fn decide(
                 if job.after_stop.is_some() && !*retryable =>
             {
                 let text = job.after_stop.take().unwrap_or_default();
-                let prompt_signature = job.after_stop_prompt_signature.take();
+                let signed_prompt = job.after_stop_signed_prompt.take();
+                let client = job.after_stop_client.take();
                 let mentions = std::mem::take(&mut job.after_stop_mentions);
                 let tier = job.after_stop_tier.take();
                 let tier_cap = job.after_stop_tier_cap.take();
@@ -1914,7 +2015,8 @@ fn decide(
                             tier_cap,
                             locale,
                             pick,
-                            prompt_signature,
+                            signed_prompt,
+                            client,
                         },
                     ],
                 ))
@@ -2019,6 +2121,30 @@ fn decide(
         }
         Input::DescriptionDeclined { job: asked } => {
             job.description.answered(*asked);
+            Ok((state, vec![]))
+        }
+        Input::Suggested {
+            job: asked,
+            suggestions,
+        } => {
+            let current = job.suggestions.answered(*asked);
+            match check_suggestions(suggestions) {
+                Ok(text) if current => Ok((
+                    state,
+                    vec![append(
+                        Actor::system(),
+                        EventBody::ThreadSuggested(ThreadSuggestedData {
+                            job: *asked,
+                            suggestions: text,
+                        }),
+                    )],
+                )),
+                // an answer that is stale, repeated, or not a bounded list changes nothing
+                Ok(_) | Err(_) => Ok((state, vec![])),
+            }
+        }
+        Input::SuggestionsDeclined { job: asked } => {
+            job.suggestions.answered(*asked);
             Ok((state, vec![]))
         }
         Input::AgentBuild { build } => {
@@ -2144,7 +2270,7 @@ fn decide(
             keep_open,
             tier,
             tier_cap,
-            prompt_signature,
+            signed_prompt,
         } => Ok((
             state,
             child_sessions::start_session(
@@ -2158,7 +2284,7 @@ fn decide(
                     keep_open: *keep_open,
                     tier: *tier,
                     tier_cap: *tier_cap,
-                    prompt_signature: prompt_signature.as_ref(),
+                    signed_prompt: signed_prompt.as_ref(),
                 },
             )?,
         )),
