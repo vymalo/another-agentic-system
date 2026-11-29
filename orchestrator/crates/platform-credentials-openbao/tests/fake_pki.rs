@@ -707,27 +707,24 @@ async fn nothing_secret_is_in_a_debug_an_error_or_a_log() {
     }
     let capture = Capture::default();
     // Everything every crate logs while the adapter works, at the most verbose level, with no
-    // target filter: the repository's own pattern (`agent-a2a/tests/thread_tools_logs.rs`). A
-    // `Targets` filter on the adapter's crate name heard nothing in CI, and which module target an
-    // event carries is not something this test should depend on. The runtime is single-threaded, so
-    // this thread-local subscriber hears every task, the stand-in server's included; the two
+    // target filter: the repository's own pattern (`agent-a2a/tests/thread_tools_logs.rs`). The
+    // subscriber is the process's default, set once, because a thread-local one cannot be trusted
+    // here: the tests of this file run in parallel, and a callsite that another test's thread
+    // registers while this one is installing its subscriber keeps an interest cached from before
+    // it ("never") and its events are silenced for good (tracing-core's documented caching; it
+    // failed one run in three on a four-core machine, and never on one core). A global default
+    // is present at every registration and rebuilds the cache itself. The other tests' lines land
+    // in the same buffer, which is only more text to hold the forbidden words against; the two
     // `contains` below prove the capture works, and fail if the adapter stops logging.
     let subscriber = tracing_subscriber::fmt()
         .with_max_level(tracing::Level::TRACE)
         .with_ansi(false)
         .with_writer(capture.clone())
         .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
-    // The tests of this file run in parallel, and a callsite that another test's thread was
-    // registering at the moment this subscriber was installed can keep an interest cached from
-    // before it ("never"), which silences its events for good (tracing-core's documented caching,
-    // and a known race of a first registration against a scoped subscriber). Rebuild the cache now
-    // and again after the stand-in server is up, so that what this test hears does not depend on
-    // which test reached an `info!` first.
-    tracing_core::callsite::rebuild_interest_cache();
+    tracing::subscriber::set_global_default(subscriber)
+        .expect("no other test of this file sets a default subscriber");
 
     let h = start().await;
-    tracing_core::callsite::rebuild_interest_cache();
     let cert = h.adapter.current().await.unwrap();
     // A renewal that fails with a good leaf in hand logs a warning.
     h.fake.set(Mode::Mis(Mis::ServerAuthToo));
