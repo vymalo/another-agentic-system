@@ -98,6 +98,24 @@ data:
         token: { file: /run/secrets/orchestrator/agent-registry-token }
       {{- end }}
     {{- if include "agentic.hasModel" . }}
+    {{- /* A person's own agents on the platform (ADR 0022, ANR-806, ANR-1655). Only with a url: the default render has no
+           `provisioner` key, which the pinned image may not know. */}}
+    {{- with .Values.orchestrator.provisioner }}
+    {{- if .url }}
+    provisioner:
+      url: {{ .url | quote }}
+      kinds:
+        {{- range .kinds }}
+        - {{ . | quote }}
+        {{- end }}
+      forms:
+        {{- toYaml .forms | nindent 8 }}
+      credentials:
+        {{- toYaml .credentials | nindent 8 }}
+      requestTimeoutSecs: {{ int .requestTimeoutSecs }}
+      readyTimeoutSecs: {{ int .readyTimeoutSecs }}
+    {{- end }}
+    {{- end }}
     models:
       endpoints:
         default:

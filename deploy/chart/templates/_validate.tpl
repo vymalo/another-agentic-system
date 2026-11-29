@@ -148,6 +148,85 @@ and the model call would spend a balance nobody read (ADR 0084 decision 7). */ -
 {{- fail (printf "orchestrator.agents.registry.url must be an http or https URL with a host, no credential, query or fragment, got %q" $reg.url) -}}
 {{- end -}}
 {{- end -}}
+{{- /* A person's own agents on the platform (ADR 0022, ANR-806, ANR-1655): the two halves go together, the kinds are the closed set the
+       orchestrator compiles, every kind has exactly one form, and the credential is the deployment's workload certificate. */ -}}
+{{- $prov := .Values.orchestrator.provisioner -}}
+{{- if not (kindIs "map" $prov) -}}
+{{- fail "orchestrator.provisioner must be a map" -}}
+{{- end -}}
+{{- if not (kindIs "string" $prov.url) -}}
+{{- fail "orchestrator.provisioner.url must be a string (empty: off)" -}}
+{{- end -}}
+{{- if not (kindIs "slice" $prov.kinds) -}}
+{{- fail "orchestrator.provisioner.kinds must be a list of coder, workspace or factory" -}}
+{{- end -}}
+{{- if not (kindIs "map" $prov.forms) -}}
+{{- fail "orchestrator.provisioner.forms must map each kind to its agent form" -}}
+{{- end -}}
+{{- if not (kindIs "map" $prov.credentials) -}}
+{{- fail "orchestrator.provisioner.credentials must be a map" -}}
+{{- end -}}
+{{- if $prov.url -}}
+{{- if not (regexMatch "^https://[^/@?#\\s]+(/[^?#\\s]*)?$" $prov.url) -}}
+{{- fail (printf "orchestrator.provisioner.url must be an https URL with a host, no credential, query or fragment: the workload certificate is presented on a TLS connection, got %q" $prov.url) -}}
+{{- end -}}
+{{- if ne (toString .Values.auth.userClaim) "sub" -}}
+{{- fail "orchestrator.provisioner needs auth.userClaim: sub: an agent's account is the person's sub, and a deployment keyed by e-mail has none" -}}
+{{- end -}}
+{{- if not $prov.kinds -}}
+{{- fail "orchestrator.provisioner.kinds is empty: name at least one of coder, workspace, factory" -}}
+{{- end -}}
+{{- $known := list "coder" "workspace" "factory" -}}
+{{- $seen := list -}}
+{{- range $prov.kinds -}}
+{{- $kind := toString . -}}
+{{- if not (has $kind $known) -}}
+{{- fail (printf "orchestrator.provisioner.kinds has %q, which is not one of coder, workspace, factory" $kind) -}}
+{{- end -}}
+{{- if has $kind $seen -}}
+{{- fail (printf "orchestrator.provisioner.kinds names %q twice: one agent of a kind per person" $kind) -}}
+{{- end -}}
+{{- $seen = append $seen $kind -}}
+{{- end -}}
+{{- range $kind := $prov.kinds -}}
+{{- if not (hasKey $prov.forms (toString $kind)) -}}
+{{- fail (printf "orchestrator.provisioner.forms has no form for %q: every kind in kinds needs one" (toString $kind)) -}}
+{{- end -}}
+{{- end -}}
+{{- range $kind, $_ := $prov.forms -}}
+{{- if not (has (toString $kind) $seen) -}}
+{{- fail (printf "orchestrator.provisioner.forms has a form for %q, which is not in kinds" (toString $kind)) -}}
+{{- end -}}
+{{- end -}}
+{{- /* A message to an agent whose id or alias is the kind's prefix is the only thing that makes that person's agent. */ -}}
+{{- range $kind := $prov.kinds -}}
+{{- $named := false -}}
+{{- range $.Values.agents -}}
+{{- if or (eq (toString .id) (toString $kind)) (has (toString $kind) (.aliases | default list)) -}}
+{{- $named = true -}}
+{{- end -}}
+{{- end -}}
+{{- if not $named -}}
+{{- fail (printf "orchestrator.provisioner.kinds names %q, but no agent in agents has the id or alias %q: a message to that name is what makes one" (toString $kind) (toString $kind)) -}}
+{{- end -}}
+{{- end -}}
+{{- $cred := $prov.credentials -}}
+{{- if ne (toString $cred.type) "openbao-pki" -}}
+{{- fail (printf "orchestrator.provisioner.credentials.type must be openbao-pki in a deployment, got %q (dev-oidc is the development adapter)" (toString $cred.type)) -}}
+{{- end -}}
+{{- if not (regexMatch "^https://[^/@?#\\s]+(/[^?#\\s]*)?$" (toString $cred.address)) -}}
+{{- fail (printf "orchestrator.provisioner.credentials.address must be an https URL (the workload certificate is presented on a TLS connection), got %q" (toString $cred.address)) -}}
+{{- end -}}
+{{- range $key := list "authRole" "pkiRole" "spiffeId" -}}
+{{- if not (index $cred $key) -}}
+{{- fail (printf "orchestrator.provisioner.credentials.%s is required: the workload certificate has no default" $key) -}}
+{{- end -}}
+{{- end -}}
+{{- else -}}
+{{- if or $prov.kinds (not (empty $prov.forms)) -}}
+{{- fail "orchestrator.provisioner.url is empty but kinds or forms are set: nothing is provisioned without a platform to ask" -}}
+{{- end -}}
+{{- end -}}
 {{- /* Where a person's own credentials are kept (ADR 0046): `postgres` (what `userSecrets` turns on) or `openbao`. With `openbao` the address is https (the token
        is sent with every call), the token is an AWS property and not a value, the mount is a path the orchestrator accepts, and `userSecrets` is off (two
        stores for one question). Values for OpenBao beside `postgres` would be ignored silently, so they are refused. */ -}}

@@ -1,0 +1,48 @@
+# The provisioner on (ANR-1655), for deploy/chart/tests/render-check.sh: one kind (`factory`), its form and the deployment's
+# workload certificate. The agent `factory` is the kind's prefix: a message to it is what makes a person's own agent of the kind,
+# so the agents file names it and its bearer is an AWS property (`externalSecrets.agentTokens`).
+mobileAppLinks:
+  enabled: false
+auth:
+  userClaim: sub
+externalSecrets:
+  agentTokens:
+    FACTORY_A2A_TOKEN: factory_a2a_token
+agents:
+  - id: coder
+    name: Adam
+    cardUrl: "http://coder.{{ .Release.Namespace }}.svc:8080/.well-known/agent-card.json"
+    tokenEnv: CODER_A2A_TOKEN
+    gate:
+      require: [agent-checks]
+  - id: chat
+    name: Chat
+    cardUrl: "http://{{ include \"agentic.fullname\" . }}-chat.{{ .Release.Namespace }}.svc:8080/.well-known/agent-card.json"
+    tokenEnv: CHAT_A2A_TOKEN
+  - id: factory
+    name: Factory
+    cardUrl: "http://factory.{{ .Release.Namespace }}.svc:8080/.well-known/agent-card.json"
+    tokenEnv: FACTORY_A2A_TOKEN
+orchestrator:
+  provisioner:
+    url: "https://aap-operator-api.another-agents.svc:443"
+    kinds: [factory]
+    forms:
+      factory:
+        title: App Factory
+        model:
+          endpoint: chat-gateway
+          model: deepseek-v4.1-flash
+        agent:
+          kind: folder
+          files:
+            instructions.md: |
+              You are the factory's lead.
+    credentials:
+      type: openbao-pki
+      address: "https://openbao.another.svc:8200"
+      kubernetesMount: kubernetes
+      authRole: aas-orchestrator
+      pkiMount: pki
+      pkiRole: orchestrator
+      spiffeId: spiffe://another/orchestrator

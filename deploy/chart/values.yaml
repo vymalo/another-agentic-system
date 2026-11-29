@@ -229,6 +229,31 @@ orchestrator:
     registry:
       url: ""
       tokenProperty: ""
+  # A person's own agents on the platform (ADR 0022, ANR-806; docs/api/config.md, "provisioner"; ANR-1655). OFF with an empty `url`:
+  # nothing is rendered and the configuration has no `provisioner` key. `url` is the Platform API, http or https, with a host and no
+  # credential, query or fragment. `kinds` names the agents made per person (`coder`, `workspace`, `factory`), each once, and `forms`
+  # gives each kind the platform's own agent form (its `AgentForm` without `name`, `owner`, `account` and `suspend`): rendered as
+  # written, so a key the platform does not know is its refusal, not this chart's. A message to an agent whose id or alias is the
+  # kind's prefix (`agents` below) is what makes that person's agent of the kind, so `factory` in `kinds` needs an entry or alias
+  # `factory` there. Needs `auth.userClaim: sub` (an agent's account is the person's `sub`) and an `orchestrator.image.tag` whose
+  # build has the feature `provisioner-platform` (a build without it exits 78).
+  provisioner:
+    url: ""
+    kinds: []
+    forms: {}
+    # What the orchestrator presents to the platform. `openbao-pki` (the only one this chart renders: the workload certificate of
+    # ANR-809, presented on a TLS connection, so `url` must be https). `dev-oidc` is the development adapter and is refused here.
+    credentials:
+      type: openbao-pki
+      address: ""
+      kubernetesMount: kubernetes
+      authRole: ""
+      pkiMount: pki
+      pkiRole: ""
+      spiffeId: ""
+    # Seconds one request to the platform may take, 1 to 60; seconds to wait for a made or resumed agent to be ready, 1 to 600.
+    requestTimeoutSecs: 5
+    readyTimeoutSecs: 120
   # The internal listener the run routes are served on (ADR 0084 decision 5, card ANR-378): a second port that no edge
   # routes, for the credential broker's run routes (`POST /internal/runs`, `DELETE /internal/runs/{run}`,
   # `GET /internal/runs/{run}/lease`, ANR-147a). OFF by default, and the orchestrator serves nothing there until it is on:

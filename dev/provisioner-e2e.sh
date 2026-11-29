@@ -232,7 +232,10 @@ puts=$(count PUT "$dev_path" If-None-Match '*')
 if [ "$puts" = 1 ]; then ok "the platform saw one PUT If-None-Match: * for coder-<owner>"; else bad "the platform saw $puts conditional creates for $dev_path, want 1"; fi
 find_requests PUT "$dev_path" > "$tmp/puts.json"
 if jq -e --arg owner "$dev_owner" --arg name "coder-$dev_owner" --arg account "$dev_sub" '
-    .[0].body | fromjson | (.name == $name and .owner == $owner and .account == $account and .suspend == false and .image == "dev/coder:mock" and .model == "mock-model")' \
+    .[0].body | fromjson | (.name == $name and .owner == $owner and .account == $account and .suspend == false and .image == "dev/coder:mock"
+        and .title == "Adam" and .model.endpoint == "chat-gateway" and .model.model == "mock-model"
+        and .agent.kind == "coder" and .agent.github.appId == "1"
+        and .agent.github.privateKey == {secret: "dev-coder-github", key: "private-key"})' \
   "$tmp/puts.json" >/dev/null 2>&1; then
   ok "the create names the agent, the owner, the person's sub as the account, suspend false and the deployment's form of the coder"
 else
