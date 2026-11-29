@@ -54,3 +54,24 @@ stateDiagram-v2
 The same pattern is the template for any future host-specific convenience:
 capability-detected, optional, carried by a standard protocol's extension
 mechanism.
+
+## Amended 2026-11-29 — what "nothing is cached" forbids, and what it does not
+
+- **Status:** amended (2026-11-29, ANR-1702; proposed, the owner has not accepted this note yet).
+
+The first rule above forbids caching **in this system's database**. It does not forbid a cache in
+memory, and this note says so before anything is built on that reading:
+
+- **Allowed:** an agent card fetched with a short TTL (2 to 5 s), single-flight so that concurrent
+  sends share one fetch, revalidated with a conditional `GET` (`If-None-Match` on the card's
+  `ETag`), and **honouring the card's own `Cache-Control`** — a card that says `no-store` makes the
+  cache a no-op, which is the agent's decision to make, not ours. Reusing an A2A client per
+  `(endpoint, card revision)` is the same kind of cache.
+- **Still forbidden:** a card or a channel list kept in Postgres, and any cache that ignores the
+  card's headers and answers a stale capability after the agent changed it. **Fail closed still
+  holds**: a revalidation that fails is a failed fetch, never the cached answer, and a job never
+  falls back to a capability the card no longer lists.
+
+Why it matters: reading the card on every send and every connect is a round trip on a hot path
+(ANR-1702). This note records that the rule above already allows the cache that removes it, so the
+work needs no decision of its own — only the numbers.
