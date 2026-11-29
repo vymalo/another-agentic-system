@@ -34,6 +34,9 @@ assert_eq!(seen.get(), vec!["a".to_owned()]);
 - **`get_or_init` can run `init` twice.** When two threads arrive together on an empty `OnceCell`, both run
   `init` and the loser's value is dropped, so `init` must be idempotent. A compiled pattern, a generated key
   pair or a `create_dir_all` is; a process-wide registration is not (check for what it makes first).
+- **`get_or_init` may yield its thread, never block it.** A `tokio::sync::OnceCell` reads as empty for the few
+  instructions in which another thread is storing its value; the loser keeps its value and `yield_now`s until that store
+  ends. Nothing waits on a lock.
 - **No blocking.** There is no `blocking_lock` anywhere: `orchestrator/clippy.toml` refuses it.
 
 Tests: `cargo test -p orch-cell`.

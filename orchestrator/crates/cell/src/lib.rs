@@ -12,7 +12,7 @@
 use std::fmt;
 
 pub use tokio::sync::OnceCell;
-use tokio::sync::watch;
+use tokio::sync::{SetError, watch};
 
 /// The value of `cell`, made by `init` the first time and never again: [`OnceCell::get_or_init`] for code with no
 /// `await` (a `static`, a plain getter).
@@ -25,10 +25,24 @@ pub fn get_or_init<T>(cell: &OnceCell<T>, init: impl FnOnce() -> T) -> &T {
     if let Some(value) = cell.get() {
         return value;
     }
-    // `Err` means another thread set it first: its value is the one to read, ours is dropped
-    let _ = cell.set(init());
-    cell.get()
-        .unwrap_or_else(|| unreachable!("a OnceCell that was just set is set"))
+    let mut ours = Some(init());
+    loop {
+        if let Some(value) = cell.get() {
+            // set by us, or by a thread that arrived first: ours is dropped with `ours`
+            return value;
+        }
+        match ours.take().map(|value| cell.set(value)) {
+            // set: the next turn of the loop reads it
+            Some(Ok(())) | None => {}
+            Some(Err(SetError::AlreadyInitializedError(_))) => {}
+            // another thread is storing its value right now, a few instructions from done: keep ours and
+            // look again (the cell is empty to `get` until that store ends)
+            Some(Err(SetError::InitializingError(value))) => {
+                ours = Some(value);
+                std::thread::yield_now();
+            }
+        }
+    }
 }
 
 /// State behind a `tokio::sync::watch` channel with no receiver.
@@ -102,6 +116,24 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use super::{Cell, OnceCell, get_or_init};
+
+    #[test]
+    fn threads_that_race_for_an_empty_cell_all_read_one_value() {
+        for _ in 0..200 {
+            let cell: Arc<OnceCell<usize>> = Arc::new(OnceCell::new());
+            let threads: Vec<_> = (0..8)
+                .map(|n| {
+                    let cell = Arc::clone(&cell);
+                    std::thread::spawn(move || *get_or_init(&cell, || n))
+                })
+                .collect();
+            let seen: Vec<usize> = threads
+                .into_iter()
+                .map(|t| t.join().expect("a thread"))
+                .collect();
+            assert!(seen.iter().all(|v| *v == seen[0]), "{seen:?}");
+        }
+    }
 
     #[test]
     fn get_or_init_makes_the_value_once() {
