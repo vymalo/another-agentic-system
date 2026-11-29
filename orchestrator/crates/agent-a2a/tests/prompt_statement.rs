@@ -412,6 +412,37 @@ async fn the_configured_key_signs_the_statement() {
     assert_eq!(payload["thread"], "thread-1");
 }
 
+/// A leaf that has ended bounds the statement to nothing: the message is not sent at all, rather
+/// than signed with an `exp` no verifier would accept (ANR-1429). The contract vectors' chain
+/// ended on 2026-11-21, so it is the expired leaf here — the other test lends that signer an end to
+/// exercise the signing path; this one asks what happens when nobody does.
+#[tokio::test]
+async fn a_leaf_that_ended_before_now_sends_no_statement() {
+    let vectors = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../prompt-signer-static/tests/vectors");
+    let key = std::fs::read_to_string(vectors.join("orchestrator.test-only.key.pem")).unwrap();
+    let chain = std::fs::read_to_string(vectors.join("chain.test-only.pem")).unwrap();
+    let signer = orch_prompt_signer_static::StaticPromptSigner::from_pem(&key, &chain).unwrap();
+    assert!(
+        signer.not_after().is_some(),
+        "the vector leaf names an end, and it is in the past"
+    );
+    let fake = agent(true).await;
+    let ep = fake.endpoint("coder", None);
+    let err = match signed(Arc::new(signer), "https://models.test.invalid")
+        .send_stream(request(&ep, None))
+        .await
+    {
+        Ok(_) => panic!("an expired leaf sends no statement"),
+        Err(err) => err,
+    };
+    assert!(
+        matches!(err, orch_ports::AgentError::NotSent { .. }),
+        "{err:?}"
+    );
+    assert!(fake.calls().is_empty(), "the agent saw nothing");
+}
+
 /// A steer is a message like any other: it carries a statement of its own, not the one the run's
 /// first message was sent under. adam keeps a run's earlier values when a later message brings none
 /// (adam-rs ADR 0077 decision 2), so an unsigned steer would be read under the previous statement.
