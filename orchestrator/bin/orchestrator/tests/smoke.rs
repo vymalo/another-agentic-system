@@ -392,6 +392,32 @@ async fn the_local_profile_serves_the_loopback_and_nobody_signs_in() {
         let me: serde_json::Value = req.send().await.unwrap().json().await.unwrap();
         assert_eq!(me["user"], "local@localhost", "{me}");
     }
+    // The `Host` guard of a listener that authenticates nobody (ADR 0099 decision 6, the review of
+    // 2026-11-29): a page of a foreign origin reaches this loopback from the browser of the same
+    // machine through DNS rebinding, and its `Host` is the one thing it cannot forge.
+    let rebound = client
+        .get(format!("{base}/api/me"))
+        .header("Host", "rebind.example")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        rebound.status(),
+        421,
+        "a foreign Host is not this listener's"
+    );
+    let problem: serde_json::Value = rebound.json().await.unwrap();
+    assert_eq!(problem["code"], "host_not_allowed", "{problem}");
+    // The address the process was bound to, and the loopback names of its port, are answered.
+    for host in [addr.to_string(), format!("localhost:{}", addr.port())] {
+        let answered = client
+            .get(format!("{base}/api/me"))
+            .header("Host", &host)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(answered.status(), 200, "{host}");
+    }
     assert!(
         run.borrow_mut().exited().is_none(),
         "the process exited; log:\n{}",
@@ -2008,6 +2034,23 @@ async fn in_jwt_mode_only_a_valid_token_is_an_identity_and_readiness_follows_the
 
     let ok = get("/api/agents", bearer(&good)).await;
     assert_eq!(ok.status(), 200);
+    // A deployment is asked for no `Host` (ADR 0099 decision 6, the review of 2026-11-29): its edge
+    // forwards the public name, and the guard is the unauthenticated listener's alone. With a valid
+    // token a foreign `Host` is answered; without one it is the identity layer's 401, not a 421.
+    let mut foreign = bearer(&good);
+    foreign.push(("Host", "rebind.example".to_owned()));
+    assert_eq!(
+        get("/api/agents", foreign).await.status(),
+        200,
+        "a valid token, whatever the Host"
+    );
+    assert_eq!(
+        get("/api/agents", vec![("Host", "rebind.example".to_owned())])
+            .await
+            .status(),
+        401,
+        "the identity layer refuses, not the Host guard"
+    );
     // No token: 401 with the challenge. The identity header is not an identity in this mode.
     let none = get("/api/agents", vec![]).await;
     assert_eq!(none.status(), 401);

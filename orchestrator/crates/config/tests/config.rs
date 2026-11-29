@@ -1985,6 +1985,103 @@ fn the_internal_mode_is_a_loopback_listener_and_never_production() {
     );
 }
 
+/// The review of ANR-787 (ADR 0099 decision 6): the broker's run routes are a listener of the same
+/// process (ADR 0084 decision 5), and `server.internal.listen` defaults to the wildcard. A mode
+/// whose premise is "the loopback only" cannot serve a run-routes port a network reaches, so the
+/// key is refused too — naming it, the address and the missing authenticator.
+#[test]
+fn the_internal_listener_is_loopback_too_when_nothing_authenticates() {
+    let env = || minimal_env().env("ORCH_RUN_TOKEN", LONG);
+    let file = |listen: Option<&str>, mode: &str| {
+        let line = listen
+            .map(|listen| format!("    listen: '{listen}'\n"))
+            .unwrap_or_default();
+        format!(
+            "{MINIMAL}auth: {mode}\nserver:\n  listen: '127.0.0.1:8080'\n  internal:\n{line}    \
+             token: {{ env: ORCH_RUN_TOKEN }}\n"
+        )
+    };
+    let refused = |listen: Option<&str>| {
+        let errors = lines(load(&file(listen, "{ mode: internal }"), &env()));
+        errors.join("\n")
+    };
+
+    // The default is the wildcard: refused, and the message names the key and the address.
+    let shown = refused(None);
+    assert!(shown.contains("server.internal.listen"), "{shown}");
+    assert!(shown.contains("0.0.0.0:8081"), "{shown}");
+    assert!(shown.contains("not loopback"), "{shown}");
+    assert!(shown.contains("no authenticator"), "{shown}");
+    // A named wildcard too.
+    let shown = refused(Some("0.0.0.0:9000"));
+    assert!(
+        shown.contains("server.internal.listen") && shown.contains("0.0.0.0:9000"),
+        "{shown}"
+    );
+
+    // A loopback listener is what the mode is for, IPv4 and IPv6.
+    for listen in ["127.0.0.1:8081", "[::1]:8081"] {
+        let valid = load(&file(Some(listen), "{ mode: internal }"), &env()).unwrap();
+        assert_eq!(
+            valid.config.server.internal.as_ref().unwrap().listen,
+            listen
+        );
+    }
+
+    // Every other mode is untouched: a deployment's run routes on the cluster network are what
+    // the section is for (the broker's tokens are the credential there).
+    let jwt = "{ mode: jwt, jwt: { issuer: 'https://idp.example', audiences: [orch] } }";
+    let valid = load(&file(None, jwt), &env()).unwrap();
+    assert_eq!(
+        valid.config.server.internal.as_ref().unwrap().listen,
+        "0.0.0.0:8081"
+    );
+}
+
+/// The review of ANR-787: `internal` answers one user who has no token, so no token's roles. A file
+/// that lists `auth.roles` without naming one as `auth.defaultRole` leaves that user with none, and
+/// every route but `/api/me` would be a 403 (ADR 0033), so it is refused naming both keys.
+#[test]
+fn auth_roles_under_an_unauthenticated_mode_needs_a_default_role() {
+    let file =
+        |auth: &str| format!("{MINIMAL}auth: {auth}\nserver: {{ listen: '127.0.0.1:8080' }}\n");
+    let roles = "roles: { reader: { permissions: [thread.read] } }";
+
+    for auth in [
+        // a role list and no default role
+        format!("{{ mode: internal, {roles} }}"),
+        // ... and a default of none, which is the same thing written down
+        format!("{{ mode: internal, {roles}, defaultRole: null }}"),
+    ] {
+        let errors = lines(load(&file(&auth), &minimal_env()));
+        let shown = errors.join("\n");
+        assert!(shown.contains("auth.roles"), "{auth}: {shown}");
+        assert!(shown.contains("auth.defaultRole"), "{auth}: {shown}");
+        assert!(shown.contains("local@localhost"), "{auth}: {shown}");
+    }
+
+    // Naming one of them is the way to give the local user a role.
+    let valid = load(
+        &file(&format!(
+            "{{ mode: internal, {roles}, defaultRole: reader }}"
+        )),
+        &minimal_env(),
+    )
+    .unwrap();
+    assert_eq!(
+        valid.config.auth.default_role,
+        Some(Some("reader".to_owned()))
+    );
+    // A file with no roles is the built-in user and admin, as ever.
+    assert!(load(&file("{ mode: internal }"), &minimal_env()).is_ok());
+
+    // Other modes are untouched: the proxy header carries no roles either, and a deployment
+    // names its default there if it wants one (docs/api/config.md, The proxy header).
+    let jwt = "{ mode: jwt, jwt: { issuer: 'https://idp.example', audiences: [orch] }, roles: { \
+               reader: { permissions: [thread.read] } } }";
+    assert!(load(&file(jwt), &minimal_env()).is_ok());
+}
+
 /// `auth.mode: jwt` with DPoP and the web's client, every key written.
 const BROWSER: &str = "\
 auth:

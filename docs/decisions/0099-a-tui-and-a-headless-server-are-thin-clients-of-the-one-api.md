@@ -18,6 +18,21 @@ sidebarTitle: "0099 · Terminal and headless clients"
   `server.listen` is a loopback address and refused when `server.environment` is `production`. **The store is Postgres, not
   SQLite**: ADR 0076's E2 built `orch-store-sqlite`, and no `bin/orchestrator` depends on it, so the local profile needs a
   local Postgres — this ADR's own caveat in *Consequences*, still open. `AGENTS_FILE` (or a registry) is still required.
+  **Amended again 2026-11-29: the security review of T1 (card ANR-787), three holes closed.** (a) The mode has no
+  credential, and the loopback socket is not one: a browser on the same machine reaches `127.0.0.1` from a page of a
+  foreign origin through DNS rebinding. The API now refuses a request whose `Host` is not the address the listener was
+  bound to (or `127.0.0.1`, `[::1]`, `localhost` on its port) with **421** `host_not_allowed`, **before** CORS, identity
+  and every route; the binary fills `ApiConfig::host_authorities` from the bound address **only** in this mode, so every
+  other mode is byte for byte what it was. (b) `server.internal.listen` defaults to `0.0.0.0:8081`, and the broker's run
+  routes are a listener of the same process: a non-loopback one is now refused in this mode too (exit 78 naming the key).
+  (c) `auth.roles` under this mode left `local@localhost` with no role — every route but `/api/me` a 403 — so a file that
+  lists roles must name one in `auth.defaultRole`, or it is refused naming both keys. **Never set this mode in a
+  deployment's file**: `server.environment` defaults to `development`, so it is `production` that refuses it, and a proxy
+  in front of a loopback bind makes the API public whatever this file says (the rules see the bind, not what forwards to
+  it). Verified: the two configuration rules by `orch-config`'s `tests/config.rs` and the guard by `orch-api`'s
+  `tests/host_guard.rs` and the binary's `tests/smoke.rs` (an `internal` process refuses a foreign `Host`, a `jwt` one
+  does not), each seen red with its rule removed; the full gate green on this tree (*verified 2026-11-29*, local run
+  under the CI toolchain; CI itself not yet run).
 
 ## Context
 

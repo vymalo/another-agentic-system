@@ -142,6 +142,17 @@ pub struct ApiConfig {
     /// asks for a signature has one. A composer that mounts the AG-UI surface gives it the same
     /// origin.
     pub public_origin: Option<Arc<str>>,
+    /// The `Host` values a request on this listener may carry; `None` (the default) checks none.
+    ///
+    /// It is what an **unauthenticated** listener has instead of a credential (ADR 0099 decision 6):
+    /// a page of a foreign origin reaches `127.0.0.1` from a browser on the same machine through
+    /// DNS rebinding, so the loopback socket alone does not say the caller is the person. A request
+    /// whose `Host` is not one of these — matched exactly but for case — is a `421`
+    /// `host_not_allowed`, before CORS, identity or any route. The binary fills it with the address
+    /// the listener was bound to and the loopback names of its port, and only under
+    /// `auth.mode: internal`; every mode that authenticates leaves it `None`, so nothing changes
+    /// there. Each value must be a `Host` value ([`is_host_authority`]).
+    pub host_authorities: Option<Vec<String>>,
 }
 
 impl Default for ApiConfig {
@@ -162,6 +173,7 @@ impl Default for ApiConfig {
             min_client_version: None,
             signing_clients: Vec::new(),
             public_origin: None,
+            host_authorities: None,
         }
     }
 }
@@ -173,18 +185,32 @@ pub enum ApiConfigError {
     /// `sharing.mode: public` and no limiter for the public routes.
     #[error("sharing.mode is public but the public routes have no rate limiter")]
     PublicWithoutLimiter,
+    /// A `Host` value no request can carry, in [`ApiConfig::host_authorities`]: an allow-list
+    /// holding it would only look like a rule.
+    #[error(
+        "`{0}` is not a Host value: a name or an address, with or without a port, and nothing else"
+    )]
+    HostAuthorityNotAHost(String),
 }
 
 impl ApiConfig {
     /// Checks that this configuration can serve `app`: a deployment that allows public sharing has
-    /// the limiter of the public routes (ADR 0040, section 10). A binary calls it at startup and
-    /// refuses to start (exit 78) when it fails.
+    /// the limiter of the public routes (ADR 0040, section 10), and every `Host` of
+    /// [`host_authorities`](Self::host_authorities) is one a request can carry. A binary calls it
+    /// at startup and refuses to start (exit 78) when it fails.
     ///
     /// # Errors
-    /// [`ApiConfigError::PublicWithoutLimiter`].
+    /// [`ApiConfigError::PublicWithoutLimiter`], [`ApiConfigError::HostAuthorityNotAHost`].
     pub fn check<P: Ports>(&self, app: &App<P>) -> Result<(), ApiConfigError> {
         if app.sharing().mode() == orch_app::SharingMode::Public && self.public_limits.is_none() {
             return Err(ApiConfigError::PublicWithoutLimiter);
+        }
+        if let Some(authorities) = &self.host_authorities
+            && let Some(bad) = authorities
+                .iter()
+                .find(|authority| !is_host_authority(authority))
+        {
+            return Err(ApiConfigError::HostAuthorityNotAHost(bad.clone()));
         }
         Ok(())
     }
@@ -601,8 +627,18 @@ pub fn router_with_surfaces<P: Ports>(
     let router = router.layer(axum::middleware::from_fn(teams::no_store_for_teams));
     // Outermost: a preflight is answered before identity (it carries no credentials), and every
     // answer, a refusal included, says which origin may read it.
-    match cors::layer(&cfg.cors_allowed_origins) {
+    let router = match cors::layer(&cfg.cors_allowed_origins) {
         Some(layer) => router.layer(layer),
+        None => router,
+    };
+    // The guard of a listener that authenticates nobody (ADR 0099 decision 6) is the outermost
+    // layer of all: a request whose `Host` is another server's is refused before CORS, before
+    // identity and before a route reads anything. `None` in every mode that authenticates.
+    match cfg.host_authorities {
+        Some(authorities) => router.layer(from_fn_with_state(
+            Arc::from(authorities),
+            host::require_allowed_host,
+        )),
         None => router,
     }
 }
