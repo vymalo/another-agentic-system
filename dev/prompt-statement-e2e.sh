@@ -1,4 +1,5 @@
 #!/usr/bin/env sh
+# shellcheck disable=SC2015 # every check is `cond && ok … || bad …`: ok only prints, so bad cannot follow a true cond
 # System-level test of the prompt statement (ANR-1540, docs/api/prompt-statement-v1.md, ADR 0087): a signing client's message
 # to an agent that lists `prompt-statement/v1` is signed by the orchestrator, the agent forwards the statement and the
 # person's envelope on every model call as `Prompt-Statement` and `Prompt-User-Signature`, an agent whose card does not list

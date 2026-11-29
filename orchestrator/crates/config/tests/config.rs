@@ -2428,6 +2428,37 @@ fn a_production_process_refuses_the_proxy_header() {
             "{key}: {errors:?}"
         );
     }
+    // The keys may be read at the issuer's in-cluster Service, over plain http, while `iss` stays
+    // the public issuer; any other plain-http host is refused.
+    let internal = |url: &str| {
+        production(&format!(
+            "auth: {{ mode: jwt, jwt: {{ issuer: 'https://id.example', audiences: [a], jwksUrl: '{url}' }} }}\n"
+        ))
+    };
+    for good in [
+        "http://idp.authz.svc.cluster.local:8100/jwks.json",
+        "http://idp.authz.svc:8100/jwks.json",
+        "HTTP://Idp.Authz.Svc.Cluster.Local./jwks.json",
+        "https://id.example/jwks.json",
+    ] {
+        assert!(load(&internal(good), &minimal_env()).is_ok(), "{good}");
+    }
+    for bad in [
+        "http://id.example/jwks.json",
+        "http://svc/jwks.json",
+        "http://idp.svc.example.com/jwks.json",
+        "http://evil.svc.cluster.local.example.com/jwks.json",
+        "http://10.0.0.5:8100/jwks.json",
+        "http://.svc/jwks.json",
+    ] {
+        let errors = lines(load(&internal(bad), &minimal_env()));
+        assert!(
+            errors
+                .iter()
+                .any(|l| l.starts_with("auth.jwt.jwksUrl: an https:// URL")),
+            "{bad}: {errors:?}"
+        );
+    }
     // Development is the default and takes the header.
     let development = format!("{MINIMAL}server: {{ environment: development }}\n");
     assert!(load(&development, &minimal_env()).is_ok());

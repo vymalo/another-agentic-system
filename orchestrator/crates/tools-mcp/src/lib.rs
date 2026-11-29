@@ -662,6 +662,12 @@ fn from_http(error: &StreamableHttpError<reqwest::Error>) -> ToolServerError {
         StreamableHttpError::AuthRequired(_) | StreamableHttpError::InsufficientScope(_) => {
             ToolServerError::Unauthenticated
         }
+        // rmcp 3.8 reports a 429 or a 5xx as the status alone (`HttpStatus`), carrying no body:
+        // what the status says about the server is read from it, as it was from the text before.
+        StreamableHttpError::HttpStatus(status) => from_status(status.status),
+        // rmcp 3.9 bounds a non-streamed answer itself (16 MiB, an error body 64 KiB) and says so
+        // with this variant: the same refusal as the bound of `wire.rs`, not a broken protocol.
+        StreamableHttpError::ResponseBodyTooLarge { .. } => too_large_answer(),
         StreamableHttpError::Client(e) => from_reqwest(e),
         StreamableHttpError::Sse(SseError::Body(body))
             if matches!(body.downcast_ref::<BodyError>(), Some(BodyError::TooLarge)) =>
@@ -676,8 +682,9 @@ fn from_http(error: &StreamableHttpError<reqwest::Error>) -> ToolServerError {
         | StreamableHttpError::ControlRequestTimeout => {
             ToolServerError::unreachable("the connection to the server broke")
         }
-        // A status that is not a 401 with a challenge reaches us as text, `HTTP <status>: <body>`
-        // (rmcp 3.5): the status is read from it, the body (untrusted) is not repeated anywhere.
+        // A status that is not a 429 or a 5xx (those are `HttpStatus` since rmcp 3.8), and is not
+        // a 401 or a 403 with a challenge, reaches us as text, `HTTP <status>: <body>`: the status
+        // is read from it, the body (untrusted) is not repeated anywhere.
         StreamableHttpError::UnexpectedServerResponse(message) if message == ANSWER_TOO_LARGE => {
             too_large_answer()
         }
@@ -763,7 +770,40 @@ fn from_reqwest(error: &reqwest::Error) -> ToolServerError {
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    use rmcp::transport::streamable_http_client::HttpStatusError;
+
     use super::*;
+
+    /// rmcp 3.8 and later report a 429 or a 5xx as the status alone (`HttpStatus`), with no body:
+    /// the status still says what the server is (a rate limit, a failure of its own), not that it
+    /// broke the protocol. Without this arm the variant falls through to "did not answer as MCP".
+    #[test]
+    fn a_body_free_status_from_rmcp_says_what_the_status_says() {
+        for status in [429, 500, 503] {
+            let error = StreamableHttpError::<reqwest::Error>::HttpStatus(HttpStatusError::new(
+                status, None,
+            ));
+            assert!(
+                matches!(from_http(&error), ToolServerError::Unreachable { .. }),
+                "HTTP {status}: {:?}",
+                from_http(&error)
+            );
+        }
+    }
+
+    /// rmcp 3.9 bounds a non-streamed answer itself (16 MiB) and reports `ResponseBodyTooLarge`:
+    /// that is the answer larger than allowed, the same refusal as the bound of `wire.rs`, and not
+    /// a protocol the server broke.
+    #[test]
+    fn an_answer_over_rmcps_own_bound_is_an_answer_larger_than_allowed() {
+        let error = StreamableHttpError::<reqwest::Error>::ResponseBodyTooLarge {
+            max_size: 16 * 1024 * 1024,
+        };
+        match from_http(&error) {
+            ToolServerError::Protocol { detail, .. } => assert_eq!(detail, ANSWER_TOO_LARGE),
+            other => panic!("{other:?}"),
+        }
+    }
 
     /// The HTTP client inside a guarded client has the connector layer on it: a request sent through
     /// it, **without** the judgement of the URL that `list_tools` makes first, is still refused

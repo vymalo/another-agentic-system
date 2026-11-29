@@ -47,6 +47,13 @@ jobs:
       - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2.8.1
         with:
           workspaces: "apps/tauri/src-tauri -> target"
+      - name: Every crate's licence, advisory and source (cargo-deny)
+        # ANR-1602: `apps/tauri/src-tauri/deny.toml`, the same four checks as the orchestrator's workspace, for this one
+        # (ADR 0047: the app has its own workspace, so it has its own policy).
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          manifest-path: apps/tauri/src-tauri/Cargo.toml
+          command: check
       - name: The Tauri CLI
         working-directory: apps/tauri
         run: pnpm install --frozen-lockfile

@@ -1,0 +1,82 @@
+# cargo-deny (ANR-1602): the four checks, for the orchestrator's workspace.
+#
+# `cargo deny check` runs in `.github/workflows/orchestrator.yml` on every pull request and on main, and
+# `just`-free: `cargo deny --manifest-path orchestrator/Cargo.toml check`. It is a house rule of this
+# repository that every crate the orchestrator links is one of an allowed licence, is not known to be
+# vulnerable or yanked, is not a wildcard requirement, and comes from crates.io or the one git
+# repository the workspace names (adam-rs, ADR 0015).
+#
+# What each section means here, and what a failure asks of you:
+#   [advisories] a RustSec advisory: upgrade, or — when there is no fixed version — record the id in
+#                `ignore` with the reason and the date it must be looked at again.
+#   [bans]       two versions of one crate: a warning, because the tree is large and a duplicate is
+#                sometimes unavoidable; a wildcard requirement or a banned crate: a failure.
+#   [licenses]   every licence in the tree is in `allow`. A new dependency with another licence fails
+#                the check, which is the point: adding a licence is a decision, not a side effect.
+#   [sources]    crates.io, and the git repository the workspace pins by full commit sha. Nothing else.
+
+[graph]
+# The workspace's own crates are not "dependencies" to judge: their licences are the workspace's.
+exclude-dev = false
+
+[advisories]
+# The database cargo-deny fetches (RustSec's advisory-db) is the source of truth; no local file.
+db-urls = ["https://github.com/rustsec/advisory-db"]
+version = 2
+yanked = "deny"
+# An advisory with no fix yet, or whose fix is a change of its own: its id, the reason, and what
+# removes it. This list can only shrink: every entry names the card or the version that ends it, and a
+# `cargo deny check` fails on anything NOT listed here, which is the property the check is for.
+ignore = [
+  # `chrono`, through `a2a-lf` (the A2A protocol crate): no fixed version exists. The orchestrator's
+  # own time is `jiff`; nothing in this tree formats a date with `chrono` itself. Removed when the A2A
+  # crates drop it or replace it.
+  "RUSTSEC-2026-0543",
+  # `humantime`, through `object_store` (the S3 artifact store, ADR 0032): no fixed version exists.
+  # Removed when `object_store` drops it.
+  "RUSTSEC-2026-0542",
+]
+
+[bans]
+multiple-versions = "warn"
+# A warning, not a failure: `crate.workspace = true` reads as a wildcard here (the version is in
+# `[workspace.dependencies]`, which cargo-deny does not resolve), and every member of this workspace
+# inherits its versions that way. The versions themselves are pinned in one place, which is what the
+# rule is for; a literal `*` in a manifest is still reported.
+wildcards = "warn"
+# A crate that must never enter the tree again: add it here with the reason.
+deny = []
+skip = []
+skip-tree = []
+
+[licenses]
+# The licences this repository accepts: the permissive ones, and the two weak-copyleft ones the
+# toolchain and some transitive crates use. A new licence is a decision: add it here in its own PR
+# with the reason, or pick another dependency.
+allow = [
+  "MIT",
+  "MIT-0",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "Unicode-3.0",
+  "CC0-1.0",
+  "BSL-1.0",
+  # Mozilla's CA bundle data licence (`webpki-roots`, `webpki-root-certs`, through rustls): a permissive
+  # data licence, not a code one, and the certificates are the reason it is here.
+  "CDLA-Permissive-2.0",
+]
+# The workspace's own crates carry the repository's licence; `clarify` names each, so that the check
+# reads a licence for every package rather than guessing from a manifest field.
+confidence-threshold = 0.93
+exceptions = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+# The one git repository the workspace names: adam-rs, pinned to a full commit sha in
+# `orchestrator/Cargo.toml` (ADR 0015). A branch or a tag there would fail this check.
+allow-git = ["https://github.com/vymalo/another-adam-rs"]

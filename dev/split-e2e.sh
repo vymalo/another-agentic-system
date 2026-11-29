@@ -217,13 +217,19 @@ else
 fi
 
 # --- the events -----------------------------------------------------------------------------------------------------
-# The frames are cut into runs at each RUN_STARTED. A run whose frames are all RUN_STARTED, STATE_SNAPSHOT and
-# RUN_FINISHED holds no work of the agent (a title or a rename outside a run is one: docs/api/agui.md "Titles"),
-# so only the other runs are the agent's. Any RUN_ERROR frame counts, in whatever run.
+# The frames are cut into runs at each RUN_STARTED, and the agent's work is the run that carries its **text**: a run
+# holding a TEXT_MESSAGE_START. Everything else is a producer-initiated run of its own, which the projection opens for
+# any event that arrives while none is open (projector.rs `ensure_run`) and closes with RUN_FINISHED: the title and the
+# rename (state-only, docs/api/agui.md "Titles"), the suggestions card (`vymalo.suggestions`, ADR 0035, which
+# dev/orchestrator.yaml turns on: docs/api/agui.md "Suggestions"), and — since the worker that held the delegate was
+# killed and the row was claimed twice — the redelivery's late `agent_status`, a `vymalo.status` activity and nothing
+# else. Counting those as "the agent's run" made this assertion fail on main (ANR-1593) while the agent had answered
+# exactly once; what the assertion exists for is a second **answer**, which is a second run with text. Any RUN_ERROR
+# frame counts, in whatever run.
 # shellcheck disable=SC2016 # a jq program: its $ are jq's
 agent_runs='def runs: reduce .[] as $f ([]; if $f.type == "RUN_STARTED" then . + [[$f]] elif length == 0 then . else .[length - 1] += [$f] end);
-  def state_only: all(.[]; .type == "RUN_STARTED" or .type == "STATE_SNAPSHOT" or .type == "RUN_FINISHED");
-  [runs[] | select(state_only | not)]'
+  def answers: any(.[]; .type == "TEXT_MESSAGE_START");
+  [runs[] | select(answers)]'
 dones=$(jq -r "$agent_runs"' | [.[] | select(.[-1].type == "RUN_FINISHED" and (.[-1].outcome.type // "success") == "success")] | length' "$events" 2>/dev/null || echo '?')
 agent_total=$(jq -r "$agent_runs"' | length' "$events" 2>/dev/null || echo '?')
 errors=$(jq -r '[.[] | select(.type == "RUN_ERROR")] | length' "$events" 2>/dev/null || echo '?')
@@ -231,6 +237,14 @@ if [ "$dones" = 1 ] && [ "$agent_total" = 1 ] && [ "$errors" = 0 ]; then
   ok "exactly one run of the agent, ended RUN_FINISHED (success), and no RUN_ERROR"
 else
   bad "$dones of $agent_total runs of the agent ended RUN_FINISHED (success) and $errors RUN_ERROR frames, want exactly 1 of 1 and 0 ($(jq -c '[.[] | .type]' "$events" 2>/dev/null))"
+fi
+# The late status run is excused above; the agent answering twice is not. Every run holding text is counted, so a
+# second delivery that re-answers still fails.
+texts=$(jq -r '[.[] | select(.type == "TEXT_MESSAGE_START")] | length' "$events" 2>/dev/null || echo '?')
+if [ "$texts" = 2 ]; then
+  ok "the agent's two text messages (its answer and the delegate's) arrived once each"
+else
+  bad "$texts text messages in the stream, want 2 (the agent's answer and the delegate's reply)"
 fi
 
 # --- the queue is empty again ------------------------------------------------------------------------------------------

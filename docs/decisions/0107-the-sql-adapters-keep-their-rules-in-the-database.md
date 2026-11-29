@@ -64,12 +64,7 @@ sidebarTitle: "0107 · Rules in SQL, PostgreSQL 18 floor"
   makes a watch in one place, for a pushed branch under a gate that requires CI, and no path of it that arms one in a
   thread's first commit is known. The key lock's text is now only in the migration, the same as earlier releases take; a
   unit test holds both functions to it.
-  **Migration order with pull request #662**, which adds `0039_user_memories.sql`: this slice took `0040`. The migrator
-  applies every version the history lacks, in order of version, so a database gets both whichever merges first.
-  **Whoever merges second** keeps both files in `migrator()` (`store-postgres/src/store.rs`), makes the count of
-  `the_migrations_listed_are_the_files_of_the_directory` **40**, and rewrites the sentence of
-  `docs/orchestrator.md` (*Data model*) that says there is no `0039` and counts 39 migrations. The crate's README
-  makes no such claim.
+  **Migration order with pull request #662**, which adds the memory tables: it took `0044` when it merged after this slice's `0040`, so there is no `0039` clash left to resolve (resolved 2026-11-29; the thread suggestions kept `0039`).
   **As in P2, the slice rule of *Slices*, that each moved rule is broken once on purpose, was not met: no mutation was
   run, and nothing was built or run** where the slice was written; CI is the first compile and the first run, so what
   the `EXPLAIN` cases assert is measured only once CI has run them. No timing was measured.

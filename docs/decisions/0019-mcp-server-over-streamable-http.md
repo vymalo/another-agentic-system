@@ -14,7 +14,10 @@ sidebarTitle: "0019 · MCP server over streamable HTTP"
   goes through the inbox" of [`orchestrator.md`](../orchestrator.md#event-flow) for MCP, and the
   "needs the inbox" note of MVP step 6. Refines [ADR 0004](0004-closed-enums-over-dyn-registry.md)
   (the tool set is a closed enum) and uses the machine routes of
-  [ADR 0016](0016-inbox-timers-and-job-ledger-on-the-thread.md). **Status note (2026-10-01):** a second MCP
+  [ADR 0016](0016-inbox-timers-and-job-ledger-on-the-thread.md). **Amended 2026-11-29 (rmcp 3.9,
+  ANR-1615):** the crates below use `rmcp` 3.9 rather than 3.5, for three RustSec advisories fixed in
+  3.6, 3.7 and 3.9 (an unbounded tool-schema cache in the server transport, an SSRF check on host
+  strings in the OAuth client, unbounded response buffering in clients); no decision changed. **Status note (2026-10-01):** a second MCP
   endpoint, per thread and for agents, joins this one; see the
   [status note](#status-note-2026-10-01-a-second-mcp-endpoint-per-thread-for-agents).
 

@@ -44,7 +44,7 @@ orch-auth-header.workspace = true
 orch-auth-jwt = { workspace = true, features = ["testkit"] }
 orch-artifacts-fs.workspace = true
 orch-credential-broker.workspace = true
-tempfile = "3"
+tempfile.workspace = true
 bytes.workspace = true
 uuid.workspace = true
 reqwest.workspace = true

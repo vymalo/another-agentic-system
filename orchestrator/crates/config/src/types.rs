@@ -2831,7 +2831,10 @@ pub struct Jwt {
     /// oauth2-proxy passing the ID token this is oauth2-proxy's client id.
     #[schemars(length(min = 1))]
     pub audiences: Vec<String>,
-    /// Where the issuer's keys (a JWKS) are, when not in its discovery document.
+    /// Where the issuer's keys (a JWKS) are, when not in its discovery document: for example the
+    /// issuer's in-cluster Service, while `issuer` stays its public name (`iss` is still compared
+    /// with `issuer`). `https://`, or in production `http://` to a cluster-local name
+    /// (`<service>.<namespace>.svc`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jwks_url: Option<String>,
     /// The claim whose value is the user, and so the owner of what the person creates (default

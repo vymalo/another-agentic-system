@@ -35,6 +35,11 @@ mobileAppLinks:
 auth:
   # The OpenID Connect issuer, https, no trailing slash (`iss` of the tokens). REQUIRED.
   issuer: ""
+  # Where the orchestrator reads the issuer's keys (`auth.jwt.jwksUrl`), when not at the issuer's public name: the issuer's
+  # in-cluster Service, for example http://another-idp.another-authz.svc.cluster.local:8100/jwks.json. Empty: the keys are found
+  # from `<issuer>/.well-known/openid-configuration`. `iss` is still compared with `issuer` above. https://, or http:// to a
+  # cluster-local name (`<service>.<namespace>.svc[.cluster.local]`); anything else is refused (templates/_validate.tpl).
+  jwksUrl: ""
   # The Keycloak client of oauth2-proxy. Not a secret (its secret is in AWS). It is the `aud` of the
   # tokens, so it is the default audience below.
   clientId: another-agentic
@@ -184,7 +189,7 @@ orchestrator:
     repository: ghcr.io/vymalo/another-agentic-system/orchestrator
     # Bumped on every green build of main by .github/workflows/orchestrator.yml (`sha-<7 hex>`).
     # A plain key, so deploy/chart/bump-tag.sh can edit it.
-    tag: sha-1ed5335
+    tag: sha-a364836
     pullPolicy: IfNotPresent
   # Processes of role `all`. 1 (default): `Recreate`, nothing else rendered. 2 or more: a RollingUpdate (maxUnavailable 0, maxSurge 1) and a
   # PodDisruptionBudget (maxUnavailable 1), no HPA (the owner's decision, 2026-11-28). Refused unless `artifacts.store: s3` (the directory store is
@@ -528,7 +533,7 @@ web:
     repository: ghcr.io/vymalo/another-agentic-system/web
     # Bumped by .github/workflows/web.yml. The image is built with NEXT_PUBLIC_SIGN_IN_PATH=/oauth2/start,
     # which Next inlines at build time: images before the one of this chart's first release have none.
-    tag: sha-995af18
+    tag: sha-05d0e8c
     pullPolicy: IfNotPresent
   replicas: 1
   resources:
