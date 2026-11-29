@@ -1140,7 +1140,8 @@ pub struct Args {
     pub log_format: Option<String>,
 
     /// The `tracing` filter, as the file's `log.filter` says it (default `info,rmcp=off`). Not a
-    /// flag: the file is where it lives.
+    /// flag: the file is where it lives, so the command line skips it.
+    #[arg(skip)]
     pub log_filter: Option<String>,
 
     /// The host name, the prefix of the default instance id.
