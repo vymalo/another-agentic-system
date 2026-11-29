@@ -564,6 +564,7 @@ refused "the search pod on Brave with no AWS property for the key" --set webSear
 refused "the search pod with no AWS property for the bearer" --set webSearch.enabled=true --set webSearch.image.tag=sha-abc1234 --set externalSecrets.properties.searchMcpToken=
 refused "the websearch tool server without the search pod" --set orchestrator.toolServers.websearch.enabled=true
 refused "the websearch tool server with no property for its bearer" -f "$ws_values" --set externalSecrets.properties.searchMcpToken=
+# shellcheck disable=SC2086
 refused "the websearch URL together with the search pod (one source of search)" $ws_on --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp
 refused "the websearch URL with a credential in it" --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://user:pw@foundya.search.svc:8080/mcp
 refused "the websearch URL with a query" --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp?key=x
