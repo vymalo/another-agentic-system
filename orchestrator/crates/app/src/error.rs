@@ -163,19 +163,21 @@ pub enum AppError {
         /// The agent whose card it was.
         agent: AgentId,
     },
-    /// A message over the person's role's `messages_per_minute` (ADR 0081, decision 4): refused
-    /// before anything is written and before any agent is asked, with the seconds until the oldest
-    /// message in the window leaves it. `limit` is the name the problem body carries and `max` its
-    /// value; `in_use` is how many messages the window holds.
-    #[error("the limit {limit} is reached: {in_use} in the last minute, at most {max}")]
-    MessageLimit {
-        /// The limit's name (`messages_per_minute`).
+    /// A limit of the person's role is reached (ADR 0081, decision 4): refused before anything is
+    /// written and before any agent is asked. `limit` is the name the problem body carries
+    /// (`messages_per_minute` for a message over the role's per-minute window, `runs_at_once` for a
+    /// job past the role's admission wait), `max` its value and `in_use` what the person uses of
+    /// it. The answer is `429` with `Retry-After`; the job (if any) never fails.
+    #[error("the limit {limit} is reached: {in_use} in use, at most {max}")]
+    LimitReached {
+        /// The limit's name (`messages_per_minute` or `runs_at_once`).
         limit: &'static str,
-        /// The messages the person sent in the window.
+        /// What the person uses of it: the messages in the window, or the unfinished jobs.
         in_use: u32,
         /// The role's limit.
         max: u32,
-        /// How long until the oldest message in the window leaves it, in whole seconds.
+        /// When to try again: until the oldest message leaves the window, or the role's admission
+        /// wait.
         retry_after: Duration,
     },
     /// The person's own agent did not become ready within the wait-ready bound
@@ -394,7 +396,7 @@ impl Classify for AppError {
                 | ProvisionError::AccountNotOpaque => ErrorClass::Internal,
                 _ => ErrorClass::Transient,
             },
-            AppError::MessageLimit { .. } => ErrorClass::RateLimited,
+            AppError::LimitReached { .. } => ErrorClass::RateLimited,
             AppError::Contended => ErrorClass::Conflict,
             AppError::Internal { .. } => ErrorClass::Internal,
         }
@@ -404,7 +406,7 @@ impl Classify for AppError {
         match self {
             AppError::Store(e) => e.retry_after(),
             AppError::Upstream { source, .. } => source.retry_after(),
-            AppError::MessageLimit { retry_after, .. } => Some(*retry_after),
+            AppError::LimitReached { retry_after, .. } => Some(*retry_after),
             AppError::RegistryUnavailable { .. }
             | AppError::CardUnavailable { .. }
             | AppError::AgentNotReady { .. }
@@ -572,7 +574,7 @@ mod tests {
                 },
             },
             AppError::Contended,
-            AppError::MessageLimit {
+            AppError::LimitReached {
                 limit: "messages_per_minute",
                 in_use: 3,
                 max: 2,
@@ -641,7 +643,7 @@ mod tests {
                     _ => ErrorClass::Transient,
                 },
                 AppError::Contended => ErrorClass::Conflict,
-                AppError::MessageLimit { .. } => ErrorClass::RateLimited,
+                AppError::LimitReached { .. } => ErrorClass::RateLimited,
                 AppError::Internal { .. } => ErrorClass::Internal,
             };
             assert_eq!(e.class(), expected, "{e}");

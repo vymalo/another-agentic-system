@@ -19,6 +19,17 @@ sidebarTitle: "0081 · Limits before a run starts"
   several replicas count the same and a restart loses nothing (decision 3); the same-transaction advisory lock of decision 3
   is **not** part of this slice, so two messages at the same instant may both pass. The other limits of decision 2 are still
   parsed only. The webhook burst (decision 4) is part 2, waiting on its own decision.
+- **Slice 2026-11-29 — the run's admission.** `runs_at_once` and `admission_wait` are enforced for a person whose role
+  declares a `limits` block: a commit that starts a job (a message or a Stop & send that starts the thread's next job)
+  is made with `ThreadStore::admit_commit`, so the person's unfinished jobs are counted and the commit is made under their
+  lock in one transaction (decision 3). With no room the commit writes nothing, waits up to the role's `admission_wait`
+  (5 s when the block leaves it out) and then **parks**: `RateLimited` with the wait as its `Retry-After`, answered as a
+  `429` `over_limit` (`limit: runs_at_once`, `inUse`, `max`). Nothing is written, so the job never fails (decision 4), and
+  the same message sent again once a slot frees resumes it at the same step; a retry whose idempotency key is recorded is
+  not counted. A person under the limit sees the same commit outcome as before, and a role without a `limits` block, or a
+  deployment that configures no roles, admits everything. **Not built:** a brand-new thread's first message is not admitted
+  (the port has `admit_commit`, which needs the thread and its version, and no admitted `create_thread`); the wait is the
+  existing commit path, not a second queue; `webhook_jobs_per_minute` and `model_calls_in_flight` are still parsed only.
 
 ## Context
 

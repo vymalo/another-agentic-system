@@ -19,7 +19,7 @@ use orch_core::{
 };
 pub use orch_ports::Received;
 use orch_ports::{
-    AgentBinding, AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentListing,
+    Admission, AgentBinding, AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentListing,
     AgentRegistry, AgentTransport, Arrangement, ArtifactError, ArtifactKey, ArtifactMeta,
     ArtifactStore, BindingUpdate, ByteStream, Clock, Commit, CommitOutcome, ForkOrigin, IdGen,
     InboxFinal, InboxId, InboxLease, InboxPayload, Lease, NewEvent, NewInbox, NewOutbox,
@@ -85,6 +85,10 @@ const LOG_PAGE: u32 = 500;
 /// How long a stream that has heard nothing waits before it looks for its thread's row again, to
 /// end when the thread was deleted (ADR 0043) even if the notification of the delete was missed.
 const RECHECK_ROW: Duration = Duration::from_secs(5);
+
+/// How often a commit that found no room asks again while it waits for a slot (ADR 0081,
+/// decision 4). The whole wait is bounded by the role's `admissionWaitSecs`.
+const ADMISSION_POLL: Duration = Duration::from_millis(250);
 
 /// The key of the file `sha256` of `thread`. A hash that is not 64 lowercase hex digits is
 /// [`AppError::NotFound`], like a file that is not there.
@@ -616,6 +620,24 @@ struct Claim<'a> {
     /// 4: with the permission gone a person's servers are not offered, and the relay refuses a call
     /// to a server the thread no longer has).
     detach_own_tools: bool,
+    /// A job the person starts is admitted first (ADR 0081, decisions 1 to 4): the person's
+    /// unfinished jobs are counted and the commit is made in the same transaction, under their
+    /// lock. `None` for an input the system applies (a redelivery, a report, a timer) and for a
+    /// person whose role sets no `runsAtOnce`.
+    admit: Option<Admit<'a>>,
+}
+
+/// A person's admission to start one more job (ADR 0081, decisions 1 to 4): whose jobs are
+/// counted, the role's limit, and how long the commit waits for room before it parks.
+#[derive(Debug, Clone, Copy)]
+struct Admit<'a> {
+    /// The person the job is charged to: the thread's owner.
+    owner: &'a UserId,
+    /// The role's `runsAtOnce`.
+    limit: u32,
+    /// The role's `admissionWaitSecs`: how long the commit waits for room before it answers
+    /// `RateLimited`.
+    wait: Duration,
 }
 
 impl<P: Ports> App<P> {
@@ -1209,7 +1231,7 @@ impl<P: Ports> App<P> {
             .unwrap_or(u64::MAX)
             .div_ceil(1000)
             .max(1);
-        Err(AppError::MessageLimit {
+        Err(AppError::LimitReached {
             limit: "messages_per_minute",
             in_use: u32::try_from(messages.len()).unwrap_or(u32::MAX),
             max,
@@ -3503,8 +3525,14 @@ impl<P: Ports> App<P> {
         input: Input,
         key: Option<String>,
     ) -> Result<ApplyOutcome, AppError> {
+        let admission = self.access(who).admission();
         let claim = Claim {
             detach_own_tools: !self.may_add_own(who),
+            admit: admission.map(|a| Admit {
+                owner: who.user(),
+                limit: a.runs_at_once,
+                wait: a.wait,
+            }),
             ..Claim::default()
         };
         self.apply_fenced(thread, input, key, None, claim).await
@@ -3617,8 +3645,16 @@ impl<P: Ports> App<P> {
             inbox,
             finishes,
             detach_own_tools,
+            admit,
         } = claim;
-        for _ in 0..self.cfg.max_commit_attempts {
+        // Version conflicts, not the waits for a slot: a wait is not an attempt at the commit.
+        let mut conflicts = 0u32;
+        // When the first admission said there was no room: the `admission_wait` counts from here.
+        let mut waiting_since: Option<Instant> = None;
+        loop {
+            if conflicts >= self.cfg.max_commit_attempts {
+                return Err(AppError::Contended);
+            }
             let record = self
                 .ports
                 .store()
@@ -3699,9 +3735,60 @@ impl<P: Ports> App<P> {
             }
             let has_outbox = !commit.outbox.is_empty();
             let has_watches = !commit.watches.is_empty();
+            // A job the person starts is admitted with its commit in one transaction, under their
+            // lock (ADR 0081, decision 3); anything else, and a person whose role sets no
+            // `runsAtOnce`, commits as before.
+            let starts_job = commit
+                .outbox
+                .iter()
+                .any(|row| matches!(&row.payload, OutboxPayload::Delegate { new_job: true, .. }));
+            // A replay of a request whose key is recorded writes nothing: it is not new work, and
+            // it is not counted against the limit (ADR 0081; a retry is not new work,
+            // `docs/api/agui.md`, the client message id).
+            let starts_job = starts_job
+                && !(admit.is_some()
+                    && key.is_some()
+                    && self.is_replay_of_key(thread, key.as_deref()).await?);
             // boxed: a store's commit is a large future (a transaction of several statements) and
             // sits under every path that writes
-            match Box::pin(self.ports.store().commit(thread, record.version, commit)).await {
+            let stored = match (admit, starts_job) {
+                (Some(admit), true) => {
+                    match Box::pin(self.ports.store().admit_commit(
+                        admit.owner,
+                        admit.limit,
+                        thread,
+                        record.version,
+                        commit,
+                    ))
+                    .await
+                    {
+                        Ok(Admission::Admitted(outcome)) => Ok(outcome),
+                        Ok(Admission::NoRoom { running }) => {
+                            // No room: the commit writes nothing, so there is no row to queue yet.
+                            // It waits here, in the same commit path (no second queue, no in-memory
+                            // counter), and asks again until the role's `admission_wait` is spent.
+                            // Then it parks: `RateLimited` with the wait as its `Retry-After`; the
+                            // job never fails, and nothing was written (ADR 0081, decision 4).
+                            let since = *waiting_since.get_or_insert_with(Instant::now);
+                            let waited = since.elapsed();
+                            if waited >= admit.wait {
+                                return Err(AppError::LimitReached {
+                                    limit: "runs_at_once",
+                                    in_use: running,
+                                    max: admit.limit,
+                                    retry_after: admit.wait,
+                                });
+                            }
+                            tokio::time::sleep(ADMISSION_POLL.min(admit.wait - waited)).await;
+                            // the commit is decided again, against the thread as it is now
+                            continue;
+                        }
+                        Err(e) => Err(e),
+                    }
+                }
+                _ => Box::pin(self.ports.store().commit(thread, record.version, commit)).await,
+            };
+            match stored {
                 Ok(CommitOutcome::Applied { thread: t, events }) => {
                     if !events.is_empty() || t.state != record.state {
                         self.notify(Topic::Thread(thread)).await;
@@ -3722,11 +3809,10 @@ impl<P: Ports> App<P> {
                     };
                 }
                 Ok(CommitOutcome::Fenced) => return Ok(ApplyOutcome::Fenced),
-                Err(StoreError::VersionConflict) => {}
+                Err(StoreError::VersionConflict) => conflicts += 1,
                 Err(e) => return Err(e.into()),
             }
         }
-        Err(AppError::Contended)
     }
 
     /// Completes the inbox row whose input was applied already (its events are in the log under

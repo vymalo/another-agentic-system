@@ -250,7 +250,7 @@ fn retry_after_secs(wait: Option<Duration>, default: u64) -> u64 {
 /// | a share above the cap (`AppError::OverCap`), a new link for a thread that is not shared (`AppError::NotShared`) | 409 with `code: over_cap`, `code: not_shared` |
 /// | a delete of a thread that works (`AppError::ThreadActive`) | 409 with `code: thread_active` |
 /// | a refusal about people's own MCP servers (`AppError::UserTool`, ADR 0046) | 404 off or no such server, 409 `too_many_servers` or `stale_revision`, 422 `credentials_not_kept`, `oauth_not_configured`, `egress_refused`, `tool_server_needs_auth` or `tool_server_unavailable` (an attach of a server of the person's own that is not ready), 400 `url_refused`, 503 `broker_down` or `authorization_unavailable` + `Retry-After: 5`, 503 + `Retry-After: 1` and no code when other requests kept changing the server (`Busy`) |
-/// | a message over the person's role's `messages_per_minute` (`AppError::MessageLimit`, ADR 0081) | 429 with `Retry-After` (the seconds until the oldest message in the window leaves it) and `code: over_limit`, `limit`, `inUse`, `max` |
+/// | a limit of the person's role (`AppError::LimitReached`, ADR 0081): a message over `messages_per_minute`, or a job past `runs_at_once` after its `admission_wait` | 429 with `Retry-After` (the seconds until the oldest message leaves the window, or the role's admission wait) and `code: over_limit`, `limit`, `inUse`, `max`; nothing is written and no job fails |
 /// | `Conflict` | 503 + `Retry-After: 1` |
 /// | `Transient` (the store) | 503 + `Retry-After: 5` |
 /// | the agent registry cannot say whether an agent exists | 503 "the agent registry is unreachable" + `Retry-After: 5` |
@@ -338,10 +338,10 @@ pub(crate) fn problem_for(err: &AppError) -> (Problem, Option<u64>) {
             Some(retry_after_secs(err.retry_after(), RETRY_AFTER_UNAVAILABLE)),
         );
     }
-    // A message over the person's role's `messages_per_minute` (ADR 0081, decision 4): 429 with the
-    // seconds until the oldest message in the window leaves it, and a body that names the limit,
-    // its value and the current usage.
-    if let AppError::MessageLimit {
+    // A limit of the person's role (ADR 0081, decision 4): 429 with `Retry-After` (the seconds
+    // until the oldest message leaves the window, or the role's admission wait), and a body that
+    // names the limit, its value and the current usage.
+    if let AppError::LimitReached {
         limit,
         in_use,
         max,
@@ -709,7 +709,7 @@ mod tests {
                 None,
             ),
             (
-                AppError::MessageLimit {
+                AppError::LimitReached {
                     limit: "messages_per_minute",
                     in_use: 2,
                     max: 2,

@@ -31,9 +31,10 @@ use std::time::Duration;
 use adam_host::Role;
 use clap::Parser;
 use orch_app::{
-    AgentDirectory, AgentEntry, AgentScope, AppConfig, DEFAULT_MAX_ATTEMPTS_CAP, GateLayer,
-    GateRules, InboxConfig, Layer, MAX_ATTEMPTS_CAP_CEILING, Permission, Policy, PublicConfig,
-    RoleGrant, SharingSettings, TaskSettings, ToolServerInfo, built_in_roles, known_sources,
+    AdmissionLimit, AgentDirectory, AgentEntry, AgentScope, AppConfig, DEFAULT_MAX_ATTEMPTS_CAP,
+    GateLayer, GateRules, InboxConfig, Layer, MAX_ATTEMPTS_CAP_CEILING, Permission, Policy,
+    PublicConfig, RoleGrant, SharingSettings, TaskSettings, ToolServerInfo, built_in_roles,
+    known_sources,
 };
 use orch_core::{
     AccountId, AgentId, AskLimits, CheckSource, DEFAULT_CI_TIMEOUT_SECS, DEFAULT_MAX_ATTEMPTS,
@@ -1314,6 +1315,23 @@ fn policy_of(auth: &orch_config::Auth) -> Policy {
     // sets none refuses nothing.
     if let Some(roles) = &auth.roles {
         for (name, role) in roles {
+            // `limits.runsAtOnce` and `limits.admissionWaitSecs` (ADR 0081, decisions 2 and 4): a
+            // role that declares a `limits` block admits its people's jobs, at the block's value
+            // (4 by default) and its wait (5 s by default). A role without the block enforces
+            // nothing, as before.
+            if role.limits.is_some() {
+                let limits = role.effective_limits();
+                let wait = limits
+                    .admission_wait_secs
+                    .unwrap_or(orch_config::DEFAULT_ADMISSION_WAIT_SECS);
+                policy = policy.with_admission(
+                    name.as_str(),
+                    AdmissionLimit {
+                        runs_at_once: limits.runs_at_once,
+                        wait: Duration::from_secs(wait),
+                    },
+                );
+            }
             if let Some(max) = role.effective_limits().messages_per_minute {
                 policy = policy.with_messages_per_minute(name.as_str(), max);
             }
@@ -6988,6 +7006,75 @@ mod tests {
         let mut env = base();
         env.extend([("THREAD_TOOLS_SECRET", "x")]);
         assert!(load(&env, AGENTS).is_ok());
+    }
+
+    /// ADR 0081, decisions 2 and 4: a role that declares a `limits` block admits its people's jobs
+    /// at `runsAtOnce` (4 by default) and their `admissionWaitSecs` (5 s by default); a role
+    /// without the block, and a deployment that configures no roles, enforce nothing.
+    #[test]
+    fn a_role_that_declares_limits_admits_its_people_and_one_without_enforces_nothing() {
+        use std::collections::BTreeMap;
+
+        use orch_app::AdmissionLimit;
+        use orch_core::UserId;
+        use orch_ports::{Principal, Role};
+
+        let role = |limits| orch_config::AuthRole {
+            permissions: Vec::new(),
+            scope: None,
+            agents: None,
+            max_tier: None,
+            limits,
+        };
+        let auth = orch_config::Auth {
+            roles: Some(BTreeMap::from([
+                (
+                    "limited".to_owned(),
+                    role(Some(orch_config::AuthLimits {
+                        runs_at_once: 2,
+                        admission_wait_secs: Some(7),
+                        ..orch_config::AuthLimits::default()
+                    })),
+                ),
+                (
+                    "defaults".to_owned(),
+                    role(Some(orch_config::AuthLimits::default())),
+                ),
+                ("plain".to_owned(), role(None)),
+            ])),
+            ..orch_config::Auth::default()
+        };
+        let policy = policy_of(&auth);
+        let who = |role: &str| Principal {
+            user: UserId::new("p@x.io"),
+            email: None,
+            name: None,
+            roles: std::collections::BTreeSet::from([Role::new(role)]),
+            expires_at: None,
+            client_id: None,
+        };
+        assert_eq!(
+            policy.access(&who("limited")).admission(),
+            Some(AdmissionLimit {
+                runs_at_once: 2,
+                wait: Duration::from_secs(7),
+            })
+        );
+        assert_eq!(
+            policy.access(&who("defaults")).admission(),
+            Some(AdmissionLimit {
+                runs_at_once: orch_config::AuthLimits::default().runs_at_once,
+                wait: Duration::from_secs(orch_config::DEFAULT_ADMISSION_WAIT_SECS),
+            })
+        );
+        assert_eq!(policy.access(&who("plain")).admission(), None);
+        // and a deployment that configures no roles behaves as before
+        assert_eq!(
+            policy_of(&orch_config::Auth::default())
+                .access(&who("user"))
+                .admission(),
+            None
+        );
     }
 }
 

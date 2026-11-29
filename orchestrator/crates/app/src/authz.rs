@@ -40,6 +40,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::time::Duration;
 
 use orch_core::{AccessTier, AgentId, UserId, Visibility};
 use orch_ports::{AgentAudience, Principal, Role};
@@ -312,6 +313,21 @@ pub struct Policy {
     /// messagesPerMinute`, ADR 0081, decision 2). A role left out sets none, and a deployment that
     /// sets none refuses nothing.
     message_limits: BTreeMap<Role, u32>,
+    /// The admission of each role that sets one (`auth.roles.<role>.limits.runsAtOnce` and
+    /// `admissionWaitSecs`, ADR 0081, decisions 2 and 4). A role left out admits every job, and a
+    /// deployment that sets none behaves as before.
+    admissions: BTreeMap<Role, AdmissionLimit>,
+}
+
+/// A role's admission of one person's jobs (ADR 0081, decision 2): how many of their jobs may be
+/// unfinished, and how long a job waits for a slot before it parks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AdmissionLimit {
+    /// The person's jobs that have not finished (queued, working or waiting for an ask).
+    pub runs_at_once: u32,
+    /// How long a message that starts a job waits for a room before it is refused with
+    /// `RateLimited` and a `Retry-After` (decision 4). At least a second.
+    pub wait: Duration,
 }
 
 /// The roles of a deployment that defines none (`auth.roles` absent): `user` and `admin`, as ADR
@@ -333,6 +349,7 @@ impl Default for Policy {
             default_role: Some(Role::new("user")),
             allowances: BTreeMap::new(),
             message_limits: BTreeMap::new(),
+            admissions: BTreeMap::new(),
         }
     }
 }
@@ -356,6 +373,7 @@ impl Policy {
             default_role,
             allowances: BTreeMap::new(),
             message_limits: BTreeMap::new(),
+            admissions: BTreeMap::new(),
         })
     }
 
@@ -379,6 +397,16 @@ impl Policy {
         self
     }
 
+    /// The same policy with `role`'s **admission** (`auth.roles.<role>.limits.runsAtOnce` and
+    /// `admissionWaitSecs`, ADR 0081, decisions 2 and 4): how many of the person's jobs may be
+    /// unfinished, and how long a message that starts one waits for a slot before it parks. A
+    /// limit, not a permission: a role that sets none admits every job, as before.
+    #[must_use]
+    pub fn with_admission(mut self, role: &str, limit: AdmissionLimit) -> Policy {
+        self.admissions.insert(Role::new(role), limit);
+        self
+    }
+
     /// The policy with the agent ids of every role replaced by `canonical(id)`, so that a role
     /// written with an alias of an agent (ADR 0049) grants what it says for the agent. A request
     /// asks about the canonical id ([`App::canonical_agent`](crate::App::canonical_agent)).
@@ -398,6 +426,7 @@ impl Policy {
             default_role: None,
             allowances: BTreeMap::new(),
             message_limits: BTreeMap::new(),
+            admissions: BTreeMap::new(),
         }
     }
 
@@ -458,6 +487,7 @@ impl Policy {
             roles,
             allowances: &self.allowances,
             message_limits: &self.message_limits,
+            admissions: &self.admissions,
         }
     }
 
@@ -576,6 +606,8 @@ pub struct Access<'p> {
     /// The policy's per-role message limits (ADR 0081): read by
     /// [`messages_per_minute`](Self::messages_per_minute).
     message_limits: &'p BTreeMap<Role, u32>,
+    /// The policy's per-role admissions (ADR 0081): read by [`admission`](Self::admission).
+    admissions: &'p BTreeMap<Role, AdmissionLimit>,
 }
 
 impl<'p> Access<'p> {
@@ -592,6 +624,27 @@ impl<'p> Access<'p> {
             .iter()
             .filter_map(|(role, _)| self.message_limits.get(*role).copied())
             .min()
+    }
+
+    /// The person's **admission** to start a job (ADR 0081, decisions 2 and 4): the lowest
+    /// `runs_at_once` among the person's roles that set one, and the shortest `admission_wait` of
+    /// those roles. A role's limits are a ceiling, so a second role never raises either. `None`
+    /// when no role of the person sets one, and a deployment that sets none behaves as before.
+    pub fn admission(&self) -> Option<AdmissionLimit> {
+        let mut limit: Option<AdmissionLimit> = None;
+        for (role, _) in &self.roles {
+            let Some(role) = self.admissions.get(*role) else {
+                continue;
+            };
+            limit = Some(match limit {
+                None => *role,
+                Some(current) => AdmissionLimit {
+                    runs_at_once: current.runs_at_once.min(role.runs_at_once),
+                    wait: current.wait.min(role.wait),
+                },
+            });
+        }
+        limit
     }
 
     /// The roles that count: the known roles the credential carried, or the default role.
@@ -2106,6 +2159,61 @@ mod tests {
         assert!(!only_chat.any_role_may_invoke(&coder, &none));
         assert!(!only_chat.any_role_may_invoke(&coder, &everyone));
         assert!(only_chat.any_role_may_invoke(&AgentId::new("chat"), &none));
+    }
+
+    #[test]
+    fn admission_is_the_lowest_runs_at_once_and_the_shortest_wait_of_the_roles() {
+        let policy = Policy::new(
+            BTreeMap::from([
+                (Role::new("a"), RoleGrant::user()),
+                (Role::new("b"), RoleGrant::user()),
+                (Role::new("c"), RoleGrant::user()),
+            ]),
+            None,
+        )
+        .unwrap()
+        .with_admission(
+            "a",
+            AdmissionLimit {
+                runs_at_once: 4,
+                wait: Duration::from_secs(10),
+            },
+        )
+        .with_admission(
+            "b",
+            AdmissionLimit {
+                runs_at_once: 2,
+                wait: Duration::from_secs(1),
+            },
+        );
+        // a role that sets none does not lift the others' (a ceiling, decision 7)
+        let both = policy.access(&principal("p@x.io", &["a", "b", "c"]));
+        assert_eq!(
+            both.admission(),
+            Some(AdmissionLimit {
+                runs_at_once: 2,
+                wait: Duration::from_secs(1),
+            })
+        );
+        let one = policy.access(&principal("p@x.io", &["a"]));
+        assert_eq!(
+            one.admission(),
+            Some(AdmissionLimit {
+                runs_at_once: 4,
+                wait: Duration::from_secs(10),
+            })
+        );
+        // a person no role of whom sets one, and a deployment that sets none, admit everything
+        assert_eq!(
+            policy.access(&principal("p@x.io", &["c"])).admission(),
+            None
+        );
+        assert_eq!(
+            Policy::default()
+                .access(&principal("p@x.io", &["user"]))
+                .admission(),
+            None
+        );
     }
 
     mod audience_properties {

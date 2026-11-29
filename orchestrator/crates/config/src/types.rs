@@ -2589,8 +2589,9 @@ pub struct AuthRole {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_tier: Option<AuthTier>,
     /// The limits of a person with this role, checked before a run starts (ADR 0081). Absent: the
-    /// defaults of [`AuthLimits`]. Only `tokensPerPeriod` is read so far (a message over it is
-    /// refused with 403 `allowance_spent`); the others follow.
+    /// defaults of [`AuthLimits`], and **nothing is enforced** for this role: `runsAtOnce` and
+    /// `admissionWaitSecs` act only when the block is present. `messagesPerMinute`,
+    /// `tokensPerPeriod`, `runsAtOnce` and `admissionWaitSecs` are enforced; the others follow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limits: Option<AuthLimits>,
 }
@@ -2606,6 +2607,10 @@ impl AuthRole {
 
 /// The default of [`AuthLimits::runs_at_once`] and [`AuthLimits::model_calls_in_flight`].
 pub const DEFAULT_RUNS_AT_ONCE: u32 = 4;
+
+/// The default of [`AuthLimits::admission_wait_secs`]: how long a run waits for a slot before it
+/// parks (ADR 0081, decision 4: "a short queue").
+pub const DEFAULT_ADMISSION_WAIT_SECS: u64 = 5;
 
 fn default_runs_at_once() -> u32 {
     DEFAULT_RUNS_AT_ONCE
@@ -2638,7 +2643,7 @@ pub struct AuthLimits {
     #[serde(default = "default_runs_at_once")]
     #[schemars(range(min = 1), default = "default_runs_at_once")]
     pub model_calls_in_flight: u32,
-    /// Seconds a run waits for a slot before it parks. Absent: the dispatcher's own short wait.
+    /// Seconds a run waits for a slot before it parks. Absent: [`DEFAULT_ADMISSION_WAIT_SECS`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(range(min = 1))]
     pub admission_wait_secs: Option<u64>,

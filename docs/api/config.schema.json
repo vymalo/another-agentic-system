@@ -345,7 +345,7 @@
       "description": "What one person may use at a time, by role (ADR 0081 decision 2). A key left out is the default, and a key with no default is no limit.",
       "properties": {
         "admissionWaitSecs": {
-          "description": "Seconds a run waits for a slot before it parks. Absent: the dispatcher's own short wait.",
+          "description": "Seconds a run waits for a slot before it parks. Absent: [`DEFAULT_ADMISSION_WAIT_SECS`].",
           "format": "uint64",
           "minimum": 1,
           "type": "integer"
@@ -423,7 +423,7 @@
         },
         "limits": {
           "$ref": "#/$defs/AuthLimits",
-          "description": "The limits of a person with this role, checked before a run starts (ADR 0081). Absent: the defaults of [`AuthLimits`]. Only `tokensPerPeriod` is read so far (a message over it is refused with 403 `allowance_spent`); the others follow."
+          "description": "The limits of a person with this role, checked before a run starts (ADR 0081). Absent: the defaults of [`AuthLimits`], and **nothing is enforced** for this role: `runsAtOnce` and `admissionWaitSecs` act only when the block is present. `messagesPerMinute`, `tokensPerPeriod`, `runsAtOnce` and `admissionWaitSecs` are enforced; the others follow."
         },
         "maxTier": {
           "$ref": "#/$defs/AuthTier",

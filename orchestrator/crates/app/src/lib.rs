@@ -44,8 +44,8 @@ pub use app::{
 };
 pub use asks::{AskCall, AskHandle};
 pub use authz::{
-    Access, AgentScope, Denied, Permission, Policy, PolicyError, Requester, Resource, RoleGrant,
-    Scope, built_in_roles,
+    Access, AdmissionLimit, AgentScope, Denied, Permission, Policy, PolicyError, Requester,
+    Resource, RoleGrant, Scope, built_in_roles,
 };
 pub use catalog::{CatalogSchemaError, THREAD_UI_CATALOG_KEY, check_catalog_schemas};
 pub use directory::{AgentDirectory, AgentEntry};
