@@ -141,6 +141,7 @@ node tools/agents/sync.mjs                # after editing .agents/agents: writes
 node tools/agents/sync.mjs --check        # (also in CI) every agent link and adapter matches .agents/agents
 sh tools/check-private-names.sh           # (also in CI) no tracked file names a private repository or its org
 sh deploy/chart/tests/render-check.sh     # needs helm: the chart's guarantees on its render and its refusals (also in CI, deploy.yml)
+cargo deny --manifest-path orchestrator/Cargo.toml check   # licences, advisories, bans, sources (orchestrator/deny.toml; also in CI)
 git config core.hooksPath .githooks       # once per clone: local Conventional Commits hook
 ```
 

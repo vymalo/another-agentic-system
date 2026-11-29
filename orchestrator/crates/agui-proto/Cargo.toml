@@ -22,7 +22,7 @@ jsonschema = { workspace = true, optional = true }
 
 [dev-dependencies]
 proptest.workspace = true
-sha2 = "0.10"
+sha2.workspace = true
 orch-agui-proto = { path = ".", features = ["testkit"] }
 
 [lints]

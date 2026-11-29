@@ -9,7 +9,7 @@ description = "Applies a crate's Postgres migrations on tokio-postgres and conti
 readme = "README.md"
 
 [dependencies]
-crc = "3.4"
+crc.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 tokio-postgres.workspace = true
