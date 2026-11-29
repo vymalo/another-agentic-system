@@ -204,8 +204,6 @@ struct Loaded {
     /// The ids of the MCP servers attached to the thread when it was read (ADR 0024).
     tools: Vec<String>,
     binding: orch_ports::AgentBinding,
-    /// The person the thread belongs to (`threads.owner`): the statement's `sub` (ADR 0087).
-    owner: orch_core::UserId,
     /// The thread is a helper session's (ADR 0072): what is sent to it goes to the session's
     /// context, naming no earlier round.
     is_child: bool,
@@ -1073,7 +1071,6 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             job: thread.job.number,
             tools: thread.job.tools,
             binding,
-            owner: thread.owner.clone(),
             is_child: thread.child_of.is_some(),
             forked_at: thread.forked_from.map(|origin| origin.seq),
             own_unlisted,
@@ -1209,7 +1206,6 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             job,
             tools,
             binding,
-            owner,
             is_child,
             forked_at,
             own_unlisted: _,
@@ -1754,7 +1750,6 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             job,
             tools,
             binding,
-            owner,
             is_child: _,
             forked_at: _,
             own_unlisted: _,
@@ -2374,7 +2369,6 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             job,
             tools: _,
             binding,
-            owner: _,
             is_child: _,
             forked_at: _,
             own_unlisted,
