@@ -8,11 +8,11 @@ sidebarTitle: "0115 · Only tokio::sync, no std locks"
   <https://claude.ai/code/session_011WiJDpScs3rscaRKSiuPd1> and quoted below. The same rule was applied the same day to
   `vymalo/another-agentic-platform` (AD-081, PR 260) and to the operator's own backend; this record adopts it here, and
   the patterns below are theirs.
-- **Amended 2026-11-29:** `orch_cell::get_or_init` first ran `init` before trying to store its value, so threads that
-  arrived together on an empty cell each ran `init` and the losers' values were dropped; a side-effecting `init` (a
-  global tracing dispatcher) ran twice and crashed a test. It now runs `init` at most once: `OnceCell::get_or_init`
-  over an async block with no await, polled by hand, with `yield_now` while another thread initialises. The
-  idempotence requirement is gone. Source: <https://github.com/vymalo/another-adam-rs/pull/702>.
+- **Amended 2026-11-29:** `orch_cell::get_or_init` ran `init` before it stored the value. Threads that arrived
+  together on an empty cell each ran `init`. A side-effecting `init` (a global tracing dispatcher) ran twice and
+  crashed a test. Now `init` runs at most once. The function wraps `OnceCell::get_or_init` over an async block with
+  no await and polls it by hand. It calls `yield_now` while another thread initialises. The idempotence rule is gone.
+  Source: <https://github.com/vymalo/another-adam-rs/pull/702>.
 
 ## Context
 
