@@ -4,7 +4,7 @@ sidebarTitle: "0116 · The agent guide is an index"
 
 # ADR 0116 — The agent guide is an index and its detail lives on reference pages
 
-- **Status:** proposed (2026-11-29)
+- **Status:** accepted (2026-11-29), decided by the owner, stephane-segning
 
 ## Decision
 
