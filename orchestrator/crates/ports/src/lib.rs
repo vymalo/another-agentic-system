@@ -138,7 +138,7 @@ pub use key_provider::{
 };
 pub use lookup::{HostLookup, LOOKUP_TIMEOUT, LookupFailure, LookupFuture, judge_lookup};
 pub use model::{ChatModel, ChatRequest, ModelError, NoModel};
-pub use notes::{MAX_NOTES, MAX_READ_NOTES, MemoryNoteStore, MemoryNoteStoreError};
+pub use notes::{MAX_NOTES, MAX_READ_NOTES, MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
 /// What started a run, for a prompt statement (the closed set of `orch-prompt-statement`).
 pub use orch_prompt_statement::Source as PromptSource;
 pub use pending::{

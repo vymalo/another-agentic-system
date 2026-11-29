@@ -14,7 +14,7 @@ use orch_core::{
 };
 
 use super::MemoryStore;
-use crate::{MemoryNoteStore, MemoryNoteStoreError};
+use crate::{MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
 
 /// One saved note and whose it is.
 #[derive(Debug, Clone)]
@@ -146,5 +146,16 @@ impl MemoryNoteStore for MemoryStore {
             .grants
             .insert((owner.as_str().to_owned(), agent.to_owned()), grant);
         Ok(())
+    }
+
+    async fn delete_all_for(&self, owner: &UserId) -> Result<MemoryErased, MemoryNoteStoreError> {
+        let mut shelf = self.note_shelf();
+        let before = shelf.rows.len();
+        shelf.rows.retain(|row| row.owner != owner.as_str());
+        let notes = (before - shelf.rows.len()) as u64;
+        let before = shelf.grants.len();
+        shelf.grants.retain(|(who, _), _| who != owner.as_str());
+        let grants = (before - shelf.grants.len()) as u64;
+        Ok(MemoryErased { notes, grants })
     }
 }

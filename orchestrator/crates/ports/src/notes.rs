@@ -33,6 +33,14 @@
 //! of `false`, `false` is allowed and reads back as an entry of that agent, which is the person
 //! having touched it.
 //!
+//! # Erased with the account
+//!
+//! A person's memory is their own durable state, so deleting their account erases it:
+//! [`delete_all_for`](MemoryNoteStore::delete_all_for) removes every note and every grant of one
+//! person and answers how many of each went, and touches nobody else's. The account-erase port
+//! ([`AccountErase`](crate::AccountErase), ADR 0098) is what calls it once that port has a Postgres
+//! adapter and a route; until then the method is the store's half of that contract.
+//!
 //! # A save is checked in this order
 //!
 //! [`Exists`](MemoryNoteStoreError::Exists) (the person already holds that id), then
@@ -133,6 +141,18 @@ impl Classify for MemoryNoteStoreError {
     }
 }
 
+/// What [`MemoryNoteStore::delete_all_for`] removed: the counts of one person's rows that went.
+///
+/// A caller logs or reports the erase with them; making them reads no note and no grant, so the
+/// counts can never carry a word of either.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct MemoryErased {
+    /// Notes removed.
+    pub notes: u64,
+    /// Grants removed.
+    pub grants: u64,
+}
+
 /// Every person's memory: their notes and their per-agent grants.
 ///
 /// The methods carry `_note` or `_memory` so that they never collide with the other ports a store
@@ -192,4 +212,20 @@ pub trait MemoryNoteStore: Send + Sync + 'static {
         agent: &str,
         grant: Grant,
     ) -> impl Future<Output = Result<(), MemoryNoteStoreError>> + Send;
+
+    /// Erases **everything of `owner`**: every note and every grant, which is what deleting their
+    /// account leaves of their memory (ADR 0091: a person's memory is theirs and goes with the
+    /// account). Answers how many of each went.
+    ///
+    /// A person who holds nothing answers [`MemoryErased::default`] — zeroes, never an error — so a
+    /// retried erase is safe, and a second call after one changes nothing. **No other person's note
+    /// or grant is touched**: a note id `owner` and somebody else both hold (ids are unique per
+    /// person) goes from `owner` alone.
+    ///
+    /// One call is one decision of the store: a store that fails leaves the notes and the grants as
+    /// they were. A save that races the erase is ordered with it by the store, never half seen.
+    fn delete_all_for(
+        &self,
+        owner: &UserId,
+    ) -> impl Future<Output = Result<MemoryErased, MemoryNoteStoreError>> + Send;
 }

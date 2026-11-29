@@ -16,6 +16,11 @@ sidebarTitle: "0091 · Memory off until they turn it on"
   (`memory_note_store_conformance!`), the in-memory implementation and the Postgres one (migration
   `0044_user_memories.sql`: `user_memories`, with no `status` column, and `user_memory_settings`, both keyed by the
   owner). The routes (`/api/me/memories`, `/api/me/memory-settings`) and the agent tools are not built.
+- **Status note, 2026-11-29 (ANR-314, slice M1, part 2):** the store erases a person's memory when their account is
+  deleted: `MemoryNoteStore::delete_all_for(owner) -> MemoryErased { notes, grants }` on both adapters (Postgres: one
+  transaction under the owner's advisory lock, `WHERE owner = $1` on both tables), with a conformance case that another
+  person's notes and grants survive. **Nothing calls it yet**: `AccountErase` (ADR 0098) has its in-memory adapter and
+  testkit but no Postgres adapter and no route, so the erase is the store's half of that contract.
 
 ## Context
 

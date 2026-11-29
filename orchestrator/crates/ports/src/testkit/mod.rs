@@ -897,6 +897,7 @@ macro_rules! memory_note_store_conformance {
             an_id_the_person_holds_is_exists at_most_two_hundred_per_person
             concurrent_saves_never_pass_the_limit
             concurrent_saves_of_one_id_have_one_winner
+            deleting_an_account_erases_its_memory_and_nobody_elses
         );
     };
     (@cases $make:path; $($case:ident)*) => {

@@ -21,6 +21,10 @@
 //!   characters. `lower` follows the database's collation, so it agrees with Rust's `to_lowercase`
 //!   for ASCII and may differ for other scripts under a `C` collation.
 //! - **Every write is its own `READ COMMITTED` transaction** with [`LOCK_TIMEOUT`] (2 s).
+//! - **Deleting an account erases the person's memory** ([`delete_all_for`](MemoryNoteStore::delete_all_for)):
+//!   one transaction that takes the owner's lock first, then deletes from both tables under
+//!   `WHERE owner = $1`, so a save either lands before it and goes with it or waits and is the save
+//!   of a person with no memory, and no other person's row is named.
 //! - **Nothing of a note is logged** and no error holds a word of one.
 
 use std::collections::BTreeMap;
@@ -35,7 +39,7 @@ use orch_core::{
     ForgetInput, Grant, MAX_NOTES, MAX_READ_NOTES, MemorySettings, Note, ReadInput, ReadResult,
     SaveInput,
 };
-use orch_ports::{MemoryNoteStore, MemoryNoteStoreError};
+use orch_ports::{MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
 
 /// How long a write waits for a lock, the owner's first and then the row's, before it gives up as
 /// [`MemoryNoteStoreError::Unavailable`]: two seconds (the reasoning of the prompts' store).
@@ -260,6 +264,47 @@ impl MemoryNoteStore for PgStore {
         .await
         .map_err(db_err)?;
         Ok(())
+    }
+
+    async fn delete_all_for(&self, owner: &UserId) -> Result<MemoryErased, MemoryNoteStoreError> {
+        // One transaction, and the owner's lock first: a save of this person either lands before the
+        // erase (and its row goes with it) or waits for it and is the save of a person with no
+        // memory, so no note is inserted into a half-erased account. Both tables go; another
+        // person's rows are not named by either statement.
+        let mut tx = self.begin_memory_write().await?;
+        let locked = query("SELECT pg_advisory_xact_lock($1, hashtext($2))")
+            .bind(MEMORY_OWNER_LOCK_CLASS)
+            .bind(owner.as_str())
+            .execute(&mut *tx)
+            .await;
+        if let Err(err) = locked {
+            abandon(tx).await;
+            return Err(db_err(err));
+        }
+        let notes = query("DELETE FROM user_memories WHERE owner = $1")
+            .bind(owner.as_str())
+            .execute(&mut *tx)
+            .await;
+        let notes = match notes {
+            Ok(done) => done.rows_affected(),
+            Err(err) => {
+                abandon(tx).await;
+                return Err(db_err(err));
+            }
+        };
+        let grants = query("DELETE FROM user_memory_settings WHERE owner = $1")
+            .bind(owner.as_str())
+            .execute(&mut *tx)
+            .await;
+        let grants = match grants {
+            Ok(done) => done.rows_affected(),
+            Err(err) => {
+                abandon(tx).await;
+                return Err(db_err(err));
+            }
+        };
+        tx.commit().await.map_err(db_err)?;
+        Ok(MemoryErased { notes, grants })
     }
 }
 

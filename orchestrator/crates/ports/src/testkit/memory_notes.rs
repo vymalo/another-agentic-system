@@ -9,7 +9,8 @@
 //! What is deliberately not asserted: how a note is kept, and the wording of any error. The rules of
 //! what a note is and what a read returns are `orch-core`'s `memory` module (it has its own vectors);
 //! the cases here are the ones only a store can break: **whose** a note is, what it keeps, in which
-//! order it comes back, and how many a person holds.
+//! order it comes back, how many a person holds, and that deleting an account takes all of it and
+//! nothing of anybody else's.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -21,7 +22,7 @@ use orch_core::{
 };
 use uuid::Uuid;
 
-use crate::{MemoryNoteStore, MemoryNoteStoreError};
+use crate::{MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
 
 /// How long a case may take before it fails.
 const CASE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -262,6 +263,148 @@ pub async fn another_person_never_reads_edits_or_deletes_a_note<S: MemoryNoteSto
                 .expect("forget")
         );
         assert_eq!(ids(&store, &a).await.len(), 1);
+    })
+    .await;
+}
+
+/// **The account-erasure case**: deleting one person's account takes every note and every grant of
+/// theirs and **nothing of anybody else's** — the same note id held by both included, because an id
+/// is unique per person — and a second erase finds nothing left, answers zeroes and changes nothing.
+///
+/// There is no pending note to erase: ADR 0091 decision 6 removed the approval step, so a saved note
+/// is stored at once and the person's memory is exactly these two tables (the migration has no
+/// `status` column). The grants go with the notes because both are the person's own durable state.
+pub async fn deleting_an_account_erases_its_memory_and_nobody_elses<S: MemoryNoteStore>(store: S) {
+    within(async {
+        let a = owner();
+        let b = owner();
+        // both hold this id: a save under an id another person holds is the saver's own note, so a
+        // delete that matched on the id alone would take b's too
+        let shared = fresh_id();
+
+        let a_own = store
+            .save_note(&a, &text("a's own note"), "person", &fresh_id(), at(1))
+            .await
+            .expect("save");
+        store
+            .save_note(
+                &a,
+                &text("a's note under a shared id"),
+                "coder",
+                &shared,
+                at(2),
+            )
+            .await
+            .expect("save");
+        store
+            .set_memory_grant(
+                &a,
+                "coder",
+                Grant {
+                    read: true,
+                    write: true,
+                },
+            )
+            .await
+            .expect("set");
+        store
+            .set_memory_grant(
+                &a,
+                "planner",
+                Grant {
+                    read: false,
+                    write: true,
+                },
+            )
+            .await
+            .expect("set");
+
+        let b_note = store
+            .save_note(
+                &b,
+                &text("b's note under the shared id"),
+                "person",
+                &shared,
+                at(3),
+            )
+            .await
+            .expect("save");
+        store
+            .set_memory_grant(
+                &b,
+                "coder",
+                Grant {
+                    read: true,
+                    write: false,
+                },
+            )
+            .await
+            .expect("set");
+
+        let erased = store.delete_all_for(&a).await.expect("erase");
+        assert_eq!(
+            erased,
+            MemoryErased {
+                notes: 2,
+                grants: 2
+            },
+            "a's two notes and two grants went"
+        );
+
+        // a has nothing left, by every way of reading it
+        assert!(store.list_notes(&a).await.expect("list").is_empty());
+        let read = store.read_notes(&a, &everything()).await.expect("read");
+        assert_eq!(
+            (read.total, read.notes.len(), read.truncated),
+            (0, 0, false)
+        );
+        assert_eq!(
+            store.memory_settings(&a).await.expect("settings"),
+            MemorySettings::default()
+        );
+        // and a's erased note answers exactly what an id that never existed answers
+        assert!(
+            !store
+                .forget_note(&a, &ForgetInput(a_own.id.clone()))
+                .await
+                .expect("forget")
+        );
+
+        // b is whole: their note under the id a also held, and their grant
+        assert_eq!(
+            store.list_notes(&b).await.expect("list"),
+            vec![b_note.clone()],
+            "the erase reached another person's note"
+        );
+        let read = store.read_notes(&b, &everything()).await.expect("read");
+        assert_eq!((read.total, read.notes.len()), (1, 1));
+        assert!(read.notes.contains(&b_note));
+        let settings = store.memory_settings(&b).await.expect("settings");
+        assert_eq!(
+            settings.grant("coder"),
+            Some(Grant {
+                read: true,
+                write: false
+            }),
+            "the erase reached another person's grant"
+        );
+        assert_eq!(settings.grant("planner"), None);
+
+        // a second erase finds nothing, answers zeroes and leaves b alone
+        assert_eq!(
+            store.delete_all_for(&a).await.expect("erase again"),
+            MemoryErased::default()
+        );
+        assert_eq!(store.list_notes(&b).await.expect("list"), vec![b_note]);
+        assert_eq!(
+            store
+                .memory_settings(&b)
+                .await
+                .expect("settings")
+                .agents
+                .len(),
+            1
+        );
     })
     .await;
 }
