@@ -13,8 +13,10 @@
 //! `ALTER DATABASE <db> SET log_statement = 'all'`, every statement is logged and `pg_notify`
 //! appears once per notification statement, so counting those lines over a run counts the round
 //! trips the adapter spends on notifications. The test prints what it sends: the notifications one
-//! publish of an escaped text takes, and the wall clock of a loop of publishes and of a loop of
-//! commits (a thread and its outbox row, i.e. the two hints a commit sends today).
+//! publish takes (plain text, and text a JSON codec has to escape), and the wall clock of a loop of
+//! publishes and of a loop of commits (a thread and its outbox row, i.e. the two hints a commit
+//! sends). The wall clock is the second metric: it moves with the machine, so the count is the one
+//! to trust.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -40,11 +42,15 @@ use support::TestDb;
 use uuid::Uuid;
 
 /// How many of each are sent.
-const ROUNDS: u32 = 200;
+const ROUNDS: u32 = 300;
+/// What is sent before the clock starts, so that the first round is not the cold one.
+const WARM_UP: u32 = 50;
 
-/// A control character escapes to six bytes of JSON, so this text takes five notifications: one
-/// payload carries 7 900 bytes.
-const TEXT_BYTES: usize = 1_000;
+/// A piece of plain text: its JSON is the text, so one payload carries it.
+const PLAIN_BYTES: usize = 6 * 1024;
+/// A piece a JSON codec has to escape: a control character costs six bytes of JSON, so this text
+/// takes five notifications (one payload carries 7 900 bytes of JSON).
+const ESCAPED_BYTES: usize = 6_000;
 
 fn t0() -> Timestamp {
     "2026-01-01T00:00:00Z".parse().unwrap()
@@ -135,6 +141,50 @@ async fn create(store: &PgStore) -> ThreadId {
     id
 }
 
+/// How many notifications one publish of `text` takes: published once and read back.
+async fn notifications_of(
+    wakeup: &impl Wakeup,
+    sub: &mut (impl futures::Stream<Item = LiveText> + Unpin),
+    text: &str,
+) -> usize {
+    let thread = ThreadId(Uuid::now_v7());
+    wakeup
+        .publish_live(live(thread, 0, text, LiveEnd::Last))
+        .await
+        .expect("publish");
+    let (mut pieces, mut got) = (0, 0);
+    while got < text.len() {
+        let piece = tokio::time::timeout(Duration::from_secs(5), sub.next())
+            .await
+            .expect("a piece")
+            .expect("a subscription");
+        if piece.thread == thread {
+            got += piece.chunk.text.len();
+            pieces += 1;
+        }
+    }
+    pieces
+}
+
+/// `ROUNDS` publishes of `text`, after a warm-up, with the listener not read: what a relay spends
+/// on the notifications themselves.
+async fn publish_rounds(wakeup: &impl Wakeup, thread: ThreadId, text: &str) -> Duration {
+    for _ in 0..WARM_UP {
+        wakeup
+            .publish_live(live(thread, 0, text, LiveEnd::Last))
+            .await
+            .expect("publish");
+    }
+    let started = Instant::now();
+    for _ in 0..ROUNDS {
+        wakeup
+            .publish_live(live(thread, 0, text, LiveEnd::Last))
+            .await
+            .expect("publish");
+    }
+    started.elapsed()
+}
+
 #[tokio::test]
 #[ignore = "a measurement, run with --nocapture against ORCH_TEST_DATABASE_URL"]
 async fn what_a_publish_and_a_commit_cost_in_round_trips() {
@@ -147,42 +197,27 @@ async fn what_a_publish_and_a_commit_cost_in_round_trips() {
     assert!(wakeup.wait_listening(Duration::from_secs(10)).await);
     let mut sub = wakeup.subscribe_live();
 
-    // How many notifications one publish takes.
-    let text = "\u{0}".repeat(TEXT_BYTES);
+    let plain = "x".repeat(PLAIN_BYTES);
+    let escaped = "\u{0}".repeat(ESCAPED_BYTES);
     let thread = ThreadId(Uuid::now_v7());
-    wakeup
-        .publish_live(live(thread, 0, &text, LiveEnd::Last))
-        .await
-        .expect("publish");
-    let mut pieces = 0;
-    let mut got = 0;
-    while got < text.len() {
-        let piece = tokio::time::timeout(Duration::from_secs(5), sub.next())
-            .await
-            .expect("a piece")
-            .expect("a subscription");
-        if piece.thread == thread {
-            got += piece.chunk.text.len();
-            pieces += 1;
-        }
+    for (what, text) in [("plain", &plain), ("escaped", &escaped)] {
+        let notifications = notifications_of(&wakeup, &mut sub, text).await;
+        eprintln!(
+            "one publish, {what} text of {} bytes: {notifications} notifications",
+            text.len()
+        );
+        let elapsed = publish_rounds(&wakeup, thread, text).await;
+        eprintln!(
+            "  {ROUNDS} publishes: {elapsed:?} ({:?} each)",
+            elapsed / ROUNDS
+        );
+        // Let the listener drain before the next phase, so its work is not timed in it.
+        tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    eprintln!("one publish of {TEXT_BYTES} bytes: {pieces} notifications");
 
-    let started = Instant::now();
-    for _ in 0..ROUNDS {
-        wakeup
-            .publish_live(live(thread, 0, &text, LiveEnd::Last))
-            .await
-            .expect("publish");
+    for _ in 0..WARM_UP {
+        create(&store).await;
     }
-    let publishes = started.elapsed();
-    eprintln!(
-        "{ROUNDS} publishes of {pieces} notifications: {publishes:?} ({:?} each)",
-        publishes / ROUNDS
-    );
-    // Let the listener drain before the next phase, so its work is not timed in it.
-    tokio::time::sleep(Duration::from_millis(500)).await;
-
     let started = Instant::now();
     for _ in 0..ROUNDS {
         create(&store).await;
