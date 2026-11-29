@@ -10,8 +10,8 @@ sidebarTitle: "0113 · Docs for people, docs for agents"
   the same relative paths. The owner has not accepted this record yet. **Built by the change that brings it:**
   `.agents/docs/` with its first pages, the scenario and invariant detail moved out of `CLAUDE.md`, the links both
   ways, `CLAUDE.md` back to an index of about 150 lines, and the check of decision 6 in `tools/docs-check`.
-  **Not built:** the rule is not yet stated in `docs/writing-docs.md`; the crate `README.md`s keep their file
-  citations. The check reads the source with the fenced blocks blanked and the **inline code kept**, because a citation
+  The rule is now stated where a person edits a page — [`docs/writing-docs.md`](../writing-docs.md), "Two trees"
+  (ANR-1570). **Not built:** the crate `README.md`s keep their file citations. The check reads the source with the fenced blocks blanked and the **inline code kept**, because a citation
   is almost always written in backticks; its first run found one on this tree (`docs/api/extensions.md` cited
   `docs/reference/parity.md:98`) and that line number is gone.
 
