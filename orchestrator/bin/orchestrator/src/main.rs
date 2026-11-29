@@ -14,6 +14,7 @@ mod migrate;
 mod model;
 mod openapi;
 mod owners;
+mod profile;
 mod provisioner;
 mod run_bindings;
 mod search;
@@ -138,6 +139,17 @@ async fn main() -> ExitCode {
                 .error(
                     clap::error::ErrorKind::ArgumentConflict,
                     "--print-config prints the configuration of the service and takes no command",
+                )
+                .exit();
+        }
+        if let Some(profile) = args.profile {
+            Args::command()
+                .error(
+                    clap::error::ErrorKind::ArgumentConflict,
+                    format!(
+                        "--profile {} configures the service and takes no command",
+                        profile.name()
+                    ),
                 )
                 .exit();
         }

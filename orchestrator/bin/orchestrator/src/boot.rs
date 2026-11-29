@@ -583,6 +583,15 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
                  copies a client sends; auth.mode jwt validates tokens instead (ADR 0033)"
             );
         }
+        // The loopback listener with no authenticator (ADR 0099 decision 6): say it plainly, with
+        // the address, so an operator never mistakes it for a deployment.
+        if cfg.auth.mode.is_unauthenticated() {
+            tracing::warn!(
+                addr = %cfg.listen_addr,
+                "auth.mode internal has no authenticator: every request on this loopback listener \
+                 is the one local user. Never bind another address (ADR 0099)"
+            );
+        }
         // Only a control plane serves downloads.
         if let Some(artifacts) = &cfg.artifacts {
             artifacts.warn_about_redirect();

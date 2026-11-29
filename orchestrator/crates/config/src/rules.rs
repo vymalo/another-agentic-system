@@ -1025,6 +1025,30 @@ impl Checker<'_> {
                  one release of migration)",
             );
         }
+        // `internal` authenticates nobody: the loopback listener is the only unauthenticated one
+        // this process may serve, and a production process never serves one (ADR 0099 decision 6).
+        if auth.mode.is_unauthenticated() {
+            if cfg.server.environment == Environment::Production {
+                self.invalid(
+                    "auth.mode",
+                    "internal authenticates nobody: it is refused when server.environment is \
+                     production. Use jwt (or proxy_header behind a proxy that strips the header)",
+                );
+            }
+            // A bad address is the shape pass's error; here it is only the address that counts.
+            if let Ok(addr) = cfg.server.listen.parse::<SocketAddr>()
+                && !addr.ip().is_loopback()
+            {
+                self.invalid(
+                    "auth.mode",
+                    format!(
+                        "internal has no authenticator, so the listener must be a loopback \
+                         address; server.listen (LISTEN_ADDR) is {addr}, which is not loopback. \
+                         Bind 127.0.0.1 or [::1], or configure an authenticator (auth.mode jwt)"
+                    ),
+                );
+            }
+        }
         self.roles(auth);
         self.signing_clients(auth);
         self.public_origin(cfg);

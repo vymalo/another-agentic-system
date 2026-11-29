@@ -10,6 +10,14 @@ sidebarTitle: "0099 · Terminal and headless clients"
   that the owner or the lead may change by a dated note. It builds on [ADR 0076](0076-the-orchestrator-as-a-library-in-an-application.md)
   (the orchestrator as a library), [ADR 0015](0015-control-plane-and-workers-on-adam-rs.md) (local agents) and
   [ADR 0012](0012-ag-ui-user-facing-protocol.md) (AG-UI).
+  **Amended 2026-11-29: slice T1 landed — `--profile local` (card ANR-787).** It is the existing binary and sets three keys
+  and nothing else: `server.listen: 127.0.0.1:8080`, `server.role: all`, `auth.mode: internal`. A file that names one of them
+  with another value is refused (78), never silently overridden; `LISTEN_ADDR` and `ORCH_ROLE` stay process overrides.
+  `auth.mode: internal` **did not exist** when this ADR was written (decision 3 and the table above assumed it did): T1 added
+  it as decision 6 says — no authenticator, every request the one local user (`local@localhost`), refused unless
+  `server.listen` is a loopback address and refused when `server.environment` is `production`. **The store is Postgres, not
+  SQLite**: ADR 0076's E2 built `orch-store-sqlite`, and no `bin/orchestrator` depends on it, so the local profile needs a
+  local Postgres — this ADR's own caveat in *Consequences*, still open. `AGENTS_FILE` (or a registry) is still required.
 
 ## Context
 
@@ -99,7 +107,7 @@ stateDiagram-v2
 
 | Slice | What | Needs |
 | --- | --- | --- |
-| T1 | `--profile local` and its defaults, with a test that it binds loopback only and refuses a non-loopback bind with no authenticator | ADR 0076 R2 for SQLite |
+| T1 | `--profile local` and its defaults, with a test that it binds loopback only and refuses a non-loopback bind with no authenticator — **built 2026-11-29 (ANR-787)**; the store is Postgres until ADR 0076's SQLite store is one the binary runs on | ADR 0076 R2 for SQLite |
 | T2 | A generated or hand-written Rust client of `chat-api.yaml` plus the AG-UI stream reader, tested against the web's mock server | the owner's answer to decision 5 |
 | T3 | The terminal client: threads, a message, the stream, a form answer, cancel; `attach` to a local address | T2 |
 | T4 | Remote attach: sign-in with the deployment's flow, token storage in the keystore, refresh | T3 |

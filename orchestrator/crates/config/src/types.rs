@@ -2370,8 +2370,10 @@ pub struct Auth {
     /// `proxy_header` trusts the identity header oauth2-proxy sets (and `devUser`), `jwt` is an
     /// OAuth2 resource server that validates the bearer token against the issuer's keys (it
     /// needs `jwt`), `jwt_or_proxy_header` takes the token when there is one and the header when
-    /// there is not (the migration, for one release). A mode whose Cargo feature (`auth-jwt`,
-    /// `auth-header`) is not in the build is refused.
+    /// there is not (the migration, for one release), and `internal` authenticates nobody: every
+    /// request is the one local user, which is why it is refused unless `server.listen` is a
+    /// loopback address and refused when `server.environment` is `production` (ADR 0099 decision
+    /// 6). A mode whose Cargo feature (`auth-jwt`, `auth-header`) is not in the build is refused.
     #[serde(default)]
     pub mode: AuthMode,
     /// The token issuer and what is read from its tokens. Required by the modes that read tokens,
@@ -2801,6 +2803,14 @@ pub enum AuthMode {
     /// A request with a bearer token is the token's (and a bad token is never reconsidered as the
     /// header); a request without one is the identity header's. For the one release of migration.
     JwtOrProxyHeader,
+    /// **No authenticator at all**: every request is the one local user
+    /// (`local@localhost`), whatever it carries ([ADR 0099] decision 6, the local profile).
+    /// Refused unless `server.listen` is a loopback address, and refused when
+    /// `server.environment` is `production`: the loopback listener is the only unauthenticated
+    /// one this process serves.
+    ///
+    /// [ADR 0099]: ../../../../docs/decisions/0099-a-tui-and-a-headless-server-are-thin-clients-of-the-one-api.md
+    Internal,
 }
 
 impl AuthMode {
@@ -2810,6 +2820,7 @@ impl AuthMode {
             AuthMode::ProxyHeader => "proxy_header",
             AuthMode::Jwt => "jwt",
             AuthMode::JwtOrProxyHeader => "jwt_or_proxy_header",
+            AuthMode::Internal => "internal",
         }
     }
 
@@ -2821,6 +2832,12 @@ impl AuthMode {
     /// Whether this mode reads the identity header (it needs the feature `auth-header`).
     pub const fn reads_header(self) -> bool {
         matches!(self, AuthMode::ProxyHeader | AuthMode::JwtOrProxyHeader)
+    }
+
+    /// Whether this mode authenticates nobody (it needs no feature and no issuer, and only a
+    /// loopback listener).
+    pub const fn is_unauthenticated(self) -> bool {
+        matches!(self, AuthMode::Internal)
     }
 }
 

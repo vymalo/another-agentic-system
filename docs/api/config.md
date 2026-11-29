@@ -187,6 +187,35 @@ Its flags, report and exit codes are in [`bin/orchestrator`](../../orchestrator/
 
 `orchestrator secrets rewrap` ([ADR 0046](../decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md), slice 3) re-seals the stored secrets under the current key, after a key was made current. It reads this file too, but **only `database.url` and the `secrets` section with its keys** (the section is required, and `secrets.store` must be one this build has, else exit 78; every other section is neither checked nor read). Its report and exit codes are in [`bin/orchestrator`](../../orchestrator/bin/orchestrator/README.md#the-command-secrets-rewrap).
 
+## The local profile (`--profile local`)
+
+[ADR 0099](../decisions/0099-a-tui-and-a-headless-server-are-thin-clients-of-the-one-api.md) decision 2 (slice T1, built
+2026-11-29): the **same binary** as a headless server on a person's own computer. `--profile local` sets three keys and
+nothing else, so the person's database, agents and models stay their configuration's, in this file or in the variables.
+
+| Key the profile sets | Value | Why |
+|---|---|---|
+| `server.listen` | `127.0.0.1:8080` | The loopback listener, the only one that may serve without an authenticator (decision 6) |
+| `server.role` | `all` | One local process: the API and the dispatcher in it |
+| `auth.mode` | `internal` | No sign-in: every request is the one local user, `local@localhost` |
+
+It is a layer of defaults **under** the file, and a promise about the process:
+
+- **A key the file leaves out** is filled with the value above. `LISTEN_ADDR` and `ORCH_ROLE` stay process overrides and
+  win over the profile, as they win over the file; the rules below then refuse what the profile cannot be.
+- **A key the file names with another value is refused** (exit 78, naming the key and both values, never a secret):
+  `server.listen: --profile local sets 127.0.0.1:8080 and the configuration file sets 0.0.0.0:9000: …`. Drop the key, or
+  drop the flag: a profile is not a default a file changes silently. A file that names the profile's own values is fine.
+- **`--profile` takes no command**, as `--print-config` does not.
+- **The home is Postgres.** `database.url` is still required: this binary has no SQLite store yet (ADR 0076's R2 built
+  `orch-store-sqlite`, and no `bin/orchestrator` depends on it), so the local profile needs a local Postgres — the ADR's
+  own caveat, "a poor laptop story". `AGENTS_FILE` (or a registry) is still required: the profile sets no agents.
+
+`orchestrator --profile local --print-config` shows exactly what it would run with. Two rules of `auth.mode: internal`
+hold with or without the flag, because they are what makes an unauthenticated listener safe: the listener must be a
+**loopback address** (exit 78, naming the address and the missing authenticator), and `server.environment` may not be
+`production`.
+
 ## Every key
 
 **Now** is built (S9; the `artifacts` keys by S10 and S11, the `auth` keys by S14 and S15, the `models`, `tasks` and `ui` keys by S18); **reserved** names the PR and the ADR that bring it. "Replaces" is the environment variable
@@ -400,7 +429,7 @@ with the same member names as an agent entry's `gate` in the agents file, plus t
 | `webhooks.github.secrets` | list of 1 or 2 **secrets**; required when `webhook-github` is mounted | `WEBHOOK_GITHUB_SECRETS` (comma rule kept) | now |
 | `webhooks.github.maxAgeSecs` | ≥ 1, `86400` | `WEBHOOK_GITHUB_MAX_AGE_SECS` | now |
 | `auth.devUser` | an e-mail, none; development only (warns); only with `auth.mode: proxy_header` | `AUTH_DEV_USER` | now |
-| `auth.mode` | `proxy_header` \| `jwt` \| `jwt_or_proxy_header`, `proxy_header` (nothing changes); a mode whose Cargo feature (`auth-jwt`, `auth-header`) is not in the build is refused (78) | — | now |
+| `auth.mode` | `proxy_header` \| `jwt` \| `jwt_or_proxy_header` \| `internal`, `proxy_header` (nothing changes); a mode whose Cargo feature (`auth-jwt`, `auth-header`) is not in the build is refused (78). `internal` authenticates nobody (every request is the one local user, `local@localhost`): it is refused (78, naming the address and the missing authenticator) unless `server.listen` is a loopback address, and refused when `server.environment` is `production` | — | now; `internal` and its two rules 2026-11-29 ([ADR 0099](../decisions/0099-a-tui-and-a-headless-server-are-thin-clients-of-the-one-api.md) decision 6) |
 | `auth.jwt.issuer` | `http(s)` URL without credentials, query or fragment; required with a mode that reads tokens. `iss` must equal it exactly, as **one text** (a list that holds it is refused). Over plain `http` (development only; `production` refuses it) the process logs one warning at startup: the keys then travel in the clear | — | now; the warning and the one-text `iss` 2026-10-16 |
 | `auth.jwt.audiences` | list of at least one non-empty text; required with `issuer` | — | now |
 | `auth.jwt.jwksUrl` | `http(s)` URL without credentials, none (the keys are found from `<issuer>/.well-known/openid-configuration`). When set, no discovery is fetched and `iss` is still compared with `issuer`, so the keys can be read at the issuer's in-cluster Service while `issuer` stays its public name. `production` takes `https://`, or `http://` to a cluster-local name (`<service>.<namespace>.svc`, `….svc.cluster.local`, at least two labels) or a loopback address; any other plain-http host is refused | — | now; the cluster-local `http://` in production 2026-11-28 |
@@ -723,11 +752,16 @@ character. The chart's `tests/bff-only.values.yaml` is such a deployment ([`depl
   client-supplied copies. **`jwt`** validates the `Authorization: Bearer` token oauth2-proxy forwards (the ID token by
   default; its `aud` is oauth2-proxy's client id) or a client's own token, and reads no header. **`jwt_or_proxy_header`**
   takes the token when the request has one (and a refused token is never reconsidered as the header) and the header when
-  it has not: one release of migration.
+  it has not: one release of migration. **`internal`** authenticates nobody: every request — with a token, with the
+  identity header, with nothing — is the one local user, `local@localhost`, with the default role. It is the mode of the
+  local profile (`--profile local`, above) and of nothing else.
 - **Rules** (exit 78, each naming its key): `auth.jwt` is required by `jwt` and `jwt_or_proxy_header` and refused by
   `proxy_header` (a key that does nothing is an error); `auth.devUser` only with `proxy_header`; **`proxy_header` is
   refused when `server.environment` is `production`**; a mode needs its Cargo feature. A process that serves no routes
-  (`server.role: worker`) needs no authenticator.
+  (`server.role: worker`) needs no authenticator. **`internal` is refused unless `server.listen` is a loopback address**
+  (the message names the address and the missing authenticator, and never a value of a secret), **and refused when
+  `server.environment` is `production`**: the loopback listener is the only unauthenticated one this process serves
+  ([ADR 0099](../decisions/0099-a-tui-and-a-headless-server-are-thin-clients-of-the-one-api.md) decision 6).
 - **The token** must be signed with RS256, RS384, ES256 or EdDSA by a key of the issuer's JWKS, and carry `iss` equal to
   `issuer` (one text, not a list), one of `audiences` in `aud`, `exp` and `iat`; 60 seconds of leeway; `email_verified`
   must not be `false`. The user is `userClaim`, trimmed and lower-cased; blank, or with a control character (Unicode Cc: U+0000–U+001F, U+007F–U+009F), it is no user.

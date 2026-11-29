@@ -1903,6 +1903,88 @@ fn the_auth_rules_name_the_key() {
     );
 }
 
+/// ADR 0099 decision 6: `auth.mode: internal` is **no authenticator at all** — every request is
+/// the one local user — so it is only a loopback listener, and never a production environment.
+/// The message names the address and the missing authenticator, and holds no value of a secret.
+#[test]
+fn the_internal_mode_is_a_loopback_listener_and_never_production() {
+    use orch_config::AuthMode;
+    // The loopback literals, IPv4 and IPv6, are what it is for.
+    for listen in ["127.0.0.1:8080", "[::1]:8080", "127.0.0.2:9000"] {
+        let text =
+            format!("{MINIMAL}auth: {{ mode: internal }}\nserver: {{ listen: '{listen}' }}\n");
+        let valid = load(&text, &minimal_env()).unwrap();
+        assert_eq!(valid.config.auth.mode, AuthMode::Internal, "{listen}");
+        assert_eq!(
+            serde_json::to_value(valid.config.effective()).unwrap()["auth"]["mode"],
+            "internal",
+            "{listen}"
+        );
+    }
+
+    // The default listener is the wildcard: refused, naming the bind and the missing
+    // authenticator.
+    let errors = lines(load(
+        &format!("{MINIMAL}auth: {{ mode: internal }}\n"),
+        &minimal_env(),
+    ));
+    let shown = errors.join("\n");
+    assert!(shown.contains("auth.mode"), "{shown}");
+    assert!(shown.contains("0.0.0.0:8080"), "{shown}");
+    assert!(shown.contains("no authenticator"), "{shown}");
+
+    // A named non-loopback address too.
+    let errors = lines(load(
+        &format!("{MINIMAL}auth: {{ mode: internal }}\nserver: {{ listen: '192.0.2.10:8080' }}\n"),
+        &minimal_env(),
+    ));
+    assert!(errors.join("\n").contains("192.0.2.10:8080"), "{errors:?}");
+
+    // Production never trusts every request, on any listener.
+    let errors = lines(load(
+        &format!(
+            "{MINIMAL}auth: {{ mode: internal }}\n\
+             server: {{ listen: '127.0.0.1:8080', environment: production }}\n"
+        ),
+        &minimal_env(),
+    ));
+    let shown = errors.join("\n");
+    assert!(
+        shown.contains("auth.mode") && shown.contains("production"),
+        "{shown}"
+    );
+
+    // A token issuer beside a mode that reads no token is refused, as it is with the header.
+    let errors = lines(load(
+        &format!(
+            "{MINIMAL}auth: {{ mode: internal, jwt: {{ issuer: 'https://i.example', audiences: [a] }} }}\n\
+             server: {{ listen: '127.0.0.1:8080' }}\n"
+        ),
+        &minimal_env(),
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|l| l.starts_with("auth.jwt: only with auth.mode")),
+        "{errors:?}"
+    );
+
+    // The development user is the header's alone.
+    let errors = lines(load(
+        &format!(
+            "{MINIMAL}auth: {{ mode: internal, devUser: dev@example.com }}\n\
+             server: {{ listen: '127.0.0.1:8080' }}\n"
+        ),
+        &minimal_env(),
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|l| l.starts_with("auth.devUser: only with auth.mode proxy_header")),
+        "{errors:?}"
+    );
+}
+
 /// `auth.mode: jwt` with DPoP and the web's client, every key written.
 const BROWSER: &str = "\
 auth:

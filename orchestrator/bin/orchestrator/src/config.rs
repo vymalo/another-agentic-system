@@ -742,6 +742,16 @@ pub struct Args {
     #[arg(long)]
     pub print_config: bool,
 
+    /// A named profile of the configuration: `local` is a headless server on a person's own
+    /// computer (ADR 0099 decision 2) — a listener on the loopback only, one role, and
+    /// `auth.mode: internal` (no authenticator, so no sign-in). It sets those three keys and
+    /// nothing else: the database, the agents and the models are the person's, from the file or
+    /// the variables. A configuration file that names one of the profile's keys with another
+    /// value is refused, naming the key and both values. The home is Postgres: this binary has no
+    /// SQLite store yet (ADR 0076), so the local profile needs a local Postgres.
+    #[arg(long, value_name = "NAME", global = true)]
+    pub profile: Option<crate::profile::Profile>,
+
     /// Postgres connection string (required). Never logged.
     #[arg(long, env = "DATABASE_URL", value_name = "URL", hide_env_values = true)]
     pub database_url: Option<String>,
