@@ -19,9 +19,10 @@
 //! before the platform is asked, with [`ProvisionError::AccountNotOpaque`]: no agent is made
 //! without an account.
 
+use orch_cell::Cell;
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures::future::BoxFuture;
@@ -88,7 +89,7 @@ fn whole_seconds(elapsed: Duration) -> Duration {
 }
 
 type Flight = watch::Receiver<Option<Arc<Outcome>>>;
-type Flights = Mutex<HashMap<(AgentOwner, AgentKind), Flight>>;
+type Flights = Cell<HashMap<(AgentOwner, AgentKind), Flight>>;
 
 /// Removes a flight from the map when its task ends, whichever way (a panic included).
 struct FlightEnd {
@@ -98,10 +99,7 @@ struct FlightEnd {
 
 impl Drop for FlightEnd {
     fn drop(&mut self) {
-        self.flights
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&self.key);
+        self.flights.with(|state| state.remove(&self.key));
     }
 }
 
@@ -295,8 +293,7 @@ impl Provisioning {
         // The account is not part of the key: the owner key is a function of the same user id, so
         // one owner has one account.
         let key = (owner, kind);
-        let (mut flight, task) = {
-            let mut flights = self.flights.lock().unwrap_or_else(PoisonError::into_inner);
+        let (mut flight, task) = self.flights.with(|flights| {
             let existing = flights.get(&key).cloned();
             match existing {
                 Some(flight) => (flight, None),
@@ -332,7 +329,7 @@ impl Provisioning {
                     (rx, Some(task))
                 }
             }
-        };
+        });
         // the lock is released: a spawn on a runtime that is shutting down drops the task at once,
         // and its `FlightEnd` takes the lock
         let started = task.is_some();
