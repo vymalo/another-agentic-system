@@ -867,7 +867,10 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains("sub: <17 bytes>") && text.contains("azp: <14 bytes>"),
+            text.contains(&format!(
+                "sub: <{} bytes>",
+                request.prompt.as_ref().unwrap().sub.len()
+            )) && text.contains("azp: <14 bytes>"),
             "{text}"
         );
         assert!(text.contains("src: Resume"), "{text}");
