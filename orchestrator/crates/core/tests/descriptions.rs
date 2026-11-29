@@ -31,6 +31,7 @@ fn message(text: &str) -> Input {
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
         user: user(),
         text: text.into(),
         message_id: None,

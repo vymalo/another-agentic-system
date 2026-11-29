@@ -377,6 +377,11 @@ pub struct Inbound {
     /// never the log, so that the dispatcher can name it in the statement it signs. `None` for a
     /// credential that names no client.
     pub client: Option<String>,
+    /// The credential's token subject (`sub`, ADR 0087, ANR-1429), as the intake received it: it
+    /// rides the delegation's outbox row, never the log, so that the dispatcher can name it as the
+    /// statement's `sub` — **never** the owner key. `None` for a credential that names no token
+    /// subject, and then no statement is built.
+    pub subject: Option<String>,
 }
 
 /// Result of [`App::create_thread_as`].
@@ -1327,6 +1332,7 @@ impl<P: Ports> App<P> {
                 pick,
                 signed_prompt: inbound.signed_prompt,
                 client: inbound.client,
+                subject: inbound.subject,
             },
         )?;
         // the route is recorded with the thread: where every message of it is sent from now on
@@ -2479,6 +2485,7 @@ impl<P: Ports> App<P> {
         let mut thread = thread;
         thread.job.after_stop_signed_prompt = None;
         thread.job.after_stop_client = None;
+        thread.job.after_stop_subject = None;
         Ok(ThreadExport {
             thread,
             binding,
@@ -2565,6 +2572,7 @@ impl<P: Ports> App<P> {
                 pick: None,
                 signed_prompt: None,
                 client: None,
+                subject: None,
             }
         } else {
             Input::UserMessage {
@@ -2581,6 +2589,7 @@ impl<P: Ports> App<P> {
                 pick: None,
                 signed_prompt: None,
                 client: None,
+                subject: None,
             }
         };
         // like any message of a person: the checks, the mentions and the access tier (ADR 0061)
@@ -3214,6 +3223,7 @@ impl<P: Ports> App<P> {
                     pick,
                     signed_prompt,
                     client,
+                    subject,
                 } => outbox.push(NewOutbox {
                     id: orch_ports::OutboxId(self.ports.ids().new_id()),
                     payload: OutboxPayload::Delegate {
@@ -3233,6 +3243,9 @@ impl<P: Ports> App<P> {
                         // statement it signs, and the row keeps it so a redelivery signs the
                         // same `azp`.
                         client,
+                        // The credential's subject, named as the statement's `sub` — never the
+                        // owner key — and kept for the same reason.
+                        subject,
                     },
                 }),
                 // A message to a running job (ADR 0036): the dispatcher sends it into the agent's
@@ -3251,6 +3264,7 @@ impl<P: Ports> App<P> {
                     pick,
                     signed_prompt,
                     client,
+                    subject,
                 } => outbox.push(NewOutbox {
                     id: orch_ports::OutboxId(self.ports.ids().new_id()),
                     payload: OutboxPayload::Steer {
@@ -3264,6 +3278,7 @@ impl<P: Ports> App<P> {
                         pick,
                         signed_prompt,
                         client,
+                        subject,
                     },
                 }),
                 Command::DelegateAction {

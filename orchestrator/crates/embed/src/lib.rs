@@ -375,6 +375,7 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts> Embedded<
             signed_prompt: None,
             // and no token's client to name
             client: None,
+            subject: None,
         };
         // a retry is not new work: only the first send asks the admission
         let key = format!("embed-message:{thread}:{client_message_id}");

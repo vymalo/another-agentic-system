@@ -831,6 +831,7 @@ mod tests {
 
     fn principal(email: &str, roles: &[&str]) -> Principal {
         Principal {
+            subject: None,
             user: user(email),
             email: Some(email.to_owned()),
             name: None,

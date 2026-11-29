@@ -6,8 +6,8 @@
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use orch_prompt_statement::{
-    A2aIds, JTI_LEN, Received, STATEMENT_TYP, Source, Statement, UserClaims, canonical, hash_of,
-    jws, props_hash, statement_exp,
+    A2aIds, JTI_LEN, Received, STATEMENT_TYP, Source, Statement, StatementError, UserClaims,
+    canonical, hash_of, jws, props_hash, statement_exp, statement_exp_of,
 };
 use serde_json::Value;
 
@@ -135,6 +135,21 @@ fn v2s_exp_is_a_day_after_its_iat_because_the_leaf_lives_longer() {
     // a leaf that ends sooner ends the statement with it
     assert_eq!(statement_exp(1_000, 2_000), 2_000);
     assert_eq!(statement_exp(1_000, 1_000_000), 1_000 + 24 * 3600);
+}
+
+#[test]
+fn a_signer_with_no_end_of_validity_is_refused_rather_than_guessed() {
+    // the port's `not_after` is `None` for a signer that names no certificate: no `exp` is invented
+    assert_eq!(
+        statement_exp_of(1_000, None),
+        Err(StatementError::NoExpiry),
+        "a signer with no notAfter must not get an unbounded statement"
+    );
+    assert_eq!(statement_exp_of(1_000, Some(2_000)), Ok(2_000));
+    assert_eq!(
+        statement_exp_of(1_000, Some(1_000_000)),
+        Ok(1_000 + 24 * 3600)
+    );
 }
 
 #[test]

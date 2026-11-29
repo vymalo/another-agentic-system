@@ -51,6 +51,10 @@ impl PromptSigner for RecordingSigner {
     fn state(&self) -> SignerState {
         SignerState::Ready
     }
+
+    fn not_after(&self) -> Option<orch_core::Timestamp> {
+        orch_core::Timestamp::from_second(orch_core::Timestamp::now().as_second() + 3600).ok()
+    }
 }
 
 fn client() -> A2aAgentClient {
@@ -264,6 +268,10 @@ impl PromptSigner for RenewingSigner {
     fn state(&self) -> SignerState {
         SignerState::Unavailable
     }
+
+    fn not_after(&self) -> Option<orch_core::Timestamp> {
+        None
+    }
 }
 
 /// A signer that failed for good: never a retry.
@@ -283,6 +291,10 @@ impl PromptSigner for BrokenSigner {
 
     fn state(&self) -> SignerState {
         SignerState::Ready
+    }
+
+    fn not_after(&self) -> Option<orch_core::Timestamp> {
+        orch_core::Timestamp::from_second(orch_core::Timestamp::now().as_second() + 3600).ok()
     }
 }
 

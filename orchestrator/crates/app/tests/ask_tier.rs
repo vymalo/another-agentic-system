@@ -99,6 +99,7 @@ fn app_with_roles(w: &World) -> Arc<TestApp> {
 
 fn person(roles: &[&str]) -> Principal {
     Principal {
+        subject: None,
         roles: roles.iter().map(|r| Role::new(*r)).collect(),
         ..Principal::of(alice())
     }

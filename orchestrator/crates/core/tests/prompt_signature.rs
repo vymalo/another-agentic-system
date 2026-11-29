@@ -35,6 +35,7 @@ fn said(text: &str, signed_prompt: Option<&str>) -> Input {
         pick: None,
         signed_prompt: signed_prompt.map(signature),
         client: None,
+        subject: None,
     }
 }
 
@@ -76,6 +77,7 @@ fn stop(text: &str, signed_prompt: Option<&str>) -> Input {
         pick: None,
         signed_prompt: signed_prompt.map(signature),
         client: None,
+        subject: None,
     }
 }
 
@@ -95,6 +97,8 @@ fn stop_from_client(text: &str, client: &str) -> Input {
         pick: None,
         signed_prompt: None,
         client: Some(client.to_owned()),
+        // a token that names its client names its subject too
+        subject: Some(client.to_owned()),
     }
 }
 
@@ -299,6 +303,7 @@ fn pressing_stop_drops_the_held_client_with_the_text() {
     let (after, _) = step(&stopped, &Input::Cancel { user: user() });
     assert_eq!(after.job.after_stop, None);
     assert_eq!(after.job.after_stop_client, None);
+    assert_eq!(after.job.after_stop_subject, None);
     assert!(!format!("{:?}", after.job).contains("another-direct"));
 }
 
@@ -427,6 +432,7 @@ fn a_redelivery_carries_what_its_row_holds() {
             pick: None,
             signed_prompt: Some(signature(ENVELOPE)),
             client: None,
+            subject: None,
         },
     );
     assert_eq!(sent(&cmds), Some(ENVELOPE.to_owned()));

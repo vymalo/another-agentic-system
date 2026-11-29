@@ -33,6 +33,7 @@ type Stack = PortSet<
 
 fn principal(email: &str, roles: &[&str]) -> Principal {
     Principal {
+        subject: None,
         roles: roles.iter().map(|r| Role::new(*r)).collect(),
         ..Principal::of(orch_core::UserId::new(email))
     }

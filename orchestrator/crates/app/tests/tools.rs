@@ -284,6 +284,7 @@ async fn only_the_person_who_may_act_on_the_thread_may_set_its_servers() {
     assert!(matches!(denied, Err(AppError::NotFound)), "{denied:?}");
     // an administrator is no exception: no role reaches another person's thread (ADR 0039)
     let admin = Principal {
+        subject: None,
         roles: [orch_ports::Role::new("admin")].into(),
         ..Principal::of(UserId::new("root@example.com"))
     };

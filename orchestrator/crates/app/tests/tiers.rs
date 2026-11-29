@@ -80,6 +80,7 @@ fn message(text: &str, tier: Option<AccessTier>) -> Input {
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
         user: alice(),
         text: text.to_owned(),
         message_id: None,
@@ -98,6 +99,7 @@ fn stop(text: &str, tier: Option<AccessTier>) -> Input {
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
         user: alice(),
         text: text.to_owned(),
         message_id: None,
@@ -262,6 +264,7 @@ fn capped(cap: Option<AccessTier>) -> RoleGrant {
 
 fn who(roles: &[&str]) -> Principal {
     Principal {
+        subject: None,
         roles: roles.iter().map(|r| Role::new(*r)).collect(),
         ..Principal::of(alice())
     }
@@ -550,6 +553,7 @@ fn mcp_message(text: &str) -> Input {
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
         user: alice(),
         text: text.to_owned(),
         message_id: None,

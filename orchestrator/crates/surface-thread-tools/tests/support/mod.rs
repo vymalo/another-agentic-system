@@ -352,6 +352,7 @@ impl Harness {
                     tier: None,
                     signed_prompt: None,
                     client: None,
+                    subject: None,
                 },
                 None,
                 None,
@@ -390,6 +391,7 @@ impl Harness {
                     tier: None,
                     signed_prompt: None,
                     client: None,
+                    subject: None,
                 },
                 None,
             )

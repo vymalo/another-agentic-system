@@ -572,6 +572,7 @@ impl<P: Ports> McpServer<P> {
             signed_prompt: None,
             // and there is no client to name in a statement
             client: None,
+            subject: None,
         };
         // No idempotency key: an `answer` is not made safe to retry (ADR 0019).
         match self.app.submit(who, id, input, None).await {

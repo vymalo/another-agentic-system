@@ -35,6 +35,7 @@ fn said(text: &str, tier: Option<AccessTier>, cap: Option<AccessTier>) -> Input 
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
     }
 }
 fn stop(text: &str, tier: Option<AccessTier>, cap: Option<AccessTier>) -> Input {
@@ -52,6 +53,7 @@ fn stop(text: &str, tier: Option<AccessTier>, cap: Option<AccessTier>) -> Input 
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
     }
 }
 fn status(state: AgentTaskState) -> Input {
@@ -312,6 +314,7 @@ fn a_redelivered_message_carries_the_cap_its_row_held() {
                 pick: None,
                 signed_prompt: None,
                 client: None,
+                subject: None,
             },
         );
         assert_eq!(sent(&cmds), (None, Some(Plan)), "{state:?}");
@@ -329,6 +332,7 @@ fn a_redelivered_message_carries_the_cap_its_row_held() {
                 pick: None,
                 signed_prompt: None,
                 client: None,
+                subject: None,
             },
         );
         assert_eq!(sent(&cmds), (None, Some(Edits)), "{state:?}");
@@ -352,6 +356,7 @@ fn a_redelivery_of_a_message_already_sent_gives_the_job_the_cap_it_went_out_unde
                 pick: None,
                 signed_prompt: None,
                 client: None,
+                subject: None,
             },
         );
         assert!(
@@ -465,6 +470,7 @@ fn mentioning(text: &str, mentions: Vec<Mention>) -> Input {
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
     }
 }
 

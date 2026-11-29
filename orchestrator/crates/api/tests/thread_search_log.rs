@@ -100,6 +100,7 @@ async fn nothing_of_a_query_is_in_any_log_line() {
     auth.allow(
         "alice",
         Principal {
+            subject: None,
             roles: [Role::new("user")].into_iter().collect(),
             ..Principal::of(UserId::new(alice))
         },

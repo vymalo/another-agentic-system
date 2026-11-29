@@ -409,6 +409,13 @@ pub struct Job {
     /// the field existed has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_stop_client: Option<String>,
+    /// The credential's token subject of the message [`Job::after_stop`] holds (`sub`, ADR 0087,
+    /// ANR-1429), held with it exactly as the envelope is and for the same reason: the next job's
+    /// statement must name the same subject, and never the owner key. **Not conversation content**:
+    /// the thread export takes it out, and `Debug` shows its length. A ledger stored before the
+    /// field existed has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_stop_subject: Option<String>,
     /// The agents the person's messages of **this job** mentioned (ADR 0026, `mentions/v1`): the
     /// agents the addressed agent may ask in this job. The union of the mentions of every message
     /// that reached the job (the first, those sent while it ran, an answer to a blocked job);
@@ -541,6 +548,7 @@ impl Default for Job {
             after_stop: None,
             after_stop_signed_prompt: None,
             after_stop_client: None,
+            after_stop_subject: None,
             mentioned: BTreeSet::new(),
             mentioned_caps: BTreeMap::new(),
             after_stop_mentions: Vec::new(),

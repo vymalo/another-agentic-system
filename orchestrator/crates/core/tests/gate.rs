@@ -64,6 +64,7 @@ fn message(text: &str) -> Input {
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
         user: user(),
         text: text.into(),
         message_id: None,
@@ -3322,6 +3323,7 @@ fn a_redelivery_to_a_thread_that_moved_on_joins_the_job_it_reached() {
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
         }],
     );
     assert_eq!((open.state, open.job.number), (Working, 2));

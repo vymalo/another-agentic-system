@@ -52,6 +52,7 @@ async fn the_token_is_not_in_the_request_span() {
     }]);
     let auth = MemoryAuth::new();
     let alice = Principal {
+        subject: None,
         roles: [Role::new("user")].into_iter().collect(),
         ..Principal::of(UserId::new("alice@example.com"))
     };
