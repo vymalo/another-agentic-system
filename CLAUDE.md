@@ -14,6 +14,19 @@ mock server); no live model, GitHub.com, platform or live web page was used (the
 browser in the football example is a mock), and the owner, who judged the first build not ready on 2026-10-01, has not tried this
 state. What is built, how it is proven and what is not: `docs/vision.md`; the build order and the post-MVP list: `docs/mvp.md`.
 
+## How we work
+
+This repository follows AA-SSDLC. Load the `aa-ssdlc` skill before any change. It holds the
+gates, the risk tiers and the documentation rules. Install or update the skills with
+`npx skills add vaam-apps/aa-ssdlc`, pinned in `skills-lock.json`.
+
+Rules of this repository that override the skills:
+
+- ADRs use `write-adr`'s format and numbering in `docs/decisions/`, indexed in the README's Decisions table: not `aa-madr`'s template or front matter.
+- Architecture is `docs/architecture.md` and `docs/orchestrator.md`, not `aa-arc42`'s file set.
+- Open questions are never deleted: they move in `docs/open-questions.md` (see *Writing docs*).
+- The *Invariants* below win over any skill.
+
 ## Layout
 
 | Path | What |
@@ -60,12 +73,13 @@ hand-editing their files. Install with `-a claude-code -a goose -a kiro-cli` (a 
 `.claude/skills/` instead of symlinking `.agents/skills/`); `skills update -p -y` may report success and change nothing, then diff
 against a fresh clone and re-`add` the skills that differ.
 
-**Precedence when they disagree:** this file's *Invariants* → the repo's own skills (`write-adr`, `bump-adam`) → vendored
+**Precedence when they disagree:** this file's *Invariants* → the repo's own skills (`write-adr`, `bump-adam`) → `aa-*` → vendored
 skills, adam-rs's `adam-*` first for anything about adam (e.g. `documentation-and-adrs` carries its own ADR template; ADRs
 here use `write-adr`'s format and numbering). Start with `using-agent-skills` if unsure which applies.
 
 | When you are… | Use |
 |---|---|
+| Starting any change; the gates, risk tiers and change records | **`aa-ssdlc`** (it routes to the other `aa-*` skills) |
 | Recording, amending or superseding a decision | **`write-adr`** (repo skill); `documentation-and-adrs` only for the reasoning style |
 | Bumping adam-rs / the coder pin | **`bump-adam`** (repo skill), starting from `adam-upgrade` |
 | A folder agent; what an adam agent supports; hosting adam in-process; the coder image; an adam `Store` or `Notifier` | `dev/README.md` "Add a fourth agent by writing a folder", `adam-agent-folder`, `adam-a2a-extensions`, `adam-embed`, `adam-coder-deploy`, `adam-store-adapter` |
