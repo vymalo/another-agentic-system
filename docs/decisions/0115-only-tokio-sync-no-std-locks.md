@@ -8,6 +8,11 @@ sidebarTitle: "0115 · Only tokio::sync, no std locks"
   <https://claude.ai/code/session_011WiJDpScs3rscaRKSiuPd1> and quoted below. The same rule was applied the same day to
   `vymalo/another-agentic-platform` (AD-081, PR 260) and to the operator's own backend; this record adopts it here, and
   the patterns below are theirs.
+- **Amended 2026-11-29:** `orch_cell::get_or_init` first ran `init` before trying to store its value, so threads that
+  arrived together on an empty cell each ran `init` and the losers' values were dropped; a side-effecting `init` (a
+  global tracing dispatcher) ran twice and crashed a test. It now runs `init` at most once: `OnceCell::get_or_init`
+  over an async block with no await, polled by hand, with `yield_now` while another thread initialises. The
+  idempotence requirement is gone. Source: <https://github.com/vymalo/another-adam-rs/pull/702>.
 
 ## Context
 
@@ -45,7 +50,7 @@ statics need a way that holds no lock at all.
    | Touched by code with no `await` (a `Drop`, a callback, a getter, a non-async method of a port, a fake, a captured log) | `orch_cell::Cell<T>`: a `tokio::sync::watch` channel with no receiver, changed in place with `send_modify` and read with `borrow`. `with(\|state\| ...)` takes a closure, so the state is never held across an await; `T` is `Send + Sync` |
    | Held by async code, or `T` is only `Send` | `tokio::sync::Mutex`, awaited. `orch-store-sqlite`'s connection (a `rusqlite::Connection` is not `Sync`) is one, locked on the runtime and moved owned into the blocking task, which replaces the semaphore of one it had beside the `Mutex` |
    | A counter, a flag | an atomic |
-   | A `static` computed once | `tokio::sync::OnceCell`, filled by `orch_cell::get_or_init` where there is no await (`init` must be idempotent: two threads that arrive together both run it) |
+   | A `static` computed once | `tokio::sync::OnceCell`, filled by `orch_cell::get_or_init` where there is no await (`init` runs at most once, as amended 2026-11-29) |
    | A pattern in the pure `orch-core` | `thread_local!`: each thread compiles its patterns once, on first use. No lock and no tokio, so invariant 5 holds |
    | A signal to another thread | `tokio::sync::mpsc`, `oneshot`, `watch`, `Notify`; a test thread that must wait on one waits inside `Runtime::block_on` |
 

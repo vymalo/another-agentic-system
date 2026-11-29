@@ -21,7 +21,7 @@ assert_eq!(seen.get(), vec!["a".to_owned()]);
 | `get()` | A copy of the state (`T: Clone`) |
 | `set(value)`, `replace(value)`, `take()` | Replace the state; `replace` returns the old one, `take` leaves the default |
 
-| `get_or_init(&once_cell, \|\| value)` | `OnceCell::get_or_init` for code with no `await`: the `init` runs at most once per winner and must be idempotent (see below) |
+| `get_or_init(&once_cell, \|\| value)` | `OnceCell::get_or_init` for code with no `await`: `init` runs at most once (see below) |
 | `OnceCell` | `tokio::sync::OnceCell`, re-exported, for a `static` (`OnceCell::const_new()`) |
 
 ## Rules
@@ -31,12 +31,12 @@ assert_eq!(seen.get(), vec!["a".to_owned()]);
 - **`T: Send + Sync`.** A `watch` channel lends `&T` to readers on any thread. A value that is only `Send` (a
   database connection, a boxed future) goes behind an awaited `tokio::sync::Mutex`.
 - **No poisoning.** A panic in the closure leaves the state as the closure left it.
-- **`get_or_init` can run `init` twice.** When two threads arrive together on an empty `OnceCell`, both run
-  `init` and the loser's value is dropped, so `init` must be idempotent. A compiled pattern, a generated key
-  pair or a `create_dir_all` is; a process-wide registration is not (check for what it makes first).
-- **`get_or_init` may yield its thread, never block it.** A `tokio::sync::OnceCell` reads as empty for the few
-  instructions in which another thread is storing its value; the loser keeps its value and `yield_now`s until that store
-  ends. Nothing waits on a lock.
+- **`get_or_init` runs `init` once.** When threads arrive together on an empty `OnceCell`, one runs `init` to
+  completion and the others yield their thread until the value is there. `init` has no await and must not call
+  `get_or_init` on the same cell, which would wait for itself. A side effect in `init`, such as a process-wide
+  registration, happens once.
+- **`get_or_init` may yield its thread, never block it.** The waiting threads call `yield_now` in a loop and take
+  no lock.
 - **No blocking.** There is no `blocking_lock` anywhere: `orchestrator/clippy.toml` refuses it.
 
 Tests: `cargo test -p orch-cell`.
