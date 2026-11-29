@@ -220,11 +220,12 @@ fi
 # The frames are cut into runs at each RUN_STARTED, and the agent's work is the run that carries its **text**: a run
 # holding a TEXT_MESSAGE_START. Everything else is a producer-initiated run of its own, which the projection opens for
 # any event that arrives while none is open (projector.rs `ensure_run`) and closes with RUN_FINISHED: the title and the
-# rename (state-only, docs/api/agui.md "Titles"), and — since the worker that held the delegate was killed and the row
-# was claimed twice — the redelivery's late `agent_status`, a `vymalo.status` activity and nothing else. Counting those
-# as "the agent's run" made this assertion fail on main (ANR-1593) while the agent had answered exactly once; what the
-# assertion exists for is a second **answer**, which is a second run with text. Any RUN_ERROR frame counts, in whatever
-# run.
+# rename (state-only, docs/api/agui.md "Titles"), the suggestions card (`vymalo.suggestions`, ADR 0035, which
+# dev/orchestrator.yaml turns on: docs/api/agui.md "Suggestions"), and — since the worker that held the delegate was
+# killed and the row was claimed twice — the redelivery's late `agent_status`, a `vymalo.status` activity and nothing
+# else. Counting those as "the agent's run" made this assertion fail on main (ANR-1593) while the agent had answered
+# exactly once; what the assertion exists for is a second **answer**, which is a second run with text. Any RUN_ERROR
+# frame counts, in whatever run.
 # shellcheck disable=SC2016 # a jq program: its $ are jq's
 agent_runs='def runs: reduce .[] as $f ([]; if $f.type == "RUN_STARTED" then . + [[$f]] elif length == 0 then . else .[length - 1] += [$f] end);
   def answers: any(.[]; .type == "TEXT_MESSAGE_START");
