@@ -1496,6 +1496,36 @@ impl ThreadStore for MemoryStore {
         })
     }
 
+    async fn admit_create_thread(
+        &self,
+        limit: u32,
+        new: NewThreadRecord,
+        first: Commit,
+    ) -> Result<Admission, StoreError> {
+        // One step per person: the same admission lock `admit_commit` takes, then the create, so a
+        // second first message of the same person counts this job.
+        let _admission = self.admission.lock().await;
+        let owner = new.owner.clone();
+        let running = {
+            let inner = self.lock();
+            let open = inner.outbox.iter().filter(|row| {
+                row.kind == OutboxKind::Delegate
+                    && matches!(row.status, OutboxStatus::Pending | OutboxStatus::Inflight)
+                    && inner
+                        .threads
+                        .get(&row.thread_id)
+                        .is_some_and(|e| e.record.owner == owner)
+            });
+            u32::try_from(open.count()).unwrap_or(u32::MAX)
+        };
+        if running >= limit {
+            return Ok(Admission::NoRoom { running });
+        }
+        self.create_thread(new, first)
+            .await
+            .map(|(thread, events)| Admission::Admitted(CommitOutcome::Applied { thread, events }))
+    }
+
     async fn commit(
         &self,
         thread: ThreadId,

@@ -1399,7 +1399,48 @@ impl<P: Ports> App<P> {
             child_of: None,
             now,
         };
-        match self.ports.store().create_thread(new, commit).await {
+        // A brand-new thread's first message is a job like any other (ADR 0081, decision 3): the
+        // guard is in the create's own transaction, and a person with no room waits and then parks
+        // exactly as a message on an existing thread does (`apply`).
+        let created = match access.admission() {
+            Some(limit) => {
+                let mut waiting_since: Option<Instant> = None;
+                loop {
+                    match self
+                        .ports
+                        .store()
+                        .admit_create_thread(limit.runs_at_once, new.clone(), commit.clone())
+                        .await
+                    {
+                        Ok(Admission::Admitted(CommitOutcome::Applied { thread, events })) => {
+                            break Ok((thread, events));
+                        }
+                        Ok(Admission::Admitted(other)) => {
+                            // a create cannot be a replay or a fenced commit
+                            break Err(orch_ports::StoreError::corrupt(format!(
+                                "a create answered {other:?}"
+                            )));
+                        }
+                        Ok(Admission::NoRoom { running }) => {
+                            let since = *waiting_since.get_or_insert_with(Instant::now);
+                            let waited = since.elapsed();
+                            if waited >= limit.wait {
+                                return Err(AppError::LimitReached {
+                                    limit: "runs_at_once",
+                                    in_use: running,
+                                    max: limit.runs_at_once,
+                                    retry_after: limit.wait,
+                                });
+                            }
+                            tokio::time::sleep(ADMISSION_POLL.min(limit.wait - waited)).await;
+                        }
+                        Err(e) => break Err(e),
+                    }
+                }
+            }
+            None => self.ports.store().create_thread(new, commit).await,
+        };
+        match created {
             Ok((thread, events)) => {
                 self.notify(Topic::Thread(id)).await;
                 self.notify(Topic::Outbox).await;
