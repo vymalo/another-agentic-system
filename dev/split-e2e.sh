@@ -218,11 +218,13 @@ fi
 
 # --- the events -----------------------------------------------------------------------------------------------------
 # The frames are cut into runs at each RUN_STARTED. A run whose frames are all RUN_STARTED, STATE_SNAPSHOT and
-# RUN_FINISHED holds no work of the agent (a title or a rename outside a run is one: docs/api/agui.md "Titles"),
-# so only the other runs are the agent's. Any RUN_ERROR frame counts, in whatever run.
+# RUN_FINISHED holds no work of the agent (a title or a rename outside a run is one: docs/api/agui.md "Titles"), and
+# neither does one that adds only the suggestions card (`vymalo.suggestions`, ADR 0035, which dev/orchestrator.yaml
+# turns on: docs/api/agui.md "Suggestions"), so only the other runs are the agent's. Any RUN_ERROR frame counts, in whatever run.
 # shellcheck disable=SC2016 # a jq program: its $ are jq's
 agent_runs='def runs: reduce .[] as $f ([]; if $f.type == "RUN_STARTED" then . + [[$f]] elif length == 0 then . else .[length - 1] += [$f] end);
-  def state_only: all(.[]; .type == "RUN_STARTED" or .type == "STATE_SNAPSHOT" or .type == "RUN_FINISHED");
+  def state_only: all(.[]; .type == "RUN_STARTED" or .type == "STATE_SNAPSHOT" or .type == "RUN_FINISHED"
+    or (.type == "ACTIVITY_SNAPSHOT" and .activityType == "vymalo.suggestions"));
   [runs[] | select(state_only | not)]'
 dones=$(jq -r "$agent_runs"' | [.[] | select(.[-1].type == "RUN_FINISHED" and (.[-1].outcome.type // "success") == "success")] | length' "$events" 2>/dev/null || echo '?')
 agent_total=$(jq -r "$agent_runs"' | length' "$events" 2>/dev/null || echo '?')
