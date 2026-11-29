@@ -1506,8 +1506,7 @@ impl ThreadStore for MemoryStore {
         // second first message of the same person counts this job.
         let _admission = self.admission.lock().await;
         let owner = new.owner.clone();
-        let running = {
-            let inner = self.lock();
+        let running = self.inner.with(|inner| {
             let open = inner.outbox.iter().filter(|row| {
                 row.kind == OutboxKind::Delegate
                     && matches!(row.status, OutboxStatus::Pending | OutboxStatus::Inflight)
@@ -1517,7 +1516,7 @@ impl ThreadStore for MemoryStore {
                         .is_some_and(|e| e.record.owner == owner)
             });
             u32::try_from(open.count()).unwrap_or(u32::MAX)
-        };
+        });
         if running >= limit {
             return Ok(Admission::NoRoom { running });
         }
