@@ -362,6 +362,7 @@ pub(crate) fn conclude(
                 signed_prompt: None,
                 // and no client: a rework names none
                 client: None,
+                subject: None,
             });
             job.attempt = next;
             // the agent goes again: a new turn

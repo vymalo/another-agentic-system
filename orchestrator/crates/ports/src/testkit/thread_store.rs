@@ -100,6 +100,7 @@ fn delegate(n: u128) -> NewOutbox {
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
         },
     }
 }
@@ -118,6 +119,7 @@ fn steer_row(n: u128) -> NewOutbox {
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
         },
     }
 }
@@ -2879,6 +2881,7 @@ pub async fn steer_rows_claim_beside_an_inflight_delegate<S: ThreadStore>(store:
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
         }
     );
     assert_eq!(stored.sent_at, None);
@@ -3122,6 +3125,7 @@ pub async fn a_requeued_steer_waits_behind_the_delegation_in_flight<S: ThreadSto
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
         }
     );
     assert_eq!(row.status, OutboxStatus::Pending);
@@ -3506,6 +3510,8 @@ fn busy_job() -> Job {
         after_stop_signed_prompt: Some(signed_prompt("eyJhbGciOiJFZERTQSJ9..aGVsZA-_x")),
         // ANR-1425: and the client the token of the held message named, held with them
         after_stop_client: Some("another-direct".to_owned()),
+        // ANR-1429: and the subject its credential named
+        after_stop_subject: Some("subject-of-the-held-message".to_owned()),
         // ADR 0026: the agents the job's messages mentioned, and the mentions of the held text
         mentioned: [AgentId::new("researcher"), AgentId::new("coder")].into(),
         // ADR 0061: the cap of the person's role on a mentioned agent, pinned by the mention
@@ -4385,6 +4391,7 @@ pub async fn delegate_rows_keep_their_mentions<S: ThreadStore>(store: S) {
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
             text: "\u{1F604} @researcher then @coder".to_owned(),
             release: None,
             new_job: false,
@@ -4452,6 +4459,7 @@ pub async fn steer_rows_keep_their_mentions<S: ThreadStore>(store: S) {
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
             text: "\u{1F604} @researcher then @coder".to_owned(),
             release: None,
             ui_catalog: None,
@@ -4508,6 +4516,7 @@ pub async fn steer_rows_keep_their_mentions<S: ThreadStore>(store: S) {
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
             text: "\u{1F604} @researcher then @coder".to_owned(),
             release: None,
             new_job: false,
@@ -4549,6 +4558,7 @@ pub async fn steer_rows_keep_their_mentions<S: ThreadStore>(store: S) {
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
             text: "\u{1F604} @researcher then @coder".to_owned(),
             release: None,
             new_job: false,
@@ -4579,6 +4589,7 @@ pub async fn ui_catalog_roundtrip<S: ThreadStore>(store: S) {
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
             text: format!("do {n}"),
             release: None,
             new_job: false,
@@ -4620,6 +4631,7 @@ pub async fn ui_catalog_roundtrip<S: ThreadStore>(store: S) {
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
             text: "do 1".into(),
             release: None,
             new_job: false,

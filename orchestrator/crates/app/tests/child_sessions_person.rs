@@ -631,6 +631,7 @@ async fn a_helper_thread_takes_no_mentions() {
                 pick: None,
                 signed_prompt: None,
                 client: None,
+                subject: None,
             },
             None,
         )

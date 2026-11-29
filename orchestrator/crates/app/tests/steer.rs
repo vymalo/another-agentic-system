@@ -506,6 +506,7 @@ async fn mention_coder(app: &TestApp, id: ThreadId) {
                 pick: None,
                 signed_prompt: None,
                 client: None,
+                subject: None,
                 user: alice(),
                 text: "echo @coder later".to_owned(),
                 message_id: Some("m-2".to_owned()),

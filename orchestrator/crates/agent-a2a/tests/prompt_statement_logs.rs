@@ -39,6 +39,10 @@ impl PromptSigner for FixedSigner {
     fn state(&self) -> SignerState {
         SignerState::Ready
     }
+
+    fn not_after(&self) -> Option<orch_core::Timestamp> {
+        orch_core::Timestamp::from_second(orch_core::Timestamp::now().as_second() + 3600).ok()
+    }
 }
 
 /// A `tracing` writer that keeps what it is given.

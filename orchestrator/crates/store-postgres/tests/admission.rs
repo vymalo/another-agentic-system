@@ -89,6 +89,7 @@ fn a_job(owner: &UserId) -> Commit {
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
         },
     };
     commit(ThreadState::Queued, vec![message], vec![delegate])

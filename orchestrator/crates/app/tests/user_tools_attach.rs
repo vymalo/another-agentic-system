@@ -115,6 +115,7 @@ type Stack = PortSet<
 
 fn principal(email: &str, roles: &[&str]) -> Principal {
     Principal {
+        subject: None,
         roles: roles.iter().map(|r| Role::new(*r)).collect(),
         ..Principal::of(UserId::new(email))
     }
@@ -974,6 +975,7 @@ async fn every_entry_that_starts_a_job_detaches_what_the_owner_may_no_longer_use
                 pick: None,
                 signed_prompt: None,
                 client: None,
+                subject: None,
             },
             None,
         )

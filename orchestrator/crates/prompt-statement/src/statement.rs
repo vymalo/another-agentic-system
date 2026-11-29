@@ -28,6 +28,19 @@ pub fn statement_exp(iat: u64, leaf_not_after: u64) -> u64 {
     iat.saturating_add(MAX_LIFETIME_SECS).min(leaf_not_after)
 }
 
+/// [`statement_exp`] from the signer's `notAfter`, which a signer may not have.
+///
+/// A signer that reports no `notAfter` (the port's `PromptSigner::not_after`) cannot bound `exp`, and `exp` is
+/// **refused rather than guessed**: [`StatementError::NoExpiry`]. The orchestrator's own mistake, never the person's.
+///
+/// # Errors
+/// [`StatementError::NoExpiry`] when `leaf_not_after` is `None`.
+pub fn statement_exp_of(iat: u64, leaf_not_after: Option<u64>) -> Result<u64, StatementError> {
+    leaf_not_after
+        .map(|not_after| statement_exp(iat, not_after))
+        .ok_or(StatementError::NoExpiry)
+}
+
 /// What started the run the statement is for: the contract's `src`. Closed on purpose.
 ///
 /// It is also the value the core carries from intake to the send, inside the person's signed
@@ -205,6 +218,9 @@ pub enum StatementError {
     /// person's.
     #[error("a statement lives more than zero seconds and at most a day")]
     Lifetime,
+    /// The signer reports no `notAfter`: there is no end to bound `exp` with, and it is refused rather than guessed.
+    #[error("the signer's certificate has no end to bound the statement's exp with")]
+    NoExpiry,
 }
 
 impl StatementError {
@@ -236,6 +252,7 @@ impl StatementError {
         match self {
             StatementError::Mismatch(_) | StatementError::Unbound => "mismatch",
             StatementError::Lifetime => "lifetime",
+            StatementError::NoExpiry => "no_expiry",
         }
     }
 }

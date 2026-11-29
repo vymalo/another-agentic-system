@@ -56,6 +56,7 @@ impl Drop for Rig {
 
 fn principal(email: &str, roles: &[&str]) -> Principal {
     Principal {
+        subject: None,
         roles: roles.iter().map(|r| Role::new(*r)).collect(),
         ..Principal::of(orch_core::UserId::new(email))
     }
@@ -81,6 +82,7 @@ impl Rig {
         // A token that ran out a day ago, and one that runs out in a day.
         let now = orch_core::Timestamp::now();
         let expiring = |email: &str, seconds: i64| Principal {
+            subject: None,
             expires_at: Some(orch_core::Timestamp::from_second(now.as_second() + seconds).unwrap()),
             ..principal(email, &["user"])
         };

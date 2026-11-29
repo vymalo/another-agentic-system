@@ -74,6 +74,7 @@ fn user_message(text: &str) -> Input {
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
     }
 }
 
@@ -92,6 +93,7 @@ fn stop_and_send(text: &str) -> Input {
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
     }
 }
 
@@ -242,6 +244,7 @@ fn a_message_to_a_child_that_mentions_an_agent_is_refused_and_writes_nothing() {
                     pick: None,
                     signed_prompt: None,
                     client: None,
+                    subject: None,
                 }
             } else {
                 Input::UserMessage {
@@ -258,6 +261,7 @@ fn a_message_to_a_child_that_mentions_an_agent_is_refused_and_writes_nothing() {
                     pick: None,
                     signed_prompt: None,
                     client: None,
+                    subject: None,
                 }
             };
             assert_eq!(
@@ -283,6 +287,7 @@ fn a_message_to_a_child_that_mentions_an_agent_is_refused_and_writes_nothing() {
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
     };
     assert!(transition(&Snapshot::new(Done), &plain).is_ok());
 }

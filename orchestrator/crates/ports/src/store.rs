@@ -315,6 +315,14 @@ pub enum OutboxPayload {
         /// before the field existed, and for a message with no client to name.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         client: Option<String>,
+        /// The credential's token subject (`sub`, ADR 0087, ANR-1429), as the intake received it: the
+        /// statement's `sub`, an opaque subject the issuer assigned and **never** the owner key (the
+        /// e-mail). **Not conversation content**: it is in no event, frame, step or export, and the
+        /// row keeps it so that a redelivery signs the same `sub`. `None` for a credential that
+        /// names no token subject (the proxy header, an MCP static token): the dispatcher then
+        /// builds no statement rather than name an e-mail.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        subject: Option<String>,
     },
     /// Delegate the user's action on an A2UI surface (ADR 0013), with the time it happened. It is
     /// a `delegate` row like a message: the same claim, resume and retry rules apply.
@@ -432,6 +440,14 @@ pub enum OutboxPayload {
         /// the delegation it becomes keeps it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         client: Option<String>,
+        /// The credential's token subject (`sub`, ADR 0087, ANR-1429), as the intake received it: the
+        /// statement's `sub`, an opaque subject the issuer assigned and **never** the owner key (the
+        /// e-mail). **Not conversation content**: it is in no event, frame, step or export, and the
+        /// row keeps it so that a redelivery signs the same `sub`. `None` for a credential that
+        /// names no token subject (the proxy header, an MCP static token): the dispatcher then
+        /// builds no statement rather than name an e-mail.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        subject: Option<String>,
     },
     /// Ask `agent` to do `text` for the job's agent (`orch_core::Command::Ask`, ADR 0026). `job` and
     /// `ask` say which ask of which job this is: a row whose ask has ended (its deadline, a stop,
@@ -563,6 +579,7 @@ impl OutboxPayload {
                 pick,
                 signed_prompt,
                 client,
+                subject,
             } => Some(OutboxPayload::Delegate {
                 text: text.clone(),
                 release: release.clone(),
@@ -575,6 +592,7 @@ impl OutboxPayload {
                 pick: pick.clone(),
                 signed_prompt: signed_prompt.clone(),
                 client: client.clone(),
+                subject: subject.clone(),
             }),
             OutboxPayload::Delegate { .. }
             | OutboxPayload::Action { .. }
@@ -1721,6 +1739,7 @@ mod payload_tests {
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
             text: "echo @coder".to_owned(),
             release: None,
             ui_catalog: None,

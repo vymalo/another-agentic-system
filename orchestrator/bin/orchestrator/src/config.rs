@@ -1413,6 +1413,14 @@ impl PromptSigner for ConfiguredSigner {
             ConfiguredSigner::Static(signer) => signer.state(),
         }
     }
+
+    fn not_after(&self) -> Option<orch_core::Timestamp> {
+        match self {
+            ConfiguredSigner::None => None,
+            #[cfg(feature = "prompt-signer-static")]
+            ConfiguredSigner::Static(signer) => signer.not_after(),
+        }
+    }
 }
 
 /// The complete, validated configuration.

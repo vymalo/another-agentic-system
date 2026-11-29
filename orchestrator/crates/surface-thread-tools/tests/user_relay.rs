@@ -457,6 +457,7 @@ fn policy() -> Policy {
 /// Alice with the roles she has after the permission is taken from her.
 fn alice_limited() -> orch_ports::Principal {
     orch_ports::Principal {
+        subject: None,
         roles: [Role::new("limited")].into_iter().collect(),
         ..orch_ports::Principal::of(UserId::new(ALICE))
     }

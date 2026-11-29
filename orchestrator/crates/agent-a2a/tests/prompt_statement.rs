@@ -54,6 +54,10 @@ impl PromptSigner for RecordingSigner {
     fn state(&self) -> SignerState {
         SignerState::Ready
     }
+
+    fn not_after(&self) -> Option<orch_core::Timestamp> {
+        orch_core::Timestamp::from_second(orch_core::Timestamp::now().as_second() + 3600).ok()
+    }
 }
 
 fn client() -> A2aAgentClient {
@@ -264,6 +268,10 @@ impl PromptSigner for RenewingSigner {
     fn state(&self) -> SignerState {
         SignerState::Unavailable
     }
+
+    fn not_after(&self) -> Option<orch_core::Timestamp> {
+        None
+    }
 }
 
 /// A signer that failed for good: never a retry.
@@ -278,6 +286,10 @@ impl PromptSigner for BrokenSigner {
 
     fn state(&self) -> SignerState {
         SignerState::Ready
+    }
+
+    fn not_after(&self) -> Option<orch_core::Timestamp> {
+        orch_core::Timestamp::from_second(orch_core::Timestamp::now().as_second() + 3600).ok()
     }
 }
 
@@ -331,6 +343,26 @@ async fn a_resumed_answer_attests_resume() {
 
 /// The configured signer signs the statement: a real `StaticPromptSigner` over the test-only key,
 /// the way the binary hands its `ConfiguredSigner` to the client (ANR-1425).
+/// The static signer, with a leaf that ends in an hour whatever the vector's certificate says.
+struct LeafEndsLater(orch_prompt_signer_static::StaticPromptSigner);
+
+impl PromptSigner for LeafEndsLater {
+    fn sign(
+        &self,
+        payload: &AttestedPayload,
+    ) -> impl Future<Output = Result<SignedStatement, SignerError>> + Send {
+        PromptSigner::sign(&self.0, payload)
+    }
+
+    fn state(&self) -> SignerState {
+        PromptSigner::state(&self.0)
+    }
+
+    fn not_after(&self) -> Option<orch_core::Timestamp> {
+        orch_core::Timestamp::from_second(orch_core::Timestamp::now().as_second() + 3600).ok()
+    }
+}
+
 #[tokio::test]
 async fn the_configured_key_signs_the_statement() {
     use base64::Engine as _;
@@ -341,6 +373,9 @@ async fn the_configured_key_signs_the_statement() {
     let key = std::fs::read_to_string(vectors.join("orchestrator.test-only.key.pem")).unwrap();
     let chain = std::fs::read_to_string(vectors.join("chain.test-only.pem")).unwrap();
     let signer = orch_prompt_signer_static::StaticPromptSigner::from_pem(&key, &chain).unwrap();
+    // The vector's leaf is a test certificate with a fixed, short validity that has ended: the
+    // statement's exp is bounded by the leaf's end, so the test lends it an end of its own.
+    let signer = LeafEndsLater(signer);
     let fake = agent(true).await;
     let ep = fake.endpoint("coder", None);
     send(
@@ -375,6 +410,37 @@ async fn the_configured_key_signs_the_statement() {
     let payload: Value = serde_json::from_slice(&decode(payload)).unwrap();
     assert_eq!(payload["sub"], "alice@example.com");
     assert_eq!(payload["thread"], "thread-1");
+}
+
+/// A leaf that has ended bounds the statement to nothing: the message is not sent at all, rather
+/// than signed with an `exp` no verifier would accept (ANR-1429). The contract vectors' chain
+/// ended on 2026-11-21, so it is the expired leaf here — the other test lends that signer an end to
+/// exercise the signing path; this one asks what happens when nobody does.
+#[tokio::test]
+async fn a_leaf_that_ended_before_now_sends_no_statement() {
+    let vectors = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../prompt-signer-static/tests/vectors");
+    let key = std::fs::read_to_string(vectors.join("orchestrator.test-only.key.pem")).unwrap();
+    let chain = std::fs::read_to_string(vectors.join("chain.test-only.pem")).unwrap();
+    let signer = orch_prompt_signer_static::StaticPromptSigner::from_pem(&key, &chain).unwrap();
+    assert!(
+        signer.not_after().is_some(),
+        "the vector leaf names an end, and it is in the past"
+    );
+    let fake = agent(true).await;
+    let ep = fake.endpoint("coder", None);
+    let err = match signed(Arc::new(signer), "https://models.test.invalid")
+        .send_stream(request(&ep, None))
+        .await
+    {
+        Ok(_) => panic!("an expired leaf sends no statement"),
+        Err(err) => err,
+    };
+    assert!(
+        matches!(err, orch_ports::AgentError::NotSent { .. }),
+        "{err:?}"
+    );
+    assert!(fake.calls().is_empty(), "the agent saw nothing");
 }
 
 /// A steer is a message like any other: it carries a statement of its own, not the one the run's

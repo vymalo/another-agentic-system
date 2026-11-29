@@ -32,7 +32,7 @@ use orch_core::PROMPT_STATEMENT_EXTENSION;
 use orch_ports::{
     AgentError, AttestedPayload, PromptRequest, PromptSigner, SignedStatement, SignerError,
 };
-use orch_prompt_statement::{A2aIds, JTI_LEN, Statement, hash_of, statement_exp};
+use orch_prompt_statement::{A2aIds, JTI_LEN, Statement, hash_of, statement_exp_of};
 use serde_json::{Map, Value};
 
 /// The future a signer's `sign` gives, boxed so that a signer can be a trait object.
@@ -46,11 +46,25 @@ pub(crate) type SigningFuture<'a> =
 pub(crate) trait Sign: Send + Sync + 'static {
     /// The compact JWS of `payload`, as [`PromptSigner::sign`] gives it.
     fn sign<'a>(&'a self, payload: &'a AttestedPayload) -> SigningFuture<'a>;
+
+    /// The end of the leaf's validity, as [`PromptSigner::not_after`] gives it.
+    fn not_after(&self) -> Option<u64>;
+
+    /// Whether the signer is renewing its certificate ([`PromptSigner::state`] is `Unavailable`).
+    fn renewing(&self) -> bool;
 }
 
 impl<T: PromptSigner> Sign for T {
     fn sign<'a>(&'a self, payload: &'a AttestedPayload) -> SigningFuture<'a> {
         Box::pin(PromptSigner::sign(self, payload))
+    }
+
+    fn not_after(&self) -> Option<u64> {
+        PromptSigner::not_after(self).and_then(|end| u64::try_from(end.as_second()).ok())
+    }
+
+    fn renewing(&self) -> bool {
+        PromptSigner::state(self) == orch_ports::SignerState::Unavailable
     }
 }
 
@@ -89,9 +103,21 @@ pub(crate) async fn entry(
     let statement = Statement {
         aud: aud.to_owned(),
         iat,
-        // The leaf's `notAfter` is the signer's to know and the verifier's to check; the statement
-        // never lives longer than a day (`statement_exp`'s own bound).
-        exp: statement_exp(iat, u64::MAX),
+        // The statement never lives longer than a day, and never past the leaf's end: a signer that
+        // reports no end (no certificate) refuses rather than guesses, so no statement is sent.
+        // A signer that is renewing has no certificate, so no end either: that is a wait (a
+        // retryable error), not a refusal, exactly as it is when it is asked to sign.
+        exp: statement_exp_of(iat, signer.not_after()).map_err(|e| {
+            if signer.renewing() {
+                AgentError::Unavailable {
+                    detail: "the prompt signer is unavailable (renewing)".to_owned(),
+                }
+            } else {
+                AgentError::NotSent {
+                    detail: format!("the statement's exp is refused: {e}"),
+                }
+            }
+        })?,
         jti,
         src: prompt.src,
         sub: prompt.sub.clone(),

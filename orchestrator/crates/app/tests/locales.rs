@@ -158,6 +158,7 @@ async fn a_message_the_person_sends_into_the_thread_carries_its_own_locale() {
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
         },
         None,
     )

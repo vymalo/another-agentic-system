@@ -21,8 +21,9 @@
 # the orchestrator does not verify it).
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
-#   * the coder's model calls carry `Prompt-Statement` (a compact JWS whose payload names the person, the client, the thread,
-#     the agent, `src: chat`, the configured `aud` and a `content_sha256`) and `Prompt-User-Signature` equal to the envelope;
+#   * the coder's model calls carry `Prompt-Statement` (a compact JWS whose payload names the person by their token's `sub`
+#     — never their e-mail, ANR-1429 — the client, the thread, the agent, `src: chat`, the configured `aud` and a
+#     `content_sha256`) and `Prompt-User-Signature` equal to the envelope;
 #   * every model call of the run carries the same statement;
 #   * `mock-coder`, whose card does not list the extension, gets no `A2A-Extensions` naming it and no metadata URI;
 #   * the statement is in no orchestrator log line, in no frame of the run and in no export of the thread.
@@ -84,6 +85,11 @@ uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7
 
 expect() { # expect DESCRIPTION ACTUAL EXPECTED
   if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: expected '$3', got '$2'"; fi
+}
+
+subject_of() { # subject_of EMAIL: the mock issuer's stable `sub` for an address (dev/mock-oidc/server.mjs, subjectOf)
+  python3 -c 'import hashlib,sys;print("mock-"+hashlib.sha256(sys.argv[1].encode()).hexdigest()[:16])' "$1" 2>/dev/null ||
+    { echo "subject_of: python3 is required" >&2; exit 2; }
 }
 
 api() { # api HEADER METHOD PATH: the body on stdout, non-zero when the status is not 2xx
@@ -189,7 +195,9 @@ expect "the model call carries the person's envelope" "$signature" "$envelope"
 if [ -n "$statement" ]; then
   payload=$(payload_of "$statement" 2>/dev/null || true)
   # `agent` is the agent card's name, lower-cased (`Adam` -> `adam`), not the `agents.yaml` id.
-  for pair in "sub=prompt-signature@example.com" "azp=dev-signing" "thread=$thread" "agent=adam" "src=chat" "aud=$aud"; do
+  # `sub` is the credential's token subject, never the person's e-mail (ANR-1429): the mock issuer
+  # gives every address an opaque one.
+  for pair in "sub=$(subject_of prompt-signature@example.com)" "azp=dev-signing" "thread=$thread" "agent=adam" "src=chat" "aud=$aud"; do
     key=${pair%%=*} want=${pair#*=}
     got=$(printf '%s' "$payload" | jq -r --arg k "$key" '.[$k] // empty' 2>/dev/null || true)
     expect "the statement's $key" "$got" "$want"

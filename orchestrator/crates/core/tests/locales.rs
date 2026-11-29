@@ -36,6 +36,7 @@ fn said(text: &str, locale: Option<&str>) -> Input {
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
     }
 }
 
@@ -54,6 +55,7 @@ fn stop(text: &str, locale: Option<&str>) -> Input {
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
     }
 }
 
@@ -169,6 +171,7 @@ fn a_redelivery_carries_the_locale_its_message_recorded() {
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
         },
     );
     assert_eq!(sent(&cmds), Some(tag("fr-FR")), "the delegation carries it");
@@ -196,6 +199,7 @@ fn a_redelivery_carries_the_locale_its_message_recorded() {
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
         },
     );
     assert_eq!(sent(&cmds), None);

@@ -21,6 +21,9 @@ use orch_ports::{AgentError, OutboxPayload, ThreadStore};
 use serde_json::json;
 use support::*;
 
+/// The credential's token subject: the statement's `sub`, never the e-mail (ANR-1429).
+const SUBJECT: &str = "3b1d7e52-6a40-4c18-9f0e-a1c2d3e4f501";
+
 /// A compact JWS of three base64url parts with a detached payload: what a signing app sends.
 const ENVELOPE: &str =
     "eyJhbGciOiJFZERTQSIsImtpZCI6ImRldmljZS0xI3YxIn0..c2lnbmF0dXJlLW9mLXRoZS1wcm9tcHQ";
@@ -175,6 +178,7 @@ fn signed_stop(text: &str, envelope: &str) -> Input {
         pick: None,
         signed_prompt: Some(signed(envelope)),
         client: None,
+        subject: None,
     }
 }
 
@@ -354,8 +358,13 @@ async fn a_repeat_of_a_signed_stop_is_a_duplicate_and_another_message_is_a_confl
     assert_eq!(after, before, "nothing was written");
 }
 
-/// A thread created with a first message that carries `client`.
-async fn start_with_client(w: &World, text: &str, client: Option<&str>) -> ThreadId {
+/// A thread created with a first message that carries `client` and `subject`.
+async fn start_with_client(
+    w: &World,
+    text: &str,
+    client: Option<&str>,
+    subject: Option<&str>,
+) -> ThreadId {
     let app = w.app();
     let thread = ThreadId(uuid::Uuid::now_v7());
     match app
@@ -366,6 +375,7 @@ async fn start_with_client(w: &World, text: &str, client: Option<&str>) -> Threa
             Inbound {
                 origin: Origin::Agui,
                 client: client.map(str::to_owned),
+                subject: subject.map(str::to_owned),
                 ..Inbound::default()
             },
         )
@@ -382,7 +392,7 @@ async fn start_with_client(w: &World, text: &str, client: Option<&str>) -> Threa
 #[tokio::test]
 async fn the_client_rides_the_row_and_the_send_and_is_in_no_event() {
     let w = World::new();
-    let thread = start_with_client(&w, "echo hi", Some("another-direct")).await;
+    let thread = start_with_client(&w, "echo hi", Some("another-direct"), Some(SUBJECT)).await;
 
     // The row carries it, so a redelivery signs the same `azp`.
     let rows = w.store.list_open_outbox(thread).await.unwrap();
@@ -415,7 +425,7 @@ async fn the_client_rides_the_row_and_the_send_and_is_in_no_event() {
         sent,
         [Some(orch_ports::PromptRequest {
             thread: thread.to_string(),
-            sub: "alice@example.com".to_owned(),
+            sub: SUBJECT.to_owned(),
             azp: "another-direct".to_owned(),
             src: orch_ports::PromptSource::Chat,
         })],
@@ -431,7 +441,7 @@ async fn the_client_rides_the_row_and_the_send_and_is_in_no_event() {
 #[tokio::test]
 async fn a_message_with_no_client_hands_the_adapter_none() {
     let w = World::new();
-    let thread = start_with_client(&w, "echo hi", None).await;
+    let thread = start_with_client(&w, "echo hi", None, None).await;
     let run = spawn_dispatcher(&w.app(), fast(), "d1");
     wait_state(&w.app(), &alice(), thread, ThreadState::Done).await;
     run.shutdown().await;
@@ -445,6 +455,28 @@ async fn a_message_with_no_client_hands_the_adapter_none() {
         })
         .collect();
     assert_eq!(sent, [None]);
+}
+
+/// A credential that names no token subject hands the adapter none, even with a client: the
+/// statement's `sub` is never the owner key (ANR-1429), so no statement is built rather than one
+/// naming the e-mail.
+#[tokio::test]
+async fn a_message_with_no_subject_hands_the_adapter_none() {
+    let w = World::new();
+    let thread = start_with_client(&w, "echo hi", Some("another-direct"), None).await;
+    let run = spawn_dispatcher(&w.app(), fast(), "d1");
+    wait_state(&w.app(), &alice(), thread, ThreadState::Done).await;
+    run.shutdown().await;
+    let sent: Vec<Option<orch_ports::PromptRequest>> = w
+        .agent
+        .sends()
+        .into_iter()
+        .filter_map(|call| match call {
+            Call::Send(call) => Some(call.prompt.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sent, [None], "no subject, no statement");
 }
 
 /// A helper start's signed prompt (ANR-1441): the envelope **and** the claims ADR 0087 decided for

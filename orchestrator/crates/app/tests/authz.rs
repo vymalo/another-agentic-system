@@ -31,6 +31,7 @@ use support::*;
 
 fn principal(email: &str, roles: &[&str]) -> Principal {
     Principal {
+        subject: None,
         roles: roles.iter().map(|r| Role::new(*r)).collect(),
         ..Principal::of(orch_core::UserId::new(email))
     }
@@ -243,6 +244,7 @@ async fn an_administrator_reads_and_changes_only_their_own_threads() {
                     pick: None,
                     signed_prompt: None,
                     client: None,
+                    subject: None,
                     user: root.user.clone(),
                     text: "hi".into(),
                     message_id: None,
@@ -623,6 +625,7 @@ async fn agents_are_listed_described_and_invoked_by_the_roles_that_name_them() {
                     pick: None,
                     signed_prompt: None,
                     client: None,
+                    subject: None,
                     user: chat.user.clone(),
                     text: "x".into(),
                     message_id: None,

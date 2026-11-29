@@ -75,6 +75,7 @@ async fn nothing_a_prompt_holds_is_in_any_log_line() {
     auth.allow(
         "alice",
         Principal {
+            subject: None,
             roles: [Role::new("sharer")].into_iter().collect(),
             ..Principal::of(UserId::new("alice@example.com"))
         },
@@ -82,6 +83,7 @@ async fn nothing_a_prompt_holds_is_in_any_log_line() {
     auth.allow(
         "carol",
         Principal {
+            subject: None,
             roles: [Role::new("user"), Role::new("zqrolezq")]
                 .into_iter()
                 .collect(),

@@ -17,7 +17,7 @@ An **adapter** of the `Authenticator` port in [`orch-ports`](../ports/README.md)
 
 - `HeaderAuth::new()` reads `Credentials::identity_header` (the API hands over `X-Auth-Request-Email`) and
   nothing else, **never the bearer token**. A value that is an e-mail address (non-empty, with an `@`, after
-  trimming) is the user, lower-cased by `UserId::new`; the `Principal` has that e-mail, no name and no roles.
+  trimming) is the user, lower-cased by `UserId::new`; the `Principal` has that e-mail, no name, no roles, no token subject (`subject: None`: a header names none, so no prompt statement is attested for it rather than naming the e-mail, ANR-1429) and no client.
 - A header that is present and is not an address is `AuthError::Invalid`, **even when a development user is
   configured**.
 - No header: the development user (`HeaderAuth::with_dev_user`, `auth.devUser` / `AUTH_DEV_USER`) when there is

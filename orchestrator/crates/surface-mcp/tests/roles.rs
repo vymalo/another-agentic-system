@@ -199,6 +199,7 @@ async fn start_job_under_a_capped_role_runs_at_the_cap_not_at_the_agents_default
         .app
         .list_events(
             &orch_ports::Principal {
+                subject: None,
                 roles: [Role::new("chat")].into(),
                 ..orch_ports::Principal::of(orch_core::UserId::new(CAROL))
             },

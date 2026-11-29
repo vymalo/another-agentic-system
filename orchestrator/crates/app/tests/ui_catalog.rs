@@ -42,6 +42,7 @@ fn message(text: &str, catalog: Option<&UiCatalogData>) -> Input {
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
         user: alice(),
         text: text.to_owned(),
         message_id: None,

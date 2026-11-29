@@ -132,6 +132,7 @@ mod tests {
 
     fn expiring(seconds: Option<i64>) -> Principal {
         Principal {
+            subject: None,
             expires_at: seconds.map(at),
             ..Principal::of(UserId::new("a@b.c"))
         }

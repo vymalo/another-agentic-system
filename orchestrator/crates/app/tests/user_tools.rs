@@ -441,6 +441,7 @@ fn policy() -> Policy {
 
 fn who(email: &str, roles: &[&str]) -> Principal {
     Principal {
+        subject: None,
         roles: roles.iter().map(|r| Role::new(*r)).collect(),
         ..Principal::of(UserId::new(email))
     }

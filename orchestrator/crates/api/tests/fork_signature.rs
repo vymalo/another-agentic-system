@@ -74,6 +74,7 @@ impl Drop for Harness {
 
 fn principal(email: &str, roles: &[&str], client_id: Option<&str>) -> Principal {
     Principal {
+        subject: None,
         roles: roles.iter().map(|r| Role::new(*r)).collect(),
         client_id: client_id.map(str::to_owned),
         ..Principal::of(orch_core::UserId::new(email))
