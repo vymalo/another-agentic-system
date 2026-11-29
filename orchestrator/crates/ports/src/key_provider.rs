@@ -52,6 +52,9 @@ pub enum KeyProvider {
 /// after the prefix.
 struct Shape {
     prefixes: &'static [&'static str],
+    /// Prefixes another provider issues inside this one's: an Anthropic key (`sk-ant-`) also starts
+    /// with OpenAI's `sk-`, and is refused as an OpenAI key.
+    foreign: &'static [&'static str],
     min: usize,
     max: usize,
     /// What the characters after the prefix may be.
@@ -103,18 +106,21 @@ impl KeyProvider {
         match self {
             KeyProvider::Anthropic => Shape {
                 prefixes: &["sk-ant-"],
+                foreign: &[],
                 min: 20,
                 max: 200,
                 after: base64urlish,
             },
             KeyProvider::GitHub => Shape {
                 prefixes: &["ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"],
+                foreign: &[],
                 min: 20,
                 max: 255,
                 after: github_chars,
             },
             KeyProvider::OpenAi => Shape {
                 prefixes: &["sk-"],
+                foreign: &["sk-ant-"],
                 min: 20,
                 max: 200,
                 after: base64urlish,
@@ -168,6 +174,9 @@ pub fn check_format(provider: KeyProvider, key: &str) -> Result<(), KeyFormatErr
     }
     if key.chars().any(char::is_whitespace) {
         return refuse("it holds white space");
+    }
+    if shape.foreign.iter().any(|prefix| key.starts_with(prefix)) {
+        return refuse("it starts with the prefix another provider issues");
     }
     let Some(rest) = shape
         .prefixes
