@@ -1919,6 +1919,7 @@ fn decide(
                 job.after_stop = None;
                 job.after_stop_signed_prompt = None;
                 job.after_stop_client = None;
+                job.after_stop_subject = None;
                 job.after_stop_mentions.clear();
                 job.after_stop_tier = None;
                 job.after_stop_tier_cap = None;
