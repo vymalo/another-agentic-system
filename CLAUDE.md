@@ -63,6 +63,7 @@ Scenario scripts, one per scenario, each asserting the chain end to end against 
 5. **The core is pure (orchestrator.md).** `transition(&state, &event)` has no I/O; protocols are closed enums (ADR 0004).
 6. **Swappable implementations (ADR 0009).** Every infrastructure boundary is a trait in the `ports` crate, with a conformance testkit; implementations are separate crates; binaries are only compositions. No implementation types in trait signatures. Swapping happens at build time (features + config, or your own composition root) — not via runtime plugins.
 7. **Naming:** this is the *orchestration layer*. "Harness" means an agent's internal framework in another-agentic-platform — don't reuse it here.
+8. **Only `tokio::sync` (ADR 0115).** No `std::sync` lock, condition variable, barrier, `Once`, `OnceLock`, `LazyLock` or `mpsc`, no `parking_lot`, `once_cell::sync` or `lazy_static`, in code, tests, test kits or build scripts, and no `blocking_*` call; `Arc` and atomics stay. `orchestrator/clippy.toml` fails the build on each. Synchronous state is an `orch_cell::Cell`, async state a `tokio::sync::Mutex`, a static a `OnceCell`; the pure `core` crate has none (a `thread_local!` for its patterns).
 
 ## Skills
 

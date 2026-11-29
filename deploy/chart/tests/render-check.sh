@@ -471,6 +471,13 @@ check "external search: the bearer is still the file of the orchestrator's secre
 check "external search: no search pod, Service, policy or Brave key" lacks 'another-agentic-websearch|brave|searxng'
 doc ExternalSecret another-agentic-orchestrator > "$sec"
 check "external search: the orchestrator's ExternalSecret reads search_mcp_token" sec_all 'secretKey: search-mcp-token$' 'property: search_mcp_token$'
+# The MCP revision of a tool server: left out when unset (an image from before the key refuses it), written when set.
+check "external search: no protocol unless set (the key is left out)" cfg_lacks 'protocol:'
+render --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp --set-string orchestrator.toolServers.websearch.protocol=2026-07-28 --set orchestrator.toolServers.context7.enabled=true --set-string orchestrator.toolServers.context7.protocol=legacy
+config_of config.yaml "$cfg"
+check "tool server protocol: websearch is 2026-07-28 and context7 is legacy, each on its own entry" sh -c "
+  awk '/id: websearch\$/{w=1} /id: context7\$/{w=0} w&&/protocol: .?2026-07-28.?\$/{n++} END{exit n!=1}' '$cfg' &&
+  awk '/id: context7\$/{c=1} c&&/protocol: legacy\$/{n++} END{exit n!=1}' '$cfg'"
 # The properties and a server's settings are values.
 render -f "$ws_values" --set externalSecrets.properties.searchMcpToken=other_token --set externalSecrets.properties.context7ApiKey=other_c7 --set externalSecrets.properties.braveApiKey=other_brave --set webSearch.provider=brave
 check "the three new AWS properties are values (a rename is a values change)" out_all 'property: other_token$' 'property: other_c7$' 'property: other_brave$'
@@ -569,6 +576,8 @@ refused "the websearch URL together with the search pod (one source of search)" 
 refused "the websearch URL with a credential in it" --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://user:pw@foundya.search.svc:8080/mcp
 refused "the websearch URL with a query" --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp?key=x
 refused "the websearch URL that is not http(s)" --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=ftp://foundya.search.svc/mcp
+refused_says "protocol must be" "a tool server protocol that is not a revision the orchestrator knows" -f "$ws_values" --set-string orchestrator.toolServers.websearch.protocol=2025-06-18
+refused_says "protocol must be" "a tool server protocol that is not a string" -f "$ws_values" --set orchestrator.toolServers.websearch.protocol=true
 refused "the Context7 tool server with no property for its key" --set orchestrator.toolServers.context7.enabled=true --set externalSecrets.properties.context7ApiKey=
 refused "the Context7 tool server over plain http (the key would travel in clear)" --set orchestrator.toolServers.context7.enabled=true --set orchestrator.toolServers.context7.url=http://mcp.context7.com/mcp
 refused "a Context7 URL with a credential in it" --set orchestrator.toolServers.context7.enabled=true --set orchestrator.toolServers.context7.url=https://user:key@mcp.context7.com/mcp

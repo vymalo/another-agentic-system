@@ -177,7 +177,7 @@ commented; the ones that matter:
 | `auth.browser.enabled`, `.clientId`, `.scope` | `false`, `another-agentic-web`, `openid email profile offline_access` | [tokens in the browser](#tokens-in-the-browser-adr-0054): the web signs in itself at the issuer as a public, DPoP-bound client, and the edge stops gating it. `false` (the render has no trace of it) until the Keycloak client is imported and the realm is set. Refused: as a string, with no client id, or a scope without `openid` |
 | `externalSecrets.*` | `ssegning-aws`, `prod/another-agentic/env`, 1 h | the store, the AWS secret, the property of each value |
 | `webSearch.enabled`, `webSearch.image.tag`, `webSearch.allowFrom`, `webSearch.egressExcept`, `egressExceptV6`, `webSearch.replicas`, `webSearch.resources` | `false`, `sha-0000000` (**bumped by CI** with the first image), the coder's pods (`app.kubernetes.io/instance: coder`), the private and special-purpose ranges, the same for IPv6, 1, 25m/64Mi and 256Mi | the [search pod](#web-search-and-context7); the placeholder tag is refused with `enabled: true` |
-| `orchestrator.toolServers.websearch.*`, `.context7.*` | `enabled: false` each; name, description, icon, `tools`, `agents` (empty: every agent), `timeoutSecs: 60`; Context7's `url`; websearch's `url` (empty: the chart's pod; a URL attaches another MCP search server, [ADR 0114](../../docs/decisions/0114-a-search-server-that-is-not-our-pod-is-attached-by-url.md)) | `toolServers` of the orchestrator's configuration: absent unless one is enabled |
+| `orchestrator.toolServers.websearch.*`, `.context7.*` | `enabled: false` each; name, description, icon, `tools`, `agents` (empty: every agent), `timeoutSecs: 60`, `protocol` (empty: left out, the orchestrator's `legacy`; `"legacy"` or `"2026-07-28"`, the MCP revision the server speaks); Context7's `url`; websearch's `url` (empty: the chart's pod; a URL attaches another MCP search server, [ADR 0114](../../docs/decisions/0114-a-search-server-that-is-not-our-pod-is-attached-by-url.md)) | `toolServers` of the orchestrator's configuration: absent unless one is enabled |
 | `externalSecrets.properties.braveApiKey`, `searchMcpToken`, `context7ApiKey` | `brave_api_key`, `search_mcp_token`, `context7_api_key` | the [three new properties](#the-aws-secret); read only by what is turned on |
 | `browser.enabled`, `.model`, `.contextWindow`, `.replicas`, `.resources` | `false`, `""` (= `chat.model`), `null`, `1` (anything else is refused), 50m/192Mi and 1Gi | [the browser agent](#the-browser-agent-adr-0057): adam-agent over `files/browser/` with the chart's adam image (`chat.image`); listed in the orchestrator's agents as `browser`, "Browser", unless `agents` lists that id. Off: nothing rendered |
 | `browser.obscura.image`, `.port`, `.resources` | `docker.io/h4ckf0r0day/obscura:0.2.4` by tag **and** digest, `9223`, 100m/256Mi and 1Gi | the sidecar; the port is the loopback port the folder's `mcp.json` names (change both or neither; 8080 is refused) |
@@ -1140,6 +1140,18 @@ orchestrator:
 externalSecrets:
   properties:
     searchMcpToken: foundya_token        # the AWS property that holds that server's bearer
+```
+
+**The MCP revision of a server.** `orchestrator.toolServers.websearch.protocol` and `.context7.protocol` are the `protocol` of the entry in `toolServers` (`docs/api/config.md`): empty (the default) leaves the key out, so the orchestrator opens with `initialize` (`legacy`) and an image from before the key still starts; `"2026-07-28"` opens with `server/discover` and sends the revision with every request. **foundya speaks only `2026-07-28`**: its `initialize` is refused (`-32022 Unsupported protocol version`) and a call without the `MCP-Protocol-Version` header is refused (`-32020`), so attaching it by `url` needs `protocol: "2026-07-28"` (quote it). Any other value is refused at render. *Verified 2026-11-29* on the render (`tests/render-check.sh`); the orchestrator side is `crates/tools-mcp`'s `a_server_that_speaks_only_the_new_revision_refuses_the_old_handshake`.
+
+```yaml
+orchestrator:
+  toolServers:
+    websearch:
+      enabled: true
+      url: http://foundya.my-namespace.svc:8080/mcp
+      tools: [web_search]
+      protocol: "2026-07-28"
 ```
  The AWS secret
 needs `search_mcp_token` for the pod (and `brave_api_key` with `provider: brave`), `search_mcp_token` for `websearch`, `context7_api_key` for `context7`.
