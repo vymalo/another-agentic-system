@@ -24,6 +24,7 @@ use crate::codec::{
     outbox_cols, outbox_from_row, parse_enum, thread_cols, thread_from_row, to_db, ts,
 };
 use crate::error::{SqlError, is_unique_violation, migrate_err, refused_while_starting, store_err};
+use crate::notify::notify;
 use crate::search;
 use crate::sql::{Executor, PgPool, Tx, query, query_as, query_scalar, retrying};
 use crate::usage;
@@ -527,13 +528,7 @@ impl PgStore {
         .await
         .map_err(store_err)?;
         let record = thread_from_row(&row)?;
-        notify_thread(&mut tx, new.id).await?;
-        if has_outbox {
-            notify_outbox(&mut *tx).await?;
-        }
-        if rearmed {
-            notify_inbox(&mut *tx).await?;
-        }
+        notify_commit(&mut tx, new.id, has_outbox, rearmed).await?;
         tx.commit().await.map_err(store_err)?;
         Ok(ChildThread::Created {
             thread: record,
@@ -1381,14 +1376,25 @@ fn job_json(job: &Job) -> Result<serde_json::Value, StoreError> {
     serde_json::to_value(job).map_err(|e| StoreError::corrupt_with("cannot serialise the job", e))
 }
 
-async fn notify_thread(tx: &mut Tx, thread: ThreadId) -> Result<(), StoreError> {
-    query("SELECT pg_notify($1, $2)")
-        .bind(CHANNEL_THREAD)
-        .bind(thread.to_string())
-        .execute(&mut **tx)
-        .await
-        .map(|_| ())
-        .map_err(store_err)
+/// The hints of one commit, in one statement (ANR-1703): the thread, and the outbox and the inbox
+/// when this commit has something new for them. Each is its own channel, so a listener hears each
+/// as its own topic, in the order the rows are given here.
+async fn notify_commit(
+    tx: &mut Tx,
+    thread: ThreadId,
+    outbox: bool,
+    inbox: bool,
+) -> Result<(), StoreError> {
+    let id = thread.to_string();
+    let mut rows: Vec<(&str, &str)> = Vec::with_capacity(3);
+    rows.push((CHANNEL_THREAD, id.as_str()));
+    if outbox {
+        rows.push((CHANNEL_OUTBOX, ""));
+    }
+    if inbox {
+        rows.push((CHANNEL_INBOX, ""));
+    }
+    notify(&mut *tx, &rows).await.map_err(store_err)
 }
 
 /// Finishes the thread's unsent messages (`delegate` and `steer` rows) as `skipped`: those
@@ -1416,20 +1422,14 @@ async fn skip_unsent_rows<'c, E: Into<Executor<'c>>>(
 }
 
 async fn notify_outbox<'c, E: Into<Executor<'c>>>(exec: E) -> Result<(), StoreError> {
-    query("SELECT pg_notify($1, '')")
-        .bind(CHANNEL_OUTBOX)
-        .execute(exec)
+    notify(exec, &[(CHANNEL_OUTBOX, "")])
         .await
-        .map(|_| ())
         .map_err(store_err)
 }
 
 async fn notify_inbox<'c, E: Into<Executor<'c>>>(exec: E) -> Result<(), StoreError> {
-    query("SELECT pg_notify($1, '')")
-        .bind(CHANNEL_INBOX)
-        .execute(exec)
+    notify(exec, &[(CHANNEL_INBOX, "")])
         .await
-        .map(|_| ())
         .map_err(store_err)
 }
 
@@ -1916,13 +1916,7 @@ async fn commit_in(
     if let (Some(lease), Some(outcome)) = (&commit.lease, commit.finishes_outbox.clone()) {
         finish_outbox_row(&mut tx, lease, outcome, commit.now).await?;
     }
-    notify_thread(&mut tx, thread).await?;
-    if has_outbox {
-        notify_outbox(&mut *tx).await?;
-    }
-    if rearmed {
-        notify_inbox(&mut *tx).await?;
-    }
+    notify_commit(&mut tx, thread, has_outbox, rearmed).await?;
     tx.commit().await.map_err(store_err)?;
     Ok(CommitOutcome::Applied {
         thread: record,
