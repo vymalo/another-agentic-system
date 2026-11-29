@@ -232,6 +232,10 @@ data:
       mode: jwt
       jwt:
         issuer: {{ .Values.auth.issuer | quote }}
+        {{- /* Only when set: the keys are read at the issuer's in-cluster Service, `iss` is still compared with `issuer`. The default render has no `jwksUrl` key. */}}
+        {{- if .Values.auth.jwksUrl }}
+        jwksUrl: {{ .Values.auth.jwksUrl | quote }}
+        {{- end }}
         audiences:
           {{- include "agentic.audiences" . | nindent 10 }}
         userClaim: {{ .Values.auth.userClaim | quote }}

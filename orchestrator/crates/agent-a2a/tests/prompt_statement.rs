@@ -22,8 +22,6 @@ type Payloads = Arc<Mutex<Vec<Vec<u8>>>>;
 
 /// A signer that records each payload it is given and answers a fixed, well-formed compact JWS.
 /// The payload names the person, so it is kept only for the test to read.
-type Payloads = Arc<Mutex<Vec<Vec<u8>>>>;
-
 struct RecordingSigner {
     payloads: Payloads,
 }

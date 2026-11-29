@@ -118,6 +118,7 @@ commented; the ones that matter:
 |---|---|---|
 | `host` | **required** | the public hostname, no scheme: the Ingress, the redirect URL, `server.publicUrl` |
 | `auth.issuer` | **required** | the OIDC issuer, https, no trailing slash |
+| `auth.jwksUrl` | `""` | `auth.jwt.jwksUrl`: where the orchestrator reads the issuer's keys, for example the issuer's in-cluster Service (`http://<service>.<namespace>.svc.cluster.local:<port>/jwks.json`), while `auth.issuer` stays the public name every `iss` carries. Empty: discovery at `auth.issuer`, and the render has no `jwksUrl` key. **Refused:** a string that is not `https://` or `http://` to a cluster-local name |
 | `auth.clientId` | `another-agentic` | the Keycloak client: oauth2-proxy's `--client-id`, the default audience, `--allowed-role=<clientId>:<allowedRole>` |
 | `auth.audiences`, `userClaim`, `rolesClaim`, `allowedRole` | `[]` (= the client id), `email`, `agentic_roles`, `user` | `auth.jwt.*` of the orchestrator. Behind the deployment's own BFF, with this chart's web and edge off, `userClaim: sub` and an `orchestrator` audience ([the BFF-only shape](#the-bff-only-shape-the-web-and-the-edge-off)) |
 | `auth.roles` | `user`, `admin`, both `scope: own` and both holding `thread.delete` | `auth.roles` of the orchestrator; a scope of `any` is refused. **A role you write yourself does not get `thread.delete` by itself** ([ADR 0043](../../docs/decisions/0043-deleting-a-thread-erases-it.md)): without it a person cannot delete a thread (403), which is how a legal hold is made, and the operator then erases them |

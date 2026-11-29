@@ -44,7 +44,7 @@
 #                  reaches them. SearXNG sends the queries to the public search engines, which see them: a third party,
 #                  like smee.io. Brave or Tavily instead: WEB_SEARCH_PROVIDER=brave plus BRAVE_API_KEY, or =tavily plus
 #                  TAVILY_API_KEY (.env.example); `searxng` then starts but is not asked;
-#   * mock-openai, mock-github, mock-github-mcp, git-server, mock-ci, mock-model
+#   * mock-openai, mock-github, mock-github-mcp, git-server, mock-ci, mock-model, mock-injector (which needs mock-openai)
 #                  move to the profile `offline-mocks`, which is never enabled: a real model, a real GitHub and
 #                  a real CI replace them. Do not enable that profile with this file;
 #   * orchestrator its configuration becomes dev/orchestrator.live.yaml (the same keys, no title model: that one is read from
@@ -246,6 +246,11 @@ services:
 
   mock-openai:
     profiles: !override [offline-mocks]
+  # The injector fronts mock-openai (the prompt-statement scenario): a mock like it, so it goes with the mocks. Without this
+  # the live override leaves `mock-injector` in the `app` profile with a dependency the file no longer enables, and Compose
+  # refuses the project (`service "mock-injector" depends on undefined service "mock-openai"`).
+  mock-injector:
+    profiles: !override [offline-mocks]
   mock-github:
     profiles: !override [offline-mocks]
   mock-github-mcp:
@@ -255,6 +260,8 @@ services:
   mock-ci:
     profiles: !override [offline-mocks]
   mock-model:
+    profiles: !override [offline-mocks]
+  mock-injector:
     profiles: !override [offline-mocks]
 
   orchestrator:
