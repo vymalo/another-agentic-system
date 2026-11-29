@@ -214,6 +214,14 @@ jobs:
       # startup, that listed servers give an agent no tools.
       - run: cargo clippy -p orchestrator --no-default-features --features auth-header,surface-thread-tools --bins --locked -- -D warnings
       - run: cargo test --workspace --locked
+      # The configuration the deployments write is one the binary accepts (ANR-959): the dev stack's
+      # file, and the chart's rendered one, through the binary's own `--check` (load, resolve the
+      # references, print every error, open no connection). `config-check.sh` exits 77 without helm.
+      - name: --check on the dev stack's configuration and the chart's
+        run: |
+          cargo build -p orchestrator --locked
+          ORCH_BIN="$PWD/target/debug/orchestrator" sh ../dev/check-config.sh
+          ORCH_BIN="$PWD/target/debug/orchestrator" sh ../deploy/chart/tests/config-check.sh
       # In-process agents (ADR 0015) are a Cargo feature of the binary, off by default and so
       # not covered by the workspace commands above: lint it, and run its own tests (the
       # binary hosting an echo agent, and the roles splitting the work) against the database.

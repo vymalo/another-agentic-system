@@ -69,11 +69,12 @@ spec:
               containerPort: {{ .Values.orchestrator.internal.port }}
               protocol: TCP
             {{- end }}
+          args:
+            # The file, and nothing else: the process reads one YAML document (ADR 0034, and the
+            # cutover card that removes the legacy variables).
+            - --config
+            - /etc/orchestrator/config.yaml
           env:
-            - name: ORCH_CONFIG_FILE
-              value: /etc/orchestrator/config.yaml
-            - name: RUST_LOG
-              value: {{ .Values.orchestrator.logLevel | quote }}
             {{- if include "agentic.db.pooler" . }}
             {{- /* The two URLs of the database behind a pooler, composed by the kubelet from the app Secret's own keys (`username`, `password`, `dbname`): `$(NAME)` is
                    expanded from the variables above it in this list, and the Deployment holds the references, never the password. CloudNativePG makes the password of 64

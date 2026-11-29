@@ -154,7 +154,7 @@ pub async fn run_command(command: OwnersArgs, args: Args, matches: &ArgMatches) 
         .log_format
         .as_deref()
         .map_or(loaded.log_format, |v| LogFormat::parse(Some(v)));
-    logging::init_stderr(format);
+    logging::init_stderr(format, None);
     let url = loaded.connection_url().expose_secret();
 
     match command {

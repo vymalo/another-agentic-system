@@ -115,7 +115,7 @@ pub async fn run_command(command: UsageArgs, args: Args, matches: &ArgMatches) -
         .log_format
         .as_deref()
         .map_or(loaded.log_format, |v| LogFormat::parse(Some(v)));
-    logging::init_stderr(format);
+    logging::init_stderr(format, None);
 
     match run(loaded.connection_url().expose_secret(), backfill.page).await {
         Ok(totals) => {

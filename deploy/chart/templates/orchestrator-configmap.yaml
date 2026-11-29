@@ -61,6 +61,7 @@ data:
       {{- end }}
     log:
       format: json
+      filter: {{ .Values.orchestrator.logLevel | quote }}
     database:
       {{- if include "agentic.db.pooler" . }}
       {{- /* With the pooler: the request pool goes through PgBouncer, and the migrations and the LISTEN connection to the database itself (docs/api/config.md, "Database behind a pooler"). Both are the

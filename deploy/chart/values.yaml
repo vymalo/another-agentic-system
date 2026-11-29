@@ -214,7 +214,9 @@ orchestrator:
       maxLifetimeMs: null
     # How long one statement of a request may run, in milliseconds, 0 to 3600000 (0 is no limit; the orchestrator's default is 30000).
     statementTimeoutMs: null
-  # RUST_LOG.
+  # The `tracing` filter, rendered as `log.filter` of the configuration file (docs/api/config.md):
+  # the `EnvFilter` grammar, so `info`, `warn,orch_app=debug` and so on. `rmcp=off` is added unless
+  # the filter names `rmcp` (orchestrator/crates/log-filter/README.md).
   logLevel: info
   # What is mounted (docs/api/config.md, `server.surfaces`). The edge routes agui and the resource API
   # to the web; thread-tools is reached by the agents inside the cluster, never through the edge.

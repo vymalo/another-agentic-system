@@ -121,7 +121,7 @@ mod command {
             .log_format
             .as_deref()
             .map_or(loaded.log_format, |v| LogFormat::parse(Some(v)));
-        logging::init_stderr(format);
+        logging::init_stderr(format, None);
 
         let current = loaded.keyring.current().to_string();
         match run(loaded).await {

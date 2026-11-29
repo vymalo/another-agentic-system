@@ -625,14 +625,19 @@ impl LogFormat {
     }
 }
 
-/// Logging. The filter is `RUST_LOG`, read before anything else (default `info,rmcp=off`; `rmcp=off`, the MCP
-/// library, is added to a `RUST_LOG` that does not name `rmcp`).
+/// Logging. The filter is `log.filter` (default `info,rmcp=off`: `rmcp=off`, the MCP library, is added to a
+/// filter that does not name `rmcp`); `RUST_LOG` still wins while it is set, and is deprecated.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Log {
     /// The format of a log line (default `json`). Replaces `LOG_FORMAT`.
     #[serde(default)]
     pub format: LogFormat,
+    /// The `tracing` filter of the process (default `info`): what `RUST_LOG` used to say, in the
+    /// file. Its grammar is the `tracing_subscriber` one (`info`, `orch_app=debug,warn`), so a
+    /// deployment that tuned `RUST_LOG` moves the same text here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter: Option<String>,
 }
 
 /// The Postgres database.

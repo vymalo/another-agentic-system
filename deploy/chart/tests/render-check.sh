@@ -3136,4 +3136,15 @@ check "values.yaml leaves the deployment's own values empty (host, issuer, model
 check "values.yaml has no value that looks like a secret" sh -c "! grep -Eq '(ghp_|github_pat_|sk-[A-Za-z0-9]{8}|-----BEGIN|AKIA[0-9A-Z]{16})' '$chart/values.yaml'"
 check "values.yaml has no latest tag" sh -c "! grep -Eq 'tag: \"?latest' '$chart/values.yaml'"
 
+# ---- The configuration the binary accepts (ANR-959) ---------------------------------------------------------------------
+# What the chart renders is a file the orchestrator loads: `config-check.sh` writes it out with the
+# Secret volume's files replaced by dummies and runs `--check`. It needs a binary, which this script
+# does not build (deploy.yml has no Rust toolchain): without ORCH_BIN it is skipped, and the
+# Orchestrator workflow runs it with one.
+if [ -n "${ORCH_BIN:-}" ]; then
+  check "the rendered configuration passes the binary's --check" sh "$here/config-check.sh"
+else
+  echo "skip  ORCH_BIN is not set: the rendered configuration was not checked by the binary"
+fi
+
 if [ "$fail" -eq 0 ]; then echo "render checks passed"; else echo "render checks FAILED"; exit 1; fi

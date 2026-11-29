@@ -1521,6 +1521,7 @@ fn project(
         shutdown_grace_secs: some(c.server.shutdown_grace_secs.to_string()),
         instance_id: c.server.instance_id.clone(),
         log_format: some(c.log.format.as_str().to_owned()),
+        log_filter: c.log.filter.clone(),
         database_pool_max_connections: some(pool.max_connections.to_string()),
         database_pool_min_connections: some(pool.min_connections.to_string()),
         database_pool_acquire_timeout_ms: some(pool.acquire_timeout_ms.to_string()),
