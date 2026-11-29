@@ -29,7 +29,7 @@ zeroize.workspace = true
 [dev-dependencies]
 # The tests run the reference verifier: this crate with its feature on, so that `cargo test -p orch-signed-request` is the
 # whole suite.
-orch-signed-request = { path = ".", features = ["verify"] }
+orch-signed-request = { workspace = true, features = ["verify"] }
 proptest.workspace = true
 tokio.workspace = true
 

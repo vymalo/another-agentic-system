@@ -48,7 +48,7 @@ uuid = { workspace = true, optional = true }
 [dev-dependencies]
 orch-store-postgres.workspace = true
 orch-ports = { workspace = true, features = ["testkit"] }
-orch-agent-adam = { path = ".", features = ["testkit"] }
+orch-agent-adam = { workspace = true, features = ["testkit"] }
 # The parity test serves the local runtime over A2A HTTP and reads it back through the remote client.
 orch-agent-a2a.workspace = true
 axum.workspace = true
