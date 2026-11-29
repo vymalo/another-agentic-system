@@ -7060,6 +7060,7 @@ mod tests {
             roles: std::collections::BTreeSet::from([Role::new(role)]),
             expires_at: None,
             client_id: None,
+            subject: None,
         };
         assert_eq!(
             policy.access(&who("limited")).admission(),
