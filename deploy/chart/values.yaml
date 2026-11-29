@@ -214,10 +214,13 @@ orchestrator:
       maxLifetimeMs: null
     # How long one statement of a request may run, in milliseconds, 0 to 3600000 (0 is no limit; the orchestrator's default is 30000).
     statementTimeoutMs: null
-  # The `tracing` filter, rendered as `log.filter` of the configuration file (docs/api/config.md):
-  # the `EnvFilter` grammar, so `info`, `warn,orch_app=debug` and so on. `rmcp=off` is added unless
-  # the filter names `rmcp` (orchestrator/crates/log-filter/README.md).
+  # The `tracing` filter the pinned image reads (`RUST_LOG`). `rmcp=off` is added unless the filter
+  # names `rmcp` (orchestrator/crates/log-filter/README.md).
   logLevel: info
+  # The same filter in the configuration file (`log.filter`, docs/api/config.md), for an image that
+  # knows the key: empty renders nothing, and `logLevel` is what the chart pins today. The hard
+  # cutover (ANR-1651) makes this the only one, with the image bump.
+  logFilter: ""
   # What is mounted (docs/api/config.md, `server.surfaces`). The edge routes agui and the resource API
   # to the web; thread-tools is reached by the agents inside the cluster, never through the edge.
   # Others (mcp, webhook-*) need keys and edge routes this chart does not have yet: refused.

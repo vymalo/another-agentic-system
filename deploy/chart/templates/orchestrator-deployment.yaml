@@ -70,11 +70,16 @@ spec:
               protocol: TCP
             {{- end }}
           args:
-            # The file, and nothing else: the process reads one YAML document (ADR 0034, and the
-            # cutover card that removes the legacy variables).
+            # The file it reads (ADR 0034). `--config` rather than `ORCH_CONFIG_FILE`, which the
+            # hard cutover (ANR-1651) deletes; an image that predates this PR knows both.
             - --config
             - /etc/orchestrator/config.yaml
           env:
+            # The filter, as the image the chart pins reads it. `log.filter` of the file is where it
+            # moves, with the image that knows the key: setting `orchestrator.logFilter` renders it,
+            # and ANR-1651 makes it the only one.
+            - name: RUST_LOG
+              value: {{ .Values.orchestrator.logLevel | quote }}
             {{- if include "agentic.db.pooler" . }}
             {{- /* The two URLs of the database behind a pooler, composed by the kubelet from the app Secret's own keys (`username`, `password`, `dbname`): `$(NAME)` is
                    expanded from the variables above it in this list, and the Deployment holds the references, never the password. CloudNativePG makes the password of 64

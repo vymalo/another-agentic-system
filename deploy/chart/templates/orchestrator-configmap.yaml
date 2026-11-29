@@ -61,7 +61,11 @@ data:
       {{- end }}
     log:
       format: json
-      filter: {{ .Values.orchestrator.logLevel | quote }}
+      {{- if .Values.orchestrator.logFilter }}
+      # The `tracing` filter in the file (ANR-959): an image that predates the key refuses it, so it
+      # is rendered only when set. `logLevel` is what the pinned image reads until ANR-1651.
+      filter: {{ .Values.orchestrator.logFilter | quote }}
+      {{- end }}
     database:
       {{- if include "agentic.db.pooler" . }}
       {{- /* With the pooler: the request pool goes through PgBouncer, and the migrations and the LISTEN connection to the database itself (docs/api/config.md, "Database behind a pooler"). Both are the
