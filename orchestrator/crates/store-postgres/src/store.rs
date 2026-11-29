@@ -2192,6 +2192,52 @@ impl ThreadStore for PgStore {
         Ok(u64::try_from(n).unwrap_or(0))
     }
 
+    async fn admit_create_thread(
+        &self,
+        limit: u32,
+        new: NewThreadRecord,
+        first: Commit,
+    ) -> Result<Admission, StoreError> {
+        // One transaction: `orch_admit` takes the person's transaction-scoped lock and counts, then
+        // the thread and its first delegation are written under it (ADR 0081, decision 3). The lock
+        // is taken before the thread's row, always, as `admit_commit` takes it.
+        let mut tx = self.begin_commit().await?;
+        let limit = i32::try_from(limit).unwrap_or(i32::MAX);
+        let admission = query("SELECT * FROM orch_admit($1, $2)")
+            .bind(new.owner.as_str())
+            .bind(limit)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(store_err)?;
+        let outcome: String = admission.try_get("outcome").map_err(store_err)?;
+        if outcome.as_str() != "admitted" {
+            let running: i32 = admission.try_get("running").map_err(store_err)?;
+            rollback(tx).await;
+            return Ok(Admission::NoRoom {
+                running: u32::try_from(running).unwrap_or(u32::MAX),
+            });
+        }
+        let created = self
+            .insert_thread_in(&mut tx, new, None, first, false)
+            .await;
+        let created = match created {
+            Ok(created) => created,
+            Err(e) => {
+                rollback(tx).await;
+                return Err(e);
+            }
+        };
+        let ChildThread::Created { thread, events } = created else {
+            rollback(tx).await;
+            return Err(StoreError::corrupt("a thread that is no child exists"));
+        };
+        tx.commit().await.map_err(store_err)?;
+        Ok(Admission::Admitted(CommitOutcome::Applied {
+            thread,
+            events,
+        }))
+    }
+
     async fn admit_commit(
         &self,
         owner: &UserId,
