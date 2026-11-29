@@ -498,6 +498,20 @@ refused "no issuer" --set auth.issuer=
 refused "a plain http issuer" --set auth.issuer=http://auth.example.org/realms/x
 refused "an issuer with a trailing slash" --set auth.issuer=https://auth.example.org/realms/x/
 refused "no client id" --set auth.clientId=
+check "no auth.jwksUrl by default: the render has no jwksUrl key" cfg_lacks 'jwksUrl'
+render --set auth.jwksUrl=http://another-idp.another-authz.svc.cluster.local:8100/jwks.json
+config_of config.yaml "$cfg"
+check "auth.jwksUrl is written as auth.jwt.jwksUrl, beside the public issuer" line_after "$cfg" '^    issuer: "https://' 1 '^        jwksUrl: "http://another-idp.another-authz.svc.cluster.local:8100/jwks.json"$|^ *jwksUrl: "http://another-idp.another-authz.svc.cluster.local:8100/jwks.json"$'
+check "auth.jwksUrl leaves the issuer public" cfg_has '^    issuer: "https://'
+render --set auth.jwksUrl=http://another-idp.another-authz.svc:8100/jwks.json
+check "auth.jwksUrl takes the short cluster-local name" renders --set auth.jwksUrl=http://another-idp.another-authz.svc:8100/jwks.json
+check "auth.jwksUrl takes https" renders --set auth.jwksUrl=https://id.example.org/jwks.json
+refused_says "auth.jwksUrl must be https, or http to a cluster-local name" "a plain http jwksUrl at a public name" --set auth.jwksUrl=http://id.example.org/jwks.json
+refused_says "auth.jwksUrl must be https, or http to a cluster-local name" "a jwksUrl with a name that only ends like a cluster-local one" --set auth.jwksUrl=http://idp.svc.example.org/jwks.json
+refused_says "auth.jwksUrl must be https, or http to a cluster-local name" "a jwksUrl at an address" --set auth.jwksUrl=http://10.0.0.5:8100/jwks.json
+refused_says "auth.jwksUrl must be https, or http to a cluster-local name" "a jwksUrl with credentials" --set auth.jwksUrl=http://u:p@idp.authz.svc:8100/jwks.json
+render
+config_of config.yaml "$cfg"
 refused "a role that reads any thread" --set auth.roles.admin.scope=any
 refused "a role that reads any thread, in the long form" --set auth.roles.admin.scope.read=any
 refused "no roles claim" --set auth.rolesClaim=
@@ -3053,6 +3067,68 @@ refused_says "needs database.pooler.enabled: false" "external with the pooler" -
 refused_says "needs backup.enabled: false" "external with the backups" --set database.external.enabled=true --set database.external.existingSecret=x --set chat.enabled=false -f "$chart/tests/backup.values.yaml"
 refused_says "needs chat.enabled: false" "external with the chat agent" --set database.external.enabled=true --set database.external.existingSecret=x
 refused_says "needs sharedDatabase.coders empty" "external with a shared coder database" --set database.external.enabled=true --set database.external.existingSecret=x --set chat.enabled=false --set sharedDatabase.coder.enabled=true
+
+# ---- Several orchestrator replicas (owner, 2026-11-28): `orchestrator.replicas`, default 1, no HPA -----------------------------------
+s3args="--set orchestrator.artifacts.store=s3 --set orchestrator.artifacts.s3.bucket=agentic-files --set orchestrator.artifacts.s3.endpoint=https://s3.example.org"
+orch=another-agentic-orchestrator
+render
+check "replicas default: one replica and Recreate" dhas Deployment $orch '^  replicas: 1$'
+check "replicas default: Recreate" dhas Deployment $orch '^    type: Recreate$'
+check "replicas default: no PodDisruptionBudget and no HorizontalPodAutoscaler" lacks '^kind: (PodDisruptionBudget|HorizontalPodAutoscaler)$'
+# shellcheck disable=SC2086
+render $s3args --set orchestrator.replicas=2
+check "replicas 2 with s3: two replicas" dhas Deployment $orch '^  replicas: 2$'
+check "replicas 2: RollingUpdate and no Recreate" dhas Deployment $orch '^    type: RollingUpdate$'
+check "replicas 2: maxUnavailable 0" dhas Deployment $orch '^      maxUnavailable: 0$'
+check "replicas 2: maxSurge 1" dhas Deployment $orch '^      maxSurge: 1$'
+check "replicas 2: not Recreate" dlacks Deployment $orch 'type: Recreate'
+check "replicas 2: one PodDisruptionBudget" count '^kind: PodDisruptionBudget$' 1
+check "replicas 2: the budget allows one pod down" dhas PodDisruptionBudget $orch '^  maxUnavailable: 1$'
+check "replicas 2: the budget selects the orchestrator's pods" dhas PodDisruptionBudget $orch 'app.kubernetes.io/component: orchestrator'
+check "replicas 2: no HorizontalPodAutoscaler" lacks '^kind: HorizontalPodAutoscaler$'
+check "replicas 2 with s3: no artifacts volume claim" lacks '^  name: another-agentic-artifacts$'
+refused_says "needs orchestrator.artifacts.store: s3" "2 replicas with the directory store (a ReadWriteOnce volume)" --set orchestrator.replicas=2
+# shellcheck disable=SC2086
+refused_says "needs auth.browser.enabled: false" "2 replicas with browser tokens (DPoP replay memory is per process)" $s3args --set orchestrator.replicas=2 --set auth.browser.enabled=true
+refused_says "must be a whole number from 1 to 10" "replicas 0" --set orchestrator.replicas=0
+refused_says "must be a whole number from 1 to 10" "replicas 1.5" --set orchestrator.replicas=1.5
+refused_says "must be a whole number from 1 to 10" "replicas as a string" --set-string orchestrator.replicas=2
+# An external database behind the deployer's own pooler: `database.external.directUriKey` (docs/api/config.md, "Database behind a pooler").
+check "external: values.yaml leaves directUriKey empty" sh -c "awk '/^  external:\$/ {f=1} f && /directUriKey: \"\"/ {c=1} END {exit !c}' '$chart/values.yaml'"
+render --set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false
+config_of config.yaml "$cfg"
+check "external, no directUriKey: no directUrl and one key mounted (as before)" sh -c "! grep -Eq 'directUrl' '$cfg' && ! grep -Eq 'path: direct-uri' '$out'"
+render --set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false --set database.external.uriKey=pooled --set database.external.directUriKey=direct
+config_of config.yaml "$cfg"
+check "external pooler: url is the uri file and directUrl the direct-uri file, both references" cfg_all '^  url: \{ file: /run/secrets/db/uri \}$' '^  directUrl: \{ file: /run/secrets/db/direct-uri \}$'
+check "external pooler: the Secret's two keys are mounted, the pooled one as uri and the direct one as direct-uri" sh -c "
+  grep -Eq '^              - key: pooled\$' '$out' && grep -Eq '^                path: uri\$' '$out' && grep -Eq '^              - key: direct\$' '$out' && grep -Eq '^                path: direct-uri\$' '$out'"
+check "external pooler: no URL in the render, no Cluster, no Pooler" sh -c "! grep -Eq 'postgres(ql)?://' '$out' && ! grep -Eq '^kind: (Cluster|Pooler)\$' '$out'"
+refused_says "directUriKey must not be the key of database.external.uriKey" "external, the direct key is the pooled key" --set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false --set database.external.directUriKey=uri
+refused_says "database.external.directUriKey must be a Secret key" "external, a direct key with a slash" --set database.external.enabled=true --set database.external.existingSecret=orchestrator-database --set chat.enabled=false --set database.external.directUriKey=a/b
+
+# ---- The orchestrator's pool and statement bound: `orchestrator.database` (docs/api/config.md, "The pool") ----------------------------------------
+render
+config_of config.yaml "$cfg"
+check "pool: the default render writes no pool and no statementTimeoutMs, so the pinned image need not know them" cfg_lacks 'pool:|statementTimeoutMs|maxConnections'
+render --set orchestrator.database.pool.maxConnections=20 --set orchestrator.database.pool.minConnections=2 --set orchestrator.database.pool.acquireTimeoutMs=5000 --set orchestrator.database.pool.idleTimeoutMs=60000 --set orchestrator.database.pool.maxLifetimeMs=1800000 --set orchestrator.database.statementTimeoutMs=15000
+config_of config.yaml "$cfg"
+check "pool: every value is written under database.pool, as an integer" cfg_all '^  pool:$' '^    maxConnections: 20$' '^    minConnections: 2$' '^    acquireTimeoutMs: 5000$' '^    idleTimeoutMs: 60000$' '^    maxLifetimeMs: 1800000$'
+check "pool: statementTimeoutMs is written under database" cfg_has '^  statementTimeoutMs: 15000$'
+render --set orchestrator.database.pool.maxLifetimeMs=1800000
+config_of config.yaml "$cfg"
+check "pool: only what is set is written" sh -c "grep -Eq '^    maxLifetimeMs: 1800000\$' '$cfg' && ! grep -Eq 'maxConnections|minConnections|acquireTimeoutMs|idleTimeoutMs|statementTimeoutMs' '$cfg'"
+render --set orchestrator.database.statementTimeoutMs=0
+config_of config.yaml "$cfg"
+check "pool: a statement bound of 0 (none) is written, not dropped" cfg_has '^  statementTimeoutMs: 0$'
+render --set orchestrator.database.pool.maxConnections=3 --set orchestrator.database.pool.minConnections=3
+check "pool: a minimum equal to the size renders" true
+for bad in "pool.maxConnections=1" "pool.maxConnections=1001" "pool.maxConnections=2.5" "pool.minConnections=-1" "pool.acquireTimeoutMs=0" "pool.idleTimeoutMs=-1" "pool.maxLifetimeMs=604800001" "statementTimeoutMs=-1" "statementTimeoutMs=3600001"; do
+  refused_says "orchestrator.database." "pool: orchestrator.database.$bad" --set "orchestrator.database.$bad"
+done
+refused_says "orchestrator.database.pool.maxConnections is a whole number" "pool: a size that is text" --set-string orchestrator.database.pool.maxConnections=ten
+refused_says "minConnections (11) must be at most the pool size" "pool: a minimum above the default size of 10" --set orchestrator.database.pool.minConnections=11
+refused_says "minConnections (5) must be at most the pool size" "pool: a minimum above the size set" --set orchestrator.database.pool.maxConnections=4 --set orchestrator.database.pool.minConnections=5
 
 # ---- The shipped values.yaml --------------------------------------------------------------------------------------------
 check "values.yaml leaves the deployment's own values empty (host, issuer, model)" sh -c "

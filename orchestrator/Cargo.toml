@@ -47,6 +47,7 @@ orch-surface-agui = { path = "crates/surface-agui" }
 orch-surface-mcp = { path = "crates/surface-mcp" }
 orch-surface-thread-tools = { path = "crates/surface-thread-tools" }
 orch-surface-webhook = { path = "crates/surface-webhook" }
+orch-window = { path = "crates/window" }
 orch-chat-kit = { path = "crates/chat-kit" }
 orch-testsupport = { path = "crates/testsupport" }
 orch-thread-token = { path = "crates/thread-token" }
@@ -129,6 +130,18 @@ subtle = "2.6"
 # The operating system's random bytes, for the nonce of a share link (`orch-ports`, ADR 0040).
 getrandom = "0.3"
 sha2 = "0.10"
+# Test-only temporary directories (`orch-api`, `orch-artifacts-fs`, `orch-artifacts-s3`, `orch-e2e`).
+tempfile = "3"
+# The migration checksum (`orch-pg-migrate`): CRC-32, the number a migration's body hashes to.
+crc = "3.4"
+# `orch-auth-jwt`'s tokens and the one TLS/crypto backend of this process.
+jsonwebtoken = { version = "11.1", default-features = false, features = ["aws_lc_rs"] }
+# The SQLite store (`orch-store-sqlite`, ADR 0076): the embedded engine and the file-system calls beside it.
+rusqlite = { version = "0.41.1", default-features = false, features = ["bundled"] }
+rustix = { version = "1", default-features = false, features = ["fs", "std"] }
+# Wall-clock time where the protocol needs it (`orch-platform-credentials-openbao`, `orch-provisioner-platform`);
+# the orchestrator's own time is `jiff`.
+time = { version = "0.3", default-features = false }
 tokio-postgres = "0.7.18"
 tokio-postgres-rustls = "0.14"
 deadpool-postgres = { version = "0.14.2", default-features = false, features = ["rt_tokio_1"] }

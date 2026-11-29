@@ -294,6 +294,16 @@ impl Config {
     pub fn effective(&self) -> Config {
         let mut config = self.clone();
         config.server.surfaces = Some(self.mounted_surfaces());
+        // the pool with every default applied, under its own name (the alias is folded in)
+        let pool = self.database.pool_values();
+        config.database.max_connections = None;
+        config.database.pool = crate::DatabasePool {
+            max_connections: Some(pool.max_connections),
+            min_connections: Some(pool.min_connections),
+            acquire_timeout_ms: Some(pool.acquire_timeout_ms),
+            idle_timeout_ms: Some(pool.idle_timeout_ms),
+            max_lifetime_ms: Some(pool.max_lifetime_ms),
+        };
         config.gate.max_attempts = Some(
             self.gate
                 .max_attempts
@@ -530,6 +540,7 @@ impl Checker<'_> {
             );
         }
 
+        self.database_pool(&cfg.database);
         self.cors(cfg);
         self.min_client_version(cfg);
 
@@ -1066,11 +1077,19 @@ impl Checker<'_> {
                              keys decide who is calling",
                         );
                     }
-                    if jwt.jwks_url.as_deref().is_some_and(plain) {
+                    // A cluster-local name (`<service>.<namespace>.svc`, `.svc.cluster.local`) is the
+                    // in-cluster address of an issuer whose public name is `auth.jwt.issuer`: the keys
+                    // never leave the cluster network, and `iss` is still compared with the public issuer.
+                    if jwt
+                        .jwks_url
+                        .as_deref()
+                        .is_some_and(|u| plain(u) && !is_cluster_local_url(u))
+                    {
                         self.invalid(
                             "auth.jwt.jwksUrl",
-                            "an https:// URL when server.environment is production: the issuer's \
-                             keys decide who is calling",
+                            "an https:// URL when server.environment is production, or an http:// URL \
+                             to a cluster-local name (`<service>.<namespace>.svc`): the issuer's keys \
+                             decide who is calling",
                         );
                     }
                 }
@@ -2445,6 +2464,29 @@ impl Checker<'_> {
         (url, direct)
     }
 
+    /// The rules between the pool's keys: the alias and `pool.maxConnections` say one number, and
+    /// the minimum is not above the size.
+    fn database_pool(&mut self, database: &Database) {
+        if let (Some(alias), Some(new)) = (database.max_connections, database.pool.max_connections)
+            && alias != new
+        {
+            self.invalid(
+                "database.maxConnections",
+                "is the alias of database.pool.maxConnections and says another number: set one of them",
+            );
+        }
+        let values = database.pool_values();
+        if values.min_connections > values.max_connections {
+            self.invalid(
+                "database.pool.minConnections",
+                format!(
+                    "must be at most database.pool.maxConnections ({})",
+                    values.max_connections
+                ),
+            );
+        }
+    }
+
     fn optional(&mut self, reference: &Option<SecretRef>, path: &str) -> Option<Secret> {
         reference.as_ref().and_then(|r| self.resolve(r, path, true))
     }
@@ -2912,6 +2954,33 @@ fn is_http_url(raw: &str) -> bool {
 }
 
 /// `http` or `https` with a host, and no user name or password.
+/// A URL whose host is a cluster-local name: `<service>.<namespace>.svc` or
+/// `<service>.<namespace>.svc.cluster.local` (at least a service and a namespace label), or a
+/// loopback address. Anything else, another IP address or a public name included, is not.
+fn is_cluster_local_url(raw: &str) -> bool {
+    let Ok(u) = Url::parse(raw.trim()) else {
+        return false;
+    };
+    match u.host() {
+        Some(Host::Domain(d)) => {
+            let d = d.trim_end_matches('.').to_ascii_lowercase();
+            d.strip_suffix(".svc.cluster.local")
+                .or_else(|| d.strip_suffix(".svc"))
+                .is_some_and(|n| {
+                    let labels: Vec<&str> = n.split('.').collect();
+                    labels.len() >= 2
+                        && labels.iter().all(|l| {
+                            !l.is_empty()
+                                && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                        })
+                })
+        }
+        Some(Host::Ipv4(a)) => a.is_loopback(),
+        Some(Host::Ipv6(a)) => a.is_loopback(),
+        None => false,
+    }
+}
+
 fn is_plain_http_url(raw: &str) -> bool {
     Url::parse(raw).is_ok_and(|u| {
         matches!(u.scheme(), "http" | "https")
@@ -2950,9 +3019,9 @@ fn is_plain_http_origin(raw: &str) -> bool {
 /// Whether an origin's host is this machine: `localhost`, `127.0.0.1`, `[::1]`.
 fn is_loopback_origin(raw: &str) -> bool {
     Url::parse(raw).is_ok_and(|u| match u.host() {
-        Some(url::Host::Domain(name)) => name.eq_ignore_ascii_case("localhost"),
-        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
-        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        Some(Host::Domain(name)) => name.eq_ignore_ascii_case("localhost"),
+        Some(Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(Host::Ipv6(ip)) => ip.is_loopback(),
         None => false,
     })
 }
@@ -2985,7 +3054,7 @@ fn is_cors_origin(raw: &str) -> bool {
 fn is_local_origin(raw: &str) -> bool {
     is_loopback_origin(raw)
         || Url::parse(raw).is_ok_and(|u| {
-            matches!(u.host(), Some(url::Host::Domain(name)) if name.to_ascii_lowercase().ends_with(".localhost"))
+            matches!(u.host(), Some(Host::Domain(name)) if name.to_ascii_lowercase().ends_with(".localhost"))
         })
 }
 

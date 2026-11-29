@@ -118,6 +118,7 @@ commented; the ones that matter:
 |---|---|---|
 | `host` | **required** | the public hostname, no scheme: the Ingress, the redirect URL, `server.publicUrl` |
 | `auth.issuer` | **required** | the OIDC issuer, https, no trailing slash |
+| `auth.jwksUrl` | `""` | `auth.jwt.jwksUrl`: where the orchestrator reads the issuer's keys, for example the issuer's in-cluster Service (`http://<service>.<namespace>.svc.cluster.local:<port>/jwks.json`), while `auth.issuer` stays the public name every `iss` carries. Empty: discovery at `auth.issuer`, and the render has no `jwksUrl` key. **Refused:** a string that is not `https://` or `http://` to a cluster-local name |
 | `auth.clientId` | `another-agentic` | the Keycloak client: oauth2-proxy's `--client-id`, the default audience, `--allowed-role=<clientId>:<allowedRole>` |
 | `auth.audiences`, `userClaim`, `rolesClaim`, `allowedRole` | `[]` (= the client id), `email`, `agentic_roles`, `user` | `auth.jwt.*` of the orchestrator. Behind the deployment's own BFF, with this chart's web and edge off, `userClaim: sub` and an `orchestrator` audience ([the BFF-only shape](#the-bff-only-shape-the-web-and-the-edge-off)) |
 | `auth.roles` | `user`, `admin`, both `scope: own` and both holding `thread.delete` | `auth.roles` of the orchestrator; a scope of `any` is refused. **A role you write yourself does not get `thread.delete` by itself** ([ADR 0043](../../docs/decisions/0043-deleting-a-thread-erases-it.md)): without it a person cannot delete a thread (403), which is how a legal hold is made, and the operator then erases them |
@@ -133,6 +134,7 @@ commented; the ones that matter:
 | `orchestrator.internal.meter.enabled`, `.tokenProperty`, `.namespace`, `.matchLabels` | `false`, `""`, `""`, `{}` | the operator's **pod-minute meter** ([ADR 0108](../../docs/decisions/0108-a-run-is-charged-to-the-identity-providers-sub-and-an-ended-run-is-still-answered-to-the-meter.md)): the one caller of `GET /internal/runs/{run}/account`. Writes `server.internal.meter` (a `{ file }` reference to the AWS property `tokenProperty`) and admits the meter's pods (its namespace and labels) to the port. **Refused: `enabled` with `auth.userClaim` other than `sub`** (the meter is answered the identity provider's `sub`, never an e-mail address), without a token property, a namespace or labels, with a token another caller already has, or without `orchestrator.internal.enabled` |
 | `orchestrator.internal.injector.enabled`, `.namespace`, `.matchLabels` | `false`, `""`, `{}` | whether the **injector's** pods (Authorino or Agent Router, S9) may reach that port to look a lease up. The orchestrator's own pods are always admitted (the bind). **Refused: `enabled` without a namespace or without labels** — a policy with an empty selector admits every pod of the namespace, which is worse than no policy. `enabled` also needs `orchestrator.internal.enabled` |
 | `injector.enabled`, `.gatewayClassName`, `.upstream.url`, `.model`, `.broker.*`, `.authorino.*` | `false`, `""`, `""`, `""`, `""`/`""`/`30`, `""`/`1`/`[]` | [the model-credential injector](#the-model-credential-injector-s9): Agent Router in front of the model endpoint, Envoy Gateway's gRPC external authorization and Authorino, off by default. The model key never reaches an agent: Authorino answers the run's lease from the broker and adds it upstream only. Every value is refused when missing; `injector.broker.tokenProperty` is an AWS property, never a value |
+| `orchestrator.replicas` | `1` | processes of role `all`; 2 or more needs `artifacts.store: s3` and no browser tokens, renders a RollingUpdate and a PodDisruptionBudget, never an HPA ([Several orchestrator replicas](#several-orchestrator-replicas)) |
 | `orchestrator.logLevel` | `info` | rendered as `RUST_LOG`, which **replaces** the orchestrator's default filter. The orchestrator adds **`rmcp=off`** to whatever it is, unless the value names `rmcp` (`info,rmcp=warn`): `info` runs as `info,rmcp=off`. `rmcp` is the MCP library, and it logs the words of the server it talks to (at `info`, the `instructions` of its handshake, which a stranger's server can use to say a lent bearer back) and the URL of a failed request. **Do not name `rmcp` where people add MCP servers** ([ADR 0046](../../docs/decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md), slice 5a review; [`orch-log-filter`](../../orchestrator/crates/log-filter/README.md)) |
 | `orchestrator.tasks.title.model`, `description.model` | `""` | the model's name at `model.baseUrl`; empty: off |
 | `orchestrator.history.windowed` | `true` | the kill switch of [opening a thread from its history](../../docs/api/history.md) ([ADR 0059](../../docs/decisions/0059-a-thread-opens-at-its-end-and-older-turns-load-on-scroll-up.md)): `false` writes `ui.history.windowed: false` and the web replays the whole log to open a thread, as it did before. On is the orchestrator's own default and is **not written**. Refused: a string or a number |
@@ -292,6 +294,22 @@ setting two clients collide on a server connection (`prepared statement "s0" alr
 server connections, and with the migrations' and the listeners' (one each per orchestrator process), the agents' and the operator's own it must stay well below the
 database's `max_connections` (PostgreSQL's default is 100; CloudNativePG does not set one). 2 pods x 20 is 40. Nothing here measured it.
 
+### The orchestrator's own pool (`orchestrator.database`)
+
+The size of the orchestrator's pool and its statement bound are values too, **all `null` by default**: nothing is written to the configuration and the orchestrator's own defaults stand
+(`tests/render-check.sh` asserts the default render has no `pool` and no `statementTimeoutMs`, so the pinned image need not know them). Each value that is set is written under
+`database.pool` (or `database.statementTimeoutMs`) of the orchestrator's configuration file, [`docs/api/config.md`, "The pool"](../../docs/api/config.md#the-pool); a number out of its range
+is refused at render, with the key.
+
+| Value | Range | What it does |
+|---|---|---|
+| `orchestrator.database.pool.maxConnections` | 2 to 1000 (10) | the most connections one orchestrator process holds on `database.url`. Replicas x this is what reaches the database or the pooler |
+| `orchestrator.database.pool.minConnections` | 0 to the size (0) | connections kept open when idle |
+| `orchestrator.database.pool.acquireTimeoutMs` | 1 to 3600000 (30000) | how long a call waits for a connection before it fails |
+| `orchestrator.database.pool.idleTimeoutMs` | 0 to 86400000 (0, never) | an idle connection above the minimum is closed after this |
+| `orchestrator.database.pool.maxLifetimeMs` | 0 to 604800000 (0, never) | an idle connection this old is replaced |
+| `orchestrator.database.statementTimeoutMs` | 0 to 3600000 (30000; 0 is none) | how long one statement of a request may run (`SET LOCAL statement_timeout`) |
+
 ### What it costs
 
 With `instances: 3` and the pooler on with two pods, the starting resources above come to five pods where the default render has one, with
@@ -358,13 +376,14 @@ name a Secret of the release's namespace; **off by default**, and then nothing o
 | `database.external.enabled` | renders no CloudNativePG `Cluster`, no `Database`, no managed role and no `Pooler`: `templates/cnpg-clusters.yaml` renders nothing |
 | `database.external.existingSecret` | required: the Secret the orchestrator reads its connection string from. The deployer's own (an `ExternalSecret` of its own, say): no Secret of this chart is made or named for it |
 | `database.external.uriKey` | the key of that Secret that holds the URI, default `uri`. It is mounted at the file the orchestrator has always read (`/run/secrets/db/uri`, `database.url: { file: ... }`), so the configuration is the same |
+| `database.external.directUriKey` | optional: another key of the same Secret that holds the URI of the database **itself**. Empty (the default): no pooler, everything uses `uriKey`. Set: `uriKey` is the **pooled** URI (a PgBouncer, a CloudNativePG `Pooler` of another release, a managed pooler: the chart makes none), and the orchestrator reads the direct one from `/run/secrets/db/direct-uri` as `database.directUrl: { file: ... }`, so the migrations, the `LISTEN` connection and the commands go to the database and the requests to the pooler ([`docs/api/config.md`, "Database behind a pooler"](../../docs/api/config.md#database-behind-a-pooler); the pooler must be in transaction mode with `max_prepared_statements` above 0). The two keys must differ, and the orchestrator refuses two equal URLs at start. *Proven on renders only* |
 
 The URI is `postgresql://<role>:<password>@<host>:5432/<database>`, with the password URL-escaped. The role must own its database and be able to create what the migrations make (the orchestrator
 migrates at start). PostgreSQL 18 is the floor ([ADR 0107](../../docs/decisions/0107-the-sql-adapters-keep-their-rules-in-the-database.md)); the chart cannot check the external server's version,
 and the orchestrator refuses an older one at its first migration (exit 78).
 
 **Refused with it** (the render stops, `_validate.tpl`): `database.pooler.enabled` (a `Pooler` is a CloudNativePG object over a cluster of this release; put a pooler in front of the external
-database and name it in the URI), `backup.enabled` (back up the external database where it is made), `chat.enabled` and `browser.enabled` (their database `agent` and its role are made in the
+database and name it with `uriKey` and `directUriKey`), `backup.enabled` (back up the external database where it is made), `chat.enabled` and `browser.enabled` (their database `agent` and its role are made in the
 release's own cluster), and `sharedDatabase.coders` or `sharedDatabase.coder` (the same; a coder reads its own database through its chart's `database.existingSecret`). `database.instances`,
 `name`, `owner`, `storage`, `imageName` and `resources` are then not read. The chart's NetworkPolicies do not restrict the database ([Not in v0](#not-in-v0)); a policy of the cluster that
 holds the database must admit this release's pods on 5432. *Proven on renders only* (`tests/render-check.sh`, "external:"); no external database was connected to.
@@ -1453,6 +1472,32 @@ until Keycloak's keys are fetched); the certificate issued; `https://<host>/` re
 ## The chat agent's helpers
 
 The chat agent's folder has three sub-agents ([ADR 0050](../../docs/decisions/0050-the-chat-has-sub-agents.md)): `planner` and `writer` (files of the ConfigMap, no tools) and `researcher`. A sub-agent inherits nothing, not even the conversation's tools, so the researcher's web search is its **own**: with `webSearch.enabled` its `mcp.json` is rendered to name the search pod's Service on `/mcp` with `Authorization: Bearer ${SEARCH_MCP_TOKEN}` (the chat pod has that variable from its Secret, the AWS property `search_mcp_token`, and the search pod's NetworkPolicy lets the chat pod in). Without the search pod the researcher is rendered without `tools:` and without an `mcp.json`, and says it cannot search. The files are `files/chat/` (equal to `dev/agents/chat/agent/` by a CI check; the ConfigMap keys are `instructions.md`, `subagent-*` and `mode-*`, mapped to `subagents/…` and `modes/…` by the volume's `items`; its modes are `direct` (the default) and `plan`, which add their words to the instructions and narrow nothing, the chat having no tools).
+
+## Several orchestrator replicas
+
+`orchestrator.replicas` (default `1`, so the default render is unchanged: one pod, `Recreate`, no budget). The owner's decision of 2026-11-28 is two replicas and **no HPA**: the chart renders none.
+With `2` or more it renders a `RollingUpdate` (`maxUnavailable: 0`, `maxSurge: 1`) and a `PodDisruptionBudget` (`maxUnavailable: 1`).
+
+```yaml
+orchestrator:
+  replicas: 2
+  artifacts:
+    store: s3          # required
+```
+
+**Why it is safe** (read in `docs/architecture.md`, `docs/orchestrator.md`, `docs/api/config.md`, ADR 0001 and ADR 0015, not run on a cluster here): every process runs the same binary with role `all`, the log is in Postgres, the dispatcher's
+work is claimed rows with leases (a replica that dies is resumed by another when the lease lapses), the wakeups are `LISTEN/NOTIFY` that every process hears, any replica serves any stream because streams read the log, the migrations
+take an advisory lock, and the locks taken per request are transaction-scoped. The thread-tools tokens are HMAC-verified by any replica from the same secret. *Unverified:* two replicas under load on a real cluster.
+
+**What the chart refuses** (`templates/_validate.tpl`):
+
+| Refused | Why |
+|---|---|
+| `replicas` above 1 with `artifacts.store: fs` | the directory store is one ReadWriteOnce volume (`orchestrator-pvc.yaml`) a second pod cannot mount; the claim is only rendered with `fs` |
+| `replicas` above 1 with `auth.browser.enabled: true` | DPoP replay memory (`jti`) is per process, so a replayed proof would be accepted once per replica (`docs/api/config.md`) |
+| `replicas` not a whole number from 1 to 10 | |
+
+**What stays per process, and is allowed:** the limits on the public routes of a shared thread (`sharing.rateLimit.*`), so each replica counts for itself and the real limit is `replicas` times the value; and the metrics, which describe one process (aggregate gauges with `max`, never `sum`).
 
 ## Artifacts in S3 and RustFS
 

@@ -192,6 +192,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: "orchestrator -> target"
+      - name: Every crate's licence, advisory and source (cargo-deny)
+        # ANR-1602: `orchestrator/deny.toml` holds the four checks (advisories, bans, licences, sources). The action
+        # brings its own cargo-deny, so it does not wait on the toolchain above; a new advisory, a licence that is not in
+        # the allow list, a git dependency other than adam-rs or a yanked crate fails here.
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          manifest-path: orchestrator/Cargo.toml
+          command: check
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # The binary without its surfaces (each is a Cargo feature): it must still build and its
@@ -211,6 +219,9 @@ jobs:
       # binary hosting an echo agent, and the roles splitting the work) against the database.
       - run: cargo clippy -p orchestrator --features agent-local --all-targets --locked -- -D warnings
       - run: cargo test -p orchestrator --features agent-local --locked
+      # The window tools on the fake adapter (ADR 0092, slice 3) are a Cargo feature of the binary too, off by default and
+      # not in the image that ships: lint it, so that it cannot rot until dev/windows-e2e.sh builds it.
+      - run: cargo clippy -p orchestrator --features window-fake --bins --locked -- -D warnings
       - name: The disk the test build left
         # Printed even when a step failed: the number that says whether the budget holds.
         if: always()

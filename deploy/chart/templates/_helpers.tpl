@@ -127,6 +127,8 @@ ExternalSecret fills: `username`, `password` and `uri`.
 database.external.enabled, the deployer's own (README.md, "An external database"). */}}
 {{- define "agentic.db.uriSecret" -}}{{- if .Values.database.external.enabled -}}{{- .Values.database.external.existingSecret -}}{{- else -}}{{- include "agentic.db.orchestrator" . -}}-app{{- end -}}{{- end -}}
 {{- define "agentic.db.uriKey" -}}{{- if .Values.database.external.enabled -}}{{- .Values.database.external.uriKey -}}{{- else -}}uri{{- end -}}{{- end -}}
+{{/* The key of the external Secret that holds the URL of the database itself, behind a pooler of the deployer's own: its name, or nothing. Only with `database.external`. */}}
+{{- define "agentic.db.directUriKey" -}}{{- if .Values.database.external.enabled -}}{{- index .Values.database.external "directUriKey" | default "" -}}{{- end -}}{{- end -}}
 {{- define "agentic.db.host" -}}{{- printf "%s-rw.%s.svc" (include "agentic.db.orchestrator" .) .Release.Namespace -}}{{- end -}}
 
 {{/*

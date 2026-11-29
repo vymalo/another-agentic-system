@@ -92,12 +92,16 @@ pub fn new_thread_id() -> String {
     uuid_like(0)
 }
 
-/// A distinct UUID-shaped id per call.
+/// A distinct UUID-shaped id per call. Its prefix is not `SeqIds`' (`00000000-0000-7000-8000-`),
+/// which the harness's orchestrator mints its own thread, outbox and inbox ids from. Both counted
+/// from 1 in one space, a thread id minted here equalled the id the orchestrator minted for a
+/// helper's thread whenever the counters met, and the store refused the helper as its own parent
+/// (`child_of`), in about one run in four of `prompt_signature`.
 pub fn uuid_like(salt: u64) -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(1);
     let n = N.fetch_add(1, Ordering::Relaxed) + salt;
-    format!("00000000-0000-7000-8000-{n:012x}")
+    format!("0190c0de-0000-7000-8000-{n:012x}")
 }
 
 pub struct Resp {

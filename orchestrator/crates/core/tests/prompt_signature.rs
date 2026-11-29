@@ -368,7 +368,8 @@ fn the_ledger_keeps_the_envelope_under_its_own_name_and_an_old_one_has_none() {
     let stored = serde_json::to_value(&stopped.job).unwrap();
     assert_eq!(
         stored["afterStopSignedPrompt"],
-        serde_json::json!({"envelope": ENVELOPE}),
+        // `src` says what started the run (ADR 0087): a person's message is `chat`
+        serde_json::json!({"envelope": ENVELOPE, "src": "chat"}),
         "{stored}"
     );
     let back: Job = serde_json::from_value(stored).unwrap();

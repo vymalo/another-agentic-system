@@ -301,6 +301,15 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if hasSuffix "/" (toString .Values.auth.issuer) -}}
 {{- fail "auth.issuer must not end with a slash: it is compared with `iss` exactly" -}}
 {{- end -}}
+{{- /* The keys that decide who is calling: https, or plain http to a cluster-local name (the orchestrator's own rule in production, docs/api/config.md). */ -}}
+{{- if .Values.auth.jwksUrl -}}
+{{- if not (kindIs "string" .Values.auth.jwksUrl) -}}
+{{- fail "auth.jwksUrl must be a string" -}}
+{{- end -}}
+{{- if not (or (hasPrefix "https://" .Values.auth.jwksUrl) (regexMatch "^http://[a-z0-9-]+(\\.[a-z0-9-]+)+\\.svc(\\.cluster\\.local)?(:[0-9]{1,5})?(/[^?#@\\s]*)?$" .Values.auth.jwksUrl)) -}}
+{{- fail "auth.jwksUrl must be https, or http to a cluster-local name (<service>.<namespace>.svc or .svc.cluster.local): the orchestrator runs in production and refuses any other plain http address for the issuer's keys" -}}
+{{- end -}}
+{{- end -}}
 {{- if not .Values.auth.clientId -}}
 {{- fail "auth.clientId is required: the Keycloak client of oauth2-proxy" -}}
 {{- end -}}
@@ -465,6 +474,30 @@ missing identity must fail the render rather than silently serve a link another 
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- /* The orchestrator's pool and statement bound (docs/api/config.md, "The pool"): whole numbers in the ranges the orchestrator itself enforces at start (exit 78), or null. */ -}}
+{{- $odb := .Values.orchestrator.database | default dict -}}
+{{- $opool := $odb.pool | default dict -}}
+{{- range $key, $range := dict "maxConnections" (list 2 1000) "minConnections" (list 0 1000) "acquireTimeoutMs" (list 1 3600000) "idleTimeoutMs" (list 0 86400000) "maxLifetimeMs" (list 0 604800000) -}}
+{{- $value := index $opool $key -}}
+{{- if not (kindIs "invalid" $value) -}}
+{{- if or (not (or (kindIs "float64" $value) (kindIs "int64" $value) (kindIs "int" $value))) (lt (float64 $value) (float64 (index $range 0))) (gt (float64 $value) (float64 (index $range 1))) (ne (float64 (int64 $value)) (float64 $value)) -}}
+{{- fail (printf "orchestrator.database.pool.%s is a whole number from %v to %v, or null (the orchestrator's default)" $key (index $range 0) (index $range 1)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $stmt := index $odb "statementTimeoutMs" -}}
+{{- if not (kindIs "invalid" $stmt) -}}
+{{- if or (not (or (kindIs "float64" $stmt) (kindIs "int64" $stmt) (kindIs "int" $stmt))) (lt (float64 $stmt) 0.0) (gt (float64 $stmt) 3600000.0) (ne (float64 (int64 $stmt)) (float64 $stmt)) -}}
+{{- fail (printf "orchestrator.database.statementTimeoutMs is a whole number from 0 to 3600000, or null (the orchestrator's default), got %v" $stmt) -}}
+{{- end -}}
+{{- end -}}
+{{- if not (kindIs "invalid" (index $opool "minConnections")) -}}
+{{- $poolMax := 10.0 -}}
+{{- if not (kindIs "invalid" (index $opool "maxConnections")) -}}{{- $poolMax = float64 (index $opool "maxConnections") -}}{{- end -}}
+{{- if gt (float64 (index $opool "minConnections")) $poolMax -}}
+{{- fail (printf "orchestrator.database.pool.minConnections (%v) must be at most the pool size, orchestrator.database.pool.maxConnections (%v; 10 when null)" (index $opool "minConnections") $poolMax) -}}
+{{- end -}}
+{{- end -}}
 {{- $largest := 100.0 -}}
 {{- if not (kindIs "invalid" $history.maxTurns) -}}
 {{- $largest = float64 $history.maxTurns -}}
@@ -613,6 +646,20 @@ missing identity must fail the render rather than silently serve a link another 
 {{- /* The artifact store (ADR 0032): a directory on a volume, or an S3 bucket (AWS, another server, or the RustFS of this release). */ -}}
 {{- if not (has (toString .Values.orchestrator.artifacts.store) (list "fs" "s3")) -}}
 {{- fail (printf "orchestrator.artifacts.store must be fs or s3, got %q" (toString .Values.orchestrator.artifacts.store)) -}}
+{{- end -}}
+{{- /* Several orchestrator processes (role `all` each): claims are rows with leases, the wakeups are LISTEN/NOTIFY every process hears, the migrations take an advisory lock,
+       and any process serves any stream, so the log needs nothing of the pod (docs/architecture.md, ADR 0001, ADR 0015). What is per process is refused or named in the README. */ -}}
+{{- $reps := .Values.orchestrator.replicas -}}
+{{- if or (not (or (kindIs "float64" $reps) (kindIs "int64" $reps) (kindIs "int" $reps))) (lt (float64 $reps) 1.0) (gt (float64 $reps) 10.0) (ne (float64 (int64 $reps)) (float64 $reps)) -}}
+{{- fail (printf "orchestrator.replicas must be a whole number from 1 to 10, got %v" $reps) -}}
+{{- end -}}
+{{- if gt (int $reps) 1 -}}
+{{- if ne (toString .Values.orchestrator.artifacts.store) "s3" -}}
+{{- fail (printf "orchestrator.replicas %v needs orchestrator.artifacts.store: s3: the directory store is one ReadWriteOnce volume that a second pod cannot mount, and two writers on it are not a store (ADR 0032)" $reps) -}}
+{{- end -}}
+{{- if include "agentic.browser" . -}}
+{{- fail (printf "orchestrator.replicas %v needs auth.browser.enabled: false: the orchestrator remembers the jti of a DPoP proof in the memory of its process, so several processes would accept a replayed proof once each (docs/api/config.md, DPoP)" $reps) -}}
+{{- end -}}
 {{- end -}}
 {{- if not (kindIs "bool" .Values.rustfs.enabled) -}}
 {{- fail (printf "rustfs.enabled must be true or false, got %v" .Values.rustfs.enabled) -}}
@@ -936,6 +983,15 @@ missing identity must fail the render rather than silently serve a link another 
 {{- end -}}
 {{- if not (and (kindIs "string" $ext.uriKey) (regexMatch "^[-._a-zA-Z0-9]+$" $ext.uriKey) (ne $ext.uriKey ".") (ne $ext.uriKey "..")) -}}
 {{- fail (printf "database.external.uriKey must be a Secret key (letters, digits, - . _), got %q" (toString $ext.uriKey)) -}}
+{{- end -}}
+{{- $direct := index $ext "directUriKey" | default "" -}}
+{{- if $direct -}}
+{{- if not (and (kindIs "string" $direct) (regexMatch "^[-._a-zA-Z0-9]+$" $direct) (ne $direct ".") (ne $direct "..")) -}}
+{{- fail (printf "database.external.directUriKey must be a Secret key (letters, digits, - . _) or empty, got %q" (toString $direct)) -}}
+{{- end -}}
+{{- if eq $direct $ext.uriKey -}}
+{{- fail (printf "database.external.directUriKey must not be the key of database.external.uriKey (%q): the pooled URL and the URL of the database itself are two keys; leave directUriKey empty when there is no pooler" $ext.uriKey) -}}
+{{- end -}}
 {{- end -}}
 {{- if .Values.database.pooler.enabled -}}
 {{- fail "database.external.enabled needs database.pooler.enabled: false: the Pooler is a CloudNativePG object over a cluster of this release, and there is none; put a pooler in front of the external database and name it in the Secret's URI" -}}

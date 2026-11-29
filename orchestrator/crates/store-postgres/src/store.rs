@@ -79,6 +79,8 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0040_orch_claims.sql",
         "0041_owner_sub_map.sql",
         "0042_owner_move.sql",
+        "0043_owner_functions_pin_search_path.sql",
+        "0044_user_memories.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -143,6 +145,23 @@ impl PgStore {
                 .map_err(store_err)?;
         // One connection now, as sqlx's `connect_with` made one: a database that cannot be reached
         // fails here (after the pool's wait), not at the first call. It stays in the pool.
+        drop(pool.acquire().await.map_err(store_err)?);
+        Ok(Self { pool })
+    }
+
+    /// [`connect_with_statement_timeout`](Self::connect_with_statement_timeout) with every knob of
+    /// the pool ([`PoolSettings`](crate::sql::PoolSettings): size, minimum of idle connections,
+    /// the wait for a connection, an idle timeout, a lifetime), as `database.pool` says it.
+    ///
+    /// # Errors
+    /// [`StoreError::Unavailable`] if the database cannot be reached.
+    pub async fn connect_with_settings(
+        url: &str,
+        settings: &crate::sql::PoolSettings,
+        statement_timeout: Option<Duration>,
+    ) -> Result<Self, StoreError> {
+        let pool = PgPool::with_settings(parse_url(url)?, settings, statement_timeout)
+            .map_err(store_err)?;
         drop(pool.acquire().await.map_err(store_err)?);
         Ok(Self { pool })
     }
@@ -2901,7 +2920,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 40);
+        assert_eq!(migrator.migrations().len(), 44);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and
