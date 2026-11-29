@@ -433,6 +433,14 @@ appendonly no
 {{- define "agentic.userSecrets" -}}{{- if .Values.orchestrator.userSecrets.enabled -}}true{{- end -}}{{- end -}}
 {{- define "agentic.userSecrets.file" -}}{{- printf "user-secrets-key-%s" . -}}{{- end -}}
 
+{{/* "true" or nothing: whether the provisioner (a person's own agents on the platform) is on, i.e. `orchestrator.provisioner.url` is set. The pod then
+     runs as its own service account and mounts one projected token for OpenBao's Kubernetes auth (ANR-810); with it off none of that is rendered. */}}
+{{- define "agentic.provisioner" -}}{{- if .Values.orchestrator.provisioner.url -}}true{{- end -}}{{- end -}}
+{{/* The file the projected token is mounted at; `credentials.serviceAccountTokenFile` is set to it by the chart. */}}
+{{- define "agentic.provisioner.tokenFile" -}}/var/run/secrets/provisioner-openbao/token{{- end -}}
+{{/* The volume of the i-th `caBundles` entry. */}}
+{{- define "agentic.provisioner.caVolume" -}}provisioner-ca-{{ .i }}{{- end -}}
+
 {{/* "true" or nothing: whether a person's own credentials are kept in OpenBao (`orchestrator.secrets.store: openbao`, ADR 0046) and not in
      Postgres. The token is the Secret key `openbao-token` (an AWS property, mounted as a file); the CA, when there is one, is the key `ca.crt`
      of the Secret `orchestrator.secrets.openbao.caSecret`, mounted at `/run/secrets/openbao-ca`. */}}

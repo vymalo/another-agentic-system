@@ -259,6 +259,30 @@ orchestrator:
     # Seconds one request to the platform may take, 1 to 60; seconds to wait for a made or resumed agent to be ready, 1 to 600.
     requestTimeoutSecs: 5
     readyTimeoutSecs: 120
+    # The pod's identity for the Kubernetes auth method of OpenBao (ANR-810, ADR 0041 amended 2026-11-29). Nothing here is rendered
+    # unless `url` is set: the pod keeps `automountServiceAccountToken: false` and its default service account. With the provisioner
+    # on, the pod runs as `serviceAccount.name` (OpenBao's role binds `<namespace>/<name>`, e.g. `aas-orchestrator/orchestrator`) and
+    # mounts ONE projected token, for `token.audience`, at /var/run/secrets/provisioner-openbao/token (narrower than automounting the
+    # API token: one audience, short life, rotated by the kubelet). The chart writes `credentials.serviceAccountTokenFile` to that
+    # path itself and refuses a value of yours (the file the config names must be the file that is mounted).
+    serviceAccount:
+      # Make the ServiceAccount. `false`: it exists already (the deployer's) and only its name is used.
+      create: true
+      name: orchestrator
+      # Annotations of the ServiceAccount made here (a cloud role, say).
+      annotations: {}
+    token:
+      # The `aud` of the projected token: the `audience` of OpenBao's Kubernetes auth role (the role `credentials.authRole`).
+      audience: openbao
+      # 600 to 86400; the kubelet renews the file at 80 % of it and the orchestrator reads it at each login.
+      expirationSeconds: 3600
+    # CA bundles (PEM) to mount from a ConfigMap or a Secret of the release's namespace, at the absolute path the configuration names:
+    # `credentials.caFile` (OpenBao's certificate) and `credentials.serverCaFile` (the platform's listener) are written as given and
+    # nothing else puts a file there. Each entry is `{ configMap | secret: <name>, key: <key>, path: <absolute file path> }`; one
+    # of `configMap` and `secret`, a path no other mount uses, and every `caFile` / `serverCaFile` must be one of the paths (a path with
+    # no mount is refused) and every path named by one of them (a bundle nothing reads is refused). The files are read at startup
+    # and a subPath mount does not follow a change of the object: restart the pod (`podAnnotations`) to take a new bundle.
+    caBundles: []
   # The internal listener the run routes are served on (ADR 0084 decision 5, card ANR-378): a second port that no edge
   # routes, for the credential broker's run routes (`POST /internal/runs`, `DELETE /internal/runs/{run}`,
   # `GET /internal/runs/{run}/lease`, ANR-147a). OFF by default, and the orchestrator serves nothing there until it is on:

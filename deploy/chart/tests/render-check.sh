@@ -2871,6 +2871,43 @@ refused "a provisioner keyed by e-mail (no sub)" -f "$prov_values" --set auth.us
 refused "a provisioner credential that is the development adapter" -f "$prov_values" --set orchestrator.provisioner.credentials.type=dev-oidc
 refused "a provisioner credential with no address" -f "$prov_values" --set orchestrator.provisioner.credentials.address=
 refused "a provisioner credential with no PKI role" -f "$prov_values" --set orchestrator.provisioner.credentials.pkiRole=
+# ---- The provisioner's pod identity and CA bundles (ANR-810, ADR 0041 amended 2026-11-29) --------------------------------------
+provid_values="$chart/tests/provisioner-identity.values.yaml"
+render
+check "provisioner identity off by default: no service account object, no serviceAccountName, no projected token, no CA mount" lacks 'kind: ServiceAccount|serviceAccountName|serviceAccountToken|provisioner-token|provisioner-ca-'
+check "provisioner identity off by default: the pod still automounts no API token" has '^      automountServiceAccountToken: false$'
+check "values.yaml: orchestrator.provisioner.caBundles is empty by default" sh -c "awk '/^  provisioner:/{p=1} p && /^    caBundles:/{print \$2; exit}' \"$chart/values.yaml\" | grep -qx '\[\]'"
+render -f "$prov_values"
+config_of config.yaml "$cfg"
+check "provisioner on, no CA: the orchestrator runs as the service account 'orchestrator', never automounting the API token" out_all '^      automountServiceAccountToken: false$' '^      serviceAccountName: "orchestrator"$'
+check "provisioner on, no CA: the ServiceAccount is made, with automount off" out_all '^kind: ServiceAccount$' '^  name: "orchestrator"$' '^automountServiceAccountToken: false$'
+check "provisioner on, no CA: one projected token for the audience 'openbao' at the path the configuration reads" out_all '^        - name: provisioner-token$' '^                  audience: "openbao"$' '^                  expirationSeconds: 3600$' '^                  path: token$' '^              mountPath: /var/run/secrets/provisioner-openbao$'
+check "provisioner on, no CA: serviceAccountTokenFile is the projected token's file" cfg_all '^    serviceAccountTokenFile: /var/run/secrets/provisioner-openbao/token$'
+check "provisioner on, no CA: no CA volume and no caFile" sh -c "! grep -Eq 'provisioner-ca-' '$out' && ! grep -Eq 'caFile|serverCaFile' '$cfg'"
+render --namespace aas-orchestrator -f "$prov_values" -f "$provid_values"
+config_of config.yaml "$cfg"
+check "provisioner identity on: the config names the two CA files and the token file" cfg_all '^    caFile: /etc/orchestrator-ca/openbao/ca.crt$' '^    serverCaFile: /etc/orchestrator-ca/platform/ca.crt$' '^    serviceAccountTokenFile: /var/run/secrets/provisioner-openbao/token$'
+check "provisioner identity on: each CA is mounted at exactly the path the config names (one a ConfigMap, one a Secret)" out_all '^            - name: provisioner-ca-0$' '^              mountPath: "/etc/orchestrator-ca/openbao/ca.crt"$' '^            - name: provisioner-ca-1$' '^              mountPath: "/etc/orchestrator-ca/platform/ca.crt"$' '^            name: "another-ca-bundle"$' '^                - key: "openbao-ca.crt"$|^              - key: "openbao-ca.crt"$' '^            secretName: "platform-listener-ca"$'
+check "provisioner identity on: the CA mounts are read-only subPath files" count '^              subPath: "ca.crt"$' 2
+check "provisioner identity on: every secret key of the configuration is still a reference" test -z "$(plain_secret_in_config)"
+render -f "$prov_values" --set orchestrator.provisioner.serviceAccount.name=aas-orch --set orchestrator.provisioner.serviceAccount.create=false --set orchestrator.provisioner.token.audience=bao --set orchestrator.provisioner.token.expirationSeconds=900
+check "provisioner identity: the name, the audience and the lifetime are settable, and create=false renders no ServiceAccount" sh -c "grep -Eq '^      serviceAccountName: \"aas-orch\"\$' '$out' && grep -Eq '^                  audience: \"bao\"\$' '$out' && grep -Eq '^                  expirationSeconds: 900\$' '$out' && ! grep -Eq '^kind: ServiceAccount\$' '$out'"
+refused_says "no orchestrator.provisioner.caBundles entry mounts a file there" "a caFile with no mount" -f "$prov_values" --set orchestrator.provisioner.credentials.caFile=/etc/orchestrator-ca/openbao/ca.crt
+refused_says "no orchestrator.provisioner.caBundles entry mounts a file there" "a serverCaFile with no mount" -f "$prov_values" --set orchestrator.provisioner.credentials.serverCaFile=/etc/orchestrator-ca/platform/ca.crt
+refused_says "no orchestrator.provisioner.caBundles entry mounts a file there" "a caFile that is not the path of any mount" -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.credentials.caFile=/etc/other/ca.crt
+refused_says "no orchestrator.provisioner.caBundles entry mounts a file there" "a relative caFile" -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.credentials.caFile=openbao/ca.crt
+refused_says "which neither credentials.caFile nor credentials.serverCaFile names" "a CA mount nothing reads" -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.credentials.serverCaFile=
+refused_says "needs exactly one of configMap and secret" "a CA bundle naming both a ConfigMap and a Secret" -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.caBundles[0].secret=x
+refused_says "needs exactly one of configMap and secret" "a CA bundle naming neither" -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.caBundles[0].configMap=
+refused_says "path must be an absolute path to a file" "a CA bundle with a relative path" -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.caBundles[0].path=ca/ca.crt
+refused_says "path must not contain a '.' or '..' part" "a CA bundle path with .." -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.caBundles[0].path=/etc/orchestrator-ca/../x/ca.crt
+refused_says "which the orchestrator pod mounts for something else" "a CA bundle over the orchestrator's own config" -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.caBundles[0].path=/etc/orchestrator/ca.crt --set orchestrator.provisioner.credentials.caFile=/etc/orchestrator/ca.crt
+refused_says "twice" "two CA bundles at one path" -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.caBundles[1].path=/etc/orchestrator-ca/openbao/ca.crt --set orchestrator.provisioner.credentials.serverCaFile=/etc/orchestrator-ca/openbao/ca.crt
+refused_says "caBundles are set" "CA bundles with no provisioner url" -f "$provid_values"
+refused_says "is set by the chart" "a serviceAccountTokenFile of the deployer's" -f "$prov_values" --set orchestrator.provisioner.credentials.serviceAccountTokenFile=/var/run/secrets/kubernetes.io/serviceaccount/token
+refused_says "serviceAccount.name must be a DNS-1123 name" "a service account name that is not a DNS name" -f "$prov_values" --set orchestrator.provisioner.serviceAccount.name=Not_A_Name
+refused_says "token.expirationSeconds must be 600 to 86400" "a projected token that lives 60 seconds" -f "$prov_values" --set orchestrator.provisioner.token.expirationSeconds=60
+refused_says "token.audience must be one word" "an empty token audience" -f "$prov_values" --set orchestrator.provisioner.token.audience=
 # ---- The OpenBao secret store (ANR-709, ADR 0046): `orchestrator.secrets.store`, postgres by default -----------------------------
 openbao_values="$chart/tests/openbao.values.yaml"
 render
