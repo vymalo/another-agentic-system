@@ -1,12 +1,15 @@
 //! The HTTP side of the transport, with the size of every response bounded **on the wire**.
 //!
-//! `rmcp` 3.5.0 reads a non-streamed answer with `response.bytes().await`, an error body with
-//! `response.text().await`, and bounds a streamed answer **per event** only: a server that answers
-//! a plain JSON `tools/list` of 300 MiB, or streams small events for ever, makes the orchestrator
-//! buffer it all (a reviewer's PoC peaked at 629 MiB of resident memory for one such answer). The
-//! reqwest client cannot be made to stop: it has no limit on a response body, and a
-//! `connector_layer` must hand back the connection type it was given, which a crate outside
-//! reqwest cannot name, so it cannot count the bytes of a connection either.
+//! `rmcp` 3.5.0, which this crate was written against, read a non-streamed answer with
+//! `response.bytes().await`, an error body with `response.text().await`, and bounded a streamed
+//! answer **per event** only: a server that answered a plain JSON `tools/list` of 300 MiB, or
+//! streamed small events for ever, made the orchestrator buffer it all (a reviewer's PoC peaked at
+//! 629 MiB of resident memory for one such answer). 3.9.0 bounds a non-streamed answer at 16 MiB
+//! and an error body at 64 KiB, and still bounds a streamed answer **per event** only, so the
+//! whole of an event stream is unbounded and an answer may be four times the bound this crate
+//! sets. The reqwest client cannot be made to do better from outside: it has no limit on a
+//! response body, and a `connector_layer` must hand back the connection type it was given, which a
+//! crate outside reqwest cannot name, so it cannot count the bytes of a connection either.
 //!
 //! The one seam rmcp offers is its HTTP backend, the trait
 //! [`StreamableHttpClient`](rmcp::transport::streamable_http_client::StreamableHttpClient): the

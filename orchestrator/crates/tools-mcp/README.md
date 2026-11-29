@@ -33,7 +33,7 @@ The port's `list_tools(&ToolServerEndpoint)` and `call_tool(&ToolServerEndpoint,
 interface; the types are in [`orch-ports`](../ports/README.md#api-at-a-glance).
 
 **A server can speak MCP `2026-07-28` and take signed requests** (ADR 0080). `ToolServerEndpoint::protocol` is `Legacy` (the default) or
-`V2026_07_28`: the second opens the session with **`server/discover`** (`rmcp` 3.5.0's `ClientLifecycleMode::Discover`, that revision only) and
+`V2026_07_28`: the second opens the session with **`server/discover`** (`rmcp`'s `ClientLifecycleMode::Discover`, that revision only) and
 **never falls back** to `initialize`; a server that answers something else is an error, and one that lists other revisions only is
 `Protocol` ("the server does not speak MCP 2026-07-28"). `ToolServerEndpoint::signing` makes the client send **no bearer** and put one header,
 `Tool-Request-Claims`, on every HTTP request of the session, made by [`orch-signed-request`](../signed-request/README.md) just before the
@@ -152,12 +152,14 @@ is for the operator's log. The class is the rule's (`Invalid`: nobody retries).
 
 | | the deployment's client | the guarded client |
 |---|---|---|
-| one response (a JSON body, an error body, a whole event stream) | an event of a streamed answer over 4 MiB is refused (`Protocol`); a plain JSON answer is read whole, bounded by the endpoint's timeout | **at most `MAX_RESPONSE_BYTES` (4 MiB), on the wire**: the first chunk past it is not read, the request fails with `Protocol` ("larger than allowed") and the connection is closed. An error body is read to 64 KiB at most and the status is what is reported |
+| one response (a JSON body, an error body, a whole event stream) | rmcp's own bound: a plain JSON answer over 16 MiB is refused (`Protocol`, "larger than allowed"); an error body is read to 64 KiB and a longer one gives the status alone (or "larger than allowed" for a 401 or a 403); an event of a streamed answer over 4 MiB is refused (`Protocol`); otherwise the endpoint's timeout bounds it | **at most `MAX_RESPONSE_BYTES` (4 MiB), on the wire**: the first chunk past it is not read, the request fails with `Protocol` ("larger than allowed") and the connection is closed. An error body is read to 64 KiB at most and the status is what is reported |
 | a listing | every page, `list_all_tools` | **at most `MAX_LIST_PAGES` (10) pages and `MAX_USER_SERVER_TOOLS` (200) tools**; past either the listing stops where it is and the log says so with counts. A tool whose input or output schema is over 64 KiB is left out |
 
-The wire bound is why this crate has an HTTP backend of its own under rmcp (`wire.rs`): rmcp 3.5.0 reads a
-plain JSON answer with `response.bytes()` and an error with `response.text()` and bounds a stream per
-event only, `reqwest` has no limit on a response body, and a `connector_layer` must return the connection
+The wire bound is why this crate has an HTTP backend of its own under rmcp (`wire.rs`): rmcp 3.5.0 read a
+plain JSON answer with `response.bytes()` and an error with `response.text()` and bounded a stream per
+event only; 3.9.0 bounds a plain JSON answer at 16 MiB and an error body at 64 KiB and still bounds a
+stream per event only, so the whole of an event stream is unbounded and an answer may be four times the
+bound here. `reqwest` has no limit on a response body, and a `connector_layer` must return the connection
 type it was given, which no crate outside reqwest can name, so it cannot count bytes. The trait rmcp's
 transport is generic over, `StreamableHttpClient`, is the one seam, and `WireClient` implements it over the
 `reqwest::Client` (rmcp's own for the deployment's client, with the URL taken out of its errors). A reviewer's
@@ -167,10 +169,14 @@ What a server says is untrusted text: the tools' descriptions, the content of a 
 message go back into an agent's model, so they are data to pass on. The icons a server lists are dropped
 (open question 38), and so is anything else the port does not carry.
 
-*Verified 2026-10-02, against `rmcp` 3.5.0 (`~/.cargo/registry`):* a 401 with `WWW-Authenticate` is
-`StreamableHttpError::AuthRequired`; a 401, 403 or 5xx without it is
+*Verified 2026-11-29, against `rmcp` 3.9.0 (`~/.cargo/registry`, the source of the reqwest backend):* a 401
+with `WWW-Authenticate` is `StreamableHttpError::AuthRequired` and a 403 with it is `InsufficientScope`; a 429
+is `HttpStatus` (no body read, a bounded `Retry-After` kept) and so is a 5xx whose body is not a JSON-RPC
+error, while a 5xx whose body is one is that error; a 401 or 403 **without** the header is
 `StreamableHttpError::UnexpectedServerResponse("HTTP <status>: <body>")`, from which this crate reads the
-status (the tests of both shapes would fail on a change); a refused connection is `Client(reqwest::Error)`.
+status (the tests of both shapes would fail on a change); a body over rmcp's own bound is
+`ResponseBodyTooLarge { max_size }`; a refused connection is `Client(reqwest::Error)`. The 3.5.0 readings this
+paragraph held before (every non-challenge status as `UnexpectedServerResponse`, no bound) no longer hold.
 
 ## Tests
 
