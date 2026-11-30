@@ -92,10 +92,11 @@ sequenceDiagram
 2. **A run id is present.** `X-Run-Id` must be non-empty (it is the root run's id, ADR 0067 decision 1). Absent or
    empty, the authorizer answers `403`; it does not call the broker with an empty run.
 3. **The broker returns that run's live lease, for the injector's own identity.** Authorino calls
-   `GET {broker}/internal/runs/{X-Run-Id}/lease` with the token in the injector's Secret, presents it as
-   `Authorization: Bearer <token>`, and caches the answer per run id for at most `injector.broker.cacheTtlSecs`
-   (`30` s, the lease's own ceiling). A refusal — `401 unauthenticated`, `404 run_not_bound`, `410 lease_expired`, or
-   an unreachable broker — leaves the lease metadata unset.
+   `GET {broker}/internal/runs/{X-Run-Id}/lease`. It sends the token in the injector's Secret as
+   `Authorization: Bearer <token>`. The orchestrator knows that token as `server.internal.injector`, from the same AWS property.
+   Without that key every lookup is a `401`. Authorino caches the answer per run id for at most `injector.broker.cacheTtlSecs`
+   (`30` s, the lease's own ceiling). A refusal leaves the lease metadata unset. A refusal is a `401 unauthenticated`,
+   a `404 run_not_bound`, a `410 lease_expired` or an unreachable broker.
 4. **The lease carries a token and an account id.** Both must be non-empty: `authorization.lease` denies a lease with
    no token, and `authorization.account-id` denies one that names no account.
 5. **The ledger's budget read answers for that account.** Authorino asks the ledger with the lease's `accountId` — a

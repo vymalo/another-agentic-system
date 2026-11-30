@@ -231,6 +231,10 @@ spec:
               - key: internal-meter-token
                 path: internal-meter-token
               {{- end }}
+              {{- if .Values.injector.enabled }}
+              - key: internal-injector-token
+                path: internal-injector-token
+              {{- end }}
               {{- end }}
               {{- if include "agentic.userSecrets" . }}
               {{- range .Values.orchestrator.userSecrets.keys }}
