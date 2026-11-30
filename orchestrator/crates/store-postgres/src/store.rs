@@ -544,8 +544,9 @@ impl PgStore {
         .await
         .map_err(store_err)?;
         let record = thread_from_row(&row)?;
-        notify_commit(&mut tx, new.id, has_outbox, rearmed).await?;
-        tx.commit().await.map_err(store_err)?;
+        // The notify is in the caller's transaction (it is delivered on its commit); the commit
+        // itself is the caller's, which owns the `Tx`.
+        notify_commit(tx, new.id, has_outbox, rearmed).await?;
         Ok(ChildThread::Created {
             thread: record,
             events,
