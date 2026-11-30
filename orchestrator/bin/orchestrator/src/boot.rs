@@ -583,6 +583,15 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
                  copies a client sends; auth.mode jwt validates tokens instead (ADR 0033)"
             );
         }
+        // The loopback listener with no authenticator (ADR 0099 decision 6): say it plainly, with
+        // the address, so an operator never mistakes it for a deployment.
+        if cfg.auth.mode.is_unauthenticated() {
+            tracing::warn!(
+                addr = %cfg.listen_addr,
+                "auth.mode internal has no authenticator: every request on this loopback listener \
+                 is the one local user. Never bind another address (ADR 0099)"
+            );
+        }
         // Only a control plane serves downloads.
         if let Some(artifacts) = &cfg.artifacts {
             artifacts.warn_about_redirect();
@@ -658,14 +667,16 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
 }
 
 /// Binds the listen address. Every role needs it: a control plane serves its API there, a worker
-/// serves its probes.
-async fn listen(cfg: &Config) -> anyhow::Result<TcpListener> {
+/// serves its probes. Returns the listener and the address it actually holds (a port of `0` is the
+/// operating system's choice).
+async fn listen(cfg: &Config) -> anyhow::Result<(TcpListener, SocketAddr)> {
     let listener = TcpListener::bind(cfg.listen_addr)
         .await
         .map_err(|source| Fatal::Listen {
             addr: cfg.listen_addr,
             source,
         })?;
+    let bound = listener.local_addr().context("listener address")?;
     let surfaces = if cfg.role.runs_control_plane() {
         cfg.surfaces
             .iter()
@@ -676,12 +687,12 @@ async fn listen(cfg: &Config) -> anyhow::Result<TcpListener> {
         String::new()
     };
     tracing::info!(
-        addr = %listener.local_addr().context("listener address")?,
+        addr = %bound,
         agents = cfg.agents.len(),
         surfaces = %surfaces,
         "orchestrator listening"
     );
-    Ok(listener)
+    Ok((listener, bound))
 }
 
 /// The internal listener of the broker's run routes and its router (ADR 0084 decision 5), when the
@@ -747,8 +758,36 @@ fn tombstone_retention(settings: &crate::config::InternalSettings) -> Duration {
     }
 }
 
+/// The `Host` values an **unauthenticated** listener accepts (ADR 0099 decision 6): the address it
+/// was bound to, and the loopback names of its port. A browser on this machine reaches
+/// `127.0.0.1` from a page of a foreign origin through DNS rebinding, so the loopback socket is
+/// not a credential on its own; what such a page cannot send is the `Host` the person's own client
+/// sends. `None` in every mode that authenticates: there a credential is refused or accepted on
+/// its own, and the guard would only refuse a deployment's own proxy (whose `Host` is the public
+/// name).
+fn host_authorities(cfg: &Config, bound: SocketAddr) -> Option<Vec<String>> {
+    if !cfg.auth.mode.is_unauthenticated() {
+        return None;
+    }
+    let port = bound.port();
+    let mut authorities = vec![bound.to_string()];
+    for name in ["127.0.0.1", "[::1]", "localhost"] {
+        let authority = format!("{name}:{port}");
+        if !authorities.contains(&authority) {
+            authorities.push(authority);
+        }
+    }
+    Some(authorities)
+}
+
 /// The control plane's router over `app`: health, the resource API and the configured surfaces.
-fn control_plane_router(cfg: &Config, app: &Arc<App<Stack>>) -> Result<Router, ConfigError> {
+/// `bound` is the address the listener holds (`server.listen` with the port the operating system
+/// chose, when the file says `0`), which the `Host` guard of an unauthenticated listener names.
+fn control_plane_router(
+    cfg: &Config,
+    app: &Arc<App<Stack>>,
+    bound: SocketAddr,
+) -> Result<Router, ConfigError> {
     // What the web signs in with (ADR 0054): the issuer is the one the tokens say, `auth.jwt.issuer`.
     let browser_auth = match (&cfg.auth.browser, &cfg.auth.jwt) {
         (Some(browser), Some(jwt)) => Some(orch_api::BrowserAuth {
@@ -795,6 +834,9 @@ fn control_plane_router(cfg: &Config, app: &Arc<App<Stack>>) -> Result<Router, C
         // asks the list and keeps the claims `server.publicOrigin` gives them an `aud` for
         signing_clients: cfg.auth.signing_clients.clone(),
         public_origin: cfg.public_origin.as_deref().map(Arc::from),
+        // the guard of a listener that authenticates nobody (ADR 0099 decision 6): `None` in
+        // every mode that authenticates, so those are byte for byte what they were
+        host_authorities: host_authorities(cfg, bound),
         ..ApiConfig::default()
     };
     // Public sharing needs the rate limit of the public routes (ADR 0040, section 10): the order
@@ -945,7 +987,7 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
     };
 
     // Bind and build everything that can fail before any component starts.
-    let listener = listen(&cfg).await?;
+    let (listener, bound) = listen(&cfg).await?;
     // The broker's run routes on their own port, when the configuration has one (ADR 0084
     // decision 5). Bound here, with everything else that can fail, before any component starts.
     let run_routes = run_routes(&cfg, &store).await?;
@@ -958,7 +1000,7 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
     // (see below), through this token.
     let probes_stop = CancellationToken::new();
     let host = if cfg.role.runs_control_plane() {
-        let router = control_plane_router(&cfg, &app)?;
+        let router = control_plane_router(&cfg, &app, bound)?;
         let mark = MarkStopping(Arc::clone(&app));
         host.control_plane("the HTTP server", move |stop| async move {
             let _mark = mark;

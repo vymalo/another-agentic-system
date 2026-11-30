@@ -40,7 +40,12 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
+      {{- /* The pod never automounts the API token. With the provisioner on it runs as its own service account (OpenBao's role binds it)
+             and gets ONE projected token for OpenBao's audience, below (ANR-810). */}}
       automountServiceAccountToken: false
+      {{- if include "agentic.provisioner" . }}
+      serviceAccountName: {{ .Values.orchestrator.provisioner.serviceAccount.name | quote }}
+      {{- end }}
       terminationGracePeriodSeconds: {{ .Values.orchestrator.terminationGracePeriodSeconds }}
       securityContext:
         runAsNonRoot: true
@@ -69,9 +74,15 @@ spec:
               containerPort: {{ .Values.orchestrator.internal.port }}
               protocol: TCP
             {{- end }}
+          args:
+            # The file it reads (ADR 0034). `--config` rather than `ORCH_CONFIG_FILE`, which the
+            # hard cutover (ANR-1651) deletes; an image that predates this PR knows both.
+            - --config
+            - /etc/orchestrator/config.yaml
           env:
-            - name: ORCH_CONFIG_FILE
-              value: /etc/orchestrator/config.yaml
+            # The filter, as the image the chart pins reads it. `log.filter` of the file is where it
+            # moves, with the image that knows the key: setting `orchestrator.logFilter` renders it,
+            # and ANR-1651 makes it the only one.
             - name: RUST_LOG
               value: {{ .Values.orchestrator.logLevel | quote }}
             {{- if include "agentic.db.pooler" . }}
@@ -147,6 +158,17 @@ spec:
             - name: openbao-ca
               mountPath: /run/secrets/openbao-ca
               readOnly: true
+            {{- end }}
+            {{- if include "agentic.provisioner" . }}
+            - name: provisioner-token
+              mountPath: {{ dir (include "agentic.provisioner.tokenFile" .) }}
+              readOnly: true
+            {{- range $i, $_ := .Values.orchestrator.provisioner.caBundles }}
+            - name: {{ include "agentic.provisioner.caVolume" (dict "i" $i) }}
+              mountPath: {{ .path | quote }}
+              subPath: {{ base .path | quote }}
+              readOnly: true
+            {{- end }}
             {{- end }}
             {{- if .Values.injector.enabled }}
             {{- /* The orchestrator's own model calls (titles, descriptions): the key it presents is its service-account
@@ -234,6 +256,33 @@ spec:
             items:
               - key: ca.crt
                 path: ca.crt
+        {{- end }}
+        {{- if include "agentic.provisioner" . }}
+        - name: provisioner-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: {{ .Values.orchestrator.provisioner.token.audience | quote }}
+                  expirationSeconds: {{ int .Values.orchestrator.provisioner.token.expirationSeconds }}
+                  path: {{ base (include "agentic.provisioner.tokenFile" .) }}
+        {{- range $i, $b := .Values.orchestrator.provisioner.caBundles }}
+        - name: {{ include "agentic.provisioner.caVolume" (dict "i" $i) }}
+          {{- if $b.configMap }}
+          configMap:
+            name: {{ $b.configMap | quote }}
+            defaultMode: 0444
+            items:
+              - key: {{ $b.key | quote }}
+                path: {{ base $b.path | quote }}
+          {{- else }}
+          secret:
+            secretName: {{ $b.secret | quote }}
+            defaultMode: 0444
+            items:
+              - key: {{ $b.key | quote }}
+                path: {{ base $b.path | quote }}
+          {{- end }}
+        {{- end }}
         {{- end }}
         {{- if .Values.injector.enabled }}
         - name: model-token

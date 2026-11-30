@@ -842,7 +842,7 @@ mod tests {
             // and the statement's thread and source name nobody
             prompt: Some(PromptRequest {
                 thread: "0192f0a1-0000-7000-8000-000000000000".into(),
-                sub: "alice@example.com".into(),
+                sub: "3b1d7e52-6a40-4c18-9f0e-a1c2d3e4f501".into(),
                 azp: "desktop-client".into(),
                 src: PromptSource::Resume,
             }),
@@ -867,7 +867,10 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains("sub: <17 bytes>") && text.contains("azp: <14 bytes>"),
+            text.contains(&format!(
+                "sub: <{} bytes>",
+                request.prompt.as_ref().unwrap().sub.len()
+            )) && text.contains("azp: <14 bytes>"),
             "{text}"
         );
         assert!(text.contains("src: Resume"), "{text}");

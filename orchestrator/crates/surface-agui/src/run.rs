@@ -859,6 +859,9 @@ async fn attempt<P: Ports>(
                 signed_prompt: signed_prompt.clone(),
                 // The client the token was issued to, for the statement (ADR 0087).
                 client: principal.client_id.clone(),
+                // The credential's token subject: the statement's `sub`, never the e-mail
+                // (ANR-1429). `None` for a credential that names none, and then no statement.
+                subject: principal.subject.clone(),
             };
             match app
                 .create_thread_as(principal, thread, new, inbound)
@@ -1023,6 +1026,7 @@ mod tests {
             tier: None,
             signed_prompt: None,
             client: None,
+            subject: None,
         }
     }
 

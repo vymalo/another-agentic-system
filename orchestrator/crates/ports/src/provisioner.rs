@@ -63,6 +63,9 @@ pub enum AgentKind {
     Coder,
     /// A workspace agent.
     Workspace,
+    /// The App Factory's agent: a repository of the person's own, a schema, a server and a mobile
+    /// client (ANR-885).
+    Factory,
 }
 
 impl AgentKind {
@@ -71,6 +74,7 @@ impl AgentKind {
         match self {
             AgentKind::Coder => "coder",
             AgentKind::Workspace => "workspace",
+            AgentKind::Factory => "factory",
         }
     }
 

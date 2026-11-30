@@ -173,6 +173,7 @@ pub fn provisioning(settings: &ProvisionerSettings) -> Result<orch_app::Provisio
     let kinds = settings.forms.iter().map(|(kind, _)| match kind {
         orch_config::ProvisionedKind::Coder => AgentKind::Coder,
         orch_config::ProvisionedKind::Workspace => AgentKind::Workspace,
+        orch_config::ProvisionedKind::Factory => AgentKind::Factory,
     });
     Ok(orch_app::Provisioning::new(
         provisioner,
@@ -268,6 +269,7 @@ pub fn build(
         let kind = match kind {
             orch_config::ProvisionedKind::Coder => AgentKind::Coder,
             orch_config::ProvisionedKind::Workspace => AgentKind::Workspace,
+            orch_config::ProvisionedKind::Factory => AgentKind::Factory,
         };
         config = config.with_form(kind, form.clone());
     }

@@ -3,9 +3,77 @@
 //! composition detail of the binary: the application and the API see only the `Authenticator`
 //! port.
 
+use orch_core::UserId;
 use orch_ports::{AuthError, Authenticator, Credentials, Principal, RefuseAll};
 
 use crate::config::{AuthMode, Config, ConfigError};
+
+/// The identity every request has under `auth.mode: internal` (ADR 0099 decision 6): the one
+/// local user of a headless server on a person's own computer. It is an e-mail address, so it is
+/// an owner key under any `auth.jwt.userClaim` and it can never be confused with an account id.
+pub const LOCAL_USER: &str = "local@localhost";
+
+/// `auth.mode: internal`: no authenticator at all. Every request — with a token, with the
+/// identity header, with nothing — is [`LOCAL_USER`]. The configuration has already refused a
+/// listener that is not the loopback and a `production` environment, and the API refuses a request
+/// whose `Host` is not the one it was bound to (the guard of an unauthenticated listener, ADR 0099
+/// decision 6), so this type cannot serve anything a network can reach; it is here, and not in a
+/// ports crate, because it is a composition detail of this binary and no deployment wires it by
+/// accident.
+///
+/// The `authenticator_conformance!` suite of `orch-ports` does not apply: two of its cases demand
+/// a refusal (`no_credentials_is_missing`, `refused_credentials_are_invalid`), and the one thing
+/// this authenticator must never do is refuse. What is left to prove — the three shapes of a
+/// request are one identity, and it is always ready — is the unit test below.
+#[derive(Debug, Clone, Copy)]
+pub struct LocalUser;
+
+impl Authenticator for LocalUser {
+    async fn authenticate(&self, _credentials: &Credentials<'_>) -> Result<Principal, AuthError> {
+        Ok(Principal::of(UserId::new(LOCAL_USER)))
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    /// Three shapes of a request — a bearer token nobody issued, the identity header a proxy would
+    /// set, and nothing at all — are the one local user, with no roles (which is why a file that
+    /// lists `auth.roles` must name a `auth.defaultRole`, refused by the configuration), and the
+    /// authenticator is always ready. It reads no credential, so it asks for none back.
+    #[tokio::test]
+    async fn every_request_is_the_local_user_and_nothing_is_ever_refused() {
+        let auth = LocalUser;
+        let nothing = Credentials::default();
+        let shapes = [
+            nothing,
+            Credentials {
+                bearer: Some("a-token-nobody-issued"),
+                ..nothing
+            },
+            Credentials {
+                identity_header: Some("alice@example.com"),
+                ..nothing
+            },
+        ];
+        for credentials in shapes {
+            let principal = auth.authenticate(&credentials).await.unwrap();
+            assert_eq!(principal.user.as_str(), LOCAL_USER, "{credentials:?}");
+            assert!(principal.roles.is_empty(), "no token, so no token's roles");
+            assert!(
+                principal.expires_at.is_none(),
+                "a credential that never ends"
+            );
+        }
+        assert!(auth.ready().await.is_ok(), "nothing outside itself to read");
+        assert!(
+            !auth.accepts_bearer() && !auth.accepts_dpop(),
+            "it reads no credential, so a 401 would name none"
+        );
+    }
+}
 
 /// The one authenticator type of the binary's `PortSet`, so that every mode is the same build
 /// (static dispatch over the variants, not a runtime plugin).
@@ -22,6 +90,8 @@ pub enum ConfiguredAuth {
     /// `auth.mode: jwt_or_proxy_header`: the token when the request has one, else the header.
     #[cfg(all(feature = "auth-header", feature = "auth-jwt"))]
     Either(orch_ports::ByCredential<orch_auth_jwt::JwtAuth, orch_auth_header::HeaderAuth>),
+    /// `auth.mode: internal`: every request is the one local user.
+    Internal(LocalUser),
 }
 
 #[cfg(feature = "auth-header")]
@@ -98,6 +168,7 @@ impl ConfiguredAuth {
             } else {
                 "auth-jwt"
             })),
+            AuthMode::Internal => Ok(ConfiguredAuth::Internal(LocalUser)),
         }
     }
 
@@ -111,6 +182,9 @@ impl ConfiguredAuth {
             ConfiguredAuth::Jwt(_) => "jwt",
             #[cfg(all(feature = "auth-header", feature = "auth-jwt"))]
             ConfiguredAuth::Either(_) => "jwt_or_proxy_header",
+            ConfiguredAuth::Internal(_) => {
+                "internal (no authenticator: every request is the local user)"
+            }
         }
     }
 }
@@ -125,6 +199,7 @@ impl Authenticator for ConfiguredAuth {
             ConfiguredAuth::Jwt(auth) => auth.authenticate(credentials).await,
             #[cfg(all(feature = "auth-header", feature = "auth-jwt"))]
             ConfiguredAuth::Either(auth) => auth.authenticate(credentials).await,
+            ConfiguredAuth::Internal(auth) => auth.authenticate(credentials).await,
         }
     }
 
@@ -137,6 +212,7 @@ impl Authenticator for ConfiguredAuth {
             ConfiguredAuth::Jwt(auth) => auth.ready().await,
             #[cfg(all(feature = "auth-header", feature = "auth-jwt"))]
             ConfiguredAuth::Either(auth) => auth.ready().await,
+            ConfiguredAuth::Internal(auth) => auth.ready().await,
         }
     }
 
@@ -149,6 +225,7 @@ impl Authenticator for ConfiguredAuth {
             ConfiguredAuth::Jwt(auth) => auth.accepts_bearer(),
             #[cfg(all(feature = "auth-header", feature = "auth-jwt"))]
             ConfiguredAuth::Either(auth) => auth.accepts_bearer(),
+            ConfiguredAuth::Internal(auth) => auth.accepts_bearer(),
         }
     }
 
@@ -161,6 +238,7 @@ impl Authenticator for ConfiguredAuth {
             ConfiguredAuth::Jwt(auth) => auth.accepts_dpop(),
             #[cfg(all(feature = "auth-header", feature = "auth-jwt"))]
             ConfiguredAuth::Either(auth) => auth.accepts_dpop(),
+            ConfiguredAuth::Internal(auth) => auth.accepts_dpop(),
         }
     }
 }

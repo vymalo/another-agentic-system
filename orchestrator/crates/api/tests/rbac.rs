@@ -133,6 +133,7 @@ impl Drop for Harness {
 
 fn principal(email: &str, roles: &[&str]) -> Principal {
     Principal {
+        subject: None,
         roles: roles.iter().map(|r| Role::new(*r)).collect(),
         ..Principal::of(orch_core::UserId::new(email))
     }
@@ -373,6 +374,7 @@ async fn me_says_who_you_are_what_your_roles_are_and_what_they_grant() {
     h.auth.allow(
         "named",
         Principal {
+            subject: None,
             email: Some("Dana@Example.com".to_owned()),
             name: Some("Dana".to_owned()),
             ..principal("dana@example.com", &["user"])

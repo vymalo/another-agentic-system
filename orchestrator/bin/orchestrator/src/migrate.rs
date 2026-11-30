@@ -213,7 +213,7 @@ mod command {
             .log_format
             .as_deref()
             .map_or(store.log_format, |v| LogFormat::parse(Some(v)));
-        logging::init_stderr(format);
+        logging::init_stderr(format, None);
 
         match run(&store.settings, &migrate_args).await {
             Ok(report) => {

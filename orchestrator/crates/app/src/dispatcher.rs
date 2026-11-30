@@ -204,8 +204,6 @@ struct Loaded {
     /// The ids of the MCP servers attached to the thread when it was read (ADR 0024).
     tools: Vec<String>,
     binding: orch_ports::AgentBinding,
-    /// The person the thread belongs to (`threads.owner`): the statement's `sub` (ADR 0087).
-    owner: orch_core::UserId,
     /// The thread is a helper session's (ADR 0072): what is sent to it goes to the session's
     /// context, naming no earlier round.
     is_child: bool,
@@ -243,6 +241,9 @@ struct Adopt {
     /// The client the person's token was issued to, as the row holds it (ADR 0087): the adopted
     /// message keeps it, so that a later send signs the same `azp`.
     client: Option<String>,
+    /// The credential's token subject, as the row holds it (ADR 0087, ANR-1429): the adopted
+    /// message keeps it, so that a later send names the same `sub`.
+    subject: Option<String>,
     /// The task the binding had when the message was sent, if any.
     previous: Option<String>,
 }
@@ -355,7 +356,7 @@ pub struct Dispatcher<P: Ports, B: RunBindings = NoRunBindings> {
     run_bindings: B,
     /// The rounds of each parent's child sessions this process follows now (see
     /// [`MAX_OBSERVED_PER_PARENT`]).
-    observing: std::sync::Mutex<std::collections::HashMap<ThreadId, usize>>,
+    observing: orch_cell::Cell<std::collections::HashMap<ThreadId, usize>>,
 }
 
 /// The most rounds of one parent's child sessions a dispatcher follows at once (ADR 0072). Each
@@ -367,22 +368,20 @@ pub const MAX_OBSERVED_PER_PARENT: usize = 8;
 /// One followed round of a parent, counted until it is dropped (a finished, failed or aborted
 /// worker alike).
 struct ObservingSlot<'a> {
-    map: &'a std::sync::Mutex<std::collections::HashMap<ThreadId, usize>>,
+    map: &'a orch_cell::Cell<std::collections::HashMap<ThreadId, usize>>,
     parent: ThreadId,
 }
 
 impl Drop for ObservingSlot<'_> {
     fn drop(&mut self) {
-        let mut map = self
-            .map
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(n) = map.get_mut(&self.parent) {
-            *n -= 1;
-            if *n == 0 {
-                map.remove(&self.parent);
+        self.map.with(|map| {
+            if let Some(n) = map.get_mut(&self.parent) {
+                *n -= 1;
+                if *n == 0 {
+                    map.remove(&self.parent);
+                }
             }
-        }
+        })
     }
 }
 
@@ -408,7 +407,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             cfg,
             owner: owner.into(),
             run_bindings,
-            observing: std::sync::Mutex::default(),
+            observing: orch_cell::Cell::default(),
         })
     }
 
@@ -1070,7 +1069,6 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             job: thread.job.number,
             tools: thread.job.tools,
             binding,
-            owner: thread.owner.clone(),
             is_child: thread.child_of.is_some(),
             forked_at: thread.forked_from.map(|origin| origin.seq),
             own_unlisted,
@@ -1116,6 +1114,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             pick,
             signed_prompt,
             client,
+            subject,
         ) = match row.payload.clone() {
             OutboxPayload::Delegate {
                 text,
@@ -1129,6 +1128,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 pick,
                 signed_prompt,
                 client,
+                subject,
             } => (
                 SendContent::Text(text),
                 release,
@@ -1141,6 +1141,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 pick,
                 signed_prompt,
                 client,
+                subject,
             ),
             OutboxPayload::Action {
                 action,
@@ -1163,7 +1164,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 None,
                 None,
                 None,
-                // and no client: nothing is signed for an action
+                // and no client or subject: nothing is signed for an action
+                None,
                 None,
             ),
             // taken before this function (`process`): it is followed, never sent
@@ -1202,7 +1204,6 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             job,
             tools,
             binding,
-            owner,
             is_child,
             forked_at,
             own_unlisted: _,
@@ -1228,6 +1229,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 pick,
                 signed_prompt,
                 client,
+                subject,
                 ..
             } = &row.payload
                 && state != ThreadState::Cancelled
@@ -1252,6 +1254,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                             signed_prompt: signed_prompt.clone(),
                             // and the client its token named, so the statement is the same
                             client: client.clone(),
+                            // and the subject its credential named
+                            subject: subject.clone(),
                         },
                         format!("redeliver:{}", row.id),
                         &lease,
@@ -1358,15 +1362,21 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         // only when the person's token named a client, which is the only case in which there is a
         // statement to make. The adapter decides whether the agent's live card lists the
         // extension; a deployment with no signer signs nothing.
-        let prompt = client.clone().map(|azp| orch_ports::PromptRequest {
-            thread: row.thread_id.to_string(),
-            sub: owner.to_string(),
-            azp,
-            // what started the run, from the person's prompt: a resumed answer attests `resume`
-            src: signed_prompt
-                .as_ref()
-                .map_or(orch_ports::PromptSource::Chat, |signed| signed.src),
-        });
+        // The statement's `sub` is the credential's subject, never the owner key (the e-mail): a
+        // prompt with no subject builds no statement rather than naming the e-mail in it.
+        let prompt =
+            client
+                .clone()
+                .zip(subject.clone())
+                .map(|(azp, sub)| orch_ports::PromptRequest {
+                    thread: row.thread_id.to_string(),
+                    sub,
+                    azp,
+                    // what started the run, from the person's prompt: a resumed answer attests `resume`
+                    src: signed_prompt
+                        .as_ref()
+                        .map_or(orch_ports::PromptSource::Chat, |signed| signed.src),
+                });
         let req = SendRequest {
             endpoint: ctx.endpoint.clone(),
             message_id: row.id.to_string(),
@@ -1427,6 +1437,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 pick: pick.clone(),
                 signed_prompt: signed_prompt.clone(),
                 client: client.clone(),
+                subject: subject.clone(),
                 previous: binding.task_id.clone(),
             }),
             _ => None,
@@ -1623,18 +1634,16 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// A place among the rounds of `parent` this process follows, or `None` when
     /// [`MAX_OBSERVED_PER_PARENT`] are followed.
     fn observing_slot(&self, parent: ThreadId) -> Option<ObservingSlot<'_>> {
-        let mut map = self
-            .observing
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let n = map.entry(parent).or_insert(0);
-        if *n >= MAX_OBSERVED_PER_PARENT {
-            return None;
-        }
-        *n += 1;
-        Some(ObservingSlot {
-            map: &self.observing,
-            parent,
+        self.observing.with(|map| {
+            let n = map.entry(parent).or_insert(0);
+            if *n >= MAX_OBSERVED_PER_PARENT {
+                return None;
+            }
+            *n += 1;
+            Some(ObservingSlot {
+                map: &self.observing,
+                parent,
+            })
         })
     }
 
@@ -1678,6 +1687,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             pick: adopt.pick.clone(),
             signed_prompt: adopt.signed_prompt.clone(),
             client: adopt.client.clone(),
+            subject: adopt.subject.clone(),
         };
         match self
             .app
@@ -1717,6 +1727,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             pick,
             signed_prompt,
             client,
+            subject,
             ..
         } = row.payload.clone()
         else {
@@ -1735,7 +1746,6 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             job,
             tools,
             binding,
-            owner,
             is_child: _,
             forked_at: _,
             own_unlisted: _,
@@ -1775,15 +1785,21 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     .await;
             }
         };
-        let prompt = client.clone().map(|azp| orch_ports::PromptRequest {
-            thread: row.thread_id.to_string(),
-            sub: owner.to_string(),
-            azp,
-            // what started the run, from the person's prompt: a resumed answer attests `resume`
-            src: signed_prompt
-                .as_ref()
-                .map_or(orch_ports::PromptSource::Chat, |signed| signed.src),
-        });
+        // The statement's `sub` is the credential's subject, never the owner key (the e-mail): a
+        // prompt with no subject builds no statement rather than naming the e-mail in it.
+        let prompt =
+            client
+                .clone()
+                .zip(subject.clone())
+                .map(|(azp, sub)| orch_ports::PromptRequest {
+                    thread: row.thread_id.to_string(),
+                    sub,
+                    azp,
+                    // what started the run, from the person's prompt: a resumed answer attests `resume`
+                    src: signed_prompt
+                        .as_ref()
+                        .map_or(orch_ports::PromptSource::Chat, |signed| signed.src),
+                });
         let req = SendRequest {
             endpoint: ctx.endpoint.clone(),
             // the row's id is the message's: a row retried after a lost lease is the same message,
@@ -2349,7 +2365,6 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             job,
             tools: _,
             binding,
-            owner: _,
             is_child: _,
             forked_at: _,
             own_unlisted,

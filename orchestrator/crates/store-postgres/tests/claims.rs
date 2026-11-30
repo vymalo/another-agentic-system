@@ -90,6 +90,7 @@ fn delegate(id: Uuid) -> NewOutbox {
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
         },
     }
 }

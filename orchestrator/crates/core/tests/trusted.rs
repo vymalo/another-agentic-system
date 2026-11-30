@@ -26,6 +26,7 @@ fn started() -> Snapshot {
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
         },
     )
     .unwrap();

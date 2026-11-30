@@ -14,6 +14,7 @@ mod migrate;
 mod model;
 mod openapi;
 mod owners;
+mod profile;
 mod provisioner;
 mod run_bindings;
 mod search;
@@ -133,11 +134,22 @@ async fn main() -> ExitCode {
     let mut args = Args::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     // A command is not the service: it has its own configuration, logging and exit codes.
     if let Some(command) = args.command.take() {
-        if args.print_config {
+        if args.print_config || args.check {
             Args::command()
                 .error(
                     clap::error::ErrorKind::ArgumentConflict,
-                    "--print-config prints the configuration of the service and takes no command",
+                    "--print-config and --check read the configuration of the service and take no command",
+                )
+                .exit();
+        }
+        if let Some(profile) = args.profile {
+            Args::command()
+                .error(
+                    clap::error::ErrorKind::ArgumentConflict,
+                    format!(
+                        "--profile {} configures the service and takes no command",
+                        profile.name()
+                    ),
                 )
                 .exit();
         }
@@ -155,12 +167,29 @@ async fn main() -> ExitCode {
         };
     }
     let print = args.print_config;
+    let check = args.check;
     let format = LogFormat::parse(args.log_format.as_deref());
     let flags = flag_secrets(&args, &matches);
     // The configuration is read before tracing is installed, so that every line carries the
     // role and the instance id. A bad configuration is logged like any other fatal error, just
     // without them (there is no role yet).
     let loaded = config::Loaded::from_process(args, flags);
+    if check {
+        // `--check` opens no connection, starts nothing and installs no subscriber: the file is
+        // loaded, its references are resolved, and every error is printed for the operator.
+        return match loaded {
+            Ok(loaded) => {
+                for note in &loaded.notes {
+                    eprintln!("{}", note.describe());
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                report(&e);
+                ExitCode::from(EX_CONFIG)
+            }
+        };
+    }
     if print {
         // `--print-config` opens no connection and starts no logging: stdout is the YAML.
         return match loaded {
@@ -181,12 +210,19 @@ async fn main() -> ExitCode {
         Ok(loaded) => loaded.config.log_format,
         Err(_) => format,
     };
+    let filter = logging::spec_from_env_or_file(
+        loaded
+            .as_ref()
+            .ok()
+            .and_then(|loaded| loaded.config.log_filter.as_deref()),
+    );
     logging::init(
         format,
         loaded.as_ref().ok().map(|loaded| logging::ProcessFields {
             role: loaded.config.role.as_str(),
             instance: loaded.config.instance_id.clone(),
         }),
+        filter.as_deref(),
     );
     let outcome = match loaded {
         Ok(loaded) => {

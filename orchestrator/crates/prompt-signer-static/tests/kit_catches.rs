@@ -1,11 +1,14 @@
 //! The testkit catches what it claims to: six signers, each wrapping the static one and breaking **one** rule of the
 //! port, and each fails the case of that rule. A case that passed a broken signer would be a check that checks nothing.
+//!
+//! The statement's `exp` is **not** one of those rules: the port's case only says that a signer which can sign reports
+//! its certificate's end, and the caller bounds `exp` with `statement_exp_of` — a wrong end is caught there, by
+//! `orch-prompt-statement`'s vectors and the A2A client's tests, not here.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 mod support;
 
-use std::sync::Mutex;
-
+use orch_cell::Cell;
 use orch_ports::testkit::prompt_signer as kit;
 use orch_ports::{AttestedPayload, PromptSigner, SignedStatement, SignerError, SignerState};
 use orch_prompt_signer_static::StaticPromptSigner;
@@ -32,7 +35,7 @@ enum Break {
 struct Broken {
     inner: StaticPromptSigner,
     how: Break,
-    first: Mutex<Option<SignedStatement>>,
+    first: Cell<Option<SignedStatement>>,
 }
 
 fn b64u(bytes: &[u8]) -> String {
@@ -67,8 +70,7 @@ impl PromptSigner for Broken {
                 parts[2] = b64u(&signature);
             }
             Break::ReplaysTheFirstStatement => {
-                let mut first = self.first.lock().unwrap();
-                return Ok(first.get_or_insert(good).clone());
+                return Ok(self.first.with(|first| first.get_or_insert(good).clone()));
             }
             Break::LiesAboutItsState | Break::SignsWhenUnavailable | Break::Nothing => {}
         }
@@ -82,13 +84,17 @@ impl PromptSigner for Broken {
             _ => self.inner.state(),
         }
     }
+
+    fn not_after(&self) -> Option<orch_core::Timestamp> {
+        self.inner.not_after()
+    }
 }
 
 fn broken(how: Break) -> Broken {
     Broken {
         inner: support::signer(),
         how,
-        first: Mutex::new(None),
+        first: Cell::new(None),
     }
 }
 
@@ -145,5 +151,6 @@ async fn the_wrapper_with_nothing_broken_passes_every_case() {
     kit::the_signature_verifies_under_the_leaf_key(broken(Break::Nothing)).await;
     kit::each_payload_gets_its_own_statement(broken(Break::Nothing)).await;
     kit::a_signer_that_signs_is_not_unavailable(broken(Break::Nothing)).await;
+    kit::a_signer_that_can_sign_reports_its_certificates_end(broken(Break::Nothing)).await;
     kit::an_unavailable_signer_refuses_and_says_so(broken(Break::Nothing), take_down).await;
 }

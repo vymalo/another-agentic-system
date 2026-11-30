@@ -245,13 +245,26 @@ auth:
 # whose owner routes dev/provisioner-e2e.sh stubs per person. A message to `coder` (the agent `adam`, by its alias) asks it for the sender's agent and
 # waits until it is `ready`, for at most `readyTimeoutSecs` (6 here, so the scenario that never gets ready ends in seconds; the default is 120).
 # The token is the mock issuer's `client_credentials` grant for the client of the stack (the `dev-oidc` credentials).
+# The form is a real one: the platform's `AgentForm` (another-agentic-platform `crates/forms/src/agent.rs`, read 2026-11-29 at
+# `b057b640`), which the owner routes take whole and refuse unknown members. The orchestrator adds `name`, `owner`, `account` and
+# `suspend`; everything else is here. A coder needs a GitHub App by reference (`{ secret, key }`, never a value), and the mock
+# platform only records it. `title` is required; `image` is the coder image the run pods use.
 provisioner:
   url: http://mock-platform:8080
   kinds: [coder]
   forms:
     coder:
+      title: Adam
       image: dev/coder:mock
-      model: mock-model
+      model:
+        endpoint: chat-gateway
+        model: mock-model
+      agent:
+        kind: coder
+        github:
+          appId: "1"
+          privateKey: { secret: dev-coder-github, key: private-key }
+          owners: [dev]
   credentials:
     type: dev-oidc
     tokenUrl: http://mock-oidc:8080/token

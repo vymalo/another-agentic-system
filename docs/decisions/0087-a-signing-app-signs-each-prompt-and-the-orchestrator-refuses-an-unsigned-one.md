@@ -498,3 +498,34 @@ way to configure a signer and one signer in the port set (`PortSet.prompt_signer
 *Verified 2026-11-28 by the crate tests of this change (the A2A client's own, with a recording signer, and the
 application's): see the pull request's Verification section. Nothing was built against a real gateway's verifier, so
 the statement's acceptance downstream is unverified.*
+
+## Status note, 2026-11-28: `sub` is the token's subject, and `exp` ends with the certificate (ANR-1429)
+
+The note of 2026-11-28 above says `sub` is the thread's owner. **It is not**, and the difference is the one thing
+that note was careful about everywhere else: the owner key is normally the person's e-mail, and the statement goes to
+a verifier behind the model gateway, which has no business receiving a personal datum it cannot use.
+
+- **`sub` is the credential's token subject.** `Principal` gained `subject: Option<String>`, filled by the JWT adapter
+  from the token's `sub` (blank and control-bearing values read as none, as the user claim does) and left `None` by the
+  proxy header, an MCP static token and `Principal::of`. It rides beside the client: `Inbound.subject`, then
+  `Input::{UserMessage, StopAndSend, Redeliver}.subject`, `Command::{Delegate, Steer}.subject`, `Job.after_stop_subject`
+  for a held message, and `OutboxPayload::{Delegate, Steer}.subject` to the dispatcher, which builds `PromptRequest.sub`
+  from the row. It is carried **for every message**, signed or not: the claims are computed only when the person's app
+  sent an envelope, so keeping the subject there would have left an unsigned message — the common case — with no
+  statement at all. There is **no fallback to the e-mail**: a credential that names no token subject sends no statement,
+  which is a deployment running `proxy_header` and nothing else. That is a deliberate loss of coverage, not an
+  oversight: a statement whose `sub` is an e-mail is worse than no statement.
+- **`exp` never outlives the leaf.** `PromptSigner` gained `not_after()` (the static signer reads the leaf's
+  `tbsCertificate.validity.notAfter` from the DER it already holds) and `statement_exp_of` computes
+  `min(iat + 24 h, notAfter)`. A signer that reports none makes the statement **refused** (`StatementError::NoExpiry`,
+  `AgentError::NotSent`), never given a guessed lifetime.
+- **The claims are computed as before; nothing about the integrity rule moved.** `attest` still compares a `user`
+  with the request, and the statement still names `user: null` (the carriage of `PromptClaims` into `user` stays
+  unbuilt, ANR-903).
+
+The port's conformance testkit gained `a_signer_that_can_sign_reports_its_certificates_end`, and
+`orch-prompt-statement`'s vectors pin that a signer with no end of validity is refused.
+
+*Verified 2026-11-28 by the tests of this change (the ports' testkit against the static signer, the A2A client's, the
+surface's and the application's). No real gateway's verifier was used, so the statement's acceptance downstream
+remains unverified.*

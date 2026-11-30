@@ -462,6 +462,22 @@ check "Context7 alone: its server in the configuration, no websearch" sh -c "gre
 check "Context7 alone: nothing of the search pod or its key in the render" lacks 'websearch|search-mcp|search_mcp|brave'
 check "Context7 alone: its key is read by the orchestrator's ExternalSecret, still four ExternalSecrets" sh -c "
   [ \"\$(grep -Ec 'property: context7_api_key\$' '$out')\" -eq 1 ] && [ \"\$(grep -Ec '^kind: ExternalSecret\$' '$out')\" -eq 4 ]"
+# An external MCP search server (ADR 0114): attached by URL, with no search pod.
+render --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp --set 'orchestrator.toolServers.websearch.tools={web_search}' --set 'orchestrator.toolServers.websearch.agents={chat}'
+config_of config.yaml "$cfg"
+check "external search: websearch is the URL given, on the same id" cfg_all 'id: websearch$' 'url: http://foundya.search.svc:8080/mcp$'
+check "external search: only the tools named are exposed" sh -c "grep -Eq -- '- web_search\$' '$cfg' && ! grep -Eq -- '- fetch\$' '$cfg'"
+check "external search: the bearer is still the file of the orchestrator's secret" cfg_has 'file: /run/secrets/orchestrator/search-mcp-token$'
+check "external search: no search pod, Service, policy or Brave key" lacks 'another-agentic-websearch|brave|searxng'
+doc ExternalSecret another-agentic-orchestrator > "$sec"
+check "external search: the orchestrator's ExternalSecret reads search_mcp_token" sec_all 'secretKey: search-mcp-token$' 'property: search_mcp_token$'
+# The MCP revision of a tool server: left out when unset (an image from before the key refuses it), written when set.
+check "external search: no protocol unless set (the key is left out)" cfg_lacks 'protocol:'
+render --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp --set-string orchestrator.toolServers.websearch.protocol=2026-07-28 --set orchestrator.toolServers.context7.enabled=true --set-string orchestrator.toolServers.context7.protocol=legacy
+config_of config.yaml "$cfg"
+check "tool server protocol: websearch is 2026-07-28 and context7 is legacy, each on its own entry" sh -c "
+  awk '/id: websearch\$/{w=1} /id: context7\$/{w=0} w&&/protocol: .?2026-07-28.?\$/{n++} END{exit n!=1}' '$cfg' &&
+  awk '/id: context7\$/{c=1} c&&/protocol: legacy\$/{n++} END{exit n!=1}' '$cfg'"
 # The properties and a server's settings are values.
 render -f "$ws_values" --set externalSecrets.properties.searchMcpToken=other_token --set externalSecrets.properties.context7ApiKey=other_c7 --set externalSecrets.properties.braveApiKey=other_brave --set webSearch.provider=brave
 check "the three new AWS properties are values (a rename is a values change)" out_all 'property: other_token$' 'property: other_c7$' 'property: other_brave$'
@@ -555,6 +571,13 @@ refused "the search pod on Brave with no AWS property for the key" --set webSear
 refused "the search pod with no AWS property for the bearer" --set webSearch.enabled=true --set webSearch.image.tag=sha-abc1234 --set externalSecrets.properties.searchMcpToken=
 refused "the websearch tool server without the search pod" --set orchestrator.toolServers.websearch.enabled=true
 refused "the websearch tool server with no property for its bearer" -f "$ws_values" --set externalSecrets.properties.searchMcpToken=
+# shellcheck disable=SC2086
+refused "the websearch URL together with the search pod (one source of search)" $ws_on --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp
+refused "the websearch URL with a credential in it" --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://user:pw@foundya.search.svc:8080/mcp
+refused "the websearch URL with a query" --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp?key=x
+refused "the websearch URL that is not http(s)" --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=ftp://foundya.search.svc/mcp
+refused_says "protocol must be" "a tool server protocol that is not a revision the orchestrator knows" -f "$ws_values" --set-string orchestrator.toolServers.websearch.protocol=2025-06-18
+refused_says "protocol must be" "a tool server protocol that is not a string" -f "$ws_values" --set orchestrator.toolServers.websearch.protocol=true
 refused "the Context7 tool server with no property for its key" --set orchestrator.toolServers.context7.enabled=true --set externalSecrets.properties.context7ApiKey=
 refused "the Context7 tool server over plain http (the key would travel in clear)" --set orchestrator.toolServers.context7.enabled=true --set orchestrator.toolServers.context7.url=http://mcp.context7.com/mcp
 refused "a Context7 URL with a credential in it" --set orchestrator.toolServers.context7.enabled=true --set orchestrator.toolServers.context7.url=https://user:key@mcp.context7.com/mcp
@@ -2824,6 +2847,67 @@ refused "an agent registry url with a credential" -f "$registry_values" --set or
 refused "an agent registry url that is not http or https" -f "$registry_values" --set orchestrator.agents.registry.url=ftp://reg.example.svc
 refused "an agent registry url with a query" -f "$registry_values" --set 'orchestrator.agents.registry.url=http://reg.example.svc/x?token=y'
 refused "an agent registry token given as a number (a value is never a reference)" -f "$registry_values" --set orchestrator.agents.registry.tokenProperty=12
+# ---- A person's own agents on the platform (ANR-1655, ADR 0022): off by default, on by values --------------------------------
+prov_values="$chart/tests/provisioner.values.yaml"
+render
+config_of config.yaml "$cfg"
+check "provisioner off by default: the config has no provisioner key at all" cfg_lacks '^    provisioner:'
+check "provisioner off by default: nothing of it is in the render" lacks 'provisioner|aap-operator-api'
+check "values.yaml: orchestrator.provisioner.url is empty by default" sh -c "awk '/^  provisioner:/{p=1} p && /^    url:/{print \$2; exit}' \"$chart/values.yaml\" | grep -qx '\"\"'"
+render -f "$prov_values"
+config_of config.yaml "$cfg"
+check "provisioner on: the url, the kinds, the forms, the credential and the two bounds are the values'" cfg_all '^provisioner:$' '^  url: "https://aap-operator-api.another-agents.svc:443"$' '^  kinds:$' '^    - "factory"$' '^  forms:$' '^  credentials:$' '^    type: openbao-pki$' '^    spiffeId: spiffe://another/orchestrator$' '^  requestTimeoutSecs: 5$' '^  readyTimeoutSecs: 120$'
+check "provisioner on: the form is the platform's own, written as given" cfg_all '^    factory:$' '^      agent:$' '^        kind: folder$' '^      model:$' '^        endpoint: chat-gateway$'
+check "provisioner on: every secret key of the configuration is still a reference" test -z "$(plain_secret_in_config)"
+check "provisioner on: the kind's agent has its bearer property in the AWS secret" out_all '^    - secretKey: FACTORY_A2A_TOKEN$' '^        property: factory_a2a_token$'
+refused "a provisioner url that is not https" -f "$prov_values" --set orchestrator.provisioner.url=http://aap-operator-api.another-agents.svc
+refused "a provisioner url with a credential" -f "$prov_values" --set orchestrator.provisioner.url=https://user:pw@aap.example.svc
+refused "a provisioner with kinds and no url" --set 'orchestrator.provisioner.kinds={factory}'
+refused "a provisioner kind the orchestrator does not compile" -f "$prov_values" --set 'orchestrator.provisioner.kinds={chat}'
+refused "a provisioner kind with no form" -f "$prov_values" --set-json 'orchestrator.provisioner.forms={}'
+refused "a provisioner form for a kind that is not in kinds" -f "$prov_values" --set-json 'orchestrator.provisioner.forms={"coder":{"image":"x"}}'
+refused "a provisioner kind whose agent the agents file does not name" -f "$prov_values" --set agents[2].id=other
+refused "a provisioner keyed by e-mail (no sub)" -f "$prov_values" --set auth.userClaim=email
+refused "a provisioner credential that is the development adapter" -f "$prov_values" --set orchestrator.provisioner.credentials.type=dev-oidc
+refused "a provisioner credential with no address" -f "$prov_values" --set orchestrator.provisioner.credentials.address=
+refused "a provisioner credential with no PKI role" -f "$prov_values" --set orchestrator.provisioner.credentials.pkiRole=
+# ---- The provisioner's pod identity and CA bundles (ANR-810, ADR 0041 amended 2026-11-29) --------------------------------------
+provid_values="$chart/tests/provisioner-identity.values.yaml"
+render
+check "provisioner identity off by default: no service account object, no serviceAccountName, no projected token, no CA mount" lacks 'kind: ServiceAccount|serviceAccountName|serviceAccountToken|provisioner-token|provisioner-ca-'
+check "provisioner identity off by default: the pod still automounts no API token" has '^      automountServiceAccountToken: false$'
+check "values.yaml: orchestrator.provisioner.caBundles is empty by default" sh -c "awk '/^  provisioner:/{p=1} p && /^    caBundles:/{print \$2; exit}' \"$chart/values.yaml\" | grep -qx '\[\]'"
+render -f "$prov_values"
+config_of config.yaml "$cfg"
+check "provisioner on, no CA: the orchestrator runs as the service account 'orchestrator', never automounting the API token" out_all '^      automountServiceAccountToken: false$' '^      serviceAccountName: "orchestrator"$'
+check "provisioner on, no CA: the ServiceAccount is made, with automount off" out_all '^kind: ServiceAccount$' '^  name: "orchestrator"$' '^automountServiceAccountToken: false$'
+check "provisioner on, no CA: one projected token for the audience 'openbao' at the path the configuration reads" out_all '^        - name: provisioner-token$' '^                  audience: "openbao"$' '^                  expirationSeconds: 3600$' '^                  path: token$' '^              mountPath: /var/run/secrets/provisioner-openbao$'
+check "provisioner on, no CA: serviceAccountTokenFile is the projected token's file" cfg_all '^    serviceAccountTokenFile: /var/run/secrets/provisioner-openbao/token$'
+check "provisioner on, no CA: no CA volume and no caFile" sh -c "! grep -Eq 'provisioner-ca-' '$out' && ! grep -Eq 'caFile|serverCaFile' '$cfg'"
+render --namespace aas-orchestrator -f "$prov_values" -f "$provid_values"
+config_of config.yaml "$cfg"
+check "provisioner identity on: the config names the two CA files and the token file" cfg_all '^    caFile: /etc/orchestrator-ca/openbao/ca.crt$' '^    serverCaFile: /etc/orchestrator-ca/platform/ca.crt$' '^    serviceAccountTokenFile: /var/run/secrets/provisioner-openbao/token$'
+check "provisioner identity on: each CA is mounted at exactly the path the config names (one a ConfigMap, one a Secret)" out_all '^            - name: provisioner-ca-0$' '^              mountPath: "/etc/orchestrator-ca/openbao/ca.crt"$' '^            - name: provisioner-ca-1$' '^              mountPath: "/etc/orchestrator-ca/platform/ca.crt"$' '^            name: "another-ca-bundle"$' '^                - key: "openbao-ca.crt"$|^              - key: "openbao-ca.crt"$' '^            secretName: "platform-listener-ca"$'
+check "provisioner identity on: the CA mounts are read-only subPath files" count '^              subPath: "ca.crt"$' 2
+check "provisioner identity on: every secret key of the configuration is still a reference" test -z "$(plain_secret_in_config)"
+render -f "$prov_values" --set orchestrator.provisioner.serviceAccount.name=aas-orch --set orchestrator.provisioner.serviceAccount.create=false --set orchestrator.provisioner.token.audience=bao --set orchestrator.provisioner.token.expirationSeconds=900
+check "provisioner identity: the name, the audience and the lifetime are settable, and create=false renders no ServiceAccount" sh -c "grep -Eq '^      serviceAccountName: \"aas-orch\"\$' '$out' && grep -Eq '^                  audience: \"bao\"\$' '$out' && grep -Eq '^                  expirationSeconds: 900\$' '$out' && ! grep -Eq '^kind: ServiceAccount\$' '$out'"
+refused_says "no orchestrator.provisioner.caBundles entry mounts a file there" "a caFile with no mount" -f "$prov_values" --set orchestrator.provisioner.credentials.caFile=/etc/orchestrator-ca/openbao/ca.crt
+refused_says "no orchestrator.provisioner.caBundles entry mounts a file there" "a serverCaFile with no mount" -f "$prov_values" --set orchestrator.provisioner.credentials.serverCaFile=/etc/orchestrator-ca/platform/ca.crt
+refused_says "no orchestrator.provisioner.caBundles entry mounts a file there" "a caFile that is not the path of any mount" -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.credentials.caFile=/etc/other/ca.crt
+refused_says "no orchestrator.provisioner.caBundles entry mounts a file there" "a relative caFile" -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.credentials.caFile=openbao/ca.crt
+refused_says "which neither credentials.caFile nor credentials.serverCaFile names" "a CA mount nothing reads" -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.credentials.serverCaFile=
+refused_says "needs exactly one of configMap and secret" "a CA bundle naming both a ConfigMap and a Secret" -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.caBundles[0].secret=x
+refused_says "needs exactly one of configMap and secret" "a CA bundle naming neither" -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.caBundles[0].configMap=
+refused_says "path must be an absolute path to a file" "a CA bundle with a relative path" -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.caBundles[0].path=ca/ca.crt
+refused_says "path must not contain a '.' or '..' part" "a CA bundle path with .." -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.caBundles[0].path=/etc/orchestrator-ca/../x/ca.crt
+refused_says "which the orchestrator pod mounts for something else" "a CA bundle over the orchestrator's own config" -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.caBundles[0].path=/etc/orchestrator/ca.crt --set orchestrator.provisioner.credentials.caFile=/etc/orchestrator/ca.crt
+refused_says "twice" "two CA bundles at one path" -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.caBundles[1].path=/etc/orchestrator-ca/openbao/ca.crt --set orchestrator.provisioner.credentials.serverCaFile=/etc/orchestrator-ca/openbao/ca.crt
+refused_says "caBundles are set" "CA bundles with no provisioner url" -f "$provid_values"
+refused_says "is set by the chart" "a serviceAccountTokenFile of the deployer's" -f "$prov_values" --set orchestrator.provisioner.credentials.serviceAccountTokenFile=/var/run/secrets/kubernetes.io/serviceaccount/token
+refused_says "serviceAccount.name must be a DNS-1123 name" "a service account name that is not a DNS name" -f "$prov_values" --set orchestrator.provisioner.serviceAccount.name=Not_A_Name
+refused_says "token.expirationSeconds must be 600 to 86400" "a projected token that lives 60 seconds" -f "$prov_values" --set orchestrator.provisioner.token.expirationSeconds=60
+refused_says "token.audience must be one word" "an empty token audience" -f "$prov_values" --set orchestrator.provisioner.token.audience=
 # ---- The OpenBao secret store (ANR-709, ADR 0046): `orchestrator.secrets.store`, postgres by default -----------------------------
 openbao_values="$chart/tests/openbao.values.yaml"
 render
@@ -3135,5 +3219,16 @@ check "values.yaml leaves the deployment's own values empty (host, issuer, model
   grep -Eq '^host: \"\"$' '$chart/values.yaml' && grep -Eq '^  issuer: \"\"$' '$chart/values.yaml' && grep -Eq '^  baseUrl: \"\"$' '$chart/values.yaml'"
 check "values.yaml has no value that looks like a secret" sh -c "! grep -Eq '(ghp_|github_pat_|sk-[A-Za-z0-9]{8}|-----BEGIN|AKIA[0-9A-Z]{16})' '$chart/values.yaml'"
 check "values.yaml has no latest tag" sh -c "! grep -Eq 'tag: \"?latest' '$chart/values.yaml'"
+
+# ---- The configuration the binary accepts (ANR-959) ---------------------------------------------------------------------
+# What the chart renders is a file the orchestrator loads: `config-check.sh` writes it out with the
+# Secret volume's files replaced by dummies and runs `--check`. It needs a binary, which this script
+# does not build (deploy.yml has no Rust toolchain): without ORCH_BIN it is skipped, and the
+# Orchestrator workflow runs it with one.
+if [ -n "${ORCH_BIN:-}" ]; then
+  check "the rendered configuration passes the binary's --check" sh "$here/config-check.sh"
+else
+  echo "skip  ORCH_BIN is not set: the rendered configuration was not checked by the binary"
+fi
 
 if [ "$fail" -eq 0 ]; then echo "render checks passed"; else echo "render checks FAILED"; exit 1; fi

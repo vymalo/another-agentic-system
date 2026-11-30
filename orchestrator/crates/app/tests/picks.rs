@@ -82,6 +82,7 @@ fn message(text: &str, pick: Option<ModelPick>) -> Input {
         pick,
         signed_prompt: None,
         client: None,
+        subject: None,
     }
 }
 

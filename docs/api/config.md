@@ -187,6 +187,48 @@ Its flags, report and exit codes are in [`bin/orchestrator`](../../orchestrator/
 
 `orchestrator secrets rewrap` ([ADR 0046](../decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md), slice 3) re-seals the stored secrets under the current key, after a key was made current. It reads this file too, but **only `database.url` and the `secrets` section with its keys** (the section is required, and `secrets.store` must be one this build has, else exit 78; every other section is neither checked nor read). Its report and exit codes are in [`bin/orchestrator`](../../orchestrator/bin/orchestrator/README.md#the-command-secrets-rewrap).
 
+## The local profile (`--profile local`)
+
+[ADR 0099](../decisions/0099-a-tui-and-a-headless-server-are-thin-clients-of-the-one-api.md) decision 2 (slice T1, built
+2026-11-29): the **same binary** as a headless server on a person's own computer. `--profile local` sets three keys and
+nothing else, so the person's database, agents and models stay their configuration's, in this file or in the variables.
+
+| Key the profile sets | Value | Why |
+|---|---|---|
+| `server.listen` | `127.0.0.1:8080` | The loopback listener, the only one that may serve without an authenticator (decision 6) |
+| `server.role` | `all` | One local process: the API and the dispatcher in it |
+| `auth.mode` | `internal` | No sign-in: every request is the one local user, `local@localhost` |
+
+It is a layer of defaults **under** the file, and a promise about the process:
+
+- **A key the file leaves out** is filled with the value above. `LISTEN_ADDR` and `ORCH_ROLE` stay process overrides and
+  win over the profile, as they win over the file; the rules below then refuse what the profile cannot be.
+- **A key the file names with another value is refused** (exit 78, naming the key and both values, never a secret):
+  `server.listen: --profile local sets 127.0.0.1:8080 and the configuration file sets 0.0.0.0:9000: …`. Drop the key, or
+  drop the flag: a profile is not a default a file changes silently. A file that names the profile's own values is fine.
+- **`--profile` takes no command**, as `--print-config` does not.
+- **The home is Postgres.** `database.url` is still required: this binary has no SQLite store yet (ADR 0076's R2 built
+  `orch-store-sqlite`, and no `bin/orchestrator` depends on it), so the local profile needs a local Postgres — the ADR's
+  own caveat, "a poor laptop story". `AGENTS_FILE` (or a registry) is still required: the profile sets no agents.
+
+`orchestrator --profile local --print-config` shows exactly what it would run with. The rules of `auth.mode: internal`
+hold with or without the flag, because they are what makes an unauthenticated listener safe:
+
+- **Every listener of the process is a loopback address.** `server.listen` (exit 78, naming the address and the missing
+  authenticator) **and `server.internal.listen`**, whose default is `0.0.0.0:8081`: the run routes are a surface of the
+  same process, and this mode's premise is that nothing outside the machine reaches it.
+- **`server.environment` may not be `production`** — and its default is `development`. That key is the guard that keeps
+  a file copied into a deployment from starting an unauthenticated server, so **never set this mode in a deployment's
+  file**: `production` refuses it (exit 78).
+- **The API refuses a request whose `Host` is not its own** — `127.0.0.1:<port>`, `[::1]:<port>`, `localhost:<port>`, the
+  address the process was bound to among them — with `421 host_not_allowed`, before CORS, before identity and before any
+  route. A browser on the same machine reaches `127.0.0.1` from a page of a foreign origin through **DNS rebinding**, and
+  the `Host` is the one thing such a page cannot forge. The rule sees the **bind**, not what forwards to it: **a proxy in
+  front of the loopback makes the API public**, and nothing in this file stops it.
+- **A file that lists `auth.roles` must name one of them in `auth.defaultRole`**: the one local user has no token and so
+  no token's roles, and a file that lists roles without a default leaves them with none — every route but `/api/me` a
+  403. The file is refused naming both keys.
+
 ## Every key
 
 **Now** is built (S9; the `artifacts` keys by S10 and S11, the `auth` keys by S14 and S15, the `models`, `tasks` and `ui` keys by S18); **reserved** names the PR and the ADR that bring it. "Replaces" is the environment variable
@@ -209,12 +251,13 @@ secret variable of today stands for a reference to itself: `ORCH_MODEL_API_KEY` 
 | `server.cors.allowedOrigins` | list of at least one exact origin, `scheme://host[:port]` with no path, query, fragment, credentials or trailing slash, any scheme (`tauri://localhost`, `http://tauri.localhost`), an `http(s)` one as a browser sends it (lower case, no default port, the host in ASCII: `https://xn--bcher-kva.example`, not `https://bücher.example:443`), never `*` or `null`, each once; none (no CORS header at all) | — | now; [ADR 0047](../decisions/0047-one-ui-for-web-desktop-and-mobile-each-signs-in-as-a-public-oauth-client.md). The pages of these origins may call every route (the desktop and mobile apps): a preflight is answered before identity (any origin's, but only a listed one gets `Access-Control-Allow-Origin`), the request headers `Authorization`, `DPoP`, `Content-Type`, `Accept`, `Last-Event-ID`, `X-Web-Revision` and `X-Client-Version` are allowed, `WWW-Authenticate`, `Date` and `Content-Disposition` are exposed, and **credentials never are** (no cookie crosses origins; the apps send DPoP-bound tokens). `production` refuses `http://` except for `localhost`, a loopback address and a name under `.localhost` |
 | `server.shutdownGraceSecs` | ≥ 1, `15` | `SHUTDOWN_GRACE_SECS` | now |
 | `server.history.maxTurns`, `.maxPageBytes` | `maxTurns` 1 to 1000, `100`: the largest `limit` of a page of a thread's history and the most a `since` read goes back; `maxPageBytes` 65 536 to 67 108 864, `4194304`: the frames of a page as JSON, the newest chain returned whole whatever its size | — | now; [ADR 0059](../decisions/0059-a-thread-opens-at-its-end-and-older-turns-load-on-scroll-up.md), [`history.md`](history.md) |
-| `server.internal.listen` | socket address, `0.0.0.0:8081`; never `server.listen` on a port that is not 0 (exit 78 naming the key) | — | now; [ADR 0084](../decisions/0084-the-run-lease-the-broker-binds-a-run-and-lends-its-model-credential.md), card ANR-578. The **internal listener** of the credential broker's run routes, below. Absent: no second listener |
+| `server.internal.listen` | socket address, `0.0.0.0:8081`; never `server.listen` on a port that is not 0 (exit 78 naming the key), **and a loopback address under `auth.mode: internal`** (exit 78 naming the key: a mode whose premise is "the loopback only" serves no run-routes port a network reaches) | — | now; [ADR 0084](../decisions/0084-the-run-lease-the-broker-binds-a-run-and-lends-its-model-credential.md), card ANR-578; the loopback rule 2026-11-29. The **internal listener** of the credential broker's run routes, below. Absent: no second listener |
 | `server.internal.token` | **secret**, required, at least 32 bytes | — | now. The orchestrator's own bearer on the run routes: `POST /internal/runs` and `DELETE /internal/runs/{run}` |
 | `server.internal.agents` | map from an agent id (`a-z`, `0-9`, `-`, at most 63) to a **secret**, at least 32 bytes each; none | — | now. Each agent's bearer on the internal listener, so an agent is told apart and refused: binding or unbinding is `403`, and it may not read a run's lease, its own run included (ADR 0084 decision 2, amended 2026-11-24). No two callers may share a token (exit 78 naming the second key) |
 | `server.internal.meter` | **secret**, at least 32 bytes, not another caller's token; none | — | now; [ADR 0108](../decisions/0108-a-run-is-charged-to-the-identity-providers-sub-and-an-ended-run-is-still-answered-to-the-meter.md), card ANR-1099. The operator's pod-minute meter's bearer on the run routes: the one caller of `GET /internal/runs/{run}/account`. **Refused (exit 78 naming this key) unless `auth.mode` is `jwt` and `auth.jwt.userClaim` is `sub`**: the meter is answered the person's `UserId` under the identity provider's `sub` (trimmed and lower-cased), never an e-mail address. Absent: nobody may ask |
 | `server.environment` | `development` \| `production`, `development` | — (plan 10 §3.4 called it `ORCH_ENV`; it is a key, not a variable) | now. A `production` process refuses `auth.mode: proxy_header`, and an `http://` `auth.jwt.issuer`, or a `jwksUrl` over `http://` that is not a cluster-local name ([Authentication](#authentication)) |
 | `log.format` | `json` \| `text`, `json` | `LOG_FORMAT` | now |
+| `log.filter` | the `tracing-subscriber` `EnvFilter` grammar (`info`, `orch_app=debug,warn`), `info` (`rmcp=off` is added unless the filter names `rmcp`, [`orch-log-filter`](../../orchestrator/crates/log-filter/README.md)) | `RUST_LOG` (still wins, deprecated, until the hard cutover) | now. What `RUST_LOG` says, in the file: a deployment that tuned `RUST_LOG` moves the same text here |
 | `database.url` | **secret** (required) | `DATABASE_URL` | now |
 | `database.directUrl` | **secret**, none; never the same text as `database.url` (exit 78 naming the key) | `DATABASE_DIRECT_URL` | now; [Database behind a pooler](#database-behind-a-pooler). The database itself, for what cannot go through a transaction-mode pooler: the migrations at boot, the `LISTEN` connection and the commands that open the database. Absent: everything uses `database.url`, as before |
 | `database.pool.maxConnections` | ≥ 2, `10` | `DATABASE_POOL_MAX_CONNECTIONS` | now; [The pool](#the-pool). The most connections the pool on `database.url` holds |
@@ -400,7 +443,7 @@ with the same member names as an agent entry's `gate` in the agents file, plus t
 | `webhooks.github.secrets` | list of 1 or 2 **secrets**; required when `webhook-github` is mounted | `WEBHOOK_GITHUB_SECRETS` (comma rule kept) | now |
 | `webhooks.github.maxAgeSecs` | ≥ 1, `86400` | `WEBHOOK_GITHUB_MAX_AGE_SECS` | now |
 | `auth.devUser` | an e-mail, none; development only (warns); only with `auth.mode: proxy_header` | `AUTH_DEV_USER` | now |
-| `auth.mode` | `proxy_header` \| `jwt` \| `jwt_or_proxy_header`, `proxy_header` (nothing changes); a mode whose Cargo feature (`auth-jwt`, `auth-header`) is not in the build is refused (78) | — | now |
+| `auth.mode` | `proxy_header` \| `jwt` \| `jwt_or_proxy_header` \| `internal`, `proxy_header` (nothing changes); a mode whose Cargo feature (`auth-jwt`, `auth-header`) is not in the build is refused (78). `internal` authenticates nobody (every request is the one local user, `local@localhost`): it is refused (78, naming the address and the missing authenticator) unless `server.listen` — and `server.internal.listen`, when the section is there — is a loopback address, refused when `server.environment` is `production`, and it refuses a request whose `Host` is not the address it was bound to or `127.0.0.1`, `[::1]` or `localhost` on its port (**421** `host_not_allowed`: DNS rebinding is what a browser of the same machine can do that a `Host` check stops) | — | now; `internal` and its rules 2026-11-29 ([ADR 0099](../decisions/0099-a-tui-and-a-headless-server-are-thin-clients-of-the-one-api.md) decision 6; the `Host` guard and the second listener by its review) |
 | `auth.jwt.issuer` | `http(s)` URL without credentials, query or fragment; required with a mode that reads tokens. `iss` must equal it exactly, as **one text** (a list that holds it is refused). Over plain `http` (development only; `production` refuses it) the process logs one warning at startup: the keys then travel in the clear | — | now; the warning and the one-text `iss` 2026-10-16 |
 | `auth.jwt.audiences` | list of at least one non-empty text; required with `issuer` | — | now |
 | `auth.jwt.jwksUrl` | `http(s)` URL without credentials, none (the keys are found from `<issuer>/.well-known/openid-configuration`). When set, no discovery is fetched and `iss` is still compared with `issuer`, so the keys can be read at the issuer's in-cluster Service while `issuer` stays its public name. `production` takes `https://`, or `http://` to a cluster-local name (`<service>.<namespace>.svc`, `….svc.cluster.local`, at least two labels) or a loopback address; any other plain-http host is refused | — | now; the cluster-local `http://` in production 2026-11-28 |
@@ -411,13 +454,13 @@ with the same member names as an agent entry's `gate` in the agents file, plus t
 | `auth.dpop.futureSkewSeconds` | 0 to 60, 5: how far ahead of the clock a proof's `iat` may be | — | now; ADR 0054 |
 | `auth.browser.clientId` | the web's public OAuth client at `auth.jwt.issuer`, non-empty, no space; required with `auth.browser`, which needs a mode that reads tokens **and `auth.dpop`** (the web's tokens are bound to its key) | — | now; ADR 0054 |
 | `auth.browser.scope` | scope tokens separated by single spaces, `openid email profile offline_access` | — | now; ADR 0054 |
-| `auth.roles` | map from a role name to `{ permissions, scope?, agents?, maxTier? }` ([Roles and permissions](#roles-and-permissions)); absent: the built-in `user` and `admin`; given: it replaces both, and at least one role | — | now (S15) |
+| `auth.roles` | map from a role name to `{ permissions, scope?, agents?, maxTier? }` ([Roles and permissions](#roles-and-permissions)); absent: the built-in `user` and `admin`; given: it replaces both, and at least one role. **Under `auth.mode: internal` it needs an `auth.defaultRole` naming one of them** (exit 78 naming both keys): the one local user has no token and so no token's roles, and a role list without a default would leave them none — every route but `/api/me` a 403 | — | now (S15); the `internal` rule 2026-11-29 |
 | `auth.roles.<role>.permissions` | list of `agent.read`, `agent.invoke`, `thread.read`, `thread.write`, `thread.share`, `thread.delete`, `artifact.read`, `admin`, `tools.user.add`, `prompts.share`; required, may be empty (a role that is known and grants nothing) | — | now (S15) |
 | `auth.roles.<role>.scope` | `own` \| `{ read: own, write: own }`, default `own`, and the only scope there is: **`any` is refused** (exit 78, [ADR 0039](../decisions/0039-nobody-reads-another-persons-thread.md)). Only with a role that holds `thread.read`, `thread.write` or `artifact.read`. The key is kept for `version: 1` files | — | now (S15); `any` refused: S-A, ADR 0039 |
 | `auth.roles.<role>.agents` | list of agent ids and/or `"*"`, `["*"]`; only with a role that holds `agent.read` or `agent.invoke`; not empty | — | now (S15) |
 | `auth.roles.<role>.maxTier` | `plan` \| `edits` \| `auto` \| `bypass`; none (the default): no cap. The highest [access tier](access-tier-v1.md#8-roles-and-the-web) a person with this role may pick for a message ([ADR 0061](../decisions/0061-the-person-picks-an-access-tier-for-each-message-the-agent-keeps-to-it.md)): a **ceiling, not a permission** (it is not in `permissions`), and only with a role that holds `agent.invoke` (otherwise exit 78 naming the key: it would do nothing). A value outside the four is exit 78 naming the key. For an agent, a person with several roles has the highest cap of the roles that let them invoke **it**, and one of those roles without a cap leaves them none. A message that names no tier is sent under the highest tier of the agent not above the lower of its default and the cap | — | now (ADR 0061) |
 | `auth.roles.<role>.limits` | `{ runsAtOnce?, messagesPerMinute?, webhookJobsPerMinute?, tokensPerPeriod?, modelCallsInFlight?, admissionWaitSecs? }` ([ADR 0081](../decisions/0081-limits-per-person-before-a-run-starts.md)): what one person with this role may use at a time. Absent or `{}`: the defaults below. An unknown key, a text, a fraction, zero or a negative number is exit 78 naming the key. **`messagesPerMinute`, `tokensPerPeriod`, `runsAtOnce` and `admissionWaitSecs` are read**: a message over the first is a 429 before anything is written, a message past the allowance is a 403, and a job that starts for a person at `runsAtOnce` waits `admissionWaitSecs` and then parks with a 429 (nothing written, the job never fails). The other keys are parsing only. **`runsAtOnce` acts only when the role declares this block**: a role without one enforces nothing | defaults below | now (ADR 0081; `runsAtOnce` and `admissionWaitSecs` 2026-11-29) |
-| `auth.roles.<role>.limits.runsAtOnce` | the person's jobs that have not finished (queued, working or waiting for an ask); at least 1. A message that starts a job (a message or a Stop & send that starts the thread's next job) is admitted with its commit under the person's lock (`ThreadStore::admit_commit`); with no room it **waits** up to `admissionWaitSecs` and then **parks**: **429** `code: over_limit` with `limit: runs_at_once`, `inUse`, `max` and `Retry-After`, and **nothing is written** (the job never fails; the same message sent again once a slot frees resumes it at the same step). A person under the limit is unchanged; a retry whose idempotency key is recorded is not counted. A brand-new thread's first message is not admitted yet (the port has no admitted `create_thread`) | `4` | now (ADR 0081, 2026-11-29) |
+| `auth.roles.<role>.limits.runsAtOnce` | the person's jobs that have not finished (queued, working or waiting for an ask); at least 1. A message that starts a job (a message or a Stop & send that starts the thread's next job) is admitted with its commit under the person's lock (`ThreadStore::admit_commit`); with no room it **waits** up to `admissionWaitSecs` and then **parks**: **429** `code: over_limit` with `limit: runs_at_once`, `inUse`, `max` and `Retry-After`, and **nothing is written** (the job never fails; the same message sent again once a slot frees resumes it at the same step). A person under the limit is unchanged; a retry whose idempotency key is recorded is not counted. A brand-new thread's first message is admitted the same way, in the transaction that creates the thread (`ThreadStore::admit_create_thread`, ANR-1650): with no room it waits and parks exactly as a later message does, and no thread is written | `4` | now (ADR 0081, 2026-11-29) |
 | `auth.roles.<role>.limits.messagesPerMinute` | the person's messages in the last minute; at least 1. A message over it is refused before anything is written: **429**, `Retry-After` (the seconds until the oldest message of the minute leaves it), and `code: over_limit` with `limit`, `inUse` and `max`. Counted from the thread log (the person's `user_message` events of the last minute), so every replica counts the same. A fork's first message counts; a card action does not | none | now (ADR 0081, the messages slice) |
 | `auth.roles.<role>.limits.webhookJobsPerMinute` | the jobs a webhook source starts in the last minute; at least 1 | none | now (ADR 0081, parsing only) |
 | `auth.roles.<role>.limits.tokensPerPeriod` | the person's tokens in the period, from the usage ledger ([ADR 0065](../decisions/0065-a-usage-ledger-per-person.md)); at least 1. No allowance by default in the open source: a deployment that wants one sets it per role. The period is the UTC calendar month of the ledger. A person who has used it is refused before a message, a new thread or a fork with a new message reaches an agent: **403** with `code: allowance_spent`, naming the limit and the tokens used. With several roles the highest allowance of the roles that hold `agent.invoke` counts, and one of them without an allowance lifts it | none | now (ADR 0081) |
@@ -468,9 +511,9 @@ A key is 64 hexadecimal characters (32 random bytes: `openssl rand -hex 32`; 64 
 A person's own agents on the platform (the `AgentProvisioner` port). **Absent is off**: nothing changes, and
 `--print-config` prints nothing of it.
 
-**On the message path** (ANR-806): with the section, a person's message to the agent the deployment calls `coder` or
-`workspace` (its id or one of its aliases, and a kind listed in `kinds`) first asks the platform for **the person's own
-agent** of that kind, `<kind>-<owner>`, where `<owner>` is 24 hex digits of the SHA-256 of the person's user id. The agent
+**On the message path** (ANR-806): with the section, a person's message to the agent the deployment calls `coder`,
+`workspace` or `factory` (its id or one of its aliases, and a kind listed in `kinds`) first asks the platform for **the
+person's own agent** of that kind, `<kind>-<owner>`, where `<owner>` is 24 hex digits of the SHA-256 of the person's user id. The agent
 is made when there is none (a first message), resumed when it is suspended, and waited for until it is `ready`; only then is
 the message written and **sent to that agent** (the registry lists it under `<kind>-<owner>`; the thread's target stays the configured agent). Two messages at once make one agent. The wait ends at `readyTimeoutSecs`: the person gets a
 **503** `code: agent_not_ready`, "your coder agent is not ready after 120s", with `Retry-After`, and **nothing is written**
@@ -496,7 +539,7 @@ message resumes it, and nothing in the orchestrator's application suspends an ag
 | Key | Meaning |
 |---|---|
 | `url` | The Platform API's base URL: `http` or `https`, a host, no user name or password. |
-| `kinds` | The kinds made for each person: `coder`, `workspace`, each once, at least one. The shared chat agent is never provisioned. |
+| `kinds` | The kinds made for each person: `coder`, `workspace`, `factory`, each once, at least one. The shared chat agent is never provisioned. |
 | `forms.<kind>` | The agent form of each kind in `kinds` (the platform's form without `name`, `owner`, `account` and `suspend`, which the orchestrator sets). One per kind, and none for a kind that is not listed. |
 | `credentials` | What the orchestrator presents. Two types. `dev-oidc`, the OAuth `client_credentials` grant for the local stack's `mock-oidc`: `tokenUrl`, `clientId`, `clientSecret` (a `{ env }` or `{ file }` reference), and optionally `user`, `audience`, `roles` (the token must carry `platform:agents.own`); a development adapter. `openbao-pki`, **the orchestrator's workload certificate** (ANR-809, [ADR 0110](../decisions/0110-the-orchestrator-presents-its-workload-certificate-to-the-platform.md)), presented on the TLS connection with no `Authorization` header: see below. |
 | `credentials.address` | `openbao-pki`, required. OpenBao: an `https` URL with a host and no user name, password, query or fragment. The pod's service-account token goes to it. |
@@ -509,6 +552,8 @@ message resumes it, and nothing in the orchestrator's application suspends an ag
 | `credentials.ttlSecs` | `openbao-pki`, 60 to 604800 (default 86400). The life asked of each certificate; with no revocation list, a certificate's life is its revocation window. The role's `max_ttl` may cut it. |
 | `credentials.renewalMarginSecs` | `openbao-pki`, 1 to 604799 (default 28800), **less than `ttlSecs`**. A certificate is renewed, with a new key, once it has this long left. |
 | `credentials.serverCaFile` | `openbao-pki`, none. A file of PEM certificates the platform's listener is checked against, besides the system's roots. |
+
+In the Helm chart the pod has no service-account token of its own. The chart mounts a projected one and sets `credentials.serviceAccountTokenFile` to it. It also mounts `caFile` and `serverCaFile` from `orchestrator.provisioner.caBundles` ([chart README](../../deploy/chart/README.md)).
 | `requestTimeoutSecs` | One request to the platform, 1 to 60 (default 5). |
 | `readyTimeoutSecs` | How long to wait for a made or resumed agent to be ready, 1 to 600 (default 120). **The bound of a person's message path**: the application gives up at it (and, as a backstop for an adapter that does not, 10 s later), with the 503 above; it is not the dispatch's timeout. It also bounds how long a routed row waits for its agent in the dispatcher. |
 
@@ -723,11 +768,22 @@ character. The chart's `tests/bff-only.values.yaml` is such a deployment ([`depl
   client-supplied copies. **`jwt`** validates the `Authorization: Bearer` token oauth2-proxy forwards (the ID token by
   default; its `aud` is oauth2-proxy's client id) or a client's own token, and reads no header. **`jwt_or_proxy_header`**
   takes the token when the request has one (and a refused token is never reconsidered as the header) and the header when
-  it has not: one release of migration.
+  it has not: one release of migration. **`internal`** authenticates nobody: every request — with a token, with the
+  identity header, with nothing — is the one local user, `local@localhost`, with the default role. It is the mode of the
+  local profile (`--profile local`, above) and of nothing else, and because the loopback socket is not a credential (a
+  browser on the same machine reaches it from a page of a foreign origin through DNS rebinding) the API also refuses a
+  request whose `Host` is not the address it was bound to or a loopback name of its port: `421 host_not_allowed`.
 - **Rules** (exit 78, each naming its key): `auth.jwt` is required by `jwt` and `jwt_or_proxy_header` and refused by
   `proxy_header` (a key that does nothing is an error); `auth.devUser` only with `proxy_header`; **`proxy_header` is
   refused when `server.environment` is `production`**; a mode needs its Cargo feature. A process that serves no routes
-  (`server.role: worker`) needs no authenticator.
+  (`server.role: worker`) needs no authenticator. **`internal` is refused unless `server.listen` is a loopback address**
+  (the message names the address and the missing authenticator, and never a value of a secret) **and unless
+  `server.internal.listen`, when the section is there, is one too** (its default, `0.0.0.0:8081`, is refused), **and it
+  is refused when `server.environment` is `production`** — whose default is `development`, so that key is what keeps a
+  file copied into a deployment from starting an unauthenticated server: **never set this mode in a deployment's file**.
+  It is the only unauthenticated listener this process serves
+  ([ADR 0099](../decisions/0099-a-tui-and-a-headless-server-are-thin-clients-of-the-one-api.md) decision 6). A file that
+  lists `auth.roles` under it must name one in `auth.defaultRole` (the `auth.roles` row of [Every key](#every-key)).
 - **The token** must be signed with RS256, RS384, ES256 or EdDSA by a key of the issuer's JWKS, and carry `iss` equal to
   `issuer` (one text, not a list), one of `audiences` in `aud`, `exp` and `iat`; 60 seconds of leeway; `email_verified`
   must not be `false`. The user is `userClaim`, trimmed and lower-cased; blank, or with a control character (Unicode Cc: U+0000–U+001F, U+007F–U+009F), it is no user.

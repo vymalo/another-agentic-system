@@ -148,6 +148,166 @@ and the model call would spend a balance nobody read (ADR 0084 decision 7). */ -
 {{- fail (printf "orchestrator.agents.registry.url must be an http or https URL with a host, no credential, query or fragment, got %q" $reg.url) -}}
 {{- end -}}
 {{- end -}}
+{{- /* A person's own agents on the platform (ADR 0022, ANR-806, ANR-1655): the two halves go together, the kinds are the closed set the
+       orchestrator compiles, every kind has exactly one form, and the credential is the deployment's workload certificate. */ -}}
+{{- $prov := .Values.orchestrator.provisioner -}}
+{{- if not (kindIs "map" $prov) -}}
+{{- fail "orchestrator.provisioner must be a map" -}}
+{{- end -}}
+{{- if not (kindIs "string" $prov.url) -}}
+{{- fail "orchestrator.provisioner.url must be a string (empty: off)" -}}
+{{- end -}}
+{{- if not (kindIs "slice" $prov.kinds) -}}
+{{- fail "orchestrator.provisioner.kinds must be a list of coder, workspace or factory" -}}
+{{- end -}}
+{{- if not (kindIs "map" $prov.forms) -}}
+{{- fail "orchestrator.provisioner.forms must map each kind to its agent form" -}}
+{{- end -}}
+{{- if not (kindIs "map" $prov.credentials) -}}
+{{- fail "orchestrator.provisioner.credentials must be a map" -}}
+{{- end -}}
+{{- if $prov.url -}}
+{{- if not (regexMatch "^https://[^/@?#\\s]+(/[^?#\\s]*)?$" $prov.url) -}}
+{{- fail (printf "orchestrator.provisioner.url must be an https URL with a host, no credential, query or fragment: the workload certificate is presented on a TLS connection, got %q" $prov.url) -}}
+{{- end -}}
+{{- if ne (toString .Values.auth.userClaim) "sub" -}}
+{{- fail "orchestrator.provisioner needs auth.userClaim: sub: an agent's account is the person's sub, and a deployment keyed by e-mail has none" -}}
+{{- end -}}
+{{- if not $prov.kinds -}}
+{{- fail "orchestrator.provisioner.kinds is empty: name at least one of coder, workspace, factory" -}}
+{{- end -}}
+{{- $known := list "coder" "workspace" "factory" -}}
+{{- $seen := list -}}
+{{- range $prov.kinds -}}
+{{- $kind := toString . -}}
+{{- if not (has $kind $known) -}}
+{{- fail (printf "orchestrator.provisioner.kinds has %q, which is not one of coder, workspace, factory" $kind) -}}
+{{- end -}}
+{{- if has $kind $seen -}}
+{{- fail (printf "orchestrator.provisioner.kinds names %q twice: one agent of a kind per person" $kind) -}}
+{{- end -}}
+{{- $seen = append $seen $kind -}}
+{{- end -}}
+{{- range $kind := $prov.kinds -}}
+{{- if not (hasKey $prov.forms (toString $kind)) -}}
+{{- fail (printf "orchestrator.provisioner.forms has no form for %q: every kind in kinds needs one" (toString $kind)) -}}
+{{- end -}}
+{{- end -}}
+{{- range $kind, $_ := $prov.forms -}}
+{{- if not (has (toString $kind) $seen) -}}
+{{- fail (printf "orchestrator.provisioner.forms has a form for %q, which is not in kinds" (toString $kind)) -}}
+{{- end -}}
+{{- end -}}
+{{- /* A message to an agent whose id or alias is the kind's prefix is the only thing that makes that person's agent. */ -}}
+{{- range $kind := $prov.kinds -}}
+{{- $named := false -}}
+{{- range $.Values.agents -}}
+{{- if or (eq (toString .id) (toString $kind)) (has (toString $kind) (.aliases | default list)) -}}
+{{- $named = true -}}
+{{- end -}}
+{{- end -}}
+{{- if not $named -}}
+{{- fail (printf "orchestrator.provisioner.kinds names %q, but no agent in agents has the id or alias %q: a message to that name is what makes one" (toString $kind) (toString $kind)) -}}
+{{- end -}}
+{{- end -}}
+{{- $cred := $prov.credentials -}}
+{{- if ne (toString $cred.type) "openbao-pki" -}}
+{{- fail (printf "orchestrator.provisioner.credentials.type must be openbao-pki in a deployment, got %q (dev-oidc is the development adapter)" (toString $cred.type)) -}}
+{{- end -}}
+{{- if not (regexMatch "^https://[^/@?#\\s]+(/[^?#\\s]*)?$" (toString $cred.address)) -}}
+{{- fail (printf "orchestrator.provisioner.credentials.address must be an https URL (the workload certificate is presented on a TLS connection), got %q" (toString $cred.address)) -}}
+{{- end -}}
+{{- range $key := list "authRole" "pkiRole" "spiffeId" -}}
+{{- if not (index $cred $key) -}}
+{{- fail (printf "orchestrator.provisioner.credentials.%s is required: the workload certificate has no default" $key) -}}
+{{- end -}}
+{{- end -}}
+{{- /* The pod's identity for OpenBao's Kubernetes auth (ANR-810): the chart owns the token file, so a value of the deployer's would name a
+       file that is not mounted. */ -}}
+{{- if hasKey $cred "serviceAccountTokenFile" -}}
+{{- fail "orchestrator.provisioner.credentials.serviceAccountTokenFile is set by the chart (the projected token it mounts): remove it, and set orchestrator.provisioner.token.audience for the audience" -}}
+{{- end -}}
+{{- $sa := $prov.serviceAccount -}}
+{{- $tok := $prov.token -}}
+{{- if not (and (kindIs "map" $sa) (kindIs "map" $tok)) -}}
+{{- fail "orchestrator.provisioner.serviceAccount and .token must be maps" -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $sa.name) (regexMatch "^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$" $sa.name)) -}}
+{{- fail (printf "orchestrator.provisioner.serviceAccount.name must be a DNS-1123 name (lower-case letters, digits, '-' and '.'), got %q" (toString $sa.name)) -}}
+{{- end -}}
+{{- if not (kindIs "bool" $sa.create) -}}
+{{- fail "orchestrator.provisioner.serviceAccount.create must be true or false" -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $tok.audience) (regexMatch "^[^\\s]{1,253}$" $tok.audience)) -}}
+{{- fail (printf "orchestrator.provisioner.token.audience must be one word of 1 to 253 characters (the audience of OpenBao's Kubernetes auth role), got %q" (toString $tok.audience)) -}}
+{{- end -}}
+{{- $exp := int64 $tok.expirationSeconds -}}
+{{- if or (lt $exp 600) (gt $exp 86400) -}}
+{{- fail (printf "orchestrator.provisioner.token.expirationSeconds must be 600 to 86400 (a projected token's bounds), got %v" $tok.expirationSeconds) -}}
+{{- end -}}
+{{- /* CA bundles: each file the configuration names must be mounted, and each mount must be a file the configuration names. */ -}}
+{{- if not (kindIs "slice" $prov.caBundles) -}}
+{{- fail "orchestrator.provisioner.caBundles must be a list of { configMap or secret, key, path }" -}}
+{{- end -}}
+{{- $paths := list -}}
+{{- range $i, $b := $prov.caBundles -}}
+{{- if not (kindIs "map" $b) -}}
+{{- fail (printf "orchestrator.provisioner.caBundles[%d] must be a map of configMap or secret, key and path" $i) -}}
+{{- end -}}
+{{- if not (ne (empty $b.configMap) (empty $b.secret)) -}}
+{{- fail (printf "orchestrator.provisioner.caBundles[%d] needs exactly one of configMap and secret (the name of the object to mount)" $i) -}}
+{{- end -}}
+{{- range $src := list "configMap" "secret" -}}
+{{- $n := index $b $src -}}
+{{- if and $n (not (and (kindIs "string" $n) (regexMatch "^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$" $n))) -}}
+{{- fail (printf "orchestrator.provisioner.caBundles[%d].%s must be a DNS-1123 name, got %q" $i $src (toString $n)) -}}
+{{- end -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $b.key) (regexMatch "^[-._a-zA-Z0-9]{1,253}$" $b.key) (ne $b.key ".") (ne $b.key "..")) -}}
+{{- fail (printf "orchestrator.provisioner.caBundles[%d].key must be a key of the object (letters, digits, '-', '_' and '.'), got %q" $i (toString $b.key)) -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $b.path) (regexMatch "^/([-._a-zA-Z0-9]+/)*[-_a-zA-Z0-9][-._a-zA-Z0-9]*$" $b.path)) -}}
+{{- fail (printf "orchestrator.provisioner.caBundles[%d].path must be an absolute path to a file (no '..', no trailing '/'), got %q" $i (toString $b.path)) -}}
+{{- end -}}
+{{- if or (has "." (splitList "/" $b.path)) (has ".." (splitList "/" $b.path)) -}}
+{{- fail (printf "orchestrator.provisioner.caBundles[%d].path must not contain a '.' or '..' part, got %q" $i $b.path) -}}
+{{- end -}}
+{{- range $taken := list "/etc/orchestrator" "/run/secrets/orchestrator" "/run/secrets/db" "/run/secrets/openbao-ca" "/run/secrets/model-injector" "/var/run/secrets" "/var/lib/orchestrator" "/tmp" -}}
+{{- if or (eq $b.path $taken) (hasPrefix (printf "%s/" $taken) $b.path) -}}
+{{- fail (printf "orchestrator.provisioner.caBundles[%d].path %q is inside %s, which the orchestrator pod mounts for something else: pick another directory (e.g. /etc/orchestrator-ca/)" $i $b.path $taken) -}}
+{{- end -}}
+{{- end -}}
+{{- if has $b.path $paths -}}
+{{- fail (printf "orchestrator.provisioner.caBundles names the path %q twice" $b.path) -}}
+{{- end -}}
+{{- $paths = append $paths $b.path -}}
+{{- end -}}
+{{- $named := list -}}
+{{- range $key := list "caFile" "serverCaFile" -}}
+{{- $f := index $cred $key -}}
+{{- if $f -}}
+{{- if not (kindIs "string" $f) -}}
+{{- fail (printf "orchestrator.provisioner.credentials.%s must be a path" $key) -}}
+{{- end -}}
+{{- if not (has $f $paths) -}}
+{{- fail (printf "orchestrator.provisioner.credentials.%s is %q, but no orchestrator.provisioner.caBundles entry mounts a file there: the pod would have no such file and the orchestrator exits 78 reading it" $key $f) -}}
+{{- end -}}
+{{- $named = append $named $f -}}
+{{- end -}}
+{{- end -}}
+{{- range $paths -}}
+{{- if not (has . $named) -}}
+{{- fail (printf "orchestrator.provisioner.caBundles mounts %q, which neither credentials.caFile nor credentials.serverCaFile names: nothing would read it" .) -}}
+{{- end -}}
+{{- end -}}
+{{- else -}}
+{{- if or $prov.kinds (not (empty $prov.forms)) -}}
+{{- fail "orchestrator.provisioner.url is empty but kinds or forms are set: nothing is provisioned without a platform to ask" -}}
+{{- end -}}
+{{- if $prov.caBundles -}}
+{{- fail "orchestrator.provisioner.url is empty but caBundles are set: nothing reads them without a platform to ask" -}}
+{{- end -}}
+{{- end -}}
 {{- /* Where a person's own credentials are kept (ADR 0046): `postgres` (what `userSecrets` turns on) or `openbao`. With `openbao` the address is https (the token
        is sent with every call), the token is an AWS property and not a value, the mount is a path the orchestrator accepts, and `userSecrets` is off (two
        stores for one question). Values for OpenBao beside `postgres` would be ignored silently, so they are refused. */ -}}
@@ -881,8 +1041,16 @@ missing identity must fail the render rather than silently serve a link another 
 {{- end -}}
 {{- end -}}
 {{- end -}}
-{{- if and .Values.orchestrator.toolServers.websearch.enabled (not .Values.webSearch.enabled) -}}
-{{- fail "orchestrator.toolServers.websearch.enabled points at the search pod, which webSearch.enabled=false does not deploy" -}}
+{{- if and .Values.orchestrator.toolServers.websearch.enabled (not .Values.webSearch.enabled) (not .Values.orchestrator.toolServers.websearch.url) -}}
+{{- fail "orchestrator.toolServers.websearch.enabled points at the search pod, which webSearch.enabled=false does not deploy: enable the pod, or give orchestrator.toolServers.websearch.url, the MCP search server to attach instead" -}}
+{{- end -}}
+{{- with .Values.orchestrator.toolServers.websearch.url -}}
+{{- if not (regexMatch "^https?://[^/@?#[:space:]]+(/[^?#[:space:]]*)?$" (toString .)) -}}
+{{- fail "orchestrator.toolServers.websearch.url must be an http(s) URL with a host and no user name, password, query or fragment: the token goes in the bearer header, never in the URL" -}}
+{{- end -}}
+{{- if $.Values.webSearch.enabled -}}
+{{- fail "orchestrator.toolServers.websearch.url attaches a search server that is not the pod, and webSearch.enabled deploys the pod: choose one source of search" -}}
+{{- end -}}
 {{- end -}}
 {{- /* What the orchestrator image refuses at startup (exit 78, a full outage with `Recreate`) fails the render instead:
        the rules of `toolServers` in docs/api/config.md, orch-config's rules.rs and types.rs `ToolServer`. */ -}}
@@ -908,6 +1076,12 @@ missing identity must fail the render rather than silently serve a link another 
 {{- $secs = float64 $secs -}}
 {{- if or (ne (floor $secs) $secs) (lt $secs 1.0) (gt $secs 600.0) -}}
 {{- fail (printf "%s.timeoutSecs must be a whole number of seconds from 1 to 600 (the orchestrator refuses anything else at startup), got %v" $at $secs) -}}
+{{- end -}}
+{{- end -}}
+{{- /* protocol: the MCP revision the server speaks; empty is omitted, so an image from before the key still starts. */ -}}
+{{- with $t.protocol -}}
+{{- if not (has (toString .) (list "legacy" "2026-07-28")) -}}
+{{- fail (printf "%s.protocol must be \"legacy\" or \"2026-07-28\" (quote it: an unquoted 2026-07-28 is a date in some YAML tools), got %v" $at .) -}}
 {{- end -}}
 {{- end -}}
 {{- /* agents: ids of agents this chart lists. */ -}}

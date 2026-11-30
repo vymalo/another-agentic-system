@@ -73,6 +73,10 @@ impl Authenticator for TestAuth {
             Some(token) => Some(token.to_owned()),
             None => None,
         };
+        // The harness plays the token adapter for the subject as well as the client: a proxy header
+        // names no token subject, and the statement's `sub` must be one, never the e-mail. A test
+        // of the no-subject path builds its `Principal` itself.
+        principal.subject = Some(SUB_USER.to_owned());
         Ok(principal)
     }
 }

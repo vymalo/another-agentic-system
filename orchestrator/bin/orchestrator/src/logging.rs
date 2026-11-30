@@ -117,11 +117,21 @@ where
     }
 }
 
-/// Installs the global subscriber: `format` on stdout, filtered by `RUST_LOG` (default
-/// `info,rmcp=off`: [`orch_log_filter`] says why the MCP library is off unless the operator names
-/// it), with `fields` on every line. Keeps the subscriber already installed, if any.
-pub fn init(format: LogFormat, fields: Option<ProcessFields>) {
-    let filter = orch_log_filter::env_filter_from_env();
+/// The filter the process runs with: the file's `log.filter`, unless `RUST_LOG` is set (it still
+/// wins, and is deprecated: the file is where it belongs).
+pub fn spec_from_env_or_file(file: Option<&str>) -> Option<String> {
+    std::env::var("RUST_LOG")
+        .ok()
+        .filter(|spec| !spec.trim().is_empty())
+        .or_else(|| file.map(str::to_owned))
+}
+
+/// Installs the global subscriber: `format` on stdout, filtered by `spec` (the file's
+/// `log.filter`, else `RUST_LOG`; default `info,rmcp=off`, [`orch_log_filter`] says why the MCP
+/// library is off unless the operator names it), with `fields` on every line. Keeps the subscriber
+/// already installed, if any.
+pub fn init(format: LogFormat, fields: Option<ProcessFields>, spec: Option<&str>) {
+    let filter = orch_log_filter::env_filter(spec);
     let _ =
         tracing::dispatcher::set_global_default(dispatch(format, fields, filter, std::io::stdout));
 }
@@ -129,8 +139,8 @@ pub fn init(format: LogFormat, fields: Option<ProcessFields>) {
 /// [`init`] for a command that prints its result on stdout (`artifacts migrate`, `secrets rewrap`,
 /// `usage backfill`): the log goes to **stderr**, with no process fields (there is no role or
 /// instance).
-pub fn init_stderr(format: LogFormat) {
-    let filter = orch_log_filter::env_filter_from_env();
+pub fn init_stderr(format: LogFormat, spec: Option<&str>) {
+    let filter = orch_log_filter::env_filter(spec);
     let _ =
         tracing::dispatcher::set_global_default(dispatch(format, None, filter, std::io::stderr));
 }
@@ -139,20 +149,19 @@ pub fn init_stderr(format: LogFormat) {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use std::io;
-    use std::sync::{Arc, Mutex, PoisonError};
+    use std::sync::Arc;
+
+    use orch_cell::Cell;
 
     use super::*;
 
     /// A `MakeWriter` that appends to a shared buffer.
     #[derive(Clone, Default)]
-    struct Buf(Arc<Mutex<Vec<u8>>>);
+    struct Buf(Arc<Cell<Vec<u8>>>);
 
     impl io::Write for Buf {
         fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            self.0
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .extend_from_slice(bytes);
+            self.0.with(|state| state.extend_from_slice(bytes));
             Ok(bytes.len())
         }
 
@@ -171,13 +180,7 @@ mod tests {
 
     impl Buf {
         fn text(&self) -> String {
-            String::from_utf8(
-                self.0
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .clone(),
-            )
-            .unwrap()
+            String::from_utf8(self.0.with(|state| state.clone())).unwrap()
         }
     }
 

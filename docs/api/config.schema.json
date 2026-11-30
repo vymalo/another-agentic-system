@@ -265,7 +265,7 @@
         "mode": {
           "$ref": "#/$defs/AuthMode",
           "default": "proxy_header",
-          "description": "How a request says who it is from (default `proxy_header`, which changes nothing): `proxy_header` trusts the identity header oauth2-proxy sets (and `devUser`), `jwt` is an OAuth2 resource server that validates the bearer token against the issuer's keys (it needs `jwt`), `jwt_or_proxy_header` takes the token when there is one and the header when there is not (the migration, for one release). A mode whose Cargo feature (`auth-jwt`, `auth-header`) is not in the build is refused."
+          "description": "How a request says who it is from (default `proxy_header`, which changes nothing): `proxy_header` trusts the identity header oauth2-proxy sets (and `devUser`), `jwt` is an OAuth2 resource server that validates the bearer token against the issuer's keys (it needs `jwt`), `jwt_or_proxy_header` takes the token when there is one and the header when there is not (the migration, for one release), and `internal` authenticates nobody: every request is the one local user, which is why it is refused unless `server.listen` is a loopback address and refused when `server.environment` is `production` (ADR 0099 decision 6). A mode whose Cargo feature (`auth-jwt`, `auth-header`) is not in the build is refused."
         },
         "roles": {
           "additionalProperties": {
@@ -390,7 +390,8 @@
       "enum": [
         "proxy_header",
         "jwt",
-        "jwt_or_proxy_header"
+        "jwt_or_proxy_header",
+        "internal"
       ],
       "type": "string"
     },
@@ -853,8 +854,12 @@
     },
     "Log": {
       "additionalProperties": false,
-      "description": "Logging. The filter is `RUST_LOG`, read before anything else (default `info,rmcp=off`; `rmcp=off`, the MCP library, is added to a `RUST_LOG` that does not name `rmcp`).",
+      "description": "Logging. The filter is `log.filter` (default `info,rmcp=off`: `rmcp=off`, the MCP library, is added to a filter that does not name `rmcp`); `RUST_LOG` still wins while it is set, and is deprecated.",
       "properties": {
+        "filter": {
+          "description": "The `tracing` filter of the process (default `info`): what `RUST_LOG` used to say, in the file. Its grammar is the `tracing_subscriber` one (`info`, `orch_app=debug,warn`), so a deployment that tuned `RUST_LOG` moves the same text here.",
+          "type": "string"
+        },
         "format": {
           "$ref": "#/$defs/LogFormat",
           "default": "json",
@@ -1022,7 +1027,8 @@
       "description": "The kinds of agent made for each person. The shared chat agent is never one of them.",
       "enum": [
         "coder",
-        "workspace"
+        "workspace",
+        "factory"
       ],
       "type": "string"
     },
@@ -1044,11 +1050,11 @@
           "type": "object"
         },
         "kinds": {
-          "description": "The kinds made for each person (`coder`, `workspace`), at least one, each once. The shared chat agent is never provisioned.",
+          "description": "The kinds made for each person (`coder`, `workspace`, `factory`), at least one, each once. The shared chat agent is never provisioned.",
           "items": {
             "$ref": "#/$defs/ProvisionedKind"
           },
-          "maxItems": 2,
+          "maxItems": 3,
           "minItems": 1,
           "type": "array"
         },

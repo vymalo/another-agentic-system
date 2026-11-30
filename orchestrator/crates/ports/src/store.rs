@@ -315,6 +315,14 @@ pub enum OutboxPayload {
         /// before the field existed, and for a message with no client to name.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         client: Option<String>,
+        /// The credential's token subject (`sub`, ADR 0087, ANR-1429), as the intake received it: the
+        /// statement's `sub`, an opaque subject the issuer assigned and **never** the owner key (the
+        /// e-mail). **Not conversation content**: it is in no event, frame, step or export, and the
+        /// row keeps it so that a redelivery signs the same `sub`. `None` for a credential that
+        /// names no token subject (the proxy header, an MCP static token): the dispatcher then
+        /// builds no statement rather than name an e-mail.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        subject: Option<String>,
     },
     /// Delegate the user's action on an A2UI surface (ADR 0013), with the time it happened. It is
     /// a `delegate` row like a message: the same claim, resume and retry rules apply.
@@ -432,6 +440,14 @@ pub enum OutboxPayload {
         /// the delegation it becomes keeps it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         client: Option<String>,
+        /// The credential's token subject (`sub`, ADR 0087, ANR-1429), as the intake received it: the
+        /// statement's `sub`, an opaque subject the issuer assigned and **never** the owner key (the
+        /// e-mail). **Not conversation content**: it is in no event, frame, step or export, and the
+        /// row keeps it so that a redelivery signs the same `sub`. `None` for a credential that
+        /// names no token subject (the proxy header, an MCP static token): the dispatcher then
+        /// builds no statement rather than name an e-mail.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        subject: Option<String>,
     },
     /// Ask `agent` to do `text` for the job's agent (`orch_core::Command::Ask`, ADR 0026). `job` and
     /// `ask` say which ask of which job this is: a row whose ask has ended (its deadline, a stop,
@@ -563,6 +579,7 @@ impl OutboxPayload {
                 pick,
                 signed_prompt,
                 client,
+                subject,
             } => Some(OutboxPayload::Delegate {
                 text: text.clone(),
                 release: release.clone(),
@@ -575,6 +592,7 @@ impl OutboxPayload {
                 pick: pick.clone(),
                 signed_prompt: signed_prompt.clone(),
                 client: client.clone(),
+                subject: subject.clone(),
             }),
             OutboxPayload::Delegate { .. }
             | OutboxPayload::Action { .. }
@@ -1309,6 +1327,30 @@ pub trait ThreadStore:
         }
     }
 
+    /// [`create_thread`](Self::create_thread), made only while `new`'s owner has fewer than
+    /// `limit` unfinished jobs (ADR 0081, decision 3): a thread's first message is a job like any
+    /// other, so the guard sits in the transaction that creates the thread and its first
+    /// delegation, never in a count before a create. Two first messages at once for a person with
+    /// one place admit one and refuse the other ([`Admission::NoRoom`], nothing written).
+    ///
+    /// **Provided**: the default creates with no limit, so an implementer that has not written the
+    /// guard keeps compiling and enforces nothing. Every store of this repository overrides it.
+    fn admit_create_thread(
+        &self,
+        limit: u32,
+        new: NewThreadRecord,
+        first: Commit,
+    ) -> impl Future<Output = Result<Admission, StoreError>> + Send {
+        let _ = limit;
+        async move {
+            self.create_thread(new, first)
+                .await
+                .map(|(thread, events)| {
+                    Admission::Admitted(CommitOutcome::Applied { thread, events })
+                })
+        }
+    }
+
     /// Events with `seq > after`, oldest first.
     fn list_events(
         &self,
@@ -1721,6 +1763,7 @@ mod payload_tests {
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
             text: "echo @coder".to_owned(),
             release: None,
             ui_catalog: None,

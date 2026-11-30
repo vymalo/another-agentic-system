@@ -16,7 +16,22 @@ name: Orchestrator
 #        asserts the AG-UI events, with no HTTP server; the job also fails when the embedded build's normal dependency
 #        tree holds axum, sqlx or tokio-postgres.
 #
-# Path filters mean this check must not be made "required" for unrelated PRs.
+# Which of those jobs run is decided by one cheap first job, `changes` (card ANR-1682): it diffs the range once
+# (tools/ci/changes.sh, whose rules are tested by tools/ci/changes-test.sh) and turns an area on per path. `store-floor`,
+# `embed`, `pooler` and the pull request's `image` are gated on `rust` — any path under orchestrator/, the API contract and
+# the documents it is tested against (docs/api/chat-api.yaml, docs/api/config.md, docs/api/config.schema.json,
+# docs/api/examples/**), the AG-UI schema, and web/src/features/chat/lib/a2ui/catalog/** (crates/core/src/prompt/tests.rs
+# include_str!s its catalog.json). `check` is NOT gated: every path this workflow triggers on is an input of it — the
+# workspace, the configuration the two `--check` steps read, the contract, the catalog, the three tools scripts — so a
+# gate there would always be true.
+#
+# What the gating saves is runner-minutes, i.e. cost, not wall clock: the jobs of one workflow already run in parallel on
+# GitHub-hosted runners, so skipping store-floor (8 min), embed (2) and pooler (25) shortens no run — it stops paying for
+# them on a range that cannot affect them. The wall-clock saving is `image` (9 min) no longer waiting for `check` (40):
+# the build now runs beside the tests, and only the push waits for green (`image-push`). Measured here 2026-11-29.
+#
+# Path filters mean this check must not be made "required" for unrelated PRs; `gate` is the job to require once this
+# repository has branch protection (it has none today).
 
 on:
   pull_request:
@@ -73,7 +88,124 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
+  # The cheap first job, under a minute: which areas of the repository this range changes. The rules live in
+  # tools/ci/changes.sh, in one place, with their test in tools/ci/changes-test.sh (run by docs.yml); this job only hands
+  # them GitHub's two commits. It fails OPEN — an unreadable range, or a change to the rules themselves, turns every area
+  # on with a warning — because a job that should have run and did not is the only real risk of this design.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.decide.outputs.rust }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The merge base of the two commits is what the diff starts from, so the history is needed.
+          fetch-depth: 0
+      - name: Which areas changed
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          # A pull request's own two commits; on a push, the range that was pushed (all zeros on a new branch or a force
+          # push, which the script reads as "run everything"). An event with neither turns everything on too.
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: sh tools/ci/changes.sh
+
+  # The lints and the text checks need a toolchain and nothing else; the tests need the three
+  # services. Two jobs side by side, so the wall-clock is the longer half instead of their sum
+  # (ANR-1706). `check` stays the one required status: a job of its own, red when either half is.
+  lint:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TERM_COLOR: always
+    defaults:
+      run:
+        working-directory: orchestrator
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The migrations guard diffs against the base branch.
+          fetch-depth: 0
+      - name: Free the runner's preinstalled toolchains
+        # GitHub's ubuntu-latest image carries SDKs this workspace never uses (dotnet, the Android
+        # SDK, ghc, CodeQL's databases). Reclaiming them is the difference between a full disk and a
+        # test build (ANR-1491); the two `df -h` lines are the evidence in the job's log.
+        working-directory: .
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: Applied migrations stay append-only
+        if: github.event_name == 'pull_request'
+        # A migration that has run anywhere is history: editing, renaming or deleting it makes
+        # sqlx refuse to start against a database that applied the old bytes. Only additions pass.
+        # Two directories, two histories: the store's, and the sealed secret store's (ADR 0046).
+        working-directory: .
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          changed=$(git diff --name-status "origin/${BASE_REF}...HEAD" -- orchestrator/crates/store-postgres/migrations orchestrator/crates/secrets-pg/migrations | grep -v '^A' || true)
+          if [ -n "$changed" ]; then
+            echo "::error::Applied migrations must not be modified, renamed or deleted; add a new numbered migration instead."
+            echo "$changed"
+            exit 1
+          fi
+      - name: The projection's pinned frames change only with its version
+        # Rule 7 of docs/api/history.md: a client that stored frames trusts that the frames written for an
+        # event already in a log do not change while the version stays. A line of the digest table that was
+        # there and changed needs a higher version.
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: sh tools/projection-digests-check.sh "origin/${BASE_REF}"
+      - name: sqlx stays out of the workspace
+        # ADR 0076, sys#382 E1: every Postgres crate is on tokio-postgres; a package named sqlx or sqlx-* in
+        # the lockfile, a dev-dependency's included, brings it back.
+        working-directory: .
+        run: sh tools/sqlx-out-check.sh
+      - name: the embedded build stays a library, not a server
+        # ADR 0076, sys#382 E3: `orch-embed` composes the app and the SQLite store and speaks no protocol, so its
+        # normal edges hold no axum, sqlx, hyper or tokio-postgres, and exactly one libsqlite3-sys. Counts the set
+        # (E5 measures it from here).
+        working-directory: .
+        run: sh tools/embedded-deps/check.sh
+      - name: Install the pinned toolchain
+        run: rustup toolchain install 1.98.1 --profile minimal -c rustfmt,clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "orchestrator -> target"
+      - name: Every crate's licence, advisory and source (cargo-deny)
+        # ANR-1602: `orchestrator/deny.toml` holds the four checks (advisories, bans, licences, sources). The action
+        # brings its own cargo-deny, so it does not wait on the toolchain above; a new advisory, a licence that is not in
+        # the allow list, a git dependency other than adam-rs or a yanked crate fails here.
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          manifest-path: orchestrator/Cargo.toml
+          command: check
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # The binary without its surfaces (each is a Cargo feature): it must still build and its
+      # configuration must still be valid. A control plane needs an authenticator (ADR 0033: the
+      # default mode, `proxy_header`, is the feature `auth-header`), so the tests keep that one.
+      - run: cargo clippy -p orchestrator --no-default-features --features auth-header --bins --locked -- -D warnings
+      - run: cargo clippy -p orchestrator --no-default-features --features auth-jwt --bins --locked -- -D warnings
+      - run: cargo clippy -p orchestrator --no-default-features --bins --locked -- -D warnings
+      # The thread-tools surface without the relay (feature `tool-relay`): it must build and say, at
+      # startup, that listed servers give an agent no tools.
+      - run: cargo clippy -p orchestrator --no-default-features --features auth-header,surface-thread-tools --bins --locked -- -D warnings
+      - name: --check on the dev stack's configuration and the chart's
+        run: |
+          cargo build -p orchestrator --locked
+          ORCH_BIN="$PWD/target/debug/orchestrator" sh ../dev/check-config.sh
+          ORCH_BIN="$PWD/target/debug/orchestrator" sh ../deploy/chart/tests/config-check.sh
+      # In-process agents (ADR 0015) are a Cargo feature of the binary, off by default and so
+      # not covered by the workspace commands above: lint it, and run its own tests (the
+      # binary hosting an echo agent, and the roles splitting the work) against the database.
+      - run: cargo clippy -p orchestrator --features agent-local --all-targets --locked -- -D warnings
+      - run: cargo clippy -p orchestrator --features window-fake --bins --locked -- -D warnings
+
+  test:
     runs-on: ubuntu-latest
     services:
       # The newest server (ADR 0107, owner's decision 5: the store suites run on 18.7, the floor, in `store-floor`, and on 19.0
@@ -147,41 +279,6 @@ jobs:
           df -h /
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
-      - name: Applied migrations stay append-only
-        if: github.event_name == 'pull_request'
-        # A migration that has run anywhere is history: editing, renaming or deleting it makes
-        # sqlx refuse to start against a database that applied the old bytes. Only additions pass.
-        # Two directories, two histories: the store's, and the sealed secret store's (ADR 0046).
-        working-directory: .
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          changed=$(git diff --name-status "origin/${BASE_REF}...HEAD" -- orchestrator/crates/store-postgres/migrations orchestrator/crates/secrets-pg/migrations | grep -v '^A' || true)
-          if [ -n "$changed" ]; then
-            echo "::error::Applied migrations must not be modified, renamed or deleted; add a new numbered migration instead."
-            echo "$changed"
-            exit 1
-          fi
-      - name: The projection's pinned frames change only with its version
-        # Rule 7 of docs/api/history.md: a client that stored frames trusts that the frames written for an
-        # event already in a log do not change while the version stays. A line of the digest table that was
-        # there and changed needs a higher version.
-        if: github.event_name == 'pull_request'
-        working-directory: .
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: sh tools/projection-digests-check.sh "origin/${BASE_REF}"
-      - name: sqlx stays out of the workspace
-        # ADR 0076, sys#382 E1: every Postgres crate is on tokio-postgres; a package named sqlx or sqlx-* in
-        # the lockfile, a dev-dependency's included, brings it back.
-        working-directory: .
-        run: sh tools/sqlx-out-check.sh
-      - name: the embedded build stays a library, not a server
-        # ADR 0076, sys#382 E3: `orch-embed` composes the app and the SQLite store and speaks no protocol, so its
-        # normal edges hold no axum, sqlx, hyper or tokio-postgres, and exactly one libsqlite3-sys. Counts the set
-        # (E5 measures it from here).
-        working-directory: .
-        run: sh tools/embedded-deps/check.sh
       - name: Create the S3 test bucket on RustFS
         # SigV4 with curl's own signer, path style (`<endpoint>/<bucket>`); a bucket that exists answers 200 again.
         run: |
@@ -192,48 +289,47 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: "orchestrator -> target"
-      - name: Every crate's licence, advisory and source (cargo-deny)
-        # ANR-1602: `orchestrator/deny.toml` holds the four checks (advisories, bans, licences, sources). The action
-        # brings its own cargo-deny, so it does not wait on the toolchain above; a new advisory, a licence that is not in
-        # the allow list, a git dependency other than adam-rs or a yanked crate fails here.
-        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
-        with:
-          manifest-path: orchestrator/Cargo.toml
-          command: check
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      # The binary without its surfaces (each is a Cargo feature): it must still build and its
-      # configuration must still be valid. A control plane needs an authenticator (ADR 0033: the
-      # default mode, `proxy_header`, is the feature `auth-header`), so the tests keep that one.
-      - run: cargo clippy -p orchestrator --no-default-features --features auth-header --bins --locked -- -D warnings
       - run: cargo test -p orchestrator --no-default-features --features auth-header --bins --locked
       # The other combinations of the authenticators must build: only tokens, and none (a worker).
-      - run: cargo clippy -p orchestrator --no-default-features --features auth-jwt --bins --locked -- -D warnings
-      - run: cargo clippy -p orchestrator --no-default-features --bins --locked -- -D warnings
-      # The thread-tools surface without the relay (feature `tool-relay`): it must build and say, at
-      # startup, that listed servers give an agent no tools.
-      - run: cargo clippy -p orchestrator --no-default-features --features auth-header,surface-thread-tools --bins --locked -- -D warnings
       - run: cargo test --workspace --locked
-      # In-process agents (ADR 0015) are a Cargo feature of the binary, off by default and so
-      # not covered by the workspace commands above: lint it, and run its own tests (the
-      # binary hosting an echo agent, and the roles splitting the work) against the database.
-      - run: cargo clippy -p orchestrator --features agent-local --all-targets --locked -- -D warnings
+      # The configuration the deployments write is one the binary accepts (ANR-959): the dev stack's
+      # file, and the chart's rendered one, through the binary's own `--check` (load, resolve the
+      # references, print every error, open no connection). `config-check.sh` exits 77 without helm.
       - run: cargo test -p orchestrator --features agent-local --locked
       # The window tools on the fake adapter (ADR 0092, slice 3) are a Cargo feature of the binary too, off by default and
       # not in the image that ships: lint it, so that it cannot rot until dev/windows-e2e.sh builds it.
-      - run: cargo clippy -p orchestrator --features window-fake --bins --locked -- -D warnings
       - name: The disk the test build left
         # Printed even when a step failed: the number that says whether the budget holds.
         if: always()
         working-directory: .
         run: df -h /
 
+
+  # The one required status: red when either half is, and it names which.
+  check:
+    needs: [lint, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lint and test
+        run: |
+          echo "lint: ${{ needs.lint.result }}"
+          echo "test: ${{ needs.test.result }}"
+          test "${{ needs.lint.result }}" = "success"
+          test "${{ needs.test.result }}" = "success"
+
   # The store suites on PostgreSQL 18, the floor (ADR 0107 decision 4, the owner's decision 5), beside `check`'s 19.0: the crates of
   # the two PostgreSQL stores and their migrator and connection (the floor test and the fresh-database tests among them) and the
   # binary's own tests. Other crates that reach PostgreSQL (orch-e2e, the adam-backed local agent) run on 19.0 in `check` only. A job of its own rather than a
   # matrix of `check`, so `check` keeps its name and the lints and the other suites are not run twice. The server is 18.7, the
   # version the chart pins, by tag and digest (the manifest list, *verified 2026-11-27* by a pull from Docker Hub).
+  #
+  # Gated on `rust` (8 min): what it runs is orch-pg-migrate, orch-pg-connect, orch-store-postgres, orch-secrets-pg and the
+  # binary, but those compile orch-core, orch-ports, orch-config and more, so the gate is the whole Rust side and not the
+  # four crate paths. A dependency closure is not a path prefix.
   store-floor:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -270,7 +366,15 @@ jobs:
       - run: cargo test -p orchestrator --locked
 
   # The library composition root (ADR 0076 decision 4, slice E3). No service: SQLite is a file.
+  #
+  # The card that asked for this gating (ANR-1682) said `embed` is not gateable because its dependency closure is most of
+  # the workspace. That is true of a per-crate rule, and it is why no job here gets one: with `rust` — any path under
+  # orchestrator/, plus the contract, the AG-UI schema and the web's catalog — `embed` is gateable for the same reason the
+  # others are. A range that touches none of those cannot change orch-embed or anything it compiles, `cargo fmt --all`
+  # included (2 min in all).
   embed:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     env:
       CARGO_TERM_COLOR: always
@@ -304,7 +408,13 @@ jobs:
             exit 1
           fi
 
+  # Gated on `rust` (25 min, the biggest cost this gate saves). What it runs: orch-store-postgres, orch-secrets-pg,
+  # orch-secrets-openbao, orch-agent-adam (`--test direct`), orch-e2e and the binary with `agent-local`, through a real
+  # PgBouncer. Those six compile most of the workspace, which is why the area is the whole Rust side: a change to
+  # orch-core can break them as surely as one to a store crate.
   pooler:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     env:
       # What the tests are told: queries go through PgBouncer, and the database itself is for what a transaction-mode
@@ -394,13 +504,18 @@ jobs:
         if: failure()
         run: docker logs --tail 200 pgbouncer
 
+  # The build runs BESIDE the tests, not after them (ANR-1682): on main the push is the only thing that must wait for
+  # green (`image-push`), which is this workflow's one wall-clock saving — 9 minutes of build that used to start only after
+  # `check` (40) had finished. On a pull request the image is built only when the Rust side changed: the build context is
+  # orchestrator/ and orchestrator/Dockerfile is inside it. On main it is built for EVERY commit this workflow's
+  # `on.push.paths` names, whatever the areas say, because release.yml copies the `sha-<7>` image of the newest such commit
+  # (tools/release-source.sh): a commit that produced no image would leave a release with nothing to copy.
   image:
-    needs: check
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    # The only job that may write packages; it gets the token only through docker/login-action.
     permissions:
       contents: read
-      packages: write
     services:
       postgres:
         image: postgres:19.0
@@ -418,13 +533,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
-      - name: Log in to ghcr.io
-        if: github.event_name == 'push'
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Tags and labels
         id: meta
         uses: docker/metadata-action@v6
@@ -490,8 +598,40 @@ jobs:
           # match while docker logs is still writing (SIGPIPE), which reported a clean shutdown as missing.
           logs=$(docker logs "$cid" 2>&1)
           grep -q 'shutting down' <<<"$logs" || { echo "::error::no clean shutdown in the log"; exit 1; }
-      - name: Push (main only)
-        if: github.event_name == 'push'
+
+  # The push is the only thing that must wait for green (ANR-1682): the build above runs beside `check`, and this job
+  # starts only once `check` has passed. It pushes the same commit, with the same build arguments and the same labels,
+  # rebuilt from the gha cache the build above wrote (`cache-to: mode=max, scope=orchestrator`) — which is exactly what
+  # the `Push (main only)` step it replaces did inside `image`.
+  image-push:
+    name: push the image
+    needs: [check, image]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    # The only job that may write packages; it gets the token only through docker/login-action.
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/vymalo/another-agentic-system/orchestrator
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Log in to ghcr.io
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tags and labels
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=raw,value=latest,enable={{is_default_branch}}
+      - name: Push
         uses: docker/build-push-action@v7
         with:
           context: orchestrator
@@ -511,7 +651,9 @@ jobs:
   # push from github-actions is *unverified* for this repository (adam-rs's coder.yml does it in the same organisation).
   bump:
     name: bump the tag in the deploy chart
-    needs: image
+    # The push must wait for the tests, not only for the build (ANR-1682): `image-push` needs `check`, so a failed check
+    # skips the push and, through it, this bump — the tag never names an image that was not pushed.
+    needs: [check, image, image-push]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     concurrency:
@@ -558,3 +700,27 @@ jobs:
           done
           echo "could not push the bump" >&2
           exit 1
+
+  # What a required check should name once this repository has branch protection (it has none today, so this is
+  # future-proofing and not a repair). GitHub reports a job an `if:` skipped as `skipped`, and a required check that is
+  # skipped never reports the success protection waits for — so gating jobs behind `changes` would break protection the
+  # day it is turned on. This job always runs, needs every job above, and fails only when one of them failed or was
+  # cancelled: a job the changes decision skipped is not a failure.
+  #
+  # When branch protection is turned on (it is off today: `GET /branches/main/protection` is 404), name THIS job, not
+  # `check`. `check` is the verdict on the lints and the tests, which ANR-1706 made the one required status; `gate` is
+  # the verdict on the whole workflow, so it covers `check` and the gated jobs (and the push) as well.
+  gate:
+    name: gate
+    if: always()
+    needs: [changes, check, store-floor, embed, pooler, image, image-push, bump]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail when a needed job failed
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          echo "::error::a job this gate needs failed or was cancelled"
+          exit 1
+      - name: Say what ran
+        if: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+        run: echo "every job that ran succeeded; a job the changes decision skipped is not a failure"

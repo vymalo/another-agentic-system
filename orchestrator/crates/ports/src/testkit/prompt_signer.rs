@@ -221,6 +221,28 @@ pub async fn a_signer_that_signs_is_not_unavailable<S: PromptSigner>(signer: S) 
     .await;
 }
 
+/// A signer that can sign reports the end of its certificate's validity, which is what bounds a statement's
+/// `exp`: a signer that names none makes the caller refuse the statement rather than guess a lifetime
+/// (ANR-1429).
+pub async fn a_signer_that_can_sign_reports_its_certificates_end<S: PromptSigner>(signer: S) {
+    within(async {
+        assert_ne!(
+            signer.state(),
+            SignerState::Unavailable,
+            "a fresh signer can sign"
+        );
+        let end = signer
+            .not_after()
+            .expect("a signer with a certificate reports the end of its validity");
+        assert!(
+            end.as_second() > 0,
+            "the end of validity is an instant after the epoch, not {}",
+            end.as_second()
+        );
+    })
+    .await;
+}
+
 /// An unavailable signer says so and refuses, with an error that may succeed later and names no secret.
 pub async fn an_unavailable_signer_refuses_and_says_so<S: PromptSigner>(
     signer: S,

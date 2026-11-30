@@ -6,8 +6,9 @@
 //! One test in a file of its own, for the reason `thread_tools_logs.rs` gives.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
+use orch_cell::Cell;
 use std::io;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures::StreamExt;
@@ -39,15 +40,19 @@ impl PromptSigner for FixedSigner {
     fn state(&self) -> SignerState {
         SignerState::Ready
     }
+
+    fn not_after(&self) -> Option<orch_core::Timestamp> {
+        orch_core::Timestamp::from_second(orch_core::Timestamp::now().as_second() + 3600).ok()
+    }
 }
 
 /// A `tracing` writer that keeps what it is given.
 #[derive(Clone, Default)]
-struct Captured(Arc<Mutex<Vec<u8>>>);
+struct Captured(Arc<Cell<Vec<u8>>>);
 
 impl io::Write for Captured {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(buf);
+        self.0.with(|state| state.extend_from_slice(buf));
         Ok(buf.len())
     }
 
@@ -130,7 +135,7 @@ async fn the_statement_is_in_the_message_and_in_no_log_line() {
     let metadata = call.message_metadata.as_ref().expect("metadata");
     assert_eq!(metadata[PROMPT_STATEMENT_EXTENSION]["statement"], STATEMENT);
 
-    let logs = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
+    let logs = String::from_utf8(captured.0.with(|state| state.clone())).unwrap();
     // and the capture did hear this thread
     assert!(logs.contains("canary-request"), "{logs}");
     for text in [&logs, &shown] {

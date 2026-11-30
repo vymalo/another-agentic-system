@@ -736,11 +736,26 @@ pub struct Args {
     )]
     pub config: Option<String>,
 
+    /// Load the file, resolve its references and print every error, then exit 0 (valid) or 78
+    /// (invalid). Opens no connection and starts nothing.
+    #[arg(long)]
+    pub check: bool,
+
     /// Print the configuration this process would run with (the file, the variables over it, the
     /// defaults filled in; secrets as their references, never their values) and exit 0, or list
     /// the errors and exit 78. Opens no connection.
     #[arg(long)]
     pub print_config: bool,
+
+    /// A named profile of the configuration: `local` is a headless server on a person's own
+    /// computer (ADR 0099 decision 2) — a listener on the loopback only, one role, and
+    /// `auth.mode: internal` (no authenticator, so no sign-in). It sets those three keys and
+    /// nothing else: the database, the agents and the models are the person's, from the file or
+    /// the variables. A configuration file that names one of the profile's keys with another
+    /// value is refused, naming the key and both values. The home is Postgres: this binary has no
+    /// SQLite store yet (ADR 0076), so the local profile needs a local Postgres.
+    #[arg(long, value_name = "NAME", global = true)]
+    pub profile: Option<crate::profile::Profile>,
 
     /// Postgres connection string (required). Never logged.
     #[arg(long, env = "DATABASE_URL", value_name = "URL", hide_env_values = true)]
@@ -1134,6 +1149,11 @@ pub struct Args {
     #[arg(long, env = "LOG_FORMAT", value_name = "FORMAT", global = true)]
     pub log_format: Option<String>,
 
+    /// The `tracing` filter, as the file's `log.filter` says it (default `info,rmcp=off`). Not a
+    /// flag: the file is where it lives, so the command line skips it.
+    #[arg(skip)]
+    pub log_filter: Option<String>,
+
     /// The host name, the prefix of the default instance id.
     #[arg(long, env = "HOSTNAME", value_name = "NAME", hide = true)]
     pub hostname: Option<String>,
@@ -1403,6 +1423,14 @@ impl PromptSigner for ConfiguredSigner {
             ConfiguredSigner::Static(signer) => signer.state(),
         }
     }
+
+    fn not_after(&self) -> Option<orch_core::Timestamp> {
+        match self {
+            ConfiguredSigner::None => None,
+            #[cfg(feature = "prompt-signer-static")]
+            ConfiguredSigner::Static(signer) => signer.not_after(),
+        }
+    }
 }
 
 /// The complete, validated configuration.
@@ -1518,6 +1546,8 @@ pub struct Config {
     pub shutdown_grace: Duration,
     /// `LOG_FORMAT` (`log.format`): how a log line is written.
     pub log_format: LogFormat,
+    /// The `tracing` filter the process runs with, when the file says one (`log.filter`).
+    pub log_filter: Option<String>,
     /// `artifacts` of the configuration file: the store the files agents hand over are kept in,
     /// and the largest file kept (ADR 0032). `None` without the section (and always without a
     /// file: the section has no variable): no store, and a file is refused. Its `Debug` never
@@ -1711,6 +1741,7 @@ impl Config {
         let clean = |v: Option<String>| v.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
         let get_env = |name: &str| clean(env(name));
         let log_format = LogFormat::parse(args.log_format.as_deref());
+        let log_filter = clean(args.log_filter);
 
         let database_url = clean(args.database_url).ok_or(ConfigError::Missing("DATABASE_URL"))?;
         let database_direct_url = clean(args.database_direct_url);
@@ -2138,6 +2169,7 @@ impl Config {
             instance_id,
             shutdown_grace: Duration::from_secs(shutdown_grace_secs),
             log_format,
+            log_filter,
             artifacts: resolved.artifacts,
             user_tools: resolved.user_tools,
             provisioner: resolved.provisioner,
@@ -7052,6 +7084,7 @@ mod tests {
             roles: std::collections::BTreeSet::from([Role::new(role)]),
             expires_at: None,
             client_id: None,
+            subject: None,
         };
         assert_eq!(
             policy.access(&who("limited")).admission(),

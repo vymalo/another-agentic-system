@@ -107,6 +107,7 @@ async fn verifying_with(
                 pick: None,
                 signed_prompt: None,
                 client: None,
+                subject: None,
                 user: alice(),
                 text: "and mind the style".into(),
                 message_id: None,

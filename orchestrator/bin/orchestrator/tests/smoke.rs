@@ -9,6 +9,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 use std::fs;
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
@@ -283,6 +284,166 @@ fn a_missing_agent_token_is_fatal_before_anything_connects() {
 /// A build without the Cargo feature `agent-local` has no in-process agents: an AGENTS_FILE that
 /// asks for one is a configuration error naming the feature, and it is found before anything
 /// connects (ADR 0015). With the feature the same file is served; see `tests/local.rs`.
+/// ADR 0099 decision 2 (slice T1): `--profile local` is the one binary as a headless server on a
+/// person's computer. Its listener is the loopback only, it runs one role, and `auth.mode` is
+/// `internal` (no authenticator). `--print-config` opens nothing, so this runs everywhere.
+#[test]
+fn the_local_profile_prints_a_loopback_listener_and_no_authenticator() {
+    let scratch = Scratch::new();
+    let agents = write_agents(&scratch, &agents_yaml("https://a.example.com/card"));
+    let mut run = spawn_with_args(
+        &scratch,
+        "profile.log",
+        &["--profile", "local", "--print-config"],
+        &[
+            ("DATABASE_URL", "postgres://nobody@127.0.0.1:1/none"),
+            ("AGENTS_FILE", path_str(&agents)),
+            ("SMOKE_AGENT_TOKEN", TOKEN),
+        ],
+    );
+    let status = run.wait(Duration::from_secs(10));
+    assert_eq!(status.code(), Some(0), "{}", run.log());
+    let printed = run.log();
+    assert!(printed.contains("role: all"), "{printed}");
+    assert!(printed.contains("mode: internal"), "{printed}");
+
+    // The listener it prints is a loopback address, and not only written: that interface binds,
+    // and what a socket on it answers is a loopback address (a wildcard would answer 0.0.0.0).
+    let listen = printed
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("listen: "))
+        .unwrap_or_else(|| panic!("no server.listen in the printed configuration:\n{printed}"));
+    let addr: SocketAddr = listen.trim().trim_matches('\'').parse().unwrap();
+    assert!(
+        addr.ip().is_loopback(),
+        "the profile's listener is not loopback: {addr}"
+    );
+    assert_eq!(addr.port(), 8080);
+    let bound = std::net::TcpListener::bind(SocketAddr::new(addr.ip(), 0)).unwrap();
+    assert_eq!(bound.local_addr().unwrap().ip(), addr.ip());
+}
+
+/// ADR 0099 decision 6: a non-loopback bind with **no authenticator** does not start. The profile
+/// configures no authenticator, so a listener that is not the loopback is refused before anything
+/// connects; the message names the address and the missing authenticator, and no secret.
+#[test]
+fn a_non_loopback_listener_with_no_authenticator_does_not_start() {
+    let scratch = Scratch::new();
+    let agents = write_agents(&scratch, &agents_yaml("https://a.example.com/card"));
+    let mut run = spawn_with_args(
+        &scratch,
+        "profile-lan.log",
+        &["--profile", "local"],
+        &[
+            // The database is unreachable on purpose: configuration is validated first.
+            ("DATABASE_URL", "postgres://nobody@127.0.0.1:1/none"),
+            ("AGENTS_FILE", path_str(&agents)),
+            ("SMOKE_AGENT_TOKEN", TOKEN),
+            ("LISTEN_ADDR", "0.0.0.0:8080"),
+        ],
+    );
+    let status = run.wait(Duration::from_secs(10));
+    assert_eq!(status.code(), Some(78), "EX_CONFIG; {}", run.log());
+    let log = run.log();
+    assert!(log.contains("0.0.0.0:8080"), "the bind is named: {log}");
+    assert!(
+        log.contains("no authenticator"),
+        "the missing authenticator is named: {log}"
+    );
+    assert!(
+        log.contains("auth.mode"),
+        "the mode that has no authenticator is named: {log}"
+    );
+    assert!(!log.contains(TOKEN), "a secret leaked into the log: {log}");
+    assert!(
+        !log.contains("nobody@"),
+        "the database URL leaked into the log: {log}"
+    );
+}
+
+/// The same profile, for real: the process binds the loopback and reads no credential at all
+/// (ADR 0099 decisions 2 and 6). It is given `--listen-addr 127.0.0.1:0` (a free port, the
+/// tests' rule) so it never races for the profile's own 8080, which the test above asserts.
+#[tokio::test]
+async fn the_local_profile_serves_the_loopback_and_nobody_signs_in() {
+    let Some(db) = pgdb::TestDb::new().await else {
+        eprintln!("skipping: ORCH_TEST_DATABASE_URL is not set");
+        return;
+    };
+    let scratch = Scratch::new();
+    let (run, base, client) =
+        serve_with(&db, &scratch, "profile-serve.log", &["--profile", "local"]).await;
+    // The address the process says it listens on is the loopback.
+    let addr: SocketAddr = base
+        .strip_prefix("http://")
+        .unwrap_or(&base)
+        .parse()
+        .unwrap();
+    assert!(
+        addr.ip().is_loopback(),
+        "the process listens on {addr}, which is not loopback"
+    );
+    // No credential, no header: the one local user, and an identity header is not read.
+    for spoof in [None, Some("alice@example.com")] {
+        let mut req = client.get(format!("{base}/api/me"));
+        if let Some(user) = spoof {
+            req = req.header("X-Auth-Request-Email", user);
+        }
+        let me: serde_json::Value = req.send().await.unwrap().json().await.unwrap();
+        assert_eq!(me["user"], "local@localhost", "{me}");
+    }
+    // The `Host` guard of a listener that authenticates nobody (ADR 0099 decision 6, the review of
+    // 2026-11-29): a page of a foreign origin reaches this loopback from the browser of the same
+    // machine through DNS rebinding, and its `Host` is the one thing it cannot forge.
+    let rebound = client
+        .get(format!("{base}/api/me"))
+        .header("Host", "rebind.example")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        rebound.status(),
+        421,
+        "a foreign Host is not this listener's"
+    );
+    let problem: serde_json::Value = rebound.json().await.unwrap();
+    assert_eq!(problem["code"], "host_not_allowed", "{problem}");
+    // The address the process was bound to, and the loopback names of its port, are answered.
+    for host in [addr.to_string(), format!("localhost:{}", addr.port())] {
+        let answered = client
+            .get(format!("{base}/api/me"))
+            .header("Host", &host)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(answered.status(), 200, "{host}");
+    }
+    assert!(
+        run.borrow_mut().exited().is_none(),
+        "the process exited; log:\n{}",
+        run.borrow().log()
+    );
+}
+
+/// A profile configures the service: a command is not the service, as with `--print-config`.
+#[test]
+fn a_profile_takes_no_command() {
+    let scratch = Scratch::new();
+    let mut run = spawn_with_args(
+        &scratch,
+        "profile-command.log",
+        &["--profile", "local", "usage", "backfill"],
+        &[],
+    );
+    let status = run.wait(Duration::from_secs(10));
+    let log = run.log();
+    assert_eq!(status.code(), Some(2), "{log}");
+    assert!(
+        log.contains("--profile local") && log.contains("takes no command"),
+        "{log}"
+    );
+}
+
 #[cfg(not(feature = "agent-local"))]
 #[test]
 fn transport_local_exits_78_naming_agent_local() {
@@ -1873,6 +2034,23 @@ async fn in_jwt_mode_only_a_valid_token_is_an_identity_and_readiness_follows_the
 
     let ok = get("/api/agents", bearer(&good)).await;
     assert_eq!(ok.status(), 200);
+    // A deployment is asked for no `Host` (ADR 0099 decision 6, the review of 2026-11-29): its edge
+    // forwards the public name, and the guard is the unauthenticated listener's alone. With a valid
+    // token a foreign `Host` is answered; without one it is the identity layer's 401, not a 421.
+    let mut foreign = bearer(&good);
+    foreign.push(("Host", "rebind.example".to_owned()));
+    assert_eq!(
+        get("/api/agents", foreign).await.status(),
+        200,
+        "a valid token, whatever the Host"
+    );
+    assert_eq!(
+        get("/api/agents", vec![("Host", "rebind.example".to_owned())])
+            .await
+            .status(),
+        401,
+        "the identity layer refuses, not the Host guard"
+    );
     // No token: 401 with the challenge. The identity header is not an identity in this mode.
     let none = get("/api/agents", vec![]).await;
     assert_eq!(none.status(), 401);

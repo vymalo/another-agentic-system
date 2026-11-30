@@ -189,7 +189,7 @@ orchestrator:
     repository: ghcr.io/vymalo/another-agentic-system/orchestrator
     # Bumped on every green build of main by .github/workflows/orchestrator.yml (`sha-<7 hex>`).
     # A plain key, so deploy/chart/bump-tag.sh can edit it.
-    tag: sha-a364836
+    tag: sha-dc64336
     pullPolicy: IfNotPresent
   # Processes of role `all`. 1 (default): `Recreate`, nothing else rendered. 2 or more: a RollingUpdate (maxUnavailable 0, maxSurge 1) and a
   # PodDisruptionBudget (maxUnavailable 1), no HPA (the owner's decision, 2026-11-28). Refused unless `artifacts.store: s3` (the directory store is
@@ -214,8 +214,13 @@ orchestrator:
       maxLifetimeMs: null
     # How long one statement of a request may run, in milliseconds, 0 to 3600000 (0 is no limit; the orchestrator's default is 30000).
     statementTimeoutMs: null
-  # RUST_LOG.
+  # The `tracing` filter the pinned image reads (`RUST_LOG`). `rmcp=off` is added unless the filter
+  # names `rmcp` (orchestrator/crates/log-filter/README.md).
   logLevel: info
+  # The same filter in the configuration file (`log.filter`, docs/api/config.md), for an image that
+  # knows the key: empty renders nothing, and `logLevel` is what the chart pins today. The hard
+  # cutover (ANR-1651) makes this the only one, with the image bump.
+  logFilter: ""
   # What is mounted (docs/api/config.md, `server.surfaces`). The edge routes agui and the resource API
   # to the web; thread-tools is reached by the agents inside the cluster, never through the edge.
   # Others (mcp, webhook-*) need keys and edge routes this chart does not have yet: refused.
@@ -229,6 +234,55 @@ orchestrator:
     registry:
       url: ""
       tokenProperty: ""
+  # A person's own agents on the platform (ADR 0022, ANR-806; docs/api/config.md, "provisioner"; ANR-1655). OFF with an empty `url`:
+  # nothing is rendered and the configuration has no `provisioner` key. `url` is the Platform API, http or https, with a host and no
+  # credential, query or fragment. `kinds` names the agents made per person (`coder`, `workspace`, `factory`), each once, and `forms`
+  # gives each kind the platform's own agent form (its `AgentForm` without `name`, `owner`, `account` and `suspend`): rendered as
+  # written, so a key the platform does not know is its refusal, not this chart's. A message to an agent whose id or alias is the
+  # kind's prefix (`agents` below) is what makes that person's agent of the kind, so `factory` in `kinds` needs an entry or alias
+  # `factory` there. Needs `auth.userClaim: sub` (an agent's account is the person's `sub`) and an `orchestrator.image.tag` whose
+  # build has the feature `provisioner-platform` (a build without it exits 78).
+  provisioner:
+    url: ""
+    kinds: []
+    forms: {}
+    # What the orchestrator presents to the platform. `openbao-pki` (the only one this chart renders: the workload certificate of
+    # ANR-809, presented on a TLS connection, so `url` must be https). `dev-oidc` is the development adapter and is refused here.
+    credentials:
+      type: openbao-pki
+      address: ""
+      kubernetesMount: kubernetes
+      authRole: ""
+      pkiMount: pki
+      pkiRole: ""
+      spiffeId: ""
+    # Seconds one request to the platform may take, 1 to 60; seconds to wait for a made or resumed agent to be ready, 1 to 600.
+    requestTimeoutSecs: 5
+    readyTimeoutSecs: 120
+    # The pod's identity for the Kubernetes auth method of OpenBao (ANR-810, ADR 0041 amended 2026-11-29). Nothing here is rendered
+    # unless `url` is set: the pod keeps `automountServiceAccountToken: false` and its default service account. With the provisioner
+    # on, the pod runs as `serviceAccount.name` (OpenBao's role binds `<namespace>/<name>`, e.g. `aas-orchestrator/orchestrator`) and
+    # mounts ONE projected token, for `token.audience`, at /var/run/secrets/provisioner-openbao/token (narrower than automounting the
+    # API token: one audience, short life, rotated by the kubelet). The chart writes `credentials.serviceAccountTokenFile` to that
+    # path itself and refuses a value of yours (the file the config names must be the file that is mounted).
+    serviceAccount:
+      # Make the ServiceAccount. `false`: it exists already (the deployer's) and only its name is used.
+      create: true
+      name: orchestrator
+      # Annotations of the ServiceAccount made here (a cloud role, say).
+      annotations: {}
+    token:
+      # The `aud` of the projected token: the `audience` of OpenBao's Kubernetes auth role (the role `credentials.authRole`).
+      audience: openbao
+      # 600 to 86400; the kubelet renews the file at 80 % of it and the orchestrator reads it at each login.
+      expirationSeconds: 3600
+    # CA bundles (PEM) to mount from a ConfigMap or a Secret of the release's namespace, at the absolute path the configuration names:
+    # `credentials.caFile` (OpenBao's certificate) and `credentials.serverCaFile` (the platform's listener) are written as given and
+    # nothing else puts a file there. Each entry is `{ configMap | secret: <name>, key: <key>, path: <absolute file path> }`; one
+    # of `configMap` and `secret`, a path no other mount uses, and every `caFile` / `serverCaFile` must be one of the paths (a path with
+    # no mount is refused) and every path named by one of them (a bundle nothing reads is refused). The files are read at startup
+    # and a subPath mount does not follow a change of the object: restart the pod (`podAnnotations`) to take a new bundle.
+    caBundles: []
   # The internal listener the run routes are served on (ADR 0084 decision 5, card ANR-378): a second port that no edge
   # routes, for the credential broker's run routes (`POST /internal/runs`, `DELETE /internal/runs/{run}`,
   # `GET /internal/runs/{run}/lease`, ANR-147a). OFF by default, and the orchestrator serves nothing there until it is on:
@@ -427,10 +481,20 @@ orchestrator:
       enabled: false
       name: Web search
       description: Search the web (Brave), and read a page.
+      # EMPTY: the search pod of this release (`webSearch`). A URL (`http(s)://host[:port]/path`, no user name, password, query or
+      # fragment) attaches an MCP search server that is not this release's pod instead, with no pod (ADR 0114): the
+      # same bearer (`externalSecrets.properties.searchMcpToken`, the property of that server's token) and the same tool names.
+      # E.g. foundya, http://foundya.<namespace>.svc:8080/mcp, which offers `web_search` and not `fetch`: set `tools: [web_search]`.
+      # Refused together with `webSearch.enabled` (one source of search).
+      url: ""
       icon: data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNGE4YzRkIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PGNpcmNsZSBjeD0iMTEiIGN5PSIxMSIgcj0iNyIvPjxwYXRoIGQ9Im0yMCAyMC0zLjUtMy41Ii8+PC9zdmc+
       tools: [web_search, fetch]
       agents: []
       timeoutSecs: 60
+      # The MCP revision the server speaks: "legacy" (opens with `initialize`) or "2026-07-28" (opens with `server/discover`, no
+      # fallback). EMPTY: the key is left out and the orchestrator's own default, legacy, applies (an image from before the key
+      # refuses it). A server that speaks only 2026-07-28, as foundya does, refuses `initialize`: set "2026-07-28" for it. Quote it.
+      protocol: ""
     # Context7's hosted MCP server, reached directly over https with `Authorization: Bearer <key>`
     # (`externalSecrets.properties.context7ApiKey`). Verified 2026-10-04 (README.md, "Web search and Context7").
     context7:
@@ -442,6 +506,8 @@ orchestrator:
       tools: [resolve-library-id, query-docs]
       agents: []
       timeoutSecs: 60
+      # As `websearch.protocol`. Context7's hosted server is left on the default.
+      protocol: ""
   resources:
     requests:
       cpu: 100m
@@ -533,7 +599,7 @@ web:
     repository: ghcr.io/vymalo/another-agentic-system/web
     # Bumped by .github/workflows/web.yml. The image is built with NEXT_PUBLIC_SIGN_IN_PATH=/oauth2/start,
     # which Next inlines at build time: images before the one of this chart's first release have none.
-    tag: sha-05d0e8c
+    tag: sha-afd1520
     pullPolicy: IfNotPresent
   replicas: 1
   resources:

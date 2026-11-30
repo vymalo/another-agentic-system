@@ -356,11 +356,12 @@ reference to what the orchestrator's ExternalSecret mounts, never a value.
 {{- $list := list -}}
 {{- $ws := .Values.orchestrator.toolServers.websearch -}}
 {{- if $ws.enabled -}}
-{{- $s := dict "id" "websearch" "name" $ws.name "url" (printf "http://%s:8080/mcp" (include "agentic.svcHost" (dict "root" . "component" "websearch"))) "bearer" (dict "file" "/run/secrets/orchestrator/search-mcp-token") -}}
+{{- $s := dict "id" "websearch" "name" $ws.name "url" (default (printf "http://%s:8080/mcp" (include "agentic.svcHost" (dict "root" . "component" "websearch"))) $ws.url) "bearer" (dict "file" "/run/secrets/orchestrator/search-mcp-token") -}}
 {{- with $ws.description }}{{- $_ := set $s "description" . -}}{{- end -}}
 {{- with $ws.icon }}{{- $_ := set $s "icon" . -}}{{- end -}}
 {{- with $ws.tools }}{{- $_ := set $s "tools" . -}}{{- end -}}
 {{- with $ws.agents }}{{- $_ := set $s "agents" . -}}{{- end -}}
+{{- with $ws.protocol }}{{- $_ := set $s "protocol" (toString .) -}}{{- end -}}
 {{- if hasKey $ws "timeoutSecs" }}{{- $_ := set $s "timeoutSecs" (int $ws.timeoutSecs) -}}{{- end -}}
 {{- $list = append $list $s -}}
 {{- end -}}
@@ -371,6 +372,7 @@ reference to what the orchestrator's ExternalSecret mounts, never a value.
 {{- with $c7.icon }}{{- $_ := set $s "icon" . -}}{{- end -}}
 {{- with $c7.tools }}{{- $_ := set $s "tools" . -}}{{- end -}}
 {{- with $c7.agents }}{{- $_ := set $s "agents" . -}}{{- end -}}
+{{- with $c7.protocol }}{{- $_ := set $s "protocol" (toString .) -}}{{- end -}}
 {{- if hasKey $c7 "timeoutSecs" }}{{- $_ := set $s "timeoutSecs" (int $c7.timeoutSecs) -}}{{- end -}}
 {{- $list = append $list $s -}}
 {{- end -}}
@@ -430,6 +432,14 @@ appendonly no
      the Secret key and the file one of them is: `user-secrets-key-<id>`. */}}
 {{- define "agentic.userSecrets" -}}{{- if .Values.orchestrator.userSecrets.enabled -}}true{{- end -}}{{- end -}}
 {{- define "agentic.userSecrets.file" -}}{{- printf "user-secrets-key-%s" . -}}{{- end -}}
+
+{{/* "true" or nothing: whether the provisioner (a person's own agents on the platform) is on, i.e. `orchestrator.provisioner.url` is set. The pod then
+     runs as its own service account and mounts one projected token for OpenBao's Kubernetes auth (ANR-810); with it off none of that is rendered. */}}
+{{- define "agentic.provisioner" -}}{{- if .Values.orchestrator.provisioner.url -}}true{{- end -}}{{- end -}}
+{{/* The file the projected token is mounted at; `credentials.serviceAccountTokenFile` is set to it by the chart. */}}
+{{- define "agentic.provisioner.tokenFile" -}}/var/run/secrets/provisioner-openbao/token{{- end -}}
+{{/* The volume of the i-th `caBundles` entry. */}}
+{{- define "agentic.provisioner.caVolume" -}}provisioner-ca-{{ .i }}{{- end -}}
 
 {{/* "true" or nothing: whether a person's own credentials are kept in OpenBao (`orchestrator.secrets.store: openbao`, ADR 0046) and not in
      Postgres. The token is the Secret key `openbao-token` (an AWS property, mounted as a file); the CA, when there is one, is the key `ca.crt`

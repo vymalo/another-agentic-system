@@ -52,6 +52,7 @@ macro_rules! thread_store_conformance {
     ($make:path) => {
         $crate::thread_store_conformance!(@cases $make;
             two_messages_at_once_one_passes a_person_under_the_limit_sees_no_change
+            two_first_messages_at_once_one_passes a_first_message_under_the_limit_sees_no_change
             ping create_get_roundtrip event_data_roundtrip owner_isolation list_newest_first_before_limit
             commit_contiguous_seq version_conflict_writes_nothing duplicate_key_writes_nothing
             a_recorded_key_is_seen_before_a_commit_and_only_in_its_thread
@@ -437,6 +438,7 @@ macro_rules! prompt_signer_conformance {
             the_signature_verifies_under_the_leaf_key
             each_payload_gets_its_own_statement
             a_signer_that_signs_is_not_unavailable
+            a_signer_that_can_sign_reports_its_certificates_end
         );
         #[tokio::test]
         async fn an_unavailable_signer_refuses_and_says_so() {

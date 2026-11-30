@@ -1025,6 +1025,46 @@ impl Checker<'_> {
                  one release of migration)",
             );
         }
+        // `internal` authenticates nobody: the loopback listener is the only unauthenticated one
+        // this process may serve, and a production process never serves one (ADR 0099 decision 6).
+        if auth.mode.is_unauthenticated() {
+            if cfg.server.environment == Environment::Production {
+                self.invalid(
+                    "auth.mode",
+                    "internal authenticates nobody: it is refused when server.environment is \
+                     production. Use jwt (or proxy_header behind a proxy that strips the header)",
+                );
+            }
+            // A bad address is the shape pass's error; here it is only the address that counts.
+            if let Ok(addr) = cfg.server.listen.parse::<SocketAddr>()
+                && !addr.ip().is_loopback()
+            {
+                self.invalid(
+                    "auth.mode",
+                    format!(
+                        "internal has no authenticator, so the listener must be a loopback \
+                         address; server.listen (LISTEN_ADDR) is {addr}, which is not loopback. \
+                         Bind 127.0.0.1 or [::1], or configure an authenticator (auth.mode jwt)"
+                    ),
+                );
+            }
+            // The broker's run routes are a listener of the same process (ADR 0084 decision 5),
+            // and theirs defaults to the wildcard: in a mode whose premise is "the loopback
+            // only", a port a network reaches is the same mistake as a wildcard `server.listen`.
+            if let Some(internal) = &cfg.server.internal
+                && let Ok(addr) = internal.listen.parse::<SocketAddr>()
+                && !addr.ip().is_loopback()
+            {
+                self.invalid(
+                    "server.internal.listen",
+                    format!(
+                        "internal has no authenticator, so every listener of this process must \
+                         be a loopback address; server.internal.listen is {addr}, which is not \
+                         loopback. Bind 127.0.0.1 or [::1], or leave the section out"
+                    ),
+                );
+            }
+        }
         self.roles(auth);
         self.signing_clients(auth);
         self.public_origin(cfg);
@@ -1506,6 +1546,22 @@ impl Checker<'_> {
             self.invalid(
                 "auth.defaultRole",
                 format!("not one of the roles ({})", names.join(", ")),
+            );
+        }
+        // `internal` authenticates nobody, and the one user it answers has no token, so no token's
+        // roles: a file that lists `auth.roles` leaves them with none, and every route but
+        // `/api/me` is a 403 (ADR 0033). Naming one as the default is the only way to give them a
+        // role, so it is what a file with `auth.roles` under this mode must do.
+        if auth.mode.is_unauthenticated()
+            && auth.roles.is_some()
+            && !matches!(&auth.default_role, Some(Some(_)))
+        {
+            self.invalid(
+                "auth.roles",
+                "internal authenticates nobody: the one user, local@localhost, has no token and \
+                 so no roles from one, and a file that lists auth.roles leaves them with none \
+                 (every route but /api/me would be a 403). Name one of them in auth.defaultRole, \
+                 or leave auth.roles out for the built-in user and admin",
             );
         }
     }

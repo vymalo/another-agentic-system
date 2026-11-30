@@ -97,6 +97,7 @@ fn for_those_holding(name: &str) -> AgentAudience {
 /// A person who carries these roles in their credential.
 fn person(email: &str, roles: &[&str]) -> Principal {
     Principal {
+        subject: None,
         roles: roles.iter().map(|r| Role::new(*r)).collect(),
         ..Principal::of(orch_core::UserId::new(email))
     }
@@ -558,6 +559,7 @@ async fn a_thread_whose_agent_the_person_may_no_longer_use_is_read_only_not_hidd
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
     };
     refused(app.submit(&holder, t.id, input, None).await.unwrap_err());
     // "Stop & send" and a click on a card start the agent's work as much as a message does, and
@@ -576,6 +578,7 @@ async fn a_thread_whose_agent_the_person_may_no_longer_use_is_read_only_not_hidd
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
     };
     refused(app.submit(&holder, t.id, input, None).await.unwrap_err());
     let input = Input::UiAction {
@@ -816,6 +819,7 @@ async fn a_mention_in_a_message_to_an_existing_thread_is_judged_the_same_way() {
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
     };
     let said = unprocessable(app.submit(&user(), t.id, input, None).await.unwrap_err());
     assert_eq!(said, "unknown agent 'fresh' in mentions");

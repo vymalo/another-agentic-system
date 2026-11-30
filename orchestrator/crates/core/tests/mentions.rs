@@ -38,6 +38,7 @@ fn said_with(text: &str, mentions: Vec<Mention>) -> Input {
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
         user: user(),
         text: text.into(),
         message_id: Some("m-1".into()),
@@ -55,6 +56,7 @@ fn stop_with(text: &str, mentions: Vec<Mention>) -> Input {
         pick: None,
         signed_prompt: None,
         client: None,
+        subject: None,
         user: user(),
         text: text.into(),
         message_id: None,
@@ -380,6 +382,7 @@ fn a_redelivery_carries_the_mentions_into_the_job_it_lands_in() {
                 pick: None,
                 signed_prompt: None,
                 client: None,
+                subject: None,
             },
         );
         assert_eq!(next.job.number, number, "{state:?}");
@@ -441,6 +444,7 @@ fn a_redelivery_that_was_sent_delegates_nothing_and_still_opens_the_set() {
                 pick: None,
                 signed_prompt: None,
                 client: None,
+                subject: None,
             },
         );
         assert_eq!(next.job.number, number, "{state:?}");

@@ -78,6 +78,12 @@ pub enum Note {
         /// The server's id.
         id: String,
     },
+    /// A profile is on (`--profile`, ADR 0099 decision 2): what it set, in words, and no value of
+    /// a secret (a profile sets none).
+    Profile {
+        /// The profile.
+        profile: crate::profile::Profile,
+    },
 }
 
 impl Note {
@@ -108,6 +114,7 @@ impl Note {
                  URL: the credential, or the person each request names, is sent in the clear; use https \
                  outside development"
             ),
+            Note::Profile { profile } => profile.describe(),
         }
     }
 
@@ -123,6 +130,7 @@ impl Note {
             Note::ToolServerCredentialOverHttp { id } => {
                 tracing::warn!(server = id.as_str(), "{message}");
             }
+            Note::Profile { .. } => tracing::info!("{message}"),
         }
     }
 }
@@ -147,7 +155,7 @@ impl Loaded {
     /// Loads the configuration of this process: the file `ORCH_CONFIG_FILE` names when it is set
     /// (the variables over it), else the environment alone.
     pub fn from_process(args: Args, flag_secrets: FlagSecrets) -> Result<Loaded, ConfigError> {
-        if clean(args.config.as_deref()).is_none() && !args.print_config {
+        if clean(args.config.as_deref()).is_none() && !args.print_config && args.profile.is_none() {
             // The environment alone, exactly as before the file existed.
             return Config::from_args(args).map(|config| Loaded {
                 config,
@@ -175,7 +183,7 @@ impl Loaded {
         read: impl Fn(&Path) -> io::Result<String>,
     ) -> Result<Loaded, ConfigError> {
         let file = clean(args.config.as_deref());
-        if file.is_none() && !args.print_config {
+        if file.is_none() && !args.print_config && args.profile.is_none() {
             let config = Config::load(args, &env, &read)?;
             return Ok(Loaded {
                 config,
@@ -198,9 +206,12 @@ impl Loaded {
                     .map_or_else(|| PathBuf::from("."), Path::to_owned);
                 (text, base)
             }
-            // `--print-config` with no file: the environment alone, through the same checks.
+            // `--print-config` with no file, or a profile with no file: the same checks, over the
+            // profile's keys alone.
             None => ("version: 1\n".to_owned(), PathBuf::from(".")),
         };
+        // A profile run is not "the environment alone": it has a configuration of its own.
+        let environment_only = file.is_none() && args.profile.is_none();
         load_file(
             &text,
             &base_dir,
@@ -208,7 +219,7 @@ impl Loaded {
             flag_secrets,
             env,
             read,
-            file.is_none(),
+            environment_only,
         )
     }
 }
@@ -1273,8 +1284,18 @@ fn load_file(
 ) -> Result<Loaded, ConfigError> {
     // Pass 1: syntax, alone.
     let mut tree = orch_config::parse_yaml(text).map_err(file_errors)?;
+    // A profile fills the keys the file leaves out, and refuses one it names another value for
+    // (ADR 0099 decision 2). Before the variables, which stay process overrides: they win over the
+    // profile as they win over the file, and the rules refuse what the profile cannot be.
+    let profile = args.profile;
+    if let Some(profile) = profile {
+        profile.fill(&mut tree)?;
+    }
     // The variables over the file.
     let (mut notes, mut errors) = overlay(&mut tree, &args);
+    if let Some(profile) = profile {
+        notes.insert(0, Note::Profile { profile });
+    }
     if environment_only {
         notes.insert(0, Note::EnvironmentOnly);
     }
@@ -1521,6 +1542,7 @@ fn project(
         shutdown_grace_secs: some(c.server.shutdown_grace_secs.to_string()),
         instance_id: c.server.instance_id.clone(),
         log_format: some(c.log.format.as_str().to_owned()),
+        log_filter: c.log.filter.clone(),
         database_pool_max_connections: some(pool.max_connections.to_string()),
         database_pool_min_connections: some(pool.min_connections.to_string()),
         database_pool_acquire_timeout_ms: some(pool.acquire_timeout_ms.to_string()),
@@ -2266,6 +2288,175 @@ threadTools:
         load_with_file(pairs, file, FlagSecrets::new())
     }
 
+    /// [`load_with_file`] with `--profile local` on, and with no file when `file` is `None`.
+    fn load_with_profile(
+        pairs: &[(&str, &str)],
+        file: Option<&str>,
+        profile: crate::profile::Profile,
+    ) -> Result<Loaded, ConfigError> {
+        let files: HashMap<&str, String> = HashMap::from([
+            ("/etc/orch/agents.yaml", AGENTS.to_owned()),
+            ("/etc/orch/config.yaml", file.unwrap_or_default().to_owned()),
+        ]);
+        let mut args = args_of(pairs);
+        args.profile = Some(profile);
+        args.config = file.map(|_| "/etc/orch/config.yaml".to_owned());
+        Loaded::load(args, FlagSecrets::new(), env_of(pairs), move |path| {
+            files
+                .get(path.to_str().unwrap())
+                .cloned()
+                .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+        })
+    }
+
+    /// The variables a profile run needs and nothing else: the database, the person's agents, and
+    /// the agents' own token.
+    fn profile_env<'a>() -> Vec<(&'a str, &'a str)> {
+        vec![
+            ("DATABASE_URL", "postgres://u:hunter2@db/orch"),
+            ("AGENTS_FILE", "/etc/orch/agents.yaml"),
+            ("CODER_A2A_TOKEN", "tok-123"),
+        ]
+    }
+
+    /// ADR 0099 decision 2, slice T1: the profile sets the listener, the role and the mode, and
+    /// nothing else. The listener is a loopback address, and a listener on that interface answers
+    /// from the loopback (not a wildcard).
+    #[test]
+    fn the_local_profile_sets_the_listener_the_role_and_no_authenticator() {
+        let loaded =
+            load_with_profile(&profile_env(), None, crate::profile::Profile::Local).unwrap();
+        let c = &loaded.config;
+        assert_eq!(c.listen_addr.to_string(), "127.0.0.1:8080");
+        assert!(c.listen_addr.ip().is_loopback());
+        assert_eq!(c.role.as_str(), "all");
+        assert_eq!(c.auth.mode, AuthMode::Internal);
+        // Not only written: the interface binds, and what it binds is the loopback address.
+        let bound =
+            std::net::TcpListener::bind(std::net::SocketAddr::new(c.listen_addr.ip(), 0)).unwrap();
+        assert_eq!(bound.local_addr().unwrap().ip(), c.listen_addr.ip());
+        // It is not "the environment alone": the profile is a configuration of its own.
+        assert!(
+            !loaded
+                .notes
+                .iter()
+                .any(|note| matches!(note, Note::EnvironmentOnly)),
+            "{:?}",
+            loaded.notes
+        );
+        let said: Vec<String> = loaded.notes.iter().map(Note::describe).collect();
+        assert!(
+            said.iter().any(|line| line.contains("profile local")),
+            "{said:?}"
+        );
+        // Everything the profile does not name is what it was: the built-in defaults and the
+        // person's own variables.
+        assert_eq!(c.role.as_str(), "all");
+        #[cfg(feature = "surface-thread-tools")]
+        assert!(c.thread_tools.is_none());
+        assert_eq!(c.auth_dev_user, None);
+    }
+
+    /// A file the person writes for their laptop names their database, agents and models, and the
+    /// profile fills the three keys it leaves out.
+    #[test]
+    fn the_local_profile_fills_only_the_keys_the_file_leaves_out() {
+        let file = "\
+version: 1
+database: { url: { env: DATABASE_URL } }
+agents: { file: agents.yaml }
+log: { format: text }
+models: { endpoints: { default: { baseUrl: 'http://127.0.0.1:11434/v1' } } }
+";
+        let loaded =
+            load_with_profile(&profile_env(), Some(file), crate::profile::Profile::Local).unwrap();
+        let c = &loaded.config;
+        assert_eq!(c.listen_addr.to_string(), "127.0.0.1:8080");
+        assert_eq!(c.auth.mode, AuthMode::Internal);
+        // The file's own values stand.
+        assert_eq!(c.log_format, LogFormat::Text);
+        assert_eq!(c.models.endpoints.len(), 1);
+    }
+
+    /// A profile is a promise about the process, not a default a file may silently change: a file
+    /// that names one of its keys with another value is refused, naming the key and both values.
+    #[test]
+    fn a_file_that_names_a_profile_key_with_another_value_is_refused() {
+        let cases: [(&str, &str, &str); 3] = [
+            (
+                "server: { listen: '0.0.0.0:9000' }\n",
+                "server.listen",
+                "0.0.0.0:9000",
+            ),
+            ("server: { role: worker }\n", "server.role", "worker"),
+            (
+                "auth: { mode: jwt, jwt: { issuer: 'https://i.example', audiences: [a] } }\n",
+                "auth.mode",
+                "jwt",
+            ),
+        ];
+        for (line, key, value) in cases {
+            let file = format!(
+                "version: 1\ndatabase: {{ url: {{ env: DATABASE_URL }} }}\n\
+                 agents: {{ file: agents.yaml }}\n{line}"
+            );
+            let errors = lines(load_with_profile(
+                &profile_env(),
+                Some(&file),
+                crate::profile::Profile::Local,
+            ));
+            assert!(
+                errors.iter().any(|l| l.starts_with(&format!("{key}: "))
+                    && l.contains(value)
+                    && l.contains("--profile local")),
+                "{key}: {errors:?}"
+            );
+            let shown = errors.join("\n");
+            assert!(
+                !shown.contains("hunter2"),
+                "a secret reached an error: {shown}"
+            );
+        }
+
+        // The profile's own values, written out, are not a conflict.
+        let same = "\
+version: 1
+database: { url: { env: DATABASE_URL } }
+agents: { file: agents.yaml }
+server: { listen: '127.0.0.1:8080', role: all }
+auth: { mode: internal }
+";
+        assert!(
+            load_with_profile(&profile_env(), Some(same), crate::profile::Profile::Local).is_ok()
+        );
+    }
+
+    /// The refusal the card names: the profile configures no authenticator, so a bind that is not
+    /// the loopback — here from the variable, which wins over the profile as a process override —
+    /// stops the process. The message names the bind and the missing authenticator, no secret.
+    #[test]
+    fn a_non_loopback_bind_with_no_authenticator_is_refused() {
+        let mut pairs = profile_env();
+        pairs.push(("LISTEN_ADDR", "0.0.0.0:8080"));
+        let errors = lines(load_with_profile(
+            &pairs,
+            None,
+            crate::profile::Profile::Local,
+        ));
+        let shown = errors.join("\n");
+        assert!(shown.contains("0.0.0.0:8080"), "{shown}");
+        assert!(shown.contains("no authenticator"), "{shown}");
+        assert!(shown.contains("auth.mode"), "{shown}");
+        assert!(!shown.contains("hunter2"), "{shown}");
+
+        // A loopback bind from the variable is what a person gets when they move the port.
+        let mut pairs = profile_env();
+        pairs.push(("LISTEN_ADDR", "127.0.0.1:9321"));
+        let loaded = load_with_profile(&pairs, None, crate::profile::Profile::Local).unwrap();
+        assert_eq!(loaded.config.listen_addr.to_string(), "127.0.0.1:9321");
+        assert_eq!(loaded.config.auth.mode, AuthMode::Internal);
+    }
+
     fn lines(result: Result<Loaded, ConfigError>) -> Vec<String> {
         match result.unwrap_err() {
             ConfigError::Document(lines) => lines,
@@ -2457,6 +2648,7 @@ auth:
         use orch_core::AccessTier;
         let user = orch_core::UserId::new("a@example.com");
         let principal = |roles: &[&str]| orch_ports::Principal {
+            subject: None,
             roles: roles.iter().map(|r| orch_ports::Role::new(*r)).collect(),
             ..orch_ports::Principal::of(user.clone())
         };
@@ -2526,6 +2718,7 @@ auth:
         let mine = Resource::Thread { owner: &user };
         let theirs = Resource::Thread { owner: &other };
         let principal = |roles: &[&str]| orch_ports::Principal {
+            subject: None,
             roles: roles.iter().map(|r| orch_ports::Role::new(*r)).collect(),
             ..orch_ports::Principal::of(user.clone())
         };
@@ -5645,6 +5838,7 @@ secrets:
             use orch_app::{Permission, Resource};
             let user = orch_core::UserId::new("a@example.com");
             let principal = |roles: &[&str]| orch_ports::Principal {
+                subject: None,
                 roles: roles.iter().map(|r| orch_ports::Role::new(*r)).collect(),
                 ..orch_ports::Principal::of(user.clone())
             };
@@ -5688,6 +5882,7 @@ auth:
             use orch_app::{Permission, Resource};
             let user = orch_core::UserId::new("a@example.com");
             let principal = |roles: &[&str]| orch_ports::Principal {
+                subject: None,
                 roles: roles.iter().map(|r| orch_ports::Role::new(*r)).collect(),
                 ..orch_ports::Principal::of(user.clone())
             };

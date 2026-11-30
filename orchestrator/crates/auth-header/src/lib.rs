@@ -44,6 +44,7 @@ impl HeaderAuth {
 
 fn principal(user: UserId) -> Principal {
     Principal {
+        subject: None,
         email: Some(user.as_str().to_owned()),
         ..Principal::of(user)
     }
