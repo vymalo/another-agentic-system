@@ -2053,7 +2053,8 @@ orchestrator:
 **The balance (ANR-669), optional since the bridge.** With `budget.url` set, every model call reads the person's balance from the ledger's budget read for the lease's account (`GET <budget.url>/budget/v1/remaining?account_id=…`).
 Authorino caches it per account for `budget.cacheTtlSecs`. That is 10 s by default, from 1 to 30. A longer time is refused, because a stale balance lets a person overspend.
 A balance the ledger could not answer is a `403`. A zero or negative balance, or an account the ledger does not know, is a `402` with `{"error":"model_locked"}`.
-An `EnvoyExtensionPolicy` Lua filter on the generated route gives the `402`, not an Authorino rule, because Authorino v0.26.4 has one denial status for the whole authorization phase.
+An `EnvoyExtensionPolicy` Lua filter on the generated route gives the `402`, not an Authorino rule.
+Authorino v0.26.4 has one denial status for the whole authorization phase.
 [`docs/api/model-injector.md`](../../docs/api/model-injector.md) says why, and `dev/agent-router-spike/` proves it.
 **The deployment's EnvoyGateway resource must set `extensionApis.enableLua: true`** when the balance is on. Envoy Gateway v1.10 ships Lua policies disabled and reports the policy as `Invalid` otherwise.
 With `budget.url` empty none of this renders: no lookup, no filter, no balance header and no ledger secret. The model gateway's own limiter is then the one check.
@@ -2074,7 +2075,8 @@ With it true, the render is refused when any of these is missing:
 * a positive replica count.
 
 It is refused when a `cacheTtlSecs` is above 30, broker or budget.
-It is refused when the upstream or ledger URL is not an `http` or `https` URL, or when the ledger URL carries a path, query or credential.
+It is refused when the upstream or ledger URL is not an `http` or `https` URL.
+It is refused when the ledger URL carries a path, query or credential.
 
 **The bridge (ADR 0101, amended 2026-11-30).** The injector is the short path to the signed one.
 Three values make it fit a gateway that already limits spending:

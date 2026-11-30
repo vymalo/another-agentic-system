@@ -328,4 +328,6 @@ This amendment changes what the injector is *today*. It does not change the sign
 * **The orchestrator's own model calls** carry no run id, so they do not go through the injector in this mode.
 * **When the signed path is live,** the `anonymous` mode and `server.internal.injector` go away with the injector.
 
-*Verified 2026-11-30:* the chart renders the bridge and refuses an empty agents' namespace (`deploy/chart/tests/render-check.sh`). adam's call shape is `X-Run-Id` and no `Authorization`, read in adam-rs `crates/adam-model/src/credentials.rs` at v0.9.0. *Unverified here:* the kind run (see `dev/agent-router-spike/bridge.sh`; the result is on the pull request that added it).
+*Verified 2026-11-30:* the chart renders the bridge and refuses an empty agents' namespace (`deploy/chart/tests/render-check.sh`).
+adam's call shape is `X-Run-Id` and no `Authorization`, read in adam-rs `crates/adam-model/src/credentials.rs` at v0.9.0. *Unverified here:* the kind run, in `dev/agent-router-spike/bridge.sh`.
+The result is on the pull request that added it.
