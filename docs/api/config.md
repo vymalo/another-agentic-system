@@ -511,8 +511,8 @@ A key is 64 hexadecimal characters (32 random bytes: `openssl rand -hex 32`; 64 
 A person's own agents on the platform (the `AgentProvisioner` port). **Absent is off**: nothing changes, and
 `--print-config` prints nothing of it.
 
-**On the message path** (ANR-806): with the section, a person's message to the agent the deployment calls `coder`,
-`workspace` or `factory` (its id or one of its aliases, and a kind listed in `kinds`) first asks the platform for **the
+**On the message path** (ANR-806): with the section, a person's message to the agent the deployment calls `coder`
+(its id or one of its aliases, and a kind listed in `kinds`) first asks the platform for **the
 person's own agent** of that kind, `<kind>-<owner>`, where `<owner>` is 24 hex digits of the SHA-256 of the person's user id. The agent
 is made when there is none (a first message), resumed when it is suspended, and waited for until it is `ready`; only then is
 the message written and **sent to that agent** (the registry lists it under `<kind>-<owner>`; the thread's target stays the configured agent). Two messages at once make one agent. The wait ends at `readyTimeoutSecs`: the person gets a
@@ -539,7 +539,7 @@ message resumes it, and nothing in the orchestrator's application suspends an ag
 | Key | Meaning |
 |---|---|
 | `url` | The Platform API's base URL: `http` or `https`, a host, no user name or password. |
-| `kinds` | The kinds made for each person: `coder`, `workspace`, `factory`, each once, at least one. The shared chat agent is never provisioned. |
+| `kinds` | The kinds made for each person: `coder` (the only kind: `workspace` and `factory` were removed 2026-11-30), listed once. The shared chat agent is never provisioned. |
 | `forms.<kind>` | The agent form of each kind in `kinds` (the platform's form without `name`, `owner`, `account` and `suspend`, which the orchestrator sets). One per kind, and none for a kind that is not listed. |
 | `credentials` | What the orchestrator presents. Two types. `dev-oidc`, the OAuth `client_credentials` grant for the local stack's `mock-oidc`: `tokenUrl`, `clientId`, `clientSecret` (a `{ env }` or `{ file }` reference), and optionally `user`, `audience`, `roles` (the token must carry `platform:agents.own`); a development adapter. `openbao-pki`, **the orchestrator's workload certificate** (ANR-809, [ADR 0110](../decisions/0110-the-orchestrator-presents-its-workload-certificate-to-the-platform.md)), presented on the TLS connection with no `Authorization` header: see below. |
 | `credentials.address` | `openbao-pki`, required. OpenBao: an `https` URL with a host and no user name, password, query or fragment. The pod's service-account token goes to it. |

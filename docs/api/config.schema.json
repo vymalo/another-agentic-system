@@ -1026,9 +1026,7 @@
     "ProvisionedKind": {
       "description": "The kinds of agent made for each person. The shared chat agent is never one of them.",
       "enum": [
-        "coder",
-        "workspace",
-        "factory"
+        "coder"
       ],
       "type": "string"
     },
@@ -1050,7 +1048,7 @@
           "type": "object"
         },
         "kinds": {
-          "description": "The kinds made for each person (`coder`, `workspace`, `factory`), at least one, each once. The shared chat agent is never provisioned.",
+          "description": "The kinds made for each person (`coder`), at least one, each once. The shared chat agent is never provisioned.",
           "items": {
             "$ref": "#/$defs/ProvisionedKind"
           },

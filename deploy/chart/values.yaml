@@ -236,11 +236,11 @@ orchestrator:
       tokenProperty: ""
   # A person's own agents on the platform (ADR 0022, ANR-806; docs/api/config.md, "provisioner"; ANR-1655). OFF with an empty `url`:
   # nothing is rendered and the configuration has no `provisioner` key. `url` is the Platform API, http or https, with a host and no
-  # credential, query or fragment. `kinds` names the agents made per person (`coder`, `workspace`, `factory`), each once, and `forms`
+  # credential, query or fragment. `kinds` names the agents made per person (only `coder`: the workspace and factory kinds were removed 2026-11-30), each once, and `forms`
   # gives each kind the platform's own agent form (its `AgentForm` without `name`, `owner`, `account` and `suspend`): rendered as
   # written, so a key the platform does not know is its refusal, not this chart's. A message to an agent whose id or alias is the
-  # kind's prefix (`agents` below) is what makes that person's agent of the kind, so `factory` in `kinds` needs an entry or alias
-  # `factory` there. Needs `auth.userClaim: sub` (an agent's account is the person's `sub`) and an `orchestrator.image.tag` whose
+  # kind's prefix (`agents` below) is what makes that person's agent of the kind, so `coder` in `kinds` needs an entry or alias
+  # `coder` there. Needs `auth.userClaim: sub` (an agent's account is the person's `sub`) and an `orchestrator.image.tag` whose
   # build has the feature `provisioner-platform` (a build without it exits 78).
   provisioner:
     url: ""

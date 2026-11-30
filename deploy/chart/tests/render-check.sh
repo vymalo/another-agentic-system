@@ -2856,17 +2856,17 @@ check "provisioner off by default: nothing of it is in the render" lacks 'provis
 check "values.yaml: orchestrator.provisioner.url is empty by default" sh -c "awk '/^  provisioner:/{p=1} p && /^    url:/{print \$2; exit}' \"$chart/values.yaml\" | grep -qx '\"\"'"
 render -f "$prov_values"
 config_of config.yaml "$cfg"
-check "provisioner on: the url, the kinds, the forms, the credential and the two bounds are the values'" cfg_all '^provisioner:$' '^  url: "https://aap-operator-api.another-agents.svc:443"$' '^  kinds:$' '^    - "factory"$' '^  forms:$' '^  credentials:$' '^    type: openbao-pki$' '^    spiffeId: spiffe://another/orchestrator$' '^  requestTimeoutSecs: 5$' '^  readyTimeoutSecs: 120$'
-check "provisioner on: the form is the platform's own, written as given" cfg_all '^    factory:$' '^      agent:$' '^        kind: folder$' '^      model:$' '^        endpoint: chat-gateway$'
+check "provisioner on: the url, the kinds, the forms, the credential and the two bounds are the values'" cfg_all '^provisioner:$' '^  url: "https://aap-operator-api.another-agents.svc:443"$' '^  kinds:$' '^    - "coder"$' '^  forms:$' '^  credentials:$' '^    type: openbao-pki$' '^    spiffeId: spiffe://another/orchestrator$' '^  requestTimeoutSecs: 5$' '^  readyTimeoutSecs: 120$'
+check "provisioner on: the form is the platform's own, written as given" cfg_all '^    coder:$' '^      agent:$' '^        kind: folder$' '^      model:$' '^        endpoint: chat-gateway$'
 check "provisioner on: every secret key of the configuration is still a reference" test -z "$(plain_secret_in_config)"
-check "provisioner on: the kind's agent has its bearer property in the AWS secret" out_all '^    - secretKey: FACTORY_A2A_TOKEN$' '^        property: factory_a2a_token$'
+check "provisioner on: the kind's agent has its bearer property in the AWS secret" out_all '^    - secretKey: CODER_A2A_TOKEN$' '^        property: coder_a2a_token$'
 refused "a provisioner url that is not https" -f "$prov_values" --set orchestrator.provisioner.url=http://aap-operator-api.another-agents.svc
 refused "a provisioner url with a credential" -f "$prov_values" --set orchestrator.provisioner.url=https://user:pw@aap.example.svc
-refused "a provisioner with kinds and no url" --set 'orchestrator.provisioner.kinds={factory}'
+refused "a provisioner with kinds and no url" --set 'orchestrator.provisioner.kinds={coder}'
 refused "a provisioner kind the orchestrator does not compile" -f "$prov_values" --set 'orchestrator.provisioner.kinds={chat}'
 refused "a provisioner kind with no form" -f "$prov_values" --set-json 'orchestrator.provisioner.forms={}'
-refused "a provisioner form for a kind that is not in kinds" -f "$prov_values" --set-json 'orchestrator.provisioner.forms={"coder":{"image":"x"}}'
-refused "a provisioner kind whose agent the agents file does not name" -f "$prov_values" --set agents[2].id=other
+refused "a provisioner form for a kind that is not in kinds" -f "$prov_values" --set-json 'orchestrator.provisioner.forms={"coder":{"agent":{"kind":"folder"}},"chat":{"image":"x"}}'
+refused "a provisioner kind whose agent the agents file does not name" -f "$prov_values" --set agents[0].id=other
 refused "a provisioner keyed by e-mail (no sub)" -f "$prov_values" --set auth.userClaim=email
 refused "a provisioner credential that is the development adapter" -f "$prov_values" --set orchestrator.provisioner.credentials.type=dev-oidc
 refused "a provisioner credential with no address" -f "$prov_values" --set orchestrator.provisioner.credentials.address=

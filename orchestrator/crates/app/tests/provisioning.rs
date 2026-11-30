@@ -159,8 +159,8 @@ async fn a_first_message_to_a_coder_makes_the_persons_agent() {
 async fn other_agents_and_kinds_the_deployment_does_not_make_are_left_alone() {
     let w = World::new();
     let memory = MemoryProvisioner::new();
-    // only the workspace kind is provisioned here
-    let app = app_with(&w, memory.clone(), &[AgentKind::Workspace]);
+    // no kind is provisioned here: the section is there, its list of kinds is empty
+    let app = app_with(&w, memory.clone(), &[]);
 
     create(&app, &alice(), "coder", "not provisioned here").await;
     create(&app, &alice(), "plain", "the shared agent").await;
@@ -516,9 +516,8 @@ fn the_owner_key_is_stable_distinct_and_short_enough_for_every_kind() {
         Provisioning::owner_of(&orch_core::UserId::new("dev@example.com")).as_str(),
         "eb2b6c0d061bbd5caa545b6d"
     );
-    for kind in [AgentKind::Coder, AgentKind::Workspace] {
-        assert!(kind.agent_name(&a).len() <= 40, "{}", kind.agent_name(&a));
-    }
+    let name = AgentKind::Coder.agent_name(&a);
+    assert!(name.len() <= 40, "{name}");
 }
 
 #[tokio::test]

@@ -717,7 +717,7 @@ impl<P: Ports> App<P> {
     /// ready, when the deployment provisions that kind (ANR-806); nothing otherwise.
     ///
     /// **The agent's names are the switch:** the kind is read from the agent's id and its aliases
-    /// (ADR 0049), so aliasing any agent to `coder` or `workspace` turns provisioning on for it.
+    /// (ADR 0049), so aliasing any agent to `coder` turns provisioning on for it.
     pub(crate) async fn ensure_own_agent(
         &self,
         user: &UserId,

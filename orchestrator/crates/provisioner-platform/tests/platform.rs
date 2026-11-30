@@ -263,10 +263,6 @@ fn config(url: &str, token: &str) -> PlatformConfig {
             AgentKind::Coder,
             json!({"agent": {"kind": "coder"}, "model": {"endpoint": "e", "model": "m"}}),
         )
-        .with_form(
-            AgentKind::Workspace,
-            json!({"agent": {"kind": "folder"}, "model": {"endpoint": "e", "model": "m"}}),
-        )
         .with_poll_interval(Duration::from_millis(20))
         .with_ready_timeout(Duration::from_secs(10))
         .without_system_proxy()
@@ -352,16 +348,16 @@ async fn an_agent_of_another_owner_with_the_same_name_is_never_touched() {
 async fn the_platform_gets_the_form_of_the_kind_with_the_owner_and_no_suspend() {
     let (url, platform) = serve().await;
     let p = PlatformProvisioner::new(config(&url, TOKEN)).unwrap();
-    p.ensure_ready(&owner("zed"), AgentKind::Workspace, &account())
+    p.ensure_ready(&owner("zed"), AgentKind::Coder, &account())
         .await
         .unwrap();
     platform.agents.with(|agents| {
-        let form = &agents["workspace-zed"].form;
+        let form = &agents["coder-zed"].form;
         assert_eq!(form["owner"], "zed");
-        assert_eq!(form["name"], "workspace-zed");
+        assert_eq!(form["name"], "coder-zed");
         assert_eq!(form["account"], ACCOUNT);
         assert_eq!(form["suspend"], false);
-        assert_eq!(form["agent"]["kind"], "folder");
+        assert_eq!(form["agent"]["kind"], "coder");
     })
 }
 

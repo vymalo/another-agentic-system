@@ -249,7 +249,6 @@ async fn the_control_fake_passes_every_case() {
     kit::two_first_calls_at_once_make_one_agent(fixture(b)).await;
     kit::a_second_call_makes_nothing_more(fixture(b)).await;
     kit::a_suspended_agent_is_resumed_and_the_call_waits_for_ready(fixture(b)).await;
-    kit::a_kind_has_its_own_agent(fixture(b)).await;
     kit::another_owners_agent_is_never_touched(fixture(b)).await;
     kit::state_never_makes_an_agent(fixture(b)).await;
     kit::suspend_and_delete_of_an_absent_agent_change_nothing(fixture(b)).await;

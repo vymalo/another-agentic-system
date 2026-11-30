@@ -193,10 +193,6 @@ pub struct Config {
 pub enum ProvisionedKind {
     /// A coding agent (a task to a pull request).
     Coder,
-    /// A workspace agent.
-    Workspace,
-    /// The App Factory's agent (ANR-885).
-    Factory,
 }
 
 impl ProvisionedKind {
@@ -204,8 +200,6 @@ impl ProvisionedKind {
     pub const fn as_str(self) -> &'static str {
         match self {
             ProvisionedKind::Coder => "coder",
-            ProvisionedKind::Workspace => "workspace",
-            ProvisionedKind::Factory => "factory",
         }
     }
 }
@@ -329,7 +323,7 @@ const fn default_provisioner_ready_secs() -> u64 {
 pub struct Provisioner {
     /// The Platform API's base URL, `http` or `https`, with a host and no user name or password.
     pub url: String,
-    /// The kinds made for each person (`coder`, `workspace`, `factory`), at least one, each once.
+    /// The kinds made for each person (`coder`), at least one, each once.
     /// The shared chat agent is never provisioned.
     #[schemars(length(min = 1, max = 3))]
     pub kinds: Vec<ProvisionedKind>,

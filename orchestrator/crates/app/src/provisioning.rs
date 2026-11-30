@@ -7,7 +7,7 @@
 //! holds it in [`AppConfig`](crate::AppConfig). **Off by default**: a deployment with no
 //! provisioner changes nothing.
 //!
-//! Which messages: the target agent of a thread is `coder` or `workspace` (the kind's
+//! Which messages: the target agent of a thread is `coder` (the kind's
 //! [`prefix`](AgentKind::prefix)) and the deployment provisions that kind. The shared `chat` agent
 //! and every other agent are never provisioned.
 //!
@@ -51,7 +51,7 @@ pub const OUTER_SLACK: Duration = Duration::from_secs(10);
 const CUT_MARGIN: Duration = Duration::from_secs(1);
 
 /// Characters of the owner key: 24 hex digits (96 bits of the person's hash), so that the longest
-/// agent name, `workspace-<owner>`, stays under the platform's 40.
+/// agent name, `coder-<owner>`, stays under the platform's 40.
 const OWNER_HEX_CHARS: usize = 24;
 
 trait ErasedProvisioner: Send + Sync {
@@ -176,7 +176,7 @@ impl Provisioning {
     }
 
     /// The kind the deployment provisions for a thread aimed at an agent known by `names` (its id
-    /// and its aliases, ADR 0049), if any: the agent the deployment calls `coder` or `workspace`.
+    /// and its aliases, ADR 0049), if any: the agent the deployment calls `coder`.
     pub fn kind_of<'a>(&self, names: impl IntoIterator<Item = &'a AgentId>) -> Option<AgentKind> {
         names.into_iter().find_map(|name| {
             self.kinds
