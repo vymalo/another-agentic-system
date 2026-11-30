@@ -1300,7 +1300,6 @@ macro_rules! agent_provisioner_conformance {
             two_first_calls_at_once_make_one_agent
             a_second_call_makes_nothing_more
             a_suspended_agent_is_resumed_and_the_call_waits_for_ready
-            a_kind_has_its_own_agent
             another_owners_agent_is_never_touched
             state_never_makes_an_agent
             suspend_and_delete_of_an_absent_agent_change_nothing

@@ -182,7 +182,7 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- fail "orchestrator.provisioner.url must be a string (empty: off)" -}}
 {{- end -}}
 {{- if not (kindIs "slice" $prov.kinds) -}}
-{{- fail "orchestrator.provisioner.kinds must be a list of coder, workspace or factory" -}}
+{{- fail "orchestrator.provisioner.kinds must be a list of coder" -}}
 {{- end -}}
 {{- if not (kindIs "map" $prov.forms) -}}
 {{- fail "orchestrator.provisioner.forms must map each kind to its agent form" -}}
@@ -198,14 +198,14 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- fail "orchestrator.provisioner needs auth.userClaim: sub: an agent's account is the person's sub, and a deployment keyed by e-mail has none" -}}
 {{- end -}}
 {{- if not $prov.kinds -}}
-{{- fail "orchestrator.provisioner.kinds is empty: name at least one of coder, workspace, factory" -}}
+{{- fail "orchestrator.provisioner.kinds is empty: name coder" -}}
 {{- end -}}
-{{- $known := list "coder" "workspace" "factory" -}}
+{{- $known := list "coder" -}}
 {{- $seen := list -}}
 {{- range $prov.kinds -}}
 {{- $kind := toString . -}}
 {{- if not (has $kind $known) -}}
-{{- fail (printf "orchestrator.provisioner.kinds has %q, which is not one of coder, workspace, factory" $kind) -}}
+{{- fail (printf "orchestrator.provisioner.kinds has %q, which is not coder" $kind) -}}
 {{- end -}}
 {{- if has $kind $seen -}}
 {{- fail (printf "orchestrator.provisioner.kinds names %q twice: one agent of a kind per person" $kind) -}}
