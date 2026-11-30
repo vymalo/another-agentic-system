@@ -71,6 +71,7 @@ doc() {
 }
 dhas() { doc "$1" "$2" | grep -Eq -- "$3"; }
 # dlacks <Kind> <name> <regex>: the document has no line that matches.
+# shellcheck disable=SC2329 # only `check` calls it, by name
 dlacks() { ! doc "$1" "$2" | grep -Eq -- "$3"; }
 dlacks() { ! doc "$1" "$2" | grep -Eq -- "$3"; }
 # The orchestrator's config.yaml and agents.yaml from the ConfigMap, to a file.
