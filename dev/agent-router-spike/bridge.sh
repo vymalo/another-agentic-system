@@ -57,6 +57,11 @@ grep -q '^kind: NetworkPolicy$' "$objects" || fail "the render has no NetworkPol
 grep -q '^kind: AuthConfig$' "$objects" || fail "the render has no AuthConfig"
 kc apply -f "$objects"
 
+# The operator makes the Deployment a moment after the Authorino object lands: wait for it to exist, then to be available.
+for _ in $(seq 1 60); do
+  kc -n default get deployment/bridge-authorino >/dev/null 2>&1 && break
+  sleep 2
+done
 kc wait -n default deployment/bridge-authorino --for=condition=Available --timeout=5m
 for _ in $(seq 1 60); do
   [ -n "$(kc -n envoy-gateway-system get deploy -l gateway.envoyproxy.io/owning-gateway-name=bridge-injector -o name)" ] && break
