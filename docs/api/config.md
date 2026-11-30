@@ -254,6 +254,7 @@ secret variable of today stands for a reference to itself: `ORCH_MODEL_API_KEY` 
 | `server.internal.listen` | socket address, `0.0.0.0:8081`; never `server.listen` on a port that is not 0 (exit 78 naming the key), **and a loopback address under `auth.mode: internal`** (exit 78 naming the key: a mode whose premise is "the loopback only" serves no run-routes port a network reaches) | — | now; [ADR 0084](../decisions/0084-the-run-lease-the-broker-binds-a-run-and-lends-its-model-credential.md), card ANR-578; the loopback rule 2026-11-29. The **internal listener** of the credential broker's run routes, below. Absent: no second listener |
 | `server.internal.token` | **secret**, required, at least 32 bytes | — | now. The orchestrator's own bearer on the run routes: `POST /internal/runs` and `DELETE /internal/runs/{run}` |
 | `server.internal.agents` | map from an agent id (`a-z`, `0-9`, `-`, at most 63) to a **secret**, at least 32 bytes each; none | — | now. Each agent's bearer on the internal listener, so an agent is told apart and refused: binding or unbinding is `403`, and it may not read a run's lease, its own run included (ADR 0084 decision 2, amended 2026-11-24). No two callers may share a token (exit 78 naming the second key) |
+| `server.internal.injector` | **secret**, at least 32 bytes, not another caller's token; none | — | now; [ADR 0084](../decisions/0084-the-run-lease-the-broker-binds-a-run-and-lends-its-model-credential.md) decision 2, amended 2026-11-30. The model-credential injector's bearer on the run routes: the one caller besides the orchestrator and the run's own agent of `GET /internal/runs/{run}/lease`, and it may do nothing else. It needs no particular `auth.jwt.userClaim`: the lease carries the account id of the run's person as the file's claim gives it. Absent: no injector may ask, and its every lookup is a `401` |
 | `server.internal.meter` | **secret**, at least 32 bytes, not another caller's token; none | — | now; [ADR 0108](../decisions/0108-a-run-is-charged-to-the-identity-providers-sub-and-an-ended-run-is-still-answered-to-the-meter.md), card ANR-1099. The operator's pod-minute meter's bearer on the run routes: the one caller of `GET /internal/runs/{run}/account`. **Refused (exit 78 naming this key) unless `auth.mode` is `jwt` and `auth.jwt.userClaim` is `sub`**: the meter is answered the person's `UserId` under the identity provider's `sub` (trimmed and lower-cased), never an e-mail address. Absent: nobody may ask |
 | `server.environment` | `development` \| `production`, `development` | — (plan 10 §3.4 called it `ORCH_ENV`; it is a key, not a variable) | now. A `production` process refuses `auth.mode: proxy_header`, and an `http://` `auth.jwt.issuer`, or a `jwksUrl` over `http://` that is not a cluster-local name ([Authentication](#authentication)) |
 | `log.format` | `json` \| `text`, `json` | `LOG_FORMAT` | now |
@@ -735,15 +736,24 @@ application, the API and the log hold only the part that is not secret. Replaces
 | `toolServers[].signing.audience` | 1 to 256 bytes of one line, required with `signing`. The name the tool server calls itself: the `aud` of every signed request, compared by exact string equality. By convention the URL of its MCP endpoint | — | now |
 | `toolServers[].signing.ttlSecs` | 1 to 60, `30`. How long a signed request lives (`exp - iat`). The contract allows 60 seconds at most, and a tool server refuses an object that lives longer | — | now |
 
-A server's `signing.key` is a secret of the contract too, by the same rules (a reference, resolved at startup, printed by `--print-config` as the
-reference): **the nineteenth in the schema**, counting the ones that later changes added (the run routes'
-`server.internal.token` and `server.internal.agents`, ADR 0084; `secrets.openbao.token` is the twentieth, `server.internal.meter`, ADR 0108, the twenty-first, and `promptStatement.static.key`, ADR 0087, the twenty-second); the list the test
-`the_secrets_are_the_twenty_two_the_contract_names` keeps is the authority. A server's `bearer` and each of its `headers` are two of the **fourteen** secrets of the contract (the ten of ADR 0032, the
-two here and the two of `sharing`): a reference, resolved at startup, with an error that names the key and the variable or path and never a value, and
-printed by `--print-config` as the reference. The public part of each server (`id`, `name`, `description`, `icon`, `tools`,
-`agents`, the timeout) is what reaches the application; `GET /api/tool-servers` shows the first four and `agents`, never the
-URL, a header or a credential. A server the deployment stops listing stays attached to the threads that have it (the thread keeps
-its attachments); it is no longer told to their agents, and a person can detach it.
+A server's `signing.key` is a secret of the contract too, by the same rules.
+It is a reference, resolved at startup, and `--print-config` prints it as the reference.
+It is **the nineteenth in the schema**, counting the ones that later changes added:
+
+* the run routes' `server.internal.token` and `server.internal.agents` (ADR 0084);
+* `secrets.openbao.token`, the twentieth;
+* `server.internal.meter` (ADR 0108), the twenty-first;
+* `promptStatement.static.key` (ADR 0087), the twenty-second;
+* `server.internal.injector` (ADR 0084, amended 2026-11-30), the twenty-third.
+
+The test `the_secrets_are_the_twenty_three_the_contract_names` keeps the list, and it is the authority.
+A server's `bearer` and each of its `headers` are two of the **fourteen** secrets of the contract.
+They are the ten of ADR 0032, the two here and the two of `sharing`.
+Each is a reference, resolved at startup. An error names the key and the variable or path, never a value. `--print-config` prints the reference.
+The public part of each server is what reaches the application: `id`, `name`, `description`, `icon`, `tools`, `agents` and the timeout.
+`GET /api/tool-servers` shows the first four and `agents`, never the URL, a header or a credential.
+A server the deployment stops listing stays attached to the threads that have it, and the thread keeps its attachments.
+Their agents are no longer told of it, and a person can detach it.
 
 ### Authentication
 

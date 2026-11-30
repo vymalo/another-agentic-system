@@ -58,6 +58,11 @@ data:
         {{- if .Values.orchestrator.internal.meter.enabled }}
         meter: { file: /run/secrets/orchestrator/internal-meter-token }
         {{- end }}
+        {{- if .Values.injector.enabled }}
+        {{- /* The injector's token (ADR 0084 decision 2): the same AWS property the injector's Secret reads, so the AuthConfig's
+               lease lookup is the one caller of that name. Without this key every lookup is a 401. */}}
+        injector: { file: /run/secrets/orchestrator/internal-injector-token }
+        {{- end }}
       {{- end }}
     log:
       format: json

@@ -2949,6 +2949,7 @@ refused "openbao values set while the store is postgres (they would be ignored)"
 injector_values="$chart/tests/injector.values.yaml"
 render
 check "injector off by default: no injector object" lacks 'app\.kubernetes\.io/component: injector'
+check "injector off by default: the orchestrator's configuration has no server.internal.injector and no token is mounted" lacks 'internal-injector-token'
 check "injector off by default: no budget read, no ledger route and no x-budget-remaining anywhere" lacks 'x-budget-remaining|budget/v1/remaining|injector-budget|EnvoyExtensionPolicy'
 check "injector off by default: no Authorino, Agent Router or ext-auth object" lacks '^kind: (AuthConfig|Authorino|AIGatewayRoute|AIServiceBackend|SecurityPolicy|EnvoyProxy|ClientTrafficPolicy|Gateway)$'
 check "values.yaml: injector.enabled is false by default" sh -c "awk '/^injector:/{i=1} i && /^  enabled:/{print \$2; exit}' \"$chart/values.yaml\" | grep -qx false"
@@ -3061,6 +3062,8 @@ injector_402_filter() {
 }
 check "injector on: a spent balance is refused with 402 by the Envoy filter on the generated route, and the header removed" injector_402_filter
 check "injector on: the budget's shared secret is an ExternalSecret property, not a value" dhas ExternalSecret another-agentic-injector-budget 'property: injector_budget_token'
+check "injector on: the orchestrator reads the injector's token as server.internal.injector, from a mounted file (without it every lease lookup is a 401)" dhas ConfigMap another-agentic-orchestrator 'injector: \{ file: /run/secrets/orchestrator/internal-injector-token \}'
+check "injector on: the orchestrator's Secret carries that token from the injector's own AWS property, and the pod mounts it" out_all '^    - secretKey: internal-injector-token$' '^              - key: internal-injector-token$' '^                path: internal-injector-token$'
 check "injector on: the balance check adds no second upstream and no directResponse route" count '^kind: HTTPRoute$' 0
 check "injector on: the objects are the golden's, byte for byte" sh -c "sh \"$chart/tests/golden/injector-objects.sh\" < \"$out\" | cmp -s - \"$chart/tests/golden/injector.yaml\""
 check "injector: no GatewayClass is required" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.gatewayClassName=
