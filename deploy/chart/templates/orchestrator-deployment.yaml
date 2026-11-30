@@ -170,7 +170,7 @@ spec:
               readOnly: true
             {{- end }}
             {{- end }}
-            {{- if .Values.injector.enabled }}
+            {{- if include "agentic.injector.tokenReview" . }}
             {{- /* The orchestrator's own model calls (titles, descriptions): the key it presents is its service-account
                    token for the injector's audience, read again at each call so a rotation is picked up (card ANR-670). */}}
             - name: model-token
@@ -288,7 +288,7 @@ spec:
           {{- end }}
         {{- end }}
         {{- end }}
-        {{- if .Values.injector.enabled }}
+        {{- if include "agentic.injector.tokenReview" . }}
         - name: model-token
           projected:
             sources:

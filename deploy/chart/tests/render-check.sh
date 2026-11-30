@@ -70,6 +70,8 @@ doc() {
     END { flush() }' "$out"
 }
 dhas() { doc "$1" "$2" | grep -Eq -- "$3"; }
+# dlacks <Kind> <name> <regex>: the document has no line that matches.
+dlacks() { ! doc "$1" "$2" | grep -Eq -- "$3"; }
 dlacks() { ! doc "$1" "$2" | grep -Eq -- "$3"; }
 # The orchestrator's config.yaml and agents.yaml from the ConfigMap, to a file.
 config_of() { # config_of <key> <file>
@@ -3062,6 +3064,10 @@ injector_402_filter() {
 }
 check "injector on: a spent balance is refused with 402 by the Envoy filter on the generated route, and the header removed" injector_402_filter
 check "injector on: the budget's shared secret is an ExternalSecret property, not a value" dhas ExternalSecret another-agentic-injector-budget 'property: injector_budget_token'
+check "injector on: the Authorino instance reads only the AuthConfigs that carry its label" dhas Authorino another-agentic-authorino 'authConfigLabelSelectors: "agentic.vymalo.com/authorino=another-agentic-authorino"'
+check "injector on: the AuthConfig carries that label" dhas AuthConfig another-agentic-injector '^    agentic.vymalo.com/authorino: "another-agentic-authorino"$'
+check "injector on, tokenReview (the default): the account header is x-account-id" dhas AuthConfig another-agentic-injector '^        "x-account-id":$'
+check "injector on, tokenReview (the default): no NetworkPolicy of the injector renders" lacks 'another-agentic-injector-agents' 
 check "injector on: the orchestrator reads the injector's token as server.internal.injector, from a mounted file (without it every lease lookup is a 401)" dhas ConfigMap another-agentic-orchestrator 'injector: \{ file: /run/secrets/orchestrator/internal-injector-token \}'
 check "injector on: the orchestrator's Secret carries that token from the injector's own AWS property, and the pod mounts it" out_all '^    - secretKey: internal-injector-token$' '^              - key: internal-injector-token$' '^                path: internal-injector-token$'
 check "injector on: the balance check adds no second upstream and no directResponse route" count '^kind: HTTPRoute$' 0
@@ -3071,7 +3077,7 @@ check "injector: no upstream is refused" fails helm template another-agentic-sys
 check "injector: no model is refused" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.model=
 check "injector: a cache longer than the 30 s lease is refused" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.broker.cacheTtlSecs=60
 check "injector: a token property is required with ExternalSecrets" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.broker.tokenProperty=
-check "injector: no ledger URL is refused (a model call nobody checked is a call nobody pays for)" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.budget.url=
+check "injector: no ledger URL is allowed since the bridge (ADR 0101, amended 2026-11-30): the model gateway's limiter is the one check" renders -f "$injector_values" --set injector.budget.url=
 check "injector: a ledger URL with a path, query or credential is refused (the route is appended)" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.budget.url=https://ledger.example.invalid:8201/other
 check "injector: a ledger URL that is not http or https is refused" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.budget.url=ledger.example.invalid:8201
 check "injector: a budget token property is required with ExternalSecrets" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.budget.tokenProperty=
@@ -3081,6 +3087,28 @@ check "injector: a balance cache of 0 or above 30 s is refused (a stale one lets
 check "injector: a broker URL is required without the internal listener" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set orchestrator.internal.enabled=false
 check "injector: an explicit broker URL needs no internal listener" renders --set injector.enabled=true --set auth.userClaim=sub --set injector.gatewayClassName=eg --set injector.upstream.url=http://model.example.invalid:8080 --set injector.model=injector-model --set injector.broker.url=http://broker.example.invalid:8081 --set injector.broker.tokenProperty=injector_broker_token --set injector.budget.url=http://ledger.example.invalid:8201 --set injector.budget.tokenProperty=injector_budget_token
 check "injector: ExternalSecrets off needs no token property (the deployment creates the Secret)" renders --set injector.enabled=true --set auth.userClaim=sub --set injector.gatewayClassName=eg --set injector.upstream.url=http://model.example.invalid:8080 --set injector.model=injector-model --set injector.broker.url=http://broker.example.invalid:8081 --set injector.broker.tokenProperty= --set injector.budget.url=http://ledger.example.invalid:8201 --set injector.budget.tokenProperty= --set externalSecrets.enabled=false
+# ---- The bridge (ADR 0101, amended 2026-11-30): no budget read, the agents known by NetworkPolicy, a configurable account header ----
+bridge_values="$chart/tests/injector-bridge.values.yaml"
+render -f "$bridge_values"
+check "bridge: no budget lookup, no balance header and no Lua 402 filter anywhere" lacks '^kind: EnvoyExtensionPolicy$|injector-budget|budget/v1/remaining|^        "x-budget-remaining":|"budget-readable"'
+check "bridge: the AuthConfig asks no token (anonymous)" dhas AuthConfig another-agentic-injector '^      anonymous: \{\}$'
+check "bridge: no TokenReview anywhere" lacks '^      kubernetesTokenReview:$' 
+check "bridge: the account header is the configured one" dhas AuthConfig another-agentic-injector '^        "x-injected-account":$'
+check "bridge: x-account-id is not stamped" dlacks AuthConfig another-agentic-injector '^        "x-account-id":$' 
+check "bridge: the NetworkPolicy admits the agents' namespace and pods only, on the listener's container port, to the Gateway's proxy pods" out_all '^  name: another-agentic-injector-agents$' '^  namespace: "envoy-gateway-system"$' '^              kubernetes.io/metadata.name: "agents"$' '^              app.kubernetes.io/part-of: adam$' '^          port: 10080$' '^      gateway.envoyproxy.io/owning-gateway-name: "another-agentic-injector"$'
+check "bridge: the lease lookup is still the broker's run route keyed by X-Run-Id, and adam sends nothing else" dhas AuthConfig another-agentic-injector 'internal/runs/\{request.headers.x-run-id\}/lease'
+check "bridge: the orchestrator's own model calls do not use a projected token" lacks 'model-token|model-injector'
+check "bridge: the orchestrator still reads the injector's token (server.internal.injector)" dhas ConfigMap another-agentic-orchestrator 'injector: \{ file: /run/secrets/orchestrator/internal-injector-token \}'
+check "bridge: the objects are the golden's, byte for byte" sh -c "sh \"$chart/tests/golden/injector-objects.sh\" < \"$out\" | cmp -s - \"$chart/tests/golden/injector-bridge.yaml\""
+refused_says "injector.agentIdentity.anonymous.namespace is required" "the anonymous mode without an agents' namespace (an empty selector admits every pod)" -f "$bridge_values" --set injector.agentIdentity.anonymous.namespace=
+refused_says "injector.agentIdentity.anonymous.namespace is required" "the anonymous mode with an invalid namespace" -f "$bridge_values" --set injector.agentIdentity.anonymous.namespace=Not_A_Name
+refused_says "injector.agentIdentity.anonymous.matchLabels must be a map" "the anonymous mode with pod labels that are a list" -f "$bridge_values" --set-json 'injector.agentIdentity.anonymous.matchLabels=["a"]'
+refused_says "injector.agentIdentity.mode must be tokenReview or anonymous" "an agent identity mode that is neither" -f "$bridge_values" --set injector.agentIdentity.mode=none
+refused_says "injector.accountHeader must be a lower-case HTTP header name" "an account header with upper case" -f "$bridge_values" --set injector.accountHeader=X-Account
+refused_says "injector.accountHeader must not be" "an account header that is Authorization" -f "$bridge_values" --set injector.accountHeader=authorization
+refused_says "injector.envoyNamespace must be a namespace name" "the anonymous mode with a bad Envoy namespace" -f "$bridge_values" --set injector.envoyNamespace=Bad_NS
+check "bridge: a budget URL turns the balance read back on, with the filter and the ledger secret" sh -c "helm template another-agentic-system '$chart' --namespace another-agentic-system -f '$base' -f '$bridge_values' --set injector.budget.url=http://ledger.example.invalid:8201 --set injector.budget.tokenProperty=injector_budget_token | grep -Eq 'kind: EnvoyExtensionPolicy'"
+check "bridge: the TokenReview mode with a bad account header is refused too" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.accountHeader=Bad_Header
 render
 config_of config.yaml "$cfg"
 

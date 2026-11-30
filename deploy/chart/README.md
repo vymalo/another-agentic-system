@@ -135,7 +135,7 @@ commented; the ones that matter:
 | `orchestrator.internal.tokenProperty`, `.agents` | `""`, `{}` | the **tokens of the run routes**: the AWS property of the orchestrator's own token (the bind and the unbind), and, per agent id, the property of the token it leases with. Read as files of the orchestrator's Secret, never as values of this chart. Refused: an empty property, a key that is not an agent id, an empty or non-string value, or two callers naming one property (the door would answer an agent as the orchestrator) |
 | `orchestrator.internal.meter.enabled`, `.tokenProperty`, `.namespace`, `.matchLabels` | `false`, `""`, `""`, `{}` | the operator's **pod-minute meter** ([ADR 0108](../../docs/decisions/0108-a-run-is-charged-to-the-identity-providers-sub-and-an-ended-run-is-still-answered-to-the-meter.md)): the one caller of `GET /internal/runs/{run}/account`. Writes `server.internal.meter` (a `{ file }` reference to the AWS property `tokenProperty`) and admits the meter's pods (its namespace and labels) to the port. **Refused: `enabled` with `auth.userClaim` other than `sub`** (the meter is answered the identity provider's `sub`, never an e-mail address), without a token property, a namespace or labels, with a token another caller already has, or without `orchestrator.internal.enabled` |
 | `orchestrator.internal.injector.enabled`, `.namespace`, `.matchLabels` | `false`, `""`, `{}` | whether the **injector's** pods (Authorino or Agent Router, S9) may reach that port to look a lease up. The orchestrator's own pods are always admitted (the bind). **Refused: `enabled` without a namespace or without labels** — a policy with an empty selector admits every pod of the namespace, which is worse than no policy. `enabled` also needs `orchestrator.internal.enabled` |
-| `injector.enabled`, `.gatewayClassName`, `.upstream.url`, `.model`, `.broker.*`, `.authorino.*` | `false`, `""`, `""`, `""`, `""`/`""`/`30`, `""`/`1`/`[]` | [the model-credential injector](#the-model-credential-injector-s9): Agent Router in front of the model endpoint, Envoy Gateway's gRPC external authorization and Authorino, off by default. The model key never reaches an agent: Authorino answers the run's lease from the broker and adds it upstream only. Every value is refused when missing; `injector.broker.tokenProperty` is an AWS property, never a value, and the orchestrator reads **the same property** as `server.internal.injector` (a `{ file }` reference, written only when `injector.enabled`): without that key the orchestrator knows no caller as the injector and every lease lookup is a `401` |
+| `injector.enabled`, `.gatewayClassName`, `.upstream.url`, `.model`, `.broker.*`, `.authorino.*` | `false`, `""`, `""`, `""`, `""`/`""`/`30`, `""`/`1`/`[]` | [the model-credential injector](#the-model-credential-injector-s9): Agent Router in front of the model endpoint, Envoy Gateway's gRPC external authorization and Authorino, off by default. The model key never reaches an agent: Authorino answers the run's lease from the broker and adds it upstream only. Every value but the balance is refused when missing; `injector.broker.tokenProperty` is an AWS property, never a value, and the orchestrator reads **the same property** as `server.internal.injector` (a `{ file }` reference, written only when `injector.enabled`): without that key the orchestrator knows no caller as the injector and every lease lookup is a `401` |
 | `orchestrator.replicas` | `1` | processes of role `all`; 2 or more needs `artifacts.store: s3` and no browser tokens, renders a RollingUpdate and a PodDisruptionBudget, never an HPA ([Several orchestrator replicas](#several-orchestrator-replicas)) |
 | `orchestrator.logLevel` | `info` | rendered as `RUST_LOG`, which **replaces** the orchestrator's default filter, for the image the chart pins. `orchestrator.logFilter` renders the same text as the file's `log.filter` (`docs/api/config.md`), for an image that knows the key: empty by default, because an image that predates the key refuses the file. The hard cutover (ANR-1651) makes the file's key the only one, with the image bump. The orchestrator adds **`rmcp=off`** to whatever it is, unless the value names `rmcp` (`info,rmcp=warn`): `info` runs as `info,rmcp=off`. `rmcp` is the MCP library, and it logs the words of the server it talks to (at `info`, the `instructions` of its handshake, which a stranger's server can use to say a lent bearer back) and the URL of a failed request. **Do not name `rmcp` where people add MCP servers** ([ADR 0046](../../docs/decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md), slice 5a review; [`orch-log-filter`](../../orchestrator/crates/log-filter/README.md)) |
 | `orchestrator.tasks.title.model`, `description.model` | `""` | the model's name at `model.baseUrl`; empty: off |
@@ -2041,7 +2041,7 @@ injector:
   model: deploy-model                         # the name the agents send in x-ai-eg-model
   broker:
     tokenProperty: injector_broker_token      # AWS property of the injector's own token
-  budget:
+  budget:                                     # optional: leave `url` empty for no balance read
     url: http://ledger.ledger.svc:8201          # the usage ledger's budget listener (a READ, never a debit)
     tokenProperty: injector_budget_token      # AWS property of the ledger's shared secret
 orchestrator:
@@ -2050,15 +2050,14 @@ orchestrator:
     tokenProperty: internal_orchestrator_token
 ```
 
-**The balance (ANR-669).** Every model call reads the person's balance from the ledger's budget read for the lease's
-account (`GET <budget.url>/budget/v1/remaining?account_id=…`), cached per account for `budget.cacheTtlSecs` (10 s; 1 to
-30, a longer one refused because a stale balance lets a person overspend). A balance the ledger could not answer is a
-`403`; zero, negative or an account the ledger does not know is a `402` with `{"error":"model_locked"}`. The `402` is an
-`EnvoyExtensionPolicy` Lua filter on the generated route, not an Authorino rule, because Authorino v0.26.4's denial
-status is one code for the whole authorization phase; [`docs/api/model-injector.md`](../../docs/api/model-injector.md)
-says which and why, and `dev/agent-router-spike/` proves it. **The deployment's EnvoyGateway resource must set
-`extensionApis.enableLua: true`**: v1.10 ships Lua policies disabled and reports the policy as `Invalid` otherwise. The
-injector adds no debit route and moves no money — the ledger settles what was spent, and the injector can only refuse.
+**The balance (ANR-669), optional since the bridge.** With `budget.url` set, every model call reads the person's balance from the ledger's budget read for the lease's account (`GET <budget.url>/budget/v1/remaining?account_id=…`).
+Authorino caches it per account for `budget.cacheTtlSecs`. That is 10 s by default, from 1 to 30. A longer time is refused, because a stale balance lets a person overspend.
+A balance the ledger could not answer is a `403`. A zero or negative balance, or an account the ledger does not know, is a `402` with `{"error":"model_locked"}`.
+An `EnvoyExtensionPolicy` Lua filter on the generated route gives the `402`, not an Authorino rule, because Authorino v0.26.4 has one denial status for the whole authorization phase.
+[`docs/api/model-injector.md`](../../docs/api/model-injector.md) says why, and `dev/agent-router-spike/` proves it.
+**The deployment's EnvoyGateway resource must set `extensionApis.enableLua: true`** when the balance is on. Envoy Gateway v1.10 ships Lua policies disabled and reports the policy as `Invalid` otherwise.
+With `budget.url` empty none of this renders: no lookup, no filter, no balance header and no ledger secret. The model gateway's own limiter is then the one check.
+The injector adds no debit route and moves no money. The ledger settles what was spent, and the injector can only refuse.
 
 The agents then point at the injector, not at the model: `model.baseUrl` (and each agent's `MODEL_BASE_URL`) is
 `http://<fullname>-injector-envoy.<Envoy Gateway namespace>.svc/v1`. The Service name is pinned by `injector.envoyServiceName`
@@ -2066,12 +2065,32 @@ The agents then point at the injector, not at the model: `model.baseUrl` (and ea
 Authorino's pods automatically (`authorino-resource: <authorino name>`, the label its operator sets); **Authorino's own
 ingress** from Envoy Gateway's namespace is not rendered, so a cluster with a default-deny policy needs one rule there.
 
-**Fail closed.** With `injector.enabled` false nothing of this section is rendered and the render is byte-identical to
-before (`tests/render-check.sh`). With it true, the render is refused when `gatewayClassName`, `upstream.url`, `model`,
-the broker URL (or `orchestrator.internal.enabled`), `budget.url`, the token properties (with
-`externalSecrets.enabled`), a `cacheTtlSecs` above 30 (broker or budget) or a non-positive replica count is missing; an
-upstream or ledger URL that is not an `http`/`https` URL, or a ledger URL that carries a path, query or credential, is
-refused too.
+**Fail closed.** With `injector.enabled` false nothing of this section renders, and the render is byte-identical to before (`tests/render-check.sh`).
+With it true, the render is refused when any of these is missing:
+
+* `gatewayClassName`, `upstream.url` and `model`;
+* the broker URL (or `orchestrator.internal.enabled`);
+* the token properties, with `externalSecrets.enabled`;
+* a positive replica count.
+
+It is refused when a `cacheTtlSecs` is above 30, broker or budget.
+It is refused when the upstream or ledger URL is not an `http` or `https` URL, or when the ledger URL carries a path, query or credential.
+
+**The bridge (ADR 0101, amended 2026-11-30).** The injector is the short path to the signed one.
+Three values make it fit a gateway that already limits spending:
+
+| Value | Default | What it does |
+|---|---|---|
+| `injector.agentIdentity.mode` | `tokenReview` | `anonymous` asks no token. The agent sends `X-Run-Id` and no `Authorization`, as adam's `MODEL_AUTH=injector` does (adam-rs ADR 0067). |
+| `injector.agentIdentity.anonymous.namespace`, `.matchLabels` | `""`, `{}` | With `anonymous`: the namespace (and optionally the pod labels) of the agents. A `NetworkPolicy` in `injector.envoyNamespace` admits only them to the injector's Envoy pods, on container port 10080. An empty namespace is refused. |
+| `injector.accountHeader` | `x-account-id` | The header that carries the lease's account id upstream. A production gateway strips `x-account-id` from clients, so set another name there, such as `x-injected-account`. |
+| `injector.budget.url` | `""` | Empty: no balance read, no 402 filter, no ledger secret. The model gateway's limiter is the one check. |
+
+In `anonymous` mode the run id alone names the lease, and the network is the only identity.
+Any pod of the admitted namespace can name any run id it knows, so admit the agents' namespace and nothing else.
+The orchestrator's own model calls carry no run id, so they do not go through the injector in this mode. Its `model.baseUrl` stays its own.
+The chart's `Authorino` instance reads only the `AuthConfig`s that carry the label `agentic.vymalo.com/authorino=<its name>`.
+Every other Authorino instance in the cluster must set its own `authConfigLabelSelectors` that leaves that label out, for example `!agentic.vymalo.com/authorino`. Without one it reads this chart's `AuthConfig` too.
 
 **What this does not cover yet, stated plainly.** None of it is run on a cluster by this chart's tests — only rendered
 (`tests/golden/injector.yaml`); the transport is proven separately by `dev/agent-router-spike/`, and its spike result above

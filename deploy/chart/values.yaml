@@ -155,12 +155,33 @@ injector:
     # How long Authorino may cache one run's lease, keyed by run id. The lease itself is at most 30 s; a larger TTL
     # is refused.
     cacheTtlSecs: 30
+  # The header the injector stamps the person's account id into, upstream only. A client's own copy is replaced. A
+  # production gateway strips `x-account-id` from every request at its edge, so there set another name (for example
+  # `x-injected-account`) and have the gateway read it. Lower case, an HTTP header name.
+  accountHeader: x-account-id
+  # Who may call the injector. `tokenReview` (the default): Authorino asks Kubernetes whether the caller's projected
+  # service-account token carries an audience of `authorino.audiences`; the agent sends it as `Authorization`.
+  # `anonymous` (the bridge of ADR 0101, amended 2026-11-30): the agent sends `X-Run-Id` and no `Authorization`, which
+  # is what adam's `MODEL_AUTH=injector` does, and a NetworkPolicy on the injector's Envoy pods admits only the agents'
+  # namespace. The run id then names the lease alone; it is an opaque capability, not a secret. The orchestrator's own
+  # model calls do not go through the injector in this mode (they carry no run id): its `model.baseUrl` is its own.
+  agentIdentity:
+    mode: tokenReview
+    anonymous:
+      # The namespace of the agents' pods. Empty: refused, a policy that admits every namespace is worse than none.
+      namespace: ""
+      # Optional pod labels inside that namespace. Empty: every pod of the namespace.
+      matchLabels: {}
+  # The namespace Envoy Gateway runs the injector Gateway's proxy pods in, where the policy of `anonymous` is made. It is
+  # Envoy Gateway's own namespace unless the deployment runs it in the Gateway's.
+  envoyNamespace: envoy-gateway-system
   # The person's balance, read at every model call from the usage ledger (ADR 0084 decision 7; the ledger is
   # the deployment's own): `GET <url>/budget/v1/remaining?account_id=<the lease's accountId>`, a READ that never debits.
-  # Required when the injector is on: a model call whose balance nobody read is a model call nobody pays for.
+  # OPTIONAL (ADR 0101, amended 2026-11-30): with an empty `url` the injector reads no balance and renders no budget
+  # lookup, no 402 filter and no ledger secret; the model gateway's own limiter is then the one check.
   budget:
-    # The ledger's budget listener, http or https, with a host and no credential, query or fragment. Empty: refused.
-    # An account the ledger has never seen answers 200 with a zero balance, which is the zero this chart refuses.
+    # The ledger's budget listener, http or https, with a host and no credential, query or fragment. Empty: no budget read.
+    # An account the ledger has never seen answers 200 with a zero balance, which the 402 filter refuses.
     url: ""
     # The AWS property of the shared secret that listener requires, read into a Secret and presented by Authorino as
     # `Authorization: Bearer` (its `sharedSecretRef` has no other place). Never a value.

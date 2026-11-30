@@ -135,7 +135,7 @@ data:
           {{- else }}
           baseUrl: {{ .Values.model.baseUrl | quote }}
           {{- end }}
-          {{- if .Values.injector.enabled }}
+          {{- if include "agentic.injector.tokenReview" . }}
           {{- /* Through the injector the key the endpoint sees is the injector's lease: the orchestrator presents its
                  own service-account token, which Authorino's TokenReview admits (card ANR-670). */}}
           apiKey: { file: /var/run/secrets/model-injector/token }

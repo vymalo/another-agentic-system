@@ -100,6 +100,13 @@ Authorino's TokenReview admits the orchestrator's pod beside the agents'. */}}
 {{- define "agentic.injector.budgetSecret" -}}
 {{- printf "%s-injector-budget" (include "agentic.fullname" .) -}}
 {{- end -}}
+{{/* "true" or nothing: whether the injector reads the person's balance (`injector.budget.url` set). */}}
+{{- define "agentic.injector.budgetOn" -}}{{- if and .Values.injector.enabled .Values.injector.budget.url -}}true{{- end -}}{{- end -}}
+{{/* "true" or nothing: whether the injector authenticates a pod by a TokenReview (`injector.agentIdentity.mode: tokenReview`). */}}
+{{- define "agentic.injector.tokenReview" -}}{{- if and .Values.injector.enabled (eq (toString .Values.injector.agentIdentity.mode) "tokenReview") -}}true{{- end -}}{{- end -}}
+{{/* The label that ties this chart's AuthConfig to this chart's Authorino instance, and the selector the instance reads. */}}
+{{- define "agentic.injector.authConfigLabelKey" -}}agentic.vymalo.com/authorino{{- end -}}
+{{- define "agentic.injector.authConfigSelector" -}}{{ include "agentic.injector.authConfigLabelKey" . }}={{ include "agentic.injector.authorinoName" . }}{{- end -}}
 {{/* The ledger's budget read: the deployment's listener, then its one route and the account it is asked about. */}}
 {{- define "agentic.injector.budgetUrl" -}}
 {{- printf "%s/budget/v1/remaining?account_id={auth.metadata.lease.accountId}" (trimSuffix "/" (toString .Values.injector.budget.url)) -}}

@@ -20,6 +20,27 @@ call is charged to, or the balance it is judged by; its own copies of those head
 the injector does not accept as an agent pod, a run with no live lease, and a person with nothing left to spend are
 refused before the model endpoint sees any request.
 
+## The bridge (2026-11-30): the injector until the signed path is live
+
+The owner chose to run the injector as a short bridge to the signed path of ADR 0101.
+[ADR 0101](../decisions/0101-a-cloud-runs-model-calls-are-signed-for-the-run-and-the-injector-stays-for-custom-cases.md), amended 2026-11-30, records the decision.
+The bridge changes four things from the rest of this page. Where this page says otherwise, the bridge rules hold.
+
+| Rule | What it means |
+|---|---|
+| No budget read of its own | `injector.budget.url` is optional. Empty, and the injector reads no balance and renders no 402 filter and no ledger secret. The `llm.` gateway's limiter, in shadow mode for now, is the one check. |
+| The account id and the key | The injector adds the deployment's gateway key and the person's account id from the run lease. There is no token exchange. |
+| The caller is known by the network | With `injector.agentIdentity.mode: anonymous`, adam sends `X-Run-Id` and no `Authorization` (`MODEL_AUTH=injector`, adam-rs `crates/adam-model/src/credentials.rs`, tags v0.7.0 and v0.9.0). A `NetworkPolicy` on the injector's Envoy pods admits only the agents' namespace. This is how adam-rs ADR 0067 identifies an agent. |
+| The account header is a value | `injector.accountHeader` names the header that carries the account id. A production gateway strips `x-account-id` from clients, so it uses another name, such as `x-injected-account`. |
+
+The injector is a separate `ClusterIP` Gateway, apart from the `llm.` gateway.
+The chart's `Authorino` instance reads only its own `AuthConfig`s, by the label `agentic.vymalo.com/authorino`.
+The run id names the lease and is not a secret, so the network policy is the whole identity in `anonymous` mode.
+Admit the agents' namespace and nothing else.
+
+[`dev/agent-router-spike/bridge.sh`](../../dev/agent-router-spike/README.md) runs this chain in kind with an adam-shaped call: `X-Run-Id` and no bearer.
+The chart README has the values: [`deploy/chart/README.md`](../../deploy/chart/README.md#the-model-credential-injector-s9).
+
 ## Who the injector is
 
 The injector is the objects [`deploy/chart/templates/injector.yaml`](../../deploy/chart/templates/injector.yaml)
