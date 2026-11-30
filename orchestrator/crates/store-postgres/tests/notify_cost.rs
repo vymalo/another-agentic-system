@@ -83,6 +83,7 @@ fn delegate() -> NewOutbox {
             pick: None,
             signed_prompt: None,
             client: None,
+            subject: None,
             text: "go".into(),
             release: None,
             new_job: false,
