@@ -152,7 +152,15 @@ web page was used for any row, and the owner has not accepted this state. The 37
 | [Open questions](docs/open-questions.md) | Open, closed, and moved to the platform |
 | [Lessons from Agent Canvas](docs/lessons-from-agent-canvas.md) | What running OpenHands Agent Canvas taught us, as requirements |
 
-### Decisions
+### API catalogue
+
+The orchestrator serves a public API catalogue at `/.well-known/api-catalog`, as [RFC 9727](https://www.rfc-editor.org/rfc/rfc9727.html)
+defines it. It is a Linkset (`application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"`, arrays as in
+[RFC 9264](https://www.rfc-editor.org/rfc/rfc9264.html)). It lists the resource API, its documentation and its health endpoint. It needs no sign-in. The optional `catalog`
+section of the configuration file sets the origin and the APIs. The edge does not route the path yet. See
+[the contract](docs/api/api-catalog.md) and [ADR 0117](docs/decisions/0117-the-orchestrator-serves-a-public-api-catalogue.md).
+
+## Decisions
 
 | ADR | Decision |
 |---|---|
@@ -262,6 +270,7 @@ web page was used for any row, and the owner has not accepted this state. The 37
 | [0114](docs/decisions/0114-a-search-server-that-is-not-our-pod-is-attached-by-url.md) | A search server that is not the chart's pod is attached by its URL (accepted 2026-11-29, card ANR-1648; amends ADR 0024): `orchestrator.toolServers.websearch.url` (empty: the chart's pod, the render unchanged) attaches any MCP server with a bearer and a `web_search` tool, such as foundya, with no pod and no hop, the bearer still `searchMcpToken`; refused with a credential, a query or a fragment in the URL, and together with `webSearch.enabled`; a server without `fetch` sets `tools: [web_search]` |
 | [0115](docs/decisions/0115-only-tokio-sync-no-std-locks.md) | Only `tokio::sync`: no lock, once-cell or channel of `std` anywhere (accepted 2026-11-29, the owner's rule): `orchestrator/` and `apps/tauri/src-tauri` use no `std::sync` `Mutex`, `RwLock`, `Condvar`, `Barrier`, `Once`, `OnceLock`, `LazyLock` or `mpsc`, no `parking_lot`, `once_cell::sync` or `lazy_static`, no `blocking_*`; state touched by code with no `await` is an `orch_cell::Cell` (a `tokio::sync::watch` used as a cell), async state a `tokio::sync::Mutex`, a static a `OnceCell`, a pattern of the pure `core` a `thread_local!`; `clippy.toml` fails the build on a return |
 | [0116](docs/decisions/0116-the-agent-guide-is-an-index-and-its-detail-lives-on-reference-pages.md) | The agent guide is an index and its detail lives on reference pages (accepted 2026-11-29 by the owner, stephane-segning; builds on ADR 0113): `CLAUDE.md` keeps the overrides, the eight invariants as one line each and the commit types, under 400 words held by `context-budget --strict`; the layout, skills, development agents and working rules moved unchanged to `.agents/docs/reference/` and the status to `docs/reference/status.md` |
+| [0117](docs/decisions/0117-the-orchestrator-serves-a-public-api-catalogue.md) | The orchestrator serves a public API catalogue (accepted 2026-12-01, the owner's decision): `GET` and `HEAD /.well-known/api-catalog` answer an RFC 9727 linkset with no sign-in, a SHA-256 `ETag`, `Cache-Control: public, max-age=300` and the `Link` header; the optional `catalog` section of the file sets the origin and the APIs, and the process refuses a link with an operator path, credentials or a fragment |
 
 ## Local development
 

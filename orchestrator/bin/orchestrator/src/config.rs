@@ -1591,6 +1591,9 @@ pub struct Config {
     /// `server.publicOrigin` (ADR 0087): the `aud` kept beside a signed prompt. `None` when the
     /// file gives none or an empty one, which a file that lists a signing client may not.
     pub public_origin: Option<String>,
+    /// `catalog` (ADR 0117): the API catalogue the file writes, or `None` for the default (the resource API at
+    /// `/api`, at the origin of `server.publicOrigin` or of the address the process listens on).
+    pub catalog: Option<orch_config::Catalog>,
     /// `promptStatement.aud` (ADR 0087): the `aud` of the statement the orchestrator signs, the
     /// model gateway's origin. `None` without the section, and then nothing is signed.
     pub prompt_statement_aud: Option<String>,
@@ -1660,6 +1663,7 @@ impl fmt::Debug for Config {
             .field("cors_allowed_origins", &self.cors_allowed_origins)
             .field("min_client_version", &self.min_client_version)
             .field("public_origin", &self.public_origin)
+            .field("catalog", &self.catalog)
             .field("prompt_statement_aud", &self.prompt_statement_aud)
             .field("prompt_signer", &self.prompt_signer)
             .field("history", &self.history)
@@ -2185,6 +2189,7 @@ impl Config {
             cors_allowed_origins: resolved.cors_allowed_origins,
             min_client_version: resolved.min_client_version,
             public_origin: resolved.public_origin,
+            catalog: resolved.catalog,
             prompt_statement_aud: resolved.prompt_statement_aud,
             prompt_signer: resolved.prompt_signer,
             history: resolved.history,
@@ -3279,6 +3284,8 @@ struct Resolved {
     min_client_version: Option<String>,
     /// `server.publicOrigin`.
     public_origin: Option<String>,
+    /// `catalog` (ADR 0117).
+    catalog: Option<orch_config::Catalog>,
     /// `promptStatement.aud` (ADR 0087).
     prompt_statement_aud: Option<String>,
     /// `promptStatement.signer`, built (ADR 0087); `None` is signing off.

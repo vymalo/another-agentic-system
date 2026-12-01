@@ -1670,6 +1670,7 @@ fn project(
             .public_origin
             .clone()
             .filter(|origin| !origin.is_empty()),
+        catalog: c.catalog.clone(),
         prompt_statement_aud,
         prompt_signer,
         // The run routes' own listener (ADR 0084 decision 5), only when the file has the section.

@@ -17,6 +17,13 @@ binary ([`orchestrator`](../../bin/orchestrator/README.md)) mounts the ones
 `ORCH_SURFACES` names
 ([ADR 0012](../../../docs/decisions/0012-ag-ui-user-facing-protocol.md)).
 
+## The public API catalogue
+
+`catalog` (`Catalog`, `CatalogSpec`, `ApiSpec`, `LinkSpec`, `CatalogError`) serves `GET` and `HEAD /.well-known/api-catalog` ([ADR 0117](../../../docs/decisions/0117-the-orchestrator-serves-a-public-api-catalogue.md),
+[the contract](../../../docs/api/api-catalog.md)). The binary builds a `Catalog` from the `catalog` section of the file, and
+`ApiConfig::catalog` mounts it beside the identity layer, never under it. `Catalog::new` runs the rules (no operator path, no
+credentials, no fragment, no query on an anchor) and names the key, never the value. `None` mounts no route.
+
 ## API at a glance
 
 | Item | What |
@@ -287,6 +294,7 @@ read by the binary and passed in as `AuthConfig`.
 Offline: the in-memory stack from `orch-ports` (feature `testkit`), over real
 HTTP. No environment variables.
 
+* `tests/catalog.rs` ([ADR 0117](../../../docs/decisions/0117-the-orchestrator-serves-a-public-api-catalogue.md)): over real HTTP with `JwtAuth`. It holds the document, `Content-Type` with the profile, `Link`, `HEAD`, `304` and `405` with `Allow`. It shows that no credential is needed while `/api/agents` answers `401`, and that no catalogue means no route. Each rule's refusal names the key and never the value.
 * `tests/chat_kit.rs` (ANR-758): the chat contract of [`docs/api/agui.md`](../../../docs/api/agui.md) through `orch-chat-kit` (`chat_conformance!`) over real HTTP — replay from a seq, the client message id, the 426 version gate, and the 402 reported `NotApplicable` because it is the application's rule, not the orchestrator's — against the AG-UI surface mounted beside the resource API.
 
 * `tests/host_guard.rs` (ADR 0099 decision 6, the review of ANR-787): with `ApiConfig::host_authorities` filled, the bound address and `127.0.0.1`/`localhost` on its port are answered (any case), and a foreign `Host` (`rebind.example`) is a `421 host_not_allowed` with `application/problem+json` on `/healthz` and on `/api/agents` **with a valid identity header** (the guard runs before identity); with a `JwtAuth` and the default `ApiConfig` a foreign `Host` is answered (200 with a token, 401 without it), and a value that is not a `Host` is `ApiConfigError::HostAuthorityNotAHost` from `ApiConfig::check`.

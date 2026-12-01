@@ -183,6 +183,79 @@ pub struct Config {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schemars(length(max = 64))]
     pub tool_servers: Vec<ToolServer>,
+    /// The public API catalogue at `/.well-known/api-catalog` (ADR 0117, RFC 9727): the APIs this
+    /// deployment serves, listed with no sign-in. Absent: one entry, the resource API at `/api`, at
+    /// the origin of `server.publicOrigin`, else the address the process listens on (`localhost` for
+    /// an unspecified one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog: Option<Catalog>,
+}
+
+/// The public API catalogue (ADR 0117): what `GET /.well-known/api-catalog` lists. A link is an
+/// absolute `http` or `https` URL or a `/path` on `baseUrl`. The process refuses to start when a link
+/// names an `admin`, `internal`, `metrics`, `debug`, `pprof` or `actuator` path segment, carries a
+/// user name, a password or a fragment, or when an anchor carries a query; the message names the key
+/// and never the value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Catalog {
+    /// The public origin, `https://host[:port]`, no path, user name, password, query or fragment. It
+    /// makes every `/path` of this section absolute. Absent: `server.publicOrigin`, else `http://` and
+    /// the address in `server.listen` (`localhost` for an unspecified one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_url: Option<String>,
+    /// The APIs, one entry for each version of each, at least one. Absent: one entry, `/api`, with
+    /// `status` `/readyz` and the chat API's documentation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(min = 1, max = 32))]
+    pub apis: Option<Vec<CatalogApi>>,
+    /// Other catalogues this one points to (the `api-catalog` relation, RFC 9727 section 4.3): an
+    /// absolute URL or a `/path` on `baseUrl`. At most 16.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 16))]
+    pub catalogs: Vec<String>,
+    /// Seconds a client may keep the answer (default 300), 1 to 86400.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = 86400))]
+    pub max_age_secs: Option<u64>,
+}
+
+/// One API of the catalogue: a context of the Linkset.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CatalogApi {
+    /// The API's root: an absolute URL or a `/path` on `baseUrl`; no query, no fragment, and unique in
+    /// the list. A major version is its own entry and its own path (`/v1`, `/v2`).
+    pub anchor: String,
+    /// A name a person reads, 1 to 120 characters.
+    pub title: String,
+    /// `service-desc`: the machine-readable description of the API (an OpenAPI document). List one only
+    /// where the document is served.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub service_desc: Vec<CatalogLink>,
+    /// `service-doc`: the documentation a person reads. Each API needs a `serviceDesc` or a `serviceDoc`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub service_doc: Vec<CatalogLink>,
+    /// `status`: the API's health endpoint. At least one.
+    #[schemars(length(min = 1))]
+    pub status: Vec<CatalogLink>,
+    /// `service-meta`: other machine-readable metadata about the API.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub service_meta: Vec<CatalogLink>,
+}
+
+/// One link target of the catalogue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CatalogLink {
+    /// An absolute `http` or `https` URL, or a `/path` on `baseUrl`.
+    pub href: String,
+    /// The media type of the target, such as `text/html` or `application/json`.
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub media_type: Option<String>,
+    /// A short label, 1 to 120 characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 /// The kinds of agent made for each person. The shared chat agent is never one of them.

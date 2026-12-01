@@ -786,6 +786,81 @@ fn host_authorities(cfg: &Config, bound: SocketAddr) -> Option<Vec<String>> {
     Some(authorities)
 }
 
+/// Where the chat API's documentation is, for the catalogue's default entry.
+const DEFAULT_API_DOC: &str =
+    "https://github.com/vymalo/another-agentic-system/blob/main/docs/api/README.md";
+
+/// The public API catalogue (ADR 0117): the file's `catalog` section, or one entry for the resource API at `/api`.
+/// The origin is `catalog.baseUrl`, else `server.publicOrigin`, else the address the listener holds
+/// (`localhost` for an unspecified one), which is right on a developer's machine and is why a deployment sets
+/// one of the first two. The rules refuse the whole file when one is broken; a refusal names the key, never a value.
+fn api_catalog(
+    section: Option<&orch_config::Catalog>,
+    public_origin: Option<&str>,
+    bound: SocketAddr,
+) -> Result<orch_api::Catalog, ConfigError> {
+    use orch_api::{ApiSpec, CatalogSpec, LinkSpec};
+    let link = |link: &orch_config::CatalogLink| LinkSpec {
+        href: link.href.clone(),
+        media_type: link.media_type.clone(),
+        title: link.title.clone(),
+    };
+    let links = |links: &[orch_config::CatalogLink]| links.iter().map(link).collect::<Vec<_>>();
+    let listen_origin = || {
+        let host = if bound.ip().is_unspecified() {
+            "localhost".to_owned()
+        } else if bound.ip().is_ipv6() {
+            format!("[{}]", bound.ip())
+        } else {
+            bound.ip().to_string()
+        };
+        format!("http://{host}:{}", bound.port())
+    };
+    let base_url = section
+        .and_then(|section| section.base_url.clone())
+        .or_else(|| public_origin.map(str::to_owned))
+        .unwrap_or_else(listen_origin);
+    let apis = match section.and_then(|section| section.apis.as_ref()) {
+        Some(apis) => apis
+            .iter()
+            .map(|api| ApiSpec {
+                anchor: api.anchor.clone(),
+                title: api.title.clone(),
+                service_desc: links(&api.service_desc),
+                service_doc: links(&api.service_doc),
+                status: links(&api.status),
+                service_meta: links(&api.service_meta),
+            })
+            .collect(),
+        None => vec![ApiSpec {
+            anchor: "/api".to_owned(),
+            title: "another-agentic-system chat API".to_owned(),
+            service_desc: Vec::new(),
+            service_doc: vec![LinkSpec {
+                href: DEFAULT_API_DOC.to_owned(),
+                media_type: Some("text/html".to_owned()),
+                title: None,
+            }],
+            status: vec![LinkSpec {
+                href: "/healthz".to_owned(),
+                media_type: None,
+                title: None,
+            }],
+            service_meta: Vec::new(),
+        }],
+    };
+    let spec = CatalogSpec {
+        base_url,
+        apis,
+        catalogs: section
+            .map(|section| section.catalogs.clone())
+            .unwrap_or_default(),
+        max_age_secs: section.and_then(|section| section.max_age_secs),
+    };
+    orch_api::Catalog::new(&spec)
+        .map_err(|errors| ConfigError::Document(errors.iter().map(ToString::to_string).collect()))
+}
+
 /// The control plane's router over `app`: health, the resource API and the configured surfaces.
 /// `bound` is the address the listener holds (`server.listen` with the port the operating system
 /// chose, when the file says `0`), which the `Host` guard of an unauthenticated listener names.
@@ -836,6 +911,11 @@ fn control_plane_router(
             })
             .transpose()?,
         client_metadata,
+        catalog: Some(api_catalog(
+            cfg.catalog.as_ref(),
+            cfg.public_origin.as_deref(),
+            bound,
+        )?),
         // the same list and origin the AG-UI surface is given (ADR 0087): `startChildSession`
         // asks the list and keeps the claims `server.publicOrigin` gives them an `aud` for
         signing_clients: cfg.auth.signing_clients.clone(),
@@ -1120,7 +1200,9 @@ mod tests {
     use orch_ports::RunCaller;
     use secrecy::SecretString;
 
-    use super::{run_route_tokens, tombstone_retention};
+    use std::net::SocketAddr;
+
+    use super::{api_catalog, run_route_tokens, tombstone_retention};
     use crate::config::InternalSettings;
 
     fn settings(meter: Option<&str>) -> InternalSettings {
@@ -1208,5 +1290,89 @@ mod tests {
             std::time::Duration::ZERO,
             "with no meter: nothing is kept, as before ADR 0108"
         );
+    }
+
+    fn linkset(catalog: &orch_api::Catalog) -> serde_json::Value {
+        serde_json::from_slice(catalog.body()).unwrap()
+    }
+
+    #[test]
+    fn the_catalogue_defaults_to_the_resource_api_at_the_origin_it_is_given() {
+        let bound: SocketAddr = "127.0.0.1:8080".parse().unwrap();
+        let from_the_address = api_catalog(None, None, bound).unwrap();
+        assert_eq!(
+            from_the_address.url(),
+            "http://127.0.0.1:8080/.well-known/api-catalog"
+        );
+        let document = linkset(&from_the_address);
+        assert_eq!(
+            document["linkset"][1]["anchor"],
+            "http://127.0.0.1:8080/api"
+        );
+        assert_eq!(
+            document["linkset"][1]["status"][0]["href"],
+            "http://127.0.0.1:8080/healthz"
+        );
+        // an unspecified address is no origin a client can reach: `localhost`, as the host guard names it
+        let unspecified: SocketAddr = "0.0.0.0:9000".parse().unwrap();
+        assert_eq!(
+            api_catalog(None, None, unspecified).unwrap().url(),
+            "http://localhost:9000/.well-known/api-catalog"
+        );
+        let v6: SocketAddr = "[::1]:9000".parse().unwrap();
+        assert_eq!(
+            api_catalog(None, None, v6).unwrap().url(),
+            "http://[::1]:9000/.well-known/api-catalog"
+        );
+        // the deployment's own origin wins over the address
+        assert_eq!(
+            api_catalog(None, Some("https://chat.example.test"), unspecified)
+                .unwrap()
+                .url(),
+            "https://chat.example.test/.well-known/api-catalog"
+        );
+    }
+
+    #[test]
+    fn the_file_wins_over_the_defaults_and_a_broken_rule_stops_the_process_naming_the_key() {
+        let bound: SocketAddr = "0.0.0.0:8080".parse().unwrap();
+        let link = |href: &str| orch_config::CatalogLink {
+            href: href.to_owned(),
+            media_type: None,
+            title: None,
+        };
+        let section = orch_config::Catalog {
+            base_url: Some("https://api.example.test".to_owned()),
+            apis: Some(vec![orch_config::CatalogApi {
+                anchor: "/v2".to_owned(),
+                title: "Chat API v2".to_owned(),
+                service_desc: Vec::new(),
+                service_doc: vec![link("https://docs.example.test/chat")],
+                status: vec![link("/healthz")],
+                service_meta: Vec::new(),
+            }]),
+            catalogs: Vec::new(),
+            max_age_secs: Some(60),
+        };
+        let catalog =
+            api_catalog(Some(&section), Some("https://other.example.test"), bound).unwrap();
+        assert_eq!(
+            catalog.url(),
+            "https://api.example.test/.well-known/api-catalog"
+        );
+        assert_eq!(
+            linkset(&catalog)["linkset"][0]["item"][0]["href"],
+            "https://api.example.test/v2"
+        );
+        let mut broken = section;
+        broken.apis.as_mut().unwrap()[0].status = vec![link("/admin/zzz")];
+        let error = api_catalog(Some(&broken), None, bound)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("catalog.apis[0].status[0].href: names an internal path"),
+            "{error}"
+        );
+        assert!(!error.contains("zzz"), "{error}");
     }
 }

@@ -478,6 +478,112 @@
       ],
       "type": "string"
     },
+    "Catalog": {
+      "additionalProperties": false,
+      "description": "The public API catalogue (ADR 0117): what `GET /.well-known/api-catalog` lists. A link is an absolute `http` or `https` URL or a `/path` on `baseUrl`. The process refuses to start when a link names an `admin`, `internal`, `metrics`, `debug`, `pprof` or `actuator` path segment, carries a user name, a password or a fragment, or when an anchor carries a query; the message names the key and never the value.",
+      "properties": {
+        "apis": {
+          "description": "The APIs, one entry for each version of each, at least one. Absent: one entry, `/api`, with `status` `/readyz` and the chat API's documentation.",
+          "items": {
+            "$ref": "#/$defs/CatalogApi"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array"
+        },
+        "baseUrl": {
+          "description": "The public origin, `https://host[:port]`, no path, user name, password, query or fragment. It makes every `/path` of this section absolute. Absent: `server.publicOrigin`, else `http://` and the address in `server.listen` (`localhost` for an unspecified one).",
+          "type": "string"
+        },
+        "catalogs": {
+          "description": "Other catalogues this one points to (the `api-catalog` relation, RFC 9727 section 4.3): an absolute URL or a `/path` on `baseUrl`. At most 16.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "type": "array"
+        },
+        "maxAgeSecs": {
+          "description": "Seconds a client may keep the answer (default 300), 1 to 86400.",
+          "format": "uint64",
+          "maximum": 86400,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "CatalogApi": {
+      "additionalProperties": false,
+      "description": "One API of the catalogue: a context of the Linkset.",
+      "properties": {
+        "anchor": {
+          "description": "The API's root: an absolute URL or a `/path` on `baseUrl`; no query, no fragment, and unique in the list. A major version is its own entry and its own path (`/v1`, `/v2`).",
+          "type": "string"
+        },
+        "serviceDesc": {
+          "description": "`service-desc`: the machine-readable description of the API (an OpenAPI document). List one only where the document is served.",
+          "items": {
+            "$ref": "#/$defs/CatalogLink"
+          },
+          "type": "array"
+        },
+        "serviceDoc": {
+          "description": "`service-doc`: the documentation a person reads. Each API needs a `serviceDesc` or a `serviceDoc`.",
+          "items": {
+            "$ref": "#/$defs/CatalogLink"
+          },
+          "type": "array"
+        },
+        "serviceMeta": {
+          "description": "`service-meta`: other machine-readable metadata about the API.",
+          "items": {
+            "$ref": "#/$defs/CatalogLink"
+          },
+          "type": "array"
+        },
+        "status": {
+          "description": "`status`: the API's health endpoint. At least one.",
+          "items": {
+            "$ref": "#/$defs/CatalogLink"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "title": {
+          "description": "A name a person reads, 1 to 120 characters.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "anchor",
+        "title",
+        "status"
+      ],
+      "type": "object"
+    },
+    "CatalogLink": {
+      "additionalProperties": false,
+      "description": "One link target of the catalogue.",
+      "properties": {
+        "href": {
+          "description": "An absolute `http` or `https` URL, or a `/path` on `baseUrl`.",
+          "type": "string"
+        },
+        "title": {
+          "description": "A short label, 1 to 120 characters.",
+          "type": "string"
+        },
+        "type": {
+          "description": "The media type of the target, such as `text/html` or `application/json`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "href"
+      ],
+      "type": "object"
+    },
     "Database": {
       "additionalProperties": false,
       "description": "The Postgres database.",
@@ -2323,6 +2429,10 @@
         "mode": "proxy_header"
       },
       "description": "Authentication."
+    },
+    "catalog": {
+      "$ref": "#/$defs/Catalog",
+      "description": "The public API catalogue at `/.well-known/api-catalog` (ADR 0117, RFC 9727): the APIs this deployment serves, listed with no sign-in. Absent: one entry, the resource API at `/api`, at the origin of `server.publicOrigin`, else the address the process listens on (`localhost` for an unspecified one)."
     },
     "database": {
       "$ref": "#/$defs/Database",

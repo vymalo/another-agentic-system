@@ -424,6 +424,19 @@ with the same member names as an agent entry's `gate` in the agents file, plus t
 | `ui.languages` | a list of 1 to 32 language tags, none twice (subtags are case-insensitive); each a **language, an optional script of 4 letters and an optional region of 2 letters or 3 digits**, at most 35 bytes — the shape the picker sends, narrower than the tag a message may carry; default `en-GB`, `fr-FR`, `gsw-CH`, `fur-IT` ([ADR 0085](../decisions/0085-the-interface-language-travels-with-the-message-as-a-hint.md)). **The interface languages this deployment offers**: the web draws a picker for exactly these, and the tag a person picks rides each message as `locale/v1`. A tag is data, not a protocol variant, so a deployment names its own list | — | now, served by [`GET /api/config`](#get-apiconfig); the web reads it (ANR-957). An image that does not know the key refuses it (the `ui` section is closed), and a tag outside the picker's shape is refused at startup rather than offered to nobody |
 | `ui.history.initialTurns`, `.pageTurns`, `.windowed` | `initialTurns` 1 to 100, `12`: the turns the web asks for when it opens a thread; `pageTurns` 1 to 100, `20`: the turns of the first older page (each later one asks for more, up to `server.history.maxTurns`); `windowed` boolean, `true`: whether the web opens a thread from its history (the newest turns first, older ones as the person scrolls up); `false` replays the whole log as the web always did. Both counts may not exceed `server.history.maxTurns` (refused at startup) | — | now, served by [`GET /api/config`](#get-apiconfig) **with the build's `projection` version, and only by a process that serves the history route** (it mounts `agui` and serves routes): the presence of `ui.history` is the capability ([`history.md`](history.md)) |
 
+### `catalog`
+
+The public API catalogue at `/.well-known/api-catalog` ([`api-catalog.md`](api-catalog.md), [ADR 0117](../decisions/0117-the-orchestrator-serves-a-public-api-catalogue.md)). The section is optional, and so is each key.
+
+| Key | Type, default | Replaces | When |
+|---|---|---|---|
+| `catalog.baseUrl` | an origin: `http(s)`, a host, no path, user name, password, query or fragment; default `server.publicOrigin`, else `http://` and the address in `server.listen` (`localhost` for an unspecified one) | — | now |
+| `catalog.apis` | a list of 1 to 32 APIs; default one entry, `/api`, with `status` `/healthz` and the chat API's documentation | — | now |
+| `catalog.apis[].anchor`, `.title` | the API's root (an absolute URL or a `/path` on `baseUrl`; no query, no fragment; unique) and a name of 1 to 120 characters | — | now |
+| `catalog.apis[].serviceDesc`, `.serviceDoc`, `.status`, `.serviceMeta` | lists of links `{ href, type, title }`; `status` needs one, and an API needs a `serviceDesc` or a `serviceDoc` | — | now. A link with an `admin`, `internal`, `metrics`, `debug`, `pprof` or `actuator` path segment, a user name, a password or a fragment is refused at startup, naming the key |
+| `catalog.catalogs` | up to 16 other catalogues, absolute URLs or `/path`s on `baseUrl` | — | now |
+| `catalog.maxAgeSecs` | 1 to 86400, `300` | — | now |
+
 ### `threadTools`, `mcp`, `webhooks`, `auth`, `artifacts`
 
 | Key | Type, default | Replaces | When |

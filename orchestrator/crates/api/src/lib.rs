@@ -22,6 +22,7 @@ mod artifacts;
 mod attachments;
 mod auth;
 mod authorize_limit;
+pub mod catalog;
 mod cbor;
 pub mod client_version;
 pub mod cors;
@@ -71,6 +72,7 @@ pub use artifacts::{
 };
 pub use auth::IDENTITY_HEADER;
 pub use authorize_limit::{AuthorizeLimiter, AuthorizeLimits, MAX_PEOPLE};
+pub use catalog::{ApiSpec, Catalog, CatalogError, CatalogSpec, LinkSpec};
 pub use export::{
     FORMAT as EXPORT_FORMAT, ORCHESTRATOR_REVISION, UNKNOWN as UNKNOWN_BUILD,
     VERSION as EXPORT_VERSION,
@@ -126,6 +128,9 @@ pub struct ApiConfig {
     /// identifier outside sign-in (ADR 0046, slice 4c): `Some` when `userToolServers.oauth
     /// .clientMetadataUrl` is set and credentials are kept, and no such route is mounted otherwise.
     pub client_metadata: Option<ClientMetadata>,
+    /// The public API catalogue (ADR 0117, RFC 9727), served at `/.well-known/api-catalog` outside sign-in: `Some`
+    /// in the binary, always; `None` (the default) mounts no such route.
+    pub catalog: Option<Catalog>,
     /// `server.minClientVersion`: the lowest application version served. `Some`: a request of the
     /// resource API whose client states a lower version (header `X-Client-Version`), an unreadable
     /// one or none gets the problem of [`client_version`]. `None` (the default): no client is refused.
@@ -170,6 +175,7 @@ impl Default for ApiConfig {
                 refill: Duration::from_millis(500),
             },
             client_metadata: None,
+            catalog: None,
             min_client_version: None,
             signing_clients: Vec::new(),
             public_origin: None,
@@ -543,6 +549,7 @@ pub fn router_with_surfaces<P: Ports>(
     // work (a deployment whose cap is `disabled` or `internal` included) is the one 404 and not a 401.
     let limiter = cfg.public_limits.map(PublicLimiter::new);
     let oauth_limiter = limiter.clone();
+    let catalog_limiter = limiter.clone();
     let browser_auth = cfg.browser_auth.map(Arc::new);
     let public = Router::new()
         .route(
@@ -593,6 +600,11 @@ pub fn router_with_surfaces<P: Ports>(
                 .layer(from_fn_with_state(oauth_limiter, oauth::document_guard)),
         );
     }
+    // The API catalogue (ADR 0117): public, beside the identity layer and never under it, behind the
+    // rate limit of the public routes under a key of its own. See `catalog.rs`.
+    let catalog_public = cfg
+        .catalog
+        .map(|catalog| catalog::router(catalog, catalog_limiter));
     // The identity layer wraps every non-health path, unknown ones included.
     let api = guarded
         .merge(me)
@@ -613,14 +625,15 @@ pub fn router_with_surfaces<P: Ports>(
     };
     // Machine routes are merged beside the identity-guarded routes, not under them: their surface
     // guards them. A path they do not own falls through to the guarded router's 401/404.
-    let router = edge_layers(
-        Router::new()
-            .merge(health)
-            .merge(machine)
-            .merge(public)
-            .merge(oauth_public)
-            .merge(api),
-    );
+    let mut routes = Router::new()
+        .merge(health)
+        .merge(machine)
+        .merge(public)
+        .merge(oauth_public);
+    if let Some(catalog) = catalog_public {
+        routes = routes.merge(catalog);
+    }
+    let router = edge_layers(routes.merge(api));
     // A person's prompts are never kept by a cache, whatever answers: the identity layer's 401, the
     // guard's `no_access`, a timeout, a 404 or a 405 included (ADR 0070).
     let router = router.layer(axum::middleware::from_fn(prompts::no_store_for_prompts));

@@ -135,6 +135,13 @@ They are:
 
 The same test asserts that the `ui` section reaches no secret reference.
 
+## The `catalog` section
+
+`Catalog`, `CatalogApi` and `CatalogLink` are the optional `catalog` section ([ADR 0117](../../../docs/decisions/0117-the-orchestrator-serves-a-public-api-catalogue.md),
+[`config.md`](../../../docs/api/config.md#catalog)): the origin, the APIs, other catalogues and the cache age of
+`/.well-known/api-catalog`. This crate holds the shape. The rules that read a link (an operator path, credentials, a
+fragment) are `orch-api`'s, which the binary runs at start.
+
 ## Tests
 
 `cargo test -p orch-config`:
@@ -156,6 +163,7 @@ The same test asserts that the `ui` section reaches no secret reference.
 * `tests/config.rs` also pins `thread.delete` (ADR 0043): a role lists it (`reader`) or does not have it (`keeper`), and a `scope` with only it is refused naming the key. And `sharing` (ADR 0040): absent is `disabled` and needs no secret; `internal` and `public` need `secret`; the `public` options and the rate limits are errors unless the mode is `public`, and out of range limits are refused; the secret is not the thread tools' secret; `previousSecret` without `secret` is refused; no error carries a secret's value; `thread.share` is read as a permission.
 * `tests/config.rs` also pins a model endpoint's `baseUrl` as text or a reference: a written one as before; `{ env }` set (and shown as its reference, never as the address), unset or blank (an error naming `models.endpoints.<name>.baseUrl`); `{ file }` (absolute, relative, one newline cut, missing, empty); a value read that is not `http(s)` (refused with the written one's message, for both forms); a shape error for anything else; and no value in any error.
 * `tests/user_tool_servers.rs` (ADR 0046, slice 4a): no section is off and prints nothing; `{}` has the defaults; a full section; a typo in a list is heard whether the feature is on or off; the host patterns (thirteen that are one, twenty-three that are not, among them the addresses in a spelling only the URL parser reads) with the key named and the entry never echoed; **the longest name and label** (a label of 63 bytes and a name of 253, with a trailing dot or behind `*.`, are accepted; 64 and 254 are refused, the rule written one byte too strict or too loose fails); an entry twice in a list; the lists are bounded at 256; plain `http` in development and refused in production, on or off, and fine to leave off there; the OAuth client's name and the metadata URL (what the broker takes, `http`, a root path, a fragment, user information, 2 KiB over, a relative path refused with no `pw@` in the message); an unknown key; the `u-` rule only with the feature on (`pu-1` and `u` are fine); the feature on with no `secrets` is valid; with `secrets` the keys resolve as before; `tools.user.add` is a permission a role lists, `admin` alone does not hold it, a role that holds only it takes no `scope` or `agents`, and listing it twice is an error. Slice 4c: the callback is `server.publicUrl` and the path or the URL the file names (an explicit one wins, and `publicUrl` is not needed with it); credentials kept need one of the two; a `publicUrl` of `http://localhost:3000` is named at `server.publicUrl` and `127.0.0.1` and `[::1]` are accepted; the good and bad `callbackUrl` values (ports, query, fragment, user information, `localhost`, another loopback address); **a `callbackUrl` whose path is not the served one** (`/cb`, a root path, none, a trailing slash, another case, `%2F`, a longer name, a prefix) with the path in the words (slice 4c review); production takes `https` only and does not offer the loopback in its message; the document's path (the 25 reserved paths, each refused under `/x/…`, and the prefix of a longer name accepted: `/apiary`, `/sx/doc`, `/threadsx`) and its origin against the callback's.
+* `tests/catalog.rs` ([ADR 0117](../../../docs/decisions/0117-the-orchestrator-serves-a-public-api-catalogue.md)): no section is none, and every key of the section is read. An unknown key, an API with no `status`, a `maxAgeSecs` of 0 or 86401 and an empty `apis` are refused, each naming the key.
 * `tests/schema.rs` pins the schema.
   The properties of type `UrlRef` are exactly `Endpoint.baseUrl`, which is reached only as `models.endpoints.<name>.baseUrl`.
   The committed schema is the generated one.
