@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.12.0](https://github.com/vymalo/another-agentic-system/compare/v0.11.0...v0.12.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **provisioner:** a configuration whose provisioner.kinds or provisioner.forms names workspace or factory no longer loads (exit 78), and neither does a chart value that does.
+
+### Features
+
+* **api:** serve a public API catalogue at /.well-known/api-catalog ([#783](https://github.com/vymalo/another-agentic-system/issues/783)) ([9dc97cd](https://github.com/vymalo/another-agentic-system/commit/9dc97cd35643c87dcf58acd36c2feb7253f033e7))
+* **chart:** the injector as the bridge: optional budget, NetworkPolicy identity, account header ([#777](https://github.com/vymalo/another-agentic-system/issues/777)) ([7309a64](https://github.com/vymalo/another-agentic-system/commit/7309a64089fd0cb1e347b412b3d7c3ba3ce19eba))
+* **orchestrator:** server.internal.injector gives the injector's lease lookups a caller ([#776](https://github.com/vymalo/another-agentic-system/issues/776)) ([d3620c6](https://github.com/vymalo/another-agentic-system/commit/d3620c6db4f0ebbc6f103620f845321fb04ee79e))
+
+
+### Bug Fixes
+
+* **agui:** hold the snapshot cache with tokio's Mutex ([#784](https://github.com/vymalo/another-agentic-system/issues/784)) ([3842db0](https://github.com/vymalo/another-agentic-system/commit/3842db0691ecd54ad3e09d2e832eaa86f189343a))
+* **store-postgres:** the routines test ignores functions an extension owns ([#779](https://github.com/vymalo/another-agentic-system/issues/779)) ([4819167](https://github.com/vymalo/another-agentic-system/commit/48191675e45c2e273034d91baf4a7d5356e68a92))
+
+
+### Performance
+
+* **agui:** fold a thread's log once and keep the projection (ANR-1701) ([#780](https://github.com/vymalo/another-agentic-system/issues/780)) ([4c69fe7](https://github.com/vymalo/another-agentic-system/commit/4c69fe7c4b172596eb51782599ae3031d65bddc5))
+* **app:** person_said reads only the person's messages (ANR-1717) ([#781](https://github.com/vymalo/another-agentic-system/issues/781)) ([79a351a](https://github.com/vymalo/another-agentic-system/commit/79a351acf6129ad2aeae971dd8728b3bf2f5a8ad))
+* **store-postgres:** index the thread search and latest_events ([#775](https://github.com/vymalo/another-agentic-system/issues/775)) ([66867dc](https://github.com/vymalo/another-agentic-system/commit/66867dcf41f039508a5187b8bd0bb3d127e63233))
+* **store-postgres:** one pg_notify per commit over unnest (ANR-1703) ([#773](https://github.com/vymalo/another-agentic-system/issues/773)) ([8936bc8](https://github.com/vymalo/another-agentic-system/commit/8936bc8ba9e7929adff420b2c2a4cacd62f59545))
+
+
+### Refactoring
+
+* **provisioner:** remove the workspace and factory agent kinds; only coder remains ([#778](https://github.com/vymalo/another-agentic-system/issues/778)) ([a11f8e9](https://github.com/vymalo/another-agentic-system/commit/a11f8e9a0b17d7d6bb3072780a76caa56cfb66ca))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-4819167 ([7dff7ae](https://github.com/vymalo/another-agentic-system/commit/7dff7aeb741c727df266073d5a8cd224c4dfe48d))
+* **deploy:** bump orchestrator to sha-a11f8e9 ([76e71ae](https://github.com/vymalo/another-agentic-system/commit/76e71ae56a03eb237db692108d7811facb5fba98))
+* **deploy:** bump orchestrator to sha-dc64336 ([35fe5f9](https://github.com/vymalo/another-agentic-system/commit/35fe5f9b0eedd06f2e09c93017a1e66f27a44c79))
+* **deploy:** bump web to sha-a11f8e9 ([0de6b98](https://github.com/vymalo/another-agentic-system/commit/0de6b9851861ba1f42dd72f8b17055e09cfeed85))
+
 ## [0.11.0](https://github.com/vymalo/another-agentic-system/compare/v0.10.0...v0.11.0) (2026-11-29)
 
 
