@@ -59,7 +59,7 @@ function group(text: string, items: SidebarItem[], collapsed = true) {
 const referencePage = { text: "Chat API reference", link: "/api/reference" };
 const apiPages: { text: string; link: string }[] = [
   { text: "API index", link: "/api/" },
-  ...["attachments", "history", "memory-v1", "message-text-v1", "missions-v1", "notifications-v1", "projects-v1", "prompts-v1", "signed-tool-requests-v1", "teams-v1", "thread-markdown-v1", "thread-search-v1", "webhooks", "windows-v1"].map((f) => page(`api/${f}`)),
+  ...["api-catalog", "attachments", "history", "memory-v1", "message-text-v1", "missions-v1", "notifications-v1", "projects-v1", "prompts-v1", "signed-tool-requests-v1", "teams-v1", "thread-markdown-v1", "thread-search-v1", "webhooks", "windows-v1"].map((f) => page(`api/${f}`)),
 ];
 // The operations of the chat API, one page each under /api/operations/: dynamic routes, so not files the guard reads.
 const chatApiOperations: SidebarItem = {
