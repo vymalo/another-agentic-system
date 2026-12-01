@@ -1703,7 +1703,7 @@ pub trait ThreadStore:
 
 /// The page size the provided [`ThreadStore::list_events_of_kind`] reads the log with: public so a
 /// test can seed more than one page and see the default cross the boundary.
-pub const KIND_PAGE: u32 = 500;
+pub const EVENTS_OF_KIND_PAGE: u32 = 500;
 
 /// What [`ThreadStore::list_events_of_kind`] answers when a store does not override it: the
 /// thread's log read forward in pages through [`ThreadStore::list_events`] and filtered by kind.
@@ -1721,7 +1721,9 @@ pub async fn list_events_of_kind_filtering<S: ThreadStore + ?Sized>(
     let mut kept: Vec<Event> = Vec::new();
     let mut after = after;
     while (kept.len() as u32) < limit {
-        let page = store.list_events(thread, after, KIND_PAGE).await?;
+        let page = store
+            .list_events(thread, after, EVENTS_OF_KIND_PAGE)
+            .await?;
         let Some(last) = page.last() else { break };
         after = last.seq;
         for event in page {

@@ -1984,12 +1984,7 @@ impl ThreadStore for SqliteStore {
                 conn,
                 "SELECT seq, at, kind, actor, data FROM events \
                  WHERE thread_id = ?1 AND kind = ?2 AND seq > ?3 ORDER BY seq LIMIT ?4",
-                &[
-                    &thread.0.to_string(),
-                    &kind,
-                    &after,
-                    &i64::from(limit),
-                ],
+                &[&thread.0.to_string(), &kind, &after, &i64::from(limit)],
                 |row| event_from_row(thread, row),
             )
         })

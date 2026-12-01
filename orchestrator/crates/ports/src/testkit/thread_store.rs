@@ -1127,10 +1127,26 @@ pub async fn list_events_of_kind_after_limit<S: ThreadStore>(store: S) {
             .unwrap(),
     );
     // Exactly that kind, oldest first: not the log, and nothing of another thread's.
-    assert_of_kind(&store, thread_id(1), EventKind::UserMessage, 0, 100, &[1, 2, 4, 6]).await;
+    assert_of_kind(
+        &store,
+        thread_id(1),
+        EventKind::UserMessage,
+        0,
+        100,
+        &[1, 2, 4, 6],
+    )
+    .await;
     assert_of_kind(&store, thread_id(1), EventKind::Artifact, 0, 100, &[3, 5]).await;
     // `after` is exclusive, `limit` bounds the rows kept, and both narrow the kind's own sequence.
-    assert_of_kind(&store, thread_id(1), EventKind::UserMessage, 2, 100, &[4, 6]).await;
+    assert_of_kind(
+        &store,
+        thread_id(1),
+        EventKind::UserMessage,
+        2,
+        100,
+        &[4, 6],
+    )
+    .await;
     assert_of_kind(&store, thread_id(1), EventKind::UserMessage, 0, 2, &[1, 2]).await;
     assert_of_kind(&store, thread_id(1), EventKind::UserMessage, 4, 1, &[6]).await;
     assert_of_kind(&store, thread_id(1), EventKind::UserMessage, 6, 100, &[]).await;
@@ -9276,4 +9292,80 @@ pub async fn a_person_under_the_limit_sees_no_change<S: ThreadStore>(store: S) {
         admit(3, 3, alice()).await,
         Admission::Admitted(CommitOutcome::Applied { .. })
     ));
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use crate::memory::MemoryStore;
+
+    /// The provided `list_events_of_kind` reads the log in pages of
+    /// [`EVENTS_OF_KIND_PAGE`](crate::EVENTS_OF_KIND_PAGE), so a store that does not override it
+    /// must still find the events past the first page: a filter that stopped at one page would
+    /// answer none of them here.
+    #[tokio::test]
+    async fn the_default_kind_read_crosses_a_page() {
+        let store = MemoryStore::new();
+        let page = usize::try_from(crate::EVENTS_OF_KIND_PAGE).unwrap();
+        let artifact = |i: usize| NewEvent {
+            at: t0(),
+            actor: Actor::agent(&AgentId::new("coder"), None),
+            body: EventBody::Artifact(orch_core::ArtifactData {
+                name: format!("a{i}"),
+                mime_type: None,
+                uri: None,
+                text: None,
+                file: None,
+            }),
+            idempotency_key: None,
+        };
+        // Two full pages of what is not asked for, then the person's three messages: seqs
+        // `2 * page + 1` to `2 * page + 3`.
+        let mut events: Vec<NewEvent> = (0..page * 2).map(artifact).collect();
+        events.push(user_event("one", None));
+        events.push(user_event("two", None));
+        events.push(user_event("three", None));
+        store
+            .create_thread(
+                new_thread(&alice(), 1),
+                commit(ThreadState::Queued, events, vec![]),
+            )
+            .await
+            .unwrap();
+        let last = i64::try_from(page * 2).unwrap();
+        let default = crate::list_events_of_kind_filtering(
+            &store,
+            thread_id(1),
+            EventKind::UserMessage,
+            0,
+            10,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            default.iter().map(|e| e.seq).collect::<Vec<_>>(),
+            vec![last + 1, last + 2, last + 3]
+        );
+        // And `limit` still bounds it: two of the three, from the third page.
+        let default = crate::list_events_of_kind_filtering(
+            &store,
+            thread_id(1),
+            EventKind::UserMessage,
+            0,
+            2,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            default.iter().map(|e| e.seq).collect::<Vec<_>>(),
+            vec![last + 1, last + 2]
+        );
+        // The memory store's override answers the same, page or no page.
+        let override_ = store
+            .list_events_of_kind(thread_id(1), EventKind::UserMessage, 0, 10)
+            .await
+            .unwrap();
+        assert_eq!(override_.len(), 3);
+    }
 }
