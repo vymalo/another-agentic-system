@@ -1059,6 +1059,88 @@ pub async fn list_events_after_limit<S: ThreadStore>(store: S) {
     );
 }
 
+/// The kind-filtered read, with the provided default (the log read and filtered in Rust) beside it:
+/// an override must answer exactly what the default would, argument for argument. That equality is
+/// the property the default protects — a store that has not written the query keeps the meaning,
+/// and a store that has written it may not change it.
+async fn assert_of_kind<S: ThreadStore>(
+    store: &S,
+    thread: ThreadId,
+    kind: EventKind,
+    after: i64,
+    limit: u32,
+    expected: &[i64],
+) {
+    let got = store
+        .list_events_of_kind(thread, kind, after, limit)
+        .await
+        .unwrap();
+    assert_eq!(
+        got.iter().map(|e| e.seq).collect::<Vec<_>>(),
+        expected,
+        "{kind:?} after {after}, limit {limit}"
+    );
+    let default = crate::list_events_of_kind_filtering(store, thread, kind, after, limit)
+        .await
+        .unwrap();
+    assert_eq!(
+        got, default,
+        "{kind:?} after {after}, limit {limit}: the store must equal the provided default"
+    );
+}
+
+pub async fn list_events_of_kind_after_limit<S: ThreadStore>(store: S) {
+    seed(&store, &alice(), 1).await;
+    seed(&store, &alice(), 2).await;
+    let artifact = |name: &str| NewEvent {
+        at: t0(),
+        actor: Actor::agent(&AgentId::new("coder"), None),
+        body: EventBody::Artifact(orch_core::ArtifactData {
+            name: name.to_owned(),
+            mime_type: None,
+            uri: None,
+            text: None,
+            file: None,
+        }),
+        idempotency_key: None,
+    };
+    // Thread 1 after the seed's message (seq 1): a person, an artifact, a person, an artifact, a
+    // person — seqs 2 to 6, so the kinds interleave and a wrong filter shows.
+    applied(
+        store
+            .commit(
+                thread_id(1),
+                1,
+                commit(
+                    ThreadState::Working,
+                    vec![
+                        user_event("u2", None),
+                        artifact("a"),
+                        user_event("u3", None),
+                        artifact("b"),
+                        user_event("u4", None),
+                    ],
+                    vec![],
+                ),
+            )
+            .await
+            .unwrap(),
+    );
+    // Exactly that kind, oldest first: not the log, and nothing of another thread's.
+    assert_of_kind(&store, thread_id(1), EventKind::UserMessage, 0, 100, &[1, 2, 4, 6]).await;
+    assert_of_kind(&store, thread_id(1), EventKind::Artifact, 0, 100, &[3, 5]).await;
+    // `after` is exclusive, `limit` bounds the rows kept, and both narrow the kind's own sequence.
+    assert_of_kind(&store, thread_id(1), EventKind::UserMessage, 2, 100, &[4, 6]).await;
+    assert_of_kind(&store, thread_id(1), EventKind::UserMessage, 0, 2, &[1, 2]).await;
+    assert_of_kind(&store, thread_id(1), EventKind::UserMessage, 4, 1, &[6]).await;
+    assert_of_kind(&store, thread_id(1), EventKind::UserMessage, 6, 100, &[]).await;
+    assert_of_kind(&store, thread_id(1), EventKind::UserMessage, 0, 0, &[]).await;
+    // A kind the thread has none of, a thread that does not exist, and another thread's log.
+    assert_of_kind(&store, thread_id(1), EventKind::AgentMessage, 0, 100, &[]).await;
+    assert_of_kind(&store, thread_id(404), EventKind::UserMessage, 0, 100, &[]).await;
+    assert_of_kind(&store, thread_id(2), EventKind::UserMessage, 0, 100, &[1]).await;
+}
+
 pub async fn claim_once_and_concurrent_claimers<S: ThreadStore>(store: S) {
     for n in 1..=6 {
         seed(&store, &alice(), n).await;

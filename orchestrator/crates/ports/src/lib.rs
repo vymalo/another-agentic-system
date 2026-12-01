@@ -179,7 +179,7 @@ pub use store::{
     Commit, CommitOutcome, ForkOrigin, IdleThread, Lease, ListOrder, MAX_CHILD_SESSION_CHARS,
     NewEvent, NewOutbox, NewThreadRecord, OutboxFinal, OutboxId, OutboxItem, OutboxKind,
     OutboxPayload, OutboxStats, OutboxStatus, Place, SharingChange, StoreError, ThreadListing,
-    ThreadStore,
+    ThreadStore, KIND_PAGE, list_events_of_kind_filtering,
 };
 pub use teams::{
     MAX_TEAM_PRESETS, StoredTeamPreset, TEAM_PRESET_PAGE, TeamPresetPage, TeamPresetRevision,

@@ -1968,6 +1968,34 @@ impl ThreadStore for SqliteStore {
         .await
     }
 
+    async fn list_events_of_kind(
+        &self,
+        thread: ThreadId,
+        kind: EventKind,
+        after: i64,
+        limit: u32,
+    ) -> Result<Vec<Event>, StoreError> {
+        // SQLite has no `(thread_id, kind, seq)` index (its primary key is `(thread_id, seq)`), so
+        // this walks the thread's rows forward and filters the kind, as the provided default does —
+        // in one statement, and decoding only the rows it keeps.
+        let kind = kind.as_str();
+        self.call(move |conn| {
+            rows(
+                conn,
+                "SELECT seq, at, kind, actor, data FROM events \
+                 WHERE thread_id = ?1 AND kind = ?2 AND seq > ?3 ORDER BY seq LIMIT ?4",
+                &[
+                    &thread.0.to_string(),
+                    &kind,
+                    &after,
+                    &i64::from(limit),
+                ],
+                |row| event_from_row(thread, row),
+            )
+        })
+        .await
+    }
+
     async fn latest_events(
         &self,
         thread: ThreadId,

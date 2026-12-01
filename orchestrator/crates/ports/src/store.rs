@@ -1359,6 +1359,29 @@ pub trait ThreadStore:
         limit: u32,
     ) -> impl Future<Output = Result<Vec<Event>, StoreError>> + Send;
 
+    /// The events of `thread` whose kind is `kind`, with `seq > after`, oldest first, at most
+    /// `limit` of them: [`list_events`](Self::list_events) narrowed by kind, and exactly what it
+    /// would answer filtered in Rust.
+    ///
+    /// A caller that wants one kind of a thread's log (the person's own words, an artifact, a
+    /// catalog) says so, so that a store can answer from an index of `(thread, kind, seq)` and
+    /// read the rows it needs instead of paging the whole log.
+    ///
+    /// **Provided**: the default reads the thread's log in pages through
+    /// [`list_events`](Self::list_events) and keeps the events of that kind, so an implementer
+    /// that has not written the query keeps compiling — and **reads more than it needs**: every
+    /// row of the log up to the last event it keeps, rather than `limit` rows. Every store of
+    /// this repository overrides it.
+    fn list_events_of_kind(
+        &self,
+        thread: ThreadId,
+        kind: EventKind,
+        after: i64,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<Event>, StoreError>> + Send {
+        list_events_of_kind_filtering(self, thread, kind, after, limit)
+    }
+
     /// Whether an event of `thread` carries the idempotency `key` (the first event of a commit
     /// carries the key itself): a repeat of that request is a replay, and
     /// [`commit`](Self::commit) will answer [`CommitOutcome::Duplicate`] to it. A read, so a
@@ -1676,6 +1699,41 @@ pub trait ThreadStore:
         source: &str,
         idempotency_key: &str,
     ) -> impl Future<Output = Result<Option<InboxItem>, StoreError>> + Send;
+}
+
+/// The page size the provided [`ThreadStore::list_events_of_kind`] reads the log with: public so a
+/// test can seed more than one page and see the default cross the boundary.
+pub const KIND_PAGE: u32 = 500;
+
+/// What [`ThreadStore::list_events_of_kind`] answers when a store does not override it: the
+/// thread's log read forward in pages through [`ThreadStore::list_events`] and filtered by kind.
+///
+/// Public because it *is* the property an override must keep — the conformance testkit holds every
+/// store's `list_events_of_kind` to this, argument for argument — and because a caller that wants
+/// the plain read has a name for it. It reads the log, so it is never the faster path.
+pub async fn list_events_of_kind_filtering<S: ThreadStore + ?Sized>(
+    store: &S,
+    thread: ThreadId,
+    kind: EventKind,
+    after: i64,
+    limit: u32,
+) -> Result<Vec<Event>, StoreError> {
+    let mut kept: Vec<Event> = Vec::new();
+    let mut after = after;
+    while (kept.len() as u32) < limit {
+        let page = store.list_events(thread, after, KIND_PAGE).await?;
+        let Some(last) = page.last() else { break };
+        after = last.seq;
+        for event in page {
+            if event.kind() == kind {
+                kept.push(event);
+                if kept.len() as u32 == limit {
+                    return Ok(kept);
+                }
+            }
+        }
+    }
+    Ok(kept)
 }
 
 #[cfg(test)]

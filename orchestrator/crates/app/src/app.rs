@@ -2468,11 +2468,12 @@ impl<P: Ports> App<P> {
     /// without the form the orchestrator cannot tell a typed field from a chosen option. Empty for
     /// a thread that does not exist.
     ///
-    /// The log is read forward in pages through [`ThreadStore::list_events`], up to the thread's
-    /// `last_seq`; nothing new is asked of the store (no store reads by kind, and a trait method
-    /// would break every implementer), so the read is O(log) per ask send, and what is kept while
-    /// paging is bounded by the builder. No user check: the dispatcher reads it for the thread an
-    /// ask is on.
+    /// The thread's `user_message` events are read forward in pages through
+    /// [`ThreadStore::list_events_of_kind`], up to the thread's `last_seq`: the store answers from
+    /// its index of `(thread, kind, seq)`, so a thread of 5 000 events costs the messages it holds
+    /// rather than 5 000 rows (ANR-1717). A store that has not written the query keeps compiling
+    /// and reads the whole log, as this used to. What is kept while paging is bounded by the
+    /// builder. No user check: the dispatcher reads it for the thread an ask is on.
     ///
     /// # Errors
     ///
@@ -2485,7 +2486,9 @@ impl<P: Ports> App<P> {
         let mut said = PersonSaidBuilder::new();
         let mut after = 0;
         'pages: while after < thread.last_seq {
-            let page = store.list_events(id, after, LOG_PAGE).await?;
+            let page = store
+                .list_events_of_kind(id, orch_core::EventKind::UserMessage, after, LOG_PAGE)
+                .await?;
             let Some(last) = page.last() else { break };
             after = last.seq;
             for event in page {

@@ -1658,6 +1658,31 @@ impl ThreadStore for MemoryStore {
         })
     }
 
+    async fn list_events_of_kind(
+        &self,
+        thread: ThreadId,
+        kind: EventKind,
+        after: i64,
+        limit: u32,
+    ) -> Result<Vec<Event>, StoreError> {
+        // A `Vec` per thread in `seq` order: the same walk as the provided default, keeping only
+        // the asked kind instead of paging.
+        self.inner.with(|inner| {
+            Ok(inner
+                .threads
+                .get(&thread)
+                .map(|e| {
+                    e.events
+                        .iter()
+                        .filter(|s| s.event.seq > after && s.event.kind() == kind)
+                        .take(limit as usize)
+                        .map(|s| s.event.clone())
+                        .collect()
+                })
+                .unwrap_or_default())
+        })
+    }
+
     async fn key_recorded(&self, thread: ThreadId, key: &str) -> Result<bool, StoreError> {
         Ok(self.inner.with(|state| {
             state

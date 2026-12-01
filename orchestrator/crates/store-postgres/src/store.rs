@@ -2307,6 +2307,31 @@ impl ThreadStore for PgStore {
         .collect()
     }
 
+    async fn list_events_of_kind(
+        &self,
+        thread: ThreadId,
+        kind: EventKind,
+        after: i64,
+        limit: u32,
+    ) -> Result<Vec<Event>, StoreError> {
+        // `events_thread_kind_seq` (migration 0045) is `(thread_id, kind, seq DESC)`: this reads
+        // the asked kind's rows alone, forward along that index, and stops at `limit`.
+        query(
+            "SELECT seq, at, kind, actor, data FROM events \
+             WHERE thread_id = $1 AND kind = $2 AND seq > $3 ORDER BY seq LIMIT $4",
+        )
+        .bind(thread.0)
+        .bind(kind.as_str())
+        .bind(after)
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(store_err)?
+        .iter()
+        .map(|row| event_from_row(thread, row))
+        .collect()
+    }
+
     async fn ui_catalog_event(
         &self,
         thread: ThreadId,
