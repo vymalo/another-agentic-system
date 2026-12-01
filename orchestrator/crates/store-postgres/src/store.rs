@@ -83,7 +83,6 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0043_owner_functions_pin_search_path.sql",
         "0044_user_memories.sql",
         "0045_search_indexes.sql",
-        "0046_events_kind_index.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
