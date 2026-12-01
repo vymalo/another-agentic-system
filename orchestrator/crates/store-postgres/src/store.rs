@@ -2373,6 +2373,28 @@ impl ThreadStore for PgStore {
         .collect()
     }
 
+    async fn user_messages(
+        &self,
+        thread: ThreadId,
+        after: i64,
+        limit: u32,
+    ) -> Result<Vec<Event>, StoreError> {
+        // the index `events_thread_kind_seq` (migration 0045) is this statement
+        query(
+            "SELECT seq, at, kind, actor, data FROM events \
+             WHERE thread_id = $1 AND kind = 'user_message' AND seq > $2 ORDER BY seq LIMIT $3",
+        )
+        .bind(thread.0)
+        .bind(after)
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(store_err)?
+        .iter()
+        .map(|row| event_from_row(thread, row))
+        .collect()
+    }
+
     async fn messages_since(
         &self,
         owner: &UserId,

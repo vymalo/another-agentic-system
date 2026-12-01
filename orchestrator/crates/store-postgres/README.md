@@ -4,6 +4,7 @@ The Postgres implementation of the orchestrator's `ThreadStore` (and its prompt 
 `Wakeup`, `UsageLedger`, `UserToolServerStore` and `PendingAuthorizations` ports (`tokio-postgres` and `deadpool-postgres`, `LISTEN/NOTIFY`,
 embedded migrations). Until sys#382 E1c it was on sqlx 0.9: [What changed with the driver](#what-changed-with-the-driver).
 
+
 ## Where it sits
 
 An **adapter** of the ports in [`orch-ports`](../ports/README.md), checked by
