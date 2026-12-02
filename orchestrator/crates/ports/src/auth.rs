@@ -470,8 +470,30 @@ mod tests {
         assert!(shown.contains("redacted"));
         assert_eq!(
             format!("{:?}", Credentials::default()),
-            "Credentials { bearer: None, identity_header: None, dpop: None }"
+            "Credentials { bearer: None, identity_header: None, dpop: None, edge: EdgeCredentials { peer: None, verified: None, sub: None, account_id: None, device: None, kind: None } }"
         );
+    }
+
+    #[test]
+    fn an_edge_stamp_never_prints_the_person() {
+        let c = Credentials {
+            edge: EdgeCredentials {
+                peer: Some("10.0.0.1".parse().unwrap()),
+                verified: Some("1"),
+                sub: Some("sub-secret-4711"),
+                account_id: Some("sub-secret-4711"),
+                device: Some("device-secret-9"),
+                kind: Some("phone"),
+            },
+            ..Credentials::default()
+        };
+        let shown = format!("{c:?}");
+        assert!(!shown.contains("secret"), "{shown}");
+        assert!(
+            shown.contains("redacted") && shown.contains("phone"),
+            "{shown}"
+        );
+        assert!(c.edge.is_stamped() && !EdgeCredentials::default().is_stamped());
     }
 
     #[tokio::test]
