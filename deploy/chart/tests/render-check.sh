@@ -3156,6 +3156,30 @@ check "bff only: a BFF namespace without pod labels is refused (an empty selecto
 check "bff only: BFF pod labels without a namespace are refused" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" --set edge.enabled=false --set ingress.enabled=false --set-json 'networkPolicy.bff.matchLabels={"app.kubernetes.io/name":"bff"}'
 check "bff only: with the policies off, no BFF is needed" renders --set edge.enabled=false --set ingress.enabled=false --set networkPolicy.enabled=false
 
+# `networkPolicy.callers`: callers of the API port by any name, each a namespace and pod labels, beside or instead of `bff`. Empty by
+# default, so every render above (and `bff` alone) is unchanged; with the edge off, `bff` or one caller is required.
+orch_peers() { doc NetworkPolicy another-agentic-orchestrator | awk '
+  /^  ingress:/ { i = 1 }
+  i && /^    - from:/ { f = 1; next }
+  f && /^      ports:/ { exit }
+  f && /^        - / { n++ }
+  END { print n + 0 }'; }
+no_bff='networkPolicy.bff={"namespace":"","matchLabels":{}}'
+edge_caller='networkPolicy.callers=[{"namespace":"platform-edge","matchLabels":{"app.kubernetes.io/name":"edge"}}]'
+render -f "$bff_values" --set-json "$no_bff" --set-json "$edge_caller"
+check "callers: with no bff, the orchestrator's policy admits exactly the one caller" test "$(orch_peers)" -eq 1
+check "callers: the caller's namespace and pod labels are its peer" line_after "$out" 'kubernetes.io/metadata.name: "platform-edge"$' 3 '^              app.kubernetes.io/name: edge$'
+check "callers: the BFF is not a peer" dlacks NetworkPolicy another-agentic-orchestrator 'kubernetes.io/metadata.name: "bff"'
+render -f "$bff_values" --set-json "$edge_caller"
+check "callers: beside bff, the policy admits both" test "$(orch_peers)" -eq 2
+check "callers: bff still renders with a caller beside it" dhas NetworkPolicy another-agentic-orchestrator 'kubernetes.io/metadata.name: "bff"'
+render --set-json "$edge_caller"
+check "callers: with the edge on, the caller is one more peer" dhas NetworkPolicy another-agentic-orchestrator 'kubernetes.io/metadata.name: "platform-edge"'
+refused_says "needs networkPolicy.bff or networkPolicy.callers" "callers: the edge off with neither bff nor a caller" -f "$bff_values" --set-json "$no_bff"
+refused_says "networkPolicy.callers[0].matchLabels must be a map of labels" "callers: a caller with no pod labels" --set-json 'networkPolicy.callers=[{"namespace":"platform-edge"}]'
+refused_says "networkPolicy.callers[0].namespace must be a Kubernetes namespace name" "callers: a caller with no namespace" --set-json 'networkPolicy.callers=[{"matchLabels":{"app":"edge"}}]'
+refused_says "networkPolicy.callers must be a list" "callers: a map instead of a list" --set-json 'networkPolicy.callers={"namespace":"platform-edge"}'
+
 # ---- An external database: `database.external` (README.md, "An external database") ---------------------------------------------------------
 # On: no CNPG Cluster, Database, Pooler or role, and the orchestrator mounts the key of the deployer's Secret. Off (the default): nothing of it, and the
 # Cluster and the `<cluster>-app` Secret are what they were (the goldens above hold the rest byte for byte).
@@ -3245,6 +3269,54 @@ done
 refused_says "orchestrator.database.pool.maxConnections is a whole number" "pool: a size that is text" --set-string orchestrator.database.pool.maxConnections=ten
 refused_says "minConnections (11) must be at most the pool size" "pool: a minimum above the default size of 10" --set orchestrator.database.pool.minConnections=11
 refused_says "minConnections (5) must be at most the pool size" "pool: a minimum above the size set" --set orchestrator.database.pool.maxConnections=4 --set orchestrator.database.pool.minConnections=5
+
+# ---- The edge's identity stamp (ADR 0119): `auth.mode`, `jwt` by default ---------------------------------------------------
+# Default, the ConfigMap's header and its `auth` section are tests/golden/auth-default.yaml, byte for byte: the text of the chart before
+# `auth.mode` was a value, so the default render and the orchestrator's `checksum/config` do not move (with UPDATE_GOLDEN=1 it becomes the
+# golden instead). An edge mode writes `auth.edge` and the default role; what the orchestrator refuses at start is refused at render.
+auth_section() { # the ConfigMap's emitted comments, then config.yaml's `auth:` up to the next top-level key
+  doc ConfigMap another-agentic-orchestrator | grep '^# '
+  awk '/^auth:$/ { on = 1; print; next } on && /^[^ ]/ { on = 0 } on' "$cfg"
+}
+golden_auth() {
+  if [ -n "${UPDATE_GOLDEN:-}" ]; then auth_section > "$chart/tests/golden/auth-default.yaml"; else auth_section | cmp -s - "$chart/tests/golden/auth-default.yaml"; fi
+}
+render
+config_of config.yaml "$cfg"
+check "edge stamp off by default: the ConfigMap's header and auth section are the golden's, byte for byte (tests/golden/auth-default.yaml)" golden_auth
+check "edge stamp off by default: values.yaml says auth.mode jwt, no trusted peers, no default role" sh -c "
+  grep -Eq '^  mode: jwt$' '$chart/values.yaml' && grep -Eq '^    trustedPeers: \[\]$' '$chart/values.yaml' && grep -Eq '^  defaultRole: null$' '$chart/values.yaml'"
+check "edge stamp off by default: no auth.edge key" cfg_lacks '^  edge:$'
+
+render --set auth.mode=jwt_or_edge --set auth.userClaim=sub --set 'auth.edge.trustedPeers={10.42.0.0/16,fd00::/8}' --set auth.defaultRole=user
+config_of config.yaml "$cfg"
+check "auth.mode jwt_or_edge: auth.mode is jwt_or_edge" cfg_has '^  mode: jwt_or_edge$'
+check "auth.mode jwt_or_edge: the token is still read (auth.jwt, userClaim sub)" cfg_all '^  jwt:$' '^    userClaim: "sub"$'
+check "auth.mode jwt_or_edge: auth.edge.trustedPeers lists the peers, in order" line_after "$cfg" '^  edge:$' 2 '^      - "10\.42\.0\.0/16"$'
+check "auth.mode jwt_or_edge: the second peer follows the first" line_after "$cfg" '^      - "10\.42\.0\.0/16"$' 1 '^      - "fd00::/8"$'
+check "auth.mode jwt_or_edge: defaultRole is the role named" cfg_has '^  defaultRole: "user"$'
+check "auth.mode jwt_or_edge: the ConfigMap's header says auth.mode and defaultRole are values" dhas ConfigMap another-agentic-orchestrator '^# .auth\.mode., .auth\.edge. and .defaultRole. are values \(ADR 0119\)\.$'
+check "auth.mode jwt_or_edge: the header no longer says they are not values" dlacks ConfigMap another-agentic-orchestrator 'are written here and are not values'
+
+render --set auth.mode=edge --set 'auth.edge.trustedPeers={10.42.0.0/16}' --set auth.defaultRole=user
+config_of config.yaml "$cfg"
+check "auth.mode edge: auth.mode is edge" cfg_has '^  mode: edge$'
+check "auth.mode edge: no auth.jwt (the orchestrator refuses a section that does nothing)" cfg_lacks '^  jwt:$'
+check "auth.mode edge: auth.edge.trustedPeers is written" line_after "$cfg" '^  edge:$' 2 '^      - "10\.42\.0\.0/16"$'
+
+refused_says "auth.mode edge needs auth.edge.trustedPeers" "edge stamp: auth.mode edge with no trusted peers" --set auth.mode=edge
+refused_says "auth.mode jwt_or_edge needs auth.edge.trustedPeers" "edge stamp: auth.mode jwt_or_edge with no trusted peers" --set auth.mode=jwt_or_edge --set auth.userClaim=sub --set auth.defaultRole=user
+refused_says 'auth.defaultRole: "admin" holds admin' "edge stamp: a default role that holds admin, with an edge mode" --set auth.mode=jwt_or_edge --set auth.userClaim=sub --set 'auth.edge.trustedPeers={10.42.0.0/16}' --set auth.defaultRole=admin
+refused_says 'auth.defaultRole: "admin" holds admin' "edge stamp: a default role that holds admin, with jwt" --set auth.defaultRole=admin
+refused_says 'auth.defaultRole: "nobody" is not a role of auth.roles' "edge stamp: a default role auth.roles does not name" --set auth.defaultRole=nobody
+refused_says "auth.defaultRole must be null or the name of a role" "edge stamp: an empty default role" --set-string auth.defaultRole=
+refused_says "auth.mode must be jwt, jwt_or_edge or edge, got proxy_header" "edge stamp: a header mode" --set auth.mode=proxy_header
+refused_says "auth.mode must be jwt, jwt_or_edge or edge, got internal" "edge stamp: the development mode" --set auth.mode=internal
+refused_says "auth.edge.trustedPeers only applies with auth.mode edge or jwt_or_edge" "edge stamp: trusted peers with auth.mode jwt" --set 'auth.edge.trustedPeers={10.42.0.0/16}'
+refused_says "auth.mode jwt_or_edge needs auth.userClaim: sub" "edge stamp: jwt_or_edge with the e-mail as the user" --set auth.mode=jwt_or_edge --set 'auth.edge.trustedPeers={10.42.0.0/16}'
+refused_says "auth.edge.trustedPeers[0] must be a CIDR range" "edge stamp: a peer with no prefix length" --set auth.mode=edge --set 'auth.edge.trustedPeers={10.42.0.1}'
+refused_says "is listed more than once" "edge stamp: a peer listed twice" --set auth.mode=edge --set 'auth.edge.trustedPeers[0]=10.42.0.0/16' --set 'auth.edge.trustedPeers[1]=10.42.0.0/16'
+refused_says "auth.mode edge needs auth.browser.enabled: false" "edge stamp: tokens in the browser with auth.mode edge" --set auth.mode=edge --set 'auth.edge.trustedPeers={10.42.0.0/16}' --set auth.browser.enabled=true
 
 # ---- The shipped values.yaml --------------------------------------------------------------------------------------------
 check "values.yaml leaves the deployment's own values empty (host, issuer, model)" sh -c "

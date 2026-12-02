@@ -110,6 +110,15 @@ spec:
             matchLabels:
               {{- toYaml .Values.networkPolicy.bff.matchLabels | nindent 14 }}
         {{- end }}
+        {{- range .Values.networkPolicy.callers }}
+        # A caller of the deployment's (`networkPolicy.callers`).
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .namespace | quote }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .matchLabels | nindent 14 }}
+        {{- end }}
       ports:
         - protocol: TCP
           port: 8080

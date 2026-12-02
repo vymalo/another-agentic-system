@@ -38,7 +38,7 @@ flowchart LR
 | Object | What |
 |---|---|
 | `Deployment` orchestrator | one process, `server.role: all`; **one replica, `Recreate`** (the artifact store is a directory on a ReadWriteOnce volume, [ADR 0032](../../docs/decisions/0032-files-from-agents-live-in-an-artifact-store.md)); uid 65532, read-only root; probes `/healthz`, `/readyz` (503 until the issuer's keys are fetched); restarts on a new ConfigMap |
-| `ConfigMap` orchestrator | `config.yaml` and `agents.yaml`; no secret in it, only `{ file }`/`{ env }` references; `server.environment: production`, `auth.mode: jwt`, `defaultRole: null` are not values |
+| `ConfigMap` orchestrator | `config.yaml` and `agents.yaml`; no secret in it, only `{ file }`/`{ env }` references; `server.environment: production` is not a value. `auth.mode` and `auth.defaultRole` are values, `jwt` and `null` by default ([the edge's identity stamp](#the-edges-identity-stamp-adr-0119)) |
 | `PersistentVolumeClaim` | `<fullname>-artifacts`, kept when the release goes (`helm.sh/resource-policy: keep`, Argo `Delete=false,Prune=false`); not rendered with [`orchestrator.artifacts.store: s3`](#artifacts-in-s3-and-rustfs) |
 | `Deployment` web | the web's static export served by Caddy ([`web/Caddyfile`](../../web/Caddyfile): the shells of `/threads/*` and `/s/*`, the headers and the content security policy's header half), built with `NEXT_PUBLIC_SIGN_IN_PATH=/oauth2/start` ([`web.yml`](../../.github/workflows/web.yml)); not rendered with `web.enabled: false` ([the BFF-only shape](#the-bff-only-shape-the-web-and-the-edge-off)) |
 | `Deployment` oauth2-proxy | `v7.15.5`, provider `keycloak-oidc`, auth_request mode, secrets from the environment; not rendered with `edge.enabled: false` |
@@ -53,7 +53,7 @@ flowchart LR
 | `Deployment` chat + `ConfigMap` | `adam-agent` (the adam image, entrypoint replaced) over [`files/chat/`](files/chat/) (`instructions.md`, the `subagents/` and the `modes/` a person picks from, `agent-mode/v1`), copies of `dev/agents/chat/agent/` that CI keeps equal; see [the chat agent's helpers](#the-chat-agents-helpers) |
 | `Deployment` + `Service` + `ConfigMap` oauth2-redis, `ExternalSecret`, `NetworkPolicy` | **off by default** (`oauth2Proxy.sessionStore: redis`): [a small Redis for oauth2-proxy's sessions](#sessions-in-redis); uid 999, read-only root, no persistence unless asked; reached by oauth2-proxy only |
 | `Deployment` + `Service` websearch, `ExternalSecret`, `NetworkPolicy` | **off by default** (`webSearch.enabled`): [our search pod](#web-search-and-context7), `dev/searxng-mcp` on Brave; uid 1000, read-only root; probes `/healthz`; a fourth ExternalSecret and a sixth NetworkPolicy when on |
-| `NetworkPolicy` ×5 | ingress to each pod only from the pods that need it; egress open (the search pod's is closed: DNS and the public internet). Four with `web.enabled: false` (the web's goes), three with `edge.enabled: false` (the edge's and oauth2-proxy's go), and the orchestrator's admits `networkPolicy.bff` ([the BFF-only shape](#the-bff-only-shape-the-web-and-the-edge-off)) |
+| `NetworkPolicy` ×5 | ingress to each pod only from the pods that need it; egress open (the search pod's is closed: DNS and the public internet). Four with `web.enabled: false` (the web's goes), three with `edge.enabled: false` (the edge's and oauth2-proxy's go), and the orchestrator's admits `networkPolicy.bff` and `networkPolicy.callers` ([the BFF-only shape](#the-bff-only-shape-the-web-and-the-edge-off)) |
 | `Ingress` + `Deployment` + `Service` + `ConfigMap` files, `NetworkPolicy` | **off by default** (`rustfs.ingress.enabled`, needs `rustfs.enabled`): [the public files host of RustFS](#the-files-host-adr-0058), a Traefik `Ingress` with TLS in front of a small Caddy proxy (the edge's image) in front of the RustFS Service; uid 65532, read-only root, TCP probes; the proxy routes the artifact keys of the bucket and nothing else; in from the ingress controller's namespace, out to DNS and RustFS |
 
 ```sh
@@ -122,8 +122,12 @@ commented; the ones that matter:
 | `auth.clientId` | `another-agentic` | the Keycloak client: oauth2-proxy's `--client-id`, the default audience, `--allowed-role=<clientId>:<allowedRole>` |
 | `auth.audiences`, `userClaim`, `rolesClaim`, `allowedRole` | `[]` (= the client id), `email`, `agentic_roles`, `user` | `auth.jwt.*` of the orchestrator. Behind the deployment's own BFF, with this chart's web and edge off, `userClaim: sub` and an `orchestrator` audience ([the BFF-only shape](#the-bff-only-shape-the-web-and-the-edge-off)) |
 | `auth.roles` | `user`, `admin`, both `scope: own` and both holding `thread.delete` | `auth.roles` of the orchestrator; a scope of `any` is refused. **A role you write yourself does not get `thread.delete` by itself** ([ADR 0043](../../docs/decisions/0043-deleting-a-thread-erases-it.md)): without it a person cannot delete a thread (403), which is how a legal hold is made, and the operator then erases them |
+| `auth.mode` | `jwt` | `auth.mode` of the orchestrator: `jwt`, `jwt_or_edge` or `edge` ([the edge's identity stamp](#the-edges-identity-stamp-adr-0119)). `edge` writes no `auth.jwt`. **Refused:** any other mode (this chart deploys no development or identity-header mode), `jwt_or_edge` without `auth.userClaim: sub`, and `edge` with `auth.browser.enabled` |
+| `auth.edge.trustedPeers` | `[]` | `auth.edge.trustedPeers`: the private ranges (CIDR) of the platform's edge's pods, the only peers whose stamp is trusted. Written only with an edge mode. **Refused:** empty with an edge mode, set with `jwt`, more than 64 ranges, a range listed twice, and a value that is not an address and a prefix length. The orchestrator refuses a range with a public address at start |
+| `auth.defaultRole` | `null` | `auth.defaultRole`: the role of a person whose credential names none of `auth.roles`; `null` refuses that person ([ADR 0033](../../docs/decisions/0033-the-orchestrator-is-an-oauth2-resource-server.md)). **Refused:** a name that is not a role of `auth.roles`, and a role that holds `admin`, whatever the mode |
 | `web.enabled`, `edge.enabled` | `true`, `true` | the chart's two public surfaces. Both off: [the BFF-only shape](#the-bff-only-shape-the-web-and-the-edge-off), where the web's Deployment, Service and mobile-app-links ConfigMap, the edge's Deployment, ConfigMap and Service, oauth2-proxy, the Ingress and the web/oauth2-proxy NetworkPolicies render nothing. **Refused:** `edge.enabled: false` with `ingress.enabled` or `auth.browser.enabled` on, or with `oauth2Proxy.sessionStore: redis`; `web.enabled: false` with the edge on (the edge's catch-all is the web) or with `mobileAppLinks.enabled`; either as a string |
-| `networkPolicy.bff.namespace`, `.matchLabels` | `""`, `{}` | the BFF as a peer of the orchestrator's NetworkPolicy: a namespace and the labels of its pods, rendered as one `namespaceSelector` and one `podSelector`. **Required with `edge.enabled: false` and `networkPolicy.enabled: true`**, because the BFF is then the caller the deployment names. Refused: a namespace without labels or labels without one (an empty selector admits the whole namespace), and a namespace that is not a DNS label |
+| `networkPolicy.bff.namespace`, `.matchLabels` | `""`, `{}` | the BFF as a peer of the orchestrator's NetworkPolicy: a namespace and the labels of its pods, rendered as one `namespaceSelector` and one `podSelector`. **With `edge.enabled: false` and `networkPolicy.enabled: true`, this or one of `networkPolicy.callers` is required**, because the BFF is then the caller the deployment names. Refused: a namespace without labels or labels without one (an empty selector admits the whole namespace), and a namespace that is not a DNS label |
+| `networkPolicy.callers` | `[]` | more callers of the orchestrator's API port, by any name: a list of `{ namespace, matchLabels }`, each rendered as one `namespaceSelector` and one `podSelector` after `bff`. `bff` is one such caller under an older name and keeps working. With an edge mode of `auth.mode`, list only the platform's edge's pods ([the edge's identity stamp](#the-edges-identity-stamp-adr-0119)). Refused: an entry without a namespace or without labels, a namespace that is not a DNS label, and a value that is not a list |
 | `model.baseUrl`, `model.timeoutSecs` | `""`, 20 | one OpenAI-compatible endpoint with `/v1`; empty (and `baseUrlFromSecret` off): no titles, no chat agent |
 | `model.baseUrlFromSecret`, `externalSecrets.properties.modelBaseUrl` | `false`, `model_base_url` | `true`: the address is the AWS property instead of a value ([below](#the-gateways-address-from-the-aws-secret)). **OFF by default; turn it on only once `orchestrator.image.tag` is at or after this feature's merge commit.** Refused: with `model.baseUrl` also set, with no property name, or as a string |
 | `orchestrator.image.tag` | a `sha-<7>` | **bumped by CI**; `web.image.tag` too. A [release](#releases)'s packaged chart has `X.Y.Z` and a `digest` beside each instead (`release-pin.sh`); a version without its digest is refused |
@@ -1060,7 +1064,8 @@ off: `web.enabled: false` and `edge.enabled: false`. Then
 
 - the web's Deployment, Service and mobile-app-links ConfigMap, the edge's Deployment, ConfigMap and Service, oauth2-proxy and
   its ExternalSecret, the edge's Ingress and the `web`/`oauth2-proxy` NetworkPolicies render nothing;
-- the orchestrator's NetworkPolicy admits `networkPolicy.bff` — a namespace and the labels of the BFF's pods — and the chat
+- the orchestrator's NetworkPolicy admits `networkPolicy.bff` — a namespace and the labels of the BFF's pods. It also
+  admits each entry of `networkPolicy.callers`, the same shape under any name. The render needs one of the two. It admits the chat
   agent and `networkPolicy.orchestratorFrom` only if their own values say so;
 - `auth` is the BFF's own token: `userClaim: sub`, `audiences: [orchestrator]` (the audience the deployment's identity provider issues for this API),
   and `rolesClaim` as before (`agentic_roles`). The person is the token's subject; the token rules are those of
@@ -1073,6 +1078,40 @@ off: `web.enabled: false` and `edge.enabled: false`. Then
 [`tests/bff-only.values.yaml`](tests/bff-only.values.yaml) is the shape `render-check.sh` asserts (the absences, the single peer,
 the rendered `auth.jwt`) and that `deploy.yml` has the pinned orchestrator image read with `--print-config`. The `orchestrator`
 audience itself is the deployment's identity provider's to issue (card F9); this chart only names the value.
+
+## The edge's identity stamp (ADR 0119)
+
+The orchestrator can trust the identity that the platform's edge stamps on a request ([ADR
+0119](../../docs/decisions/0119-the-orchestrator-trusts-the-edges-identity-stamp-from-the-edges-peers-only.md),
+[config](../../docs/api/config.md#the-edges-stamp)). The platform's edge is not this chart's Caddy edge. It is off by default,
+and the default render is the one of a chart before these values. To turn it on, set three values. `auth.mode` is `jwt_or_edge`
+(a token when the request has one, else the stamp) or `edge` (the stamp only). `auth.edge.trustedPeers` lists the private ranges
+of the edge's pods. `auth.defaultRole` names the role of a person the edge verified. The edge stamps no roles yet, so every
+person it verifies has the default role, which must not hold `admin`. What the orchestrator would refuse at start, the render
+refuses ([`templates/_validate.tpl`](templates/_validate.tpl)).
+
+```yaml [values]
+auth:
+  mode: jwt_or_edge
+  userClaim: sub
+  edge:
+    trustedPeers: [10.42.0.0/16]
+  defaultRole: user
+```
+
+**A stamp is a header**, and the peer list cannot tell the edge from another pod in the same range. Once the orchestrator trusts
+the stamp, only the edge's pods may reach its port. That is the job of the deployment's NetworkPolicy. With this chart's policy,
+list only the edge's pods in `networkPolicy.callers` (a namespace and pod labels each) and nothing in `networkPolicy.bff`. This
+chart's own Caddy edge and agents also reach the port. The Caddy edge does not remove a client's `x-edge-*` headers. Keep their
+pods outside `trustedPeers`, or use [the BFF-only shape](#the-bff-only-shape-the-web-and-the-edge-off).
+
+```yaml [values]
+networkPolicy:
+  callers:
+    - namespace: platform-edge
+      matchLabels:
+        app.kubernetes.io/name: edge
+```
 
 ## Web search and Context7
 

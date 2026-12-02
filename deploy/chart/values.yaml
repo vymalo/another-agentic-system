@@ -79,6 +79,25 @@ auth:
       permissions: [agent.read, agent.invoke, thread.read, thread.write, thread.delete, artifact.read, admin]
       scope: own
       agents: ["*"]
+  # `auth.mode` of the orchestrator: how a request says who sent it (docs/api/config.md, "The edge's stamp"; ADR 0119).
+  #   jwt          a bearer token from `issuer`, and nothing else. The default: the render is the one of a chart that has never
+  #                heard of the edge's stamp.
+  #   jwt_or_edge  the token when the request has one, else the identity the platform's edge stamps (`x-edge-sub`), trusted
+  #                only from `edge.trustedPeers`. Needs `userClaim: sub`, the peers and, until the edge stamps roles, a
+  #                `defaultRole`.
+  #   edge         the stamp and nothing else: no `auth.jwt` is written, and `auth.browser.enabled` is refused.
+  # The development and header modes (`internal`, `proxy_header`, `jwt_or_proxy_header`) are refused: this chart deploys none.
+  mode: jwt
+  edge:
+    # `auth.edge.trustedPeers`: the private ranges (CIDR, like 10.42.0.0/16) of the pods of the platform's edge. A stamp from
+    # any other peer is a 401. Required by `edge` and `jwt_or_edge`, refused by `jwt` (it would do nothing). The orchestrator
+    # refuses a range with a public address at start. The list cannot tell the edge from another pod of the same range: keep
+    # the orchestrator's NetworkPolicy narrower than it, so that only the edge's pods reach the port.
+    trustedPeers: []
+  # `auth.defaultRole`: the role of a person whose credential names none of `roles`. null: such a person is refused (ADR
+  # 0033). The edge stamps no roles yet, so with an edge mode it is every verified person's role. Refused: a name that is not
+  # a role of `roles`, and a role that holds `admin` (admin is never given by default).
+  defaultRole: null
 
 # Sharing a thread by a revocable link (ADR 0040, docs/api/config.md#sharing). OFF by default: with `disabled` the configuration
 # has no `sharing` key, no role holds `thread.share`, the edge has no extra route and the orchestrator's Secret no extra file, so the
@@ -1199,6 +1218,12 @@ networkPolicy:
   bff:
     namespace: ""
     matchLabels: {}
+  # More callers of the orchestrator's API port, by any name: a list of `{ namespace, matchLabels }`, each the namespace of the
+  # pods and the labels that select them, rendered as one more peer of the orchestrator's policy (`bff` is one such peer under
+  # an older name, and keeps working). Each entry needs both: a namespace without labels admits every pod of it, and labels
+  # without a namespace admit nothing. With `edge.enabled: false` the policy needs `bff` or at least one caller. With an edge
+  # mode of `auth.mode` (ADR 0119), list only the platform's edge's pods: a stamp is a header, and every caller can write one.
+  callers: []
 
 # uid/gid are those of each image: the orchestrator is distroless `nonroot`, the web is `node`, oauth2-proxy
 # and Caddy run as 65532, the adam image as 10001.

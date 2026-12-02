@@ -120,6 +120,10 @@ Authorino's TokenReview admits the orchestrator's pod beside the agents'. */}}
 {{- $b := .Values.networkPolicy.bff -}}
 {{- if and $b $b.namespace $b.matchLabels -}}true{{- end -}}
 {{- end -}}
+{{/* "true" or nothing: whether the orchestrator's policy names a caller of the deployment's, `networkPolicy.bff` or one of `networkPolicy.callers`. */}}
+{{- define "agentic.callers" -}}
+{{- if or (include "agentic.bff" .) .Values.networkPolicy.callers -}}true{{- end -}}
+{{- end -}}
 
 {{/* CNPG Clusters; CNPG makes the Secret <cluster>-app, whose key `uri` is the connection string. */}}
 {{- define "agentic.db.orchestrator" -}}{{- include "agentic.component" (dict "root" . "component" "db") -}}{{- end -}}
@@ -388,6 +392,11 @@ reference to what the orchestrator's ExternalSecret mounts, never a value.
 
 {{/* "true" or nothing: whether the web keeps its own tokens (`auth.browser.enabled`, ADR 0054), and the origin of the issuer (scheme and host), which the web's CSP lets the page connect to. */}}
 {{- define "agentic.browser" -}}{{- if .Values.auth.browser.enabled -}}true{{- end -}}{{- end -}}
+{{/* "true" or nothing: whether `auth.mode` reads the platform's edge's identity stamp (`edge` or `jwt_or_edge`, ADR 0119). */}}
+{{- define "agentic.authEdge" -}}{{- if has (toString .Values.auth.mode) (list "edge" "jwt_or_edge") -}}true{{- end -}}{{- end -}}
+{{/* "true" or nothing: whether `auth` is the chart's default, `auth.mode: jwt` and no `auth.defaultRole`: the render of a chart that has
+     never heard of the edge's stamp (ADR 0119). */}}
+{{- define "agentic.authDefault" -}}{{- if and (eq (toString .Values.auth.mode) "jwt") (kindIs "invalid" .Values.auth.defaultRole) -}}true{{- end -}}{{- end -}}
 {{/* "true" or nothing: whether pages of other origins may call the API (`orchestrator.cors.allowedOrigins`, ADR 0047). */}}
 {{- define "agentic.cors" -}}{{- if .Values.orchestrator.cors.allowedOrigins -}}true{{- end -}}{{- end -}}
 {{- define "agentic.issuerOrigin" -}}{{- regexFind "^https://[^/]+" (toString .Values.auth.issuer) -}}{{- end -}}
