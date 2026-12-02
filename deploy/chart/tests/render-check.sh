@@ -3288,7 +3288,9 @@ check "edge stamp off by default: values.yaml says auth.mode jwt, no trusted pee
   grep -Eq '^  mode: jwt$' '$chart/values.yaml' && grep -Eq '^    trustedPeers: \[\]$' '$chart/values.yaml' && grep -Eq '^  defaultRole: null$' '$chart/values.yaml'"
 check "edge stamp off by default: no auth.edge key" cfg_lacks '^  edge:$'
 
-render --set auth.mode=jwt_or_edge --set auth.userClaim=sub --set 'auth.edge.trustedPeers={10.42.0.0/16,fd00::/8}' --set auth.defaultRole=user
+# An edge mode needs this chart's edge off (the Caddy edge passes a client's `x-edge-*` headers through): the cases below are the
+# BFF-only shape (tests/bff-only.values.yaml: the web and the edge off, `userClaim: sub`).
+render -f "$bff_values" --set auth.mode=jwt_or_edge --set 'auth.edge.trustedPeers={10.42.0.0/16,fd00::/8}' --set auth.defaultRole=user
 config_of config.yaml "$cfg"
 check "auth.mode jwt_or_edge: auth.mode is jwt_or_edge" cfg_has '^  mode: jwt_or_edge$'
 check "auth.mode jwt_or_edge: the token is still read (auth.jwt, userClaim sub)" cfg_all '^  jwt:$' '^    userClaim: "sub"$'
@@ -3298,25 +3300,26 @@ check "auth.mode jwt_or_edge: defaultRole is the role named" cfg_has '^  default
 check "auth.mode jwt_or_edge: the ConfigMap's header says auth.mode and defaultRole are values" dhas ConfigMap another-agentic-orchestrator '^# .auth\.mode., .auth\.edge. and .defaultRole. are values \(ADR 0119\)\.$'
 check "auth.mode jwt_or_edge: the header no longer says they are not values" dlacks ConfigMap another-agentic-orchestrator 'are written here and are not values'
 
-render --set auth.mode=edge --set 'auth.edge.trustedPeers={10.42.0.0/16}' --set auth.defaultRole=user
+render -f "$bff_values" --set auth.mode=edge --set 'auth.edge.trustedPeers={10.42.0.0/16}' --set auth.defaultRole=user
 config_of config.yaml "$cfg"
 check "auth.mode edge: auth.mode is edge" cfg_has '^  mode: edge$'
 check "auth.mode edge: no auth.jwt (the orchestrator refuses a section that does nothing)" cfg_lacks '^  jwt:$'
 check "auth.mode edge: auth.edge.trustedPeers is written" line_after "$cfg" '^  edge:$' 2 '^      - "10\.42\.0\.0/16"$'
 
-refused_says "auth.mode edge needs auth.edge.trustedPeers" "edge stamp: auth.mode edge with no trusted peers" --set auth.mode=edge
-refused_says "auth.mode jwt_or_edge needs auth.edge.trustedPeers" "edge stamp: auth.mode jwt_or_edge with no trusted peers" --set auth.mode=jwt_or_edge --set auth.userClaim=sub --set auth.defaultRole=user
-refused_says 'auth.defaultRole: "admin" holds admin' "edge stamp: a default role that holds admin, with an edge mode" --set auth.mode=jwt_or_edge --set auth.userClaim=sub --set 'auth.edge.trustedPeers={10.42.0.0/16}' --set auth.defaultRole=admin
+refused_says "auth.mode jwt_or_edge needs edge.enabled: false: this chart's Caddy edge does not strip" "edge stamp: jwt_or_edge with this chart's edge on" --set auth.mode=jwt_or_edge --set auth.userClaim=sub --set 'auth.edge.trustedPeers={10.42.0.0/16}' --set auth.defaultRole=user
+refused_says "auth.mode edge needs edge.enabled: false: this chart's Caddy edge does not strip" "edge stamp: edge with this chart's edge on" --set auth.mode=edge --set 'auth.edge.trustedPeers={10.42.0.0/16}' --set auth.defaultRole=user
+refused_says "auth.mode edge needs auth.edge.trustedPeers" "edge stamp: auth.mode edge with no trusted peers" -f "$bff_values" --set auth.mode=edge
+refused_says "auth.mode jwt_or_edge needs auth.edge.trustedPeers" "edge stamp: auth.mode jwt_or_edge with no trusted peers" -f "$bff_values" --set auth.mode=jwt_or_edge --set auth.defaultRole=user
+refused_says 'auth.defaultRole: "admin" holds admin' "edge stamp: a default role that holds admin, with an edge mode" -f "$bff_values" --set auth.mode=jwt_or_edge --set 'auth.edge.trustedPeers={10.42.0.0/16}' --set auth.defaultRole=admin
 refused_says 'auth.defaultRole: "admin" holds admin' "edge stamp: a default role that holds admin, with jwt" --set auth.defaultRole=admin
 refused_says 'auth.defaultRole: "nobody" is not a role of auth.roles' "edge stamp: a default role auth.roles does not name" --set auth.defaultRole=nobody
 refused_says "auth.defaultRole must be null or the name of a role" "edge stamp: an empty default role" --set-string auth.defaultRole=
 refused_says "auth.mode must be jwt, jwt_or_edge or edge, got proxy_header" "edge stamp: a header mode" --set auth.mode=proxy_header
 refused_says "auth.mode must be jwt, jwt_or_edge or edge, got internal" "edge stamp: the development mode" --set auth.mode=internal
 refused_says "auth.edge.trustedPeers only applies with auth.mode edge or jwt_or_edge" "edge stamp: trusted peers with auth.mode jwt" --set 'auth.edge.trustedPeers={10.42.0.0/16}'
-refused_says "auth.mode jwt_or_edge needs auth.userClaim: sub" "edge stamp: jwt_or_edge with the e-mail as the user" --set auth.mode=jwt_or_edge --set 'auth.edge.trustedPeers={10.42.0.0/16}'
-refused_says "auth.edge.trustedPeers[0] must be a CIDR range" "edge stamp: a peer with no prefix length" --set auth.mode=edge --set 'auth.edge.trustedPeers={10.42.0.1}'
-refused_says "is listed more than once" "edge stamp: a peer listed twice" --set auth.mode=edge --set 'auth.edge.trustedPeers[0]=10.42.0.0/16' --set 'auth.edge.trustedPeers[1]=10.42.0.0/16'
-refused_says "auth.mode edge needs auth.browser.enabled: false" "edge stamp: tokens in the browser with auth.mode edge" --set auth.mode=edge --set 'auth.edge.trustedPeers={10.42.0.0/16}' --set auth.browser.enabled=true
+refused_says "auth.mode jwt_or_edge needs auth.userClaim: sub" "edge stamp: jwt_or_edge with the e-mail as the user" -f "$bff_values" --set auth.userClaim=email --set auth.mode=jwt_or_edge --set 'auth.edge.trustedPeers={10.42.0.0/16}'
+refused_says "auth.edge.trustedPeers[0] must be a CIDR range" "edge stamp: a peer with no prefix length" -f "$bff_values" --set auth.mode=edge --set 'auth.edge.trustedPeers={10.42.0.1}'
+refused_says "is listed more than once" "edge stamp: a peer listed twice" -f "$bff_values" --set auth.mode=edge --set 'auth.edge.trustedPeers[0]=10.42.0.0/16' --set 'auth.edge.trustedPeers[1]=10.42.0.0/16'
 
 # ---- The shipped values.yaml --------------------------------------------------------------------------------------------
 check "values.yaml leaves the deployment's own values empty (host, issuer, model)" sh -c "

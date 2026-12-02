@@ -122,7 +122,7 @@ commented; the ones that matter:
 | `auth.clientId` | `another-agentic` | the Keycloak client: oauth2-proxy's `--client-id`, the default audience, `--allowed-role=<clientId>:<allowedRole>` |
 | `auth.audiences`, `userClaim`, `rolesClaim`, `allowedRole` | `[]` (= the client id), `email`, `agentic_roles`, `user` | `auth.jwt.*` of the orchestrator. Behind the deployment's own BFF, with this chart's web and edge off, `userClaim: sub` and an `orchestrator` audience ([the BFF-only shape](#the-bff-only-shape-the-web-and-the-edge-off)) |
 | `auth.roles` | `user`, `admin`, both `scope: own` and both holding `thread.delete` | `auth.roles` of the orchestrator; a scope of `any` is refused. **A role you write yourself does not get `thread.delete` by itself** ([ADR 0043](../../docs/decisions/0043-deleting-a-thread-erases-it.md)): without it a person cannot delete a thread (403), which is how a legal hold is made, and the operator then erases them |
-| `auth.mode` | `jwt` | `auth.mode` of the orchestrator: `jwt`, `jwt_or_edge` or `edge` ([the edge's identity stamp](#the-edges-identity-stamp-adr-0119)). `edge` writes no `auth.jwt`. **Refused:** any other mode (this chart deploys no development or identity-header mode), `jwt_or_edge` without `auth.userClaim: sub`, and `edge` with `auth.browser.enabled` |
+| `auth.mode` | `jwt` | `auth.mode` of the orchestrator: `jwt`, `jwt_or_edge` or `edge` ([the edge's identity stamp](#the-edges-identity-stamp-adr-0119)). `edge` writes no `auth.jwt`. **Refused:** an edge mode with `edge.enabled: true` (this chart's Caddy edge does not strip a client's `x-edge-*` headers), any other mode (this chart deploys no development or identity-header mode), and `jwt_or_edge` without `auth.userClaim: sub` |
 | `auth.edge.trustedPeers` | `[]` | `auth.edge.trustedPeers`: the private ranges (CIDR) of the platform's edge's pods, the only peers whose stamp is trusted. Written only with an edge mode. **Refused:** empty with an edge mode, set with `jwt`, more than 64 ranges, a range listed twice, and a value that is not an address and a prefix length. The orchestrator refuses a range with a public address at start |
 | `auth.defaultRole` | `null` | `auth.defaultRole`: the role of a person whose credential names none of `auth.roles`; `null` refuses that person ([ADR 0033](../../docs/decisions/0033-the-orchestrator-is-an-oauth2-resource-server.md)). **Refused:** a name that is not a role of `auth.roles`, and a role that holds `admin`, whatever the mode |
 | `web.enabled`, `edge.enabled` | `true`, `true` | the chart's two public surfaces. Both off: [the BFF-only shape](#the-bff-only-shape-the-web-and-the-edge-off), where the web's Deployment, Service and mobile-app-links ConfigMap, the edge's Deployment, ConfigMap and Service, oauth2-proxy, the Ingress and the web/oauth2-proxy NetworkPolicies render nothing. **Refused:** `edge.enabled: false` with `ingress.enabled` or `auth.browser.enabled` on, or with `oauth2Proxy.sessionStore: redis`; `web.enabled: false` with the edge on (the edge's catch-all is the web) or with `mobileAppLinks.enabled`; either as a string |
@@ -1091,6 +1091,7 @@ person it verifies has the default role, which must not hold `admin`. What the o
 refuses ([`templates/_validate.tpl`](templates/_validate.tpl)).
 
 ```yaml [values]
+# Over the BFF-only shape (tests/bff-only.values.yaml): this chart's web, edge and Ingress off.
 auth:
   mode: jwt_or_edge
   userClaim: sub
@@ -1101,9 +1102,10 @@ auth:
 
 **A stamp is a header**, and the peer list cannot tell the edge from another pod in the same range. Once the orchestrator trusts
 the stamp, only the edge's pods may reach its port. That is the job of the deployment's NetworkPolicy. With this chart's policy,
-list only the edge's pods in `networkPolicy.callers` (a namespace and pod labels each) and nothing in `networkPolicy.bff`. This
-chart's own Caddy edge and agents also reach the port. The Caddy edge does not remove a client's `x-edge-*` headers. Keep their
-pods outside `trustedPeers`, or use [the BFF-only shape](#the-bff-only-shape-the-web-and-the-edge-off).
+list only the edge's pods in `networkPolicy.callers` (a namespace and pod labels each) and nothing in `networkPolicy.bff`.
+This chart's own Caddy edge does not remove a client's `x-edge-*` headers, so the stamp must come from an external edge
+(another-edge) only. An edge mode therefore needs `edge.enabled: false`, the [BFF-only shape](#the-bff-only-shape-the-web-and-the-edge-off),
+and the render refuses it otherwise. Keep the pods of this chart's agents outside `trustedPeers`.
 
 ```yaml [values]
 networkPolicy:

@@ -588,6 +588,9 @@ missing identity must fail the render rather than silently serve a link another 
 {{- fail (printf "auth.edge.trustedPeers must be a list of CIDR ranges, like [10.42.0.0/16], got %s" (kindOf $peers)) -}}
 {{- end -}}
 {{- if include "agentic.authEdge" . -}}
+{{- if .Values.edge.enabled -}}
+{{- fail (printf "auth.mode %s needs edge.enabled: false: this chart's Caddy edge does not strip a client's x-edge-* headers, so with it in front a client could write the stamp. The stamp must come from an external edge (another-edge) only: turn this chart's edge off (the BFF-only shape) and name that edge's pods in networkPolicy.callers (ADR 0119)" $mode) -}}
+{{- end -}}
 {{- if not $peers -}}
 {{- fail (printf "auth.mode %s needs auth.edge.trustedPeers: the private ranges of the edge's pods, like [10.42.0.0/16]. A stamp is a header anyone who reaches the port can write, so the orchestrator trusts it only from these peers and refuses to start without them (ADR 0119)" $mode) -}}
 {{- end -}}
@@ -606,9 +609,6 @@ missing identity must fail the render rather than silently serve a link another 
 {{- end -}}
 {{- if and (eq $mode "jwt_or_edge") (ne (toString .Values.auth.userClaim) "sub") -}}
 {{- fail (printf "auth.mode jwt_or_edge needs auth.userClaim: sub, got %q: the edge names a person by the provider's sub, and a token that named them by another claim would make one person two owners (ADR 0119)" (toString .Values.auth.userClaim)) -}}
-{{- end -}}
-{{- if and (eq $mode "edge") .Values.auth.browser.enabled -}}
-{{- fail "auth.mode edge needs auth.browser.enabled: false: the browser sends tokens, and edge reads no token (use jwt_or_edge)" -}}
 {{- end -}}
 {{- else if $peers -}}
 {{- fail "auth.edge.trustedPeers only applies with auth.mode edge or jwt_or_edge (the orchestrator refuses a key that does nothing, so this chart refuses it too)" -}}
