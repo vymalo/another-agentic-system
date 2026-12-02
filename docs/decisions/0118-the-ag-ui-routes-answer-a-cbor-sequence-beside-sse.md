@@ -8,7 +8,7 @@ sidebarTitle: "0118 · A CBOR sequence beside SSE"
 
 ## Context
 
-An application client of ours (a phone or desktop app) reads the AG-UI stream through the edge. SSE writes every event as JSON text with a `data:` prefix. On a phone the text costs parse time and bytes, and the client already holds a CBOR reader. The platform's other compact answer, the model gateway's `application/cbor-seq`, sets the pattern: an array whose first member is the kind, definite lengths, a keep-alive item, a reader that skips a kind it does not know. External clients keep JSON and SSE; nothing is removed.
+An application client of ours (a phone or desktop app) reads the AG-UI stream through the edge. SSE writes every event as JSON text with a `data:` prefix. On a phone the text costs parse time and bytes, and the client already holds a CBOR reader. The platform's other compact answer is the model gateway's `application/cbor-seq`. It sets the pattern. Each item is an array whose first member is the kind. Lengths are definite. A keep-alive item exists. A reader skips a kind it does not know. External clients keep JSON and SSE. Nothing is removed.
 
 ## Decision
 
@@ -22,9 +22,9 @@ An application client of ours (a phone or desktop app) reads the AG-UI stream th
    | keep-alive | `[6]` | the `: keepalive` comment, after the same silence (15 s by default) |
 
    Definite lengths only. A reader skips an array whose kind it does not know, and an event whose `type` it does not know.
-3. **Resume is unchanged.** The client sends the last `id` it saw as `Last-Event-ID` and the server replays from there, on any replica, with the same lifetime (60 s by default) and `?mode=run`. The ids are the same numbers in both formats, so a client may switch formats between reconnects.
+3. **Resume does not change.** The client sends the last `id` it saw as `Last-Event-ID`. Any replica replays from there. The lifetime (60 s by default) and `?mode=run` work as before. The ids are the same numbers in both formats, so a client may switch formats between reconnects.
 4. **One stream, two writers.** The surface builds one stream of frames and heads, and the format only decides how an item is written. The projection, the overlay of live text, the stream budget and the permits do not know the format.
-5. **Where the code lives.** The encoder and the incremental decoder are `orch_agui_proto::compact` (feature `compact`, off by default), so a client of the types can read the stream without the server. It is written from the RFC and this ADR; it shares no code with another repository.
+5. **Where the code lives.** `orch_agui_proto::compact` (feature `compact`, off by default) holds the encoder and the incremental decoder. A client of the types can read the stream without the server. The code follows the RFC and this ADR and shares nothing with another repository.
 6. **The resource API's negotiation lets it through.** `cbor::negotiate` (ADR 0102) treats `application/cbor-seq` like `text/event-stream`: the route decides, and a non-streaming route answers JSON as it does for the SSE header.
 7. **Goldens.** `docs/api/examples/agui-cbor/<name>.agui.cbor-seq` is each JSON golden of `docs/api/examples/agui/` encoded by the test `orch-agui-proto/tests/compact.rs`. The test fails when one is stale, and `UPDATE_CBOR_GOLDENS=1` rewrites them. No file is written by hand.
 
@@ -36,4 +36,8 @@ An application client of ours (a phone or desktop app) reads the AG-UI stream th
 
 ## Confirmation
 
-`orchestrator/crates/agui-proto/tests/compact.rs` (every golden, whole, a byte at a time and in odd pieces; the committed variants), `orchestrator/crates/surface-agui/tests/compact.rs` (run, connect, resume, keep-alive, `Accept` rules over HTTP) and `tests/contract.rs` (`the_compact_stream_is_what_the_contract_says`).
+Three test files hold it:
+
+- `orchestrator/crates/agui-proto/tests/compact.rs`: every golden, whole, a byte at a time and in odd pieces, and the committed variants.
+- `orchestrator/crates/surface-agui/tests/compact.rs`: run, connect, resume, keep-alive and the `Accept` rules over HTTP.
+- `orchestrator/crates/surface-agui/tests/contract.rs`: `the_compact_stream_is_what_the_contract_says`.

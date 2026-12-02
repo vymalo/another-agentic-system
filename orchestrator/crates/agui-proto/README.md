@@ -25,9 +25,10 @@ moved later. See [ADR 0004](../../../docs/decisions/0004-closed-enums-over-dyn-r
   `SubagentRunId`, `InterruptId`), all plain strings on the wire.
 - `SCHEMA_1_0` (the vendored schema text) and `PROTOCOL_VERSION = "1.0"`.
 - Feature `testkit`: the conformance oracle (below).
-- Feature `compact` (off by default): `compact`, the encoder and the incremental decoder of the compact answer stream, the
-  items of `application/cbor-seq` (`[1, id, event]`, `[2, seq]`, `[6]`; [ADR 0118](../../../docs/decisions/0118-the-ag-ui-routes-answer-a-cbor-sequence-beside-sse.md)). `tests/compact.rs` round-trips every golden of
-  `docs/api/examples/agui/` (whole, a byte at a time, odd pieces) and generates the committed variants in `docs/api/examples/agui-cbor/`.
+- Feature `compact` (off by default): the module `compact`, an encoder and an incremental decoder for the compact answer
+  stream ([ADR 0118](../../../docs/decisions/0118-the-ag-ui-routes-answer-a-cbor-sequence-beside-sse.md)). The items of
+  `application/cbor-seq` are `[1, id, event]`, `[2, seq]` and `[6]`. `tests/compact.rs` round-trips every golden of
+  `docs/api/examples/agui/` and generates the committed variants in `docs/api/examples/agui-cbor/`.
 
 ## Rules the types keep
 

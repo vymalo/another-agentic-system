@@ -1706,10 +1706,13 @@ is still open; a run that is finished is replayed and the response ends. The res
 the first terminal event (`RUN_FINISHED` or `RUN_ERROR`), or early, without one, when the process
 is shutting down: a truncated run, which the client attaches to again with the same `runId`.
 
-**The request** is `Content-Type: application/json` (a body that needs no CORS preflight is
-refused), read up to 8 MiB; `Accept` must admit `text/event-stream` or `application/cbor-seq` ([Compact answers](#compact-answers)) or say nothing. `runId` and the
-message ids are recorded in the log and must be at most 256 bytes. Members the schema does not
-declare are dropped with a warning; a member of the wrong type is a 400.
+**The request** is `Content-Type: application/json`. A body that needs no CORS preflight is
+refused. The body is read up to 8 MiB.
+
+`Accept` must say nothing, or admit `text/event-stream` or `application/cbor-seq` ([Compact
+answers](#compact-answers)). `runId` and the message ids go in the log and must be at most 256
+bytes. The route drops members the schema does not declare and logs a warning. A member of the wrong
+type is a 400.
 
 **Refusals before the stream.** Each is an RFC 9457 `application/problem+json` response; nothing
 was streamed and nothing was written.
