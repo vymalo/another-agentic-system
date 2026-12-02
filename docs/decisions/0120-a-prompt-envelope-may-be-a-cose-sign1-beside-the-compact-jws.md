@@ -8,11 +8,11 @@ sidebarTitle: "0120 · A prompt envelope as COSE_Sign1"
 
 ## Context
 
-ADR 0087 makes a signing client's prompt carry its signature in `metadata["vymalo.promptSignature"]`. The orchestrator checks that it is there and shaped like a compact JWS, and passes the string on unchanged. It verifies nothing. The platform's signature records have since moved every signature to an untagged `COSE_Sign1` (RFC 9052) as base64url, and the agent that receives the envelope (`adam`, in a separate repository) already keeps either form. That repository is not a crate this one can use for the check: its decoder reads the detached request signature, not the person's attached envelope.
+ADR 0087 makes a signing client's prompt carry its signature in `metadata["vymalo.promptSignature"]`. The orchestrator checks that it is there and shaped like a compact JWS, and passes the string on unchanged. It verifies nothing. The platform's signature records have since moved every signature to an untagged `COSE_Sign1` (RFC 9052) as base64url. The agent that receives the envelope (`adam`, in a separate repository) already keeps either form. That repository is not a crate this one can use for the check: its decoder reads the detached request signature, not the person's attached envelope.
 
 ## Decision
 
-1. **Two forms, told apart by the dot.** A compact JWS has two dots and base64url has none, so a value with a dot is checked as a JWS exactly as before, and a value without one is checked as a `COSE_Sign1`.
+1. **Two forms, told apart by the dot.** A compact JWS has two dots and base64url has none. A value with a dot is checked as a JWS exactly as before. A value without one is checked as a `COSE_Sign1`.
 2. **The profile.** The value is base64url without padding of the untagged array `[protected, {}, p, signature]`:
    - `protected` is a byte string holding `{4: kid, 15: {6: iat, 7: nonce}}`, in that key order, with `kid` and `nonce` of 8 bytes and `iat` an unsigned integer;
    - the unprotected header is the empty map;

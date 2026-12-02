@@ -45,6 +45,6 @@ its `jws` module.
 * `tests/jcs.rs`: members sorted by UTF-16 and not by code point, the escapes, nesting, the number samples of RFC 8785
   appendix B and numbers as a request parses them, and the hash form.
 * `src/cose.rs` (ADR 0120): an envelope as a `COSE_Sign1` of the platform's profile, and each way out of it.
-* `src/presence.rs`: the shape of an envelope (a detached or attached compact JWS, a `COSE_Sign1`, a bad one of every kind), and who
-  must sign: an empty list, a listed client, a client that is not listed, the sentinel, and no client at all.
+* `src/presence.rs`: the shape of an envelope, which is a detached or attached compact JWS or a `COSE_Sign1`, and a bad one of every kind.
+  It also covers who must sign: an empty list, a listed client, a client that is not listed, the sentinel, and no client at all.
 * The doctest of `src/lib.rs`: a statement attested, and refused once its content is changed.
