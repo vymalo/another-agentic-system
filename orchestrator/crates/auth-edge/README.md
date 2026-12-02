@@ -15,13 +15,13 @@ An **adapter** of the `Authenticator` port in [`orch-ports`](../ports/README.md)
 ## What it does
 
 - `EdgeAuth::new(ranges)` reads `Credentials::edge`: `x-edge-verified`, `x-edge-sub`, `x-account-id`, `x-edge-device`,
-  `x-edge-kind` and the address of the TCP peer. The API hands them over. It never reads the bearer token or the e-mail header.
+  `x-edge-kind`, `x-edge-roles` and the address of the TCP peer. The API hands them over. It never reads the bearer token or the e-mail header.
 - **A stamp is a header, so the peer decides.** It counts only when the peer is inside one of the ranges. A stamp from another
   peer, an unknown peer, no stamp and an empty list of ranges are all `AuthError::Invalid`.
 - The stamp must be whole. `x-edge-verified` is `1`. `x-edge-sub` is text with no control character, not blank, at most 255
   bytes. `x-account-id`, when sent, is the same value.
 - The `Principal` is the person. `user` is the subject as `UserId::new` reads it, the owner key `auth.jwt.userClaim: sub` gives.
-  `subject` is the subject as sent. `client_id` is `x-edge-kind`. `roles` is empty, so `auth.defaultRole` applies.
+  `subject` is the subject as sent. `client_id` is `x-edge-kind`. `roles` are the ones of `x-edge-roles` when the edge stamps it (it does not yet), else empty, so `auth.defaultRole` applies.
   A kind that is missing, or not made of letters, digits, `.`, `_` and `-`, is `Some("")`. That is the fail-closed sentinel of a
   token with no client (ADR 0087). There is no e-mail, no name and no expiry: a stream's lifetime bounds it.
 - `Cidr::parse("10.42.0.0/16")` is the range type. It refuses a range that holds an address outside private (RFC 1918, RFC 6598),

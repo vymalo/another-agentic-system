@@ -66,6 +66,10 @@ pub struct EdgeCredentials<'a> {
     pub device: Option<&'a str>,
     /// `x-edge-kind`: the kind of client (`phone`, `desktop`, `web`).
     pub kind: Option<&'a str>,
+    /// `x-edge-roles`: the person's roles, comma-separated. The edge does not stamp it yet (its role
+    /// assertion is not built); the orchestrator reads it so that the day it does, nothing changes
+    /// here (ADR 0119, decision 5).
+    pub roles: Option<&'a str>,
 }
 
 impl EdgeCredentials<'_> {
@@ -76,6 +80,7 @@ impl EdgeCredentials<'_> {
             || self.account_id.is_some()
             || self.device.is_some()
             || self.kind.is_some()
+            || self.roles.is_some()
     }
 }
 
@@ -89,6 +94,7 @@ impl fmt::Debug for EdgeCredentials<'_> {
             .field("account_id", &self.account_id.map(|_| "<redacted>"))
             .field("device", &self.device.map(|_| "<redacted>"))
             .field("kind", &self.kind)
+            .field("roles", &self.roles)
             .finish()
     }
 }
@@ -470,7 +476,7 @@ mod tests {
         assert!(shown.contains("redacted"));
         assert_eq!(
             format!("{:?}", Credentials::default()),
-            "Credentials { bearer: None, identity_header: None, dpop: None, edge: EdgeCredentials { peer: None, verified: None, sub: None, account_id: None, device: None, kind: None } }"
+            "Credentials { bearer: None, identity_header: None, dpop: None, edge: EdgeCredentials { peer: None, verified: None, sub: None, account_id: None, device: None, kind: None, roles: None } }"
         );
     }
 
@@ -484,6 +490,7 @@ mod tests {
                 account_id: Some("sub-secret-4711"),
                 device: Some("device-secret-9"),
                 kind: Some("phone"),
+                roles: Some("admin"),
             },
             ..Credentials::default()
         };

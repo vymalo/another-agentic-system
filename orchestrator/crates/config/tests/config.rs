@@ -3946,6 +3946,19 @@ fn the_edge_rules_name_the_key() {
             "{auth}\nwanted: {expected}\ngot: {errors:#?}"
         );
     }
+    // the default role of an edge mode never holds admin: the edge stamps no role yet
+    for auth in [
+        "auth: { mode: edge, edge: { trustedPeers: ['10.0.0.0/8'] }, defaultRole: admin }",
+        "auth: { mode: edge, edge: { trustedPeers: ['10.0.0.0/8'] }, roles: { boss: { permissions: [admin, agent.read] } }, defaultRole: boss }",
+    ] {
+        let errors = lines(load(&format!("{MINIMAL}{auth}\n"), &minimal_env()));
+        assert!(
+            errors
+                .iter()
+                .any(|l| l.starts_with("auth.defaultRole: must not hold admin with an edge mode")),
+            "{auth}: {errors:?}"
+        );
+    }
     // a peer list that is too long
     let many: Vec<String> = (0..65).map(|i| format!("'10.{i}.0.0/16'")).collect();
     let errors = lines(load(

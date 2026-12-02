@@ -110,6 +110,7 @@ fn edge_stamp<'a>(headers: &'a HeaderMap, peer: Option<IpAddr>) -> EdgeCredentia
         account_id: one("x-account-id"),
         device: one("x-edge-device"),
         kind: one("x-edge-kind"),
+        roles: one("x-edge-roles"),
     }
 }
 

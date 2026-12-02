@@ -1047,6 +1047,24 @@ impl Checker<'_> {
                         self.invalid(&at, "a range is listed more than once");
                     }
                 }
+                // The edge stamps no role yet, so every person it verifies has the default role and
+                // nothing more (fail closed): that role never holds `admin`. When the edge stamps
+                // `x-edge-roles`, the stamped roles replace it.
+                if let Some(Some(name)) = &auth.default_role {
+                    let admin = match &auth.roles {
+                        None => name == "admin",
+                        Some(roles) => roles
+                            .get(name)
+                            .is_some_and(|role| role.permissions.contains(&AuthPermission::Admin)),
+                    };
+                    if admin {
+                        self.invalid(
+                            "auth.defaultRole",
+                            "must not hold admin with an edge mode: the edge does not stamp roles yet, \
+                             so this role is every verified person's, and admin is never given by default",
+                        );
+                    }
+                }
                 // Both ways in name the person by the provider's `sub`: a token whose user is the
                 // e-mail would make the same person two owners.
                 if auth.mode == AuthMode::JwtOrEdge

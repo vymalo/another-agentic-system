@@ -196,3 +196,29 @@ async fn a_mode_that_does_not_read_the_stamp_ignores_it() {
     assert_eq!(status, 200);
     assert_eq!(me["user"], "alice@example.com");
 }
+
+#[tokio::test]
+async fn roles_come_from_the_stamp_when_it_has_them_and_the_default_role_otherwise() {
+    let server = serve(edge_from("127.0.0.0/8")).await;
+    // no roles stamped: the default role, which the built-in policy makes `user`
+    let (_, me) = server.get("/api/me", &stamp()).await;
+    assert_eq!(me["roles"], serde_json::json!(["user"]));
+    // a stamped role the configuration knows is the person's, and the default is not added to it
+    let mut admin = stamp();
+    admin.push(("x-edge-roles", "admin"));
+    let (status, me) = server.get("/api/me", &admin).await;
+    assert_eq!(status, 200);
+    assert_eq!(me["roles"], serde_json::json!(["admin"]));
+    // a stamped role the configuration does not know grants nothing of its own: the default applies
+    let mut unknown = stamp();
+    unknown.push(("x-edge-roles", "nobody-knows-this"));
+    let (_, me) = server.get("/api/me", &unknown).await;
+    assert_eq!(me["roles"], serde_json::json!(["user"]));
+    // a roles header that cannot be read is a 401, never fewer roles
+    let mut broken = stamp();
+    broken.push(("x-edge-roles", "a,,b"));
+    assert_eq!(server.get("/api/me", &broken).await.0, 401);
+    // and a client's own copy is worth nothing from a peer that is not the edge
+    let elsewhere = serve(edge_from("10.0.0.0/8")).await;
+    assert_eq!(elsewhere.get("/api/me", &admin).await.0, 401);
+}
