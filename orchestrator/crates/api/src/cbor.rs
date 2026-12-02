@@ -8,7 +8,7 @@
 use axum::body::{Body, to_bytes};
 use axum::extract::Request;
 use axum::http::header::{ACCEPT, CONTENT_LENGTH, CONTENT_TYPE, VARY};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
@@ -16,6 +16,10 @@ use crate::problem::Problem;
 
 /// The body limit of a request, the same as the JSON one (`edge_layers`).
 const MAX_REQUEST_BYTES: usize = 1024 * 1024;
+/// The body limit of the run route, `POST /agui/agents/{agentId}`: a client that sends its whole
+/// transcript on every run must fit, in CBOR as in JSON. It is `orch_surface_agui::MAX_BODY_BYTES`
+/// (a test of that crate holds the two equal).
+pub const RUN_REQUEST_BYTES: usize = 8 * 1024 * 1024;
 /// The most an answer converted to CBOR may weigh.
 const MAX_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
 /// How deeply a CBOR item may nest.
@@ -90,6 +94,20 @@ fn preference(headers: &HeaderMap) -> Preference {
         Preference::Json
     } else {
         Preference::Neither
+    }
+}
+
+/// The most a CBOR request body may weigh on this path: the run route's own limit on
+/// `POST /agui/agents/{agentId}`, 1 MiB everywhere else.
+fn request_limit(method: &Method, path: &str) -> usize {
+    let is_run = method == Method::POST
+        && path
+            .strip_prefix("/agui/agents/")
+            .is_some_and(|rest| !rest.is_empty() && !rest.contains('/'));
+    if is_run {
+        RUN_REQUEST_BYTES
+    } else {
+        MAX_REQUEST_BYTES
     }
 }
 
@@ -193,7 +211,8 @@ pub async fn negotiate(mut request: Request, next: Next) -> Response {
         .is_some_and(|v| media_type(v) == CBOR);
     if sent_cbor {
         let (mut parts, body) = request.into_parts();
-        let Ok(bytes) = to_bytes(body, MAX_REQUEST_BYTES).await else {
+        let limit = request_limit(&parts.method, parts.uri.path());
+        let Ok(bytes) = to_bytes(body, limit).await else {
             return problem(
                 StatusCode::PAYLOAD_TOO_LARGE,
                 "payload_too_large",
@@ -303,6 +322,23 @@ mod tests {
             preference(&headers(Some("application/cbor-seq"))),
             Preference::Json
         );
+    }
+
+    #[test]
+    fn the_run_route_alone_has_the_run_limit() {
+        let run = RUN_REQUEST_BYTES;
+        let other = MAX_REQUEST_BYTES;
+        assert_eq!(request_limit(&Method::POST, "/agui/agents/plain"), run);
+        assert_eq!(request_limit(&Method::POST, "/agui/agents/old-plain"), run);
+        for (method, path) in [
+            (Method::GET, "/agui/agents/plain"),
+            (Method::POST, "/agui/agents/"),
+            (Method::POST, "/agui/agents/plain/capabilities"),
+            (Method::POST, "/api/threads"),
+            (Method::POST, "/agui/threads/x/connect"),
+        ] {
+            assert_eq!(request_limit(&method, path), other, "{method} {path}");
+        }
     }
 
     #[test]

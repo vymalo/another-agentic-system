@@ -95,6 +95,8 @@ which stays the default. One middleware over the resource API does it: the reque
 handler reads, a JSON answer is encoded as CBOR. An `Accept` naming neither is 406, another media type 415, bad CBOR 400
 `bad_cbor` (indefinite length, depth over 64, trailing data, byte strings). Errors stay `application/problem+json`; SSE is untouched.
 
+A CBOR request is read up to 1 MiB. The one exception is `POST /agui/agents/{agentId}`, which reads `RUN_REQUEST_BYTES` (8 MiB), as its JSON does.
+
 ### Roles and permissions
 
 What a person may do is the application's ([`orch-app`](../app/README.md#api-at-a-glance), `authz`): the handlers pass the
