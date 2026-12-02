@@ -30,6 +30,7 @@ orch-agui-proto = { workspace = true, features = ["testkit"] }
 reqwest = { workspace = true, features = ["stream"] }
 ciborium.workspace = true
 bytes.workspace = true
+base64.workspace = true
 tokio-util.workspace = true
 jsonschema.workspace = true
 serde_norway.workspace = true

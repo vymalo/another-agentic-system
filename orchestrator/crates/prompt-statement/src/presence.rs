@@ -1,8 +1,8 @@
 //! The presence check of a signing client's prompt (ADR 0087, decision 1; the owner's decision of 2026-11-25).
 //!
 //! The orchestrator does not verify the person's signature on the cloud path. It checks that the envelope is there and
-//! shaped like a compact JWS, and passes the received string on unchanged. Presence and shape only: no decoding of the
-//! payload, no cryptography.
+//! has the shape of one of the two forms, a compact JWS or a `COSE_Sign1` ([`crate::cose`], ADR 0120), and passes the
+//! received string on unchanged. Presence and shape only: no decoding of the payload, no cryptography.
 
 /// What the presence check refused: ADR 0087's `403 prompt_signature_invalid`, reason `invalid`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -11,8 +11,10 @@ pub enum PresenceError {
     /// A signing client sent no `vymalo.promptSignature`.
     #[error("a signing client's prompt carries no signature")]
     Missing,
-    /// The value is not three non-empty, base64url, dot-separated parts.
-    #[error("the signature is not a compact JWS of three parts")]
+    /// The value is neither three non-empty, base64url, dot-separated parts nor a `COSE_Sign1` of the envelope's profile.
+    #[error(
+        "the signature is neither a compact JWS of three parts nor a COSE_Sign1 of the envelope's profile"
+    )]
     Malformed,
 }
 
@@ -39,9 +41,10 @@ impl PresenceError {
 /// The longest envelope accepted: a header, a signature and a detached payload leave no room for more.
 pub const MAX_ENVELOPE_LEN: usize = 16 * 1024;
 
-/// Checks that a signing client's envelope is present and shaped like a compact JWS (RFC 7515): three non-empty parts
-/// of base64url characters separated by two dots, except that the middle part (the detached payload, appendix F) may
-/// be empty. Returns the received string itself, never a decoded and re-encoded copy.
+/// Checks that a signing client's envelope is present and shaped like one of the two forms. A compact JWS (RFC 7515):
+/// three non-empty parts of base64url characters separated by two dots, except that the middle part (the detached
+/// payload, appendix F) may be empty. A `COSE_Sign1` (RFC 9052) of the envelope's profile as base64url, which has no
+/// dot: the dot says which form is meant. Returns the received string itself, never a decoded and re-encoded copy.
 ///
 /// # Errors
 /// [`PresenceError::Missing`] for `None` or an empty string, [`PresenceError::Malformed`] for any other shape.
@@ -52,6 +55,14 @@ pub fn check_presence(envelope: Option<&str>) -> Result<&str, PresenceError> {
     };
     if envelope.len() > MAX_ENVELOPE_LEN {
         return Err(PresenceError::Malformed);
+    }
+    if !envelope.contains('.') {
+        // A COSE_Sign1 is base64url of CBOR: it has no dot, which no compact JWS can lack.
+        return if crate::cose::is_cose_envelope(envelope) {
+            Ok(envelope)
+        } else {
+            Err(PresenceError::Malformed)
+        };
     }
     let mut parts = envelope.split('.');
     let (Some(header), Some(payload), Some(signature), None) =
@@ -113,6 +124,33 @@ mod tests {
     #[test]
     fn an_attached_payload_is_still_three_parts() {
         assert!(check_presence(Some("aa.bb.cc")).is_ok());
+    }
+
+    #[test]
+    fn a_cose_envelope_passes_and_is_returned_as_received() {
+        use base64::Engine as _;
+        let bytes = crate::cose::tests::envelope(1_800_000_000);
+        let envelope = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
+        assert_eq!(check_presence(Some(&envelope)), Ok(envelope.as_str()));
+        assert!(std::ptr::eq(
+            check_presence(Some(&envelope)).unwrap(),
+            envelope.as_str()
+        ));
+        assert!(
+            !envelope.contains('.'),
+            "the dot is what tells the forms apart"
+        );
+    }
+
+    #[test]
+    fn a_value_with_no_dot_that_is_not_a_cose_envelope_is_malformed() {
+        for bad in ["abc", "eyJhbGciOiJFUzI1NiJ9", "AAAA", "gA"] {
+            assert_eq!(
+                check_presence(Some(bad)),
+                Err(PresenceError::Malformed),
+                "{bad:?}"
+            );
+        }
     }
 
     #[test]
