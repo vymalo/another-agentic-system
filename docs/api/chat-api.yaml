@@ -1445,11 +1445,15 @@ paths:
               examples: { RunStream: { $ref: "#/components/examples/RunStream" } }
               schema: { type: string }
               x-itemSchema: { $ref: "#/components/schemas/AgUiSseFrame" }
+            application/cbor-seq:
+              description: "The same events as a CBOR sequence ([RFC 8742](https://www.rfc-editor.org/rfc/rfc8742.html)), for a client that sends `Accept: application/cbor-seq` and ranks it above `text/event-stream` ([ADR 0118](../decisions/0118-the-ag-ui-routes-answer-a-cbor-sequence-beside-sse.md)). The response carries `Another-Stream: agui/1`."
+              schema: { type: string, format: binary }
+              x-itemSchema: { $ref: "#/components/schemas/AgUiCompactItem" }
         "400": { description: "The body is not JSON or not a `RunAgentInput`; `threadId` is not a UUID; `protocolVersion` names another major; an id is longer than 256 bytes; an unknown release, or an agent without releases asked for one; a `forwardedProps[\"vymalo.gate\"]` (the verification gate, [`agui.md`](agui.md#verification-the-gate)) that is malformed, removes a required source, asks for attempts outside the deployment's cap, or needs what the build does not honour yet; a `forwardedProps[\"vymalo.send\"]` that is not `steer` or `interrupt`; a `forwardedProps[\"vymalo.fork\"]` that is not exactly `{from: <thread UUID>, after: <integer>}`, or that comes with `vymalo.gate` or `vymalo.tools`; a `forwardedProps[\"vymalo.tier\"]` that is not one of `plan`, `edits`, `auto`, `bypass`; a `forwardedProps[\"vymalo.model\"]` that is not an alias or a `forwardedProps[\"vymalo.reasoningEffort\"]` that is not one of the seven levels", $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { description: "The caller's roles do not hold `thread.write`, or do not name the agent (`agent.invoke`); or the caller's token was issued to one of `auth.signingClients`, or names no client at all (fail closed), ([ADR 0087](../decisions/0087-a-signing-app-signs-each-prompt-and-the-orchestrator-refuses-an-unsigned-one.md)) and the run's **new user message** carries no `metadata[\"vymalo.promptSignature\"]` — for an answer, its `resume` entry's `metadata` — or one that is not a compact JWS: `code: prompt_signature_invalid`, `reason: invalid` (`invalid` today; the finer `missing` or `malformed` is only logged), nothing written and no agent asked. An **attach, a cancel and an A2UI action write no message of the person's and are never refused for it**", $ref: "#/components/responses/Problem" }
         "404": { description: "The agent is not listed (by the deployment's own list or by the registry, which answered without it) **or its audience leaves the caller out** ([ADR 0045](../decisions/0045-admin-dashboard-in-the-web-and-agent-access-from-the-registry.md): the same problem, \"no such agent\"; but a message to the caller's own thread on that agent is a 403, the thread is read-only for them), or the thread belongs to someone else (whatever the caller's roles; indistinguishable from one that does not exist, including a minted id that collides with another owner's thread); for a `vymalo.fork`, the thread to fork (`from`) is not the caller's or does not exist", $ref: "#/components/responses/Problem" }
-        "406": { description: "`Accept` does not admit `text/event-stream`", $ref: "#/components/responses/Problem" }
+        "406": { description: "`Accept` admits neither `text/event-stream` nor `application/cbor-seq`", $ref: "#/components/responses/Problem" }
         "409": { description: "`code: turn_open`: the turn a `vymalo.fork` would copy is still going on, try again when it has ended; a `vymalo.fork` on a thread that exists and is not the fork this request made. Or: the thread targets another agent, a run is already open on it and the run is not one new message that says how it is delivered (`forwardedProps[\"vymalo.send\"]`: `steer` or `interrupt`, [ADR 0036](../decisions/0036-sending-while-an-agent-works.md), [`agui.md`](agui.md#sending-while-an-agent-works)), the run carries an A2UI action for a finished thread (`done`, `failed`, `cancelled`; a **message** on a finished thread is served and starts the thread's next job, ADR 0020), `code: session_closed`: the thread is a helper session that is closed and takes no more messages, `code: stop_pending`: a Stop & send holds a message and it or this one carries a prompt signature, so they are not joined; send it again once the held message is no longer waiting ([ADR 0087](../decisions/0087-a-signing-app-signs-each-prompt-and-the-orchestrator-refuses-an-unsigned-one.md)), or the run continues the thread and asks for a verification gate different from the thread's (a thread's gate is fixed when it is created)", $ref: "#/components/responses/Problem" }
         "413": { description: "The body is larger than 8 MiB, or an A2UI action's `name`, `surfaceId` or `sourceComponentId` is longer than 256 bytes or its `context` larger than 16 KiB", $ref: "#/components/responses/Problem" }
         "415": { description: "`Content-Type` is not `application/json`", $ref: "#/components/responses/Problem" }
@@ -1480,11 +1484,15 @@ paths:
             text/event-stream:
               schema: { type: string }
               x-itemSchema: { $ref: "#/components/schemas/AgUiSseFrame" }
+            application/cbor-seq:
+              description: "The same events as a CBOR sequence ([RFC 8742](https://www.rfc-editor.org/rfc/rfc8742.html)), for a client that sends `Accept: application/cbor-seq` and ranks it above `text/event-stream` ([ADR 0118](../decisions/0118-the-ag-ui-routes-answer-a-cbor-sequence-beside-sse.md)). The response carries `Another-Stream: agui/1`."
+              schema: { type: string, format: binary }
+              x-itemSchema: { $ref: "#/components/schemas/AgUiCompactItem" }
         "400": { description: "`Last-Event-ID` is not a non-negative integer, or `mode` is not `run`", $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { description: "No role of the caller holds `thread.read`, or their roles grant nothing", $ref: "#/components/responses/Problem" }
         "404": { description: "The thread does not exist for the caller: it is missing, its id is not a UUID, or it is someone else's (one answer for all three, whatever the caller's roles)", $ref: "#/components/responses/Problem" }
-        "406": { description: "`Accept` excludes `text/event-stream`", $ref: "#/components/responses/Problem" }
+        "406": { description: "`Accept` admits neither `text/event-stream` nor `application/cbor-seq`", $ref: "#/components/responses/Problem" }
         "503": { description: "Storage is unavailable; retry after the number of seconds in the Retry-After header", $ref: "#/components/responses/Problem" }
   /agui/shared/{token}/connect:
     parameters: [ { $ref: "#/components/parameters/ShareToken" } ]
@@ -1504,6 +1512,10 @@ paths:
             text/event-stream:
               schema: { type: string }
               x-itemSchema: { $ref: "#/components/schemas/AgUiSseFrame" }
+            application/cbor-seq:
+              description: "The same events as a CBOR sequence ([RFC 8742](https://www.rfc-editor.org/rfc/rfc8742.html)), for a client that sends `Accept: application/cbor-seq` and ranks it above `text/event-stream` ([ADR 0118](../decisions/0118-the-ag-ui-routes-answer-a-cbor-sequence-beside-sse.md)). The response carries `Another-Stream: agui/1`."
+              schema: { type: string, format: binary }
+              x-itemSchema: { $ref: "#/components/schemas/AgUiCompactItem" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { description: "No role of the caller holds `thread.read`", $ref: "#/components/responses/Problem" }
@@ -1528,6 +1540,10 @@ paths:
             text/event-stream:
               schema: { type: string }
               x-itemSchema: { $ref: "#/components/schemas/AgUiSseFrame" }
+            application/cbor-seq:
+              description: "The same events as a CBOR sequence ([RFC 8742](https://www.rfc-editor.org/rfc/rfc8742.html)), for a client that sends `Accept: application/cbor-seq` and ranks it above `text/event-stream` ([ADR 0118](../decisions/0118-the-ag-ui-routes-answer-a-cbor-sequence-beside-sse.md)). The response carries `Another-Stream: agui/1`."
+              schema: { type: string, format: binary }
+              x-itemSchema: { $ref: "#/components/schemas/AgUiCompactItem" }
         "400": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "406": { $ref: "#/components/responses/Problem" }
@@ -3461,6 +3477,28 @@ components:
     AgUiAgentCapabilities:
       description: The AG-UI 1.0 `AgentCapabilities` (the vendored JSON Schema, `$defs/AgentCapabilities`)
       $ref: "../../orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json#/$defs/AgentCapabilities"
+    AgUiCompactItem:
+      description: |
+        One item of the compact answer stream (`Another-Stream: agui/1`, [ADR 0118](../decisions/0118-the-ag-ui-routes-answer-a-cbor-sequence-beside-sse.md)), as JSON Schema says an array of CBOR: a **frame** `[1, id, event]` (`id` is the log `seq` on a resume point, as the SSE `id:`, else `null`; `event` is the `AgUiEvent` the SSE `data:` carries), a **head** `[2, seq]` (the SSE `id:` with no `data:`: where the log ends) or a **keep-alive** `[6]` (the SSE comment). A reader skips an array of another kind.
+      oneOf:
+        - type: array
+          prefixItems:
+            - { const: 1 }
+            - { type: [integer, "null"], minimum: 0 }
+            - { $ref: "#/components/schemas/AgUiEvent" }
+          minItems: 3
+          maxItems: 3
+        - type: array
+          prefixItems:
+            - { const: 2 }
+            - { type: integer, minimum: 0 }
+          minItems: 2
+          maxItems: 2
+        - type: array
+          prefixItems:
+            - { const: 6 }
+          minItems: 1
+          maxItems: 1
     AgUiSseFrame:
       description: |
         One server-sent-events message of an AG-UI stream, as OpenAPI 3.2 `itemSchema` would say it (carried as `x-itemSchema` because this document is 3.1): `data` is one JSON `AgUiEvent`, `id` is the log `seq`, present only on a resume point. There is no `event:` name.

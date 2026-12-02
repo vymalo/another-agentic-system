@@ -15,18 +15,16 @@
 //! `text/event-stream`.
 
 use std::collections::VecDeque;
-use std::convert::Infallible;
 
 use axum::Extension;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use axum::response::sse::{Event as SseEvent, Sse};
 use axum::response::{IntoResponse, Response};
 use futures::stream::BoxStream;
 use futures::{Stream, StreamExt};
 use orch_agui_projection::{Connect, FileRoute, Follow, Frame, LiveOverlay};
 use orch_api::sse::{
-    MAX_STREAM, bounded, hold, keep_alive, shared_stream_headers, stream_budget, stream_headers,
+    MAX_STREAM, bounded, hold, shared_stream_headers, stream_budget, stream_headers,
 };
 use orch_api::{ApiError, ApiQuery, Problem, PublicAccess, parse_thread_id, too_many_streams};
 use orch_app::{FeedItem, SharedRead};
@@ -34,9 +32,9 @@ use orch_ports::{Clock, Ports, Principal};
 use serde::Deserialize;
 
 use crate::State as SurfaceState;
-use crate::refuse::check_accept;
+use crate::refuse::{Format, stream_format};
 use crate::run::meta_of;
-use crate::stream::{sse, sse_head};
+use crate::stream::{Out, respond};
 
 /// The query of the connect route.
 #[derive(Debug, Deserialize)]
@@ -76,7 +74,7 @@ pub(crate) async fn connect<P: Ports>(
     ApiQuery(query): ApiQuery<ConnectQuery>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    check_accept(&headers)?;
+    let format = stream_format(&headers)?;
     let cursor = cursor_of(&headers)?;
     let follow = match query.mode {
         Some(Mode::Run) => Follow::ThroughRun,
@@ -106,8 +104,8 @@ pub(crate) async fn connect<P: Ports>(
         bounded(frames(connect, live), budget),
         state.app.open_subscriber(),
     );
-    let sse = Sse::new(frames).keep_alive(keep_alive(state.keepalive));
-    Ok((stream_headers(), sse).into_response())
+    let response = respond(format, frames, state.keepalive);
+    Ok((stream_headers(), response).into_response())
 }
 
 /// `GET /agui/shared/{token}/connect`: the shared thread's AG-UI events for a **signed-in reader**
@@ -122,12 +120,12 @@ pub(crate) async fn connect_shared<P: Ports>(
     ApiQuery(query): ApiQuery<ConnectQuery>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    check_accept(&headers)?;
+    let format = stream_format(&headers)?;
     let cursor = cursor_of(&headers)?;
     let read = state.app.open_shared(&principal, &token).await?;
     let budget = stream_budget(&principal, state.app.ports().clock().now(), state.lifetime);
     let files = FileRoute::shared(&token);
-    shared_response(&state, &read, &query, cursor, budget, None, files)
+    shared_response(&state, &read, &query, (format, cursor), budget, None, files)
 }
 
 /// `GET /agui/public/shared/{token}/connect`: the same for **anybody** (outside the identity layer),
@@ -142,7 +140,7 @@ pub(crate) async fn connect_public<P: Ports>(
     ApiQuery(query): ApiQuery<ConnectQuery>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    check_accept(&headers)?;
+    let format = stream_format(&headers)?;
     let cursor = cursor_of(&headers)?;
     let read = state.app.open_public(&token).await?;
     // After the link is known to work: a token that does not takes no room from a link that does.
@@ -155,7 +153,7 @@ pub(crate) async fn connect_public<P: Ports>(
         &state,
         &read,
         &query,
-        cursor,
+        (format, cursor),
         state.lifetime.min(MAX_STREAM),
         Some(permit),
         files,
@@ -169,7 +167,7 @@ fn shared_response<P: Ports>(
     state: &SurfaceState<P>,
     read: &SharedRead,
     query: &ConnectQuery,
-    cursor: i64,
+    (format, cursor): (Format, i64),
     budget: std::time::Duration,
     permit: Option<orch_api::StreamPermit>,
     files: FileRoute,
@@ -192,8 +190,8 @@ fn shared_response<P: Ports>(
         bounded(frames(connect, live), budget),
         (permit, state.app.open_subscriber()),
     );
-    let sse = Sse::new(frames).keep_alive(keep_alive(state.keepalive));
-    Ok((shared_stream_headers(), sse).into_response())
+    let response = respond(format, frames, state.keepalive);
+    Ok((shared_stream_headers(), response).into_response())
 }
 
 /// The SSE messages of a connect stream. It ends when [`Connect::finished`] says so, or when
@@ -209,10 +207,7 @@ fn shared_response<P: Ports>(
 /// frame, such as `thread_shared`), the stream says it with an `id:` alone, once the frames of
 /// that event are written ([`Connect::head_marker`]): a viewer that waits for its `id:` to reach
 /// the thread's `lastSeq` would otherwise wait for ever.
-fn frames(
-    connect: Connect,
-    live: BoxStream<'static, FeedItem>,
-) -> impl Stream<Item = Result<SseEvent, Infallible>> + Send {
+fn frames(connect: Connect, live: BoxStream<'static, FeedItem>) -> impl Stream<Item = Out> + Send {
     struct St {
         connect: Connect,
         overlay: LiveOverlay,
@@ -232,10 +227,10 @@ fn frames(
     futures::stream::unfold(st, |mut st| async move {
         loop {
             if let Some(frame) = st.pending.pop_front() {
-                return Some((Ok(sse(&frame)), st));
+                return Some((Out::Frame(frame), st));
             }
             if let Some(seq) = st.head.take() {
-                return Some((Ok(sse_head(seq)), st));
+                return Some((Out::Head(seq), st));
             }
             if st.connect.finished() {
                 tracing::debug!("a ?mode=run connect stream is over");

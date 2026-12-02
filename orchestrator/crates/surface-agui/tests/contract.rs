@@ -79,7 +79,9 @@ impl Contract {
             .as_object()
             .unwrap()
             .iter()
-            .filter(|(name, _)| name.starts_with("AgUi") && *name != "AgUiSseFrame")
+            .filter(|(name, _)| {
+                name.starts_with("AgUi") && *name != "AgUiSseFrame" && *name != "AgUiCompactItem"
+            })
             .map(|(name, schema)| (name.clone(), schema["$ref"].as_str().unwrap().to_owned()))
             .collect::<BTreeMap<_, _>>();
         assert_eq!(
@@ -149,10 +151,12 @@ impl Contract {
         let content = response["content"]
             .as_object()
             .unwrap_or_else(|| panic!("{id} {status} documents no body"));
-        // A JSON body is also offered as CBOR with the same schema; the JSON entry is the one these
-        // tests read, whatever order the document's keys come in.
+        // A JSON body is also offered as CBOR with the same schema, and a stream as SSE and as a CBOR
+        // sequence (ADR 0118): the JSON entry, else the SSE one, is what these tests read, whatever
+        // order the document's keys come in.
         let (ct, media) = content
             .get_key_value("application/json")
+            .or_else(|| content.get_key_value("text/event-stream"))
             .or_else(|| content.iter().next())
             .unwrap();
         (
@@ -160,6 +164,14 @@ impl Contract {
             media["schema"].clone(),
             media.get("x-itemSchema").cloned(),
         )
+    }
+
+    /// The `x-itemSchema` of the `content_type` entry of a response, when it is documented.
+    fn item_schema_of(&self, id: &str, status: u16, content_type: &str) -> Option<Value> {
+        let response = self.resolve(&self.operation(id)["responses"][status.to_string()]);
+        response["content"][content_type]
+            .get("x-itemSchema")
+            .cloned()
     }
 
     /// A validator for `schema`, a fragment of the contract, with the vendored schema embedded.
@@ -277,6 +289,59 @@ impl<'a> Seen<'a> {
                 .validate(&event, &frame.event, &format!("{op} event"));
         }
     }
+}
+
+/// The compact stream (ADR 0118) is documented beside SSE on every AG-UI stream, and every item a
+/// run and a connect write is what `AgUiCompactItem` says.
+#[tokio::test]
+async fn the_compact_stream_is_what_the_contract_says() {
+    use futures::StreamExt;
+    use orch_agui_proto::compact::{Decoder, Item};
+
+    let contract = Contract::load();
+    for op in [
+        "runAgent",
+        "connectThread",
+        "connectSharedThread",
+        "connectPublicSharedThread",
+    ] {
+        let item = contract.item_schema_of(op, 200, "application/cbor-seq");
+        assert_eq!(
+            item,
+            Some(contract.component("AgUiCompactItem")),
+            "{op} documents the compact stream"
+        );
+    }
+    let schema = contract.component("AgUiCompactItem");
+    let h = Harness::start().await;
+    let thread = new_thread_id();
+    let resp = h
+        .client
+        .post(h.url("/agui/agents/plain"))
+        .header("Accept", "application/cbor-seq")
+        .header("X-Auth-Request-Email", ALICE)
+        .json(&input(&thread, "r1", &[("m1", "echo compact")]))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status().as_u16(), 200);
+    let mut body = resp.bytes_stream();
+    let mut decoder = Decoder::new();
+    let mut checked = 0;
+    while let Some(chunk) = body.next().await {
+        for item in decoder.push(&chunk.unwrap()).unwrap() {
+            // the item as JSON Schema sees an array of CBOR
+            let as_json = match &item {
+                Item::Frame { id, event } => json!([1, id, event]),
+                Item::Head(seq) => json!([2, seq]),
+                Item::KeepAlive => json!([6]),
+                Item::Unknown(kind) => panic!("unknown kind {kind}"),
+            };
+            contract.validate(&schema, &as_json, "a compact item");
+            checked += 1;
+        }
+    }
+    assert!(checked >= 5, "{checked} items");
 }
 
 async fn raw_run(h: &Harness, agent: &str, headers: &[(&str, &str)], body: Vec<u8>) -> Resp {

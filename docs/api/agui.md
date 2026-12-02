@@ -1706,10 +1706,13 @@ is still open; a run that is finished is replayed and the response ends. The res
 the first terminal event (`RUN_FINISHED` or `RUN_ERROR`), or early, without one, when the process
 is shutting down: a truncated run, which the client attaches to again with the same `runId`.
 
-**The request** is `Content-Type: application/json` (a body that needs no CORS preflight is
-refused), read up to 8 MiB; `Accept` must admit `text/event-stream` or say nothing. `runId` and the
-message ids are recorded in the log and must be at most 256 bytes. Members the schema does not
-declare are dropped with a warning; a member of the wrong type is a 400.
+**The request** is `Content-Type: application/json`. A body that needs no CORS preflight is
+refused. The body is read up to 8 MiB.
+
+`Accept` must say nothing, or admit `text/event-stream` or `application/cbor-seq` ([Compact
+answers](#compact-answers)). `runId` and the message ids go in the log and must be at most 256
+bytes. The route drops members the schema does not declare and logs a warning. A member of the wrong
+type is a 400.
 
 **Refusals before the stream.** Each is an RFC 9457 `application/problem+json` response; nothing
 was streamed and nothing was written.
@@ -1720,7 +1723,7 @@ was streamed and nothing was written.
 | 401 | No edge identity |
 | 403 | The caller's roles lack `thread.write`, or do not name the agent for `agent.invoke` (`code: forbidden`); their roles grant nothing (`code: no_access`); the caller's token was issued to one of `auth.signingClients`, or names no client at all (fail closed), and the run's new user message — for an answer, its `resume` entry — carries no `metadata["vymalo.promptSignature"]`, or one that is not a compact JWS: `code: prompt_signature_invalid`, `reason: invalid`, nothing written and no agent asked (ADR 0087). An attach, a cancel and an A2UI action are never refused for it |
 | 404 | The `agentId` is not listed (not in the deployment's own list, and the agent registry answered without it); the thread belongs to someone else and the caller may not read it (indistinguishable from one that does not exist, including a `threadId` the caller minted that collides with another owner's); with `vymalo.fork`, the thread to fork (`from`) is not the caller's or does not exist |
-| 406 | `Accept` does not admit `text/event-stream` (the protobuf framing is not offered) |
+| 406 | `Accept` admits neither `text/event-stream` nor `application/cbor-seq` (the protobuf framing is not offered) |
 | 409 | `code: stop_pending`: a stop holds a message, and it or this one carries a prompt signature (ADR 0087): send it again once the held message is no longer waiting. With `vymalo.fork`: the turn to copy is still going on (`code: turn_open`), or the thread exists and is not the fork this request made. The thread targets another agent; a run is open on it and the run is not a message that says `vymalo.send` (the `detail` says what would be served); the run carries an A2UI action and the thread is finished (`done`, `failed`, `cancelled`; a **message** on a finished thread is served, it starts the next job; a stop has nothing to stop there: 422); the run continues a thread and asks for a `vymalo.gate` different from the thread's (a thread's gate is fixed when it is created; this includes the loser of a race to create it) |
 | 413 | The body is larger than 8 MiB; an A2UI action is larger than the limits allow (`name`, `surfaceId`, `sourceComponentId` at most 256 bytes, `context` at most 16 KiB); a `vymalo.uiCatalog` whose `catalog` is larger than 64 KiB |
 | 415 | `Content-Type` is not `application/json` |
@@ -1859,6 +1862,27 @@ stateDiagram-v2
   Truncated --> Folding: reconnect with the last id
   Over --> [*]
 ```
+
+## Compact answers
+
+For a client that wants a smaller, faster-to-read stream, every route that streams AG-UI events also answers
+`application/cbor-seq` ([ADR 0118](../decisions/0118-the-ag-ui-routes-answer-a-cbor-sequence-beside-sse.md)).
+SSE stays the default: only a client that sends `Accept: application/cbor-seq` and ranks it above
+`text/event-stream` gets it. A tie, `*/*`, `text/*` and no `Accept` give SSE. The events, their order, the
+ids, the lifetime and `Last-Event-ID` are the same.
+
+The response is `application/cbor-seq` ([RFC 8742](https://www.rfc-editor.org/rfc/rfc8742.html), no
+parameter) with `Another-Stream: agui/1`. Each item is a CBOR array with definite lengths:
+
+| Item | Shape | Same as SSE |
+|---|---|---|
+| frame | `[1, id, event]` | the `data:` line (the event as a map) and the `id:` line; `id` is `null` when the frame is not a resume point |
+| head | `[2, seq]` | an `id:` with no `data:`: where the log ends (see [Connect binding](#connect-binding)) |
+| keep-alive | `[6]` | the `: keepalive` comment |
+
+A reader skips an array whose first member it does not know, and an event whose `type` it does not know.
+`orch_agui_proto::compact` is the encoder and the incremental decoder; `docs/api/examples/agui-cbor/` holds each
+golden of `docs/api/examples/agui/` in this format, generated by a test.
 
 ## Reading a shared thread
 

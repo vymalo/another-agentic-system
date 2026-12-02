@@ -23,6 +23,8 @@ mod message;
 mod patch;
 mod run;
 
+#[cfg(feature = "compact")]
+pub mod compact;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 
