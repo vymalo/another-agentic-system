@@ -70,8 +70,12 @@ fn preference(headers: &HeaderMap) -> Preference {
             (media_type(part), q)
         })
         .collect();
-    // A client reading the event stream is not asking for a body this layer converts.
-    if entries.iter().any(|(m, _)| m == "text/event-stream") {
+    // A client reading a stream (SSE, or the compact CBOR sequence of ADR 0118) is not asking for a
+    // body this layer converts: the route that streams decides, and answers 406 itself.
+    if entries
+        .iter()
+        .any(|(m, _)| m == "text/event-stream" || m == "application/cbor-seq")
+    {
         return Preference::Json;
     }
     let json = quality(
@@ -292,6 +296,11 @@ mod tests {
         );
         assert_eq!(
             preference(&headers(Some("text/event-stream"))),
+            Preference::Json
+        );
+        // the compact stream of the AG-UI routes (ADR 0118) is left to the route, like SSE
+        assert_eq!(
+            preference(&headers(Some("application/cbor-seq"))),
             Preference::Json
         );
     }

@@ -13,7 +13,7 @@ orch-core.workspace = true
 orch-app.workspace = true
 orch-ports.workspace = true
 orch-api.workspace = true
-orch-agui-proto.workspace = true
+orch-agui-proto = { workspace = true, features = ["compact"] }
 orch-agui-projection.workspace = true
 axum.workspace = true
 futures.workspace = true

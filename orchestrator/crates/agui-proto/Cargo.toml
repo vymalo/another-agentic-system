@@ -13,11 +13,15 @@ default = []
 # `testkit`: assert_conforms / assert_input_conforms against the vendored 1.0 schema.
 # Enable as a dev-dependency feature in crates that emit AG-UI events.
 testkit = ["dep:jsonschema", "dep:orch-cell"]
+# `compact`: the compact answer stream (ADR 0118), the items of `application/cbor-seq`: an encoder and an
+# incremental decoder over `ciborium`. Off by default, so a consumer of the plain types takes no CBOR code.
+compact = ["dep:ciborium"]
 
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+ciborium = { workspace = true, optional = true }
 jsonschema = { workspace = true, optional = true }
 # The `testkit` caches its compiled schema in a `static` (ADR 0115); a leaf crate over tokio's `OnceCell`.
 orch-cell = { workspace = true, optional = true }
@@ -25,7 +29,7 @@ orch-cell = { workspace = true, optional = true }
 [dev-dependencies]
 proptest.workspace = true
 sha2.workspace = true
-orch-agui-proto = { workspace = true, features = ["testkit"] }
+orch-agui-proto = { workspace = true, features = ["testkit", "compact"] }
 
 [lints]
 workspace = true

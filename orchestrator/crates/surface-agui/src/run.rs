@@ -4,7 +4,6 @@ use axum::Extension;
 use axum::body::{Bytes, to_bytes};
 use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
-use axum::response::sse::Sse;
 use axum::response::{IntoResponse, Response};
 use orch_agui_projection::Projector;
 use orch_agui_projection::{
@@ -12,7 +11,7 @@ use orch_agui_projection::{
     release_selector, thread_id_of, translate_with_warnings,
 };
 use orch_agui_proto::RunAgentInput;
-use orch_api::sse::{bounded, hold, keep_alive, stream_budget, stream_headers};
+use orch_api::sse::{bounded, hold, stream_budget, stream_headers};
 use orch_api::{ApiError, Problem, Received, check_prompt_signature, prompt_claims};
 use orch_app::{
     App, AppError, ApplyOutcome, Creation, FirstMessage, GateLayer, Inbound, NewThread,
@@ -26,9 +25,9 @@ use orch_core::{
 };
 use orch_ports::{Clock, Ports, Principal};
 
-use crate::refuse::{check_accept, check_json, input_error};
+use crate::refuse::{check_json, input_error, stream_format};
 use crate::snapshots;
-use crate::stream::{Feed, Start, frames};
+use crate::stream::{Feed, Start, frames, respond};
 use crate::{Intake, MAX_BODY_BYTES, State as SurfaceState};
 
 /// `forwardedProps["vymalo.fork"]` (ADR 0042): the run creates its thread as a fork.
@@ -45,7 +44,7 @@ pub(crate) async fn run<P: Ports>(
     request: Request,
 ) -> Result<Response, ApiError> {
     let (parts, body) = request.into_parts();
-    check_accept(&parts.headers)?;
+    let format = stream_format(&parts.headers)?;
     check_json(&parts.headers)?;
     let bytes = to_bytes(body, MAX_BODY_BYTES).await.map_err(|_| {
         Problem::new(
@@ -115,8 +114,8 @@ pub(crate) async fn run<P: Ports>(
             // same `runId`.
             let budget = stream_budget(&principal, state.app.ports().clock().now(), state.lifetime);
             let stream = hold(bounded(frames(feed), budget), state.app.open_subscriber());
-            let sse = Sse::new(stream).keep_alive(keep_alive(state.keepalive));
-            return Ok((stream_headers(), sse).into_response());
+            let response = respond(format, stream, state.keepalive);
+            return Ok((stream_headers(), response).into_response());
         }
     }
     // Another request for this thread kept winning the race.

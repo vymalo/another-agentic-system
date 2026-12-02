@@ -15,27 +15,57 @@ pub(crate) fn input_error(e: &InputError) -> ApiError {
     }
 }
 
-/// The binding answers `text/event-stream`, so a client that asks for nothing it can read (for
-/// example the optional protobuf framing) gets 406 instead of a stream it cannot parse. No
-/// `Accept`, `*/*` and `text/*` accept.
-pub(crate) fn check_accept(headers: &HeaderMap) -> Result<(), ApiError> {
-    let Some(accept) = headers.get(header::ACCEPT) else {
-        return Ok(());
-    };
-    let accepted = accept.to_str().is_ok_and(|accept| {
-        accept.split(',').any(|range| {
-            let media = range.split(';').next().unwrap_or("").trim();
-            matches!(media, "text/event-stream" | "text/*" | "*/*")
+/// How a stream is written: the binding's own SSE, or the compact CBOR sequence of ADR 0118.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Format {
+    /// `text/event-stream`: the default, for every client that says nothing or asks for it.
+    Sse,
+    /// `application/cbor-seq`: the same events, one item each, for a client that asks for it.
+    CborSeq,
+}
+
+/// What a range of `Accept` is worth for one media type: its `q`, or `None` when it is not listed.
+fn quality(accept: &str, matches: impl Fn(&str) -> bool) -> Option<f32> {
+    accept
+        .split(',')
+        .filter_map(|range| {
+            let mut parts = range.split(';');
+            let media = parts.next().unwrap_or("").trim().to_ascii_lowercase();
+            matches(&media).then(|| {
+                parts
+                    .find_map(|p| p.trim().strip_prefix("q="))
+                    .and_then(|q| q.trim().parse::<f32>().ok())
+                    .unwrap_or(1.0)
+            })
         })
-    });
-    if accepted {
-        Ok(())
-    } else {
-        Err(Problem::new(
+        .reduce(f32::max)
+}
+
+/// The binding answers `text/event-stream`, and a client may ask for `application/cbor-seq` instead
+/// (ADR 0118). A client that asks for neither (for example the optional protobuf framing) gets 406
+/// instead of a stream it cannot parse. No `Accept`, `*/*` and `text/*` accept SSE. CBOR is chosen
+/// only when it is named and ranks **above** SSE (a higher `q`, or SSE not named and not
+/// wild-carded away): a tie, a wildcard and an absent header all give SSE, so no existing client
+/// changes.
+pub(crate) fn stream_format(headers: &HeaderMap) -> Result<Format, ApiError> {
+    let Some(accept) = headers.get(header::ACCEPT) else {
+        return Ok(Format::Sse);
+    };
+    let accept = accept.to_str().unwrap_or("");
+    let cbor = quality(accept, |m| m == "application/cbor-seq").filter(|q| *q > 0.0);
+    let sse = quality(accept, |m| {
+        matches!(m, "text/event-stream" | "text/*" | "*/*")
+    })
+    .filter(|q| *q > 0.0);
+    match (cbor, sse) {
+        (Some(c), Some(s)) if c > s => Ok(Format::CborSeq),
+        (Some(_), None) => Ok(Format::CborSeq),
+        (_, Some(_)) => Ok(Format::Sse),
+        (None, None) => Err(Problem::new(
             StatusCode::NOT_ACCEPTABLE,
-            "this endpoint answers text/event-stream",
+            "this endpoint answers text/event-stream or application/cbor-seq",
         )
-        .into())
+        .into()),
     }
 }
 
@@ -80,18 +110,53 @@ mod tests {
 
     #[test]
     fn accept_admits_the_stream_and_the_wildcards() {
-        assert!(check_accept(&HeaderMap::new()).is_ok());
+        assert_eq!(stream_format(&HeaderMap::new()).unwrap(), Format::Sse);
         for ok in [
             "text/event-stream",
             "*/*",
             "text/*",
             "application/json, text/event-stream;q=0.9",
             " text/event-stream ; charset=utf-8",
+            // a tie, a wildcard and a lower q for CBOR all stay SSE
+            "text/event-stream, application/cbor-seq",
+            "application/cbor-seq;q=0.5, text/event-stream",
+            "application/cbor-seq, */*",
+            "application/cbor-seq;q=0, text/event-stream",
         ] {
-            assert!(check_accept(&with(header::ACCEPT, ok)).is_ok(), "{ok}");
+            assert_eq!(
+                stream_format(&with(header::ACCEPT, ok)).unwrap(),
+                Format::Sse,
+                "{ok}"
+            );
         }
-        for bad in ["application/json", "application/vnd.ag-ui.event+proto", ""] {
-            assert!(check_accept(&with(header::ACCEPT, bad)).is_err(), "{bad:?}");
+        for bad in [
+            "application/json",
+            "application/vnd.ag-ui.event+proto",
+            "",
+            "application/cbor-seq;q=0",
+            "application/cbor",
+        ] {
+            assert!(
+                stream_format(&with(header::ACCEPT, bad)).is_err(),
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn cbor_seq_is_chosen_only_when_it_is_asked_for_and_ranks_above_sse() {
+        for ok in [
+            "application/cbor-seq",
+            "Application/CBOR-Seq",
+            "application/cbor-seq, text/event-stream;q=0.5",
+            "application/cbor-seq;q=0.9, text/event-stream;q=0.1",
+            "application/json, application/cbor-seq",
+        ] {
+            assert_eq!(
+                stream_format(&with(header::ACCEPT, ok)).unwrap(),
+                Format::CborSeq,
+                "{ok}"
+            );
         }
     }
 

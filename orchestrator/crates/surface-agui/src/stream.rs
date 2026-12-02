@@ -9,14 +9,22 @@
 
 use std::collections::{BTreeSet, VecDeque};
 use std::convert::Infallible;
+use std::time::Duration;
 
-use axum::response::sse::Event as SseEvent;
+use axum::body::{Body, Bytes};
+use axum::http::{HeaderName, HeaderValue, header};
+use axum::response::sse::{Event as SseEvent, Sse};
+use axum::response::{IntoResponse, Response};
 use futures::stream::BoxStream;
 use futures::{Stream, StreamExt};
 use orch_agui_projection::{Audience, Frame, LiveOverlay, Projector};
 use orch_agui_proto as agui;
+use orch_agui_proto::compact;
+use orch_api::sse::keep_alive;
 use orch_app::FeedItem;
 use orch_core::Event;
+
+use crate::refuse::Format;
 
 /// Where the stream of a run begins.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,6 +117,19 @@ fn is_terminal(event: &agui::Event) -> bool {
     )
 }
 
+/// What a stream says, before it is written in the format the client asked for: a frame, or the
+/// end-of-log marker of a connect stream.
+// A frame is moved once, from the fold to the writer: boxing it would cost an allocation per frame to
+// save stack the item never occupies for long.
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug, Clone)]
+pub(crate) enum Out {
+    /// One AG-UI event, with the log's `seq` when it is a resume point.
+    Frame(Frame),
+    /// An id and nothing else: where the log ends (see [`sse_head`]).
+    Head(i64),
+}
+
 /// One frame as an SSE message: `data:` is the event as JSON, and `id:` (the log's `seq`) is
 /// there when the frame is a resume point. There is no `event:` name; consumers ignore it.
 pub(crate) fn sse(frame: &Frame) -> SseEvent {
@@ -135,12 +156,85 @@ pub(crate) fn sse_head(seq: i64) -> SseEvent {
     SseEvent::default().id(seq.to_string())
 }
 
-/// The SSE messages of the run: every frame from the start to the terminal event, then the end.
+fn sse_of(out: &Out) -> SseEvent {
+    match out {
+        Out::Frame(frame) => sse(frame),
+        Out::Head(seq) => sse_head(*seq),
+    }
+}
+
+/// One item of the compact stream (ADR 0118): the same frame or marker, as bytes.
+pub(crate) fn compact_bytes(out: &Out) -> Bytes {
+    let mut wire = Vec::new();
+    let written = match out {
+        Out::Frame(frame) => compact::encode_frame(frame.resume_id, &frame.event, &mut wire),
+        Out::Head(seq) => compact::encode_head(*seq, &mut wire),
+    };
+    if let Err(e) = written {
+        // As for SSE: the stream goes on. A keep-alive item stands where the lost frame was.
+        tracing::error!(error = %e, "an AG-UI event could not be encoded");
+        wire.clear();
+        compact::encode_keep_alive(&mut wire);
+    }
+    Bytes::from(wire)
+}
+
+/// The compact stream's body: the items, and a keep-alive item after `keepalive` of silence (the
+/// timer restarts at every item, as the SSE comment's does), so an idle timeout upstream stays quiet.
+fn compact_body(stream: impl Stream<Item = Out> + Send + 'static, keepalive: Duration) -> Body {
+    let every = keepalive.max(Duration::from_millis(10));
+    let items = futures::stream::unfold(Box::pin(stream), move |mut stream| async move {
+        let bytes = match tokio::time::timeout(every, stream.next()).await {
+            Ok(Some(out)) => compact_bytes(&out),
+            Ok(None) => return None,
+            Err(_) => {
+                let mut wire = Vec::new();
+                compact::encode_keep_alive(&mut wire);
+                Bytes::from(wire)
+            }
+        };
+        Some((Ok::<_, Infallible>(bytes), stream))
+    });
+    Body::from_stream(items)
+}
+
+/// The response body of a stream in the negotiated `format`, without the cache headers (the caller
+/// adds its own). Both say `Vary: Accept`, because the same URL now answers two media types.
+pub(crate) fn respond(
+    format: Format,
+    stream: impl Stream<Item = Out> + Send + 'static,
+    keepalive: Duration,
+) -> Response {
+    let mut response = match format {
+        Format::Sse => Sse::new(stream.map(|out| Ok::<_, Infallible>(sse_of(&out))))
+            .keep_alive(keep_alive(keepalive))
+            .into_response(),
+        Format::CborSeq => {
+            let mut response = Response::new(compact_body(stream, keepalive));
+            let headers = response.headers_mut();
+            headers.insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static(compact::MEDIA_TYPE),
+            );
+            headers.insert(
+                HeaderName::from_static(compact::VERSION_HEADER),
+                HeaderValue::from_static(compact::VERSION),
+            );
+            response
+        }
+    };
+    response
+        .headers_mut()
+        .append(header::VARY, HeaderValue::from_static("Accept"));
+    response
+}
+
+/// The items of the run: every frame from the start to the terminal event, then the end.
 ///
 /// The stream also ends when `feed.live` does (the process is shutting down): the client then
 /// holds a truncated run, which the protocol says is not a cancelled one, and re-POSTs the same
 /// `runId` to attach.
-pub(crate) fn frames(feed: Feed) -> impl Stream<Item = Result<SseEvent, Infallible>> + Send {
+pub(crate) fn frames(feed: Feed) -> impl Stream<Item = Out> + Send {
     let st = St {
         feed,
         overlay: LiveOverlay::new(),
@@ -151,7 +245,7 @@ pub(crate) fn frames(feed: Feed) -> impl Stream<Item = Result<SseEvent, Infallib
     futures::stream::unfold(st, |mut st| async move {
         loop {
             if let Some(frame) = st.pending.pop_front() {
-                return Some((Ok(sse(&frame)), st));
+                return Some((Out::Frame(frame), st));
             }
             if st.done {
                 return None;
@@ -253,7 +347,7 @@ mod tests {
     /// The types of the events a feed writes, by running its stream to the end.
     async fn written(feed: Feed) -> Vec<(String, Option<String>)> {
         // The SSE events have no public accessors; render them through a response body.
-        let sse = axum::response::sse::Sse::new(frames(feed));
+        let sse = Sse::new(frames(feed).map(|out| Ok::<_, Infallible>(sse_of(&out))));
         let body = sse.into_response().into_body();
         let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap();
         String::from_utf8(bytes.to_vec())
