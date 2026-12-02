@@ -72,7 +72,9 @@ pub(crate) async fn run<P: Ports>(
     let agent = state.app.canonical_agent(&AgentId::new(agent_id.as_str()));
     // What a signature covers is what was sent (ADR 0087): the segment before the alias, and the
     // body's own bytes.
+    let header_signature = prompt_user_signature(&parts.headers);
     let arrived = Arrived {
+        header_signature: header_signature.as_deref(),
         body: &bytes,
         agent: &agent_id,
         intake: &state.intake,
@@ -545,9 +547,31 @@ struct Requested<'a> {
     fork: Option<ForkRun>,
 }
 
+/// The header that carries the person's envelope, an attached `COSE_Sign1` (ADR 0120).
+const PROMPT_USER_SIGNATURE: &str = "prompt-user-signature";
+
+/// The value of the `Prompt-User-Signature` header, trimmed: `None` when absent, `Some("")` when it
+/// is sent twice, is not text or is blank.
+fn prompt_user_signature(headers: &axum::http::HeaderMap) -> Option<String> {
+    let mut all = headers.get_all(PROMPT_USER_SIGNATURE).iter();
+    let first = all.next()?;
+    if all.next().is_some() {
+        return Some(String::new());
+    }
+    Some(
+        first
+            .to_str()
+            .map(|v| v.trim().to_owned())
+            .unwrap_or_default(),
+    )
+}
+
 /// What the check of a prompt signature needs (ADR 0087): the request as it arrived, which is what
 /// a signature covers, and the deployment's [`Intake`].
 struct Arrived<'a> {
+    /// The `Prompt-User-Signature` header (ADR 0120): the primary carrier of the person's envelope.
+    /// `Some("")` when it is sent twice or is not text, so that it is refused and never taken for absent.
+    header_signature: Option<&'a str>,
     /// The body's bytes.
     body: &'a Bytes,
     /// The `agentId` path segment, percent-decoded once (by the router), alias and all.
@@ -718,6 +742,30 @@ async fn attempt<P: Ports>(
         _ => None,
     });
     if let Some(signed_prompt) = prompt {
+        // The header is the primary carrier and the message's metadata the compatibility one (ADR
+        // 0120). Both, and different: refused. Only an input that writes words is a prompt, so an
+        // attach or a cancel never reads the header.
+        if let (Some(header), true) = (arrived.header_signature, signed_source.is_some()) {
+            match signed_prompt {
+                Some(from_body) if from_body.envelope.as_str() != header => {
+                    return Err(Problem::bad_request(
+                        "Prompt-User-Signature and metadata[\"vymalo.promptSignature\"] are both sent and differ: send one",
+                    )
+                    .with_code("prompt_signature_conflict")
+                    .into());
+                }
+                Some(_) => {}
+                None => {
+                    let src = match &signed_source {
+                        Some(SignedSource::Resume { .. }) => orch_core::PromptSource::Resume,
+                        _ => orch_core::PromptSource::Chat,
+                    };
+                    *signed_prompt = Some(
+                        orch_core::SignedPrompt::envelope_only(header.to_owned()).with_source(src),
+                    );
+                }
+            }
+        }
         let received = signed_prompt.as_ref().map(|p| p.envelope.as_str());
         // an empty or over-long value of a client that is not asked for one is not carried
         if check_prompt_signature(principal, &arrived.intake.signing_clients, received)?.is_none() {

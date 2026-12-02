@@ -1428,6 +1428,8 @@ paths:
         Every rejection is decided before the first stream byte and is a problem response; nothing was written. Cancel a run with `cancelThread`.
 
         A message over the person's role's **`messages_per_minute`** (`auth.roles.<role>.limits.messagesPerMinute`, [ADR 0081](../decisions/0081-limits-per-person-before-a-run-starts.md), decisions 2 and 4) is refused before anything is written and before any agent is asked: **429** with `Retry-After` (the whole seconds until the oldest message of the last minute leaves it) and a problem that **names the limit and its value**: `code: over_limit`, `limit: messages_per_minute`, `inUse` (the messages the minute holds) and `max` (the role's value). The count is the person's `user_message` events of the last minute, read from the log, so every replica counts the same and a restart loses nothing; a role that sets no limit, and a deployment that sets none, refuses nothing.
+      parameters:
+        - { name: Prompt-User-Signature, in: header, required: false, description: "The person's prompt envelope, an attached `COSE_Sign1` as base64url ([ADR 0120](../decisions/0120-a-prompt-envelope-may-be-a-cose-sign1-beside-the-compact-jws.md)). The primary carrier; `metadata[\"vymalo.promptSignature\"]` of the message is the compatibility one. Both sent and different is a 400 `prompt_signature_conflict`.", schema: { type: string, maxLength: 16384 } }
       requestBody:
         required: true
         content:

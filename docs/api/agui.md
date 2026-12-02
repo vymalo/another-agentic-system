@@ -471,6 +471,11 @@ array `[protected, {}, p, signature]`. `protected` holds `{4: kid, 15: {6: iat, 
 profile is the same `403 prompt_signature_invalid` as a malformed JWS. The orchestrator checks the shape and nothing else, and
 passes the string on unchanged.
 
+**The header carries it first.** The run route reads the envelope from the `Prompt-User-Signature` header, and from the message's
+`metadata["vymalo.promptSignature"]` as the compatibility path. If both are sent and differ, the answer is a 400
+`prompt_signature_conflict`. A header that is sent twice, blank or not text is a `403 prompt_signature_invalid`. An attach, a
+cancel and a surface action never read it.
+
 | `RunAgentInput` / request | Core effect |
 |---|---|
 | Unknown `agentId` in the URL | 404 before the stream |
