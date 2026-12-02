@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.13.0](https://github.com/vymalo/another-agentic-system/compare/v0.12.0...v0.13.0) (2026-12-02)
+
+
+### Features
+
+* **agui:** answer a CBOR sequence beside SSE ([#789](https://github.com/vymalo/another-agentic-system/issues/789)) ([d85fc32](https://github.com/vymalo/another-agentic-system/commit/d85fc3282295909fab81b51995ded08b0ff40529))
+* **api:** read a run request sent as CBOR up to the run limit ([#790](https://github.com/vymalo/another-agentic-system/issues/790)) ([d565eb5](https://github.com/vymalo/another-agentic-system/commit/d565eb50f670416a837efe06edc3c20982ae1007))
+* **auth:** trust the edge identity stamp from the edge peers only ([#791](https://github.com/vymalo/another-agentic-system/issues/791)) ([1ca5b94](https://github.com/vymalo/another-agentic-system/commit/1ca5b94defaf07ace4b38f52bfe43a82c6904a91))
+* **chart:** add auth.mode for the edge's identity stamp and networkPolicy.callers ([#794](https://github.com/vymalo/another-agentic-system/issues/794)) ([7c70d8e](https://github.com/vymalo/another-agentic-system/commit/7c70d8eb2aa4bac06d3c8a2adbc1f1e17f76fdda))
+* **prompt:** accept a COSE_Sign1 prompt envelope beside the compact JWS ([#792](https://github.com/vymalo/another-agentic-system/issues/792)) ([d8b8486](https://github.com/vymalo/another-agentic-system/commit/d8b84863f9c90b7c332c993d47302bf736731acb))
+
+
+### Documentation
+
+* **api:** record how the body limits line up with the edge limits ([#793](https://github.com/vymalo/another-agentic-system/issues/793)) ([be21bd3](https://github.com/vymalo/another-agentic-system/commit/be21bd33ef1b3884728f137ccc7db5c73d2647f9))
+
+
+### Build System
+
+* **store-sqlite:** accept rusqlite 0.38 to 0.41 ([#786](https://github.com/vymalo/another-agentic-system/issues/786)) ([e115bfd](https://github.com/vymalo/another-agentic-system/commit/e115bfd054c187462455bd217c249aac6c519110))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-3842db0 ([dda65af](https://github.com/vymalo/another-agentic-system/commit/dda65af3c0565b19be641a4905396784a12a65e2))
+* **deploy:** bump orchestrator to sha-be21bd3 ([94f79b9](https://github.com/vymalo/another-agentic-system/commit/94f79b92f280163bd99e98e7fac4399c10cdb32d))
+* **deploy:** bump orchestrator to sha-e115bfd ([1c2bde2](https://github.com/vymalo/another-agentic-system/commit/1c2bde2a71db7bafcc74c734b0c2797b153ed76a))
+* **deploy:** bump web to sha-d8b8486 ([e696479](https://github.com/vymalo/another-agentic-system/commit/e696479942f0c80c972ca3f43ee5a61c5eadebf7))
+
 ## [0.12.0](https://github.com/vymalo/another-agentic-system/compare/v0.11.0...v0.12.0) (2026-12-01)
 
 
