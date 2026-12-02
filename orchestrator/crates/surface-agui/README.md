@@ -176,6 +176,7 @@ serve `tests/contract.rs`, and `tracing-subscriber` captures the process's log l
 - `tests/cbor_request.rs` (ADR 0102): the run request as `application/cbor`, buffered and chunked as the edge forwards it, is the
   same run as its JSON twin. A 2 MiB body is read. A body over 8 MiB is a 413 and nothing is written. Another route keeps 1 MiB.
   An indefinite-length body is a 400 `bad_cbor`. The two limits are one number.
+- `tests/body_limits.rs` (ADR 0121): the run route reads a JSON body just under 8 MiB and refuses one just over it with a 413. The resource API refuses a JSON and a CBOR body over 1 MiB and reads one just under it.
 - `tests/refusals.rs`: every status of the table in `docs/api/agui.md` (400, 401, 404, 406, 409, 413,
   415, 422, 502) as a problem, with nothing written; another owner's thread id; a message on a finished
   thread is served as the next job (and its retry is an attach, not a third job), a run while another is open is a 409.
