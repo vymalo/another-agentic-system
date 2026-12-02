@@ -38,4 +38,7 @@ The edge's limits are global. A route cannot lower them.
 
 ## Confirmation
 
-`orchestrator/crates/surface-agui/tests/body_limits.rs` holds the numbers at their edges: the run route reads a JSON body just under 8 MiB and refuses one just over it with 413, and the resource API refuses a JSON and a CBOR body over 1 MiB and reads one just under it.
+`orchestrator/crates/surface-agui/tests/body_limits.rs` holds the numbers at their edges.
+
+- The run route reads a JSON body just under 8 MiB. It refuses one just over 8 MiB with 413.
+- The resource API refuses a JSON body and a CBOR body over 1 MiB. It reads one just under 1 MiB.
