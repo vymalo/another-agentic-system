@@ -113,7 +113,7 @@ pub use artifacts::{
 };
 pub use auth::{
     AuthError, Authenticator, ByCredential, CredentialKind, Credentials, DpopCredentials,
-    Principal, RefuseAll, Role,
+    EdgeCredentials, Principal, RefuseAll, Role,
 };
 pub use bundle::{NoUserTools, PortSet, Ports, UserToolPorts, UserTools, UserToolsMode};
 pub use clock::{Clock, IdGen, SystemClock, UuidV7Ids};

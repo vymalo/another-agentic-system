@@ -576,6 +576,12 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
                  Never use this in production."
             );
         }
+        if cfg.auth.mode.reads_edge() {
+            tracing::info!(
+                mode = cfg.auth.mode.as_str(),
+                "the edge's stamp is trusted from the peers of auth.edge.trustedPeers only (ADR 0119)"
+            );
+        }
         if cfg.auth.mode.reads_header() {
             tracing::warn!(
                 mode = cfg.auth.mode.as_str(),
@@ -952,10 +958,14 @@ async fn serve(
     router: Router,
     stop: CancellationToken,
 ) -> Result<(), BoxError> {
-    axum::serve(listener, router)
-        .with_graceful_shutdown(stop.cancelled_owned())
-        .await
-        .map_err(|e| Box::new(e) as BoxError)
+    // With the peer's address on every request: the edge's stamp is trusted by it (ADR 0119).
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(stop.cancelled_owned())
+    .await
+    .map_err(|e| Box::new(e) as BoxError)
 }
 
 /// The worker's dispatcher over `app`. It runs until its token is cancelled, then stops its

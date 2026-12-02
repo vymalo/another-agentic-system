@@ -1182,6 +1182,9 @@ pub struct AuthSettings {
     /// `auth.browser`: the web's own sign-in, served at `GET /api/public/auth` (ADR 0054); set only
     /// with `dpop`.
     pub browser: Option<BrowserSettings>,
+    /// `auth.edge` (ADR 0119): the ranges the edge's stamp is trusted from; set exactly when the mode
+    /// reads the stamp.
+    pub edge: Option<EdgeSettings>,
     /// `auth.roles` and `auth.defaultRole`: what each role grants (the built-in `user` and `admin`
     /// without a file, as before roles existed everyone is a `user`).
     pub policy: Policy,
@@ -1216,6 +1219,14 @@ pub struct DpopSettings {
     pub future_skew: Duration,
 }
 
+/// `auth.edge`: where the edge's stamp is trusted from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EdgeSettings {
+    /// `auth.edge.trustedPeers`, as written (trimmed): each is parsed again by
+    /// `orch_auth_edge::Cidr::parse` when the authenticator is built.
+    pub trusted_peers: Vec<String>,
+}
+
 /// `auth.browser`: the web's client of the token issuer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BrowserSettings {
@@ -1247,6 +1258,13 @@ impl AuthSettings {
                 max_age: Duration::from_secs(dpop.max_age_seconds),
                 future_skew: Duration::from_secs(dpop.future_skew_seconds),
             }),
+            edge: auth.edge.as_ref().map(|edge| EdgeSettings {
+                trusted_peers: edge
+                    .trusted_peers
+                    .iter()
+                    .map(|p| p.trim().to_owned())
+                    .collect(),
+            }),
             browser: auth.browser.as_ref().map(|browser| BrowserSettings {
                 client_id: browser.client_id.clone(),
                 scope: browser.scope.clone(),
@@ -1263,6 +1281,8 @@ impl AuthSettings {
             Some("auth-jwt")
         } else if self.mode.reads_header() && !cfg!(feature = "auth-header") {
             Some("auth-header")
+        } else if self.mode.reads_edge() && !cfg!(feature = "auth-edge") {
+            Some("auth-edge")
         } else {
             None
         }
@@ -2972,6 +2992,10 @@ enum McpUserRule {
 fn mcp_user_rule(auth: &AuthSettings) -> McpUserRule {
     if auth.mode.reads_header() {
         return McpUserRule::Email;
+    }
+    // The edge names a person by the provider's `sub`, and there is no token to read a claim from.
+    if auth.mode == AuthMode::Edge {
+        return McpUserRule::Sub;
     }
     match auth.jwt.as_ref().map(|jwt| jwt.user_claim.as_str()) {
         None | Some("email") => McpUserRule::Email,

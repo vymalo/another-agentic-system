@@ -258,6 +258,10 @@
           "$ref": "#/$defs/AuthDpop",
           "description": "DPoP-bound tokens (RFC 9449, ADR 0054): the orchestrator then also takes `Authorization: DPoP <token>` with a `DPoP` proof, and refuses a token that is bound to a key when it is sent as `Bearer`. Absent (the default), the `DPoP` scheme is refused and bearer tokens are exactly what they were. Only with a mode that reads tokens."
         },
+        "edge": {
+          "$ref": "#/$defs/AuthEdge",
+          "description": "The edge in front of the orchestrator (ADR 0119): the addresses a stamp is trusted from. Required by `edge` and `jwt_or_edge`, refused by every other mode."
+        },
         "jwt": {
           "$ref": "#/$defs/Jwt",
           "description": "The token issuer and what is read from its tokens. Required by the modes that read tokens, refused by `proxy_header`."
@@ -265,7 +269,7 @@
         "mode": {
           "$ref": "#/$defs/AuthMode",
           "default": "proxy_header",
-          "description": "How a request says who it is from (default `proxy_header`, which changes nothing): `proxy_header` trusts the identity header oauth2-proxy sets (and `devUser`), `jwt` is an OAuth2 resource server that validates the bearer token against the issuer's keys (it needs `jwt`), `jwt_or_proxy_header` takes the token when there is one and the header when there is not (the migration, for one release), and `internal` authenticates nobody: every request is the one local user, which is why it is refused unless `server.listen` is a loopback address and refused when `server.environment` is `production` (ADR 0099 decision 6). A mode whose Cargo feature (`auth-jwt`, `auth-header`) is not in the build is refused."
+          "description": "How a request says who it is from (default `proxy_header`, which changes nothing): `proxy_header` trusts the identity header oauth2-proxy sets (and `devUser`), `jwt` is an OAuth2 resource server that validates the bearer token against the issuer's keys (it needs `jwt`), `jwt_or_proxy_header` takes the token when there is one and the header when there is not (the migration, for one release), and `internal` authenticates nobody: every request is the one local user, which is why it is refused unless `server.listen` is a loopback address and refused when `server.environment` is `production` (ADR 0099 decision 6). `edge` trusts the identity the edge in front of the orchestrator stamps (`x-edge-verified`, `x-edge-sub`), and only from the peers listed in `auth.edge`; `jwt_or_edge` takes the token when there is one and the stamp when there is not (ADR 0119). A mode whose Cargo feature (`auth-jwt`, `auth-header`, `auth-edge`) is not in the build is refused."
         },
         "roles": {
           "additionalProperties": {
@@ -340,6 +344,25 @@
       ],
       "type": "object"
     },
+    "AuthEdge": {
+      "additionalProperties": false,
+      "description": "The edge in front of the orchestrator (`auth.edge`, ADR 0119).",
+      "properties": {
+        "trustedPeers": {
+          "description": "The ranges of peer addresses the edge's stamp is trusted from, for example `10.42.0.0/16`: the pods of the edge. A request whose TCP peer is outside them is a 401 even with a stamp. Each is an address and a prefix length inside private, loopback or link-local space (RFC 1918, RFC 6598, `127.0.0.0/8`, `fc00::/7`, `fe80::/10`): a range that holds a public address, `0.0.0.0/0` included, is refused. At least one and at most 64 are needed. Keep the edge's NetworkPolicy narrower than this: the list protects against a stamp from the wrong peer, not against a peer in the range that is not the edge.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "trustedPeers"
+      ],
+      "type": "object"
+    },
     "AuthLimits": {
       "additionalProperties": false,
       "description": "What one person may use at a time, by role (ADR 0081 decision 2). A key left out is the default, and a key with no default is no limit.",
@@ -391,7 +414,9 @@
         "proxy_header",
         "jwt",
         "jwt_or_proxy_header",
-        "internal"
+        "internal",
+        "edge",
+        "jwt_or_edge"
       ],
       "type": "string"
     },

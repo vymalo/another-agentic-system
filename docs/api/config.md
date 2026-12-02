@@ -457,7 +457,7 @@ The public API catalogue at `/.well-known/api-catalog` ([`api-catalog.md`](api-c
 | `webhooks.github.secrets` | list of 1 or 2 **secrets**; required when `webhook-github` is mounted | `WEBHOOK_GITHUB_SECRETS` (comma rule kept) | now |
 | `webhooks.github.maxAgeSecs` | ≥ 1, `86400` | `WEBHOOK_GITHUB_MAX_AGE_SECS` | now |
 | `auth.devUser` | an e-mail, none; development only (warns); only with `auth.mode: proxy_header` | `AUTH_DEV_USER` | now |
-| `auth.mode` | `proxy_header` \| `jwt` \| `jwt_or_proxy_header` \| `internal`, `proxy_header` (nothing changes); a mode whose Cargo feature (`auth-jwt`, `auth-header`) is not in the build is refused (78). `internal` authenticates nobody (every request is the one local user, `local@localhost`): it is refused (78, naming the address and the missing authenticator) unless `server.listen` — and `server.internal.listen`, when the section is there — is a loopback address, refused when `server.environment` is `production`, and it refuses a request whose `Host` is not the address it was bound to or `127.0.0.1`, `[::1]` or `localhost` on its port (**421** `host_not_allowed`: DNS rebinding is what a browser of the same machine can do that a `Host` check stops) | — | now; `internal` and its rules 2026-11-29 ([ADR 0099](../decisions/0099-a-tui-and-a-headless-server-are-thin-clients-of-the-one-api.md) decision 6; the `Host` guard and the second listener by its review) |
+| `auth.mode` | `proxy_header` \| `jwt` \| `jwt_or_proxy_header` \| `internal` \| `edge` \| `jwt_or_edge`, `proxy_header` (nothing changes); a mode whose Cargo feature (`auth-jwt`, `auth-header`) is not in the build is refused (78). `internal` authenticates nobody (every request is the one local user, `local@localhost`): it is refused (78, naming the address and the missing authenticator) unless `server.listen` — and `server.internal.listen`, when the section is there — is a loopback address, refused when `server.environment` is `production`, and it refuses a request whose `Host` is not the address it was bound to or `127.0.0.1`, `[::1]` or `localhost` on its port (**421** `host_not_allowed`: DNS rebinding is what a browser of the same machine can do that a `Host` check stops) | — | now; `internal` and its rules 2026-11-29 ([ADR 0099](../decisions/0099-a-tui-and-a-headless-server-are-thin-clients-of-the-one-api.md) decision 6; the `Host` guard and the second listener by its review) |
 | `auth.jwt.issuer` | `http(s)` URL without credentials, query or fragment; required with a mode that reads tokens. `iss` must equal it exactly, as **one text** (a list that holds it is refused). Over plain `http` (development only; `production` refuses it) the process logs one warning at startup: the keys then travel in the clear | — | now; the warning and the one-text `iss` 2026-10-16 |
 | `auth.jwt.audiences` | list of at least one non-empty text; required with `issuer` | — | now |
 | `auth.jwt.jwksUrl` | `http(s)` URL without credentials, none (the keys are found from `<issuer>/.well-known/openid-configuration`). When set, no discovery is fetched and `iss` is still compared with `issuer`, so the keys can be read at the issuer's in-cluster Service while `issuer` stays its public name. `production` takes `https://`, or `http://` to a cluster-local name (`<service>.<namespace>.svc`, `….svc.cluster.local`, at least two labels) or a loopback address; any other plain-http host is refused | — | now; the cluster-local `http://` in production 2026-11-28 |
@@ -468,6 +468,7 @@ The public API catalogue at `/.well-known/api-catalog` ([`api-catalog.md`](api-c
 | `auth.dpop.futureSkewSeconds` | 0 to 60, 5: how far ahead of the clock a proof's `iat` may be | — | now; ADR 0054 |
 | `auth.browser.clientId` | the web's public OAuth client at `auth.jwt.issuer`, non-empty, no space; required with `auth.browser`, which needs a mode that reads tokens **and `auth.dpop`** (the web's tokens are bound to its key) | — | now; ADR 0054 |
 | `auth.browser.scope` | scope tokens separated by single spaces, `openid email profile offline_access` | — | now; ADR 0054 |
+| `auth.edge.trustedPeers` | list of 1 to 64 ranges (`10.42.0.0/16`); required by `edge` and `jwt_or_edge`, refused by every other mode. Each range lies inside private, loopback or link-local space, and one with a public address (`0.0.0.0/0` too) is refused. A stamp from a peer outside the list is a 401 | — | now; [ADR 0119](../decisions/0119-the-orchestrator-trusts-the-edges-identity-stamp-from-the-edges-peers-only.md) |
 | `auth.roles` | map from a role name to `{ permissions, scope?, agents?, maxTier? }` ([Roles and permissions](#roles-and-permissions)); absent: the built-in `user` and `admin`; given: it replaces both, and at least one role. **Under `auth.mode: internal` it needs an `auth.defaultRole` naming one of them** (exit 78 naming both keys): the one local user has no token and so no token's roles, and a role list without a default would leave them none — every route but `/api/me` a 403 | — | now (S15); the `internal` rule 2026-11-29 |
 | `auth.roles.<role>.permissions` | list of `agent.read`, `agent.invoke`, `thread.read`, `thread.write`, `thread.share`, `thread.delete`, `artifact.read`, `admin`, `tools.user.add`, `prompts.share`; required, may be empty (a role that is known and grants nothing) | — | now (S15) |
 | `auth.roles.<role>.scope` | `own` \| `{ read: own, write: own }`, default `own`, and the only scope there is: **`any` is refused** (exit 78, [ADR 0039](../decisions/0039-nobody-reads-another-persons-thread.md)). Only with a role that holds `thread.read`, `thread.write` or `artifact.read`. The key is kept for `version: 1` files | — | now (S15); `any` refused: S-A, ADR 0039 |
@@ -849,6 +850,41 @@ auth:
 - **A worked example** is the dev stack (S16): [`dev/orchestrator.yaml`](../../dev/orchestrator.yaml) runs `jwt` against a mock issuer
   (`issuer: http://mock-oidc:8080`, `audiences: [dev-chat]`, `rolesClaim: roles`, `server.environment: development` because the issuer is plain http) behind a
   real oauth2-proxy, with the roles `user`, `admin` and `chat-only` ([`dev/README.md`](../../dev/README.md#sign-in-a-mock-issuer-and-oauth2-proxy)).
+
+### The edge's stamp
+
+The edge in front of the orchestrator verifies a request's signature and stamps who sent it
+([ADR 0119](../decisions/0119-the-orchestrator-trusts-the-edges-identity-stamp-from-the-edges-peers-only.md)). Two modes read the stamp.
+Both are off by default.
+
+- **`edge`** takes the stamp and nothing else. **`jwt_or_edge`** takes the token when the request has one. A refused token is
+  never reconsidered as a stamp. A request without a token is the edge's.
+- **The peer decides.** A stamp is a header, and anyone who can reach the port can write one. The process trusts it only
+  when the TCP peer is inside `auth.edge.trustedPeers`. A stamp from any other peer is a 401. So is a request with no stamp.
+  Keep the NetworkPolicy of the port narrower than the list.
+- **The person** is `x-edge-sub`, read as `auth.jwt.userClaim: sub` reads a token. `x-edge-verified` must be `1`, and
+  `x-account-id`, when sent, must be the same value. `jwt_or_edge` therefore needs `userClaim: sub`.
+- **Roles.** The role assertion is a platform record the edge has not built yet, so the edge stamps no roles today. Until it
+  does, every person the edge verified has `auth.defaultRole` and nothing more. That role never holds `admin`, and the file is
+  refused when it does. The orchestrator already reads `x-edge-roles`, a comma-separated list. When the edge stamps it, those
+  roles replace the default. A list that cannot be read in full is a 401. A role the file does not name grants nothing, so the
+  default applies. This depends on the edge's role-assertion work.
+- **Signing clients.** `x-edge-kind` (`phone`, `desktop`, `web`) is the client of the request, so `auth.signingClients: [phone, desktop]`
+  asks those clients for a signed prompt. A stamp with no usable kind counts as a signing client's.
+
+```yaml [orchestrator.yaml]
+auth:
+  mode: jwt_or_edge
+  jwt:
+    issuer: https://idp.example/realms/main
+    audiences: [orchestrator]
+    userClaim: sub
+  edge:
+    trustedPeers: [10.42.0.0/16]        # the pods of the edge
+  roles:
+    orchestrator: { permissions: [agent.read, agent.invoke, thread.read, thread.write, thread.delete, artifact.read], scope: own, agents: ["*"] }
+  defaultRole: orchestrator
+```
 
 ### Roles and permissions
 
