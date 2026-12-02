@@ -49,8 +49,26 @@ Included from orchestrator-configmap.yaml, which every render contains, so they 
 {{- if and $bffNS (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $bffNS)) -}}
 {{- fail (printf "networkPolicy.bff.namespace must be a Kubernetes namespace name (lower-case letters, digits and -, a letter or a digit at both ends), got %q" $bffNS) -}}
 {{- end -}}
-{{- if and .Values.networkPolicy.enabled (not .Values.edge.enabled) (not (include "agentic.bff" .)) -}}
-{{- fail "edge.enabled: false with networkPolicy.enabled needs networkPolicy.bff (its namespace and matchLabels): the orchestrator would then admit no caller at all, and the BFF is what calls it" -}}
+{{- /* The other callers of the orchestrator (`networkPolicy.callers`): the same rules as `bff`, for each entry. */ -}}
+{{- $callers := default list .Values.networkPolicy.callers -}}
+{{- if not (kindIs "slice" $callers) -}}
+{{- fail (printf "networkPolicy.callers must be a list of { namespace, matchLabels }, got %s" (kindOf $callers)) -}}
+{{- end -}}
+{{- range $i, $c := $callers -}}
+{{- if not (kindIs "map" $c) -}}
+{{- fail (printf "networkPolicy.callers[%d] must be a map with namespace and matchLabels, got %s" $i (kindOf $c)) -}}
+{{- end -}}
+{{- $cNS := toString (default "" $c.namespace) -}}
+{{- $cLabels := default dict $c.matchLabels -}}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $cNS) -}}
+{{- fail (printf "networkPolicy.callers[%d].namespace must be a Kubernetes namespace name (lower-case letters, digits and -, a letter or a digit at both ends), got %q: a peer with no namespace admits nothing" $i $cNS) -}}
+{{- end -}}
+{{- if or (not (kindIs "map" $cLabels)) (not $cLabels) -}}
+{{- fail (printf "networkPolicy.callers[%d].matchLabels must be a map of labels selecting the caller's pods: a peer with no pod selector admits every pod of the namespace" $i) -}}
+{{- end -}}
+{{- end -}}
+{{- if and .Values.networkPolicy.enabled (not .Values.edge.enabled) (not (include "agentic.callers" .)) -}}
+{{- fail "edge.enabled: false with networkPolicy.enabled needs networkPolicy.bff or networkPolicy.callers (a namespace and matchLabels each): the orchestrator would then admit no caller at all, and the BFF or the edge in front of it is what calls it" -}}
 {{- end -}}
 {{- /* The example alert rules (ANR-339): closed booleans, thresholds that can fire and are not always firing, and a `for` that is above zero (a rule on one
        sample is not "for a while"). The numbers are checked whether or not the rules are on, as the rate limit's are. */ -}}
@@ -552,6 +570,61 @@ missing identity must fail the render rather than silently serve a link another 
 {{- end -}}
 {{- if $any -}}
 {{- fail (printf "auth.roles.%s: a scope of `any` is refused: nobody reads or acts on another person's thread (ADR 0039); share it instead" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- /* How a request says who sent it (ADR 0119): a token, or the identity the platform's edge stamps, trusted only from the edge's peers.
+       The orchestrator refuses each of these at start (exit 78); here a bad deploy stops at render instead. Only the modes this chart
+       can serve: no development or identity-header mode. */ -}}
+{{- $mode := .Values.auth.mode -}}
+{{- if not (and (kindIs "string" $mode) (has $mode (list "jwt" "jwt_or_edge" "edge"))) -}}
+{{- fail (printf "auth.mode must be jwt, jwt_or_edge or edge, got %v: this chart deploys no development or identity-header mode" $mode) -}}
+{{- end -}}
+{{- $authEdge := default dict .Values.auth.edge -}}
+{{- if not (kindIs "map" $authEdge) -}}
+{{- fail (printf "auth.edge must be a map with trustedPeers, got %s" (kindOf $authEdge)) -}}
+{{- end -}}
+{{- $peers := default list $authEdge.trustedPeers -}}
+{{- if not (kindIs "slice" $peers) -}}
+{{- fail (printf "auth.edge.trustedPeers must be a list of CIDR ranges, like [10.42.0.0/16], got %s" (kindOf $peers)) -}}
+{{- end -}}
+{{- if include "agentic.authEdge" . -}}
+{{- if .Values.edge.enabled -}}
+{{- fail (printf "auth.mode %s needs edge.enabled: false: this chart's Caddy edge does not strip a client's x-edge-* headers, so with it in front a client could write the stamp. The stamp must come from an external edge (another-edge) only: turn this chart's edge off (the BFF-only shape) and name that edge's pods in networkPolicy.callers (ADR 0119)" $mode) -}}
+{{- end -}}
+{{- if not $peers -}}
+{{- fail (printf "auth.mode %s needs auth.edge.trustedPeers: the private ranges of the edge's pods, like [10.42.0.0/16]. A stamp is a header anyone who reaches the port can write, so the orchestrator trusts it only from these peers and refuses to start without them (ADR 0119)" $mode) -}}
+{{- end -}}
+{{- if gt (len $peers) 64 -}}
+{{- fail (printf "auth.edge.trustedPeers lists %d ranges: at most 64" (len $peers)) -}}
+{{- end -}}
+{{- $seenPeers := list -}}
+{{- range $i, $p := $peers -}}
+{{- if not (and (kindIs "string" $p) (regexMatch "^([0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}|[0-9a-fA-F:]*:[0-9a-fA-F:]*/[0-9]{1,3})$" $p)) -}}
+{{- fail (printf "auth.edge.trustedPeers[%d] must be a CIDR range, an address and a prefix length like 10.42.0.0/16, got %v" $i $p) -}}
+{{- end -}}
+{{- if has $p $seenPeers -}}
+{{- fail (printf "auth.edge.trustedPeers[%d]: %s is listed more than once" $i $p) -}}
+{{- end -}}
+{{- $seenPeers = append $seenPeers $p -}}
+{{- end -}}
+{{- if and (eq $mode "jwt_or_edge") (ne (toString .Values.auth.userClaim) "sub") -}}
+{{- fail (printf "auth.mode jwt_or_edge needs auth.userClaim: sub, got %q: the edge names a person by the provider's sub, and a token that named them by another claim would make one person two owners (ADR 0119)" (toString .Values.auth.userClaim)) -}}
+{{- end -}}
+{{- else if $peers -}}
+{{- fail "auth.edge.trustedPeers only applies with auth.mode edge or jwt_or_edge (the orchestrator refuses a key that does nothing, so this chart refuses it too)" -}}
+{{- end -}}
+{{- /* The default role is every person's whose credential names no role of auth.roles; with an edge mode, every person the edge verified, since the
+       edge stamps no roles yet. The orchestrator refuses a default role that holds admin with an edge mode; this chart refuses it with any mode. */ -}}
+{{- $defaultRole := .Values.auth.defaultRole -}}
+{{- if not (kindIs "invalid" $defaultRole) -}}
+{{- if or (not (kindIs "string" $defaultRole)) (not $defaultRole) -}}
+{{- fail (printf "auth.defaultRole must be null or the name of a role of auth.roles, got %v" $defaultRole) -}}
+{{- end -}}
+{{- if not (hasKey .Values.auth.roles $defaultRole) -}}
+{{- fail (printf "auth.defaultRole: %q is not a role of auth.roles" $defaultRole) -}}
+{{- end -}}
+{{- if has "admin" ((get .Values.auth.roles $defaultRole).permissions | default list) -}}
+{{- fail (printf "auth.defaultRole: %q holds admin: the default role is every person's whose credential names no role (with an edge mode, every person the edge verified, ADR 0119), and admin is never given by default" $defaultRole) -}}
 {{- end -}}
 {{- end -}}
 {{- /* Sharing: a closed set of modes, the roles it names exist, and a key that would do nothing is refused (as the orchestrator does). */ -}}

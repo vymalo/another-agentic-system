@@ -1,10 +1,20 @@
 {{- include "agentic.validate" . -}}
 {{- $root := dict "root" . "component" "orchestrator" -}}
 {{- $self := include "agentic.svcHost" $root -}}
+{{- /* `server.environment` is written here and is not a value: this chart deploys no development stack. `auth.mode`,
+       `auth.edge.trustedPeers` and `auth.defaultRole` are values (ADR 0119): `jwt`, none and null by default, so a person with
+       no role is refused (ADR 0033). The header below is emitted, and the checksum of this file restarts the orchestrator
+       (orchestrator-deployment.yaml): with the default `auth` its last two lines stay as they were before ADR 0119, so the
+       default render does not move; any other `auth` gets the lines that say what is a value. */ -}}
 # The orchestrator's configuration (ADR 0034, docs/api/config.md) and its agents file. Nothing here is a
 # secret: every secret is a `{ env }` or `{ file }` reference to what an ExternalSecret mounts.
+{{- if include "agentic.authDefault" . }}
 # `server.environment`, `auth.mode` and `defaultRole` are written here and are not values: this chart deploys
 # no development stack, and a person with no role is refused (ADR 0033).
+{{- else }}
+# `server.environment` is written here and is not a value: this chart deploys no development stack.
+# `auth.mode`, `auth.edge` and `defaultRole` are values (ADR 0119).
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -258,7 +268,9 @@ data:
       {{- end }}
     {{- end }}
     auth:
-      mode: jwt
+      mode: {{ .Values.auth.mode }}
+      {{- /* `edge` reads no token, and the orchestrator refuses an `auth.jwt` that would do nothing (ADR 0119). */}}
+      {{- if ne (toString .Values.auth.mode) "edge" }}
       jwt:
         issuer: {{ .Values.auth.issuer | quote }}
         {{- /* Only when set: the keys are read at the issuer's in-cluster Service, `iss` is still compared with `issuer`. The default render has no `jwksUrl` key. */}}
@@ -269,7 +281,16 @@ data:
           {{- include "agentic.audiences" . | nindent 10 }}
         userClaim: {{ .Values.auth.userClaim | quote }}
         rolesClaim: {{ .Values.auth.rolesClaim | quote }}
-      defaultRole: null
+      {{- end }}
+      {{- /* Only with an edge mode (ADR 0119): the default render has no `edge` key, which the pinned image may not know. */}}
+      {{- if include "agentic.authEdge" . }}
+      edge:
+        trustedPeers:
+          {{- range .Values.auth.edge.trustedPeers }}
+          - {{ . | quote }}
+          {{- end }}
+      {{- end }}
+      defaultRole: {{ if kindIs "invalid" .Values.auth.defaultRole }}null{{ else }}{{ .Values.auth.defaultRole | quote }}{{ end }}
       roles:
         {{- include "agentic.roles" . | nindent 8 }}
       {{- /* Only with `auth.browser.enabled` (ADR 0054): the pinned orchestrator image has to accept both keys, which the default render does not write. */}}

@@ -288,3 +288,9 @@ left out: [several coders](../../deploy/chart/README.md#several-coders-one-per-g
 and [more database instances](../../deploy/chart/README.md#scaling-the-database-issue-290). Why the deployment has
 this shape: [ADR 0041](../decisions/0041-deployed-with-helm-on-kubernetes-secrets-by-externalsecret.md). What has not
 run on a cluster: [the chart's list](../../deploy/chart/README.md#unverified).
+
+The orchestrator reads a token only (`auth.mode: jwt`). It can also trust the identity that the platform's edge stamps. For
+that, turn the chart's own edge off and set `auth.mode`, `auth.edge.trustedPeers` and `auth.defaultRole`
+([the edge's identity stamp](../../deploy/chart/README.md#the-edges-identity-stamp-adr-0119)). A stamp is a header, so once the
+orchestrator trusts it, only the edge's pods may reach its port. Your NetworkPolicy does that: with the chart's policy,
+list only the edge's pods in `networkPolicy.callers`.

@@ -1,0 +1,38 @@
+# Source: another-agentic-system/templates/orchestrator-configmap.yaml
+# The orchestrator's configuration (ADR 0034, docs/api/config.md) and its agents file. Nothing here is a
+# secret: every secret is a `{ env }` or `{ file }` reference to what an ExternalSecret mounts.
+# `server.environment`, `auth.mode` and `defaultRole` are written here and are not values: this chart deploys
+# no development stack, and a person with no role is refused (ADR 0033).
+auth:
+  mode: jwt
+  jwt:
+    issuer: "https://auth.verif.fyi/realms/vymalo"
+    audiences:
+      - another-agentic
+    userClaim: "email"
+    rolesClaim: "agentic_roles"
+  defaultRole: null
+  roles:
+    admin:
+      agents:
+      - '*'
+      permissions:
+      - agent.read
+      - agent.invoke
+      - thread.read
+      - thread.write
+      - thread.delete
+      - artifact.read
+      - admin
+      scope: own
+    user:
+      agents:
+      - '*'
+      permissions:
+      - agent.read
+      - agent.invoke
+      - thread.read
+      - thread.write
+      - thread.delete
+      - artifact.read
+      scope: own
