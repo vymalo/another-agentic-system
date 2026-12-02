@@ -529,3 +529,7 @@ The port's conformance testkit gained `a_signer_that_can_sign_reports_its_certif
 *Verified 2026-11-28 by the tests of this change (the ports' testkit against the static signer, the A2A client's, the
 surface's and the application's). No real gateway's verifier was used, so the statement's acceptance downstream
 remains unverified.*
+
+## Status note, 2026-12-02: the envelope may be a `COSE_Sign1`
+
+[ADR 0120](0120-a-prompt-envelope-may-be-a-cose-sign1-beside-the-compact-jws.md) amends decision 1. The orchestrator also accepts the person's envelope as an untagged `COSE_Sign1` of the platform's profile, base64url with no dot, beside the compact JWS. It checks the shape only and keeps the string byte for byte, as before.

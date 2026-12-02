@@ -15,7 +15,8 @@
 //! - RFC 8785 ([`canonical`]) and the hashes of the contract ([`hash_of`], [`props_hash`], [`sha256_b64u`]);
 //! - [`jws`]: the protected header with `x5c`, the signing input and the compact form, shared by the signer adapters;
 //! - [`check_presence`] and [`requires_signature`]: the intake check of the cloud path — an envelope is there and
-//!   shaped like a compact JWS, and whether the token's client must send one at all (ADR 0087, decision 1).
+//!   shaped like a compact JWS or a `COSE_Sign1` of the envelope's profile (ADR 0120), and whether the token's client must
+//!   send one at all (ADR 0087, decision 1).
 //!
 //! **Pure**: no I/O, no async, no clock (the caller gives `iat`), no randomness (the caller gives `jti`). It never
 //! verifies a signature.
@@ -43,6 +44,7 @@
 //! assert!(statement.attest(Some(&tampered)).unwrap_err().is_prompt_signature_invalid());
 //! ```
 
+mod cose;
 mod jcs;
 pub mod jws;
 mod presence;

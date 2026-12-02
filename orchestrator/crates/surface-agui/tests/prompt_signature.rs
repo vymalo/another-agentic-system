@@ -225,6 +225,179 @@ async fn a_signed_prompt_is_accepted_and_reaches_the_agent_byte_for_byte() {
     assert_eq!(sent, [Some(ENVELOPE.to_owned())]);
 }
 
+/// A person's envelope as a `COSE_Sign1` of the profile (ADR 0120), built here: base64url of the
+/// untagged array `[protected, {}, p, signature]`.
+fn cose_envelope(payload_len: usize) -> String {
+    use base64::Engine as _;
+    // {4: kid (8 bytes), 15: {6: iat, 7: nonce (8 bytes)}}
+    let mut protected = vec![0xa2, 0x04, 0x48];
+    protected.extend([7u8; 8]);
+    protected.extend([0x0f, 0xa2, 0x06, 0x1a, 0x6b, 0x49, 0xd2, 0x00, 0x07, 0x48]);
+    protected.extend([9u8; 8]);
+    let mut v = vec![0x84, 0x58, u8::try_from(protected.len()).unwrap()];
+    v.extend(protected);
+    v.push(0xa0);
+    v.extend([0x58, u8::try_from(payload_len).unwrap()]);
+    v.extend(vec![1u8; payload_len]);
+    v.extend([0x58, 64]);
+    v.extend([2u8; 64]);
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(v)
+}
+
+#[tokio::test]
+async fn a_cose_envelope_is_accepted_beside_the_jws_and_reaches_the_agent_byte_for_byte() {
+    let h = Harness::start_signing(&["desktop"]).await;
+    let envelope = cose_envelope(32);
+    assert!(!envelope.contains('.'));
+    let thread = new_thread_id();
+    let stream = h
+        .run_as_client(
+            "plain",
+            ALICE,
+            "desktop",
+            &signed(&thread, "r", "m", "echo hi", &envelope),
+        )
+        .await;
+    let frames = stream.all().await;
+    assert_eq!(frames.last().unwrap().kind(), "RUN_FINISHED");
+    let sent: Vec<Option<String>> = h
+        .agent
+        .sends()
+        .into_iter()
+        .filter_map(|call| match call {
+            orch_ports::memory::Call::Send(call) => Some(envelope_of(&call)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sent, [Some(envelope)]);
+    // the compact JWS of a client that has not moved yet still goes through the same route
+    let thread = new_thread_id();
+    let stream = h
+        .run_as_client(
+            "plain",
+            ALICE,
+            "desktop",
+            &signed(&thread, "r2", "m2", "echo again", ENVELOPE),
+        )
+        .await;
+    assert_eq!(stream.all().await.last().unwrap().kind(), "RUN_FINISHED");
+}
+
+#[tokio::test]
+async fn a_cose_envelope_that_is_not_the_profile_is_refused_like_a_malformed_jws() {
+    let h = Harness::start_signing(&["desktop"]).await;
+    for (why, envelope) in [
+        ("a payload of 31 bytes", cose_envelope(31)),
+        ("a payload of 33 bytes", cose_envelope(33)),
+        ("base64 with padding", format!("{}=", cose_envelope(32))),
+        ("not CBOR", "AAAAAAAAAAAAAAAA".to_owned()),
+    ] {
+        let thread = new_thread_id();
+        let r = h
+            .refused_as_client(
+                "plain",
+                ALICE,
+                "desktop",
+                &signed(&thread, "r", "m", "echo hi", &envelope),
+            )
+            .await;
+        let p = r.problem(403);
+        assert_eq!(p["code"], "prompt_signature_invalid", "{why}: {p}");
+        assert_eq!(p["reason"], "invalid", "{why}: {p}");
+        no_thread(&h, &thread).await;
+    }
+    assert!(h.agent.sends().is_empty());
+}
+
+/// A run of the client `desktop` with `Prompt-User-Signature` set to each of `headers`.
+async fn run_with_header(h: &Harness, body: &Value, headers: &[&str]) -> reqwest::Response {
+    let mut req = h
+        .client
+        .post(h.url("/agui/agents/plain"))
+        .header("Accept", "text/event-stream")
+        .header("X-Auth-Request-Email", ALICE)
+        .header("Authorization", "Bearer desktop")
+        .json(body);
+    for value in headers {
+        req = req.header("Prompt-User-Signature", *value);
+    }
+    req.send().await.unwrap()
+}
+
+fn sent_envelopes(h: &Harness) -> Vec<Option<String>> {
+    h.agent
+        .sends()
+        .into_iter()
+        .filter_map(|call| match call {
+            orch_ports::memory::Call::Send(call) => Some(envelope_of(&call)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn the_header_is_the_primary_carrier_of_the_envelope() {
+    let h = Harness::start_signing(&["desktop"]).await;
+    let envelope = cose_envelope(32);
+    // the header alone: served, and the agent is sent the very string
+    let thread = new_thread_id();
+    let resp = run_with_header(&h, &input(&thread, "r", &[("m", "echo hi")]), &[&envelope]).await;
+    assert_eq!(resp.status().as_u16(), 200);
+    assert_eq!(
+        Stream::new(resp).all().await.last().unwrap().kind(),
+        "RUN_FINISHED"
+    );
+    assert_eq!(sent_envelopes(&h), [Some(envelope.clone())]);
+    // the header and the metadata with the same value: one envelope
+    let thread = new_thread_id();
+    let resp = run_with_header(
+        &h,
+        &signed(&thread, "r2", "m2", "echo hi", &envelope),
+        &[&envelope],
+    )
+    .await;
+    assert_eq!(resp.status().as_u16(), 200);
+    let _ = Stream::new(resp).all().await;
+    assert_eq!(sent_envelopes(&h).last(), Some(&Some(envelope.clone())));
+}
+
+#[tokio::test]
+async fn a_header_and_a_metadata_envelope_that_differ_are_refused() {
+    let h = Harness::start_signing(&["desktop"]).await;
+    let thread = new_thread_id();
+    let resp = run_with_header(
+        &h,
+        &signed(&thread, "r", "m", "echo hi", ENVELOPE),
+        &[&cose_envelope(32)],
+    )
+    .await;
+    assert_eq!(resp.status().as_u16(), 400);
+    let p: Value = resp.json().await.unwrap();
+    assert_eq!(p["code"], "prompt_signature_conflict", "{p}");
+    no_thread(&h, &thread).await;
+    assert!(h.agent.sends().is_empty());
+}
+
+#[tokio::test]
+async fn a_header_that_is_not_an_envelope_is_the_same_403() {
+    let h = Harness::start_signing(&["desktop"]).await;
+    let good = cose_envelope(32);
+    for (why, headers) in [
+        ("a wrong shape", vec![cose_envelope(31)]),
+        ("sent twice", vec![good.clone(), good.clone()]),
+        ("blank", vec!["   ".to_owned()]),
+    ] {
+        let thread = new_thread_id();
+        let refs: Vec<&str> = headers.iter().map(String::as_str).collect();
+        let resp = run_with_header(&h, &input(&thread, "r", &[("m", "echo hi")]), &refs).await;
+        assert_eq!(resp.status().as_u16(), 403, "{why}");
+        let p: Value = resp.json().await.unwrap();
+        assert_eq!(p["code"], "prompt_signature_invalid", "{why}: {p}");
+        no_thread(&h, &thread).await;
+    }
+    assert!(h.agent.sends().is_empty());
+}
+
 #[tokio::test]
 async fn a_client_that_is_not_listed_is_never_checked() {
     // The negative control: the list names `desktop`, the request comes from `web-client` (which the

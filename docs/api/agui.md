@@ -463,6 +463,19 @@ github.com and gitlab.com), or the bare host when the URL names neither.
 
 ## Inbound: AG-UI → core input
 
+**The prompt signature has two forms.** The `metadata["vymalo.promptSignature"]` row below describes the compact JWS. The same
+member also takes the person's envelope as a `COSE_Sign1` ([ADR 0120](../decisions/0120-a-prompt-envelope-may-be-a-cose-sign1-beside-the-compact-jws.md)).
+The value is base64url without padding and has no dot, which is how the two forms are told apart. Its bytes are the untagged
+array `[protected, {}, p, signature]`. `protected` holds `{4: kid, 15: {6: iat, 7: nonce}}`, with `kid` and `nonce` of 8 bytes.
+`p` is attached and has 32 bytes. The signature has 64 bytes. The encoding is deterministic CBOR. A value that is not that
+profile is the same `403 prompt_signature_invalid` as a malformed JWS. The orchestrator checks the shape and nothing else, and
+passes the string on unchanged.
+
+**The header carries it first.** The run route reads the envelope from the `Prompt-User-Signature` header, and from the message's
+`metadata["vymalo.promptSignature"]` as the compatibility path. If both are sent and differ, the answer is a 400
+`prompt_signature_conflict`. A header that is sent twice, blank or not text is a `403 prompt_signature_invalid`. An attach, a
+cancel and a surface action never read it.
+
 | `RunAgentInput` / request | Core effect |
 |---|---|
 | Unknown `agentId` in the URL | 404 before the stream |
