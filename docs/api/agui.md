@@ -1714,6 +1714,12 @@ answers](#compact-answers)). `runId` and the message ids go in the log and must 
 bytes. The route drops members the schema does not declare and logs a warning. A member of the wrong
 type is a 400.
 
+**A CBOR request.** The edge unwraps a signed stream and forwards its data with the content type the
+stream names. For a client of ours that is `application/cbor`, with no `Content-Length`. The route
+reads that body up to the same 8 MiB. The resource API converts it to the JSON value the route
+reads ([ADR 0102](../decisions/0102-cbor-is-a-second-media-type-of-the-same-bodies.md)), so the same
+run in either encoding is the same run. The rest of the API reads 1 MiB.
+
 **Refusals before the stream.** Each is an RFC 9457 `application/problem+json` response; nothing
 was streamed and nothing was written.
 
@@ -1726,7 +1732,7 @@ was streamed and nothing was written.
 | 406 | `Accept` admits neither `text/event-stream` nor `application/cbor-seq` (the protobuf framing is not offered) |
 | 409 | `code: stop_pending`: a stop holds a message, and it or this one carries a prompt signature (ADR 0087): send it again once the held message is no longer waiting. With `vymalo.fork`: the turn to copy is still going on (`code: turn_open`), or the thread exists and is not the fork this request made. The thread targets another agent; a run is open on it and the run is not a message that says `vymalo.send` (the `detail` says what would be served); the run carries an A2UI action and the thread is finished (`done`, `failed`, `cancelled`; a **message** on a finished thread is served, it starts the next job; a stop has nothing to stop there: 422); the run continues a thread and asks for a `vymalo.gate` different from the thread's (a thread's gate is fixed when it is created; this includes the loser of a race to create it) |
 | 413 | The body is larger than 8 MiB; an A2UI action is larger than the limits allow (`name`, `surfaceId`, `sourceComponentId` at most 256 bytes, `context` at most 16 KiB); a `vymalo.uiCatalog` whose `catalog` is larger than 64 KiB |
-| 415 | `Content-Type` is not `application/json` |
+| 415 | `Content-Type` is neither `application/json` nor `application/cbor` |
 | 422 | A `vymalo.fork` whose `after` is not an event of the parent; a `vymalo.mentions` reference that does not hold against the text, the registry or the caller's roles (see its row above); nothing to run (no new message, no answer, and a `runId` the thread does not hold — a resent message the log holds attaches to the run it opened, whatever `runId` it carries, ADR 0082); a message id the log holds sent with other words (`code: message_id_reused`: an id is bound to its text, so an edited message needs a new id); more than one new message; a new message that is not from the user; a message without text; a `resume` payload with no `text`; a `resume` answer together with a new message; a reused `runId`; an A2UI action that is malformed, names a surface the thread does not have, names one whose operations are not `"1.0"`, or comes with a message, an answer or a cancel; a `vymalo.tools` that names a server the deployment does not offer for the agent, or more than 16 (ADR 0024) |
 | 429 | `code: over_limit`: the caller reached their role's `messages_per_minute` in the last minute; `limit` names it, `inUse` and `max` give the usage and the value, and `Retry-After` says when the oldest message of the window leaves it. Nothing was written and no agent was asked ([ADR 0081](../decisions/0081-limits-per-person-before-a-run-starts.md)) |
 | 502 / 503 | The agent's card cannot be read to validate a release; the store is unavailable or the thread is contended (`Retry-After`); the agent registry cannot say whether the `agentId` exists, or whether a mentioned agent does (503, "the agent registry is unreachable", `Retry-After`: never a 404 or a 422 while the registry is down, ADR 0022) |

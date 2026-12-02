@@ -94,6 +94,7 @@ never fetched is kept out of the service. `/healthz` does not follow it.
 which stays the default. One middleware over the resource API does it: the request is checked and converted to the JSON value the
 handler reads, a JSON answer is encoded as CBOR. An `Accept` naming neither is 406, another media type 415, bad CBOR 400
 `bad_cbor` (indefinite length, depth over 64, trailing data, byte strings). Errors stay `application/problem+json`; SSE is untouched.
+A CBOR request is read up to 1 MiB, except `POST /agui/agents/{agentId}`, which reads `RUN_REQUEST_BYTES` (8 MiB) as its JSON does.
 
 ### Roles and permissions
 

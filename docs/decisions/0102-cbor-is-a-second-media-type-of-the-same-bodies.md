@@ -48,3 +48,7 @@ encoding has none. The owner chose CBOR, not protobuf, and asked that the API ke
 `tests/edge.rs`: the same request as JSON and CBOR answers equal values on a list, a read and a write; a CBOR write makes the
 same change; 400, 406 and 415 are the documented errors. `cbor.rs` unit tests: `Accept` parsing and the refused items.
 The web's generated types (`openapi-typescript`) with two media types per body are *unverified* here (no `node_modules`).
+
+## Amendment (2026-12-02)
+
+- **The run route's own limit.** Decision 4 set the request limit at 1 MiB for every route. `POST /agui/agents/{agentId}` reads 8 MiB as JSON, because a client re-sends its transcript on every run, so a CBOR run body is read up to 8 MiB too (`orch_api::RUN_REQUEST_BYTES`, held equal to `orch_surface_agui::MAX_BODY_BYTES` by a test). Every other route keeps 1 MiB. The body the edge forwards after it unwraps a signed stream arrives chunked, with the content type the stream's header names (`application/cbor`); this layer reads it like any other. Tested in `orchestrator/crates/surface-agui/tests/cbor_request.rs`.

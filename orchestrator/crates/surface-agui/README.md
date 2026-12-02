@@ -39,6 +39,8 @@ Mounted by `orch-api`, the route sits behind the identity layer like every route
 
 ### One run request
 
+A body sent as `application/cbor` reaches this route already converted to JSON by `orch-api`, and is read up to the same 8 MiB.
+
 1. **Headers and body.** `Content-Type: application/json` (415). `Accept` admits `text/event-stream`,
    `application/cbor-seq` or nothing (406). The compact stream ([ADR 0118](../../../docs/decisions/0118-the-ag-ui-routes-answer-a-cbor-sequence-beside-sse.md))
    is chosen only when it ranks above SSE. The body is at most 8 MiB (413) and a `RunAgentInput` (400).
@@ -171,6 +173,7 @@ serve `tests/contract.rs`, and `tracing-subscriber` captures the process's log l
   `Last-Event-ID` resumes in either format. An idle connect sends keep-alive items. A tie is SSE. `application/json`, a bare
   `application/cbor` and a zero `q` are 406. `tests/contract.rs` checks that every AG-UI stream documents the compact stream
   and that each item is an `AgUiCompactItem`.
+- `tests/cbor_request.rs` (ADR 0102): the run request as `application/cbor`, buffered and chunked (as the edge forwards an unwrapped signed stream), is the same run as its JSON twin; 2 MiB is read and over 8 MiB is a 413 with nothing written, while another route keeps 1 MiB; an indefinite-length body is a 400 `bad_cbor`; the two limits are one number.
 - `tests/refusals.rs`: every status of the table in `docs/api/agui.md` (400, 401, 404, 406, 409, 413,
   415, 422, 502) as a problem, with nothing written; another owner's thread id; a message on a finished
   thread is served as the next job (and its retry is an attach, not a third job), a run while another is open is a 409.
