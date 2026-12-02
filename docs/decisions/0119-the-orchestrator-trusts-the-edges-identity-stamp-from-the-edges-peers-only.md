@@ -32,7 +32,7 @@ A stamp is a header, and any peer that reaches the port can write one. The edge 
 
 Four places hold it:
 
-- `orchestrator/crates/auth-edge/tests/http.rs`: real HTTP through the identity layer. It covers a stamp from a trusted peer and from another peer, no stamp, a broken stamp, a token that decides alone, and a mode that ignores the stamp.
+- `orchestrator/crates/auth-edge/tests/http.rs`: real HTTP through the identity layer. Cases: a stamp from a trusted peer, a stamp from another peer, no stamp, a broken stamp, a token that decides alone, and a mode that ignores the stamp.
 - `orchestrator/crates/auth-edge/tests/config_agrees.rs`: the file's rule and the authenticator's accept the same ranges.
 - The unit tests of `orch-auth-edge`.
 - `orchestrator/crates/config/tests/config.rs`: each rule names its key.
