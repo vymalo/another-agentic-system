@@ -1838,7 +1838,7 @@ fn the_auth_rules_name_the_key() {
         ),
         (
             "auth: { jwt: { issuer: 'https://i.example', audiences: [a] } }",
-            "auth.jwt: only with auth.mode jwt or jwt_or_proxy_header: it would silently do nothing",
+            "auth.jwt: only with auth.mode jwt, jwt_or_proxy_header or jwt_or_edge: it would silently do nothing",
         ),
         (
             "auth: { mode: jwt, devUser: dev@example.com, jwt: { issuer: 'https://i.example', audiences: [a] } }",
@@ -2158,7 +2158,7 @@ fn the_dpop_and_browser_rules_name_the_key() {
     let cases: Vec<(String, &str)> = vec![
         (
             format!("auth: {{ {dpop} }}"),
-            "auth.dpop: only with auth.mode jwt or jwt_or_proxy_header: it would silently do nothing",
+            "auth.dpop: only with auth.mode jwt, jwt_or_proxy_header or jwt_or_edge: it would silently do nothing",
         ),
         (
             format!("auth: {{ {jwt}, dpop: {{ publicOrigins: [] }} }}"),
@@ -2218,7 +2218,7 @@ fn the_dpop_and_browser_rules_name_the_key() {
         ),
         (
             format!("auth: {{ {dpop}, browser: {{ clientId: web }} }}"),
-            "auth.browser: only with auth.mode jwt or jwt_or_proxy_header: the web signs in at the token issuer",
+            "auth.browser: only with auth.mode jwt, jwt_or_proxy_header or jwt_or_edge: the web signs in at the token issuer",
         ),
     ];
     for (auth, expected) in cases {
@@ -3817,4 +3817,156 @@ fn the_static_signer_key_is_a_secret_by_reference_and_its_chain_a_certificate() 
                 .starts_with("promptStatement.static.chain: the file holds no PEM certificate")),
         "{errors:?}"
     );
+}
+
+/// `auth.mode: jwt_or_edge` with the edge's peers and a role for the people it verified.
+const EDGE: &str = "\
+auth:
+  mode: jwt_or_edge
+  jwt:
+    issuer: https://idp.example/realms/main
+    audiences: [orchestrator]
+    userClaim: sub
+  edge:
+    trustedPeers: [10.42.0.0/16, fd00::/8]
+";
+
+#[test]
+fn the_documented_edge_example_is_valid() {
+    use orch_config::AuthMode;
+    let doc = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/api/config.md"),
+    )
+    .unwrap();
+    let block = yaml_fences(&doc)
+        .into_iter()
+        .find(|b| b.contains("trustedPeers"))
+        .expect("config.md has a block that shows auth.edge");
+    let valid = load(&format!("{MINIMAL}{block}"), &minimal_env()).unwrap();
+    assert_eq!(valid.config.auth.mode, AuthMode::JwtOrEdge);
+    assert_eq!(
+        valid.config.auth.default_role,
+        Some(Some("orchestrator".to_owned()))
+    );
+}
+
+#[test]
+fn the_edge_modes_are_off_by_default_and_their_key_is_absent() {
+    use orch_config::AuthMode;
+    let valid = load(MINIMAL, &minimal_env()).unwrap();
+    assert!(valid.config.auth.edge.is_none());
+    assert!(!valid.config.auth.mode.reads_edge());
+    let json = serde_json::to_value(valid.config.effective()).unwrap();
+    assert!(json["auth"].get("edge").is_none());
+    // every other mode refuses the section: a key that does nothing is an error
+    for mode in [
+        AuthMode::ProxyHeader,
+        AuthMode::Jwt,
+        AuthMode::JwtOrProxyHeader,
+    ] {
+        assert!(!mode.reads_edge(), "{mode:?}");
+    }
+    let valid = load(&format!("{MINIMAL}{EDGE}"), &minimal_env()).unwrap();
+    let edge = valid.config.auth.edge.as_ref().unwrap();
+    assert_eq!(edge.trusted_peers, ["10.42.0.0/16", "fd00::/8"]);
+    assert!(valid.config.auth.mode.reads_tokens() && valid.config.auth.mode.reads_edge());
+}
+
+#[test]
+fn edge_is_a_mode_without_a_token_issuer() {
+    let auth = "auth: { mode: edge, edge: { trustedPeers: ['10.0.0.0/8'] }, roles: { o: { permissions: [agent.read, thread.read], scope: own, agents: ['*'] } }, defaultRole: o }\n";
+    let valid = load(&format!("{MINIMAL}{auth}"), &minimal_env()).unwrap();
+    assert!(valid.config.auth.jwt.is_none());
+    // and it is allowed in production, which is its place
+    let production = format!("{MINIMAL}server:\n  environment: production\n{auth}");
+    assert!(load(&production, &minimal_env()).is_ok());
+}
+
+#[test]
+fn the_edge_rules_name_the_key() {
+    let jwt = "jwt: { issuer: 'https://i.example', audiences: [a], userClaim: sub }";
+    let cases: Vec<(String, &str)> = vec![
+        (
+            "auth: { mode: edge }".to_owned(),
+            "auth.edge: required when auth.mode is edge: the peers the edge's stamp is trusted from",
+        ),
+        (
+            format!("auth: {{ mode: jwt_or_edge, {jwt} }}"),
+            "auth.edge: required when auth.mode is jwt_or_edge: the peers the edge's stamp is trusted from",
+        ),
+        (
+            format!("auth: {{ mode: jwt, {jwt}, edge: {{ trustedPeers: ['10.0.0.0/8'] }} }}"),
+            "auth.edge: only with auth.mode edge or jwt_or_edge: it would silently do nothing",
+        ),
+        (
+            "auth: { edge: { trustedPeers: ['10.0.0.0/8'] } }".to_owned(),
+            "auth.edge: only with auth.mode edge or jwt_or_edge: it would silently do nothing",
+        ),
+        (
+            "auth: { mode: edge, edge: { trustedPeers: [] } }".to_owned(),
+            "auth.edge.trustedPeers: needs at least 1 item(s)",
+        ),
+        (
+            "auth: { mode: edge, edge: { trustedPeers: ['0.0.0.0/0'] } }".to_owned(),
+            "auth.edge.trustedPeers[0]: the range holds addresses outside private, loopback and link-local space: an edge is never reached from there",
+        ),
+        (
+            "auth: { mode: edge, edge: { trustedPeers: ['::/0'] } }".to_owned(),
+            "auth.edge.trustedPeers[0]: the range holds addresses outside private, loopback and link-local space: an edge is never reached from there",
+        ),
+        (
+            "auth: { mode: edge, edge: { trustedPeers: ['8.8.8.0/24'] } }".to_owned(),
+            "auth.edge.trustedPeers[0]: the range holds addresses outside private, loopback and link-local space: an edge is never reached from there",
+        ),
+        (
+            "auth: { mode: edge, edge: { trustedPeers: ['10.0.0.0/7'] } }".to_owned(),
+            "auth.edge.trustedPeers[0]: the range holds addresses outside private, loopback and link-local space: an edge is never reached from there",
+        ),
+        (
+            "auth: { mode: edge, edge: { trustedPeers: ['10.0.0.1'] } }".to_owned(),
+            "auth.edge.trustedPeers[0]: expected an address and a prefix length, like 10.42.0.0/16",
+        ),
+        (
+            "auth: { mode: edge, edge: { trustedPeers: ['10.0.0.0/33'] } }".to_owned(),
+            "auth.edge.trustedPeers[0]: the prefix is longer than the address",
+        ),
+        (
+            "auth: { mode: edge, edge: { trustedPeers: ['10.0.0.0/8', ' 10.0.0.0/8'] } }".to_owned(),
+            "auth.edge.trustedPeers[1]: a range is listed more than once",
+        ),
+        (
+            "auth: { mode: jwt_or_edge, jwt: { issuer: 'https://i.example', audiences: [a] }, edge: { trustedPeers: ['10.0.0.0/8'] } }".to_owned(),
+            "auth.jwt.userClaim: must be sub with auth.mode jwt_or_edge: the edge names a person by the provider's sub, and a token that named them by another claim would make one person two owners",
+        ),
+    ];
+    for (auth, expected) in cases {
+        let errors = lines(load(&format!("{MINIMAL}{auth}\n"), &minimal_env()));
+        assert!(
+            errors.iter().any(|l| l == expected),
+            "{auth}\nwanted: {expected}\ngot: {errors:#?}"
+        );
+    }
+    // a peer list that is too long
+    let many: Vec<String> = (0..65).map(|i| format!("'10.{i}.0.0/16'")).collect();
+    let errors = lines(load(
+        &format!(
+            "{MINIMAL}auth: {{ mode: edge, edge: {{ trustedPeers: [{}] }} }}\n",
+            many.join(", ")
+        ),
+        &minimal_env(),
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|l| l.starts_with("auth.edge.trustedPeers: ")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn the_person_the_edge_names_is_the_providers_sub() {
+    // The meter and the provisioner ask that every person's id is the provider's sub (ADR 0108): the
+    // edge's mode is one, and so is jwt_or_edge with `userClaim: sub` (the rule above makes it so).
+    let text = format!("{MINIMAL}{EDGE}");
+    assert!(load(&text, &minimal_env()).is_ok());
 }

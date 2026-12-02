@@ -13,7 +13,7 @@ name = "orchestrator"
 path = "src/main.rs"
 
 [features]
-default = ["surface-agui", "surface-mcp", "surface-thread-tools", "tool-relay", "surface-webhook", "registry-platform", "provisioner-platform", "artifacts-fs", "artifacts-s3", "secrets-pg", "secrets-openbao", "auth-header", "auth-jwt"]
+default = ["surface-agui", "surface-mcp", "surface-thread-tools", "tool-relay", "surface-webhook", "registry-platform", "provisioner-platform", "artifacts-fs", "artifacts-s3", "secrets-pg", "secrets-openbao", "auth-header", "auth-jwt", "auth-edge"]
 # The AG-UI interaction route (POST /agui/agents/{agentId}), the default user-facing protocol.
 surface-agui = ["dep:orch-surface-agui"]
 # The MCP server (`/mcp`, ADR 0019). Compiled in by default like the AG-UI surface, so the image
@@ -74,6 +74,7 @@ secrets-openbao = ["dep:orch-secrets-openbao"]
 # ADR 0033): the identity oauth2-proxy sets in `X-Auth-Request-Email`, and the development user.
 # On by default. Without it those modes are refused at startup (exit 78), never quietly ignored.
 auth-header = ["dep:orch-auth-header"]
+auth-edge = ["dep:orch-auth-edge"]
 # The JWT authenticator (`auth.mode: jwt` and `jwt_or_proxy_header`, ADR 0033): the orchestrator as
 # an OAuth2 resource server, validating bearer tokens against the issuer's JWKS. On by default.
 # Without it those modes are refused at startup (exit 78).
@@ -125,6 +126,7 @@ orch-secrets-pg = { workspace = true, optional = true }
 orch-secrets-openbao = { workspace = true, optional = true }
 orch-credential-broker.workspace = true
 orch-auth-header = { workspace = true, optional = true }
+orch-auth-edge = { workspace = true, optional = true }
 orch-auth-jwt = { workspace = true, optional = true }
 orch-agent-adam = { workspace = true, optional = true }
 # The static prompt signer (`promptStatement.signer: static`, ADR 0087): a test signer, off by default.

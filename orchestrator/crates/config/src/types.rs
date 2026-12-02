@@ -2455,7 +2455,11 @@ pub struct Auth {
     /// there is not (the migration, for one release), and `internal` authenticates nobody: every
     /// request is the one local user, which is why it is refused unless `server.listen` is a
     /// loopback address and refused when `server.environment` is `production` (ADR 0099 decision
-    /// 6). A mode whose Cargo feature (`auth-jwt`, `auth-header`) is not in the build is refused.
+    /// 6). `edge` trusts the identity the edge in front of the orchestrator stamps
+    /// (`x-edge-verified`, `x-edge-sub`), and only from the peers listed in `auth.edge`;
+    /// `jwt_or_edge` takes the token when there is one and the stamp when there is not (ADR 0119).
+    /// A mode whose Cargo feature (`auth-jwt`, `auth-header`, `auth-edge`) is not in the build is
+    /// refused.
     #[serde(default)]
     pub mode: AuthMode,
     /// The token issuer and what is read from its tokens. Required by the modes that read tokens,
@@ -2468,6 +2472,10 @@ pub struct Auth {
     /// they were. Only with a mode that reads tokens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dpop: Option<AuthDpop>,
+    /// The edge in front of the orchestrator (ADR 0119): the addresses a stamp is trusted from.
+    /// Required by `edge` and `jwt_or_edge`, refused by every other mode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge: Option<AuthEdge>,
     /// How the web signs a person in by itself (ADR 0054): its public client of the issuer, served at
     /// `GET /api/public/auth` so that the web needs no configuration of its own. Absent (the default),
     /// that route is a 404 and the web keeps the edge's cookie. Needs a mode that reads tokens and
@@ -2566,6 +2574,21 @@ pub struct PromptStatementStatic {
     /// door as a secret.
     #[schemars(length(min = 1, max = 1024))]
     pub chain: String,
+}
+
+/// The edge in front of the orchestrator (`auth.edge`, ADR 0119).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AuthEdge {
+    /// The ranges of peer addresses the edge's stamp is trusted from, for example `10.42.0.0/16`: the
+    /// pods of the edge. A request whose TCP peer is outside them is a 401 even with a stamp. Each is
+    /// an address and a prefix length inside private, loopback or link-local space (RFC 1918, RFC
+    /// 6598, `127.0.0.0/8`, `fc00::/7`, `fe80::/10`): a range that holds a public address, `0.0.0.0/0`
+    /// included, is refused. At least one and at most 64 are needed. Keep the edge's NetworkPolicy
+    /// narrower than this: the list protects against a stamp from the wrong peer, not against a
+    /// peer in the range that is not the edge.
+    #[schemars(length(min = 1, max = 64))]
+    pub trusted_peers: Vec<String>,
 }
 
 /// How DPoP proofs are checked (`auth.dpop`, RFC 9449, ADR 0054).
@@ -2893,6 +2916,15 @@ pub enum AuthMode {
     ///
     /// [ADR 0099]: ../../../../docs/decisions/0099-a-tui-and-a-headless-server-are-thin-clients-of-the-one-api.md
     Internal,
+    /// The identity the edge stamps on a request it verified (ADR 0119), trusted only from the peers
+    /// of `auth.edge.trustedPeers`. A request with no stamp, or a stamp from another peer, is a 401.
+    /// Off by default: no other mode reads a stamp.
+    Edge,
+    /// A request with a bearer token is the token's, and a bad token is never reconsidered as a
+    /// stamp; a request without one is the edge's. For a deployment whose other callers still send
+    /// tokens (ADR 0119). Both name a person by the identity provider's `sub`, so `auth.jwt.userClaim`
+    /// must be `sub`.
+    JwtOrEdge,
 }
 
 impl AuthMode {
@@ -2903,12 +2935,22 @@ impl AuthMode {
             AuthMode::Jwt => "jwt",
             AuthMode::JwtOrProxyHeader => "jwt_or_proxy_header",
             AuthMode::Internal => "internal",
+            AuthMode::Edge => "edge",
+            AuthMode::JwtOrEdge => "jwt_or_edge",
         }
     }
 
     /// Whether this mode reads bearer tokens (it needs `auth.jwt` and the feature `auth-jwt`).
     pub const fn reads_tokens(self) -> bool {
-        matches!(self, AuthMode::Jwt | AuthMode::JwtOrProxyHeader)
+        matches!(
+            self,
+            AuthMode::Jwt | AuthMode::JwtOrProxyHeader | AuthMode::JwtOrEdge
+        )
+    }
+
+    /// Whether this mode reads the edge's stamp (it needs `auth.edge` and the feature `auth-edge`).
+    pub const fn reads_edge(self) -> bool {
+        matches!(self, AuthMode::Edge | AuthMode::JwtOrEdge)
     }
 
     /// Whether this mode reads the identity header (it needs the feature `auth-header`).

@@ -104,6 +104,7 @@ flowchart TB
     authjwt["<b>orch-auth-jwt</b><br/>Authenticator over bearer tokens (JWT) and the issuer's JWKS<br/>fails closed (feature auth-jwt)"]
     signerstatic["<b>orch-prompt-signer-static</b><br/>PromptSigner for tests: a key and a chain from files,<br/>never renewed"]
     authheader["<b>orch-auth-header</b><br/>Authenticator over X-Auth-Request-Email<br/>(feature auth-header)"]
+    authedge["<b>orch-auth-edge</b><br/>Authenticator over the edge's stamp,<br/>from the edge's peers only (feature auth-edge)"]
     registry["<b>orch-registry-platform</b><br/>AgentRegistry over the platform's agent-registry/v1<br/>read live, cache headers, fails closed (feature registry-platform)"]
   end
   subgraph G_MAP["Pure helpers of the adapters and a surface: no async, no I/O"]
@@ -131,7 +132,7 @@ flowchart TB
     proj["<b>orch-agui-projection</b><br/>Projector: events to frames<br/>translate: RunAgentInput to Input"]
   end
   subgraph G_BIN["Composition roots: one binary, one library"]
-    bin["<b>orchestrator</b><br/>flags, env, AGENTS_FILE, wiring, shutdown<br/>features: surface-agui, surface-mcp, surface-thread-tools, tool-relay, surface-webhook, registry-platform, artifacts-fs, artifacts-s3, secrets-pg, auth-header, auth-jwt (default), agent-local (off)"]
+    bin["<b>orchestrator</b><br/>flags, env, AGENTS_FILE, wiring, shutdown<br/>features: surface-agui, surface-mcp, surface-thread-tools, tool-relay, surface-webhook, registry-platform, artifacts-fs, artifacts-s3, secrets-pg, auth-header, auth-jwt, auth-edge (default), agent-local (off)"]
     embed["<b>orch-embed</b><br/>Embedded: App + Dispatcher over orch-store-sqlite,<br/>the caller's AgentClient and static directory,<br/>no HTTP server (ADR 0076 decision 4)"]
   end
   subgraph G_EMBED["The embedded root's store: ADR 0076"]
@@ -165,6 +166,7 @@ flowchart TB
   storesql --> ports
   authjwt --> ports
   authheader --> ports
+  authedge --> ports
   adam --> a2amap
   a2amap --> ports
   app --> ports
@@ -184,6 +186,7 @@ flowchart TB
   bin -. "feature secrets-pg" .-> secretspg
   bin -. "feature auth-jwt" .-> authjwt
   bin -. "feature auth-header" .-> authheader
+  bin -. "feature auth-edge" .-> authedge
   bin -. "feature agent-local" .-> adam
   bin -. "feature surface-agui" .-> surfagui
   bin -. "feature surface-mcp" .-> surfmcp

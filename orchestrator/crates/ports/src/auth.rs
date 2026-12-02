@@ -23,6 +23,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 use std::future::Future;
+use std::net::IpAddr;
 
 use orch_core::{BoxError, Classify, ErrorClass, Timestamp, UserId};
 
@@ -39,6 +40,57 @@ pub struct Credentials<'a> {
     /// What a request with `Authorization: DPoP <token>` carried (RFC 9449). `None` for a request
     /// with another scheme; such a request has no `bearer` either.
     pub dpop: Option<DpopCredentials<'a>>,
+    /// What the edge in front of the orchestrator stamped (ADR 0119), and the address of the peer
+    /// that sent it. Every field is empty for a request with no stamp.
+    pub edge: EdgeCredentials<'a>,
+}
+
+/// The stamp of the edge (`x-edge-verified`, `x-edge-sub`, `x-account-id`, `x-edge-device`,
+/// `x-edge-kind`) and the address of the TCP peer that sent the request.
+///
+/// **A stamp is a claim by whoever sent the request.** It means something only when the peer is the
+/// edge, which this struct cannot say: the authenticator that reads it (`orch-auth-edge`) checks the
+/// peer against the addresses it is configured to trust. A header that is present and cannot be read
+/// as text is `Some("")`, so that it is refused and never taken for an absent one.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct EdgeCredentials<'a> {
+    /// The address of the TCP peer, when the server knows it.
+    pub peer: Option<IpAddr>,
+    /// `x-edge-verified`: `1` on a request the edge verified.
+    pub verified: Option<&'a str>,
+    /// `x-edge-sub`: the person's subject at the identity provider.
+    pub sub: Option<&'a str>,
+    /// `x-account-id`: the edge stamps the same value as `x-edge-sub`.
+    pub account_id: Option<&'a str>,
+    /// `x-edge-device`: the device whose key signed the request.
+    pub device: Option<&'a str>,
+    /// `x-edge-kind`: the kind of client (`phone`, `desktop`, `web`).
+    pub kind: Option<&'a str>,
+}
+
+impl EdgeCredentials<'_> {
+    /// Whether the request carries any part of a stamp.
+    pub fn is_stamped(&self) -> bool {
+        self.verified.is_some()
+            || self.sub.is_some()
+            || self.account_id.is_some()
+            || self.device.is_some()
+            || self.kind.is_some()
+    }
+}
+
+impl fmt::Debug for EdgeCredentials<'_> {
+    /// Says which parts are present, never the person they name.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EdgeCredentials")
+            .field("peer", &self.peer)
+            .field("verified", &self.verified)
+            .field("sub", &self.sub.map(|_| "<redacted>"))
+            .field("account_id", &self.account_id.map(|_| "<redacted>"))
+            .field("device", &self.device.map(|_| "<redacted>"))
+            .field("kind", &self.kind)
+            .finish()
+    }
 }
 
 impl fmt::Debug for Credentials<'_> {
@@ -51,6 +103,7 @@ impl fmt::Debug for Credentials<'_> {
                 &self.identity_header.map(|_| "<redacted>"),
             )
             .field("dpop", &self.dpop)
+            .field("edge", &self.edge)
             .finish()
     }
 }
@@ -174,6 +227,9 @@ pub enum CredentialKind {
     /// A token presented with DPoP, or a bound token presented as `Bearer`, that is refused on its
     /// own or because it is not bound to the proof's key: `DPoP error="invalid_token"`.
     DpopToken,
+    /// The stamp of the edge, or its absence where the process accepts nothing else, or a stamp from
+    /// a peer that is not the edge. No `WWW-Authenticate` challenge: nobody can answer one.
+    EdgeStamp,
 }
 
 /// Why a request was not authenticated.
@@ -238,6 +294,14 @@ impl AuthError {
     pub fn invalid_header(detail: impl Into<String>) -> Self {
         AuthError::Invalid {
             credential: CredentialKind::IdentityHeader,
+            detail: detail.into(),
+        }
+    }
+
+    /// An edge stamp that was refused, or that is not there.
+    pub fn invalid_edge(detail: impl Into<String>) -> Self {
+        AuthError::Invalid {
+            credential: CredentialKind::EdgeStamp,
             detail: detail.into(),
         }
     }

@@ -90,8 +90,35 @@ pub enum ConfiguredAuth {
     /// `auth.mode: jwt_or_proxy_header`: the token when the request has one, else the header.
     #[cfg(all(feature = "auth-header", feature = "auth-jwt"))]
     Either(orch_ports::ByCredential<orch_auth_jwt::JwtAuth, orch_auth_header::HeaderAuth>),
+    /// `auth.mode: edge`: the identity the edge stamps, from the peers `auth.edge` lists (ADR 0119).
+    #[cfg(feature = "auth-edge")]
+    Edge(orch_auth_edge::EdgeAuth),
+    /// `auth.mode: jwt_or_edge`: the token when the request has one, else the edge's stamp.
+    #[cfg(all(feature = "auth-edge", feature = "auth-jwt"))]
+    JwtOrEdge(orch_ports::ByCredential<orch_auth_jwt::JwtAuth, orch_auth_edge::EdgeAuth>),
     /// `auth.mode: internal`: every request is the one local user.
     Internal(LocalUser),
+}
+
+/// The authenticator of the edge's stamp: every range of `auth.edge.trustedPeers` parsed again by the
+/// rule of the authenticator (the configuration has checked the same rule), so that a range the
+/// configuration let through and the authenticator would refuse still stops the process.
+#[cfg(feature = "auth-edge")]
+fn edge(cfg: &Config) -> Result<orch_auth_edge::EdgeAuth, ConfigError> {
+    let settings = cfg.auth.edge.as_ref().ok_or_else(|| ConfigError::Invalid {
+        var: "auth.edge",
+        reason: "required when auth.mode reads the edge's stamp".to_owned(),
+    })?;
+    let ranges = settings
+        .trusted_peers
+        .iter()
+        .map(|range| orch_auth_edge::Cidr::parse(range))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| ConfigError::Invalid {
+            var: "auth.edge.trustedPeers",
+            reason: e.to_string(),
+        })?;
+    Ok(orch_auth_edge::EdgeAuth::new(ranges))
 }
 
 #[cfg(feature = "auth-header")]
@@ -168,6 +195,21 @@ impl ConfiguredAuth {
             } else {
                 "auth-jwt"
             })),
+            #[cfg(feature = "auth-edge")]
+            AuthMode::Edge => Ok(ConfiguredAuth::Edge(edge(cfg)?)),
+            #[cfg(not(feature = "auth-edge"))]
+            AuthMode::Edge => Err(missing("auth-edge")),
+            #[cfg(all(feature = "auth-edge", feature = "auth-jwt"))]
+            AuthMode::JwtOrEdge => Ok(ConfiguredAuth::JwtOrEdge(orch_ports::ByCredential {
+                bearer: jwt(cfg)?,
+                header: edge(cfg)?,
+            })),
+            #[cfg(not(all(feature = "auth-edge", feature = "auth-jwt")))]
+            AuthMode::JwtOrEdge => Err(missing(if cfg!(feature = "auth-jwt") {
+                "auth-edge"
+            } else {
+                "auth-jwt"
+            })),
             AuthMode::Internal => Ok(ConfiguredAuth::Internal(LocalUser)),
         }
     }
@@ -182,6 +224,10 @@ impl ConfiguredAuth {
             ConfiguredAuth::Jwt(_) => "jwt",
             #[cfg(all(feature = "auth-header", feature = "auth-jwt"))]
             ConfiguredAuth::Either(_) => "jwt_or_proxy_header",
+            #[cfg(feature = "auth-edge")]
+            ConfiguredAuth::Edge(_) => "edge",
+            #[cfg(all(feature = "auth-edge", feature = "auth-jwt"))]
+            ConfiguredAuth::JwtOrEdge(_) => "jwt_or_edge",
             ConfiguredAuth::Internal(_) => {
                 "internal (no authenticator: every request is the local user)"
             }
@@ -199,6 +245,10 @@ impl Authenticator for ConfiguredAuth {
             ConfiguredAuth::Jwt(auth) => auth.authenticate(credentials).await,
             #[cfg(all(feature = "auth-header", feature = "auth-jwt"))]
             ConfiguredAuth::Either(auth) => auth.authenticate(credentials).await,
+            #[cfg(feature = "auth-edge")]
+            ConfiguredAuth::Edge(auth) => auth.authenticate(credentials).await,
+            #[cfg(all(feature = "auth-edge", feature = "auth-jwt"))]
+            ConfiguredAuth::JwtOrEdge(auth) => auth.authenticate(credentials).await,
             ConfiguredAuth::Internal(auth) => auth.authenticate(credentials).await,
         }
     }
@@ -212,6 +262,10 @@ impl Authenticator for ConfiguredAuth {
             ConfiguredAuth::Jwt(auth) => auth.ready().await,
             #[cfg(all(feature = "auth-header", feature = "auth-jwt"))]
             ConfiguredAuth::Either(auth) => auth.ready().await,
+            #[cfg(feature = "auth-edge")]
+            ConfiguredAuth::Edge(auth) => auth.ready().await,
+            #[cfg(all(feature = "auth-edge", feature = "auth-jwt"))]
+            ConfiguredAuth::JwtOrEdge(auth) => auth.ready().await,
             ConfiguredAuth::Internal(auth) => auth.ready().await,
         }
     }
@@ -225,6 +279,10 @@ impl Authenticator for ConfiguredAuth {
             ConfiguredAuth::Jwt(auth) => auth.accepts_bearer(),
             #[cfg(all(feature = "auth-header", feature = "auth-jwt"))]
             ConfiguredAuth::Either(auth) => auth.accepts_bearer(),
+            #[cfg(feature = "auth-edge")]
+            ConfiguredAuth::Edge(auth) => auth.accepts_bearer(),
+            #[cfg(all(feature = "auth-edge", feature = "auth-jwt"))]
+            ConfiguredAuth::JwtOrEdge(auth) => auth.accepts_bearer(),
             ConfiguredAuth::Internal(auth) => auth.accepts_bearer(),
         }
     }
@@ -238,6 +296,10 @@ impl Authenticator for ConfiguredAuth {
             ConfiguredAuth::Jwt(auth) => auth.accepts_dpop(),
             #[cfg(all(feature = "auth-header", feature = "auth-jwt"))]
             ConfiguredAuth::Either(auth) => auth.accepts_dpop(),
+            #[cfg(feature = "auth-edge")]
+            ConfiguredAuth::Edge(auth) => auth.accepts_dpop(),
+            #[cfg(all(feature = "auth-edge", feature = "auth-jwt"))]
+            ConfiguredAuth::JwtOrEdge(auth) => auth.accepts_dpop(),
             ConfiguredAuth::Internal(auth) => auth.accepts_dpop(),
         }
     }

@@ -1010,6 +1010,62 @@ impl Checker<'_> {
         }
     }
 
+    /// `auth.edge` (ADR 0119): the modes that read the edge's stamp name the peers it is trusted
+    /// from, each an internal range, and no other mode has the section.
+    fn edge(&mut self, auth: &Auth) {
+        match (&auth.edge, auth.mode.reads_edge()) {
+            (None, true) => self.invalid(
+                "auth.edge",
+                format!(
+                    "required when auth.mode is {}: the peers the edge's stamp is trusted from",
+                    auth.mode.as_str()
+                ),
+            ),
+            (Some(_), false) => self.invalid(
+                "auth.edge",
+                "only with auth.mode edge or jwt_or_edge: it would silently do nothing",
+            ),
+            (None, false) => {}
+            (Some(edge), true) => {
+                if edge.trusted_peers.is_empty() {
+                    self.invalid("auth.edge.trustedPeers", "at least one range is needed");
+                }
+                if edge.trusted_peers.len() > MAX_TRUSTED_PEERS {
+                    self.invalid(
+                        "auth.edge.trustedPeers",
+                        format!("at most {MAX_TRUSTED_PEERS} ranges"),
+                    );
+                }
+                for (i, peer) in edge.trusted_peers.iter().enumerate() {
+                    let at = format!("auth.edge.trustedPeers[{i}]");
+                    if let Some(why) = trusted_peer_error(peer) {
+                        self.invalid(&at, why);
+                    } else if edge.trusted_peers[..i]
+                        .iter()
+                        .any(|p| p.trim() == peer.trim())
+                    {
+                        self.invalid(&at, "a range is listed more than once");
+                    }
+                }
+                // Both ways in name the person by the provider's `sub`: a token whose user is the
+                // e-mail would make the same person two owners.
+                if auth.mode == AuthMode::JwtOrEdge
+                    && auth
+                        .jwt
+                        .as_ref()
+                        .is_some_and(|jwt| jwt.user_claim.trim() != "sub")
+                {
+                    self.invalid(
+                        "auth.jwt.userClaim",
+                        "must be sub with auth.mode jwt_or_edge: the edge names a person by the \
+                         provider's sub, and a token that named them by another claim would make \
+                         one person two owners",
+                    );
+                }
+            }
+        }
+    }
+
     /// `auth` (ADR 0033): the mode has what it needs, nothing is set that the mode ignores, and
     /// a production process does not trust the identity header.
     fn auth(&mut self, cfg: &Config) {
@@ -1076,6 +1132,7 @@ impl Checker<'_> {
         self.roles(auth);
         self.signing_clients(auth);
         self.public_origin(cfg);
+        self.edge(auth);
         match (&auth.jwt, auth.mode.reads_tokens()) {
             (None, true) => self.invalid(
                 "auth.jwt",
@@ -1083,7 +1140,7 @@ impl Checker<'_> {
             ),
             (Some(_), false) => self.invalid(
                 "auth.jwt",
-                "only with auth.mode jwt or jwt_or_proxy_header: it would silently do nothing",
+                "only with auth.mode jwt, jwt_or_proxy_header or jwt_or_edge: it would silently do nothing",
             ),
             (None, false) => {}
             (Some(jwt), true) => {
@@ -1275,7 +1332,7 @@ impl Checker<'_> {
         if !auth.mode.reads_tokens() {
             self.invalid(
                 "auth.dpop",
-                "only with auth.mode jwt or jwt_or_proxy_header: it would silently do nothing",
+                "only with auth.mode jwt, jwt_or_proxy_header or jwt_or_edge: it would silently do nothing",
             );
         }
         if dpop.public_origins.is_empty() {
@@ -1313,7 +1370,7 @@ impl Checker<'_> {
         if !auth.mode.reads_tokens() {
             self.invalid(
                 "auth.browser",
-                "only with auth.mode jwt or jwt_or_proxy_header: the web signs in at the token issuer",
+                "only with auth.mode jwt, jwt_or_proxy_header or jwt_or_edge: the web signs in at the token issuer",
             );
         }
         if auth.dpop.is_none() {
@@ -2988,10 +3045,66 @@ fn is_slug(name: &str) -> bool {
 /// people an e-mail for an id. What the meter and a `provisioner` section are held to.
 fn reads_sub(auth: &Auth) -> bool {
     !auth.mode.reads_header()
-        && auth
-            .jwt
-            .as_ref()
-            .is_some_and(|jwt| jwt.user_claim.trim() == "sub")
+        && (auth.mode == AuthMode::Edge
+            || auth
+                .jwt
+                .as_ref()
+                .is_some_and(|jwt| jwt.user_claim.trim() == "sub"))
+}
+
+/// The most ranges `auth.edge.trustedPeers` lists.
+const MAX_TRUSTED_PEERS: usize = 64;
+
+/// Why `text` is not a range an edge's stamp may be trusted from, or `None`: an address and a prefix
+/// length, entirely inside private, loopback or link-local space. The same rule as
+/// `orch_auth_edge::Cidr::parse`, which the binary builds the authenticator with (a test of the
+/// binary holds the two equal).
+fn trusted_peer_error(text: &str) -> Option<&'static str> {
+    use std::net::IpAddr;
+    let shape = "expected an address and a prefix length, like 10.42.0.0/16";
+    let Some((addr, prefix)) = text.split_once('/') else {
+        return Some(shape);
+    };
+    let (Ok(addr), Ok(prefix)) = (addr.trim().parse::<IpAddr>(), prefix.trim().parse::<u8>())
+    else {
+        return Some(shape);
+    };
+    let (bits, blocks): (u32, &[(u128, u32)]) = match addr {
+        IpAddr::V4(_) => (
+            32,
+            &[
+                (0x0a00_0000, 8),
+                (0xac10_0000, 12),
+                (0xc0a8_0000, 16),
+                (0x6440_0000, 10),
+                (0x7f00_0000, 8),
+                (0xa9fe_0000, 16),
+            ],
+        ),
+        IpAddr::V6(_) => (
+            128,
+            &[(0xfc00_u128 << 112, 7), (0xfe80_u128 << 112, 10), (1, 128)],
+        ),
+    };
+    if u32::from(prefix) > bits {
+        return Some("the prefix is longer than the address");
+    }
+    let not_internal = "the range holds addresses outside private, loopback and link-local space: an edge is never reached from there";
+    if prefix == 0 {
+        return Some(not_internal);
+    }
+    let value: u128 = match addr {
+        IpAddr::V4(a) => u128::from(u32::from(a)),
+        IpAddr::V6(a) => u128::from(a),
+    };
+    let host_bits = bits - u32::from(prefix);
+    let first = (value >> host_bits) << host_bits;
+    let last = first | ((1u128 << host_bits) - 1);
+    let inside = blocks.iter().any(|(block, len)| {
+        let shift = bits - len;
+        (first >> shift) == (block >> shift) && (last >> shift) == (block >> shift)
+    });
+    (!inside).then_some(not_internal)
 }
 
 /// An agent id, the rule of `orch_core::is_valid_agent_id` (this crate depends on no core crate):
