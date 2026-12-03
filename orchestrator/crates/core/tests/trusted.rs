@@ -13,6 +13,7 @@ fn started() -> Snapshot {
     let (snapshot, _) = start_thread(
         GatePolicy::default(),
         &Input::UserMessage {
+            edge: None,
             user: user(),
             text: "add my search server".into(),
             message_id: Some("m-1".into()),

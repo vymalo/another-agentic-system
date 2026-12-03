@@ -95,6 +95,7 @@ async fn start(app: &TestApp, text: &str) -> Result<ThreadId, AppError> {
 
 fn message(text: &str) -> Input {
     Input::UserMessage {
+        edge: None,
         tier_cap: None,
         locale: None,
         pick: None,

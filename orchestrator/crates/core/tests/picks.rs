@@ -30,6 +30,7 @@ fn fast() -> ModelPick {
 
 fn said(text: &str, pick: Option<ModelPick>) -> Input {
     Input::UserMessage {
+        edge: None,
         user: user(),
         text: text.into(),
         message_id: Some("m-1".into()),
@@ -49,6 +50,7 @@ fn said(text: &str, pick: Option<ModelPick>) -> Input {
 
 fn stop(text: &str, pick: Option<ModelPick>) -> Input {
     Input::StopAndSend {
+        edge: None,
         user: user(),
         text: text.into(),
         message_id: None,

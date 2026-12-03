@@ -7111,6 +7111,7 @@ mod tests {
         };
         let policy = policy_of(&auth);
         let who = |role: &str| Principal {
+            edge_client: None,
             user: UserId::new("p@x.io"),
             email: None,
             name: None,

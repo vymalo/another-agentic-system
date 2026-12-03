@@ -546,6 +546,7 @@ async fn a_thread_whose_agent_the_person_may_no_longer_use_is_read_only_not_hidd
             .unwrap_err(),
     );
     let input = Input::UserMessage {
+        edge: None,
         user: holder.user.clone(),
         text: "via submit".to_owned(),
         message_id: None,
@@ -565,6 +566,7 @@ async fn a_thread_whose_agent_the_person_may_no_longer_use_is_read_only_not_hidd
     // "Stop & send" and a click on a card start the agent's work as much as a message does, and
     // reach `App::submit` as the inputs a surface translated
     let input = Input::StopAndSend {
+        edge: None,
         user: holder.user.clone(),
         text: "stop, via submit".to_owned(),
         message_id: None,
@@ -806,6 +808,7 @@ async fn a_mention_in_a_message_to_an_existing_thread_is_judged_the_same_way() {
         .unwrap();
     let (text, mentions) = mention_of("fresh");
     let input = Input::UserMessage {
+        edge: None,
         user: user().user.clone(),
         text,
         message_id: None,

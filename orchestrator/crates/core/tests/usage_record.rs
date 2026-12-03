@@ -50,6 +50,7 @@ fn call_event(
         at: at(time),
         actor: Actor::agent(&AgentId::new(agent), None),
         body: EventBody::ModelUsage(Box::new(ModelUsageData {
+            client_kind: None,
             job: 1,
             agent: agent.into(),
             task: task.into(),
@@ -78,6 +79,7 @@ fn total_event(
         at: at(time),
         actor: Actor::agent(&AgentId::new(agent), None),
         body: EventBody::ModelUsageTotal(ModelUsageTotalData {
+            client_kind: None,
             job: 1,
             agent: agent.into(),
             task: task.into(),
@@ -114,6 +116,7 @@ fn only_the_two_usage_events_change_the_ledger() {
         at: at(JAN),
         actor: Actor::user(&owner()),
         body: EventBody::UserMessage(UserMessageData {
+            client_kind: None,
             text: "hi".into(),
             message_id: None,
             run_id: None,

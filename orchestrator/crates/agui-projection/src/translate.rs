@@ -651,6 +651,7 @@ pub fn translate_with_warnings(
     let inputs = match (answer, new_user, cancelled) {
         (Some(_), Some(_), _) => return Err(InputError::AmbiguousAnswer),
         (Some(text), None, _) => vec![Input::UserMessage {
+            edge: None,
             tier_cap: None,
             locale: None,
             pick: None,
@@ -670,6 +671,7 @@ pub fn translate_with_warnings(
         // (and treats it as a plain message when nothing runs). A new thread has nothing to stop.
         (None, Some((id, text)), _) if send == Some(Delivery::Interrupt) && known.is_some() => {
             vec![Input::StopAndSend {
+                edge: None,
                 tier_cap: None,
                 locale: None,
                 pick: None,
@@ -687,6 +689,7 @@ pub fn translate_with_warnings(
             }]
         }
         (None, Some((id, text)), _) => vec![Input::UserMessage {
+            edge: None,
             tier_cap: None,
             locale: None,
             pick: None,

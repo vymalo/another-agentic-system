@@ -78,6 +78,7 @@ fn idle_known() -> KnownThread {
 
 fn um(text: &str, message_id: Option<&str>, run_id: &str) -> Input {
     Input::UserMessage {
+        edge: None,
         tier_cap: None,
         locale: None,
         pick: None,
@@ -543,6 +544,7 @@ fn sending(how: Value) -> RunAgentInput {
 
 fn stop(text: &str, message_id: &str, run_id: &str) -> Input {
     Input::StopAndSend {
+        edge: None,
         tier_cap: None,
         locale: None,
         pick: None,
@@ -1184,6 +1186,7 @@ fn an_answer_is_idempotent_across_the_log_the_projection_and_the_view() {
             1,
             Actor::user(&alice()),
             EventBody::UserMessage(UserMessageData {
+                client_kind: None,
                 tier_cap: None,
                 text: "go".into(),
                 message_id: Some("client-1".into()),
@@ -1247,6 +1250,7 @@ fn an_answer_is_idempotent_across_the_log_the_projection_and_the_view() {
         4,
         Actor::user(&alice()),
         EventBody::UserMessage(UserMessageData {
+            client_kind: None,
             tier_cap: None,
             text: text.clone(),
             message_id: message_id.clone(),

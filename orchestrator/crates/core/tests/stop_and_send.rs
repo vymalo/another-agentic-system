@@ -20,6 +20,7 @@ fn user() -> UserId {
 }
 fn said(text: &str) -> Input {
     Input::UserMessage {
+        edge: None,
         tier_cap: None,
         locale: None,
         pick: None,
@@ -38,6 +39,7 @@ fn said(text: &str) -> Input {
 }
 fn stop(text: &str) -> Input {
     Input::StopAndSend {
+        edge: None,
         tier_cap: None,
         locale: None,
         pick: None,
@@ -218,6 +220,7 @@ fn row1_a_stop_and_send_logs_the_message_asks_for_the_cancel_and_holds_the_text(
         assert_eq!(
             message_data(&cmds),
             &UserMessageData {
+                client_kind: None,
                 tier_cap: None,
                 text: "do X instead".into(),
                 message_id: Some("m-1".into()),
@@ -255,6 +258,7 @@ fn row1_the_catalog_the_screen_sent_is_recorded_first_and_the_next_job_is_told_a
         catalog: json,
     };
     let input = Input::StopAndSend {
+        edge: None,
         tier_cap: None,
         locale: None,
         pick: None,

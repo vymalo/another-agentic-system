@@ -23,6 +23,7 @@ fn tag(text: &str) -> LocaleHint {
 
 fn said(text: &str, locale: Option<&str>) -> Input {
     Input::UserMessage {
+        edge: None,
         user: user(),
         text: text.into(),
         message_id: Some("m-1".into()),
@@ -42,6 +43,7 @@ fn said(text: &str, locale: Option<&str>) -> Input {
 
 fn stop(text: &str, locale: Option<&str>) -> Input {
     Input::StopAndSend {
+        edge: None,
         user: user(),
         text: text.into(),
         message_id: None,

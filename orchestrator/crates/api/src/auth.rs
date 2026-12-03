@@ -227,6 +227,12 @@ pub(crate) async fn require_identity<P: Ports>(
             Err(error) => return refusal(&error, auth.accepts_bearer(), auth.accepts_dpop()),
         }
     };
+    // The request's span says the kind of client the edge stamped (`client_kind`, ADR 0119), so a
+    // trace can be split by client: the kind or `unknown`, never the device, which is personal data.
+    tracing::Span::current().record(
+        "client_kind",
+        orch_core::ClientKind::label(principal.edge_client.as_ref().and_then(|c| c.kind)),
+    );
     req.extensions_mut().insert(principal);
     next.run(req).await
 }

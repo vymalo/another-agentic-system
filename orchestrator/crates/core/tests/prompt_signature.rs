@@ -22,6 +22,7 @@ fn user() -> UserId {
 
 fn said(text: &str, signed_prompt: Option<&str>) -> Input {
     Input::UserMessage {
+        edge: None,
         user: user(),
         text: text.into(),
         message_id: Some("m-1".into()),
@@ -64,6 +65,7 @@ fn signed_with_claims() -> SignedPrompt {
 
 fn stop(text: &str, signed_prompt: Option<&str>) -> Input {
     Input::StopAndSend {
+        edge: None,
         user: user(),
         text: text.into(),
         message_id: None,
@@ -84,6 +86,7 @@ fn stop(text: &str, signed_prompt: Option<&str>) -> Input {
 /// A Stop & send that names the client the token was issued to (ANR-1425).
 fn stop_from_client(text: &str, client: &str) -> Input {
     Input::StopAndSend {
+        edge: None,
         user: user(),
         text: text.into(),
         message_id: None,

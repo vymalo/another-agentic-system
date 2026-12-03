@@ -71,7 +71,8 @@ fn redact(path: &str, query: Option<&str>) -> String {
     }
 }
 
-/// The span of one request, at the level of the default one, over a redacted URI.
+/// The span of one request, at the level of the default one, over a redacted URI, with the kind of
+/// client the edge stamped once the request is authenticated (`client_kind`).
 /// [`RedactedSpan::default`] is for routes at the root; [`RedactedSpan::under`] for routes under
 /// `server.basePath`.
 #[derive(Debug, Clone, Default)]
@@ -101,6 +102,9 @@ impl<B> MakeSpan<B> for RedactedSpan {
             uri = %redact_uri_under(request.uri(), &self.prefix),
             version = ?request.version(),
             request_id = %request_id,
+            // recorded once the request is authenticated (`auth::require_identity`): the kind of
+            // client the edge stamped, or `unknown`; left empty on a route that takes no identity
+            client_kind = tracing::field::Empty,
         )
     }
 }

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::access_tier::AccessTier;
 use crate::description::DescriptionLedger;
+use crate::edge_client::EdgeClient;
 use crate::error::{Classify, ErrorClass};
 use crate::event::{Actor, AgentStatus, Event, EventBody, EventKind, Origin, UserMessageData};
 use crate::gate::{GatePolicy, Job, Snapshot};
@@ -396,6 +397,10 @@ pub struct Replacement {
     pub run_id: Option<String>,
     /// Where the message came from.
     pub origin: Origin,
+    /// The client the edge stamped on the fork's request (ADR 0119), as for
+    /// [`Input::UserMessage`](crate::Input::UserMessage): set by the application from the
+    /// requester, never by a surface.
+    pub edge: Option<EdgeClient>,
 }
 
 impl Replacement {
@@ -420,6 +425,7 @@ impl Replacement {
             signed_prompt,
             run_id: None,
             origin: Origin::Agui,
+            edge: None,
         }
     }
 }
@@ -465,6 +471,7 @@ pub fn fork_commit(
             // the fork request (a follow-up), so no statement is made for it.
             client: None,
             subject: None,
+            edge: replacement.edge,
         },
     )?;
     commands.extend(more);

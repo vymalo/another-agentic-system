@@ -501,6 +501,7 @@ async fn mention_coder(app: &TestApp, id: ThreadId) {
             &alice(),
             id,
             Input::UserMessage {
+                edge: None,
                 tier_cap: None,
                 locale: None,
                 pick: None,

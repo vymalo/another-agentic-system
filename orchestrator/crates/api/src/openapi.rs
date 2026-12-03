@@ -93,6 +93,9 @@ pub(crate) struct Thread {
     child_of: Option<Value>,
     #[schema(value_type = Option<Object>)]
     forked_from: Option<Value>,
+    /// The kind of client of the request that created the thread, as the edge stamped it
+    /// (`phone`, `desktop`, `web`, `agent`; ADR 0119); absent when it named none.
+    client_kind: Option<String>,
 }
 
 /// Contract `AgentTarget`: the agent a thread or a message talks to, and its release.

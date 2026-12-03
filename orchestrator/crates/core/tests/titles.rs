@@ -21,6 +21,7 @@ fn rename(title: &str) -> Input {
 
 fn message(text: &str) -> Input {
     Input::UserMessage {
+        edge: None,
         tier_cap: None,
         locale: None,
         pick: None,

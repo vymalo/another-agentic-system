@@ -111,6 +111,7 @@ pub(crate) fn principal(
         AuthError::invalid_bearer(format!("the token has no usable {user_claim:?} claim"))
     })?;
     Ok(Principal {
+        edge_client: None,
         user: UserId::new(user_id),
         email: text(claims, EMAIL).map(str::to_owned),
         name: text(claims, NAME).map(str::to_owned),

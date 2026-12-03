@@ -200,6 +200,12 @@ pub struct Principal {
     /// [`Principal::of`]. It is not the same as a token whose `sub` is absent in a way an
     /// implementation did not read: an authenticator that reads tokens fills it.
     pub subject: Option<String>,
+    /// The client the edge in front of the orchestrator stamped on the request (`x-edge-kind`,
+    /// `x-edge-device`, ADR 0119): set **only** by the edge-stamp authenticator, from a stamp it
+    /// accepted, so a request that did not come through the edge has none whatever headers it
+    /// carried. Each part is absent when the stamp did not say it in a shape
+    /// [`EdgeClient`](orch_core::EdgeClient) reads. The device is personal data: its `Debug` hides it.
+    pub edge_client: Option<orch_core::EdgeClient>,
 }
 
 impl Principal {
@@ -214,6 +220,7 @@ impl Principal {
             expires_at: None,
             client_id: None,
             subject: None,
+            edge_client: None,
         }
     }
 }

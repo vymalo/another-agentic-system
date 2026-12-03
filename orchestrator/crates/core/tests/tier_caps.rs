@@ -22,6 +22,7 @@ fn agent(id: &str) -> AgentId {
 /// A message the application accepted with `tier` and `cap` (see `orch_app::tier::TierPin`).
 fn said(text: &str, tier: Option<AccessTier>, cap: Option<AccessTier>) -> Input {
     Input::UserMessage {
+        edge: None,
         user: user(),
         text: text.into(),
         message_id: Some("m-1".into()),
@@ -40,6 +41,7 @@ fn said(text: &str, tier: Option<AccessTier>, cap: Option<AccessTier>) -> Input 
 }
 fn stop(text: &str, tier: Option<AccessTier>, cap: Option<AccessTier>) -> Input {
     Input::StopAndSend {
+        edge: None,
         user: user(),
         text: text.into(),
         message_id: None,
@@ -457,6 +459,7 @@ fn mention(id: &str, cap: Option<AccessTier>) -> Mention {
 
 fn mentioning(text: &str, mentions: Vec<Mention>) -> Input {
     Input::UserMessage {
+        edge: None,
         user: user(),
         text: text.into(),
         message_id: None,

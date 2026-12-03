@@ -14,10 +14,12 @@
 //!
 //! The [`Principal`] is the person at the identity provider: `user` is the subject as
 //! [`UserId::new`] reads it (what `auth.jwt.userClaim: sub` makes of the token's), `subject` is the
-//! subject as it is, `client_id` is the stamp's kind, and `roles` are the ones of `x-edge-roles` when
+//! subject as it is, `client_id` is the stamp's kind, `edge_client` is the stamp's kind and device
+//! read as [`EdgeClient`] reads them (a kind outside `phone`, `desktop`, `web`, `agent`, or a device
+//! of another shape, is absent; this is the only authenticator that sets it), and `roles` are the ones of `x-edge-roles` when
 //! the edge stamps it (it does not yet), else empty, so the deployment's `auth.defaultRole` applies. It never runs out; the lifetime of a stream bounds it.
 
-use orch_core::UserId;
+use orch_core::{EdgeClient, UserId};
 use orch_ports::{AuthError, Authenticator, Credentials, EdgeCredentials, Principal, Role};
 
 /// The longest subject taken: the identity provider's `sub` is at most 255 bytes (OIDC Core 2.).
@@ -111,6 +113,9 @@ fn check(stamp: &EdgeCredentials<'_>) -> Result<Principal, AuthError> {
         // A key whose kind the stamp does not say is a signing client's (ADR 0087, decision 1: fail
         // closed, as for a token with no client): `Some("")`, never `None`.
         client_id: Some(kind(stamp.kind).unwrap_or("").to_owned()),
+        // The client of the request, for the thread, the job and their usage: a kind outside the
+        // closed set, or a device id of another shape, is absent and never the text that came.
+        edge_client: Some(EdgeClient::from_stamp(stamp.kind, stamp.device)),
         ..Principal::of(UserId::new(sub))
     })
 }
@@ -287,6 +292,49 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(principal.user.as_str(), "s");
+    }
+
+    #[tokio::test]
+    async fn the_client_is_the_stamps_kind_and_device_each_read_on_its_own() {
+        let principal = run(stamp("s")).await.unwrap();
+        assert_eq!(
+            principal.edge_client,
+            Some(EdgeClient::from_stamp(Some("phone"), Some("dev-1")))
+        );
+        // a kind outside the closed set, or a device of another shape, is absent and never the
+        // text that came; the principal still says it came through the edge
+        for (kind, device) in [
+            (Some("tablet"), Some("dev 1")),
+            (Some("Phone"), None),
+            (None, Some("")),
+        ] {
+            let principal = run(EdgeCredentials {
+                kind,
+                device,
+                ..stamp("s")
+            })
+            .await
+            .unwrap();
+            assert_eq!(
+                principal.edge_client,
+                Some(EdgeClient::default()),
+                "{kind:?} {device:?}"
+            );
+        }
+        let agent = run(EdgeCredentials {
+            kind: Some("agent"),
+            device: Some("run-0123.a_b"),
+            ..stamp("s")
+        })
+        .await
+        .unwrap()
+        .edge_client
+        .unwrap();
+        assert_eq!(agent.kind, Some(orch_core::ClientKind::Agent));
+        assert_eq!(
+            agent.device.map(|d| d.as_str().to_owned()).as_deref(),
+            Some("run-0123.a_b")
+        );
     }
 
     #[test]

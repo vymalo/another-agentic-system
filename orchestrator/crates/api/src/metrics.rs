@@ -10,8 +10,8 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use jiff::Timestamp;
 use orch_app::{
-    ChildSessionStats, DeleteStats, HistoryStats, LoadStats, PoolReading, SharingStats, TierStats,
-    UsageStats,
+    ChildSessionStats, ClientStats, DeleteStats, HistoryStats, LoadStats, PoolReading,
+    SharingStats, TierStats, UsageStats,
 };
 use orch_ports::{OutboxStats, Ports};
 
@@ -121,6 +121,31 @@ pub(crate) fn render_usage(stats: &UsageStats) -> String {
          usage_tasks_swept_total {}\n",
         stats.tasks_swept
     ));
+    out
+}
+
+/// What this process counts by the kind of client the edge stamped (ADR 0119):
+/// `threads_created_total{client}` and `user_messages_total{client}`, the label one of `phone`,
+/// `desktop`, `web`, `agent` and `unknown` (no stamp, or a kind outside those four). They name no
+/// device, no person and no thread: a device id is personal data and would be a label of unbounded
+/// cardinality.
+pub(crate) fn render_clients(stats: &ClientStats) -> String {
+    let mut out = String::from(
+        "# HELP threads_created_total Threads created by a person's request, a fork included, by the kind of client the edge stamped.\n\
+         # TYPE threads_created_total counter\n",
+    );
+    for (client, n) in &stats.threads_created {
+        out.push_str(&format!(
+            "threads_created_total{{client=\"{client}\"}} {n}\n"
+        ));
+    }
+    out.push_str(
+        "# HELP user_messages_total Messages of people logged, by the kind of client the edge stamped.\n\
+         # TYPE user_messages_total counter\n",
+    );
+    for (client, n) in &stats.user_messages {
+        out.push_str(&format!("user_messages_total{{client=\"{client}\"}} {n}\n"));
+    }
     out
 }
 
@@ -255,6 +280,7 @@ pub(crate) async fn serve<P: Ports>(State(state): State<ApiState<P>>) -> Respons
             };
             text.push_str(&render_deleting(&state.app.delete_stats(), pending));
             text.push_str(&render_usage(&state.app.usage_stats()));
+            text.push_str(&render_clients(&state.app.client_stats()));
             text.push_str(&render_tier(&state.app.tier_stats()));
             text.push_str(&render_child_sessions(&state.app.child_session_stats()));
             text.push_str(&render_history(&state.app.history_stats()));
@@ -531,6 +557,37 @@ shared_reads_total{visibility=\"public\"} 9
              # HELP usage_tasks_swept_total Tasks of the usage ledger removed by this process's retention sweep (ADR 0065).\n\
              # TYPE usage_tasks_swept_total counter\n\
              usage_tasks_swept_total 17\n"
+        );
+    }
+
+    #[test]
+    fn the_client_counters_say_each_kind_and_unknown() {
+        let labels = |n: [u64; 5]| {
+            ["phone", "desktop", "web", "agent", "unknown"]
+                .into_iter()
+                .zip(n)
+                .collect::<Vec<_>>()
+        };
+        let text = render_clients(&ClientStats {
+            threads_created: labels([1, 2, 0, 0, 3]),
+            user_messages: labels([4, 0, 5, 6, 7]),
+        });
+        assert_eq!(
+            text,
+            "# HELP threads_created_total Threads created by a person's request, a fork included, by the kind of client the edge stamped.\n\
+             # TYPE threads_created_total counter\n\
+             threads_created_total{client=\"phone\"} 1\n\
+             threads_created_total{client=\"desktop\"} 2\n\
+             threads_created_total{client=\"web\"} 0\n\
+             threads_created_total{client=\"agent\"} 0\n\
+             threads_created_total{client=\"unknown\"} 3\n\
+             # HELP user_messages_total Messages of people logged, by the kind of client the edge stamped.\n\
+             # TYPE user_messages_total counter\n\
+             user_messages_total{client=\"phone\"} 4\n\
+             user_messages_total{client=\"desktop\"} 0\n\
+             user_messages_total{client=\"web\"} 5\n\
+             user_messages_total{client=\"agent\"} 6\n\
+             user_messages_total{client=\"unknown\"} 7\n"
         );
     }
 

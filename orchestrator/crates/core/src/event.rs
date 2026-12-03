@@ -10,6 +10,7 @@ use crate::child_sessions::{
     ChildSessionStateData, SessionBy,
 };
 use crate::description::ThreadDescribedData;
+use crate::edge_client::ClientKind;
 use crate::fork::ThreadForkedData;
 use crate::gate::{CheckResult, CiReport, ReworkData};
 use crate::ids::{AgentId, ThreadId, UserId};
@@ -362,6 +363,17 @@ pub struct UserMessageData {
     /// log written before the field existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pick: Option<ModelPick>,
+    /// The kind of client the message was sent from, as the edge in front of the orchestrator
+    /// stamped it on the request (`x-edge-kind`, [`ClientKind`]): what usage is split by. Only the
+    /// kind: the device the edge stamps is personal data and is never written to the log
+    /// ([`crate::EdgeClient`]). Omitted for a message that did not come through the edge, for a
+    /// kind not in the closed set, and in every log written before the field existed.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::edge_client::lenient_kind"
+    )]
+    pub client_kind: Option<ClientKind>,
 }
 
 impl UserMessageData {
@@ -378,6 +390,7 @@ impl UserMessageData {
             tier_cap: None,
             locale: None,
             pick: None,
+            client_kind: None,
         }
     }
 }

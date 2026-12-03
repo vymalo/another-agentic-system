@@ -11,7 +11,7 @@ use jiff::Timestamp;
 use orch_api::ApiConfig;
 use orch_app::{AgentDirectory, AgentEntry, App, AppConfig, Policy, UsageSettings};
 use orch_core::{
-    Actor, AgentId, AgentTarget, Currency, EventBody, Micros, ModelPrice, ModelTokens,
+    Actor, AgentId, AgentTarget, ClientKind, Currency, EventBody, Micros, ModelPrice, ModelTokens,
     ModelUsageData, ModelUsageTotalData, PriceTable, SandboxEntry, SandboxEnvironment,
     SandboxPrice, SandboxUsage, ThreadId, ThreadState, TokenCounts, UserId, UserMessageData,
 };
@@ -315,6 +315,7 @@ fn total(
         at: when.parse::<Timestamp>().unwrap(),
         actor: Actor::agent(&AgentId::new("coder"), None),
         body: EventBody::ModelUsageTotal(ModelUsageTotalData {
+            client_kind: None,
             job: 1,
             agent: "coder".into(),
             task: task.into(),
@@ -332,6 +333,7 @@ fn call(when: &str, task: &str, model: &str, tokens: TokenCounts) -> NewEvent {
         at: when.parse::<Timestamp>().unwrap(),
         actor: Actor::agent(&AgentId::new("coder"), None),
         body: EventBody::ModelUsage(Box::new(ModelUsageData {
+            client_kind: None,
             job: 1,
             agent: "coder".into(),
             task: task.into(),
@@ -437,6 +439,12 @@ async fn a_priced_month_with_an_unpriced_model_a_sandbox_and_an_unmeasured_task(
                 }
             ],
             "unmeasured": [{"environment": "local", "tasks": 1}],
+            // no task's usage named a client kind: both are `unknown`, their tokens over every model
+            "clients": [{
+                "client": "unknown", "tasks": 2,
+                "inputTokens": 2010, "outputTokens": 505, "totalTokens": 2515,
+                "reasoningTokens": 120, "cachedInputTokens": 400
+            }],
             "total": {
                 "amount": "0.001762",
                 "currency": "EUR",
@@ -449,6 +457,69 @@ async fn a_priced_month_with_an_unpriced_model_a_sandbox_and_an_unmeasured_task(
             }
         })
     );
+}
+
+/// The month is split by the kind of client each task's usage named (`clientKind`, ADR 0119): a
+/// line per kind with its tasks and tokens, `unknown` for the tasks that named none, no device.
+#[tokio::test]
+async fn the_month_is_split_by_the_kind_of_client() {
+    let h = Harness::start(priced()).await;
+    let from = |kind: Option<ClientKind>, mut event: NewEvent| {
+        match &mut event.body {
+            EventBody::ModelUsage(d) => d.client_kind = kind,
+            EventBody::ModelUsageTotal(d) => d.client_kind = kind,
+            _ => {}
+        }
+        event
+    };
+    h.thread(
+        ALICE,
+        vec![
+            from(
+                Some(ClientKind::Phone),
+                total(
+                    "2026-10-03T09:00:00Z",
+                    "t1",
+                    vec![line("glm-5.3", counts(100, 10))],
+                    None,
+                ),
+            ),
+            from(
+                Some(ClientKind::Phone),
+                call("2026-10-03T10:00:00Z", "t2", "glm-5.3", counts(5, 5)),
+            ),
+            from(
+                Some(ClientKind::Desktop),
+                total(
+                    "2026-10-04T09:00:00Z",
+                    "t3",
+                    vec![line("glm-5.3", counts(7, 3))],
+                    None,
+                ),
+            ),
+            total(
+                "2026-10-05T09:00:00Z",
+                "t4",
+                vec![line("glm-5.3", counts(1, 1))],
+                None,
+            ),
+        ],
+    )
+    .await;
+
+    let body = h.usage("/api/me/usage?month=2026-10", "alice").await;
+    assert_eq!(body["tasks"], 4);
+    assert_eq!(
+        body["clients"],
+        json!([
+            {"client": "unknown", "tasks": 1, "inputTokens": 1, "outputTokens": 1, "totalTokens": 2},
+            {"client": "phone", "tasks": 2, "inputTokens": 105, "outputTokens": 15, "totalTokens": 120},
+            {"client": "desktop", "tasks": 1, "inputTokens": 7, "outputTokens": 3, "totalTokens": 10}
+        ])
+    );
+    // a month with nothing in it has no line at all
+    let empty = h.usage("/api/me/usage?month=2026-09", "alice").await;
+    assert_eq!(empty["clients"], json!([]));
 }
 
 /// Amounts are strings with exactly six decimals, never JSON numbers, wherever they are.

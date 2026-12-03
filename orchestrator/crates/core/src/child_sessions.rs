@@ -964,6 +964,9 @@ pub fn start_child_for(
                     // has no member for one (ADR 0085)
                     locale: None,
                     pick: None,
+                    // the request of a session start is not a message the edge stamped a client on
+                    // for this thread: its client is the parent's
+                    client_kind: None,
                 }),
             )
         })

@@ -69,6 +69,7 @@ async fn start(w: &World, text: &str, pick: Option<ModelPick>) -> Result<ThreadI
 
 fn message(text: &str, pick: Option<ModelPick>) -> Input {
     Input::UserMessage {
+        edge: None,
         user: alice(),
         text: text.to_owned(),
         message_id: None,

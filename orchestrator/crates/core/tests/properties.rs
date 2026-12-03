@@ -22,6 +22,7 @@ fn arb_input() -> impl Strategy<Value = Input> {
     let detail = proptest::option::of("[a-z ]{0,8}");
     prop_oneof![
         "[a-z]{1,8}".prop_map(|text| Input::UserMessage {
+            edge: None,
             tier_cap: None,
             locale: None,
             pick: None,
@@ -357,6 +358,7 @@ fn arb_catalog_input() -> impl Strategy<Value = Input> {
     let carried = proptest::option::of((0..pool.len()).prop_map(move |i| pool[i].clone()));
     prop_oneof![
         4 => ("[a-z]{1,8}", carried.clone()).prop_map(|(text, catalog)| Input::UserMessage {
+            edge: None,
             tier_cap: None,
             locale: None,
             pick: None,
@@ -489,6 +491,7 @@ fn arb_step_input() -> impl Strategy<Value = Input> {
             update: AgentUpdate::Status { state, detail: None, tier: None, },
         }),
         1 => "[a-z]{1,8}".prop_map(|text| Input::UserMessage {
+            edge: None,
             tier_cap: None,
             locale: None,
             pick: None,
@@ -628,6 +631,7 @@ fn arb_turn_input() -> impl Strategy<Value = Input> {
             }
         }),
         2 => "[a-z]{1,8}".prop_map(|text| Input::UserMessage {
+            edge: None,
             tier_cap: None,
             locale: None,
             pick: None,
@@ -730,6 +734,7 @@ fn arb_mentioning_message() -> impl Strategy<Value = (String, Vec<Mention>)> {
 fn arb_mentions_input() -> impl Strategy<Value = Input> {
     prop_oneof![
         4 => arb_mentioning_message().prop_map(|(text, mentions)| Input::UserMessage {
+            edge: None,
             tier_cap: None,
             locale: None,
             pick: None,
@@ -740,6 +745,7 @@ fn arb_mentions_input() -> impl Strategy<Value = Input> {
             origin: orch_core::Origin::Agui, catalog: None, mentions, tier: None,
         }),
         3 => arb_mentioning_message().prop_map(|(text, mentions)| Input::StopAndSend {
+            edge: None,
             tier_cap: None,
             locale: None,
             pick: None,

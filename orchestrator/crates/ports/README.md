@@ -29,6 +29,8 @@ implements `PromptSigner` for tests.
 [`orch-store-postgres`](../store-postgres/README.md),
 [`orch-agent-a2a`](../agent-a2a/README.md).
 
+**`Principal.edge_client` (ADR 0119, additive):** the client the edge stamped on the request, set only by the edge-stamp authenticator (`orch-auth-edge`); `Principal::of` has none. A `Principal { .. }` literal outside this workspace needs `edge_client: None`. The usage ledger conformance case `the_month_is_split_by_the_kind_of_client` holds every store to the split by client.
+
 ## The full description
 
 The owner keeps the full text of this page in a private context repository.

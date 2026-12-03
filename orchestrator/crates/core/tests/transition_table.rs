@@ -26,6 +26,7 @@ fn agent() -> AgentId {
 }
 fn um(text: &str) -> Input {
     Input::UserMessage {
+        edge: None,
         tier_cap: None,
         locale: None,
         pick: None,
@@ -136,6 +137,7 @@ fn row1_user_message_in_queued_or_working() {
 #[test]
 fn row1b_a_surface_names_the_message_and_the_run_and_the_log_records_both() {
     let input = Input::UserMessage {
+        edge: None,
         tier_cap: None,
         locale: None,
         pick: None,
@@ -157,6 +159,7 @@ fn row1b_a_surface_names_the_message_and_the_run_and_the_log_records_both() {
             Command::Append(d) => assert_eq!(
                 d.body,
                 EventBody::UserMessage(UserMessageData {
+                    client_kind: None,
                     tier_cap: None,
                     locale: None,
                     pick: None,
@@ -211,6 +214,7 @@ fn row1b_a_surface_names_the_message_and_the_run_and_the_log_records_both() {
 #[test]
 fn row1c_the_origin_of_a_message_is_recorded_in_the_log() {
     let input = Input::UserMessage {
+        edge: None,
         tier_cap: None,
         locale: None,
         pick: None,
@@ -394,6 +398,9 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
                 // no text is held, so no client is held with it (ANR-1425)
                 after_stop_client: None,
                 after_stop_subject: None,
+                edge_client: None,
+                thread_edge_client: None,
+                after_stop_edge_client: None,
                 route: None,
                 after_stop_locale: None,
                 after_stop_pick: None,
@@ -1548,6 +1555,7 @@ fn catalog(version: u32, tag: &str) -> UiCatalogData {
 }
 fn um_with(text: &str, catalog: &UiCatalogData) -> Input {
     Input::UserMessage {
+        edge: None,
         tier_cap: None,
         locale: None,
         pick: None,

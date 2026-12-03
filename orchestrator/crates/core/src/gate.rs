@@ -19,6 +19,7 @@ use crate::answer::AnswerLedger;
 use crate::ask::Ask;
 use crate::child_sessions::{ChildLedger, ObservedRound, PendingStart, SessionLedger};
 use crate::description::DescriptionLedger;
+use crate::edge_client::EdgeClient;
 use crate::ids::{AgentId, ThreadId};
 use crate::locale::LocaleHint;
 use crate::mention::Mention;
@@ -416,6 +417,24 @@ pub struct Job {
     /// field existed has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_stop_subject: Option<String>,
+    /// The client the edge stamped on the request of the message that started this job, or that
+    /// this job last delegated (an answer to a blocked job, a message during verification): its
+    /// kind and its device ([`EdgeClient`]). `None` for a message that did not come through the
+    /// edge. The job's usage is counted under its kind (the `clientKind` of the usage events).
+    /// The device is personal data: it is kept here and nowhere else ([`crate::EdgeClient`]), and
+    /// the thread export takes it out. Belongs to the job: [`Job::next`] forgets it. A ledger stored
+    /// before the field existed has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge_client: Option<EdgeClient>,
+    /// The client the edge stamped on the request that created the thread (its first message),
+    /// as for [`Job::edge_client`]. Belongs to the conversation: [`Job::next`] keeps it, and a fork
+    /// has the one of the request that made it. A ledger stored before the field existed has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread_edge_client: Option<EdgeClient>,
+    /// The client of the message [`Job::after_stop`] holds (the newest one held), which becomes
+    /// the next job's [`Job::edge_client`]. Cleared with the text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_stop_edge_client: Option<EdgeClient>,
     /// The agents the person's messages of **this job** mentioned (ADR 0026, `mentions/v1`): the
     /// agents the addressed agent may ask in this job. The union of the mentions of every message
     /// that reached the job (the first, those sent while it ran, an answer to a blocked job);
@@ -549,6 +568,9 @@ impl Default for Job {
             after_stop_signed_prompt: None,
             after_stop_client: None,
             after_stop_subject: None,
+            edge_client: None,
+            thread_edge_client: None,
+            after_stop_edge_client: None,
             mentioned: BTreeSet::new(),
             mentioned_caps: BTreeMap::new(),
             after_stop_mentions: Vec::new(),
@@ -629,6 +651,7 @@ impl Job {
             session_starts: self.session_starts.clone(),
             child: self.child.clone(),
             route: self.route.clone(),
+            thread_edge_client: self.thread_edge_client.clone(),
             ..Job::default()
         }
     }

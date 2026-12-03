@@ -231,6 +231,7 @@ mod tests {
 
     fn call(task: &str, model: &str, input: u64, output: u64, path: &[&str]) -> ModelUsageData {
         ModelUsageData {
+            client_kind: None,
             job: 1,
             agent: "coder".into(),
             task: task.into(),
@@ -246,6 +247,7 @@ mod tests {
 
     fn total(task: &str, entries: &[(&str, u64, u64)], path: &[&str]) -> ModelUsageTotalData {
         ModelUsageTotalData {
+            client_kind: None,
             job: 1,
             agent: "coder".into(),
             task: task.into(),

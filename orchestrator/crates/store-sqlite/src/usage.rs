@@ -29,8 +29,8 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
 use orch_core::{
-    Event, ModelTokens, SandboxEntry, SandboxUsage, ThreadId, TokenCounts, UsageChange, UsageMonth,
-    UsageMonthTotals, UsageRow, UsageSource, UsageTaskKey, UserId, usage_change,
+    ClientKind, Event, ModelTokens, SandboxEntry, SandboxUsage, ThreadId, TokenCounts, UsageChange,
+    UsageMonth, UsageMonthTotals, UsageRow, UsageSource, UsageTaskKey, UserId, usage_change,
     usage_counted_through,
 };
 use orch_ports::{StoreError, UsageBackfill, UsageLedger};
@@ -48,7 +48,7 @@ const CATCH_UP_PAGE: i64 = 500;
 
 /// The columns of `usage_tasks`, in the order [`task_from_row`] reads them.
 const TASK_COLUMNS: &str = "id, owner, thread_id, agent, task, month, source, seq, \
-     sandbox_environment, sandbox_measured";
+     sandbox_environment, sandbox_measured, client_kind";
 
 /// A count as the `INTEGER` SQLite keeps. Counts are capped at `i64::MAX` before they get here.
 fn db(n: u64) -> i64 {
@@ -248,6 +248,13 @@ fn task_from_row(row: &Row<'_>) -> Result<TaskRow, StoreError> {
     let source: String = get(6)?;
     let environment: Option<String> = row.get(8).map_err(store_err)?;
     let measured: bool = row.get(9).map_err(store_err)?;
+    let client: Option<String> = row.get(10).map_err(store_err)?;
+    let client = client
+        .map(|word| {
+            ClientKind::parse(&word)
+                .ok_or_else(|| StoreError::corrupt("a usage row has a client kind that is not one"))
+        })
+        .transpose()?;
     let sandbox = match environment {
         None => None,
         Some(word) => Some(SandboxUsage {
@@ -258,6 +265,7 @@ fn task_from_row(row: &Row<'_>) -> Result<TaskRow, StoreError> {
     Ok(TaskRow {
         id: row.get(0).map_err(store_err)?,
         row: UsageRow {
+            client,
             owner: UserId::new(&get(1)?),
             key: UsageTaskKey {
                 thread: ThreadId(thread),
@@ -351,12 +359,13 @@ fn store(
     };
     let month = row.month.to_string();
     let thread = row.key.thread.0.to_string();
+    let client = row.client.map(ClientKind::as_str);
     let id = match stored {
         Some((id, _)) => {
             exec(
                 conn,
                 "UPDATE usage_tasks SET month = ?2, source = ?3, seq = ?4, \
-                 sandbox_environment = ?5, sandbox_measured = ?6 WHERE id = ?1",
+                 sandbox_environment = ?5, sandbox_measured = ?6, client_kind = ?7 WHERE id = ?1",
                 &[
                     &id,
                     &month,
@@ -364,6 +373,7 @@ fn store(
                     &row.seq,
                     &environment,
                     &measured,
+                    &client,
                 ],
             )?;
             id
@@ -371,8 +381,8 @@ fn store(
         None => scalar(
             conn,
             "INSERT INTO usage_tasks (owner, thread_id, agent, task, month, source, seq, \
-             sandbox_environment, sandbox_measured) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) RETURNING id",
+             sandbox_environment, sandbox_measured, client_kind) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) RETURNING id",
             &[
                 &row.owner.as_str(),
                 &thread,
@@ -383,6 +393,7 @@ fn store(
                 &row.seq,
                 &environment,
                 &measured,
+                &client,
             ],
         )?,
     };

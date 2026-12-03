@@ -1068,6 +1068,7 @@ mod tests {
 
     fn message() -> Input {
         Input::UserMessage {
+            edge: None,
             tier_cap: None,
             locale: None,
             pick: None,

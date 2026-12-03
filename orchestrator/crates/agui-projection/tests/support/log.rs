@@ -486,6 +486,7 @@ pub fn build_under(actions: &[Action], gate: &GatePolicy) -> Vec<Event> {
             Action::User { text, ids } => {
                 users += 1;
                 Input::UserMessage {
+                    edge: None,
                     tier_cap: None,
                     locale: None,
                     pick: None,
@@ -505,6 +506,7 @@ pub fn build_under(actions: &[Action], gate: &GatePolicy) -> Vec<Event> {
             Action::StopAndSend { text, ids } => {
                 users += 1;
                 Input::StopAndSend {
+                    edge: None,
                     tier_cap: None,
                     locale: None,
                     pick: None,
@@ -524,6 +526,7 @@ pub fn build_under(actions: &[Action], gate: &GatePolicy) -> Vec<Event> {
             Action::Catalog { which } => {
                 users += 1;
                 Input::UserMessage {
+                    edge: None,
                     tier_cap: None,
                     locale: None,
                     pick: None,

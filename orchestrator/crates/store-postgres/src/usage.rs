@@ -22,9 +22,9 @@ use std::time::Instant;
 
 use deadpool_postgres::Object;
 use orch_core::{
-    ModelTokens, SandboxEntry, SandboxEnvironment, SandboxShape, SandboxUsage, ThreadId,
-    TokenCounts, UnmeasuredSandbox, UsageChange, UsageMonth, UsageMonthTotals, UsageRow,
-    UsageSource, UsageTaskKey, UserId, usage_change,
+    ClientKind, ClientUsage, ModelTokens, SandboxEntry, SandboxEnvironment, SandboxShape,
+    SandboxUsage, ThreadId, TokenCounts, UnmeasuredSandbox, UsageChange, UsageMonth,
+    UsageMonthTotals, UsageRow, UsageSource, UsageTaskKey, UserId, usage_change,
 };
 use orch_ports::{StoreError, UsageBackfill, UsageLedger};
 use tokio_postgres::Row as PgRow;
@@ -211,8 +211,8 @@ pub(crate) async fn forget_threads(
     Ok(())
 }
 
-const TASK_COLUMNS: &str =
-    "id, owner, thread_id, agent, task, month, source, seq, sandbox_environment, sandbox_measured";
+const TASK_COLUMNS: &str = "id, owner, thread_id, agent, task, month, source, seq, sandbox_environment, sandbox_measured, \
+     client_kind";
 
 /// The row of a task of a thread that exists, with its id.
 async fn load(
@@ -263,12 +263,23 @@ async fn with_children(conn: &mut Object, row: &PgRow) -> Result<(i64, UsageRow)
     Ok((id, to_row(row, &lines, &entries)?))
 }
 
+/// The client kind a row holds: the column's CHECK admits the four words only.
+fn client_kind(word: &str) -> Result<ClientKind, StoreError> {
+    ClientKind::parse(word)
+        .ok_or_else(|| StoreError::corrupt("a usage row has a client kind that is not one"))
+}
+
 fn to_row(task: &PgRow, lines: &[PgRow], entries: &[PgRow]) -> Result<UsageRow, StoreError> {
     let get_err = store_err;
     let source: String = task.try_get("source").map_err(get_err)?;
     let month: String = task.try_get("month").map_err(get_err)?;
     let environment: Option<String> = task.try_get("sandbox_environment").map_err(get_err)?;
     let measured: bool = task.try_get("sandbox_measured").map_err(get_err)?;
+    let client = task
+        .try_get::<_, Option<String>>("client_kind")
+        .map_err(get_err)?
+        .map(|word| client_kind(&word))
+        .transpose()?;
     let sandbox = match environment {
         None => None,
         Some(word) => {
@@ -318,6 +329,7 @@ fn to_row(task: &PgRow, lines: &[PgRow], entries: &[PgRow]) -> Result<UsageRow, 
         })
         .collect::<Result<Vec<_>, StoreError>>()?;
     Ok(UsageRow {
+        client,
         owner: UserId::new(&task.try_get::<_, String>("owner").map_err(get_err)?),
         key: UsageTaskKey {
             // a row that names no thread is never loaded by key; the nil id marks one read by `owner`
@@ -369,7 +381,7 @@ async fn store(
         Some((id, before)) => {
             query(
                 "UPDATE usage_tasks SET month = $2, source = $3, seq = $4, \
-                 sandbox_environment = $5, sandbox_measured = $6 WHERE id = $1",
+                 sandbox_environment = $5, sandbox_measured = $6, client_kind = $7 WHERE id = $1",
             )
             .bind(id)
             .bind(row.month.to_string())
@@ -377,6 +389,7 @@ async fn store(
             .bind(row.seq)
             .bind(environment.as_deref())
             .bind(measured)
+            .bind(row.client.map(ClientKind::as_str))
             .execute(&mut *conn)
             .await
             .map_err(store_err)?;
@@ -385,8 +398,8 @@ async fn store(
         None => {
             let id = query_scalar(
                 "INSERT INTO usage_tasks (owner, thread_id, agent, task, month, source, seq, \
-                 sandbox_environment, sandbox_measured) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
+                 sandbox_environment, sandbox_measured, client_kind) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id",
             )
             .bind(row.owner.as_str())
             .bind(row.key.thread.0)
@@ -397,6 +410,7 @@ async fn store(
             .bind(row.seq)
             .bind(environment.as_deref())
             .bind(measured)
+            .bind(row.client.map(ClientKind::as_str))
             .fetch_one(&mut *conn)
             .await
             .map_err(store_err)?;
@@ -544,8 +558,49 @@ impl UsageLedger for PgStore {
         .fetch_all(&mut *tx)
         .await
         .map_err(store_err)?;
+        // the month split by client kind: each task's tokens over every provider and model, summed
+        // as `UsageMonthTotals::of` sums them (a task with no line counts as a task with no tokens)
+        let by_client = query(
+            "SELECT t.client_kind, count(DISTINCT t.id) AS tasks, \
+             COALESCE(SUM(l.input_tokens), 0)::text AS input_tokens, \
+             COALESCE(SUM(l.output_tokens), 0)::text AS output_tokens, \
+             COALESCE(SUM(l.total_tokens), 0)::text AS total_tokens, \
+             SUM(l.reasoning_tokens)::text AS reasoning_tokens, \
+             SUM(l.cached_input_tokens)::text AS cached_input_tokens, \
+             SUM(l.cache_write_input_tokens)::text AS cache_write_input_tokens \
+             FROM usage_tasks t LEFT JOIN usage_lines l ON l.task_id = t.id \
+             WHERE t.owner = $1 AND t.month = $2 GROUP BY t.client_kind",
+        )
+        .bind(who)
+        .bind(&when)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(store_err)?;
         tx.commit().await.map_err(store_err)?;
 
+        let clients = by_client
+            .iter()
+            .map(|c| {
+                let text = |col: &str| c.try_get::<_, String>(col).map_err(store_err);
+                let part = |col: &str| c.try_get::<_, Option<String>>(col).map_err(store_err);
+                Ok(ClientUsage {
+                    kind: c
+                        .try_get::<_, Option<String>>("client_kind")
+                        .map_err(store_err)?
+                        .map(|word| client_kind(&word))
+                        .transpose()?,
+                    tasks: count(c.try_get("tasks").map_err(store_err)?),
+                    tokens: TokenCounts {
+                        input_tokens: sum(&text("input_tokens")?),
+                        output_tokens: sum(&text("output_tokens")?),
+                        total_tokens: sum(&text("total_tokens")?),
+                        reasoning_tokens: opt_sum(part("reasoning_tokens")?),
+                        cached_input_tokens: opt_sum(part("cached_input_tokens")?),
+                        cache_write_input_tokens: opt_sum(part("cache_write_input_tokens")?),
+                    },
+                })
+            })
+            .collect::<Result<Vec<_>, StoreError>>()?;
         let models = lines
             .iter()
             .map(|l| {
@@ -591,13 +646,10 @@ impl UsageLedger for PgStore {
                 })
             })
             .collect::<Result<Vec<_>, StoreError>>()?;
-        Ok(UsageMonthTotals::new(
-            month,
-            count(tasks),
-            models,
-            sandbox,
-            unmeasured,
-        ))
+        Ok(
+            UsageMonthTotals::new(month, count(tasks), models, sandbox, unmeasured)
+                .with_clients(clients),
+        )
     }
 
     async fn thread_rows(

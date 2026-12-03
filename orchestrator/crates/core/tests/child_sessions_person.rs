@@ -61,6 +61,7 @@ fn child(state: ThreadState, keep_open: bool) -> Snapshot {
 
 fn user_message(text: &str) -> Input {
     Input::UserMessage {
+        edge: None,
         user: person(),
         text: text.into(),
         message_id: None,
@@ -80,6 +81,7 @@ fn user_message(text: &str) -> Input {
 
 fn stop_and_send(text: &str) -> Input {
     Input::StopAndSend {
+        edge: None,
         user: person(),
         text: text.into(),
         message_id: None,
@@ -231,6 +233,7 @@ fn a_message_to_a_child_that_mentions_an_agent_is_refused_and_writes_nothing() {
             let snap = child(state, true);
             let input = if stop {
                 Input::StopAndSend {
+                    edge: None,
                     user: person(),
                     text: "ask @coder".into(),
                     message_id: None,
@@ -248,6 +251,7 @@ fn a_message_to_a_child_that_mentions_an_agent_is_refused_and_writes_nothing() {
                 }
             } else {
                 Input::UserMessage {
+                    edge: None,
                     user: person(),
                     text: "ask @coder".into(),
                     message_id: None,
@@ -274,6 +278,7 @@ fn a_message_to_a_child_that_mentions_an_agent_is_refused_and_writes_nothing() {
     // a message that mentions nobody is as before, and a thread that is no child takes mentions
     assert!(transition(&child(Done, true), &user_message("next")).is_ok());
     let plain = Input::UserMessage {
+        edge: None,
         user: person(),
         text: "ask @coder".into(),
         message_id: None,

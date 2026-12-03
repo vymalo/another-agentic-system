@@ -3625,6 +3625,7 @@ async fn migration_0020_upgrades_a_database_that_holds_a_log() {
     let store = PgStore::from_pool(pool);
 
     let call = EventBody::ModelUsage(Box::new(orch_core::ModelUsageData {
+        client_kind: None,
         job: 1,
         agent: "coder".into(),
         task: "t1".into(),
@@ -3644,6 +3645,7 @@ async fn migration_0020_upgrades_a_database_that_holds_a_log() {
         counted: true,
     }));
     let totals = EventBody::ModelUsageTotal(orch_core::ModelUsageTotalData {
+        client_kind: None,
         job: 1,
         agent: "coder".into(),
         task: "t1".into(),

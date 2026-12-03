@@ -45,7 +45,29 @@ impl Drop for Server {
     }
 }
 
+/// The application behind a test server, for what no HTTP route of `orch-api` alone does (a thread is
+/// created through the AG-UI surface, which these tests do not mount).
+type TestApp<A> = App<
+    PortSet<
+        MemoryStore,
+        MemoryWakeup,
+        ScriptedAgent,
+        SystemClock,
+        SeqIds,
+        orch_ports::NoModel,
+        CompositeRegistry<orch_ports::FixedRegistry, MemoryRegistry>,
+        A,
+        MemoryArtifacts,
+        orch_ports::NoUserTools,
+        orch_ports::NoPromptSigner,
+    >,
+>;
+
 async fn serve<A: Authenticator>(auth: A) -> Server {
+    serve_app(auth).await.0
+}
+
+async fn serve_app<A: Authenticator>(auth: A) -> (Server, Arc<TestApp<A>>) {
     let directory = AgentDirectory::new(vec![orch_app::AgentEntry {
         endpoint: AgentEndpoint::a2a(
             AgentId::new("plain"),
@@ -74,17 +96,20 @@ async fn serve<A: Authenticator>(auth: A) -> Server {
         )
         .expect("a valid gate"),
     );
-    let router = orch_api::router(app, ApiConfig::default());
+    let router = orch_api::router(Arc::clone(&app), ApiConfig::default());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let task = tokio::spawn(async move {
         axum::serve(listener, router).await.unwrap();
     });
-    Server {
-        base: format!("http://{addr}"),
-        client: reqwest::Client::builder().no_proxy().build().unwrap(),
-        task,
-    }
+    (
+        Server {
+            base: format!("http://{addr}"),
+            client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            task,
+        },
+        app,
+    )
 }
 
 const SUB: &str = "3B1D7E52-6a40-4c18-9f0e-a1c2d3e4f501";
@@ -200,4 +225,76 @@ async fn roles_come_from_the_stamp_when_it_has_them_and_the_default_role_otherwi
     let mut broken = stamp();
     broken.push(("x-edge-roles", "a,,b"));
     assert_eq!(server.get("/api/me", &broken).await.0, 401);
+}
+
+/// The client the edge stamped (ADR 0119) goes with the thread its request created: the thread's
+/// read model says the kind and never the device, a token caller's thread says none, and the
+/// metrics count the kinds. The principal is the one the edge authenticator made of the stamp.
+#[tokio::test]
+async fn the_thread_a_stamped_request_created_says_its_kind_and_never_its_device() {
+    let (server, app) = serve_app(EdgeAuth::new()).await;
+    let headers = stamp();
+    let credentials = Credentials {
+        edge: orch_ports::EdgeCredentials {
+            verified: Some("1"),
+            sub: Some(SUB),
+            account_id: Some(SUB),
+            device: Some("dev-1"),
+            kind: Some("phone"),
+            roles: None,
+        },
+        ..Credentials::default()
+    };
+    let principal = EdgeAuth::new().authenticate(&credentials).await.unwrap();
+    let thread = orch_core::ThreadId(uuid_now());
+    app.create_thread_as(
+        &principal,
+        thread,
+        orch_app::NewThread {
+            title: None,
+            target: orch_core::AgentTarget {
+                agent_id: AgentId::new("plain"),
+                release: None,
+            },
+            text: "hello".to_owned(),
+        },
+        orch_app::Inbound::default(),
+    )
+    .await
+    .unwrap();
+
+    let (status, body) = server
+        .get(&format!("/api/threads/{thread}"), &headers)
+        .await;
+    assert_eq!(status, 200, "{body}");
+    let text = body.to_string();
+    assert!(text.contains("\"clientKind\":\"phone\""), "{text}");
+    assert!(!text.contains("dev-1"), "{text}");
+    let (status, list) = server.get("/api/threads", &headers).await;
+    assert_eq!(status, 200, "{list}");
+    assert!(!list.to_string().contains("dev-1"), "{list}");
+
+    let metrics = server
+        .client
+        .get(format!("{}/metrics", server.base))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(
+        metrics.contains("threads_created_total{client=\"phone\"} 1"),
+        "{metrics}"
+    );
+    assert!(
+        metrics.contains("user_messages_total{client=\"phone\"} 1"),
+        "{metrics}"
+    );
+    assert!(!metrics.contains("dev-1"), "{metrics}");
+}
+
+fn uuid_now() -> uuid::Uuid {
+    // a v7-shaped id from the clock, as the AG-UI surface's clients mint them
+    uuid::Uuid::now_v7()
 }

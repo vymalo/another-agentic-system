@@ -296,6 +296,7 @@ pub async fn event_data_roundtrip<S: ThreadStore>(store: S) {
         at: t0(),
         actor: Actor::user(&alice()),
         body: EventBody::UserMessage(UserMessageData {
+            client_kind: None,
             text: "with ids".into(),
             message_id: Some("msg-1".into()),
             run_id: Some("run-1".into()),
@@ -313,6 +314,7 @@ pub async fn event_data_roundtrip<S: ThreadStore>(store: S) {
     };
     let only_run = NewEvent {
         body: EventBody::UserMessage(UserMessageData {
+            client_kind: None,
             text: "run only".into(),
             message_id: None,
             run_id: Some("run-2".into()),
@@ -3610,6 +3612,17 @@ fn busy_job() -> Job {
         after_stop_client: Some("another-direct".to_owned()),
         // ANR-1429: and the subject its credential named
         after_stop_subject: Some("subject-of-the-held-message".to_owned()),
+        // ADR 0119: the clients the edge stamped (the job's, the thread's and the held message's),
+        // with a device each, which the store keeps exactly
+        edge_client: Some(orch_core::EdgeClient::from_stamp(
+            Some("phone"),
+            Some("dev-phone"),
+        )),
+        thread_edge_client: Some(orch_core::EdgeClient::from_stamp(
+            Some("desktop"),
+            Some("dev-desk"),
+        )),
+        after_stop_edge_client: Some(orch_core::EdgeClient::from_stamp(Some("web"), None)),
         // ADR 0026: the agents the job's messages mentioned, and the mentions of the held text
         mentioned: [AgentId::new("researcher"), AgentId::new("coder")].into(),
         // ADR 0061: the cap of the person's role on a mentioned agent, pinned by the mention

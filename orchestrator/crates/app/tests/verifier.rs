@@ -102,6 +102,7 @@ async fn verifying_with(
             &alice(),
             t.id,
             Input::UserMessage {
+                edge: None,
                 tier_cap: None,
                 locale: None,
                 pick: None,

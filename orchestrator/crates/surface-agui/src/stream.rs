@@ -310,6 +310,7 @@ mod tests {
             seq,
             Actor::user(&UserId::new("alice@example.com")),
             EventBody::UserMessage(UserMessageData {
+                client_kind: None,
                 tier_cap: None,
                 text: text.to_owned(),
                 message_id: Some(format!("m-{seq}")),

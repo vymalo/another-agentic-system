@@ -34,6 +34,7 @@ use serde_json::{Map, Value};
 
 use crate::ask::ask_step_id;
 use crate::child_sessions::ObservedRound;
+use crate::edge_client::ClientKind;
 use crate::event::{Actor, EventBody};
 use crate::gate::Job;
 use crate::step::MAX_STEP_ID_BYTES;
@@ -507,6 +508,16 @@ pub struct ModelUsageData {
     /// and in every log written before the member existed.
     #[serde(default = "counted_by_default", skip_serializing_if = "is_counted")]
     pub counted: bool,
+    /// The kind of client of the job the usage belongs to ([`Job::edge_client`]): the core writes
+    /// it from the job's ledger, never from what the agent reported, so usage can be split by
+    /// client. Omitted when the job's message did not come through the edge or named a kind not in
+    /// the closed set, and in every log written before the member existed.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::edge_client::lenient_kind"
+    )]
+    pub client_kind: Option<ClientKind>,
 }
 
 /// `data` of a `model_usage_total`: a task's totals when it ended or paused.
@@ -532,6 +543,16 @@ pub struct ModelUsageTotalData {
     /// Whether the usage ledger counts these totals, as for [`ModelUsageData::counted`].
     #[serde(default = "counted_by_default", skip_serializing_if = "is_counted")]
     pub counted: bool,
+    /// The kind of client of the job the usage belongs to ([`Job::edge_client`]): the core writes
+    /// it from the job's ledger, never from what the agent reported, so usage can be split by
+    /// client. Omitted when the job's message did not come through the edge or named a kind not in
+    /// the closed set, and in every log written before the member existed.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::edge_client::lenient_kind"
+    )]
+    pub client_kind: Option<ClientKind>,
 }
 
 fn counted_by_default() -> bool {
@@ -610,6 +631,8 @@ pub(crate) fn record_usage(
         .observed
         .as_ref()
         .is_none_or(ObservedRound::counts_usage);
+    // the client of the job's message, never the agent's word
+    let client_kind = job.edge_client.as_ref().and_then(|c| c.kind);
     let body = match update {
         UsageUpdate::Call(call) => {
             if call.check().is_err() {
@@ -637,6 +660,7 @@ pub(crate) fn record_usage(
                 tokens: call.tokens,
                 context_window: call.context_window,
                 counted,
+                client_kind,
             }))
         }
         UsageUpdate::Total(totals) => {
@@ -654,6 +678,7 @@ pub(crate) fn record_usage(
                 totals: totals.totals.clone(),
                 sandbox: sandbox.cloned(),
                 counted,
+                client_kind,
             })
         }
     };
@@ -1200,6 +1225,7 @@ mod tests {
     #[test]
     fn an_event_with_a_sandbox_reads_back_the_shape_it_was_written_in() {
         let data = ModelUsageTotalData {
+            client_kind: None,
             job: 1,
             agent: "coder".into(),
             task: "t1".into(),
@@ -1243,6 +1269,7 @@ mod tests {
     #[test]
     fn an_event_reads_back_the_shape_it_was_written_in() {
         let data = ModelUsageData {
+            client_kind: None,
             job: 1,
             agent: "coder".into(),
             task: "t1".into(),

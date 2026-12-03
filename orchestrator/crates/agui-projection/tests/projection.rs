@@ -45,6 +45,7 @@ fn user_ids(seq: i64, text: &str, message_id: &str, run_id: &str) -> Event {
         seq,
         alice(),
         EventBody::UserMessage(UserMessageData {
+            client_kind: None,
             tier_cap: None,
             text: text.to_owned(),
             message_id: Some(message_id.to_owned()),
