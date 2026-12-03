@@ -2,7 +2,7 @@
 
 Does the `Middleware` that `ingress.rateLimit` renders, named on the chart's own `Ingress`, limit each client address in a real Traefik, and only that address?
 This directory answers it on a throwaway [kind](https://kind.sigs.k8s.io/) cluster. What the limit is and why it is off: the chart's
-[README](../../README.md#a-limit-per-client-at-the-edge).
+[README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#a-limit-per-client-at-the-edge).
 
 ```sh
 sh deploy/chart/tests/ratelimit-e2e/ratelimit-e2e.sh render   # helm only: the objects the script would apply, checked

@@ -1,8 +1,7 @@
 # Concepts
 
-The words this documentation uses: one line each, and the rest under **In depth** (click to open). The pages after this
-one in Architecture are the long form: [Architecture](architecture.md) for the components and the lifecycles,
-[Orchestrator](orchestrator.md) for the ports, the event model and the data.
+The words this documentation uses: one line each, and the rest under **In depth** (click to open). [Architecture](architecture.md) indexes the arc42 sections:
+the components and the lifecycles. [Orchestrator](orchestrator.md) says how the orchestrator works.
 
 ## Thread
 
@@ -25,10 +24,11 @@ the pushed commit, the check results). [Job lifecycle](https://github.com/vymalo
 ## Run
 
 One stretch of a thread as an AG-UI client sees it, from `RUN_STARTED` to the event that ends it. A job and a run need
-not match: when the agent asks a question the run ends, and the answer opens the next run of the same job.
+not match. When the agent asks a question, the run ends, and the answer opens the next run of the same job.
 
 ::: in-depth When a run is open, and the other "run"
-A run is open exactly while the thread is `queued`, `working` or `verifying`; an event that arrives when none is open
+
+A run is open exactly while the thread is `queued`, `working` or `verifying`. An event that arrives when none is open
 gets a run of its own, closed at once. [A chat turn](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/architecture.md#a-chat-turn),
 [AG-UI binding](api/agui.md#outbound-log-event--ag-ui), [ADR 0012](architecture/09-architecture-decisions.md)
 
@@ -44,7 +44,7 @@ several tasks, for example when failed checks send the agent back for a rework.
 
 ::: in-depth Which task a message goes to
 The answer to an agent that asked for input continues the same task, by its `taskId`. A new task of the thread's own
-agent, such as a rework or the first task of a later job, names the one before it in `referenceTaskIds`.
+agent names the one before it in `referenceTaskIds`. Examples are a rework and the first task of a later job.
 [ADR 0021](architecture/09-architecture-decisions.md). The agent assigns the A2A context that holds them
 ([ADR 0055](architecture/09-architecture-decisions.md)).
 :::
@@ -97,8 +97,9 @@ folder agent served this way is a remote agent too ([Agent hosts](https://github
 The worker loop that carries a command to an agent and brings back what the agent reports.
 
 ::: in-depth What it does, step by step
-It claims a row of the outbox, talks to the agent over A2A and turns what the agent reports into events applied to the
-thread. Any replica may run it. [Event flow](orchestrator.md#event-flow) What it claims is the [Outbox](#outbox).
+
+It claims a row of the outbox and talks to the agent over A2A. It turns what the agent reports into events applied to
+the thread. Any replica may run it. [Event flow](orchestrator.md#event-flow) What it claims is the [Outbox](#outbox).
 :::
 
 ## Outbox
@@ -106,8 +107,8 @@ thread. Any replica may run it. [Event flow](orchestrator.md#event-flow) What it
 The table of commands the core decided on, written in the same transaction as the state change.
 
 ::: in-depth The commands, and a row that dies
-The commands are delegate, cancel, verify, ask and others. A row that dies re-enters the core as a delivery failure, so
-the thread goes `blocked` (retryable) or `failed`, never on as if it was sent.
+The commands are delegate, cancel, verify, ask and others. A row that dies re-enters the core as a delivery failure.
+The thread then goes `blocked` (retryable) or `failed`, never on as if it was sent.
 [Command lifecycle](orchestrator.md#command-outbox-lifecycle)
 :::
 
@@ -117,7 +118,8 @@ The table where input that no person is waiting on is stored before it is applie
 A person's message does not pass through it.
 
 ::: in-depth Who writes it and who applies it
-A webhook route stores the report, a commit arms a timer, and the inbox worker claims each row and applies it to its
+
+A webhook route stores the report, and a commit arms a timer. The inbox worker claims each row and applies it to its
 thread. [Inbox, timers and watches](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#inbox-timers-and-watches),
 [ADR 0016](architecture/09-architecture-decisions.md)
 :::
@@ -136,7 +138,7 @@ It is read live, fails closed and can be removed without breaking plain A2A.
 ## Port and adapter
 
 A *port* is a Rust trait at a boundary of the system, such as the store or the agent client. An *adapter* is the code
-behind one side of that boundary, in a crate of its own, and a binary only wires the chosen ones together.
+behind one side of that boundary, in a crate of its own. A binary only wires the chosen ones together.
 
 ::: in-depth Swapping one, and adapters for protocols
 Implementations are chosen at build time, not loaded as plugins. The decision asks each port to ship a conformance testkit.
@@ -160,7 +162,7 @@ The artifact store is a port, with a directory and an S3 implementation.
 
 ## Control plane and worker
 
-The roles of an orchestrator process: the *control plane* serves the HTTP API and sends no work to an agent, and a
+An orchestrator process has a role. The *control plane* serves the HTTP API and sends no work to an agent. A
 *worker* runs the dispatcher and the other background work. By default one process is both (`all`).
 
 ::: in-depth How the two meet

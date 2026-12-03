@@ -11,9 +11,8 @@ webhook. Agents plan it, split it, work in parallel, verify against real
 checks, review, and hand back a pull request plus a summary. You read the chat
 surface.
 
-This system is the **orchestration layer**. It does not host agents: it drives
-any agent that speaks A2A, uses tools over MCP, reacts to webhooks, and can
-itself be driven the same way. Its processes are stateless; the only durable
+This system is the **orchestration layer**. It does not host agents. It drives
+any agent that speaks A2A, uses tools over MCP and reacts to webhooks. Other systems can drive it the same way. Its processes are stateless; the only durable
 state is the job ledger and event log (the chat) in Postgres.
 
 ## Principles

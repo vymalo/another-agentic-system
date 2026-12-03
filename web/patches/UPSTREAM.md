@@ -80,7 +80,7 @@ would be better than a deep import, but the export is what we need.
 ## Support `@ag-ui/client` 1.x
 
 Not a patch: `web/pnpm-workspace.yaml` overrides `@ag-ui/client` to `1.0.0`, and the web depends on it
-directly (spike S5, [`../README.md`](../README.md#spike-s5-the-runtime-on-agui-client-100)).
+directly (spike S5, [`../README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#spike-s5-the-runtime-on-agui-client-100)).
 
 **Title:** Support `@ag-ui/client` `^1.0.0`
 
@@ -128,7 +128,7 @@ fromAgUiMessages([
 **Proposed change.** Keep an owner-less activity as an assistant message of its own (content: the
 data part). We did not patch it because the web never restores through `fromAgUiMessages`: it
 replays the connect stream through the run aggregator, which keeps every activity
-([`../README.md`](../README.md#the-chat-layer)).
+([`../README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#the-chat-layer)).
 
 ### Applying runs the client did not start
 
@@ -167,7 +167,7 @@ applyA2uiOperations(new Map(), [{ version: "v0.9.1", createSurface: { surfaceId:
 
 **Proposed change.** Accept `"v0.9.1"` (as `"v0.9"`). We do not patch it: the web hands surfaces to its
 own validator, which maps `v0.9.1` to `v0.9` before the reducer sees them
-([`../README.md`](../README.md#a2ui-surfaces)).
+([`../README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#a2ui-surfaces)).
 
 A second observation belongs with it: the runtime converts an `a2ui-surface` snapshot in the run
 aggregator, the moment it arrives, so a host has no place to validate before conversion (the

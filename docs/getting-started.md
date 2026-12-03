@@ -1,9 +1,9 @@
 # Run it locally
 
-The first success: one command brings up the chat, the orchestrator, a Postgres and adam-coder, with stand-ins for its
-model, for GitHub, for a git remote and for CI. A real oauth2-proxy signs you in against a mock issuer. You need no
-account and no key, and once the images are built nothing leaves the machine: every credential in the stack is a dummy
-and every port listens on `127.0.0.1`.
+The first success: one command brings up the chat, the orchestrator, a Postgres and adam-coder. Stand-ins replace its
+model, GitHub, a git remote and CI. A real oauth2-proxy signs you in against a mock issuer. You need no account and no
+key. Once the images are built, nothing leaves the machine: every credential in the stack is a dummy, and every port
+listens on `127.0.0.1`.
 
 ## Prerequisites
 
@@ -21,9 +21,9 @@ and every port listens on `127.0.0.1`.
 docker compose --profile app up -d --build --wait
 ```
 
-The first run downloads the 2.9 GB coder image once — the chat and the researcher are the same image — then compiles the
-orchestrator in Rust, the web, the git server, the mock CI and two mock servers: several minutes (*unverified*: an
-estimate, not measured on a clean clone here). A later run takes seconds.
+The first run downloads the 2.9 GB coder image once; the chat and the researcher are the same image. It then compiles
+the orchestrator in Rust, the web, the git server, the mock CI and two mock servers. That takes several minutes
+(*unverified*: an estimate, not measured on a clean clone here). A later run takes seconds.
 
 `--wait` returns once the containers are healthy, not when they have merely started. In `ps`, `edge`, `coder`, `chat`
 and `researcher` read `healthy`; the orchestrator has no probe of its own, and the edge checks it.
@@ -37,8 +37,8 @@ it.
 
 ## Sign in and say hello
 
-Open <http://127.0.0.1:8080>. You land in the chat already signed in as `dev@example.com`: the edge hands the browser to
-a mock issuer, which approves it and sends it back, so there is nothing to type. The coder is preselected.
+Open <http://127.0.0.1:8080>. You land in the chat already signed in as `dev@example.com`. The edge hands the browser to
+a mock issuer, which approves it and sends it back. There is nothing to type. The coder is preselected.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../web/e2e/__screens__/desktop-dark-sign-in.png">
@@ -71,24 +71,24 @@ Then give it work in the same thread, and watch its steps in the side panel:
 In http://git-server:8080/local/sandbox.git (base branch main), add hello.txt containing hello.
 ```
 
-The scripted model always does the same job: it clones the repository, writes the file, pushes a branch and opens a
-pull request on the mock GitHub.
+The scripted model always does the same job. It clones the repository, writes the file and pushes a branch. Then it
+opens a pull request on the mock GitHub.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../web/e2e/__screens__/desktop-dark-done-answer.png">
   <img src="../web/e2e/__screens__/desktop-light-done-answer.png" alt="A finished answer: Adam's words, a Rust code block, the line that all 42 tests pass, a pull request card with a View pull request button, and the Activity panel listing the turn's steps, from Started working to Opened pull request #12." width="640">
 </picture>
 
-*A finished answer: the words, the code it changed, the card and the steps of the turn, on a different task than the one above. On the local stack the same job ends in a file card holding the pull request's JSON instead, because the mock GitHub speaks plain `http` and the web does not open that as a link. From the web's mock server.*
+*A finished answer: the words, the code it changed, the card and the steps of the turn, on a different task than the one above. On the local stack the same job ends in a file card holding the pull request's JSON instead. The mock GitHub speaks plain `http`, and the web does not open that as a link. From the web's mock server.*
 
 ## When it does not work
 
 ### A port is already taken
 
 You see `port is already allocated` or `address already in use`: one of the stack's ports is taken, a Postgres already
-on 5432 usually. **Do:** free it, or move that port — `POSTGRES_PORT=5433 docker compose --profile app up -d --wait`
-(the orchestrator still finds `postgres:5432` inside the network, so only the host side moves), or `EDGE_PORT` for the
-chat's.
+on 5432 usually. **Do:** free it, or move that port with `POSTGRES_PORT=5433 docker compose --profile app up -d --wait`,
+or `EDGE_PORT` for the chat's. The orchestrator still finds `postgres:5432` inside the network: only the host side
+moves.
 
 ### An API call answers 401, or the browser keeps bouncing through the issuer
 
@@ -103,7 +103,7 @@ a dead one, and `docker compose --profile app logs coder` says why. Under emulat
 
 ## Next steps
 
-- **Write an agent**: an agent is a folder — [`dev/README.md`](../dev/README.md#add-a-fourth-agent-by-writing-a-folder), "Add a fourth agent by writing a folder".
+- **Write an agent**: an agent is a folder — [`dev/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/dev/README.md#add-a-fourth-agent-by-writing-a-folder), "Add a fourth agent by writing a folder".
 - **Deploy it**: the [Guides → Deploy page](guides/deploy.md) walks an empty cluster to a signed-in person; the chart's own reference is [`deploy/chart/README.md`](../deploy/chart/README.md).
 - **Drive it from a program**: the API contracts — [`api/README.md`](api/README.md).
 - Read [the vision](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/vision.md) for what the system is meant to be and [the MVP](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md) for the build order.

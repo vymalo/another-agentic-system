@@ -231,7 +231,7 @@ Both keys are in [`config.md`](config.md) and the schema.
   and nothing but the members the presigner writes, and never an `Authorization` header or the forwarding headers a hop adds. A `PUT` is held to `artifacts.upload.maxBytes` as far as a proxy can: a *declared* length over it is a 413 before anything reaches RustFS,
   a *chunked* body over it is cut after at most `maxBytes` has reached RustFS, and a `GET` or `HEAD` body is cut at one byte
   ([ADR 0058](../architecture/09-architecture-decisions.md), A5 and the 6c amendment;
-  the chart's section is [The files host](../../deploy/chart/README.md#the-files-host-adr-0058)). A deployment that reaches the bucket another way (`artifacts.s3.publicEndpoint` of its own) must put the same limits there.
+  the chart's section is [The files host](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-files-host-adr-0058)). A deployment that reaches the bucket another way (`artifacts.s3.publicEndpoint` of its own) must put the same limits there.
 - Only the person's thread can name an upload: the MAC binds the thread and the job.
 - Downloads are **not** part of this extension: the file routes stay the authorization point and redirect to a presigned `GET` (same ADR; [below](#downloads-a1)).
 
