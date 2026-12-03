@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.15.0](https://github.com/vymalo/another-agentic-system/compare/v0.14.0...v0.15.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* **orchestrator:** the prompt signer settings and the JWS envelope form are removed; the prompt-statement/v1 entry has a new shape.
+
+### Features
+
+* **orchestrator:** forward the person's envelope and its binding, and sign nothing ([#811](https://github.com/vymalo/another-agentic-system/issues/811)) ([4f81dcd](https://github.com/vymalo/another-agentic-system/commit/4f81dcd22789efd05cf5d5c9417a2e68c59cb67d))
+
+
+### Continuous Integration
+
+* **release:** the release pull request fails when an image it would copy is missing ([#814](https://github.com/vymalo/another-agentic-system/issues/814)) ([a0dab14](https://github.com/vymalo/another-agentic-system/commit/a0dab142996f07558c5885b9f55b204b045c5726))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-7915efc ([1fa2ca4](https://github.com/vymalo/another-agentic-system/commit/1fa2ca424693b778d343e34032d7ce8414607c45))
+
 ## [0.14.0](https://github.com/vymalo/another-agentic-system/compare/v0.13.0...v0.14.0) (2026-12-03)
 
 
