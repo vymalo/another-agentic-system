@@ -64,6 +64,7 @@ const COMPLETE: ApiMyUsage = {
     },
   ],
   unmeasured: [],
+  clients: [],
   total: {
     amount: "123456789012345678.100000",
     currency: "EUR",
@@ -106,6 +107,7 @@ const EMPTY: ApiMyUsage = {
   models: [],
   sandbox: [],
   unmeasured: [],
+  clients: [],
   total: {
     amount: "0.000000",
     currency: "EUR",

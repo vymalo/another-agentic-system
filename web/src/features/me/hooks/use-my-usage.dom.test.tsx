@@ -24,6 +24,7 @@ const usage = (month: string): ApiMyUsage => ({
   models: [],
   sandbox: [],
   unmeasured: [],
+  clients: [],
   total: {
     amount: "0.000000",
     currency: "EUR",
