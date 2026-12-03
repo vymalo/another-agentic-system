@@ -267,6 +267,12 @@ orchestrator:
   # to the web; thread-tools is reached by the agents inside the cluster, never through the edge.
   # Others (mcp, webhook-*) need keys and edge routes this chart does not have yet: refused.
   surfaces: [agui, thread-tools]
+  # The path every route of the orchestrator is served under (`server.basePath`, docs/api/config.md), so that several services can
+  # share one host behind a gateway: `/chat` serves `/chat/api/...`, `/chat/agui/...` and the rest, and nothing at the old paths.
+  # The probes (`/healthz`, `/readyz`) and `/metrics` stay at the root, so the Deployment's probes do not move. `/` (the default):
+  # the routes stay where they are, and the configuration has no `basePath` key. Another value needs `edge.enabled: false` (this
+  # chart's edge and web call the root) and an orchestrator image that knows the key; the agents' thread-tools URL follows it.
+  basePath: /
   # The platform's agent registry (`agents.registry`, docs/api/config.md; the binary's CompositeRegistry: the agents file's agents first,
   # then the registry's). OFF with an empty `url`: nothing of it is rendered and the configuration has no `registry` key. `url` is the
   # registry service, http or https, with no credential in it; `tokenProperty` is the property of the AWS secret (`externalSecrets.key`)

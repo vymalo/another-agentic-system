@@ -33,6 +33,10 @@ data:
       surfaces:
         {{- toYaml .Values.orchestrator.surfaces | nindent 8 }}
       publicUrl: {{ printf "https://%s" .Values.host | quote }}
+      {{- /* Only when it is not the root: the default render has no `basePath` key, which the pinned image may not know. */}}
+      {{- if ne (.Values.orchestrator.basePath | default "/") "/" }}
+      basePath: {{ .Values.orchestrator.basePath | quote }}
+      {{- end }}
       {{- /* Only with an origin (ADR 0047): the default render has no `cors` key, which the pinned image may not know. */}}
       {{- with .Values.orchestrator.cors.allowedOrigins }}
       cors:
@@ -246,7 +250,8 @@ data:
     {{- end }}
     {{- end }}
     threadTools:
-      url: {{ printf "http://%s:8080" $self | quote }}
+      {{- /* Under `basePath` the thread-tools routes are too: the agents are given `<url>/thread-tools/<thread>/mcp`. */}}
+      url: {{ printf "http://%s:8080%s" $self (trimSuffix "/" (.Values.orchestrator.basePath | default "/")) | quote }}
       secret: { file: /run/secrets/orchestrator/thread-tools-secret }
       allowedHosts:
         - {{ printf "%s:8080" $self | quote }}

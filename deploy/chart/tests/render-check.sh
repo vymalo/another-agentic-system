@@ -3156,6 +3156,29 @@ check "bff only: a BFF namespace without pod labels is refused (an empty selecto
 check "bff only: BFF pod labels without a namespace are refused" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" --set edge.enabled=false --set ingress.enabled=false --set-json 'networkPolicy.bff.matchLabels={"app.kubernetes.io/name":"bff"}'
 check "bff only: with the policies off, no BFF is needed" renders --set edge.enabled=false --set ingress.enabled=false --set networkPolicy.enabled=false
 
+# ---- `orchestrator.basePath` (`server.basePath`, the owner's decision of 2026-12-03) ---------------------------------------------
+# `/` by default: no `basePath` key, and the thread-tools URL of before. Another path: the key, the thread-tools URL under it, and
+# the probes still at the root. Only with the edge off (this chart's edge and web call the root), and only a path the router can nest.
+render
+config_of config.yaml "$cfg"
+check "base path (default): the configuration has no basePath key" cfg_lacks '^  basePath:'
+check "base path (default): the thread-tools URL is the orchestrator's root" cfg_has '^  url: "http://another-agentic-orchestrator\.another-agentic-system\.svc:8080"$'
+check "values.yaml: orchestrator.basePath is / by default" sh -c "grep -qx '  basePath: /' '$chart/values.yaml'"
+render -f "$bff_values" --set orchestrator.basePath=/chat/v1
+config_of config.yaml "$cfg"
+check "base path /chat/v1: the configuration names it (server.basePath)" cfg_has '^  basePath: "/chat/v1"$'
+check "base path /chat/v1: the agents reach the thread tools under it" cfg_has '^  url: "http://another-agentic-orchestrator\.another-agentic-system\.svc:8080/chat/v1"$'
+check "base path /chat/v1: the probes stay at the root" dhas Deployment another-agentic-orchestrator '^ +path: /healthz$'
+check "base path /chat/v1: ... and the readiness probe too" dhas Deployment another-agentic-orchestrator '^ +path: /readyz$'
+check "base path /chat/v1: ... and none is under the base path" dlacks Deployment another-agentic-orchestrator '^ +path: /chat/v1'
+check "base path /: the same render as the default (no key)" sh -c "
+  helm template another-agentic-system '$chart' --namespace another-agentic-system -f '$base' -f '$bff_values' --set orchestrator.basePath=/ | grep -c '^      basePath:' | grep -qx 0"
+refused_saying "a base path with the edge on (its routes call the root)" "orchestrator.basePath other than / needs edge.enabled: false" --set orchestrator.basePath=/chat
+for bad in chat /chat/ //chat '/ch at' '/chat?x' '/ch%61t'; do
+  refused_saying "the base path '$bad' (not a path the router nests)" "orchestrator.basePath must be / or a path" -f "$bff_values" --set-string "orchestrator.basePath=$bad"
+done
+refused_saying "a base path that is not a string" "orchestrator.basePath must be a string" -f "$bff_values" --set orchestrator.basePath=1
+
 # `networkPolicy.callers`: callers of the API port by any name, each a namespace and pod labels, beside or instead of `bff`. Empty by
 # default, so every render above (and `bff` alone) is unchanged; with the edge off, `bff` or one caller is required.
 orch_peers() { doc NetworkPolicy another-agentic-orchestrator | awk '
