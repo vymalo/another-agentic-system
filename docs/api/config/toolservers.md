@@ -39,6 +39,7 @@ It is **the nineteenth in the schema**, counting the ones that later changes add
 * `server.internal.meter` (ADR 0108), the twenty-first;
 * `promptStatement.static.key` (ADR 0087), the twenty-second;
 * `server.internal.injector` (ADR 0084, amended 2026-11-30), the twenty-third.
+* `server.internal.gateway` (ADR 0084, amended 2026-12-03), the twenty-fourth.
 
 The test `the_secrets_are_the_twenty_three_the_contract_names` keeps the list, and it is the authority.
 A server's `bearer` and each of its `headers` are two of the **fourteen** secrets of the contract.

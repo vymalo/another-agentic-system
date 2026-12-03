@@ -20,19 +20,28 @@ server:
     agents:
       coder: { file: /run/secrets/orchestrator/internal-agent-coder-token }
     meter: { file: /run/secrets/orchestrator/internal-meter-token }   # only with auth.jwt.userClaim: sub
+    injector: { file: /run/secrets/orchestrator/internal-injector-token }
+    gateway: { file: /run/secrets/orchestrator/internal-gateway-token }
 ```
 
 | Route | Caller | Answer |
 |---|---|---|
-| `POST /internal/runs` | the orchestrator (its `token`) | `204`; `409 run_already_bound` for a different binding of a run |
+| `POST /internal/runs` | the orchestrator (its `token`) | `204`; `409 run_already_bound` for a different binding of a run (another agent, person, thread or model) |
 | `DELETE /internal/runs/{run}` | the orchestrator (its `token`) | `204`, idempotent |
-| `GET /internal/runs/{run}/lease` | the orchestrator or the injector — never an agent, its own run included | `200 {"token","accountId","expiresAt"}`, `Cache-Control: no-store`; `422 account_not_opaque` when the person is not an account id |
+| `GET /internal/runs/{run}/lease` | the orchestrator; the injector and the model gateway with the run's thread token (`X-Thread-Token`) — never an agent, its own run included | `200 {"token","accountId","expiresAt"}` (the gateway: `{"accountId","expiresAt"}`, never the key), `Cache-Control: no-store`; `422 account_not_opaque` when the person is not an account id |
 | `GET /internal/runs/{run}/account` | the operator's meter identity alone | `200 {"accountId"}`, `Cache-Control: no-store`; `404 run_not_bound` for an unknown run, for a run that ended more than 24 hours ago and for any other caller; `422 account_not_opaque` when the person is not an account id |
 
 `accountId` is the person's `UserId` under the identity provider's **`sub`** (ADR 0108; the claim **trimmed and lower-cased**, so only an identity provider whose `sub` is lower-case ASCII joins with its raw `sub`): an id of the platform's closed alphabet `[A-Za-z0-9._:/-]{1,128}` and **never an
 e-mail address**, so a deployment that reads `auth.jwt.userClaim: email` is answered `422 account_not_opaque` and cannot run the meter (the configuration
 refuses `server.internal.meter` there). It is the same id in the lease and in the meter's answer. The injector gets it beside the key so it can say
 whose call it is (ADR 0084, amended 2026-11-24). It is in no log line, no refusal, no error and no message to an agent.
+
+**The thread token** (*ADR 0084, amended 2026-12-03*). The bind body names the run's `thread` (a UUID). The injector and
+the gateway (`server.internal.gateway`) read on an agent's behalf, and the run id they forward is one the agent chose. So
+each forwards the agent's `thread-tools/v1` token in `X-Thread-Token`, and the broker verifies it with the `threadTools`
+keys. It answers only when the token's thread and agent are the binding's. No header is `401 thread_token_required`. A
+token that does not verify, or no `threadTools` section, is `401 thread_token_invalid`. Another thread's or agent's
+token is `403 thread_mismatch`. The token is never logged. A binding written before the thread was recorded is never lent again.
 
 The `{run}` of every route is adam's A2A task id. A run pod carries it as the annotation `adam.vymalo.com/run-id` (its label `adam.vymalo.com/run`
 is a 12-hex hash the broker does not accept): the meter reads `metadata.annotations["adam.vymalo.com/run-id"]`, asks

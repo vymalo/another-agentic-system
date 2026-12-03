@@ -96,9 +96,9 @@ It holds one for the operator's meter (`with_meter`) and one per agent.
 The deployment's configuration gives them, and they are compared by SHA-256 digest.
 **The thread token (ADR 0084, amended 2026-12-03).** A binding names its thread (`RunBinding::thread`, the bind body's
 `thread`; a different thread for a bound run is `409 run_already_bound`). The injector and the gateway forward a run id the agent
-chose, so `router(leases, auth, threads)` verifies the agent's `thread-tools/v1` token with the orchestrator's thread-tools keys
-and passes its thread and agent (`orch_ports::ThreadPass`) to `RunLeases::lease` and `RunLeases::payer`, which answer only when
-both are the binding's (`orch_ports::admit_pass`). No header is `401 thread_token_required`; a token that does not verify, or
+chose. So `router(leases, auth, threads)` verifies the agent's `thread-tools/v1` token with the orchestrator's thread-tools keys.
+It passes the token's thread and agent (`orch_ports::ThreadPass`) to `RunLeases::lease` and `RunLeases::payer`. Those answer
+only when both are the binding's (`orch_ports::admit_pass`). No header is `401 thread_token_required`; a token that does not verify, or
 no keys, is `401 thread_token_invalid`; another thread or agent is `403 thread_mismatch`. The gateway is answered
 `{"accountId", "expiresAt"}` (`RunLeases::payer`), never the key. Postgres keeps the thread in `run_leases.thread` (migration
 `0047`); a row without one is never lent again. **BREAKING for an implementer of `RunLeases`:** `lease` takes the pass, and

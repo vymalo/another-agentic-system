@@ -41,6 +41,25 @@ Admit the agents' namespace and nothing else.
 [`dev/agent-router-spike/bridge.sh`](../../dev/agent-router-spike/README.md) runs this chain in kind with an adam-shaped call: `X-Run-Id` and no bearer.
 The chart README has the values: [`deploy/chart/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-model-credential-injector-s9).
 
+## The thread token (2026-12-03): the run id alone opens nothing
+
+[ADR 0084](../architecture/09-architecture-decisions.md), amended 2026-12-03, ends the run id as a bare selector.
+Before it, any agent pod that reached the injector could name another thread's run and spend for that thread's person.
+
+- **The agent sends its thread token.** Beside `X-Run-Id`, every call carries `X-Thread-Token`: the `thread-tools/v1`
+  token the orchestrator gave the agent for the thread (`docs/api/thread-tools-v1.md`). The orchestrator's own title and
+  description calls mint one for their thread.
+- **The broker checks it.** The AuthConfig forwards the header with the lease lookup. The broker verifies it with the
+  thread-tools keys and lends the lease only when the token's thread and agent are the binding's. Each binding names its
+  thread (`POST /internal/runs` takes `thread`).
+- **Nothing is cached by run id.** `injector.broker.cacheTtlSecs` is gone, and the chart refuses it: a lease cached for a
+  run would be lent to the next caller naming that run.
+- **The token stops at the injector.** The Lua filter removes `X-Thread-Token` before the model endpoint.
+
+A call with no thread token is refused at the authorizer (`403`). The broker answers `401 thread_token_required`,
+`401 thread_token_invalid` (signature, key, issuer, audience or lifetime) or `403 thread_mismatch`, and the injector
+turns each into its `403`.
+
 ## Who the injector is
 
 The injector is the objects [`deploy/chart/templates/injector.yaml`](../../deploy/chart/templates/injector.yaml)
@@ -82,14 +101,14 @@ sequenceDiagram
   participant L as ledger, budget read
   participant X as Envoy Lua filter (balance)
   participant M as model endpoint
-  A->>G: POST /v1/chat/completions, Authorization: its SA token, X-Run-Id: r
+  A->>G: POST /v1/chat/completions, Authorization: its SA token, X-Run-Id: r, X-Thread-Token: t
   G->>Z: ext_authz gRPC, every request header
   Z->>Z: TokenReview(bearer) against injector.authorino.audiences
   alt token not accepted
     Z-->>G: 401, no response headers
   else accepted
-    Z->>B: GET /internal/runs/r/lease, the injector's own token
-    B-->>Z: 200 {token, accountId, expiresAt} or 401/404/410
+    Z->>B: GET /internal/runs/r/lease, the injector's own token, X-Thread-Token: t
+    B-->>Z: 200 {token, accountId, expiresAt} or 401/403/404/410
     Z->>L: GET /budget/v1/remaining?account_id=<accountId>, the injector's own secret
     L-->>Z: 200 {remaining_micros, period, next_reset_at} or 401/400/503
     Z->>Z: run id, lease.token, lease.accountId non-empty, remaining_micros readable
@@ -101,7 +120,7 @@ sequenceDiagram
       alt remaining_micros <= 0
         X-->>G: 402 {"error":"model_locked"}
       else credit left
-        X->>M: the request without x-budget-remaining
+        X->>M: the request without x-budget-remaining and x-thread-token
       end
     end
   end
@@ -110,14 +129,14 @@ sequenceDiagram
 1. **Authentication.** The presented bearer is the calling pod's projected service-account token; a `TokenReview` must
    accept it for one of the configured audiences. Failure is `401` at the authorizer. The broker is not asked and the
    model endpoint receives nothing.
-2. **A run id is present.** `X-Run-Id` must be non-empty (it is the root run's id, ADR 0067 decision 1). Absent or
-   empty, the authorizer answers `403`; it does not call the broker with an empty run.
-3. **The broker returns that run's live lease, for the injector's own identity.** Authorino calls
-   `GET {broker}/internal/runs/{X-Run-Id}/lease`. It sends the token in the injector's Secret as
+2. **A run id and a thread token are present.** `X-Run-Id` (the root run's id, ADR 0067 decision 1) and
+   `X-Thread-Token` must be non-empty. Absent or empty, the authorizer answers `403`; it does not call the broker.
+3. **The broker returns that run's live lease, for the injector's own identity and the agent's thread.** Authorino calls
+   `GET {broker}/internal/runs/{X-Run-Id}/lease` with `X-Thread-Token`. It sends the token in the injector's Secret as
    `Authorization: Bearer <token>`. The orchestrator knows that token as `server.internal.injector`, from the same AWS property.
-   Without that key every lookup is a `401`. Authorino caches the answer per run id for at most `injector.broker.cacheTtlSecs`
-   (`30` s, the lease's own ceiling). A refusal leaves the lease metadata unset. A refusal is a `401 unauthenticated`,
-   a `404 run_not_bound`, a `410 lease_expired` or an unreachable broker.
+   Without that key every lookup is a `401`. Nothing is cached (see the thread token, above). A refusal leaves the lease
+   metadata unset. A refusal is a `401 unauthenticated`, `401 thread_token_required`, `401 thread_token_invalid`,
+   `403 thread_mismatch`, a `404 run_not_bound`, a `410 lease_expired` or an unreachable broker.
 4. **The lease carries a token and an account id.** Both must be non-empty: `authorization.lease` denies a lease with
    no token, and `authorization.account-id` denies one that names no account.
 5. **The ledger's budget read answers for that account.** Authorino asks the ledger with the lease's `accountId` — a
@@ -146,13 +165,13 @@ sequenceDiagram
 | What went wrong | Answer at the injector | What the model endpoint sees |
 |---|---|---|
 | no bearer, or a token for another audience | `401` | nothing; the broker is not asked |
-| no `X-Run-Id` | `403` | nothing |
-| the broker refuses (401, 404 `run_not_bound`, 410 `lease_expired`, 422 `account_not_opaque`) | `403` | nothing |
+| no `X-Run-Id`, or no `X-Thread-Token` | `403` | nothing |
+| the broker refuses (401, 403 `thread_mismatch`, 404 `run_not_bound`, 410 `lease_expired`, 422 `account_not_opaque`) | `403` | nothing |
 | a lease with no token | `403` | nothing |
 | a lease with no account id | `403` | nothing |
 | the ledger refuses or cannot answer (401, 503, timeout) | `403` | nothing |
 | the person's balance is zero, negative, or the account is unknown | `402 {"error":"model_locked"}` | nothing |
-| every check passes | the request goes on | one `Authorization`, one `x-account-id`, the lease's values; no balance header |
+| every check passes | the request goes on | one `Authorization`, one `x-account-id`, the lease's values; no balance header and no thread token |
 
 ## More of this page
 
