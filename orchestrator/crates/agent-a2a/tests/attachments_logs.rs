@@ -86,7 +86,6 @@ async fn the_link_is_in_the_message_and_in_no_log_line() {
         locale: None,
         pick: None,
         signed_prompt: None,
-        prompt: None,
     };
     let shown = format!("{req:?}");
     // the request as a log line would have it

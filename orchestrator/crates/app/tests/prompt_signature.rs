@@ -13,35 +13,23 @@ mod support;
 
 use orch_app::{AppError, ApplyOutcome, Creation, Inbound, NewThread, StartChildSession};
 use orch_core::{
-    ChildSessionsOffer, Input, KnownExtension, Origin, PromptClaims, SignedPrompt, ThreadId,
-    ThreadState,
+    ChildSessionsOffer, Input, KnownExtension, Origin, SignedPrompt, ThreadId, ThreadState,
 };
 use orch_ports::memory::Call;
 use orch_ports::{AgentError, OutboxPayload, ThreadStore};
 use serde_json::json;
 use support::*;
 
-/// The credential's token subject: the statement's `sub`, never the e-mail (ANR-1429).
-const SUBJECT: &str = "3b1d7e52-6a40-4c18-9f0e-a1c2d3e4f501";
-
 /// A compact JWS of three base64url parts with a detached payload: what a signing app sends.
 const ENVELOPE: &str =
     "eyJhbGciOiJFZERTQSIsImtpZCI6ImRldmljZS0xI3YxIn0..c2lnbmF0dXJlLW9mLXRoZS1wcm9tcHQ";
 
-/// A signed prompt as the run route makes it, with claims, so that "byte for byte" below is about
-/// every member.
+/// A signed prompt as the run route makes it, with its binding, so that "byte for byte" below is
+/// about every member.
 fn signed(envelope: &str) -> SignedPrompt {
     SignedPrompt {
         envelope: envelope.to_owned().into(),
-        claims: Some(PromptClaims {
-            aud: "https://aud.test.invalid".into(),
-            thread: "thread-as-sent".into(),
-            agent: "agent-as-sent".into(),
-            msg: "message-id-as-sent".into(),
-            content_sha256: "content-hash".into(),
-            props_sha256: "props-hash".into(),
-        }),
-        src: orch_core::PromptSource::Chat,
+        binding: Some("binding-as-sent".to_owned().into()),
     }
 }
 
@@ -358,129 +346,7 @@ async fn a_repeat_of_a_signed_stop_is_a_duplicate_and_another_message_is_a_confl
     assert_eq!(after, before, "nothing was written");
 }
 
-/// A thread created with a first message that carries `client` and `subject`.
-async fn start_with_client(
-    w: &World,
-    text: &str,
-    client: Option<&str>,
-    subject: Option<&str>,
-) -> ThreadId {
-    let app = w.app();
-    let thread = ThreadId(uuid::Uuid::now_v7());
-    match app
-        .create_thread_as(
-            &alice(),
-            thread,
-            new_thread(text),
-            Inbound {
-                origin: Origin::Agui,
-                client: client.map(str::to_owned),
-                subject: subject.map(str::to_owned),
-                ..Inbound::default()
-            },
-        )
-        .await
-        .unwrap()
-    {
-        Creation::Created { .. } => thread,
-        Creation::Exists => panic!("a fresh id"),
-    }
-}
-
-/// ANR-1425: the client the token was issued to (`azp`) rides the delegation's outbox row and the
-/// dispatcher's request, so that a statement can name it, and it is in no event, frame or export.
-#[tokio::test]
-async fn the_client_rides_the_row_and_the_send_and_is_in_no_event() {
-    let w = World::new();
-    let thread = start_with_client(&w, "echo hi", Some("another-direct"), Some(SUBJECT)).await;
-
-    // The row carries it, so a redelivery signs the same `azp`.
-    let rows = w.store.list_open_outbox(thread).await.unwrap();
-    let [row] = rows.as_slice() else {
-        panic!("{rows:?}")
-    };
-    let OutboxPayload::Delegate { client, .. } = &row.payload else {
-        panic!("{:?}", row.payload)
-    };
-    assert_eq!(client.as_deref(), Some("another-direct"));
-
-    // The log holds none of it.
-    let export = exported(&w, thread).await;
-    assert!(!export.contains("another-direct"), "{export}");
-
-    // And the dispatcher hands it to the adapter, with the thread and the person.
-    let run = spawn_dispatcher(&w.app(), fast(), "d1");
-    wait_state(&w.app(), &alice(), thread, ThreadState::Done).await;
-    run.shutdown().await;
-    let sent: Vec<Option<orch_ports::PromptRequest>> = w
-        .agent
-        .sends()
-        .into_iter()
-        .filter_map(|call| match call {
-            Call::Send(call) => Some(call.prompt.clone()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        sent,
-        [Some(orch_ports::PromptRequest {
-            thread: thread.to_string(),
-            sub: SUBJECT.to_owned(),
-            azp: "another-direct".to_owned(),
-            src: orch_ports::PromptSource::Chat,
-        })],
-        "the send carries the client"
-    );
-
-    // Even after the row was worked: the log still holds nothing of it.
-    let export = exported(&w, thread).await;
-    assert!(!export.contains("another-direct"), "{export}");
-}
-
-/// A message with no client to name hands the adapter none: there is no statement to make.
-#[tokio::test]
-async fn a_message_with_no_client_hands_the_adapter_none() {
-    let w = World::new();
-    let thread = start_with_client(&w, "echo hi", None, None).await;
-    let run = spawn_dispatcher(&w.app(), fast(), "d1");
-    wait_state(&w.app(), &alice(), thread, ThreadState::Done).await;
-    run.shutdown().await;
-    let sent: Vec<Option<orch_ports::PromptRequest>> = w
-        .agent
-        .sends()
-        .into_iter()
-        .filter_map(|call| match call {
-            Call::Send(call) => Some(call.prompt.clone()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(sent, [None]);
-}
-
-/// A credential that names no token subject hands the adapter none, even with a client: the
-/// statement's `sub` is never the owner key (ANR-1429), so no statement is built rather than one
-/// naming the e-mail.
-#[tokio::test]
-async fn a_message_with_no_subject_hands_the_adapter_none() {
-    let w = World::new();
-    let thread = start_with_client(&w, "echo hi", Some("another-direct"), None).await;
-    let run = spawn_dispatcher(&w.app(), fast(), "d1");
-    wait_state(&w.app(), &alice(), thread, ThreadState::Done).await;
-    run.shutdown().await;
-    let sent: Vec<Option<orch_ports::PromptRequest>> = w
-        .agent
-        .sends()
-        .into_iter()
-        .filter_map(|call| match call {
-            Call::Send(call) => Some(call.prompt.clone()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(sent, [None], "no subject, no statement");
-}
-
-/// A helper start's signed prompt (ANR-1441): the envelope **and** the claims ADR 0087 decided for
-/// it (the note of 2026-11-28) reach round 1's outbox row and the dispatcher's request unchanged,
+/// A helper start's signed prompt (ANR-1441): the envelope **and** its binding reach round 1's outbox row and the dispatcher's request unchanged,
 /// and neither is in the log. The claims are what the route builds; the application only carries
 /// them, so this pins the seam between the two.
 #[tokio::test]

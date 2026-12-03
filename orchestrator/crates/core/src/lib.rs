@@ -53,11 +53,6 @@ mod usage;
 mod usage_record;
 mod verify;
 
-/// The metadata member that holds a person's prompt signature (ADR 0087, decision 2): a compact JWS
-/// with a detached payload. One name for every route that carries a person's words: the AG-UI new
-/// message or `resume` entry, and the body of `startChildSession`.
-pub const PROMPT_SIGNATURE_KEY: &str = "vymalo.promptSignature";
-
 pub use access_tier::{ACCESS_TIER_EXTENSION, AccessTier, CapRefusal, TierListing, TierOffer};
 pub use agent::{AgentTaskState, AgentUpdate, FileRefusal};
 pub use answer::{AnswerError, AnswerLedger, MAX_ANSWER_BYTES, check_answer};
@@ -147,10 +142,6 @@ pub use notify::{
     Notify, NotifyClass, NotifyIntent, NotifyKind, NotifyTtl, ThreadRole,
     collapse as collapse_notifications, fold as fold_notifications,
 };
-/// What started a run, as the prompt statement names it (ADR 0087): the closed set of
-/// `orch-prompt-statement`, re-exported so that a surface or an adapter that only knows the core
-/// can say it without depending on the wire-format crate.
-pub use orch_prompt_statement::Source as PromptSource;
 pub use pick::{
     AgentModelChoice, AgentPick, EffortOffer, Listing, MAX_MODEL_ID_LEN, MODEL_PICK_EXTENSION,
     ModelChoice, ModelId, ModelPick, ModelPickOffer, PickError, PickListings, PickRefusal,
@@ -161,7 +152,7 @@ pub use pricing::{
     Micros, ModelKey, ModelPrice, PriceTable, PriceTableError, PriceTableId, PricedModel,
     PricedMonth, PricedSandbox, PricedTotal, SandboxPrice, Unpriced, UnpricedSummary, price_month,
 };
-pub use prompt_signature::{PromptClaims, PromptSignature, SignedPrompt};
+pub use prompt_signature::{PromptBinding, PromptSignature, SignedPrompt};
 pub use rank::{MAX_RANK_LEN, RankError, between, is_valid_rank, spread};
 pub use reasoning::{AgentReasoningData, MAX_REASONING_BYTES, bound_reasoning};
 pub use redact::{REDACTED, is_secret_key, redact_text, redact_value};

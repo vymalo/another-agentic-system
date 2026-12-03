@@ -45,7 +45,6 @@ fn app(store: &MemoryStore, usage: UsageSettings) -> Arc<App<UsagePorts>> {
     Arc::new(
         App::new(
             PortSet {
-                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: store.clone(),
                 wakeup: MemoryWakeup::new(),

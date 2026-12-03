@@ -2,7 +2,7 @@
 //! numbers as ECMAScript prints them (the samples of the RFC's appendix B).
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
-use orch_prompt_statement::{canonical, hash_of, sha256_b64u};
+use orch_prompt_envelope::{canonical, hash_of, props_hash, sha256};
 use serde_json::{Number, Value, json};
 
 fn jcs(value: &Value) -> String {
@@ -72,14 +72,19 @@ fn numbers_as_parsed_from_a_request() {
 }
 
 #[test]
-fn a_hash_is_sha256_of_the_canonical_bytes_in_base64url_without_padding() {
+fn a_hash_is_sha256_of_the_canonical_bytes() {
     // SHA-256 of "{}"
-    assert_eq!(
-        sha256_b64u(b"{}"),
-        "RBNvo1WzZ4oRRq0W9-hknpT7T8If536DEMBg9hyq_4o"
-    );
+    let empty = "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a";
+    assert_eq!(hex(&sha256(b"{}")), empty);
     assert_eq!(
         hash_of(&json!({ "b": 1, "a": 2 })),
-        sha256_b64u(br#"{"a":2,"b":1}"#)
+        sha256(br#"{"a":2,"b":1}"#)
     );
+    // no forwardedProps, and a JSON null, hash as {}
+    assert_eq!(hex(&props_hash(None)), empty);
+    assert_eq!(hex(&props_hash(Some(&Value::Null))), empty);
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }

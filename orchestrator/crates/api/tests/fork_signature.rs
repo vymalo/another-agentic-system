@@ -27,9 +27,31 @@ use uuid::Uuid;
 
 const ALICE: &str = "alice@example.com";
 
-/// A compact JWS of three base64url parts with a detached payload: what a signing app sends.
-const ENVELOPE: &str =
-    "eyJhbGciOiJFZERTQSIsImtpZCI6ImRldmljZS0xI3YxIn0..c2lnbmF0dXJlLW9mLXRoZS1wcm9tcHQ";
+/// A person's envelope as a `COSE_Sign1` of the profile, dated when first asked for: the process
+/// takes seconds to run these tests, and the window is 300. A fork has no defined `p`, so any
+/// payload does.
+fn envelope() -> String {
+    static ENVELOPE: orch_cell::OnceCell<String> = orch_cell::OnceCell::const_new();
+    orch_cell::get_or_init(&ENVELOPE, || {
+        let iat = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let mut protected = vec![
+            0xa2, 0x04, 0x48, 7, 7, 7, 7, 7, 7, 7, 7, 0x0f, 0xa2, 0x06, 0x1a,
+        ];
+        protected.extend(u32::try_from(iat).unwrap().to_be_bytes());
+        protected.extend([0x07, 0x48, 9, 9, 9, 9, 9, 9, 9, 9]);
+        let mut v = vec![0x84, 0x58, u8::try_from(protected.len()).unwrap()];
+        v.extend(&protected);
+        v.extend([0xa0, 0x58, 0x20]);
+        v.extend([1u8; 32]);
+        v.extend([0x58, 0x40]);
+        v.extend([2u8; 64]);
+        base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, v)
+    })
+    .clone()
+}
 
 type Stack = PortSet<
     MemoryStore,
@@ -104,7 +126,6 @@ impl Harness {
         let app = Arc::new(
             App::new(
                 PortSet {
-                    prompt_signer: orch_ports::NoPromptSigner,
                     artifacts: MemoryArtifacts::new(),
                     store: MemoryStore::new(),
                     wakeup: MemoryWakeup::new(),
@@ -366,14 +387,14 @@ async fn a_signed_fork_and_edit_are_accepted_and_the_envelope_reaches_the_delega
         .post(
             &format!("/api/threads/{parent}/fork"),
             "desktop",
-            &json!({"after": 1, "text": "hello", "id": fork.as_str(), "promptSignature": ENVELOPE}),
+            &json!({"after": 1, "text": "hello", "id": fork.as_str(), "promptSignature": envelope()}),
         )
         .await;
     assert_eq!(resp.status, 201, "{}", String::from_utf8_lossy(&resp.body));
     let fork_id = ThreadId(Uuid::parse_str(&fork).unwrap());
     assert_eq!(
         h.delegated_envelope(fork_id).await,
-        Some(Some(SignedPrompt::envelope_only(ENVELOPE.to_owned()))),
+        Some(Some(SignedPrompt::envelope_only(envelope()))),
         "the envelope did not reach the delegation"
     );
 
@@ -383,14 +404,14 @@ async fn a_signed_fork_and_edit_are_accepted_and_the_envelope_reaches_the_delega
         .post(
             &format!("/api/threads/{parent}/fork"),
             "desktop",
-            &json!({"replace": 1, "text": "hello again", "id": edit.as_str(), "promptSignature": ENVELOPE}),
+            &json!({"replace": 1, "text": "hello again", "id": edit.as_str(), "promptSignature": envelope()}),
         )
         .await;
     assert_eq!(resp.status, 201, "{}", String::from_utf8_lossy(&resp.body));
     let edit_id = ThreadId(Uuid::parse_str(&edit).unwrap());
     assert_eq!(
         h.delegated_envelope(edit_id).await,
-        Some(Some(SignedPrompt::envelope_only(ENVELOPE.to_owned()))),
+        Some(Some(SignedPrompt::envelope_only(envelope()))),
         "an edit's envelope did not reach the delegation"
     );
 
@@ -399,7 +420,10 @@ async fn a_signed_fork_and_edit_are_accepted_and_the_envelope_reaches_the_delega
         let export = h.get(&format!("/api/threads/{id}/export"), "desktop").await;
         assert_eq!(export.status, 200);
         let export = String::from_utf8_lossy(&export.body).to_string();
-        assert!(!export.contains(ENVELOPE), "the envelope is in the export");
+        assert!(
+            !export.contains(&envelope()),
+            "the envelope is in the export"
+        );
         assert!(
             !export.contains("promptSignature")
                 && !export.contains("prompt_signature")
@@ -414,7 +438,7 @@ async fn a_signed_fork_and_edit_are_accepted_and_the_envelope_reaches_the_delega
             .await
             .unwrap();
         let events = serde_json::to_string(&events).unwrap();
-        assert!(!events.contains(ENVELOPE), "the envelope is in an event");
+        assert!(!events.contains(&envelope()), "the envelope is in an event");
     }
 }
 
@@ -471,7 +495,7 @@ async fn a_signature_without_text_is_refused() {
         .post(
             &format!("/api/threads/{parent}/fork"),
             "desktop",
-            &json!({"after": 1, "promptSignature": ENVELOPE}),
+            &json!({"after": 1, "promptSignature": envelope()}),
         )
         .await;
     assert_eq!(resp.status, 400, "{}", String::from_utf8_lossy(&resp.body));

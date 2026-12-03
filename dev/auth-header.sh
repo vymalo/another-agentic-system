@@ -22,7 +22,7 @@
 #   OIDC_AZP            (the client id)  the `azp` of the token: the client it says it was issued to. A dev-only extension of the
 #                       mock (dev/mock-oidc/server.mjs), so that a script is a *signing client* while it authenticates as `dev-chat`:
 #                       dev/orchestrator.yaml's `auth.signingClients` names `dev-signing`, and a prompt from it must carry its envelope
-#                       or is refused (ADR 0087). `OIDC_AZP=dev-signing` is how dev/prompt-signature-e2e.sh asks for it; leave it unset
+#                       or is refused (ADR 0087). `OIDC_AZP=dev-signing` names the signing client; leave it unset
 #                       and the token names the client it authenticated as, which is no signing client
 #   AUTH_BEARER         a token you already have: printed as it is, nothing is asked of the issuer (a real issuer's, say)
 #   AUTH_MODE           bearer (the default) or proxy-header: `X-Auth-Request-Email: <email>`, for an orchestrator started

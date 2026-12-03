@@ -29,7 +29,6 @@ flowchart TB
     artfs["<b>orch-artifacts-fs</b><br/>ArtifactStore over a directory<br/>atomic rename, mode 0600 (feature artifacts-fs)"]
     arts3["<b>orch-artifacts-s3</b><br/>ArtifactStore over an S3 bucket<br/>object_store, aws only (feature artifacts-s3)"]
     authjwt["<b>orch-auth-jwt</b><br/>Authenticator over bearer tokens (JWT) and the issuer's JWKS<br/>fails closed (feature auth-jwt)"]
-    signerstatic["<b>orch-prompt-signer-static</b><br/>PromptSigner for tests: a key and a chain from files,<br/>never renewed"]
     authheader["<b>orch-auth-header</b><br/>Authenticator over X-Auth-Request-Email<br/>(feature auth-header)"]
     authedge["<b>orch-auth-edge</b><br/>Authenticator over the edge's stamp,<br/>from the edge's peers only (feature auth-edge)"]
     registry["<b>orch-registry-platform</b><br/>AgentRegistry over the platform's agent-registry/v1<br/>read live, cache headers, fails closed (feature registry-platform)"]
@@ -37,7 +36,7 @@ flowchart TB
   subgraph G_MAP["Pure helpers of the adapters and a surface: no async, no I/O"]
     a2amap["<b>orch-a2a-mapping</b><br/>A2A values to envelopes<br/>and idempotency keys"]
     token["<b>orch-thread-token</b><br/>the thread-tools token: HS256 JWS,<br/>claims, keys, issuer, vectors"]
-    statement["<b>orch-prompt-statement</b><br/>the prompt statement of the cloud path: RFC 8785 payload,<br/>integrity rule against the request, JWS with x5c (ADR 0087)"]
+    statement["<b>orch-prompt-envelope</b><br/>the person's prompt envelope: p recomputed from the request,<br/>iat window, the binding; no cryptography (ADR 0087)"]
     signed["<b>orch-signed-request</b><br/>the signed requests to a tool server: a COSE_Sign1 claim object,<br/>Ed25519, bound to the request, its thread and its owner (ADR 0080)"]
     config["<b>orch-config</b><br/>the configuration file: types, JSON Schema,<br/>three-pass validation, secrets by reference"]
     svgclean["<b>orch-svg-clean</b><br/>allow-list sanitizer for SVG<br/>quick-xml, served inline"]
@@ -82,9 +81,6 @@ flowchart TB
   toolsmcp --> signed
   broker --> ports
   secretspg --> ports
-  ports --> statement
-  signerstatic --> ports
-  signerstatic --> statement
   artfs --> ports
   arts3 --> ports
   embed --> app

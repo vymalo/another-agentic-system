@@ -258,7 +258,6 @@ mod tests {
         orch_ports::RefuseAll,
         orch_ports::NoArtifacts,
         orch_ports::NoUserTools,
-        orch_ports::NoPromptSigner,
     >;
 
     /// The axum binding collects the same operations as the document: `utoipa-axum` reads the

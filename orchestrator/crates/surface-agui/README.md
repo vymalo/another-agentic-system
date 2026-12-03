@@ -24,6 +24,8 @@ nothing about the frames: it reads the log, feeds the projector and writes what 
 Cargo feature of the binary ([`orchestrator`](../../bin/orchestrator/README.md), feature
 `surface-agui`, on by default) and is mounted by `ORCH_SURFACES` (name `agui`).
 
+Intake of a signing client's run reads the `Prompt-User-Signature` header and checks it with [`orch-prompt-envelope`](../prompt-envelope/README.md): `p` recomputed from the request as it arrived (JSON or CBOR), the `iat` window, `403 prompt_signature_invalid` or `prompt_signature_expired`. `tests/prompt_signature.rs` holds it.
+
 ## Features and environment
 
 No Cargo features, no environment variables.

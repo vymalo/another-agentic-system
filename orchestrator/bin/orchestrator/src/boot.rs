@@ -94,12 +94,10 @@ fn surface_routes<P: orch_ports::Ports>(
     match surface {
         #[cfg(feature = "surface-agui")]
         Surface::Agui => {
-            // What a prompt is asked for and what is kept beside it (ADR 0087): the deployment's
-            // `auth.signingClients` and `server.publicOrigin`, read once here. No signing client
-            // asks nobody.
+            // What a prompt is asked for (ADR 0087): the deployment's `auth.signingClients`, read
+            // once here. No signing client asks nobody.
             let intake = orch_surface_agui::Intake {
                 signing_clients: Arc::from(cfg.auth.signing_clients.clone()),
-                public_origin: cfg.public_origin.as_deref().map(Arc::from),
                 // `server.basePath` (the router nests every surface under it): the `href` of a
                 // kept file names it
                 route_prefix: Arc::from(cfg.route_prefix.as_str()),
@@ -398,7 +396,6 @@ type Stack = PortSet<
     ConfiguredAuth,
     ConfiguredArtifacts,
     ConfiguredUserTools,
-    crate::config::ConfiguredSigner,
 >;
 
 /// The platform's registry client, when `AGENT_REGISTRY_URL` is set.
@@ -539,21 +536,6 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     }
 
     let a2a = A2aAgentClient::new(a2a_config(cfg)).context("cannot build the A2A client")?;
-    // The prompt statement of the cloud path (ADR 0087): the signer `promptStatement` selected,
-    // built at startup from its key and chain, and the `aud` it signs for. A file with no
-    // `promptStatement` (or one built without `prompt-signer-static`, which the file's rules
-    // refuse) hands the client nothing, and every message is today's.
-    let a2a = match (cfg.prompt_signer.as_signer(), &cfg.prompt_statement_aud) {
-        (Some(signer), Some(aud)) => {
-            tracing::info!(
-                aud = %aud,
-                "prompt statements are signed for the model gateway (promptStatement, ADR 0087)"
-            );
-            a2a.with_prompt_signer(Some(signer))
-                .with_statement_aud(aud.clone())
-        }
-        _ => a2a,
-    };
     // After the orchestrator's own migrations, before the app: every role creates the local
     // agents' journal too (idempotent, and serialised by its own advisory lock).
     let local = Local::start(cfg).await?;
@@ -651,9 +633,6 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
                     .context("cannot build the model endpoints (models.endpoints)")?,
                 auth,
                 registry: CompositeRegistry::new(directory.fixed_registry(), platform),
-                // The prompt signer the file selected, if any (ADR 0087): ANR-1431 is its first
-                // user, and nothing reads it yet.
-                prompt_signer: cfg.prompt_signer.clone(),
             },
             directory,
             app_config,
@@ -969,10 +948,8 @@ fn control_plane_router(
         // `server.basePath`: every route but the probes and the metrics is nested under it, and
         // nothing is served at the old paths (the owner's decision of 2026-12-03)
         base_path: (!cfg.route_prefix.is_empty()).then(|| cfg.route_prefix.clone()),
-        // the same list and origin the AG-UI surface is given (ADR 0087): `startChildSession`
-        // asks the list and keeps the claims `server.publicOrigin` gives them an `aud` for
+        // the same list the AG-UI surface is given (ADR 0087): `startChildSession` asks it
         signing_clients: cfg.auth.signing_clients.clone(),
-        public_origin: cfg.public_origin.as_deref().map(Arc::from),
         // the guard of a listener that authenticates nobody (ADR 0099 decision 6): `None` in
         // every mode that authenticates, so those are byte for byte what they were
         host_authorities: host_authorities(cfg, bound),

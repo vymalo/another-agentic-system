@@ -16,8 +16,6 @@ use crate::artifacts::{
     ArtifactError, ArtifactKey, ArtifactStore, PresignedGet, ResponseOverrides,
 };
 
-use crate::PromptSource;
-
 /// How to reach an agent, one variant per way (ADR 0004: a closed enum, so the compiler lists
 /// every `match` a new transport must handle). It lives in the ports, not in the core, because it
 /// carries a secret that `transition` never sees. `Debug` never prints the bearer token.
@@ -393,54 +391,14 @@ pub struct SendRequest {
     pub locale: Option<orch_core::LocaleHint>,
     /// The model and reasoning effort picked for the message (ADR 0086), checked against the live card before anything is written, and carried as the tier is.
     pub pick: Option<orch_core::ModelPick>,
-    /// The person's signed prompt for the message (ADR 0087, decision 2): the compact JWS their
-    /// app sent, checked for presence at intake and passed on **byte for byte** — never decoded,
-    /// re-encoded or verified here — with the claims computed at intake, when the route could say
-    /// them ([`SignedPrompt::claims`](orch_core::SignedPrompt::claims)). The cloud path's statement
-    /// (ANR-903) is made from it, and nothing of it is stored in the log. `None` for a message that
-    /// carries none and for the orchestrator's own messages (a rework, an ask, the verifier).
+    /// The person's signed prompt for the message (ADR 0087; the owner's decision of 2026-12-03):
+    /// the `COSE_Sign1` their app sent, checked at intake and passed on **byte for byte** — never
+    /// decoded, re-encoded or verified here — with the binding (the CBOR preimage of the envelope's
+    /// `p`) computed at intake, when the route could say it. The adapter puts both in the message's
+    /// metadata under `prompt-statement/v1` **only when the live card lists the exact URI**, and
+    /// nothing of it is stored in the log. `None` for a message that carries none and for the
+    /// orchestrator's own messages (a rework, an ask, the verifier).
     pub signed_prompt: Option<orch_core::SignedPrompt>,
-    /// What the adapter needs to **build and sign** the cloud path's prompt statement for this
-    /// message (ADR 0087, the amendment of 2026-11-25): the thread, the person, the token's client
-    /// and what started the run. The adapter builds the statement from the parts it sends and signs
-    /// it with its configured `PromptSigner`, and puts it (with the person's envelope) in the
-    /// message's metadata under `prompt-statement/v1` **only when the live card lists the exact
-    /// URI**. `None` for a message with no client to name (the proxy header, an MCP static token, a
-    /// schedule), for the orchestrator's own messages, and in every deployment that configures no
-    /// signer: then nothing is signed and the message is today's.
-    pub prompt: Option<PromptRequest>,
-}
-
-/// The members of a prompt statement that only the send path knows (ADR 0087, the cloud path). The
-/// adapter fills `aud` from its configuration, `agent` and `a2a` from the message it sends, and
-/// `content_sha256` from the parts as sent.
-#[derive(Clone, PartialEq, Eq)]
-pub struct PromptRequest {
-    /// The thread the message belongs to: the statement's `thread`.
-    pub thread: String,
-    /// The person, the thread's owner: the statement's `sub`.
-    pub sub: String,
-    /// The client the person's token was issued to (`azp`), as the intake received it: an empty
-    /// string is the token-with-no-client sentinel and is named as it is. Never read from the
-    /// request.
-    pub azp: String,
-    /// What started the run: the statement's `src`.
-    pub src: PromptSource,
-}
-
-impl fmt::Debug for PromptRequest {
-    /// The person and their client are **identities**, so they show as lengths and never as
-    /// values, as the prompt signature's own `Debug` does: a `{:?}` of a request must not put a
-    /// user id or a client id in a log line. The thread and what started the run name nobody and
-    /// are already in the log.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("PromptRequest")
-            .field("thread", &self.thread)
-            .field("sub", &format_args!("<{} bytes>", self.sub.len()))
-            .field("azp", &format_args!("<{} bytes>", self.azp.len()))
-            .field("src", &self.src)
-            .finish()
-    }
 }
 
 impl fmt::Debug for SendRequest {
@@ -467,7 +425,6 @@ impl fmt::Debug for SendRequest {
             .field("locale", &self.locale)
             .field("pick", &self.pick)
             .field("signed_prompt", &self.signed_prompt)
-            .field("prompt", &self.prompt)
             .finish()
     }
 }
@@ -828,52 +785,18 @@ mod tests {
             pick: None,
             signed_prompt: Some(orch_core::SignedPrompt {
                 envelope: envelope.to_owned().into(),
-                claims: Some(orch_core::PromptClaims {
-                    aud: "https://aud.test.invalid".into(),
-                    thread: "thread-as-sent".into(),
-                    agent: "agent-as-sent".into(),
-                    msg: "message-id-as-sent".into(),
-                    content_sha256: "content-hash".into(),
-                    props_sha256: "props-hash".into(),
-                }),
-                src: orch_core::PromptSource::Chat,
-            }),
-            // the members only the send path knows: the person and their client are identities,
-            // and the statement's thread and source name nobody
-            prompt: Some(PromptRequest {
-                thread: "0192f0a1-0000-7000-8000-000000000000".into(),
-                sub: "3b1d7e52-6a40-4c18-9f0e-a1c2d3e4f501".into(),
-                azp: "desktop-client".into(),
-                src: PromptSource::Resume,
+                binding: Some("binding-as-sent".to_owned().into()),
             }),
         };
         let text = format!("{request:?}");
-        for value in [
-            envelope,
-            "https://aud.test.invalid",
-            "thread-as-sent",
-            "agent-as-sent",
-            "message-id-as-sent",
-            "content-hash",
-            "props-hash",
-            "alice@example.com",
-            "desktop-client",
-        ] {
+        for value in [envelope, "binding-as-sent"] {
             assert!(!text.contains(value), "{value}: {text}");
         }
         assert!(
             text.contains(&format!("envelope: <{} bytes>", envelope.len()))
-                && text.contains("content_sha256: <12 bytes>"),
+                && text.contains("binding: Some(<15 bytes>)"),
             "{text}"
         );
-        assert!(
-            text.contains(&format!(
-                "sub: <{} bytes>",
-                request.prompt.as_ref().unwrap().sub.len()
-            )) && text.contains("azp: <14 bytes>"),
-            "{text}"
-        );
-        assert!(text.contains("src: Resume"), "{text}");
         let none = SendRequest {
             signed_prompt: None,
             ..request
@@ -908,7 +831,6 @@ mod tests {
             locale: None,
             pick: None,
             signed_prompt: None,
-            prompt: None,
         };
         let text = format!("{request:?}");
         assert!(!text.contains("holiday-photo"), "{text}");

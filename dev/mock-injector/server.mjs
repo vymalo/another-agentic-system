@@ -1,4 +1,4 @@
-// The mock model gateway of the prompt-statement scenario (ANR-1540, docs/api/prompt-statement-v1.md): an injector in front
+// A mock model gateway (docs/api/prompt-statement-v1.md): an injector in front
 // of the coder's model that adds no credential (the mock needs none) and **journals the headers of every model call**, so a
 // scenario can see what the agent forwarded. It proxies to TARGET (the coder's model, `mock-openai`) and streams the answer
 // back, SSE included.

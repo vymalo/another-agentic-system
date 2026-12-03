@@ -73,7 +73,6 @@ fn app3(w: &World) -> Arc<TestApp> {
     Arc::new(
         App::new(
             PortSet {
-                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: w.store.clone(),
                 wakeup: w.wakeup.clone(),
@@ -1376,7 +1375,6 @@ fn app_over(w: &World, registry: &MemoryRegistry) -> Arc<App<RegistryPorts>> {
     Arc::new(
         App::new(
             PortSet {
-                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: w.store.clone(),
                 wakeup: w.wakeup.clone(),
@@ -1684,7 +1682,6 @@ async fn sent_and_forgotten(
             locale: None,
             pick: None,
             signed_prompt: None,
-            prompt: None,
         },
     )
     .await

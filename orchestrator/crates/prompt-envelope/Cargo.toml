@@ -1,0 +1,24 @@
+[package]
+name = "orch-prompt-envelope"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The person's prompt envelope as the orchestrator checks and forwards it (ADR 0087, the owner's decision of 2026-12-03): the CBOR preimage of the envelope's p and its recomputation from the request, the intake check of the COSE_Sign1's shape and iat, and the RFC 8785 hashes. Pure: no I/O, no clock, no async. It never verifies a signature."
+readme = "README.md"
+
+[dependencies]
+base64.workspace = true
+# ECMAScript's printing of a number, which RFC 8785 requires; already in the lock through adam-a2a.
+ryu-js.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+# the API turns a CBOR body into JSON with it: the vector test does the same.
+ciborium.workspace = true
+
+[lints]
+workspace = true

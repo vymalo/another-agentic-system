@@ -70,7 +70,6 @@ fn request(fake: &FakeAgent, pick: Option<ModelPick>) -> SendRequest {
         locale: None,
         pick,
         signed_prompt: None,
-        prompt: None,
     }
 }
 

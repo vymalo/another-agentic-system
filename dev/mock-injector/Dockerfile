@@ -1,4 +1,4 @@
-# The mock model gateway of the prompt-statement scenario (ANR-1540): it forwards to the coder's model and journals the
+# A mock model gateway: it forwards to the coder's model and journals the
 # headers of every call. It has no dependencies, only node's own modules, so nothing is installed and there is no lockfile.
 #
 # node:24-alpine3.23 and its digest: the same base as dev/mock-mcp-search/Dockerfile (Docker Hub registry API, library/node

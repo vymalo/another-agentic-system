@@ -3043,20 +3043,11 @@ pub async fn steer_rows_claim_beside_an_inflight_delegate<S: ThreadStore>(store:
     );
 }
 
-/// A signed prompt with every claim, so that a store that dropped one would be seen. (The claims
-/// are the route's to build; a store does not know them, and keeps what it is given.)
+/// A signed prompt with its binding, so that a store that dropped one would be seen.
 fn signed_prompt(envelope: &str) -> orch_core::SignedPrompt {
     orch_core::SignedPrompt {
         envelope: envelope.to_owned().into(),
-        claims: Some(orch_core::PromptClaims {
-            aud: "https://api.test.invalid".to_owned(),
-            thread: "thread-as-sent".to_owned(),
-            agent: "agent-as-sent".to_owned(),
-            msg: "message-id-as-sent".to_owned(),
-            content_sha256: "K8rpkPgbh7xKFEA3Gls76MNqPvNQeKp1OnLWUgCDNj4".to_owned(),
-            props_sha256: "RBNvo1WzZ4oRRq0W9-hknpT7T8If536DEMBg9hyq_4o".to_owned(),
-        }),
-        src: orch_core::PromptSource::Chat,
+        binding: Some("hVgg_binding-as-sent".to_owned().into()),
     }
 }
 

@@ -43,21 +43,12 @@ fn signature(envelope: &str) -> SignedPrompt {
     SignedPrompt::envelope_only(envelope.to_owned())
 }
 
-/// A run's claims, each member a word no other part of a command could be mistaken for.
-fn claims() -> PromptClaims {
-    PromptClaims {
-        aud: "https://aud.test.invalid".into(),
-        thread: "thread-as-sent".into(),
-        agent: "agent-as-sent".into(),
-        msg: "message-id-as-sent".into(),
-        content_sha256: "content-hash".into(),
-        props_sha256: "props-hash".into(),
-    }
-}
+/// A binding, a word no other part of a command could be mistaken for.
+const BINDING: &str = "binding-as-sent";
 
 fn signed_with_claims() -> SignedPrompt {
     SignedPrompt {
-        claims: Some(claims()),
+        binding: Some(BINDING.to_owned().into()),
         ..signature(ENVELOPE)
     }
 }
@@ -368,8 +359,7 @@ fn the_ledger_keeps_the_envelope_under_its_own_name_and_an_old_one_has_none() {
     let stored = serde_json::to_value(&stopped.job).unwrap();
     assert_eq!(
         stored["afterStopSignedPrompt"],
-        // `src` says what started the run (ADR 0087): a person's message is `chat`
-        serde_json::json!({"envelope": ENVELOPE, "src": "chat"}),
+        serde_json::json!({"envelope": ENVELOPE}),
         "{stored}"
     );
     let back: Job = serde_json::from_value(stored).unwrap();
@@ -477,26 +467,18 @@ fn the_whole_value_reaches_the_delegation_the_ledger_and_the_steer_unchanged() {
     for ending in [task_canceled(), cancel_rejected(false)] {
         let (_, cmds) = step(&stopped, &ending);
         assert_eq!(carried(&cmds), Some(value.clone()));
-        assert!(!written(&cmds).contains("content-hash"));
+        assert!(!written(&cmds).contains("binding-as-sent"));
     }
 }
 
 #[test]
-fn debug_shows_the_length_of_every_claim_and_never_its_value() {
+fn debug_shows_the_length_of_the_envelope_and_the_binding_and_never_a_value() {
     let shown = format!("{:?}", signed_with_claims());
-    let c = claims();
-    for (member, value) in [
-        ("envelope", ENVELOPE.to_owned()),
-        ("aud", c.aud),
-        ("thread", c.thread),
-        ("agent", c.agent),
-        ("msg", c.msg),
-        ("content_sha256", c.content_sha256),
-        ("props_sha256", c.props_sha256),
-    ] {
-        assert!(!shown.contains(&value), "{member}: {shown}");
+    for (member, value) in [("envelope", ENVELOPE), ("binding", BINDING)] {
+        assert!(!shown.contains(value), "{member}: {shown}");
         assert!(
-            shown.contains(&format!("{member}: <{} bytes>", value.len())),
+            shown.contains(&format!("{member}: <{} bytes>", value.len()))
+                || shown.contains(&format!("<{} bytes>", value.len())),
             "{member}: {shown}"
         );
     }

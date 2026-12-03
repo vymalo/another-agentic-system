@@ -52,7 +52,6 @@ fn app_with(w: &World, attempts: u32) -> Arc<TestApp> {
     Arc::new(
         App::new(
             PortSet {
-                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: w.store.clone(),
                 wakeup: w.wakeup.clone(),
@@ -628,7 +627,6 @@ async fn a_verifier_that_is_not_configured_any_more_holds_the_thread() {
     let lean = Arc::new(
         App::new(
             PortSet {
-                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: w.store.clone(),
                 wakeup: w.wakeup.clone(),
@@ -904,7 +902,6 @@ async fn a_request_that_reached_the_verifier_before_the_crash_is_found_not_resen
             locale: None,
             pick: None,
             signed_prompt: None,
-            prompt: None,
         },
     )
     .await
@@ -1019,7 +1016,6 @@ async fn sent_and_forgotten(w: &World, _t: &ThreadRecord, row: &OutboxItem) {
             locale: None,
             pick: None,
             signed_prompt: None,
-            prompt: None,
         },
     )
     .await

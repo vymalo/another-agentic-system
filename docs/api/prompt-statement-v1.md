@@ -1,21 +1,22 @@
 # A2A extension: prompt statement (v1)
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/prompt-statement/v1`
-- **Status:** ⚠️ partial · proposed 2026-11-25 (the owner's words in [ADR 0087](../architecture/09-architecture-decisions.md), the note of 2026-11-25); **adam's side is built** (adam-rs ADR 0077: the statement and the person's envelope go to every model call as headers, listed when `MODEL_AUTH=injector` or a turn key is set) and **the orchestrator's side is built** (ANR-1425, 2026-11-28: the A2A client builds and signs the statement at send time, activates the URI and carries the person's envelope). Proven on the A2A client's own tests and **not against a real gateway's verifier**; the statement's `user` is `null` today (the claims are computed at intake, ANR-903, and not carried to the send path yet); the signer built is the test one, `prompt-signer-static`.
-- **Defined by:** adam-rs (ADR 0077) writes the wire; this page is the orchestrator's side of it. **Used by:** an agent whose model calls are signed or billed per person — adam's coder under `MODEL_AUTH=injector`.
-- **Not this:** the person's signed prompt ([ADR 0087](../architecture/09-architecture-decisions.md), decision 2) is the envelope their signing app made. It rides **beside** the statement, as `user`, and the statement's own `user` member is the orchestrator's attestation of those claims, not the envelope.
+- **Status:** ⚠️ partial · changed 2026-12-03 by the owner's decision of that day: the orchestrator signs **no** statement of its own. It checks the person's device-signed envelope at intake without cryptography and forwards the envelope and its binding. Adam's side (the headers on every model call) follows in adam-rs; the gateway's verifier is not built here.
+- **Defined by:** adam-rs (ADR 0077) writes the agent's wire; this page is the orchestrator's side of it. **Used by:** an agent whose model calls are signed or billed per person, adam's coder under `MODEL_AUTH=injector`.
+- **Not this:** the extension no longer carries a statement of the orchestrator's. The old `statement` member, the signer behind it and the `promptStatement` configuration section are gone, with no legacy mode ([ADR 0087](../architecture/09-architecture-decisions.md)).
 
 ## Purpose
 
-A deployment's model gateway wants to know, for every model call, **which person** the call is for, **which client** their token was issued to, and **which message** of which thread it answers — and to be able to check that the text it is billed for is the text that was sent. The agent holds none of that: it sees an A2A message from the orchestrator. So the orchestrator signs a statement of the call's own facts and sends it with the message, and the agent forwards it on every model call.
+A deployment's model gateway wants to know, for every model call, **which person** the call is for and **which message** of which thread it answers. The agent holds none of that: it sees an A2A message from the orchestrator. The person's device signs each prompt; the orchestrator forwards that signature with the message, and the agent sends it on every model call. The gateway verifies it.
 
 ## Who does what
 
 | Side | Does |
 |---|---|
-| the orchestrator | builds the statement **at send time** (only the adapter holds `content_sha256`, the A2A ids and the resolved agent), signs it with the configured signer, activates the URI and writes `metadata[URI]` |
-| the agent | forwards the statement and the person's envelope on every model call (adam: the `Prompt-Statement` and `Prompt-User-Signature` headers) and changes nothing else |
-| the gateway's verifier | checks the signature against the chain, the `aud`, the expiry, `content_sha256` against the body it received, and the claims |
+| the person's device | signs the prompt: a `COSE_Sign1` envelope whose payload is `p` (see [the prompt signature](agui/inbound-ag-ui-core-input-continued.md)) |
+| the orchestrator | checks the envelope at intake **without cryptography** (its shape, `iat`, and `p` against the request as received), keeps it with the message, and writes `metadata[URI]` when the live card lists the URI. It signs nothing |
+| the agent | forwards the envelope and the binding on every model call (adam: the `Prompt-User-Signature` and `Prompt-Binding` headers) and changes nothing else |
+| the gateway's verifier | checks `SHA-256(binding) == p`, the envelope's `iat`, the device certificate and the signature |
 
 ## The card
 
@@ -24,59 +25,54 @@ A deployment's model gateway wants to know, for every model call, **which person
  "required": false}
 ```
 
-`required` is `false`: an agent that does not list the extension is a plain A2A agent, and the orchestrator then sends **no metadata at all** — never an unsigned statement. The card is read for **every send**, never cached; a card that cannot be read, or lists a different URI, is "not listed" ([ADR 0008](../architecture/09-architecture-decisions.md), fail closed).
+`required` is `false`: an agent that does not list the extension is a plain A2A agent, and the orchestrator then sends **no metadata at all**. The card is read for **every send**, never cached; a card that cannot be read, or lists a different URI, is "not listed" ([ADR 0008](../architecture/09-architecture-decisions.md), fail closed).
 
 The URI is deliberately **not** one of the orchestrator's `KnownExtension`s: the shared prompt-signature contract proposes it, so the client gates on this exact string from the live card rather than on a constant the rest of the system reasons with.
 
 ## The activation
 
-The URI goes in the request's `A2A-Extensions` header and in the message's own `extensions`, as for every extension. Only an agent whose live card lists it is ever sent either.
+The URI goes in the request's `A2A-Extensions` header and in the message's own `extensions`, as for every extension. Only an agent whose live card lists it is ever sent either. No signer or configuration is needed.
 
 ## The message
 
 ```json
 {"metadata": {
    "https://agents.vymalo.com/a2a/extensions/prompt-statement/v1": {
-     "statement": "<compact JWS>",
-     "user": "<the person's envelope, byte for byte>"
+     "user": "<the person's envelope, base64url, byte for byte>",
+     "binding": "<base64url of the CBOR preimage of p>"
    }}}
 ```
 
-- **`statement`** is a compact JWS, payload attached, header `{"alg":"EdDSA","typ":"prompt-statement/v1","x5c":[...]}`. Its payload is the call's facts: `aud` (the deployment's model-gateway origin, from the configuration), `iat`, `exp`, `jti`, `src` (what started the run: `chat`, `resume`, …), `sub` (the credential's token subject — an opaque subject the issuer assigned, **never** the owner key, which is normally the e-mail; a credential that names none gets no statement, ANR-1429), `azp` (the client their token was issued to, `""` for a token with no client), `thread`, `agent`, `a2a {contextId, messageId}` and `content_sha256` — the hash of the message's parts **exactly as they go on the wire**. `exp` never exceeds a day and **never the leaf certificate's `notAfter`**; a signer that reports no `notAfter` refuses the statement rather than guessing a lifetime, and the verifier checks the leaf's validity as well.
-- **`user`** is the person's envelope, byte for byte, and is **omitted** when the message carries none (a message from the orchestrator itself, or from a client that does not sign). The statement's own `user` member is `null` today: see the status line.
-- **`content_sha256`** binds the statement to the parts, so a gateway that hashes the text it received can refuse a body that was changed in flight.
-- A first message of a conversation names no `contextId` ([ADR 0055](../architecture/09-architecture-decisions.md)): the statement says what the message carried, which is the empty string, and the agent's own context is not in it.
+- **`user`** is the person's `COSE_Sign1` envelope, byte for byte as the app sent it in `Prompt-User-Signature`.
+- **`binding`** is the CBOR array `[agent, content_sha256, msg, props_sha256, thread]` whose SHA-256 is the envelope's `p`: `agent`, `msg` and `thread` are text strings, the two hashes are 32-byte byte strings, each the SHA-256 of the RFC 8785 form of the run request's JSON **as it arrived**. The orchestrator recomputes it at intake, where the request is in hand, and keeps it with the envelope. A gateway that hashes the binding gets `p`, and reads the thread and the message out of it. It is left out when the route that took the message has no defined `p` (a fork or an edit): the entry is then `user` alone.
+- The entry is **omitted** when the message carries no envelope (a message from the orchestrator itself, or from a client that does not sign).
+- Each message brings its own entry, and the agent replaces what it kept with it: a run that resumes is sent the envelope of its latest message. The orchestrator keeps the envelope and the binding in the job ledger and the outbox row beside the message, never in the event log.
 
 ```mermaid
 sequenceDiagram
-  accTitle: a message whose statement the orchestrator signs and the gateway verifies
+  accTitle: a message whose signed prompt the orchestrator forwards and the gateway verifies
   autonumber
   participant P as Person (signing client)
   participant O as Orchestrator
   participant A as Agent
   participant G as Model gateway
-  P->>O: message, signed prompt envelope
-  O->>O: check the envelope at intake (403 on a mismatch)
+  P->>O: run request, Prompt-User-Signature
+  O->>O: recompute p from the request, check iat (403 on a mismatch)
   O->>A: read the live card
   A-->>O: prompt-statement/v1 listed
-  O->>O: build the statement from the parts, sign it
-  O->>A: message, URI activated, metadata[URI] = {statement, user}
-  A->>G: model call, Prompt-Statement and Prompt-User-Signature headers
-  G->>G: verify chain, aud, exp, content_sha256, claims
+  O->>A: message, URI activated, metadata[URI] = {user, binding}
+  A->>G: model call, Prompt-User-Signature and Prompt-Binding headers
+  G->>G: verify binding, iat, certificate, signature
 ```
 
 ```mermaid
 stateDiagram-v2
-  accTitle: whether a message carries a statement, and what happens when it cannot be signed
+  accTitle: whether a message carries the signed prompt
   [*] --> NotListed: the live card does not list the URI
-  [*] --> Listed: the card lists it and a signer is configured
+  [*] --> Listed: the card lists it
   NotListed --> Plain: no metadata, no activation
-  Listed --> Renewing: the signer has no certificate it may use
-  Renewing --> Listed: the certificate is renewed (the message waited)
-  Listed --> Signed: statement built and signed
-  Signed --> Sent: metadata written, URI activated
-  Listed --> Refused: the statement cannot be built, or the signer failed
-  Refused --> [*]: NotSent, never sent without the statement
+  Listed --> Plain: the message carries no envelope
+  Listed --> Sent: metadata written, URI activated
   Sent --> [*]
   Plain --> [*]
 ```
@@ -86,40 +82,38 @@ stateDiagram-v2
 | Case | Answer |
 |---|---|
 | the live card does not list the exact URI | no metadata, no activation; the message is sent as a plain A2A message |
-| no signer is configured (`promptStatement` absent) | the same: nothing is signed and nothing is sent, even to an agent that lists the URI |
-| the signer is renewing its certificate (`Unavailable`) | the message **waits**: a retryable error, so the dispatcher retries the row rather than dropping the person's words for a certificate that is about to be there |
-| the statement cannot be built, or the signer failed | `NotSent`: the message is never sent without the statement it should carry |
-| the person's envelope does not match the claims made at intake | `403` at intake, nothing signed and nothing sent ([ADR 0087](../architecture/09-architecture-decisions.md), decision 2) |
+| the message carries no envelope | the same |
+| a signing client's envelope is missing, or is not a `COSE_Sign1` of the profile | `403` `prompt_signature_invalid` at intake, nothing written ([ADR 0087](../architecture/09-architecture-decisions.md), decision 7) |
+| the envelope's `p` is not the hash of the request as received | `403` `prompt_signature_invalid` |
+| the envelope's `iat` is more than 300 s old | `403` `prompt_signature_expired` |
+| the envelope's `iat` is more than 60 s ahead of the clock | `403` `prompt_signature_invalid` |
 
-**What it only passes:** the envelope's own contents. The orchestrator checks presence and the claims' consistency at intake; it never reads the envelope's signature, which is the gateway verifier's job.
+**What it only passes:** the envelope's own contents. The orchestrator never reads the envelope's signature or its certificate, which is the gateway verifier's job.
 
-**The size limit is unsettled.** The orchestrator accepts an envelope up to **16 KiB** (`orch_prompt_statement::presence::MAX_ENVELOPE_LEN`), while adam's own limit is **8 KiB** (`adam-model/src/prompt.rs`). An envelope between the two passes intake and then makes adam refuse the whole message — a message that should be delivered is lost, and the person sees a failed run. Until one number is chosen (the lower one is the safe default), a deployment must keep envelopes under **8 KiB**; the fix is an amendment that makes the orchestrator refuse above adam's bound, with the error naming the limit.
+**The size limit is unsettled.** The orchestrator accepts an envelope up to **16 KiB** (`orch_prompt_envelope::MAX_ENVELOPE_LEN`), while adam's own limit is **8 KiB** (`adam-model/src/prompt.rs`). An envelope between the two passes intake and then makes adam refuse the whole message. Until one number is chosen, a deployment must keep envelopes under **8 KiB**.
 
 ## Security notes
 
-- The statement is signed with the deployment's key; its errors hold a fixed sentence and **no key, token, URL or envelope**, and `SignedStatement`'s `Debug` shows only its length.
-- A statement that should be there is never replaced by an unsigned message: the failure modes are "wait" and "not sent", never "sent without it".
-- Only the statement's own facts are in it. The mode's prompt, the message's text and the person's envelope are not copied into any log line, frame or event: what the orchestrator records is that it sent a statement, never its bytes.
-- The URI is gated on the live card, read per call: an agent that stops listing it stops receiving statements on its next message, with no cache to expire.
+- The orchestrator holds no signing key for this extension.
+- The envelope and the binding are in no log line, frame, event or export: their `Debug` shows only a length.
+- A signed prompt is reusable inside its run until the gateway's own age limit: the orchestrator adds no replay claim. A compromised agent can reuse it inside its thread until it expires.
+- The URI is gated on the live card, read per call: an agent that stops listing it stops receiving the envelope on its next message, with no cache to expire.
 
 ## What the build changes
 
-- `orchestrator/crates/agent-a2a/src/prompt_statement.rs`: `offered` (the live card's exact URI), `entry` (build, attest, sign, and the metadata object) and the boxed `Sign` handle the composition keeps.
-- `orchestrator/crates/agent-a2a/src/client.rs`: the signer the composition passes in, and the one place the entry is written when the card lists it.
-- `orchestrator/crates/ports/src/agent.rs`: `SendRequest.prompt: Option<PromptRequest>` and the `azp` and `sub` the intake received, carried from the commit to the dispatcher in the outbox payload (`.client`, `.subject`) and **never** in the log.
+- `orchestrator/crates/agent-a2a/src/prompt_statement.rs`: `offered` (the live card's exact URI) and `entry` (the metadata object).
+- `orchestrator/crates/agent-a2a/src/client.rs`: the one place the entry is written when the card lists it.
+- `orchestrator/crates/prompt-envelope`: the shape and `iat` of the envelope, `p` and its preimage, and the intake check.
+- `orchestrator/crates/core/src/prompt_signature.rs`: `SignedPrompt { envelope, binding }`, carried from intake to the agent's request.
 - `orchestrator/crates/core/src/extension.rs`: `PROMPT_STATEMENT_EXTENSION`, deliberately not a `KnownExtension`.
-- The configuration: `promptStatement { aud, signer, static { key, chain } }`, off by default ([ADR 0087](../architecture/09-architecture-decisions.md)); the test signer needs the binary's `prompt-signer-static` feature and is refused under `server.environment: production`.
+- Removed: the `PromptSigner` port and its testkit, the static signer crate, the compact JWS form, the `vymalo.promptSignature` metadata carrier and the `promptStatement` configuration section (a file that still has it is refused).
 
 ## What a build is tested for
 
-`orchestrator/crates/agent-a2a/tests/prompt_statement.rs`: the statement is built from the parts actually sent and signed by the configured key; an unlisted card gets no metadata and no activation; no signer means nothing is signed even when the card lists it; a renewing signer waits and a failed one refuses; the envelope rides beside the statement and no event or frame holds either.
-
-**Built (ANR-1540):** [`dev/prompt-statement-e2e.sh`](../../dev/prompt-statement-e2e.sh) on the **real adam image** with `MODEL_AUTH=injector` pointed at a mock injector (`dev/mock-injector/`, `GET /__journal`) that journals the headers it receives: the model call carries `Prompt-Statement` (whose payload names the person, the client, the thread, the agent, `src: chat`, the configured `aud` and a 32-byte `content_sha256`) and `Prompt-User-Signature` equal to the person's envelope, every model call of the run carries it, `mock-coder` (whose card does not list the extension) gets no `A2A-Extensions` naming it and no metadata, and the statement is in no orchestrator log line, frame or export. It starts with `docker compose -f compose.yaml -f dev/compose.prompt-statement.yaml --profile app up -d --build --wait` (the coder on the injector, the orchestrator built with `prompt-signer-static`).
+`orchestrator/crates/agent-a2a/tests/prompt_signature.rs`: the entry is `{user, binding}` when the card lists the URI and the message carries an envelope; an unlisted card gets no metadata and no activation; a message with no envelope gets none; no signer is needed. `orchestrator/crates/prompt-envelope/tests`: the shared vectors of `p`, a JSON and a CBOR run body giving one hash, and the `iat` window.
 
 ## Verified and unverified
 
-- *Verified 2026-11-28*: the orchestrator builds and signs the statement at send time, activates the URI and writes `metadata[URI] = {statement, user?}` only when the live card lists the exact URI (`orchestrator/crates/agent-a2a/src/prompt_statement.rs`, `client.rs`; merged as `a8b5b69c`).
-- *Verified 2026-11-28*: the statement's members and the `exp` bound are `orch_prompt_statement::Statement`/`statement_exp`; `content_sha256` is `hash_of` the parts as sent; the signer port, `prompt-signer-static` and `NoPromptSigner` are in `orchestrator/crates/ports` and `orchestrator/crates/prompt-signer-static`.
-- *Verified 2026-11-28*: the envelope limit is 16 KiB here (`orch_prompt_statement::presence::MAX_ENVELOPE_LEN`) and 8 KiB in adam (`adam-model/src/prompt.rs`) — the disagreement above.
-- *Verified 2026-11-28 (ANR-1540)*: `dev/prompt-statement-e2e.sh` on the app profile, against the real coder (`sha-5883708`, `MODEL_AUTH=injector`, its card listing the URI) and the mock injector: the model call carried `Prompt-Statement` and `Prompt-User-Signature`, the payload's `sub`, `azp`, `thread`, `agent` (`adam`, the card's name), `src`, `aud` and `content_sha256` were the run's, every model call carried it, an unlisted card got neither the header nor the metadata, and no log line, frame or export held the statement. 24 checks, passed.
-- *Unverified:* that a real gateway's verifier accepts a statement this build signs (no live verifier has been run), and the envelope-size fix, which is not built.
+- *Verified 2026-12-03*: the entry shape and the activation, on the A2A client's own tests.
+- *Verified 2026-12-03*: `p` and its preimage match the shared vectors (`orchestrator/crates/prompt-envelope/tests/vectors/envelope-p.json`).
+- *Unverified:* that a real gateway's verifier accepts what this build forwards, and adam's `Prompt-Binding` header, which is adam-rs's change.

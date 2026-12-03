@@ -648,10 +648,9 @@ services:
   # it starts a scratch project and writes a file, which the access tier of the message allows or refuses, dev/tier-real-e2e.sh). They are mounted beside each other, not one inside the
   # other, because a mount point cannot be made inside a read-only mount.
   # Journal: http://127.0.0.1:8091/__admin/requests (and /unmatched).
-  # The mock model gateway of the prompt-statement scenario (ANR-1540, dev/prompt-statement-e2e.sh): an injector in front
-  # of the coder's model that adds no credential and journals the headers of every model call (GET /__journal), so a
-  # scenario can see the `Prompt-Statement` and `Prompt-User-Signature` the agent forwarded. It is only used when the
-  # coder is started with `MODEL_AUTH=injector` (dev/compose.prompt-statement.yaml). From the host: http://127.0.0.1:8100.
+  # A mock model gateway: an injector in front of the coder's model that adds no credential and journals the headers of
+  # every model call (GET /__journal), so a scenario can see the `Prompt-User-Signature` and `Prompt-Binding` the agent
+  # forwarded. It is only used when the coder is started with `MODEL_AUTH=injector`. From the host: http://127.0.0.1:8100.
   mock-injector:
     profiles: [app]
     build:

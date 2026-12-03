@@ -19,9 +19,7 @@ The **ports** of the ports-and-adapters split
 [`orch-tools-mcp`](../tools-mcp/README.md) (`ToolServerClient`). No
 implementation type appears in a signature, and swapping happens at build time
 in the composition root, not through runtime plugins. Depends on
-[`orch-core`](../core/README.md) and, for the payload a `PromptSigner` takes,
-[`orch-prompt-statement`](../prompt-statement/README.md) (pure); [`orch-prompt-signer-static`](../prompt-signer-static/README.md)
-implements `PromptSigner` for tests.
+[`orch-core`](../core/README.md).
 
 ## See also
 

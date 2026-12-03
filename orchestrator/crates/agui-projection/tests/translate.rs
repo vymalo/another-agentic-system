@@ -6,8 +6,9 @@ mod support;
 use std::collections::{BTreeMap, BTreeSet};
 
 use orch_agui_projection::{
-    Audience, InputError, KnownThread, Projector, SurfaceDialect, ThreadView, Translation, Warning,
-    held_message_ids, release_selector, thread_id_of, translate, translate_with_warnings,
+    Audience, InputError, KnownThread, Projector, SignedSource, SurfaceDialect, ThreadView,
+    Translation, Warning, held_message_ids, release_selector, thread_id_of, translate,
+    translate_with_warnings,
 };
 use orch_agui_proto::RunAgentInput;
 use orch_core::{
@@ -331,6 +332,26 @@ fn a_new_message_on_a_blocked_thread_without_resume_is_the_answer() {
     assert_eq!(
         ok(&input, blocked()),
         [um("main", Some("client-4"), "run-x")]
+    );
+}
+
+#[test]
+fn the_signed_answer_is_the_first_resolved_one_with_text_whatever_its_interrupt_state() {
+    let input = request(json!({
+        "resume": [
+            {"interruptId": "int-old", "status": "resolved", "payload": {"text": "old"}},
+            {"interruptId": "int-3", "status": "resolved", "payload": {"text": "main"}}
+        ]
+    }));
+    let t = translate_with_warnings(&input, &ThreadView::Known(blocked())).unwrap();
+    // the open interrupt's answer is the message; the stale one listed first is the one signed
+    assert_eq!(t.inputs, [um("main", None, "run-x")]);
+    assert_eq!(
+        t.signed_source,
+        Some(SignedSource::Resume {
+            index: 0,
+            interrupt_id: "int-old".to_owned()
+        })
     );
 }
 

@@ -96,9 +96,9 @@ pub enum Input {
         locale: Option<LocaleHint>,
         /// The model and reasoning effort picked for the message (ADR 0086), checked against the live card before anything is written, and carried as the tier is.
         pick: Option<ModelPick>,
-        /// The person's prompt signature for this message (ADR 0087, decision 2): the compact JWS
-        /// their app sent as the message's `metadata["vymalo.promptSignature"]`, already checked
-        /// for presence at intake and passed on byte for byte. It is **not conversation content**:
+        /// The person's prompt signature for this message (ADR 0087, decision 2): the `COSE_Sign1`
+        /// their app sent in the `Prompt-User-Signature` header, with its binding, already checked
+        /// at intake and passed on byte for byte. It is **not conversation content**:
         /// it is never written to the log (no event, no frame, no step, no export), and it rides
         /// the delegation's outbox row and then the agent's request. `None` for a message that
         /// carries none.

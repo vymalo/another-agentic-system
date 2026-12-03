@@ -77,7 +77,6 @@ fn request(ep: &AgentEndpoint, attachments: Vec<SendAttachment>) -> SendRequest 
         locale: None,
         pick: None,
         signed_prompt: None,
-        prompt: None,
     }
 }
 

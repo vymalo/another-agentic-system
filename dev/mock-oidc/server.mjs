@@ -15,7 +15,7 @@
 //                                            person, whose role was taken away; dev/auth-header.sh sends it for OIDC_ROLES) and
 //                                            `azp` (the client the token says it was issued to, default the client id: a script
 //                                            becomes a signing client of ADR 0087 while it authenticates as the confidential one;
-//                                            dev/auth-header.sh sends it for OIDC_AZP, dev/prompt-signature-e2e.sh): the access
+//                                            dev/auth-header.sh sends it for OIDC_AZP, dev scripts): the access
 //                                            token of that user, for a script. The client authenticates with
 //                                            client_secret_post or client_secret_basic
 //   GET  /userinfo                           the claims of the bearer access token (a DPoP-bound one: `Authorization: DPoP` and a proof)

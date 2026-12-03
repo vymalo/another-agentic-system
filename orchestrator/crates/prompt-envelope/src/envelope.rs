@@ -1,6 +1,6 @@
-//! The shape of a person's prompt envelope sent as a `COSE_Sign1` (RFC 9052), the second form of
-//! the envelope beside the compact JWS (ADR 0120). Shape only: no key is looked up and no
-//! signature is checked, as for the JWS.
+//! The shape of a person's prompt envelope, a `COSE_Sign1` (RFC 9052; ADR 0120), the only form
+//! there is. Shape and the two members the orchestrator reads, `iat` and `p`: no key is looked up
+//! and no signature is checked.
 //!
 //! The form is the profile of the envelope: the untagged array
 //! `[protected, {}, p, signature]` as base64url without padding, where
@@ -116,8 +116,8 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// `{4: kid, 15: {6: iat, 7: nonce}}`, and nothing after it.
-fn protected_header(bytes: &[u8]) -> Option<()> {
+/// `{4: kid, 15: {6: iat, 7: nonce}}`, and nothing after it. Returns `iat`.
+fn protected_header(bytes: &[u8]) -> Option<u64> {
     let mut r = Reader::new(bytes);
     r.expect(Major::Map, 2)?;
     r.expect(Major::Unsigned, 4)?;
@@ -125,34 +125,45 @@ fn protected_header(bytes: &[u8]) -> Option<()> {
     r.expect(Major::Unsigned, 15)?;
     r.expect(Major::Map, 2)?;
     r.expect(Major::Unsigned, 6)?;
-    r.unsigned()?;
+    let iat = r.unsigned()?;
     r.expect(Major::Unsigned, 7)?;
     r.bytes_of(ID_LEN)?;
-    r.done().then_some(())
+    r.done().then_some(iat)
 }
 
-/// Whether `value` is a person's envelope as a `COSE_Sign1` of the profile. It holds no dot, which
-/// is what tells it from a compact JWS.
-pub(crate) fn is_cose_envelope(value: &str) -> bool {
-    let Ok(bytes) = URL_SAFE_NO_PAD.decode(value) else {
-        return false;
-    };
+/// What the orchestrator reads of a person's envelope.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Envelope {
+    /// The envelope's `iat`, whole seconds since the Unix epoch.
+    pub iat: u64,
+    /// The attached payload `p`: `SHA-256` of the CBOR preimage ([`crate::Binding`]).
+    pub p: [u8; 32],
+}
+
+/// Reads `value`, an envelope as base64url without padding. `None` for anything that is not the
+/// profile, a compact JWS included (it holds a dot, which base64url has not).
+pub(crate) fn parse(value: &str) -> Option<Envelope> {
+    let bytes = URL_SAFE_NO_PAD.decode(value).ok()?;
     let mut r = Reader::new(&bytes);
-    let shaped = (|| {
+    let envelope = (|| {
         r.expect(Major::Array, 4)?;
-        protected_header(r.any_bytes()?)?;
+        let iat = protected_header(r.any_bytes()?)?;
         r.expect(Major::Map, 0)?;
-        r.bytes_of(PAYLOAD_LEN)?;
+        let p: [u8; 32] = r.bytes_of(PAYLOAD_LEN)?.try_into().ok()?;
         r.bytes_of(SIGNATURE_LEN)?;
-        Some(())
-    })();
-    shaped.is_some() && r.done()
+        Some(Envelope { iat, p })
+    })()?;
+    r.done().then_some(envelope)
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 pub(crate) mod tests {
     use super::*;
+
+    fn is_cose_envelope(value: &str) -> bool {
+        parse(value).is_some()
+    }
 
     /// A head in the shortest form.
     fn head(major: u8, argument: u64) -> Vec<u8> {

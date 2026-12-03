@@ -69,8 +69,9 @@ pub struct ProblemExt {
     /// `over_limit`: the value of the limit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max: Option<u32>,
-    /// `prompt_signature_invalid` (ADR 0087, decision 7): the reason the client sees, `invalid` today.
-    /// The finer one (`missing`, `malformed`) is in the orchestrator's log and never in the response.
+    /// `prompt_signature_invalid` and `prompt_signature_expired` (ADR 0087, decision 7): the reason
+    /// the client sees, `invalid` or `expired`. The finer one (`missing`, `malformed`, `mismatch`,
+    /// `ahead`) is in the orchestrator's log and never in the response.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
