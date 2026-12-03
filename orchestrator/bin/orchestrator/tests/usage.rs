@@ -56,7 +56,7 @@ fn config(scratch: &Scratch) -> PathBuf {
 database: { url: { env: DATABASE_URL } }
 agents: { file: /nowhere/agents.yaml }
 threadTools: { url: 'http://orchestrator:8080', secret: { file: /nowhere/thread-tools } }
-models: { endpoints: { default: { baseUrl: 'https://m.example.com/v1', apiKey: { env: MODEL_KEY } } } }
+models: { endpoints: { default: { baseUrl: 'https://m.example.com/v1' } } }
 log: { format: text }
 ",
     )

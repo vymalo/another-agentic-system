@@ -31,7 +31,6 @@ const OTHER_TOKEN: &str = "other-run-token-0123456789abcdef0123456789abcdef";
 /// The model-credential injector's token (`server.internal.injector`): it reads a lease, nothing else.
 const INJECTOR_TOKEN: &str = "injector-run-token-0123456789abcdef0123456789abcdef";
 /// The deployment's key for the endpoint `default`, and what a lease of it answers.
-const MODEL_KEY: &str = "model-key-0123456789abcdef0123456789abcdef";
 const AGENT: &str = "fake";
 const PERSON: &str = "4f2a9c1e-0b7d-4c55-9e1a-6d3f8a2b7c10";
 
@@ -148,7 +147,7 @@ database: {{ url: {{ env: DATABASE_URL }} }}
 agents: {{ file: {} }}
 models:
   endpoints:
-    default: {{ baseUrl: 'https://model.example.com/v1', apiKey: {{ env: MODEL_KEY }} }}
+    default: {{ baseUrl: 'https://model.example.com/v1' }}
 ",
             agents.display()
         ),
@@ -194,7 +193,6 @@ async fn start(db: &pgdb::TestDb, scratch: Scratch) -> Started {
         ("AGENT_RUN_TOKEN", AGENT_TOKEN),
         ("OTHER_RUN_TOKEN", OTHER_TOKEN),
         ("INJECTOR_RUN_TOKEN", INJECTOR_TOKEN),
-        ("MODEL_KEY", MODEL_KEY),
         ("SMOKE_AGENT_TOKEN", OTHER_TOKEN),
         ("NO_PROXY", "127.0.0.1,localhost"),
         // Every level, so the log the tests grep is the whole log: a value that only a `debug` line
@@ -319,33 +317,20 @@ async fn a_bind_then_a_lease_over_a_real_socket() {
     assert_eq!(status, 409, "{body}");
     assert_eq!(code(&body), "run_already_bound");
 
-    // The orchestrator leases the deployment's key, and the answer is `no-store`. (The injector is
-    // the other caller the lookup answers: see `the_injector_reads_a_lease_and_does_nothing_else`.)
-    let response = started
-        .client
-        .get(format!(
-            "http://{}/internal/runs/run-a/lease",
-            started.internal
-        ))
-        .bearer_auth(ORCH_TOKEN)
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(response.status().as_u16(), 200);
-    assert_eq!(
-        response
-            .headers()
-            .get(reqwest::header::CACHE_CONTROL)
-            .and_then(|value| value.to_str().ok()),
-        Some("no-store")
-    );
-    let lease: serde_json::Value = response.json().await.unwrap();
-    assert_eq!(lease["token"], MODEL_KEY);
-    assert_eq!(
-        lease["accountId"], PERSON,
-        "the lease names the account whose call it is: {lease}"
-    );
-    assert!(lease["expiresAt"].as_str().is_some(), "{lease}");
+    // The binary holds no model key (ADR 0123): the broker's credentials are `NoCredentials`, so the orchestrator's
+    // read of a bound run's lease is `unavailable` (503) and lends nothing. (The injector is the other caller the lookup
+    // answers: see `the_injector_reads_a_lease_and_does_nothing_else`.)
+    let (status, body) = call(
+        &started,
+        reqwest::Method::GET,
+        "/internal/runs/run-a/lease",
+        Some(ORCH_TOKEN),
+        None,
+    )
+    .await;
+    assert_eq!(status, 503, "{body}");
+    assert_eq!(code(&body), "unavailable");
+    assert!(!body.contains("token"), "no lease in a refusal: {body}");
 
     // The bound agent is refused its own run's lease (ADR 0084 decision 2, amended 2026-11-24):
     // the binding names the agent, it does not authorise it.
@@ -383,11 +368,9 @@ async fn a_bind_then_a_lease_over_a_real_socket() {
     assert_eq!(code(&body), "run_not_bound");
     assert!(!body.contains(PERSON), "a refusal names no account: {body}");
 
-    // The key and the account are in the answer and nowhere else: no line the broker logged holds
-    // either (ADR 0084 decision 3, amended 2026-11-24).
+    // No line the broker logged holds the account (ADR 0084 decision 3, amended 2026-11-24).
     let log = started.run.borrow().log();
     assert!(log.contains("the run routes listen"), "{log}");
-    assert!(!log.contains(MODEL_KEY), "the key is in the log:\n{log}");
     assert!(
         !log.contains(PERSON),
         "the account id is in the log:\n{log}"
@@ -425,7 +408,7 @@ async fn the_listener_serves_the_run_routes_and_nothing_else() {
     assert_eq!(health.status().as_u16(), 200);
 }
 
-/// `server.internal.injector` is wired: the injector's token reads a lease (200), another bearer or
+/// `server.internal.injector` is wired: the injector's token reaches the lease route (503, no key is held), another bearer or
 /// none is a 401, and the injector may not bind, unbind or ask for an account.
 #[tokio::test]
 async fn the_injector_reads_a_lease_and_does_nothing_else() {
@@ -453,11 +436,9 @@ async fn the_injector_reads_a_lease_and_does_nothing_else() {
         None,
     )
     .await;
-    assert_eq!(status, 200, "{body}");
-    assert!(
-        body.contains(MODEL_KEY),
-        "the lease carries the key: {body}"
-    );
+    // The injector's token is admitted to the lease route; with no model key held, the answer is `unavailable`.
+    assert_eq!(status, 503, "{body}");
+    assert_eq!(code(&body), "unavailable");
 
     // A token nobody holds, and no token: the door says 401, as it did before the key existed.
     for token in [
@@ -630,7 +611,7 @@ async fn a_graceful_shutdown_drains_the_listener() {
     // Everything it served is still whole: the bind was committed, and the log holds no token.
     let log = started.run.borrow().log();
     assert!(log.contains("the run routes listen"), "{log}");
-    for token in [ORCH_TOKEN, AGENT_TOKEN, OTHER_TOKEN, MODEL_KEY] {
+    for token in [ORCH_TOKEN, AGENT_TOKEN, OTHER_TOKEN] {
         assert!(!log.contains(token), "a token is in the log:\n{log}");
     }
 }
