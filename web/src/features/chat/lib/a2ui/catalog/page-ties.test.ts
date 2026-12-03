@@ -1,11 +1,10 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   ANNOUNCE_AFTER_MS,
   ANNOUNCE_MAX_WAIT_MS,
   ANNOUNCE_SETTLE_MS,
 } from "@/features/chat/components/surface/plan-announcer";
+import { readContract } from "../../../../../../mock/contract-page";
 import { MAX_SHOW, MAX_SHOWN_IN_FORM, SHOWABLE } from "../choices";
 import { MAX_BYTES, MAX_COMPONENTS } from "../limits";
 import { OWN_CATALOG } from "./index";
@@ -17,10 +16,7 @@ import { OWN_CATALOG } from "./index";
  * the pattern that reads it, and the test says which.
  */
 
-const doc = readFileSync(
-  path.resolve(import.meta.dirname, "../../../../../../../docs/api/ui-catalog-v2.md"),
-  "utf8",
-);
+const doc = readContract("ui-catalog-v2");
 const grab = (re: RegExp, what: string): RegExpExecArray => {
   const m = re.exec(doc);
   expect(m, `the page states ${what}`).not.toBeNull();

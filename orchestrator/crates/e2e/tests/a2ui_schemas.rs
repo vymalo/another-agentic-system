@@ -320,16 +320,13 @@ fn every_action_of_the_goldens_validates_against_renderer_to_agent() {
 
 // ------------------------------------------------------------------ catalog 9 of the contract
 
-/// Catalog 9 as `docs/api/ui-catalog-v2.md` writes it: the fenced block tagged `json catalog-9`.
+/// Catalog 9 as `docs/api/ui-catalog-v2.md` links it: the block `catalog-9`, a file of its own
+/// (`docs/api/examples/ui-catalog/catalog-9.json`) because it is too long for a page.
 fn catalog_nine() -> UiCatalogData {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/api/ui-catalog-v2.md");
-    let page = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    let start = page
-        .find("```json catalog-9\n")
-        .expect("the page holds catalog 9")
-        + "```json catalog-9\n".len();
-    let end = start + page[start..].find("\n```").expect("the block ends");
-    let catalog: Value = serde_json::from_str(&page[start..end]).expect("catalog 9 is JSON");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../docs/api/examples/ui-catalog/catalog-9.json");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let catalog: Value = serde_json::from_str(&text).expect("catalog 9 is JSON");
     UiCatalogData {
         catalog_id: catalog["catalogId"].as_str().expect("an id").to_owned(),
         version: 9,
@@ -339,7 +336,7 @@ fn catalog_nine() -> UiCatalogData {
 }
 
 /// ADR 0075, decision 9: catalog 9 validates against `catalog_definition.json`, and its digest is
-/// the one the contract pins — the orchestrator's own canonicalisation, over the page's own bytes.
+/// the one the contract pins — the orchestrator's own canonicalisation, over the block's own bytes.
 #[test]
 fn catalog_nine_validates_against_catalog_definition_and_has_the_pinned_digest() {
     let catalog = catalog_nine();

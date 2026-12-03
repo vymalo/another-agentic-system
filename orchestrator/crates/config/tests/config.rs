@@ -19,12 +19,31 @@ fn minimal_env() -> Fake {
     Fake::default().env("DATABASE_URL", "postgres://u:pw@db/orch")
 }
 
+/// `docs/api/{name}.md` and its parts (the folder `docs/api/{name}/`), in the order the page links
+/// them: the contract as one text, as it was before the page was cut in parts of 2,400 words.
+fn contract(name: &str) -> String {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/api");
+    let page = std::fs::read_to_string(dir.join(format!("{name}.md"))).unwrap();
+    let link = format!("]({name}/");
+    let mut parts: Vec<&str> = Vec::new();
+    for (at, _) in page.match_indices(&link) {
+        let rest = &page[at + link.len()..];
+        let file = &rest[..rest.find(['#', ')']).unwrap_or(rest.len())];
+        if !parts.contains(&file) {
+            parts.push(file);
+        }
+    }
+    let mut text = page.clone();
+    for part in parts {
+        text.push('\n');
+        text.push_str(&std::fs::read_to_string(dir.join(name).join(part)).unwrap());
+    }
+    text
+}
+
 /// The example of `docs/api/config.md`, so the document cannot drift from the types.
 fn documented_example() -> String {
-    let doc = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/api/config.md"),
-    )
-    .unwrap();
+    let doc = contract("config");
     let after = doc.split("## An example").nth(1).unwrap();
     yaml_fences(after).into_iter().next().unwrap()
 }
@@ -2100,10 +2119,7 @@ auth:
 
 #[test]
 fn the_documented_dpop_example_is_valid() {
-    let doc = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/api/config.md"),
-    )
-    .unwrap();
+    let doc = contract("config");
     let block = yaml_fences(&doc)
         .into_iter()
         .find(|b| b.contains("publicOrigins"))
@@ -3887,10 +3903,7 @@ auth:
 #[test]
 fn the_documented_edge_example_is_valid() {
     use orch_config::AuthMode;
-    let doc = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/api/config.md"),
-    )
-    .unwrap();
+    let doc = contract("config");
     let block = yaml_fences(&doc)
         .into_iter()
         .find(|b| b.contains("trustedPeers"))

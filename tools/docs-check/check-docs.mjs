@@ -169,6 +169,7 @@ function conflictMarkers(src) {
   return { found, unclosed: opened };
 }
 
+const mixedFound = new Map();
 for (const file of markdownFiles(root)) {
   const rel = path.relative(root, file);
   const src = fs.readFileSync(file, 'utf8');
@@ -211,8 +212,11 @@ for (const file of markdownFiles(root)) {
   if (relPosix.startsWith('docs/') && !isDatedRecord(relPosix)) {
     const noFences = src.replace(/```[\s\S]*?```/g, blank);
     const found = [...noFences.matchAll(PATH_LINE)].filter((m) => !/(?:https?:)?\/\//.test(noFences.slice(Math.max(0, m.index - 24), m.index)));
-    if (MIXED_PAGES.has(relPosix)) {
-      if (found.length === 0) failures.push(`${relPosix}:1 no longer carries a path:line: remove it from MIXED_PAGES (the list can only shrink)`);
+    // A page cut in parts (`page.md` and the folder `page/`) is one page here: its parts are mixed with it, and the
+    // list shrinks when none of them carries a path:line any more (checked after this loop).
+    const mixed = [...MIXED_PAGES].find((p) => relPosix === p || relPosix.startsWith(p.replace(/\.md$/, '/')));
+    if (mixed) {
+      mixedFound.set(mixed, (mixedFound.get(mixed) ?? 0) + found.length);
     } else {
       for (const m of found) {
         failures.push(`${relPosix}:${lineOf(src, m.index)} path:line in a page for people (${m[0]}): the evidence belongs in .agents/docs/${relPosix.slice('docs/'.length)}`);
@@ -260,6 +264,9 @@ for (const file of markdownFiles(root)) {
       }
     }
   }
+}
+for (const page of MIXED_PAGES) {
+  if (!mixedFound.get(page)) failures.push(`${page}:1 no longer carries a path:line, nor do its parts: remove it from MIXED_PAGES (the list can only shrink)`);
 }
 
 // The extension contract pages say the status the index says (ANR-925). Each row of docs/api/extensions.md links its
@@ -396,37 +403,10 @@ if (pairs === 0) failures.push('.agents/docs:1 no pair checked: the agents\' pag
 // counted: the changelog, licence texts, vendored skills (a `skills/` folder under a dot folder), the generated site, and
 // the agents' runtime prompts (dev/coder/agent/, dev/agents/, deploy/chart/files/), which are inputs, not docs. A page
 // still over the limit is named in OVER_LIMIT until it is split, and must leave the list once it is under it, so the
-// list can only shrink. The docs/api/ pages are there because tests and the site's tools read them as they are.
+// list can only shrink. A page cut in parts keeps its path and holds the first sections; its other sections are in a folder
+// named after it (docs/api/agui.md and docs/api/agui/).
 const PAGE_WORDS = 2400;
-const OVER_LIMIT = new Set([
-  'docs/api/access-tier-v1.md',
-  'docs/api/agui.md',
-  'docs/api/attachments.md',
-  'docs/api/child-sessions-v1.md',
-  'docs/api/commands-v1.md',
-  'docs/api/config.md',
-  'docs/api/examples/README.md',
-  'docs/api/history.md',
-  'docs/api/locale-v1.md',
-  'docs/api/mentions-v1.md',
-  'docs/api/model-injector.md',
-  'docs/api/model-relay-v1.md',
-  'docs/api/network-tier-v1.md',
-  'docs/api/projects-v1.md',
-  'docs/api/prompts-v1.md',
-  'docs/api/signed-tool-requests-v1.md',
-  'docs/api/signed-turns-v1.md',
-  'docs/api/steps-v1.md',
-  'docs/api/text-stream-v1.md',
-  'docs/api/thread-markdown-v1.md',
-  'docs/api/thread-search-v1.md',
-  'docs/api/thread-tools-v1.md',
-  'docs/api/ui-catalog-v1.md',
-  'docs/api/ui-catalog-v2.md',
-  'docs/api/uploads-v1.md',
-  'docs/api/usage-v1.md',
-  'docs/api/webhooks.md',
-]);
+const OVER_LIMIT = new Set([]);
 const notCounted = (relPosix) => /(^|\/)(CHANGELOG|LICEN[CS]E)[^/]*$/.test(relPosix)
   || /^third-party-licenses\//.test(relPosix)
   || /^\.[^/]+\/skills\//.test(relPosix)

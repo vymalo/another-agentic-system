@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readContract } from "./contract-page";
 import {
   addShared,
   audienceSet,
@@ -37,7 +38,7 @@ const ROOT = path.resolve(import.meta.dirname, "../..");
 const DIR = path.join(ROOT, "docs/api/examples/prompts");
 const read = <T>(file: string): T => JSON.parse(readFileSync(path.join(DIR, file), "utf8")) as T;
 const PAGE_TEXT = readFileSync(path.join(ROOT, "docs/api/prompts-v1.md"), "utf8");
-const CATALOG_PAGE = readFileSync(path.join(ROOT, "docs/api/ui-catalog-v1.md"), "utf8");
+const CATALOG_PAGE = readContract("ui-catalog-v1");
 
 type Json = unknown;
 type Rec = Record<string, Json>;

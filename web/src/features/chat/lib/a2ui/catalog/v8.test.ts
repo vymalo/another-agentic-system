@@ -1,7 +1,6 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ACTIVITY, activityPartName } from "@/features/chat/lib/agui/vymalo";
+import { readCatalogBlock, readContract } from "../../../../../../mock/contract-page";
 import { aliveOperations, prepareSurface } from "../prepare";
 import { progressOf, progressWords, readItems } from "../status";
 import { answeredAfter, latestPlan, latestSurface, placeOf, planDataOf } from "../surfaces";
@@ -29,10 +28,7 @@ const ask = (q: Rec) =>
   });
 const item = (over: Rec) => check("Checklist", { id: "c", component: "Checklist", items: [over] });
 
-const doc = readFileSync(
-  path.resolve(import.meta.dirname, "../../../../../../../docs/api/ui-catalog-v1.md"),
-  "utf8",
-);
+const doc = readContract("ui-catalog-v1");
 const block = <T>(kind: string): T => {
   const found = [...doc.matchAll(new RegExp(`\`\`\`json ${kind}\\n([\\s\\S]*?)\`\`\``, "g"))];
   expect(found.length, `one \`\`\`json ${kind} block in the contract`).toBe(1);
@@ -134,7 +130,7 @@ describe("the contract page: what a surface may be and hold", () => {
     noCreate?: boolean;
     result: string;
   };
-  const { files, cases } = block<{
+  const { files, cases } = readCatalogBlock<{
     files: { sha256: string; kind: "image" | "other" }[];
     cases: Surface[];
   }>("v8-surfaces");

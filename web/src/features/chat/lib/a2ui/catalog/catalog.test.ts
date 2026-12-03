@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { readCatalogBlock } from "../../../../../../mock/contract-page";
 import catalogJson from "./catalog.json";
 import lock from "./catalog.lock.json";
 import { CanonicalError, canonicalJson, catalogDigest } from "./digest";
@@ -200,15 +199,7 @@ describe("the catalog document", () => {
  * `ui-catalog-v1.md` holds the same schemas one version at a time, which is where a reader of v1 finds them.
  */
 describe("the contract (docs/api/ui-catalog-v2.md)", () => {
-  const doc = readFileSync(
-    path.resolve(import.meta.dirname, "../../../../../../../docs/api/ui-catalog-v2.md"),
-    "utf8",
-  );
-  const block = (() => {
-    const found = [...doc.matchAll(/```json catalog-9\n([\s\S]*?)```/g)];
-    expect(found.length, "one ```json catalog-9 block in the contract").toBe(1);
-    return JSON.parse(found[0]?.[1] ?? "") as Record<string, unknown>;
-  })();
+  const block = readCatalogBlock<Record<string, unknown>>("catalog-9");
 
   it("catalog 9 is this build's catalog: the same id, protocolVersion and every component", () => {
     expect(block.catalogId).toBe(OWN_CATALOG.catalogId);

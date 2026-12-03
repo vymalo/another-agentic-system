@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { readContract } from "./contract-page";
 import { receive, refusalOf, refusalText } from "./receiver";
 
 /**
@@ -10,10 +9,7 @@ import { receive, refusalOf, refusalText } from "./receiver";
  */
 
 type Rec = Record<string, unknown>;
-const doc = readFileSync(
-  path.resolve(import.meta.dirname, "../../docs/api/ui-catalog-v1.md"),
-  "utf8",
-);
+const doc = readContract("ui-catalog-v1");
 const block = (kind: string): unknown => {
   const found = [...doc.matchAll(new RegExp(`\`\`\`json ${kind}\\n([\\s\\S]*?)\`\`\``, "g"))];
   expect(found.length).toBe(1);
