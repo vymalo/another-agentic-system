@@ -963,7 +963,7 @@ async fn an_ask_carries_what_the_person_said_in_the_whole_thread_and_nothing_of_
     .unwrap();
     // a message sent while it works is steered, and the person's all the same
     let steered = app
-        .post_message(&alice(), t.id, "  and the docs too  ".to_owned())
+        .post_message(&alice(), t.id, "  and the docs too  ".to_owned(), None)
         .await
         .unwrap();
     assert!(
@@ -1070,7 +1070,7 @@ async fn an_ask_carries_the_envelope_and_binding_of_the_latest_message_and_none_
     assert_eq!(signed_sends(&w), [Some(signed)], "the first message's own");
 
     // an unsigned message sent while the job works replaces it with nothing
-    app.post_message(&alice(), id, "and the docs too".to_owned())
+    app.post_message(&alice(), id, "and the docs too".to_owned(), None)
         .await
         .unwrap();
     w.store

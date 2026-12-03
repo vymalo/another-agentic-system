@@ -281,7 +281,7 @@ async fn an_investigation_after_a_failed_job_is_an_answer_not_a_failure() {
         app.get_thread(&alice(), t.id).await.unwrap().state,
         ThreadState::Failed
     );
-    app.post_message(&alice(), t.id, "can you investigate more?".to_owned())
+    app.post_message(&alice(), t.id, "can you investigate more?".to_owned(), None)
         .await
         .unwrap();
     let two = app.get_thread(&alice(), t.id).await.unwrap();
@@ -383,7 +383,7 @@ async fn a_rework_carries_every_message_the_person_wrote() {
     let w = World::new();
     let app = w.app_with(gated(&[CheckSource::AgentChecks]));
     let t = create(&app, &alice(), "plain", "Hi").await;
-    app.post_message(&alice(), t.id, "fix login in acme/widgets".into())
+    app.post_message(&alice(), t.id, "fix login in acme/widgets".into(), None)
         .await
         .unwrap();
     apply(&app, t.id, branch()).await;

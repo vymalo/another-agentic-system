@@ -217,7 +217,7 @@ async fn a_reply_gets_a_title_and_a_persons_rename_is_final(backend: Backend) {
     let orch = world.instance("orch-1").await;
     let chat = world.chat(&orch);
 
-    let id = chat.seed_thread("plain", "stream hello", None).await;
+    let id = chat.seed_signed_thread("plain", "stream hello").await;
     chat.wait_state(&id, "done").await;
     eventually("the model's answer to the first ask", || async {
         (world.model.calls().len() == 1).then_some(())
@@ -242,7 +242,7 @@ async fn a_reply_gets_a_title_and_a_persons_rename_is_final(backend: Backend) {
     assert_eq!(thread["title"], "stream hello");
 
     // the next job's reply asks again, and the model has a title
-    chat.seed_message(&id, "stream write a fibonacci function")
+    chat.seed_signed_message(&id, "stream write a fibonacci function")
         .await;
     eventually("the model's title", || async {
         let (_, t) = chat.get(&format!("/api/threads/{id}")).await;
@@ -315,7 +315,7 @@ async fn a_finished_job_gets_a_description_and_a_persons_edit_is_final(backend: 
 
     // the agent says a sentence: two messages, which is what the task wants
     let id = chat
-        .seed_thread("plain", "talk to me about the test", None)
+        .seed_signed_thread("plain", "talk to me about the test")
         .await;
     chat.wait_state(&id, "done").await;
     eventually("the model's description", || async {

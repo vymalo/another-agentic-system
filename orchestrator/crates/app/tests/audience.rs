@@ -503,7 +503,7 @@ async fn a_thread_whose_agent_the_person_may_no_longer_use_is_read_only_not_hidd
         .create_thread(&holder, new_thread("helper", "echo hi"))
         .await
         .unwrap();
-    app.post_message(&holder, t.id, "echo more".to_owned())
+    app.post_message(&holder, t.id, "echo more".to_owned(), None)
         .await
         .unwrap();
 
@@ -535,12 +535,12 @@ async fn a_thread_whose_agent_the_person_may_no_longer_use_is_read_only_not_hidd
         assert_eq!(error.class(), ErrorClass::Forbidden);
     };
     refused(
-        app.post_message(&holder, t.id, "again".to_owned())
+        app.post_message(&holder, t.id, "again".to_owned(), None)
             .await
             .unwrap_err(),
     );
     refused(
-        app.stop_and_send(&holder, t.id, "stop".to_owned())
+        app.stop_and_send(&holder, t.id, "stop".to_owned(), None)
             .await
             .unwrap_err(),
     );
@@ -610,7 +610,7 @@ async fn a_thread_whose_agent_the_person_may_no_longer_use_is_read_only_not_hidd
 
     // and when the audience takes them in again, they can write
     registry.add(entry("helper", for_those_holding("helper")));
-    app.post_message(&holder, t.id, "welcome back".to_owned())
+    app.post_message(&holder, t.id, "welcome back".to_owned(), None)
         .await
         .unwrap();
 }
@@ -627,7 +627,7 @@ async fn an_agent_the_registry_no_longer_lists_is_not_a_refusal_of_the_audience(
         .await
         .unwrap();
     registry.remove(&AgentId::new("helper"));
-    app.post_message(&user(), t.id, "echo more".to_owned())
+    app.post_message(&user(), t.id, "echo more".to_owned(), None)
         .await
         .unwrap();
 }
@@ -648,7 +648,7 @@ async fn a_registry_that_cannot_say_does_not_let_a_message_through_to_a_registry
         .unwrap();
     registry.set_down(true);
     let err = app
-        .post_message(&user(), t.id, "echo more".to_owned())
+        .post_message(&user(), t.id, "echo more".to_owned(), None)
         .await
         .unwrap_err();
     assert!(
@@ -656,7 +656,7 @@ async fn a_registry_that_cannot_say_does_not_let_a_message_through_to_a_registry
         "{err:?}"
     );
     // a static agent is not the registry's
-    app.post_message(&user(), plain.id, "echo more".to_owned())
+    app.post_message(&user(), plain.id, "echo more".to_owned(), None)
         .await
         .unwrap();
 }

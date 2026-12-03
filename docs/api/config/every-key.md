@@ -7,8 +7,9 @@ This page is part of [The orchestrator's configuration file](../config.md).
 **Now** is built (S9; the `artifacts` keys by S10 and S11, the `auth` keys by S14 and S15, the `models`, `tasks` and `ui` keys by S18); **reserved** names the PR and the ADR that bring it. "Replaces" is the environment variable
 (and flag) of today; during the transition release it still works and wins over the file, with a warning naming the
 variable and the key ([ADR 0034](../../architecture/09-architecture-decisions.md)). A
-secret variable of today stands for a reference to itself: `ORCH_MODEL_API_KEY` set means
-`models.endpoints.default.apiKey: { env: ORCH_MODEL_API_KEY }`.
+secret variable of today stands for a reference to itself (`ORCH_DATABASE_URL` set means `database.url: { env: ORCH_DATABASE_URL }`).
+`ORCH_MODEL_API_KEY` and `models.endpoints.<name>.apiKey` were removed (ADR 0123): the orchestrator's own model calls carry the person's
+signed prompt and no key, so a configuration that names either is refused at load.
 
 ### `server`, `log`, `database`, `dispatcher`, `inbox`
 

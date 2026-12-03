@@ -1378,17 +1378,16 @@ pub struct Models {
     pub endpoints: BTreeMap<String, Endpoint>,
 }
 
-/// An OpenAI-compatible endpoint (ADR 0005).
+/// An OpenAI-compatible Responses endpoint (ADR 0005, ADR 0123). It has no key and no bearer: a
+/// call carries the person's signed prompt, and in a deployment the base URL is the
+/// orchestrator's own signer, which adds the workload signature.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Endpoint {
-    /// The base URL, up to and not including `/chat/completions`, `http` or `https`: written
-    /// here, or read from `{ env: NAME }` or `{ file: PATH }` when it is kept in a secret store.
-    /// Replaces `ORCH_MODEL_BASE_URL`.
+    /// The base URL, up to and not including `/responses`, `http` or `https`: written here, or
+    /// read from `{ env: NAME }` or `{ file: PATH }` when it is kept in a secret store. Replaces
+    /// `ORCH_MODEL_BASE_URL`.
     pub base_url: UrlRef,
-    /// The bearer token the endpoint wants, when it wants one. Replaces `ORCH_MODEL_API_KEY`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub api_key: Option<SecretRef>,
     /// Seconds one question may take, at least 1 (default 20). Replaces
     /// `ORCH_MODEL_TIMEOUT_SECS`.
     #[serde(default = "default_model_timeout_secs")]

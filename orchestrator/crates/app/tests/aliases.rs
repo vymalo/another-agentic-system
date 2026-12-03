@@ -209,7 +209,9 @@ async fn a_thread_created_before_the_rename_keeps_working() {
     );
     // the person may still write to it: `agent.invoke` is asked about the agent the alias names,
     // and the registry finds the agent
-    let sent = app.post_message(&alice(), old.id, "again".to_owned()).await;
+    let sent = app
+        .post_message(&alice(), old.id, "again".to_owned(), None)
+        .await;
     assert!(
         !matches!(sent, Err(AppError::Forbidden { .. } | AppError::NotFound)),
         "{sent:?}"

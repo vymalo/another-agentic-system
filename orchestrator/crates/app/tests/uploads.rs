@@ -815,7 +815,7 @@ async fn a_refused_upload_of_a_content_the_thread_keeps_already_leaves_the_objec
 
     // job 2: the person writes again (the scripted agent plays "files" for a text that begins with
     // it), and the agent asks for a slot that lies about the size
-    app.post_message(&alice(), thread, "files again".to_owned())
+    app.post_message(&alice(), thread, "files again".to_owned(), None)
         .await
         .unwrap();
     let second = UploadCaller {

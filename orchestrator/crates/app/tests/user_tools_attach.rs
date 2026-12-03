@@ -869,7 +869,7 @@ async fn an_owner_who_holds_the_permission_keeps_their_servers_across_a_message(
     let mine = rig.server(&alice(), UserToolServerState::Connected).await;
     let thread = ended_with(&rig, &[mine.as_str(), "docs-1"]).await;
     rig.app
-        .post_message(&alice(), thread.id, "again".to_owned())
+        .post_message(&alice(), thread.id, "again".to_owned(), None)
         .await
         .unwrap();
     let after = rig.app.get_thread(&alice().user, thread.id).await.unwrap();
@@ -891,7 +891,7 @@ async fn the_next_message_of_an_owner_who_lost_the_permission_detaches_their_ser
 
     // the permission is taken away; the next message of the owner starts a job
     rig.app
-        .post_message(&alice_revoked(), thread.id, "again".to_owned())
+        .post_message(&alice_revoked(), thread.id, "again".to_owned(), None)
         .await
         .unwrap();
     let after = rig.app.get_thread(&alice().user, thread.id).await.unwrap();
@@ -948,7 +948,7 @@ async fn every_entry_that_starts_a_job_detaches_what_the_owner_may_no_longer_use
 
     let thread = ended_with(&rig, &[mine.as_str(), "docs-1"]).await;
     rig.app
-        .stop_and_send(&alice_revoked(), thread.id, "stop".to_owned())
+        .stop_and_send(&alice_revoked(), thread.id, "stop".to_owned(), None)
         .await
         .unwrap();
     let after = rig.app.get_thread(&alice().user, thread.id).await.unwrap();
@@ -1008,7 +1008,7 @@ async fn a_message_of_someone_with_no_servers_of_their_own_attached_writes_no_ex
     let rig = Rig::full();
     let thread = ended_with(&rig, &["docs-1"]).await;
     rig.app
-        .post_message(&alice_revoked(), thread.id, "again".to_owned())
+        .post_message(&alice_revoked(), thread.id, "again".to_owned(), None)
         .await
         .unwrap();
     let log = rig.events(&alice(), thread.id).await;
@@ -1027,7 +1027,7 @@ async fn the_person_who_starts_a_job_is_always_the_owner_of_the_thread() {
     let admin = principal("admin@example.com", &["user", "admin", "maker"]);
     let refused = rig
         .app
-        .post_message(&admin, thread.id, "hello".to_owned())
+        .post_message(&admin, thread.id, "hello".to_owned(), None)
         .await;
     assert!(matches!(refused, Err(AppError::NotFound)), "{refused:?}");
 }
@@ -1082,7 +1082,7 @@ async fn a_message_of_a_person_without_the_permission_keeps_a_deployment_server_
     app.set_tools(&who, thread.id, vec!["u-docs".to_owned()])
         .await
         .unwrap();
-    app.post_message(&who, thread.id, "again".to_owned())
+    app.post_message(&who, thread.id, "again".to_owned(), None)
         .await
         .unwrap();
     let after = app.get_thread(&who, thread.id).await.unwrap();

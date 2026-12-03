@@ -141,7 +141,7 @@ async fn a_user_sees_and_changes_only_their_own_threads() {
         is_not_found(app.branches(&bob, thread).await);
         is_not_found(app.event_stream(&bob, thread, 0).await.map(|_| ()));
         is_not_found(app.thread_feed(&bob, thread, 0).await.map(|_| ()));
-        is_not_found(app.post_message(&bob, thread, "hi".into()).await);
+        is_not_found(app.post_message(&bob, thread, "hi".into(), None).await);
         is_not_found(app.cancel(&bob, thread).await);
         is_not_found(app.rename_thread(&bob, thread, "Theirs").await);
         is_not_found(app.describe_thread(&bob, thread, "About").await);
@@ -215,7 +215,7 @@ async fn an_administrator_reads_and_changes_only_their_own_threads() {
                 .await
                 .map(|_| ()),
         );
-        is_not_found(app.post_message(&root, thread, "hi".into()).await);
+        is_not_found(app.post_message(&root, thread, "hi".into(), None).await);
         is_not_found(app.cancel(&root, thread).await);
         is_not_found(app.rename_thread(&root, thread, "Root's").await);
         is_not_found(app.describe_thread(&root, thread, "About").await);
@@ -286,7 +286,7 @@ async fn an_administrator_reads_and_changes_only_their_own_threads() {
     );
     assert!(app.cancel(&root, mine.id).await.is_ok());
     assert!(
-        app.post_message(&root, mine.id, "again".into())
+        app.post_message(&root, mine.id, "again".into(), None)
             .await
             .is_ok()
     );
@@ -426,7 +426,7 @@ async fn a_role_without_a_permission_is_refused_whatever_is_asked_for() {
     // The same refusal for an id that exists and one that does not: it says nothing of threads.
     for id in [t.id, ThreadId(uuid::Uuid::from_u128(9))] {
         assert_eq!(
-            forbidden(app.post_message(&reader, id, "x".into()).await),
+            forbidden(app.post_message(&reader, id, "x".into(), None).await),
             Permission::ThreadWrite
         );
         assert_eq!(
@@ -525,12 +525,16 @@ async fn roles_are_unioned() {
     let only_reads = principal("alice@example.com", &["reads"]);
     // The union reads the person's own thread (from `reads`) and writes in it (from `writes`).
     assert!(app.get_thread(&both, t.id).await.is_ok());
-    assert!(app.post_message(&both, t.id, "x".into()).await.is_ok());
+    assert!(
+        app.post_message(&both, t.id, "x".into(), None)
+            .await
+            .is_ok()
+    );
     assert!(started(&app, &both, "plain").await.owner == both.user);
     // Reading alone does not write, nor start anything.
     assert!(app.get_thread(&only_reads, t.id).await.is_ok());
     assert_eq!(
-        forbidden(app.post_message(&only_reads, t.id, "x".into()).await),
+        forbidden(app.post_message(&only_reads, t.id, "x".into(), None).await),
         Permission::ThreadWrite
     );
     assert_eq!(
@@ -543,7 +547,7 @@ async fn roles_are_unioned() {
     // No union of roles reaches another person's thread.
     let bob = principal("bob@example.com", &["reads", "writes"]);
     is_not_found(app.get_thread(&bob, t.id).await);
-    is_not_found(app.post_message(&bob, t.id, "x".into()).await);
+    is_not_found(app.post_message(&bob, t.id, "x".into(), None).await);
 }
 
 #[tokio::test]
@@ -612,7 +616,7 @@ async fn agents_are_listed_described_and_invoked_by_the_roles_that_name_them() {
     // invoked by the message. What does not invoke the agent still works.
     let on_coder = started(&app, &full, "coder").await;
     assert_eq!(
-        forbidden(app.post_message(&chat, on_coder.id, "x".into()).await),
+        forbidden(app.post_message(&chat, on_coder.id, "x".into(), None).await),
         Permission::AgentInvoke
     );
     assert_eq!(

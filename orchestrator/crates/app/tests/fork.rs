@@ -22,7 +22,7 @@ async fn two_turns(w: &World, app: &std::sync::Arc<TestApp>) -> ThreadRecord {
     let run = spawn_dispatcher(app, fast(), "d1");
     let t = create(app, &alice(), "plain", "echo one").await;
     wait_state(app, &alice(), t.id, ThreadState::Done).await;
-    app.post_message(&alice(), t.id, "echo two".to_owned())
+    app.post_message(&alice(), t.id, "echo two".to_owned(), None)
         .await
         .unwrap();
     eventually("the second turn to finish", || async {
@@ -163,7 +163,7 @@ async fn the_next_message_of_a_fork_starts_the_next_job_in_its_own_context() {
         .unwrap()
         .thread;
     let run = spawn_dispatcher(&app, fast(), "d1");
-    app.post_message(&alice(), fork.id, "echo three".to_owned())
+    app.post_message(&alice(), fork.id, "echo three".to_owned(), None)
         .await
         .unwrap();
     eventually("the fork's turn to finish", || async {
@@ -623,12 +623,12 @@ async fn the_first_task_of_a_fork_is_told_the_conversation_and_a_later_one_is_no
         .unwrap()
         .thread;
     let run = spawn_dispatcher(&app, fast(), "d1");
-    app.post_message(&alice(), fork.id, "echo three".to_owned())
+    app.post_message(&alice(), fork.id, "echo three".to_owned(), None)
         .await
         .unwrap();
     // the copy holds one finished turn; its own finish is the second `done`
     finished_jobs(&app, fork.id, 2).await;
-    app.post_message(&alice(), fork.id, "echo four".to_owned())
+    app.post_message(&alice(), fork.id, "echo four".to_owned(), None)
         .await
         .unwrap();
     finished_jobs(&app, fork.id, 3).await;
@@ -682,7 +682,7 @@ async fn a_fork_continued_by_another_agent_is_told_which_agent_said_the_earlier_
         .await
         .unwrap()
         .thread;
-    app.post_message(&alice(), own.id, "echo own".to_owned())
+    app.post_message(&alice(), own.id, "echo own".to_owned(), None)
         .await
         .unwrap();
     // another agent continues
@@ -693,7 +693,7 @@ async fn a_fork_continued_by_another_agent_is_told_which_agent_said_the_earlier_
         .await
         .unwrap()
         .thread;
-    app.post_message(&alice(), other.id, "echo other".to_owned())
+    app.post_message(&alice(), other.id, "echo other".to_owned(), None)
         .await
         .unwrap();
     finished_jobs(&app, own.id, 2).await;
@@ -746,7 +746,7 @@ async fn a_retry_of_the_first_task_of_a_fork_tells_the_same_words() {
     w.agent
         .fail_next_sends(1, || AgentError::unreachable("boom"));
     let run = spawn_dispatcher(&app, fast(), "d1");
-    app.post_message(&alice(), fork.id, "echo three".to_owned())
+    app.post_message(&alice(), fork.id, "echo three".to_owned(), None)
         .await
         .unwrap();
     finished_jobs(&app, fork.id, 2).await;
@@ -775,7 +775,7 @@ async fn a_fork_of_a_fork_is_told_the_copy_it_has_of_everything_before_it() {
         .await
         .unwrap()
         .thread;
-    app.post_message(&alice(), a.id, "echo a2".to_owned())
+    app.post_message(&alice(), a.id, "echo a2".to_owned(), None)
         .await
         .unwrap();
     finished_jobs(&app, a.id, 2).await;
@@ -796,7 +796,7 @@ async fn a_fork_of_a_fork_is_told_the_copy_it_has_of_everything_before_it() {
         .await
         .unwrap()
         .thread;
-    app.post_message(&alice(), b.id, "echo b3".to_owned())
+    app.post_message(&alice(), b.id, "echo b3".to_owned(), None)
         .await
         .unwrap();
     finished_jobs(&app, b.id, 3).await;
@@ -1179,7 +1179,7 @@ async fn a_resend_with_the_same_id_attaches_to_the_fork_and_writes_no_second_mes
 
     // the response was lost: the same request again, even though the parent has gone on since
     // (its turn is open now, which a new fork of it could not copy)
-    app.post_message(&alice(), parent.id, "echo more".to_owned())
+    app.post_message(&alice(), parent.id, "echo more".to_owned(), None)
         .await
         .unwrap();
     let again = app

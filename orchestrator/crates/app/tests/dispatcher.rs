@@ -70,7 +70,7 @@ async fn a_thread_that_began_with_its_own_id_as_context_keeps_using_it() {
     .unwrap();
     let run = spawn_dispatcher(&app, fast(), "d1");
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
-    app.post_message(&alice(), t.id, "echo again".to_owned())
+    app.post_message(&alice(), t.id, "echo again".to_owned(), None)
         .await
         .unwrap();
     eventually("the second turn to finish", || async {
@@ -153,7 +153,7 @@ async fn a_task_that_ended_before_its_stream_began_ends_the_job() {
     assert_eq!(v["data"]["detail"], "instant hi");
 
     // The next job's task too, though the binding holds the end of the task before it.
-    app.post_message(&alice(), t.id, "instant again".into())
+    app.post_message(&alice(), t.id, "instant again".into(), None)
         .await
         .unwrap();
     eventually("the second job is done", || async {
@@ -191,7 +191,7 @@ async fn blocked_then_follow_up_continues_the_same_task() {
     assert_eq!(v["data"]["detail"], "Which branch?");
 
     let msg = app
-        .post_message(&alice(), t.id, "main".into())
+        .post_message(&alice(), t.id, "main".into(), None)
         .await
         .unwrap();
     assert_eq!(msg.seq, 5);
@@ -366,7 +366,7 @@ async fn exhausted_retries_dead_letter_into_blocked_and_a_follow_up_recovers() {
     .await;
 
     // The user tries again with something that works.
-    app.post_message(&alice(), t.id, "echo again".into())
+    app.post_message(&alice(), t.id, "echo again".into(), None)
         .await
         .unwrap();
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
@@ -388,7 +388,7 @@ async fn permanent_rejection_fails_the_thread_without_retrying() {
     }
     assert_eq!(w.agent.sends().len(), 1);
     // A finished thread is not closed: the next message starts the next job (ADR 0020).
-    app.post_message(&alice(), t.id, "echo more".into())
+    app.post_message(&alice(), t.id, "echo more".into(), None)
         .await
         .unwrap();
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
@@ -417,7 +417,7 @@ async fn a_delegation_carries_the_grant_of_the_threads_tools_and_no_secret() {
     let run = spawn_dispatcher(&app, fast(), "d1");
     let t = create(&app, &alice(), "plain", "echo hi").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
-    app.post_message(&alice(), t.id, "echo again".into())
+    app.post_message(&alice(), t.id, "echo again".into(), None)
         .await
         .unwrap();
     eventually("the second job is done", || async {
@@ -464,7 +464,7 @@ async fn a_follow_up_after_done_is_a_new_task_in_the_same_context() {
     let run = spawn_dispatcher(&app, fast(), "d1");
     let t = create(&app, &alice(), "plain", "echo hi").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
-    app.post_message(&alice(), t.id, "echo again".into())
+    app.post_message(&alice(), t.id, "echo again".into(), None)
         .await
         .unwrap();
     eventually("the second job is done", || async {
@@ -520,7 +520,7 @@ async fn a_message_queued_behind_the_one_that_ended_the_job_starts_the_next_job(
     // Two delegations are queued before anything is sent: the second waits for the first, and
     // by then the thread is done. It used to be dropped ("thread already finished").
     let t = create(&app, &alice(), "plain", "echo one").await;
-    app.post_message(&alice(), t.id, "echo two".into())
+    app.post_message(&alice(), t.id, "echo two".into(), None)
         .await
         .unwrap();
     let run = spawn_dispatcher(&app, fast(), "d1");
@@ -571,7 +571,7 @@ async fn a_stop_typed_during_an_earlier_job_does_not_stop_the_next() {
     .await
     .unwrap();
     // Job 2 starts, then the dispatcher serves the old stop.
-    app.post_message(&alice(), t.id, "gate two".into())
+    app.post_message(&alice(), t.id, "gate two".into(), None)
         .await
         .unwrap();
     let open = w.store.list_open_outbox(t.id).await.unwrap();
@@ -966,7 +966,7 @@ async fn a_stop_right_after_a_follow_up_on_a_done_thread_ends_cancelled_and_neve
     // Job 2's delegation does not reach the agent yet; the binding still holds job 1's task.
     w.agent
         .fail_next_sends(1, || AgentError::unreachable("first try fails"));
-    app.post_message(&alice(), t.id, "echo two".into())
+    app.post_message(&alice(), t.id, "echo two".into(), None)
         .await
         .unwrap();
     unsent_delegate_waits(&w, t.id).await;
@@ -1025,14 +1025,14 @@ async fn a_new_job_opens_a_new_task_even_when_the_last_one_still_waits_for_input
     wait_state(&app, &alice(), t.id, ThreadState::Blocked).await;
     w.agent
         .fail_next_sends(1, || AgentError::Rejected("scripted refusal".to_owned()));
-    app.post_message(&alice(), t.id, "main".into())
+    app.post_message(&alice(), t.id, "main".into(), None)
         .await
         .unwrap();
     wait_state(&app, &alice(), t.id, ThreadState::Failed).await;
     let binding = w.store.get_binding(t.id).await.unwrap().unwrap();
     assert!(binding.task_state.is_some_and(|s| s.is_interrupted()));
 
-    app.post_message(&alice(), t.id, "echo start over".into())
+    app.post_message(&alice(), t.id, "echo start over".into(), None)
         .await
         .unwrap();
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;

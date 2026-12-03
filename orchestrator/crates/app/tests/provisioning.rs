@@ -179,7 +179,7 @@ async fn without_a_provisioner_nothing_changes() {
     let thread = create(&app, &alice(), "coder", "hello").await;
     assert_eq!(thread_count(&app, &alice()).await, 1);
     // and a later message is as it was
-    app.post_message(&alice(), thread.id, "again".to_owned())
+    app.post_message(&alice(), thread.id, "again".to_owned(), None)
         .await
         .unwrap();
 }
@@ -204,7 +204,7 @@ async fn a_message_to_a_suspended_agent_resumes_it_and_waits_until_ready() {
     memory.set_ready_delay(Duration::from_millis(200));
 
     let started = tokio::time::Instant::now();
-    app.post_message(&alice(), thread.id, "wake up".to_owned())
+    app.post_message(&alice(), thread.id, "wake up".to_owned(), None)
         .await
         .unwrap();
     assert!(
@@ -270,8 +270,8 @@ async fn two_messages_at_once_to_a_suspended_agent_make_no_second_one() {
 
     let who = alice();
     let (a, b) = tokio::join!(
-        app.post_message(&who, thread.id, "one".to_owned()),
-        app.post_message(&who, thread.id, "two".to_owned()),
+        app.post_message(&who, thread.id, "one".to_owned(), None),
+        app.post_message(&who, thread.id, "two".to_owned(), None),
     );
     a.unwrap();
     b.unwrap();
@@ -335,7 +335,7 @@ async fn a_not_ready_answer_is_a_timeout_that_names_the_bound_and_writes_nothing
     let before = events(&plain, &alice(), thread.id).await.len();
 
     let err = app
-        .post_message(&alice(), thread.id, "are you there".to_owned())
+        .post_message(&alice(), thread.id, "are you there".to_owned(), None)
         .await
         .unwrap_err();
     let AppError::AgentNotReady { waited, last, .. } = &err else {
@@ -993,7 +993,7 @@ async fn a_message_to_a_provisioned_coder_goes_to_the_persons_own_agent_every_ti
 
     let t = create(&app, &alice(), "coder", "echo hi").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
-    app.post_message(&alice(), t.id, "echo again".to_owned())
+    app.post_message(&alice(), t.id, "echo again".to_owned(), None)
         .await
         .unwrap();
     eventually("the second turn to finish", || async {
@@ -1304,7 +1304,7 @@ async fn the_route_is_recorded_with_the_thread_and_kept_by_the_next_job() {
     let thread = w.store.get_thread(None, id).await.unwrap().unwrap();
     assert_eq!(thread.job.route, Some(AgentId::new(mine())));
     assert_eq!(thread.target.agent_id, AgentId::new("coder"));
-    app.post_message(&alice(), id, "echo again".to_owned())
+    app.post_message(&alice(), id, "echo again".to_owned(), None)
         .await
         .unwrap();
     eventually("the second job", || async {
@@ -1342,7 +1342,7 @@ async fn a_thread_begun_before_provisioning_stays_on_the_shared_agent_and_its_co
         Some(Provisioning::new(memory.clone(), [AgentKind::Coder], BOUND)),
     );
     let (task, token) = spawn_over(&on);
-    on.post_message(&alice(), id, "echo again".to_owned())
+    on.post_message(&alice(), id, "echo again".to_owned(), None)
         .await
         .unwrap();
     eventually("the second message", || async {
@@ -1496,7 +1496,7 @@ async fn a_helper_of_a_routed_thread_is_routed_to_the_same_own_agent() {
         "the helper keeps its parent's route"
     );
     // what the person says in the helper's thread goes to their agent, never to the shared one
-    app.post_message(&alice(), kid.id, "echo again".to_owned())
+    app.post_message(&alice(), kid.id, "echo again".to_owned(), None)
         .await
         .unwrap();
     eventually("the helper's message", || async {
@@ -2787,7 +2787,7 @@ async fn session_row_beside_a_working_job(
             .await;
             wait_in(w, kid.id, ThreadState::Done).await;
             requests
-                .post_message(&alice(), kid.id, "gate more".to_owned())
+                .post_message(&alice(), kid.id, "gate more".to_owned(), None)
                 .await
                 .unwrap();
             wait_in(w, kid.id, ThreadState::Working).await;
@@ -3063,7 +3063,7 @@ async fn a_message_steered_into_a_suspended_own_agent_wakes_it_first() {
         .unwrap();
     registry.remove(&AgentId::new(mine()));
 
-    app.post_message(&alice(), id, "you were wrong since line 1".to_owned())
+    app.post_message(&alice(), id, "you were wrong since line 1".to_owned(), None)
         .await
         .unwrap();
     eventually("the steer reached the own agent", || async {

@@ -98,10 +98,16 @@ trait LogTap: Send + Sync {
         agent: &str,
         text: &str,
         release: Option<&str>,
+        signed: bool,
     ) -> String;
     /// Posts a message to `thread` through the application, as a producer that is not AG-UI.
-    /// Returns the `user_message` event.
-    async fn post_message(&self, user: &str, thread: &str, text: &str) -> Value;
+    /// Returns the `user_message` event. `signed`: the message carries a person's signed prompt.
+    async fn post_message(&self, user: &str, thread: &str, text: &str, signed: bool) -> Value;
+}
+
+/// The signed prompt a test message carries: the orchestrator never verifies it, it only passes it on.
+fn test_prompt() -> orch_core::SignedPrompt {
+    orch_core::SignedPrompt::new("test-envelope".to_owned(), "test-binding".to_owned())
 }
 
 struct AppLog<P: Ports>(Arc<App<P>>);
@@ -130,11 +136,16 @@ impl<P: Ports> LogTap for AppLog<P> {
         agent: &str,
         text: &str,
         release: Option<&str>,
+        signed: bool,
     ) -> String {
-        let thread = self
+        let id = ThreadId(orch_ports::IdGen::new_id(orch_ports::Ports::ids(
+            self.0.ports(),
+        )));
+        let creation = self
             .0
-            .create_thread(
+            .create_thread_as(
                 &UserId::new(user),
+                id,
                 NewThread {
                     title: None,
                     target: AgentTarget {
@@ -143,19 +154,27 @@ impl<P: Ports> LogTap for AppLog<P> {
                     },
                     text: text.to_owned(),
                 },
+                orch_app::Inbound {
+                    signed_prompt: signed.then(test_prompt),
+                    ..orch_app::Inbound::default()
+                },
             )
             .await
             .unwrap();
-        thread.id.to_string()
+        match creation {
+            orch_app::Creation::Created { thread, .. } => thread.id.to_string(),
+            orch_app::Creation::Exists => panic!("a fresh id was taken"),
+        }
     }
 
-    async fn post_message(&self, user: &str, thread: &str, text: &str) -> Value {
+    async fn post_message(&self, user: &str, thread: &str, text: &str, signed: bool) -> Value {
         let event = self
             .0
             .post_message(
                 &UserId::new(user),
                 thread.parse::<ThreadId>().unwrap(),
                 text.to_owned(),
+                signed.then(test_prompt),
             )
             .await
             .unwrap();
@@ -502,7 +521,15 @@ impl Chat {
     /// Needs a client from [`TestInstance::chat`].
     pub async fn seed_thread(&self, agent: &str, text: &str, release: Option<&str>) -> String {
         self.tap()
-            .create_thread(self.user_name(), agent, text, release)
+            .create_thread(self.user_name(), agent, text, release, false)
+            .await
+    }
+
+    /// [`Chat::seed_thread`], the first message carrying a person's signed prompt: the utility calls
+    /// (a title, a description, suggestions) are made only for a thread that has one.
+    pub async fn seed_signed_thread(&self, agent: &str, text: &str) -> String {
+        self.tap()
+            .create_thread(self.user_name(), agent, text, None, true)
             .await
     }
 
@@ -510,7 +537,14 @@ impl Chat {
     /// `user_message` event. Needs a client from [`TestInstance::chat`].
     pub async fn seed_message(&self, thread: &str, text: &str) -> Value {
         self.tap()
-            .post_message(self.user_name(), thread, text)
+            .post_message(self.user_name(), thread, text, false)
+            .await
+    }
+
+    /// [`Chat::seed_message`], carrying a person's signed prompt.
+    pub async fn seed_signed_message(&self, thread: &str, text: &str) -> Value {
+        self.tap()
+            .post_message(self.user_name(), thread, text, true)
             .await
     }
 

@@ -171,7 +171,7 @@ async fn a_spent_allowance_refuses_a_new_thread_and_a_message_and_no_agent_is_ca
     // an earlier thread of the person: a message to it is refused as well
     let earlier = spend(&w, &alice(), 5).await;
     let err = app
-        .post_message(&alice(), earlier, "again".into())
+        .post_message(&alice(), earlier, "again".into(), None)
         .await
         .unwrap_err();
     spent(&err, 1_000, 1_005);
@@ -219,7 +219,7 @@ async fn with_no_allowance_set_the_same_person_passes() {
         Creation::Created { .. }
     ));
     let earlier = spend(&w, &alice(), 1).await;
-    app.post_message(&alice(), earlier, "again".into())
+    app.post_message(&alice(), earlier, "again".into(), None)
         .await
         .unwrap();
 }

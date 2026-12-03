@@ -2232,7 +2232,7 @@ async fn once_the_owner_loses_the_permission_the_next_message_detaches_the_serve
     // while the owner holds the permission the server is on the endpoint, and a message changes nothing
     assert!(tool_names(&client).await.contains(&format!("{id}__echo")));
     r.app
-        .post_message(&Rig::alice(), thread, "carry on".to_owned())
+        .post_message(&Rig::alice(), thread, "carry on".to_owned(), None)
         .await
         .unwrap();
     assert!(
@@ -2244,7 +2244,7 @@ async fn once_the_owner_loses_the_permission_the_next_message_detaches_the_serve
     // the permission is taken away; the owner's next message (sent while the job runs) is the
     // moment the application takes the server off the thread
     r.app
-        .post_message(&alice_limited(), thread, "and again".to_owned())
+        .post_message(&alice_limited(), thread, "and again".to_owned(), None)
         .await
         .unwrap();
     let record = r.app.get_thread(&Rig::alice(), thread).await.unwrap();

@@ -23,7 +23,7 @@ async fn a_delegation_notes_what_the_agents_card_says_and_a_second_one_notes_not
     assert_eq!(b.job, 1);
 
     // the next job: the same card says the same, so nothing is added and the conversation keeps it
-    app.post_message(&alice(), t.id, "echo two".to_owned())
+    app.post_message(&alice(), t.id, "echo two".to_owned(), None)
         .await
         .unwrap();
     eventually("the second job to finish", || async {

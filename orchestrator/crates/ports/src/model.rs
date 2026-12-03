@@ -3,7 +3,7 @@
 //! The orchestrator's own use of a model is small: the utility tasks of ADR 0035, the title of a
 //! thread and its description, each written from the conversation (`orch_core::task_prompt`). It is
 //! not an agent, it has no tools and no memory, and it speaks the one protocol every model endpoint
-//! speaks (an OpenAI-compatible chat completion, ADR 0005). A request names the **endpoint** it is
+//! speaks (an OpenAI-compatible Responses call, ADR 0005, ADR 0123). A request names the **endpoint** it is
 //! for, by the name the configuration gives it, so one deployment can ask several providers. The
 //! port is what the dispatcher calls, so a deployment without a model (`NoModel`) and a test with a
 //! scripted one (`memory::ScriptedModel`) are the same code path.
@@ -29,15 +29,11 @@ pub struct ChatRequest {
     pub user: String,
     /// Most tokens of answer.
     pub max_tokens: u32,
-    /// The lease the deployment's model injector resolves for this call (ADR 0084), or `None`
-    /// when it asks the endpoint directly.
-    ///
-    /// It is a **selector, not proof**: the caller (this process) asserts it, and the injector
-    /// answers the run's lease by it. A compromised dispatcher can name another person's run —
-    /// exactly the exposure `X-Run-Id` already has. The boundary is "a trusted service asserts a
-    /// selection", never "the selector is the caller's identity". The person and the account come
-    /// from the binding a trusted writer made, never from the request.
-    pub run: Option<crate::RunId>,
+    /// The person's signed prompt of the message the call summarises (ADR 0123): the envelope and
+    /// its binding, which the endpoint checks and bills against. A call with none is not made:
+    /// the caller skips it. The orchestrator holds no key and no bearer for this call; the
+    /// workload signature is the signer's, added on the way out.
+    pub signed_prompt: Option<orch_core::SignedPrompt>,
 }
 
 /// The model's answer, as text.
@@ -84,7 +80,7 @@ pub enum ModelError {
     /// The endpoint refused the credential, or wants one it was not given.
     #[error("model refused the credentials")]
     Unauthenticated,
-    /// The endpoint answered something that is not a chat completion. Retryable (bounded).
+    /// The endpoint answered something that is not a Responses answer. Retryable (bounded).
     #[error("model protocol error: {detail}")]
     Protocol {
         /// What was unexpected, without URLs or secrets.
@@ -93,6 +89,14 @@ pub enum ModelError {
         #[source]
         source: Option<BoxError>,
     },
+    /// The endpoint says the person's signed prompt is too old (`403 prompt_expired`). Nothing can
+    /// be done until the person's next signed message: the caller skips the call, without a log.
+    #[error("the person's signed prompt has expired")]
+    PromptExpired,
+    /// The endpoint refused the person's signed prompt (`403 prompt_signature_invalid`). The
+    /// caller skips the call and warns, never with the value.
+    #[error("the person's signed prompt was refused")]
+    PromptInvalid,
     /// This deployment has no model to ask ([`NoModel`]), or none at the endpoint the request
     /// names.
     #[error("no model is configured")]
@@ -132,6 +136,8 @@ impl ModelError {
             other @ (ModelError::RateLimited { .. }
             | ModelError::Rejected(_)
             | ModelError::Unauthenticated
+            | ModelError::PromptExpired
+            | ModelError::PromptInvalid
             | ModelError::NotConfigured) => other,
         }
     }
@@ -144,6 +150,8 @@ impl Classify for ModelError {
             ModelError::RateLimited { .. } => ErrorClass::RateLimited,
             ModelError::Rejected(_) => ErrorClass::Invalid,
             ModelError::Unauthenticated => ErrorClass::Unauthenticated,
+            ModelError::PromptExpired => ErrorClass::Rejected,
+            ModelError::PromptInvalid => ErrorClass::Invalid,
             ModelError::NotConfigured => ErrorClass::Unsupported,
         }
     }
@@ -154,6 +162,8 @@ impl Classify for ModelError {
             ModelError::Unreachable { .. }
             | ModelError::Rejected(_)
             | ModelError::Unauthenticated
+            | ModelError::PromptExpired
+            | ModelError::PromptInvalid
             | ModelError::Protocol { .. }
             | ModelError::NotConfigured => None,
         }
@@ -176,7 +186,7 @@ mod tests {
 
     #[test]
     fn every_error_has_the_class_that_says_what_to_do() {
-        let cases: [(ModelError, ErrorClass); 6] = [
+        let cases: [(ModelError, ErrorClass); 8] = [
             (ModelError::unreachable("down"), ErrorClass::Transient),
             (ModelError::protocol("not json"), ErrorClass::Transient),
             (
@@ -190,6 +200,8 @@ mod tests {
                 ErrorClass::Invalid,
             ),
             (ModelError::Unauthenticated, ErrorClass::Unauthenticated),
+            (ModelError::PromptExpired, ErrorClass::Rejected),
+            (ModelError::PromptInvalid, ErrorClass::Invalid),
             (ModelError::NotConfigured, ErrorClass::Unsupported),
         ];
         for (err, class) in cases {
@@ -214,7 +226,7 @@ mod tests {
             system: "s".into(),
             user: "u".into(),
             max_tokens: 10,
-            run: None,
+            signed_prompt: None,
         };
         let answer = NoModel.complete(&request).await;
         assert!(

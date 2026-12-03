@@ -176,13 +176,6 @@ spec:
               readOnly: true
             {{- end }}
             {{- end }}
-            {{- if include "agentic.injector.tokenReview" . }}
-            {{- /* The orchestrator's own model calls (titles, descriptions): the key it presents is its service-account
-                   token for the injector's audience, read again at each call so a rotation is picked up (card ANR-670). */}}
-            - name: model-token
-              mountPath: /run/secrets/model-injector
-              readOnly: true
-            {{- end }}
             {{- if not (include "agentic.artifactsS3" .) }}
             - name: artifacts
               mountPath: /var/lib/orchestrator/artifacts
@@ -201,14 +194,6 @@ spec:
             items:
               - key: thread-tools-secret
                 path: thread-tools-secret
-              {{- if include "agentic.hasModel" . }}
-              - key: model-api-key
-                path: model-api-key
-              {{- if include "agentic.modelBaseUrlFromSecret" . }}
-              - key: model-base-url
-                path: model-base-url
-              {{- end }}
-              {{- end }}
               {{- if include "agentic.toolServer.websearch.bearer" . }}
               - key: search-mcp-token
                 path: search-mcp-token
@@ -293,15 +278,6 @@ spec:
                 path: {{ base $b.path | quote }}
           {{- end }}
         {{- end }}
-        {{- end }}
-        {{- if include "agentic.injector.tokenReview" . }}
-        - name: model-token
-          projected:
-            sources:
-              - serviceAccountToken:
-                  audience: {{ include "agentic.injector.orchestratorAudience" . | quote }}
-                  expirationSeconds: 3600
-                  path: token
         {{- end }}
         {{- if not (include "agentic.db.pooler" .) }}
         - name: db

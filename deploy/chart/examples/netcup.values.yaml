@@ -16,6 +16,8 @@ chat:
   model: chat
 orchestrator:
   tasks:
+    # PLACEHOLDER: the orchestrator's own another-signer (ADR 0123), which signs its titles' and descriptions' model calls.
+    baseUrl: http://127.0.0.1:8090/openai/v1
     title:
       model: title
     description:

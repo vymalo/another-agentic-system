@@ -297,7 +297,7 @@ async fn run(world: &World, name: &str) -> Vec<Value> {
             world
                 .model
                 .then_answer("The person wants a plan for a test.");
-            let id = chat.seed_thread("plain", "talk to me", None).await;
+            let id = chat.seed_signed_thread("plain", "talk to me").await;
             chat.wait_state(&id, "done").await;
             eventually("the model's description", || async {
                 chat.events(&id)

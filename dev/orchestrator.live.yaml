@@ -3,8 +3,8 @@
 # dev/agents.live.yaml at the same path as ever. A whole file, not a patch: there is no layering (ADR 0034).
 #
 # What differs from dev/orchestrator.yaml: no `models` and no `tasks`. The model that writes the thread titles is the real
-# one, and its address, key and name come from `.env`, which a YAML file cannot read, so compose.live.yaml sets the
-# variables ORCH_MODEL_BASE_URL, ORCH_MODEL_API_KEY and ORCH_TITLE_MODEL from MODEL_BASE_URL, MODEL_API_KEY and
+# one, and its address and name come from `.env`, which a YAML file cannot read, so compose.live.yaml sets the
+# variables ORCH_MODEL_BASE_URL and ORCH_TITLE_MODEL from MODEL_BASE_URL and
 # TITLE_MODEL (else MODEL). They are the legacy way to say `models.endpoints.default` and `tasks.title`, and the
 # orchestrator logs one warning for each at startup; they stay until the variables are removed (ADR 0034), when this file
 # names the endpoint and the model and reads the key with `apiKey: { env: MODEL_API_KEY }`.

@@ -409,7 +409,7 @@ async fn the_verifier_is_not_told_the_conversation_a_fork_of_the_authors_thread_
     // a thread of two messages, the first of which the worker answered; the second is edited into
     // a fork, whose worker (played by the test) pushes and finishes
     let parent = verifying(&w, &app).await;
-    app.post_message(&alice(), parent.id, "and mind the style".into())
+    app.post_message(&alice(), parent.id, "and mind the style".into(), None)
         .await
         .unwrap();
     let second = events(&app, &alice(), parent.id)
@@ -697,7 +697,7 @@ async fn a_verification_that_is_over_is_dropped_without_asking() {
     let t = verifying(&w, &app).await;
     let row = verify_row(&w, &t).await;
     // The user wrote before the row was served: the verification is abandoned.
-    app.post_message(&alice(), t.id, "wait, also the logout".into())
+    app.post_message(&alice(), t.id, "wait, also the logout".into(), None)
         .await
         .unwrap();
     w.store

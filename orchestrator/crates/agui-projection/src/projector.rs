@@ -101,6 +101,25 @@ pub struct ThreadMeta {
     pub child: Option<ChildMeta>,
 }
 
+impl ThreadMeta {
+    /// The meta of the thread `thread` as the store holds it. The helper and `keep_open` are fixed
+    /// when the session opens, so the current ledger gives the card the same on every replay of
+    /// the log.
+    pub fn of(thread: &orch_core::ThreadRecord) -> Self {
+        ThreadMeta {
+            thread_id: thread.id,
+            title: thread.title.clone(),
+            description: thread.description.clone(),
+            target: thread.target.clone(),
+            gate: thread.job.gate.clone(),
+            child: thread.job.child.as_ref().map(|c| ChildMeta {
+                agent: c.agent.clone(),
+                keep_open: c.keep_open,
+            }),
+        }
+    }
+}
+
 /// The helper a child thread is a session of, as the thread's ledger has it (`ThreadMeta::child`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChildMeta {

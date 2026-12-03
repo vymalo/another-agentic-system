@@ -90,6 +90,12 @@ pub enum ErrorKind {
         /// The change that brings it, for example `PR S18 (ADR 0035)`.
         by: &'static str,
     },
+    /// A key that was removed, and what replaces it.
+    #[error("was removed: {why}; remove the key")]
+    Removed {
+        /// What replaces it and why.
+        why: &'static str,
+    },
     /// A required key is missing.
     #[error("required key is missing")]
     Missing,

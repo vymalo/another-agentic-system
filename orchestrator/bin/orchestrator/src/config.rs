@@ -974,7 +974,8 @@ pub struct Args {
     #[arg(long, env = "ORCH_MODEL_BASE_URL", value_name = "URL")]
     pub model_base_url: Option<String>,
 
-    /// The bearer token the model endpoint wants, when it wants one. Never logged.
+    /// **Removed** (ADR 0123): the orchestrator holds no model key and sends no bearer. It is read
+    /// only to refuse a deployment that still sets it. Never logged.
     #[arg(
         long,
         env = "ORCH_MODEL_API_KEY",
@@ -1438,9 +1439,9 @@ pub struct Config {
     /// (`asks` of the file): what an ask is checked against (ADR 0026).
     pub asks: AskLimits,
     /// `models.endpoints` and `tasks` of the configuration file, or, from the environment alone,
-    /// `ORCH_TITLE_MODEL`, `ORCH_MODEL_BASE_URL`, `ORCH_MODEL_API_KEY` and
+    /// `ORCH_TITLE_MODEL`, `ORCH_MODEL_BASE_URL` and
     /// `ORCH_MODEL_TIMEOUT_SECS` (the endpoint `default` and the title task): the models the
-    /// orchestrator asks itself. No task turns that task off. Its `Debug` never shows a key.
+    /// orchestrator asks itself. No task turns that task off. Its `Debug` never shows the address of a deployment that keeps it in a secret store.
     pub models: ModelsSettings,
     /// `ui` of the configuration file: what `GET /api/config` says to the web.
     pub public: PublicConfig,
@@ -1640,6 +1641,27 @@ impl Config {
         )
     }
 
+    /// Refuses a variable that was removed and would otherwise do nothing, silently. Today:
+    /// `ORCH_MODEL_API_KEY` (ADR 0123). A blank value counts as unset.
+    ///
+    /// # Errors
+    /// [`ConfigError::Document`] naming the variable and why, never its value.
+    pub fn refuse_removed_variables(args: &Args) -> Result<(), ConfigError> {
+        let set = args
+            .model_api_key
+            .as_deref()
+            .is_some_and(|v| !v.trim().is_empty());
+        if set {
+            return Err(ConfigError::Document(vec![
+                "ORCH_MODEL_API_KEY: was removed: the orchestrator holds no model key and sends no \
+                 bearer (ADR 0123); a utility call carries the person's signed prompt and goes to \
+                 the orchestrator's own signer; unset the variable"
+                    .to_owned(),
+            ]));
+        }
+        Ok(())
+    }
+
     /// Validates `args`. `env` looks up the variables named by agents' `tokenEnv`, and `read`
     /// returns the contents of `AGENTS_FILE`. An empty (or all-whitespace) value counts as unset.
     pub fn load(
@@ -1647,6 +1669,7 @@ impl Config {
         env: impl Fn(&str) -> Option<String>,
         read: impl Fn(&Path) -> io::Result<String>,
     ) -> Result<Self, ConfigError> {
+        Self::refuse_removed_variables(&args)?;
         Self::load_with(args, Resolved::default(), env, read)
     }
 
@@ -1991,7 +2014,6 @@ impl Config {
         let from_variables = model_settings(
             clean(args.title_model),
             clean(args.model_base_url),
-            clean(args.model_api_key),
             clean(args.model_timeout_secs),
         )?;
         let models = resolved.models.unwrap_or(from_variables);
@@ -2278,12 +2300,6 @@ pub struct EndpointSettings {
     /// file keeps the URL in a secret store instead of writing it. What is shown of the
     /// endpoint then, in place of the URL.
     pub base_url_ref: Option<orch_config::SecretRef>,
-    /// The bearer token, when the endpoint wants one.
-    pub api_key: Option<SecretString>,
-    /// The file the bearer is read from at each call, when the reference was a `{ file }` with an
-    /// absolute path (a projected service-account token a deployment rotates). The endpoint's key
-    /// is still read once at startup: this only refreshes it.
-    pub api_key_file: Option<std::path::PathBuf>,
     /// How long one question may take.
     pub timeout: Duration,
 }
@@ -2303,11 +2319,6 @@ impl fmt::Debug for EndpointSettings {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("EndpointSettings")
             .field("base_url", &self.shown_url())
-            .field("api_key", &self.api_key.as_ref().map(|_| "<redacted>"))
-            .field(
-                "api_key_file",
-                &self.api_key_file.as_ref().map(|_| "<file>"),
-            )
             .field("timeout", &self.timeout)
             .finish()
     }
@@ -2319,7 +2330,6 @@ impl fmt::Debug for EndpointSettings {
 fn model_settings(
     title_model: Option<String>,
     base_url: Option<String>,
-    api_key: Option<String>,
     timeout_secs: Option<String>,
 ) -> Result<ModelsSettings, ConfigError> {
     let timeout = number(
@@ -2351,8 +2361,6 @@ fn model_settings(
             EndpointSettings {
                 base_url,
                 base_url_ref: None,
-                api_key: api_key.map(SecretString::from),
-                api_key_file: None,
                 timeout,
             },
         )]),
@@ -3882,10 +3890,7 @@ mod tests {
         assert!(app.public.ui.show_descriptions);
         // the endpoint variables alone turn nothing on
         let mut env = base();
-        env.extend([
-            ("ORCH_MODEL_BASE_URL", "https://api.example.com/v1"),
-            ("ORCH_MODEL_API_KEY", "sk-secret"),
-        ]);
+        env.extend([("ORCH_MODEL_BASE_URL", "https://api.example.com/v1")]);
         assert!(load(&env, AGENTS).unwrap().models.tasks.is_empty());
     }
 
@@ -3899,7 +3904,6 @@ mod tests {
         ));
 
         env.push(("ORCH_MODEL_BASE_URL", "https://api.example.com/v1/"));
-        env.push(("ORCH_MODEL_API_KEY", "sk-secret"));
         let cfg = load(&env, AGENTS).unwrap();
         // the endpoint `default` and the title task on it
         let endpoint = &cfg.models.endpoints["default"];
@@ -3974,7 +3978,6 @@ mod tests {
             cfg.app_config().tasks[&TaskKind::Title].timeout,
             Duration::from_secs(7)
         );
-        assert!(cfg.models.endpoints["default"].api_key.is_none());
     }
 
     /// An environment with a registry URL and no `AGENTS_FILE`.

@@ -23,7 +23,7 @@ flowchart LR
   orch -- OpenAI-compatible --> gw[Model endpoint<br/>EAIG / Agent Router · AISIX · …]
 ```
 
-Everything drawn is built. The tools are the servers a deployment lists, relayed to agents. The model endpoint is the orchestrator's own, for thread titles and descriptions. The web serves the UI only; the browser talks to the
+Everything drawn is built. The tools are the servers a deployment lists, relayed to agents. The model endpoint is the orchestrator's own signer, for thread titles, descriptions and suggestions; each call carries the person's signed prompt and the orchestrator holds no model key. The web serves the UI only; the browser talks to the
 orchestrator through the edge. Component, request and state diagrams:
 [Architecture](../architecture.md).
 

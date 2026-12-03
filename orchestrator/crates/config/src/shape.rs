@@ -15,7 +15,7 @@ use schemars::generate::SchemaSettings;
 use serde_json::Value;
 
 use crate::error::{ConfigError, ErrorKind};
-use crate::reserved::reserved;
+use crate::reserved::{removed, reserved};
 use crate::tree::{child, display_key};
 use crate::types::Config;
 
@@ -194,6 +194,9 @@ fn map_error(instance: &str, schema_path: &str, kind: &ValidationErrorKind) -> V
             .iter()
             .map(|name| {
                 let at = child(&path, name);
+                if let Some(r) = removed(&at) {
+                    return ConfigError::new(at, ErrorKind::Removed { why: r.why });
+                }
                 match reserved(&at) {
                     Some(r) => ConfigError::new(at, ErrorKind::Reserved { by: r.by }),
                     None => ConfigError::new(at, ErrorKind::Unknown),

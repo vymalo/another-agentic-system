@@ -24,10 +24,11 @@ pub trait ModelFixture: Send + Sync + 'static {
     /// The adapter under test.
     type Model: ChatModel;
 
-    /// The adapter, built with [`ModelFixture::secret`] as its credential.
+    /// The adapter under test.
     fn model(&self) -> &Self::Model;
 
-    /// The credential the adapter was built with. No error and no debug text may show it.
+    /// The person's envelope every question of the cases carries (ADR 0123). No error and no
+    /// debug text may show it.
     fn secret(&self) -> &str;
 
     /// The name of the one endpoint the adapter holds, which is what a request names. The adapter
@@ -46,8 +47,14 @@ pub trait ModelFixture: Send + Sync + 'static {
     /// The next questions are refused for good (an unknown model, a request it cannot read).
     fn will_reject(&self);
 
-    /// The next questions are refused for the credential.
+    /// The next questions are refused for the credential (a 401 or a plain 403).
     fn will_refuse_the_credential(&self);
+
+    /// The next questions are refused because the person's signed prompt is too old.
+    fn will_say_the_prompt_expired(&self);
+
+    /// The next questions are refused because the person's signed prompt is not valid.
+    fn will_say_the_prompt_invalid(&self);
 
     /// The next questions are answered with something that is not a chat completion.
     fn will_answer_nonsense(&self);
@@ -64,7 +71,10 @@ fn question(f: &impl ModelFixture) -> ChatRequest {
         system: "Reply with a short title.".to_owned(),
         user: "Title this: how do I fix the build?".to_owned(),
         max_tokens: 24,
-        run: None,
+        signed_prompt: Some(orch_core::SignedPrompt::new(
+            f.secret().to_owned(),
+            "binding-bytes".to_owned(),
+        )),
     }
 }
 
@@ -132,19 +142,38 @@ pub async fn a_refused_credential_is_unauthenticated<F: ModelFixture>(f: F) {
     assert!(!err.is_retryable());
 }
 
-/// Whatever went wrong, the credential is in no error text and no debug text.
+/// A signed prompt the endpoint calls expired is its own error, retried by nobody: the call waits
+/// for the person's next signed message.
+pub async fn an_expired_prompt_is_its_own_error<F: ModelFixture>(f: F) {
+    f.will_say_the_prompt_expired();
+    let err = failure(&f).await;
+    assert!(matches!(err, ModelError::PromptExpired), "{err}");
+    assert!(!err.is_retryable());
+}
+
+/// A signed prompt the endpoint refuses is its own error, not a refused credential.
+pub async fn an_invalid_prompt_is_its_own_error<F: ModelFixture>(f: F) {
+    f.will_say_the_prompt_invalid();
+    let err = failure(&f).await;
+    assert!(matches!(err, ModelError::PromptInvalid), "{err}");
+    assert!(!err.is_retryable());
+}
+
+/// Whatever went wrong, the person's envelope is in no error text and no debug text.
 pub async fn the_credential_is_never_in_an_error<F: ModelFixture>(f: F) {
     let secret = f.secret().to_owned();
     assert!(
         !secret.is_empty(),
-        "the fixture must have a credential to hide"
+        "the fixture must have an envelope to hide"
     );
-    for arm in 0..5 {
+    for arm in 0..7 {
         match arm {
             0 => f.will_be_unreachable(),
             1 => f.will_rate_limit(),
             2 => f.will_reject(),
             3 => f.will_refuse_the_credential(),
+            4 => f.will_say_the_prompt_expired(),
+            5 => f.will_say_the_prompt_invalid(),
             _ => f.will_answer_nonsense(),
         }
         let err = failure(&f).await;

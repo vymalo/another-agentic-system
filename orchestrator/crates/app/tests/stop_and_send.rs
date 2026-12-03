@@ -40,7 +40,7 @@ async fn stop_and_send_cancels_the_running_task_and_the_next_task_names_it() {
     wait_state(&app, &alice(), t.id, ThreadState::Working).await;
 
     let message = app
-        .stop_and_send(&alice(), t.id, "echo do X instead".into())
+        .stop_and_send(&alice(), t.id, "echo do X instead".into(), None)
         .await
         .unwrap();
     let EventBody::UserMessage(data) = &message.body else {
@@ -108,7 +108,7 @@ async fn a_message_sent_before_the_stop_is_superseded_and_never_runs_ahead_of_th
     // a plain Send while the job runs: logged as a steer; the plain agent does not list `steer/v1`,
     // so the row falls back to a delegation behind the one in flight
     let steered = app
-        .post_message(&alice(), t.id, "echo steered".into())
+        .post_message(&alice(), t.id, "echo steered".into(), None)
         .await
         .unwrap();
     let EventBody::UserMessage(data) = &steered.body else {
@@ -126,7 +126,7 @@ async fn a_message_sent_before_the_stop_is_superseded_and_never_runs_ahead_of_th
     })
     .await;
 
-    app.stop_and_send(&alice(), t.id, "echo do X instead".into())
+    app.stop_and_send(&alice(), t.id, "echo do X instead".into(), None)
         .await
         .unwrap();
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
@@ -161,10 +161,10 @@ async fn two_stops_are_one_job_with_both_messages() {
     wait_state(&app, &alice(), t.id, ThreadState::Working).await;
     // both land in one commit order before the dispatcher can look: the second joins the first
     // if the stop has not landed yet, or is a message of the next job if it has
-    app.stop_and_send(&alice(), t.id, "echo one".into())
+    app.stop_and_send(&alice(), t.id, "echo one".into(), None)
         .await
         .unwrap();
-    app.stop_and_send(&alice(), t.id, "echo two".into())
+    app.stop_and_send(&alice(), t.id, "echo two".into(), None)
         .await
         .unwrap();
     eventually("the thread settles", || async {
@@ -196,7 +196,7 @@ async fn stop_and_send_on_a_finished_thread_is_a_plain_message() {
     let t = create(&app, &alice(), "plain", "echo one").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     let message = app
-        .stop_and_send(&alice(), t.id, "echo two".into())
+        .stop_and_send(&alice(), t.id, "echo two".into(), None)
         .await
         .unwrap();
     let EventBody::UserMessage(data) = &message.body else {
@@ -225,10 +225,10 @@ async fn the_text_a_stopping_job_may_hold_is_bounded_and_the_surface_says_422() 
     // no dispatcher: the job stays `queued` and the stop stays on its way
     let t = create(&app, &alice(), "plain", "slow job").await;
     let big = "a".repeat(40 * 1024);
-    app.stop_and_send(&alice(), t.id, big.clone())
+    app.stop_and_send(&alice(), t.id, big.clone(), None)
         .await
         .unwrap();
-    let refused = app.stop_and_send(&alice(), t.id, big).await;
+    let refused = app.stop_and_send(&alice(), t.id, big, None).await;
     assert!(
         matches!(refused, Err(orch_app::AppError::Unprocessable(_))),
         "{refused:?}"

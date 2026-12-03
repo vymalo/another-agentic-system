@@ -99,7 +99,7 @@ async fn a_message_sent_while_the_agent_works_is_read_by_its_running_task() {
     wait_state(&app, &alice(), t.id, ThreadState::Working).await;
 
     let sent = app
-        .post_message(&alice(), t.id, "you were wrong since line 1".into())
+        .post_message(&alice(), t.id, "you were wrong since line 1".into(), None)
         .await
         .unwrap();
     let EventBody::UserMessage(data) = &sent.body else {
@@ -180,7 +180,7 @@ async fn a_steer_answered_with_the_tasks_sessions_before_its_state_is_delivered(
     let t = create(&app, &alice(), "plain", "gate refactor the parser").await;
     wait_state(&app, &alice(), t.id, ThreadState::Working).await;
 
-    app.post_message(&alice(), t.id, "you were wrong since line 1".into())
+    app.post_message(&alice(), t.id, "you were wrong since line 1".into(), None)
         .await
         .unwrap();
     eventually("the task read the message", || async {
@@ -242,7 +242,7 @@ async fn an_agent_that_reports_only_steps_is_working_and_can_be_steered() {
     );
 
     let sent = app
-        .post_message(&alice(), t.id, "you were wrong since line 1".into())
+        .post_message(&alice(), t.id, "you were wrong since line 1".into(), None)
         .await
         .unwrap();
     let EventBody::UserMessage(data) = &sent.body else {
@@ -289,7 +289,9 @@ async fn two_steers_are_read_in_the_order_they_were_written() {
     let t = create(&app, &alice(), "plain", "gate work").await;
     wait_state(&app, &alice(), t.id, ThreadState::Working).await;
     for text in ["first", "second", "third"] {
-        app.post_message(&alice(), t.id, text.into()).await.unwrap();
+        app.post_message(&alice(), t.id, text.into(), None)
+            .await
+            .unwrap();
     }
     eventually("the task read all three", || async {
         (said(&app, t.id).await.len() == 3).then_some(())
@@ -311,7 +313,7 @@ async fn an_agent_that_does_not_list_the_extension_is_sent_the_message_after_its
     let run = spawn_dispatcher(&app, fast(), "d1");
     let t = create(&app, &alice(), "plain", "gate refactor the parser").await;
     wait_state(&app, &alice(), t.id, ThreadState::Working).await;
-    app.post_message(&alice(), t.id, "echo later".into())
+    app.post_message(&alice(), t.id, "echo later".into(), None)
         .await
         .unwrap();
 
@@ -372,7 +374,7 @@ async fn a_task_that_ended_under_the_steer_is_requeued_and_redelivered_as_the_ne
     w.agent.fail_next_sends(1, || {
         AgentError::Unsupported("task task-1 is in a terminal state".to_owned())
     });
-    app.post_message(&alice(), t.id, "echo one more thing".into())
+    app.post_message(&alice(), t.id, "echo one more thing".into(), None)
         .await
         .unwrap();
     eventually("the steer was refused and requeued", || async {
@@ -426,7 +428,7 @@ async fn a_steer_that_cannot_reach_the_agent_is_retried_and_then_read() {
     wait_state(&app, &alice(), t.id, ThreadState::Working).await;
     w.agent
         .fail_next_sends(2, || AgentError::unreachable("blip"));
-    app.post_message(&alice(), t.id, "careful".into())
+    app.post_message(&alice(), t.id, "careful".into(), None)
         .await
         .unwrap();
     eventually("the task read it", || async {
@@ -460,7 +462,7 @@ async fn a_thread_that_is_not_working_is_not_steered() {
     // an agent that asks: the thread is blocked, and the message answers it as plain A2A does
     let t = create(&app, &alice(), "plain", "ask which branch").await;
     wait_state(&app, &alice(), t.id, ThreadState::Blocked).await;
-    app.post_message(&alice(), t.id, "main".into())
+    app.post_message(&alice(), t.id, "main".into(), None)
         .await
         .unwrap();
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
@@ -767,7 +769,7 @@ async fn a_task_the_agent_made_for_a_message_as_the_thread_ended_is_adopted_and_
     .await
     .unwrap();
     // a message while the job runs: a steer row, which falls back to the delegation it stands for
-    app.post_message(&alice(), t.id, "echo mind the style".into())
+    app.post_message(&alice(), t.id, "echo mind the style".into(), None)
         .await
         .unwrap();
     let rows = w

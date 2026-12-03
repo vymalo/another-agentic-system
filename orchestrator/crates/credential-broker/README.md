@@ -101,12 +101,12 @@ There is **no entry in `docs/api/chat-api.yaml`**.
 
 **The binary serves them** (card ANR-578): when the configuration's `server.internal` is set and the
 process serves routes, `boot` binds that listener and mounts `orch_credential_broker::router` on it —
-`RunLeaseBroker::new(PgRunBindings, ConfiguredCredentials)` as the leases and `SharedTokens` as the
+`RunLeaseBroker::new(PgRunBindings, NoCredentials)` as the leases and `SharedTokens` as the
 door — the three routes and **nothing else**, no surface and no health, as a second control-plane
 component, so a SIGTERM drains it with the HTTP server. The bindings are `PgRunBindings` over the
-orchestrator's own pool; the credentials are the deployment's `models.endpoints.<name>.apiKey` as
-`ConfiguredCredentials`, which answers `Unavailable` for a model it has no key for and for a blank
-one, never an empty header. The binary's `tests/internal.rs` covers it over a real socket.
+orchestrator's own pool; the credentials are `NoCredentials`, which answers `Unavailable` for every model: the
+orchestrator holds no model key since the key setting was removed (ADR 0123), so the run-lease route lends none until a
+payer supplies one. The binary's `tests/internal.rs` covers it over a real socket.
 
 ## Egress
 

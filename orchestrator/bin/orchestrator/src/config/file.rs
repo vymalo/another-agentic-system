@@ -9,7 +9,7 @@
 //!    with *today's parser for it* (`ORCH_STEPS_RECORD_IO=yes` is `true`, `ORCH_SURFACES` a comma
 //!    list) and set on its key, and noted: a flag or its variable wins over the file, which wins
 //!    over the default. A secret variable counts as a reference to itself
-//!    (`ORCH_MODEL_API_KEY` set is `apiKey: { env: ORCH_MODEL_API_KEY }`). A value that does not
+//!    (`DATABASE_URL` set is `url: { env: DATABASE_URL }`). A value that does not
 //!    parse is an error naming the variable.
 //! 3. **Shape and rules**: `orch_config::check` (every shape error, with reserved keys named),
 //!    then `validate` (the rules between keys, the secrets resolved).
@@ -180,6 +180,8 @@ impl Loaded {
         env: impl Fn(&str) -> Option<String>,
         read: impl Fn(&Path) -> io::Result<String>,
     ) -> Result<Loaded, ConfigError> {
+        // a removed variable is refused in every mode, before the file is read
+        Config::refuse_removed_variables(&args)?;
         let file = clean(args.config.as_deref());
         if file.is_none() && !args.print_config && args.profile.is_none() {
             let config = Config::load(args, &env, &read)?;
@@ -267,7 +269,7 @@ fn config_file(args: &Args, wants: &str) -> Result<(String, PathBuf), ConfigErro
 /// Loads the store of the file `ORCH_CONFIG_FILE` or `--config` names, for a command that migrates
 /// into it: the file's syntax and shape are checked whole, then **only** the rules of the
 /// `artifacts` section and the two credentials of the store are checked and read. The database, the
-/// agents, the thread-tools key and the model keys are not (the Job that runs the command is not
+/// agents, and the thread-tools key are not (the Job that runs the command is not
 /// given them). Variables and flags are not laid over the file: `artifacts` has none.
 ///
 /// # Errors
@@ -383,7 +385,7 @@ impl std::fmt::Debug for UserSecretsOnly {
 /// Loads the database and the secret store of the file `ORCH_CONFIG_FILE` or `--config` names, for
 /// a command that re-seals the secrets: the file's syntax and shape are checked whole, then
 /// **only** `database.url`, the rules of the `secrets` section and its keys are checked and read.
-/// The agents, the thread-tools key and the model keys are not (the Job that runs the command is
+/// The agents, and the thread-tools key are not (the Job that runs the command is
 /// not given them). Variables and flags are not laid over the file: `secrets` has none.
 ///
 /// # Errors
@@ -490,7 +492,7 @@ impl std::fmt::Debug for DatabaseOnly {
 
 /// Loads the database of the file `ORCH_CONFIG_FILE` or `--config` names, for a command that only
 /// reads the database: the file's syntax and shape are checked whole, then **only** `database.url`
-/// is checked and read. The agents, the thread-tools key, the model keys and the secret store's keys
+/// is checked and read. The agents, the thread-tools key and the secret store's keys
 /// are not (the Job that runs the command is not given them). Variables and flags are not laid over
 /// the file.
 ///
@@ -851,15 +853,6 @@ const SETTINGS: &[Setting] = &[
     Setting {
         needs: Some(MODEL_BASE_URL),
         ..setting(
-            "ORCH_MODEL_API_KEY",
-            &["models", "endpoints", "default", "apiKey"],
-            Kind::Secret,
-            |a| &a.model_api_key,
-        )
-    },
-    Setting {
-        needs: Some(MODEL_BASE_URL),
-        ..setting(
             "ORCH_MODEL_TIMEOUT_SECS",
             &["models", "endpoints", "default", "timeoutSecs"],
             Kind::Uint,
@@ -1033,7 +1026,6 @@ pub fn secret_flags() -> impl Iterator<Item = (&'static str, &'static str)> {
             "THREAD_TOOLS_SECRET_PREVIOUS",
             "thread_tools_secret_previous",
         ),
-        ("ORCH_MODEL_API_KEY", "model_api_key"),
         ("WEBHOOK_GENERIC_SECRETS", "webhook_generic_secrets"),
         ("WEBHOOK_GITHUB_SECRETS", "webhook_github_secrets"),
     ]
@@ -1842,23 +1834,6 @@ fn models_of(valid: &Validated) -> ModelsSettings {
                         UrlRef::Ref(reference) => Some(reference.clone()),
                         UrlRef::Literal(_) => None,
                     },
-                    api_key: valid
-                        .secrets
-                        .model_api_keys
-                        .get(name)
-                        .map(|key| SecretString::from(key.expose().to_owned())),
-                    // A key file with an absolute path is read again at each call, so a projected
-                    // service-account token the deployment rotates is the one presented. A
-                    // relative path keeps the value the loader read at startup (it resolves
-                    // against the file's directory, which the process does not know).
-                    api_key_file: match &e.api_key {
-                        Some(orch_config::SecretRef::File(path))
-                            if std::path::Path::new(path).is_absolute() =>
-                        {
-                            Some(std::path::PathBuf::from(path))
-                        }
-                        _ => None,
-                    },
                     timeout: Duration::from_secs(e.timeout_secs),
                 },
             ))
@@ -2219,7 +2194,7 @@ agents:
 steps: { recordToolIo: false }
 models:
   endpoints:
-    default: { baseUrl: 'http://mock-model:8080/v1', apiKey: { env: ORCH_MODEL_API_KEY }, timeoutSecs: 9 }
+    default: { baseUrl: 'http://mock-model:8080/v1', timeoutSecs: 9 }
 tasks:
   title: { endpoint: default, model: small-model }
 threadTools:
@@ -2232,7 +2207,6 @@ threadTools:
         vec![
             ("ORCH_CONFIG_FILE", "/etc/orch/config.yaml"),
             ("DATABASE_URL", "postgres://u:hunter2@db/orch"),
-            ("ORCH_MODEL_API_KEY", "model-key-hunter2"),
             ("THREAD_TOOLS_SECRET", KEY),
             ("CODER_A2A_TOKEN", "tok-123"),
         ]
@@ -2798,7 +2772,6 @@ auth:
                 ("DATABASE_MAX_CONNECTIONS", "7"),
                 ("ORCH_STEPS_RECORD_IO", "false"),
                 ("ORCH_MODEL_BASE_URL", "http://mock-model:8080/v1"),
-                ("ORCH_MODEL_API_KEY", "model-key-hunter2"),
                 ("ORCH_MODEL_TIMEOUT_SECS", "9"),
                 ("ORCH_TITLE_MODEL", "small-model"),
                 ("THREAD_TOOLS_URL", "http://orchestrator:8080"),
@@ -3202,10 +3175,10 @@ auth:
 
     #[test]
     fn the_rest_of_a_group_whose_first_key_is_not_set_is_read_and_left_out() {
-        // As ever: a registry timeout without a registry URL, a model key without a base URL and
+        // As ever: a registry timeout without a registry URL, a model timeout without a base URL and
         // a webhook age without secrets are heard of if they are not numbers, and mean nothing.
         let file = FILE.replace(
-            "models:\n  endpoints:\n    default: { baseUrl: 'http://mock-model:8080/v1', apiKey: { env: ORCH_MODEL_API_KEY }, timeoutSecs: 9 }\ntasks:\n  title: { endpoint: default, model: small-model }\n",
+            "models:\n  endpoints:\n    default: { baseUrl: 'http://mock-model:8080/v1', timeoutSecs: 9 }\ntasks:\n  title: { endpoint: default, model: small-model }\n",
             "",
         );
         let mut pairs = base();
@@ -3242,7 +3215,6 @@ agents: { file: agents.yaml }
             ("DATABASE_URL", "postgres://u:pw@db/orch"),
             ("CODER_A2A_TOKEN", "tok-123"),
             ("ORCH_MODEL_BASE_URL", "http://mock-model:8080/v1/"),
-            ("ORCH_MODEL_API_KEY", "model-key-hunter2"),
             ("ORCH_TITLE_MODEL", "small-model"),
         ];
         let loaded = load_file_only(&pairs, file).unwrap();
@@ -3255,7 +3227,6 @@ agents: { file: agents.yaml }
         );
         let merged = loaded.merged.unwrap();
         assert!(merged.contains("endpoint: default"), "{merged}");
-        assert!(merged.contains("env: ORCH_MODEL_API_KEY"), "{merged}");
         assert!(!merged.contains("hunter2"), "{merged}");
         // With no ORCH_TITLE_MODEL there is no `tasks.title`: titles are off.
         let no_title: Vec<_> = pairs
@@ -3308,7 +3279,7 @@ database: { url: { env: DATABASE_URL } }
 agents: { file: agents.yaml }
 models:
   endpoints:
-    default: { baseUrl: 'http://mock-model:8080/v1', apiKey: { env: ORCH_MODEL_API_KEY }, timeoutSecs: 9 }
+    default: { baseUrl: 'http://mock-model:8080/v1', timeoutSecs: 9 }
     small: { baseUrl: 'http://small:8080/v1/', timeoutSecs: 4 }
 tasks:
   title: { endpoint: small, model: small-model, system: { inline: 'Be brief.' }, maxTokens: 16, language: english }
@@ -3397,8 +3368,6 @@ server: { history: { maxTurns: 30, maxPageBytes: 1048576 } }
         );
         let endpoints = &loaded.config.models.endpoints;
         assert_eq!(endpoints["small"].base_url, "http://small:8080/v1");
-        assert!(endpoints["small"].api_key.is_none());
-        assert!(endpoints["default"].api_key.is_some());
         let merged = loaded.merged.unwrap();
         assert!(merged.contains("showDescriptions: false"), "{merged}");
         assert!(merged.contains("maxChars: 200"), "{merged}");
@@ -3971,11 +3940,7 @@ webhooks: { generic: { secrets: [{ env: GH_ONE }] } }
         })
         .unwrap();
         let merged = loaded.merged.unwrap();
-        for reference in [
-            "env: DATABASE_URL",
-            "env: ORCH_MODEL_API_KEY",
-            "env: THREAD_TOOLS_SECRET",
-        ] {
+        for reference in ["env: DATABASE_URL", "env: THREAD_TOOLS_SECRET"] {
             assert!(merged.contains(reference), "{reference} in {merged}");
         }
         for value in ["hunter2", KEY, "tok-123", "postgres://"] {
@@ -4173,13 +4138,13 @@ provisioner:
                 s.var
             );
         }
-        // 62 variables have a key; the build without `agent-local` has no flag for one of them.
+        // 61 variables have a key; the build without `agent-local` has no flag for one of them.
         assert_eq!(
             SETTINGS.len(),
             if cfg!(feature = "agent-local") {
-                62
-            } else {
                 61
+            } else {
+                60
             }
         );
     }
@@ -4572,7 +4537,7 @@ artifacts:
 
     /// `orchestrator usage backfill` (ADR 0065) reads the database and nothing else of the file: the
     /// file's shape whole, then `database.url` alone, so a Job that has no agents file, thread-tools
-    /// key or model key can run it.
+    /// key can run it.
     mod database_only {
         use super::*;
 
@@ -4583,7 +4548,7 @@ agents: { file: /nowhere/agents.yaml }
 threadTools:
   url: http://orch:8080
   secret: { file: /run/secrets/orchestrator/thread-tools-secret }
-models: { endpoints: { default: { baseUrl: https://m.example.com/v1, apiKey: { env: MODEL_KEY } } } }
+models: { endpoints: { default: { baseUrl: https://m.example.com/v1 } } }
 log: { format: text }
 ";
 
@@ -4750,7 +4715,7 @@ secrets:
     current: k2
 ";
 
-        /// What the Job has: the database URL and the keys, and not the thread-tools key or a model key.
+        /// What the Job has: the database URL and the keys, and not the thread-tools key.
         fn only_the_keys(path: &Path) -> io::Result<String> {
             match path.to_str() {
                 Some("/run/secrets/orchestrator/k1") => Ok(format!("{K1}\n")),
@@ -4769,7 +4734,7 @@ secrets:
 
         #[test]
         fn the_keys_are_built_from_a_file_whose_other_secrets_cannot_be_read() {
-            // `FILE` names a thread-tools key and a model key: neither is here
+            // `FILE` names a thread-tools key: it is not here
             let text = format!("{FILE}{SECTION}");
             assert!(
                 load_file_only(&[("ORCH_CONFIG_FILE", "/etc/orch/config.yaml")], &text).is_err(),
@@ -5062,7 +5027,7 @@ artifacts:
 
         #[test]
         fn the_store_is_built_from_a_file_whose_database_and_other_secrets_cannot_be_read() {
-            // `FILE` names DATABASE_URL, THREAD_TOOLS_SECRET and a model key: none is here
+            // `FILE` names DATABASE_URL and THREAD_TOOLS_SECRET: none is here
             let text = format!("{FILE}{S3}");
             assert!(
                 load_file_only(&[("ORCH_CONFIG_FILE", "/etc/orch/config.yaml")], &text).is_err(),

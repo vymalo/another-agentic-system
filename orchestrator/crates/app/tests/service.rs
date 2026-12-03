@@ -263,7 +263,7 @@ async fn other_users_threads_are_not_found() {
         Err(AppError::NotFound)
     ));
     assert!(matches!(
-        app.post_message(&bob(), t.id, "x".into()).await,
+        app.post_message(&bob(), t.id, "x".into(), None).await,
         Err(AppError::NotFound)
     ));
     assert!(matches!(
@@ -302,7 +302,7 @@ async fn an_export_is_the_thread_its_binding_and_the_whole_log_in_order() {
     let t = create(&app, &alice(), "plain", "first").await;
     // More than one page of the store's reads (500 events each): the export joins them.
     for i in 0..1200 {
-        app.post_message(&alice(), t.id, format!("message {i}"))
+        app.post_message(&alice(), t.id, format!("message {i}"), None)
             .await
             .unwrap();
     }
@@ -336,7 +336,7 @@ async fn an_export_stops_at_its_bound_and_says_so() {
     });
     let t = create(&app, &alice(), "plain", "first").await;
     for i in 0..4 {
-        app.post_message(&alice(), t.id, format!("message {i}"))
+        app.post_message(&alice(), t.id, format!("message {i}"), None)
             .await
             .unwrap();
     }
@@ -363,7 +363,12 @@ async fn an_export_stops_at_its_byte_budget_and_keeps_the_head() {
     let t = create(&w.app(), &alice(), "plain", "first").await;
     for i in 0..4 {
         w.app()
-            .post_message(&alice(), t.id, format!("message {i} {}", "x".repeat(200)))
+            .post_message(
+                &alice(),
+                t.id,
+                format!("message {i} {}", "x".repeat(200)),
+                None,
+            )
             .await
             .unwrap();
     }
@@ -432,11 +437,11 @@ async fn post_message_validates_and_a_finished_thread_takes_the_next_job() {
     let app = w.app();
     let t = create(&app, &alice(), "plain", "hi").await;
     assert!(matches!(
-        app.post_message(&alice(), t.id, " ".into()).await,
+        app.post_message(&alice(), t.id, " ".into(), None).await,
         Err(AppError::Invalid(_))
     ));
     let ev = app
-        .post_message(&alice(), t.id, "more".into())
+        .post_message(&alice(), t.id, "more".into(), None)
         .await
         .unwrap();
     assert_eq!((ev.seq, ev.kind()), (2, EventKind::UserMessage));
@@ -461,7 +466,7 @@ async fn post_message_validates_and_a_finished_thread_takes_the_next_job() {
     .unwrap();
     // A finished thread is a conversation: the next message starts the next job (ADR 0020).
     let late = app
-        .post_message(&alice(), t.id, "late".into())
+        .post_message(&alice(), t.id, "late".into(), None)
         .await
         .unwrap();
     assert_eq!(late.kind(), EventKind::UserMessage);
@@ -579,7 +584,7 @@ async fn the_event_stream_replays_then_goes_live_without_gaps_or_duplicates() {
     let app = w.app();
     let t = create(&app, &alice(), "plain", "hi").await;
     for i in 0..3 {
-        app.post_message(&alice(), t.id, format!("m{i}"))
+        app.post_message(&alice(), t.id, format!("m{i}"), None)
             .await
             .unwrap();
     }
@@ -595,7 +600,7 @@ async fn the_event_stream_replays_then_goes_live_without_gaps_or_duplicates() {
     let writer = tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(50)).await;
         for i in 0..5 {
-            app2.post_message(&alice(), id, format!("live{i}"))
+            app2.post_message(&alice(), id, format!("live{i}"), None)
                 .await
                 .unwrap();
         }

@@ -59,7 +59,6 @@ type TestApp<A> = App<
         A,
         MemoryArtifacts,
         orch_ports::NoUserTools,
-        orch_ports::NoPromptSigner,
     >,
 >;
 

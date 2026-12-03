@@ -512,11 +512,11 @@ async fn post_message_and_stop_and_send_are_resolved_as_any_message_of_a_person(
     let run = spawn_dispatcher(&app, fast(), "d1");
     let thread = start(&app, "echo go").await.unwrap();
     wait_state(&app, &alice(), thread, ThreadState::Done).await;
-    app.post_message(&alice(), thread, "echo again".to_owned())
+    app.post_message(&alice(), thread, "echo again".to_owned(), None)
         .await
         .unwrap();
     wait_state(&app, &alice(), thread, ThreadState::Done).await;
-    app.stop_and_send(&alice(), thread, "echo last".to_owned())
+    app.stop_and_send(&alice(), thread, "echo last".to_owned(), None)
         .await
         .unwrap();
     eventually("the third message reaches the agent", || async {
@@ -557,7 +557,7 @@ async fn post_message_to_an_agent_the_person_may_not_use_is_still_refused() {
     // a thread of someone with the right to use `plain`
     let thread = start(&w.app(), "echo go").await.unwrap();
     let error = app
-        .post_message(&alice(), thread, "echo again".to_owned())
+        .post_message(&alice(), thread, "echo again".to_owned(), None)
         .await
         .unwrap_err();
     assert!(

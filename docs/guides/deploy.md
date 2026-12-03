@@ -135,7 +135,7 @@ rendered chart.)
 ::: in-depth Which properties each ExternalSecret reads
 | `ExternalSecret` | Properties it reads |
 |---|---|
-| `another-agentic-orchestrator` | `thread_tools_secret`, `model_api_key`, `chat_a2a_token` |
+| `another-agentic-orchestrator` | `thread_tools_secret`, `chat_a2a_token` |
 | `another-agentic-oauth2-proxy` | `oauth2_client_secret`, `oauth2_cookie_secret` |
 | `another-agentic-chat` | `chat_a2a_token`, `model_api_key` |
 | `another-agentic-db-agent` | `agent_db_password` |

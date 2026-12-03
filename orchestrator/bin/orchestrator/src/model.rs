@@ -1,4 +1,4 @@
-//! The models this process asks (ADR 0005, ADR 0009, ADR 0035): the OpenAI-compatible endpoints
+//! The models this process asks (ADR 0005, ADR 0009, ADR 0035, ADR 0123): the OpenAI-compatible Responses endpoints
 //! the configuration names (`models.endpoints`), or none. A composition detail of the binary: the
 //! application sees only the `ChatModel` port, and names the endpoint of each request.
 
@@ -25,15 +25,9 @@ impl ConfiguredModel {
             return Ok(ConfiguredModel::Off(NoModel));
         }
         let endpoints = settings.endpoints.iter().map(|(name, endpoint)| {
-            let mut cfg =
-                OpenAiConfig::new(endpoint.base_url.clone()).with_timeout(endpoint.timeout);
-            if let Some(key) = &endpoint.api_key {
-                cfg = cfg.with_api_key(key.clone());
-            }
-            if let Some(path) = &endpoint.api_key_file {
-                // A rotated projected token: read again for every call, not the startup copy.
-                cfg = cfg.with_api_key_file(path);
-            }
+            // No key and no bearer (ADR 0123): the endpoint is the orchestrator's own signer, and a
+            // call carries the person's signed prompt.
+            let cfg = OpenAiConfig::new(endpoint.base_url.clone()).with_timeout(endpoint.timeout);
             (name.clone(), cfg)
         });
         let chat = OpenAiChat::new(endpoints).context("cannot build the model endpoints")?;
