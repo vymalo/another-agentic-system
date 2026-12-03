@@ -45,7 +45,7 @@ what matters.
    orchestrator's `defaultRole` is `null`.
    **One role per coder**, named like its agent (`coder-vymalo`, `coder-stephane`): the chart's `auth.roles` gives each `agents: [<that coder>]`, and a person reaches
    a coder when they hold its role **beside `user`** (the roles are unioned; `user` itself names only `chat` and `researcher` in that setup). A coder's role that
-   `auth.roles` does not name grants nothing. A third coder is a third role here and in the chart's values ([`deploy/chart`, "Several coders"](../chart/README.md#several-coders-one-per-github-owner)).
+   `auth.roles` does not name grants nothing. A third coder is a third role here and in the chart's values ([`deploy/chart`, "Several coders"](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#several-coders-one-per-github-owner)).
 3. **Two mappers on the client** (the plan's "client scope `another-agentic`" is these two mappers, put on each client so the import has no extra object):
    - *Audience*: *Included Client Audience* `another-agentic`, added to the ID token and the access token. The ID token's `aud` already holds the client id
      ([OpenID Connect Core §2](https://openid.net/specs/openid-connect-core-1_0.html), *verified 2026-10-03*), which is what
@@ -70,7 +70,7 @@ The user key is the **e-mail** (owner decision 4 of 2026-10-02): an e-mail chang
 
 [ADR 0054](../../docs/architecture/09-architecture-decisions.md) makes the web a public OAuth client of its own: it signs in at
 Keycloak itself, keeps its tokens in the browser's IndexedDB bound to a key the browser cannot export, and keeps an **offline** refresh token that it uses (once,
-by one tab) to stay signed in. Nothing here is used until the chart's `auth.browser.enabled` is turned on ([`deploy/chart`](../chart/README.md#tokens-in-the-browser-adr-0054)):
+by one tab) to stay signed in. Nothing here is used until the chart's `auth.browser.enabled` is turned on ([`deploy/chart`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#tokens-in-the-browser-adr-0054)):
 importing the client changes nothing for the people who sign in through oauth2-proxy today. The owner does these steps, in this order, in the admin console of the realm
 `vymalo` (the labels are those of Keycloak 26's console from memory, *unverified*: the settings are what matters):
 
@@ -124,7 +124,7 @@ The desktop app ([`apps/tauri`](../../apps/tauri/README.md)) is the web's page i
 
 Import it when the desktop app is used (*Clients → Import client*); the realm settings of the web's client (the realm role `offline_access`, *Revoke Refresh
 Token*) hold for it too. The API must also let the webview's origins call it: the chart's `orchestrator.cors.allowedOrigins`
-([`deploy/chart`, "Calls from the desktop and mobile apps"](../chart/README.md#calls-from-the-desktop-and-mobile-apps)).
+([`deploy/chart`, "Calls from the desktop and mobile apps"](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#calls-from-the-desktop-and-mobile-apps)).
 
 ## The mobile clients `another-agentic-android` and `another-agentic-ios` (ADR 0047)
 

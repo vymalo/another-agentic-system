@@ -12,15 +12,21 @@ is in [`ROADMAP.md`](ROADMAP.md). Start there.
 3. On a large or security ticket, or one marked "design first", **agree the approach in the issue** before you write
    code.
 
-Read the seven invariants in [`CLAUDE.md`](CLAUDE.md) before you change code. In short: protocols only, no agent host or
-SDK; optional extensions, detected live and failing closed; stateless processes over one event log; a pure core; and
-every infrastructure boundary is a trait in the `ports` crate with a testkit. `docs/architecture.md` and
+Read the seven invariants in [`CLAUDE.md`](CLAUDE.md) before you change code. In short:
+
+- protocols only, no agent host or SDK;
+- optional extensions, detected live and failing closed;
+- stateless processes over one event log;
+- a pure core;
+- every infrastructure boundary is a trait in the `ports` crate with a testkit.
+
+`docs/architecture.md` and
 `docs/orchestrator.md` explain the rest.
 
 ## Set up, build and test
 
-You need Rust (the orchestrator pins its toolchain in `orchestrator/rust-toolchain.toml`), Node 24 with pnpm for
-the web, and Docker with Compose v2 for the local stack. A Postgres 16 is optional: database tests skip without one.
+You need three tools. Rust builds the orchestrator, which pins its toolchain in `orchestrator/rust-toolchain.toml`.
+Node 24 with pnpm builds the web. Docker with Compose v2 runs the local stack. A Postgres 16 is optional: database tests skip without one.
 
 ```sh
 git config core.hooksPath .githooks       # once per clone: local Conventional Commits hook
@@ -68,14 +74,14 @@ pass: [`.github/workflows`](.github/workflows).
   `write-adr` in `.agents/skills/` has the format.
 - **Mark facts** about third parties and about what runs as *verified* (date and source) or *unverified*.
   Say what is proven on mocks and what is not.
-- **Docs.** Every change updates its docs in the same pull request. The rules — short pages, a Mermaid pair for a
-  process, *verified* facts, the web's own screenshots, open questions never deleted — and the gate are in
-  [Writing docs](docs/writing-docs.md); they are not repeated here, so the two cannot drift.
+- **Docs.** Every change updates its docs in the same pull request. [Writing docs](docs/writing-docs.md) holds the rules
+  and the gate. The rules: short pages, a Mermaid pair for a process, *verified* facts, the web's own screenshots, open
+  questions never deleted. This page does not repeat them, so the two cannot drift.
 - **Crate READMEs.** Every crate under `orchestrator/crates/` and `orchestrator/bin/` has a `README.md` next to its
   `Cargo.toml`. Update it in the same pull request as any change to the crate's public API, environment variables or
   tests. `tools/docs-check` fails on a missing one.
-- **Rust.** `thiserror` in libraries, `anyhow` in binaries, no `f64` for time or money, `jiff` for time,
-  `tokio-postgres` (pools and connections through `orch-pg-connect`, migrations through `orch-pg-migrate`) and `axum`.
+- **Rust.** Use `thiserror` in libraries and `anyhow` in binaries. Use no `f64` for time or money, and `jiff` for time.
+  Use `tokio-postgres` and `axum`; pools and connections go through `orch-pg-connect`, migrations through `orch-pg-migrate`.
   **No `sqlx`**: `tools/sqlx-out-check.sh` keeps it out of the lockfile. The `core` crate stays free of async and I/O.
   Never edit a migration that has been applied: CI refuses it.
 - **Secrets** are references in the configuration (ADR 0034). Never put one in a file, a log or an issue.
@@ -85,17 +91,17 @@ pass: [`.github/workflows`](.github/workflows).
 1. Work on a branch and open a pull request against `main`. Keep it to one concern.
 2. Give it a Conventional Commit title.
 3. Fill in [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md), the AI-governance template. Its
-   sections are Summary (with a link to the source of truth, such as the issue), Intent, Scope, Verification (with
-   evidence: the commands you ran and their results), Screenshots or evidence, Risk, AI Usage Declaration and Reviewer
-   Focus. The `AI Governance` check fails if the body is missing them.
+   sections are Summary, Intent, Scope, Verification, Screenshots or evidence, Risk, AI Usage Declaration and Reviewer
+   Focus. The Summary links the source of truth, such as the issue. Verification holds the evidence: the commands you
+   ran and their results. The `AI Governance` check fails if the body is missing them.
 4. These checks must pass: `AI Governance`, `Commit Lint` and `Docs`, and the workflows for the paths you changed
    (`orchestrator`, `web`, `deploy`, ...).
 5. A maintainer merges the pull request when CI is green.
 
 ## AI-assisted contributions
 
-They are welcome, and you declare them in the *AI Usage Declaration* of the pull request: what the AI did, and that you
-read, understand and accept responsibility for every change, generated tests included. AI output is not evidence:
+They are welcome. You declare them in the *AI Usage Declaration* of the pull request: what the AI did. You also declare
+that you read, understand and accept responsibility for every change, generated tests included. AI output is not evidence:
 run the checks yourself. The rules are in the [AI governance](https://adorsys-gis.github.io/ai-governance/) guide this
 repository follows. If you use a coding agent, point it at [`CLAUDE.md`](CLAUDE.md) (`AGENTS.md` is a link to it).
 

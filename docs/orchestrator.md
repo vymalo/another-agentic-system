@@ -7,10 +7,9 @@ sidebarTitle: "Orchestrator"
 For agents: the crate layout is in [the agents' half of this page](../.agents/docs/orchestrator.md).
 
 The orchestrator is a Rust service that owns every thread's state. Its replicas
-are stateless; all state is in Postgres (ADR 0001, ADR 0007). The design is that
-it accepts input from **anything** (A2A, the chat, MCP, webhooks, timers, …) and
-produces output to **anything** (A2A, MCP tools, the chat, Slack, GitHub,
-webhooks, …). The way to get that without rewriting the core per protocol is
+are stateless; all state is in Postgres (ADR 0001, ADR 0007). By design it accepts input
+from **anything**: A2A, the chat, MCP, webhooks, timers, and more. It produces output to **anything**: A2A, MCP tools, the chat,
+Slack, GitHub, webhooks, and more. The way to get that without rewriting the core per protocol is
 **ports and adapters**:
 
 - Every input is translated at the edge into one canonical `Input`.
@@ -22,14 +21,13 @@ change.
 
 ## Event flow
 
-**Design ([ADR 0016](architecture/09-architecture-decisions.md)); the inbox, the
-watches and the timers are built (MVP slice 5), the webhooks that write reports are built (slice 6 generic, slice 9 GitHub).**
+**Design: [ADR 0016](architecture/09-architecture-decisions.md). The inbox, the watches and the timers are built
+(MVP slice 5). The webhooks that write reports are built (slice 6 generic, slice 9 GitHub).**
 This is the flow for **unsolicited machine input**: webhooks and timers. The inbox exists to answer fast, to
 dedupe redeliveries and to park a report that cannot be matched to a thread yet. Requests from an
-authenticated caller who waits for the answer do **not** go through it: the chat (AG-UI, the legacy
-chat API) keeps its idempotency key on the event, and **MCP goes straight to `App`**
-([ADR 0019](architecture/09-architecture-decisions.md)). The earlier text of this page said
-"every input goes through the inbox"; that is withdrawn.
+authenticated caller who waits for the answer do **not** go through it. The chat (AG-UI, the legacy chat API) keeps
+its idempotency key on the event. **MCP goes straight to `App`** ([ADR 0019](architecture/09-architecture-decisions.md)).
+An earlier text of this page said "every input goes through the inbox"; that is withdrawn.
 
 ```mermaid
 sequenceDiagram
@@ -54,8 +52,18 @@ sequenceDiagram
 
 ## Command (outbox) lifecycle
 
-**Built.** Eight outbox kinds exist: `delegate` (send the user's text to the agent), `cancel`
-(ask the agent to cancel its task), `verify` (ask the verifier agent to review a commit, [below](#)) `title` (ask the model for a title of the thread, [below](#)) `description` (ask it for a description, [below](#)) `suggestions` (ask it for the next things the person could say, [below](#)) `steer` (a message for the agent's running task, [below](#)) and `ask` (a request to an agent the person mentioned, for the job's agent, [below](#)). A `cancel`, a `verify`, an `ask`, a `title`, a `description` and a `suggestions` row are claimable whatever the thread's older delegations. *Planned:* a ninth, unordered kind, `notify`, one push to one device ([ADR 0077](architecture/09-architecture-decisions.md), nothing built). Rows have the statuses below (`outbox.status`, `OutboxStatus`
+**Built.** Eight outbox kinds exist:
+
+- `delegate`: send the user's text to the agent;
+- `cancel`: ask the agent to cancel its task;
+- `verify`: ask the verifier agent to review a commit;
+- `title`: ask the model for a title of the thread;
+- `description`: ask it for a description;
+- `suggestions`: ask it for the next things the person could say;
+- `steer`: a message for the agent's running task;
+- `ask`: a request to an agent the person mentioned, for the job's agent.
+
+A `cancel`, a `verify`, an `ask`, a `title`, a `description` and a `suggestions` row are claimable whatever the thread's older delegations. *Planned:* a ninth, unordered kind, `notify`, one push to one device ([ADR 0077](architecture/09-architecture-decisions.md), nothing built). Rows have the statuses below (`outbox.status`, `OutboxStatus`
 in `orch-ports`):
 
 ```mermaid
@@ -80,23 +88,23 @@ stateDiagram-v2
 
 **Built** (checked against `bin/orchestrator/src/boot.rs` on 2026-09-29). One binary, one image. What a
 process runs is its **role**, `ORCH_ROLE` or `--role` ([ADR 0015](architecture/09-architecture-decisions.md)).
-The enum, `Role`, and the supervisor, `Host`, come from the `adam-host` crate of adam-rs (a git
-dependency pinned to a commit sha); this repository adds no role and no supervisor of its own.
+The enum, `Role`, and the supervisor, `Host`, come from the `adam-host` crate of adam-rs, a git
+dependency pinned to a commit sha. This repository adds no role and no supervisor of its own.
 
 ::: in-depth What each role runs and serves
 
 | Role | Runs | Serves on `LISTEN_ADDR` |
 |---|---|---|
 | `control-plane` | migrations, the HTTP server: the resource API, the surfaces in `ORCH_SURFACES`, health. No dispatcher | the full API |
-| `worker` | migrations, the dispatcher (including the transitions for agent updates), the inbox worker (timers and stored reports), the purge sweep (the files of deleted threads, ADR 0043), the usage retention sweep (the months of the usage ledger older than `usage.retentionMonths`, ADR 0065) and, in a build with `agent-local`, the local agents' worker (see [Local agents](#)) | health and metrics only (`/healthz`, `/readyz`, `/metrics`), so probes and scrapes work; everything else is 404 |
+| `worker` | migrations, the dispatcher (including the transitions for agent updates), the inbox worker (timers and stored reports), the purge sweep (the files of deleted threads, ADR 0043), the usage retention sweep (the months of the usage ledger older than `usage.retentionMonths`, ADR 0065) and, in a build with `agent-local`, the local agents' worker (see [Local agents](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#local-agents)) | health and metrics only (`/healthz`, `/readyz`, `/metrics`), so probes and scrapes work; everything else is 404 |
 | `all` (default) | both, as before the role existed (with the local agents' worker in a build with `agent-local`) | the full API |
 
-The halves are already decoupled: the only things they share are the outbox, the thread version
-compare-and-swap and `LISTEN/NOTIFY`, all in Postgres, so there is no new protocol between them and
+The halves are already decoupled. The only things they share are the outbox, the thread version
+compare-and-swap and `LISTEN/NOTIFY`, all in Postgres. So there is no new protocol between them, and
 `transition` stays the one pure function both call. A thread created through a control plane is
 `queued` until a worker claims its outbox row; a control plane never calls an agent. Wake-ups
-between processes are the ones the replicas already use (Postgres `LISTEN/NOTIFY`, backed up by the
-dispatcher's and the streams' own polling), so a lost notification costs latency, not correctness.
+between processes are the ones the replicas already use: Postgres `LISTEN/NOTIFY`, backed up by the
+dispatcher's and the streams' own polling. A lost notification costs latency, not correctness.
 
 :::
 
@@ -134,14 +142,23 @@ stateDiagram-v2
   StoppingWorkers --> [*]: dispatcher stopped (exit 0 after a signal, 70 after a failure)
 ```
 
-A worker is ready when the store answers and its dispatcher has started (the inbox worker is a
-second worker component beside it, and ends the process like the dispatcher if it stops on its own); the other roles are ready
-once the database is migrated and answers. The probe router of a worker is a worker component that
+A worker is ready when the store answers and its dispatcher has started. The inbox worker is a
+second worker component beside it; like the dispatcher, it ends the process if it stops on its own. The other roles are
+ready once the database is migrated and answers. The probe router of a worker is a worker component that
 ends after the dispatcher, so a draining worker answers 503 rather than refusing connections.
 
 ## Design choices
 
-The design choices are closed enums, authentication at the edge with authorization in the core, immediate answers, capability-detected extensions, idempotency, optimistic concurrency, at-least-once outbound delivery and one error model.
+The design choices are:
+
+- closed enums;
+- authentication at the edge, with authorization in the core;
+- immediate answers;
+- capability-detected extensions;
+- idempotency;
+- optimistic concurrency;
+- at-least-once outbound delivery;
+- one error model.
 
 ## Related
 

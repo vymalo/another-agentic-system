@@ -212,19 +212,19 @@ Besides stdout, four things are worth knowing about, and the chart turns on only
   the probes ([`lib.rs`](../../../orchestrator/crates/api/src/lib.rs)). **The chart configures no
   scrape**: metrics are listed among what a deployment does not have, because the reference deployment
   had no Prometheus and the logs are JSON on stdout
-  ([Unverified and what is not there](../../../deploy/chart/README.md#unverified)). Scraping the pods
+  ([Unverified and what is not there](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#unverified)). Scraping the pods
   directly is possible and *unverified* here.
 - **The files host's access log.** That one Caddy does log, and it is built to be safe: the query
   string is emptied, the `Referer` is dropped and `Authorization` is Caddy's `REDACTED`, because a
   presigned URL is a working link until it expires
-  ([the files host](../../../deploy/chart/README.md#the-files-host-adr-0058)).
+  ([the files host](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-files-host-adr-0058)).
 - **Traefik's own access log, if the cluster turns it on.** The chart adds no access log at the
   Ingress, and the edge's Caddyfile has no `log` directive, so its runtime log holds only what failed
   ([`files/Caddyfile`](../../../deploy/chart/files/Caddyfile)). **Whether your Traefik logs request
   paths is *unverified*** and it is the cluster's setting
-  ([Unverified](../../../deploy/chart/README.md#unverified)). It matters before you turn public sharing
+  ([Unverified](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#unverified)). It matters before you turn public sharing
   on: a share token is in the path, so an access log with paths is a list of working links
-  ([Sharing a thread](../../../deploy/chart/README.md#sharing-a-thread)).
+  ([Sharing a thread](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#sharing-a-thread)).
 :::
 
 ## 6. Follow one task by hand
@@ -258,4 +258,4 @@ starts is a different page: [Troubleshoot](troubleshoot.md).
 - What a task's lines are tied by, and what a trace would need:
   [Trace context](../../orchestrator.md).
 - What the chart does not have, in the deployment's own words:
-  [Unverified and what is not there](../../../deploy/chart/README.md#unverified).
+  [Unverified and what is not there](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#unverified).

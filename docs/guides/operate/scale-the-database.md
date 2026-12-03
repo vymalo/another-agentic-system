@@ -7,7 +7,7 @@ sidebarTitle: Scale the database
 This page gives the deployment's one Postgres cluster more instances, so that it survives the loss of a node, and puts a
 connection pooler in front of it when more than one orchestrator process shares the database. It is the chart's
 `database.instances`, `database.resources` and `database.pooler.*`. It is not the reference: every value, its default and what
-the chart refuses are in the [chart's README](../../../deploy/chart/README.md#scaling-the-database-issue-290).
+the chart refuses are in the [chart's README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#scaling-the-database-issue-290).
 
 **How far this page is proven (2026-11-28).** Everything here was read from `deploy/chart/templates/cnpg-pooler.yaml`,
 `deploy/chart/values.yaml`, `deploy/chart/templates/_validate.tpl`, the chart's README and
@@ -225,6 +225,6 @@ empty database is a fraction of a second.
 
 What each connection may do through a pooler, with what was observed against PgBouncer 1.22.0:
 [the orchestrator's side](../../api/config.md#database-behind-a-pooler). The cluster these instances belong to, and the
-agents' databases beside the orchestrator's: [One database cluster](../../../deploy/chart/README.md#one-database-cluster).
-Backups are a separate value and off by default: [Backups](../../../deploy/chart/README.md#backups). The limit at the edge
+agents' databases beside the orchestrator's: [One database cluster](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#one-database-cluster).
+Backups are a separate value and off by default: [Backups](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#backups). The limit at the edge
 is a separate page: [Rate limit](rate-limit.md).

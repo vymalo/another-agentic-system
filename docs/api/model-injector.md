@@ -11,7 +11,7 @@ sidebarTitle: "Model-credential injector"
 > for a deployment that turns it on (`deploy/chart`, values `injector`; [ADR 0084](../architecture/09-architecture-decisions.md)).
 > The transport and the refusals are proven in kind by [`dev/agent-router-spike/`](../../dev/agent-router-spike/README.md)
 > (*verified 2026-11-24/25*). The deployment's turn-on values and the object list are in
-> [`deploy/chart/README.md`](../../deploy/chart/README.md#the-model-credential-injector-s9).
+> [`deploy/chart/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-model-credential-injector-s9).
 
 This page settles two things: on the **internal** path from an agent to the model endpoint, `Authorization` and
 `x-account-id` are the injector's statement and nobody else's, and the **person's balance is read, never assumed**. A
@@ -39,7 +39,7 @@ The run id names the lease and is not a secret, so the network policy is the who
 Admit the agents' namespace and nothing else.
 
 [`dev/agent-router-spike/bridge.sh`](../../dev/agent-router-spike/README.md) runs this chain in kind with an adam-shaped call: `X-Run-Id` and no bearer.
-The chart README has the values: [`deploy/chart/README.md`](../../deploy/chart/README.md#the-model-credential-injector-s9).
+The chart README has the values: [`deploy/chart/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-model-credential-injector-s9).
 
 ## Who the injector is
 

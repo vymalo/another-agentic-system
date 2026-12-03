@@ -160,7 +160,7 @@ as the new ones become ready.
 
 Watch it, then look at the pods as well as the rollout. A pod still on the old configuration seals what it
 writes with the old key, so the rollout is done only when every pod is new
-([the key of the stored secrets](../../../deploy/chart/README.md#the-key-of-the-stored-secrets-adr-0046-slice-3)):
+([the key of the stored secrets](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-key-of-the-stored-secrets-adr-0046-slice-3)):
 
 ```sh [terminal]
 kubectl -n another-agentic-system rollout status deploy/another-agentic-orchestrator
@@ -168,7 +168,7 @@ kubectl -n another-agentic-system get pods -l app.kubernetes.io/name=another-age
 ```
 
 ***Unverified*: no cluster.** The `rollout status` line and the advice to read `get pods` are the chart
-README's ([step 3 of the re-seal](../../../deploy/chart/README.md#the-key-of-the-stored-secrets-adr-0046-slice-3));
+README's ([step 3 of the re-seal](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-key-of-the-stored-secrets-adr-0046-slice-3));
 the label selector is this page's, so check it against your own render.
 
 ## 5. Expect the migrations at boot
@@ -177,10 +177,10 @@ the label selector is this page's, so check it against your own render.
 **The orchestrator migrates when it starts**, not in a Job you run: `PgStore::migrate()` applies the
 migrations embedded in the binary, on a connection of its own, under a session advisory lock, so two
 replicas that start together take turns instead of racing
-([`orch-store-postgres`](../../../orchestrator/crates/store-postgres/README.md#api-at-a-glance)). A
+([`orch-store-postgres`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/crates/store-postgres/README.md#api-at-a-glance)). A
 deployment whose request pool goes through a transaction-mode pooler migrates over
 `database.directUrl`, the cluster's own Service, because a pooler cannot hold the session lock
-([the pooler](../../../deploy/chart/README.md#scaling-the-database-issue-290)).
+([the pooler](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#scaling-the-database-issue-290)).
 :::
 
 Three rules follow, and they are the whole of what an operator has to remember:
@@ -195,7 +195,7 @@ Three rules follow, and they are the whole of what an operator has to remember:
 3. **PostgreSQL 18 is the floor.** The first statement reads the server's version, and a server below
    18 is refused before any DDL: the orchestrator exits `78` naming both versions
    ([the floor](../../../orchestrator/crates/pg-migrate/README.md) and
-   [the chart](../../../deploy/chart/README.md#one-database-cluster)).
+   [the chart](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#one-database-cluster)).
 
 A refused migration is not an outage a restart fixes. The process exits non-zero and stays down until
 the cause is gone: `78` for a server below the floor, `1` for a history that does not match (a
@@ -221,10 +221,10 @@ So the way back is one of two, and neither is a rollback:
 - **Restore.** Put the database back from a backup into a **new** cluster and cut the deployment over to
   it, with the older image. The chart ships the manifest for the restore cluster,
   [`examples/restore-cluster.yaml`](../../../deploy/chart/examples/restore-cluster.yaml), and the cutover
-  is [steps by hand](../../../deploy/chart/README.md#replace-a-lost-cluster) which have not run on a
+  is [steps by hand](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#replace-a-lost-cluster) which have not run on a
   cluster. **Backups are off by default**: if `backup.enabled` was false, there is nothing to restore, and
   this is the moment you find out
-  ([Backups](../../../deploy/chart/README.md#backups)). The order of that work is
+  ([Backups](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#backups)). The order of that work is
   [Back up and restore the database](backup-and-restore.md).
 :::
 
@@ -262,5 +262,5 @@ new schema agree. What to expect at each step is
 - What the migrations are, and the refusals:
   [`orch-pg-migrate`](../../../orchestrator/crates/pg-migrate/README.md).
 - What a deployment turns on only after a bump (an image older than a key refuses the configuration at
-  startup): [the pinned orchestrator image](../../../deploy/chart/README.md#the-pinned-orchestrator-image).
+  startup): [the pinned orchestrator image](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-pinned-orchestrator-image).
 - The rest of the first install: [Deploy to Kubernetes](../deploy.md).
