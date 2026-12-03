@@ -64,7 +64,7 @@ as sqlx's `acquire_timeout` did. `connect()` makes one
 connection; an error that ends it is logged (`tracing`, warn).
 
 `PgOptions::pool_with(&PoolSettings, &tasks)` is the same pool with every knob (`database.pool` of the orchestrator's configuration,
-[ADR 0112](../../../docs/decisions/0112-the-database-pool-is-set-from-outside.md)): `max_size`, `acquire_timeout` (all three of deadpool's timeouts: wait, create, recycle),
+[ADR 0112](../../../docs/architecture/09-architecture-decisions.md)): `max_size`, `acquire_timeout` (all three of deadpool's timeouts: wait, create, recycle),
 and the three deadpool has no knob for, `min_idle`, `idle_timeout` and `max_lifetime`. Those are kept by one task per pool, started only when one of them is set (it
 needs a running Tokio runtime then, or the call is a `ConnectError::Pool`): every pass (a quarter of the shorter of the two timeouts, 100 ms to 30 s) it
 `Pool::retain`s away the idle connections past their lifetime and those idle longer than the idle timeout while `min_idle` is kept, and opens connections up to the

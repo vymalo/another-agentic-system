@@ -1,6 +1,6 @@
 # orch-agent-adam
 
-Local agents for the orchestrator ([ADR 0015](../../../docs/decisions/0015-control-plane-and-workers-on-adam-rs.md)):
+Local agents for the orchestrator ([ADR 0015](../../../docs/architecture/09-architecture-decisions.md)):
 `AgentClient` over adam-rs agents hosted in the orchestrator's own process, with their journal in the
 orchestrator's Postgres.
 
@@ -12,13 +12,13 @@ is the other way to reach an agent, with no card URL and no network hop, for an 
 with `transport: local`. It is the **only** crate of the workspace that depends on adam-rs's runtime, A2A
 task backend and store crates (git dependencies pinned to one commit sha in `orchestrator/Cargo.toml`), and the
 [binary](../../bin/orchestrator/README.md) links it only with its Cargo feature `agent-local`, off by default
-([ADR 0007](../../../docs/decisions/0007-protocol-only-dependencies.md), amended by ADR 0015). No adam type appears
+([ADR 0007](../../../docs/architecture/09-architecture-decisions.md), amended by ADR 0015). No adam type appears
 in a signature that the ports see.
 
 It drives one `adam_runtime::Runtime` per process through the A2A `TaskBackend` seam
 (`adam-a2a-runtime`'s `RuntimeTaskBackend`) and maps the results with
 [`orch-a2a-mapping`](../a2a-mapping/README.md), the mapping `orch-agent-a2a` uses, so the idempotency keys of an
-envelope are the HTTP adapter's. Design, with its two diagrams: [`docs/orchestrator.md`](../../../docs/orchestrator.md#local-agents).
+envelope are the HTTP adapter's. Design, with its two diagrams: [`docs/orchestrator.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#local-agents).
 
 ## API at a glance
 
@@ -55,10 +55,10 @@ tokio::spawn(async move { agents.run(stop).await });
   other's tasks. A new task's id comes from `task_id_for(kind, caller, context, message id)`: sending the same
   message twice reaches one task, and `find_task_by_message` recomputes the id and answers `Some` only if that task
   exists. `SendRequest.context_id` is `None` for the first message of a conversation: the runtime starts one and the
-  task names it ([ADR 0055](../../../docs/decisions/0055-the-agent-assigns-the-a2a-context.md)); the id of such a message is
+  task names it ([ADR 0055](../../../docs/architecture/09-architecture-decisions.md)); the id of such a message is
   derived from no context, which is also how it is found again.
 * **`send_stream`** submits the message (a follow-up to an `input-required` task when the request names a task; the
-  message's `referenceTaskIds` are the request's, [ADR 0021](../../../docs/decisions/0021-context-across-a2a-tasks.md)),
+  message's `referenceTaskIds` are the request's, [ADR 0021](../../../docs/architecture/09-architecture-decisions.md)),
   then subscribes: the first frame is a snapshot, then status and artifact events; the stream ends after the event
   that finishes the task or leaves it waiting for its caller, and after the first error. A stream that closes
   without an event is a `Protocol` error. A selected release, or an A2UI action, is `Rejected` (fail closed). A message with files (`SendRequest.attachments`, [`attachments.md`](../../../docs/api/attachments.md)) is `Unsupported`, **nothing is submitted and no link is asked for**: the pinned adam-rs does not fetch a URL part, it writes it into the message's text as `[linked: <url>]`, cut at 512 characters (*verified* by reading its source at `9f90f1e`, 2026-11-28, nothing run), so the model would read a signed link in place of the file and the journal, in the orchestrator's Postgres, would keep it. The conformance case `attachments_are_carried_or_refused_never_dropped` pins it. A person's child-session start or close (`SendContent::SessionStart`, `SessionClose`, `child-sessions/v1`, ADR 0072) is `Unsupported`, nothing sent: a local agent's card lists no extension. A message that names an access tier (`SendRequest.tier`, ADR 0061) is `Unsupported`, nothing sent: the card of a local agent lists no tier, so the message would run under the agent's own default, and a tier is never dropped. A steer (`SendRequest.steer`, `steer/v1`, ADR 0036) is `Unsupported`: the card of a local agent lists no extension, so the dispatcher keeps the message and delivers it after the turn; the pinned adam-rs (`5883708`) already takes a message for a running task when the caller activates `steer/v1` (`RuntimeTaskBackend::submit`, `Caller::with_extensions`), but listing the extension is the host's promise that its agent reads an accepted message and never loses it, and the only local kind, `echo`, ends in one step without reading its inbox, so a steer stays a message sent after the turn until a local kind that reads its inbox (adam's `LlmAgent`, which asks `Ctx::reopen_on_arrival`) exists here.
@@ -83,7 +83,7 @@ The crate reads no environment variable (adam-rs's `PgNotify` would read `NOTIFY
 
 * `tests/conformance.rs`: the `AgentClient` conformance suite (`agent_client_conformance!`) against the client,
   over the in-memory journal and over Postgres.
-* `tests/history.rs`: a fork's first task (`SendRequest.history`, [ADR 0029](../../../docs/decisions/0029-forking-a-thread-copies-its-log.md)) is told the conversation in front of the message, in the same text, as the A2A client does; a message with none is sent as it is.
+* `tests/history.rs`: a fork's first task (`SendRequest.history`, [ADR 0029](../../../docs/architecture/09-architecture-decisions.md)) is told the conversation in front of the message, in the same text, as the A2A client does; a message with none is sent as it is.
 * `tests/durability.rs`: a task survives its worker dying mid-step (two processes on one schema, a 1 s lease: the
   second steps the task to its end and a resubscribe shows the original keys); the tables and channels carry the
   prefix and no `adam_` table exists (a session of its own listens on both prefixes' channels); the orchestrator's

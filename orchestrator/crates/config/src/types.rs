@@ -2914,7 +2914,7 @@ pub enum AuthMode {
     /// `server.environment` is `production`: the loopback listener is the only unauthenticated
     /// one this process serves.
     ///
-    /// [ADR 0099]: ../../../../docs/decisions/0099-a-tui-and-a-headless-server-are-thin-clients-of-the-one-api.md
+    /// [ADR 0099]: ../../../../docs/architecture/09-architecture-decisions.md
     Internal,
     /// The identity the edge stamps on a request it verified (ADR 0119), trusted only from the peers
     /// of `auth.edge.trustedPeers`. A request with no stamp, or a stamp from another peer, is a 401.

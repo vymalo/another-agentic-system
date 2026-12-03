@@ -1,6 +1,6 @@
 # Projects (v1)
 
-- **Status:** **proposed 2026-11-24**, the contract of [ADR 0093](../decisions/0093-a-project-groups-repositories-instructions-and-defaults-for-chats.md). **Nothing is built:** no server, no
+- **Status:** **proposed 2026-11-24**, the contract of [ADR 0093](../architecture/09-architecture-decisions.md). **Nothing is built:** no server, no
   store, no mock and no client serves a project today (*verified 2026-11-24*: no `projects` route in [`chat-api.yaml`](chat-api.yaml), no `projectId` on
   a thread, no `projects` key in `getConfig`). Every name, constant and code below is **proposed** unless a row says it is the owner's. The owner's
   answers of 2026-11-21 that this page follows are cited by row in the ADR.
@@ -67,7 +67,7 @@ sequenceDiagram
 
 1. If `getConfig` has no `projects`, offer no projects.
 2. **Making one.** `createProject` with the `home` the person chose and the repositories. **A local project is made on the person's computer** by
-   the application that embeds the orchestrator ([ADR 0076](../decisions/0076-the-orchestrator-as-a-library-in-an-application.md)), through the same
+   the application that embeds the orchestrator ([ADR 0076](../architecture/09-architecture-decisions.md)), through the same
    operation in process. **A cloud project from a local one is not a move:** the client reads the local project's repositories and calls
    `createProject` with `home: "cloud"` and their git URLs. The result is a new project, with no chat; the local one stays (the owner's, row 14).
 3. **Starting a chat.** The run that creates the thread names the project with `forwardedProps["vymalo.project"]`. **A chat with no project stays
@@ -137,7 +137,7 @@ repository bank, not per project and not per person (the owner's, row 16).
 `members` is a list of `{email, role}`. `email` is as a thread's `owner` is: an e-mail address, lower-cased by the server, at most `MAX_EMAIL` bytes;
 **the owner is not in the list** and an address is named once, whatever its case. `role` is `member` (the only role in v1). **Who a member is allowed
 to be** is the workspace's: an address that does not belong to the workspace is refused as `bad_members` at `members.<i>.email` (*proposed*; see
-[Open](../decisions/0093-a-project-groups-repositories-instructions-and-defaults-for-chats.md#open), the invitation flow).
+[Open](../architecture/09-architecture-decisions.md), the invitation flow).
 
 | Who | May |
 |---|---|
@@ -146,8 +146,8 @@ to be** is the workspace's: an address that does not belong to the workspace is 
 | anyone else | nothing: 404 |
 
 **A local project has its owner only** (the owner's, row 19): `members` is `[]`, and any other value is 422 `local_project_members`. Whether other
-people see that a local project exists is [Open](../decisions/0093-a-project-groups-repositories-instructions-and-defaults-for-chats.md#open).
-**`admin` has no exception**: it reads and changes a project it does not own and is not in like anybody ([ADR 0039](../decisions/0039-nobody-reads-another-persons-thread.md),
+people see that a local project exists is [Open](../architecture/09-architecture-decisions.md).
+**`admin` has no exception**: it reads and changes a project it does not own and is not in like anybody ([ADR 0039](../architecture/09-architecture-decisions.md),
 [`prompts-v1.md`](prompts-v1.md)); *proposed*, to confirm.
 
 ### The access tier
@@ -161,7 +161,7 @@ read them. A project **grants no tier**: its ceiling only lowers what the person
 `modelServers` is an **ordered list of ids** of model servers the caller holds (OpenAI-compatible servers a person adds, the owner's row 26). **The
 project carries the ids and never a URL, a key or any credential**: an id that looks like a URL is 400 `bad_model_servers`. A project's chats use
 them; a chat may name its own, and an agent may have its own ([the order](#what-a-chat-is-run-with)). **The object an id names is not defined by this
-page** (see [Open](../decisions/0093-a-project-groups-repositories-instructions-and-defaults-for-chats.md#open)); the page fixes only that a server
+page** (see [Open](../architecture/09-architecture-decisions.md)); the page fixes only that a server
 is named by id and that the id is the caller's (else 422 `unknown_model_server`).
 
 ### Clean-up
@@ -175,7 +175,7 @@ are the project's **policy**; the routes that list and clean worktrees are not i
 
 ## The home
 
-A project's home is fixed, as a thread's is ([ADR 0076](../decisions/0076-the-orchestrator-as-a-library-in-an-application.md), decision 6): a
+A project's home is fixed, as a thread's is ([ADR 0076](../architecture/09-architecture-decisions.md), decision 6): a
 deployment (`cloud`) or one application (`local`). The home's store holds the record, and nothing else writes it. **Another device may hold a copy to
 read, never to write.** Moving a project between homes is not offered: the cloud copy of a local project is a new project (step 2 of the recipe).
 
@@ -200,24 +200,24 @@ copy and **offers no write**. The server of a deployment never answers a write f
 A chat of a project starts from the project's values. Each rule below is a function of the values given; the vectors give them.
 
 1. **The model server:** the **chat's**, then the **project's**, then the **agent's** (the owner's, row 26). The project's layer is its list's
-   **first** id (*proposed*; see [Open](../decisions/0093-a-project-groups-repositories-instructions-and-defaults-for-chats.md#open)). A chat with no project has no project layer.
+   **first** id (*proposed*; see [Open](../architecture/09-architecture-decisions.md)). A chat with no project has no project layer.
    This chooses a *server*. A model **alias** a person picks ([`model-pick-v1.md`](model-pick-v1.md)) is a different choice, the agent's.
 2. **The instructions:** the project's `instructions` are read **first**, then each repository's own `AGENTS.md` (else `CLAUDE.md`), in the
    project's order of repositories. The project's text grants no tool and no tier, as a repository's file does not ([adam-rs ADR 0044](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0044-paged-tools-a-stable-prompt-prefix-a-plan-skills-commands-and-project-context.md),
    decision 10: *unverified* here, not re-read on 2026-11-24). **How the text reaches the agent** (A2A metadata or the agent's folder) is *unverified* and
-   [Open](../decisions/0093-a-project-groups-repositories-instructions-and-defaults-for-chats.md#open).
+   [Open](../architecture/09-architecture-decisions.md).
 3. **The access tier** of a message:
    - the **ceiling** is the lowest of the role's cap (`maxTier`, [`access-tier-v1.md`](access-tier-v1.md)) and `tier.ceiling`; absent means no cap;
    - a message that **names a tier** above the role's cap is refused as before; **then** one above `tier.ceiling` is **422 `tier_above_project`**
      (the role's error wins when both apply);
    - a message that **names none** is sent under `tier.default` lowered to the ceiling; with no `tier.default` and a ceiling, under the ceiling; with
-     neither, as [ADR 0061](../decisions/0061-the-person-picks-an-access-tier-for-each-message-the-agent-keeps-to-it.md) says today (nothing named for a
+     neither, as [ADR 0061](../architecture/09-architecture-decisions.md) says today (nothing named for a
      person with no cap). The agent's live card still decides what it honours.
 4. **The agent:** the agent the message or a mention names, else the project's `defaultAgent`, else the deployment's default agent.
 
 ## The chat and its project
 
-A thread has **no project, or one, fixed at its first message** (the owner's row 23 keeps a chat with no project possible; that the project is fixed at the first message follows a thread's fixed home, [ADR 0076](../decisions/0076-the-orchestrator-as-a-library-in-an-application.md) decision 6, and is the design's rule, not a separate answer).
+A thread has **no project, or one, fixed at its first message** (the owner's row 23 keeps a chat with no project possible; that the project is fixed at the first message follows a thread's fixed home, [ADR 0076](../architecture/09-architecture-decisions.md) decision 6, and is the design's rule, not a separate answer).
 
 | Surface | What |
 |---|---|
@@ -229,7 +229,7 @@ A thread has **no project, or one, fixed at its first message** (the owner's row
 | the chat list | filtered by `project=<id>` |
 
 The last two are **gaps of `chat-api.yaml`** and the first is a new member of `forwardedProps`; none is added by this page (see
-[ADR 0093](../decisions/0093-a-project-groups-repositories-instructions-and-defaults-for-chats.md#consequences), the API epic's process).
+[ADR 0093](../architecture/09-architecture-decisions.md), the API epic's process).
 
 ## Errors, and which wins
 
@@ -287,7 +287,7 @@ records it.
 
 ## Limitations (what this is not)
 
-- **No delete in v1.** A project ends archived. Whether a person may delete one is [Open](../decisions/0093-a-project-groups-repositories-instructions-and-defaults-for-chats.md#open).
+- **No delete in v1.** A project ends archived. Whether a person may delete one is [Open](../architecture/09-architecture-decisions.md).
 - **No route to list or clean worktrees.** The policy is here (`worktrees`, `cleanup`); a read of an agent's worktrees with their ahead, behind and
   uncommitted counts needs an adam-rs read and a route of its own: *unverified* that either exists (no such API found on 2026-11-19).
 - **No per-project quota and no usage page** here.
@@ -295,12 +295,12 @@ records it.
 - **No history of a project's earlier revisions**, and no copy of a project.
 - **The workspace is an identifier, not an object.** This page does not say what a workspace is, who administers it, or how an address becomes a
   member of it.
-- **No invitation flow.** `members` is set by the owner; whether an invitation is accepted by the invited is [Open](../decisions/0093-a-project-groups-repositories-instructions-and-defaults-for-chats.md#open).
+- **No invitation flow.** `members` is set by the owner; whether an invitation is accepted by the invited is [Open](../architecture/09-architecture-decisions.md).
 - **Unicode** as in [`prompts-v1.md`](prompts-v1.md#limitations-what-this-is-not): nothing beyond the code points named.
 
 ## API gaps found
 
 None is fixed by this page. The gaps of [`chat-api.yaml`](chat-api.yaml) that the contract needs are listed in
-[ADR 0093, Consequences](../decisions/0093-a-project-groups-repositories-instructions-and-defaults-for-chats.md#consequences): the five routes; the
+[ADR 0093, Consequences](../architecture/09-architecture-decisions.md): the five routes; the
 `projects` key of `getConfig`; `vymalo.project` and `projectId`; the `project` filter of the chat list; the codes of the table above; and a
 per-chat pick of a model server.

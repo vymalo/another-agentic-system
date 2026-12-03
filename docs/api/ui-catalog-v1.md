@@ -1,25 +1,25 @@
 # A2A extension: UI catalog (v1)
 
-**This page is a record (note of 2026-11-28).** `ui-catalog/v2` was built on 2026-11-20, in the A2UI v1.0 cutover of [ADR 0075](../decisions/0075-a2ui-v1-0-cutover.md), and v1 is no longer detected. **What is built is [`ui-catalog-v2.md`](ui-catalog-v2.md).** Everything below the status and the retirement note says what was true until 2026-11-20, and where it says "is", "sends" or "built" of v1, read the past. It is kept, not rewritten. v2 still links to sections here for the components, forms and answers it keeps unchanged in meaning; where the two differ, v2 is right.
+**This page is a record (note of 2026-11-28).** `ui-catalog/v2` was built on 2026-11-20, in the A2UI v1.0 cutover of [ADR 0075](../architecture/09-architecture-decisions.md), and v1 is no longer detected. **What is built is [`ui-catalog-v2.md`](ui-catalog-v2.md).** Everything below the status and the retirement note says what was true until 2026-11-20, and where it says "is", "sends" or "built" of v1, read the past. It is kept, not rewritten. v2 still links to sections here for the components, forms and answers it keeps unchanged in meaning; where the two differ, v2 is right.
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/ui-catalog/v1`
 - **Status:** ➖ retired · **contract accepted (2026-10-01, on the owner's delegation); the orchestrator's side was built (MVP
   slice 3: the run member, the `ui_catalog` event and its ledger, `thread.uiCatalog`, the A2A adapter, and the refetch,
   the [thread tools](thread-tools-v1.md) with `get_ui_catalog`, section 6).** The web's catalog, Choices, Cards and
-  Mermaid, Image, the questions of Choices with a title, typed answers and pictures (versions 1 to 5), the components of version 6, the five more kinds of question of [version 7](#version-7-more-kinds-of-question), and the questions that show what they ask about and the checklist that carries a plan of [version 8](#version-8-a-question-that-shows-what-it-asks-about-and-a-plan) were built (the web's side of MVP slices 3 and 4, and of slices 9 and 10 of [ADR 0067](../decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md)); the adam-rs side (an agent that turns the
+  Mermaid, Image, the questions of Choices with a title, typed answers and pictures (versions 1 to 5), the components of version 6, the five more kinds of question of [version 7](#version-7-more-kinds-of-question), and the questions that show what they ask about and the checklist that carries a plan of [version 8](#version-8-a-question-that-shows-what-it-asks-about-and-a-plan) were built (the web's side of MVP slices 3 and 4, and of slices 9 and 10 of [ADR 0067](../architecture/09-architecture-decisions.md)); the adam-rs side (an agent that turns the
   catalog into model tools and refetches) is that repository's slice; see
-  [`mvp.md`](../mvp.md#the-new-build-order). The owner may revisit anything here.
-- **Retired by the A2UI v1.0 cutover** ([ADR 0075](../decisions/0075-a2ui-v1-0-cutover.md), accepted 2026-11-19, built
+  [`mvp.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md#the-new-build-order). The owner may revisit anything here.
+- **Retired by the A2UI v1.0 cutover** ([ADR 0075](../architecture/09-architecture-decisions.md), accepted 2026-11-19, built
   2026-11-20): A2UI v1.0 requires `"protocolVersion": "1.0"` on a catalog, which broke this page's document, so the cutover
   moved to `ui-catalog/v2` (a new URI and page, the same `catalogId`, version 9 onwards). This page stays as the record of v1.
   On 2026-11-19 (slice C0) [`ui-catalog-v2.md`](ui-catalog-v2.md) was written with nothing of it built, so this page was
   still the contract of what was built; that ended on 2026-11-20, when the cutover was built. v2 kept this page's
   components, forms and answers unchanged in meaning, and links to its sections for them.
-- **Decided in:** [ADR 0023](../decisions/0023-ui-component-catalog-as-an-a2a-extension.md) and its status note;
-  the A2UI transport is [ADR 0013](../decisions/0013-a2ui-generative-ui.md); the optional-extension pattern is
-  [ADR 0008](../decisions/0008-platform-integration-via-a2a-extension.md).
+- **Decided in:** [ADR 0023](../architecture/09-architecture-decisions.md) and its status note;
+  the A2UI transport is [ADR 0013](../architecture/09-architecture-decisions.md); the optional-extension pattern is
+  [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Defined by:** the web (the catalog). **Carried by:** the orchestrator. **Used by:** agents that speak A2UI.
-- **Closes:** [open question 36](../open-questions.md).
+- **Closes:** [open question 36](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md).
 
 ## Purpose
 
@@ -27,7 +27,7 @@ Let an agent learn which components the person's screen can draw, answer and ask
 the chat is opened from a newer or an older version of the UI, **using only the A2A card, A2A message metadata, A2UI's
 own capabilities and one MCP tool**. The components are the web's; their parameters are all that change from one
 message to the next, so the catalog goes to the agent once and is refetched when it may be stale
-([ADR 0023](../decisions/0023-ui-component-catalog-as-an-a2a-extension.md)).
+([ADR 0023](../architecture/09-architecture-decisions.md)).
 
 An agent that does not list the extension gets exactly the message it gets today: A2UI capabilities for the basic
 catalog and nothing else. The rest of this page is for agents that do, and for the web and orchestrator that serve
@@ -217,11 +217,11 @@ its look, and a directive that names one is ignored.
 
 `Image` draws **a picture from a file of this thread**, named by the file's `sha256` (the `sha256` of the
 [`vymalo.artifact`](agui.md#typed-artifacts) of a file an agent shared, which the artifact store kept:
-[ADR 0032](../decisions/0032-files-from-agents-live-in-an-artifact-store.md), decision 11). It is **never a URL**: the
+[ADR 0032](../architecture/09-architecture-decisions.md), decision 11). It is **never a URL**: the
 schema has no property that could carry one, and the web fetches nothing but its own route for the thread's files
 (`GET /api/threads/{threadId}/artifacts/{sha256}`, [`getArtifact`](chat-api.yaml)). `alt` is required, because the
 person who cannot see the picture hears it. This replaces, for this catalog, the rule of
-[ADR 0013](../decisions/0013-a2ui-generative-ui.md) that an image is a placeholder that is never fetched (the basic
+[ADR 0013](../architecture/09-architecture-decisions.md) that an image is a placeholder that is never fetched (the basic
 catalog's `Image`, which names a URL, stays a placeholder).
 
 ```json
@@ -337,7 +337,7 @@ Two rules JSON Schema cannot say, both the web's (rule `artifact`, `url`):
 
 - a `FileCard`'s `artifact` must be the `sha256` of a **kept file of this thread**, of any kind (an `Image` must be an image).
   A file the thread does not hold refuses the whole surface;
-- a `PullRequest`'s `url` must pass the rule of [ADR 0013](../decisions/0013-a2ui-generative-ui.md) (an absolute `http`
+- a `PullRequest`'s `url` must pass the rule of [ADR 0013](../architecture/09-architecture-decisions.md) (an absolute `http`
   or `https` URL with no user information), checked by the walk of the surface, not only by the schema.
 
 A surface that names one of these in the basic catalog is refused (rule `catalog`): they are the catalog's, not the basic one's.
@@ -1256,11 +1256,11 @@ thread: each is named by its `sha256` and drawn from the thread's own route, nev
 
 Rules JSON Schema cannot say, all of the web's (rule `artifact`, the whole surface refused): each picture of a `Gallery`
 is an image of the thread; a `Video`'s file is a video and an `Audio`'s file a sound, both of this thread (their
-`mimeType`). A `LinkPreview`'s `url` must pass the rule of [ADR 0013](../decisions/0013-a2ui-generative-ui.md) (rule `url`,
+`mimeType`). A `LinkPreview`'s `url` must pass the rule of [ADR 0013](../architecture/09-architecture-decisions.md) (rule `url`,
 checked by the walk of the surface).
 
 The media of a surface is played by the page under its policy: `media-src 'self' blob:`, added to the policy of the
-web for this group (the browser mode of [ADR 0054](../decisions/0054-the-web-holds-its-own-tokens-dpop-bound-in-indexeddb.md)
+web for this group (the browser mode of [ADR 0054](../architecture/09-architecture-decisions.md)
 fetches a file with the session and plays an object URL, which is `blob:`). No other source is allowed.
 
 ```json
@@ -2067,7 +2067,7 @@ without it and the last sentences of the description, it is version 7's.
 ### Version 8: a question that shows what it asks about, and a plan
 
 *Requested by the owner, 2026-11-14, when asked which kinds of question an agent should be able to ask: "Images, graphs,... A2UI is
-enabled by default so we might as well use it"; [ADR 0067](../decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md),
+enabled by default so we might as well use it"; [ADR 0067](../architecture/09-architecture-decisions.md),
 slices 9 and 10.* Version 7 gave the questions their kinds; version 8 lets a question **show** things, and makes `Checklist` able to
 carry an agent's **plan**.
 
@@ -2211,7 +2211,7 @@ An agent's plan is one surface that it sends again each time the plan changes. T
    the surface (A2UI's rule; *verified 2026-11-14* in the reducer the web uses). So **everything before the last `createSurface` of a
    surface is dead**: a client reads only the operations from the last one, and the size limit of the surface counts only those (the limit is
    **64 KiB** of the operations written as JSON, 65,536 bytes of UTF-8, and **400 components** of the surface once applied: the web's `MAX_BYTES`
-   and `MAX_COMPONENTS` and [ADR 0013](../decisions/0013-a2ui-generative-ui.md) decision "Limits, as built", *verified 2026-11-14* in
+   and `MAX_COMPONENTS` and [ADR 0013](../architecture/09-architecture-decisions.md) decision "Limits, as built", *verified 2026-11-14* in
    `web/src/features/chat/lib/a2ui/limits.ts` and `prepare.ts`). The orchestrator has two limits of its own and neither is this one: a payload
    of at most 64 KiB (`MAX_OPERATIONS_BYTES` in `orchestrator/crates/core/src/ui.rs`, the same figure, so that a payload the client would refuse is never stored;
    it has no bound on components) and **256 KiB** (262,144 bytes) of the **alive** operations of a surface that its projection replays (`MAX_SURFACE_BYTES`, *verified 2026-11-14* in the same file),
@@ -2514,7 +2514,7 @@ attaches to a thread ignores it.
 
 ## 4. In the log
 
-- **The event.** `ui_catalog` (a closed-enum variant, [ADR 0004](../decisions/0004-closed-enums-over-dyn-registry.md)),
+- **The event.** `ui_catalog` (a closed-enum variant, [ADR 0004](../architecture/09-architecture-decisions.md)),
   its data exactly the object of section 3 (`catalogId`, `version`, `digest`, `catalog`, camelCase). Its actor is the
   user. It is appended **first** in its commit, before the `user_message` or `ui_action` of the run, and only when the
   digest is new to the thread.
@@ -2611,7 +2611,7 @@ as lines of text for its model: `- db: pg`, `- auth: other: "Keycloak"`, `- name
 ### The forms catalog of an ask
 
 *2026-10-17,
-[ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md#status-note-2026-10-17-third-an-asked-agent-is-sent-a-forms-only-catalog).*
+[ADR 0026](../architecture/09-architecture-decisions.md).*
 An agent the addressed agent **asks** ([`thread-tools-v1.md`](thread-tools-v1.md#the-child-task)) is not sent the thread's
 catalog but a **forms catalog** derived from it, so that it can draw a form, which ends the ask as the person's to answer, and
 nothing else (nobody sees an asked agent's surfaces):
@@ -2620,7 +2620,7 @@ nothing else (nobody sees an asked agent's surfaces):
 |---|---|
 | `catalogId` | the thread's `catalogId` with `/forms` appended (a trailing slash is not doubled): an https URL under the screen's own id, never fetched |
 | `version` | the thread's `version`, unchanged: an agent reads from it what a `Choices` may hold (titles, typed questions, [version 5](#version-5-questions-with-a-title-a-description-and-typed-options), and the kinds of [version 7](#version-7-more-kinds-of-question)) |
-| `components` | `{Choices: <the thread's Choices schema>}` and nothing else. From [version 8](#a-question-shows) the schema is the thread's **without `show`**: the member is taken out of the question's properties and the sentence of the component's description that offers it is cut (a `Choices` with no `show`, versions 1 to 7, is sent unchanged), because the components `show` may name are not in this catalog and nobody sees an asked agent's surface. A form of an asked agent that names `show` anyway is not read by the orchestrator, which only notes that the agent showed a surface: the surface is not drawn, the ask ends with `form` like any form, its task is cancelled (`cancel_form`) and the ledger refuses a further ask of that agent in the job (`AskRefusal::FormPending`) ([ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md#status-note-2026-11-14-third-the-forms-catalog-no-longer-offers-show)) |
+| `components` | `{Choices: <the thread's Choices schema>}` and nothing else. From [version 8](#a-question-shows) the schema is the thread's **without `show`**: the member is taken out of the question's properties and the sentence of the component's description that offers it is cut (a `Choices` with no `show`, versions 1 to 7, is sent unchanged), because the components `show` may name are not in this catalog and nobody sees an asked agent's surface. A form of an asked agent that names `show` anyway is not read by the orchestrator, which only notes that the agent showed a surface: the surface is not drawn, the ask ends with `form` like any form, its task is cancelled (`cancel_form`) and the ledger refuses a further ask of that agent in the job (`AskRefusal::FormPending`) ([ADR 0026](../architecture/09-architecture-decisions.md)) |
 | `digest` | recomputed over the canonical JSON of the derived catalog, exactly as [section 2](#2-digest-version-and-the-lock) says; it is never the thread's digest, and nothing compares the two |
 
 It is derived from the thread's current catalog at every send and **never recorded**: no `ui_catalog` event, nothing on the

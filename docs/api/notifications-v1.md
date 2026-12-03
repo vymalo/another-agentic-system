@@ -1,6 +1,6 @@
 # Push notifications (v1)
 
-- **Status:** contract proposed 2026-11-19 by [ADR 0077](../decisions/0077-push-notifications-for-a-persons-runs.md)
+- **Status:** contract proposed 2026-11-19 by [ADR 0077](../architecture/09-architecture-decisions.md)
   (accepted, the owner's decision: in R1, self-hosted delivery). **Nothing is built.** The names, limits and timings
   below are the ADR's proposals; slice N3 adds the routes to [`chat-api.yaml`](chat-api.yaml) and this page follows
   what is built. Epic: [#384](https://github.com/vymalo/another-agentic-system/issues/384).
@@ -26,7 +26,7 @@ says. The log is the truth; a push is a hint to open the app.
 | `kind` | Class | When |
 |---|---|---|
 | `needs_you` | `needs_you` | a form or confirm, a credential, a hand-off approval or a gate waits for the person |
-| `checkpoint` | `needs_you` | an agent-team checkpoint ([ADR 0074](../decisions/0074-agent-team.md)) |
+| `checkpoint` | `needs_you` | an agent-team checkpoint ([ADR 0074](../architecture/09-architecture-decisions.md)) |
 | `over_limit` | `needs_you` | the run is parked over the person's limit |
 | `done` | `done` | the job ended `done` |
 | `pull_request` | `done` | the job ended and opened a pull request |
@@ -64,7 +64,7 @@ Every route needs a signed-in person and `thread.read`. A device, a setting or a
 | `GET /api/config` | | gains `notifications: {channels: [...], vapidPublicKey}` |
 
 An endpoint must be `https` and pass the egress guard of
-[ADR 0046](../decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md) (no private address),
+[ADR 0046](../architecture/09-architecture-decisions.md) (no private address),
 else `422 invalid_endpoint`. Endpoints, keys, tokens and topics are sealed and never returned.
 
 ## Presence

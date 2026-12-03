@@ -1,6 +1,6 @@
 # A person's team presets (v1)
 
-- **Status:** contract written 2026-11-24 for [ADR 0074](../decisions/0074-agent-team.md) (decision 13), slice T3c. It describes what the
+- **Status:** contract written 2026-11-24 for [ADR 0074](../architecture/09-architecture-decisions.md) (decision 13), slice T3c. It describes what the
   orchestrator does. *Verified 2026-11-24*: the Rust API tests `teams.rs` (every answer is validated against [`chat-api.yaml`](chat-api.yaml)) pass on the
   in-memory stack. *Unverified*: a client other than those tests, and the Postgres store behind the API in a deployed stack.
 - **What it covers:** the five routes `listTeams`, `createTeam`, `getTeam`, `replaceTeam` and `deleteTeam` (`/api/teams`) and `teams` in `getConfig`. A
@@ -37,7 +37,7 @@ member name), `target` (`agentId`, optional `release`), `role` (at most 280 char
 ## The agents
 
 **Every member's agent MUST be one the caller may use**: the caller's roles grant `agent.invoke` over it and its audience
-([ADR 0045](../decisions/0045-admin-dashboard-in-the-web-and-agent-access-from-the-registry.md)) leaves them in. Otherwise the save is **422 `member_agent_refused`** with `at: members.<i>.agentId`.
+([ADR 0045](../architecture/09-architecture-decisions.md)) leaves them in. Otherwise the save is **422 `member_agent_refused`** with `at: members.<i>.agentId`.
 The answer is the same for an agent the audience shuts out and for one nobody lists, and it never names the agent. The check runs on every save,
 a replace included.
 

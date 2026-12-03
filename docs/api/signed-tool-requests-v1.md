@@ -1,7 +1,7 @@
 # Signed requests to a tool server (v1)
 
 - **Status:** **proposed (2026-11-02)**, written before the code and implemented by the same change
-  ([ADR 0080](../decisions/0080-requests-to-a-tool-server-are-signed-for-the-person.md)). The orchestrator's side is built
+  ([ADR 0080](../architecture/09-architecture-decisions.md)). The orchestrator's side is built
   (`orch-signed-request`, `orch-tools-mcp`, the relay and `toolServers[].signing`), proven on mocks and, when it was written, against
   the real `cratestack-cose` 0.17.2 (the [interoperability crate](#how-this-page-is-kept-true), run on 2026-11-02, locally and by its CI job on
   the pull request that brought it, #311). **No tool server verifies it yet**: the receiving side of the first one (vaam-apps, on a cratestack 0.17.2
@@ -11,8 +11,8 @@
   that crate's own tests. The format, the [worked example](#worked-example) and what a tool server accepts **do not change**.
 - **Served by:** nobody: this is not an A2A extension and an agent never sees it. **Used by:** the orchestrator's relay when it
   calls a tool server on an agent's behalf, and the tool servers that choose to verify it.
-- **Decided in:** [ADR 0080](../decisions/0080-requests-to-a-tool-server-are-signed-for-the-person.md); it extends the relay of
-  [ADR 0024](../decisions/0024-mcp-tools-attached-per-conversation.md) and replaces, for a server that is configured for it, the
+- **Decided in:** [ADR 0080](../architecture/09-architecture-decisions.md); it extends the relay of
+  [ADR 0024](../architecture/09-architecture-decisions.md) and replaces, for a server that is configured for it, the
   static bearer of [`config.md`](config.md#toolservers).
 - **Not in this page:** the token the orchestrator gives an *agent* to call the orchestrator
   ([`thread-tools-v1.md`](thread-tools-v1.md#the-token)), and the MCP revision the connection speaks
@@ -328,14 +328,14 @@ fails in the check named: `PUT` or `/mcp2` or one more space in the body (5); `a
   when the server records the `cti`. It is not encryption: the transport is `https`, and a deployment sends a signed server's traffic
   over anything else only on a development stack.
 - **What it does not give.** It does not make the owner's identity true: the orchestrator is the one that authenticated the person
-  ([ADR 0033](../decisions/0033-the-orchestrator-is-an-oauth2-resource-server.md)) and the tool server trusts its key to say so. A key that
+  ([ADR 0033](../architecture/09-architecture-decisions.md)) and the tool server trusts its key to say so. A key that
   leaks lets its holder name any owner on that server for as long as the key is pinned: scope one key to one server, keep it by
   reference in a secret store, rotate it, and let the server's own policy for the owner be as strict as it would be for the person.
 - **No bearer, no shared secret.** There is nothing to copy out of the orchestrator's logs and replay after a minute, and nothing a tool
   server holds that lets it speak *as* the orchestrator to another server: it pins a public key.
 - **Untrusted answers.** What the server answers is untrusted text, as before ([`thread-tools-v1.md`](thread-tools-v1.md)).
 - **Out of scope here.** The static bearer of A2A agents and the HMAC thread-tools token (an agent calling the orchestrator) are
-  unchanged; so is who may reach which route of the orchestrator ([ADR 0080](../decisions/0080-requests-to-a-tool-server-are-signed-for-the-person.md),
+  unchanged; so is who may reach which route of the orchestrator ([ADR 0080](../architecture/09-architecture-decisions.md),
   "What is not decided here").
 
 ## How this page is kept true

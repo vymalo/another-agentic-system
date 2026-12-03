@@ -3,13 +3,13 @@
 `ToolServerClient` over MCP: the orchestrator as a **client** of an MCP server, to list its tools and
 call one. It is `rmcp`'s client over streamable HTTP behind the port in
 [`orch-ports`](../ports/README.md), so the relay of the thread-tools endpoint
-([`thread-tools/v1`](../../../docs/api/thread-tools-v1.md), [ADR 0024](../../../docs/decisions/0024-mcp-tools-attached-per-conversation.md))
+([`thread-tools/v1`](../../../docs/api/thread-tools-v1.md), [ADR 0024](../../../docs/architecture/09-architecture-decisions.md))
 sees the port's types and never an MCP library type.
 
 ## Where it sits
 
 An **adapter** of the `ToolServerClient` port
-([ADR 0009](../../../docs/decisions/0009-swappable-implementations-at-build-time.md)): the one
+([ADR 0009](../../../docs/architecture/09-architecture-decisions.md)): the one
 implementation that speaks the network. The in-memory one, `MemoryToolServers`, is in `orch-ports`
 (feature `testkit`). Its one user is the relay
 (`RelayTools` of `orch-surface-thread-tools`): the binary composes this client into it behind its feature `tool-relay`
@@ -48,7 +48,7 @@ is never sent unsigned for it.
 **One request is one session.** Each call connects, runs `initialize`, makes its one request
 (`tools/list` with all its pages, or `tools/call` with the arguments and the request's `_meta`) and lets
 the session go; nothing is kept between requests and no listing is cached, so any replica serves any
-request ([ADR 0001](../../../docs/decisions/0001-rust-state-machine-on-postgres.md)). The transport
+request ([ADR 0001](../../../docs/architecture/09-architecture-decisions.md)). The transport
 accepts a server that keeps no session as well as one that does (rmcp's `allow_stateless`).
 
 **The endpoint's `timeout` bounds the whole request.** A handshake still open at the deadline is

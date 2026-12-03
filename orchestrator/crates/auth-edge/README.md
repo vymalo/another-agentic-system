@@ -1,13 +1,13 @@
 # orch-auth-edge
 
 The `Authenticator` over the identity the edge in front of the orchestrator stamps on a request it verified
-([ADR 0119](../../../docs/decisions/0119-the-orchestrator-trusts-the-edges-identity-stamp-from-the-edges-peers-only.md)).
+([ADR 0119](../../../docs/architecture/09-architecture-decisions.md)).
 It is off unless `auth.mode` is `edge` or `jwt_or_edge`.
 
 ## Where it sits
 
 An **adapter** of the `Authenticator` port in [`orch-ports`](../ports/README.md)
-([ADR 0009](../../../docs/decisions/0009-swappable-implementations-at-build-time.md)). The binary
+([ADR 0009](../../../docs/architecture/09-architecture-decisions.md)). The binary
 ([`orchestrator`](../../bin/orchestrator/README.md)) depends on it behind the Cargo feature `auth-edge` (on by default). It builds
 `edge` with it alone, and `jwt_or_edge` as `ByCredential { bearer: JwtAuth, header: EdgeAuth }`. It depends on
 [`orch-core`](../core/README.md) and [`orch-ports`](../ports/README.md).

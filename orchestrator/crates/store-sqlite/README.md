@@ -3,13 +3,13 @@
 The SQLite implementation of the orchestrator's `ThreadStore` port and of the two supertraits it
 builds — `UsageLedger` (ADR 0065) and `ThreadSearch` (ADR 0068): one file, one process, WAL, a
 lock file, and every call on a blocking thread
-([ADR 0076](../../../docs/decisions/0076-the-orchestrator-as-a-library-in-an-application.md)
+([ADR 0076](../../../docs/architecture/09-architecture-decisions.md)
 decisions 3 and 6; epic [#382](https://github.com/vymalo/another-agentic-system/issues/382) E2).
 
 ## Where it sits
 
 An **adapter** of the ports in [`orch-ports`](../ports/README.md), checked by that crate's
-conformance testkit ([ADR 0009](../../../docs/decisions/0009-swappable-implementations-at-build-time.md)).
+conformance testkit ([ADR 0009](../../../docs/architecture/09-architecture-decisions.md)).
 It is the store of a thread whose home is an application — a desktop, and later a phone — where the
 orchestrator runs as a library and adam runs beside it in the same process. A deployment's thread
 lives in Postgres ([`orch-store-postgres`](../store-postgres/README.md)) and never here: **a thread
@@ -21,7 +21,7 @@ root of ADR 0076 decision 4 will.
 
 | Port | State |
 |---|---|
-| `ThreadStore` — all 43 methods | **built**, and green on `thread_store_conformance!` (no skip); the thread's default model and reasoning effort ([ADR 0086](../../../docs/decisions/0086-a-person-picks-a-model-or-a-reasoning-level-for-a-thread-or-a-message.md)) is `threads.pick`, migration `0004_thread_pick.sql`; `admit_commit` counts and commits in one immediate transaction: the single writer is the lock |
+| `ThreadStore` — all 43 methods | **built**, and green on `thread_store_conformance!` (no skip); the thread's default model and reasoning effort ([ADR 0086](../../../docs/architecture/09-architecture-decisions.md)) is `threads.pick`, migration `0004_thread_pick.sql`; `admit_commit` counts and commits in one immediate transaction: the single writer is the lock |
 | `UsageLedger` (ADR 0065) | **built** (milestone 2a, migration `0002`), green on `usage_ledger_conformance!` with its `forget` hook (no skip) |
 | `ThreadSearch` (ADR 0068) | **built** (milestone 2a, migration `0002`), green on `thread_search_conformance!` with its `forget` and `age` hooks (no skip) |
 | `PromptStore` (ADR 0070) | **built** (milestone 2b, migration `0003`), green on `prompt_store_conformance!` (no skip; the suite needs no hook) |
@@ -37,7 +37,7 @@ of the owner's advisory lock, one counter for revisions, the audience as a JSON 
 [`store-postgres/src/teams.rs`](../store-postgres/src/teams.rs) the same way: one `BEGIN IMMEDIATE`
 transaction in place of the owner's advisory lock, one counter for revisions, the owner predicate in
 every statement, and the limit of fifty kept by the one writer. The definitions of people's own MCP servers (`src/user_tool_servers.rs`,
-`migrations/0005_user_tool_servers.sql`, and `0008_user_tool_server_last4.sql` for the `last4` column, and `0009_outbox_refunded.sql` for `outbox.refunded`, the claims that only waited, ANR-1078: written by `wait_outbox` (`retry_outbox` plus `refunded = refunded + 1`, fenced on `attempts`, which only goes up) and read by `OutboxItem::counted_attempts()`; an older build of the application ignores it, which is benign: the embedded store is one process, [ADR 0076](../../../docs/decisions/0076-the-orchestrator-as-a-library-in-an-application.md); `0010_thread_suggestions.sql` rebuilds `events` and `outbox` for the `thread_suggested` and `suggestions` kinds (ADR 0035 amended 2026-11-28), the SQLite form of Postgres `0039`) mirror
+`migrations/0005_user_tool_servers.sql`, and `0008_user_tool_server_last4.sql` for the `last4` column, and `0009_outbox_refunded.sql` for `outbox.refunded`, the claims that only waited, ANR-1078: written by `wait_outbox` (`retry_outbox` plus `refunded = refunded + 1`, fenced on `attempts`, which only goes up) and read by `OutboxItem::counted_attempts()`; an older build of the application ignores it, which is benign: the embedded store is one process, [ADR 0076](../../../docs/architecture/09-architecture-decisions.md); `0010_thread_suggestions.sql` rebuilds `events` and `outbox` for the `thread_suggested` and `suggestions` kinds (ADR 0035 amended 2026-11-28), the SQLite form of Postgres `0039`) mirror
 [`store-postgres/src/user_tool_servers.rs`](../store-postgres/src/user_tool_servers.rs) the same way:
 `BEGIN IMMEDIATE` in place of the owner's advisory lock makes the limit of eight atomic, the id, the
 count and the insert with nobody between them, and the compare and swap of a revision is one

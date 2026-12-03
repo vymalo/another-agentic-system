@@ -63,7 +63,7 @@ Turning them on renders three objects and changes the Cluster: an `ObjectStore`,
 file of its own (so that turning backups on restarts no pod), and a `spec.plugins` entry on the Cluster. The mechanism is the
 **barman-cloud plugin** of CloudNativePG, not the in-tree `barmanObjectStore`, which is deprecated from CloudNativePG 1.26: the
 Cluster archives its WAL as it is written and takes a base backup every day
-([ADR 0041](../../decisions/0041-deployed-with-helm-on-kubernetes-secrets-by-externalsecret.md), amended 2026-10-17).
+([ADR 0041](../../architecture/09-architecture-decisions.md), amended 2026-10-17).
 :::
 
 | Need | Why | Your value |
@@ -145,7 +145,7 @@ Last, restore once before you rely on any of it (§5). **A backup nobody has res
 ## 4. How long a deleted thread stays in the backups
 
 Deleting a thread erases it from the database, its files and its link, and **the backups keep it until they expire**
-([ADR 0043](../../decisions/0043-deleting-a-thread-erases-it.md), decision 7). With the default `28d`, a thread deleted today
+([ADR 0043](../../architecture/09-architecture-decisions.md), decision 7). With the default `28d`, a thread deleted today
 leaves the bucket after about **29 days**, within 30. Switching backups off does **not** erase the bucket: the sweep stops with
 the sidecar, and the data stays until someone deletes it.
 
@@ -289,10 +289,10 @@ the **files agents hand over** live in the artifact store, which has no backup.
 | Kept | Not kept |
 |---|---|
 | Every database of the one cluster: the orchestrator's (its thread log and the state beside it) and the agents' | The **Kubernetes Secrets**. The operator does not back them up: a restored cluster gets an app Secret with a **new random password** for `orchestrator`, and the other roles' Secrets are the chart's |
-| The stored credentials, as **sealed envelopes** ([ADR 0046](../../decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md)) | **The key that opens them**, which is in the secret entry and not in the database. Keep that entry's history as you keep the backups, or every stored credential is lost |
+| The stored credentials, as **sealed envelopes** ([ADR 0046](../../architecture/09-architecture-decisions.md)) | **The key that opens them**, which is in the secret entry and not in the database. Keep that entry's history as you keep the backups, or every stored credential is lost |
 | Everything up to the **last archived WAL segment** | The minutes between that segment and the loss |
 | A deleted thread, for the retention (§4) | Nothing beyond it: a restore cannot reach past the recovery window |
-| | The **artifacts**, the files agents hand over: they live in the artifact store ([ADR 0032](../../decisions/0032-files-from-agents-live-in-an-artifact-store.md)), not in the database, and a RustFS of the release has no backup ([its section](../../../deploy/chart/README.md#artifacts-in-s3-and-rustfs)) |
+| | The **artifacts**, the files agents hand over: they live in the artifact store ([ADR 0032](../../architecture/09-architecture-decisions.md)), not in the database, and a RustFS of the release has no backup ([its section](../../../deploy/chart/README.md#artifacts-in-s3-and-rustfs)) |
 :::
 
 ## 8. What CI proves, and what it does not
@@ -336,7 +336,7 @@ when the Cluster gains the plugin), an AWS bucket and its IAM user, the External
 ## Next
 
 What the chart refuses and what it has not run: [the chart's README](../../../deploy/chart/README.md#unverified). The decision and its
-amendment: [ADR 0041](../../decisions/0041-deployed-with-helm-on-kubernetes-secrets-by-externalsecret.md). What deletion erases and
-what the backups still hold: [ADR 0043](../../decisions/0043-deleting-a-thread-erases-it.md). What testers are told:
+amendment: [ADR 0041](../../architecture/09-architecture-decisions.md). What deletion erases and
+what the backups still hold: [ADR 0043](../../architecture/09-architecture-decisions.md). What testers are told:
 [`docs/tester-note.md`](https://github.com/vymalo/another-agentic-system/blob/main/docs/tester-note.md), a draft for the owner. Installing the chart in the first place:
 [Deploy to a Kubernetes cluster](../deploy.md).

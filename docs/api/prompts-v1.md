@@ -1,8 +1,8 @@
 # A person's prompt library (v1)
 
 - **Status:** contract written 2026-11-15 for the owner's "LibreChat-grade, client-agnostic" plan
-  ([ADR 0067](../decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md), wave 1, slices P1, P2 and P4), decided by
-  [ADR 0070](../decisions/0070-a-persons-prompt-library.md). It describes what the orchestrator does and what the web's mock server does. The web has
+  ([ADR 0067](../architecture/09-architecture-decisions.md), wave 1, slices P1, P2 and P4), decided by
+  [ADR 0070](../architecture/09-architecture-decisions.md). It describes what the orchestrator does and what the web's mock server does. The web has
   its page **My prompts** (`/prompts`: list, create, edit, delete, copy a shared prompt; `web/README.md` "A person's prompt library", built 2026-11-15,
   proven on the mock only); the `/` menu of the message box and the form that draws a prompt's variables (built 2026-11-18, proven on the mock only); and the
   sharing control (Share, Change sharing, Stop sharing, and the dialog that names the roles; built 2026-11-18, proven on the mock only). *Verified 2026-11-15*: the
@@ -22,7 +22,7 @@
 - **Words:** MUST, SHOULD and MAY are used as in RFC 2119.
 
 A prompt is **its owner's**: nobody else reads it unless the owner shares it with a role, and then the others read it and render it and nothing else. The
-server enforces this; a client only offers the screen. `admin` reads no prompt that is not its own ([ADR 0039](../decisions/0039-nobody-reads-another-persons-thread.md)).
+server enforces this; a client only offers the screen. `admin` reads no prompt that is not its own ([ADR 0039](../architecture/09-architecture-decisions.md)).
 
 ## Constants
 
@@ -189,13 +189,13 @@ member). A client that writes a whole double as `5.0` (Dart and JavaScript numbe
 
 [Vectors: `prompts.json`](examples/prompts/prompts.json)
 
-`audience` is a list of role values, the values of the **roles claim** of a person's credential ([ADR 0045](../decisions/0045-admin-dashboard-in-the-web-and-agent-access-from-the-registry.md)'s
+`audience` is a list of role values, the values of the **roles claim** of a person's credential ([ADR 0045](../architecture/09-architecture-decisions.md)'s
 grammar): each is 1 to `MAX_AUDIENCE_VALUE` bytes, every byte in 0x21 to 0x7E (no space, no non-ASCII); **`"*"` means everybody and is only allowed alone**.
 At most `MAX_AUDIENCE` values, **counted once each**: `["a", "a"]` is `["a"]`. The server stores and returns the set sorted by bytes. Empty is private.
 A violation is `bad_audience`.
 
 **Who sees a shared prompt:** a caller sees it when the audience holds `"*"` or **one of the values of their roles claim, compared byte for byte**
-(`Team` is not `team`). **There is no administrator exception**: `admin` sees what its own roles claim sees, like anybody ([ADR 0039](../decisions/0039-nobody-reads-another-persons-thread.md)).
+(`Team` is not `team`). **There is no administrator exception**: `admin` sees what its own roles claim sees, like anybody ([ADR 0039](../architecture/09-architecture-decisions.md)).
 The roles are the credential's, **as given**, not the roles that `auth.roles` defines. A sharer MAY name roles they do not hold, `"*"` included.
 
 **What a person who is not the owner sees** of a shared prompt: `id`, `name`, `title`, `description`, `body`, `variables`, `revision`, `updatedAt` and
@@ -316,7 +316,7 @@ have, the 415 and a timeout's 503 included.
 
 ## The same library as MCP prompts
 
-The orchestrator's MCP server (`/mcp`, [ADR 0019](../decisions/0019-mcp-server-over-streamable-http.md),
+The orchestrator's MCP server (`/mcp`, [ADR 0019](../architecture/09-architecture-decisions.md),
 `orchestrator/crates/surface-mcp`) serves the caller's library as **MCP prompts**: an MCP client that knows the library
 needs no route of its own. The server enables `prompts` in its capabilities, and the library it lists is the caller's
 principal's, exactly what `listPrompts?scope=all` answers that person.
@@ -365,9 +365,9 @@ and was not run against this server.
   (no normalisation, no check for look-alike characters, no check of a script's mixture): a shared title can still be misleading, which is why a client
   draws it as plain text and names who may read it.
 - **A save rule that is tightened later** is a change of what a stored row may hold: it needs a migration of the stored rows, or a reader that reads
-  leniently. A store reads a row back through the same rules ([ADR 0070](../decisions/0070-a-persons-prompt-library.md), *what the build settled*).
+  leniently. A store reads a row back through the same rules ([ADR 0070](../architecture/09-architecture-decisions.md), *what the build settled*).
 
 ## API gaps found
 
-None new. This page closes one gap of [ADR 0067](../decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md#the-rule): `deletePrompt`
+None new. This page closes one gap of [ADR 0067](../architecture/09-architecture-decisions.md): `deletePrompt`
 takes an optional `revision`, which `deleteUserToolServer` still does not.

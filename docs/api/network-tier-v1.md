@@ -5,8 +5,8 @@
   decisions 1 to 10 and the three tier words `offline`, `allow-list` and `open`; the status codes, the error texts and the
   configuration keys here stay proposed, for the owner to confirm. The amendments:
   **`allow-list` is the deployment's list, never the person's**, and **a tier the agent cannot enforce is not listed on its card**.
-- **Decided in:** [ADR 0062](../decisions/0062-the-person-picks-a-network-tier-for-each-message-the-agent-keeps-to-it.md); the optional-extension pattern is
-  [ADR 0008](../decisions/0008-platform-integration-via-a2a-extension.md). It is the sibling of the access tier ([ADR 0061](../decisions/0061-the-person-picks-an-access-tier-for-each-message-the-agent-keeps-to-it.md), [`access-tier-v1.md`](access-tier-v1.md), *proposed; the
+- **Decided in:** [ADR 0062](../architecture/09-architecture-decisions.md); the optional-extension pattern is
+  [ADR 0008](../architecture/09-architecture-decisions.md). It is the sibling of the access tier ([ADR 0061](../architecture/09-architecture-decisions.md), [`access-tier-v1.md`](access-tier-v1.md), *proposed; the
   orchestrator and the web are built against mocks*): the same shape, a different axis.
 - **Defined by:** the orchestrator. **Used by:** agents that run code or fetch from a network they control (adam-coder and `adam-agent` first, whose run pods can be limited — and only where an egress proxy makes the tier a boundary, or they list no tier at all;
   their side is a pull request in adam-rs).
@@ -110,7 +110,7 @@ the URI and its `tiers` contain that tier. A message that names no tier does not
 
 ## 3. The three tiers
 
-A closed list ([ADR 0004](../decisions/0004-closed-enums-over-dyn-registry.md)), ordered by how much network: `offline` < `allow-list` < `open`.
+A closed list ([ADR 0004](../architecture/09-architecture-decisions.md)), ordered by how much network: `offline` < `allow-list` < `open`.
 
 | Tier | What the agent's code may reach |
 |---|---|
@@ -210,7 +210,7 @@ shows the tier it was sent under. No screenshot yet: the web's own screens (`pnp
   and the world. A deployment that needs a boundary gives the agent's pods no route.
 - **A tier only narrows.** It never grants what the deployment's network policy, the credentials or the forge's own rules withheld. The metadata address and private ranges are refused at every tier.
 - **Only the person's message sets it** ([section 4](#4-the-message), rule 4). The MCP surface, webhooks and timers send none.
-- **The servers a person attached to the thread are not governed.** They are called by the orchestrator, by the person's explicit choice ([ADR 0024](../decisions/0024-mcp-tools-attached-per-conversation.md)),
+- **The servers a person attached to the thread are not governed.** They are called by the orchestrator, by the person's explicit choice ([ADR 0024](../architecture/09-architecture-decisions.md)),
   not by the agent's code. Open question 78 asks whether `offline` should hide them.
 - **The echo is read as one of three words.** Anything else is dropped and counted, and never fails a task.
 

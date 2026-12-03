@@ -1,6 +1,6 @@
 # Thread history pages
 
-- **Status:** **built** (2026-10-09, [ADR 0059](../decisions/0059-a-thread-opens-at-its-end-and-older-turns-load-on-scroll-up.md) option C, after the full replay seeded off screen missed its gate): the three operations are in [`chat-api.yaml`](chat-api.yaml)
+- **Status:** **built** (2026-10-09, [ADR 0059](../architecture/09-architecture-decisions.md) option C, after the full replay seeded off screen missed its gate): the three operations are in [`chat-api.yaml`](chat-api.yaml)
   (`getThreadHistory`, `getSharedThreadHistory`, `getPublicSharedThreadHistory`) with the schemas the orchestrator's contract tests and the web's generated types follow, and this page keeps the **rules**.
   The `carry` of the readouts that cover the whole thread (token totals, kept files, the number of the turns before the page) is served too (rule 9).
 - **Defined by:** the orchestrator (`orchestrator/crates/agui-projection/src/history.rs` is the fold, `orchestrator/crates/surface-agui/src/history.rs` the routes). **Used by:** the web (the browser, the desktop and mobile apps).
@@ -30,7 +30,7 @@ The `href` of a kept file in a page, and in its `carry.files`, is the route its 
 
 - A **chain** is the events from one that **opens a run while none is open** to the first event after which **no run is open** (the thread is
   *settled*). A person's message that arrives while an agent works closes the open run and opens its own in the same event
-  (`Projector`, `RunClose::Superseded`, [ADR 0036](../decisions/0036-sending-while-an-agent-works.md)), so a chain of steered runs is one chain: no
+  (`Projector`, `RunClose::Superseded`, [ADR 0036](../architecture/09-architecture-decisions.md)), so a chain of steered runs is one chain: no
   settled point lies between them, and a page never cuts inside it. Events that have no frame (`ui_catalog`, `thread_shared`) never open a run and
   belong to the chain before them.
 - A **turn**, for `limit`, is a chain that starts with a person's message (the first chain counts as one whatever starts it). Chains between two turns
@@ -69,7 +69,7 @@ position is the query.
 | `carry` | what the log before `start` contributes to the readouts that cover the whole thread: `turns`, `usage`, `files` (rule 9); present when `earlier` and the read is not a catch-up |
 
 `frames` are the frames the projector writes for those events, with the same `id`s a connect stream writes. They are **not** the frames of every connect
-stream (rule 2). Live text is never in a page: it is relayed, not stored ([ADR 0027](../decisions/0027-live-text-relayed-not-stored.md)).
+stream (rule 2). Live text is never in a page: it is relayed, not stored ([ADR 0027](../architecture/09-architecture-decisions.md)).
 
 ## Rules
 
@@ -89,7 +89,7 @@ stream (rule 2). Live text is never in a page: it is relayed, not stored ([ADR 0
    projector holds every message id, text record and run id it has seen, which is why this design has none. **The cost-lowering option built is the
    web's: pages that grow** (20, 40, 80, up to `maxTurns`), which makes the sum *L log L*. Measured on a thread of 12 000 events
    (`tests/history_cost.rs`, release, a shared 4-core machine): the newest 12 turns fold in 49 ms; reading the thread back to its start costs 306 000
-   events folded in 1.28 s in pages of 20, and 85 000 events in 0.41 s in growing pages ([ADR 0059](../decisions/0059-a-thread-opens-at-its-end-and-older-turns-load-on-scroll-up.md#facts)).
+   events folded in 1.28 s in pages of 20, and 85 000 events in 0.41 s in growing pages ([ADR 0059](../architecture/09-architecture-decisions.md)).
 4. **Cut.** The server folds, closes a chain buffer at each settled point, and keeps the last `limit` turns' worth of buffers (a ring, plus one turn
    for a chain that is still open, and at most 512 chains for a thread with no person's message). When the bytes of the frames exceed
    `server.history.maxPageBytes` it drops the oldest **chains** until they fit (a catch-up, which must start where it was asked to, drops the
@@ -108,7 +108,7 @@ stream (rule 2). Live text is never in a page: it is relayed, not stored ([ADR 0
    (a new activity, another id rule). A table in the repository (`orchestrator/crates/agui-projection/tests/projection-digests.txt`) pins, **per golden, over a fixed `ThreadMeta`**, the SHA-256 of its frames, and the table's
    first line is the version; a test fails when an existing line differs from the frames, a new golden adds a line and changes nothing else, and a CI
    check (`tools/projection-digests-check.sh`, in `orchestrator.yml`) fails a change to an existing line that does not also raise the version. A client that stored frames of another version discards them
-   ([ADR 0060](../decisions/0060-the-client-keeps-a-bounded-copy-of-recent-threads-behind-a-chatstore-port.md)).
+   ([ADR 0060](../architecture/09-architecture-decisions.md)).
 8. **The anchor** of a catch-up is what makes a stored copy checkable: the log of a thread restored from a backup and then written to again can reach
    a `lastSeq` above a copy's last event while telling a different story. The copy keeps the `runId` of its last settled run, and a catch-up whose
    `anchor.runId` is not that one drops the copy.
@@ -168,7 +168,7 @@ orchestrator without the route, an older one, or a worker leaves it out, and a c
 (not through the signed-in client, which holds a refused request for a sign-in) and does not wait for one: it has the defaults at once, no `ui.history`, and replays the log
 through the public connect route, as it did before; `getPublicSharedThreadHistory` is served, limited and tested for a client that
 knows the route is there, and the web will use it when the configuration has a public twin (not built).
-The `ui.clientCache` key of [ADR 0060](../decisions/0060-the-client-keeps-a-bounded-copy-of-recent-threads-behind-a-chatstore-port.md) is not built.
+The `ui.clientCache` key of [ADR 0060](../architecture/09-architecture-decisions.md) is not built.
 
 **What a read costs** is exposed at `/metrics`: `history_pages_total`, `history_events_folded_total` and `history_fold_seconds_total` (this process's, naming no thread and no person).
 

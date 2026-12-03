@@ -113,7 +113,7 @@ beside it. The orchestrator's own lines (checks, CI) keep their step icons. The 
 
 ## The thread list
 
-The list is the person's own (owner, 2026-10-03; [ADR 0042](../docs/decisions/0042-the-thread-list-is-the-owners.md), which replaced the recency groups
+The list is the person's own (owner, 2026-10-03; [ADR 0042](../docs/architecture/09-architecture-decisions.md), which replaced the recency groups
 Today, Yesterday, Previous 7 days, Previous 30 days and Older: a manual order means nothing inside date groups). The server keeps the order; the page
 only draws it (`features/threads/`, `GET /api/threads?order=rail`).
 
@@ -162,8 +162,8 @@ Not built yet (ADR 0042): dragging a row to move it (and its keyboard path, Move
 
 ## Search
 
-*Added 2026-11-15 (slice 7b of [ADR 0067](../docs/decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md); the API, the contract and the rules are
-[ADR 0068](../docs/decisions/0068-a-person-searches-their-own-threads.md) and [`docs/api/thread-search-v1.md`](../docs/api/thread-search-v1.md)).* The box is
+*Added 2026-11-15 (slice 7b of [ADR 0067](../docs/architecture/09-architecture-decisions.md); the API, the contract and the rules are
+[ADR 0068](../docs/architecture/09-architecture-decisions.md) and [`docs/api/thread-search-v1.md`](../docs/api/thread-search-v1.md)).* The box is
 under "New chat" in the list (`features/search/`). While it holds a query its results take the rail's place, and Escape gives the rail back. It finds the
 person's **own** chats and nobody else's: the web only asks the API and draws the answer.
 
@@ -273,7 +273,7 @@ like the new ChatGPT"). It is a menu button in the top bar, on the new chat and 
 
 ## Tools
 
-*Added 2026-10-02 ([ADR 0024](../docs/decisions/0024-mcp-tools-attached-per-conversation.md), PR-8 of plan 11).* A person gives a
+*Added 2026-10-02 ([ADR 0024](../docs/architecture/09-architecture-decisions.md), PR-8 of plan 11).* A person gives a
 conversation the tools it may use (a web search, the team's docs) from the composer, as one chooses what to attach to a message
 in a chat app: a quiet button in the box, not a form (`features/tools/`). What is chosen is visible as chips, and what happened is a line.
 
@@ -331,7 +331,7 @@ in a chat app: a quiet button in the box, not a form (`features/tools/`). What i
 
 ## Sending while the agent works
 
-*Added 2026-10-02 ([ADR 0036](../docs/decisions/0036-sending-while-an-agent-works.md), PR-15 of plan 11).* A person who sees the agent
+*Added 2026-10-02 ([ADR 0036](../docs/architecture/09-architecture-decisions.md), PR-15 of plan 11).* A person who sees the agent
 going the wrong way does not have to wait for it, or to press Stop and lose what they meant. While a run is open the box stays
 open, and a message is sent one of two ways: **Send** (the agent reads it) or **Stop and send** (the agent stops and starts again
 with it). Nothing about an idle thread changes.
@@ -357,7 +357,7 @@ with it). Nothing about an idle thread changes.
   say "send" so that "Send" names one button. A phone has the same row; nothing wraps.
 - **What Send says**, as the button's description (`aria-describedby`, read after its name) and the menu's first item: "Coder reads
   it at its next step" for an agent whose live card lists `steer/v1` (`capabilities.supports(STEER_URI)`, read live like the tools
-  flag, [ADR 0008](../docs/decisions/0008-platform-integration-via-a2a-extension.md)), "Reviewer reads it after this turn" for any
+  flag, [ADR 0008](../docs/architecture/09-architecture-decisions.md)), "Reviewer reads it after this turn" for any
   other and for a card that could not be read (fail closed: nothing is promised that the card has not said). The words are what
   normally happens; the log's order is the truth, and a steer that could not be delivered falls back to after the turn.
 - **The menu** (340 px at most, the popover of the tools menu, opens **upward**): two items, each a title (14 px) over one muted
@@ -394,7 +394,7 @@ with it). Nothing about an idle thread changes.
 
 ## Token ring
 
-*Added 2026-10-09 ([ADR 0056](../docs/decisions/0056-token-usage-per-model-call.md)).* The owner asked for "a token gauge
+*Added 2026-10-09 ([ADR 0056](../docs/architecture/09-architecture-decisions.md)).* The owner asked for "a token gauge
 (LibreChat-like ring)": how full the model's context is while an agent works, and what a thread spent, with what each sub-agent
 spent counted apart. LibreChat puts its ring by the input, where the next call's context is written; so do we.
 
@@ -416,7 +416,7 @@ spent counted apart. LibreChat puts its ring by the input, where the next call's
 
 ## Usage page
 
-*Added 2026-11-14 ([ADR 0065](../docs/decisions/0065-a-usage-ledger-per-person.md)); the first slice of the owner's "LibreChat-grade" ask.* What a person used in a month, on a page of its own, `/usage`,
+*Added 2026-11-14 ([ADR 0065](../docs/architecture/09-architecture-decisions.md)); the first slice of the owner's "LibreChat-grade" ask.* What a person used in a month, on a page of its own, `/usage`,
 reached from the account menu's **Usage** item (no permission gates it). A page, not a popover: it is read once in a while, and it has tables.
 
 <picture>
@@ -439,7 +439,7 @@ reached from the account menu's **Usage** item (no permission gates it). A page,
 
 ## My tool servers
 
-*Added 2026-11-14 ([ADR 0046](../docs/decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md)); slice 4 of the owner's "LibreChat-grade" ask.* A person's own MCP servers, on a page of their own, `/tools`, reached from the account menu's **My tool servers** item (shown only to a person whose roles hold `tools.user.add`) and from the Tools menu of a chat. A page, not a popover: a server has a form, a status and a few things to do.
+*Added 2026-11-14 ([ADR 0046](../docs/architecture/09-architecture-decisions.md)); slice 4 of the owner's "LibreChat-grade" ask.* A person's own MCP servers, on a page of their own, `/tools`, reached from the account menu's **My tool servers** item (shown only to a person whose roles hold `tools.user.add`) and from the Tools menu of a chat. A page, not a popover: a server has a form, a status and a few things to do.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="e2e/__screens__/mobile-dark-tools-page.png">
@@ -460,7 +460,7 @@ reached from the account menu's **Usage** item (no permission gates it). A page,
 
 ## My prompts
 
-*Added 2026-11-15 ([ADR 0070](../docs/decisions/0070-a-persons-prompt-library.md)); slice P1 of the "LibreChat-grade" plan, and the sharing control of slice P4 added 2026-11-18.* A person's prompts, on a page of their own, `/prompts`, reached from the account menu's **My prompts** item (shown wherever the configuration has a library; owning prompts needs no permission).
+*Added 2026-11-15 ([ADR 0070](../docs/architecture/09-architecture-decisions.md)); slice P1 of the "LibreChat-grade" plan, and the sharing control of slice P4 added 2026-11-18.* A person's prompts, on a page of their own, `/prompts`, reached from the account menu's **My prompts** item (shown wherever the configuration has a library; owning prompts needs no permission).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="e2e/__screens__/mobile-dark-prompts-page.png">
@@ -487,7 +487,7 @@ reached from the account menu's **Usage** item (no permission gates it). A page,
 
 ## Prompts in the message box
 
-*Added 2026-11-18 (slice P2's web of [ADR 0067](../docs/decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md), on the library of [ADR 0070](../docs/decisions/0070-a-persons-prompt-library.md)).* A message that is one `/name` opens the person's prompts above the box; a pick fills one into the box, never sends it.
+*Added 2026-11-18 (slice P2's web of [ADR 0067](../docs/architecture/09-architecture-decisions.md), on the library of [ADR 0070](../docs/architecture/09-architecture-decisions.md)).* A message that is one `/name` opens the person's prompts above the box; a pick fills one into the box, never sends it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="e2e/__screens__/desktop-dark-prompts-menu.png">
@@ -512,7 +512,7 @@ reached from the account menu's **Usage** item (no permission gates it). A page,
 
 ## The agent's own commands in the message box
 
-*Added 2026-11-19 (slice 11 of [ADR 0067](../docs/decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md), on [ADR 0079](../docs/decisions/0079-an-agents-own-commands-listed-from-its-card.md); the contract is [`commands-v1.md`](../docs/api/commands-v1.md); **merged into the one `/` menu on 2026-11-24**, slice P3).* The agent's own prompt templates, listed from its live card, as the **first group** of the one `/` menu (the person's prompts are the second). Each group says which one it is: a quiet label, "Agent commands" or "Your prompts", at the top of the group and as the group's accessible name; the list's own name is "Commands and prompts".
+*Added 2026-11-19 (slice 11 of [ADR 0067](../docs/architecture/09-architecture-decisions.md), on [ADR 0079](../docs/architecture/09-architecture-decisions.md); the contract is [`commands-v1.md`](../docs/api/commands-v1.md); **merged into the one `/` menu on 2026-11-24**, slice P3).* The agent's own prompt templates, listed from its live card, as the **first group** of the one `/` menu (the person's prompts are the second). Each group says which one it is: a quiet label, "Agent commands" or "Your prompts", at the top of the group and as the group's accessible name; the list's own name is "Commands and prompts".
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="e2e/__screens__/desktop-dark-commands-menu.png">
@@ -529,7 +529,7 @@ reached from the account menu's **Usage** item (no permission gates it). A page,
 
 ### One `/` menu
 
-*Added 2026-11-24 (slice P3 of [ADR 0067](../docs/decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md)).* One list above the box holds the agent's commands and the person's prompts as **two labelled groups**, commands first — the order of the epic's table. Before this slice two menus arbitrated the same word; now one does, so a word both halves hold shows both rows and a pick of either does what it always did.
+*Added 2026-11-24 (slice P3 of [ADR 0067](../docs/architecture/09-architecture-decisions.md)).* One list above the box holds the agent's commands and the person's prompts as **two labelled groups**, commands first — the order of the epic's table. Before this slice two menus arbitrated the same word; now one does, so a word both halves hold shows both rows and a pick of either does what it always did.
 
 - **One listbox, two groups.** The commands group is drawn when a command matches; the prompts group whenever the deployment offers a library **and a prompt matches**. Both are `role="group"` children of the one `role="listbox"`, each named by its own visible label. When the prompts group has no row, its name and its line ("Loading your prompts…", "You have no prompts yet.", "No prompt matches “/x”.", or why it could not be read) stand as a block beside the listbox; when neither group has a row there is no listbox at all (an empty one is invalid) and the box's `aria-controls` names that block.
 - **The keys walk the two groups as one list:** the active row crosses from the last command to the first prompt and back, and **Enter** or **Tab** picks whatever row is active. Escape closes the one list until the query changes. The focus never leaves the textarea.
@@ -538,7 +538,7 @@ reached from the account menu's **Usage** item (no permission gates it). A page,
 
 ## Mentions
 
-*Added 2026-10-03 ([ADR 0026](../docs/decisions/0026-agent-mentions-as-structured-references.md), PR-18 of plan 11).* A person who wants
+*Added 2026-10-03 ([ADR 0026](../docs/architecture/09-architecture-decisions.md), PR-18 of plan 11).* A person who wants
 several agents on one message writes it as they would to colleagues: an **@** and the agent's name. What the web sends is not the
 text but **references** ([`mentions-v1.md`](../docs/api/mentions-v1.md)); what a person sees is the words, a list to pick from, a
 chip for each mention and, when the agent that reads the message cannot use them, a line that says so (`features/mentions/`).
@@ -872,7 +872,7 @@ words and everything after them stay in the first chat, which is the message's o
 
 ## A thread's description
 
-*Added 2026-10-02 (S19; [ADR 0035](../docs/decisions/0035-utility-model-tasks.md)).* What the conversation is about now, in a sentence
+*Added 2026-10-02 (S19; [ADR 0035](../docs/architecture/09-architecture-decisions.md)).* What the conversation is about now, in a sentence
 or two, written by the orchestrator's model when a job ends or by the person. It is a second line of the thread's identity, so it sits
 with the title and never competes with the conversation: muted, small, one line.
 
@@ -1009,7 +1009,7 @@ runtime already holds, so it is the same on the live stream, on a replay and aft
 
 ## Asked agents
 
-*Added 2026-10-03 ([ADR 0026](../docs/decisions/0026-agent-mentions-as-structured-references.md), PR-22 of plan 11).* The agent a
+*Added 2026-10-03 ([ADR 0026](../docs/architecture/09-architecture-decisions.md), PR-22 of plan 11).* The agent a
 thread is addressed to may ask an agent the person mentioned to do part of the work (the thread tool
 [`ask_agent`](../docs/api/thread-tools-v1.md#ask_agent)). In the Activity tab that is a step like the others, **one
 collapsed line, "Asked Coder"**, under the step or the ask that asked: the tree's nesting is the asking's
@@ -1065,7 +1065,7 @@ collapsed line, "Asked Coder"**, under the step or the ask that asked: the tree'
 
 ## Subagents
 
-*Added 2026-11-20 (S4 of [#332](https://github.com/vymalo/another-agentic-system/issues/332), [ADR 0072](../docs/decisions/0072-child-sessions-are-nested-threads-followed-through-child-sessions-v1.md); the mechanics are in [README.md](README.md#subagents-child-sessions)).* A helper an agent runs in the background is a **subagent**: the word
+*Added 2026-11-20 (S4 of [#332](https://github.com/vymalo/another-agentic-system/issues/332), [ADR 0072](../docs/architecture/09-architecture-decisions.md); the mechanics are in [README.md](README.md#subagents-child-sessions)).* A helper an agent runs in the background is a **subagent**: the word
 in every label, tip and message of the UI ("helper session" is the docs' word). It lives in the right-hand panel's **Subagents** tab; the chat holds only its card and, for a start a person
 asked for, one muted line. Its own thread has a banner and a box that follows its state.
 

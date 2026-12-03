@@ -4,7 +4,7 @@ A pure, allow-list sanitizer for SVG: what an image of an agent may keep to be s
 
 ## Where it sits
 
-A pure helper of the artifact path ([ADR 0032](../../../docs/decisions/0032-files-from-agents-live-in-an-artifact-store.md),
+A pure helper of the artifact path ([ADR 0032](../../../docs/architecture/09-architecture-decisions.md),
 decision 9). An agent can hand a person an SVG; a browser runs the script an SVG holds when the document is opened as
 a page. The API ([`orch-api`](../api/README.md)) therefore passes an SVG through `clean` before it serves one
 **inline**; a download is the original bytes, as an attachment, and the web draws a file only as `<img src>`, where an

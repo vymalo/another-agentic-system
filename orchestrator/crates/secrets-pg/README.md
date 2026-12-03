@@ -1,23 +1,23 @@
 # orch-secrets-pg
 
 The default adapters of the orchestrator's sealed secrets, in its own Postgres
-([ADR 0046](../../../docs/decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md),
+([ADR 0046](../../../docs/architecture/09-architecture-decisions.md),
 the amendment of 2026-10-11 and "Amended 2026-10-14, slice 3"):
 [`SecretStore`](../ports/README.md), the opaque material of a person's credentials, and
-[`VaultStore`](../ports/README.md), a person's **named** secrets with versions ([ADR 0083](../../../docs/decisions/0083-trusted-components-the-agent-names-and-the-client-draws.md),
+[`VaultStore`](../ports/README.md), a person's **named** secrets with versions ([ADR 0083](../../../docs/architecture/09-architecture-decisions.md),
 the amendment of 2026-11-21). Both are **sealed** with AES-256-GCM; the database holds ciphertext and nothing it can read, and the
 key is in the configuration, by reference.
 
 ## Where it sits
 
-An **adapter** of the `SecretStore` and `VaultStore` ports in [`orch-ports`](../ports/README.md) ([ADR 0009](../../../docs/decisions/0009-swappable-implementations-at-build-time.md)):
+An **adapter** of the `SecretStore` and `VaultStore` ports in [`orch-ports`](../ports/README.md) ([ADR 0009](../../../docs/architecture/09-architecture-decisions.md)):
 [`orch-credential-broker`](../credential-broker/README.md) keeps tokens, a pending flow's verifier and client secrets through it
 and does not know where they go. Only the binary ([`orchestrator`](../../bin/orchestrator/README.md)) depends on this crate, behind the
 Cargo feature `secrets-pg` (on by default). It uses it for the command `orchestrator secrets rewrap` and, **when `userToolServers.enabled`
 and the file has a `secrets` section**, to build the service's `SecretStore` and the credential broker over it, in a pool of its own of four
 connections (`PgSecretStore::connect`, so a lock that is held in the secret store can never keep a connection of the thread store, and the
 other way round) and with `migrate()` at boot in every role; the routes of slice 4b reach it only through the broker, which holds the only handle (ADR 0046, slices 4a and 4b). It depends on `orch-ports` and `orch-core`, and on the two Postgres helpers of
-[ADR 0076](../../../docs/decisions/0076-the-orchestrator-as-a-library-in-an-application.md) (sys#382 E1): [`orch-pg-connect`](../pg-connect/README.md), which reads
+[ADR 0076](../../../docs/architecture/09-architecture-decisions.md) (sys#382 E1): [`orch-pg-connect`](../pg-connect/README.md), which reads
 the connection string and makes the TLS as sqlx did, and [`orch-pg-migrate`](../pg-migrate/README.md), which applies the migrations and continues
 the history sqlx kept; on no other crate of the workspace. Its tests also apply `orch-store-postgres`' migrations (read from that crate's
 `migrations/`), to show that the two sets of migrations live in one database.

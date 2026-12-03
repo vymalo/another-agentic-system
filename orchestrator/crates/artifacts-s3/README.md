@@ -6,8 +6,8 @@ The production store.
 ## Where it sits
 
 An **adapter** of the `ArtifactStore` port in [`orch-ports`](../ports/README.md)
-([ADR 0032](../../../docs/decisions/0032-files-from-agents-live-in-an-artifact-store.md),
-[ADR 0009](../../../docs/decisions/0009-swappable-implementations-at-build-time.md)): the files an agent hands over are
+([ADR 0032](../../../docs/architecture/09-architecture-decisions.md),
+[ADR 0009](../../../docs/architecture/09-architecture-decisions.md)): the files an agent hands over are
 kept here by the hash of their content, and the event log keeps only the reference. It is a thin layer over the S3
 backend of the [`object_store`](https://crates.io/crates/object_store) crate (0.14.2, Apache Arrow's; *verified
 2026-10-02* on crates.io and by reading its manifest). Only the binary ([`orchestrator`](../../bin/orchestrator/README.md))
@@ -31,7 +31,7 @@ wants), and a configuration that asks for `store: s3` then exits 78.
 | `S3Artifacts::new(S3Config) -> Result<S3Artifacts, BuildError>` | builds the store; it does not connect (a control plane starts without waiting for the bucket, and an unreachable bucket is found by the first call). Installs the `rustls` crypto provider if none is installed. Cheap to clone |
 | `S3Config::new(bucket)` | `.with_region(r)` (default `us-east-1`, what compatible servers expect), `.with_endpoint(url)` (a server other than AWS: the bucket is then in the path, `<endpoint>/<bucket>/<key>`; `http://` is allowed), `.with_public_endpoint(url)` (the host of every **presigned** URL: the one agents reach the bucket at, when it is not the Service this process reaches it at; without one nothing is presigned), `.with_prefix(p)` (keys go under `p/`; one bucket for several deployments), `.with_credentials(access_key_id, secret_access_key)` (`SecretString`s; **required**), `.with_timeout(d)` (one request, default 60 s). `Debug` shows `<redacted>` for the credentials |
 | `BuildError::Config(text)` | no credentials, or a configuration the library refuses; the text never holds a credential |
-| `impl ArtifactStore for S3Artifacts` | `put`, `get`, `delete`, `copy` and `delete_prefix` as the port says, and the optional calls of [ADR 0058](../../../docs/decisions/0058-large-files-go-up-through-a-presigned-url-the-orchestrator-gives-the-agent.md): `can_presign` (a public endpoint is set), `presign_put`, `presign_get`, `head` and `read_prefix`, below |
+| `impl ArtifactStore for S3Artifacts` | `put`, `get`, `delete`, `copy` and `delete_prefix` as the port says, and the optional calls of [ADR 0058](../../../docs/architecture/09-architecture-decisions.md): `can_presign` (a public endpoint is set), `presign_put`, `presign_get`, `head` and `read_prefix`, below |
 
 ## How a file is kept
 
@@ -44,7 +44,7 @@ wants), and a configuration that asks for `store: s3` then exits 78.
   whose file name is not UTF-8 is `ArtifactError::Corrupt` (never served); an object somebody else wrote with a content type
   and no user metadata reads fine, with no file name.
 * `delete` is one `DELETE` (the bulk call is turned off: not every compatible server has it). A key that is not there is fine.
-* `delete_prefix(thread)` (the erasure of a deleted thread's files, [ADR 0043](../../../docs/decisions/0043-deleting-a-thread-erases-it.md)) **lists** `[<prefix>/]threads/<thread uuid>/` (`ListObjectsV2`, followed through its continuation tokens; the listing is by whole path segments, so no other thread's and no other prefix's objects) and deletes each object with its own `DELETE`, twenty at a time (the bulk `DeleteObjects` stays off, as for `delete`). It returns how many objects it deleted; a thread with none is `Ok(0)`. The library reports a refused *listing* as a failed request, so a refusal there is `Unavailable` and not `Unauthenticated`; the purge that retries it does not depend on the class. Verified against `tests/support` and against RustFS 1.0.1-preview.17 through the testkit (2026-10-09).
+* `delete_prefix(thread)` (the erasure of a deleted thread's files, [ADR 0043](../../../docs/architecture/09-architecture-decisions.md)) **lists** `[<prefix>/]threads/<thread uuid>/` (`ListObjectsV2`, followed through its continuation tokens; the listing is by whole path segments, so no other thread's and no other prefix's objects) and deletes each object with its own `DELETE`, twenty at a time (the bulk `DeleteObjects` stays off, as for `delete`). It returns how many objects it deleted; a thread with none is `Ok(0)`. The library reports a refused *listing* as a failed request, so a refusal there is `Unavailable` and not `Unauthenticated`; the purge that retries it does not depend on the class. Verified against `tests/support` and against RustFS 1.0.1-preview.17 through the testkit (2026-10-09).
 * `copy` is one **server-side `CopyObject`** (`x-amz-copy-source`, no body): the bytes stay in the bucket and the object's content type and user metadata go with it. The key is the content's hash, so there is nothing to re-hash. A missing source is `NotFound`; a copy of a key onto itself (S3 refuses that) is a `HEAD`; two keys of different hashes are `Invalid` and nothing is sent. Verified against `tests/support` and against RustFS 1.0.1-preview.17 through the testkit (2026-10-09).
 * **Path-style addressing with an endpoint**: the bucket is in the path, `<endpoint>/<bucket>/<key>`, which every compatible server
   takes (RustFS serves only that unless it is given server domains). **Without one** (AWS) the bucket is the host name,
@@ -62,7 +62,7 @@ wants), and a configuration that asks for `store: s3` then exits 78.
 
 ## Presigned uploads (`uploads/v1`) and downloads (A1)
 
-* **Two clients, one bucket** ([ADR 0058](../../../docs/decisions/0058-large-files-go-up-through-a-presigned-url-the-orchestrator-gives-the-agent.md), A2).
+* **Two clients, one bucket** ([ADR 0058](../../../docs/architecture/09-architecture-decisions.md), A2).
   SigV4 signs the `Host`, so a URL for the Service the orchestrator reaches the bucket at (`http://release-rustfs:9000`) does not
   work at the name an agent reaches (`https://agentic-files.servers.segning.pro`). With `with_public_endpoint(url)` the store
   builds a second `object_store` client for the same bucket and credentials at that URL and **uses it to sign and for nothing
@@ -137,7 +137,7 @@ wants), and a configuration that asks for `store: s3` then exits 78.
   refuses a presigned `PUT` whose body is not the signed checksum and says the checksum on a `HEAD`; the suite is written so that
   either answer passes as long as the store never vouches for bytes that are not the declared ones, and it fails if RustFS stores a
   signed header it did not check and reports it.
-* **Migrating a directory store into this one** ([ADR 0058](../../../docs/decisions/0058-large-files-go-up-through-a-presigned-url-the-orchestrator-gives-the-agent.md) A5.4, [`orch_artifacts_fs::migrate`](../artifacts-fs/README.md#moving-a-directory-into-another-store); `orch-artifacts-fs` is a dev-dependency here), the module `migrating_a_directory`, over the stub (always) and, with `ORCH_TEST_S3_URL`, over the server (its objects under a prefix of their own):
+* **Migrating a directory store into this one** ([ADR 0058](../../../docs/architecture/09-architecture-decisions.md) A5.4, [`orch_artifacts_fs::migrate`](../artifacts-fs/README.md#moving-a-directory-into-another-store); `orch-artifacts-fs` is a dev-dependency here), the module `migrating_a_directory`, over the stub (always) and, with `ORCH_TEST_S3_URL`, over the server (its objects under a prefix of their own):
   a volume of five files (two threads, a name that is not ASCII, an empty file, one of 3 MiB, one whose bytes are not its key's) is dry-run (nothing is written), migrated (four objects, each reading back with the meta of the directory, as a plain put writes it; the damaged file named and not uploaded) and migrated again (the four
   skipped, which on a store that says no checksum for a plain put means a read-back); against a stub that says its checksums as well; the object of a file with a name that is not ASCII carries the percent-encoded `x-amz-meta-filename` and the hash; a stub that answers every request `403` fails the files one by one and `Unauthenticated` shows no credential.
   *Run 2026-10-14 against RustFS 1.0.1-preview.17, the pin of `compose.yaml`.*

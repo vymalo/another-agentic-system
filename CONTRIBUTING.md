@@ -1,12 +1,12 @@
 # Contributing to another-agentic-system
 
 Thank you for helping. This repository is the **orchestrator** (Rust, one Postgres event log) and the **chat surface**
-(Next.js) of a family of four repositories. The product roadmap, with every open piece of work as a GitHub issue,
-is in [`ROADMAP.md`](https://github.com/vymalo/another-agentic-system/blob/main/ROADMAP.md). Start there.
+(Next.js) of a family of four repositories. Every open piece of work is a
+[GitHub issue](https://github.com/vymalo/another-agentic-system/issues). Start there.
 
 ## Find something to work on
 
-1. Pick an issue from the [roadmap](https://github.com/vymalo/another-agentic-system/blob/main/ROADMAP.md): a
+1. Pick an [issue](https://github.com/vymalo/another-agentic-system/issues): a
    `good first issue`, a `help wanted` ticket, or any ticket whose "Who and when" says anyone.
 2. **Claim it** by commenting on the issue. If you stop, say so.
 3. On a large or security ticket, or one marked "design first", **agree the approach in the issue** before you write
@@ -63,8 +63,8 @@ pass: [`.github/workflows`](.github/workflows).
 - **Conventional Commits**, enforced by `tools/commit-lint.sh` in the local hook and in CI. Shape:
   `<type>[(scope)][!]: <description>`. Types: `feat fix docs style refactor perf test build ci chore revert`. The pull
   request title is checked too, and so is every commit.
-- **Decisions are ADRs.** Add `docs/decisions/NNNN-kebab-title.md` (the next number) and a row in the README's
-  Decisions table. Change a past decision with a dated status note or a new ADR, never by rewriting it. The skill
+- **Decisions are ADRs.** Ask the owner to add the ADR (the next number) to their private context repository, and add a row
+  to `docs/architecture/09-architecture-decisions.md`. Change a past decision with a dated status note or a new ADR, never by rewriting it. The skill
   `write-adr` in `.agents/skills/` has the format.
 - **Mark facts** about third parties and about what runs as *verified* (date and source) or *unverified*.
   Say what is proven on mocks and what is not.

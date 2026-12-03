@@ -1,8 +1,8 @@
 # AG-UI binding
 
 How the orchestrator speaks [AG-UI 1.0](https://docs.ag-ui.com/spec/1.0/index.md) to people
-([ADR 0012](../decisions/0012-ag-ui-user-facing-protocol.md)), and how generative UI travels
-([ADR 0013](../decisions/0013-a2ui-generative-ui.md)). The event log is the only source of truth:
+([ADR 0012](../architecture/09-architecture-decisions.md)), and how generative UI travels
+([ADR 0013](../architecture/09-architecture-decisions.md)). The event log is the only source of truth:
 every frame below is a function of the log. The resource API (agents, threads, cancel, health)
 stays in [`chat-api.yaml`](chat-api.yaml).
 
@@ -20,27 +20,27 @@ stays in [`chat-api.yaml`](chat-api.yaml).
 > (2026-09-29): surfaces from agents, actions from users, capability detection, see
 > [A2UI](#a2ui-generative-ui). **The web renders it** (2026-09-29): a validator, a shadcn vocabulary and
 > actions on a user gesture only, see [`web/README.md`](../../web/README.md#a2ui-surfaces). How it is served, as
-> diagrams: [architecture](../architecture.md#ag-ui-how-it-is-served) and
-> [orchestrator: live updates](../orchestrator.md#live-updates).
-> **The verification gate is projected** (2026-09-30, [ADR 0018](../decisions/0018-verification-gate-and-rework-loop.md),
+> diagrams: [architecture](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/architecture.md#ag-ui-how-it-is-served) and
+> [orchestrator: live updates](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#live-updates).
+> **The verification gate is projected** (2026-09-30, [ADR 0018](../architecture/09-architecture-decisions.md),
 > MVP slice 3): a run stays open while the work is verified, `vymalo.check` and `vymalo.rework` activities,
 > `job` in the `STATE_SNAPSHOT`, `RUN_ERROR` `checks_failed`, and the gate a run asks for in
 > `forwardedProps["vymalo.gate"]`; see [Verification](#verification-the-gate). **A verifier agent appears as a
 > subagent of its own** (2026-09-30, MVP slice 10): see [The verifier as a subagent](#the-verifier-as-a-subagent).
 > The web renders it since MVP slice 4 (2026-09-30).
-> **CI reports are projected** (2026-09-30, [ADR 0017](../decisions/0017-ci-results-by-webhook.md), MVP slice 7): each
+> **CI reports are projected** (2026-09-30, [ADR 0017](../architecture/09-architecture-decisions.md), MVP slice 7): each
 > report is a `vymalo.ci` activity, see [CI results](#ci-results-vymaloci). The web renders it since MVP slice 8 (2026-09-30).
-> **The UI's component catalog is accepted** (2026-10-01, [ADR 0023](../decisions/0023-ui-component-catalog-as-an-a2a-extension.md), MVP
+> **The UI's component catalog is accepted** (2026-10-01, [ADR 0023](../architecture/09-architecture-decisions.md), MVP
 > slice 3): `forwardedProps["vymalo.uiCatalog"]` on a run, the `ui_catalog` event, and `thread.uiCatalog` in the state
 > snapshot; see [The UI catalog](#the-ui-catalog).
-> **Live text** (2026-10-01, [ADR 0027](../decisions/0027-live-text-relayed-not-stored.md), MVP slice 6): the words of a reply
+> **Live text** (2026-10-01, [ADR 0027](../architecture/09-architecture-decisions.md), MVP slice 6): the words of a reply
 > that is still being written are frames that are not in the log and are never resume points, merged by message id with
 > the final message; the run response and the connect stream carry them (the overlay is `orch-agui-projection`'s, the
 > pieces come from the dispatcher that holds the agent's stream, over the wakeup port), see [Live text](#live-text).
-> **A fork opens with its copied history and a marker** (2026-10-01, [ADR 0029](../decisions/0029-forking-a-thread-copies-its-log.md)):
+> **A fork opens with its copied history and a marker** (2026-10-01, [ADR 0029](../architecture/09-architecture-decisions.md)):
 > the `thread_forked` event is a run of its own with a `vymalo.fork` activity, and every `STATE_SNAPSHOT` from it on says
 > `thread.forkedFrom`; see [Forks](#forks).
-> **Working text and the answer** (2026-10-02, [ADR 0031](../decisions/0031-working-text-and-the-turns-answer.md)): an
+> **Working text and the answer** (2026-10-02, [ADR 0031](../architecture/09-architecture-decisions.md)): an
 > agent's words may be marked by what they are for, `metadata["vymalo.purpose"]` `"working"` or `"answer"` on the
 > `TEXT_MESSAGE_START`, and a live message that turns out to be working text says so on its `END`; see
 > [The agent's words](#the-agents-words).
@@ -50,44 +50,44 @@ stays in [`chat-api.yaml`](chat-api.yaml).
 > message; a client that shows a time shows this one, and falls back to its own for an older orchestrator. The same key, the same
 > time, in a shared thread's reader projection (the event's `at` is kept there, and an event a reader may not see is replaced by an
 > inert one with the same `at`). No other event carries it: an activity says its own `at` in its content.
-> **MCP servers attached to a thread** (2026-10-02, [ADR 0024](../decisions/0024-mcp-tools-attached-per-conversation.md), MVP
+> **MCP servers attached to a thread** (2026-10-02, [ADR 0024](../architecture/09-architecture-decisions.md), MVP
 > slice 8): `forwardedProps["vymalo.tools"]` on the run that creates a thread, the `tools_attached` and `tools_detached`
 > events, a `vymalo.tools` activity and `thread.tools` in the state snapshot; see [Attaching MCP servers](#attaching-mcp-servers).
 >
-> **A fork can be made by the run that sends its first message** (2026-10-03, [ADR 0042](../decisions/0042-the-thread-list-is-the-owners.md),
+> **A fork can be made by the run that sends its first message** (2026-10-03, [ADR 0042](../architecture/09-architecture-decisions.md),
 > decisions 8 and 9, backend): `forwardedProps["vymalo.fork"]` on the run that creates the thread; see
 > [A fork made with its first message](#a-fork-made-with-its-first-message).
-> **Mentions** (2026-10-02, [ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md), MVP slice 10, contract
+> **Mentions** (2026-10-02, [ADR 0026](../architecture/09-architecture-decisions.md), MVP slice 10, contract
 > [`mentions-v1.md`](mentions-v1.md)): `forwardedProps["vymalo.mentions"]` on the run that carries a message, checked before
 > anything is written (400, 422, 503), recorded as `user_message.mentions`, and shown as `metadata["vymalo.mentions"]` on the
 > `TEXT_MESSAGE_START` of the message; see [Mentions](#mentions).
-> **Asked agents are subagents** (2026-10-03, [ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md), MVP slice 10,
+> **Asked agents are subagents** (2026-10-03, [ADR 0026](../architecture/09-architecture-decisions.md), MVP slice 10,
 > contract [`thread-tools-v1.md`](thread-tools-v1.md#ask_agent)): an agent the thread's agent asked with `ask_agent` is a
 > `SUBAGENT_STARTED` named after it, `sub-ask-<n>`, nested by `parentSubagentRunId` under the one that asked, with a
 > `vymalo.ask` activity; see [Asked agents as subagents](#asked-agents-as-subagents).
-> **Child sessions are subagents** (2026-11-19, [ADR 0072](../decisions/0072-child-sessions-are-nested-threads-followed-through-child-sessions-v1.md),
+> **Child sessions are subagents** (2026-11-19, [ADR 0072](../architecture/09-architecture-decisions.md),
 > slice S2e, contract [`child-sessions-v1.md`](child-sessions-v1.md)): a helper session the agent opened is a `SUBAGENT_STARTED` named
 > after the helper, `sub-session-<seq>`, with a `vymalo.session` card and the child thread named in its metadata; see
 > [Child sessions as subagents](#child-sessions-as-subagents).
 > Spec facts were *verified 2026-09-29* against the pages linked.
 
-> **Access tier** (2026-10-11, [ADR 0061](../decisions/0061-the-person-picks-an-access-tier-for-each-message-the-agent-keeps-to-it.md), contract
+> **Access tier** (2026-10-11, [ADR 0061](../architecture/09-architecture-decisions.md), contract
 > [`access-tier-v1.md`](access-tier-v1.md), orchestrator and web built, the agent side is adam-rs's): `forwardedProps["vymalo.tier"]` on
 > the run that carries a message, checked before anything is written, shown on `TEXT_MESSAGE_START.metadata["vymalo.tier"]` of the
 > message, and the capabilities document's `custom[<access-tier/v1 URI>] = {tiers, default, maxTier?}`; see [Access tier](#access-tier).
 
-> **Locale** (2026-11-22, [ADR 0085](../decisions/0085-the-interface-language-travels-with-the-message-as-a-hint.md), contract
+> **Locale** (2026-11-22, [ADR 0085](../architecture/09-architecture-decisions.md), contract
 > [`locale-v1.md`](locale-v1.md), built on both sides: the orchestrator's, and the web's, which sends the page's own tag; adam lists it whenever `DEFAULT_LOCALE` is set, which the stack's `chat` does, *verified 2026-11-27*): `forwardedProps["vymalo.locale"]` on the run
 > that carries a message, a BCP 47 tag checked before anything is written (**400**), sent to an agent whose live card lists
 > `locale/v1`. It is a hint: it is **not** on `TEXT_MESSAGE_START` and no activity is emitted for it, but the log records it on the
 > `user_message` (the log is the state), so an export shows it.
 
-> **Model pick** (2026-11-23, [ADR 0086](../decisions/0086-a-person-picks-a-model-or-a-reasoning-level-for-a-thread-or-a-message.md), contract
+> **Model pick** (2026-11-23, [ADR 0086](../architecture/09-architecture-decisions.md), contract
 > [`model-pick-v1.md`](model-pick-v1.md), the orchestrator's side built; adam lists `model-pick/v1` when the deployment's profiles (`MODEL_ALIASES_FILE`) name models, which the stack's `chat` does (`compose.yaml`, `dev/model-profiles.json`, proven against the real chat by `dev/pick-real-e2e.sh`), *verified 2026-11-27*: adam-rs `9f90f1e` `crates/adam-service/src/config.rs` reads the file): `forwardedProps["vymalo.model"]`
 > and `["vymalo.reasoningEffort"]` on the run that carries a message, checked against the agent's live card before anything is
 > written (**422** `model_not_offered` / `reasoning_not_offered` with `offered`; not a hint); see [Model pick](#model-pick).
 
-> **Commands** (2026-11-19, [ADR 0079](../decisions/0079-an-agents-own-commands-listed-from-its-card.md), contract
+> **Commands** (2026-11-19, [ADR 0079](../architecture/09-architecture-decisions.md), contract
 > [`commands-v1.md`](commands-v1.md), the orchestrator's card read and capabilities key built, adam's side built, the web's `/` menu
 > next): the capabilities document's `custom[<commands/v1 URI>] = {commands: [{name, description, argumentHint?}]}` while the live card
 > lists the extension well formed. There is no inbound member: a command is the message's **text** (`/name <arguments>`), which the
@@ -99,9 +99,9 @@ stays in [`chat-api.yaml`](chat-api.yaml).
 |---|---|---|---|
 | Run (create a thread, send a message, answer an interrupt, send an A2UI action) | `POST /agui/agents/{agentId}` | Yes: HTTP + SSE binding | Built |
 | Attach, replay, follow across runs, resume | `GET /agui/threads/{threadId}/connect` | No: our extension ([Connect binding](#connect-binding)) | Built |
-| Read a **page** of the replay, the newest turns first, or a catch-up | `GET /agui/threads/{threadId}/history` (and the two shared variants) | No: our extension ([`history.md`](history.md), [ADR 0059](../decisions/0059-a-thread-opens-at-its-end-and-older-turns-load-on-scroll-up.md)) | Built |
+| Read a **page** of the replay, the newest turns first, or a catch-up | `GET /agui/threads/{threadId}/history` (and the two shared variants) | No: our extension ([`history.md`](history.md), [ADR 0059](../architecture/09-architecture-decisions.md)) | Built |
 | Capabilities | `GET /agui/agents/{agentId}/capabilities` | Shape standard (`AgentCapabilities`), retrieval ours | Built |
-| Follow a **shared** thread, read-only, signed in | `GET /agui/shared/{token}/connect` | No: our extension ([Reading a shared thread](#reading-a-shared-thread), [ADR 0040](../decisions/0040-thread-sharing-by-revocable-link.md)) | Built |
+| Follow a **shared** thread, read-only, signed in | `GET /agui/shared/{token}/connect` | No: our extension ([Reading a shared thread](#reading-a-shared-thread), [ADR 0040](../architecture/09-architecture-decisions.md)) | Built |
 | Follow a **public** shared thread, anybody | `GET /agui/public/shared/{token}/connect` | No: our extension, outside the identity layer | Built |
 | Agent list, thread list and details, export, cancel, health | `/api/agents`, `/api/threads`, `/api/threads/{id}`, `/api/threads/{id}/export`, `/api/threads/{id}/cancel`, `/healthz`, `/readyz` | REST resource API |
 | Legacy interaction (`createThread`, `postMessage`, `listEvents`, `streamEvents`) | `/api/threads…` | Removed on 2026-09-30 | Gone |
@@ -113,7 +113,7 @@ and `…/stream`) were deprecated on 2026-09-29 and removed on 2026-09-30: they 
 still names `chat-api` stops the process at startup with an error that points here
 ([`bin/orchestrator`](../../orchestrator/bin/orchestrator/README.md#surfaces)). To start a thread and
 send a message, `POST /agui/agents/{agentId}` with a thread id you mint; to read the log,
-`GET /agui/threads/{threadId}/connect`. `{agentId}` may be an alias of an agent (`aliases` of `GET /api/agents`, [ADR 0049](../decisions/0049-the-coder-is-shown-as-adam-agents-may-have-aliases.md)): the run is about that agent, a new thread is created under its `id`, and a thread made under the old name before the rename is continued (the URL names the same agent as its `agentId`, so no 409).
+`GET /agui/threads/{threadId}/connect`. `{agentId}` may be an alias of an agent (`aliases` of `GET /api/agents`, [ADR 0049](../architecture/09-architecture-decisions.md)): the run is about that agent, a new thread is created under its `id`, and a thread made under the old name before the rename is continued (the URL names the same agent as its `agentId`, so no 409).
 
 All `/agui/*` routes sit behind the edge identity (`X-Auth-Request-Email`, fail closed), except
 `/agui/public/shared/…` ([Reading a shared thread](#reading-a-shared-thread)). Every
@@ -159,7 +159,7 @@ Every id is derived from the log, so every replica and every replay agrees.
 
 | Id | Rule |
 |---|---|
-| `threadId` | The thread UUID. Minted by the consumer on its first run (a UUID; 400 otherwise). The resource API lists threads by id, newest first, so a consumer should mint a time-ordered **UUIDv7**, as the web does: a random v4 would shuffle the list. A new thread with a **version 8** UUID is refused (400): that version is reserved for the job ids `start_job` derives from a `client_request_id` ([ADR 0019](../decisions/0019-mcp-server-over-streamable-http.md)), so a chat client cannot take the id a later MCP job would get. A thread that already exists is not affected. |
+| `threadId` | The thread UUID. Minted by the consumer on its first run (a UUID; 400 otherwise). The resource API lists threads by id, newest first, so a consumer should mint a time-ordered **UUIDv7**, as the web does: a random v4 would shuffle the list. A new thread with a **version 8** UUID is refused (400): that version is reserved for the job ids `start_job` derives from a `client_request_id` ([ADR 0019](../architecture/09-architecture-decisions.md)), so a chat client cannot take the id a later MCP job would get. A thread that already exists is not affected. |
 | `runId` | `user_message.data.runId` when the run came from AG-UI; otherwise `run-<seq>` of the event that opened the run. |
 | user `messageId` | `user_message.data.messageId` (the AG-UI message id), else `evt-<seq>`. |
 | agent `messageId` | `agent_message.data.messageId` (the A2A message id, or the id of the stream that wrote it, which is also the `messageId` of its [live text](#live-text)); `st-<seq>` for the words of an `agent_status` (`completed`, `input_required`, `auth_required`). |
@@ -184,11 +184,11 @@ gets everything.
 | Log event (`kind`, data) | Context | AG-UI frames |
 |---|---|---|
 | `user_message{text, mentions?}` | No run open | Open a run. Viewer: `TEXT_MESSAGE_START{messageId, role:"user", metadata:{"vymalo.actor", "vymalo.at", "vymalo.mentions"?}}` → `TEXT_MESSAGE_CONTENT{delta:text}` → `TEXT_MESSAGE_END` |
-| `user_message` | Run open (a person sent while the agent works, [ADR 0036](../decisions/0036-sending-while-an-agent-works.md)) | The open run ends and the message opens its own: any open text message ends (a live draft as abandoned), `SUBAGENT_FINISHED{outcome:{type:"suspended"}}` (no `interruptIds`: nobody is asked) for the open invocation, `STATE_SNAPSHOT` (the thread's state, unchanged), `RUN_FINISHED{outcome:{type:"success"}}`; then `RUN_STARTED{runId: the message's, else "run-<seq>"}` → `STATE_SNAPSHOT` → the user triad, with `vymalo.delivery` (when the log says how it was delivered) and `vymalo.mentions` (when the message mentions agents) in the `START`'s metadata. The agent's next event re-opens the same invocation (`SUBAGENT_STARTED` under the same id), as after an answered question. See [Sending while an agent works](#sending-while-an-agent-works) |
+| `user_message` | Run open (a person sent while the agent works, [ADR 0036](../architecture/09-architecture-decisions.md)) | The open run ends and the message opens its own: any open text message ends (a live draft as abandoned), `SUBAGENT_FINISHED{outcome:{type:"suspended"}}` (no `interruptIds`: nobody is asked) for the open invocation, `STATE_SNAPSHOT` (the thread's state, unchanged), `RUN_FINISHED{outcome:{type:"success"}}`; then `RUN_STARTED{runId: the message's, else "run-<seq>"}` → `STATE_SNAPSHOT` → the user triad, with `vymalo.delivery` (when the log says how it was delivered) and `vymalo.mentions` (when the message mentions agents) in the `START`'s metadata. The agent's next event re-opens the same invocation (`SUBAGENT_STARTED` under the same id), as after an answered question. See [Sending while an agent works](#sending-while-an-agent-works) |
 | `agent_message{messageId, text, final:true, purpose?, via?}` | — | `SUBAGENT_STARTED{subagentRunId, name:agentId, metadata:{"vymalo.actor", "vymalo.at"}}` if no invocation is open; then `TEXT_MESSAGE_START{messageId, role:"assistant", name:agentId, subagentRunId, metadata:{"vymalo.actor", "vymalo.purpose"?, "vymalo.via"?}}` → `CONTENT` → `END`. `purpose` and `via` are [what the words are for](#the-agents-words): a member of the metadata each when the event says, none when it does not |
 | `agent_message{messageId, text, final:true}` of a stream whose [live text](#live-text) is open | — | No `START`: the live message is already open. `TEXT_MESSAGE_CONTENT{delta: what was not said yet, metadata:{"vymalo.live":{offset, final:true}}}` → `TEXT_MESSAGE_END{metadata:{"vymalo.live":{final:true}}}`, which keeps the resume point |
 | `agent_message{final:false}` (cumulative partial) — **legacy** | — | First partial: `START` + `CONTENT(text)`. A later partial or final that extends the text: `CONTENT(suffix)`, plus `END` on final. A partial that does not extend it: a new message, id `<id>~<seq>` (question 14, closed). The orchestrator no longer logs partials: what an agent says while it writes is [live text](#live-text), and the log holds the final message. A log written before still reads this way. |
-| `agent_reasoning{messageId, text, truncated?}` ([ADR 0044](../decisions/0044-a-models-reasoning-is-shown-beside-the-answer-and-logged-once.md)) | — | `SUBAGENT_STARTED` if the invocation is not open, any open text message ends, then the five [reasoning](#reasoning) events of `messageId` (`REASONING_START` → `REASONING_MESSAGE_START{role:"reasoning"}` → `REASONING_MESSAGE_CONTENT{delta:text}` → `REASONING_MESSAGE_END` → `REASONING_END`), each with `subagentRunId`, before the turn's words. A `truncated` text ends with the line `[the rest of the reasoning was not kept]`. The same `messageId` twice is said once |
+| `agent_reasoning{messageId, text, truncated?}` ([ADR 0044](../architecture/09-architecture-decisions.md)) | — | `SUBAGENT_STARTED` if the invocation is not open, any open text message ends, then the five [reasoning](#reasoning) events of `messageId` (`REASONING_START` → `REASONING_MESSAGE_START{role:"reasoning"}` → `REASONING_MESSAGE_CONTENT{delta:text}` → `REASONING_MESSAGE_END` → `REASONING_END`), each with `subagentRunId`, before the turn's words. A `truncated` text ends with the line `[the rest of the reasoning was not kept]`. The same `messageId` twice is said once |
 | `agent_status{working, detail?}` | — | `ACTIVITY_SNAPSHOT{messageId:"evt-n", activityType:"vymalo.status", content:{status, detail?}, subagentRunId}`, then a `STATE_SNAPSHOT` if the thread moved to `working` (a run that this event opens already says `working`) |
 | `agent_status{input_required \| auth_required, detail}` | Followed by `thread_state{blocked}` | The [status words](#the-agents-words), then the status activity **without** `detail`, then `SUBAGENT_FINISHED{outcome:{type:"suspended", interruptIds:["int-n"]}}` |
 | `thread_state{blocked}` | After input or auth required | `STATE_SNAPSHOT` → `RUN_FINISHED{outcome:{type:"interrupt", interrupts:[{id:"int-n", reason:"input_required" \| "auth_required", message:detail, subagentRunId, responseSchema}]}}` |
@@ -205,10 +205,10 @@ gets everything.
 | `ui_catalog{catalogId, version, digest, catalog}` (ADR 0023) | — | **No frame**, and no resume point of its own (a log that ends in it is told by an `id:` alone, [Resume points](#connect-binding)): the catalog is not part of the transcript. The projector keeps which catalog is the thread's current one (the highest version it has recorded), and every later `STATE_SNAPSHOT` says so in `thread.uiCatalog`; an `error` before it still explains the `thread_state` after it. See [The UI catalog](#the-ui-catalog) |
 | `thread_titled{title, source}` | A person renamed the thread (`patchThread`), or a model titled it (`source: model`, after the agent's first reply); in any state | The title is part of every `STATE_SNAPSHOT`, so the event is said as one. **Inside a run**: `STATE_SNAPSHOT` with the new `thread.title`. **Outside any run**, with the thread finished or waiting: a producer-initiated run of its own, `RUN_STARTED{runId:"run-<seq>"}` → `STATE_SNAPSHOT` (new title) → the run's close by the state the thread is in (`RUN_FINISHED{success}` for `done`, `{cancelled}` for `cancelled`, the thread's interrupt again for a `blocked` one that waits for the user, the thread's `RUN_ERROR` again for `failed`), which a client with nothing else to show for it drops (the web does). **Outside a run with the thread active**: the run opens, as for any event of an active thread. No message, activity or subagent frame: the transcript does not change. See [Titles](#titles) |
 | `thread_described{description, source}` (ADR 0035) | A model described the thread when a job ended or paused (`source: model`), or a person wrote or cleared it (`patchThread`, `source: user`; an empty description is a person clearing it); in any state | Said exactly as `thread_titled` is: the description is part of every `STATE_SNAPSHOT` (`thread.description`, absent when the thread has none), so the event is a `STATE_SNAPSHOT` inside a run, or a producer-initiated run of its own that holds that snapshot when nothing is going on. No message, activity or subagent frame. See [Descriptions](#descriptions) |
-| `thread_suggested{job, suggestions}` (ADR 0035, amended 2026-11-28) | A model wrote the next things the person could say, after the final answer of `job` (`done` or `blocked`), at most once per job | A card, not the thread's state: `ACTIVITY_SNAPSHOT{messageId:"suggestions-<job>", activityType:"vymalo.suggestions", content:{job, suggestions, at}}` — at most 3 strings of at most 80 characters each. **Inside a run**: the card. **Outside any run** with the thread finished or waiting: a producer-initiated run of its own, `RUN_STARTED{runId:"run-<seq>"}` → the card → the run's close by the state the thread is in (as for a title), which a client with nothing else to show for it drops. **Outside a run with the thread active**: the run opens. The suggestions **fill the message box and never send** ([ADR 0013](../decisions/0013-a2ui-generative-ui.md), rule 7). See [Suggestions](#suggestions) |
+| `thread_suggested{job, suggestions}` (ADR 0035, amended 2026-11-28) | A model wrote the next things the person could say, after the final answer of `job` (`done` or `blocked`), at most once per job | A card, not the thread's state: `ACTIVITY_SNAPSHOT{messageId:"suggestions-<job>", activityType:"vymalo.suggestions", content:{job, suggestions, at}}` — at most 3 strings of at most 80 characters each. **Inside a run**: the card. **Outside any run** with the thread finished or waiting: a producer-initiated run of its own, `RUN_STARTED{runId:"run-<seq>"}` → the card → the run's close by the state the thread is in (as for a title), which a client with nothing else to show for it drops. **Outside a run with the thread active**: the run opens. The suggestions **fill the message box and never send** ([ADR 0013](../architecture/09-architecture-decisions.md), rule 7). See [Suggestions](#suggestions) |
 | `thread_shared{visibility, nonce_sha256}`, `thread_unshared{}` (ADR 0040) | The owner shared the thread, widened or narrowed the share, made a new link, or took the link down; in any state | **No frame**, and no resume point of its own (the stream tells a client that the log ends there with an `id:` alone, [Resume points](#connect-binding)): who may read a thread is not part of the transcript. The log moves, an `error` before it still explains the `thread_state` that follows, and a viewer's screen is told nothing (a reader's stream is ended by the application when the link goes, see [Reading a shared thread](#reading-a-shared-thread)) |
 | `agent_status{completed}` | The job is under a gate ([Verification](#verification-the-gate)) and the agent pushed, or tried to push, or is being reworked | The status words, if any → status activity → `SUBAGENT_FINISHED{}` → `STATE_SNAPSHOT{thread.state:"verifying", job}`. **Not** `RUN_FINISHED`: the run stays open and no `thread_state` follows |
-| `agent_status{completed}` | The job is under a gate and the agent pushed nothing (and no earlier attempt of the job pushed a commit): **an answer**, not work to verify, whatever `checks` it reported ([ADR 0018](../decisions/0018-verification-gate-and-rework-loop.md#status-note-2026-10-07-pushed-work-is-verified-in-every-attempt-and-a-failure-on-the-base-is-a-note), 2026-10-04 and 2026-10-07) | The status words, if any → status activity → `SUBAGENT_FINISHED{}`; **no** `verifying` snapshot and no `vymalo.check`: the `thread_state{done}` that follows is `STATE_SNAPSHOT{done, job}` → `RUN_FINISHED` success |
+| `agent_status{completed}` | The job is under a gate and the agent pushed nothing (and no earlier attempt of the job pushed a commit): **an answer**, not work to verify, whatever `checks` it reported ([ADR 0018](../architecture/09-architecture-decisions.md), 2026-10-04 and 2026-10-07) | The status words, if any → status activity → `SUBAGENT_FINISHED{}`; **no** `verifying` snapshot and no `vymalo.check`: the `thread_state{done}` that follows is `STATE_SNAPSHOT{done, job}` → `RUN_FINISHED` success |
 | `tools_attached{servers}`, `tools_detached{servers}` (ADR 0024) | A person attached MCP servers to the thread, or detached some (`putThreadTools`, or the run that created the thread); a fork that cannot keep a server its agent may not use detaches it; in any state | The set of attached servers is part of every `STATE_SNAPSHOT` (`thread.tools`, the ids, sorted, absent when there are none), so the event is said as one **and as a card**. **Inside a run**: `STATE_SNAPSHOT` with the new set, then `ACTIVITY_SNAPSHOT{messageId:"evt-<seq>", activityType:"vymalo.tools", content:{attached?, detached?, at}}` (the ids that came or went; the creation commit's event comes right after the first message, inside the run it opened). **Outside any run**, with the thread finished or waiting: a producer-initiated run of its own, `RUN_STARTED{runId:"run-<seq>"}` → the card → `STATE_SNAPSHOT` → the run's close by the state the thread is in (as for a title), which a client with nothing else to show for it drops (the web does). **Outside a run with the thread active**: the run opens, as for any event of an active thread. Only ids: no name, URL or credential. See [Attaching MCP servers](#attaching-mcp-servers) |
 | `job_started{job}` (ADR 0020) | Right after the `user_message` that starts job *n+1* on a finished thread (or alone, for a redelivered message: then it opens a producer-initiated run, `run-<seq>`) | The projection forgets the finished job: the attempt goes back to 1, the pushed commit is dropped, the thread's A2UI surfaces are dropped (an action on an old card is a 422), the verifier and checks flags are reset. `ACTIVITY_SNAPSHOT{messageId:"job-<job>", activityType:"vymalo.job", content:{job, round?, at}, metadata:{"vymalo.actor"}}` → `STATE_SNAPSHOT{thread.state:"queued", thread.jobNumber, job.number, job.attempt:1}`. On a **child thread** (ADR 0072) the event carries `round: {number, by?}`, the round of the session the job follows (job 1 for the first round, which has no message), and the card says it as `content.round`: nothing else about the job changes |
 | `child_session_opened{session, thread, agent, description, keepOpen, by?, round?}` (ADR 0072) | The agent opened a helper session. A run is opened for it if none is, and the agent's invocation is **not**: a session event never opens or reopens one. One the projection holds already says nothing again | See [Child sessions as subagents](#child-sessions-as-subagents): `SUBAGENT_STARTED{subagentRunId:"sub-session-<seq>", name:<the helper>, description, parentSubagentRunId:<the open invocation, when there is one>, metadata:{"vymalo.actor", "vymalo.at", "vymalo.childThread", "vymalo.session"}}` → `ACTIVITY_SNAPSHOT{messageId:"session-<seq>", activityType:"vymalo.session", replace:true, content:{session, threadId, agent, description, keepOpen, state:"working" (`"idle"` when the event names no round), round?, at}}`. The thread's state does not move |
@@ -224,12 +224,12 @@ gets everything.
 | A verification that ends without a verdict: `rework` (another source failed the round), a `user_message` or `ui_action` (abandoned), `thread_state{cancelled}`, `done`/`failed`, or `thread_state{blocked}` after `error{retryable:true}` when CI is also required (a timeout or a failure whose source the log does not name) | The verifier's subagent is still open | `SUBAGENT_FINISHED{subagentRunId:"sub-verify-<verification>", result:{status:"canceled"}}`, before the frames of the event that ended it |
 | `thread_state{blocked}` after `error{retryable:true}` (a timeout, or a verifier that could not be used) | The verifier's subagent is still open, and the gate does not require CI, so the hold can only be the verifier's | `SUBAGENT_ERROR{subagentRunId:"sub-verify-<verification>", message:<the error's>, code:"verifier_failed"}`, before the interrupt that closes the run |
 | `ci_result{provider, repository, sha, branch?, name, conclusion, url?, summary?}` (ADR 0017) | Any time: a report comes from a CI system, not the agent. Counted by the gate or not, every report has a card | `ACTIVITY_SNAPSHOT{messageId:"ci-<provider>-<sha>-<name>-<seq>", activityType:"vymalo.ci", replace:false, content:{name, conclusion, passed, sha, shortSha, provider, repository, branch?, url?, summary?}}`, no `subagentRunId`. No state change: the `check_result` that follows, when the report counts, does that. A report after the job ended opens a run of its own and closes it, like any late event. See [CI results](#ci-results-vymaloci) |
-| `trusted_request{component, hints}` (`trusted-components/v1`, [ADR 0083](../decisions/0083-trusted-components-the-agent-names-and-the-client-draws.md)) | An agent asked the client to draw a trusted component, through the adapter's strict read; a request for a component the card did not offer never reaches the log | `ACTIVITY_SNAPSHOT{messageId:"trusted-<seq>", activityType:"vymalo.trustedRequest", replace:false, content:{component, hints:{name?, scopes?, expiresInDays?}, at}, metadata:{"vymalo.actor"}}`, no `subagentRunId`. No state change and no text: the client draws the interface and its own frame from the card, and the agent never sees a secret. A request with no run open opens one of its own and closes it, like any late event. See [`trusted-components-v1.md`](trusted-components-v1.md) |
+| `trusted_request{component, hints}` (`trusted-components/v1`, [ADR 0083](../architecture/09-architecture-decisions.md)) | An agent asked the client to draw a trusted component, through the adapter's strict read; a request for a component the card did not offer never reaches the log | `ACTIVITY_SNAPSHOT{messageId:"trusted-<seq>", activityType:"vymalo.trustedRequest", replace:false, content:{component, hints:{name?, scopes?, expiresInDays?}, at}, metadata:{"vymalo.actor"}}`, no `subagentRunId`. No state change and no text: the client draws the interface and its own frame from the card, and the agent never sees a secret. A request with no run open opens one of its own and closes it, like any late event. See [`trusted-components-v1.md`](trusted-components-v1.md) |
 | `rework{attempt, maxAttempts, findings}` (ADR 0018) | After a failed `check_result` | `ACTIVITY_SNAPSHOT{messageId:"rework-<attempt>", activityType:"vymalo.rework", replace:true, content:{the event's data}}` → `SUBAGENT_STARTED{subagentRunId:"sub-<seq>", name:agentId}` for the next attempt → `STATE_SNAPSHOT{thread.state:"queued", job.attempt}`. The agent's own events then continue that invocation |
 | `agent_step{id, path, kind, label, state, phase, icon?, detail?, input?, output?, ioDropped?}` (ADR 0025, ADR 0030) | A step of the agent's work, a report that passed the core's door and its coalescing | See [Nested steps](#nested-steps): `ACTIVITY_SNAPSHOT{messageId:"step-<seq>", activityType:"vymalo.step", replace:true, content:{…, startedAt, at}, subagentRunId:<the subagent that encloses it>}`, and for a sub-agent step `SUBAGENT_STARTED{subagentRunId:"sub-step-<seq>", parentSubagentRunId}` before its first snapshot and the end of that subagent after its last. A step opens the run and the agent's invocation as `agent_status` does, and moves a `queued` thread to `working` with a `STATE_SNAPSHOT` |
 | `ask_started{ask, agent, by, depth, text, stepId, parentStepId?}` (ADR 0026) | The agent asked a mentioned agent (the thread tool `ask_agent`); the run and the thread's agent's invocation are open (a log that says an ask first opens the invocation under the agent's name) | See [Asked agents as subagents](#asked-agents-as-subagents): `SUBAGENT_STARTED{subagentRunId:"sub-ask-<ask>", name:<the asked agent's id>, parentSubagentRunId:<the asker's run>, metadata:{"vymalo.actor": the asked agent}}` → `ACTIVITY_SNAPSHOT{messageId:"ask-<ask>", activityType:"vymalo.ask", replace:true, content:{ask, agent, by, depth, text, stepId, parentStepId?, state:"running", startedAt, at}, subagentRunId:<the asker's run>}`. The thread's state does not move |
 | `ask_finished{ask, state, text?, question?, artifacts?, error?, form?}` (ADR 0026; `form` is for the asking model and the ledger, the activity does not carry it) | The ask ended, once: the asked agent answered, asked back, failed, was refused or cancelled, or the deadline passed | Whatever still runs under the ask ends first (the asks it asked, deepest first: `SUBAGENT_FINISHED{result:{status:"canceled"}}`); then the `vymalo.ask` snapshot again (`replace:true`, `state`, `answer?`, `question?`, `artifacts?`, `error?`); then `SUBAGENT_FINISHED{result:{state}}` for `completed`, `input_required`, `auth_required` and `canceled`, or `SUBAGENT_ERROR{code:"ask_failed"}` for `failed` and `rejected` and `{code:"ask_timed_out"}` for `timed_out` |
-| `model_usage{job, agent, task, call, path, provider?, model, inputTokens, outputTokens, totalTokens, reasoningTokens?, cachedInputTokens?, cacheWriteInputTokens?, contextWindow?}` ([ADR 0056](../decisions/0056-token-usage-per-model-call.md)) | A model call an agent reported (`usage/v1`); a run is open | `CUSTOM{name:"vymalo.usage", value:{…the event's data, by:{kind, name}, at}, subagentRunId:<the subagent the path names while it is open, else the agent's invocation>, metadata:{"vymalo.actor"}}`. No other frame. On a thread that waits or is finished, **no frame**: usage opens no run of its own (an active thread's run is open, or opens as for any event). See [Token usage](#token-usage) |
+| `model_usage{job, agent, task, call, path, provider?, model, inputTokens, outputTokens, totalTokens, reasoningTokens?, cachedInputTokens?, cacheWriteInputTokens?, contextWindow?}` ([ADR 0056](../architecture/09-architecture-decisions.md)) | A model call an agent reported (`usage/v1`); a run is open | `CUSTOM{name:"vymalo.usage", value:{…the event's data, by:{kind, name}, at}, subagentRunId:<the subagent the path names while it is open, else the agent's invocation>, metadata:{"vymalo.actor"}}`. No other frame. On a thread that waits or is finished, **no frame**: usage opens no run of its own (an active thread's run is open, or opens as for any event). See [Token usage](#token-usage) |
 | `model_usage_total{job, agent, task, path?, totals, sandbox?}` (ADR 0056, `sandbox` since its amendment of 2026-10-27) | A task's totals when it ended or paused; a run is open | `CUSTOM{name:"vymalo.usage_total", value:{…the event's data, by, at}, subagentRunId, metadata:{"vymalo.actor"}}`, attributed as above (an asked agent's under its `sub-ask-<n>`), and folded into the run's `usage`. On a thread that waits or is finished, no frame |
 | `error{retryable:false}` + `thread_state{failed}` | Right after a failed `check_result`: the last attempt failed | Error activity → `STATE_SNAPSHOT{failed}` → `RUN_ERROR{code:"checks_failed", message}` with `metadata["vymalo.problem"].title` "Checks failed". The agent's invocation had ended at its `completed`, so there is no `SUBAGENT_ERROR` |
 | `thread_state{done}` | After the `check_result` events that passed | `STATE_SNAPSHOT{done, job}` → `RUN_FINISHED{outcome:{type:"success"}}` |
@@ -262,7 +262,7 @@ gets everything.
   the transcript.
 - **Thread state** travels as `STATE_SNAPSHOT` under `thread`. It is producer-owned; an echoed
   `RunAgentInput.state` is ignored.
-- **Token usage** ([ADR 0056](../decisions/0056-token-usage-per-model-call.md)). `RUN_FINISHED.usage` and `RUN_ERROR.usage`
+- **Token usage** ([ADR 0056](../architecture/09-architecture-decisions.md)). `RUN_FINISHED.usage` and `RUN_ERROR.usage`
   are AG-UI's run accounting of the thread's agent: for each of its tasks the run touched, what the log knows of it (its latest
   totals plus the calls after them, else the sum of its calls, sub-agent steps included) less what an earlier run of it said,
   one entry per provider and model; absent when the run touched none. An asked agent's usage is said under its subagent, not
@@ -290,7 +290,7 @@ projection emits, **before** the status activity and inside the open invocation:
   as before. `working` keeps its `detail` too: it is a step, not an answer.
 - The interrupt of an `input_required`/`auth_required` still carries the words as its `message`.
 
-**What the words are for** ([ADR 0031](../decisions/0031-working-text-and-the-turns-answer.md)). An agent's text in a
+**What the words are for** ([ADR 0031](../architecture/09-architecture-decisions.md)). An agent's text in a
 turn is of two kinds: what it says while it works (the sentence before a tool call) and what the turn ends with. A2A
 already tells them apart, by the status the text is stated on, and the adapter writes it down on the
 `agent_message`: `purpose: "working"` for a `working` status, `purpose: "answer"` for `completed`, `input_required`
@@ -309,13 +309,13 @@ does any log written before the field existed. The projection puts it on the mes
   its Activity tab ([`web/README.md`](../../web/README.md#the-answer-and-the-working-text)). The words stated on a status with no stream marker are the [status words](#the-agents-words) above, `st-<seq>`,
   and carry no purpose: an agent that does not state its reply as a stream gets the screen's fallback (in an ended turn
   the last text is the answer).
-- **Reasoning is `REASONING_*`, not text** ([ADR 0044](../decisions/0044-a-models-reasoning-is-shown-beside-the-answer-and-logged-once.md), 2026-10-05;
+- **Reasoning is `REASONING_*`, not text** ([ADR 0044](../architecture/09-architecture-decisions.md), 2026-10-05;
   amends the first draft, which rejected it: *a live text message cannot become a reasoning message after the fact, so a generic client
   would show both*). That objection was about text that turns out to be thinking; a model's reasoning is reasoning from its first
   piece, so it has its own events from the first frame and never appears as an assistant message. See [Reasoning](#reasoning).
 - A message that is still open when a connection opens is told again with the same metadata.
 
-**The announced answer** ([ADR 0031](../decisions/0031-working-text-and-the-turns-answer.md), amendment of 2026-10-02).
+**The announced answer** ([ADR 0031](../architecture/09-architecture-decisions.md), amendment of 2026-10-02).
 An agent that lists `thread-tools/v1` can say "this is my answer" before it is done, with the
 [`turn_output`](thread-tools-v1.md#turn_output) tool. The log gets an `agent_message` with `purpose: "answer"` and
 `via: "turn_output"`, and the message's `START` says both (`vymalo.purpose: "answer"`, `vymalo.via: "turn_output"`). The
@@ -344,7 +344,7 @@ announced answer, the closing line as working text and the status that keeps it)
 
 ### Live text
 
-The words of a reply that is still being written ([ADR 0027](../decisions/0027-live-text-relayed-not-stored.md),
+The words of a reply that is still being written ([ADR 0027](../architecture/09-architecture-decisions.md),
 fed by the A2A extension `text-stream/v1`) are shown **while they are written**, and are in the log only once, final.
 They travel as frames that are **not a fold of the log**: they are made per connection, beside the projection, by a
 pure overlay (`LiveOverlay` of `orch-agui-projection`), and they never change what the projection says. A client that
@@ -391,7 +391,7 @@ ignores them still reads every reply, whole, when the log says it.
 
 ### Reasoning
 
-What the agent's model *thought* before it answered ([ADR 0044](../decisions/0044-a-models-reasoning-is-shown-beside-the-answer-and-logged-once.md),
+What the agent's model *thought* before it answered ([ADR 0044](../architecture/09-architecture-decisions.md),
 fed by the `kind: "reasoning"` chunks of [`text-stream/v1`](text-stream-v1.md#6-reasoning)). The log holds it **once**, as an
 `agent_reasoning` event (at most 32 KiB, `truncated` when cut), and AG-UI says it with the protocol's own reasoning events, which
 the reference client reads as a message of `role: "reasoning"` (verified 2026-10-05: <https://docs.ag-ui.com/concepts/reasoning> and
@@ -447,8 +447,8 @@ and says what it is, so a client renders a card without parsing agent output:
 | `branch` | `branch {repository, branch, commit}` that the gate accepts | `repository` (`host/owner/name`, lower case), `branch`, `sha` (full), `shortSha` (7) |
 | `checks` | `checks {passed, commit, summary?, findings?, base_commit?}` that the gate accepts (a finding is a string or an object `{check?, message?, preexisting?, base_commit?}`, see [The agent's `checks` artifact](#the-agents-checks-artifact)) | `passed`, `sha`, `shortSha`. The findings stay in `text` and in the `vymalo.check` card |
 | `pull_request` | `pull_request` (a data part with `url`, `number?`, `repository?`, `branch?`) or "Pull request" (a url part), with an `https` URL of at most 2 KiB on one line, without a backslash, whose authority is a host without user information (no `@`) | `url`, `number?` and `repository?` **read from the URL** (the digits after `/pull/`, `/pulls/` or `/merge_requests/`, and the `host/owner/name` before it; both absent when the URL is not of that shape), never from the payload: a payload `repository` or `number` that disagrees with the URL is ignored, so a card cannot put a trusted label on a link that goes elsewhere. `branch?` is the payload's |
-| `file` | A file an agent handed over that the artifact store **kept** ([ADR 0032](../decisions/0032-files-from-agents-live-in-an-artifact-store.md): the event's `file`) | `href` (relative to the API's origin, the route the **viewer** reads the file by: `/api/threads/<thread>/artifacts/<sha256>` for the owner ([`getArtifact`](chat-api.yaml)), and for a reader of a share link the link's own, `/api/shared/<token>/artifacts/<sha256>` signed in ([`getSharedArtifact`](chat-api.yaml)) or `/api/public/shared/<token>/artifacts/<sha256>` for anybody ([`getPublicSharedArtifact`](chat-api.yaml)), see [Reading a shared thread](#reading-a-shared-thread)), `sha256` (64 lower-case hex digits), `size` (bytes), `filename?` (the agent's name, cleaned; untrusted text), `preview`: `"image"` (png, jpeg, gif, webp, svg: the API serves it inline, an SVG sanitized), `"text"` (`text/plain`, `application/json`) or `null` (an attachment only). `mimeType` is the type the worker **sniffed** |
-| `file` | Anything else, including a `branch` or `checks` artifact the gate cannot use, a pull request without a usable URL and a file that was **not** kept (no `href`: it is followed by an `error` that says why, [ADR 0032](../decisions/0032-files-from-agents-live-in-an-artifact-store.md)) | nothing |
+| `file` | A file an agent handed over that the artifact store **kept** ([ADR 0032](../architecture/09-architecture-decisions.md): the event's `file`) | `href` (relative to the API's origin, the route the **viewer** reads the file by: `/api/threads/<thread>/artifacts/<sha256>` for the owner ([`getArtifact`](chat-api.yaml)), and for a reader of a share link the link's own, `/api/shared/<token>/artifacts/<sha256>` signed in ([`getSharedArtifact`](chat-api.yaml)) or `/api/public/shared/<token>/artifacts/<sha256>` for anybody ([`getPublicSharedArtifact`](chat-api.yaml)), see [Reading a shared thread](#reading-a-shared-thread)), `sha256` (64 lower-case hex digits), `size` (bytes), `filename?` (the agent's name, cleaned; untrusted text), `preview`: `"image"` (png, jpeg, gif, webp, svg: the API serves it inline, an SVG sanitized), `"text"` (`text/plain`, `application/json`) or `null` (an attachment only). `mimeType` is the type the worker **sniffed** |
+| `file` | Anything else, including a `branch` or `checks` artifact the gate cannot use, a pull request without a usable URL and a file that was **not** kept (no `href`: it is followed by an `error` that says why, [ADR 0032](../architecture/09-architecture-decisions.md)) | nothing |
 
 A client tells a kept file from the other `file`s by `href`. It fetches the file only from `href` (never from `uri`), draws
 a `preview: "image"` as an `<img src>` and a `preview: "text"` as text, and offers every file as a download
@@ -464,7 +464,7 @@ github.com and gitlab.com), or the bare host when the URL names neither.
 ## Inbound: AG-UI → core input
 
 **The prompt signature has two forms.** The `metadata["vymalo.promptSignature"]` row below describes the compact JWS. The same
-member also takes the person's envelope as a `COSE_Sign1` ([ADR 0120](../decisions/0120-a-prompt-envelope-may-be-a-cose-sign1-beside-the-compact-jws.md)).
+member also takes the person's envelope as a `COSE_Sign1` ([ADR 0120](../architecture/09-architecture-decisions.md)).
 The value is base64url without padding and has no dot, which is how the two forms are told apart. Its bytes are the untagged
 array `[protected, {}, p, signature]`. `protected` holds `{4: kid, 15: {6: iat, 7: nonce}}`, with `kid` and `nonce` of 8 bytes.
 `p` is attached and has 32 bytes. The signature has 64 bytes. The encoding is deterministic CBOR. A value that is not that
@@ -480,7 +480,7 @@ cancel and a surface action never read it.
 |---|---|
 | Unknown `agentId` in the URL | 404 before the stream |
 | Unknown `threadId` (a UUID), one new user message | Create the thread, owned by the edge identity, targeting the URL's `agentId` and the release in `forwardedProps["https://agents.vymalo.com/a2a/extensions/release-channels/v1"].release` (validated against the live card, fail closed, ADR 0008); then `Input::UserMessage{text}` with `messageId` and `runId` recorded |
-| `threadId` owned by someone else, or colliding with another owner's thread | 404 before the stream, whatever the caller's roles: nobody reads another person's thread, an administrator included ([ADR 0039](../decisions/0039-nobody-reads-another-persons-thread.md), which reverses what [ADR 0033](../decisions/0033-the-orchestrator-is-an-oauth2-resource-server.md) said of administrators) |
+| `threadId` owned by someone else, or colliding with another owner's thread | 404 before the stream, whatever the caller's roles: nobody reads another person's thread, an administrator included ([ADR 0039](../architecture/09-architecture-decisions.md), which reverses what [ADR 0033](../architecture/09-architecture-decisions.md) said of administrators) |
 | Known `threadId`, URL `agentId` is not the thread's target | 409 before the stream |
 | Known `threadId`, exactly one user message id not in the log, text content | `Input::UserMessage` |
 | Several new messages, or a new non-user message | 422 before the stream (the orchestrator owns the history) |
@@ -509,7 +509,7 @@ cancel and a surface action never read it.
 | A new message or answer under a `runId` the thread already used | 422: a run id is never reused |
 | A run already open on the thread | 409 before the stream, **unless** the run carries one new user message and `forwardedProps["vymalo.send"]` (next row) |
 | `forwardedProps["vymalo.send"]` (ADR 0036) on a run | How a message sent **while a run is open** is delivered: `"steer"` (Send) is `Input::UserMessage`, which the core logs `delivery: steer`; `"interrupt"` (Stop & send) is `Input::StopAndSend`. Served only for one new user message: an A2UI action, nothing new, a second new message or a reused `runId` are refused as always. Read on every run, so any other value (`"stop"`, a boolean, an object) is **400** whatever the thread is doing; `null` is no member. With no run open the member changes nothing, except that `"interrupt"` is `Input::StopAndSend` for a thread that exists (the core treats it as a plain message when nothing runs, ADR 0036 row 4). The response is a run of its own, [see below](#sending-while-an-agent-works) |
-| Thread terminal (`done`, `failed`, `cancelled`), one new user message | Served: `Input::UserMessage` starts the thread's next job ([ADR 0020](../decisions/0020-a-thread-is-a-conversation.md)): `user_message`, `job_started`, a delegation. The run is an ordinary run from `RUN_STARTED` on |
+| Thread terminal (`done`, `failed`, `cancelled`), one new user message | Served: `Input::UserMessage` starts the thread's next job ([ADR 0020](../architecture/09-architecture-decisions.md)): `user_message`, `job_started`, a delegation. The run is an ordinary run from `RUN_STARTED` on |
 | Thread terminal, an A2UI action | 409, "this card belongs to a finished request" |
 | `protocolVersion` of another major | 400 before the stream; a newer 1.x is served with a warning |
 | `tools`, `context` | Ignored with a warning (open question 18) |
@@ -521,7 +521,7 @@ cancel and a surface action never read it.
 
 ## Sending while an agent works
 
-*Built 2026-10-02 (plan 11, PR-12, [ADR 0036](../decisions/0036-sending-while-an-agent-works.md)).* A person can write
+*Built 2026-10-02 (plan 11, PR-12, [ADR 0036](../architecture/09-architecture-decisions.md)).* A person can write
 while the agent works. The consumer posts the message as a run like any other and says how it is delivered in
 `forwardedProps["vymalo.send"]`: `"steer"` (Send) or `"interrupt"` (Stop & send). The core logs the message at once with
 `delivery: steer` or `delivery: interrupt` (it decides; the consumer only asks), and the projection treats **every**
@@ -567,7 +567,7 @@ What each side reads:
   `SUBAGENT_FINISHED` (suspended, no ids) → `STATE_SNAPSHOT` → `RUN_FINISHED{outcome:{type:"success"}}`. `success` says the
   *run* is over, not the thread: the snapshot before it says `working` (or `queued`). A client that reads `thread.state`, as the
   web does, is not misled.
-- **`steer`**: what the message does depends on the agent ([ADR 0036](../decisions/0036-sending-while-an-agent-works.md), [`steer-v1.md`](steer-v1.md)).
+- **`steer`**: what the message does depends on the agent ([ADR 0036](../architecture/09-architecture-decisions.md), [`steer-v1.md`](steer-v1.md)).
   An agent whose card lists `steer/v1` (`custom` of the capabilities document says so) has the message **read by its running task**:
   the job is one job, the task says what it read as an agent message of the same invocation, and the second run ends with that job
   (`thread_state{done}`), once. Golden: `steer`. Any other agent gets it **after the turn**: the second run ends with the first job,
@@ -582,7 +582,7 @@ What each side reads:
   answer: no interrupt, and its invocation is closed by the task's end or by the job boundary. A stop the agent refused for good
   goes back to being judged (the core logs an `error` of the orchestrator's, which ends the projection's "stopping"). Golden:
   `stop-and-send`.
-- **A signed message and a stop** ([ADR 0087](../decisions/0087-a-signing-app-signs-each-prompt-and-the-orchestrator-refuses-an-unsigned-one.md),
+- **A signed message and a stop** ([ADR 0087](../architecture/09-architecture-decisions.md),
   amended 2026-11-28). A signature covers one message, so it is never joined to another. While a stop holds a message, a
   further message of either kind (`steer` or `interrupt`) is refused with **409** `code: stop_pending` before the stream,
   and nothing is written, when the held message or the new one is signed. The consumer sends it again, signed anew if it
@@ -592,7 +592,7 @@ What each side reads:
   the run and opens its own, and abandons the verification as before.
 - **Message metadata.** `TEXT_MESSAGE_START.metadata["vymalo.delivery"]` is `"steer"` or `"interrupt"` on a user message the core
   logged with that `delivery`; absent otherwise and in every log written before the field. A message that also mentions agents
-  ([ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md): `vymalo.mentions` and `vymalo.send` ride the same run)
+  ([ADR 0026](../architecture/09-architecture-decisions.md): `vymalo.mentions` and `vymalo.send` ride the same run)
   has both members beside `vymalo.actor`, each only when the log has it.
 - **Reconnecting.** Nothing is new for a connect stream: it is a fold of the log. A cursor at the message gets a preamble for the
   run the message opened (no suspended invocation to name, so `RUN_STARTED` and `STATE_SNAPSHOT`), a cursor before it the old run's
@@ -608,7 +608,7 @@ responses, in order).
 
 An agent whose deployment scales to zero while it is idle is **woken** by the platform (a held request or a `503` with
 `Retry-After`, the platform's plan for sleep when idle, [plat#83](https://github.com/vymalo/another-agentic-platform/pull/83);
-[ADR 0096](../decisions/0096-a-held-stream-is-a-projection-of-the-log-so-a-sleeping-agent-is-invisible-to-it.md)). The
+[ADR 0096](../architecture/09-architecture-decisions.md)). The
 **stream is unaffected**: it is a projection of the log, so a client's connection stays open and simply has no new events
 while the agent is at zero. What a client sees is what a **dispatch** is doing.
 
@@ -620,11 +620,11 @@ while the agent is at zero. What a client sees is what a **dispatch** is doing.
   does not wake agents and a client renders the ordinary `queued` state. Nothing here is required for a client to work.
 - **The failure.** Past the bound the thread goes **`failed`** with a message a person can read — *"the agent did not wake
   within N seconds"* — never a silent hang and never a raw `503`. A **suspended** agent is refused by name, because a
-  person suspended it and a retry will not help ([ADR 0096](../decisions/0096-a-held-stream-is-a-projection-of-the-log-so-a-sleeping-agent-is-invisible-to-it.md), decision 6).
+  person suspended it and a retry will not help ([ADR 0096](../architecture/09-architecture-decisions.md), decision 6).
 
 ## Verification (the gate)
 
-*Built 2026-09-30 (MVP slice 3, [ADR 0018](../decisions/0018-verification-gate-and-rework-loop.md)).* A thread whose gate
+*Built 2026-09-30 (MVP slice 3, [ADR 0018](../architecture/09-architecture-decisions.md)).* A thread whose gate
 requires a source is not `done` when the agent says `completed`: the orchestrator checks the work, sends the agent back
 with the findings while attempts are left, and only then finishes. A viewer sees one run across all the attempts.
 
@@ -667,7 +667,7 @@ stateDiagram-v2
   `verifying` is projected from the agent's `completed` on such a thread: the log has no `thread_state` for it. The one
   exception is an agent that pushed nothing (no `branch` artifact, none refused, no commit pushed by an earlier attempt of the job): the gate does not
   apply to an answer, the thread is `done` at once, and the projection says no `verifying` and no card
-  ([ADR 0018](../decisions/0018-verification-gate-and-rework-loop.md#status-note-2026-10-04-only-pushed-work-is-verified)).
+  ([ADR 0018](../architecture/09-architecture-decisions.md)).
 - **`vymalo.check`** is one card per source in one verification of one attempt. Its id is derived from the log
   (`check-<attempt>-<verification>-<source>`), and every snapshot of it says `replace: true`, so a `pending` card is
   replaced by its answer; a second verification of the same attempt (the user wrote, or a held answer was given) is a
@@ -730,7 +730,7 @@ name) and one it does not (another commit, a check nobody asked for, a repeat) a
 
 ### What a build honours, and what a request may ask
 
-The gate is configured in three layers, from the widest to the narrowest ([ADR 0018](../decisions/0018-verification-gate-and-rework-loop.md#configuration)): the deployment (`ORCH_GATE`,
+The gate is configured in three layers, from the widest to the narrowest ([ADR 0018](../architecture/09-architecture-decisions.md)): the deployment (`ORCH_GATE`,
 `ORCH_MAX_ATTEMPTS`, `ORCH_MAX_ATTEMPTS_CAP`, `ORCH_VERIFIER`), an agent's entry in `AGENTS_FILE`
 (`gate: {require, maxAttempts, verifier, ci}`) and the run that creates the thread
 (`forwardedProps["vymalo.gate"]: {require?, maxAttempts?}`). A layer may **add sources, never remove one** (its `require` is the whole list and must contain the one above's;
@@ -771,7 +771,7 @@ JSON object:
 
 A finding object may carry **`preexisting: true`** (a boolean, exactly) and `base_commit`: the check was re-run on the base
 commit of the pushed work (the commit the branch was cut from) and fails there too, so this work did not cause it
-([ADR 0018, 2026-10-07](../decisions/0018-verification-gate-and-rework-loop.md#status-note-2026-10-07-pushed-work-is-verified-in-every-attempt-and-a-failure-on-the-base-is-a-note)).
+([ADR 0018, 2026-10-07](../architecture/09-architecture-decisions.md)).
 What the gate does with it:
 
 | The report | The `agent_checks` result |
@@ -790,7 +790,7 @@ agent that pushed nothing are not read at all: a job with no pushed commit is an
 repository's side, written against the description of the change to the coder's `checks` artifact that is in progress.
 *Verified 2026-10-08* (adam-rs `bin/adam-coder/src/tools/checks.rs` at `8e1133d`, `ChecksReport`): the coder marks the **report**,
 not a finding: `preexisting: true` and `base_commit` beside `passed: false`, its findings strings. The gate reads that mark too
-since 2026-10-08 ([ADR 0018](../decisions/0018-verification-gate-and-rework-loop.md#status-note-2026-10-08-the-owner-lets-the-gate-pass-pre-existing-failures)); a report
+since 2026-10-08 ([ADR 0018](../architecture/09-architecture-decisions.md)); a report
 marked with anything but the boolean `true` is not marked.
 
 ### The verifier as a subagent
@@ -866,7 +866,7 @@ all of them in CI.
 
 *Built 2026-10-01 (MVP slice 5).* An agent's work has a shape (the agent, a sub-agent it delegated to, their
 commands), and the log keeps it as `agent_step` events that carry their **path**, the chain of step ids a step runs
-under ([ADR 0025](../decisions/0025-nested-steps-events-carry-their-source-path.md); how an agent reports them is
+under ([ADR 0025](../architecture/09-architecture-decisions.md); how an agent reports them is
 [`steps-v1.md`](steps-v1.md)). The projection shows the tree with what AG-UI 1.0 already has: a **sub-agent step is a
 subagent** of the run, nested under the one it runs in (`SUBAGENT_STARTED.parentSubagentRunId`), and **every step is an
 activity**, `vymalo.step`, attributed to the subagent that encloses it. A client that knows nothing of steps still gets
@@ -928,7 +928,7 @@ stateDiagram-v2
   the orchestrator reports itself (a relayed tool call, an agent it asked), the actor it names.
 - **Untrusted text.** `label` and `detail` come from an agent. The core cuts them (200 and 1000 characters) and drops
   control characters; a client draws them as text.
-- **Input and output** ([ADR 0030](../decisions/0030-a-step-carries-its-input-and-output-bounded-and-redacted.md),
+- **Input and output** ([ADR 0030](../architecture/09-architecture-decisions.md),
   [`steps-v1.md`](steps-v1.md#input-and-output)). The `vymalo.step` content gains `input` (an object, with the start),
   `output` (`{text, truncated?, bytes?, error?}`, with the end) and `ioDropped`, **as logged**: the snapshot of an event says
   the step as it stands, so the snapshot of the end carries the input that came with the start as well as the output. They
@@ -941,7 +941,7 @@ stateDiagram-v2
 
 ## Asked agents as subagents
 
-**Built** (2026-10-03, [ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md), MVP slice 10, PR-21). The agent a
+**Built** (2026-10-03, [ADR 0026](../architecture/09-architecture-decisions.md), MVP slice 10, PR-21). The agent a
 thread is addressed to may ask an agent the person mentioned to do part of the work, with the thread tool
 [`ask_agent`](thread-tools-v1.md#ask_agent). The consumer sees the asked agent as a **subagent** of the one that asked, named
 after it, for as long as the ask runs, and a `vymalo.ask` activity that says what was asked and how it ended.
@@ -1011,7 +1011,7 @@ CI and its `expected/ask-agent.json` records the subagent each one runs in.
 
 ## Child sessions as subagents
 
-**Built** (2026-11-19, [ADR 0072](../decisions/0072-child-sessions-are-nested-threads-followed-through-child-sessions-v1.md), slice S2e;
+**Built** (2026-11-19, [ADR 0072](../architecture/09-architecture-decisions.md), slice S2e;
 no released agent serves it yet, see [`child-sessions-v1.md`](child-sessions-v1.md)). A helper the agent runs as a **session** has a
 thread of its own (the child) and, in the parent's stream, a **subagent** named after the helper and a `vymalo.session` card. The
 child's log is the child thread's stream, which is read like any thread's.
@@ -1114,7 +1114,7 @@ and [`sessions-start-failed`](examples/agui/sessions-start-failed.agui.json) (a 
 
 ## A person starts, sends and closes a session
 
-**Built** (2026-11-20, [ADR 0072](../decisions/0072-child-sessions-are-nested-threads-followed-through-child-sessions-v1.md), slice S3e;
+**Built** (2026-11-20, [ADR 0072](../architecture/09-architecture-decisions.md), slice S3e;
 the contract was S3a). A person starts a helper from the parent (`startChildSession`), talks to it in the child thread
 (`runAgent` on the child, `cancelThread`) and closes it (`closeChildSession`). Three cards carry it; the web draws them (S4, built 2026-11-20: [`web/README.md`](../../web/README.md#subagents-child-sessions)).
 
@@ -1158,7 +1158,7 @@ stateDiagram-v2
 
 ## Token usage
 
-**Built** (2026-10-09, [ADR 0056](../decisions/0056-token-usage-per-model-call.md), the extension
+**Built** (2026-10-09, [ADR 0056](../architecture/09-architecture-decisions.md), the extension
 [`usage-v1.md`](usage-v1.md)). An agent that lists `usage/v1` reports the tokens of each model call and its task's totals; the
 log keeps them as `model_usage` and `model_usage_total` and the consumer reads them as two `CUSTOM` events and the run's
 `usage`. Token counts are not the transcript: no message, no activity.
@@ -1240,7 +1240,7 @@ thread's new title, so a listing that says the title has the event in the log. A
 - **A requester's response** carries the snapshot of a rename that happens during its run.
 
 `source` is `user` for a rename and `model` for a title the orchestrator had a model write after the agent's first reply
-([ADR 0005](../decisions/0005-openai-compatible-model-endpoint.md): at most twice per thread, never once a person has
+([ADR 0005](../architecture/09-architecture-decisions.md): at most twice per thread, never once a person has
 renamed it, and never at all when no title model is configured); the log has no event for the first words of the first
 message. The event is attributed to the person who renamed, or to the orchestrator for a model's title. A model's title
 comes after the agent's reply, so a live viewer reads it as a `STATE_SNAPSHOT` in the run that is still open, or as a run of
@@ -1253,7 +1253,7 @@ connects after a rename of a finished thread reads).
 
 ## Descriptions
 
-*Built 2026-10-02 ([ADR 0035](../decisions/0035-utility-model-tasks.md)).* A thread has no description until the orchestrator's own
+*Built 2026-10-02 ([ADR 0035](../architecture/09-architecture-decisions.md)).* A thread has no description until the orchestrator's own
 model writes one when a job ends or pauses for the person, or a person writes one (`PATCH /api/threads/{threadId}` with
 `description`, `patchThread` in the [contract](chat-api.yaml)); a person can also clear it with an empty one. Every change is one
 commit: the `thread_described{description, source}` event and the thread's stored description, so a listing that says the
@@ -1278,13 +1278,13 @@ viewer that connects after a person wrote one reads).
 
 ## Suggestions
 
-*Built 2026-11-28 ([ADR 0035](../decisions/0035-utility-model-tasks.md), its amendment of that day, ANR-1407).* After a job's
+*Built 2026-11-28 ([ADR 0035](../architecture/09-architecture-decisions.md), its amendment of that day, ANR-1407).* After a job's
 final answer (`done` or `blocked`), the orchestrator's own model is asked **at most once per job** for the next things the
 person could say, from **the conversation's last exchange only** (the person's last message and the agent's final answer),
 never the whole log. The answer is at most **three suggestions of at most 80 characters each**, in the thread's language by
 the titles' rule, logged as one `thread_suggested{job, suggestions}` event. A slow or failed model gives **no suggestions and
 no error**: the row is declined and the thread stays as it is. The suggestions **fill the message box and never send**
-([ADR 0013](../decisions/0013-a2ui-generative-ui.md), rule 7): no action, no message and no run of the agent is caused by
+([ADR 0013](../architecture/09-architecture-decisions.md), rule 7): no action, no message and no run of the agent is caused by
 reading them.
 
 They are **scoped to the job**, not to the thread: there is no `thread.suggestions` member of the snapshot and no field of
@@ -1310,7 +1310,7 @@ Goldens: `suggestions.events.json` (a job's `done`, then the model's `thread_sug
 
 ## Attaching MCP servers
 
-*Built 2026-10-02 ([ADR 0024](../decisions/0024-mcp-tools-attached-per-conversation.md), slice 8; the relay of the attached
+*Built 2026-10-02 ([ADR 0024](../architecture/09-architecture-decisions.md), slice 8; the relay of the attached
 servers' tools is built too, [`thread-tools-v1.md`](thread-tools-v1.md#attached-servers-and-the-relay-slice-8), and its calls are
 [tool steps](#a-relayed-call-is-a-step) below).* A person attaches servers from the
 deployment's list (`toolServers` of [`config.md`](config.md#toolservers), read with `GET /api/tool-servers`) to a conversation and
@@ -1361,7 +1361,7 @@ A call of a relayed tool (`<server>__<tool>` on the thread's endpoint) is report
 |---|---|
 | `icon` | `mcp-server:<id>`: the id of the server, which the screen resolves with the `icon` of `GET /api/tool-servers` (a `data:` URI the deployment configured, or a generic icon). Only the orchestrator may name it |
 | `kind`, `label` | `tool`, `<server name> · <tool>` |
-| `input` | the call's arguments, at most 4096 bytes serialized, credentials redacted ([ADR 0030](../decisions/0030-a-step-carries-its-input-and-output-bounded-and-redacted.md)) |
+| `input` | the call's arguments, at most 4096 bytes serialized, credentials redacted ([ADR 0030](../architecture/09-architecture-decisions.md)) |
 | `output` | the result's text, at most 8 KiB (`truncated` and `bytes` say when it was cut), or the error the server gave (`error: true`) |
 | `state` | `running` on the start, then `completed`, `failed` (`detail` the public error, no credential) or `canceled` |
 | `id`, `path` | `tool-<the agent's call id>` (one id for the retries of one call), nested under the agent's own step when the agent named it (`parentStepId`), else at the top; attributed to the subagent of the agent whose call it is |
@@ -1378,7 +1378,7 @@ Goldens: `tools-relay.events.json` (a thread created with a server attached, the
 
 ## Forks
 
-*Built 2026-10-01 ([ADR 0029](../decisions/0029-forking-a-thread-copies-its-log.md)).* A fork is a new thread whose log is a
+*Built 2026-10-01 ([ADR 0029](../architecture/09-architecture-decisions.md)).* A fork is a new thread whose log is a
 copy of its parent's events up to a cut, then a `thread_forked` event, then its own life
 (`POST /api/threads/{threadId}/fork`, `forkThread` in the [contract](chat-api.yaml)). Nothing new is needed to read the
 copy: it is a log, and the projection folds it like any other. What a viewer of a fork reads is therefore **the
@@ -1434,7 +1434,7 @@ stateDiagram-v2
 
 ### A fork made with its first message
 
-*Built 2026-10-03, backend ([ADR 0042](../decisions/0042-the-thread-list-is-the-owners.md), decisions 8 and 9); the web draft is a
+*Built 2026-10-03, backend ([ADR 0042](../architecture/09-architecture-decisions.md), decisions 8 and 9); the web draft is a
 later pull request.* "Fork from here" and "Continue with another agent" open a draft that writes nothing. The fork exists from
 the first message, which is sent as a run that creates its thread: the consumer mints `threadId` as for any new thread and adds
 `forwardedProps["vymalo.fork"] = {from, after}`. `messages` holds the one new message, and `agentId` is the agent that
@@ -1469,10 +1469,10 @@ stateDiagram-v2
 ```
 
 - **One transaction.** The copy of the parent's events up to the cut (the parent's files copied to the fork's keys first,
-  [ADR 0032](../decisions/0032-files-from-agents-live-in-an-artifact-store.md)), `thread_forked`, the message (a `ui_catalog`
+  [ADR 0032](../architecture/09-architecture-decisions.md)), `thread_forked`, the message (a `ui_catalog`
   before it when the run carries one) and `job_started`, with the delegation, are written together or not at all, so a refused
   or failed run leaves no thread. The fork is `queued`, and its agent is told the conversation it continues with the message in
-  front ([ADR 0029](../decisions/0029-forking-a-thread-copies-its-log.md), decision 5).
+  front ([ADR 0029](../architecture/09-architecture-decisions.md), decision 5).
 - **Who may.** `thread.write` on `from`, which must be the caller's own thread (else 404, as everywhere), and `agent.invoke` for
   the run's `agentId`. `vymalo.mentions` are checked against that agent as for any first message; `vymalo.uiCatalog` is checked as
   for a first message, and sent to the agent in full (a fork's catalog ledger starts empty).
@@ -1496,7 +1496,7 @@ each holds.
 
 ## Mentions
 
-**Built** (2026-10-02, [ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md), MVP slice 10, orchestrator
+**Built** (2026-10-02, [ADR 0026](../architecture/09-architecture-decisions.md), MVP slice 10, orchestrator
 side; the composer is a later pull request). The contract, with the offsets, the checks and what the addressed agent is
 sent, is [`mentions-v1.md`](mentions-v1.md); this section says what the AG-UI binding does with it.
 
@@ -1521,7 +1521,7 @@ TEXT_MESSAGE_START {messageId, role: "user", metadata: {"vymalo.actor": {...},
 
 ## Access tier
 
-**Built** (2026-10-11, [ADR 0061](../decisions/0061-the-person-picks-an-access-tier-for-each-message-the-agent-keeps-to-it.md),
+**Built** (2026-10-11, [ADR 0061](../architecture/09-architecture-decisions.md),
 orchestrator and web). The contract, with the card, the activation, the agent's duties and the refusals, is
 [`access-tier-v1.md`](access-tier-v1.md); this section says what the AG-UI binding does with it.
 
@@ -1547,7 +1547,7 @@ TEXT_MESSAGE_START {messageId, role: "user", metadata: {"vymalo.actor": {...}, "
 
 ## Locale
 
-**Built 2026-11-22, on both sides** ([ADR 0085](../decisions/0085-the-interface-language-travels-with-the-message-as-a-hint.md),
+**Built 2026-11-22, on both sides** ([ADR 0085](../architecture/09-architecture-decisions.md),
 contract [`locale-v1.md`](locale-v1.md)); adam lists the extension whenever `DEFAULT_LOCALE` is set, which the stack's `chat` does (*verified 2026-11-27*: `compose.yaml`, `dev/locale-real-e2e.sh`), and the web sends the member — the tag the page is drawn in, `document.documentElement.lang` (`web/src/features/locale`, `web/e2e/locale.spec.ts`).
 
 - **In:** `forwardedProps["vymalo.locale"]` on the run that carries the message, a BCP 47 tag (`"en-GB"`, `"fr-FR"`, `"gsw-CH"`,
@@ -1569,7 +1569,7 @@ POST /agui/agents/coder   forwardedProps: {"vymalo.locale": "fr-FR"}
 
 ## Model pick
 
-**Built 2026-11-23, on the orchestrator's side only** ([ADR 0086](../decisions/0086-a-person-picks-a-model-or-a-reasoning-level-for-a-thread-or-a-message.md),
+**Built 2026-11-23, on the orchestrator's side only** ([ADR 0086](../architecture/09-architecture-decisions.md),
 contract [`model-pick-v1.md`](model-pick-v1.md)); adam lists `model-pick/v1` when its profiles name models, which the stack's `chat` does (*verified 2026-11-27*: `compose.yaml`, `dev/model-profiles.json`, `dev/pick-real-e2e.sh`), and the web's chips are built (`web/src/features/pick`).
 
 - **In:** `forwardedProps["vymalo.model"]` (an alias the agent offers: 1 to 64 characters of `a-z0-9._-`) and
@@ -1593,7 +1593,7 @@ POST /agui/agents/coder   forwardedProps: {"vymalo.model": "deep", "vymalo.reaso
 
 ## Commands
 
-**Built** (2026-11-19, [ADR 0079](../decisions/0079-an-agents-own-commands-listed-from-its-card.md); the orchestrator's card read and
+**Built** (2026-11-19, [ADR 0079](../architecture/09-architecture-decisions.md); the orchestrator's card read and
 capabilities key, adam-rs's side; the web's `/` menu is the next slice). The contract, with the card, the two invocation forms and
 the expansion, is [`commands-v1.md`](commands-v1.md); this section says what the AG-UI binding does with it.
 
@@ -1618,8 +1618,8 @@ custom: {"https://agents.vymalo.com/a2a/extensions/commands/v1": {"commands": [
 
 ## The UI catalog
 
-*Built 2026-10-01 (MVP slice 3, [ADR 0023](../decisions/0023-ui-component-catalog-as-an-a2a-extension.md));*
-**`ui-catalog/v2` since the A2UI v1.0 cutover** ([ADR 0075](../decisions/0075-a2ui-v1-0-cutover.md), built
+*Built 2026-10-01 (MVP slice 3, [ADR 0023](../architecture/09-architecture-decisions.md));*
+**`ui-catalog/v2` since the A2UI v1.0 cutover** ([ADR 0075](../architecture/09-architecture-decisions.md), built
 2026-11-20). The contract is [`ui-catalog-v2.md`](ui-catalog-v2.md): the document declares
 `"protocolVersion": "1.0"`, the version continues at 9, and every digest changed with the new member. The retired
 `ui-catalog/v1` is no longer detected, and a v1 document — a catalog with no `protocolVersion` — is refused.
@@ -1730,7 +1730,7 @@ type is a 400.
 **A CBOR request.** The edge unwraps a signed stream and forwards its data with the content type the
 stream names. For a client of ours that is `application/cbor`, with no `Content-Length`. The route
 reads that body up to the same 8 MiB. The resource API converts it to the JSON value the route
-reads ([ADR 0102](../decisions/0102-cbor-is-a-second-media-type-of-the-same-bodies.md)), so the same
+reads ([ADR 0102](../architecture/09-architecture-decisions.md)), so the same
 run in either encoding is the same run. The rest of the API reads 1 MiB.
 
 **Refusals before the stream.** Each is an RFC 9457 `application/problem+json` response; nothing
@@ -1747,7 +1747,7 @@ was streamed and nothing was written.
 | 413 | The body is larger than 8 MiB; an A2UI action is larger than the limits allow (`name`, `surfaceId`, `sourceComponentId` at most 256 bytes, `context` at most 16 KiB); a `vymalo.uiCatalog` whose `catalog` is larger than 64 KiB |
 | 415 | `Content-Type` is neither `application/json` nor `application/cbor` |
 | 422 | A `vymalo.fork` whose `after` is not an event of the parent; a `vymalo.mentions` reference that does not hold against the text, the registry or the caller's roles (see its row above); nothing to run (no new message, no answer, and a `runId` the thread does not hold — a resent message the log holds attaches to the run it opened, whatever `runId` it carries, ADR 0082); a message id the log holds sent with other words (`code: message_id_reused`: an id is bound to its text, so an edited message needs a new id); more than one new message; a new message that is not from the user; a message without text; a `resume` payload with no `text`; a `resume` answer together with a new message; a reused `runId`; an A2UI action that is malformed, names a surface the thread does not have, names one whose operations are not `"1.0"`, or comes with a message, an answer or a cancel; a `vymalo.tools` that names a server the deployment does not offer for the agent, or more than 16 (ADR 0024) |
-| 429 | `code: over_limit`: the caller reached their role's `messages_per_minute` in the last minute; `limit` names it, `inUse` and `max` give the usage and the value, and `Retry-After` says when the oldest message of the window leaves it. Nothing was written and no agent was asked ([ADR 0081](../decisions/0081-limits-per-person-before-a-run-starts.md)) |
+| 429 | `code: over_limit`: the caller reached their role's `messages_per_minute` in the last minute; `limit` names it, `inUse` and `max` give the usage and the value, and `Retry-After` says when the oldest message of the window leaves it. Nothing was written and no agent was asked ([ADR 0081](../architecture/09-architecture-decisions.md)) |
 | 502 / 503 | The agent's card cannot be read to validate a release; the store is unavailable or the thread is contended (`Retry-After`); the agent registry cannot say whether the `agentId` exists, or whether a mentioned agent does (503, "the agent registry is unreachable", `Retry-After`: never a 404 or a 422 while the registry is down, ADR 0022) |
 
 ## Connect binding
@@ -1755,7 +1755,7 @@ was streamed and nothing was written.
 Our extension, a custom transport in the sense of the
 [transports page](https://docs.ag-ui.com/spec/1.0/basic/transports/index.md): it keeps the event
 model, the patterns and the processing rules, and frames JSON exactly as the SSE binding does. The
-sequence and state diagrams are in [ADR 0012](../decisions/0012-ag-ui-user-facing-protocol.md#the-connect-stream-our-extension).
+sequence and state diagrams are in [ADR 0012](../architecture/09-architecture-decisions.md).
 
 **Request.** `GET /agui/threads/{threadId}/connect`, `Accept: text/event-stream` (or none, `*/*`,
 `text/*`).
@@ -1772,7 +1772,7 @@ sequence and state diagrams are in [ADR 0012](../decisions/0012-ag-ui-user-facin
 | 400 | `Last-Event-ID` is not a non-negative integer; `mode` is not `run` |
 | 401 | No edge identity |
 | 403 | The caller's roles lack `thread.read` (`code: forbidden`), or grant nothing (`code: no_access`) |
-| 404 | The thread does not exist for the caller: it is missing, its id is not a UUID, or it is someone else's (whatever the caller's roles, [ADR 0039](../decisions/0039-nobody-reads-another-persons-thread.md)). One answer for all three; nothing in it names the thread or its owner. |
+| 404 | The thread does not exist for the caller: it is missing, its id is not a UUID, or it is someone else's (whatever the caller's roles, [ADR 0039](../architecture/09-architecture-decisions.md)). One answer for all three; nothing in it names the thread or its owner. |
 | 406 | `Accept` excludes `text/event-stream` |
 | 503 | The store is unavailable (`Retry-After`) |
 
@@ -1847,7 +1847,7 @@ a cursor at its end. When the process shuts down and the stream has caught up, i
 terminal event: a truncated stream, which the client resumes with its cursor. **Closing a connect
 stream never cancels a run.**
 
-> **History pages (2026-10-09, [ADR 0059](../decisions/0059-a-thread-opens-at-its-end-and-older-turns-load-on-scroll-up.md)):** a finite `history` read of this projection over settled chains, from the newest turn back (`getThreadHistory` and its two shared variants). Its pages tile a *replay* over a fixed thread meta, not every stream: a live stream's frames are rewritten by the live overlay. The `end` of a page is a settled `Last-Event-ID`: a connect from it says the rest. Contract and rules: [`history.md`](history.md).
+> **History pages (2026-10-09, [ADR 0059](../architecture/09-architecture-decisions.md)):** a finite `history` read of this projection over settled chains, from the newest turn back (`getThreadHistory` and its two shared variants). Its pages tile a *replay* over a fixed thread meta, not every stream: a live stream's frames are rewritten by the live overlay. The `end` of a page is a settled `Last-Event-ID`: a connect from it says the rest. Contract and rules: [`history.md`](history.md).
 
 ```mermaid
 sequenceDiagram
@@ -1885,7 +1885,7 @@ stateDiagram-v2
 ## Compact answers
 
 For a client that wants a smaller, faster-to-read stream, every route that streams AG-UI events also answers
-`application/cbor-seq` ([ADR 0118](../decisions/0118-the-ag-ui-routes-answer-a-cbor-sequence-beside-sse.md)).
+`application/cbor-seq` ([ADR 0118](../architecture/09-architecture-decisions.md)).
 SSE stays the default: only a client that sends `Accept: application/cbor-seq` and ranks it above
 `text/event-stream` gets it. A tie, `*/*`, `text/*` and no `Accept` give SSE. The events, their order, the
 ids, the lifetime and `Last-Event-ID` are the same.
@@ -1905,7 +1905,7 @@ golden of `docs/api/examples/agui/` in this format, generated by a test.
 
 ## Reading a shared thread
 
-A thread its owner shared ([ADR 0040](../decisions/0040-thread-sharing-by-revocable-link.md)) is read through its link by two routes
+A thread its owner shared ([ADR 0040](../architecture/09-architecture-decisions.md)) is read through its link by two routes
 that are the connect stream over the **reader projection** instead of the log: `GET /agui/shared/{token}/connect` for a signed-in
 person (any role that holds `thread.read`; the identity layer applies) and `GET /agui/public/shared/{token}/connect` for **anybody**
 (outside the identity layer: no identity is asked for, an `Authorization` header is ignored, and the edge strips it). `{token}` is the
@@ -1940,7 +1940,7 @@ lifetime that ends the stream (ADR 0082). What the owner writes after sharing is
   50 in all by default, `sharing.rateLimit`): 429 with `Retry-After` and `code: too_many_streams` when they are taken.
 - **Headers:** `Cache-Control: no-store, no-transform`, `X-Accel-Buffering: no`, `X-Robots-Tag: noindex, nofollow`.
 - **A reader joining late** sees a reply that is still being written once it is committed to the log, not the text in flight (live
-  text is relayed, not stored: [ADR 0027](../decisions/0027-live-text-relayed-not-stored.md)).
+  text is relayed, not stored: [ADR 0027](../architecture/09-architecture-decisions.md)).
 
 | Status | When |
 |---|---|
@@ -2001,14 +2001,14 @@ document is [the golden](examples/README.md#connect-streams) `capabilities-<agen
 - **Status:** ✅ built · **v1.0 only** ([the index](extensions.md#the-table))
 
 An agent's result is sometimes an interface: a form that answers its question, a card, a button that
-opens the pull request. [ADR 0013](../decisions/0013-a2ui-generative-ui.md) chose
+opens the pull request. [ADR 0013](../architecture/09-architecture-decisions.md) chose
 [A2UI](https://a2ui.org/) for it, end to end over standards: **agent → A2A (A2UI extension) →
 orchestrator → AG-UI `a2ui-surface` activity → web**, and the user's action the other way. This section
 is what the orchestrator does with it. The renderer, and the rules that only a renderer can enforce
-(vocabulary, expansion, links), are the web's ([ADR 0013](../decisions/0013-a2ui-generative-ui.md#the-web-renderer)).
+(vocabulary, expansion, links), are the web's ([ADR 0013](../architecture/09-architecture-decisions.md)).
 
 **This section describes what is built: A2UI v1.0, and nothing older.** The hard cutover
-([ADR 0075](../decisions/0075-a2ui-v1-0-cutover.md), built 2026-11-20) has its contract in
+([ADR 0075](../architecture/09-architecture-decisions.md), built 2026-11-20) has its contract in
 [`ui-catalog-v2.md`](ui-catalog-v2.md): the card entry `https://a2ui.org/a2a-extension/a2ui/v1.0`,
 `a2uiRendererCapabilities` keyed `"1.0"`, no surface in a turn without them, and actions with five members only
 ([section 5](ui-catalog-v2.md#5-to-the-agent-the-extension)). A `v0.9.1` agent — the release this system spoke before

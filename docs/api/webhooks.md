@@ -1,10 +1,10 @@
 # Webhooks: CI results
 
 How a CI system reports the result of a check run on a pushed commit to the orchestrator
-([ADR 0017](../decisions/0017-ci-results-by-webhook.md)). Two routes, one meaning: a signed report
+([ADR 0017](../architecture/09-architecture-decisions.md)). Two routes, one meaning: a signed report
 that a named check finished with a conclusion, for a commit in a repository. The orchestrator
 matches it to the job that pushed that commit and lets the gate decide
-([ADR 0018](../decisions/0018-verification-gate-and-rework-loop.md)).
+([ADR 0018](../architecture/09-architecture-decisions.md)).
 
 > Status (2026-09-30): **both routes are built** (MVP slices 6 and 9; `orch-surface-webhook`, the surface names
 > `webhook-generic` and `webhook-github`). The GitHub adapter was built against **synthetic** payloads shaped after

@@ -1,7 +1,7 @@
 # orch-signed-request
 
 The signed requests to a tool server ([`signed-tool-requests-v1`](../../../docs/api/signed-tool-requests-v1.md),
-[ADR 0080](../../../docs/decisions/0080-requests-to-a-tool-server-are-signed-for-the-person.md)): a `Signer` turns one HTTP request
+[ADR 0080](../../../docs/architecture/09-architecture-decisions.md)): a `Signer` turns one HTTP request
 to a tool server into the value of the header `Tool-Request-Claims`, a tagged `COSE_Sign1` (Ed25519) in the *claim object* profile of
 `cratestack-cose` 0.17.2, which `cratestack_cose::open_claims` verifies. The protected header carries the CWT claims `aud`, `exp`, `iat` and
 `cti`; the payload binds the request (its method, its path, the SHA-256 of its exact body bytes, the thread and the thread's owner).
@@ -19,7 +19,7 @@ The claim object is written by `cratestack_cose::sign_claims` and, in the refere
 the key through `ExternalSigner::ed25519`, so the private key stays in `aws-lc-rs` (and the library checks each signature against the
 public key before it uses it). This crate owns the payload, the limits of the contract and the checks around the two calls. The bytes are
 pinned by a known-answer test, so a version of the library that writes others fails it. Until 2026-11-28 (ANR-1342) the crate had a writer
-of its own ([ADR 0080, amendment](../../../docs/decisions/0080-requests-to-a-tool-server-are-signed-for-the-person.md#amendment-2026-11-28-anr-1342)).
+of its own ([ADR 0080, amendment](../../../docs/architecture/09-architecture-decisions.md)).
 
 ## API at a glance
 

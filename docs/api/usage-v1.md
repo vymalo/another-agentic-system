@@ -1,17 +1,17 @@
 # A2A extension: usage (v1)
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/usage/v1`
-- **Status:** ✅ built · **built on both sides (2026-10-09)**: the orchestrator's and the web's, [ADR 0056](../decisions/0056-token-usage-per-model-call.md),
+- **Status:** ✅ built · **built on both sides (2026-10-09)**: the orchestrator's and the web's, [ADR 0056](../architecture/09-architecture-decisions.md),
   proven on a fake A2A agent, the goldens, the web's mock server and a WireMock agent; and the agent's, adam-rs ADR 0032 (adam-rs `09291a6`),
-  pinned here since 2026-10-09 ([ADR 0014](../decisions/0014-adam-coder-default-agent-over-a2a.md), its note of that day), so the coder, the chat
+  pinned here since 2026-10-09 ([ADR 0014](../architecture/09-architecture-decisions.md), its note of that day), so the coder, the chat
   and the researcher of the stack list the extension, and `dev/greeting-e2e.sh` asserts the coder's greeting call and totals (Coder E2E only).
   The contract was proposed on 2026-10-08 at the owner's request ("token gauge: usage per model call from adam-rs to the orchestrator's log to
   the web, sub-agents counted apart"). **Extended 2026-10-27 with `sandbox`** ([section 5](#5-the-sandbox): the time a run's commands used in
   the environment they ran in): the agent's side is adam-rs `55bbe9f` (its ADR 0043, issue 126), the orchestrator's side
-  [ADR 0056](../decisions/0056-token-usage-per-model-call.md) amended the same day (read, logged, projected, counted), proven on the fake agent,
+  [ADR 0056](../architecture/09-architecture-decisions.md) amended the same day (read, logged, projected, counted), proven on the fake agent,
   the goldens and a WireMock agent; *unverified* against a real coder in a real run pod.
 - **Defined by:** the orchestrator. **Used by:** adam agents (the coder, the folder agents).
-- The optional-extension pattern is [ADR 0008](../decisions/0008-platform-integration-via-a2a-extension.md); the step
+- The optional-extension pattern is [ADR 0008](../architecture/09-architecture-decisions.md); the step
   ids it refers to are [steps/v1](steps-v1.md)'s.
 
 ## Purpose
@@ -151,7 +151,7 @@ answered, remote sub-agents, OpenCode; adam-rs ADR 0032).
 ([section 5](#5-the-sandbox), optional). A client reads the members it knows of that object, of each entry of `totals` and of `sandbox`
 and each of its entries, and **ignores every other member**: a member an agent adds later (as `sandbox` was) is not a new version of the
 extension, and a client that predates it takes the tokens as before. Removing a member or changing what one means is a `v2` URI and file
-([ADR 0008](../decisions/0008-platform-integration-via-a2a-extension.md)). The same rule holds for the call report (section 3).
+([ADR 0008](../architecture/09-architecture-decisions.md)). The same rule holds for the call report (section 3).
 
 ## 5. The sandbox
 
@@ -238,7 +238,7 @@ before.)
 
 The orchestrator's own model calls (thread titles, descriptions) are not reported here.
 
-**What becomes of the figures after the log** ([ADR 0065](../decisions/0065-a-usage-ledger-per-person.md)). The `model_usage` and
+**What becomes of the figures after the log** ([ADR 0065](../architecture/09-architecture-decisions.md)). The `model_usage` and
 `model_usage_total` events are also folded, in the transaction that logs them, into the **usage ledger of the people**: one row per task,
 in the UTC month of the latest event that changed it, which outlives the thread. A total replaces the task's counts and its `sandbox`
 whole (the rule of section 4, never added to the calls or to an earlier total), and a call adds only while the task has no total. A

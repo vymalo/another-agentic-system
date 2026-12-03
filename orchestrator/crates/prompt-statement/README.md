@@ -1,6 +1,6 @@
 # orch-prompt-statement
 
-The prompt statement of the cloud path ([ADR 0087](../../../docs/decisions/0087-a-signing-app-signs-each-prompt-and-the-orchestrator-refuses-an-unsigned-one.md),
+The prompt statement of the cloud path ([ADR 0087](../../../docs/architecture/09-architecture-decisions.md),
 the note of 2026-11-25): what the orchestrator signs in the place of a device's prompt key, so that the verifier behind the
 model gateway can check a person's prompt it never saw. **Pure**: no I/O, no async, no clock (the caller gives `iat`) and no
 randomness (the caller gives `jti`). **It never verifies a signature.**

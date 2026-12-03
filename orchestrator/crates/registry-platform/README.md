@@ -6,15 +6,15 @@ provisions, listed in one document and read live over plain HTTP.
 ## Where it sits
 
 An **adapter** of the `AgentRegistry` port in [`orch-ports`](../ports/README.md)
-([ADR 0009](../../../docs/decisions/0009-swappable-implementations-at-build-time.md),
-[ADR 0022](../../../docs/decisions/0022-platform-provisions-agents-system-discovers-them.md)). The
+([ADR 0009](../../../docs/architecture/09-architecture-decisions.md),
+[ADR 0022](../../../docs/architecture/09-architecture-decisions.md)). The
 contract is the platform's, named by the URI `https://agents.vymalo.com/registry/v1`:
 [`docs/extensions/agent-registry-v1.md`](https://github.com/vymalo/another-agentic-platform/blob/main/docs/extensions/agent-registry-v1.md)
 there. A JSON linkset in the shape of an RFC 9727 API catalog, one `item` per agent service: its
 service id, a title, optional tags, an optional `audience` and the URL of its agent card. Nothing else crosses: no release
-(each agent's own card says which it offers, [ADR 0008](../../../docs/decisions/0008-platform-integration-via-a2a-extension.md)),
+(each agent's own card says which it offers, [ADR 0008](../../../docs/architecture/09-architecture-decisions.md)),
 no prompt, no UI concept; and the orchestrator needs no Kubernetes access and no platform SDK
-([ADR 0007](../../../docs/decisions/0007-protocol-only-dependencies.md)). Only the binary
+([ADR 0007](../../../docs/architecture/09-architecture-decisions.md)). Only the binary
 ([`orchestrator`](../../bin/orchestrator/README.md)) depends on it, behind the feature
 `registry-platform`, and it builds one only when `AGENT_REGISTRY_URL` is set. Depends on
 [`orch-core`](../core/README.md) and [`orch-ports`](../ports/README.md).
@@ -75,7 +75,7 @@ stateDiagram-v2
   registry print `<redacted>`.
 - **Its agents** are `AgentEndpoint::a2a(service id, card URL, agent token)` with origin
   `AgentSource::Registry`, the title as the name, the tags as given and the item's **audience**.
-- **The audience says who may use the agent** ([ADR 0045](../../../docs/decisions/0045-admin-dashboard-in-the-web-and-agent-access-from-the-registry.md),
+- **The audience says who may use the agent** ([ADR 0045](../../../docs/architecture/09-architecture-decisions.md),
   the contract's section *Audience*). It is read, never guessed at, into an
   [`AgentAudience`](../ports/README.md): `["*"]` is `Everyone`; an array of valid texts is the set of
   its values (`Roles`); and **everything else is *none*, `AdminsOnly`**, which the application shows to

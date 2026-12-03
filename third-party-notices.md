@@ -16,7 +16,7 @@ This repository vendors agent skills from third-party projects under
 The web draws two third-party marks, small and in the colour of the text around them, as SVG components under
 `web/src/components/brand/`. Each is a mark of its owner, used to say which product a step belongs to, never as this
 project's own. *Verified 2026-10-11*, from the sources below
-([ADR 0049](docs/decisions/0049-the-coder-is-shown-as-adam-agents-may-have-aliases.md), amended).
+([ADR 0049](docs/architecture/09-architecture-decisions.md), amended).
 
 | Mark | File | Source | Terms | Notice |
 |---|---|---|---|---|

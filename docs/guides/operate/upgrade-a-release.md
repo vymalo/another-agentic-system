@@ -72,7 +72,7 @@ A release `vX.Y.Z` publishes three things at `X.Y.Z`, and never `latest` ([Relea
 Nothing is rebuilt at the tag. For each image, the release takes the `sha-<7>` of the newest commit at or
 before the tag that changed that image workflow's paths, refuses an image whose
 `org.opencontainers.image.revision` label is another commit, and copies it **by digest**
-([ADR 0106](../../decisions/0106-a-release-tag-publishes-the-images-and-the-chart-at-one-version.md),
+([ADR 0106](../../architecture/09-architecture-decisions.md),
 decision 2). Each digest and the chart are signed, and each image carries an SBOM and a provenance
 attestation. A published version is never pushed over: an existing image tag must be the same digest,
 and an existing chart version must have the same `values.yaml` (decision 6).
@@ -95,7 +95,7 @@ Then write the version into the values your deployment actually uses. Two shapes
 - **Argo CD.** The Application names the chart (its `path`, or the OCI reference) and the values. Change
   the target revision or the chart version there, and let the sync run. The chart at `HEAD` is the
   development path; a release is the OCI package at `X.Y.Z`
-  ([ADR 0041](../../decisions/0041-deployed-with-helm-on-kubernetes-secrets-by-externalsecret.md)).
+  ([ADR 0041](../../architecture/09-architecture-decisions.md)).
 - **Helm by hand.** Pull the packaged chart at the version and upgrade the release:
 
   ```sh [terminal]
@@ -209,7 +209,7 @@ server below the floor to `78`).
 **There is no downgrade.** Once a release's migrations have run, the previous build cannot start: its
 own migrator returns `VersionMissing` for a migration it does not know, "as for every migration", so a
 pod of the older build that restarts refuses to start
-([the migrations list](../../orchestrator.md#data-model)). A replica of the older build that is *already
+([the migrations list](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#data-model)). A replica of the older build that is *already
 running* keeps running and ignores what it does not read, but it cannot be rescheduled, and a
 `helm rollback` or a reverted tag turns into a CrashLoopBackOff on the first new pod.
 
@@ -258,7 +258,7 @@ new schema agree. What to expect at each step is
 
 - Every tag, what is signed and how to verify it: [Releases](../../../deploy/chart/README.md#releases).
 - Why a release is a copy of a `main` build and not a rebuild:
-  [ADR 0106](../../decisions/0106-a-release-tag-publishes-the-images-and-the-chart-at-one-version.md).
+  [ADR 0106](../../architecture/09-architecture-decisions.md).
 - What the migrations are, and the refusals:
   [`orch-pg-migrate`](../../../orchestrator/crates/pg-migrate/README.md).
 - What a deployment turns on only after a bump (an image older than a key refuses the configuration at

@@ -1,7 +1,7 @@
 # Run-certificate contract v1 — wire fixtures
 
 The bodies of `POST /internal/runs/{run}/certificate`, the route the credential broker serves on its internal
-listener ([ADR 0101](../../../decisions/0101-a-cloud-runs-model-calls-are-signed-for-the-run-and-the-injector-stays-for-custom-cases.md),
+listener ([ADR 0101](../../../architecture/09-architecture-decisions.md),
 amended 2026-11-27). Both sides read these files: adam's run-certificate issuer tests and the broker's route tests,
 so a shape cannot drift between them.
 

@@ -6,8 +6,8 @@ hero:
   tagline: A chat surface and a stateless Rust orchestrator over one Postgres event log. It drives any A2A agent, uses tools over MCP and reacts to webhooks.
   actions:
     - theme: brand
-      text: Vision
-      link: /vision
+      text: Run it locally
+      link: /getting-started
     - theme: alt
       text: Architecture
       link: /architecture
@@ -18,5 +18,5 @@ features:
     details: Stateless processes over a single Postgres log. The core is pure and every infrastructure boundary is a trait.
   - title: Decided in the open
     details: Every decision is an ADR, each with a dated status.
-    link: /decisions/
+    link: /architecture/09-architecture-decisions
 ---

@@ -4,7 +4,7 @@ sidebarTitle: "trusted-components/v1"
 
 # `trusted-components/v1` — the agent names a component, the client draws it
 
-- **Status:** ⚠️ partial · **proposed 2026-11-21** ([ADR 0083](../decisions/0083-trusted-components-the-agent-names-and-the-client-draws.md)).
+- **Status:** ⚠️ partial · **proposed 2026-11-21** ([ADR 0083](../architecture/09-architecture-decisions.md)).
   The orchestrator's half is built: it reads the card, logs `trusted_request` and projects the
   `vymalo.trustedRequest` card. The web's half is built too (2026-11-21, the same day): it draws the
   card, its frame and its form for `McpCredential`, calls the API with the person's own credentials and
@@ -44,7 +44,7 @@ The agent lists the extension with the components it may ask for:
 }
 ```
 
-The orchestrator reads it exactly as every other extension ([ADR 0008](../decisions/0008-platform-integration-via-a2a-extension.md)):
+The orchestrator reads it exactly as every other extension ([ADR 0008](../architecture/09-architecture-decisions.md)):
 
 - the URI must be listed **exactly**: another version, a trailing slash or another case is another
   extension, and nothing is offered;
@@ -196,7 +196,7 @@ exists:
 
 ## 6. What a client without the extension does
 
-It ignores the request, as it ignores every extension it does not know ([ADR 0008](../decisions/0008-platform-integration-via-a2a-extension.md)):
+It ignores the request, as it ignores every extension it does not know ([ADR 0008](../architecture/09-architecture-decisions.md)):
 the agent falls back to saying what to do, and the client offers the link to the screen that does it.
 The person gets words and a link, never a plain form.
 

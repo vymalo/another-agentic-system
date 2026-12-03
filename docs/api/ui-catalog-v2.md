@@ -2,14 +2,14 @@
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/ui-catalog/v2`
 - **Status:** ✅ built · **built 2026-11-20** (the A2UI v1.0 cutover, [epic #380](https://github.com/vymalo/another-agentic-system/issues/380),
-  [ADR 0075](../decisions/0075-a2ui-v1-0-cutover.md), decision 9). The contract was written 2026-11-19 (slice C0); the
+  [ADR 0075](../architecture/09-architecture-decisions.md), decision 9). The contract was written 2026-11-19 (slice C0); the
   orchestrator's side (S1), the web's (S2), the dev stack's (S3) and adam-rs's (A1 and A2) are the cutover's sides, built
   as [`extensions.md`](extensions.md) says. [`ui-catalog-v1.md`](ui-catalog-v1.md) is retired and no longer detected.
 - **Replaces:** [`ui-catalog/v1`](ui-catalog-v1.md), **retired at the cutover**. That page stays as the record of v1. A
   reader of v1 cannot read this page's document, so this is a new URI and not an edit ([`extensions.md`](extensions.md)).
-- **Decided in:** [ADR 0075](../decisions/0075-a2ui-v1-0-cutover.md) (decision 5, and the owner's answers of
-  2026-11-19), which amends [ADR 0023](../decisions/0023-ui-component-catalog-as-an-a2a-extension.md) and
-  [ADR 0013](../decisions/0013-a2ui-generative-ui.md). The agent side is adam-rs
+- **Decided in:** [ADR 0075](../architecture/09-architecture-decisions.md) (decision 5, and the owner's answers of
+  2026-11-19), which amends [ADR 0023](../architecture/09-architecture-decisions.md) and
+  [ADR 0013](../architecture/09-architecture-decisions.md). The agent side is adam-rs
   [ADR 0056](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0056-a2ui-v1-0-only-a-hard-cutover.md).
 - **Defined by:** the web (the catalog). **Carried by:** the orchestrator. **Used by:** agents that speak A2UI v1.0.
 

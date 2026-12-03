@@ -1,9 +1,9 @@
 # Desktop app
 
-The chat in a window of its own ([ADR 0047](../../docs/decisions/0047-one-ui-for-web-desktop-and-mobile-each-signs-in-as-a-public-oauth-client.md)):
+The chat in a window of its own ([ADR 0047](../../docs/architecture/09-architecture-decisions.md)):
 the web's static export ([`web/README.md`, "Static export"](../../web/README.md#static-export)) packed into a [Tauri 2](https://v2.tauri.app/)
 app. It is the same UI, the same API and the same tokens as the browser web in browser mode
-([ADR 0054](../../docs/decisions/0054-the-web-holds-its-own-tokens-dpop-bound-in-indexeddb.md)); only the sign-in and the address
+([ADR 0054](../../docs/architecture/09-architecture-decisions.md)); only the sign-in and the address
 of the API differ. The release pipeline builds macOS (Apple Silicon and Intel) and Linux (x86_64 and arm64); Windows is deliberately not distributed.
 
 | Path | What |
@@ -83,7 +83,7 @@ process makes no request to the issuer and never sees a token; it only listens o
 refuses for any other path or method (a connection that sends nothing for 5 seconds, fails or asks for something else is dropped and the listener
 goes on), and opens in the browser only an address of the issuer's origin it was built with. The `state` and PKCE stop a forged
 callback from another local process. Signing out revokes the refresh token from the page and opens the issuer's end-session page in the browser,
-never in the app. Why the webview's IndexedDB and not the OS keychain: [ADR 0047, Amendment (2026-10-09): the desktop app](../../docs/decisions/0047-one-ui-for-web-desktop-and-mobile-each-signs-in-as-a-public-oauth-client.md#amendment-2026-10-09-the-desktop-app).
+never in the app. Why the webview's IndexedDB and not the OS keychain: [ADR 0047, Amendment (2026-10-09): the desktop app](../../docs/architecture/09-architecture-decisions.md).
 
 ## Tests
 

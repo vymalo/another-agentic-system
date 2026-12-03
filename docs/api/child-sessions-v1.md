@@ -4,7 +4,7 @@
 - **Status:** ✅ built · **proposed (2026-11-18).** The feature is the owner's decision of 2026-11-14 (adam-rs
   [ADR 0045](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0045-a-subagent-can-run-in-the-background-as-a-session.md),
   decision 11, which puts this contract here); the shape of this page is proposed with
-  [ADR 0072](../decisions/0072-child-sessions-are-nested-threads-followed-through-child-sessions-v1.md). **Built:** on the agent's side, adam-rs ADR 0045 slice 6 (adam-rs #173 and #174, merged); on the orchestrator's, the reading of the card (S1), its agent side, activation and the strict read of what an agent says (S2c), and the threads for sessions: a child thread for each session, the parent's three events and the rounds followed without sending anything (S2d), and the AG-UI projection of a session (S2e: [`agui.md`](agui.md#child-sessions-as-subagents)), and the scenario on mocks against a WireMock agent that serves the extension (S2f: `dev/child-sessions-e2e.sh`; a person's messages are S3 and the web S4). **Verified 2026-11-27 (S5):** the agent's half has now run against the orchestrator on the pinned adam (`sha-9f90f1e`) in `dev/agents-e2e.sh`: the chat's model starts a kept-open `planner`, the orchestrator opens the child thread and follows round 1, the person sends that thread a second round and closes it; a person's start, steer and stop are proven only on the mock (`dev/child-sessions-e2e.sh`) and the web's cards remain unverified. *Checked 2026-11-28:* that run is the one the author recorded on [#653](https://github.com/vymalo/another-agentic-system/pull/653) on 2026-11-27, run by hand; no green CI run of that section of the script was found, and a later hand run on the current pin `5883708` recorded on [#663](https://github.com/vymalo/another-agentic-system/pull/663) (2026-11-28, `dev/agents-e2e.sh` exit 0).
+  [ADR 0072](../architecture/09-architecture-decisions.md). **Built:** on the agent's side, adam-rs ADR 0045 slice 6 (adam-rs #173 and #174, merged); on the orchestrator's, the reading of the card (S1), its agent side, activation and the strict read of what an agent says (S2c), and the threads for sessions: a child thread for each session, the parent's three events and the rounds followed without sending anything (S2d), and the AG-UI projection of a session (S2e: [`agui.md`](agui.md#child-sessions-as-subagents)), and the scenario on mocks against a WireMock agent that serves the extension (S2f: `dev/child-sessions-e2e.sh`; a person's messages are S3 and the web S4). **Verified 2026-11-27 (S5):** the agent's half has now run against the orchestrator on the pinned adam (`sha-9f90f1e`) in `dev/agents-e2e.sh`: the chat's model starts a kept-open `planner`, the orchestrator opens the child thread and follows round 1, the person sends that thread a second round and closes it; a person's start, steer and stop are proven only on the mock (`dev/child-sessions-e2e.sh`) and the web's cards remain unverified. *Checked 2026-11-28:* that run is the one the author recorded on [#653](https://github.com/vymalo/another-agentic-system/pull/653) on 2026-11-27, run by hand; no green CI run of that section of the script was found, and a later hand run on the current pin `5883708` recorded on [#663](https://github.com/vymalo/another-agentic-system/pull/663) (2026-11-28, `dev/agents-e2e.sh` exit 0).
 - **Amended (2026-11-19, the owner):** the person's half is S3 (sending, steering, stopping, closing and starting, with the refusals of
   section 7 as adam-rs `9aeb53a` returns them; the web is S4, built 2026-11-20: [`web/README.md`](../../web/README.md#subagents-child-sessions)). The refusals adam returns are the contract's: `UnsupportedOperation`
   past the agent's limit of working rounds (a person's new round included) and past its limit of rounds per session, and
@@ -21,8 +21,8 @@
   member ignores it. The agent's front takes `start.config` and `edit` today and not yet `close.delete` nor the card's
   `agents[].config` (adam-rs ADR 0054 slice 10); the orchestrator reads the card's `config` into its offer and shows it to
   nobody yet.
-- **Decided in:** [ADR 0072](../decisions/0072-child-sessions-are-nested-threads-followed-through-child-sessions-v1.md); the
-  optional-extension pattern is [ADR 0008](../decisions/0008-platform-integration-via-a2a-extension.md).
+- **Decided in:** [ADR 0072](../architecture/09-architecture-decisions.md); the
+  optional-extension pattern is [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Defined by:** this system. **Served by:** agents that run their helpers as sessions (adam-rs agents with subagents). **Used
   by:** the orchestrator, for the person.
 
@@ -40,7 +40,7 @@ An agent whose card does not list the extension is unchanged, and so is a client
 
 | Word | Meaning |
 |---|---|
-| **parent context** | The A2A context of the conversation that owns the sessions (a thread's context, [ADR 0055](../decisions/0055-the-agent-assigns-the-a2a-context.md)). |
+| **parent context** | The A2A context of the conversation that owns the sessions (a thread's context, [ADR 0055](../architecture/09-architecture-decisions.md)). |
 | **session** | A helper's conversation. Its id is opaque. It lives in the parent context, not in one of its tasks, so a later task of the parent context still has it. |
 | **child context** | The A2A context of a session. The agent assigns it; a client never builds one and treats it as opaque. An agent may reserve a shape for it (adam-rs: `<parent context, escaped>/s/<session>`) and refuse a root message whose context has that shape. |
 | **round** | One task of the child context: the helper working on one message. Round 1 is the start; a message to an idle session starts the next. |
@@ -265,11 +265,11 @@ A message to the **parent context**, with no `taskId`, activated, whose `metadat
   **The card says which options that helper takes** ([section 1](#1-the-card)): a client sends a member only to a helper whose
   entry lists it, and draws its form from that entry's bounds. An agent older than adam-rs #464 ignores the member (an unknown
   member of `start` is ignored) and starts the session at its own limits, so a client that sends nothing the card does not list
-  is never surprised; the card's signal is what closed [question 93](../open-questions.md#closed).
+  is never surprised; the card's signal is what closed [question 93](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md#closed).
 - The message's text is round 1's prompt. **It is not a turn of the parent**: the parent's model does not read it, and no parent task
   starts.
 - The answer is **round 1's task**, in the new child context (its `contextId` is the session's; the client adopts it, as
-  [ADR 0055](../decisions/0055-the-agent-assigns-the-a2a-context.md) has a thread adopt its context). If a parent task is running, it
+  [ADR 0055](../architecture/09-architecture-decisions.md) has a thread adopt its context). If a parent task is running, it
   also reports `opened` with `by: "person"`; if none runs, the round's own task is where the client follows the session (section 5).
   When the round ends, the parent agent learns its report, marked as the person's, at its
   next step, now or in its next task (adam-rs ADR 0045 decisions 3 and 7). **The report says only that the person's round happened
@@ -386,7 +386,7 @@ the agent's, untrusted.
 
 ## 8. What the orchestrator does
 
-[ADR 0072](../decisions/0072-child-sessions-are-nested-threads-followed-through-child-sessions-v1.md) in full; in short:
+[ADR 0072](../architecture/09-architecture-decisions.md) in full; in short:
 
 - It activates the extension on every message to an agent whose live card lists it well formed, and the capabilities document says
   so: `custom[<URI>] = {agents: [{name, description, config?}], maxOpen}` ([`agui.md`](agui.md#capabilities-document)). It reads

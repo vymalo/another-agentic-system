@@ -8,9 +8,9 @@
   [*What is left*](#what-is-left) and the verified section of 2026-10-14. What is not: the rollout (A5), the web's upload surface and its policy for the files
   host (A3, stopped by the owner on 2026-10-13: backend only), the orphan sweep (open question 46), and
   adam-rs's client side. Where the build departs from the first text of this page, the section says so (*As built*). It needs the S3 store with a
-  public files host ([ADR 0032](../decisions/0032-files-from-agents-live-in-an-artifact-store.md), its amendments of 2026-10-09 and 2026-10-11).
-- **Decided in:** [ADR 0058](../decisions/0058-large-files-go-up-through-a-presigned-url-the-orchestrator-gives-the-agent.md) and its amendment
-  of 2026-10-11; the optional-extension pattern is [ADR 0008](../decisions/0008-platform-integration-via-a2a-extension.md).
+  public files host ([ADR 0032](../architecture/09-architecture-decisions.md), its amendments of 2026-10-09 and 2026-10-11).
+- **Decided in:** [ADR 0058](../architecture/09-architecture-decisions.md) and its amendment
+  of 2026-10-11; the optional-extension pattern is [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Defined by:** the orchestrator, which also serves the tool. **Used by:** agents that make files larger than the A2A message can carry
   (adam-rs needs a client side: a `share_file` that asks for a slot past its inline cap).
 - All extensions in one table: [`extensions.md`](extensions.md).
@@ -18,7 +18,7 @@
 ## Purpose
 
 A file reaches a thread today as an A2A artifact whose part holds the bytes (`raw`, base64 inside the message), at most
-`artifacts.maxFileBytes` (10 MiB) ([ADR 0032](../decisions/0032-files-from-agents-live-in-an-artifact-store.md)). A report of 30 MB or a recording does not
+`artifacts.maxFileBytes` (10 MiB) ([ADR 0032](../architecture/09-architecture-decisions.md)). A report of 30 MB or a recording does not
 fit, and it should not cross the message, the agent's journal and the worker's memory at all.
 
 So the agent asks the orchestrator for **one presigned `PUT`** for the file it has, sends the bytes straight to the bucket, and hands back a reference. The agent
@@ -78,7 +78,7 @@ stateDiagram-v2
 
 A `PUT` can be repeated while the URL lives (S3 has no single-use URL). The key is the content's hash and the checksum is signed, so a repeat writes the same bytes.
 
-The same two diagrams, with the code that draws each edge, are in [`orchestrator.md`](../orchestrator.md#uploads-adr-0058).
+The same two diagrams, with the code that draws each edge, are in [`orchestrator.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#uploads-adr-0058).
 
 ## 1. The card
 
@@ -176,7 +176,7 @@ the orchestrator stays stateless. The host in `url` is `artifacts.s3.publicEndpo
 ## 4. The artifact that names the upload
 
 An A2A artifact with a part that carries **no `raw` and no `url`**: `filename`, `mediaType` and `metadata` under the URI with the `uploadId`. The dispatcher reads it like
-the `File` update of [ADR 0032](../decisions/0032-files-from-agents-live-in-an-artifact-store.md) (decision 6), except that it first checks the MAC, then the object:
+the `File` update of [ADR 0032](../architecture/09-architecture-decisions.md) (decision 6), except that it first checks the MAC, then the object:
 
 1. `HEAD` the key: the size and the checksum are those declared. Otherwise the turn says "the file could not be kept" (an `error` event, retryable: false), and the object is deleted (see *Deletion* below).
 2. A ranged `GET` of the first bytes, for the sniffed type (an image must agree with its magic bytes), as for inline bytes.
@@ -230,14 +230,14 @@ Both keys are in [`config.md`](config.md) and the schema.
 - The bucket is reached through the public files host, so what sits in front of RustFS limits what reaches it: the chart's Caddy proxy (`rustfs.ingress`, step 6c) routes only `/<bucket>/[<prefix>/]threads/<uuid>/<sha256>` (the path decoded once, not cleaned, and a path with any `%` in it is refused), only `GET`, `HEAD` and `OPTIONS` (and `PUT` only while `artifacts.upload` is on), only a query with a signature
   and nothing but the members the presigner writes, and never an `Authorization` header or the forwarding headers a hop adds. A `PUT` is held to `artifacts.upload.maxBytes` as far as a proxy can: a *declared* length over it is a 413 before anything reaches RustFS,
   a *chunked* body over it is cut after at most `maxBytes` has reached RustFS, and a `GET` or `HEAD` body is cut at one byte
-  ([ADR 0058](../decisions/0058-large-files-go-up-through-a-presigned-url-the-orchestrator-gives-the-agent.md#amendment-2026-10-14-step-6c-the-chart-builds-the-files-host-and-what-running-it-proved), A5 and the 6c amendment;
+  ([ADR 0058](../architecture/09-architecture-decisions.md), A5 and the 6c amendment;
   the chart's section is [The files host](../../deploy/chart/README.md#the-files-host-adr-0058)). A deployment that reaches the bucket another way (`artifacts.s3.publicEndpoint` of its own) must put the same limits there.
 - Only the person's thread can name an upload: the MAC binds the thread and the job.
 - Downloads are **not** part of this extension: the file routes stay the authorization point and redirect to a presigned `GET` (same ADR; [below](#downloads-a1)).
 
 ## Downloads (A1)
 
-Not an extension: no card, no activation. The same bucket and the same public host, in the other direction, for the person who reads. [ADR 0058](../decisions/0058-large-files-go-up-through-a-presigned-url-the-orchestrator-gives-the-agent.md)'s amendment of
+Not an extension: no card, no activation. The same bucket and the same public host, in the other direction, for the person who reads. [ADR 0058](../architecture/09-architecture-decisions.md)'s amendment of
 2026-10-11 (A1) decides it and its amendment of 2026-10-14 (step 6b) says what is built.
 
 ```mermaid
@@ -322,7 +322,7 @@ Not built, in the order of how much they matter before uploads are enabled outsi
   well as keys of live threads that nothing refers to. **Required before uploads leave dev.**
 - **A bound on the slots outstanding.** `request_upload` counts what the job has *kept*; a job can ask for any number of slots, each good for `artifacts.upload.ttlSecs`.
 - **Built in 6c (2026-10-14), off by default:** the chart's public files host and its `NetworkPolicy` (`rustfs.ingress`), and the values `orchestrator.artifacts.{s3.publicEndpoint, s3.downloads, s3.presignTtlSecs, maxPerJobBytes, upload}`. The proxy's access log has no query string.
-  **Built in 6d (2026-10-14):** `orchestrator artifacts migrate --from fs --to s3` and the chart's Job for it (`orchestrator.artifacts.migrate`, off by default), which copy the files of the directory store into the bucket under the same keys ([ADR 0058](../decisions/0058-large-files-go-up-through-a-presigned-url-the-orchestrator-gives-the-agent.md) A5.4); nothing of it touches this contract.
+  **Built in 6d (2026-10-14):** `orchestrator artifacts migrate --from fs --to s3` and the chart's Job for it (`orchestrator.artifacts.migrate`, off by default), which copy the files of the directory store into the bucket under the same keys ([ADR 0058](../architecture/09-architecture-decisions.md) A5.4); nothing of it touches this contract.
   **Not done:** the rollout itself (A5: the AWS properties, DNS, home-os's values, the sync that runs the Job and the deletion of the claim, which is the owner's), the web's upload surface and its policy for the files host (A3, stopped by the owner), and adam-rs's client side. Downloads by redirect (A1) are built
   on the orchestrator's side (6b) and **off by default**: `artifacts.s3.downloads: redirect` must not be set for a deployment that serves the stock web until A3 is done (a control plane that starts with it logs one warning that says so).
 - **Owner actions in the cluster that the chart cannot take** (*unverified* for netcup): **Traefik's own access log** is the cluster's configuration, and its request line carries the query string (the signature) unless the field is dropped (Traefik v3's reference lists `accesslog.fields.queryParameters.defaultMode`, default `keep`);

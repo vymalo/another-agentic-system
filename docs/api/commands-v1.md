@@ -3,16 +3,16 @@
 - **URI:** `https://agents.vymalo.com/a2a/extensions/commands/v1`
 - **Status:** 🧪 experimental · **proposed (2026-11-19).** The feature is the owner's decision of 2026-11-14 (adam-rs
   [ADR 0044](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0044-paged-tools-a-stable-prompt-prefix-a-plan-skills-commands-and-project-context.md), decision 9, which puts this contract here);
-  the shape of this page is proposed with [ADR 0079](../decisions/0079-an-agents-own-commands-listed-from-its-card.md).
+  the shape of this page is proposed with [ADR 0079](../architecture/09-architecture-decisions.md).
   **Built:** on the agent's side, adam-rs — the card entry
   (`crates/adam-a2a/src/extensions.rs`, `COMMANDS_EXTENSION`, `CommandInfo`, `ExtensionConfig::commands`) and the invocation
   and expansion (`crates/adam-a2a-runtime/src/commands.rs`); on the orchestrator's, the reading of the card into a typed
-  offer and the AG-UI capabilities document (slice 11 of [ADR 0067](../decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md),
+  offer and the AG-UI capabilities document (slice 11 of [ADR 0067](../architecture/09-architecture-decisions.md),
   2026-11-19); the web's `/` menu is built (`web/src/features/commands`, `web/src/features/slash`, proven on the web's mock server). Neither half has run against the other: nothing here was
   proved against a live agent. (Since 2026-11-27 `dev/commands-e2e.sh` is written to prove the card, the capabilities document and the expansion against the real coder; CI has not run it yet.)
-- **Decided in:** [ADR 0079](../decisions/0079-an-agents-own-commands-listed-from-its-card.md), and adam-rs
+- **Decided in:** [ADR 0079](../architecture/09-architecture-decisions.md), and adam-rs
   [ADR 0044](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0044-paged-tools-a-stable-prompt-prefix-a-plan-skills-commands-and-project-context.md) decision 9; the optional-extension pattern is
-  [ADR 0008](../decisions/0008-platform-integration-via-a2a-extension.md).
+  [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Defined by:** this system. **Served by:** agents that hold prompt templates of their own (adam-rs agents, from their
   `commands/` folder). **Used by:** the orchestrator, to list them to the web; the web, to draw a `/` menu and insert the text.
 
@@ -259,7 +259,7 @@ The web draws a `/` menu in the composer, and only when the selected agent's cap
 - **No new route and no server-side list.** The offer is the agent's card, relayed in the capabilities document; the orchestrator
   has no command of its own and expands none.
 - **No menu of the person's prompts here.** The prompt library ([`prompts-v1.md`](prompts-v1.md)) is the person's, stored by the
-  orchestrator; the one `/` menu that mixes both is a later slice (P3 of [ADR 0067](../decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md)).
+  orchestrator; the one `/` menu that mixes both is a later slice (P3 of [ADR 0067](../architecture/09-architecture-decisions.md)).
 - **No remote commands in this contract's client half.** An agent may serve one by asking an MCP server; a client sees it as any
   other command, and the orchestrator is not told.
 

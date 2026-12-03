@@ -14,7 +14,7 @@
 //! file: they win, and the rules then refuse what the profile cannot be (a non-loopback bind with
 //! no authenticator).
 //!
-//! [ADR 0099]: ../../../../docs/decisions/0099-a-tui-and-a-headless-server-are-thin-clients-of-the-one-api.md
+//! [ADR 0099]: ../../../../docs/architecture/09-architecture-decisions.md
 
 use clap::ValueEnum;
 use serde_json::{Map, Value};

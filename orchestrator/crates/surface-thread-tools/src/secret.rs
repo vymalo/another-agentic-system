@@ -4,7 +4,7 @@
 //! The server side of the owner's ruling of 2026-11-22 (decision row 114, ANR-644): *a pasted key
 //! gets a format check and a test call before it is saved*, and agents get only a reference. The
 //! client side of the same ruling is the trusted component `SecretCollect` of
-//! [ADR 0083](../../../../docs/decisions/0083-trusted-components-the-agent-names-and-the-client-draws.md),
+//! [ADR 0083](../../../../docs/architecture/09-architecture-decisions.md),
 //! which never puts a value in a data model; this is the tool for the case the contract names: an
 //! agent was handed a key and must keep it.
 //!

@@ -1,5 +1,5 @@
 //! `request_upload`: the addressed agent asks for a presigned `PUT` for a file too large for the
-//! message ([ADR 0058](../../../../docs/decisions/0058-large-files-go-up-through-a-presigned-url-the-orchestrator-gives-the-agent.md),
+//! message ([ADR 0058](../../../../docs/architecture/09-architecture-decisions.md),
 //! [`docs/api/uploads-v1.md`](../../../../docs/api/uploads-v1.md#3-the-tool-request_upload)).
 //!
 //! A [`ThreadToolProvider`] like `ask_agent`: whether the tool exists depends on the deployment (a

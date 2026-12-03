@@ -10,7 +10,7 @@ One conversation, with an owner, a state and an event log.
 
 ::: in-depth More on the thread
 Its state is one of `queued`, `working`, `verifying`, `blocked`, `done`, `failed` or `cancelled`. Only the pure core moves
-it, by `transition(&state, &event)`. [Thread state](orchestrator.md#thread-state-and-transitions)
+it, by `transition(&state, &event)`. [Thread state](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#thread-state-and-transitions)
 :::
 
 ## Job
@@ -19,7 +19,7 @@ The work a message starts on a thread that has no open job.
 
 ::: in-depth More on the job
 A job is started by a message on a thread that has no open job. It is kept on the thread as its job ledger (the attempt,
-the pushed commit, the check results). [Job lifecycle](architecture.md#job-lifecycle)
+the pushed commit, the check results). [Job lifecycle](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/architecture.md#job-lifecycle)
 :::
 
 ## Run
@@ -29,12 +29,12 @@ not match: when the agent asks a question the run ends, and the answer opens the
 
 ::: in-depth When a run is open, and the other "run"
 A run is open exactly while the thread is `queued`, `working` or `verifying`; an event that arrives when none is open
-gets a run of its own, closed at once. [A chat turn](architecture.md#a-chat-turn),
-[AG-UI binding](api/agui.md#outbound-log-event--ag-ui), [ADR 0012](decisions/0012-ag-ui-user-facing-protocol.md)
+gets a run of its own, closed at once. [A chat turn](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/architecture.md#a-chat-turn),
+[AG-UI binding](api/agui.md#outbound-log-event--ag-ui), [ADR 0012](architecture/09-architecture-decisions.md)
 
 The credential broker's "run" is another thing: its id is the agent's A2A task id
-([ADR 0084](decisions/0084-the-run-lease-the-broker-binds-a-run-and-lends-its-model-credential.md) and
-[ADR 0089](decisions/0089-the-run-identity-stays-the-agents-task-id-bound-on-first-sight.md), both **proposed**).
+([ADR 0084](architecture/09-architecture-decisions.md) and
+[ADR 0089](architecture/09-architecture-decisions.md), both **proposed**).
 :::
 
 ## Task
@@ -45,8 +45,8 @@ several tasks, for example when failed checks send the agent back for a rework.
 ::: in-depth Which task a message goes to
 The answer to an agent that asked for input continues the same task, by its `taskId`. A new task of the thread's own
 agent, such as a rework or the first task of a later job, names the one before it in `referenceTaskIds`.
-[ADR 0021](decisions/0021-context-across-a2a-tasks.md). The agent assigns the A2A context that holds them
-([ADR 0055](decisions/0055-the-agent-assigns-the-a2a-context.md)).
+[ADR 0021](architecture/09-architecture-decisions.md). The agent assigns the A2A context that holds them
+([ADR 0055](architecture/09-architecture-decisions.md)).
 :::
 
 ## Event log
@@ -55,9 +55,9 @@ The append-only record of everything that happened on a thread. It is the chat: 
 
 ::: in-depth Where it lives, and what else persists
 It lives in Postgres (SQLite when the orchestrator is embedded,
-[ADR 0076](decisions/0076-the-orchestrator-as-a-library-in-an-application.md)). What else persists is listed under
+[ADR 0076](architecture/09-architecture-decisions.md)). What else persists is listed under
 invariant 3 of the agent guide, each kept beside the log, not in it.
-[ADR 0001](decisions/0001-rust-state-machine-on-postgres.md)
+[ADR 0001](architecture/09-architecture-decisions.md)
 :::
 
 ## Agent
@@ -66,11 +66,11 @@ Something the orchestrator hands work to: a remote agent, reached by an A2A agen
 
 ::: in-depth Hosts, and the in-process option
 Remote agents are reached by an A2A agent-card URL. The orchestrator has no code path of its own for any one agent.
-[Agent hosts](architecture.md#agent-hosts)
+[Agent hosts](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/architecture.md#agent-hosts)
 
 ::: in-depth The in-process option
 Behind the off-by-default feature `agent-local` a worker may host adam agents in-process
-([ADR 0015](decisions/0015-control-plane-and-workers-on-adam-rs.md)).
+([ADR 0015](architecture/09-architecture-decisions.md)).
 :::
 :::
 
@@ -78,19 +78,19 @@ Behind the off-by-default feature `agent-local` a worker may host adam agents in
 
 The A2A document in which a remote agent describes itself, the extensions it supports among other things. The
 orchestrator reads it live, from the card URL it knows the agent by
-([ADR 0007](decisions/0007-protocol-only-dependencies.md), [ADR 0008](decisions/0008-platform-integration-via-a2a-extension.md)).
+([ADR 0007](architecture/09-architecture-decisions.md), [ADR 0008](architecture/09-architecture-decisions.md)).
 
 ### Folder agent
 
 An adam agent that is only a directory (instructions and what goes with them), served by `adam-agent` with no build of
 its own. The orchestrator sees an ordinary A2A agent
-([ADR 0014](decisions/0014-adam-coder-default-agent-over-a2a.md), status note of 2026-10-01;
-[Agents that are only a folder](architecture.md#agents-that-are-only-a-folder)).
+([ADR 0014](architecture/09-architecture-decisions.md), status note of 2026-10-01;
+[Agents that are only a folder](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/architecture.md#agents-that-are-only-a-folder)).
 
 ### Remote agent
 
 An agent the orchestrator reaches over A2A, wherever it runs. This says how it is reached, not how it is built, so a
-folder agent served this way is a remote agent too ([Agent hosts](architecture.md#agent-hosts)).
+folder agent served this way is a remote agent too ([Agent hosts](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/architecture.md#agent-hosts)).
 
 ## Dispatcher
 
@@ -118,8 +118,8 @@ A person's message does not pass through it.
 
 ::: in-depth Who writes it and who applies it
 A webhook route stores the report, a commit arms a timer, and the inbox worker claims each row and applies it to its
-thread. [Inbox, timers and watches](orchestrator.md#inbox-timers-and-watches),
-[ADR 0016](decisions/0016-inbox-timers-and-job-ledger-on-the-thread.md)
+thread. [Inbox, timers and watches](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#inbox-timers-and-watches),
+[ADR 0016](architecture/09-architecture-decisions.md)
 :::
 
 ## A2A extension
@@ -130,7 +130,7 @@ lists none is a plain A2A agent and still works.
 ::: in-depth How an extension behaves
 It is read live, fails closed and can be removed without breaking plain A2A.
 [A2A extensions](api/extensions.md) says which are built and which are only planned.
-[ADR 0008](decisions/0008-platform-integration-via-a2a-extension.md)
+[ADR 0008](architecture/09-architecture-decisions.md)
 :::
 
 ## Port and adapter
@@ -140,9 +140,9 @@ behind one side of that boundary, in a crate of its own, and a binary only wires
 
 ::: in-depth Swapping one, and adapters for protocols
 Implementations are chosen at build time, not loaded as plugins. The decision asks each port to ship a conformance testkit.
-[ADR 0009](decisions/0009-swappable-implementations-at-build-time.md). An inbound protocol surface is an adapter too: it
+[ADR 0009](architecture/09-architecture-decisions.md). An inbound protocol surface is an adapter too: it
 translates at the edge, so the core never sees the protocol. [Orchestrator](orchestrator.md),
-[Crate layout](orchestrator.md#crate-layout)
+[Crate layout](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#crate-layout)
 :::
 
 ## Artifact
@@ -153,9 +153,9 @@ reference.
 
 ::: in-depth Files, and code
 The artifact store is a port, with a directory and an S3 implementation.
-[ADR 0032](decisions/0032-files-from-agents-live-in-an-artifact-store.md),
-[Files from agents](orchestrator.md#files-from-agents). For work on code the result is in git
-([ADR 0003](decisions/0003-git-as-durable-state-ephemeral-workers.md)).
+[ADR 0032](architecture/09-architecture-decisions.md),
+[Files from agents](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#files-from-agents). For work on code the result is in git
+([ADR 0003](architecture/09-architecture-decisions.md)).
 :::
 
 ## Control plane and worker
@@ -166,7 +166,7 @@ The roles of an orchestrator process: the *control plane* serves the HTTP API an
 ::: in-depth How the two meet
 They meet only in Postgres, so each scales on its own. These are not the roles of a person, which decide what that
 person may do. [Process roles](orchestrator.md#process-roles),
-[ADR 0015](decisions/0015-control-plane-and-workers-on-adam-rs.md)
+[ADR 0015](architecture/09-architecture-decisions.md)
 :::
 
 ## Platform registry
@@ -178,15 +178,15 @@ file, when a registry URL is configured. If it cannot be read, none of its agent
 The port is `AgentRegistry`, which also covers the agents file; the platform's reader is the crate
 `orch-registry-platform`. The dev stack uses a mock registry, and a run against a real platform is *unverified*.
 [Who may use a platform agent](api/config.md#who-may-use-a-platform-agent),
-[ADR 0022](decisions/0022-platform-provisions-agents-system-discovers-them.md),
-[ADR 0045](decisions/0045-admin-dashboard-in-the-web-and-agent-access-from-the-registry.md)
+[ADR 0022](architecture/09-architecture-decisions.md),
+[ADR 0045](architecture/09-architecture-decisions.md)
 :::
 
 ## How the terms relate
 
 A person's request goes from the web to the orchestrator and on to an agent, and what happens is written to the
 thread's event log. The diagram shows remote agents only, and leaves out the edge proxy and live updates
-([Components](architecture.md#components-1) has more).
+([Components](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/architecture.md#components-1) has more).
 
 ```mermaid
 flowchart LR
@@ -229,22 +229,22 @@ The ADR column names the decision behind the term; where no ADR decided it, it s
 
 | Term | In one line | Decided by |
 |---|---|---|
-| Thread | A conversation with an owner, a state and a log | [0020](decisions/0020-a-thread-is-a-conversation.md) |
-| Job | One piece of work in a thread's sequence of them | [0020](decisions/0020-a-thread-is-a-conversation.md) |
-| Run | The AG-UI span from `RUN_STARTED` to its end | [0012](decisions/0012-ag-ui-user-facing-protocol.md) |
-| Task | A2A's unit of work, held by the agent | A2A's term; its use here: [0021](decisions/0021-context-across-a2a-tasks.md) |
-| Event log | The append-only record that is the chat | [0001](decisions/0001-rust-state-machine-on-postgres.md) |
-| Agent | What the orchestrator hands work to | [0007](decisions/0007-protocol-only-dependencies.md); in-process: [0015](decisions/0015-control-plane-and-workers-on-adam-rs.md) |
-| Agent card | A remote agent's A2A self-description | A2A's term; its use here: [0007](decisions/0007-protocol-only-dependencies.md) |
-| Folder agent | An adam agent that is only a directory | [0014](decisions/0014-adam-coder-default-agent-over-a2a.md) |
-| Remote agent | An agent reached over A2A | [0007](decisions/0007-protocol-only-dependencies.md) |
+| Thread | A conversation with an owner, a state and a log | [0020](architecture/09-architecture-decisions.md) |
+| Job | One piece of work in a thread's sequence of them | [0020](architecture/09-architecture-decisions.md) |
+| Run | The AG-UI span from `RUN_STARTED` to its end | [0012](architecture/09-architecture-decisions.md) |
+| Task | A2A's unit of work, held by the agent | A2A's term; its use here: [0021](architecture/09-architecture-decisions.md) |
+| Event log | The append-only record that is the chat | [0001](architecture/09-architecture-decisions.md) |
+| Agent | What the orchestrator hands work to | [0007](architecture/09-architecture-decisions.md); in-process: [0015](architecture/09-architecture-decisions.md) |
+| Agent card | A remote agent's A2A self-description | A2A's term; its use here: [0007](architecture/09-architecture-decisions.md) |
+| Folder agent | An adam agent that is only a directory | [0014](architecture/09-architecture-decisions.md) |
+| Remote agent | An agent reached over A2A | [0007](architecture/09-architecture-decisions.md) |
 | Dispatcher | The worker loop that carries commands to agents | No ADR: [Event flow](orchestrator.md#event-flow) |
-| Outbox | Commands committed with the state change | [0001](decisions/0001-rust-state-machine-on-postgres.md) |
-| Inbox | Stored webhook reports and timers | [0016](decisions/0016-inbox-timers-and-job-ledger-on-the-thread.md) |
-| A2A extension | An optional addition to A2A, listed on the card | [0008](decisions/0008-platform-integration-via-a2a-extension.md) |
-| Port | A trait at a boundary of the system | [0009](decisions/0009-swappable-implementations-at-build-time.md) |
-| Adapter | The code behind one side of a boundary | Implementations: [0009](decisions/0009-swappable-implementations-at-build-time.md); protocols: [Orchestrator](orchestrator.md) |
-| Artifact | A result an agent hands over | Kept files: [0032](decisions/0032-files-from-agents-live-in-an-artifact-store.md); the event: [Data model](orchestrator.md#data-model) |
-| Control plane | The role that serves the HTTP API | [0015](decisions/0015-control-plane-and-workers-on-adam-rs.md) |
-| Worker | The role that runs the background work | [0015](decisions/0015-control-plane-and-workers-on-adam-rs.md) |
-| Platform registry | A platform's live list of its agents | [0022](decisions/0022-platform-provisions-agents-system-discovers-them.md) |
+| Outbox | Commands committed with the state change | [0001](architecture/09-architecture-decisions.md) |
+| Inbox | Stored webhook reports and timers | [0016](architecture/09-architecture-decisions.md) |
+| A2A extension | An optional addition to A2A, listed on the card | [0008](architecture/09-architecture-decisions.md) |
+| Port | A trait at a boundary of the system | [0009](architecture/09-architecture-decisions.md) |
+| Adapter | The code behind one side of a boundary | Implementations: [0009](architecture/09-architecture-decisions.md); protocols: [Orchestrator](orchestrator.md) |
+| Artifact | A result an agent hands over | Kept files: [0032](architecture/09-architecture-decisions.md); the event: [Data model](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#data-model) |
+| Control plane | The role that serves the HTTP API | [0015](architecture/09-architecture-decisions.md) |
+| Worker | The role that runs the background work | [0015](architecture/09-architecture-decisions.md) |
+| Platform registry | A platform's live list of its agents | [0022](architecture/09-architecture-decisions.md) |

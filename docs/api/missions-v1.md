@@ -2,7 +2,7 @@
 
 A mission is a goal, a limit, one or more repositories, a team and a definition of done, with a plan the person approves, run as tasks on branches and accepted by
 a verifier that did not write them. This page is the contract for any client; the decisions are in
-[ADR 0095](../decisions/0095-a-mission-is-a-goal-a-limit-and-a-plan-run-as-tasks-and-accepted-by-a-verifier.md).
+[ADR 0095](../architecture/09-architecture-decisions.md).
 
 - **Status:** **proposed (2026-11-24).** Nothing is built (epic [#342](https://github.com/vymalo/another-agentic-system/issues/342), slice 2). Names and numbers
   may change by a dated note until slice 3 builds the routes.
