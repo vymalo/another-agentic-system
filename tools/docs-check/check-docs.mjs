@@ -354,6 +354,7 @@ if (fs.existsSync(path.join(root, indexRel))) {
 // with a page for people or be named here, so the choice is made rather than forgotten.
 const AGENT_ONLY = new Set([
   'scenarios.md',
+  'scenarios-threads-and-tools.md',
   'invariants.md',
   'reference/layout.md',
   'reference/skills.md',

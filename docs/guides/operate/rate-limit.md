@@ -7,7 +7,7 @@ sidebarTitle: Limit one client's rate
 The chart can render a Traefik `RateLimit` middleware and name it on its own `Ingress`, so that one client address cannot
 call the host faster than a token bucket allows. It is off by default, and this page says why, how to find out whether your
 ingress can even count the right address, and how to turn it on. Every value, its default and what the chart refuses are in
-the [chart's README](../../../deploy/chart/README.md#a-limit-per-client-at-the-edge).
+the [chart's README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#a-limit-per-client-at-the-edge).
 
 **How far this page is proven (2026-11-28).** Everything here was read from
 `deploy/chart/templates/ingress-ratelimit.yaml`, `deploy/chart/templates/ingress.yaml`,
@@ -56,7 +56,7 @@ A Traefik [`RateLimit`](https://doc.traefik.io/traefik/reference/routing-configu
 the annotation `traefik.ingress.kubernetes.io/router.middlewares`. It is five values — `ingress.rateLimit.enabled`,
 `.average`, `.period`, `.burst` and `.sourceDepth` — and every one is checked whether or not the limit is on, so a wrong one is
 found when it is written and not the day it is turned on. Their defaults and refusals are in the
-[chart's README](../../../deploy/chart/README.md#a-limit-per-client-at-the-edge), which owns them; `sourceDepth` is section 4.
+[chart's README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#a-limit-per-client-at-the-edge), which owns them; `sourceDepth` is section 4.
 
 **Traefik keeps a token bucket per client address:** it holds `burst` requests at once and gains `average` per `period`. A
 request that would have to wait less than half the interval between two tokens — 25 ms at 20 a second — is held that long
@@ -210,7 +210,7 @@ run here), or the Ingress's TLS through cert-manager (the certificate in the sce
 
 ## Next
 
-The values, their defaults and every refusal: [the chart's README](../../../deploy/chart/README.md#a-limit-per-client-at-the-edge).
+The values, their defaults and every refusal: [the chart's README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#a-limit-per-client-at-the-edge).
 What the orchestrator limits by itself, and why a share link is the unit there:
 [ADR 0040](../../architecture/09-architecture-decisions.md). The open question about the address behind the
 provider's ingress: [Open questions](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md). More instances of the database, which is the other kind of

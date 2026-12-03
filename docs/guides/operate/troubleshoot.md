@@ -76,13 +76,13 @@ kubectl -n another-agentic-system annotate externalsecret another-agentic-orches
 kubectl -n another-agentic-system rollout restart deploy/another-agentic-orchestrator
 ```
 
-**Where to read more.** [The AWS secret](../../../deploy/chart/README.md#the-aws-secret) for the name,
+**Where to read more.** [The AWS secret](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-aws-secret) for the name,
 length and format of every property, and [the secrets](../deploy.md#3-the-secrets) for which
 `ExternalSecret` reads which.
 
 ::: in-depth Where these two commands come from
 ***Unverified*: no cluster.** The `force-sync` annotation is the chart README's own
-([one database cluster](../../../deploy/chart/README.md#one-database-cluster));
+([one database cluster](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#one-database-cluster));
 the `rollout restart` line is this page's.
 :::
 
@@ -103,7 +103,7 @@ startup, a configuration it cannot honour, and exits `78` rather than starting w
 The second one has a cause that is easy to miss: **an image older than a configuration key refuses that
 key**. A deployment turns a new option on only once `orchestrator.image.tag` is at or after the merge
 commit that added it, or the pod exits `78` and, with `Recreate`, takes the orchestrator down
-([the pinned orchestrator image](../../../deploy/chart/README.md#the-pinned-orchestrator-image)).
+([the pinned orchestrator image](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-pinned-orchestrator-image)).
 
 **The fix.** Read the key in the message. If it is a combination, change the value the chart names. If it
 is a key the pinned image does not know, **bump the tag first** and turn the option on in the sync after:
@@ -112,9 +112,9 @@ is a key the pinned image does not know, **bump the tag first** and turn the opt
 sh deploy/chart/bump-tag.sh deploy/chart/values.yaml orchestrator sha-abc1234
 ```
 
-**Where to read more.** [Values](../../../deploy/chart/README.md#values) for every key, its default and
+**Where to read more.** [Values](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#values) for every key, its default and
 what is refused, and
-[the pinned orchestrator image](../../../deploy/chart/README.md#the-pinned-orchestrator-image) for the
+[the pinned orchestrator image](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-pinned-orchestrator-image) for the
 rule about a key newer than the image.
 
 ## 3. The orchestrator will not start: the migrations
@@ -127,7 +127,7 @@ rule about a key newer than the image.
 
 **What it means.** The orchestrator migrates **when it starts**, on a connection of its own, under a
 session advisory lock
-([`orch-store-postgres`](../../../orchestrator/crates/store-postgres/README.md#api-at-a-glance)).
+([`orch-store-postgres`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/crates/store-postgres/README.md#api-at-a-glance)).
 Before anything is applied it refuses three things: a row that did not succeed (`Dirty`), a version the
 history has and this build does not (`VersionMissing`), and a checksum that differs (`VersionMismatch`).
 **PostgreSQL 18 is the floor**, and a server below it is refused before any DDL
@@ -145,7 +145,7 @@ history has and this build does not (`VersionMissing`), and a checksum that diff
 | a row that did not succeed (`Dirty`) | a run was cut short; the history names the migration, and the migrator refuses to go on until it is resolved |
 | the request pool goes through a pooler | set `database.directUrl` to the cluster's `-rw` Service, or the session lock cannot be held |
 
-**Where to read more.** [One database cluster](../../../deploy/chart/README.md#one-database-cluster),
+**Where to read more.** [One database cluster](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#one-database-cluster),
 [the floor](../../../orchestrator/crates/pg-migrate/README.md), and
 [going back](upgrade-a-release.md#6-going-back-the-database-refuses-the-previous-tag).
 
@@ -172,7 +172,7 @@ credential it reads ([`lib.rs`](../../../orchestrator/crates/api/src/lib.rs),
 
 The `403` is the one to look at twice: a person reaches only the agents their roles name, and a role
 `auth.roles` does not list grants nothing
-([who reaches what](../../../deploy/chart/README.md#several-coders-one-per-github-owner)). The `401`
+([who reaches what](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#several-coders-one-per-github-owner)). The `401`
 from the edge is usually the sign-in, not the API: the client's redirect URI must be `https://` + `host`
 + `/oauth2/callback`, and the person needs the client role `user` and **Email verified**
 ([If it stops](../deploy.md#if-it-stops)).
@@ -195,7 +195,7 @@ own. The limit is **off by default**, and a page load of the web asks for the sh
 files, the thread list and a stream, which is why the starting point is generous. Two things make it
 bite: `sourceDepth: 0` counts the peer, so behind another proxy every client looks like one address, and
 the buckets live in each Traefik pod's memory, so two replicas give a client twice the rate
-([a limit per client at the edge](../../../deploy/chart/README.md#a-limit-per-client-at-the-edge)).
+([a limit per client at the edge](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#a-limit-per-client-at-the-edge)).
 
 **The fix.** Raise `ingress.rateLimit.average` or `.burst`, set `ingress.rateLimit.sourceDepth` to the
 entry of `X-Forwarded-For` that holds the client (1 to 5, from the right), or turn
@@ -203,7 +203,7 @@ entry of `X-Forwarded-For` that holds the client (1 to 5, from the right), or tu
 tells you.
 
 **Where to read more.**
-[A limit per client at the edge](../../../deploy/chart/README.md#a-limit-per-client-at-the-edge), and the
+[A limit per client at the edge](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#a-limit-per-client-at-the-edge), and the
 five things it asks you to check about the ingress in front of it.
 
 ## 6. If it is none of these
