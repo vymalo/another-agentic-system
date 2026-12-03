@@ -27,7 +27,7 @@ it. That part is not open source; it left this roadmap on 2026-11-15, and M3 kee
   GitHub, a mock sign-in. No live model, GitHub.com or live web page was used in any proof. Complete is not
   accepted: the owner, who judged the first build not ready on 2026-10-01, has not tried this state. See
   [`docs/vision.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/vision.md) and
-  [`docs/mvp.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md) as they were on 2026-11-28.
+  [`docs/mvp.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md), in their last public version.
 - **Nothing has been measured live.** No load test, no cost per person.
 - **There is no launch date.** The order below is the order of dependencies, not a schedule.
 
