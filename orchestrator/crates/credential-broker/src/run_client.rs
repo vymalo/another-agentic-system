@@ -38,6 +38,7 @@ pub struct RunBindingClient {
 struct BindBody<'a> {
     run: &'a str,
     agent: &'a str,
+    thread: String,
     person: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     model: Option<&'a str>,
@@ -119,6 +120,7 @@ impl RunBindings for RunBindingClient {
         let body = BindBody {
             run: binding.run.as_str(),
             agent: &binding.agent.0,
+            thread: binding.thread.to_string(),
             person: binding.person.as_str(),
             model: binding.model.as_deref(),
             expires_at: binding.expires_at.to_string(),

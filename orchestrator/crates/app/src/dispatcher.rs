@@ -354,6 +354,10 @@ pub struct Dispatcher<P: Ports, B: RunBindings = NoRunBindings> {
     /// The broker that binds a run and unbinds it (ADR 0084): [`NoRunBindings`] in a deployment
     /// with none.
     run_bindings: B,
+    /// The thread-tools keys a utility call's thread token is minted with (ADR 0084, amended
+    /// 2026-12-03): the injector lends a lease only with a token of the run's thread. `None`: no
+    /// token is minted, and a deployment whose injector checks them refuses the call.
+    thread_keys: Option<orch_thread_token::ThreadToolsKeys>,
     /// The rounds of each parent's child sessions this process follows now (see
     /// [`MAX_OBSERVED_PER_PARENT`]).
     observing: orch_cell::Cell<std::collections::HashMap<ThreadId, usize>>,
@@ -402,11 +406,24 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         owner: impl Into<String>,
         run_bindings: B,
     ) -> Arc<Self> {
+        Dispatcher::with_run_bindings_and_thread_keys(app, cfg, owner, run_bindings, None)
+    }
+
+    /// [`Dispatcher::with_run_bindings`] with the thread-tools keys the thread token of a utility
+    /// call is minted with (ADR 0084, amended 2026-12-03).
+    pub fn with_run_bindings_and_thread_keys(
+        app: Arc<App<P>>,
+        cfg: DispatcherConfig,
+        owner: impl Into<String>,
+        run_bindings: B,
+        thread_keys: Option<orch_thread_token::ThreadToolsKeys>,
+    ) -> Arc<Self> {
         Arc::new(Dispatcher {
             app,
             cfg,
             owner: owner.into(),
             run_bindings,
+            thread_keys,
             observing: orch_cell::Cell::default(),
         })
     }
@@ -770,6 +787,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         let binding = RunBinding {
             run: RunId::new(task),
             agent: ctx.agent.clone(),
+            thread: ctx.thread,
             person: ctx.person.clone(),
             model: self.run_endpoint(ctx).await,
             expires_at: add(self.now(), RUN_BINDING_TTL),

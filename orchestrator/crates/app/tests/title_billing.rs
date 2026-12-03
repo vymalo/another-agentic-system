@@ -22,7 +22,8 @@ use orch_ports::{
     OutboxKind, OutboxStatus, RunBinding, RunBindingError, RunBindings as _, RunId, ToolSecret,
 };
 use support::billing::{
-    Broker, ENDPOINT, Injector, LEASE_TOKEN, TestApp, app_with, create, quiet, spawn, wait_state,
+    Broker, ENDPOINT, Injector, LEASE_TOKEN, TestApp, app_with, create, quiet, spawn, thread_keys,
+    wait_state,
 };
 use support::{World, alice_sub as alice, bob_sub as bob, eventually};
 
@@ -123,6 +124,26 @@ async fn a_title_call_names_the_thread_owners_account_through_the_injector() {
             binding.agent,
             AgentId::new("plain"),
             "the thread's own agent"
+        );
+        assert_eq!(binding.thread, thread, "the lease is bound to its thread");
+        // The call carries a thread token of that thread, minted for that agent: the run id alone
+        // opens nothing (ADR 0084, amended 2026-12-03).
+        let token = call
+            .thread_token
+            .as_ref()
+            .expect("the title call carries the thread token");
+        let claims =
+            orch_thread_token::verify(&thread_keys(), token.expose(), jiff::Timestamp::now())
+                .expect("the token verifies with the deployment's keys");
+        assert_eq!(claims.thread, thread);
+        assert_eq!(claims.agent, AgentId::new("plain"));
+        assert!(
+            claims.expires_at <= jiff::Timestamp::now() + jiff::SignedDuration::from_secs(301),
+            "the token lives no longer than the lease"
+        );
+        assert!(
+            !format!("{call:?}").contains(token.expose()),
+            "the request's Debug never shows the token"
         );
         assert_eq!(
             binding.model.as_deref(),
@@ -229,6 +250,9 @@ async fn a_second_binder_with_another_user_is_a_conflict_not_a_repoint() {
     let binding = |person| RunBinding {
         run: run.clone(),
         agent: AgentId::new("plain"),
+        thread: "0190f0a0-0000-7000-8000-00000000c0de"
+            .parse::<orch_core::ThreadId>()
+            .unwrap(),
         person,
         model: Some(ENDPOINT.to_owned()),
         expires_at: jiff::Timestamp::now() + jiff::SignedDuration::from_secs(300),
@@ -244,4 +268,40 @@ async fn a_second_binder_with_another_user_is_a_conflict_not_a_repoint() {
         alice(),
         "the lease still names the first person: no re-point"
     );
+}
+
+/// A worker with no thread-tools keys sends no thread token, and the injector lends it nothing:
+/// the title is declined and the default title stands (fail closed, ADR 0084 amended 2026-12-03).
+#[tokio::test]
+async fn a_worker_without_thread_keys_is_lent_nothing() {
+    let w = World::new();
+    let leases = Arc::new(MemoryRunLeases::with_token(
+        ENDPOINT,
+        ToolSecret::new(LEASE_TOKEN),
+    ));
+    let injector = Injector::new(w.model.clone(), Arc::clone(&leases));
+    let app = app_with(&w, injector.clone());
+    let token = tokio_util::sync::CancellationToken::new();
+    let dispatcher = orch_app::Dispatcher::with_run_bindings(
+        Arc::clone(&app),
+        support::fast(),
+        "d1",
+        Broker::new(Arc::clone(&leases)),
+    );
+    let handle = tokio::spawn(dispatcher.run(token.clone()));
+
+    w.model.then_answer("Never asked");
+    let t = create(&app, &alice(), "plain", "stream hello").await;
+    wait_state(&app, &alice(), t.id, ThreadState::Done).await;
+    quiet(&w, t.id).await;
+    token.cancel();
+    handle.await.unwrap();
+
+    assert!(injector.asked() >= 1, "the call reached the injector");
+    assert!(
+        injector.stamped().is_empty(),
+        "no lease was lent without a thread token"
+    );
+    assert!(w.model.calls().is_empty(), "the model was never asked");
+    assert_eq!(title_of(&app, t.id).await, "stream hello");
 }

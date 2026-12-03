@@ -1246,6 +1246,27 @@ macro_rules! run_leases_conformance {
             }
         }
         #[tokio::test]
+        async fn the_injector_needs_the_runs_thread_pass() {
+            match $make().await {
+                Some(b) => $crate::testkit::run_leases::the_injector_needs_the_runs_thread_pass(&b).await,
+                None => eprintln!("skipped: no run-lease broker available"),
+            }
+        }
+        #[tokio::test]
+        async fn answers_the_payer_to_the_gateway_alone() {
+            match $make().await {
+                Some(b) => $crate::testkit::run_leases::answers_the_payer_to_the_gateway_alone(&b).await,
+                None => eprintln!("skipped: no run-lease broker available"),
+            }
+        }
+        #[tokio::test]
+        async fn a_run_is_bound_to_one_thread() {
+            match $make().await {
+                Some(b) => $crate::testkit::run_leases::a_run_is_bound_to_one_thread(&b).await,
+                None => eprintln!("skipped: no run-lease broker available"),
+            }
+        }
+        #[tokio::test]
         async fn an_ended_run_is_not_found_after_the_bound() {
             match $make_unkept().await {
                 Some(b) => {

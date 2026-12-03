@@ -3,9 +3,11 @@
 use std::time::Duration;
 
 use jiff::Timestamp;
-use orch_core::{AgentId, UserId};
+use orch_core::{AgentId, ThreadId, UserId};
 
-use crate::{RunBinding, RunCaller, RunId, RunLease, RunLeaseError, RunLeases, ToolSecret};
+use crate::{
+    RunBinding, RunCaller, RunId, RunLease, RunLeaseError, RunLeases, ThreadPass, ToolSecret,
+};
 
 /// The agent `coder`.
 pub fn coder() -> AgentId {
@@ -29,11 +31,36 @@ pub fn email_person() -> UserId {
     UserId::new("person@example.com")
 }
 
-/// A binding of `run` to `coder` and `person` for the model `glm-5.3`, ending in `in_secs`.
+/// The thread every fixture's run belongs to.
+pub fn thread() -> ThreadId {
+    "0190f0a0-0000-7000-8000-00000000c0de"
+        .parse::<ThreadId>()
+        .expect("a thread id")
+}
+
+/// Another thread, whose token must not open a run of [`thread`].
+pub fn other_thread() -> ThreadId {
+    "0190f0a0-0000-7000-8000-00000000beef"
+        .parse::<ThreadId>()
+        .expect("a thread id")
+}
+
+/// The pass of a token of [`thread`] minted for `coder`: what the injector and the gateway are
+/// answered with.
+pub fn pass() -> ThreadPass {
+    ThreadPass {
+        thread: thread(),
+        agent: coder(),
+    }
+}
+
+/// A binding of `run` to `coder`, [`thread`] and `person` for the model `glm-5.3`, ending in
+/// `in_secs`.
 pub fn binding(run: &str, in_secs: i64) -> RunBinding {
     RunBinding {
         run: RunId::new(run),
         agent: coder(),
+        thread: thread(),
         person: person(),
         model: Some("glm-5.3".to_owned()),
         expires_at: Timestamp::now() + Duration::from_secs(in_secs.unsigned_abs()),
@@ -71,7 +98,7 @@ fn expect_unavailable(result: Result<RunLease, RunLeaseError>, case: &str) {
 pub async fn binds_then_leases_to_the_injector(broker: &impl RunLeases) {
     broker.bind(binding("run-1", 60)).await.expect("bind");
     let lease = broker
-        .lease(&RunId::new("run-1"), &RunCaller::Injector)
+        .lease(&RunId::new("run-1"), &RunCaller::Injector, Some(&pass()))
         .await
         .expect("lease");
     assert_eq!(lease.token(), &token(), "the deployment's key is leased");
@@ -97,13 +124,21 @@ pub async fn refuses_every_agent_its_own_run_included(broker: &impl RunLeases) {
     broker.bind(binding("run-2", 60)).await.expect("bind");
     expect_not_bound(
         broker
-            .lease(&RunId::new("run-2"), &RunCaller::Agent(coder()))
+            .lease(
+                &RunId::new("run-2"),
+                &RunCaller::Agent(coder()),
+                Some(&pass()),
+            )
             .await,
         "the bound agent, for its own run",
     );
     expect_not_bound(
         broker
-            .lease(&RunId::new("run-2"), &RunCaller::Agent(chat()))
+            .lease(
+                &RunId::new("run-2"),
+                &RunCaller::Agent(chat()),
+                Some(&pass()),
+            )
             .await,
         "another agent",
     );
@@ -113,7 +148,11 @@ pub async fn refuses_every_agent_its_own_run_included(broker: &impl RunLeases) {
 pub async fn leases_to_the_orchestrator_too(broker: &impl RunLeases) {
     broker.bind(binding("run-3", 60)).await.expect("bind");
     broker
-        .lease(&RunId::new("run-3"), &RunCaller::Orchestrator)
+        .lease(
+            &RunId::new("run-3"),
+            &RunCaller::Orchestrator,
+            Some(&pass()),
+        )
         .await
         .expect("the orchestrator leases");
 }
@@ -122,7 +161,11 @@ pub async fn leases_to_the_orchestrator_too(broker: &impl RunLeases) {
 pub async fn refuses_an_unknown_run(broker: &impl RunLeases) {
     expect_not_bound(
         broker
-            .lease(&RunId::new("never-bound"), &RunCaller::Injector)
+            .lease(
+                &RunId::new("never-bound"),
+                &RunCaller::Injector,
+                Some(&pass()),
+            )
             .await,
         "unknown run",
     );
@@ -132,7 +175,7 @@ pub async fn refuses_an_unknown_run(broker: &impl RunLeases) {
 pub async fn refuses_an_expired_binding(broker: &impl RunLeases) {
     broker.bind(expired("run-4")).await.expect("bind");
     match broker
-        .lease(&RunId::new("run-4"), &RunCaller::Injector)
+        .lease(&RunId::new("run-4"), &RunCaller::Injector, Some(&pass()))
         .await
     {
         Err(RunLeaseError::Expired) => {}
@@ -146,7 +189,7 @@ pub async fn unbinds(broker: &impl RunLeases) {
     broker.unbind(&RunId::new("run-5")).await.expect("unbind");
     expect_not_bound(
         broker
-            .lease(&RunId::new("run-5"), &RunCaller::Injector)
+            .lease(&RunId::new("run-5"), &RunCaller::Injector, Some(&pass()))
             .await,
         "after unbind",
     );
@@ -174,7 +217,7 @@ pub async fn binds_once(broker: &impl RunLeases) {
     // NOT NULL` in Postgres, `ended_at.is_some()` in memory) must not reach a live row, or this
     // lease would be `run_not_bound`.
     broker
-        .lease(&RunId::new("run-6"), &RunCaller::Injector)
+        .lease(&RunId::new("run-6"), &RunCaller::Injector, Some(&pass()))
         .await
         .expect("a refused bind leaves the live run leasable");
 }
@@ -186,7 +229,7 @@ pub async fn refuses_a_binding_with_no_model(broker: &impl RunLeases) {
     broker.bind(no_model).await.expect("bind");
     expect_unavailable(
         broker
-            .lease(&RunId::new("run-7"), &RunCaller::Injector)
+            .lease(&RunId::new("run-7"), &RunCaller::Injector, Some(&pass()))
             .await,
         "no model",
     );
@@ -199,7 +242,7 @@ pub async fn refuses_a_model_with_no_credential(broker: &impl RunLeases) {
     broker.bind(unknown).await.expect("bind");
     expect_unavailable(
         broker
-            .lease(&RunId::new("run-8"), &RunCaller::Injector)
+            .lease(&RunId::new("run-8"), &RunCaller::Injector, Some(&pass()))
             .await,
         "no credential",
     );
@@ -209,7 +252,7 @@ pub async fn refuses_a_model_with_no_credential(broker: &impl RunLeases) {
 pub async fn a_lease_never_outlives_its_binding(broker: &impl RunLeases) {
     broker.bind(binding("run-9", 5)).await.expect("bind");
     let lease = broker
-        .lease(&RunId::new("run-9"), &RunCaller::Injector)
+        .lease(&RunId::new("run-9"), &RunCaller::Injector, Some(&pass()))
         .await
         .expect("lease");
     assert!(
@@ -251,7 +294,7 @@ pub async fn answers_the_account_to_the_meter_alone(broker: &impl RunLeases) {
         other => panic!("unknown run: expected run_not_bound, got {other:?}"),
     }
     expect_not_bound(
-        broker.lease(&run, &RunCaller::Meter).await,
+        broker.lease(&run, &RunCaller::Meter, Some(&pass())).await,
         "the meter, for the lease",
     );
 }
@@ -276,7 +319,7 @@ pub async fn one_sub_under_two_runs_is_one_account_byte_for_byte(broker: &impl R
         "the sub itself, unchanged"
     );
     let leased = broker
-        .lease(&RunId::new("run-12"), &RunCaller::Injector)
+        .lease(&RunId::new("run-12"), &RunCaller::Injector, Some(&pass()))
         .await
         .expect("lease");
     assert_eq!(
@@ -301,7 +344,7 @@ pub async fn never_answers_an_email_person(broker: &impl RunLeases) {
         other => panic!("the meter: expected account_not_opaque, got {other:?}"),
     }
     for caller in [RunCaller::Injector, RunCaller::Orchestrator] {
-        match broker.lease(&run, &caller).await {
+        match broker.lease(&run, &caller, Some(&pass())).await {
             Err(RunLeaseError::AccountNotOpaque) => {}
             other => panic!("{caller:?}: expected account_not_opaque, got {other:?}"),
         }
@@ -332,7 +375,9 @@ pub async fn a_run_that_ended_is_answered_to_the_meter_and_never_leased(broker: 
         .expect("an ended run is still answered to the meter within the bound");
     assert_eq!(account.as_str(), person().as_str());
     expect_not_bound(
-        broker.lease(&run, &RunCaller::Injector).await,
+        broker
+            .lease(&run, &RunCaller::Injector, Some(&pass()))
+            .await,
         "an ended run is not leased",
     );
     for caller in [RunCaller::Orchestrator, RunCaller::Injector] {
@@ -358,7 +403,7 @@ pub async fn a_run_that_ended_is_answered_to_the_meter_and_never_leased(broker: 
         .await
         .expect("bind again");
     broker
-        .lease(&run, &RunCaller::Injector)
+        .lease(&run, &RunCaller::Injector, Some(&pass()))
         .await
         .expect("a run bound anew is leased");
 }
@@ -400,7 +445,9 @@ pub async fn an_ended_run_is_not_rebound_to_another_person_or_agent(broker: &imp
         other => panic!("the meter must not be told anyone's account, got {other:?}"),
     }
     expect_not_bound(
-        broker.lease(&run, &RunCaller::Injector).await,
+        broker
+            .lease(&run, &RunCaller::Injector, Some(&pass()))
+            .await,
         "the refused bind leased nothing",
     );
     // Another agent.
@@ -434,7 +481,7 @@ pub async fn an_ended_run_is_not_rebound_to_another_person_or_agent(broker: &imp
         .await
         .expect("same binding");
     broker
-        .lease(&run, &RunCaller::Injector)
+        .lease(&run, &RunCaller::Injector, Some(&pass()))
         .await
         .expect("a revived run is leased");
 }
@@ -450,7 +497,9 @@ pub async fn an_ended_run_is_revived_by_the_same_agent_and_person_with_another_m
     let run = RunId::new("run-18");
     broker.unbind(&run).await.expect("unbind");
     expect_not_bound(
-        broker.lease(&run, &RunCaller::Injector).await,
+        broker
+            .lease(&run, &RunCaller::Injector, Some(&pass()))
+            .await,
         "an ended run is not leased",
     );
     let mut again = binding("run-18", 60);
@@ -462,7 +511,9 @@ pub async fn an_ended_run_is_revived_by_the_same_agent_and_person_with_another_m
     // Live now, and on the new model: it has no deployment credential, which is `unavailable`
     // (the old model's lease would have succeeded, and an unrevived run is `run_not_bound`).
     expect_unavailable(
-        broker.lease(&run, &RunCaller::Injector).await,
+        broker
+            .lease(&run, &RunCaller::Injector, Some(&pass()))
+            .await,
         "the revived run names the new model",
     );
     assert_eq!(
@@ -473,4 +524,99 @@ pub async fn an_ended_run_is_revived_by_the_same_agent_and_person_with_another_m
             .as_str(),
         person().as_str()
     );
+}
+
+/// The injector is lent nothing without a pass of the run's thread **and** agent (ADR 0084,
+/// amended 2026-12-03): no pass, another thread's, and another agent's of the same thread are each
+/// `thread_mismatch`. The run id alone is never enough.
+pub async fn the_injector_needs_the_runs_thread_pass(broker: &impl RunLeases) {
+    broker.bind(binding("run-20", 60)).await.expect("bind");
+    let run = RunId::new("run-20");
+    let other_thread = ThreadPass {
+        thread: other_thread(),
+        agent: coder(),
+    };
+    let other_agent = ThreadPass {
+        thread: thread(),
+        agent: chat(),
+    };
+    for (case, presented) in [
+        ("no pass", None),
+        ("another thread's pass", Some(&other_thread)),
+        ("another agent's pass", Some(&other_agent)),
+    ] {
+        match broker.lease(&run, &RunCaller::Injector, presented).await {
+            Err(RunLeaseError::ThreadMismatch) => {}
+            other => panic!("{case}: expected thread_mismatch, got {other:?}"),
+        }
+    }
+    broker
+        .lease(&run, &RunCaller::Injector, Some(&pass()))
+        .await
+        .expect("the run's own pass is lent the lease");
+}
+
+/// The gateway is answered the payer, with no credential, only with the run's pass; it is never
+/// lent the lease, and nobody else is answered the payer.
+pub async fn answers_the_payer_to_the_gateway_alone(broker: &impl RunLeases) {
+    broker.bind(binding("run-21", 60)).await.expect("bind");
+    let run = RunId::new("run-21");
+    let payer = broker
+        .payer(&run, &RunCaller::Gateway, Some(&pass()))
+        .await
+        .expect("the gateway with the run's pass");
+    assert_eq!(payer.account.as_str(), person().as_str());
+    assert!(payer.expires_at <= Timestamp::now() + Duration::from_secs(30));
+    match broker.payer(&run, &RunCaller::Gateway, None).await {
+        Err(RunLeaseError::ThreadMismatch) => {}
+        other => panic!("the gateway without a pass: expected thread_mismatch, got {other:?}"),
+    }
+    let foreign = ThreadPass {
+        thread: other_thread(),
+        agent: coder(),
+    };
+    match broker
+        .payer(&run, &RunCaller::Gateway, Some(&foreign))
+        .await
+    {
+        Err(RunLeaseError::ThreadMismatch) => {}
+        other => panic!("another thread's pass: expected thread_mismatch, got {other:?}"),
+    }
+    for caller in [
+        RunCaller::Injector,
+        RunCaller::Orchestrator,
+        RunCaller::Meter,
+        RunCaller::Agent(coder()),
+    ] {
+        match broker.payer(&run, &caller, Some(&pass())).await {
+            Err(RunLeaseError::NotBound) => {}
+            other => panic!("{caller:?}: expected run_not_bound, got {other:?}"),
+        }
+    }
+    expect_not_bound(
+        broker.lease(&run, &RunCaller::Gateway, Some(&pass())).await,
+        "the gateway is never lent the credential",
+    );
+    match broker
+        .payer(
+            &RunId::new("never-bound"),
+            &RunCaller::Gateway,
+            Some(&pass()),
+        )
+        .await
+    {
+        Err(RunLeaseError::NotBound) => {}
+        other => panic!("an unknown run: expected run_not_bound, got {other:?}"),
+    }
+}
+
+/// A run is bound to one thread: the same run under another thread is a conflict, never a re-point.
+pub async fn a_run_is_bound_to_one_thread(broker: &impl RunLeases) {
+    broker.bind(binding("run-22", 60)).await.expect("bind");
+    let mut moved = binding("run-22", 60);
+    moved.thread = other_thread();
+    match broker.bind(moved).await {
+        Err(RunLeaseError::Conflict) => {}
+        other => panic!("expected run_already_bound, got {other:?}"),
+    }
 }

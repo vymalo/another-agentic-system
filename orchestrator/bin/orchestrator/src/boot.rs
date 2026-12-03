@@ -731,15 +731,26 @@ async fn run_routes(
         agents = settings.agent_tokens.len(),
         meter = settings.meter_token.is_some(),
         injector = settings.injector_token.is_some(),
+        gateway = settings.gateway_token.is_some(),
         "the run routes listen"
     );
     let tokens = run_route_tokens(settings);
+    // The keys that verify the thread token the injector and the gateway forward (ADR 0084,
+    // amended 2026-12-03); without thread tools none verifies and their every lookup is refused.
+    let threads = configured_thread_keys(cfg);
+    if threads.is_none() && (settings.injector_token.is_some() || settings.gateway_token.is_some())
+    {
+        tracing::warn!(
+            "server.internal names the injector or the gateway but the thread tools are not \
+             configured: no thread token verifies, so every lease lookup of theirs is refused"
+        );
+    }
     let leases = RunLeaseBroker::new(
         PgRunBindings::from_pool(store.pool().clone()),
         ConfiguredCredentials::build(&cfg.models),
     )
     .with_tombstone_retention(tombstone_retention(settings));
-    let router = orch_credential_broker::router(Arc::new(leases), Arc::new(tokens));
+    let router = orch_credential_broker::router(Arc::new(leases), Arc::new(tokens), threads);
     Ok(Some((listener, router)))
 }
 
@@ -778,6 +789,23 @@ async fn agent_routes(
     Ok(Some((listener, orch_api::agent_router(vec![routes]))))
 }
 
+/// The thread-tools keys of the configuration, when the thread tools are compiled in and set: they
+/// verify the thread token of the injector's and the gateway's lease lookups, and mint the one of a
+/// utility call (ADR 0084, amended 2026-12-03).
+fn configured_thread_keys(cfg: &Config) -> Option<orch_thread_token::ThreadToolsKeys> {
+    #[cfg(feature = "surface-thread-tools")]
+    {
+        cfg.thread_tools
+            .as_ref()
+            .map(|thread_tools| thread_tools.issuer.keys().clone())
+    }
+    #[cfg(not(feature = "surface-thread-tools"))]
+    {
+        let _ = cfg;
+        None
+    }
+}
+
 /// Who may call the run routes: the orchestrator, each agent, when the deployment runs the
 /// model-credential injector, the injector (`server.internal.injector`, ADR 0084 decision 2), and,
 /// when it runs the operator's meter, the meter (ADR 0108; the configuration only reads its token
@@ -791,6 +819,10 @@ fn run_route_tokens(settings: &crate::config::InternalSettings) -> SharedTokens 
     let tokens = SharedTokens::new(settings.orchestrator_token.expose_secret(), agents);
     let tokens = match &settings.injector_token {
         Some(injector) => tokens.with_injector(injector.expose_secret()),
+        None => tokens,
+    };
+    let tokens = match &settings.gateway_token {
+        Some(gateway) => tokens.with_gateway(gateway.expose_secret()),
         None => tokens,
     };
     match &settings.meter_token {
@@ -1022,11 +1054,15 @@ fn dispatcher(
     app: &Arc<App<Stack>>,
 ) -> Result<Arc<Dispatcher<Stack, ConfiguredRunBindings>>, ConfigError> {
     let run_bindings = ConfiguredRunBindings::build(cfg.run_binding.as_ref())?;
-    Ok(Dispatcher::with_run_bindings(
+    // The thread token of a utility call is minted with the thread-tools keys (ADR 0084, amended
+    // 2026-12-03); without thread tools the call carries none.
+    let thread_keys = configured_thread_keys(cfg);
+    Ok(Dispatcher::with_run_bindings_and_thread_keys(
         Arc::clone(app),
         dispatcher_config(cfg),
         cfg.instance_id.clone(),
         run_bindings,
+        thread_keys,
     ))
 }
 
@@ -1286,6 +1322,7 @@ mod tests {
             )]),
             meter_token: meter.map(|token| SecretString::from(token.to_owned())),
             injector_token: injector.map(|token| SecretString::from(token.to_owned())),
+            gateway_token: None,
         }
     }
 
@@ -1296,6 +1333,23 @@ mod tests {
             HeaderValue::from_str(&format!("Bearer {token}")).unwrap(),
         );
         headers
+    }
+
+    #[test]
+    fn the_configured_gateway_token_is_the_gateway_and_nobody_else() {
+        let mut settings = settings_with(None, Some("injector-token"));
+        settings.gateway_token = Some(SecretString::from("gateway-token".to_owned()));
+        let tokens = run_route_tokens(&settings);
+        assert_eq!(
+            tokens.caller(&bearer("gateway-token")),
+            Some(RunCaller::Gateway)
+        );
+        assert_eq!(
+            tokens.caller(&bearer("injector-token")),
+            Some(RunCaller::Injector)
+        );
+        let without = run_route_tokens(&settings_with(None, Some("injector-token")));
+        assert_eq!(without.caller(&bearer("gateway-token")), None);
     }
 
     #[test]

@@ -30,6 +30,12 @@ const AGENT_TOKEN: &str = "agent-run-token-0123456789abcdef0123456789abcdef";
 const OTHER_TOKEN: &str = "other-run-token-0123456789abcdef0123456789abcdef";
 /// The model-credential injector's token (`server.internal.injector`): it reads a lease, nothing else.
 const INJECTOR_TOKEN: &str = "injector-run-token-0123456789abcdef0123456789abcdef";
+/// The model gateway's token (`server.internal.gateway`): it reads a run's payer, nothing else.
+const GATEWAY_TOKEN: &str = "gateway-run-token-0123456789abcdef0123456789abcdef";
+/// The thread-tools key: it signs the thread token the injector and the gateway forward.
+const THREAD_TOOLS_KEY: &str = "thread-tools-key-0123456789abcdef0123456789abcdef";
+/// The thread the runs of these tests belong to.
+const THREAD: &str = "0190f0a0-0000-7000-8000-00000000c0de";
 /// The deployment's key for the endpoint `default`, and what a lease of it answers.
 const MODEL_KEY: &str = "model-key-0123456789abcdef0123456789abcdef";
 const AGENT: &str = "fake";
@@ -141,10 +147,12 @@ server:
     listen: 127.0.0.1:0
     token: {{ env: ORCH_RUN_TOKEN }}
     injector: {{ env: INJECTOR_RUN_TOKEN }}
+    gateway: {{ env: GATEWAY_RUN_TOKEN }}
     agents:
       {AGENT}: {{ env: AGENT_RUN_TOKEN }}
       other: {{ env: OTHER_RUN_TOKEN }}
 database: {{ url: {{ env: DATABASE_URL }} }}
+threadTools: {{ url: 'http://127.0.0.1:9', secret: {{ env: THREAD_TOOLS_KEY }} }}
 agents: {{ file: {} }}
 models:
   endpoints:
@@ -194,6 +202,8 @@ async fn start(db: &pgdb::TestDb, scratch: Scratch) -> Started {
         ("AGENT_RUN_TOKEN", AGENT_TOKEN),
         ("OTHER_RUN_TOKEN", OTHER_TOKEN),
         ("INJECTOR_RUN_TOKEN", INJECTOR_TOKEN),
+        ("GATEWAY_RUN_TOKEN", GATEWAY_TOKEN),
+        ("THREAD_TOOLS_KEY", THREAD_TOOLS_KEY),
         ("MODEL_KEY", MODEL_KEY),
         ("SMOKE_AGENT_TOKEN", OTHER_TOKEN),
         ("NO_PROXY", "127.0.0.1,localhost"),
@@ -241,6 +251,7 @@ fn bind_body(run: &str, model: Option<&str>) -> serde_json::Value {
     let mut body = serde_json::json!({
         "run": run,
         "agent": AGENT,
+        "thread": THREAD,
         "person": PERSON,
         "expiresAt": deadline(),
     });
@@ -266,11 +277,54 @@ async fn call(
     token: Option<&str>,
     body: Option<serde_json::Value>,
 ) -> (u16, String) {
+    // The injector and the gateway forward the agent's thread token, as they do in a deployment.
+    let forwarded =
+        matches!(token, Some(INJECTOR_TOKEN | GATEWAY_TOKEN)).then(|| thread_token(AGENT));
+    call_with(started, method, path, token, forwarded.as_deref(), body).await
+}
+
+/// A thread token of [`THREAD`] for `agent`, minted with the configuration's key as the
+/// orchestrator mints one.
+fn thread_token(agent: &str) -> String {
+    use secrecy::ExposeSecret as _;
+    let keys = orch_thread_token::ThreadToolsKeys::new(
+        secrecy::SecretString::from(THREAD_TOOLS_KEY.to_owned()),
+        None,
+    )
+    .unwrap();
+    let now = jiff::Timestamp::from_second(jiff::Timestamp::now().as_second()).unwrap();
+    let claims = orch_thread_token::Claims {
+        thread: THREAD.parse().unwrap(),
+        job: 1,
+        agent: orch_core::AgentId::new(agent),
+        caller: orch_core::Caller::Main,
+        depth: 0,
+        message_id: "message-1".to_owned(),
+        issued_at: now,
+        expires_at: now + jiff::SignedDuration::from_mins(10),
+    };
+    orch_thread_token::mint(&keys, &claims)
+        .unwrap()
+        .expose_secret()
+        .to_owned()
+}
+
+async fn call_with(
+    started: &Started,
+    method: reqwest::Method,
+    path: &str,
+    token: Option<&str>,
+    thread_token: Option<&str>,
+    body: Option<serde_json::Value>,
+) -> (u16, String) {
     let mut request = started
         .client
         .request(method, format!("http://{}{path}", started.internal));
     if let Some(token) = token {
         request = request.bearer_auth(token);
+    }
+    if let Some(thread_token) = thread_token {
+        request = request.header("x-thread-token", thread_token);
     }
     if let Some(body) = body {
         request = request.json(&body);
@@ -467,6 +521,44 @@ async fn the_injector_reads_a_lease_and_does_nothing_else() {
         let (status, _) = call(&started, reqwest::Method::GET, lease, token, None).await;
         assert_eq!(status, 401, "{token:?}");
     }
+
+    // Without the agent's thread token, or with another agent's, the injector is lent nothing.
+    let (status, body) = call_with(
+        &started,
+        reqwest::Method::GET,
+        lease,
+        Some(INJECTOR_TOKEN),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, 401, "{body}");
+    assert_eq!(code(&body), "thread_token_required");
+    let other = thread_token("other");
+    let (status, body) = call_with(
+        &started,
+        reqwest::Method::GET,
+        lease,
+        Some(INJECTOR_TOKEN),
+        Some(&other),
+        None,
+    )
+    .await;
+    assert_eq!(status, 403, "{body}");
+    assert_eq!(code(&body), "thread_mismatch");
+
+    // The gateway reads the payer with the thread token, never the key.
+    let (status, body) = call(
+        &started,
+        reqwest::Method::GET,
+        lease,
+        Some(GATEWAY_TOKEN),
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains(PERSON), "the payer: {body}");
+    assert!(!body.contains(MODEL_KEY), "never the key: {body}");
 
     // The injector reads leases and nothing else.
     let (status, body) = call(

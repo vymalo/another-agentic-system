@@ -12,6 +12,11 @@
 //! broker's own in-memory leases and records the account it would stamp; a call with no run id is
 //! the injector's `403`, a person with nothing left to spend is its `402 model_locked`, and in both
 //! cases the model behind it is never asked — its journal (`ScriptedModel::calls`) is the proof.
+//!
+//! Since ADR 0084's amendment of 2026-12-03 the injector forwards the call's thread token
+//! (`X-Thread-Token`) and the broker lends the lease only when it verifies and names the lease's
+//! thread and agent: [`Injector`] verifies it with [`thread_keys`], the keys [`spawn`]'s worker
+//! mints with.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 use orch_cell::Cell;
@@ -27,8 +32,10 @@ use orch_ports::memory::{
 };
 use orch_ports::{
     ChatModel, ChatRequest, ModelError, PortSet, RunBinding, RunBindingError, RunBindings,
-    RunCaller, RunId, RunLeases, SystemClock, ThreadStore,
+    RunCaller, RunId, RunLeases, SystemClock, ThreadPass, ThreadStore,
 };
+use orch_thread_token::ThreadToolsKeys;
+use secrecy::SecretString;
 use tokio_util::sync::CancellationToken;
 
 use super::{World, directory, eventually, fast, target};
@@ -37,6 +44,16 @@ use super::{World, directory, eventually, fast, target};
 pub const ENDPOINT: &str = "default";
 /// The token the broker lends for that endpoint (the provider key the injector adds upstream).
 pub const LEASE_TOKEN: &str = "key-from-the-broker";
+
+/// The deployment's thread-tools keys: the worker mints a utility call's thread token with them,
+/// and the injector's broker verifies it with them.
+pub fn thread_keys() -> ThreadToolsKeys {
+    ThreadToolsKeys::new(
+        SecretString::from("thread-tools-key-of-the-billing-tests-32b".to_owned()),
+        None,
+    )
+    .unwrap()
+}
 
 /// The injector and the model behind it, as the title worker meets them.
 ///
@@ -94,8 +111,22 @@ impl ChatModel for Injector {
             // The authorizer refuses a request with no X-Run-Id before the broker is asked.
             return Err(ModelError::Unauthenticated);
         };
+        // The thread token the call forwards, as the broker verifies it: no token, or one that
+        // does not verify, is no pass, and the lease is refused (ADR 0084, amended 2026-12-03).
+        let pass = request.thread_token.as_ref().and_then(|token| {
+            orch_thread_token::verify(&thread_keys(), token.expose(), jiff::Timestamp::now())
+                .ok()
+                .map(|claims| ThreadPass {
+                    thread: claims.thread,
+                    agent: claims.agent,
+                })
+        });
         // The injector's own lookup: it may read a lease, an agent may not (ADR 0084).
-        let Ok(lease) = self.leases.lease(run, &RunCaller::Injector).await else {
+        let Ok(lease) = self
+            .leases
+            .lease(run, &RunCaller::Injector, pass.as_ref())
+            .await
+        else {
             // `404 run_not_bound` / `410 lease_expired`: a refusal, never an empty account id.
             return Err(ModelError::Unauthenticated);
         };
@@ -208,7 +239,13 @@ impl Running {
 
 pub fn spawn(app: &Arc<TestApp>, broker: Broker) -> Running {
     let token = CancellationToken::new();
-    let d = Dispatcher::with_run_bindings(Arc::clone(app), fast(), "d1", broker);
+    let d = Dispatcher::with_run_bindings_and_thread_keys(
+        Arc::clone(app),
+        fast(),
+        "d1",
+        broker,
+        Some(thread_keys()),
+    );
     Running {
         handle: tokio::spawn(d.run(token.clone())),
         token,

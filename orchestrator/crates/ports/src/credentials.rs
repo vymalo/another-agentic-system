@@ -90,7 +90,7 @@ use std::fmt;
 use std::future::Future;
 
 use jiff::Timestamp;
-use orch_core::{AccountId, AgentId, BoxError, Classify, ErrorClass, UserId};
+use orch_core::{AccountId, AgentId, BoxError, Classify, ErrorClass, ThreadId, UserId};
 use subtle::ConstantTimeEq;
 use url::{Host, Url};
 
@@ -782,7 +782,67 @@ pub enum RunCaller {
     /// ([`RunLeases::account`]) and does nothing else. It is refused the lease, binding and
     /// unbinding.
     Meter,
+    /// The deployment's model gateway, on its signed path: it asks which account pays for a run
+    /// ([`RunLeases::payer`]) and does nothing else. It never receives the model credential, and
+    /// like the injector it is answered only with a [`ThreadPass`] of the run's thread and agent.
+    Gateway,
 }
+
+impl RunCaller {
+    /// Whether this caller is answered only with a [`ThreadPass`] that matches the binding: the
+    /// injector and the gateway read on an agent's behalf, so the run id they forward is a
+    /// selector the agent chose, and the thread's token is what proves the agent was given the
+    /// thread (ADR 0084, amended 2026-12-03).
+    pub fn needs_thread_pass(&self) -> bool {
+        matches!(self, RunCaller::Injector | RunCaller::Gateway)
+    }
+}
+
+/// What a verified thread token says, as the broker checks it against a binding: the one thread
+/// the token opens and the agent it was minted for. Built only from a token the orchestrator's
+/// keys verified (the routes do that); holds no secret.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThreadPass {
+    /// The token's thread (`sub`).
+    pub thread: ThreadId,
+    /// The agent the token was minted for (`agt`).
+    pub agent: AgentId,
+}
+
+/// Whether `caller` may be answered for `binding` with `pass`: every caller but the injector and
+/// the gateway needs none, and those two need one whose thread **and** agent are the binding's.
+/// The one rule [`RunLeases::lease`] and [`RunLeases::payer`] implementations share.
+///
+/// # Errors
+/// [`RunLeaseError::ThreadMismatch`] when a pass is needed and is absent, names another thread, or
+/// names another agent.
+pub fn admit_pass(
+    binding: &RunBinding,
+    caller: &RunCaller,
+    pass: Option<&ThreadPass>,
+) -> Result<(), RunLeaseError> {
+    if !caller.needs_thread_pass() {
+        return Ok(());
+    }
+    match pass {
+        Some(pass) if pass.thread == binding.thread && pass.agent == binding.agent => Ok(()),
+        _ => Err(RunLeaseError::ThreadMismatch),
+    }
+}
+
+/// What the gateway gets: the account that pays for the run and until when the answer holds. No
+/// credential.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunPayer {
+    /// The run's person as an [`AccountId`] (ADR 0108). Never logged.
+    pub account: AccountId,
+    /// When the answer stops holding: at most [`PAYER_TTL`] from now, never past the binding's
+    /// deadline.
+    pub expires_at: Timestamp,
+}
+
+/// How long the gateway may hold a payer answer: the lease's 30 seconds (ADR 0084 decision 3).
+pub const PAYER_TTL: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// What the orchestrator binds at run creation: the run, the agent it belongs to, the person it
 /// spends for, the model endpoint it may use (when the binding names one), and its deadline.
@@ -792,6 +852,10 @@ pub struct RunBinding {
     pub run: RunId,
     /// The agent the run is bound to.
     pub agent: AgentId,
+    /// The thread the run belongs to: a lease is lent to the injector, and a payer answered to the
+    /// gateway, only with a token of this thread minted for [`agent`](Self::agent) (ADR 0084,
+    /// amended 2026-12-03).
+    pub thread: ThreadId,
     /// The person the run spends for.
     pub person: UserId,
     /// The model endpoint label the lease is for, when the binding names one: the `endpoint` of the
@@ -869,6 +933,9 @@ pub enum RunLeaseError {
     /// provider's `sub` as the person (ADR 0108). Nothing of the person is answered; the slug is
     /// the contract's `account_not_opaque`.
     AccountNotOpaque,
+    /// The injector or the gateway asked without a thread token of the run's thread and agent
+    /// (ADR 0084, amended 2026-12-03): the slug is `thread_mismatch`.
+    ThreadMismatch,
 }
 
 impl std::fmt::Display for RunLeaseError {
@@ -879,6 +946,7 @@ impl std::fmt::Display for RunLeaseError {
             RunLeaseError::Conflict => f.write_str("run_already_bound"),
             RunLeaseError::Unavailable(reason) => write!(f, "unavailable: {reason}"),
             RunLeaseError::AccountNotOpaque => f.write_str("account_not_opaque"),
+            RunLeaseError::ThreadMismatch => f.write_str("thread_mismatch"),
         }
     }
 }
@@ -912,13 +980,25 @@ pub trait RunLeases: Send + Sync + 'static {
     /// can read it. Idempotent, and a no-op for a run that was never bound.
     fn unbind(&self, run: &RunId) -> impl Future<Output = Result<(), RunLeaseError>> + Send;
 
-    /// Leases the run's model credential to `caller`, which must be the bound agent (or, for the
-    /// orchestrator, refused: the orchestrator binds and unbinds, it does not lease).
+    /// Leases the run's model credential to `caller`: the orchestrator, or the injector with a
+    /// `pass` of the run's thread and agent ([`admit_pass`]). An agent, the meter and the gateway
+    /// are refused.
     fn lease(
         &self,
         run: &RunId,
         caller: &RunCaller,
+        pass: Option<&ThreadPass>,
     ) -> impl Future<Output = Result<RunLease, RunLeaseError>> + Send;
+
+    /// The account that pays for a live run, for [`RunCaller::Gateway`] alone and only with a
+    /// `pass` of the run's thread and agent ([`admit_pass`]); no credential is read. Every other
+    /// caller is [`RunLeaseError::NotBound`]. A required method.
+    fn payer(
+        &self,
+        run: &RunId,
+        caller: &RunCaller,
+        pass: Option<&ThreadPass>,
+    ) -> impl Future<Output = Result<RunPayer, RunLeaseError>> + Send;
 
     /// The account (the run's person as an [`AccountId`], the identity provider's `sub`) a run is
     /// charged to, for [`RunCaller::Meter`] alone: every other caller is

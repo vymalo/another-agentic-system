@@ -38,6 +38,11 @@ pub struct ChatRequest {
     /// selection", never "the selector is the caller's identity". The person and the account come
     /// from the binding a trusted writer made, never from the request.
     pub run: Option<crate::RunId>,
+    /// The thread token that goes with [`run`](Self::run) (`X-Thread-Token`): since ADR 0084's
+    /// amendment of 2026-12-03 the injector is lent a lease only with a token of the run's thread
+    /// minted for the run's agent, so the run id alone opens nothing. `None` when the call names
+    /// no run. `Debug` shows `<redacted>`.
+    pub thread_token: Option<crate::ToolSecret>,
 }
 
 /// The model's answer, as text.
@@ -215,6 +220,7 @@ mod tests {
             user: "u".into(),
             max_tokens: 10,
             run: None,
+            thread_token: None,
         };
         let answer = NoModel.complete(&request).await;
         assert!(

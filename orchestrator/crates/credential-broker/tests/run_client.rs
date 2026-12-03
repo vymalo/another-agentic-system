@@ -103,10 +103,14 @@ async fn started() -> (Stub, RunBindingClient) {
     (stub, client)
 }
 
+/// The thread the run belongs to.
+const THREAD: &str = "0190f0a0-0000-7000-8000-00000000c0de";
+
 fn binding() -> RunBinding {
     RunBinding {
         run: RunId::new("run-1"),
         agent: AgentId("coder".to_owned()),
+        thread: THREAD.parse().expect("a thread id"),
         person: UserId::new("person@example.com"),
         model: Some("model-x".to_owned()),
         expires_at: deadline_in(600),
@@ -130,6 +134,7 @@ async fn binding_sends_the_run_the_agent_the_person_and_the_deadline() {
     let body: serde_json::Value = serde_json::from_str(&call.body).expect("JSON");
     assert_eq!(body["run"], "run-1");
     assert_eq!(body["agent"], "coder");
+    assert_eq!(body["thread"], THREAD, "the run's thread is bound with it");
     assert_eq!(body["person"], "person@example.com");
     assert_eq!(body["model"], "model-x");
     assert_eq!(

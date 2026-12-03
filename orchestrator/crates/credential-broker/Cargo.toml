@@ -28,9 +28,14 @@ getrandom.workspace = true
 tracing.workspace = true
 zeroize.workspace = true
 axum.workspace = true
+# The thread token the injector and the gateway forward with a lease lookup (ADR 0084, amended
+# 2026-12-03), verified with the orchestrator's thread-tools keys.
+orch-thread-token.workspace = true
 
 [dev-dependencies]
 orch-ports = { workspace = true, features = ["testkit"] }
+# The thread tokens the route tests mint, as the orchestrator does.
+secrecy.workspace = true
 tower = { workspace = true, features = ["util"] }
 # `test-util`: a test on a paused clock (a lookup that never answers).
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "time", "test-util"] }

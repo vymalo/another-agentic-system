@@ -616,6 +616,13 @@ pub struct ServerInternal {
     /// token of another caller. Absent: no injector may ask, and its every lease lookup is a `401`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub injector: Option<SecretRef>,
+    /// The token of the deployment's model gateway, when it verifies agents' signed model calls
+    /// itself (ADR 0084, amended 2026-12-03): it may read which account pays for a run with
+    /// `GET /internal/runs/{run}/lease`, only with the run's thread token, never the credential,
+    /// and it may do nothing else. At least 32 bytes, and not the token of another caller.
+    /// Absent: no gateway may ask, and its every lookup is a `401`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway: Option<SecretRef>,
 }
 
 /// The bounds of a page of a thread's history (`server.history`, ADR 0059): the route

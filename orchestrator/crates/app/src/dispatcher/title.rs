@@ -169,6 +169,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             user,
             max_tokens: task.max_tokens,
             run: None,
+            thread_token: None,
         };
         let text = self
             .ask_model(

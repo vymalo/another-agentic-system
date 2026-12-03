@@ -46,6 +46,9 @@ const MAX_ERROR_CHARS: usize = 300;
 /// injector can name another lease. The person and the account come from the binding a trusted
 /// writer made, never from this header.
 const X_RUN_ID: &str = "x-run-id";
+/// The thread token beside the run id (ADR 0084, amended 2026-12-03): the injector resolves the
+/// lease only with a token of the run's thread minted for the run's agent.
+const X_THREAD_TOKEN: &str = "x-thread-token";
 
 /// How to reach the endpoint.
 #[derive(Clone)]
@@ -399,6 +402,9 @@ impl Endpoint {
         }
         if let Some(run) = &request.run {
             call = call.header(X_RUN_ID, run.as_str());
+        }
+        if let Some(token) = &request.thread_token {
+            call = call.header(X_THREAD_TOKEN, token.expose());
         }
         let response = call.send().await.map_err(transport)?;
         let status = response.status();

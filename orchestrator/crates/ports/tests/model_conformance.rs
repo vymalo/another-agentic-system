@@ -72,6 +72,7 @@ async fn a_scripted_model_says_none_when_it_has_no_script_and_remembers_its_ques
         user: user.into(),
         max_tokens: 8,
         run: None,
+        thread_token: None,
     };
     assert_eq!(model.complete(&ask("one")).await.unwrap(), "A title");
     assert_eq!(model.complete(&ask("two")).await.unwrap(), "NONE");
@@ -96,6 +97,7 @@ async fn no_model_has_nothing_to_answer() {
             user: "u".into(),
             max_tokens: 8,
             run: None,
+            thread_token: None,
         })
         .await
         .unwrap_err();

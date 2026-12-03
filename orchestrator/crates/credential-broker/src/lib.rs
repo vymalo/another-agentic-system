@@ -22,7 +22,9 @@ pub use config::{
     MAX_FLOW_TTL, MAX_LEASE_TTL, MAX_REFRESH_MARGIN, MAX_RESPONSE_BYTES, MAX_TIMEOUT,
 };
 pub use http::{HostLookup, LookupFuture, SystemLookup};
-pub use routes::{BindBody, MAX_FIELD_CHARS, RunCallerAuth, SharedTokens, router};
+pub use routes::{
+    BindBody, MAX_FIELD_CHARS, RunCallerAuth, SharedTokens, THREAD_TOKEN_HEADER, router,
+};
 pub use run_client::{DEFAULT_BIND_TIMEOUT, RunBindingClient, deadline_in};
 pub use run_leases::{LEASE_TTL, MAX_BINDING, RunLeaseBroker};
 

@@ -13,6 +13,11 @@
 //! run_already_bound`, never a re-point. Nothing here is the spend: the ledger settles against
 //! the account the injector stamped, once per lease.
 //!
+//! Since ADR 0084's amendment of 2026-12-03 the lease id alone opens nothing: the injector lends
+//! the lease only with a thread token of the lease's thread minted for its agent. The worker mints
+//! one with the deployment's thread-tools keys, for this call alone (it lives as long as the lease,
+//! names a message id of its own and goes to no agent), and sends it beside the lease id.
+//!
 //! A binding that cannot be had is **not** a title that cannot be had: the row is left to be
 //! retried, and the model is not asked. Proceeding without a lease would be refused by the
 //! injector as an unauthenticated call (or, worse, be billed to nobody at an endpoint that does
@@ -23,7 +28,7 @@ use std::time::Duration;
 use orch_core::{Classify, ErrorClass, TaskKind, report};
 use orch_ports::{
     ChatModel, ChatRequest, ModelError, OutboxItem, Ports, RunBinding, RunBindings, RunId,
-    ThreadStore,
+    ThreadStore, ToolSecret,
 };
 
 use super::{DispatchError, Dispatcher};
@@ -57,11 +62,12 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         request: &ChatRequest,
         failure: &str,
     ) -> Result<Option<String>, DispatchError> {
-        let Some(run) = self.bind_utility_lease(row, kind, task).await? else {
+        let Some((run, thread_token)) = self.bind_utility_lease(row, kind, task).await? else {
             return Ok(None);
         };
         let request = ChatRequest {
             run: Some(run.clone()),
+            thread_token,
             ..request.clone()
         };
         let answer = self.ask_under(row, task, &request, failure).await;
@@ -114,13 +120,14 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// a different person for it is the broker's `409 run_already_bound`.
     ///
     /// A thread that is gone asks nothing (`Ok(None)`): the caller's own read has already decided,
-    /// or the row ends with the thread.
+    /// or the row ends with the thread. Beside the lease id it answers the thread token the call
+    /// carries ([`Self::utility_thread_token`]).
     async fn bind_utility_lease(
         &self,
         row: &OutboxItem,
         kind: TaskKind,
         task: &TaskSettings,
-    ) -> Result<Option<RunId>, DispatchError> {
+    ) -> Result<Option<(RunId, Option<ToolSecret>)>, DispatchError> {
         let Some(thread) = self.store().get_thread(None, row.thread_id).await? else {
             // The thread went away under the row: nothing to title, and a retry cannot help.
             return Ok(None);
@@ -129,10 +136,12 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         let binding = RunBinding {
             run: run.clone(),
             agent: thread.target.agent_id.clone(),
+            thread: row.thread_id,
             person: thread.owner.clone(),
             model: Some(task.endpoint.clone()),
             expires_at: super::add(self.now(), UTILITY_BINDING_TTL),
         };
+        let binding_agent = binding.agent.clone();
         match self.run_bindings.bind(binding).await {
             Ok(()) => {
                 // Never the person: the account is the injector's, and a log is not a ledger.
@@ -141,7 +150,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     thread = %row.thread_id,
                     "the utility call's lease is bound"
                 );
-                Ok(Some(run))
+                let token = self.utility_thread_token(&binding_agent, &run, row, thread.job.number);
+                Ok(Some((run, token)))
             }
             Err(e) => {
                 tracing::warn!(
@@ -151,6 +161,47 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     "the utility call's lease could not be bound; the row waits and no model is asked"
                 );
                 Err(DispatchError::Lease(e.to_string()))
+            }
+        }
+    }
+
+    /// The thread token of a utility call: the lease's thread, minted for the lease's agent, as
+    /// the addressed agent (`main`), for the message id `<lease id>` and as long as the lease
+    /// lives. `None` when the deployment has no thread-tools keys (an injector that checks the
+    /// token then refuses the call: fail closed) or the claims do not agree, which is logged.
+    fn utility_thread_token(
+        &self,
+        agent: &orch_core::AgentId,
+        run: &RunId,
+        row: &OutboxItem,
+        job: u32,
+    ) -> Option<ToolSecret> {
+        let keys = self.thread_keys.as_ref()?;
+        let now = self.now();
+        let issued_at = jiff::Timestamp::from_second(now.as_second()).ok()?;
+        let expires_at = super::add(issued_at, UTILITY_BINDING_TTL);
+        let claims = orch_thread_token::Claims {
+            thread: row.thread_id,
+            job: job.max(1),
+            agent: agent.clone(),
+            caller: orch_core::Caller::Main,
+            depth: 0,
+            message_id: run.as_str().to_owned(),
+            issued_at,
+            expires_at,
+        };
+        match orch_thread_token::mint(keys, &claims) {
+            Ok(token) => Some(ToolSecret::new(secrecy::ExposeSecret::expose_secret(
+                &token,
+            ))),
+            Err(e) => {
+                tracing::warn!(
+                    lease = %run,
+                    thread = %row.thread_id,
+                    error = %e,
+                    "the utility call's thread token could not be minted; the call goes without one"
+                );
+                None
             }
         }
     }

@@ -120,9 +120,10 @@ pub use clock::{Clock, IdGen, SystemClock, UuidV7Ids};
 pub use credentials::{
     ACCOUNT_TOMBSTONE, CredentialBroker, CredentialError, CredentialLease, CredentialRef,
     KeepsCredentials, MAX_CREDENTIAL_REF_BYTES, MAX_OAUTH_STATE_BYTES, MIN_OAUTH_STATE_BYTES,
-    ModelCredentials, NoBroker, NoRunBindings, OAuthStart, OAuthState, OAuthStateError,
+    ModelCredentials, NoBroker, NoRunBindings, OAuthStart, OAuthState, OAuthStateError, PAYER_TTL,
     RedirectUri, RedirectUriError, RunBinding, RunBindingError, RunBindingStore, RunBindings,
-    RunCaller, RunId, RunLease, RunLeaseError, RunLeases, account_of,
+    RunCaller, RunId, RunLease, RunLeaseError, RunLeases, RunPayer, ThreadPass, account_of,
+    admit_pass,
 };
 pub use egress::{
     AddressClass, CheckedAddrs, EgressHost, EgressPolicy, EgressRefusal, EgressTarget, HostPattern,

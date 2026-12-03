@@ -65,6 +65,7 @@ fn question(f: &impl ModelFixture) -> ChatRequest {
         user: "Title this: how do I fix the build?".to_owned(),
         max_tokens: 24,
         run: None,
+        thread_token: None,
     }
 }
 

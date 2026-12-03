@@ -17,7 +17,7 @@ use orch_core::{AgentId, ModelPick, ModelPickOffer, ThreadId, ThreadState};
 use orch_ports::memory::MemoryRunLeases;
 use orch_ports::{
     AgentError, Clock as _, RunBinding, RunBindingError, RunBindings, RunCaller, RunId,
-    RunLeaseError, RunLeases, SystemClock, ThreadStore as _, ToolSecret,
+    RunLeaseError, RunLeases, SystemClock, ThreadPass, ThreadStore as _, ToolSecret,
 };
 use serde_json::json;
 use support::*;
@@ -245,13 +245,13 @@ async fn a_call_that_beats_the_bind_parks_and_then_succeeds() {
     let broker = Broker::new();
     // The `slow` turn stays open until its task is terminal, so the run is still bound when the
     // lookup below is made.
-    let _thread = create(&app, &alice(), "coder", "slow job").await;
+    let thread_id = create(&app, &alice(), "coder", "slow job").await.id;
     let run_id = RunId::new("task-1");
     let caller = RunCaller::Injector;
     // The agent's first model call beats the orchestrator's first frame: the injector's lookup is
     // `run_not_bound`, and adam parks the run and retries (ADR 0067 decision 9).
     assert!(matches!(
-        broker.leases.lease(&run_id, &caller).await,
+        broker.leases.lease(&run_id, &caller, None).await,
         Err(RunLeaseError::NotBound)
     ));
     let run = spawn(&app, fast(), broker.clone());
@@ -261,9 +261,15 @@ async fn a_call_that_beats_the_bind_parks_and_then_succeeds() {
         broker.leases.binding(&run_id).is_some().then_some(())
     })
     .await;
+    // The injector forwards the agent's thread token: the pass of the run's thread and agent.
+    let bound = broker.leases.binding(&run_id).unwrap();
+    let pass = ThreadPass {
+        thread: bound.thread,
+        agent: bound.agent.clone(),
+    };
     let lease = broker
         .leases
-        .lease(&run_id, &caller)
+        .lease(&run_id, &caller, Some(&pass))
         .await
         .expect("the run is bound after its first frame");
     assert_eq!(lease.token().expose(), "key-frontier");
@@ -275,6 +281,7 @@ async fn a_call_that_beats_the_bind_parks_and_then_succeeds() {
     );
     let binding = broker.leases.binding(&run_id).unwrap();
     assert_eq!(binding.agent, AgentId::new("coder"));
+    assert_eq!(binding.thread, thread_id, "the run is bound to its thread");
     assert_eq!(binding.person, alice());
     assert_eq!(
         binding.model.as_deref(),
@@ -324,7 +331,14 @@ async fn the_picked_alias_binds_the_endpoint_the_live_card_maps_it_to() {
     );
     let lease = broker
         .leases
-        .lease(&RunId::new("task-1"), &RunCaller::Injector)
+        .lease(
+            &RunId::new("task-1"),
+            &RunCaller::Injector,
+            Some(&ThreadPass {
+                thread: binding.thread,
+                agent: binding.agent.clone(),
+            }),
+        )
         .await
         .expect("the deployment holds a credential for that endpoint");
     assert_eq!(lease.token().expose(), "key-deep");
@@ -376,7 +390,14 @@ async fn a_card_without_an_endpoint_binds_no_model_and_the_lookup_is_unavailable
         matches!(
             broker
                 .leases
-                .lease(&RunId::new("task-1"), &RunCaller::Injector,)
+                .lease(
+                    &RunId::new("task-1"),
+                    &RunCaller::Injector,
+                    Some(&ThreadPass {
+                        thread: binding.thread,
+                        agent: binding.agent.clone(),
+                    }),
+                )
                 .await,
             Err(RunLeaseError::Unavailable(_))
         ),
@@ -566,6 +587,9 @@ async fn an_unbind_is_idempotent() {
         .bind(RunBinding {
             run: run.clone(),
             agent: AgentId::new("coder"),
+            thread: "0190f0a0-0000-7000-8000-00000000c0de"
+                .parse::<ThreadId>()
+                .unwrap(),
             person: alice(),
             model: None,
             expires_at: SystemClock.now() + SignedDuration::from_secs(60),

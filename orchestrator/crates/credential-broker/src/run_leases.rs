@@ -6,8 +6,8 @@ use std::time::Duration;
 use jiff::Timestamp;
 use orch_core::AccountId;
 use orch_ports::{
-    ACCOUNT_TOMBSTONE, ModelCredentials, RunBinding, RunBindingStore, RunCaller, RunId, RunLease,
-    RunLeaseError, RunLeases, account_of,
+    ACCOUNT_TOMBSTONE, ModelCredentials, PAYER_TTL, RunBinding, RunBindingStore, RunCaller, RunId,
+    RunLease, RunLeaseError, RunLeases, RunPayer, ThreadPass, account_of, admit_pass,
 };
 
 /// The longest a lease lives (ADR 0084 decision 3).
@@ -75,7 +75,12 @@ where
         self.bindings.end(run, now, self.cutoff(now)).await
     }
 
-    async fn lease(&self, run: &RunId, caller: &RunCaller) -> Result<RunLease, RunLeaseError> {
+    async fn lease(
+        &self,
+        run: &RunId,
+        caller: &RunCaller,
+        pass: Option<&ThreadPass>,
+    ) -> Result<RunLease, RunLeaseError> {
         let binding = self
             .bindings
             .get(run)
@@ -88,10 +93,15 @@ where
         match caller {
             // The orchestrator and the injector read the lease; an agent never does, its own run
             // included (ADR 0084 decision 2, amended 2026-11-24): the binding names the agent, it
-            // does not authorise it.
+            // does not authorise it. The gateway reads the payer, never the credential.
             RunCaller::Orchestrator | RunCaller::Injector => {}
-            RunCaller::Agent(_) | RunCaller::Meter => return Err(RunLeaseError::NotBound),
+            RunCaller::Agent(_) | RunCaller::Meter | RunCaller::Gateway => {
+                return Err(RunLeaseError::NotBound);
+            }
         }
+        // The injector forwards a run id the agent chose: it is lent the lease only with a token
+        // of the run's thread minted for the run's agent (ADR 0084, amended 2026-12-03).
+        admit_pass(&binding, caller, pass)?;
         let account = account_of(&binding.person)?;
         let model = binding
             .model
@@ -105,6 +115,36 @@ where
             .unwrap_or(binding.expires_at)
             .min(binding.expires_at);
         Ok(RunLease::bearer(token, account, expires_at))
+    }
+
+    async fn payer(
+        &self,
+        run: &RunId,
+        caller: &RunCaller,
+        pass: Option<&ThreadPass>,
+    ) -> Result<RunPayer, RunLeaseError> {
+        if *caller != RunCaller::Gateway {
+            return Err(RunLeaseError::NotBound);
+        }
+        let binding = self
+            .bindings
+            .get(run)
+            .await?
+            .ok_or(RunLeaseError::NotBound)?;
+        let now = Timestamp::now();
+        if binding.expires_at <= now {
+            return Err(RunLeaseError::Expired);
+        }
+        admit_pass(&binding, caller, pass)?;
+        let account = account_of(&binding.person)?;
+        let expires_at = now
+            .checked_add(PAYER_TTL)
+            .unwrap_or(binding.expires_at)
+            .min(binding.expires_at);
+        Ok(RunPayer {
+            account,
+            expires_at,
+        })
     }
 
     async fn account(&self, run: &RunId, caller: &RunCaller) -> Result<AccountId, RunLeaseError> {

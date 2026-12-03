@@ -9,8 +9,8 @@ use jiff::Timestamp;
 use orch_core::{AccountId, UserId};
 
 use crate::{
-    ACCOUNT_TOMBSTONE, RunBinding, RunCaller, RunId, RunLease, RunLeaseError, RunLeases,
-    ToolSecret, account_of,
+    ACCOUNT_TOMBSTONE, PAYER_TTL, RunBinding, RunCaller, RunId, RunLease, RunLeaseError, RunLeases,
+    RunPayer, ThreadPass, ToolSecret, account_of, admit_pass,
 };
 
 /// The longest a lease lives (ADR 0084 decision 3).
@@ -28,6 +28,7 @@ struct Entry {
 /// person alone, so the same person may pick another model on a reused task id (ADR 0108).
 fn differs(held: &Entry, binding: &RunBinding) -> bool {
     held.binding.agent != binding.agent
+        || held.binding.thread != binding.thread
         || held.binding.person != binding.person
         || (held.ended_at.is_none() && held.binding.model != binding.model)
 }
@@ -95,6 +96,17 @@ impl MemoryRunLeases {
         Self::new(BTreeMap::from([(model.into(), token)]))
     }
 
+    /// The live binding of `run`, or [`RunLeaseError::NotBound`].
+    fn live(&self, run: &RunId) -> Result<RunBinding, RunLeaseError> {
+        self.bindings.with(|state| {
+            state
+                .get(run)
+                .filter(|entry| entry.ended_at.is_none())
+                .map(|entry| entry.binding.clone())
+                .ok_or(RunLeaseError::NotBound)
+        })
+    }
+
     /// The **live** binding of `run`, if any: what the orchestrator's call left, for a test to
     /// assert. A run that ended has none, whatever its tombstone says.
     pub fn binding(&self, run: &RunId) -> Option<RunBinding> {
@@ -139,14 +151,13 @@ impl RunLeases for MemoryRunLeases {
         })
     }
 
-    async fn lease(&self, run: &RunId, caller: &RunCaller) -> Result<RunLease, RunLeaseError> {
-        let binding = self.bindings.with(|state| {
-            state
-                .get(run)
-                .filter(|entry| entry.ended_at.is_none())
-                .map(|entry| entry.binding.clone())
-                .ok_or(RunLeaseError::NotBound)
-        })?;
+    async fn lease(
+        &self,
+        run: &RunId,
+        caller: &RunCaller,
+        pass: Option<&ThreadPass>,
+    ) -> Result<RunLease, RunLeaseError> {
+        let binding = self.live(run)?;
         let now = Timestamp::now();
         if binding.expires_at <= now {
             return Err(RunLeaseError::Expired);
@@ -155,8 +166,11 @@ impl RunLeases for MemoryRunLeases {
             // As the broker: the orchestrator and the injector lease, an agent never does, its own
             // run included (ADR 0084 decision 2, amended 2026-11-24).
             RunCaller::Orchestrator | RunCaller::Injector => {}
-            RunCaller::Agent(_) | RunCaller::Meter => return Err(RunLeaseError::NotBound),
+            RunCaller::Agent(_) | RunCaller::Meter | RunCaller::Gateway => {
+                return Err(RunLeaseError::NotBound);
+            }
         }
+        admit_pass(&binding, caller, pass)?;
         let account = account_of(&binding.person)?;
         let model = binding
             .model
@@ -170,6 +184,32 @@ impl RunLeases for MemoryRunLeases {
             .unwrap_or(binding.expires_at)
             .min(binding.expires_at);
         Ok(RunLease::bearer(token, account, expires_at))
+    }
+
+    async fn payer(
+        &self,
+        run: &RunId,
+        caller: &RunCaller,
+        pass: Option<&ThreadPass>,
+    ) -> Result<RunPayer, RunLeaseError> {
+        if *caller != RunCaller::Gateway {
+            return Err(RunLeaseError::NotBound);
+        }
+        let binding = self.live(run)?;
+        let now = Timestamp::now();
+        if binding.expires_at <= now {
+            return Err(RunLeaseError::Expired);
+        }
+        admit_pass(&binding, caller, pass)?;
+        let account = account_of(&binding.person)?;
+        let expires_at = now
+            .checked_add(PAYER_TTL)
+            .unwrap_or(binding.expires_at)
+            .min(binding.expires_at);
+        Ok(RunPayer {
+            account,
+            expires_at,
+        })
     }
 
     async fn account(&self, run: &RunId, caller: &RunCaller) -> Result<AccountId, RunLeaseError> {

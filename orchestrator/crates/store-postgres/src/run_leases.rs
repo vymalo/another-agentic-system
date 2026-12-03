@@ -2,7 +2,7 @@
 //! ends keeps its row as a tombstone (`ended_at`, migration `0035`, ADR 0108 decision 6).
 
 use jiff::Timestamp;
-use orch_core::{AgentId, UserId};
+use orch_core::{AgentId, ThreadId, UserId};
 use orch_ports::{RunBinding, RunBindingStore, RunId, RunLeaseError};
 
 use crate::codec::to_db;
@@ -35,8 +35,8 @@ impl PgRunBindings {
     }
 }
 
-/// The columns of a binding: agent, person, model, deadline.
-type BindingRow = (String, String, Option<String>, Timestamp);
+/// The columns of a binding: agent, thread, person, model, deadline.
+type BindingRow = (String, String, String, Option<String>, Timestamp);
 
 fn unavailable(err: SqlError) -> RunLeaseError {
     RunLeaseError::Unavailable(err.to_string())
@@ -50,12 +50,13 @@ impl RunBindingStore for PgRunBindings {
             .await
             .map_err(unavailable)?;
         let written: Result<Option<(String,)>, SqlError> = query_as(
-            "INSERT INTO run_leases (run, agent, person, model, expires_at) \
-             VALUES ($1, $2, $3, $4, $5) \
+            "INSERT INTO run_leases (run, agent, person, model, expires_at, thread) \
+             VALUES ($1, $2, $3, $4, $5, $6) \
              ON CONFLICT (run) DO UPDATE SET model = EXCLUDED.model, \
-                 expires_at = EXCLUDED.expires_at, ended_at = NULL \
+                 expires_at = EXCLUDED.expires_at, ended_at = NULL, thread = EXCLUDED.thread \
              WHERE run_leases.agent = EXCLUDED.agent \
                AND run_leases.person = EXCLUDED.person \
+               AND (run_leases.thread IS NULL OR run_leases.thread = EXCLUDED.thread) \
                AND (run_leases.ended_at IS NOT NULL \
                     OR run_leases.model IS NOT DISTINCT FROM EXCLUDED.model) \
              RETURNING run",
@@ -65,6 +66,7 @@ impl RunBindingStore for PgRunBindings {
         .bind(binding.person.as_str())
         .bind(&binding.model)
         .bind(to_db(binding.expires_at))
+        .bind(binding.thread.to_string())
         .fetch_optional(&mut *tx)
         .await;
         let written = match written {
@@ -124,16 +126,25 @@ impl RunBindingStore for PgRunBindings {
     async fn get(&self, run: &RunId) -> Result<Option<RunBinding>, RunLeaseError> {
         let mut conn = Object::take(self.pool.acquire().await.map_err(unavailable)?);
         let row: Result<Option<BindingRow>, SqlError> = query_as(
-            "SELECT agent, person, model, expires_at FROM run_leases \
-             WHERE run = $1 AND ended_at IS NULL",
+            "SELECT agent, thread, person, model, expires_at FROM run_leases \
+             WHERE run = $1 AND ended_at IS NULL AND thread IS NOT NULL",
         )
         .bind(run.as_str())
         .fetch_optional(&mut *conn)
         .await;
         let row = row.map_err(unavailable)?;
-        Ok(row.map(|(agent, person, model, expires_at)| RunBinding {
+        let Some((agent, thread, person, model, expires_at)) = row else {
+            return Ok(None);
+        };
+        // Written by `upsert` from a `ThreadId`: a value that does not parse is not a binding the
+        // broker may lend on (fail closed).
+        let Ok(thread) = thread.parse::<ThreadId>() else {
+            return Ok(None);
+        };
+        Ok(Some(RunBinding {
             run: run.clone(),
             agent: AgentId(agent),
+            thread,
             person: UserId::new(&person),
             model,
             expires_at,

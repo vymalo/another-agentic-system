@@ -362,6 +362,10 @@ pub struct InternalSettings {
     /// `GET /internal/runs/{run}/lease` (ADR 0084 decision 2). Without it no caller presents as
     /// the injector and its every lookup is a `401`.
     pub injector_token: Option<SecretString>,
+    /// `server.internal.gateway`: the model gateway's token, for the payer of a run on
+    /// `GET /internal/runs/{run}/lease` (ADR 0084, amended 2026-12-03). Without it no caller
+    /// presents as the gateway and its every lookup is a `401`.
+    pub gateway_token: Option<SecretString>,
 }
 
 impl fmt::Debug for InternalSettings {
@@ -371,6 +375,7 @@ impl fmt::Debug for InternalSettings {
             .field("agents", &self.agent_tokens.keys().collect::<Vec<_>>())
             .field("meter", &self.meter_token.is_some())
             .field("injector", &self.injector_token.is_some())
+            .field("gateway", &self.gateway_token.is_some())
             .finish()
     }
 }

@@ -12,16 +12,26 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode, header};
 use jiff::Timestamp;
-use orch_core::AgentId;
-use orch_credential_broker::{RunLeaseBroker, SharedTokens, router};
+use orch_core::{AgentId, Caller, ThreadId};
+use orch_credential_broker::{RunLeaseBroker, SharedTokens, THREAD_TOKEN_HEADER, router};
 use orch_ports::memory::{MemoryModelCredentials, MemoryRunBindingStore};
 use orch_ports::{RunId, RunLeases, ToolSecret};
+use orch_thread_token::{Claims, ThreadToolsKeys, mint};
+use secrecy::{ExposeSecret, SecretString};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
 const ORCHESTRATOR: &str = "orchestrator-token";
 const INJECTOR: &str = "injector-token";
 const METER: &str = "meter-token";
+const GATEWAY: &str = "gateway-token";
+/// The orchestrator's thread-tools key, which signs the thread tokens the injector and the gateway
+/// forward (ADR 0084, amended 2026-12-03).
+const THREAD_KEY: &str = "thread-tools-key-of-at-least-32-bytes-for-tests";
+/// The thread every run of these tests belongs to.
+const THREAD: &str = "0190f0a0-0000-7000-8000-00000000c0de";
+/// Another thread.
+const OTHER_THREAD: &str = "0190f0a0-0000-7000-8000-00000000beef";
 const CODER: &str = "coder-token";
 const CHAT: &str = "chat-token";
 const MODEL: &str = "model-x";
@@ -41,6 +51,34 @@ fn tokens() -> SharedTokens {
     )
     .with_injector(INJECTOR)
     .with_meter(METER)
+    .with_gateway(GATEWAY)
+}
+
+fn thread_keys() -> ThreadToolsKeys {
+    ThreadToolsKeys::new(SecretString::from(THREAD_KEY.to_owned()), None).expect("keys")
+}
+
+/// A thread token of `thread` for `agent`, minted as the orchestrator mints one, with `keys`.
+fn thread_token_with(keys: &ThreadToolsKeys, thread: &str, agent: &str) -> String {
+    let now = Timestamp::from_second(Timestamp::now().as_second()).expect("now");
+    let claims = Claims {
+        thread: thread.parse::<ThreadId>().expect("a thread id"),
+        job: 1,
+        agent: AgentId(agent.to_owned()),
+        caller: Caller::Main,
+        depth: 0,
+        message_id: "message-1".to_owned(),
+        issued_at: now,
+        expires_at: now + Duration::from_secs(600),
+    };
+    mint(keys, &claims)
+        .expect("mint")
+        .expose_secret()
+        .to_owned()
+}
+
+fn thread_token(thread: &str, agent: &str) -> String {
+    thread_token_with(&thread_keys(), thread, agent)
 }
 
 fn broker() -> Arc<RunLeaseBroker<MemoryRunBindingStore, MemoryModelCredentials>> {
@@ -59,7 +97,10 @@ fn app() -> (
     Arc<RunLeaseBroker<MemoryRunBindingStore, MemoryModelCredentials>>,
 ) {
     let leases = broker();
-    (router(leases.clone(), Arc::new(tokens())), leases)
+    (
+        router(leases.clone(), Arc::new(tokens()), Some(thread_keys())),
+        leases,
+    )
 }
 
 fn at(offset: Duration) -> String {
@@ -70,6 +111,7 @@ fn bind_body(run: &str, agent: &str, expires_at: &str) -> String {
     json!({
         "run": run,
         "agent": agent,
+        "thread": THREAD,
         "person": PERSON,
         "model": MODEL,
         "expiresAt": expires_at,
@@ -116,6 +158,7 @@ async fn bind_model(
     let body = json!({
         "run": run,
         "agent": agent,
+        "thread": THREAD,
         "person": PERSON,
         "model": model,
         "expiresAt": expires_at,
@@ -129,12 +172,33 @@ async fn bind_model(
     .0
 }
 
+/// A lease lookup with `token`; the injector and the gateway forward a thread token of [`THREAD`]
+/// minted for `coder`, as they do for a run of that agent.
 async fn lease(app: &Router, run: &str, token: Option<&str>) -> (StatusCode, HeaderMap, String) {
-    call(
-        app,
-        request("GET", &format!("/internal/runs/{run}/lease"), token, None),
-    )
-    .await
+    let forwarded =
+        matches!(token, Some(INJECTOR | GATEWAY)).then(|| thread_token(THREAD, "coder"));
+    lease_with(app, run, token, forwarded.as_deref()).await
+}
+
+/// A lease lookup with `token` and, when given, `thread_token` in [`THREAD_TOKEN_HEADER`].
+async fn lease_with(
+    app: &Router,
+    run: &str,
+    token: Option<&str>,
+    thread_token: Option<&str>,
+) -> (StatusCode, HeaderMap, String) {
+    let mut request = request("GET", &format!("/internal/runs/{run}/lease"), token, None);
+    if let Some(thread_token) = thread_token {
+        request.headers_mut().insert(
+            THREAD_TOKEN_HEADER,
+            thread_token.parse().expect("a header value"),
+        );
+    }
+    call(app, request).await
+}
+
+fn code(body: &str) -> Value {
+    serde_json::from_str::<Value>(body).expect("JSON")["code"].clone()
 }
 
 async fn account(app: &Router, run: &str, token: Option<&str>) -> (StatusCode, HeaderMap, String) {
@@ -295,6 +359,7 @@ async fn the_account_id_is_in_the_lease_and_in_no_refusal() {
         .bind(orch_ports::RunBinding {
             run: orch_ports::RunId::new("run-dbg"),
             agent: orch_core::AgentId("coder".to_owned()),
+            thread: THREAD.parse().expect("a thread id"),
             person: orch_core::UserId::new("acc-00000000deadbeef"),
             model: Some(MODEL.to_owned()),
             expires_at: Timestamp::now() + Duration::from_secs(60),
@@ -305,6 +370,10 @@ async fn the_account_id_is_in_the_lease_and_in_no_refusal() {
         .lease(
             &orch_ports::RunId::new("run-dbg"),
             &orch_ports::RunCaller::Injector,
+            Some(&orch_ports::ThreadPass {
+                thread: THREAD.parse().expect("a thread id"),
+                agent: orch_core::AgentId("coder".to_owned()),
+            }),
         )
         .await
         .expect("lease");
@@ -421,6 +490,7 @@ async fn a_deleted_binding_is_run_not_bound_and_an_expired_one_is_lease_expired(
         .bind(orch_ports::RunBinding {
             run: RunId::new("run-6"),
             agent: AgentId("coder".to_owned()),
+            thread: THREAD.parse().expect("a thread id"),
             person: orch_core::UserId::new(PERSON),
             model: Some(MODEL.to_owned()),
             expires_at: Timestamp::now() - Duration::from_secs(5),
@@ -507,6 +577,7 @@ async fn a_run_bound_to_one_endpoint_is_not_re_pointed_to_another() {
                 json!({
                     "run": "run-12",
                     "agent": "coder",
+                    "thread": THREAD,
                     "person": PERSON,
                     "model": "model-y",
                     "expiresAt": expires_at,
@@ -541,7 +612,7 @@ async fn each_binding_leases_the_credential_of_the_endpoint_the_caller_named() {
         MemoryRunBindingStore::default(),
         credentials,
     ));
-    let app = router(leases, Arc::new(tokens()));
+    let app = router(leases, Arc::new(tokens()), Some(thread_keys()));
     let expires_at = at(Duration::from_secs(60));
     assert_eq!(
         bind_model(&app, "run-13", "coder", "model-x", &expires_at).await,
@@ -648,6 +719,7 @@ async fn bind_person(app: &Router, run: &str, person: &str) -> StatusCode {
     let body = json!({
         "run": run,
         "agent": "coder",
+        "thread": THREAD,
         "person": person,
         "model": MODEL,
         "expiresAt": at(Duration::from_secs(60)),
@@ -723,7 +795,7 @@ async fn a_run_ended_past_the_bound_is_run_not_bound() {
         RunLeaseBroker::new(MemoryRunBindingStore::default(), credentials)
             .with_tombstone_retention(Duration::ZERO),
     );
-    let app = router(leases, Arc::new(tokens()));
+    let app = router(leases, Arc::new(tokens()), Some(thread_keys()));
     assert_eq!(
         bind_person(&app, "run-t2", PERSON).await,
         StatusCode::NO_CONTENT
@@ -736,4 +808,142 @@ async fn a_run_ended_past_the_bound_is_run_not_bound() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (status, _, body) = account(&app, "run-t2", Some(METER)).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+}
+
+#[tokio::test]
+async fn the_injector_is_lent_nothing_without_the_runs_thread_token() {
+    let (app, _) = app();
+    bind(&app, "run-t1", "coder", &at(Duration::from_secs(60))).await;
+    let (status, _, body) = lease_with(&app, "run-t1", Some(INJECTOR), None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    assert_eq!(code(&body), "thread_token_required");
+
+    let other_key = ThreadToolsKeys::new(
+        SecretString::from("another-key-of-at-least-32-bytes-long-here".to_owned()),
+        None,
+    )
+    .expect("keys");
+    for (case, forwarded) in [
+        ("not a token", "not-a-token".to_owned()),
+        (
+            "another key's token",
+            thread_token_with(&other_key, THREAD, "coder"),
+        ),
+    ] {
+        let (status, _, body) = lease_with(&app, "run-t1", Some(INJECTOR), Some(&forwarded)).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{case}: {body}");
+        assert_eq!(code(&body), "thread_token_invalid", "{case}");
+    }
+
+    for (case, forwarded) in [
+        ("another thread", thread_token(OTHER_THREAD, "coder")),
+        ("another agent", thread_token(THREAD, "chat")),
+    ] {
+        let (status, _, body) = lease_with(&app, "run-t1", Some(INJECTOR), Some(&forwarded)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{case}: {body}");
+        assert_eq!(code(&body), "thread_mismatch", "{case}");
+        assert!(
+            !body.contains(PERSON) && !body.contains("model-bearer"),
+            "{body}"
+        );
+    }
+
+    let (status, _, body) = lease(&app, "run-t1", Some(INJECTOR)).await;
+    assert_eq!(status, StatusCode::OK, "the run's own token: {body}");
+    // The orchestrator reads its own lease without one.
+    let (status, _, _) = lease_with(&app, "run-t1", Some(ORCHESTRATOR), None).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_deployment_without_thread_keys_lends_the_injector_nothing() {
+    let app = router(broker(), Arc::new(tokens()), None);
+    bind(&app, "run-t2", "coder", &at(Duration::from_secs(60))).await;
+    let (status, _, body) = lease(&app, "run-t2", Some(INJECTOR)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    assert_eq!(code(&body), "thread_token_invalid");
+}
+
+#[tokio::test]
+async fn the_gateway_gets_the_payer_and_never_the_credential() {
+    let (app, _) = app();
+    bind(&app, "run-t3", "coder", &at(Duration::from_secs(60))).await;
+    let (status, headers, body) = lease(&app, "run-t3", Some(GATEWAY)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        headers
+            .get(header::CACHE_CONTROL)
+            .and_then(|v| v.to_str().ok()),
+        Some("no-store")
+    );
+    let answer: Value = serde_json::from_str(&body).expect("JSON");
+    assert_eq!(answer["accountId"], PERSON);
+    assert!(answer["expiresAt"].is_string());
+    assert!(answer.get("token").is_none(), "no credential: {body}");
+    assert!(!body.contains("model-bearer"), "{body}");
+
+    let (status, _, body) = lease_with(&app, "run-t3", Some(GATEWAY), None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(code(&body), "thread_token_required");
+    let forwarded = thread_token(OTHER_THREAD, "coder");
+    let (status, _, body) = lease_with(&app, "run-t3", Some(GATEWAY), Some(&forwarded)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(code(&body), "thread_mismatch");
+    let (status, _, body) = lease(&app, "never-bound", Some(GATEWAY)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(code(&body), "run_not_bound");
+
+    // The gateway binds nothing, unbinds nothing and reads no account of the meter's.
+    let (status, _, _) = call(
+        &app,
+        request(
+            "POST",
+            "/internal/runs",
+            Some(GATEWAY),
+            Some(bind_body("run-t4", "coder", &at(Duration::from_secs(60)))),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _, _) = account(&app, "run-t3", Some(GATEWAY)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_binding_names_its_thread() {
+    let (app, _) = app();
+    for bad in [
+        json!({"run": "run-t5", "agent": "coder", "person": PERSON, "model": MODEL,
+               "expiresAt": at(Duration::from_secs(60))}),
+        json!({"run": "run-t5", "agent": "coder", "thread": "not-a-uuid", "person": PERSON,
+               "model": MODEL, "expiresAt": at(Duration::from_secs(60))}),
+    ] {
+        let (status, _, _) = call(
+            &app,
+            request(
+                "POST",
+                "/internal/runs",
+                Some(ORCHESTRATOR),
+                Some(bad.to_string()),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+    }
+    bind(&app, "run-t5", "coder", &at(Duration::from_secs(60))).await;
+    let moved = json!({"run": "run-t5", "agent": "coder", "thread": OTHER_THREAD,
+                       "person": PERSON, "model": MODEL,
+                       "expiresAt": at(Duration::from_secs(60))});
+    let (status, _, body) = call(
+        &app,
+        request(
+            "POST",
+            "/internal/runs",
+            Some(ORCHESTRATOR),
+            Some(moved.to_string()),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(code(&body), "run_already_bound");
 }
