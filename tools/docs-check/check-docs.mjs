@@ -14,7 +14,8 @@
 //      ADR 0113), and a page still mixed with one is named in MIXED_PAGES until it is split — then it must leave the
 //      list, which is what keeps the list shrinking — and
 //   9. every file under .agents/docs/ pairs with the page at the same relative path under docs/, each linking the
-//      other, unless it is one of the agents-only files.
+//      other, unless it is one of the agents-only files, and
+//  10. no page is over 2,400 words (a ten-minute read), unless OVER_LIMIT names it until it is split.
 // Usage (from the repo root):  npm --prefix tools/docs-check ci && node tools/docs-check/check-docs.mjs
 // Exits 1 on any failure, listing file:line for each.
 import fs from 'node:fs';
@@ -83,7 +84,7 @@ const MIXED_PAGES = new Set([
 ]);
 // Dated records keep their evidence as written (ADR 0113, decision 1): the ADRs, and a review of a vendor or a
 // dependency whose whole point is the commit it was checked at.
-const isDatedRecord = (relPosix) => relPosix.startsWith('docs/decisions/') || /^docs\/vendor-check-\d{4}-\d{2}-\d{2}\.md$/.test(relPosix);
+const isDatedRecord = (relPosix) => /^docs\/vendor-check-\d{4}-\d{2}-\d{2}\.md$/.test(relPosix);
 // Any `name.ext:12` whose extension is a file a change is made in. A list rather than "any word after a dot", which
 // would read a JSON field (`job.attempt:1`) or a host:port as a citation; `127.0.0.1:9000` and `3.5:1` never match
 // either, and a match inside a URL is skipped below.
@@ -383,6 +384,59 @@ if (fs.existsSync(agentsDocs)) {
 // asserted, not only printed.
 if (pairs === 0) failures.push('.agents/docs:1 no pair checked: the agents\' pages pair with docs/, so at least one exists');
 
+// No page is longer than a ten-minute read: 2,400 words, counted as `wc -w` counts them (code blocks included). Not
+// counted: the changelog, licence texts, vendored skills (a `skills/` folder under a dot folder), the generated site, and
+// the agents' runtime prompts (dev/coder/agent/, dev/agents/, deploy/chart/files/), which are inputs, not docs. A page
+// still over the limit is named in OVER_LIMIT until it is split, and must leave the list once it is under it, so the
+// list can only shrink. The docs/api/ pages are there because tests and the site's tools read them as they are.
+const PAGE_WORDS = 2400;
+const OVER_LIMIT = new Set([
+  'docs/api/README.md',
+  'docs/api/access-tier-v1.md',
+  'docs/api/agui.md',
+  'docs/api/attachments.md',
+  'docs/api/child-sessions-v1.md',
+  'docs/api/commands-v1.md',
+  'docs/api/config.md',
+  'docs/api/examples/README.md',
+  'docs/api/extensions.md',
+  'docs/api/history.md',
+  'docs/api/locale-v1.md',
+  'docs/api/mentions-v1.md',
+  'docs/api/model-injector.md',
+  'docs/api/model-relay-v1.md',
+  'docs/api/network-tier-v1.md',
+  'docs/api/projects-v1.md',
+  'docs/api/prompts-v1.md',
+  'docs/api/signed-tool-requests-v1.md',
+  'docs/api/signed-turns-v1.md',
+  'docs/api/steps-v1.md',
+  'docs/api/text-stream-v1.md',
+  'docs/api/thread-markdown-v1.md',
+  'docs/api/thread-search-v1.md',
+  'docs/api/thread-tools-v1.md',
+  'docs/api/ui-catalog-v1.md',
+  'docs/api/ui-catalog-v2.md',
+  'docs/api/uploads-v1.md',
+  'docs/api/usage-v1.md',
+  'docs/api/webhooks.md',
+]);
+const notCounted = (relPosix) => /(^|\/)(CHANGELOG|LICEN[CS]E)[^/]*$/.test(relPosix)
+  || /^third-party-licenses\//.test(relPosix)
+  || /^\.[^/]+\/skills\//.test(relPosix)
+  || /^(dev\/coder\/agent|dev\/agents|deploy\/chart\/files)\//.test(relPosix);
+let pagesCounted = 0;
+for (const file of markdownFiles(root)) {
+  const relPosix = path.relative(root, file).split(path.sep).join('/');
+  if (notCounted(relPosix)) continue;
+  pagesCounted++;
+  const words = fs.readFileSync(file, 'utf8').split(/\s+/).filter(Boolean).length;
+  if (OVER_LIMIT.has(relPosix)) {
+    if (words <= PAGE_WORDS) failures.push(`${relPosix}:1 is ${words} words, under the limit: remove it from OVER_LIMIT (the list can only shrink)`);
+  } else if (words > PAGE_WORDS) {
+    failures.push(`${relPosix}:1 is ${words} words, over the ${PAGE_WORDS}-word limit (a ten-minute read): split it by topic`);
+  }
+}
 // Every crate documents itself: a directory under these roots with a Cargo.toml needs a
 // README.md, updated in the same change as any change to its public API, environment
 // variables or tests (CLAUDE.md, "Code").
@@ -402,7 +456,7 @@ for (const crateRoot of crateRoots) {
   }
 }
 
-console.log(`${diagrams} diagrams, ${links} relative links, ${anchors} anchors, ${images} image paths, ${crates} crate READMEs, ${statuses} extension statuses, ${pairs} docs pairs checked`);
+console.log(`${pagesCounted} pages within ${PAGE_WORDS} words or listed, ${diagrams} diagrams, ${links} relative links, ${anchors} anchors, ${images} image paths, ${crates} crate READMEs, ${statuses} extension statuses, ${pairs} docs pairs checked`);
 if (failures.length) {
   console.error(failures.join('\n'));
   console.error(`${failures.length} problem(s)`);
