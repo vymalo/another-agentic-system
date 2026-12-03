@@ -100,6 +100,9 @@ fn surface_routes<P: orch_ports::Ports>(
             let intake = orch_surface_agui::Intake {
                 signing_clients: Arc::from(cfg.auth.signing_clients.clone()),
                 public_origin: cfg.public_origin.as_deref().map(Arc::from),
+                // `server.basePath` (the router nests every surface under it): the `href` of a
+                // kept file names it
+                route_prefix: Arc::from(cfg.route_prefix.as_str()),
             };
             Ok(orch_surface_agui::routes(
                 Arc::clone(app),
@@ -796,7 +799,9 @@ fn host_authorities(cfg: &Config, bound: SocketAddr) -> Option<Vec<String>> {
 const DEFAULT_API_DOC: &str =
     "https://github.com/vymalo/another-agentic-system/blob/main/docs/api/README.md";
 
-/// The public API catalogue (ADR 0117): the file's `catalog` section, or one entry for the resource API at `/api`.
+/// The public API catalogue (ADR 0117): the file's `catalog` section, or one entry for the resource API at `/api`
+/// under `server.basePath` (`prefix`, empty at the root; the catalogue itself is served under it too, and the
+/// `status` link names `/healthz`, which is not).
 /// The origin is `catalog.baseUrl`, else `server.publicOrigin`, else the address the listener holds
 /// (`localhost` for an unspecified one), which is right on a developer's machine and is why a deployment sets
 /// one of the first two. The rules refuse the whole file when one is broken; a refusal names the key, never a value.
@@ -804,6 +809,7 @@ fn api_catalog(
     section: Option<&orch_config::Catalog>,
     public_origin: Option<&str>,
     bound: SocketAddr,
+    prefix: &str,
 ) -> Result<orch_api::Catalog, ConfigError> {
     use orch_api::{ApiSpec, CatalogSpec, LinkSpec};
     let link = |link: &orch_config::CatalogLink| LinkSpec {
@@ -839,7 +845,7 @@ fn api_catalog(
             })
             .collect(),
         None => vec![ApiSpec {
-            anchor: "/api".to_owned(),
+            anchor: format!("{prefix}/api"),
             title: "another-agentic-system chat API".to_owned(),
             service_desc: Vec::new(),
             service_doc: vec![LinkSpec {
@@ -863,7 +869,7 @@ fn api_catalog(
             .unwrap_or_default(),
         max_age_secs: section.and_then(|section| section.max_age_secs),
     };
-    orch_api::Catalog::new(&spec)
+    orch_api::Catalog::under(&spec, prefix)
         .map_err(|errors| ConfigError::Document(errors.iter().map(ToString::to_string).collect()))
 }
 
@@ -921,7 +927,11 @@ fn control_plane_router(
             cfg.catalog.as_ref(),
             cfg.public_origin.as_deref(),
             bound,
+            &cfg.route_prefix,
         )?),
+        // `server.basePath`: every route but the probes and the metrics is nested under it, and
+        // nothing is served at the old paths (the owner's decision of 2026-12-03)
+        base_path: (!cfg.route_prefix.is_empty()).then(|| cfg.route_prefix.clone()),
         // the same list and origin the AG-UI surface is given (ADR 0087): `startChildSession`
         // asks the list and keeps the claims `server.publicOrigin` gives them an `aud` for
         signing_clients: cfg.auth.signing_clients.clone(),
@@ -1309,7 +1319,7 @@ mod tests {
     #[test]
     fn the_catalogue_defaults_to_the_resource_api_at_the_origin_it_is_given() {
         let bound: SocketAddr = "127.0.0.1:8080".parse().unwrap();
-        let from_the_address = api_catalog(None, None, bound).unwrap();
+        let from_the_address = api_catalog(None, None, bound, "").unwrap();
         assert_eq!(
             from_the_address.url(),
             "http://127.0.0.1:8080/.well-known/api-catalog"
@@ -1326,20 +1336,44 @@ mod tests {
         // an unspecified address is no origin a client can reach: `localhost`, as the host guard names it
         let unspecified: SocketAddr = "0.0.0.0:9000".parse().unwrap();
         assert_eq!(
-            api_catalog(None, None, unspecified).unwrap().url(),
+            api_catalog(None, None, unspecified, "").unwrap().url(),
             "http://localhost:9000/.well-known/api-catalog"
         );
         let v6: SocketAddr = "[::1]:9000".parse().unwrap();
         assert_eq!(
-            api_catalog(None, None, v6).unwrap().url(),
+            api_catalog(None, None, v6, "").unwrap().url(),
             "http://[::1]:9000/.well-known/api-catalog"
         );
         // the deployment's own origin wins over the address
         assert_eq!(
-            api_catalog(None, Some("https://chat.example.test"), unspecified)
+            api_catalog(None, Some("https://chat.example.test"), unspecified, "")
                 .unwrap()
                 .url(),
             "https://chat.example.test/.well-known/api-catalog"
+        );
+    }
+
+    #[test]
+    fn under_a_base_path_the_catalogue_and_its_default_anchor_are_under_it_and_health_is_not() {
+        let bound: SocketAddr = "127.0.0.1:8080".parse().unwrap();
+        let catalog = api_catalog(None, Some("https://host.example.test"), bound, "/chat").unwrap();
+        assert_eq!(
+            catalog.url(),
+            "https://host.example.test/chat/.well-known/api-catalog"
+        );
+        let document = linkset(&catalog);
+        assert_eq!(
+            document["linkset"][0]["anchor"],
+            "https://host.example.test/chat/.well-known/api-catalog"
+        );
+        assert_eq!(
+            document["linkset"][1]["anchor"],
+            "https://host.example.test/chat/api"
+        );
+        // the probes stay at the root
+        assert_eq!(
+            document["linkset"][1]["status"][0]["href"],
+            "https://host.example.test/healthz"
         );
     }
 
@@ -1364,8 +1398,13 @@ mod tests {
             catalogs: Vec::new(),
             max_age_secs: Some(60),
         };
-        let catalog =
-            api_catalog(Some(&section), Some("https://other.example.test"), bound).unwrap();
+        let catalog = api_catalog(
+            Some(&section),
+            Some("https://other.example.test"),
+            bound,
+            "",
+        )
+        .unwrap();
         assert_eq!(
             catalog.url(),
             "https://api.example.test/.well-known/api-catalog"
@@ -1376,7 +1415,7 @@ mod tests {
         );
         let mut broken = section;
         broken.apis.as_mut().unwrap()[0].status = vec![link("/admin/zzz")];
-        let error = api_catalog(Some(&broken), None, bound)
+        let error = api_catalog(Some(&broken), None, bound, "")
             .unwrap_err()
             .to_string();
         assert!(

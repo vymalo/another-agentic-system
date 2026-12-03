@@ -601,6 +601,74 @@ fn the_callback_is_the_public_url_and_the_path_unless_a_url_is_given() {
 }
 
 #[test]
+fn under_a_base_path_the_callback_and_the_document_are_under_it() {
+    let base = "  publicUrl: https://chat.example.com\n  basePath: /chat\n";
+    let derived = load(&oauth_file(base, ""), &with_keys()).unwrap();
+    assert_eq!(
+        derived.config.oauth_callback_path(),
+        "/chat/api/user-tool-servers/oauth/callback"
+    );
+    assert_eq!(
+        derived.config.user_tool_callback_url().as_deref(),
+        Some("https://chat.example.com/chat/api/user-tool-servers/oauth/callback")
+    );
+    // an explicit address names the base path too: the old path is served no more
+    let at_the_root = lines(load(
+        &oauth_file(
+            base,
+            "    callbackUrl: https://chat.example.com/api/user-tool-servers/oauth/callback\n",
+        ),
+        &with_keys(),
+    ));
+    assert_eq!(at_the_root.len(), 1, "{at_the_root:?}");
+    assert!(
+        at_the_root[0].starts_with(
+            "userToolServers.oauth.callbackUrl: its path must be /chat/api/user-tool-servers/oauth/callback"
+        ),
+        "{at_the_root:?}"
+    );
+    assert!(
+        load(
+            &oauth_file(
+                base,
+                "    callbackUrl: https://api.example.com/chat/api/user-tool-servers/oauth/callback\n",
+            ),
+            &with_keys(),
+        )
+        .is_ok()
+    );
+    // the document is served under the base path, and what follows it is held to the reserved paths
+    let document = |path: &str| {
+        lines(load(
+            &oauth_file(
+                base,
+                &format!("    clientMetadataUrl: https://chat.example.com{path}\n"),
+            ),
+            &with_keys(),
+        ))
+    };
+    assert!(document("/chat/oauth/client.json").is_empty());
+    for outside in [
+        "/oauth/client.json",
+        "/chat",
+        "/chat/",
+        "/chatty/client.json",
+    ] {
+        let errors = document(outside);
+        assert_eq!(errors.len(), 1, "{outside}: {errors:?}");
+        assert!(
+            errors[0].starts_with(
+                "userToolServers.oauth.clientMetadataUrl: its path must be under server.basePath"
+            ),
+            "{outside}: {errors:?}"
+        );
+    }
+    let errors = document("/chat/api/client.json");
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].contains("its path is under /api"), "{errors:?}");
+}
+
+#[test]
 fn credentials_kept_need_an_address_for_the_browser_to_come_back_to() {
     let errors = lines(load(&oauth_file("", ""), &with_keys()));
     assert_eq!(errors.len(), 1, "{errors:?}");

@@ -48,6 +48,7 @@ fn settings(keyring: bool) -> UserToolsSettings {
             RedirectUri::parse("https://chat.example.com/api/user-tool-servers/oauth/callback")
                 .unwrap(),
         ),
+        route_prefix: String::new(),
         #[cfg(feature = "secrets-pg")]
         keyring: keyring.then(|| {
             use orch_secrets_pg::{KeyBytes, KeyId, Keyring};
@@ -70,14 +71,14 @@ fn settings(keyring: bool) -> UserToolsSettings {
 fn the_redirect_is_built_only_for_the_path_the_router_serves() {
     let served = orch_api::OAUTH_CALLBACK_PATH;
     assert_eq!(served, orch_config::OAUTH_CALLBACK_PATH);
-    let built = callback_redirect(Some(format!("https://chat.example.com{served}")))
+    let built = callback_redirect(Some(format!("https://chat.example.com{served}")), "")
         .unwrap()
         .unwrap();
     assert_eq!(
         built.as_str(),
         "https://chat.example.com/api/user-tool-servers/oauth/callback"
     );
-    assert!(callback_redirect(None).unwrap().is_none());
+    assert!(callback_redirect(None, "").unwrap().is_none());
     for bad in [
         "https://chat.example.com/cb",
         "https://chat.example.com/",
@@ -85,14 +86,38 @@ fn the_redirect_is_built_only_for_the_path_the_router_serves() {
         "https://chat.example.com/API/user-tool-servers/oauth/callback",
         "https://chat.example.com/api/user-tool-servers/oauth%2Fcallback",
     ] {
-        let words = callback_redirect(Some(bad.to_owned())).unwrap_err();
+        let words = callback_redirect(Some(bad.to_owned()), "").unwrap_err();
         assert!(
             words.contains(served) && words.starts_with("userToolServers.oauth.callbackUrl"),
             "{bad}: {words}"
         );
     }
     // an address the port does not take at all is still the port's refusal
-    assert!(callback_redirect(Some("not a url".to_owned())).is_err());
+    assert!(callback_redirect(Some("not a url".to_owned()), "").is_err());
+}
+
+/// Under `server.basePath` the callback is served under it, and the old path is refused here too.
+#[test]
+fn under_a_base_path_the_redirect_is_built_only_for_the_path_under_it() {
+    let built = callback_redirect(
+        Some("https://host.example.com/chat/api/user-tool-servers/oauth/callback".to_owned()),
+        "/chat",
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        built.as_str(),
+        "https://host.example.com/chat/api/user-tool-servers/oauth/callback"
+    );
+    let words = callback_redirect(
+        Some("https://host.example.com/api/user-tool-servers/oauth/callback".to_owned()),
+        "/chat",
+    )
+    .unwrap_err();
+    assert!(
+        words.contains("/chat/api/user-tool-servers/oauth/callback"),
+        "{words}"
+    );
 }
 
 /// The database of a test schema, as a URL the secret store connects to.

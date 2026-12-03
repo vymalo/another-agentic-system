@@ -539,6 +539,14 @@ pub struct Server {
     /// client is refused. A hard cutover raises it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_client_version: Option<String>,
+    /// The path every route of the orchestrator is served under but the probes (`/healthz`,
+    /// `/readyz`) and the metrics (`/metrics`), so that several services can share one host
+    /// behind an edge. Default `/`: the routes are where they always were (`/api`, `/agui`, ...).
+    /// `/chat` serves `/chat/api/...`, `/chat/agui/...` and the rest, and nothing at the old paths.
+    /// It starts with `/`, has no trailing slash (but `/` itself), and no empty, `.` or `..`
+    /// segment, query, fragment, percent sign or space. See `docs/api/config.md`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_path: Option<String>,
     /// What one page of a thread's history may hold (ADR 0059, `docs/api/history.md`).
     #[serde(default)]
     pub history: ServerHistory,
@@ -674,6 +682,7 @@ impl Default for Server {
             environment: Environment::default(),
             cors: None,
             min_client_version: None,
+            base_path: None,
             history: ServerHistory::default(),
             internal: None,
         }
@@ -2150,7 +2159,27 @@ impl Config {
             return Some(url.clone());
         }
         let origin = url::Url::parse(self.server.public_url.as_deref()?).ok()?;
-        origin.join(OAUTH_CALLBACK_PATH).ok().map(String::from)
+        origin
+            .join(&self.oauth_callback_path())
+            .ok()
+            .map(String::from)
+    }
+
+    /// `server.basePath` as the routes use it: the empty string for the root (`/`, the default),
+    /// else the path as written (`/chat`). A path the orchestrator serves is this and the route's
+    /// own path (`/api/threads`). Not checked here: the rules do that.
+    #[must_use]
+    pub fn route_prefix(&self) -> &str {
+        match self.server.base_path.as_deref() {
+            None | Some("/") => "",
+            Some(path) => path,
+        }
+    }
+
+    /// The path the OAuth callback is served at: `server.basePath` and [`OAUTH_CALLBACK_PATH`].
+    #[must_use]
+    pub fn oauth_callback_path(&self) -> String {
+        format!("{}{OAUTH_CALLBACK_PATH}", self.route_prefix())
     }
 }
 

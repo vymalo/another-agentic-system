@@ -68,7 +68,10 @@ pub(crate) async fn upload_attachment<P: Ports>(
             &bytes,
         )
         .await?;
-    let url = format!("/api/threads/{thread}/artifacts/{}", kept.sha256);
+    let url = format!(
+        "{}/api/threads/{thread}/artifacts/{}",
+        state.route_prefix, kept.sha256
+    );
     let location = HeaderValue::from_str(&url).map_err(|_| {
         ApiError::from(Problem::new(
             StatusCode::INTERNAL_SERVER_ERROR,

@@ -199,8 +199,9 @@ async fn fold<P: Ports>(
         max_page_bytes: settings.max_page_bytes,
     };
     let started = Instant::now();
-    let mut history =
-        History::new(meta_of(thread), window, limits, thread.last_seq).with_file_route(files);
+    let mut history = History::new(meta_of(thread), window, limits, thread.last_seq)
+        .with_file_route(files)
+        .with_route_prefix(std::sync::Arc::clone(&state.intake.route_prefix));
     let mut folded = 0_u64;
     let mut log = log;
     while let Some(event) = log.next().await {

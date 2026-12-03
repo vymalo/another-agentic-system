@@ -71,6 +71,9 @@ pub struct UserToolsSettings {
     /// .callbackUrl`, or `server.publicUrl` and the callback's path. `None` only when the file gives
     /// neither, which the file's rules refuse while credentials are kept.
     pub callback: Option<RedirectUri>,
+    /// `server.basePath` as a prefix (empty at the root): the callback and the document are served
+    /// under it, like every route but the probes.
+    pub route_prefix: String,
     /// The keys of `secrets.pg`, with `secrets.pg.current` the one that seals. `None`: the file has
     /// no `secrets` section, and credentials cannot be kept.
     #[cfg(feature = "secrets-pg")]
@@ -119,13 +122,15 @@ impl std::fmt::Debug for OpenBaoSettings {
 /// .callbackUrl`, or `server.publicUrl` and the callback's path). The file's rules have checked the
 /// shape and the path; this is the second look, where the address becomes the `redirect_uri` of every
 /// authorization and the only redirect of the Client ID Metadata Document: **its path is the one the
-/// router serves the callback at** ([`orch_api::OAUTH_CALLBACK_PATH`]) or the process does not start,
-/// because any other path ends every authorization at a 404.
+/// router serves the callback at** (`prefix`, which is `server.basePath`, and
+/// [`orch_api::OAUTH_CALLBACK_PATH`]) or the process does not start, because any other path ends
+/// every authorization at a 404.
 ///
 /// # Errors
 /// The words for the operator, naming the key and the path that is served.
-fn callback_redirect(url: Option<String>) -> Result<Option<RedirectUri>, String> {
-    let served = orch_api::OAUTH_CALLBACK_PATH;
+fn callback_redirect(url: Option<String>, prefix: &str) -> Result<Option<RedirectUri>, String> {
+    let served = format!("{prefix}{}", orch_api::OAUTH_CALLBACK_PATH);
+    let served = served.as_str();
     url.map(|url| {
         let redirect = RedirectUri::parse(&url).map_err(|e| {
             format!("userToolServers.oauth.callbackUrl (or server.publicUrl and {served}): {e}")
@@ -163,7 +168,8 @@ impl UserToolsSettings {
         if section.egress.allow_http {
             egress = egress.allowing_http();
         }
-        let callback = callback_redirect(valid.config.user_tool_callback_url())?;
+        let route_prefix = valid.config.route_prefix().to_owned();
+        let callback = callback_redirect(valid.config.user_tool_callback_url(), &route_prefix)?;
         #[cfg(feature = "secrets-pg")]
         let keyring = match valid.config.secrets.as_ref().and_then(|s| s.pg.as_ref()) {
             Some(pg) => {
@@ -179,6 +185,7 @@ impl UserToolsSettings {
             client_name: section.oauth.client_name.clone(),
             client_metadata_url: section.oauth.client_metadata_url.clone(),
             callback,
+            route_prefix,
             #[cfg(feature = "secrets-pg")]
             keyring,
             #[cfg(feature = "secrets-openbao")]
@@ -212,9 +219,14 @@ impl UserToolsSettings {
         ) else {
             return Ok(None);
         };
-        orch_api::ClientMetadata::new(url, &self.client_name, callback.as_str())
-            .map(Some)
-            .map_err(|e| format!("userToolServers.oauth.clientMetadataUrl: {e}"))
+        orch_api::ClientMetadata::under(
+            &self.route_prefix,
+            url,
+            &self.client_name,
+            callback.as_str(),
+        )
+        .map(Some)
+        .map_err(|e| format!("userToolServers.oauth.clientMetadataUrl: {e}"))
     }
 }
 

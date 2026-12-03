@@ -106,6 +106,9 @@ pub(crate) struct Snapshots {
     hits: std::sync::atomic::AtomicU64,
     misses: std::sync::atomic::AtomicU64,
     evicted: std::sync::atomic::AtomicU64,
+    /// `server.basePath` as a prefix (empty at the root): every projector this cache starts is
+    /// given it, so a kept file's `href` names the route that serves it.
+    route_prefix: std::sync::Arc<str>,
 }
 
 /// A thread's projection, and the events read to reach it.
@@ -126,9 +129,12 @@ pub(crate) struct Folded {
 }
 
 impl Snapshots {
-    /// An empty cache.
-    pub(crate) fn new() -> Self {
-        Self::default()
+    /// An empty cache whose projectors name kept files under `prefix` (`server.basePath`).
+    pub(crate) fn under(prefix: std::sync::Arc<str>) -> Self {
+        Snapshots {
+            route_prefix: prefix,
+            ..Self::default()
+        }
     }
 
     /// The thread's projection, folded to the thread's head: the cached one plus the events after
@@ -187,7 +193,12 @@ impl Snapshots {
             None => {
                 self.misses
                     .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                (Projector::new(key.meta.clone()), 0, true)
+                (
+                    Projector::new(key.meta.clone())
+                        .with_route_prefix(std::sync::Arc::clone(&self.route_prefix)),
+                    0,
+                    true,
+                )
             }
         };
         // What the cache held, before the tail is applied: a replay starts from here.
@@ -329,7 +340,7 @@ mod tests {
 
     #[tokio::test]
     async fn put_keeps_the_newest_threads_and_counts_what_it_evicts() {
-        let cache = Snapshots::new();
+        let cache = Snapshots::default();
         for n in 0..(MAX_THREADS as u128 + 3) {
             let key = key(n);
             let projector = Projector::new(key.meta.clone());
@@ -345,7 +356,7 @@ mod tests {
 
     #[tokio::test]
     async fn put_files_nothing_for_a_log_past_the_bound() {
-        let cache = Snapshots::new();
+        let cache = Snapshots::default();
         let key = key(1);
         let projector = Projector::new(key.meta.clone());
         cache.put(key, MAX_EVENTS + 1, projector).await;

@@ -248,6 +248,7 @@ secret variable of today stands for a reference to itself: `ORCH_MODEL_API_KEY` 
 | `server.publicOrigin` | origin in its normal form (`http` or `https`, lower-case host, an international name as punycode, no default port, credentials, path, query, fragment or trailing slash); none | — | now; [ADR 0087](../architecture/09-architecture-decisions.md), card ANR-1422. The deployment's canonical API origin: the `aud` kept beside a person's signed prompt (a run's and, since ANR-1441, a helper-session start's), **never** taken from a request. **Required when `auth.signingClients` lists a client**: absent or empty, the process does not start (78, naming the key). With none listed it may be absent, and an envelope an unlisted client sends is then carried with no claims. `production` refuses `http://` except for `localhost` and a loopback address. There is no variable. It is not `server.publicUrl`, which makes links |
 | `server.publicUrl` | origin, none | `ORCH_PUBLIC_URL` | now |
 | `server.minClientVersion` | one to four dotted decimal numbers of at most nine digits (`1.4.0`); none (no client is refused) | — | now. The lowest application version served: see [client-version.md](client-version.md). A request of the resource API whose client states a lower version in `X-Client-Version`, an unreadable one or none gets the problem `client_update_required` (426); the health, public-share and OAuth routes are not asked |
+| `server.basePath` | `/`, or a path such as `/chat`: a `/` and segments of letters, digits, `-`, `.`, `_` or `~`, none `.` or `..`, no trailing slash, at most 256 bytes; `/` | — | now; the owner's decision of 2026-12-03. The path the orchestrator serves every route under, so that several services can share one host behind a gateway. See [The base path](#the-base-path). A value that breaks the rule stops the process (78, naming the key). There is no variable |
 | `server.cors.allowedOrigins` | list of at least one exact origin, `scheme://host[:port]` with no path, query, fragment, credentials or trailing slash, any scheme (`tauri://localhost`, `http://tauri.localhost`), an `http(s)` one as a browser sends it (lower case, no default port, the host in ASCII: `https://xn--bcher-kva.example`, not `https://bücher.example:443`), never `*` or `null`, each once; none (no CORS header at all) | — | now; [ADR 0047](../architecture/09-architecture-decisions.md). The pages of these origins may call every route (the desktop and mobile apps): a preflight is answered before identity (any origin's, but only a listed one gets `Access-Control-Allow-Origin`), the request headers `Authorization`, `DPoP`, `Content-Type`, `Accept`, `Last-Event-ID`, `X-Web-Revision` and `X-Client-Version` are allowed, `WWW-Authenticate`, `Date` and `Content-Disposition` are exposed, and **credentials never are** (no cookie crosses origins; the apps send DPoP-bound tokens). `production` refuses `http://` except for `localhost`, a loopback address and a name under `.localhost` |
 | `server.shutdownGraceSecs` | ≥ 1, `15` | `SHUTDOWN_GRACE_SECS` | now |
 | `server.history.maxTurns`, `.maxPageBytes` | `maxTurns` 1 to 1000, `100`: the largest `limit` of a page of a thread's history and the most a `since` read goes back; `maxPageBytes` 65 536 to 67 108 864, `4194304`: the frames of a page as JSON, the newest chain returned whole whatever its size | — | now; [ADR 0059](../architecture/09-architecture-decisions.md), [`history.md`](history.md) |
@@ -275,6 +276,41 @@ secret variable of today stands for a reference to itself: `ORCH_MODEL_API_KEY` 
 | `inbox.pollSecs` | ≥ 1, `2` | `INBOX_POLL_SECS` | now |
 | `inbox.parkedTtlSecs` | ≥ 1, `86400` | `INBOX_PARKED_TTL_SECS` | now |
 | `inbox.maxAttempts` | ≥ 1, `10` | `INBOX_MAX_ATTEMPTS` | now |
+
+
+#### The base path
+
+`server.basePath` moves every route of the orchestrator under one path. With `basePath: /chat`:
+
+| Served under `/chat` | Stays at the root |
+|---|---|
+| the resource API (`/chat/api/...`) and its public routes (`/chat/api/public/...`) | `/healthz` and `/readyz`, so probes do not move |
+| the AG-UI routes (`/chat/agui/...`) | `/metrics` |
+| the MCP server (`/chat/mcp`), the thread tools (`/chat/thread-tools/...`) and the webhooks (`/chat/webhooks/...`) | |
+| the OAuth callback (`/chat/api/user-tool-servers/oauth/callback`) and the client metadata document | |
+| the API catalogue (`/chat/.well-known/api-catalog`) | |
+
+The change is a hard cutover: the old paths answer `404` before identity, with no alias. The default, `/`, serves
+every route where it was before.
+
+What follows the base path:
+
+- The links the orchestrator hands out start with it:
+  - the `Location` of a fork, a child session and an attachment;
+  - an attachment's `url`;
+  - the `href` of a kept file in the AG-UI frames.
+- The default catalogue entry is `<origin>/chat/api`, and the catalogue's own URL is
+  `<origin>/chat/.well-known/api-catalog`. Its `status` link stays `<origin>/healthz`. The orchestrator keeps an anchor or a
+  link you write in `catalog` as you wrote it.
+- `userToolServers.oauth.callbackUrl` must have the path `/chat/api/user-tool-servers/oauth/callback`. The default
+  callback is `server.publicUrl` and that path.
+- `userToolServers.oauth.clientMetadataUrl` must have a path under `/chat`. What follows `/chat` keeps the reserved
+  paths of the key.
+- `threadTools.url` is the address agents call. Include the base path in it when agents reach the orchestrator
+  directly, such as `http://orchestrator:8080/chat`.
+
+The web of this repository calls `/api` and `/agui` at the root. It does not follow a base path, so set one only where a
+gateway or a BFF is the caller. The Helm chart refuses a base path other than `/` while its edge is on.
 
 ### The internal listener (the run routes)
 

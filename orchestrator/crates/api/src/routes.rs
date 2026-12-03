@@ -1013,7 +1013,8 @@ pub(crate) async fn start_child_session<P: Ports>(
         Json(StartSessionAccepted { request: body.id }),
     )
         .into_response();
-    if let Ok(location) = HeaderValue::from_str(&format!("/api/threads/{parent}")) {
+    let prefix = &state.route_prefix;
+    if let Ok(location) = HeaderValue::from_str(&format!("{prefix}/api/threads/{parent}")) {
         response.headers_mut().insert(header::LOCATION, location);
     }
     Ok(response)
@@ -1406,7 +1407,7 @@ pub(crate) async fn fork_thread<P: Ports>(
     } else {
         StatusCode::OK
     };
-    let location = format!("/api/threads/{}", forked.thread.id);
+    let location = format!("{}/api/threads/{}", state.route_prefix, forked.thread.id);
     let mut response = (status, Json(forked.thread)).into_response();
     if let Ok(location) = HeaderValue::from_str(&location) {
         response.headers_mut().insert(header::LOCATION, location);

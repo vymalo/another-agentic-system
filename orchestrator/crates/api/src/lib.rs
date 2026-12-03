@@ -159,6 +159,14 @@ pub struct ApiConfig {
     /// `auth.mode: internal`; every mode that authenticates leaves it `None`, so nothing changes
     /// there. Each value must be a `Host` value ([`is_host_authority`]).
     pub host_authorities: Option<Vec<String>>,
+    /// `server.basePath`: the path every route is served under but `/healthz`, `/readyz` and
+    /// `/metrics`, so that several services can share one host behind an edge. `None` or `/` (the
+    /// default): the routes are at the root, as they always were. `/chat` serves
+    /// `/chat/api/...`, `/chat/agui/...`, every surface's routes, the public routes, the OAuth
+    /// callback, the client metadata document and the API catalogue under `/chat`, and nothing at
+    /// the old paths (a `404`): a hard cutover. The links the API hands out (`Location`, a kept
+    /// file's address) carry it. [`ApiConfig::check`] refuses a path the router cannot nest.
+    pub base_path: Option<String>,
 }
 
 impl Default for ApiConfig {
@@ -181,6 +189,7 @@ impl Default for ApiConfig {
             signing_clients: Vec::new(),
             public_origin: None,
             host_authorities: None,
+            base_path: None,
         }
     }
 }
@@ -198,6 +207,11 @@ pub enum ApiConfigError {
         "`{0}` is not a Host value: a name or an address, with or without a port, and nothing else"
     )]
     HostAuthorityNotAHost(String),
+    /// [`ApiConfig::base_path`] is not `/` or a path the router can nest every route under: it
+    /// starts with `/`, has no trailing slash, and each segment is one or more of RFC 3986's
+    /// unreserved characters but not `.` or `..`.
+    #[error("the base path is not / or a path like /chat with no trailing slash")]
+    BasePath,
 }
 
 impl ApiConfig {
@@ -219,8 +233,42 @@ impl ApiConfig {
         {
             return Err(ApiConfigError::HostAuthorityNotAHost(bad.clone()));
         }
+        if let Some(path) = &self.base_path
+            && !is_base_path(path)
+        {
+            return Err(ApiConfigError::BasePath);
+        }
         Ok(())
     }
+
+    /// [`base_path`](Self::base_path) as the routes use it: empty for the root, else the path
+    /// (`/chat`), so that a route's address is this and its own path.
+    pub fn route_prefix(&self) -> &str {
+        match self.base_path.as_deref() {
+            None | Some("/") => "",
+            Some(path) => path,
+        }
+    }
+}
+
+/// `/`, or `/` and segments of RFC 3986's unreserved characters joined by `/`, none empty, `.` or
+/// `..`, at most 256 bytes: the rule of `server.basePath` in the configuration's own words.
+fn is_base_path(raw: &str) -> bool {
+    if raw == "/" {
+        return true;
+    }
+    let Some(rest) = raw.strip_prefix('/') else {
+        return false;
+    };
+    raw.len() <= 256
+        && rest.split('/').all(|segment| {
+            !segment.is_empty()
+                && segment != "."
+                && segment != ".."
+                && segment
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~'))
+        })
 }
 
 pub(crate) struct ApiState<P: Ports> {
@@ -235,6 +283,9 @@ pub(crate) struct ApiState<P: Ports> {
     pub(crate) signing_clients: Arc<[String]>,
     /// [`ApiConfig::public_origin`]: the `aud` of the claims a route keeps beside an envelope.
     pub(crate) public_origin: Option<Arc<str>>,
+    /// [`ApiConfig::route_prefix`]: what a link the API hands out (a `Location`, a kept file's
+    /// address) starts with. Empty for the root.
+    pub(crate) route_prefix: Arc<str>,
 }
 
 impl<P: Ports> Clone for ApiState<P> {
@@ -246,6 +297,7 @@ impl<P: Ports> Clone for ApiState<P> {
             search_slots: Arc::clone(&self.search_slots),
             signing_clients: Arc::clone(&self.signing_clients),
             public_origin: self.public_origin.clone(),
+            route_prefix: Arc::clone(&self.route_prefix),
         }
     }
 }
@@ -332,11 +384,12 @@ fn health_routes<P: Ports>(state: ApiState<P>) -> Router {
         .with_state(state)
 }
 
-/// The layers every served router carries: body limit, request tracing and request ids.
-fn edge_layers(router: Router) -> Router {
+/// The layers every served router carries: body limit, request tracing and request ids. `prefix`
+/// is the base path the routes are under (empty for the root), which the span's redaction reads.
+fn edge_layers(router: Router, prefix: &str) -> Router {
     router
         .layer(DefaultBodyLimit::max(1024 * 1024))
-        .layer(TraceLayer::new_for_http().make_span_with(trace::RedactedSpan))
+        .layer(TraceLayer::new_for_http().make_span_with(trace::RedactedSpan::under(prefix)))
         .layer(PropagateRequestIdLayer::x_request_id())
         .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
 }
@@ -349,15 +402,19 @@ fn edge_layers(router: Router) -> Router {
 /// [`router_with_surfaces`]; like there, health and metrics need no identity. Every other path
 /// is 404.
 pub fn health_router<P: Ports>(app: Arc<App<P>>) -> Router {
-    edge_layers(health_routes(ApiState {
-        app,
-        authorize: Arc::new(AuthorizeLimiter::new(AuthorizeLimits::default())),
-        search: Arc::new(AuthorizeLimiter::new(AuthorizeLimits::default())),
-        search_slots: Arc::new(tokio::sync::Semaphore::new(search::MAX_CONCURRENT_SEARCHES)),
-        // no resource route is served here
-        signing_clients: Arc::from([]),
-        public_origin: None,
-    }))
+    edge_layers(
+        health_routes(ApiState {
+            app,
+            authorize: Arc::new(AuthorizeLimiter::new(AuthorizeLimits::default())),
+            search: Arc::new(AuthorizeLimiter::new(AuthorizeLimits::default())),
+            search_slots: Arc::new(tokio::sync::Semaphore::new(search::MAX_CONCURRENT_SEARCHES)),
+            // no resource route is served here
+            signing_clients: Arc::from([]),
+            public_origin: None,
+            route_prefix: Arc::from(""),
+        }),
+        "",
+    )
 }
 
 /// Builds the router for the resource API and health, with no interaction surface mounted.
@@ -383,7 +440,9 @@ pub fn router_with_surfaces<P: Ports>(
         search_slots: Arc::new(tokio::sync::Semaphore::new(search::MAX_CONCURRENT_SEARCHES)),
         signing_clients: Arc::from(cfg.signing_clients.clone()),
         public_origin: cfg.public_origin.clone(),
+        route_prefix: Arc::from(cfg.route_prefix()),
     };
+    let prefix = cfg.route_prefix().to_owned();
     let state_for_me = state.clone();
     let state_for_public = state.clone();
     let identity_app = Arc::clone(&state.app);
@@ -626,19 +685,32 @@ pub fn router_with_surfaces<P: Ports>(
     };
     // Machine routes are merged beside the identity-guarded routes, not under them: their surface
     // guards them. A path they do not own falls through to the guarded router's 401/404.
-    let mut routes = Router::new()
-        .merge(health)
+    let mut business = Router::new()
         .merge(machine)
         .merge(public)
         .merge(oauth_public);
     if let Some(catalog) = catalog_public {
-        routes = routes.merge(catalog);
+        business = business.merge(catalog);
     }
-    let router = edge_layers(routes.merge(api));
     // A person's prompts are never kept by a cache, whatever answers: the identity layer's 401, the
-    // guard's `no_access`, a timeout, a 404 or a 405 included (ADR 0070).
-    let router = router.layer(axum::middleware::from_fn(prompts::no_store_for_prompts));
-    let router = router.layer(axum::middleware::from_fn(teams::no_store_for_teams));
+    // guard's `no_access`, a timeout, a 404 or a 405 included (ADR 0070). Outside every other layer
+    // of the routes, and inside the base path, so they read the route's own path.
+    let business = business
+        .merge(api)
+        .layer(axum::middleware::from_fn(prompts::no_store_for_prompts))
+        .layer(axum::middleware::from_fn(teams::no_store_for_teams));
+    // `server.basePath`: every route but the probes and the metrics is under it, and nothing is at
+    // the old paths (a hard cutover): a path outside both is the plain 404 problem, before identity.
+    // At the root the routes are merged beside the probes, exactly as they always were.
+    let served = if prefix.is_empty() {
+        health.merge(business)
+    } else {
+        health
+            .nest(&prefix, business)
+            .fallback(routes::not_found)
+            .method_not_allowed_fallback(routes::method_not_allowed)
+    };
+    let router = edge_layers(served, &prefix);
     // Outermost: a preflight is answered before identity (it carries no credentials), and every
     // answer, a refusal included, says which origin may read it.
     let router = match cors::layer(&cfg.cors_allowed_origins) {

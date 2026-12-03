@@ -1611,6 +1611,9 @@ pub struct Config {
     /// `server.publicOrigin` (ADR 0087): the `aud` kept beside a signed prompt. `None` when the
     /// file gives none or an empty one, which a file that lists a signing client may not.
     pub public_origin: Option<String>,
+    /// `server.basePath` as the routes use it: empty for the root (`/`, the default), else the path
+    /// every route but the probes and the metrics is served under (`/chat`).
+    pub route_prefix: String,
     /// `catalog` (ADR 0117): the API catalogue the file writes, or `None` for the default (the resource API at
     /// `/api`, at the origin of `server.publicOrigin` or of the address the process listens on).
     pub catalog: Option<orch_config::Catalog>,
@@ -1683,6 +1686,7 @@ impl fmt::Debug for Config {
             .field("cors_allowed_origins", &self.cors_allowed_origins)
             .field("min_client_version", &self.min_client_version)
             .field("public_origin", &self.public_origin)
+            .field("route_prefix", &self.route_prefix)
             .field("catalog", &self.catalog)
             .field("prompt_statement_aud", &self.prompt_statement_aud)
             .field("prompt_signer", &self.prompt_signer)
@@ -2209,6 +2213,7 @@ impl Config {
             cors_allowed_origins: resolved.cors_allowed_origins,
             min_client_version: resolved.min_client_version,
             public_origin: resolved.public_origin,
+            route_prefix: resolved.route_prefix,
             catalog: resolved.catalog,
             prompt_statement_aud: resolved.prompt_statement_aud,
             prompt_signer: resolved.prompt_signer,
@@ -3308,6 +3313,8 @@ struct Resolved {
     min_client_version: Option<String>,
     /// `server.publicOrigin`.
     public_origin: Option<String>,
+    /// `server.basePath`, as a prefix: empty for the root.
+    route_prefix: String,
     /// `catalog` (ADR 0117).
     catalog: Option<orch_config::Catalog>,
     /// `promptStatement.aud` (ADR 0087).
