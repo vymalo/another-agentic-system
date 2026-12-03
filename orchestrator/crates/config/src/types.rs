@@ -501,9 +501,11 @@ pub struct Server {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(length(min = 1))]
     pub surfaces: Option<Vec<Surface>>,
-    /// The deployment's canonical API origin, the `aud` a person's signed prompt is for (ADR 0087,
-    /// decision 2). It is taken from here and **never** from a request (`Host` and `X-Forwarded-*`
-    /// included); a signing app takes it from its own configuration. Written in its normal form: `http`
+    /// The deployment's canonical API origin, the audience a person's signed prompt is made for (ADR
+    /// 0087, decision 2): a device signs for this origin and the model gateway checks it against its own
+    /// audience, which must be the same. The orchestrator does not read it for the envelope, and it is
+    /// **never** taken from a request (`Host` and `X-Forwarded-*` included); a signing app takes it from
+    /// its own configuration. Written in its normal form: `http`
     /// or `https`, a lower-case host (an international name as punycode), a port only when it is not the
     /// scheme's default, and nothing after it, not even a slash, for example
     /// `https://chat.example.com`; a `production` process takes `http` only for the loopback.
@@ -2553,10 +2555,11 @@ pub struct Auth {
     #[schemars(schema_with = "default_role_schema")]
     pub default_role: Option<Option<String>>,
     /// The signing clients (ADR 0087, decision 1): the clients of the issuer (the token's `azp`, or
-    /// `client_id`) whose prompts must carry a person's envelope in the `Prompt-User-Signature` header, for
-    /// example the desktop, iOS, Android and web clients (the owner's decision of 2026-12-03: the web signs
-    /// too). Each is a client id with no space, at most 64 are listed, none twice. Absent or empty (the
-    /// default), no client is a signing client and nothing changes.
+    /// `client_id`) whose prompts must carry a person's envelope in the `Prompt-User-Signature` header,
+    /// for example the desktop, iOS and Android clients. The orchestrator signs nothing, so **a listed
+    /// client has to send the envelope**: list the web client only once it does. Each is a client id
+    /// with no space, at most 64 are listed, none twice. Absent or empty (the default), no client is a
+    /// signing client and nothing changes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schemars(length(max = 64))]
     pub signing_clients: Vec<String>,

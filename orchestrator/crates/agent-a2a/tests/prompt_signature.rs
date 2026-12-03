@@ -84,9 +84,7 @@ async fn agent(card_extensions: Vec<(String, Value)>) -> FakeAgent {
 }
 
 fn signed() -> SignedPrompt {
-    let mut signed = SignedPrompt::envelope_only("the-envelope".to_owned());
-    signed.binding = Some("the-binding".to_owned().into());
-    signed
+    SignedPrompt::new("the-envelope".to_owned(), "the-binding".to_owned())
 }
 
 #[tokio::test]
@@ -101,14 +99,13 @@ async fn a_listed_card_gets_the_envelope_and_its_binding_and_the_activation() {
 }
 
 #[tokio::test]
-async fn an_envelope_without_a_binding_is_sent_alone() {
+async fn an_envelope_without_a_binding_is_never_sent_alone() {
     let fake = agent(listed()).await;
-    let only = SignedPrompt::envelope_only("the-envelope".to_owned());
+    let mut only = signed();
+    only.binding = None;
     let call = send(&fake, request(&fake, Some(only))).await;
-    assert_eq!(
-        member(&call, PROMPT_STATEMENT_EXTENSION),
-        Some(json!({"user": "the-envelope"}))
-    );
+    assert_eq!(member(&call, PROMPT_STATEMENT_EXTENSION), None);
+    assert!(!call.activates(PROMPT_STATEMENT_EXTENSION));
 }
 
 #[tokio::test]

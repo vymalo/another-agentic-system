@@ -21,6 +21,11 @@
         "uri": "https://agents.vymalo.com/a2a/extensions/text-stream/v1",
         "description": "Streams its replies as they are written (the keyword stream shows it).",
         "required": false
+      },
+      {
+        "uri": "https://agents.vymalo.com/a2a/extensions/prompt-statement/v1",
+        "description": "Takes the person's signed prompt and its binding (dev/prompt-envelope-e2e.sh reads what it was sent).",
+        "required": false
       }
     ]
   },

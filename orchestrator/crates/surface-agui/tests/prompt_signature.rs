@@ -307,16 +307,63 @@ async fn a_client_that_is_not_listed_is_never_checked() {
     // unsigned: served, and the agent is sent no envelope
     let body = input(&new_thread_id(), "r", &[("m", "echo hi")]);
     served(run_with(&h, "other-client", &body, None, false).await).await;
-    // an envelope that is not even one is carried as it is for a client nobody checks
+    // an envelope that does not cover the request is dropped for a client nobody checks: the agent
+    // is never sent an envelope without its binding, and nothing is refused
     let body = input(&new_thread_id(), "r2", &[("m2", "echo hi")]);
     served(run_with(&h, "other-client", &body, Some("whatever"), false).await).await;
+    let other = input(&new_thread_id(), "r3", &[("m3", "echo hi")]);
+    let elsewhere = envelope_for("plain", &body, now());
+    served(run_with(&h, "other-client", &other, Some(&elsewhere), false).await).await;
+    // one that covers it is carried, with the binding recomputed here
+    let own = input(&new_thread_id(), "r4", &[("m4", "echo hi")]);
+    let envelope = envelope_for("plain", &own, now());
+    served(run_with(&h, "other-client", &own, Some(&envelope), false).await).await;
     let sends = signed_sends(&h);
-    assert_eq!(sends[0], None);
+    assert_eq!(sends.len(), 4);
+    assert_eq!(&sends[..3], &[None, None, None]);
+    let carried = sends[3].as_ref().unwrap();
+    assert_eq!(carried.envelope.as_str(), envelope);
     assert_eq!(
-        sends[1].as_ref().map(|s| s.envelope.as_str().to_owned()),
-        Some("whatever".to_owned())
+        carried.binding.as_ref().map(|b| b.as_str().to_owned()),
+        Some(binding_of("plain", &own).to_b64u())
     );
-    assert!(sends[1].as_ref().unwrap().binding.is_none());
+}
+
+#[tokio::test]
+async fn a_binding_over_1_kib_is_refused_with_400_before_anything_is_written() {
+    let h = Harness::start_signing(&["desktop"]).await;
+    let thread = new_thread_id();
+    blocked(&h, &thread).await;
+    // an interrupt id nothing open has can be as long as the request allows, and when it comes
+    // first it is the `msg` of the binding (the client signs the first resolved answer with text):
+    // the gateway refuses a binding over 1 KiB, so it is refused here
+    let long = "i".repeat(1100);
+    let body = input_with(
+        &thread,
+        "run-2",
+        &[("m-1", "ask about branches")],
+        json!({"resume": [
+            {"interruptId": long, "status": "resolved", "payload": {"text": "main"}},
+            {"interruptId": "int-3", "status": "resolved", "payload": {"text": "main"}}
+        ]}),
+    );
+    let over = Binding::of(&Received {
+        thread: &thread,
+        agent: "plain",
+        msg: &long,
+        content: &body["resume"][0]["payload"],
+        forwarded_props: None,
+    });
+    let envelope = cose(now(), over.p());
+    let sends = h.agent.sends().len();
+    let resp = run_with(&h, "desktop", &body, Some(&envelope), false).await;
+    assert_eq!(resp.status().as_u16(), 400);
+    assert_eq!(
+        h.state(ALICE, &thread).await,
+        "blocked",
+        "nothing was written"
+    );
+    assert_eq!(h.agent.sends().len(), sends, "an agent was sent the answer");
 }
 
 #[tokio::test]

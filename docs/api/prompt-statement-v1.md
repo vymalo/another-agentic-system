@@ -44,8 +44,9 @@ The URI goes in the request's `A2A-Extensions` header and in the message's own `
 ```
 
 - **`user`** is the person's `COSE_Sign1` envelope, byte for byte as the app sent it in `Prompt-User-Signature`.
-- **`binding`** is the CBOR array `[agent, content_sha256, msg, props_sha256, thread]` whose SHA-256 is the envelope's `p`: `agent`, `msg` and `thread` are text strings, the two hashes are 32-byte byte strings, each the SHA-256 of the RFC 8785 form of the run request's JSON **as it arrived**. The orchestrator recomputes it at intake, where the request is in hand, and keeps it with the envelope. A gateway that hashes the binding gets `p`, and reads the thread and the message out of it. It is left out when the route that took the message has no defined `p` (a fork or an edit): the entry is then `user` alone.
-- The entry is **omitted** when the message carries no envelope (a message from the orchestrator itself, or from a client that does not sign).
+- **`binding`** is the CBOR array `[agent, content_sha256, msg, props_sha256, thread]` whose SHA-256 is the envelope's `p`: `agent`, `msg` and `thread` are text strings, the two hashes are 32-byte byte strings, each the SHA-256 of the RFC 8785 form of the run request's JSON **as it arrived**. The orchestrator recomputes it at intake, where the request is in hand, and keeps it with the envelope. A gateway that hashes the binding gets `p`, and reads the thread and the message out of it. **Both members or no entry**: the agent refuses an entry that lacks either, so an envelope is never sent alone. Every route that writes a person's words computes the binding, a fork and an edit included (their `p` is defined in [`chat-api.yaml`](chat-api.yaml), `forkThread`), whether or not the client is listed in `auth.signingClients`; when it cannot be computed, or the envelope's `p` is not the request's, a listed client is refused and any other client's envelope is dropped. A binding is at most 1 KiB (`orch_prompt_envelope::MAX_BINDING_LEN`), which an unknown `resume` interrupt id can exceed: the request is then a `400`, nothing written.
+- The entry is **omitted** when the message carries no envelope (a message from a client that does not sign).
+- A send the orchestrator starts itself, an ask to another agent and a verification, carries **the envelope and binding of the thread's latest message**, read at the send, because its model calls are the person's. A thread whose latest message carried none sends none, and the gateway then refuses the model call.
 - Each message brings its own entry, and the agent replaces what it kept with it: a run that resumes is sent the envelope of its latest message. The orchestrator keeps the envelope and the binding in the job ledger and the outbox row beside the message, never in the event log.
 
 ```mermaid
@@ -82,7 +83,9 @@ stateDiagram-v2
 | Case | Answer |
 |---|---|
 | the live card does not list the exact URI | no metadata, no activation; the message is sent as a plain A2A message |
-| the message carries no envelope | the same |
+| the message carries no envelope, or its binding cannot be computed | the same |
+| a client that is not a signing client sends an envelope that is not the request's | the envelope is dropped and the message is served without it |
+| the binding is over 1 KiB | `400`, nothing written |
 | a signing client's envelope is missing, or is not a `COSE_Sign1` of the profile | `403` `prompt_signature_invalid` at intake, nothing written ([ADR 0087](../architecture/09-architecture-decisions.md), decision 7) |
 | the envelope's `p` is not the hash of the request as received | `403` `prompt_signature_invalid` |
 | the envelope's `iat` is more than 300 s old | `403` `prompt_signature_expired` |

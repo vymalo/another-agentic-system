@@ -22,7 +22,7 @@ The pure mapping from A2A values to envelopes and idempotency keys lives in
 (HTTP, streaming, resubscribe, errors, release channels, the thread-tools grant). It depends on
 [`orch-thread-token`](../thread-token/README.md) to mint the token; nothing else of the orchestrator's surfaces.
 
-The person's signed prompt (`prompt-statement/v1`): when the live card lists the URI and the message carries a `SignedPrompt`, the client writes `{user, binding}` into the message's metadata and activates the URI. It signs nothing and needs no configuration. `tests/prompt_signature.rs` holds it.
+The person's signed prompt (`prompt-statement/v1`): when the live card lists the URI and the message carries a `SignedPrompt`, the client writes `{user, binding}` into the message's metadata and activates the URI. Both members or no entry: a prompt with no binding is not sent. It signs nothing and needs no configuration. `tests/prompt_signature.rs` holds it.
 
 ## Features and environment
 

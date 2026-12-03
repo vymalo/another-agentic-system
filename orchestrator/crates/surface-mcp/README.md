@@ -7,6 +7,12 @@ orchestrator a job and follows it with six tools at `/mcp`: `list_agents`, `star
 decision, with its diagrams, is
 [ADR 0019](../../../docs/architecture/09-architecture-decisions.md).
 
+`answer` takes the person's `Prompt-User-Signature` header when the request carries one, checks it as the AG-UI
+run does (`p` over `thread` = the job id, `agent` = the thread's agent, `msg` = the empty string, `content` = `text` as
+a JSON string, no `forwardedProps`) and forwards the envelope with its binding; an envelope that is not the call's is
+dropped, and a call with none sends the agent none. `tests/tools.rs` holds it. A static token names no client, so
+nothing is refused.
+
 ## Where it sits
 
 An adapter over [`orch-app`](../app/README.md)'s `App`, like every inbound surface

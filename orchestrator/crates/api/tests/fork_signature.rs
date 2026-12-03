@@ -1,8 +1,10 @@
 //! ADR 0087, decision 3, on the REST fork route (ANR-1375): a fork that writes the person's words —
 //! its first message (`after` with `text`) or the replacement an edit makes (`replace` with
-//! `text`) — is a prompt, and a signing client's must carry `promptSignature`. The check is the
-//! AG-UI run's own (`orch_api::check_prompt_signature`), it runs before anything is written, and the
-//! envelope reaches the delegation byte for byte and is in no event and no export.
+//! `text`) — is a prompt, and a signing client's must carry the person's envelope in the
+//! `Prompt-User-Signature` header, the only carrier. The check is the AG-UI run's own
+//! (`orch_api::check_prompt_signature`): `p` is recomputed over the fork's text, it runs before
+//! anything is written, and the envelope reaches the delegation byte for byte **with its
+//! binding**, never alone, and is in no event and no export.
 //!
 //! A fork with no message writes no words and is never refused for a missing signature; a client
 //! that is not listed, and a deployment that lists none, is never checked.
@@ -21,36 +23,49 @@ use orch_ports::{
     AgentEndpoint, ClaimOrder, Commit, FixedRegistry, NoModel, OutboxItem, OutboxPayload, PortSet,
     Principal, Role, SystemClock, ThreadStore,
 };
+use orch_prompt_envelope::{Binding, Received};
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 const ALICE: &str = "alice@example.com";
 
-/// A person's envelope as a `COSE_Sign1` of the profile, dated when first asked for: the process
-/// takes seconds to run these tests, and the window is 300. A fork has no defined `p`, so any
-/// payload does.
-fn envelope() -> String {
-    static ENVELOPE: orch_cell::OnceCell<String> = orch_cell::OnceCell::const_new();
-    orch_cell::get_or_init(&ENVELOPE, || {
-        let iat = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_secs();
-        let mut protected = vec![
-            0xa2, 0x04, 0x48, 7, 7, 7, 7, 7, 7, 7, 7, 0x0f, 0xa2, 0x06, 0x1a,
-        ];
-        protected.extend(u32::try_from(iat).unwrap().to_be_bytes());
-        protected.extend([0x07, 0x48, 9, 9, 9, 9, 9, 9, 9, 9]);
-        let mut v = vec![0x84, 0x58, u8::try_from(protected.len()).unwrap()];
-        v.extend(&protected);
-        v.extend([0xa0, 0x58, 0x20]);
-        v.extend([1u8; 32]);
-        v.extend([0x58, 0x40]);
-        v.extend([2u8; 64]);
-        base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, v)
+/// A person's envelope as a `COSE_Sign1` of the profile over `p`, dated now: the window is 300 s.
+fn envelope_over(p: [u8; 32]) -> String {
+    let iat = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let mut protected = vec![
+        0xa2, 0x04, 0x48, 7, 7, 7, 7, 7, 7, 7, 7, 0x0f, 0xa2, 0x06, 0x1a,
+    ];
+    protected.extend(u32::try_from(iat).unwrap().to_be_bytes());
+    protected.extend([0x07, 0x48, 9, 9, 9, 9, 9, 9, 9, 9]);
+    let mut v = vec![0x84, 0x58, u8::try_from(protected.len()).unwrap()];
+    v.extend(&protected);
+    v.extend([0xa0, 0x58, 0x20]);
+    v.extend(p);
+    v.extend([0x58, 0x40]);
+    v.extend([2u8; 64]);
+    base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, v)
+}
+
+/// The binding of a fork's message as the route recomputes it: the thread of the path, the agent
+/// the thread talks to, the body's `messageId`, its `text` as one JSON string and no props.
+fn binding_of(thread: ThreadId, msg: &str, text: &str) -> Binding {
+    let content = Value::String(text.to_owned());
+    Binding::of(&Received {
+        thread: &thread.to_string(),
+        agent: "plain",
+        msg,
+        content: &content,
+        forwarded_props: None,
     })
-    .clone()
+}
+
+/// The envelope the person's device would send for that message.
+fn envelope_for(thread: ThreadId, msg: &str, text: &str) -> String {
+    envelope_over(binding_of(thread, msg, text).p())
 }
 
 type Stack = PortSet<
@@ -173,6 +188,7 @@ impl Harness {
         path: &str,
         token: &str,
         body: Option<&Value>,
+        envelope: Option<&str>,
     ) -> Resp {
         let mut req = self
             .client
@@ -180,6 +196,9 @@ impl Harness {
             .bearer_auth(token);
         if let Some(body) = body {
             req = req.json(body);
+        }
+        if let Some(envelope) = envelope {
+            req = req.header("Prompt-User-Signature", envelope);
         }
         let resp = req.send().await.unwrap();
         Resp {
@@ -189,12 +208,25 @@ impl Harness {
     }
 
     async fn post(&self, path: &str, token: &str, body: &Value) -> Resp {
-        self.send(reqwest::Method::POST, path, token, Some(body))
+        self.send(reqwest::Method::POST, path, token, Some(body), None)
             .await
     }
 
+    /// A fork whose request carries the person's envelope in `Prompt-User-Signature`.
+    async fn post_signed(&self, path: &str, token: &str, body: &Value, envelope: &str) -> Resp {
+        self.send(
+            reqwest::Method::POST,
+            path,
+            token,
+            Some(body),
+            Some(envelope),
+        )
+        .await
+    }
+
     async fn get(&self, path: &str, token: &str) -> Resp {
-        self.send(reqwest::Method::GET, path, token, None).await
+        self.send(reqwest::Method::GET, path, token, None, None)
+            .await
     }
 
     /// A parent thread that has finished its turn, so that it can be forked and edited.
@@ -302,6 +334,10 @@ fn new_id() -> String {
     Uuid::now_v7().to_string()
 }
 
+fn new_thread_id() -> ThreadId {
+    ThreadId(Uuid::now_v7())
+}
+
 fn refused(resp: &Resp) {
     assert_eq!(resp.status, 403, "{}", String::from_utf8_lossy(&resp.body));
     let problem = resp.json();
@@ -377,51 +413,61 @@ async fn a_signing_clients_unsigned_edit_is_refused_and_writes_nothing() {
 }
 
 #[tokio::test]
-async fn a_signed_fork_and_edit_are_accepted_and_the_envelope_reaches_the_delegation() {
+async fn a_signed_fork_and_edit_are_accepted_and_the_envelope_and_binding_reach_the_delegation() {
     let h = Harness::start(&["desktop"]).await;
     let parent = h.parent().await;
 
     // the fork's first message
     let fork = new_id();
+    let signed = envelope_for(parent, "msg-fork", "hello");
     let resp = h
-        .post(
+        .post_signed(
             &format!("/api/threads/{parent}/fork"),
             "desktop",
-            &json!({"after": 1, "text": "hello", "id": fork.as_str(), "promptSignature": envelope()}),
+            &json!({"after": 1, "text": "hello", "id": fork.as_str(), "messageId": "msg-fork"}),
+            &signed,
         )
         .await;
     assert_eq!(resp.status, 201, "{}", String::from_utf8_lossy(&resp.body));
     let fork_id = ThreadId(Uuid::parse_str(&fork).unwrap());
     assert_eq!(
         h.delegated_envelope(fork_id).await,
-        Some(Some(SignedPrompt::envelope_only(envelope()))),
-        "the envelope did not reach the delegation"
+        Some(Some(SignedPrompt::new(
+            signed.clone(),
+            binding_of(parent, "msg-fork", "hello").to_b64u()
+        ))),
+        "the envelope and its binding did not reach the delegation"
     );
 
     // the edit's replacement
     let edit = new_id();
+    let signed_edit = envelope_for(parent, "msg-edit", "hello again");
     let resp = h
-        .post(
+        .post_signed(
             &format!("/api/threads/{parent}/fork"),
             "desktop",
-            &json!({"replace": 1, "text": "hello again", "id": edit.as_str(), "promptSignature": envelope()}),
+            &json!({"replace": 1, "text": "hello again", "id": edit.as_str(), "messageId": "msg-edit"}),
+            &signed_edit,
         )
         .await;
     assert_eq!(resp.status, 201, "{}", String::from_utf8_lossy(&resp.body));
     let edit_id = ThreadId(Uuid::parse_str(&edit).unwrap());
     assert_eq!(
         h.delegated_envelope(edit_id).await,
-        Some(Some(SignedPrompt::envelope_only(envelope()))),
-        "an edit's envelope did not reach the delegation"
+        Some(Some(SignedPrompt::new(
+            signed_edit.clone(),
+            binding_of(parent, "msg-edit", "hello again").to_b64u()
+        ))),
+        "an edit's envelope and binding did not reach the delegation"
     );
 
     // the envelope is in no export and no event, byte for byte only in the delegation
-    for id in [fork_id, edit_id] {
+    for (id, signed) in [(fork_id, &signed), (edit_id, &signed_edit)] {
         let export = h.get(&format!("/api/threads/{id}/export"), "desktop").await;
         assert_eq!(export.status, 200);
         let export = String::from_utf8_lossy(&export.body).to_string();
         assert!(
-            !export.contains(&envelope()),
+            !export.contains(signed.as_str()),
             "the envelope is in the export"
         );
         assert!(
@@ -438,7 +484,130 @@ async fn a_signed_fork_and_edit_are_accepted_and_the_envelope_reaches_the_delega
             .await
             .unwrap();
         let events = serde_json::to_string(&events).unwrap();
-        assert!(!events.contains(&envelope()), "the envelope is in an event");
+        assert!(
+            !events.contains(signed.as_str()),
+            "the envelope is in an event"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_envelope_over_other_words_is_refused_and_writes_nothing() {
+    let h = Harness::start(&["desktop"]).await;
+    let parent = h.parent().await;
+    let threads = h.thread_count().await;
+    let fork = new_id();
+    // `p` is recomputed over the fork's text: an envelope of other words, another message id or
+    // another thread does not cover it
+    for signed in [
+        envelope_for(parent, "msg-fork", "hello, but another text"),
+        envelope_for(parent, "another-message", "hello"),
+        envelope_for(new_thread_id(), "msg-fork", "hello"),
+    ] {
+        let resp = h
+            .post_signed(
+                &format!("/api/threads/{parent}/fork"),
+                "desktop",
+                &json!({"after": 1, "text": "hello", "id": fork.as_str(), "messageId": "msg-fork"}),
+                &signed,
+            )
+            .await;
+        refused(&resp);
+    }
+    assert_eq!(
+        h.thread_count().await,
+        threads,
+        "a refused fork wrote a thread"
+    );
+}
+
+#[tokio::test]
+async fn a_signing_clients_fork_with_no_message_id_has_nothing_to_bind_and_is_refused() {
+    let h = Harness::start(&["desktop"]).await;
+    let parent = h.parent().await;
+    let threads = h.thread_count().await;
+    let resp = h
+        .post_signed(
+            &format!("/api/threads/{parent}/fork"),
+            "desktop",
+            &json!({"after": 1, "text": "hello"}),
+            &envelope_for(parent, "", "hello"),
+        )
+        .await;
+    refused(&resp);
+    assert_eq!(h.thread_count().await, threads);
+}
+
+#[tokio::test]
+async fn the_body_is_no_carrier_of_the_envelope() {
+    let h = Harness::start(&["desktop"]).await;
+    let parent = h.parent().await;
+    let signed = envelope_for(parent, "msg-fork", "hello");
+    // the member is refused as unknown, and a body member never stands for the header
+    let resp = h
+        .post(
+            &format!("/api/threads/{parent}/fork"),
+            "desktop",
+            &json!({"after": 1, "text": "hello", "messageId": "msg-fork", "promptSignature": signed}),
+        )
+        .await;
+    assert_eq!(resp.status, 400, "{}", String::from_utf8_lossy(&resp.body));
+    assert!(resp.code().is_none(), "{}", resp.json());
+}
+
+#[tokio::test]
+async fn a_client_that_is_not_listed_carries_an_envelope_only_with_its_binding() {
+    let h = Harness::start(&["desktop"]).await;
+    let parent = h.parent().await;
+    // a matching envelope is carried, with the binding recomputed here
+    let fork = new_id();
+    let signed = envelope_for(parent, "msg-web", "hello");
+    let resp = h
+        .post_signed(
+            &format!("/api/threads/{parent}/fork"),
+            "web",
+            &json!({"after": 1, "text": "hello", "id": fork.as_str(), "messageId": "msg-web"}),
+            &signed,
+        )
+        .await;
+    assert_eq!(resp.status, 201, "{}", String::from_utf8_lossy(&resp.body));
+    assert_eq!(
+        h.delegated_envelope(ThreadId(Uuid::parse_str(&fork).unwrap()))
+            .await,
+        Some(Some(SignedPrompt::new(
+            signed,
+            binding_of(parent, "msg-web", "hello").to_b64u()
+        )))
+    );
+    // an envelope that does not cover the request, or has no message id to bind, is dropped: the
+    // fork is made and the agent is sent no envelope, never one without its binding
+    for body in [
+        json!({"after": 1, "text": "hello", "messageId": "msg-other"}),
+        json!({"after": 1, "text": "hello"}),
+    ] {
+        let fork = new_id();
+        let mut body = body;
+        body["id"] = json!(fork);
+        let resp = h
+            .post_signed(
+                &format!("/api/threads/{parent}/fork"),
+                "web",
+                &body,
+                &envelope_for(parent, "msg-web", "hello"),
+            )
+            .await;
+        assert_eq!(
+            resp.status,
+            201,
+            "{body}: {}",
+            String::from_utf8_lossy(&resp.body)
+        );
+        assert_eq!(
+            h.delegated_envelope(ThreadId(Uuid::parse_str(&fork).unwrap()))
+                .await,
+            Some(None),
+            "{body}"
+        );
     }
 }
 
@@ -488,18 +657,18 @@ async fn a_fork_with_no_message_is_never_checked() {
 }
 
 #[tokio::test]
-async fn a_signature_without_text_is_refused() {
+async fn a_header_on_a_fork_with_no_message_is_ignored() {
     let h = Harness::start(&["desktop"]).await;
     let parent = h.parent().await;
     let resp = h
-        .post(
+        .post_signed(
             &format!("/api/threads/{parent}/fork"),
             "desktop",
-            &json!({"after": 1, "promptSignature": envelope()}),
+            &json!({"after": 1}),
+            &envelope_for(parent, "msg", "hello"),
         )
         .await;
-    assert_eq!(resp.status, 400, "{}", String::from_utf8_lossy(&resp.body));
-    assert!(resp.code().is_none(), "{}", resp.json());
+    assert_eq!(resp.status, 201, "{}", String::from_utf8_lossy(&resp.body));
 }
 
 #[tokio::test]

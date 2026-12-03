@@ -127,3 +127,4 @@ When a page here cites "ADR 0034", it means the row with that number below.
 | 0120 | A prompt envelope is a `COSE_Sign1` in `Prompt-User-Signature`; the JWS form is gone (amended 2026-12-03) |
 | 0121 | Request body limits line up with the edge's |
 | 0122 | The agents call a listener of their own, and the edge's stamp is trusted from the network alone |
+| 0123 | The orchestrator forwards the person's envelope and signs nothing |

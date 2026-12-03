@@ -24,6 +24,11 @@ pub enum PresenceError {
     /// The envelope's `p` is not the hash of the request it came with.
     #[error("the signature does not cover the request it came with")]
     Mismatch,
+    /// The request has no part the envelope can cover, or its preimage is longer than
+    /// [`MAX_BINDING_LEN`]: nothing can be forwarded with the envelope, and an envelope is never
+    /// forwarded alone.
+    #[error("the request has no part the signature can be bound to")]
+    Unbound,
     /// The envelope's `iat` is more than [`MAX_AGE_SECS`] in the past.
     #[error("the signature is too old")]
     Expired,
@@ -55,6 +60,7 @@ impl PresenceError {
             PresenceError::Missing => "missing",
             PresenceError::Malformed => "malformed",
             PresenceError::Mismatch => "mismatch",
+            PresenceError::Unbound => "unbound",
             PresenceError::Expired => "expired",
             PresenceError::Ahead => "ahead",
         }
@@ -70,19 +76,34 @@ pub const MAX_AGE_SECS: u64 = 300;
 /// How far ahead of the clock an envelope's `iat` may be at intake, in seconds.
 pub const MAX_AHEAD_SECS: u64 = 60;
 
+/// The longest binding that is forwarded, in bytes of the CBOR preimage: the model gateway refuses
+/// a longer one. A request whose ids make a longer preimage is refused at intake, never half sent.
+pub const MAX_BINDING_LEN: usize = 1024;
+
 /// An envelope that passed the check, and the binding to forward with it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Checked<'a> {
     /// The received string itself, never a decoded and re-encoded copy.
     pub envelope: &'a str,
-    /// The preimage of `p`, when the request was given. `None` for a route whose request has no
-    /// defined `p` (a fork).
-    pub binding: Option<Binding>,
+    /// The preimage of `p`, recomputed from the request. The envelope is never forwarded without
+    /// it.
+    pub binding: Binding,
+}
+
+impl std::fmt::Debug for Checked<'_> {
+    /// The envelope is a credential-shaped string, so only its length shows (the binding's own
+    /// `Debug` does the same).
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Checked")
+            .field("envelope", &format_args!("<{} bytes>", self.envelope.len()))
+            .field("binding", &self.binding)
+            .finish()
+    }
 }
 
 /// Checks that a signing client's envelope is present, is a `COSE_Sign1` of the profile, is dated
-/// within the window around `now` (whole seconds since the Unix epoch), and, when `received` is
-/// given, that its `p` is the hash of that request.
+/// within the window around `now` (whole seconds since the Unix epoch), and that its `p` is the
+/// hash of `received`, the request it came with.
 ///
 /// # Errors
 /// [`PresenceError`], in the order of its variants: `Missing` for `None` or an empty string,
@@ -90,7 +111,7 @@ pub struct Checked<'a> {
 /// `Mismatch`, `Expired`, `Ahead`.
 pub fn check_presence<'a>(
     envelope: Option<&'a str>,
-    received: Option<&Received<'_>>,
+    received: &Received<'_>,
     now: u64,
 ) -> Result<Checked<'a>, PresenceError> {
     let envelope = match envelope {
@@ -101,10 +122,8 @@ pub fn check_presence<'a>(
         return Err(PresenceError::Malformed);
     }
     let parsed = parse(envelope).ok_or(PresenceError::Malformed)?;
-    let binding = received.map(Binding::of);
-    if let Some(binding) = &binding
-        && binding.p() != parsed.p
-    {
+    let binding = Binding::of(received);
+    if binding.p() != parsed.p {
         return Err(PresenceError::Mismatch);
     }
     if parsed.iat.saturating_add(MAX_AGE_SECS) < now {

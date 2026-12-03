@@ -386,10 +386,12 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
         let before = Snapshot {
             state: s,
             job: Job {
+                signed_prompt: None,
                 after_stop: None,
                 // ADR 0087: the signature of a held message is the job's: the next job has none
-                after_stop_signed_prompt: Some(SignedPrompt::envelope_only(
+                after_stop_signed_prompt: Some(SignedPrompt::new(
                     "eyJhbGciOiJFZERTQSJ9..c2ln".to_owned(),
+                    "binding".to_owned(),
                 )),
                 // no text is held, so no client is held with it (ANR-1425)
                 after_stop_client: None,

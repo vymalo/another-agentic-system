@@ -2,7 +2,7 @@
 //! and the owner's ruling of 2026-11-27): the envelope rides the delegation's **outbox row** and
 //! then the agent's request, **byte for byte**, and it is in no event, no frame and no export. The
 //! one message a Stop & send holds keeps its envelope in the job ledger until it gets its row
-//! (ANR-1376), and the export takes it out of there.
+//! and the export takes it out of there.
 //!
 //! The presence check at intake is the surface's (`orch-surface-agui`'s `prompt_signature.rs`); what
 //! this file pins is the seam between them, which is where an envelope is easiest to lose — or to
@@ -346,7 +346,7 @@ async fn a_repeat_of_a_signed_stop_is_a_duplicate_and_another_message_is_a_confl
     assert_eq!(after, before, "nothing was written");
 }
 
-/// A helper start's signed prompt (ANR-1441): the envelope **and** its binding reach round 1's outbox row and the dispatcher's request unchanged,
+/// A helper start's signed prompt: the envelope **and** its binding reach round 1's outbox row and the dispatcher's request unchanged,
 /// and neither is in the log. The claims are what the route builds; the application only carries
 /// them, so this pins the seam between the two.
 #[tokio::test]

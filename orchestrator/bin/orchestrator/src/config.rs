@@ -1500,8 +1500,9 @@ pub struct Config {
     /// `server.minClientVersion`: the lowest application version served. `None`: no client is
     /// refused.
     pub min_client_version: Option<String>,
-    /// `server.publicOrigin` (ADR 0087): the `aud` kept beside a signed prompt. `None` when the
-    /// file gives none or an empty one, which a file that lists a signing client may not.
+    /// `server.publicOrigin` (ADR 0087): the audience a person's signed prompt is made for, which
+    /// the model gateway checks; the orchestrator does not read it for the envelope. `None` when
+    /// the file gives none or an empty one, which a file that lists a signing client may not.
     pub public_origin: Option<String>,
     /// `server.basePath` as the routes use it: empty for the root (`/`, the default), else the path
     /// every route but the probes and the metrics is served under (`/chat`).

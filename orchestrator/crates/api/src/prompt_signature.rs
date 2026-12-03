@@ -4,18 +4,18 @@
 
 use orch_core::{PromptBinding, SignedPrompt};
 use orch_ports::Principal;
-use orch_prompt_envelope::{Binding, MAX_ENVELOPE_LEN, Received};
+use orch_prompt_envelope::{Binding, MAX_BINDING_LEN, PresenceError, Received};
 
 use crate::Problem;
 
-/// What a signing client's prompt is checked against: the clock, and the request as it arrived
-/// when the route has a defined `p` for it.
+/// What a prompt is checked against: the clock, and the request as it arrived.
 #[derive(Debug, Clone, Copy)]
 pub struct Intake<'a> {
     /// Whole seconds since the Unix epoch, from the deployment's clock.
     pub now: u64,
-    /// The request the envelope signs. `None` for a route that has no defined `p` (a fork): only
-    /// the shape and the `iat` window are checked then.
+    /// The part of the request the envelope signs, as `p` is computed from it. `None` when the
+    /// request has no such part: nothing can be bound then, so a signing client's prompt is
+    /// refused and any other client's envelope is dropped.
     pub received: Option<&'a Received<'a>>,
 }
 
@@ -24,39 +24,67 @@ pub struct Intake<'a> {
 /// not the hash of the request, or one whose `iat` is more than 300 s old or 60 s ahead, is refused
 /// with `403 prompt_signature_invalid` (`prompt_signature_expired` for an old one) before anything
 /// is written or any agent is called. No cryptography happens here (the verifier behind the model
-/// gateway checks the signature); the finer reason (`missing`, `malformed`, `mismatch`, `ahead`) is
-/// logged and never sent. A client that is not listed, and a deployment that lists none, is never
-/// checked.
+/// gateway checks the signature); the finer reason (`missing`, `malformed`, `mismatch`, `unbound`,
+/// `ahead`) is logged and never sent.
 ///
-/// Returns the prompt **to carry**: the envelope as received and, for a signing client, its binding.
-/// **A caller must carry the value this returns, not the one it received**, because the bound and
-/// the drop happen inside it. An empty string is no envelope for everyone (so it never makes a
-/// message count as signed). A value over [`MAX_ENVELOPE_LEN`] is a signing client's `403`; from a
-/// client that is not asked for one it is dropped, since a Stop & send keeps what is carried in the
-/// job ledger. Nothing else about such a client's value is looked at.
+/// Returns the prompt **to carry**: the envelope as received **and its binding**, always both. The
+/// agent refuses an entry that lacks either, so an envelope is never carried alone: the binding is
+/// computed from the request for every client that sends an envelope, listed or not, and an
+/// envelope whose binding cannot be computed, or whose `p` is not the request's, is dropped from
+/// a client that is not listed (nothing is refused for it). **A caller must carry the value this
+/// returns, not the one it received.** An empty string is no envelope for everyone (so it never
+/// makes a message count as signed). A value over 16 KiB is a signing client's `403`
+/// and is dropped from any other, since a Stop & send keeps what is carried in the job ledger.
 ///
-/// Call it only for a request that writes the person's words, before anything is written and before
+/// A binding over [`MAX_BINDING_LEN`] bytes (an interrupt id of an unknown `resume` entry can make
+/// one) is a `400` for an envelope that otherwise passed, because the gateway would refuse the
+/// model call; it is refused before anything is written.
+///
+/// Call it only for a request that writes a person's words, before anything is written and before
 /// the rate limit and the allowance: a message that is both unsigned and over the limit is the 403,
 /// and nothing is counted.
 ///
 /// # Errors
-/// The `403` problem above.
+/// The `403` and the `400` problems above.
 pub fn check_prompt_signature(
     principal: &Principal,
     signing_clients: &[String],
     envelope: Option<&str>,
     intake: Intake<'_>,
 ) -> Result<Option<SignedPrompt>, Problem> {
-    if !orch_prompt_envelope::requires_signature(signing_clients, principal.client_id.as_deref()) {
-        return Ok(envelope
-            .filter(|value| !value.is_empty() && value.len() <= MAX_ENVELOPE_LEN)
-            .map(|value| SignedPrompt::envelope_only(value.to_owned())));
-    }
-    match orch_prompt_envelope::check_presence(envelope, intake.received, intake.now) {
-        Ok(checked) => Ok(Some(SignedPrompt {
-            envelope: checked.envelope.to_owned().into(),
-            binding: checked.binding.as_ref().map(binding_of),
-        })),
+    let signing =
+        orch_prompt_envelope::requires_signature(signing_clients, principal.client_id.as_deref());
+    let outcome = match intake.received {
+        Some(received) => orch_prompt_envelope::check_presence(envelope, received, intake.now),
+        None => match envelope {
+            None | Some("") => Err(PresenceError::Missing),
+            Some(_) => Err(PresenceError::Unbound),
+        },
+    };
+    match outcome {
+        Ok(checked) => {
+            if checked.binding.as_bytes().len() > MAX_BINDING_LEN {
+                return Err(Problem::bad_request(format!(
+                    "the message's ids are too long to sign: the signature's binding is at most \
+                     {MAX_BINDING_LEN} bytes"
+                )));
+            }
+            Ok(Some(SignedPrompt::new(
+                checked.envelope.to_owned(),
+                binding_of(&checked.binding),
+            )))
+        }
+        // a client that is not listed is never refused: its envelope is dropped, and an absent one
+        // is no envelope
+        Err(refusal) if !signing => {
+            if refusal != PresenceError::Missing {
+                tracing::debug!(
+                    reason = refusal.log_reason(),
+                    "an envelope of a client that is not a signing one was dropped"
+                );
+            }
+            Ok(None)
+        }
         Err(refusal) => {
             tracing::warn!(
                 reason = refusal.log_reason(),

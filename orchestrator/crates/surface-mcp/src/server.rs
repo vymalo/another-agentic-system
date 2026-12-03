@@ -15,7 +15,7 @@ use std::time::Duration;
 use orch_app::{App, AppError, Creation, Inbound, NewThread, PromptRefusal, RenderPrompt};
 use orch_core::prompt::PromptId;
 use orch_core::{AgentId, AgentTarget, Classify, ErrorClass, Input, Origin, ThreadId, report};
-use orch_ports::{IdGen, Ports, Principal, PromptScope, PromptSummary};
+use orch_ports::{Clock, IdGen, Ports, Principal, PromptScope, PromptSummary};
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, GetPromptRequestParams,
     GetPromptResponse, GetPromptResult, ListPromptsResult, ListToolsResult, PaginatedRequestParams,
@@ -135,6 +135,15 @@ fn caller(context: &RequestContext<RoleServer>) -> Result<Principal, ErrorData> 
             tracing::error!("an MCP request reached a tool without an authenticated user");
             ErrorData::internal_error("the request was not authenticated", None)
         })
+}
+
+/// The `Prompt-User-Signature` header of the request a tool call came in on (ADR 0120): `None` when
+/// the transport carried none. A header sent twice or not text is `Some("")`, which is no envelope.
+fn prompt_header(context: &RequestContext<RoleServer>) -> Option<String> {
+    context
+        .extensions
+        .get::<axum::http::request::Parts>()
+        .and_then(|parts| orch_api::prompt_user_signature(&parts.headers))
 }
 
 /// Parses the arguments of a tool call.
@@ -551,9 +560,54 @@ impl<P: Ports> McpServer<P> {
         }
     }
 
-    async fn answer(&self, who: &Principal, args: AnswerArgs) -> Result<CallToolResult, ErrorData> {
+    async fn answer(
+        &self,
+        who: &Principal,
+        args: AnswerArgs,
+        envelope: Option<String>,
+    ) -> Result<CallToolResult, ErrorData> {
         let Some(id) = job_id(&args.job_id) else {
             return Ok(refused("no such job"));
+        };
+        // The person's envelope, when the request carries one in `Prompt-User-Signature` (ADR
+        // 0120), is checked as intake checks it and forwarded with its binding; with none, the
+        // agent is sent none, and the model gateway then refuses its model calls. `p` of an answer
+        // is defined from what the call carries: `thread` is the job's id, `agent` the thread's
+        // agent exactly as it was started, `msg` is empty (an answer names no message id),
+        // `content` the `text` as one JSON string, and there is no `forwardedProps`. A static
+        // token names no client, so it is never a signing client's and nothing is refused: an
+        // envelope that does not cover the call is dropped.
+        let signed_prompt = if envelope.is_some() {
+            let thread = match self.app.get_thread(who, id).await {
+                Ok(thread) => thread,
+                Err(e) => return failure(&e),
+            };
+            let thread_id = id.to_string();
+            let content = Value::String(args.text.clone());
+            let received = orch_api::Received {
+                thread: thread_id.as_str(),
+                agent: thread.target.agent_id.as_str(),
+                msg: "",
+                content: &content,
+                forwarded_props: None,
+            };
+            let now = u64::try_from(self.app.ports().clock().now().as_second()).unwrap_or(0);
+            match orch_api::check_prompt_signature(
+                who,
+                &[],
+                envelope.as_deref(),
+                orch_api::PromptIntake {
+                    now,
+                    received: Some(&received),
+                },
+            ) {
+                Ok(signed) => signed,
+                Err(problem) => {
+                    return Ok(refused(problem.detail.unwrap_or_default()));
+                }
+            }
+        } else {
+            None
         };
         let input = Input::UserMessage {
             tier_cap: None,
@@ -568,8 +622,9 @@ impl<P: Ports> McpServer<P> {
             mentions: Vec::new(),
             // no tier from the MCP surface (ADR 0061): the person's composer sets one, nothing else
             tier: None,
-            // an MCP static token names no OAuth client, so its prompt is never signed (ADR 0087)
-            signed_prompt: None,
+            // an MCP static token names no OAuth client, so its prompt is never required to be
+            // signed (ADR 0087): the envelope of the request, when it covers this call
+            signed_prompt,
             // and there is no client to name in a statement
             client: None,
             subject: None,
@@ -817,7 +872,12 @@ impl<P: Ports> ServerHandler for McpServer<P> {
             }
             ToolName::Answer => {
                 let args = parse_args(request.arguments)?;
-                within(limit, tool, self.answer(&user, args)).await
+                within(
+                    limit,
+                    tool,
+                    self.answer(&user, args, prompt_header(&context)),
+                )
+                .await
             }
             ToolName::CancelJob => {
                 let args = parse_args(request.arguments)?;

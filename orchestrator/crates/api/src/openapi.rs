@@ -128,7 +128,6 @@ pub(crate) struct ForkRequest {
     locale: Option<String>,
     model: Option<String>,
     reasoning_effort: Option<ReasoningEffort>,
-    prompt_signature: Option<String>,
 }
 
 /// Contract `ThreadExport`: the document `exportThread` returns. `job`, `events` and `versions` are

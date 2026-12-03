@@ -34,6 +34,9 @@ tokio-util.workspace = true
 orch-ports = { workspace = true, features = ["testkit"] }
 orch-auth-header.workspace = true
 orch-testsupport.workspace = true
+# the test builds the person's envelope an answer is sent with
+orch-prompt-envelope.workspace = true
+base64.workspace = true
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 reqwest.workspace = true
 # `test-util` gives tests/wait.rs its paused clock.

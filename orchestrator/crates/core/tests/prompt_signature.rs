@@ -40,7 +40,7 @@ fn said(text: &str, signed_prompt: Option<&str>) -> Input {
 }
 
 fn signature(envelope: &str) -> SignedPrompt {
-    SignedPrompt::envelope_only(envelope.to_owned())
+    SignedPrompt::new(envelope.to_owned(), "binding".to_owned())
 }
 
 /// A binding, a word no other part of a command could be mistaken for.
@@ -359,7 +359,7 @@ fn the_ledger_keeps_the_envelope_under_its_own_name_and_an_old_one_has_none() {
     let stored = serde_json::to_value(&stopped.job).unwrap();
     assert_eq!(
         stored["afterStopSignedPrompt"],
-        serde_json::json!({"envelope": ENVELOPE}),
+        serde_json::json!({"envelope": ENVELOPE, "binding": "binding"}),
         "{stored}"
     );
     let back: Job = serde_json::from_value(stored).unwrap();
@@ -482,4 +482,50 @@ fn debug_shows_the_length_of_the_envelope_and_the_binding_and_never_a_value() {
             "{member}: {shown}"
         );
     }
+}
+
+fn plain_message(text: &str, signed_prompt: Option<&str>) -> Input {
+    Input::UserMessage {
+        user: user(),
+        text: text.into(),
+        message_id: None,
+        run_id: None,
+        origin: Origin::Agui,
+        catalog: None,
+        mentions: Vec::new(),
+        tier: None,
+        tier_cap: None,
+        locale: None,
+        pick: None,
+        signed_prompt: signed_prompt.map(signature),
+        client: None,
+        subject: None,
+    }
+}
+
+fn latest(snap: &Snapshot) -> Option<&str> {
+    snap.job
+        .signed_prompt
+        .as_ref()
+        .map(|signed| signed.envelope.as_str())
+}
+
+/// What an ask or a verification forwards is the thread's latest message's own: each message
+/// replaces it, an unsigned one with nothing, so that an old envelope never stands for a newer
+/// message.
+#[test]
+fn the_job_keeps_the_latest_messages_prompt_and_an_unsigned_message_clears_it() {
+    let snapshot = Snapshot::queued(GatePolicy::default());
+    let (first, _) = step(&snapshot, &plain_message("one", Some("env-1")));
+    assert_eq!(latest(&first), Some("env-1"));
+    let mut working = first;
+    working.state = Working;
+    let (second, _) = step(&working, &plain_message("two", Some("env-2")));
+    assert_eq!(
+        latest(&second),
+        Some("env-2"),
+        "a steered message replaces it"
+    );
+    let (third, _) = step(&second, &plain_message("three", None));
+    assert_eq!(latest(&third), None, "an unsigned message clears it");
 }

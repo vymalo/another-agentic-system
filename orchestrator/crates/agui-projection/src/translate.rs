@@ -12,8 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use orch_agui_proto::{ContentPart, Message, MessageContent, ResumeStatus, RunAgentInput};
 use orch_core::{
-    AgentId, Delivery, Input, Origin, SignedPrompt, ThreadId, ThreadState, UiActionData, UiVersion,
-    UserId,
+    AgentId, Delivery, Input, Origin, ThreadId, ThreadState, UiActionData, UiVersion, UserId,
 };
 use serde_json::{Map, Value};
 
@@ -603,7 +602,6 @@ pub fn translate_with_warnings(
     if answer.is_some() && signed_answer.is_some() {
         signed_source = signed_answer;
     }
-    let signed_prompt: Option<SignedPrompt> = None;
     let user = thread.user().clone();
     let run_id = Some(input.run_id.to_string());
     if let Some(mut action) = action {
@@ -649,7 +647,8 @@ pub fn translate_with_warnings(
             tier_cap: None,
             locale: None,
             pick: None,
-            signed_prompt,
+            // the surface fills it at intake, where the request as it arrived is in hand
+            signed_prompt: None,
             client: None,
             subject: None,
             user,
@@ -668,7 +667,8 @@ pub fn translate_with_warnings(
                 tier_cap: None,
                 locale: None,
                 pick: None,
-                signed_prompt,
+                // the surface fills it at intake, where the request as it arrived is in hand
+                signed_prompt: None,
                 client: None,
                 subject: None,
                 user,
@@ -685,7 +685,8 @@ pub fn translate_with_warnings(
             tier_cap: None,
             locale: None,
             pick: None,
-            signed_prompt,
+            // the surface fills it at intake, where the request as it arrived is in hand
+            signed_prompt: None,
             client: None,
             subject: None,
             user,
@@ -907,7 +908,6 @@ fn user_text(content: &MessageContent) -> (String, usize) {
     }
 }
 
-/// The answer in a resume payload: `{"text": "…"}`, or a bare string.
 /// The answer in a resume payload: `{"text": "…"}`, or a bare string.
 fn payload_text(payload: &Value) -> Option<String> {
     match payload {

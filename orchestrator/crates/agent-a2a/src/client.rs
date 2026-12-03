@@ -988,13 +988,13 @@ impl AgentClient for A2aAgentClient {
         // The person's signed prompt (ADR 0087): forwarded as it is, for this message only, and
         // only when the live card lists the exact URI. No signer is needed: the orchestrator signs
         // nothing.
-        if let Some(signed) = req.signed_prompt.as_ref()
+        if let Some(entry) = req.signed_prompt.as_ref().and_then(prompt_statement::entry)
             && prompt_statement::offered(&card)
         {
-            message.metadata.get_or_insert_with(HashMap::new).insert(
-                PROMPT_STATEMENT_EXTENSION.to_owned(),
-                prompt_statement::entry(signed),
-            );
+            message
+                .metadata
+                .get_or_insert_with(HashMap::new)
+                .insert(PROMPT_STATEMENT_EXTENSION.to_owned(), entry);
             let mut extensions = message.extensions.take().unwrap_or_default();
             extensions.push(PROMPT_STATEMENT_EXTENSION.to_owned());
             message.extensions = Some(extensions);

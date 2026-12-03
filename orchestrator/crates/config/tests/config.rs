@@ -3638,9 +3638,9 @@ const ORIGIN: &str = "server: { publicOrigin: 'https://chat.example.com' }\n";
 
 #[test]
 fn signing_clients_with_no_public_origin_do_not_start() {
-    // Fail closed: the `aud` of a signed prompt is configured, never read from a request.
+    // Fail closed: the audience of a signed prompt is configured, never read from a request.
     let want = "server.publicOrigin: required when auth.signingClients lists a client: it is the \
-                aud of a signed prompt, which is never taken from a request";
+                audience a signed prompt is made for, which is never taken from a request";
     for server in ["", "server: { publicOrigin: '' }\n"] {
         let text = format!("{MINIMAL}{server}{JWT}  signingClients: [desktop]\n");
         let errors = lines(load(&text, &minimal_env()));

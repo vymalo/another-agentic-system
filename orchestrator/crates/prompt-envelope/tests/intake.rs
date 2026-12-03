@@ -69,12 +69,12 @@ fn an_envelope_over_this_request_passes_and_the_binding_is_the_preimage_of_p() {
     let r = received(&content);
     let p = Binding::of(&r).p();
     let e = envelope(NOW, p);
-    let checked = check_presence(Some(&e), Some(&r), NOW).unwrap();
+    let checked = check_presence(Some(&e), &r, NOW).unwrap();
     assert!(
         std::ptr::eq(checked.envelope, e.as_str()),
         "returned as received"
     );
-    assert_eq!(checked.binding.unwrap(), Binding::of(&r));
+    assert_eq!(checked.binding, Binding::of(&r));
 }
 
 #[test]
@@ -83,7 +83,7 @@ fn a_changed_request_is_a_mismatch() {
     let e = envelope(NOW, Binding::of(&received(&content)).p());
     let other = json!("hellp");
     assert_eq!(
-        check_presence(Some(&e), Some(&received(&other)), NOW).unwrap_err(),
+        check_presence(Some(&e), &received(&other), NOW).unwrap_err(),
         PresenceError::Mismatch
     );
 }
@@ -93,7 +93,7 @@ fn the_window_is_300_seconds_back_and_60_ahead() {
     let content = json!("hello");
     let r = received(&content);
     let p = Binding::of(&r).p();
-    let at = |iat: u64| check_presence(Some(&envelope(iat, p)), Some(&r), NOW).map(|_| ());
+    let at = |iat: u64| check_presence(Some(&envelope(iat, p)), &r, NOW).map(|_| ());
     assert_eq!(at(NOW - MAX_AGE_SECS), Ok(()));
     assert_eq!(at(NOW - MAX_AGE_SECS - 1), Err(PresenceError::Expired));
     assert_eq!(at(NOW + MAX_AHEAD_SECS), Ok(()));
@@ -101,29 +101,36 @@ fn the_window_is_300_seconds_back_and_60_ahead() {
 }
 
 #[test]
-fn without_a_request_only_the_shape_and_the_window_are_checked() {
-    let e = envelope(NOW, [3; 32]);
-    let checked = check_presence(Some(&e), None, NOW).unwrap();
-    assert!(checked.binding.is_none());
+fn debug_of_a_checked_envelope_shows_lengths_and_never_a_value() {
+    let content = json!("hello");
+    let r = received(&content);
+    let e = envelope(NOW, Binding::of(&r).p());
+    let checked = check_presence(Some(&e), &r, NOW).unwrap();
+    let shown = format!("{checked:?}");
+    assert!(shown.contains(&format!("<{} bytes>", e.len())), "{shown}");
+    assert!(!shown.contains(&e), "{shown}");
+    assert!(!shown.contains(&Binding::of(&r).to_b64u()), "{shown}");
 }
 
 #[test]
 fn a_compact_jws_and_other_shapes_are_malformed_and_nothing_is_missing() {
+    let content = json!("hello");
+    let r = received(&content);
     for bad in ["eyJhbGciOiJFUzI1NiJ9..c2ln-_x", "aa.bb.cc", "abc", "AAAA"] {
         assert_eq!(
-            check_presence(Some(bad), None, NOW),
+            check_presence(Some(bad), &r, NOW),
             Err(PresenceError::Malformed),
             "{bad}"
         );
     }
     let long = "A".repeat(orch_prompt_envelope::MAX_ENVELOPE_LEN + 1);
     assert_eq!(
-        check_presence(Some(&long), None, NOW),
+        check_presence(Some(&long), &r, NOW),
         Err(PresenceError::Malformed)
     );
-    assert_eq!(check_presence(None, None, NOW), Err(PresenceError::Missing));
+    assert_eq!(check_presence(None, &r, NOW), Err(PresenceError::Missing));
     assert_eq!(
-        check_presence(Some(""), None, NOW),
+        check_presence(Some(""), &r, NOW),
         Err(PresenceError::Missing)
     );
 }

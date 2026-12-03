@@ -1464,9 +1464,10 @@ impl Checker<'_> {
     }
 
     /// `server.publicOrigin` (ADR 0087): there, in its normal form, whenever a signing client is
-    /// listed, because the `aud` of a signed prompt is never read from a request. An empty value is
-    /// no value (fail closed). With no signing client the key may be absent, and a value that is
-    /// given is checked all the same.
+    /// listed: it is the audience a person's device signs a prompt for, which the model gateway
+    /// checks, and it is never read from a request. The orchestrator does not read it for the
+    /// envelope. An empty value is no value (fail closed). With no signing client the key may be
+    /// absent, and a value that is given is checked all the same.
     fn public_origin(&mut self, cfg: &Config) {
         const KEY: &str = "server.publicOrigin";
         let given = cfg.server.public_origin.as_deref();
@@ -1474,8 +1475,8 @@ impl Checker<'_> {
             None if cfg.auth.signing_clients.is_empty() => {}
             None => self.invalid(
                 KEY,
-                "required when auth.signingClients lists a client: it is the aud of a signed \
-                 prompt, which is never taken from a request",
+                "required when auth.signingClients lists a client: it is the audience a signed \
+                 prompt is made for, which is never taken from a request",
             ),
             Some(origin) if !is_normal_origin(origin) => self.invalid(
                 KEY,

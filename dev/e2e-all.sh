@@ -177,6 +177,16 @@
 #                     a person without the permission is 403 for sharing and can still
 #                     unshare; the limit of 100; a delete with a stale revision is 409;
 #                     no word of a prompt is in the orchestrator's log
+#   prompt-envelope   the person's signed prompt (ADR 0123): a token whose azp is      prompt-envelope-e2e.sh
+#                     dev-signing, the one client auth.signingClients names, signs a run
+#                     with a COSE envelope in Prompt-User-Signature; mock-coder (whose
+#                     card lists prompt-statement/v1) is sent {user, binding}: the
+#                     envelope byte for byte and the CBOR preimage of the p it signed;
+#                     neither is in an export or a frame; no envelope, an envelope over
+#                     other words and the old metadata carrier are a 403
+#                     prompt_signature_invalid with nothing written or sent; a token
+#                     whose azp is dev-chat is never refused, and an envelope that does
+#                     not cover its run is dropped, never sent without its binding
 #   delete            deleting a thread erases it (ADR 0043): a thread that works is   delete-e2e.sh
 #                     refused (409 thread_active), a cancelled one is deleted (204);
 #                     another person's delete is a 404 that changes nothing; the owner's
@@ -301,7 +311,7 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 export BASE_URL="$base"
 
-all="greeting agents choices cards tools steer reasoning mentions browser usage usage-ledger tier tier-real pick pick-real commands locale locale-real child-sessions title description suggestions fork rail search prompts delete share sub registry rbac user-tools user-tools-relay windows coder workspace artifact verify verifier mcp ci folder"
+all="greeting agents choices cards tools steer reasoning mentions browser usage usage-ledger tier tier-real pick pick-real commands locale locale-real child-sessions title description suggestions fork rail search prompts prompt-envelope delete share sub registry rbac user-tools user-tools-relay windows coder workspace artifact verify verifier mcp ci folder"
 # shellcheck disable=SC2086 # the list is words on purpose
 [ "$#" -gt 0 ] || set -- $all
 for s in "$@"; do
@@ -473,6 +483,11 @@ for s in "$@"; do
           *) echo "scenario tools needs the agents chat and mock-coder; GET /api/agents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
         esac
       done ;;
+    prompt-envelope)
+      case " $agents " in
+        *" mock-coder "*) ;;
+        *) echo "scenario prompt-envelope needs the agent 'mock-coder', which GET /api/agents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+      esac ;;
     cards | share)
       case " $agents " in
         *" researcher "*) ;;
@@ -559,6 +574,7 @@ for s in "$@"; do
     rail) run rail sh "$here/rail-e2e.sh" ;;
     search) run search sh "$here/search-e2e.sh" ;;
     prompts) run prompts sh "$here/prompts-e2e.sh" ;;
+    prompt-envelope) run prompt-envelope sh "$here/prompt-envelope-e2e.sh" ;;
     delete) run delete sh "$here/delete-e2e.sh" ;;
     share) run share sh "$here/share-e2e.sh" ;;
     sub) run sub sh "$here/sub-e2e.sh" ;;

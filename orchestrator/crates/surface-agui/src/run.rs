@@ -719,7 +719,8 @@ async fn attempt<P: Ports>(
     if let Some(signed_prompt) = prompt {
         // `p` is recomputed from the request as it arrived, where it is still in hand: none of the
         // hashes can be rebuilt from the text that is kept. With no part of the request made the
-        // message, only the envelope's shape and `iat` are checked.
+        // message there is nothing to bind: a signing client is refused and any other client's
+        // envelope is dropped, never carried without its binding.
         let body: serde_json::Value = serde_json::from_slice(arrived.body)
             .map_err(|_| AppError::internal("the body of a parsed request is not JSON"))?;
         let part = match &signed_source {

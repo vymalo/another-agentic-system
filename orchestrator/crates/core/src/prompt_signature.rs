@@ -79,10 +79,10 @@ impl fmt::Debug for PromptBinding {
     }
 }
 
-/// A person's signed prompt (ADR 0087): the envelope their app sent and, when the route could say
-/// it, its binding. **One value** goes from intake through the input, the command, the outbox row,
-/// the job ledger of a Stop & send and the agent's request, so that a member added later is one
-/// change. A resumed run is sent the one of its latest message: each message brings its own.
+/// A person's signed prompt (ADR 0087): the envelope their app sent and its binding. **One value**
+/// goes from intake through the input, the command, the outbox row, the job ledger of a Stop & send
+/// and the agent's request, so that a member added later is one change. A resumed run, an ask or a
+/// verification is sent the one of the thread's latest message: each message brings its own.
 ///
 /// It is not conversation content: no event, frame, step or export holds it. `Debug` shows lengths
 /// and never a value.
@@ -90,20 +90,20 @@ impl fmt::Debug for PromptBinding {
 pub struct SignedPrompt {
     /// The `COSE_Sign1` as base64url, byte for byte.
     pub envelope: PromptSignature,
-    /// What the gateway needs beside the envelope to check what it covers. **Optional.** A run (a
-    /// message or a resumed answer) and a helper-session start fill it. A REST fork or edit has
-    /// none, because the contract does not say what `p` of it covers, so it is signed and the
-    /// agent is sent the envelope alone. A row written before the member existed has none.
+    /// What the gateway needs beside the envelope to check what it covers. Intake always fills it
+    /// and never keeps an envelope without it, because the agent refuses a half entry. It is
+    /// optional only so that a row written by a build that kept none still reads: such a prompt is
+    /// not forwarded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub binding: Option<PromptBinding>,
 }
 
 impl SignedPrompt {
-    /// An envelope with no binding: all that a route which cannot say what was signed may hold.
-    pub fn envelope_only(received: impl Into<PromptSignature>) -> Self {
+    /// An envelope with the binding of the request it was checked against.
+    pub fn new(envelope: impl Into<PromptSignature>, binding: impl Into<PromptBinding>) -> Self {
         Self {
-            envelope: received.into(),
-            binding: None,
+            envelope: envelope.into(),
+            binding: Some(binding.into()),
         }
     }
 }

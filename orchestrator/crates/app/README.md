@@ -17,6 +17,10 @@ any composition of adapters runs it; state lives in the store, not here
 ([ADR 0001](../../../docs/architecture/09-architecture-decisions.md)).
 Design: [`docs/orchestrator.md`](../../../docs/orchestrator.md).
 
+A send the dispatcher starts itself (an ask, a verification) carries the signed prompt of the thread's latest message,
+read at the send (`App::thread_signed_prompt`, from `Job::signed_prompt`); with none, it carries none. `tests/ask_dispatch.rs`
+and `tests/verifier.rs` hold it.
+
 ## Features and environment
 
 No Cargo features. The crate reads no environment variables; the binary maps

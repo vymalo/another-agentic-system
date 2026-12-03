@@ -204,6 +204,12 @@ check "stream: the whole text is stated once, under the stream id, on the status
     sed 's/^task-[^ ]*-reply/<task>-reply/')" \
   "<task>-reply | Streaming a reply, word by word, so the chat can show it grow."
 
+# The person's signed prompt (prompt-statement/v1, dev/prompt-envelope-e2e.sh): the card lists the extension, so that the
+# orchestrator sends it the person's envelope and its binding, which the WireMock journal then shows.
+PROMPT_EXT=https://agents.vymalo.com/a2a/extensions/prompt-statement/v1
+check "prompt-statement: the card lists prompt-statement/v1" \
+  "$(curl -fsS "$AGENT/.well-known/agent-card.json" | jq -r --arg ext "$PROMPT_EXT" '.capabilities.extensions[] | select(.uri == $ext) | .required')" "false"
+
 echo "== $VERIFIER (the verifier)"
 card=$(curl -fsS "$VERIFIER/.well-known/agent-card.json")
 check "card: streaming, JSONRPC interface on the same host" \

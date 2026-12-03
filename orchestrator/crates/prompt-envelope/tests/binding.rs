@@ -2,7 +2,7 @@
 //! platform's signature contract, and the rule that JSON and CBOR bodies of one request give one hash.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
-use orch_prompt_envelope::{Binding, Received, hash_of, props_hash};
+use orch_prompt_envelope::{Binding, Received, canonical, hash_of, props_hash};
 use serde_json::Value;
 
 fn hex(bytes: &[u8]) -> String {
@@ -17,11 +17,18 @@ fn vectors() -> Value {
 fn every_vector_has_its_hashes_preimage_and_p() {
     let v = vectors();
     let cases = v["cases"].as_array().unwrap();
-    assert!(cases.len() >= 4);
+    assert!(cases.iter().any(|c| c["id"] == "jcs-edges"));
     for case in cases {
         let id = case["id"].as_str().unwrap();
         let content = &case["content"];
         let props = case.get("forwardedProps");
+        if let Some(jcs) = case.get("content_jcs") {
+            assert_eq!(canonical(content), jcs.as_str().unwrap().as_bytes(), "{id}");
+        }
+        if let Some(jcs) = case.get("props_jcs") {
+            let props = props.expect("props_jcs without forwardedProps");
+            assert_eq!(canonical(props), jcs.as_str().unwrap().as_bytes(), "{id}");
+        }
         assert_eq!(hex(&hash_of(content)), case["content_sha256"], "{id}");
         assert_eq!(hex(&props_hash(props)), case["props_sha256"], "{id}");
         let binding = Binding::of(&Received {

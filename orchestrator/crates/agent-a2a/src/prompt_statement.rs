@@ -3,11 +3,11 @@
 //! call. The orchestrator signs nothing of its own.
 //!
 //! The entry is `{"user": <the person's envelope, base64url>, "binding": <base64url of the CBOR
-//! preimage of the envelope's p>}`, both byte for byte as intake kept them. `binding` is left out
-//! when the route that took the message could not say it (a fork or an edit). It goes in the
-//! message's metadata under [`PROMPT_STATEMENT_EXTENSION`] **only when the live card lists the
-//! exact URI** (ADR 0008: read for this very call, never remembered, fail closed), and only for a
-//! message that carries an envelope. The URI is activated on the request and in the message's own
+//! preimage of the envelope's p>}`, both byte for byte as intake kept them. **Both members or no
+//! entry**: the agent refuses an entry that lacks either, so an envelope without its binding is not
+//! sent. It goes in the message's metadata under [`PROMPT_STATEMENT_EXTENSION`] **only when the
+//! live card lists the exact URI** (ADR 0008: read for this very call, never remembered, fail
+//! closed), and only for a message that carries an envelope. The URI is activated on the request and in the message's own
 //! `extensions`.
 //!
 //! Each message brings its own entry, so a resumed run is sent the envelope of its latest message.
@@ -25,20 +25,20 @@ pub(crate) fn offered(card: &AgentCard) -> bool {
         .any(|e| e.uri == PROMPT_STATEMENT_EXTENSION)
 }
 
-/// The metadata entry of a signed prompt.
-pub(crate) fn entry(signed: &SignedPrompt) -> Value {
+/// The metadata entry of a signed prompt: both members or none. The agent refuses an entry that
+/// lacks either, so a prompt with no binding is not forwarded (`None`), never sent half.
+pub(crate) fn entry(signed: &SignedPrompt) -> Option<Value> {
+    let binding = signed.binding.as_ref()?;
     let mut entry = Map::new();
     entry.insert(
         "user".to_owned(),
         Value::String(signed.envelope.as_str().to_owned()),
     );
-    if let Some(binding) = &signed.binding {
-        entry.insert(
-            "binding".to_owned(),
-            Value::String(binding.as_str().to_owned()),
-        );
-    }
-    Value::Object(entry)
+    entry.insert(
+        "binding".to_owned(),
+        Value::String(binding.as_str().to_owned()),
+    );
+    Some(Value::Object(entry))
 }
 
 #[cfg(test)]
@@ -46,13 +46,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_entry_is_the_envelope_and_its_binding() {
-        let mut signed = SignedPrompt::envelope_only("env".to_owned());
-        assert_eq!(entry(&signed), serde_json::json!({ "user": "env" }));
-        signed.binding = Some("bind".to_owned().into());
+    fn the_entry_is_the_envelope_and_its_binding_or_nothing() {
+        let mut signed = SignedPrompt::new("env".to_owned(), "bind".to_owned());
         assert_eq!(
             entry(&signed),
-            serde_json::json!({ "user": "env", "binding": "bind" })
+            Some(serde_json::json!({ "user": "env", "binding": "bind" }))
         );
+        signed.binding = None;
+        assert_eq!(entry(&signed), None);
     }
 }
