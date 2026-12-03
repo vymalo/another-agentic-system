@@ -11,7 +11,7 @@ the chart refuses are in the [chart's README](https://github.com/vymalo/another-
 
 **How far this page is proven (2026-11-28).** Everything here was read from `deploy/chart/templates/cnpg-pooler.yaml`,
 `deploy/chart/values.yaml`, `deploy/chart/templates/_validate.tpl`, the chart's README and
-[the orchestrator's side](../../api/config.md#database-behind-a-pooler). **No cluster command and no `helm template` was run
+[the orchestrator's side](../../api/config/the-internal-listener-the-run-routes.md#database-behind-a-pooler). **No cluster command and no `helm template` was run
 for this page:** there was no cluster, and Helm 4.3.2, the version the chart needs, was not on the machine that wrote it. The
 kind end-to-end `pooler-e2e` passed on `main` on 2026-11-27 (run 45838381839, job 139973196435, at `e501f2c`, as the
 repository's status note records), though the scenario's own
@@ -85,7 +85,7 @@ It must be above 0, which needs PgBouncer 1.21 or later. The orchestrator's driv
 prepared statements (`tokio-postgres` names them `s0`, `s1`, … in each process, so two replicas use the same names), and the
 setting is what lets PgBouncer keep them across server connections. At 0 the first statements of two clients collide on one
 server connection. The collision was observed with sqlx's names (`prepared statement "sqlx_s_1" already exists`, PgBouncer
-1.22.0, [`docs/api/config.md`](../../api/config.md#database-behind-a-pooler)); that `tokio-postgres`' names collide the same
+1.22.0, [`docs/api/config.md`](../../api/config/the-internal-listener-the-run-routes.md#database-behind-a-pooler)); that `tokio-postgres`' names collide the same
 way (`s0`) is *unverified*. The chart writes `200`, and the render is refused at 0, with
 the key absent, or with a value that is not a whole number above 0. `pool_mode` among the parameters is refused too.
 :::
@@ -101,7 +101,7 @@ not set one). Two pods × 20 is 40.
 ## 3. What must never go through the pooler
 
 The orchestrator takes **two** URLs, and the split is not a preference — it is what a transaction-mode pooler cannot carry
-([why, and what was observed](../../api/config.md#database-behind-a-pooler)):
+([why, and what was observed](../../api/config/the-internal-listener-the-run-routes.md#database-behind-a-pooler)):
 
 | Connection | URL | Why it cannot be pooled |
 |---|---|---|
@@ -224,7 +224,7 @@ empty database is a fraction of a second.
 ## Next
 
 What each connection may do through a pooler, with what was observed against PgBouncer 1.22.0:
-[the orchestrator's side](../../api/config.md#database-behind-a-pooler). The cluster these instances belong to, and the
+[the orchestrator's side](../../api/config/the-internal-listener-the-run-routes.md#database-behind-a-pooler). The cluster these instances belong to, and the
 agents' databases beside the orchestrator's: [One database cluster](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#one-database-cluster).
 Backups are a separate value and off by default: [Backups](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#backups). The limit at the edge
 is a separate page: [Rate limit](rate-limit.md).

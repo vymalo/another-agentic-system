@@ -69,7 +69,7 @@ const chatApiOperations: SidebarItem = {
   items: useSidebar({ spec: loadSpec(), linkPrefix: "/api/operations/", tagLinkPrefix: "/api/tags/" }).generateSidebarGroups(),
 };
 // Reference > Extensions: only the extensions. The index first, then each contract page its table links, in the table's
-// order (a page that two rows share is listed once), then the AG-UI binding and A2UI, which is a section of that page.
+// order (a page that two rows share is listed once), then the AG-UI binding and A2UI, which is a section of one of its parts (a page of the folder agui/).
 // The pages and their order come from the table itself (extension-index.mjs), so a new row is a new sidebar entry;
 // tools/docs-check holds each page's status to its row.
 const AGUI = "agui";
@@ -77,7 +77,7 @@ const contractPages = [...new Set(EXTENSION_INDEX_PAGES.flatMap((p) => readExten
 const extensionPages = [
   ...["extensions", "more-extensions", ...contractPages].map((f) => page(`api/${f}`)),
   page(`api/${AGUI}`, "AG-UI binding"),
-  { text: "A2UI (generative UI)", link: `/api/${AGUI}#a2ui-generative-ui` },
+  { text: "A2UI (generative UI)", link: `/api/${AGUI}/a2ui-generative-ui#a2ui-generative-ui` },
 ];
 // Reference > Configuration: what an operator sets or a deployment must honour.
 const configurationPages = ["config", "client-version", "model-injector"].map((f) => page(`api/${f}`));

@@ -117,7 +117,7 @@ serial changes, with the same redirect and proxy settings as the bearer mode (th
 `PlatformConfig.auth`**; `new` and `with_credentials` are unchanged and build `Bearer`.
 
 The `orchestrator` binary builds the provisioner from the `provisioner:` section of its configuration
-(Cargo feature `provisioner-platform`, on by default; [`docs/api/config.md`](../../../docs/api/config.md#provisioner)).
+(Cargo feature `provisioner-platform`, on by default; [`docs/api/config.md`](../../../docs/api/config/provisioner.md#provisioner)).
 The message path of `orch-app` calls it: before a message to the agent the deployment calls `coder` is written, `ensure_ready` makes or resumes the person's agent and waits ([`Provisioning`](../app/README.md), ANR-806), and the dispatcher then sends the message to that agent, found in the registry under the name `ensure_ready` returns (ANR-1061). The wait-ready bound the application reports is the `readyTimeoutSecs` given to this adapter.
 
 ## Tests

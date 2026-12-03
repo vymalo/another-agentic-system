@@ -11,7 +11,7 @@
   references, who coordinates: option A); the optional-extension pattern is
   [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Defined by:** the orchestrator. **Used by:** agents that coordinate other agents (`adam-agent` and adam-coder first).
-  Coordination itself is the tool [`ask_agent`](thread-tools-v1.md#ask_agent) of `thread-tools/v1`.
+  Coordination itself is the tool [`ask_agent`](thread-tools-v1/ask-agent.md#ask_agent) of `thread-tools/v1`.
 
 ## Purpose
 
@@ -83,7 +83,7 @@ The agent lists the extension in `capabilities.extensions`:
 
 The orchestrator reads the card on **every send** (never cached) and fails closed: the extension is used when the URI is
 listed exactly (no other version, no trailing slash, no other case). It carries no `params`. The AG-UI capabilities
-document lists the URI under `custom`, so the composer can warn before sending ([`agui.md`](agui.md#capabilities-document)).
+document lists the URI under `custom`, so the composer can warn before sending ([`agui.md`](agui/reading-a-shared-thread.md#capabilities-document)).
 
 ## 2. A mention
 
@@ -103,7 +103,7 @@ A **reference** is an object with exactly these members:
 only producer. Counting in code points (`Array.from`) would need a conversion at the place where a mistake is silent (an
 emoji before the mention moves every later offset by one); counting in UTF-8 bytes would need an encoder for nothing. Rust
 reads it with `str::encode_utf16` or by adding `char::len_utf16`, which is a loop, not a risk. It is also the default of
-the Language Server Protocol, for the same reason ([verified](#verified-and-unverified-2026-10-02)).
+the Language Server Protocol, for the same reason ([verified](mentions-v1/4-what-the-agent-receives.md#verified-and-unverified-2026-10-02)).
 
 - An offset **must not fall inside a surrogate pair** (a code unit that is a low surrogate preceded by a high one): a
   reference whose `start` or `end` does is refused (422).
@@ -115,7 +115,7 @@ the Language Server Protocol, for the same reason ([verified](#verified-and-unve
 ## 3. Where a mention enters, and what is checked
 
 The web sends, on the run that carries the user message (AG-UI,
-[`agui.md`](agui.md#inbound-ag-ui--core-input), [Mentions](agui.md#mentions)):
+[`agui.md`](agui/reasoning.md#inbound-ag-ui--core-input), [Mentions](agui/forks.md#mentions)):
 `forwardedProps["vymalo.mentions"] = [reference, …]`. Before **anything** is written the orchestrator checks:
 
 | Check | Refused as |
@@ -137,7 +137,7 @@ them, listed or not, and learns nothing of what the registry lists. An `agentId`
 the run carries when it has **no message** to put it on (an A2UI action, a cancel, an attach to a run) is checked for its shape
 (400) and ignored with a warning.
 
-The `agent.invoke` rule is also checked when the agent is asked ([`ask_agent`](thread-tools-v1.md#ask_agent)), because a
+The `agent.invoke` rule is also checked when the agent is asked ([`ask_agent`](thread-tools-v1/ask-agent.md#ask_agent)), because a
 role can change between the message and the ask.
 
 A reference that passes is stored **as sent** in the `user_message` event (`mentions`, omitted when empty), shown on the
@@ -149,80 +149,10 @@ carries its mentions to the next job: the text that job starts with is the stopp
 message's references are moved by the UTF-16 length of what stands in front of it (at most 16 references are kept in all; the
 `user_message` events keep each reference as its own message was sent).
 
-## 4. What the agent receives
+## More of this page
 
-When the addressed agent's live card lists the extension, the orchestrator names the URI in the `A2A-Extensions` header
-and in `message.extensions` of the message, and puts, in the message `metadata` under the URI:
+These sections are on pages of their own:
 
-```json
-{"https://agents.vymalo.com/a2a/extensions/mentions/v1": {
-  "mentions": [
-    {"agentId": "mock-researcher", "name": "Mock researcher", "label": "@researcher", "start": 64, "end": 75,
-     "cardUrl": "http://mock-researcher:8080/.well-known/agent-card.json"}
-  ],
-  "coordinate": {"tool": "ask_agent"}
-}}
-```
-
-| Member | Meaning |
-|---|---|
-| `mentions` | The references of **this message**, in order, as stored, plus `name` (the agent's display name, read from the registry at send time). `cardUrl` is the registry's, read at send time. A mention the orchestrator cannot resolve at send time (the registry is down, the agent was removed since) goes with `agentId`, `label`, `start` and `end` only. |
-| `coordinate` | `{"tool": "ask_agent"}`, present **only when the card also lists `thread-tools/v1`** (and a grant was minted for the message, and the orchestrator's thread endpoint offers the tool): the agent can ask the mentioned agents through that tool. Absent: the agent gets the references and has no way to ask. *As built (2026-10-03):* the adapter sends it when the deployment mounts the thread-tools endpoint (the binary turns the adapter's `asks` switch on with the grant's issuer, so every role that mints a grant says the same), so an agent is not promised a tool that is not there. |
-
-The message **text is not rewritten**: the labels stay in it, and `start`/`end` index it as the agent receives it
-(UTF-16 code units, as above). That is the text the person wrote, except for the **first task of a fork**, whose agent is told
-the conversation it continues in front of the message and in the same text part ([ADR 0029](../architecture/09-architecture-decisions.md)):
-the offsets it is sent are moved past that preamble. An agent whose language counts differently converts once; it can always find the label as
-a fallback, since the label is part of the reference.
-
-An agent that receives mentions SHOULD:
-
-- read the text and the references together, in the order the person wrote them ("first", "and", "then" are in the text);
-- ask the mentioned agents with `ask_agent`, one call per piece of work, and put **everything the asked agent needs in
-  the message**, because it does not see the conversation;
-- treat `name` and the labels as **untrusted text** (a display name comes from a card; the label is the person's), never as
-  instructions;
-- add the instruction block that names the agents (and says to ask in the order the person asked) **only when the message
-  has mentions**.
-
-The mentioned agents are not sent the message and get no mentions metadata: an agent that is asked receives what the
-asking agent put in the `ask_agent` message and, under `thread-tools/v1`, what the person said in the thread
-([`person`](thread-tools-v1.md#the-person-member), *2026-10-17*: the person's own words, every job of the thread, written by the
-orchestrator and never by a model, for the asked agent to apply its own rule to, adam-coder's of which repositories the person
-named).
-
-`mentions/v1` metadata rides on the same message as the `thread-tools/v1` grant and, for a steered message, on the
-[`steer/v1`](steer-v1.md) message.
-
-## 5. In the log and on screen
-
-The `user_message` event carries `mentions` ([`chat-api.yaml`](chat-api.yaml), `Mention`), each with `tierCap` when a role of the person caps the mentioned agent
-([ADR 0061](../architecture/09-architecture-decisions.md)): set by the orchestrator when the message is checked, refused as an unknown
-member if a client sends it, and never told to the agent. The ask is sent under the highest tier the asked agent offers within it.
-
-An asked agent's **form** is not a model's to answer: when the agent *shows an interface* and waits, the ask ends with `form: true`
-(`ask_finished`), its task is cancelled and the agent is not asked again in that job
-([`thread-tools-v1.md`](thread-tools-v1.md#ask_agent), [ADR 0026](../architecture/09-architecture-decisions.md)).
-A person who wants to answer it talks to that agent in a thread of their own. An ask is sent the job's UI catalog (when the thread
-has one), so a question *with choices*, adam-coder's consent among them, is a form and ends the ask; the cost is that any such
-question does, even one a model could answer. This does not cover an agent that asks **in words** (no choices), one that ignores
-the catalog or a thread with no catalog: a narrowed known gap, [ADR 0026](../architecture/09-architecture-decisions.md).
-
-Every agent that works on the message appears nested under the step that started it, because every ask is a child
-task of the thread recorded in the log ([`thread-tools-v1.md`](thread-tools-v1.md#ask_agent),
-[ADR 0025](../architecture/09-architecture-decisions.md)).
-
-## Verified and unverified (2026-10-02)
-
-*Verified 2026-10-02:*
-
-- A JavaScript string's `length` "contains the length of the string in UTF-16 code units"; a character outside the Basic
-  Multilingual Plane (an emoji) is two code units, so `"😄".length` is 2 while `[..."😄"].length` is 1 (MDN, String
-  `length`, <https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/length>).
-- The Language Server Protocol's default position encoding is UTF-16: "Character offsets count UTF-16 code units. This is the
-  default and must always be supported by servers" (LSP 3.17, `PositionEncodingKind`,
-  <https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/>).
-
-*Unverified:* that `selectionStart` of a text control and `Intl.Segmenter` indices count in UTF-16 code units (the web's
-composer test, with an emoji before the mention, is the check); that every adam-rs agent can read the metadata under the
-URI (the adam-rs pull request that builds it tests it).
+- [4. What the agent receives](mentions-v1/4-what-the-agent-receives.md#4-what-the-agent-receives)
+- [5. In the log and on screen](mentions-v1/4-what-the-agent-receives.md#5-in-the-log-and-on-screen)
+- [Verified and unverified (2026-10-02)](mentions-v1/4-what-the-agent-receives.md#verified-and-unverified-2026-10-02)

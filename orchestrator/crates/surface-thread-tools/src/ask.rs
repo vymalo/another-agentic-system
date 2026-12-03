@@ -1,7 +1,7 @@
 //! `ask_agent`: the agent a thread is addressed to asks one of the agents the person mentioned to
 //! do part of the work, and waits for its answer
 //! ([ADR 0026](../../../../docs/architecture/09-architecture-decisions.md),
-//! [`docs/api/thread-tools-v1.md`](../../../../docs/api/thread-tools-v1.md#ask_agent)).
+//! [`docs/api/thread-tools-v1.md`](../../../../docs/api/thread-tools-v1/ask-agent.md#ask_agent)).
 //!
 //! A [`ThreadToolProvider`] like the relay. The rules are the core's and the checks the
 //! application's ([`App::ask`]); this is the tool's face and its wait:

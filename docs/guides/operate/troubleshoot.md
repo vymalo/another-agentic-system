@@ -181,7 +181,7 @@ from the edge is usually the sign-in, not the API: the client's redirect URI mus
 the orchestrator's `403`, give the role the permission, or the person the role. For the `404`, nothing:
 it is the answer, by design.
 
-**Where to read more.** [Roles and permissions](../../api/config.md#roles-and-permissions),
+**Where to read more.** [Roles and permissions](../../api/config/roles-and-permissions.md#roles-and-permissions),
 [ADR 0039](../../architecture/09-architecture-decisions.md), and
 [If it stops](../deploy.md#if-it-stops).
 

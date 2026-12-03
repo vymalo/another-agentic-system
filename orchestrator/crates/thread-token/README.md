@@ -47,7 +47,7 @@ is the bytes of the configured string as written.
 
 * `tests/vectors.rs`: two **known-answer vectors**, a fixed key, claims and time and the exact token they give, computed
   with an implementation that shares no code with this one (Python `hmac`, `hashlib`, `base64`, 2026-10-01) and written
-  in [`docs/api/thread-tools-v1.md`](../../../docs/api/thread-tools-v1.md#known-answer-vectors); the `kid`; the
+  in [`docs/api/thread-tools-v1.md`](../../../docs/api/thread-tools-v1/trying-it.md#known-answer-vectors); the `kid`; the
   boundaries of the lifetime (valid from 30 s before `iat` to 29 s after `exp`); every header a forger who holds the key
   could write (`none`, `HS512`, `typ` variants, extra members, a missing `kid`) is refused by the header alone; claims
   that disagree are refused even when signed; the key and issuer checks; `Debug` never shows a key or a token.
