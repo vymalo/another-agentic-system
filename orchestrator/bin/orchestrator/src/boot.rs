@@ -582,7 +582,9 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
         if cfg.auth.mode.reads_edge() {
             tracing::info!(
                 mode = cfg.auth.mode.as_str(),
-                "the edge's stamp is trusted from the peers of auth.edge.trustedPeers only (ADR 0119)"
+                addr = %cfg.listen_addr,
+                "the edge's stamp is trusted on this listener: only the edge's pods may reach it \
+                 (the network policy), and the agents call their own listener (ADR 0122)"
             );
         }
         if cfg.auth.mode.reads_header() {
@@ -739,6 +741,41 @@ async fn run_routes(
     .with_tombstone_retention(tombstone_retention(settings));
     let router = orch_credential_broker::router(Arc::new(leases), Arc::new(tokens));
     Ok(Some((listener, router)))
+}
+
+/// The agents' listener and its router (ADR 0122), when the configuration has
+/// `server.agentListener` and this role serves routes: the thread-tools endpoint and **nothing
+/// else** — no resource API, no probe and no identity layer, so a stamp sent here is never read.
+/// `None` without the section, and for a role that serves no routes (a worker that shares the file
+/// binds nothing).
+async fn agent_routes(
+    cfg: &Config,
+    app: &Arc<App<Stack>>,
+) -> anyhow::Result<Option<(TcpListener, Router)>> {
+    let Some(addr) = cfg.agent_listen else {
+        return Ok(None);
+    };
+    if !cfg.role.runs_control_plane() {
+        return Ok(None);
+    }
+    // The configuration refuses the section without the surface; the thread tools take no stream
+    // settings, so the defaults are as good as any.
+    let api = ApiConfig::default();
+    let routes = surface_routes(
+        Surface::ThreadTools,
+        app,
+        api.sse_keepalive,
+        api.sse_lifetime,
+        cfg,
+    )?;
+    let listener = TcpListener::bind(addr)
+        .await
+        .map_err(|source| Fatal::Listen { addr, source })?;
+    tracing::info!(
+        addr = %listener.local_addr().context("agents' listener address")?,
+        "the agents' listener serves the thread tools, and server.listen does not (ADR 0122)"
+    );
+    Ok(Some((listener, orch_api::agent_router(vec![routes]))))
 }
 
 /// Who may call the run routes: the orchestrator, each agent, when the deployment runs the
@@ -950,9 +987,12 @@ fn control_plane_router(
             "no interaction surface is mounted: only the resource API and health are served"
         );
     }
+    // With the agents' listener the thread tools are served there and not here (ADR 0122): an agent
+    // never needs this port, so a deployment admits only the edge to it.
     let surfaces = cfg
         .surfaces
         .iter()
+        .filter(|&&surface| !(surface == Surface::ThreadTools && cfg.agent_listen.is_some()))
         .map(|&surface| surface_routes(surface, app, api.sse_keepalive, api.sse_lifetime, cfg))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(orch_api::router_with_surfaces(
@@ -968,14 +1008,10 @@ async fn serve(
     router: Router,
     stop: CancellationToken,
 ) -> Result<(), BoxError> {
-    // With the peer's address on every request: the edge's stamp is trusted by it (ADR 0119).
-    axum::serve(
-        listener,
-        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
-    )
-    .with_graceful_shutdown(stop.cancelled_owned())
-    .await
-    .map_err(|e| Box::new(e) as BoxError)
+    axum::serve(listener, router)
+        .with_graceful_shutdown(stop.cancelled_owned())
+        .await
+        .map_err(|e| Box::new(e) as BoxError)
 }
 
 /// The worker's dispatcher over `app`. It runs until its token is cancelled, then stops its
@@ -1097,6 +1133,8 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
     // The broker's run routes on their own port, when the configuration has one (ADR 0084
     // decision 5). Bound here, with everything else that can fail, before any component starts.
     let run_routes = run_routes(&cfg, &store).await?;
+    // The agents' listener, when the configuration has one (ADR 0122), bound here for the same reason.
+    let agent_routes = agent_routes(&cfg, &app).await?;
     let grace = Some(cfg.shutdown_grace);
     let host = Host::new(cfg.role)
         .control_plane_drain(grace)
@@ -1132,6 +1170,15 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
         Some((listener, router)) => host.control_plane("the run routes", move |stop| async move {
             serve(listener, router, stop).await
         }),
+        None => host,
+    };
+    // The agents' listener drains with the control plane too (`agent_routes` is `None` in a process
+    // that serves no routes).
+    let host = match agent_routes {
+        Some((listener, router)) => host
+            .control_plane("the agents' listener", move |stop| async move {
+                serve(listener, router, stop).await
+            }),
         None => host,
     };
 

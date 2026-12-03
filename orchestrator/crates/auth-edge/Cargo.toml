@@ -5,20 +5,18 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Authenticator over the identity the edge in front of the orchestrator stamps (x-edge-verified, x-edge-sub, x-edge-kind): trusted only from the peer addresses it is configured with, fail closed (ADR 0119)."
+description = "Authenticator over the identity the edge in front of the orchestrator stamps (x-edge-verified, x-edge-sub, x-edge-kind): trusted on the API listener only the edge reaches, fail closed (ADR 0119, ADR 0122)."
 readme = "README.md"
 
 [dependencies]
 orch-core.workspace = true
 orch-ports.workspace = true
-thiserror.workspace = true
 
 [dev-dependencies]
 orch-ports = { workspace = true, features = ["testkit"] }
 orch-api.workspace = true
 orch-app.workspace = true
 orch-auth-header.workspace = true
-orch-config.workspace = true
 axum.workspace = true
 reqwest.workspace = true
 serde_json.workspace = true

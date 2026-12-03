@@ -528,6 +528,7 @@ impl Checker<'_> {
             self.invalid("server.listen", "not a socket address like 0.0.0.0:8080");
         }
         self.internal(cfg);
+        self.agent_listener(cfg, mounts(Surface::ThreadTools));
         if let Some(listed) = &cfg.server.surfaces {
             for (i, surface) in listed.iter().enumerate() {
                 if listed[..i].contains(surface) {
@@ -852,6 +853,63 @@ impl Checker<'_> {
         }
     }
 
+    /// `server.agentListener` (ADR 0122): its own address, the one surface it serves, and the modes
+    /// that cannot do without it. `thread_tools` is whether the thread-tools surface is mounted.
+    fn agent_listener(&mut self, cfg: &Config, thread_tools: bool) {
+        let Some(section) = &cfg.server.agent_listener else {
+            // The agents call the thread tools. On the listener that reads the edge's stamp, any of
+            // them could write one and be any person: they get a listener of their own.
+            if cfg.auth.mode.reads_edge() && thread_tools {
+                self.invalid(
+                    "server.agentListener",
+                    format!(
+                        "required when auth.mode is {} and server.surfaces mounts thread-tools: \
+                         the agents call the thread tools, and on the listener that reads the \
+                         edge's stamp any of them could write one (ADR 0122)",
+                        cfg.auth.mode.as_str()
+                    ),
+                );
+            }
+            return;
+        };
+        if !thread_tools {
+            self.invalid(
+                "server.agentListener",
+                "only with the thread-tools surface in server.surfaces: it serves nothing else, \
+                 so it would silently do nothing",
+            );
+        }
+        let Ok(addr) = section.listen.parse::<SocketAddr>() else {
+            self.invalid(
+                "server.agentListener.listen",
+                "not a socket address like 0.0.0.0:8082",
+            );
+            return;
+        };
+        // Port 0 asks the operating system for a port, and two such requests never collide.
+        if addr.port() == 0 {
+            return;
+        }
+        if cfg.server.listen.parse::<SocketAddr>().ok() == Some(addr) {
+            self.invalid(
+                "server.agentListener.listen",
+                "is server.listen: one process cannot serve two listeners on one address",
+            );
+        }
+        if cfg
+            .server
+            .internal
+            .as_ref()
+            .and_then(|internal| internal.listen.parse::<SocketAddr>().ok())
+            == Some(addr)
+        {
+            self.invalid(
+                "server.agentListener.listen",
+                "is server.internal.listen: one process cannot serve two listeners on one address",
+            );
+        }
+    }
+
     /// `toolServers[].signing` (ADR 0080): no bearer beside it, a header of its own that no `headers` entry takes, an audience
     /// the contract can carry. The lifetime's bounds are a shape error (`range`), checked before this runs.
     fn tool_server_signing(&mut self, at: &str, server: &ToolServer, signing: &ToolServerSigning) {
@@ -1011,76 +1069,43 @@ impl Checker<'_> {
         }
     }
 
-    /// `auth.edge` (ADR 0119): the modes that read the edge's stamp name the peers it is trusted
-    /// from, each an internal range, and no other mode has the section.
+    /// The modes that read the edge's stamp (ADR 0119): what the stamp may give and how a person is
+    /// named. Who may send a stamp is the network's to say (ADR 0122): `auth.edge.trustedPeers` is
+    /// gone, and the agents call `server.agentListener` (checked with the server's keys).
     fn edge(&mut self, auth: &Auth) {
-        match (&auth.edge, auth.mode.reads_edge()) {
-            (None, true) => self.invalid(
-                "auth.edge",
-                format!(
-                    "required when auth.mode is {}: the peers the edge's stamp is trusted from",
-                    auth.mode.as_str()
-                ),
-            ),
-            (Some(_), false) => self.invalid(
-                "auth.edge",
-                "only with auth.mode edge or jwt_or_edge: it would silently do nothing",
-            ),
-            (None, false) => {}
-            (Some(edge), true) => {
-                if edge.trusted_peers.is_empty() {
-                    self.invalid("auth.edge.trustedPeers", "at least one range is needed");
-                }
-                if edge.trusted_peers.len() > MAX_TRUSTED_PEERS {
+        if auth.mode.reads_edge() {
+            // The edge stamps no role yet, so every person it verifies has the default role and
+            // nothing more (fail closed): that role never holds `admin`. When the edge stamps
+            // `x-edge-roles`, the stamped roles replace it.
+            if let Some(Some(name)) = &auth.default_role {
+                let admin = match &auth.roles {
+                    None => name == "admin",
+                    Some(roles) => roles
+                        .get(name)
+                        .is_some_and(|role| role.permissions.contains(&AuthPermission::Admin)),
+                };
+                if admin {
                     self.invalid(
-                        "auth.edge.trustedPeers",
-                        format!("at most {MAX_TRUSTED_PEERS} ranges"),
-                    );
-                }
-                for (i, peer) in edge.trusted_peers.iter().enumerate() {
-                    let at = format!("auth.edge.trustedPeers[{i}]");
-                    if let Some(why) = trusted_peer_error(peer) {
-                        self.invalid(&at, why);
-                    } else if edge.trusted_peers[..i]
-                        .iter()
-                        .any(|p| p.trim() == peer.trim())
-                    {
-                        self.invalid(&at, "a range is listed more than once");
-                    }
-                }
-                // The edge stamps no role yet, so every person it verifies has the default role and
-                // nothing more (fail closed): that role never holds `admin`. When the edge stamps
-                // `x-edge-roles`, the stamped roles replace it.
-                if let Some(Some(name)) = &auth.default_role {
-                    let admin = match &auth.roles {
-                        None => name == "admin",
-                        Some(roles) => roles
-                            .get(name)
-                            .is_some_and(|role| role.permissions.contains(&AuthPermission::Admin)),
-                    };
-                    if admin {
-                        self.invalid(
                             "auth.defaultRole",
                             "must not hold admin with an edge mode: the edge does not stamp roles yet, \
                              so this role is every verified person's, and admin is never given by default",
                         );
-                    }
                 }
-                // Both ways in name the person by the provider's `sub`: a token whose user is the
-                // e-mail would make the same person two owners.
-                if auth.mode == AuthMode::JwtOrEdge
-                    && auth
-                        .jwt
-                        .as_ref()
-                        .is_some_and(|jwt| jwt.user_claim.trim() != "sub")
-                {
-                    self.invalid(
-                        "auth.jwt.userClaim",
-                        "must be sub with auth.mode jwt_or_edge: the edge names a person by the \
+            }
+            // Both ways in name the person by the provider's `sub`: a token whose user is the
+            // e-mail would make the same person two owners.
+            if auth.mode == AuthMode::JwtOrEdge
+                && auth
+                    .jwt
+                    .as_ref()
+                    .is_some_and(|jwt| jwt.user_claim.trim() != "sub")
+            {
+                self.invalid(
+                    "auth.jwt.userClaim",
+                    "must be sub with auth.mode jwt_or_edge: the edge names a person by the \
                          provider's sub, and a token that named them by another claim would make \
                          one person two owners",
-                    );
-                }
+                );
             }
         }
     }
@@ -1144,6 +1169,20 @@ impl Checker<'_> {
                         "internal has no authenticator, so every listener of this process must \
                          be a loopback address; server.internal.listen is {addr}, which is not \
                          loopback. Bind 127.0.0.1 or [::1], or leave the section out"
+                    ),
+                );
+            }
+            // The agents' listener defaults to the wildcard too (ADR 0122).
+            if let Some(agents) = &cfg.server.agent_listener
+                && let Ok(addr) = agents.listen.parse::<SocketAddr>()
+                && !addr.ip().is_loopback()
+            {
+                self.invalid(
+                    "server.agentListener.listen",
+                    format!(
+                        "internal has no authenticator, so every listener of this process must \
+                         be a loopback address; server.agentListener.listen is {addr}, which is \
+                         not loopback. Bind 127.0.0.1 or [::1], or leave the section out"
                     ),
                 );
             }
@@ -3127,61 +3166,6 @@ fn reads_sub(auth: &Auth) -> bool {
                 .jwt
                 .as_ref()
                 .is_some_and(|jwt| jwt.user_claim.trim() == "sub"))
-}
-
-/// The most ranges `auth.edge.trustedPeers` lists.
-const MAX_TRUSTED_PEERS: usize = 64;
-
-/// Why `text` is not a range an edge's stamp may be trusted from, or `None`: an address and a prefix
-/// length, entirely inside private, loopback or link-local space. The same rule as
-/// `orch_auth_edge::Cidr::parse`, which the binary builds the authenticator with (a test of the
-/// binary holds the two equal).
-fn trusted_peer_error(text: &str) -> Option<&'static str> {
-    use std::net::IpAddr;
-    let shape = "expected an address and a prefix length, like 10.42.0.0/16";
-    let Some((addr, prefix)) = text.split_once('/') else {
-        return Some(shape);
-    };
-    let (Ok(addr), Ok(prefix)) = (addr.trim().parse::<IpAddr>(), prefix.trim().parse::<u8>())
-    else {
-        return Some(shape);
-    };
-    let (bits, blocks): (u32, &[(u128, u32)]) = match addr {
-        IpAddr::V4(_) => (
-            32,
-            &[
-                (0x0a00_0000, 8),
-                (0xac10_0000, 12),
-                (0xc0a8_0000, 16),
-                (0x6440_0000, 10),
-                (0x7f00_0000, 8),
-                (0xa9fe_0000, 16),
-            ],
-        ),
-        IpAddr::V6(_) => (
-            128,
-            &[(0xfc00_u128 << 112, 7), (0xfe80_u128 << 112, 10), (1, 128)],
-        ),
-    };
-    if u32::from(prefix) > bits {
-        return Some("the prefix is longer than the address");
-    }
-    let not_internal = "the range holds addresses outside private, loopback and link-local space: an edge is never reached from there";
-    if prefix == 0 {
-        return Some(not_internal);
-    }
-    let value: u128 = match addr {
-        IpAddr::V4(a) => u128::from(u32::from(a)),
-        IpAddr::V6(a) => u128::from(a),
-    };
-    let host_bits = bits - u32::from(prefix);
-    let first = (value >> host_bits) << host_bits;
-    let last = first | ((1u128 << host_bits) - 1);
-    let inside = blocks.iter().any(|(block, len)| {
-        let shift = bits - len;
-        (first >> shift) == (block >> shift) && (last >> shift) == (block >> shift)
-    });
-    (!inside).then_some(not_internal)
 }
 
 /// An agent id, the rule of `orch_core::is_valid_agent_id` (this crate depends on no core crate):

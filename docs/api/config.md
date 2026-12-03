@@ -214,8 +214,9 @@ It is a layer of defaults **under** the file, and a promise about the process:
 `orchestrator --profile local --print-config` shows exactly what it would run with. The rules of `auth.mode: internal`
 hold with or without the flag, because they are what makes an unauthenticated listener safe:
 
-- **Every listener of the process is a loopback address.** `server.listen` (exit 78, naming the address and the missing
-  authenticator) **and `server.internal.listen`**, whose default is `0.0.0.0:8081`: the run routes are a surface of the
+- **Every listener of the process is a loopback address.** This holds for `server.listen` (exit 78, naming the address
+  and the missing authenticator). It also holds for **`server.internal.listen`** (default `0.0.0.0:8081`) and
+  **`server.agentListener.listen`** (default `0.0.0.0:8082`). The run routes and the agents' listener are surfaces of the
   same process, and this mode's premise is that nothing outside the machine reaches it.
 - **`server.environment` may not be `production`** — and its default is `development`. That key is the guard that keeps
   a file copied into a deployment from starting an unauthenticated server, so **never set this mode in a deployment's
@@ -256,6 +257,7 @@ secret variable of today stands for a reference to itself: `ORCH_MODEL_API_KEY` 
 | `server.internal.token` | **secret**, required, at least 32 bytes | — | now. The orchestrator's own bearer on the run routes: `POST /internal/runs` and `DELETE /internal/runs/{run}` |
 | `server.internal.agents` | map from an agent id (`a-z`, `0-9`, `-`, at most 63) to a **secret**, at least 32 bytes each; none | — | now. Each agent's bearer on the internal listener, so an agent is told apart and refused: binding or unbinding is `403`, and it may not read a run's lease, its own run included (ADR 0084 decision 2, amended 2026-11-24). No two callers may share a token (exit 78 naming the second key) |
 | `server.internal.injector` | **secret**, at least 32 bytes, not another caller's token; none | — | now; [ADR 0084](../architecture/09-architecture-decisions.md) decision 2, amended 2026-11-30. The model-credential injector's bearer on the run routes: the one caller besides the orchestrator and the run's own agent of `GET /internal/runs/{run}/lease`, and it may do nothing else. It needs no particular `auth.jwt.userClaim`: the lease carries the account id of the run's person as the file's claim gives it. Absent: no injector may ask, and its every lookup is a `401` |
+| `server.agentListener.listen` | socket address, `0.0.0.0:8082`; never `server.listen` or `server.internal.listen` on a port that is not 0, **a loopback address under `auth.mode: internal`**, and the section only with the `thread-tools` surface (each exit 78 naming the key). **Required with `auth.mode` `edge` or `jwt_or_edge` while `thread-tools` is mounted** | — | now; the owner's decision of 2026-12-03, [ADR 0122](../architecture/09-architecture-decisions.md). The **agents' listener**: the thread tools and nothing else, below. Absent: no second listener, and the thread tools are on `server.listen` |
 | `server.internal.meter` | **secret**, at least 32 bytes, not another caller's token; none | — | now; [ADR 0108](../architecture/09-architecture-decisions.md), card ANR-1099. The operator's pod-minute meter's bearer on the run routes: the one caller of `GET /internal/runs/{run}/account`. **Refused (exit 78 naming this key) unless `auth.mode` is `jwt` and `auth.jwt.userClaim` is `sub`**: the meter is answered the person's `UserId` under the identity provider's `sub` (trimmed and lower-cased), never an e-mail address. Absent: nobody may ask |
 | `server.environment` | `development` \| `production`, `development` | — (plan 10 §3.4 called it `ORCH_ENV`; it is a key, not a variable) | now. A `production` process refuses `auth.mode: proxy_header`, and an `http://` `auth.jwt.issuer`, or a `jwksUrl` over `http://` that is not a cluster-local name ([Authentication](#authentication)) |
 | `log.format` | `json` \| `text`, `json` | `LOG_FORMAT` | now |
@@ -286,7 +288,7 @@ secret variable of today stands for a reference to itself: `ORCH_MODEL_API_KEY` 
 |---|---|
 | the resource API (`/chat/api/...`) and its public routes (`/chat/api/public/...`) | `/healthz` and `/readyz`, so probes do not move |
 | the AG-UI routes (`/chat/agui/...`) | `/metrics` |
-| the MCP server (`/chat/mcp`), the thread tools (`/chat/thread-tools/...`) and the webhooks (`/chat/webhooks/...`) | |
+| the MCP server (`/chat/mcp`), the thread tools (`/chat/thread-tools/...`) and the webhooks (`/chat/webhooks/...`) | the thread tools on [the agents' listener](#the-agents-listener), when there is one |
 | the OAuth callback (`/chat/api/user-tool-servers/oauth/callback`) and the client metadata document | |
 | the API catalogue (`/chat/.well-known/api-catalog`) | |
 
@@ -307,7 +309,8 @@ What follows the base path:
 - `userToolServers.oauth.clientMetadataUrl` must have a path under `/chat`. What follows `/chat` keeps the reserved
   paths of the key.
 - `threadTools.url` is the address agents call. Include the base path in it when agents reach the orchestrator
-  directly, such as `http://orchestrator:8080/chat`.
+  directly, such as `http://orchestrator:8080/chat`. With `server.agentListener` the agents call that listener, which
+  serves at the root: `http://orchestrator:8082`, with no base path.
 
 The web of this repository calls `/api` and `/agui` at the root. It does not follow a base path, so set one only where a
 gateway or a BFF is the caller. The Helm chart refuses a base path other than `/` while its edge is on.
@@ -358,6 +361,40 @@ orchestrator's first, so one caller would answer as another).
 service-account token or mTLS; the model keys are the deployment's configuration, not a vault; and the routes are absent from
 `docs/api/chat-api.yaml` on purpose. S9 brings the injector's own identity scheme, and the deployment of the vault. The chart's
 `orchestrator.internal` values are what turn the section on ([`deploy/chart/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-run-routes-adr-0084-cards-anr-378-and-anr-578)).
+
+### The agents' listener
+
+*Built 2026-12-03 (the owner's decision of 2026-12-03, [ADR 0122](../architecture/09-architecture-decisions.md)).* The
+agents call the orchestrator for one thing: the thread tools (`/thread-tools/{threadId}/mcp`, the `thread-tools/v1`
+extension), with the thread token the orchestrator gave them. `server.agentListener` serves them on **their own port**,
+and nothing else is served there: no resource API, no AG-UI, no probe, no identity layer. `server.listen` then no longer
+serves the thread tools.
+
+```yaml [orchestrator.yaml]
+server:
+  listen: 0.0.0.0:8080                  # the edge only: the API and AG-UI
+  surfaces: [agui, thread-tools]
+  agentListener:
+    listen: 0.0.0.0:8082                # the agents only: the thread tools
+threadTools:
+  url: http://orchestrator:8082         # what the agents are told to call; no base path here
+  secret: { file: /run/secrets/orchestrator/thread-tools-secret }
+  allowedHosts: ["orchestrator:8082"]
+```
+
+Why a port of its own: with `auth.mode` `edge` or `jwt_or_edge` the orchestrator takes
+[the edge's stamp](#the-edges-stamp) as the person. A stamp is a header that anyone who reaches the port can write. The
+orchestrator cannot tell the edge from another caller, so the network must. The deployment admits only the edge's pods to
+`server.listen`, and only the agents' pods to this port. An agent that writes a stamp here gains nothing, because nothing
+here reads one.
+
+- **Required** with `auth.mode` `edge` or `jwt_or_edge` while the `thread-tools` surface is mounted (exit 78 naming
+  `server.agentListener`). Refused without that surface: it would serve nothing.
+- **No base path.** `server.basePath` is for routes an edge shares a host for. No edge routes this port, so it serves at
+  the root.
+- Only a process that serves routes (`all`, `control-plane`) binds it; a worker that shares the file opens nothing.
+- The chart's `orchestrator.agentListener` values turn it on, with the Service port `agents` and its own NetworkPolicy
+  rule ([`deploy/chart/README.md`](../../deploy/chart/README.md)).
 
 ### Database behind a pooler
 
@@ -493,7 +530,7 @@ The public API catalogue at `/.well-known/api-catalog` ([`api-catalog.md`](api-c
 | `webhooks.github.secrets` | list of 1 or 2 **secrets**; required when `webhook-github` is mounted | `WEBHOOK_GITHUB_SECRETS` (comma rule kept) | now |
 | `webhooks.github.maxAgeSecs` | ≥ 1, `86400` | `WEBHOOK_GITHUB_MAX_AGE_SECS` | now |
 | `auth.devUser` | an e-mail, none; development only (warns); only with `auth.mode: proxy_header` | `AUTH_DEV_USER` | now |
-| `auth.mode` | `proxy_header` \| `jwt` \| `jwt_or_proxy_header` \| `internal` \| `edge` \| `jwt_or_edge`, `proxy_header` (nothing changes); a mode whose Cargo feature (`auth-jwt`, `auth-header`) is not in the build is refused (78). `internal` authenticates nobody (every request is the one local user, `local@localhost`): it is refused (78, naming the address and the missing authenticator) unless `server.listen` — and `server.internal.listen`, when the section is there — is a loopback address, refused when `server.environment` is `production`, and it refuses a request whose `Host` is not the address it was bound to or `127.0.0.1`, `[::1]` or `localhost` on its port (**421** `host_not_allowed`: DNS rebinding is what a browser of the same machine can do that a `Host` check stops) | — | now; `internal` and its rules 2026-11-29 ([ADR 0099](../architecture/09-architecture-decisions.md) decision 6; the `Host` guard and the second listener by its review) |
+| `auth.mode` | `proxy_header` \| `jwt` \| `jwt_or_proxy_header` \| `internal` \| `edge` \| `jwt_or_edge`, `proxy_header` (nothing changes); a mode whose Cargo feature (`auth-jwt`, `auth-header`) is not in the build is refused (78). `internal` authenticates nobody (every request is the one local user, `local@localhost`): it is refused (78, naming the address and the missing authenticator) unless `server.listen` — and `server.internal.listen` and `server.agentListener.listen`, when their sections are there — is a loopback address, refused when `server.environment` is `production`, and it refuses a request whose `Host` is not the address it was bound to or `127.0.0.1`, `[::1]` or `localhost` on its port (**421** `host_not_allowed`: DNS rebinding is what a browser of the same machine can do that a `Host` check stops) | — | now; `internal` and its rules 2026-11-29 ([ADR 0099](../architecture/09-architecture-decisions.md) decision 6; the `Host` guard and the second listener by its review) |
 | `auth.jwt.issuer` | `http(s)` URL without credentials, query or fragment; required with a mode that reads tokens. `iss` must equal it exactly, as **one text** (a list that holds it is refused). Over plain `http` (development only; `production` refuses it) the process logs one warning at startup: the keys then travel in the clear | — | now; the warning and the one-text `iss` 2026-10-16 |
 | `auth.jwt.audiences` | list of at least one non-empty text; required with `issuer` | — | now |
 | `auth.jwt.jwksUrl` | `http(s)` URL without credentials, none (the keys are found from `<issuer>/.well-known/openid-configuration`). When set, no discovery is fetched and `iss` is still compared with `issuer`, so the keys can be read at the issuer's in-cluster Service while `issuer` stays its public name. `production` takes `https://`, or `http://` to a cluster-local name (`<service>.<namespace>.svc`, `….svc.cluster.local`, at least two labels) or a loopback address; any other plain-http host is refused | — | now; the cluster-local `http://` in production 2026-11-28 |
@@ -504,7 +541,6 @@ The public API catalogue at `/.well-known/api-catalog` ([`api-catalog.md`](api-c
 | `auth.dpop.futureSkewSeconds` | 0 to 60, 5: how far ahead of the clock a proof's `iat` may be | — | now; ADR 0054 |
 | `auth.browser.clientId` | the web's public OAuth client at `auth.jwt.issuer`, non-empty, no space; required with `auth.browser`, which needs a mode that reads tokens **and `auth.dpop`** (the web's tokens are bound to its key) | — | now; ADR 0054 |
 | `auth.browser.scope` | scope tokens separated by single spaces, `openid email profile offline_access` | — | now; ADR 0054 |
-| `auth.edge.trustedPeers` | list of 1 to 64 ranges (`10.42.0.0/16`); required by `edge` and `jwt_or_edge`, refused by every other mode. Each range lies inside private, loopback or link-local space, and one with a public address (`0.0.0.0/0` too) is refused. A stamp from a peer outside the list is a 401 | — | now; [ADR 0119](../architecture/09-architecture-decisions.md) |
 | `auth.roles` | map from a role name to `{ permissions, scope?, agents?, maxTier? }` ([Roles and permissions](#roles-and-permissions)); absent: the built-in `user` and `admin`; given: it replaces both, and at least one role. **Under `auth.mode: internal` it needs an `auth.defaultRole` naming one of them** (exit 78 naming both keys): the one local user has no token and so no token's roles, and a role list without a default would leave them none — every route but `/api/me` a 403 | — | now (S15); the `internal` rule 2026-11-29 |
 | `auth.roles.<role>.permissions` | list of `agent.read`, `agent.invoke`, `thread.read`, `thread.write`, `thread.share`, `thread.delete`, `artifact.read`, `admin`, `tools.user.add`, `prompts.share`; required, may be empty (a role that is known and grants nothing) | — | now (S15) |
 | `auth.roles.<role>.scope` | `own` \| `{ read: own, write: own }`, default `own`, and the only scope there is: **`any` is refused** (exit 78, [ADR 0039](../architecture/09-architecture-decisions.md)). Only with a role that holds `thread.read`, `thread.write` or `artifact.read`. The key is kept for `version: 1` files | — | now (S15); `any` refused: S-A, ADR 0039 |
@@ -833,17 +869,20 @@ character. The chart's `tests/bff-only.values.yaml` is such a deployment ([`depl
   local profile (`--profile local`, above) and of nothing else, and because the loopback socket is not a credential (a
   browser on the same machine reaches it from a page of a foreign origin through DNS rebinding) the API also refuses a
   request whose `Host` is not the address it was bound to or a loopback name of its port: `421 host_not_allowed`.
-- **Rules** (exit 78, each naming its key): `auth.jwt` is required by `jwt` and `jwt_or_proxy_header` and refused by
-  `proxy_header` (a key that does nothing is an error); `auth.devUser` only with `proxy_header`; **`proxy_header` is
-  refused when `server.environment` is `production`**; a mode needs its Cargo feature. A process that serves no routes
-  (`server.role: worker`) needs no authenticator. **`internal` is refused unless `server.listen` is a loopback address**
-  (the message names the address and the missing authenticator, and never a value of a secret) **and unless
-  `server.internal.listen`, when the section is there, is one too** (its default, `0.0.0.0:8081`, is refused), **and it
-  is refused when `server.environment` is `production`** — whose default is `development`, so that key is what keeps a
-  file copied into a deployment from starting an unauthenticated server: **never set this mode in a deployment's file**.
-  It is the only unauthenticated listener this process serves
-  ([ADR 0099](../architecture/09-architecture-decisions.md) decision 6). A file that
-  lists `auth.roles` under it must name one in `auth.defaultRole` (the `auth.roles` row of [Every key](#every-key)).
+- **Rules** (exit 78, each naming its key):
+  - `jwt` and `jwt_or_proxy_header` need `auth.jwt`, and `proxy_header` refuses it (a key that does nothing is an error).
+  - `auth.devUser` goes only with `proxy_header`.
+  - **A `production` process refuses `proxy_header`.**
+  - A mode needs its Cargo feature. A process that serves no routes (`server.role: worker`) needs no authenticator.
+  - **`internal` needs a loopback `server.listen`.** The message names the address and the missing authenticator, and
+    never a value of a secret. **`server.internal.listen` and `server.agentListener.listen` must be loopback too** when
+    their sections are there, so their defaults, `0.0.0.0:8081` and `0.0.0.0:8082`, are refused.
+  - **A `production` process refuses `internal`.** The default of `server.environment` is `development`, so that key is
+    what keeps a file copied into a deployment from starting an unauthenticated server. **Never set this mode in a
+    deployment's file.** It is the only unauthenticated listener this process serves
+    ([ADR 0099](../architecture/09-architecture-decisions.md) decision 6).
+  - A file that lists `auth.roles` under `internal` must name one in `auth.defaultRole` (the `auth.roles` row of
+    [Every key](#every-key)).
 - **The token** must be signed with RS256, RS384, ES256 or EdDSA by a key of the issuer's JWKS, and carry `iss` equal to
   `issuer` (one text, not a list), one of `audiences` in `aud`, `exp` and `iat`; 60 seconds of leeway; `email_verified`
   must not be `false`. The user is `userClaim`, trimmed and lower-cased; blank, or with a control character (Unicode Cc: U+0000–U+001F, U+007F–U+009F), it is no user.
@@ -890,14 +929,17 @@ auth:
 ### The edge's stamp
 
 The edge in front of the orchestrator verifies a request's signature and stamps who sent it
-([ADR 0119](../architecture/09-architecture-decisions.md)). Two modes read the stamp.
-Both are off by default.
+([ADR 0119](../architecture/09-architecture-decisions.md), amended by [ADR 0122](../architecture/09-architecture-decisions.md)).
+Two modes read the stamp. Both are off by default.
 
 - **`edge`** takes the stamp and nothing else. **`jwt_or_edge`** takes the token when the request has one. A refused token is
   never reconsidered as a stamp. A request without a token is the edge's.
-- **The peer decides.** A stamp is a header, and anyone who can reach the port can write one. The process trusts it only
-  when the TCP peer is inside `auth.edge.trustedPeers`. A stamp from any other peer is a 401. So is a request with no stamp.
-  Keep the NetworkPolicy of the port narrower than the list.
+- **The network decides who may send one.** A stamp is a header, and anyone who can reach the port can write one. The
+  process cannot tell the edge from another caller. The deployment's network policy admits only the edge's pods to
+  `server.listen`. The agents call [their own listener](#the-agents-listener), which reads no stamp. These modes need that
+  listener while the thread tools are mounted. A request with no stamp is a 401.
+- **`auth.edge.trustedPeers` is gone.** The owner decided so on 2026-12-03, as a hard cutover. `auth.edge` is an unknown
+  key, and a file that still has it stops the process (exit 78).
 - **The person** is `x-edge-sub`, read as `auth.jwt.userClaim: sub` reads a token. `x-edge-verified` must be `1`, and
   `x-account-id`, when sent, must be the same value. `jwt_or_edge` therefore needs `userClaim: sub`.
 - **Roles.** The role assertion is a platform record the edge has not built yet, so the edge stamps no roles today. Until it
@@ -915,8 +957,6 @@ auth:
     issuer: https://idp.example/realms/main
     audiences: [orchestrator]
     userClaim: sub
-  edge:
-    trustedPeers: [10.42.0.0/16]        # the pods of the edge
   roles:
     orchestrator: { permissions: [agent.read, agent.invoke, thread.read, thread.write, thread.delete, artifact.read], scope: own, agents: ["*"] }
   defaultRole: orchestrator

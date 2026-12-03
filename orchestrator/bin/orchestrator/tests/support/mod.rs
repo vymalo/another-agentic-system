@@ -63,6 +63,38 @@ pub fn run_routes_listening_addr(line: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The address of the **agents' listener** (ADR 0122), which the binary logs as `the agents'
+/// listener serves the thread tools … addr=…`: a line of its own, as the run routes' is.
+pub fn agents_listening_addr(line: &str) -> Option<String> {
+    if !line.contains("the agents' listener serves the thread tools") {
+        return None;
+    }
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(line) {
+        return json["fields"]["addr"].as_str().map(str::to_owned);
+    }
+    line.split_whitespace()
+        .find_map(|word| word.strip_prefix("addr="))
+        .map(str::to_owned)
+}
+
+/// Waits until `run` logs the address of its agents' listener (ADR 0122); a binary that was told
+/// [`ANY_PORT`] for it, so exiting first is a failure of the test.
+pub async fn agents_bound<P: Process>(run: &RefCell<P>) -> String {
+    match listening_to(
+        run,
+        "where its agents' listener listens",
+        agents_listening_addr,
+    )
+    .await
+    {
+        Ok(addr) => addr,
+        Err(status) => panic!(
+            "the binary exited ({status:?}) before its agents' listener listened; log:\n{}",
+            run.borrow().log()
+        ),
+    }
+}
+
 /// Waits until `run` logs the address it listens on. `Err` is its exit status, when it exits first
 /// (a binary that cannot bind its address says nothing of the sort and exits `EX_OSERR`).
 ///

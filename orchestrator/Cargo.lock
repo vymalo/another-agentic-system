@@ -3055,12 +3055,10 @@ dependencies = [
  "orch-api",
  "orch-app",
  "orch-auth-header",
- "orch-config",
  "orch-core",
  "orch-ports",
  "reqwest",
  "serde_json",
- "thiserror",
  "tokio",
 ]
 

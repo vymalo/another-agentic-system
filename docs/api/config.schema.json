@@ -258,10 +258,6 @@
           "$ref": "#/$defs/AuthDpop",
           "description": "DPoP-bound tokens (RFC 9449, ADR 0054): the orchestrator then also takes `Authorization: DPoP <token>` with a `DPoP` proof, and refuses a token that is bound to a key when it is sent as `Bearer`. Absent (the default), the `DPoP` scheme is refused and bearer tokens are exactly what they were. Only with a mode that reads tokens."
         },
-        "edge": {
-          "$ref": "#/$defs/AuthEdge",
-          "description": "The edge in front of the orchestrator (ADR 0119): the addresses a stamp is trusted from. Required by `edge` and `jwt_or_edge`, refused by every other mode."
-        },
         "jwt": {
           "$ref": "#/$defs/Jwt",
           "description": "The token issuer and what is read from its tokens. Required by the modes that read tokens, refused by `proxy_header`."
@@ -269,7 +265,7 @@
         "mode": {
           "$ref": "#/$defs/AuthMode",
           "default": "proxy_header",
-          "description": "How a request says who it is from (default `proxy_header`, which changes nothing): `proxy_header` trusts the identity header oauth2-proxy sets (and `devUser`), `jwt` is an OAuth2 resource server that validates the bearer token against the issuer's keys (it needs `jwt`), `jwt_or_proxy_header` takes the token when there is one and the header when there is not (the migration, for one release), and `internal` authenticates nobody: every request is the one local user, which is why it is refused unless `server.listen` is a loopback address and refused when `server.environment` is `production` (ADR 0099 decision 6). `edge` trusts the identity the edge in front of the orchestrator stamps (`x-edge-verified`, `x-edge-sub`), and only from the peers listed in `auth.edge`; `jwt_or_edge` takes the token when there is one and the stamp when there is not (ADR 0119). A mode whose Cargo feature (`auth-jwt`, `auth-header`, `auth-edge`) is not in the build is refused."
+          "description": "How a request says who it is from (default `proxy_header`, which changes nothing): `proxy_header` trusts the identity header oauth2-proxy sets (and `devUser`), `jwt` is an OAuth2 resource server that validates the bearer token against the issuer's keys (it needs `jwt`), `jwt_or_proxy_header` takes the token when there is one and the header when there is not (the migration, for one release), and `internal` authenticates nobody: every request is the one local user, which is why it is refused unless `server.listen` is a loopback address and refused when `server.environment` is `production` (ADR 0099 decision 6). `edge` trusts the identity the edge in front of the orchestrator stamps (`x-edge-verified`, `x-edge-sub`) on the API listener, which only the edge may reach; `jwt_or_edge` takes the token when there is one and the stamp when there is not (ADR 0119, amended by ADR 0122). A mode whose Cargo feature (`auth-jwt`, `auth-header`, `auth-edge`) is not in the build is refused."
         },
         "roles": {
           "additionalProperties": {
@@ -341,25 +337,6 @@
       },
       "required": [
         "publicOrigins"
-      ],
-      "type": "object"
-    },
-    "AuthEdge": {
-      "additionalProperties": false,
-      "description": "The edge in front of the orchestrator (`auth.edge`, ADR 0119).",
-      "properties": {
-        "trustedPeers": {
-          "description": "The ranges of peer addresses the edge's stamp is trusted from, for example `10.42.0.0/16`: the pods of the edge. A request whose TCP peer is outside them is a 401 even with a stamp. Each is an address and a prefix length inside private, loopback or link-local space (RFC 1918, RFC 6598, `127.0.0.0/8`, `fc00::/7`, `fe80::/10`): a range that holds a public address, `0.0.0.0/0` included, is refused. At least one and at most 64 are needed. Keep the edge's NetworkPolicy narrower than this: the list protects against a stamp from the wrong peer, not against a peer in the range that is not the edge.",
-          "items": {
-            "type": "string"
-          },
-          "maxItems": 64,
-          "minItems": 1,
-          "type": "array"
-        }
-      },
-      "required": [
-        "trustedPeers"
       ],
       "type": "object"
     },
@@ -1472,6 +1449,10 @@
       "additionalProperties": false,
       "description": "The process: where it listens, what it runs, what it mounts.",
       "properties": {
+        "agentListener": {
+          "$ref": "#/$defs/ServerAgentListener",
+          "description": "The **agents' listener** (ADR 0122): a second port that serves the thread-tools endpoint (`/thread-tools/{threadId}/mcp`) and nothing else, at the root (`server.basePath` does not apply), and that never reads the edge's stamp. With it, `server.listen` no longer serves the thread tools, so a deployment admits only the edge to the API port and only the agents to this one. **Required with `auth.mode` `edge` or `jwt_or_edge` while the thread-tools surface is mounted**, and refused without that surface (it would serve nothing). Absent: no second listener, and the thread tools are on `server.listen` as before."
+        },
         "basePath": {
           "description": "The path every route of the orchestrator is served under but the probes (`/healthz`, `/readyz`) and the metrics (`/metrics`), so that several services can share one host behind an edge. Default `/`: the routes are where they always were (`/api`, `/agui`, ...). `/chat` serves `/chat/api/...`, `/chat/agui/...` and the rest, and nothing at the old paths. It starts with `/`, has no trailing slash (but `/` itself), and no empty, `.` or `..` segment, query, fragment, percent sign or space. See `docs/api/config.md`.",
           "type": "string"
@@ -1538,6 +1519,18 @@
           },
           "minItems": 1,
           "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "ServerAgentListener": {
+      "additionalProperties": false,
+      "description": "The agents' listener (`server.agentListener`, ADR 0122): its own address. Only a process that serves routes binds it, so a worker that shares the file opens nothing.",
+      "properties": {
+        "listen": {
+          "default": "0.0.0.0:8082",
+          "description": "The socket address to listen on (default `0.0.0.0:8082`). It must differ from `server.listen` and `server.internal.listen`: one process cannot bind two listeners on one address.",
+          "type": "string"
         }
       },
       "type": "object"
