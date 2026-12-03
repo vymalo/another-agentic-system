@@ -1,0 +1,23 @@
+# The local toolchain: `mise install` installs every tool the CI checks use, at CI's versions.
+# The `check` job of .github/workflows/docs.yml fails when a pin here differs from the source CI reads,
+# so a version moves in both places in one change.
+# Not here: Docker with Compose v2 (the local stack), Playwright's browser (`pnpm exec playwright install`),
+# and the packages a Tauri build needs from the system (desktop.yml's apt list).
+[tools]
+# The channel of orchestrator/rust-toolchain.toml and apps/tauri/src-tauri/rust-toolchain.toml, and what every
+# workflow installs with `rustup toolchain install`.
+rust = { version = "1.98.1", profile = "minimal", components = "rustfmt,clippy" }
+# setup-node's `node-version` in every workflow: CI names only the major.
+node = "24"
+# The `packageManager` of web/package.json and apps/tauri/package.json (pnpm/action-setup reads it).
+"aqua:pnpm/pnpm" = "10.33.0"
+# orchestrator.yml and desktop.yml run EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa,
+# whose Dockerfile installs cargo-deny 0.22.2 (verified 2026-12-03, the action's Dockerfile at that commit).
+"aqua:EmbarkStudios/cargo-deny" = "0.22.2"
+# HELM_VERSION and KUBECONFORM_VERSION of deploy.yml (deploy/chart/tests/render-check.sh needs helm).
+"aqua:helm/helm" = "4.3.2"
+"aqua:yannh/kubeconform" = "0.7.0"
+# CI uses the runner image's shellcheck (docs.yml, compose.yml, deploy.yml): 0.9.0 on ubuntu-latest
+# (verified 2026-12-03, actions/runner-images images/ubuntu/Ubuntu2404-Readme.md). No file in this repository pins it.
+# Its macOS release is x86_64 only: on Apple silicon it runs through Rosetta 2 (`softwareupdate --install-rosetta`).
+"aqua:koalaman/shellcheck" = "0.9.0"
