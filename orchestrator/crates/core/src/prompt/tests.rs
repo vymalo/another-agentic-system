@@ -14,7 +14,6 @@ const REFERENCES: &str = include_str!("../../../../../docs/api/examples/prompts/
 const PROMPTS: &str = include_str!("../../../../../docs/api/examples/prompts/prompts.json");
 const RENDER: &str = include_str!("../../../../../docs/api/examples/prompts/render.json");
 const PAGE_TEXT: &str = include_str!("../../../../../docs/api/prompts-v1.md");
-static CATALOG_PAGE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| contract("ui-catalog-v1"));
 const CATALOG_JSON: &str =
     include_str!("../../../../../web/src/features/chat/lib/a2ui/catalog/catalog.json");
 
@@ -77,12 +76,13 @@ fn repeat(v: &Value) -> String {
 
 fn block(name: &str) -> Value {
     let open = format!("```json {name}\n");
-    let start = CATALOG_PAGE
+    let page = contract("ui-catalog-v1");
+    let start = page
         .find(&open)
         .unwrap_or_else(|| panic!("the catalog page has no {name} block"))
         + open.len();
-    let end = CATALOG_PAGE[start..].find("```").expect("the block ends") + start;
-    json(&CATALOG_PAGE[start..end])
+    let end = page[start..].find("```").expect("the block ends") + start;
+    json(&page[start..end])
 }
 
 fn input(create: &Value) -> Option<PromptInput> {
