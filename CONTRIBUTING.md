@@ -1,12 +1,12 @@
 # Contributing to another-agentic-system
 
 Thank you for helping. This repository is the **orchestrator** (Rust, one Postgres event log) and the **chat surface**
-(Next.js) of a family of four repositories. Every open piece of work is a
-[GitHub issue](https://github.com/vymalo/another-agentic-system/issues). Start there.
+(Next.js) of a family of four repositories. The product roadmap, with every open piece of work as a GitHub issue,
+is in [`ROADMAP.md`](ROADMAP.md). Start there.
 
 ## Find something to work on
 
-1. Pick an [issue](https://github.com/vymalo/another-agentic-system/issues): a
+1. Pick an issue from the [roadmap](ROADMAP.md): a
    `good first issue`, a `help wanted` ticket, or any ticket whose "Who and when" says anyone.
 2. **Claim it** by commenting on the issue. If you stop, say so.
 3. On a large or security ticket, or one marked "design first", **agree the approach in the issue** before you write

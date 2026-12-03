@@ -43,6 +43,7 @@ Then follow [Run it locally](docs/getting-started.md). [`dev/README.md`](dev/REA
 
 ## Contributing · Security · License
 
+- [`ROADMAP.md`](ROADMAP.md): where the project is going, and what you can pick up.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): how to build, test and open a pull request.
 - [`SECURITY.md`](SECURITY.md): how to report a vulnerability privately.
 

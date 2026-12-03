@@ -133,7 +133,7 @@ const sidebar = [
   },
   // The ADRs are kept outside this repository; arc42 section 9 lists their numbers and titles.
   { text: "Decisions", items: [page("architecture/09-architecture-decisions", "ADR index")] },
-  { text: "Contributing", items: [page("contributing", "How to contribute"), page("writing-docs", "Writing docs"), page("security", "Security policy")] },
+  { text: "Contributing", items: [page("contributing", "How to contribute"), page("writing-docs", "Writing docs"), page("security", "Security policy"), page("roadmap", "Roadmap")] },
 ].filter((s) => s.items.length > 0);
 
 // No label of a page is longer than LABEL_MAX: a longer one wraps in the sidebar. Give the page a `sidebarTitle`.
