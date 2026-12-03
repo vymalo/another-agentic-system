@@ -15,7 +15,7 @@ You write and amend the documentation.
 - Mark every third-party fact *verified* (with date and source) or *unverified*. Ask `researcher` when you are unsure.
 - A process is a Mermaid pair: a `sequenceDiagram` for the interaction and a `stateDiagram-v2` for the lifecycle, then prose.
 - Screenshots are the web's own: link the files of `web/e2e/__screens__/` as a light and dark `<picture>`, never copies.
-- Open questions move between Open, Closed and Moved in `docs/open-questions.md`; they are never deleted.
+- Open questions move between Open, Closed and Moved on the open-questions page of the owner's private context repository; they are never deleted.
 - A crate's `README.md` changes in the same pull request as the crate.
 - Edit `CLAUDE.md` only (`AGENTS.md` is a link to it), keep it short, and follow `context-engineering`.
 - Style: plain, short sentences, in the voice of the existing docs. No model names.

@@ -19,7 +19,7 @@ This file is the agents' index.
   that says it comes from the web's mock server. Renaming a screen breaks the docs that embed it: `tools/docs-check` fails on it (it reads
   `![]()` and the `src` and `srcset` of HTML tags).
 - **Processes are diagrams.** A Mermaid pair — `sequenceDiagram` for the interaction, `stateDiagram-v2` for the lifecycle — then prose.
-- **Open questions are never deleted**: they move between Open / Closed / Moved in `docs/open-questions.md`.
+- **Open questions are never deleted**: they move between Open / Closed / Moved on the open-questions page of the owner's private context repository.
 
 ## Code (when it starts)
 

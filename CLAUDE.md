@@ -6,7 +6,7 @@
 
 A protocol-agnostic **orchestration layer** for multi-agent work: a chat surface (Next.js + assistant-ui) and a stateless
 Rust orchestrator over one Postgres event log. It drives any A2A agent, uses tools over MCP, reacts to webhooks, and can be
-driven the same way. Where the build stands: [status](docs/reference/status.md).
+driven the same way.
 
 ## How we work
 
@@ -17,8 +17,8 @@ gates, the risk tiers and the documentation rules. Install or update the skills 
 Rules of this repository that override the skills:
 
 - ADRs use `write-adr`'s format and numbering, not `aa-madr`'s template or front matter. They live in the owner's private context repository; `docs/architecture/09-architecture-decisions.md` lists them.
-- Architecture is `docs/architecture.md` and `docs/orchestrator.md`, not `aa-arc42`'s file set.
-- Open questions are never deleted: they move in `docs/open-questions.md`.
+- Architecture is arc42: `docs/architecture.md` is its index, each section is a file in `docs/architecture/`, and `docs/orchestrator.md` is the orchestrator's inside.
+- Open questions are never deleted: they move on the open-questions page of the owner's private context repository.
 - The *Invariants* below win over any skill.
 
 ## Where things are
