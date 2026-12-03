@@ -1,8 +1,8 @@
 {{- include "agentic.validate" . -}}
 {{- $root := dict "root" . "component" "orchestrator" -}}
 {{- $self := include "agentic.svcHost" $root -}}
-{{- /* `server.environment` is written here and is not a value: this chart deploys no development stack. `auth.mode`,
-       `auth.edge.trustedPeers` and `auth.defaultRole` are values (ADR 0119): `jwt`, none and null by default, so a person with
+{{- /* `server.environment` is written here and is not a value: this chart deploys no development stack. `auth.mode`
+       and `auth.defaultRole` are values (ADR 0119): `jwt`, none and null by default, so a person with
        no role is refused (ADR 0033). The header below is emitted, and the checksum of this file restarts the orchestrator
        (orchestrator-deployment.yaml): with the default `auth` its last two lines stay as they were before ADR 0119, so the
        default render does not move; any other `auth` gets the lines that say what is a value. */ -}}
@@ -13,7 +13,7 @@
 # no development stack, and a person with no role is refused (ADR 0033).
 {{- else }}
 # `server.environment` is written here and is not a value: this chart deploys no development stack.
-# `auth.mode`, `auth.edge` and `defaultRole` are values (ADR 0119).
+# `auth.mode` and `defaultRole` are values (ADR 0119).
 {{- end }}
 apiVersion: v1
 kind: ConfigMap
@@ -36,6 +36,12 @@ data:
       {{- /* Only when it is not the root: the default render has no `basePath` key, which the pinned image may not know. */}}
       {{- if ne (.Values.orchestrator.basePath | default "/") "/" }}
       basePath: {{ .Values.orchestrator.basePath | quote }}
+      {{- end }}
+      {{- /* Only when it is on (ADR 0122): the default render has no `agentListener` key, which the pinned image may not know. */}}
+      {{- if include "agentic.agentListener" . }}
+      # The agents' listener: the thread tools on the Deployment's `agents` port, and on nothing else.
+      agentListener:
+        listen: {{ printf "0.0.0.0:%d" (int .Values.orchestrator.agentListener.port) | quote }}
       {{- end }}
       {{- /* Only with an origin (ADR 0047): the default render has no `cors` key, which the pinned image may not know. */}}
       {{- with .Values.orchestrator.cors.allowedOrigins }}
@@ -250,12 +256,22 @@ data:
     {{- end }}
     {{- end }}
     threadTools:
-      {{- /* Under `basePath` the thread-tools routes are too: the agents are given `<url>/thread-tools/<thread>/mcp`. */}}
+      {{- /* The agents are given `<url>/thread-tools/<thread>/mcp`. On the agents' listener (ADR 0122) at its root; else on the API
+             port, under `basePath` like every route there. */}}
+      {{- if include "agentic.agentListener" . }}
+      {{- $agentPort := int .Values.orchestrator.agentListener.port }}
+      url: {{ printf "http://%s:%d" $self $agentPort | quote }}
+      secret: { file: /run/secrets/orchestrator/thread-tools-secret }
+      allowedHosts:
+        - {{ printf "%s:%d" $self $agentPort | quote }}
+        - {{ printf "%s.cluster.local:%d" $self $agentPort | quote }}
+      {{- else }}
       url: {{ printf "http://%s:8080%s" $self (trimSuffix "/" (.Values.orchestrator.basePath | default "/")) | quote }}
       secret: { file: /run/secrets/orchestrator/thread-tools-secret }
       allowedHosts:
         - {{ printf "%s:8080" $self | quote }}
         - {{ printf "%s.cluster.local:8080" $self | quote }}
+      {{- end }}
     {{- /* Only when a server is enabled: the pinned orchestrator image has to accept every key the chart writes (deploy.yml reads this file with it). */}}
     {{- with (include "agentic.toolServers" . | trim) }}
     toolServers:
@@ -286,14 +302,6 @@ data:
           {{- include "agentic.audiences" . | nindent 10 }}
         userClaim: {{ .Values.auth.userClaim | quote }}
         rolesClaim: {{ .Values.auth.rolesClaim | quote }}
-      {{- end }}
-      {{- /* Only with an edge mode (ADR 0119): the default render has no `edge` key, which the pinned image may not know. */}}
-      {{- if include "agentic.authEdge" . }}
-      edge:
-        trustedPeers:
-          {{- range .Values.auth.edge.trustedPeers }}
-          - {{ . | quote }}
-          {{- end }}
       {{- end }}
       defaultRole: {{ if kindIs "invalid" .Values.auth.defaultRole }}null{{ else }}{{ .Values.auth.defaultRole | quote }}{{ end }}
       roles:
