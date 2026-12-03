@@ -4,9 +4,9 @@ The AG-UI 1.0 wire protocol as Rust types, and nothing else: no orchestrator
 crate, no agent host, no AG-UI SDK. It is the vocabulary that the AG-UI
 projection of the event log (`orch-agui-projection`, and `orch-surface-agui` after it) speaks, kept
 apart so it can be checked against the protocol's own schema, and published or
-moved later. See [ADR 0004](../../../docs/decisions/0004-closed-enums-over-dyn-registry.md)
+moved later. See [ADR 0004](../../../docs/architecture/09-architecture-decisions.md)
 (protocols are closed enums) and
-[ADR 0009](../../../docs/decisions/0009-swappable-implementations-at-build-time.md).
+[ADR 0009](../../../docs/architecture/09-architecture-decisions.md).
 
 ## What it holds
 
@@ -26,7 +26,7 @@ moved later. See [ADR 0004](../../../docs/decisions/0004-closed-enums-over-dyn-r
 - `SCHEMA_1_0` (the vendored schema text) and `PROTOCOL_VERSION = "1.0"`.
 - Feature `testkit`: the conformance oracle (below).
 - Feature `compact` (off by default): the module `compact`, an encoder and an incremental decoder for the compact answer
-  stream ([ADR 0118](../../../docs/decisions/0118-the-ag-ui-routes-answer-a-cbor-sequence-beside-sse.md)). The items of
+  stream ([ADR 0118](../../../docs/architecture/09-architecture-decisions.md)). The items of
   `application/cbor-seq` are `[1, id, event]`, `[2, seq]` and `[6]`. `tests/compact.rs` round-trips every golden of
   `docs/api/examples/agui/` and generates the committed variants in `docs/api/examples/agui-cbor/`.
 

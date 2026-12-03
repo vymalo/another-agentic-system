@@ -6,7 +6,7 @@ sidebarTitle: "API catalogue"
 
 - **Status:** ✅ built (2026-12-01). The route, its rules and its tests are in the orchestrator. The edge does not route it yet (see *Where it is served*).
 
-The orchestrator serves a public API catalogue at `/.well-known/api-catalog`, as [RFC 9727](https://www.rfc-editor.org/rfc/rfc9727.html) defines it. A client finds the resource API, its documentation and its health endpoint from the origin alone, before it has a token. The decision record is [ADR 0117](../decisions/0117-the-orchestrator-serves-a-public-api-catalogue.md).
+The orchestrator serves a public API catalogue at `/.well-known/api-catalog`, as [RFC 9727](https://www.rfc-editor.org/rfc/rfc9727.html) defines it. A client finds the resource API, its documentation and its health endpoint from the origin alone, before it has a token. The decision record is [ADR 0117](../architecture/09-architecture-decisions.md).
 
 ## 🌐 The endpoint
 
@@ -69,7 +69,7 @@ The catalogue lists the APIs a caller reaches at this origin. It never lists an 
 
 ## ⚙️ Configuration
 
-The orchestrator reads a `catalog:` section of its YAML file ([ADR 0034](../decisions/0034-one-yaml-configuration-secrets-by-reference.md); [`config.md`](config.md) lists every key). The section is **optional**, and so is each key in it. Without `baseUrl` the origin is `server.publicOrigin`, else `http://` and the address in `server.listen` (`localhost` for an unspecified one such as `0.0.0.0`). Without `apis` the catalogue lists one entry: the resource API at `/api`, with `status` `/healthz` and the chat API's documentation. Unknown keys are refused.
+The orchestrator reads a `catalog:` section of its YAML file ([ADR 0034](../architecture/09-architecture-decisions.md); [`config.md`](config.md) lists every key). The section is **optional**, and so is each key in it. Without `baseUrl` the origin is `server.publicOrigin`, else `http://` and the address in `server.listen` (`localhost` for an unspecified one such as `0.0.0.0`). Without `apis` the catalogue lists one entry: the resource API at `/api`, with `status` `/healthz` and the chat API's documentation. Unknown keys are refused.
 
 | Key | Type | Default | Description |
 |---|---|---|---|

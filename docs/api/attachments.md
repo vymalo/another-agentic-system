@@ -10,7 +10,7 @@ sidebarTitle: "Attachments (v1)"
   ([*What of it is built*](#what-of-it-is-built)), and nothing switches it on. The web has no control
   (see [*What is not built*](#what-is-not-built)).
 - **The decision is not taken.** Question 9 of
-  [ADR 0067](../decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md) — "may a browser send
+  [ADR 0067](../architecture/09-architecture-decisions.md) — "may a browser send
   files to the orchestrator?" — is **open**. This page is that question's **recommendation**: yes, same origin, at
   most 10 MiB, kept in the artifact store by hash, and **no presigned upload from the browser**. ADR 0067 says the
   work proceeds on its recommendations until the owner says otherwise, so the route exists on the recommendation and
@@ -20,8 +20,8 @@ sidebarTitle: "Attachments (v1)"
   never receives a presigned URL, and never holds a store credential.
 - **Decided in:** no ADR. The decisions of the message side are recorded
   [on this page](#five-decisions); they do not answer question 9. The store is
-  [ADR 0032](../decisions/0032-files-from-agents-live-in-an-artifact-store.md); the plan and the recipe rule are
-  [ADR 0067](../decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md).
+  [ADR 0032](../architecture/09-architecture-decisions.md); the plan and the recipe rule are
+  [ADR 0067](../architecture/09-architecture-decisions.md).
 
 ## The rule
 
@@ -31,7 +31,7 @@ the owner is offering, not enforcing.
 A file is sent to the orchestrator in the **same origin**: no CORS rule, no cross-origin request and no credential in
 a URL. The orchestrator checks the size **before** it writes anything, reads the type from the bytes, hashes the
 content, and puts it in the artifact store under the thread's prefix
-([ADR 0032](../decisions/0032-files-from-agents-live-in-an-artifact-store.md), decision 2). The one thing it hands back
+([ADR 0032](../architecture/09-architecture-decisions.md), decision 2). The one thing it hands back
 is the content's hash: the file is read through the artifact route every file of a thread already has, with the rule
 that route already keeps.
 
@@ -94,7 +94,7 @@ Content-Disposition: attachment; filename="<the file name>"  (optional)
 | `url` | The artifact route of the file, on this origin. The client reads the file there. |
 
 **The same bytes are stored once.** The key is the content's hash
-([ADR 0032](../decisions/0032-files-from-agents-live-in-an-artifact-store.md), decision 2), so sending the same content
+([ADR 0032](../architecture/09-architecture-decisions.md), decision 2), so sending the same content
 twice writes the same object and answers the same `sha256`; a retry after a lost answer is safe. Two threads keep two
 objects, each under its own prefix.
 
@@ -129,7 +129,7 @@ The file is read through the route a thread's files are served on:
 GET /api/threads/{threadId}/artifacts/{sha256}[?download=1]
 ```
 
-That route is unchanged ([ADR 0032](../decisions/0032-files-from-agents-live-in-an-artifact-store.md), decision 8):
+That route is unchanged ([ADR 0032](../architecture/09-architecture-decisions.md), decision 8):
 `artifact.read` over the thread, which the thread's owner holds and nobody else does. Another person gets the same
 `404` as for a file that does not exist — **uploading does not widen who can read it**. The `?download=1` form, the
 inline types and the safety headers are in [`uploads-v1.md`](uploads-v1.md#downloads-a1) and
@@ -176,11 +176,11 @@ with the deployment's own cap.
 ## The message side (planned)
 
 **Only [the transport](#what-of-it-is-built) is built; the rest of this section is not.** It is what the code that lets a message carry an uploaded file has to do. It
-builds on the artifact store of [ADR 0032](../decisions/0032-files-from-agents-live-in-an-artifact-store.md), the
-presigned `GET` of [ADR 0058](../decisions/0058-large-files-go-up-through-a-presigned-url-the-orchestrator-gives-the-agent.md)
-(the port's `presign_get`), forks as [ADR 0029](../decisions/0029-forking-a-thread-copies-its-log.md) and
-[ADR 0043](../decisions/0043-deleting-a-thread-erases-it.md) have them, and share links as
-[ADR 0040](../decisions/0040-thread-sharing-by-revocable-link.md) has them. What the code does today, as said here, was
+builds on the artifact store of [ADR 0032](../architecture/09-architecture-decisions.md), the
+presigned `GET` of [ADR 0058](../architecture/09-architecture-decisions.md)
+(the port's `presign_get`), forks as [ADR 0029](../architecture/09-architecture-decisions.md) and
+[ADR 0043](../architecture/09-architecture-decisions.md) have them, and share links as
+[ADR 0040](../architecture/09-architecture-decisions.md) has them. What the code does today, as said here, was
 read in this repository on 2026-11-28.
 
 ```mermaid

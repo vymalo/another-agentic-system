@@ -1,5 +1,5 @@
 //! The relay: the tools of the MCP servers attached to a thread, on the thread's own endpoint
-//! (`thread-tools/v1`, [ADR 0024](../../../../docs/decisions/0024-mcp-tools-attached-per-conversation.md)).
+//! (`thread-tools/v1`, [ADR 0024](../../../../docs/architecture/09-architecture-decisions.md)).
 //!
 //! A [`ThreadToolProvider`] like any other. For a request from a caller it serves the servers
 //! that are **attached to the thread** and **offered for the caller's agent**:

@@ -10,8 +10,8 @@
   offers (`ui.languages` of [`GET /api/config`](config.md#get-apiconfig), ADR 0085's four by default): the picker is in the
   account menu, the choice is kept in the browser, and `<html lang>` follows it before the first paint, so the send is the
   same code path (ANR-957).
-- **Decided in:** [ADR 0085](../decisions/0085-the-interface-language-travels-with-the-message-as-a-hint.md); the
-  optional-extension pattern is [ADR 0008](../decisions/0008-platform-integration-via-a2a-extension.md).
+- **Decided in:** [ADR 0085](../architecture/09-architecture-decisions.md); the
+  optional-extension pattern is [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Defined by:** the orchestrator. **Used by:** agents that can write in more than one language and want to know which one
   the person is reading.
 

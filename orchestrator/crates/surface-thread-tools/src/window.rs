@@ -1,5 +1,5 @@
 //! The window tools: `window_open`, `window_look`, `window_act` and `window_close`
-//! ([ADR 0092](../../../../docs/decisions/0092-a-window-is-a-port-on-the-runs-side-and-the-orchestrator-serves-its-tools.md),
+//! ([ADR 0092](../../../../docs/architecture/09-architecture-decisions.md),
 //! [`docs/api/windows-v1.md`](../../../../docs/api/windows-v1.md)), over the
 //! [`Window`](orch_window::Window) port.
 //!

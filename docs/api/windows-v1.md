@@ -4,7 +4,7 @@ A **window** is a view onto something a run is producing — a page it serves, a
 watch and an agent can drive. This page is the contract: the `Window` port, the four tools the orchestrator serves, what
 a frame is, what a client may draw, and what is refused.
 
-Design: [ADR 0092](../decisions/0092-a-window-is-a-port-on-the-runs-side-and-the-orchestrator-serves-its-tools.md).
+Design: [ADR 0092](../architecture/09-architecture-decisions.md).
 **Status: proposed 2026-11-24. Built so far: the port, its testkit and a fake adapter (slice 2), and the four tools on the
 fake adapter (slice 3, 2026-11-28; [what slice 3 does not do](#what-slice-3-built-and-what-it-did-not)).** No real adapter exists, so
 no agent can open a real page. Slice 1 of the windows epic
@@ -82,7 +82,7 @@ success.
 { "mediaType": "image/png", "width": 1280, "height": 800, "scale": 1, "url": "artifact:<id>", "at": "2026-11-24T20:15:04Z" }
 ```
 
-The bytes are an **artifact** ([ADR 0032](../decisions/0032-files-from-agents-live-in-an-artifact-store.md)): a frame is
+The bytes are an **artifact** ([ADR 0032](../architecture/09-architecture-decisions.md)): a frame is
 handed over by reference, cut at `MAX_FRAME_BYTES`, and never inlined into a message or a step.
 
 ## The client side
@@ -139,7 +139,7 @@ What the code does where this page is silent or says otherwise:
 
 *Target, not yet built (no step is recorded today: [what slice 3 built](#what-slice-3-built-and-what-it-did-not)).* The tool call and its
 outcome, **as a step** — the tool's name, its input, its answer — cut and redacted as any step is
-([ADR 0030](../decisions/0030-a-step-carries-its-input-and-output-bounded-and-redacted.md)). A frame's **bytes are never
+([ADR 0030](../architecture/09-architecture-decisions.md)). A frame's **bytes are never
 logged**, only its artifact reference; a URL is logged as the step's input like any other argument, and a credential a
 page might contain is never in the step.
 

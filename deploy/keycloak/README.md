@@ -1,7 +1,7 @@
 # Keycloak: the client, its roles and the groups
 
 What the realm `vymalo` (`https://auth.verif.fyi/realms/vymalo`) needs for
-[`deploy/chart`](../chart/README.md) ([ADR 0041](../../docs/decisions/0041-deployed-with-helm-on-kubernetes-secrets-by-externalsecret.md)).
+[`deploy/chart`](../chart/README.md) ([ADR 0041](../../docs/architecture/09-architecture-decisions.md)).
 It is made **by hand** in the admin console: the Keycloak operator's `KeycloakRealmImport` "only supports creation of new realms and does not
 update" one (*verified 2026-10-03*, <https://www.keycloak.org/operator/realm-import>), and the realm exists. The JSON files are exports in
 Keycloak's own format, to import or to read as a checklist. **None holds a secret**: the client's secret is made by Keycloak and goes
@@ -17,10 +17,10 @@ Write your host into a copy before you import one of the four
 | [`client-another-agentic.json`](client-another-agentic.json) | the confidential client of oauth2-proxy | *Clients → Import client* |
 | [`roles-and-groups.json`](roles-and-groups.json) | the client roles `user`, `admin` and, one per coder, `coder-vymalo` and `coder-stephane`; the groups `agentic-testers` (user), `agentic-admins` (user and admin), `agentic-coder-vymalo` (user and coder-vymalo) and `agentic-coder-stephane` (user and coder-stephane) | *Realm settings → Action → Partial import*, after the client exists |
 | [`client-another-agentic-cli.json`](client-another-agentic-cli.json) | a public client for scripts: the device authorization grant only | *Clients → Import client* |
-| [`client-another-agentic-web.json`](client-another-agentic-web.json) | a public client for the web itself: authorization code with PKCE, DPoP-bound tokens, an offline refresh token ([ADR 0054](../../docs/decisions/0054-the-web-holds-its-own-tokens-dpop-bound-in-indexeddb.md)) | *Clients → Import client*, then the two realm settings [below](#the-web-client-another-agentic-web-adr-0054) |
-| [`client-another-agentic-desktop.json`](client-another-agentic-desktop.json) | a public client for the desktop app: the system browser and a loopback redirect, otherwise the web's ([ADR 0047](../../docs/decisions/0047-one-ui-for-web-desktop-and-mobile-each-signs-in-as-a-public-oauth-client.md)) | *Clients → Import client*, when the desktop app is used ([below](#the-desktop-client-another-agentic-desktop-adr-0047)) |
-| [`client-another-agentic-android.json`](client-another-agentic-android.json) | a public Android client: authorization code with PKCE, DPoP-bound tokens and one HTTPS App Link callback ([ADR 0047](../../docs/decisions/0047-one-ui-for-web-desktop-and-mobile-each-signs-in-as-a-public-oauth-client.md)) | *Clients → Import client*, before a mobile release |
-| [`client-another-agentic-ios.json`](client-another-agentic-ios.json) | a public iOS client: authorization code with PKCE, DPoP-bound tokens and one HTTPS Universal Link callback ([ADR 0047](../../docs/decisions/0047-one-ui-for-web-desktop-and-mobile-each-signs-in-as-a-public-oauth-client.md)) | *Clients → Import client*, before a mobile release |
+| [`client-another-agentic-web.json`](client-another-agentic-web.json) | a public client for the web itself: authorization code with PKCE, DPoP-bound tokens, an offline refresh token ([ADR 0054](../../docs/architecture/09-architecture-decisions.md)) | *Clients → Import client*, then the two realm settings [below](#the-web-client-another-agentic-web-adr-0054) |
+| [`client-another-agentic-desktop.json`](client-another-agentic-desktop.json) | a public client for the desktop app: the system browser and a loopback redirect, otherwise the web's ([ADR 0047](../../docs/architecture/09-architecture-decisions.md)) | *Clients → Import client*, when the desktop app is used ([below](#the-desktop-client-another-agentic-desktop-adr-0047)) |
+| [`client-another-agentic-android.json`](client-another-agentic-android.json) | a public Android client: authorization code with PKCE, DPoP-bound tokens and one HTTPS App Link callback ([ADR 0047](../../docs/architecture/09-architecture-decisions.md)) | *Clients → Import client*, before a mobile release |
+| [`client-another-agentic-ios.json`](client-another-agentic-ios.json) | a public iOS client: authorization code with PKCE, DPoP-bound tokens and one HTTPS Universal Link callback ([ADR 0047](../../docs/architecture/09-architecture-decisions.md)) | *Clients → Import client*, before a mobile release |
 
 The six client exports and the partial import import as written into Keycloak 26.6.1, the version of home-os's operator (*verified locally 2026-10-11*):
 [`tests/import-check.sh`](tests/import-check.sh) makes a throwaway realm `import-check` (never `vymalo`), imports the clients and partial import, reads
@@ -68,7 +68,7 @@ The user key is the **e-mail** (owner decision 4 of 2026-10-02): an e-mail chang
 
 ## The web client `another-agentic-web` (ADR 0054)
 
-[ADR 0054](../../docs/decisions/0054-the-web-holds-its-own-tokens-dpop-bound-in-indexeddb.md) makes the web a public OAuth client of its own: it signs in at
+[ADR 0054](../../docs/architecture/09-architecture-decisions.md) makes the web a public OAuth client of its own: it signs in at
 Keycloak itself, keeps its tokens in the browser's IndexedDB bound to a key the browser cannot export, and keeps an **offline** refresh token that it uses (once,
 by one tab) to stay signed in. Nothing here is used until the chart's `auth.browser.enabled` is turned on ([`deploy/chart`](../chart/README.md#tokens-in-the-browser-adr-0054)):
 importing the client changes nothing for the people who sign in through oauth2-proxy today. The owner does these steps, in this order, in the admin console of the realm
@@ -113,7 +113,7 @@ the console labels above.
 ## The desktop client `another-agentic-desktop` (ADR 0047)
 
 The desktop app ([`apps/tauri`](../../apps/tauri/README.md)) is the web's page in a window, so its client is the web's with two differences
-([ADR 0047, *Amendment (2026-10-09): the desktop app*](../../docs/decisions/0047-one-ui-for-web-desktop-and-mobile-each-signs-in-as-a-public-oauth-client.md#amendment-2026-10-09-the-desktop-app)):
+([ADR 0047, *Amendment (2026-10-09): the desktop app*](../../docs/architecture/09-architecture-decisions.md)):
 
 - *Valid redirect URIs* is **`http://127.0.0.1/callback`**: the app opens the person's browser and listens for the redirect on a port of the loopback
   address that the system gives it. Keycloak matches a `127.0.0.1` redirect on any port ([RFC 8252, section 7.3](https://www.rfc-editor.org/rfc/rfc8252#section-7.3)),

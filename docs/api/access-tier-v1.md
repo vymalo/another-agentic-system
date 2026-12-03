@@ -5,10 +5,10 @@
   mocks: [As built](#as-built-2026-10-11)); adam's side is built too (adam-rs #111: adam-coder lists it and keeps to it), and the halves meet in a scenario against the real coder (`dev/tier-real-e2e.sh`, written 2026-11-27; it has not been run by its author, no Docker daemon was available: CI's `Coder E2E` is its first run).** The owner has chosen how adam's coder maps its
   tools onto the tiers (2026-10-11, [below](#example-adams-coder)). The six open questions of the ADR were settled the same day on the
   owner's direction, as the task brief recorded it, and **await the owner's own confirmation**
-  ([ADR 0061](../decisions/0061-the-person-picks-an-access-tier-for-each-message-the-agent-keeps-to-it.md#questions-settled)), notably
+  ([ADR 0061](../architecture/09-architecture-decisions.md)), notably
   that a role has no cap by default. Every other name, status code and default here is proposed, for the owner to confirm.
-- **Decided in:** [ADR 0061](../decisions/0061-the-person-picks-an-access-tier-for-each-message-the-agent-keeps-to-it.md); the
-  optional-extension pattern is [ADR 0008](../decisions/0008-platform-integration-via-a2a-extension.md).
+- **Decided in:** [ADR 0061](../architecture/09-architecture-decisions.md); the
+  optional-extension pattern is [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Defined by:** the orchestrator. **Used by:** agents that can work under a limit the person sets (adam-coder and `adam-agent`
   first; their side is a pull request in adam-rs).
 
@@ -270,7 +270,7 @@ on the mentioned coder asks it at `plan`, and a thread at `plan` whose person ha
 that offers no tier within the cap, or lists the extension badly, is **not asked**: the ask fails (no task is started) and
 `ask_finished` says why. A card that lists no tier is asked as it always was, and the cap waits for the day it does.
 
-Each agent decides what its own children may do: its sub-agents ([ADR 0050](../decisions/0050-the-chat-has-sub-agents.md)), a
+Each agent decides what its own children may do: its sub-agents ([ADR 0050](../architecture/09-architecture-decisions.md)), a
 process it starts, an agent it asks. How it limits them is its business and its vendor's. A2A delegation stays plain.
 
 Why: a permission that flows down a delegation needs every agent on the way to understand it, and the first one that does not
@@ -324,7 +324,7 @@ a rework and an ask. If the row has a tier and the card still honours it, the me
 [section 4](#4-the-message). If the card cannot be read, the row is retried by the dispatcher's backoff. If it is read and no longer
 honours the tier, the job **fails** with "the agent no longer takes the access tier 'plan'" and nothing is sent. The orchestrator
 never sends the message without its tier. It never falls back to the default, the rule of
-[ADR 0008](../decisions/0008-platform-integration-via-a2a-extension.md).
+[ADR 0008](../architecture/09-architecture-decisions.md).
 
 If the row has **no tier but a cap**, the card decides the tier: a card that lists none gets the plain message; one that lists tiers
 gets the highest within `min(default, cap)`; one that has none that low, or lists the extension badly, fails the job (classified
@@ -415,7 +415,7 @@ GitHub's own branch protection and the App's granted permissions still apply at 
 | Orchestrator | the closed `AccessTier` enum, the checks of [section 7](#7-the-orchestrator), the `tier` of `user_message` and of `agent_status`, the adapter that activates the extension, the dispatcher's second read of the card, `maxTier` on a role |
 | [`chat-api.yaml`](chat-api.yaml), [`agui.md`](agui.md), [`config.md`](config.md), [`config.schema.json`](config.schema.json) | the event member, the inbound row and the projected metadata, `custom[<uri>]` with its params, `Me.maxTier`, `auth.roles.<role>.maxTier` |
 | Web | the chip, `Me.maxTier`, the tier on a message |
-| adam-rs | [ADR 0061](../decisions/0061-the-person-picks-an-access-tier-for-each-message-the-agent-keeps-to-it.md#what-adam-rs-implements) |
+| adam-rs | [ADR 0061](../architecture/09-architecture-decisions.md) |
 
 ## As built (2026-10-11)
 
@@ -482,10 +482,10 @@ the real one):
 
 *Verified 2026-10-11 in this repository:* the coder at the pin of that day (`dev/coder/UPSTREAM`, adam-rs `5581d40`) had
 `create_repository`, asked each time, for the owners in `CREATE_REPO_OWNERS`
-([ADR 0014](../decisions/0014-adam-coder-default-agent-over-a2a.md)); its vendored GitHub tools are read-only
+([ADR 0014](../architecture/09-architecture-decisions.md)); its vendored GitHub tools are read-only
 (`dev/coder/agent/mcp.json`); `merge_pull_request`, `rename_repository` and `delete_repository` appear nowhere in this repository.
 
-*Verified 2026-10-17, the pin moved to adam-rs `8847c28` ([ADR 0014](../decisions/0014-adam-coder-default-agent-over-a2a.md)'s note of that
+*Verified 2026-10-17, the pin moved to adam-rs `8847c28` ([ADR 0014](../architecture/09-architecture-decisions.md)'s note of that
 day):* adam-rs has the three tools, under its gates (`bin/adam-coder/src/tools/admin.rs`, adam-rs #111), the coder's card lists the extension,
 `create_repository` asks unless the tier is `bypass`, and the vendored GitHub MCP tools stay read-only (`get_me` was dropped).
 

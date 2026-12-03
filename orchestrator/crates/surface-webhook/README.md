@@ -2,7 +2,7 @@
 
 The webhook surfaces: CI systems report the result of a check on a pushed commit, signed, and the report becomes
 an inbox row that a worker applies to the job that pushed the commit
-([ADR 0017](../../../docs/decisions/0017-ci-results-by-webhook.md), wire contract
+([ADR 0017](../../../docs/architecture/09-architecture-decisions.md), wire contract
 [`docs/api/webhooks.md`](../../../docs/api/webhooks.md)).
 
 **Built:** the generic route `POST /webhooks/ci` (`ORCH_SURFACES` name `webhook-generic`, MVP slice 6) and the GitHub
@@ -11,7 +11,7 @@ route `POST /webhooks/github` (`webhook-github`, slice 9).
 ## Where it sits
 
 An adapter over [`orch-app`](../app/README.md)'s `App`, like every inbound surface
-([ADR 0009](../../../docs/decisions/0009-swappable-implementations-at-build-time.md)). It depends on `App`,
+([ADR 0009](../../../docs/architecture/09-architecture-decisions.md)). It depends on `App`,
 [`orch-core`](../core/README.md), `orch-ports` (for the `Ports` bound and the clock) and the shared HTTP pieces of
 [`orch-api`](../api/README.md) (`Problem`, `SurfaceRoutes`). It decides nothing about a job: it authenticates a
 delivery, normalises it to a `CiReport` and calls `App::receive`; the inbox worker and the pure core do the rest.

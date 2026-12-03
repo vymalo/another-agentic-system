@@ -43,7 +43,7 @@
 //! ones the ledger does not own: the approval's seconds, the charter's bytes, the push budget and
 //! how many presets a person holds.
 //!
-//! [ADR 0074]: https://github.com/vymalo/another-agentic-system/blob/main/docs/decisions/0074-agent-team.md
+//! [ADR 0074]: ../../../../docs/architecture/09-architecture-decisions.md
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;

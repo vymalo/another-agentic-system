@@ -167,7 +167,7 @@ exists is a `404`.
 ::: in-depth The two 401s, and the header that tells them apart
 The orchestrator sets `WWW-Authenticate: Bearer` when a bearer token is a
 credential it reads ([`lib.rs`](../../../orchestrator/crates/api/src/lib.rs),
-[ADR 0039](../../decisions/0039-nobody-reads-another-persons-thread.md)).
+[ADR 0039](../../architecture/09-architecture-decisions.md)).
 :::
 
 The `403` is the one to look at twice: a person reaches only the agents their roles name, and a role
@@ -182,7 +182,7 @@ the orchestrator's `403`, give the role the permission, or the person the role. 
 it is the answer, by design.
 
 **Where to read more.** [Roles and permissions](../../api/config.md#roles-and-permissions),
-[ADR 0039](../../decisions/0039-nobody-reads-another-persons-thread.md), and
+[ADR 0039](../../architecture/09-architecture-decisions.md), and
 [If it stops](../deploy.md#if-it-stops).
 
 ## 5. A `429` from the rate limit

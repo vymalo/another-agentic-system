@@ -9,7 +9,7 @@ import { type FormQuestion, fromForm, toForm } from "./editor";
 
 /*
  * The pure part of the prompt library page: order, who owns what, the words of a card, and the bodies of the two writes. Nothing
- * here is stored on the device (docs/decisions/0067: nothing a person owns lives only in one client), and no rule of the
+ * here is stored on the device (ADR 0067, docs/architecture/09-architecture-decisions.md: nothing a person owns lives only in one client), and no rule of the
  * contract is applied: the server judges every value, and `failures.ts` says what it answered.
  */
 

@@ -5,8 +5,8 @@
 ## Where it sits
 
 An **adapter** of the `ArtifactStore` port in [`orch-ports`](../ports/README.md)
-([ADR 0032](../../../docs/decisions/0032-files-from-agents-live-in-an-artifact-store.md),
-[ADR 0009](../../../docs/decisions/0009-swappable-implementations-at-build-time.md)): the files an agent hands
+([ADR 0032](../../../docs/architecture/09-architecture-decisions.md),
+[ADR 0009](../../../docs/architecture/09-architecture-decisions.md)): the files an agent hands
 over are kept here by the hash of their content, and the event log keeps only the reference. Only the binary
 ([`orchestrator`](../../bin/orchestrator/README.md)) depends on it, behind the Cargo feature `artifacts-fs` (on by
 default), and builds it from `artifacts.fs.root` when `artifacts.store` is `fs`. The production store is
@@ -53,11 +53,11 @@ serves it): one machine, or a volume that all of them mount. Anything else needs
 * **Errors.** An I/O failure (a full disk, a permission) is `ArtifactError::Unavailable` (transient), with the I/O
   error as its source and no path in its text.
 * Nothing is removed but by `delete` and `delete_prefix`: no expiry and no cleanup of empty directories (retention is open question 46).
-* **`delete_prefix(thread)` removes the thread's directory**, `<root>/threads/<thread uuid>` (the erasure of a deleted thread, [ADR 0043](../../../docs/decisions/0043-deleting-a-thread-erases-it.md)), with one `remove_dir_all` of a path built from the UUID alone, then makes the removal durable (an fsync of `threads/`). It returns how many files it removed (the entries named by a hash: the metas and a temporary file a crashed put left go with the directory and are not counted). A thread with no directory is `Ok(0)`, so a repeat is fine.
+* **`delete_prefix(thread)` removes the thread's directory**, `<root>/threads/<thread uuid>` (the erasure of a deleted thread, [ADR 0043](../../../docs/architecture/09-architecture-decisions.md)), with one `remove_dir_all` of a path built from the UUID alone, then makes the removal durable (an fsync of `threads/`). It returns how many files it removed (the entries named by a hash: the metas and a temporary file a crashed put left go with the directory and are not counted). A thread with no directory is `Ok(0)`, so a repeat is fine.
 
 ## Moving a directory into another store
 
-[ADR 0058](../../../docs/decisions/0058-large-files-go-up-through-a-presigned-url-the-orchestrator-gives-the-agent.md) A5.4, behind [`orchestrator artifacts migrate`](../../bin/orchestrator/README.md#the-command-artifacts-migrate): a deployment that
+[ADR 0058](../../../docs/architecture/09-architecture-decisions.md) A5.4, behind [`orchestrator artifacts migrate`](../../bin/orchestrator/README.md#the-command-artifacts-migrate): a deployment that
 switches from this store to the bucket keeps the volume, and `migrate` copies its files into the bucket through [`ArtifactStore::put`](../ports/README.md), **under the same keys**, so the references in the event log stay valid.
 
 ```mermaid

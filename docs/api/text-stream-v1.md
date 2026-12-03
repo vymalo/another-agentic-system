@@ -5,11 +5,11 @@
   slice 6: the A2A adapter that reads it, the relay between processes, and the AG-UI live frames), and so is the
   web's (the words growing on screen, [`web/README.md`](../../web/README.md#live-text)).** The adam-rs side (an agent
   that streams the model's answer) is that repository's slice; see [`mvp.md`](../mvp.md#the-new-build-order). The owner may revisit anything here.
-  **Amended (2026-10-05, [ADR 0044](../decisions/0044-a-models-reasoning-is-shown-beside-the-answer-and-logged-once.md)):** a chunk
+  **Amended (2026-10-05, [ADR 0044](../architecture/09-architecture-decisions.md)):** a chunk
   may say `"kind": "reasoning"` and then carries what the model *thought*, not what it said; see [section 6](#6-reasoning).
   Additive: a chunk with no `kind` is a reply, as before. **Roll the orchestrator out before the agents** (section 6).
-- **Decided in:** [ADR 0027](../decisions/0027-live-text-relayed-not-stored.md); the optional-extension pattern is
-  [ADR 0008](../decisions/0008-platform-integration-via-a2a-extension.md). It is the fifth extension of the orchestrator's
+- **Decided in:** [ADR 0027](../architecture/09-architecture-decisions.md); the optional-extension pattern is
+  [ADR 0008](../architecture/09-architecture-decisions.md). It is the fifth extension of the orchestrator's
   own, beside `ui-catalog`, `thread-tools`, `steps` and `mentions` (the owner's default of 2026-10-01).
 - **Defined by:** the orchestrator. **Used by:** agents that call a model and can say what it writes as it writes it
   (adam-coder and `adam-agent` first).
@@ -19,7 +19,7 @@
 An agent's reply used to appear all at once, when the model had finished writing it, which can be a minute of
 "working". This extension lets an agent send the reply **as it is written** and say **once** what the whole reply is, so
 the orchestrator can show the words growing while the log still holds only the final text
-([ADR 0027](../decisions/0027-live-text-relayed-not-stored.md)).
+([ADR 0027](../architecture/09-architecture-decisions.md)).
 
 An agent that does not list the extension is unchanged: its reply arrives whole, as before. The rest of this page is for
 agents that do, and for the orchestrator and the screens that serve them.
@@ -164,7 +164,7 @@ text that is not blank:
 A status that carries a step ([`steps-v1.md`](steps-v1.md#3-the-report)) is a step and its text is its label: the marker is
 ignored. A marker that does not validate is ignored and the status is read as plain A2A.
 
-**What the words are for** ([ADR 0031](../decisions/0031-working-text-and-the-turns-answer.md)). The status the text is
+**What the words are for** ([ADR 0031](../architecture/09-architecture-decisions.md)). The status the text is
 stated on is what says it, so the agent sends nothing more: the orchestrator marks the `agent_message` `purpose:
 "working"` when the status is `working`, and `purpose: "answer"` when it is `completed`, `input_required` or
 `auth_required`. The words of any other status (a `failed` one) are not marked, and neither is a plain A2A `Message`.
@@ -180,7 +180,7 @@ not say the same words twice: an agent whose `completed` states the answer it an
 ## 5. What the orchestrator does with a chunk
 
 It never stores one. The worker that holds the agent's stream publishes each piece on the wakeup port to every process
-([ADR 0027](../decisions/0027-live-text-relayed-not-stored.md)):
+([ADR 0027](../architecture/09-architecture-decisions.md)):
 
 - at most every **100 ms** per stream (what arrived in between is merged), at once on the last chunk;
 - every **second**, the whole text so far from offset 0 (up to 64 KiB), in pieces of at most 6 KiB, so a viewer that
@@ -196,7 +196,7 @@ message id with the log's final message: see [Live text](agui.md#live-text).
 
 ## 6. Reasoning
 
-*Added 2026-10-05, [ADR 0044](../decisions/0044-a-models-reasoning-is-shown-beside-the-answer-and-logged-once.md); the agent side is adam-rs
+*Added 2026-10-05, [ADR 0044](../architecture/09-architecture-decisions.md); the agent side is adam-rs
 ADR 0020.* A model in thinking mode writes its reasoning before its answer. An agent that lists this extension can send it as
 chunks of **its own stream**, in the shape of [section 3](#3-chunks) with one more member in the metadata entry:
 
@@ -233,7 +233,7 @@ chunks of **its own stream**, in the shape of [section 3](#3-chunks) with one mo
   orchestrator that reads `kind` first, the agents that send it after.** A reader that knows `kind` but gets a kind it does not
   know ignores that chunk: a kind added later is safe to send to it.
 - **Privacy.** Reasoning can quote what the model read; the orchestrator treats it as working detail, shown to the thread's owner and to
-  a reader that is allowed step inputs and outputs, not to a public reader by default ([ADR 0044](../decisions/0044-a-models-reasoning-is-shown-beside-the-answer-and-logged-once.md)).
+  a reader that is allowed step inputs and outputs, not to a public reader by default ([ADR 0044](../architecture/09-architecture-decisions.md)).
 
 ## Verified and unverified (2026-10-01)
 

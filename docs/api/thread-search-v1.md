@@ -1,8 +1,8 @@
 # Searching a person's own threads (v1)
 
 - **Status:** contract written 2026-11-15 for the owner's "LibreChat-grade, client-agnostic" plan
-  ([ADR 0067](../decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md), wave 1, slice 7), decided by
-  [ADR 0068](../decisions/0068-a-person-searches-their-own-threads.md). It describes what the orchestrator does and what the web's mock
+  ([ADR 0067](../architecture/09-architecture-decisions.md), wave 1, slice 7), decided by
+  [ADR 0068](../architecture/09-architecture-decisions.md). It describes what the orchestrator does and what the web's mock
   server does, and the web's search box (slice 7b, 2026-11-15) draws it from this page and the mock. It is *unverified* against a real
   orchestrator and by a client other than the web.
 - **What it covers:** the one route, [`searchThreads`](chat-api.yaml) (`POST /api/search/threads`), and the rules a server follows so that
@@ -17,7 +17,7 @@
   reads the last three, and the mock's tests read all of them; a test of each holds this page's numbers to the code.
 - **Words:** MUST, SHOULD and MAY are used as in RFC 2119.
 
-A person searches **their own threads and nobody else's** ([ADR 0039](../decisions/0039-nobody-reads-another-persons-thread.md)): the
+A person searches **their own threads and nobody else's** ([ADR 0039](../architecture/09-architecture-decisions.md)): the
 route needs `thread.read`, which every role has for its own threads, and no role reads more. What it finds is always a subset of what
 [`listThreads`](chat-api.yaml) lists for the same `archived` and `branches`. The server enforces this; a client only offers the box.
 
@@ -81,7 +81,7 @@ person's message is never replaced: two `user_message`s are two messages. **A me
 and it replaces nothing**, whatever its `messageId` and `purpose` (a later partial never takes away an earlier final answer). An **empty
 description is no description**: it matches nothing and has no hit.
 
-**Forks.** A fork's log starts with its parent's events up to the cut ([ADR 0029](../decisions/0029-forking-a-thread-copies-its-log.md)).
+**Forks.** A fork's log starts with its parent's events up to the cut ([ADR 0029](../architecture/09-architecture-decisions.md)).
 **While the parent exists** (the thread's `forkedFrom.threadId` is set) the copied events give **no message hit**: the parent shows them. Once the
 parent is deleted the fork stands alone, and its copied events are its own words. A fork's own title, description and events always count.
 The events a fork **copied** are those with `seq` up to its cut (`copiedThrough`), and the rest are its own. **A replacement across the cut
@@ -208,7 +208,7 @@ nothing of the words.
 - **No stemming, no synonyms, no typo tolerance, no phrase or boolean query.** Whole words, by their start.
 - **No segmentation of Chinese, Japanese or Thai**: a run of letters with no space is one word.
 - **Only the first `MAX_WORDS` words** of a title, a description or a message are searched.
-- **The result is the person's own threads**, not shared links ([ADR 0040](../decisions/0040-thread-sharing-by-revocable-link.md)): there is no search
+- **The result is the person's own threads**, not shared links ([ADR 0040](../architecture/09-architecture-decisions.md)): there is no search
   under `/api/shared` or `/api/public`.
 - **File names, step input and output and reasoning are not searched** on purpose (the words of the agent are its final answers).
 - **Unicode.** The vectors use only characters of Unicode 13 and earlier; whether another runtime's tables agree beyond that is *unverified*.
@@ -238,7 +238,7 @@ situations leave a thread unindexed, and each is told and cured:
 Cost: each search is one transaction with **one 2-second budget for all its statements** (each gets what the ones before left), and a
 process runs at most 8 searches at once, for everybody (a ninth is a 503 at once). What is **not** bounded is the cost of a prefix term over
 a very large shared index (one index spans every person; a person's threads are found by the owner filter, not by a smaller index): see
-[ADR 0068](../decisions/0068-a-person-searches-their-own-threads.md) for what follows if that is ever too slow.
+[ADR 0068](../architecture/09-architecture-decisions.md) for what follows if that is ever too slow.
 
 ## Client recipe
 
@@ -256,5 +256,5 @@ The recipe is in the description of [`searchThreads`](chat-api.yaml) too:
 ## API gaps found
 
 None new in the API. The web's box (slice 7b) found one thing the page did not say, now said ("What `seq` names, and where a client goes"): where a
-client that can anchor only a person's messages goes for a hit in an agent's answer. A message hit's `seq` closes part of the first gap of [ADR 0067](../decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md#the-rule):
+client that can anchor only a person's messages goes for a hit in an agent's answer. A message hit's `seq` closes part of the first gap of [ADR 0067](../architecture/09-architecture-decisions.md):
 a message's `seq` is now a field of a search hit; it is still not a field of the other messages of the API.

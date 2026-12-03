@@ -7,9 +7,9 @@
   and, with it, the `coordinate` member (below). **Built 2026-10-03:** the web's composer (#129) and the web's drawing of asked
   agents (PR-22, [#134](https://github.com/vymalo/another-agentic-system/pull/134)); the agent side that asks the mentioned agents is adam-rs's generic MCP client calling `ask_agent` (the scenario
   `dev/mentions-e2e.sh` runs the chat agent of the pinned image, on a scripted model).
-- **Decided in:** [ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md) and its status note (the
+- **Decided in:** [ADR 0026](../architecture/09-architecture-decisions.md) and its status note (the
   references, who coordinates: option A); the optional-extension pattern is
-  [ADR 0008](../decisions/0008-platform-integration-via-a2a-extension.md).
+  [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Defined by:** the orchestrator. **Used by:** agents that coordinate other agents (`adam-agent` and adam-coder first).
   Coordination itself is the tool [`ask_agent`](thread-tools-v1.md#ask_agent) of `thread-tools/v1`.
 
@@ -91,7 +91,7 @@ A **reference** is an object with exactly these members:
 
 | Member | Required | Meaning |
 |---|---|---|
-| `agentId` | yes | The id the registry gives the agent ([ADR 0022](../decisions/0022-platform-provisions-agents-system-discovers-them.md)). The identity of the mention: **the label is never read as one**. An id that is an **alias** of an agent ([ADR 0049](../decisions/0049-the-coder-is-shown-as-adam-agents-may-have-aliases.md)) is accepted and written as the agent's own id: a person who types `@coder` for the agent now called `adam` mentions `adam` (the label stays what they typed). |
+| `agentId` | yes | The id the registry gives the agent ([ADR 0022](../architecture/09-architecture-decisions.md)). The identity of the mention: **the label is never read as one**. An id that is an **alias** of an agent ([ADR 0049](../architecture/09-architecture-decisions.md)) is accepted and written as the agent's own id: a person who types `@coder` for the agent now called `adam` mentions `adam` (the label stays what they typed). |
 | `label` | yes | The text shown for it, as it stands in the message: `@` and 1 to 63 more characters, at most 64 UTF-16 code units in all. A person may see `@researcher` for the agent `mock-researcher`. |
 | `start`, `end` | yes | Where the label sits in the message `text`: **UTF-16 code units**, `start` inclusive, `end` exclusive, `0 <= start < end <= length`. |
 | `cardUrl` | no | The agent's card URL as the composer saw it in the agent list. When given it must equal the registry's, which catches an agent that moved between the list and the send. |
@@ -125,7 +125,7 @@ The web sends, on the run that carries the user message (AG-UI,
 | References sorted by `start` and not overlapping | **422** |
 | Every `agentId` is known to the live registry (`Ok(None)` is unknown) | **422** "unknown agent '<id>' in mentions" |
 | `cardUrl`, when given, equals the registry's | **422** "the card of '<id>' moved; refresh the agent list" |
-| The person's role may invoke the agent (`agent.invoke`, [ADR 0033](../decisions/0033-the-orchestrator-is-an-oauth2-resource-server.md)) | **422** "you may not use '<id>'" |
+| The person's role may invoke the agent (`agent.invoke`, [ADR 0033](../architecture/09-architecture-decisions.md)) | **422** "you may not use '<id>'" |
 | No reference names the thread's own agent (the one that reads the message) | **422** "an agent cannot be mentioned in its own thread" |
 | The registry cannot answer | **503**, retryable; nothing is written |
 
@@ -143,7 +143,7 @@ role can change between the message and the ask.
 A reference that passes is stored **as sent** in the `user_message` event (`mentions`, omitted when empty), shown on the
 message as chips (`TEXT_MESSAGE_START.metadata["vymalo.mentions"]`) and added to the **job's mentioned set**: the agents
 the addressed agent may ask in this job. The set belongs to the job: the next job starts with the mentions of its own
-message. A message sent while a job runs ([ADR 0036](../decisions/0036-sending-while-an-agent-works.md)) adds its
+message. A message sent while a job runs ([ADR 0036](../architecture/09-architecture-decisions.md)) adds its
 mentions to the running job's set, and an agent that lists the extension receives them with that message. A Stop & send
 carries its mentions to the next job: the text that job starts with is the stopping messages joined by a blank line, so each
 message's references are moved by the UTF-16 length of what stands in front of it (at most 16 references are kept in all; the
@@ -171,7 +171,7 @@ and in `message.extensions` of the message, and puts, in the message `metadata` 
 
 The message **text is not rewritten**: the labels stay in it, and `start`/`end` index it as the agent receives it
 (UTF-16 code units, as above). That is the text the person wrote, except for the **first task of a fork**, whose agent is told
-the conversation it continues in front of the message and in the same text part ([ADR 0029](../decisions/0029-forking-a-thread-copies-its-log.md)):
+the conversation it continues in front of the message and in the same text part ([ADR 0029](../architecture/09-architecture-decisions.md)):
 the offsets it is sent are moved past that preamble. An agent whose language counts differently converts once; it can always find the label as
 a fallback, since the label is part of the reference.
 
@@ -197,20 +197,20 @@ named).
 ## 5. In the log and on screen
 
 The `user_message` event carries `mentions` ([`chat-api.yaml`](chat-api.yaml), `Mention`), each with `tierCap` when a role of the person caps the mentioned agent
-([ADR 0061](../decisions/0061-the-person-picks-an-access-tier-for-each-message-the-agent-keeps-to-it.md)): set by the orchestrator when the message is checked, refused as an unknown
+([ADR 0061](../architecture/09-architecture-decisions.md)): set by the orchestrator when the message is checked, refused as an unknown
 member if a client sends it, and never told to the agent. The ask is sent under the highest tier the asked agent offers within it.
 
 An asked agent's **form** is not a model's to answer: when the agent *shows an interface* and waits, the ask ends with `form: true`
 (`ask_finished`), its task is cancelled and the agent is not asked again in that job
-([`thread-tools-v1.md`](thread-tools-v1.md#ask_agent), [ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md)).
+([`thread-tools-v1.md`](thread-tools-v1.md#ask_agent), [ADR 0026](../architecture/09-architecture-decisions.md)).
 A person who wants to answer it talks to that agent in a thread of their own. An ask is sent the job's UI catalog (when the thread
 has one), so a question *with choices*, adam-coder's consent among them, is a form and ends the ask; the cost is that any such
 question does, even one a model could answer. This does not cover an agent that asks **in words** (no choices), one that ignores
-the catalog or a thread with no catalog: a narrowed known gap, [ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md#status-note-2026-10-17-a-form-is-the-persons-to-answer).
+the catalog or a thread with no catalog: a narrowed known gap, [ADR 0026](../architecture/09-architecture-decisions.md).
 
 Every agent that works on the message appears nested under the step that started it, because every ask is a child
 task of the thread recorded in the log ([`thread-tools-v1.md`](thread-tools-v1.md#ask_agent),
-[ADR 0025](../decisions/0025-nested-steps-events-carry-their-source-path.md)).
+[ADR 0025](../architecture/09-architecture-decisions.md)).
 
 ## Verified and unverified (2026-10-02)
 

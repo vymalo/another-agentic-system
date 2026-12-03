@@ -31,7 +31,7 @@ const MAX_REDIRECT_TTL: Duration = Duration::from_secs(3600);
 /// The longest a URL for a reader of a share link lives: a revoked link ([ADR 0040]) must stop
 /// working within a minute, and S3 has no revoke.
 ///
-/// [ADR 0040]: ../../../../../docs/decisions/0040-thread-sharing-by-revocable-link.md
+/// [ADR 0040]: ../../../../../docs/architecture/09-architecture-decisions.md
 const LINK_REDIRECT_TTL: Duration = Duration::from_secs(60);
 
 /// How the download routes send a file (`artifacts.s3.downloads`, ADR 0058 A1).

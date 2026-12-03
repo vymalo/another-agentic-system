@@ -54,7 +54,7 @@ stateDiagram-v2
 ## 1. What you need
 
 **On your machine:** `git`, `kubectl` pointed at your cluster, `curl`, `jq`, `openssl`, and **Helm 4.3.2**, the version CI
-uses ([why](../decisions/0105-helm-4-only-and-kubernetes-1-37-as-the-floor.md)). Helm 3.16.1 refused to render this chart without a
+uses ([why](../architecture/09-architecture-decisions.md)). Helm 3.16.1 refused to render this chart without a
 cluster, because it assumes Kubernetes 1.31 (*verified 2026-11-28* by running it).
 
 **In the cluster.** The chart installs none of these:
@@ -286,7 +286,7 @@ Nothing here backs up the database: [Backups](../../deploy/chart/README.md#backu
 left out: [several coders](../../deploy/chart/README.md#several-coders-one-per-github-owner),
 [web search](../../deploy/chart/README.md#web-search-and-context7), [sharing](../../deploy/chart/README.md#sharing-a-thread)
 and [more database instances](../../deploy/chart/README.md#scaling-the-database-issue-290). Why the deployment has
-this shape: [ADR 0041](../decisions/0041-deployed-with-helm-on-kubernetes-secrets-by-externalsecret.md). What has not
+this shape: [ADR 0041](../architecture/09-architecture-decisions.md). What has not
 run on a cluster: [the chart's list](../../deploy/chart/README.md#unverified).
 
 The orchestrator reads a token only (`auth.mode: jwt`). It can also trust the identity that the platform's edge stamps. For

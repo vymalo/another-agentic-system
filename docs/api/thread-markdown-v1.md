@@ -1,7 +1,7 @@
 # Thread as Markdown (v1)
 
 - **Status:** contract written 2026-11-14 for the owner's "LibreChat-grade, client-agnostic" plan
-  ([ADR 0067](../decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md), wave 1, slice 6), revised the same day after
+  ([ADR 0067](../architecture/09-architecture-decisions.md), wave 1, slice 6), revised the same day after
   two reviews (one of them a second implementation, from this page alone, that wrote the same bytes). It describes what the web writes;
   no other client of ours exists yet, so it is *unverified* by a second client of ours.
 - **What it covers:** how one thread becomes one `.md` file, so that a second client (the Flutter app) given the same thread writes the
@@ -122,7 +122,7 @@ viewer that does not render raw HTML; that the common Markdown viewers do not (o
 
 ## Limitations (API gaps)
 
-- **A share link has no export.** A reader of a link ([ADR 0040](../decisions/0040-thread-sharing-by-revocable-link.md)) gets the
+- **A share link has no export.** A reader of a link ([ADR 0040](../architecture/09-architecture-decisions.md)) gets the
   AG-UI stream and history, not `ThreadExport`, and the Markdown is defined over the export, so Export Markdown is **not offered on a
   shared link**. A reader-side export would need its own route, with the share's own privacy rules (no step input or output, no owner).
 - **The other versions of an edited message are not reachable from the export.** They are in `listThreadBranches`, a second call the

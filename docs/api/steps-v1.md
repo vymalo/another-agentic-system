@@ -7,10 +7,10 @@
   web's slice; the adam-rs side (an agent that reports its tool calls and its sub-agent's as steps) is that
   repository's slice; see [`mvp.md`](../mvp.md#the-new-build-order). The owner may revisit anything here.
   **Revised 2026-10-02 (additive, still v1): a step may carry `input` and `output`**
-  ([section 3](#3-the-report), [ADR 0030](../decisions/0030-a-step-carries-its-input-and-output-bounded-and-redacted.md)).
+  ([section 3](#3-the-report), [ADR 0030](../architecture/09-architecture-decisions.md)).
   An orchestrator that ignores them reads the step as before, and an agent that sends none still works.
-- **Decided in:** [ADR 0025](../decisions/0025-nested-steps-events-carry-their-source-path.md) and its status note;
-  the optional-extension pattern is [ADR 0008](../decisions/0008-platform-integration-via-a2a-extension.md).
+- **Decided in:** [ADR 0025](../architecture/09-architecture-decisions.md) and its status note;
+  the optional-extension pattern is [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Defined by:** the orchestrator. **Used by:** agents that delegate or call tools (adam-coder and its OpenCode
   bridge first), and by the orchestrator itself for the steps it reports without the agent's help.
 
@@ -18,7 +18,7 @@
 
 An agent's work has a shape: the thread's agent, a sub-agent it handed a task to (OpenCode, over ACP), and the tools and
 commands they ran. In one real thread, 7 messages produced 336 status events, 197 of them one sub-agent's; the chat
-drew them as one flat list ([ADR 0025](../decisions/0025-nested-steps-events-carry-their-source-path.md)).
+drew them as one flat list ([ADR 0025](../architecture/09-architecture-decisions.md)).
 This extension lets an agent say **which step** each progress report is about and **under which step it runs**, so the
 orchestrator can keep a tree, keep the log small, and let the screen show a line per level that opens on demand.
 
@@ -106,7 +106,7 @@ The orchestrator names the URI in the `A2A-Extensions` header of the requests th
 and `SubscribeToTask` (a resubscribe after a dropped stream).
 
 The response is read as **data** whether or not the request activated the extension, the way A2UI is
-([ADR 0013](../decisions/0013-a2ui-generative-ui.md)): a status that carries a valid step is a step, so a stream, a
+([ADR 0013](../architecture/09-architecture-decisions.md)): a status that carries a valid step is a step, so a stream, a
 resubscribe and a poll map to the same events.
 
 ## 3. The report
@@ -168,7 +168,7 @@ Semantics:
 
 ### Input and output
 
-*Added 2026-10-02 ([ADR 0030](../decisions/0030-a-step-carries-its-input-and-output-bounded-and-redacted.md)); additive.*
+*Added 2026-10-02 ([ADR 0030](../architecture/09-architecture-decisions.md)); additive.*
 "What did it search for, and what did it find" is the question a person has when a tool step does not do what they
 expected, and `detail` (one short human line) cannot answer it.
 
@@ -241,11 +241,11 @@ nothing of steps still gets the subagent frames the protocol defines.
 ## 6. Steps the orchestrator reports itself
 
 The orchestrator emits the same event for work that does not come from the agent's own stream: a tool call it relays
-for the agent ([ADR 0024](../decisions/0024-mcp-tools-attached-per-conversation.md)) is a `tool` step whose icon may
+for the agent ([ADR 0024](../architecture/09-architecture-decisions.md)) is a `tool` step whose icon may
 name the MCP server (`mcp-server:<id>`; an agent cannot claim that icon), and an agent it asked
-([ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md)) is a `subagent` step the asked agent's own
+([ADR 0026](../architecture/09-architecture-decisions.md)) is a `subagent` step the asked agent's own
 steps nest under. They go through the same rules (`Input::Step`, `App::record_step`), **including input and output**: the relay fills
-them from the call it relays, under the same bounds and redaction ([ADR 0030](../decisions/0030-a-step-carries-its-input-and-output-bounded-and-redacted.md)
+them from the call it relays, under the same bounds and redaction ([ADR 0030](../architecture/09-architecture-decisions.md)
 overrides the earlier plan that relayed calls' arguments and results are not logged).
 
 ## Verified and unverified (2026-10-01)

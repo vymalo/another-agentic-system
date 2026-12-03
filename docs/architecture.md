@@ -26,16 +26,16 @@ state is the job ledger and event log (the chat) in Postgres.
 1. **Protocols only.** Everything this system depends on is a protocol: A2A,
    MCP, webhooks, an OpenAI-compatible model endpoint. No agent host, gateway
    product or SDK is a hard dependency.
-   ([ADR 0007](decisions/0007-protocol-only-dependencies.md))
+   ([ADR 0007](architecture/09-architecture-decisions.md))
 2. **Stateless processes, one event log.** Jobs outlive processes, so the job
    ledger and event log live in Postgres; nothing else does.
-   ([ADR 0001](decisions/0001-rust-state-machine-on-postgres.md))
+   ([ADR 0001](architecture/09-architecture-decisions.md))
 3. **Verification over consensus.** Quality comes from tests/CI, with bounded
    rework loops — not from agents agreeing.
-   ([ADR 0002](decisions/0002-verification-over-consensus.md))
+   ([ADR 0002](architecture/09-architecture-decisions.md))
 4. **git is the artifact.** Every step that changes code ends as a pushed
    branch; the result is a PR.
-   ([ADR 0003](decisions/0003-git-as-durable-state-ephemeral-workers.md))
+   ([ADR 0003](architecture/09-architecture-decisions.md))
 5. **The orchestrator never sees a protocol.** Adapters translate to one
    canonical event/command model around a pure core.
    ([orchestrator](orchestrator.md))
@@ -48,13 +48,13 @@ The orchestrator, Postgres, the web chat surface and the desktop app run here; a
 
 | Component | Role | Notes |
 |---|---|---|
-| **Orchestrator** (Rust, this repo) | Durable thread state machine; decides what happens next | Stateless replicas over Postgres, run as a **control plane** (API, surfaces) and **workers** (dispatcher, inbox worker, in-process agents), or both in one process. ([ADR 0001](decisions/0001-rust-state-machine-on-postgres.md), [ADR 0015](decisions/0015-control-plane-and-workers-on-adam-rs.md)) |
-| **Postgres (CNPG)** | Threads, the event log (= the chat), the A2A binding, the outbox | Also the work queue (`SKIP LOCKED`) and the wake-up bus (`LISTEN/NOTIFY`). The inbox (webhook reports and timers, an `inbox` table) and the `watches` that route a report to its thread are built ([ADR 0016](decisions/0016-inbox-timers-and-job-ledger-on-the-thread.md)); the generic webhook `POST /webhooks/ci` writes reports (MVP slice 6; the GitHub adapter is slice 9). |
-| **Web chat surface** (Next.js static export + assistant-ui, this repo) | Chat surface and thread list | Renders the AG-UI 1.0 projection of the event log the orchestrator serves: it opens a thread from the newest turns of its history (`GET /agui/threads/{id}/history`, older turns as the person scrolls up, [ADR 0059](decisions/0059-a-thread-opens-at-its-end-and-older-turns-load-on-scroll-up.md)) and follows its connect stream from there, starts runs with `POST /agui/agents/{agentId}` and answers interrupts by `resume` ([ADR 0012](decisions/0012-ag-ui-user-facing-protocol.md), binding in [`api/agui.md`](api/agui.md), `@assistant-ui/react-ag-ui` per [ADR 0006](decisions/0006-assistant-ui-external-store.md)). Generative UI is A2UI ([ADR 0013](decisions/0013-a2ui-generative-ui.md)), rendered behind the web's own validator. The agent and thread lists and Cancel use the resource API. It has no server-side code: a static export served by Caddy (`web/Caddyfile`, [ADR 0047](decisions/0047-one-ui-for-web-desktop-and-mobile-each-signs-in-as-a-public-oauth-client.md)), and the browser talks to the orchestrator through the edge. |
-| **Desktop app** (Tauri 2, `apps/tauri`, this repo) | The same UI in a window of its own | The web's static export packed into the app; it signs in as the public client `another-agentic-desktop` through the system browser and a loopback redirect (RFC 8252) and calls the API's origin directly with DPoP-bound tokens, which the orchestrator allows from the app's origins only (`server.cors.allowedOrigins`, [ADR 0047](decisions/0047-one-ui-for-web-desktop-and-mobile-each-signs-in-as-a-public-oauth-client.md)). Linux is built in CI; mobile is not built. |
+| **Orchestrator** (Rust, this repo) | Durable thread state machine; decides what happens next | Stateless replicas over Postgres, run as a **control plane** (API, surfaces) and **workers** (dispatcher, inbox worker, in-process agents), or both in one process. ([ADR 0001](architecture/09-architecture-decisions.md), [ADR 0015](architecture/09-architecture-decisions.md)) |
+| **Postgres (CNPG)** | Threads, the event log (= the chat), the A2A binding, the outbox | Also the work queue (`SKIP LOCKED`) and the wake-up bus (`LISTEN/NOTIFY`). The inbox (webhook reports and timers, an `inbox` table) and the `watches` that route a report to its thread are built ([ADR 0016](architecture/09-architecture-decisions.md)); the generic webhook `POST /webhooks/ci` writes reports (MVP slice 6; the GitHub adapter is slice 9). |
+| **Web chat surface** (Next.js static export + assistant-ui, this repo) | Chat surface and thread list | Renders the AG-UI 1.0 projection of the event log the orchestrator serves: it opens a thread from the newest turns of its history (`GET /agui/threads/{id}/history`, older turns as the person scrolls up, [ADR 0059](architecture/09-architecture-decisions.md)) and follows its connect stream from there, starts runs with `POST /agui/agents/{agentId}` and answers interrupts by `resume` ([ADR 0012](architecture/09-architecture-decisions.md), binding in [`api/agui.md`](api/agui.md), `@assistant-ui/react-ag-ui` per [ADR 0006](architecture/09-architecture-decisions.md)). Generative UI is A2UI ([ADR 0013](architecture/09-architecture-decisions.md)), rendered behind the web's own validator. The agent and thread lists and Cancel use the resource API. It has no server-side code: a static export served by Caddy (`web/Caddyfile`, [ADR 0047](architecture/09-architecture-decisions.md)), and the browser talks to the orchestrator through the edge. |
+| **Desktop app** (Tauri 2, `apps/tauri`, this repo) | The same UI in a window of its own | The web's static export packed into the app; it signs in as the public client `another-agentic-desktop` through the system browser and a loopback redirect (RFC 8252) and calls the API's origin directly with DPoP-bound tokens, which the orchestrator allows from the app's origins only (`server.cors.allowedOrigins`, [ADR 0047](architecture/09-architecture-decisions.md)). Linux is built in CI; mobile is not built. |
 | **Agents** (external) | Planner, coding workers, reviewers, specialists | Anything reachable by an A2A agent-card URL. |
-| **Tools** (external) | GitHub, docs, search, … | MCP servers, relayed to the agent on the thread's own endpoint with the credentials kept here ([ADR 0024](decisions/0024-mcp-tools-attached-per-conversation.md), built in slice 8; the servers a person adds themselves, [ADR 0046](decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md)); the thread tools, `ask_agent` included, are in [`api/thread-tools-v1.md`](api/thread-tools-v1.md) ([ADR 0023](decisions/0023-ui-component-catalog-as-an-a2a-extension.md), [0024](decisions/0024-mcp-tools-attached-per-conversation.md), [0026](decisions/0026-agent-mentions-as-structured-references.md)). Built (*verified 2026-11-27* against `orchestrator/crates/surface-thread-tools/src/relay/`, `orchestrator/crates/tools-mcp/` and `dev/tools-e2e.sh`). |
-| **Model endpoint** (external) | The orchestrator's own model calls | Any OpenAI-compatible endpoint — EAIG / Agent Router, AISIX, … ([ADR 0005](decisions/0005-openai-compatible-model-endpoint.md)). Built: `orch-model-openai` writes a thread's title and description ([ADR 0035](decisions/0035-utility-model-tasks.md)); an endpoint per thread for the agents' own model calls ([ADR 0063](decisions/0063-an-openai-compatible-model-endpoint-per-thread-on-the-orchestrator.md)) is not (*verified 2026-11-27* against `orchestrator/crates/model-openai/src/lib.rs` and `orchestrator/bin/orchestrator/src/model.rs`, and a search of `orchestrator/` for the relay found none). |
+| **Tools** (external) | GitHub, docs, search, … | MCP servers, relayed to the agent on the thread's own endpoint with the credentials kept here ([ADR 0024](architecture/09-architecture-decisions.md), built in slice 8; the servers a person adds themselves, [ADR 0046](architecture/09-architecture-decisions.md)); the thread tools, `ask_agent` included, are in [`api/thread-tools-v1.md`](api/thread-tools-v1.md) ([ADR 0023](architecture/09-architecture-decisions.md), [0024](architecture/09-architecture-decisions.md), [0026](architecture/09-architecture-decisions.md)). Built (*verified 2026-11-27* against `orchestrator/crates/surface-thread-tools/src/relay/`, `orchestrator/crates/tools-mcp/` and `dev/tools-e2e.sh`). |
+| **Model endpoint** (external) | The orchestrator's own model calls | Any OpenAI-compatible endpoint — EAIG / Agent Router, AISIX, … ([ADR 0005](architecture/09-architecture-decisions.md)). Built: `orch-model-openai` writes a thread's title and description ([ADR 0035](architecture/09-architecture-decisions.md)); an endpoint per thread for the agents' own model calls ([ADR 0063](architecture/09-architecture-decisions.md)) is not (*verified 2026-11-27* against `orchestrator/crates/model-openai/src/lib.rs` and `orchestrator/bin/orchestrator/src/model.rs`, and a search of `orchestrator/` for the relay found none). |
 
 :::
 
@@ -68,9 +68,9 @@ adam-coder, another-agentic-platform and kagent are the hosts known today, and a
 
 | Host | What it adds |
 |---|---|
-| **adam-coder** (default agent, shown as **Adam**, [ADR 0049](decisions/0049-the-coder-is-shown-as-adam-agents-may-have-aliases.md)) | An A2A 1.0 agent that clones a repository, works on a branch, runs the checks, pushes and opens a pull request. It is the default because it is the first entry of `AGENTS_FILE`; the orchestrator has no code path of its own for it. Published as an image (about 2.9 GB, `linux/amd64`). ([ADR 0014](decisions/0014-adam-coder-default-agent-over-a2a.md), [The default agent](#the-default-agent)) |
-| **another-agentic-platform** (first-class) | Versioned agent services, release channels, scale-to-zero runtimes, per-run worktrees, credential broker. Its coding harness is ADK-Rust driving `opencode acp`. When a target comes from the platform, this system offers **release selection** through the platform's A2A extension. ([ADR 0008](decisions/0008-platform-integration-via-a2a-extension.md)) |
-| **kagent** | Declarative agents on Kubernetes, reached over A2A 1.0: kagent 0.10 at `/api/a2a/{namespace}/{name}` when the client sends `A2A-Version: 1.0` (an agent is a plain Deployment), and kagent 1.x at `/agents/{namespace}/{name}` (alpha, on Agent Substrate). [`dev/kagent-e2e.sh`](../dev/README.md#kagent-an-agent-on-kubernetes-over-plain-a2a) is the scenario (`KAGENT_VERSION=0.10` or `1.x`, written 2026-10-07 against `v0.10.3` and `v1.0.0-alpha8`, **not yet run**): plain A2A, no extension of ours, so no steps, streamed text, UI surfaces, release channels or thread tools; kagent's default authentication reads no credential; a paused task reaches the person as its question only (kagent's HITL extension is not activated); and **a first message names no contextId** ([ADR 0055](decisions/0055-the-agent-assigns-the-a2a-context.md)): kagent assigns the contextId and refuses one it did not (from its source), so the thread's binding adopts the one it answers with, and every later message is sent in it. |
+| **adam-coder** (default agent, shown as **Adam**, [ADR 0049](architecture/09-architecture-decisions.md)) | An A2A 1.0 agent that clones a repository, works on a branch, runs the checks, pushes and opens a pull request. It is the default because it is the first entry of `AGENTS_FILE`; the orchestrator has no code path of its own for it. Published as an image (about 2.9 GB, `linux/amd64`). ([ADR 0014](architecture/09-architecture-decisions.md), [The default agent](#the-default-agent)) |
+| **another-agentic-platform** (first-class) | Versioned agent services, release channels, scale-to-zero runtimes, per-run worktrees, credential broker. Its coding harness is ADK-Rust driving `opencode acp`. When a target comes from the platform, this system offers **release selection** through the platform's A2A extension. ([ADR 0008](architecture/09-architecture-decisions.md)) |
+| **kagent** | Declarative agents on Kubernetes, reached over A2A 1.0: kagent 0.10 at `/api/a2a/{namespace}/{name}` when the client sends `A2A-Version: 1.0` (an agent is a plain Deployment), and kagent 1.x at `/agents/{namespace}/{name}` (alpha, on Agent Substrate). [`dev/kagent-e2e.sh`](../dev/README.md#kagent-an-agent-on-kubernetes-over-plain-a2a) is the scenario (`KAGENT_VERSION=0.10` or `1.x`, written 2026-10-07 against `v0.10.3` and `v1.0.0-alpha8`, **not yet run**): plain A2A, no extension of ours, so no steps, streamed text, UI surfaces, release channels or thread tools; kagent's default authentication reads no credential; a paused task reaches the person as its question only (kagent's HITL extension is not activated); and **a first message names no contextId** ([ADR 0055](architecture/09-architecture-decisions.md)): kagent assigns the contextId and refuses one it did not (from its source), so the thread's binding adopts the one it answers with, and every later message is sent in it. |
 | **Anything else** | Any A2A server. |
 
 :::
@@ -151,7 +151,7 @@ The notes below say how the core runs embedded, how the web reaches the orchestr
 - **The same core runs embedded.** The orchestrator is also a library: `orch-embed`
   (`orchestrator/crates/embed`) wires the same `orch-app` `App` and `Dispatcher` to one SQLite file and
   the caller's own agents, with no HTTP server and no Postgres, so an application runs a thread in its
-  own process ([ADR 0076](decisions/0076-the-orchestrator-as-a-library-in-an-application.md), decision
+  own process ([ADR 0076](architecture/09-architecture-decisions.md), decision
   4). The two compounds are roots, not layers: `bin/orchestrator` is the server's and does not depend on
   the crate, and the crate reimplements nothing the application already owns. A thread has one home —
   one process opens the file, and a second is refused by the store's lock.
@@ -166,26 +166,26 @@ The notes below say how the core runs embedded, how the web reaches the orchestr
   origin from its own (`tauri://localhost`, `http://tauri.localhost`), which the orchestrator answers with CORS for the origins
   of `server.cors.allowedOrigins` only, never with credentials (a preflight before identity; `apps/tauri/README.md`). There are no Next.js API routes, no server-side fetches and no secrets in the web
   (`web/README.md`). Its settings, when it has any, are the public `ui` section of the orchestrator's configuration
-  file, read from `GET /api/config` (built with S9 and S18, *verified 2026-11-27* against `orchestrator/crates/api/src/lib.rs:332`, [ADR 0034](decisions/0034-one-yaml-configuration-secrets-by-reference.md)). *Accepted (2026-10-05, [ADR 0045](decisions/0045-admin-dashboard-in-the-web-and-agent-access-from-the-registry.md)), not built:* an `/admin` area whose one route handler forwards the edge's bearer to the platform's API, the web's only server-side call, and its one setting, `PLATFORM_API_URL`. SSE goes browser → edge → orchestrator, unbuffered.
+  file, read from `GET /api/config` (built with S9 and S18, *verified 2026-11-27* against `orchestrator/crates/api/src/lib.rs:332`, [ADR 0034](architecture/09-architecture-decisions.md)). *Accepted (2026-10-05, [ADR 0045](architecture/09-architecture-decisions.md)), not built:* an `/admin` area whose one route handler forwards the edge's bearer to the platform's API, the web's only server-side call, and its one setting, `PLATFORM_API_URL`. SSE goes browser → edge → orchestrator, unbuffered.
 
 :::
 
 ::: in-depth The orchestrator authenticates; the edge logs people in
 
 - **The orchestrator authenticates; the edge logs people in.** Identity is what the `Authenticator` port makes of a
-  request's credentials, and it fails closed ([ADR 0033](decisions/0033-the-orchestrator-is-an-oauth2-resource-server.md),
+  request's credentials, and it fails closed ([ADR 0033](architecture/09-architecture-decisions.md),
   amending ADR 0012). With `auth.mode: jwt` the orchestrator is an OAuth2 resource server: oauth2-proxy stays in front
   of the web and forwards `Authorization: Bearer <JWT>`, a CLI sends its own token, and the orchestrator validates
   either against the issuer's JWKS (401 with `WWW-Authenticate: Bearer`; 503 while the keys cannot be fetched, and
   `/readyz` with it). The default `proxy_header` mode still trusts `X-Auth-Request-Email` and answers 401 without it,
   so it must only run behind a proxy that strips client-supplied copies; it is refused when `server.environment` is
   `production`. **Roles decide what a person may do**: the roles of the credential map, by `auth.roles`, to the
-  permissions `agent.read`, `agent.invoke`, `thread.read`, `thread.write`, `thread.share`, `thread.delete`, `artifact.read`, `admin` and `tools.user.add` (people's own MCP servers, [ADR 0046](decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md); granted to no role by default; the routes it gates are `POST` and `PATCH` of `/api/user-tool-servers`, while listing and deleting one's own servers need no permission), which the
+  permissions `agent.read`, `agent.invoke`, `thread.read`, `thread.write`, `thread.share`, `thread.delete`, `artifact.read`, `admin` and `tools.user.add` (people's own MCP servers, [ADR 0046](architecture/09-architecture-decisions.md); granted to no role by default; the routes it gates are `POST` and `PATCH` of `/api/user-tool-servers`, while listing and deleting one's own servers need no permission), which the
   application enforces (a person reads and changes their own threads, and **nobody else's, an administrator included**
-  ([ADR 0039](decisions/0039-nobody-reads-another-persons-thread.md)); a thread that is not one's own is a 404) and `GET /api/me` reports
+  ([ADR 0039](architecture/09-architecture-decisions.md)); a thread that is not one's own is a 404) and `GET /api/me` reports
   ([`config.md`](api/config.md#roles-and-permissions), ADR 0033). Locally (S16), `edge` is Caddy in front of a real oauth2-proxy and a mock issuer that approves
   anybody (`dev@example.com`, or the user the sign-in is told to be), the orchestrator runs `auth.mode: jwt`, and the scripts send a token of the
-  mock ([`dev/README.md`](../dev/README.md#sign-in-a-mock-issuer-and-oauth2-proxy)). **Decided, not built:** a thread's owner may share it, `private`, `internal` or `public`, capped by `sharing.mode` and read through a link of its own, with one edge route that skips sign-in for the public link only ([ADR 0040](decisions/0040-thread-sharing-by-revocable-link.md)).
+  mock ([`dev/README.md`](../dev/README.md#sign-in-a-mock-issuer-and-oauth2-proxy)). **Decided, not built:** a thread's owner may share it, `private`, `internal` or `public`, capped by `sharing.mode` and read through a link of its own, with one edge route that skips sign-in for the public link only ([ADR 0040](architecture/09-architecture-decisions.md)).
 
 :::
 
@@ -203,14 +203,14 @@ The notes below say how the core runs embedded, how the web reaches the orchestr
 
 - **Agents are A2A agent-card URLs**, from a static `AGENTS_FILE` read once at boot and, when
   `AGENT_REGISTRY_URL` is set, from the platform's agent registry
-  ([ADR 0022](decisions/0022-platform-provisions-agents-system-discovers-them.md), the contract
+  ([ADR 0022](architecture/09-architecture-decisions.md), the contract
   `agent-registry/v1` of another-agentic-platform) through the port `AgentRegistry`. The registry is
   read live: an agent the platform adds is in the picker without a restart, held in the process for as
   long as the registry's `Cache-Control` allows and never in Postgres. It fails closed: a registry
   that cannot be read lists none of its agents, the file's agents stay, and
   `GET /api/registry` says which source is down, so the UI can. A delegation to one of its agents is
   retried while the registry cannot answer and dead-lettered only when it answers without the agent.
-  An item may carry an `audience` ([ADR 0045](decisions/0045-admin-dashboard-in-the-web-and-agent-access-from-the-registry.md)): a person may read or invoke a registry's agent only when a role of theirs grants it and the audience holds `*` or a value of their roles claim, or a role of theirs holds `admin`; with none, only the administrators may. The deployment's own agents have none.
+  An item may carry an `audience` ([ADR 0045](architecture/09-architecture-decisions.md)): a person may read or invoke a registry's agent only when a role of theirs grants it and the audience holds `*` or a value of their roles claim, or a role of theirs holds `admin`; with none, only the administrators may. The deployment's own agents have none.
   The cards themselves are read live and never cached, and a release selection is offered only when
   the live card advertises the release-channels extension (ADR 0008): the registry lists no
   releases. Gate layers and the verifier are for the file's agents.
@@ -220,7 +220,7 @@ The notes below say how the core runs embedded, how the web reaches the orchestr
 ### A chat turn
 
 One user message, from the browser to the agent and back, over **AG-UI**, the default user-facing
-protocol ([ADR 0012](decisions/0012-ag-ui-user-facing-protocol.md); every route, status and mapping
+protocol ([ADR 0012](architecture/09-architecture-decisions.md); every route, status and mapping
 is in [`api/agui.md`](api/agui.md)). The browser holds one **connect stream** per open thread and
 sends **runs** beside it. The dispatcher may run on a different replica than the one that took the
 request, and the connect stream may be served by a third.
@@ -302,7 +302,7 @@ Prose for what the diagram compresses:
   label the live card maps the run's pick to (the picked alias's `endpoint`, or the card's default choice)
   and its deadline (24 h, the broker's own cap) on the **first frame** of the delegation's stream, before
   that frame is applied, and unbinds it once the thread is `done`, `failed` or `cancelled`
-  ([ADR 0084](decisions/0084-the-run-lease-the-broker-binds-a-run-and-lends-its-model-credential.md)).
+  ([ADR 0084](architecture/09-architecture-decisions.md)).
   The run's first model call can beat that: the injector answers `run_not_bound` and adam parks and
   retries it (ADR 0067 decision 9). A broker that cannot be reached is logged and the run goes on.
 - **An `input-required` turn ends the run and the delegation, not the thread.** The thread becomes
@@ -315,7 +315,7 @@ Prose for what the diagram compresses:
 - **A surface is an activity, an action is a run.** An agent's A2UI part becomes a `ui_surface`
   event and, on the wire, the whole surface as an `a2ui-surface` activity; a click on it comes back
   as `forwardedProps.a2uiAction`, becomes a `ui_action` event and is delivered to the same A2A task
-  ([ADR 0013](decisions/0013-a2ui-generative-ui.md), [`api/agui.md`](api/agui.md#a2ui-generative-ui)).
+  ([ADR 0013](architecture/09-architecture-decisions.md), [`api/agui.md`](api/agui.md#a2ui-generative-ui)).
 - **The stream is the log.** `App::event_stream` replays every event with `seq >` the cursor, then
   follows; a clamped cursor, a poll under the `NOTIFY`, and a subscribe-before-read order mean no
   gap and no duplicate. The projection is a function of the log prefix, so frames are identical on
@@ -379,7 +379,7 @@ stateDiagram-v2
 ```
 
 `Open` is `queued`, `working` and `blocked`; `done`, `failed` and `cancelled` end the **current job**, not the
-thread ([ADR 0020](decisions/0020-a-thread-is-a-conversation.md)). Inside
+thread ([ADR 0020](architecture/09-architecture-decisions.md)). Inside
 `Open`, a user message in `queued` or `working` keeps the state and sends another delegation, a
 cancel keeps the state and asks the agent to cancel (the outcome arrives as the agent's `canceled`),
 and artifacts and agent messages keep the state. On a finished thread a user message starts job *n+1*
@@ -420,14 +420,14 @@ stateDiagram-v2
 
 Only the current job is stored (`threads.job`, with its `number`); earlier jobs are in the log between
 `job_started` events. The A2A side is a new task on the same context that names the previous one
-([ADR 0021](decisions/0021-context-across-a2a-tasks.md)).
+([ADR 0021](architecture/09-architecture-decisions.md)).
 
 ### The default agent
 
 The default agent is the first entry of `AGENTS_FILE`, and in the dev stack that is
-[adam-coder](https://github.com/vymalo/another-adam-rs) ([ADR 0014](decisions/0014-adam-coder-default-agent-over-a2a.md)),
+[adam-coder](https://github.com/vymalo/another-adam-rs) ([ADR 0014](architecture/09-architecture-decisions.md)),
 shown as Adam: its id is `adam`, and `coder` is an alias of it, so a thread made before the rename, a link or a mention that says `coder` is about the same agent
-([ADR 0049](decisions/0049-the-coder-is-shown-as-adam-agents-may-have-aliases.md)).
+([ADR 0049](architecture/09-architecture-decisions.md)).
 `GET /api/agents` keeps the file's order, the chat UI preselects the first agent, and if its card
 cannot be read it stays first, listed without live details, instead of giving way to the next agent.
 The orchestrator reads the coder like any other agent (a card URL and a bearer token from `tokenEnv`)
@@ -510,7 +510,7 @@ The dev stack runs two more agents beside the coder, and neither has a build of 
 ([`dev/agents/chat/agent/`](../dev/agents/chat/agent/instructions.md), [`dev/agents/researcher/agent/`](../dev/agents/researcher/agent/instructions.md)) served by
 `adam-agent`, the second binary of the coder's image, so a service is that image with another entrypoint and the folder mounted at `/etc/adam/agent`
 (read once, at startup, like the coder's). To the orchestrator they are two more entries of `AGENTS_FILE`, after the coder, which stays the default
-agent: a card URL and a bearer token, no code path of their own ([ADR 0014](decisions/0014-adam-coder-default-agent-over-a2a.md)). The researcher's
+agent: a card URL and a bearer token, no code path of their own ([ADR 0014](architecture/09-architecture-decisions.md)). The researcher's
 `mcp.json` names an MCP server whose tool (`web_search`) it gets as `search__web_search`; in the dev stack that is the mock web search, and the
 researcher's service allows plain http to it on purpose. An agent with no gate is `done` when it says so, so a chat's greeting ends the thread `done`
 where the coder's (a question) leaves it `blocked`. How each is scripted, the diagrams and how to add a fourth by writing a folder:
@@ -521,7 +521,7 @@ that the tool call reaches the server.
 
 ::: in-depth The browser agent and its sidecar
 
-A fourth folder agent, the **browser** ([ADR 0057](decisions/0057-a-browser-agent-an-adam-folder-with-obscura-as-its-sidecar.md)), has a
+A fourth folder agent, the **browser** ([ADR 0057](architecture/09-architecture-decisions.md)), has a
 sidecar: obscura, a headless browser whose MCP server listens on the pod's loopback (in compose, the agent runs in the sidecar's network
 namespace) behind a bearer, so each replica has a browser of its own, one replica with one worker. Others ask it: a person mentions
 `@browser` and the chat's model calls `ask_agent`, or, with `browser.chatSubagent`, the chat calls it as its own remote sub-agent (`a2a:`).
@@ -534,7 +534,7 @@ the person talks to the browser or the chat's sub-agent passes them on; an `ask_
 ### AG-UI: how it is served
 
 The user-facing protocol is **AG-UI 1.0**, with the event log as the only source of truth
-([ADR 0012](decisions/0012-ag-ui-user-facing-protocol.md); the mapping tables, endpoints and
+([ADR 0012](architecture/09-architecture-decisions.md); the mapping tables, endpoints and
 `vymalo.*` schemas are [`api/agui.md`](api/agui.md)). Everything in
 [A chat turn](#a-chat-turn) runs on it: the projection, the run route, the connect stream (replay,
 cursor, following across runs) and the capabilities document are built, and the web runs on them
@@ -603,15 +603,15 @@ Every part of the AG-UI side is built, from the wire types to the web, and the l
 | Wire types | `orch-agui-proto`: all 31 AG-UI 1.0 events and `RunAgentInput` as closed enums, checked against the vendored official schema |
 | Log → frames | `orch-agui-projection`: `Projector` (audiences, runs, subagents, interrupts, `resume_preamble`); a function of the log, with no async and no I/O |
 | `RunAgentInput` → input | `orch-agui-projection::translate` (new message, `resume`, cancel, attach, refusals with their HTTP status) |
-| Live text | The words of a reply that is still being written ([ADR 0027](decisions/0027-live-text-relayed-not-stored.md), [`api/text-stream-v1.md`](api/text-stream-v1.md)): the dispatcher that holds the agent's stream relays each piece on the wakeup port (Postgres `NOTIFY orch_live`, every process listens, never stored), `App::thread_feed` mixes the pieces of a thread into its events, and `LiveOverlay` turns them into frames beside the projection (never resume points, merged by message id with the log's final message); the `split` profile works because every role listens ([`api/agui.md`](api/agui.md#live-text)) |
+| Live text | The words of a reply that is still being written ([ADR 0027](architecture/09-architecture-decisions.md), [`api/text-stream-v1.md`](api/text-stream-v1.md)): the dispatcher that holds the agent's stream relays each piece on the wakeup port (Postgres `NOTIFY orch_live`, every process listens, never stored), `App::thread_feed` mixes the pieces of a thread into its events, and `LiveOverlay` turns them into frames beside the projection (never resume points, merged by message id with the log's final message); the `split` profile works because every role listens ([`api/agui.md`](api/agui.md#live-text)) |
 | Conformance | Schema validation of every frame; well-formedness properties; resume-from-any-point property; goldens read through `@ag-ui/client` 1.0.0 by `tools/agui-conformance` in CI |
-| HTTP routes | `orch-surface-agui`: `POST /agui/agents/{agentId}` (a consumer-minted thread id, id reconciliation, `resume`, refusals as RFC 9457 problems before the stream); `GET /agui/threads/{id}/connect` (replay, `Last-Event-ID`, `?mode=run`, keepalive, a stream that ends at its lifetime — 60 s by default, [ADR 0082](decisions/0082-a-stream-ends-after-a-minute-and-a-message-keeps-its-id.md) — and is reopened from the cursor, follows across runs and replicas); `GET /agui/threads/{id}/history` and its two shared variants (a page of settled chains from the newest back, a catch-up; [`api/history.md`](api/history.md)); `GET /agui/agents/{agentId}/capabilities`; `agui` as an `ORCH_SURFACES` value and a `surface-agui` feature |
-| Idempotent runs | A retried POST attaches instead of duplicating: the idempotency key `agui:<threadId>:msg:<messageId>` on the event log (the inbox is for machine input only: webhook reports and timers). A resend of a known message under a **fresh** `runId` attaches to the run that message opened, which the log's `user_message` records ([ADR 0082](decisions/0082-a-stream-ends-after-a-minute-and-a-message-keeps-its-id.md)): five sends of one message are one message, one run and one charge |
-| The web | `@assistant-ui/react-ag-ui` (pinned, one patch) over a `ThreadAgent`: the newest turns by `history` and the connect stream with `Last-Event-ID` from where the page ends, runs by `POST /agui/agents/{agentId}`, interrupts by `resume`, Cancel by the resource API ([ADR 0012](decisions/0012-ag-ui-user-facing-protocol.md#the-web)) |
-| Generative UI | A2UI ([ADR 0013](decisions/0013-a2ui-generative-ui.md)) on the orchestrator side: `ui_surface` and `ui_action` events, the A2A adapter's `application/a2ui+json` parts (envelope check, size caps), capability detection of both extension URIs, `a2ui-surface` snapshots of the whole surface, `forwardedProps.a2uiAction` validated and delivered to the same A2A task, the capabilities document ([`api/agui.md`](api/agui.md#a2ui-generative-ui)); in the web, the validator, the shadcn vocabulary and actions on a user gesture only ([`web/README.md`](../web/README.md#a2ui-surfaces)) |
-| MCP server | `orch-surface-mcp` ([ADR 0019](decisions/0019-mcp-server-over-streamable-http.md)): `list_agents`, `start_job`, `get_job`, `answer` and `cancel_job` at `/mcp` over streamable HTTP, stateless (any replica serves any call), a machine route behind static bearer tokens that map to users; straight to `App`, not through the inbox; `mcp` as an `ORCH_SURFACES` value and a `surface-mcp` feature (default). `wait_for_job` follows a job through the event log with `notifications/progress` (one per event, a heartbeat every 60 s), returns when the job is finished or blocked or on a timeout with `resume_after_seq`, and continues on any replica with `after_seq` |
-| Thread tools | `orch-surface-thread-tools` and `orch-thread-token` ([`api/thread-tools-v1.md`](api/thread-tools-v1.md), [ADR 0023](decisions/0023-ui-component-catalog-as-an-a2a-extension.md)): a second MCP endpoint, per thread, for the agents the orchestrator sends work to, at `/thread-tools/{threadId}/mcp` over streamable HTTP, stateless, a machine route behind a short-lived HS256 token scoped to one thread and one caller (minted by the A2A adapter at send time and put in the message metadata of an agent whose live card lists `thread-tools/v1`, verified by any replica, never in the log or the outbox); the built-in `get_ui_catalog` (the refetch seam) and a `ThreadToolProvider` seam for the tools of later slices, of which the **relay** is the first ([below](#the-relay-of-an-attached-mcp-servers-tools)); `thread-tools` as an `ORCH_SURFACES` value and a `surface-thread-tools` feature (default) |
-| The legacy chat API | Removed (2026-09-30, [ADR 0012](decisions/0012-ag-ui-user-facing-protocol.md#the-legacy-interaction-endpoints-are-deprecated-by-the-flag), step 3): the crate `orch-surface-chat-api`, its feature `surface-chat-api`, the four interaction operations of `chat-api.yaml` and their goldens. The resource API stayed |
+| HTTP routes | `orch-surface-agui`: `POST /agui/agents/{agentId}` (a consumer-minted thread id, id reconciliation, `resume`, refusals as RFC 9457 problems before the stream); `GET /agui/threads/{id}/connect` (replay, `Last-Event-ID`, `?mode=run`, keepalive, a stream that ends at its lifetime — 60 s by default, [ADR 0082](architecture/09-architecture-decisions.md) — and is reopened from the cursor, follows across runs and replicas); `GET /agui/threads/{id}/history` and its two shared variants (a page of settled chains from the newest back, a catch-up; [`api/history.md`](api/history.md)); `GET /agui/agents/{agentId}/capabilities`; `agui` as an `ORCH_SURFACES` value and a `surface-agui` feature |
+| Idempotent runs | A retried POST attaches instead of duplicating: the idempotency key `agui:<threadId>:msg:<messageId>` on the event log (the inbox is for machine input only: webhook reports and timers). A resend of a known message under a **fresh** `runId` attaches to the run that message opened, which the log's `user_message` records ([ADR 0082](architecture/09-architecture-decisions.md)): five sends of one message are one message, one run and one charge |
+| The web | `@assistant-ui/react-ag-ui` (pinned, one patch) over a `ThreadAgent`: the newest turns by `history` and the connect stream with `Last-Event-ID` from where the page ends, runs by `POST /agui/agents/{agentId}`, interrupts by `resume`, Cancel by the resource API ([ADR 0012](architecture/09-architecture-decisions.md)) |
+| Generative UI | A2UI ([ADR 0013](architecture/09-architecture-decisions.md)) on the orchestrator side: `ui_surface` and `ui_action` events, the A2A adapter's `application/a2ui+json` parts (envelope check, size caps), capability detection of both extension URIs, `a2ui-surface` snapshots of the whole surface, `forwardedProps.a2uiAction` validated and delivered to the same A2A task, the capabilities document ([`api/agui.md`](api/agui.md#a2ui-generative-ui)); in the web, the validator, the shadcn vocabulary and actions on a user gesture only ([`web/README.md`](../web/README.md#a2ui-surfaces)) |
+| MCP server | `orch-surface-mcp` ([ADR 0019](architecture/09-architecture-decisions.md)): `list_agents`, `start_job`, `get_job`, `answer` and `cancel_job` at `/mcp` over streamable HTTP, stateless (any replica serves any call), a machine route behind static bearer tokens that map to users; straight to `App`, not through the inbox; `mcp` as an `ORCH_SURFACES` value and a `surface-mcp` feature (default). `wait_for_job` follows a job through the event log with `notifications/progress` (one per event, a heartbeat every 60 s), returns when the job is finished or blocked or on a timeout with `resume_after_seq`, and continues on any replica with `after_seq` |
+| Thread tools | `orch-surface-thread-tools` and `orch-thread-token` ([`api/thread-tools-v1.md`](api/thread-tools-v1.md), [ADR 0023](architecture/09-architecture-decisions.md)): a second MCP endpoint, per thread, for the agents the orchestrator sends work to, at `/thread-tools/{threadId}/mcp` over streamable HTTP, stateless, a machine route behind a short-lived HS256 token scoped to one thread and one caller (minted by the A2A adapter at send time and put in the message metadata of an agent whose live card lists `thread-tools/v1`, verified by any replica, never in the log or the outbox); the built-in `get_ui_catalog` (the refetch seam) and a `ThreadToolProvider` seam for the tools of later slices, of which the **relay** is the first ([below](#the-relay-of-an-attached-mcp-servers-tools)); `thread-tools` as an `ORCH_SURFACES` value and a `surface-thread-tools` feature (default) |
+| The legacy chat API | Removed (2026-09-30, [ADR 0012](architecture/09-architecture-decisions.md), step 3): the crate `orch-surface-chat-api`, its feature `surface-chat-api`, the four interaction operations of `chat-api.yaml` and their goldens. The resource API stayed |
 
 :::
 
@@ -622,7 +622,7 @@ mounted whatever it says. A name whose Cargo feature is not compiled in is also 
 
 ### The relay of an attached MCP server's tools
 
-*Built 2026-10-02 ([ADR 0024](decisions/0024-mcp-tools-attached-per-conversation.md), slice 8; contract in
+*Built 2026-10-02 ([ADR 0024](architecture/09-architecture-decisions.md), slice 8; contract in
 [`api/thread-tools-v1.md`](api/thread-tools-v1.md#attached-servers-and-the-relay-slice-8)).* A person attaches MCP servers
 the deployment lists (`toolServers`) to a conversation. The agent never gets a server's URL or credential: it lists the
 tools of its own per-thread endpoint, finds `websearch__search` among them, and calls it there. The endpoint's **relay**
@@ -632,7 +632,7 @@ with the server's icon, so the person sees it and the agent does not report it t
 
 ::: in-depth Signed requests and the 2026-07-28 MCP protocol (ADR 0080)
 
-*2026-11-02 ([ADR 0080](decisions/0080-requests-to-a-tool-server-are-signed-for-the-person.md)).* A server of the deployment's list can speak
+*2026-11-02 ([ADR 0080](architecture/09-architecture-decisions.md)).* A server of the deployment's list can speak
 MCP `2026-07-28` (`toolServers[].protocol`: the session opens with `server/discover`) and can take **signed requests** instead of a bearer
 (`toolServers[].signing`): every HTTP request the relay makes to it carries one header that binds the request, the thread and **the thread's owner**
 (the person the tool runs for, not the agent), so the tool server can authorise the person; the contract is
@@ -695,7 +695,7 @@ reaches a log line, an event or a table (the end-to-end tests search for them).
 
 ::: in-depth A person's own servers (ADR 0046)
 
-**A person's own servers** (*built 2026-10-15, [ADR 0046](decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md),
+**A person's own servers** (*built 2026-10-15, [ADR 0046](architecture/09-architecture-decisions.md),
 slice 5a; the contract is [`api/thread-tools-v1.md`](api/thread-tools-v1.md#a-persons-own-servers)*). With
 `userToolServers.enabled`, the same relay also serves the `u-` servers the thread's owner added and attached. They differ in
 trust, and so in four things: the credential is not the relay's but the **broker's** (`CredentialBroker::lease`, a fresh lease for
@@ -709,7 +709,7 @@ A 401 or 403 from the server sets the definition to `needs_reauth`, and the pick
 
 ### Child sessions: a helper an agent runs is a thread
 
-*Built 2026-11-18 ([ADR 0072](decisions/0072-child-sessions-are-nested-threads-followed-through-child-sessions-v1.md), slices S2a to
+*Built 2026-11-18 ([ADR 0072](architecture/09-architecture-decisions.md), slices S2a to
 S2d; the contract is [`api/child-sessions-v1.md`](api/child-sessions-v1.md)).* An agent whose card lists `child-sessions/v1` runs
 a helper as a **session** and says so on its task. The orchestrator makes a **child thread** for each session, nested under its
 parent in the person's list, whose log is the helper's own work, and writes three events in the **parent's** log (`child_session_opened`,
@@ -845,9 +845,9 @@ silent "done". A finished job is not the end of the thread: the next message sta
 **Partly built** (designed 2026-09-30; the core, the configuration and the AG-UI projection are built for
 the agent's own checks, MVP slices 2 and 3, and the verifier agent is built, slice 10; CI is built, slices 6 and 9,
 and the web draws the gate, slices 4 and 8).
-[ADR 0018](decisions/0018-verification-gate-and-rework-loop.md) makes the `Verifying` edges above
+[ADR 0018](architecture/09-architecture-decisions.md) makes the `Verifying` edges above
 concrete for the single-agent thread that exists today, and
-[ADR 0016](decisions/0016-inbox-timers-and-job-ledger-on-the-thread.md) holds the job ledger they need
+[ADR 0016](architecture/09-architecture-decisions.md) holds the job ledger they need
 (`threads.job`). It differs from the target diagram in three ways: there is no `Reworking` state (a
 rework is `Queued` or `Working` with `attempt > 1`); a timeout in `Verifying` goes to `Blocked`, not
 `Failed`, and spends no attempt; and `Reviewing` is not part of it (step 5).
@@ -903,8 +903,8 @@ stateDiagram-v2
 
 ::: in-depth The gate verifies only pushed work
 
-The gate verifies **only pushed work** ([ADR 0018](decisions/0018-verification-gate-and-rework-loop.md#status-note-2026-10-04-only-pushed-work-is-verified),
-2026-10-04, completed 2026-10-07 by [a status note](decisions/0018-verification-gate-and-rework-loop.md#status-note-2026-10-07-pushed-work-is-verified-in-every-attempt-and-a-failure-on-the-base-is-a-note)): an agent that finishes an attempt with no `branch` artifact gave an answer (a question, a demo, a
+The gate verifies **only pushed work** ([ADR 0018](architecture/09-architecture-decisions.md),
+2026-10-04, completed 2026-10-07 by [a status note](architecture/09-architecture-decisions.md)): an agent that finishes an attempt with no `branch` artifact gave an answer (a question, a demo, a
 "hi", an investigation), and the thread is `Done` with no rework and no `check_result`, whatever else it reported, in any job of the
 thread. A `branch` artifact the gate cannot use, and a rework of a commit that was pushed, still fail. A failing check that fails
 on the base commit too (the agent marks it `preexisting`) does not fail the work.
@@ -914,11 +914,11 @@ on the base commit too (the agent marks it `preexisting`) does not fail the work
 ::: in-depth Sources, attempts and what the chat shows
 
 Three sources can be required, in any combination: CI on the pushed commit (a signed webhook,
-[ADR 0017](decisions/0017-ci-results-by-webhook.md)), the agent's own reported checks, and a verifier
+[ADR 0017](architecture/09-architecture-decisions.md)), the agent's own reported checks, and a verifier
 agent. The default gate is empty, which is today's behaviour. The attempts are 3 by default, raised no
 higher than 10; a target or a thread may add sources, never remove one its target requires. The gate
 applies to **each job** of a thread (attempts start again at 1 with a new job), while verifications are counted
-per thread ([ADR 0020](decisions/0020-a-thread-is-a-conversation.md)). The chat
+per thread ([ADR 0020](architecture/09-architecture-decisions.md)). The chat
 shows the pill **Checking the work…** while the gate runs; its checks (with the findings of a failed one), the CI reports and each rework
 ("Checks failed — trying again (2/3)") are steps in the **Activity** tab of the side panel, and the header has no attempt counter
 ([`api/agui.md`](api/agui.md) carries the `vymalo.check`, `vymalo.rework` and `vymalo.ci` activities).
@@ -931,11 +931,11 @@ shows the pill **Checking the work…** while the gate runs; its checks (with th
   there and `*.sls.servers.segning.pro` resolves to its Traefik.
 - Deployed via ArgoCD from `WhyThatFunction/home-os` like everything else: the Applications are declared there, the Helm
   chart is [`deploy/chart`](../deploy/chart/README.md) in this repository and its secrets are `ExternalSecret`s on AWS
-  Secrets Manager ([ADR 0041](decisions/0041-deployed-with-helm-on-kubernetes-secrets-by-externalsecret.md)); the first
+  Secrets Manager ([ADR 0041](architecture/09-architecture-decisions.md)); the first
   deployment is one orchestrator process (`all`), the web, oauth2-proxy and a Caddy edge behind Traefik, with the coder
   deployed by adam-rs's chart. Not run on a cluster yet.
 - The orchestrator is one image with a role per Deployment: `control-plane` pods for users and
   `worker` pods for agent work, or `all` in one pod for development and small installs
-  ([ADR 0015](decisions/0015-control-plane-and-workers-on-adam-rs.md)).
+  ([ADR 0015](architecture/09-architecture-decisions.md)).
 - The system's own footprint is small: stateless orchestrator replicas, the
   web chat surface (static files behind Caddy), and a Postgres database. Agents run on their hosts.

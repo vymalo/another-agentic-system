@@ -9,14 +9,14 @@ endpoint it names.
 ## Where it sits
 
 An **adapter** of the `ChatModel` port in [`orch-ports`](../ports/README.md)
-([ADR 0009](../../../docs/decisions/0009-swappable-implementations-at-build-time.md)). It is the one
+([ADR 0009](../../../docs/architecture/09-architecture-decisions.md)). It is the one
 protocol every model endpoint speaks (a hosted model, a gateway, a local server), so nothing
 here is specific to a vendor: no host SDK, no gateway product
-([ADR 0005](../../../docs/decisions/0005-openai-compatible-model-endpoint.md),
-[ADR 0007](../../../docs/decisions/0007-protocol-only-dependencies.md)). Only the binary
+([ADR 0005](../../../docs/architecture/09-architecture-decisions.md),
+[ADR 0007](../../../docs/architecture/09-architecture-decisions.md)). Only the binary
 ([`orchestrator`](../../bin/orchestrator/README.md)) depends on it, and only to build the model
 the dispatcher asks for the utility tasks (a thread's title and description,
-[ADR 0035](../../../docs/decisions/0035-utility-model-tasks.md)).
+[ADR 0035](../../../docs/architecture/09-architecture-decisions.md)).
 
 ## API at a glance
 
@@ -43,7 +43,7 @@ How an answer maps to the port's errors (`Classify`):
 | any other 4xx | `Rejected` (the endpoint's own `error.message`, cut at 300 characters, never the request) | permanent |
 
 The credential is sent as a **sensitive** `Authorization: Bearer` header, is never part of an error,
-and `OpenAiConfig` and `OpenAiChat` print `<redacted>` for it in `Debug`, and for the endpoint's address too (a deployment may keep it in a secret store, `baseUrl: { file }`: [ADR 0035](../../../docs/decisions/0035-utility-model-tasks.md)). A redirect is never
+and `OpenAiConfig` and `OpenAiChat` print `<redacted>` for it in `Debug`, and for the endpoint's address too (a deployment may keep it in a secret store, `baseUrl: { file }`: [ADR 0035](../../../docs/architecture/09-architecture-decisions.md)). A redirect is never
 followed, so the token goes to the configured endpoint and nowhere else. Nothing is retried here:
 the caller decides by the error's class.
 

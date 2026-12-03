@@ -3,7 +3,7 @@
 A person's memory is short notes about them — *"I deploy with Helm"*, *"the staging cluster is called
 kestrel"* — written by the person or by an agent they enabled, and read by an agent only when it asks. It is **off
 until the person turns it on**, **one switch per agent**, and a note saved while it is on is **stored at once**: there
-is no approval step ([ADR 0091](../decisions/0091-a-persons-memory-is-off-until-they-turn-it-on.md), the owner's answer
+is no approval step ([ADR 0091](../architecture/09-architecture-decisions.md), the owner's answer
 to ANR-Q59, 2026-11-24).
 
 Memory is **tools, not context**: nothing in this page is ever put into a prompt by the orchestrator. An agent reaches a
@@ -18,7 +18,7 @@ and settings) comes first, then slice **M2** (the agent tools below).
 
 | Name | Value | Why |
 |---|---|---|
-| `MAX_NOTE_BYTES` | 1024 | One note is short by design; a longer text is a file ([ADR 0032](../decisions/0032-files-from-agents-live-in-an-artifact-store.md)) or a prompt ([`prompts-v1`](prompts-v1.md)) |
+| `MAX_NOTE_BYTES` | 1024 | One note is short by design; a longer text is a file ([ADR 0032](../architecture/09-architecture-decisions.md)) or a prompt ([`prompts-v1`](prompts-v1.md)) |
 | `MAX_NOTES` | 200 | A person's memory is a handful of facts, not a document store. `memory_save` over it is refused, never a silent eviction |
 | `MAX_READ_NOTES` | 50 | What one `memory_read` returns, newest first, whatever the person holds |
 | `MAX_QUERY_BYTES` | 128 | The filter of `memory_read` is a word or a short phrase, matched case-insensitively as a substring of the note's text |
@@ -40,7 +40,7 @@ only for an agent holding the grant for that tool (`memory_read` needs `read`; `
 name.
 
 **No memory tool is listed to a child session** or to an asked agent (`ask:<n>`): a helper does not write into the
-memory of the thread that spawned it ([ADR 0072](../decisions/0072-child-sessions-are-nested-threads-followed-through-child-sessions-v1.md)).
+memory of the thread that spawned it ([ADR 0072](../architecture/09-architecture-decisions.md)).
 
 ## The tools
 
@@ -103,7 +103,7 @@ the two must not differ in what they reveal.
 ## What the server logs
 
 - The **call and its outcome** as a step of the thread: the tool's name, its input, its output, cut and redacted as any
-  step is ([ADR 0030](../decisions/0030-a-step-carries-its-input-and-output-bounded-and-redacted.md)).
+  step is ([ADR 0030](../architecture/09-architecture-decisions.md)).
 - **Never** a note's text in any other log line: not in the route logs, not in an error, not in a metrics label. A note
   is the person's words, and the log is not the place for them.
 - The **event** `memory_switched` records a change of the person's settings; the note's own record is a row, not an
@@ -119,7 +119,7 @@ the two must not differ in what they reveal.
 | `/api/me/memory-settings` | `GET` | The grants, per agent, and the default |
 | `/api/me/memory-settings` | `PUT` | Change one agent's `read`/`write` |
 
-No permission is needed for any of them: they are the person's own data ([ADR 0039](../decisions/0039-nobody-reads-another-persons-thread.md)),
+No permission is needed for any of them: they are the person's own data ([ADR 0039](../architecture/09-architecture-decisions.md)),
 the same rule as `/api/me/prompts`.
 
 ## Vectors

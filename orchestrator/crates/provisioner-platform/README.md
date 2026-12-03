@@ -6,11 +6,11 @@ agent makes their agent, a later one resumes it, and the call waits until it is 
 ## Where it sits
 
 An **adapter** of the `AgentProvisioner` port in [`orch-ports`](../ports/README.md)
-([ADR 0009](../../../docs/decisions/0009-swappable-implementations-at-build-time.md),
-[ADR 0022](../../../docs/decisions/0022-platform-provisions-agents-system-discovers-them.md)).
+([ADR 0009](../../../docs/architecture/09-architecture-decisions.md),
+[ADR 0022](../../../docs/architecture/09-architecture-decisions.md)).
 The contract is the platform's OpenAPI document, `docs/api/platform-api-v1.openapi.json` in
 another-agentic-platform; nothing of that repository is a dependency
-([ADR 0007](../../../docs/decisions/0007-protocol-only-dependencies.md)). The shared `chat` agent is
+([ADR 0007](../../../docs/architecture/09-architecture-decisions.md)). The shared `chat` agent is
 not provisioned per person and never goes through it.
 
 ```mermaid
@@ -71,7 +71,7 @@ stateDiagram-v2
 * The agent's **form** (model, image, secrets) is the deployment's, given per kind to
   `PlatformConfig::with_form`; the adapter adds `name`, `owner`, `account` and `suspend` and refuses a form
   that sets them (`BuildError::BadForm`).
-* **The account** (ANR-1321, [ADR 0108](../../../docs/decisions/0108-a-run-is-charged-to-the-identity-providers-sub-and-an-ended-run-is-still-answered-to-the-meter.md))
+* **The account** (ANR-1321, [ADR 0108](../../../docs/architecture/09-architecture-decisions.md))
   is the `orch_core::AccountId` the caller passes to `ensure_ready` and `suspend`, the two methods that write the agent
   (`AgentService.spec.account`). It is not the owner key. Every create and replace sends it; an agent that is `ready` is only
   read, so one made without it gets it at its next resume or suspend. It names a person: it is in the request body and in no
@@ -103,7 +103,7 @@ local stack's `mock-oidc` (`user`, `audience`, `roles`), the token cached until 
 `Bearer` (above) and `ClientCertificate`, built with `PlatformConfig::with_client_certificate(url, certificates)` over a
 [`PlatformClientCertificates`](../ports/src/platform_credentials.rs) (the orchestrator's workload certificate,
 [`orch-platform-credentials-openbao`](../platform-credentials-openbao/README.md), ANR-809,
-[ADR 0110](../../../docs/decisions/0110-the-orchestrator-presents-its-workload-certificate-to-the-platform.md)). In that mode
+[ADR 0110](../../../docs/architecture/09-architecture-decisions.md)). In that mode
 the adapter asks `current()` **first** at every request and **sends nothing if it errors**, or if the certificate it
 answers has a `not_after` at or before now (`Unavailable`: the port should never answer one, the provisioner does not rely on it). "Now" for that guard is
 `PlatformConfig.clock` (`with_clock`, the system clock by default): in a deployment it is the system clock the

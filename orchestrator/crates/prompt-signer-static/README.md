@@ -1,6 +1,6 @@
 # orch-prompt-signer-static
 
-A `PromptSigner` for tests ([ADR 0087](../../../docs/decisions/0087-a-signing-app-signs-each-prompt-and-the-orchestrator-refuses-an-unsigned-one.md),
+A `PromptSigner` for tests ([ADR 0087](../../../docs/architecture/09-architecture-decisions.md),
 the note of 2026-11-25): an Ed25519 key and the certificate chain of its leaf, read from PEM files, never renewed. It writes
 the statement as every signer must, so the orchestrator's tests can sign with a self-made chain. **Not for a deployment**: its
 key sits in a file and its certificate is never renewed or revoked; a deployment's signer is certified by a PKI.

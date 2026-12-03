@@ -1,7 +1,7 @@
 //! The AG-UI projection of the orchestrator's event log, as pure functions.
 //!
 //! The event log is the only source of truth (ADR 0001); AG-UI is a *view* of it
-//! ([ADR 0012](../../../../docs/decisions/0012-ag-ui-user-facing-protocol.md), binding in
+//! ([ADR 0012](../../../../docs/architecture/09-architecture-decisions.md), binding in
 //! `docs/api/agui.md`). This crate computes that view and nothing else:
 //!
 //! - [`Projector`] folds core [`orch_core::Event`]s into AG-UI [`Frame`]s, one call per log

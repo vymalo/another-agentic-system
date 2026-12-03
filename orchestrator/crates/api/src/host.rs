@@ -68,7 +68,7 @@ fn host_of(request: &Request) -> Option<&str> {
 /// authenticates a request leaves it out, so a deployment's own proxy or ingress (whose `Host` is
 /// the public name) is asked for nothing.
 ///
-/// [ADR 0099]: ../../../../docs/decisions/0099-a-tui-and-a-headless-server-are-thin-clients-of-the-one-api.md
+/// [ADR 0099]: ../../../../docs/architecture/09-architecture-decisions.md
 pub(crate) async fn require_allowed_host(
     State(allowed): State<Arc<[String]>>,
     request: Request,

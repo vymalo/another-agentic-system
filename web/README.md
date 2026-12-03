@@ -8,10 +8,10 @@ one), start threads, follow up, answer an interrupt, cancel and watch progress l
 written, [Live text](#live-text); under a verification gate: the attempt it is on, each check and its findings, and the rework), see what the
 agents shared (pull requests, branches, CI runs, files, links) in a panel beside the conversation, and it keeps
 following a thread that another tab or the orchestrator itself moves. Decisions:
-[ADR 0012](../docs/decisions/0012-ag-ui-user-facing-protocol.md) (AG-UI as the user-facing
-protocol), [ADR 0006](../docs/decisions/0006-assistant-ui-external-store.md) (assistant-ui),
-[ADR 0011](../docs/decisions/0011-web-shadcn-tailwind-feature-layout.md) (UI kit and layout);
-release picker: [ADR 0008](../docs/decisions/0008-platform-integration-via-a2a-extension.md).
+[ADR 0012](../docs/architecture/09-architecture-decisions.md) (AG-UI as the user-facing
+protocol), [ADR 0006](../docs/architecture/09-architecture-decisions.md) (assistant-ui),
+[ADR 0011](../docs/architecture/09-architecture-decisions.md) (UI kit and layout);
+release picker: [ADR 0008](../docs/architecture/09-architecture-decisions.md).
 
 The UI renders what the server says. It never invents state: "running" is the thread state the
 server sent, a refused send is taken back out of the transcript, and everything after a reload is
@@ -59,27 +59,27 @@ contract).
 |---|---|
 | `POST /agui/agents/{agentId}` | a run: create a thread (the browser mints its id, a UUIDv7), send a message, answer an interrupt (`resume`) |
 | `GET /agui/threads/{id}/connect` | the conversation: replay, then follow across runs, resuming with `Last-Event-ID` |
-| `GET /api/agents`, `GET /api/registry`, `GET /api/threads`, `GET /api/threads/{id}` | the agent list (the deployment's agents and the platform's, [ADR 0022](../docs/decisions/0022-platform-provisions-agents-system-discovers-them.md): `source` and `tags` on each) and, read together with it, whether each source of agents could be read (the picker says when the platform's registry is unreachable); the thread list, a thread's title and target |
+| `GET /api/agents`, `GET /api/registry`, `GET /api/threads`, `GET /api/threads/{id}` | the agent list (the deployment's agents and the platform's, [ADR 0022](../docs/architecture/09-architecture-decisions.md): `source` and `tags` on each) and, read together with it, whether each source of agents could be read (the picker says when the platform's registry is unreachable); the thread list, a thread's title and target |
 | `POST /api/threads/{id}/cancel` | Cancel (AG-UI has no consumer cancel) |
-| `PATCH /api/threads/{id}` | **Rename** and **Add or Edit description** in the thread's overflow menu. Rename: the title in the top bar becomes a field (Enter or leaving it saves, Escape gives it up, the same title or an empty one is no request); a refused rename says why and keeps the field. The answer is the thread, so the header says the new title at once, and the sidebar's list is fetched again with it. A person's title is final (the orchestrator will never replace it). The description is the same with `{description}`: the line under the top bar becomes a field (limited to 500 characters), an empty text clears it, the same text is no request, and a person's is final too (the orchestrator's model never writes it again; [ADR 0035](../docs/decisions/0035-utility-model-tasks.md)); see [A thread's description](#a-threads-description) |
-| `GET /api/me` | who the person is and what their roles let them do ([ADR 0033](../docs/decisions/0033-the-orchestrator-is-an-oauth2-resource-server.md)): `user`, `roles`, `permissions` (each with its `scope` where it has one), the agents `agent.read` and `agent.invoke` cover. Read once per page load (`features/me/hooks/use-me.ts`), and **never a check**: the orchestrator enforces every request, the web only stops offering what would be refused; [Who you are and what you may do](#who-you-are-and-what-you-may-do) |
-| `GET /api/me/usage?month=` | what the person used in a UTC month, priced ([ADR 0065](../docs/decisions/0065-a-usage-ledger-per-person.md)): the **Usage** page, below. Never cached; `month` is `YYYY-MM`, and `owner` or any other key is a 400 |
-| `GET /api/config` | the public configuration, read once per page load ([ADR 0034](../docs/decisions/0034-one-yaml-configuration-secrets-by-reference.md)): `ui.showDescriptions` (default `true`) says whether a thread's description is drawn at all, `ui.history` (present only where the orchestrator serves the history route) whether, and how, a thread is opened from its newest turns ([Opening from the history](#opening-from-the-history)), and `ui.languages` the interface languages the deployment offers, absent for an older orchestrator and then the web's four ([The interface language](#the-interface-language)). A configuration that cannot be read leaves the defaults; descriptions wait for the answer so that one that is then switched off never flashes (`use-ui-config.ts`) |
-| `GET/POST /api/user-tool-servers`, `PATCH/DELETE /api/user-tool-servers/{id}`, `POST /api/user-tool-servers/{id}/authorize` | **My tool servers** ([ADR 0046](../docs/decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md); [My tool servers](#my-tool-servers)): the MCP servers a person adds for themselves, with the kinds of authentication the list says, a `revision` sent with each change, a status in words, and **Connect** for an OAuth one. The secret is write-only. `/api/user-tool-servers/oauth/callback` is the orchestrator's page, outside sign-in: the web never calls it |
-| `GET /api/tool-servers`, `PUT /api/threads/{id}/tools` | the MCP servers a person may attach to a conversation ([ADR 0024](../docs/decisions/0024-mcp-tools-attached-per-conversation.md)): the deployment's list in its own order (name, what it is for, an icon as a `data:` URI, the agents it is offered for), read live each time the chat mounts and the picker opens, and **the whole set** a thread should have, on every toggle. Both take `thread.write`; [MCP servers attached to a conversation](#mcp-servers-attached-to-a-conversation) |
+| `PATCH /api/threads/{id}` | **Rename** and **Add or Edit description** in the thread's overflow menu. Rename: the title in the top bar becomes a field (Enter or leaving it saves, Escape gives it up, the same title or an empty one is no request); a refused rename says why and keeps the field. The answer is the thread, so the header says the new title at once, and the sidebar's list is fetched again with it. A person's title is final (the orchestrator will never replace it). The description is the same with `{description}`: the line under the top bar becomes a field (limited to 500 characters), an empty text clears it, the same text is no request, and a person's is final too (the orchestrator's model never writes it again; [ADR 0035](../docs/architecture/09-architecture-decisions.md)); see [A thread's description](#a-threads-description) |
+| `GET /api/me` | who the person is and what their roles let them do ([ADR 0033](../docs/architecture/09-architecture-decisions.md)): `user`, `roles`, `permissions` (each with its `scope` where it has one), the agents `agent.read` and `agent.invoke` cover. Read once per page load (`features/me/hooks/use-me.ts`), and **never a check**: the orchestrator enforces every request, the web only stops offering what would be refused; [Who you are and what you may do](#who-you-are-and-what-you-may-do) |
+| `GET /api/me/usage?month=` | what the person used in a UTC month, priced ([ADR 0065](../docs/architecture/09-architecture-decisions.md)): the **Usage** page, below. Never cached; `month` is `YYYY-MM`, and `owner` or any other key is a 400 |
+| `GET /api/config` | the public configuration, read once per page load ([ADR 0034](../docs/architecture/09-architecture-decisions.md)): `ui.showDescriptions` (default `true`) says whether a thread's description is drawn at all, `ui.history` (present only where the orchestrator serves the history route) whether, and how, a thread is opened from its newest turns ([Opening from the history](#opening-from-the-history)), and `ui.languages` the interface languages the deployment offers, absent for an older orchestrator and then the web's four ([The interface language](#the-interface-language)). A configuration that cannot be read leaves the defaults; descriptions wait for the answer so that one that is then switched off never flashes (`use-ui-config.ts`) |
+| `GET/POST /api/user-tool-servers`, `PATCH/DELETE /api/user-tool-servers/{id}`, `POST /api/user-tool-servers/{id}/authorize` | **My tool servers** ([ADR 0046](../docs/architecture/09-architecture-decisions.md); [My tool servers](#my-tool-servers)): the MCP servers a person adds for themselves, with the kinds of authentication the list says, a `revision` sent with each change, a status in words, and **Connect** for an OAuth one. The secret is write-only. `/api/user-tool-servers/oauth/callback` is the orchestrator's page, outside sign-in: the web never calls it |
+| `GET /api/tool-servers`, `PUT /api/threads/{id}/tools` | the MCP servers a person may attach to a conversation ([ADR 0024](../docs/architecture/09-architecture-decisions.md)): the deployment's list in its own order (name, what it is for, an icon as a `data:` URI, the agents it is offered for), read live each time the chat mounts and the picker opens, and **the whole set** a thread should have, on every toggle. Both take `thread.write`; [MCP servers attached to a conversation](#mcp-servers-attached-to-a-conversation) |
 | `forwardedProps["vymalo.tools"]` on `POST /agui/agents/{agentId}` | the ids a **new chat** attaches, carried by the run that creates the thread and by no other; `GET /agui/agents/{id}/capabilities` is read live for `thread-tools/v1` in `custom`, so an agent that cannot use them is flagged before the person sends |
-| `forwardedProps["vymalo.send"]` on `POST /agui/agents/{agentId}` | how a message sent **while a run is open** is delivered ([ADR 0036](../docs/decisions/0036-sending-while-an-agent-works.md)): `steer` (Send) or `interrupt` (Stop and send), on a run that carries the one new message and on no other; without it a run on an open thread is a 409. `GET /agui/agents/{id}/capabilities` is read live for `steer/v1` in `custom`, which words the menu ("reads it at its next step" or "after this turn"); [Sending while the agent works](#sending-while-the-agent-works) |
-| `forwardedProps["vymalo.mentions"]` on `POST /agui/agents/{agentId}` | the agents a **message mentions** ([ADR 0026](../docs/decisions/0026-agent-mentions-as-structured-references.md), [`mentions-v1.md`](../docs/api/mentions-v1.md)): `[{agentId, label, start, end, cardUrl?}]`, offsets in **UTF-16 code units** into the message text, on the run that carries the message (a new chat, a follow-up, a message sent while the agent works) and on no other; a 400 for a bad shape, a 422 for a label that is not the text, an unknown or moved agent, one the roles may not invoke or the thread's own, a 503 for a registry that cannot answer, each with the orchestrator's words shown above the box. `metadata["vymalo.mentions"]` of a user message's `START` brings them back (a reload, another tab); `GET /agui/agents/{id}/capabilities` is read live for `mentions/v1` and `thread-tools/v1` in `custom` |
-| `forwardedProps["vymalo.locale"]` on `POST /agui/agents/{agentId}` | the **page's own language tag** ([ADR 0085](../docs/decisions/0085-the-interface-language-travels-with-the-message-as-a-hint.md), [`locale-v1.md`](../docs/api/locale-v1.md), `features/locale`): `document.documentElement.lang`, read when the run goes out, on the run that carries a message and on no other — not on an action, a cancel or a resume. It is a **hint**, so it is sent only when it is a tag the orchestrator accepts (a language, an optional script and an optional region) and a page whose `lang` is anything else sends **no member at all** rather than a 400 that would hold the message back; the tag is the one the person picked in the account menu, or the page's own when they picked none ([The interface language](#the-interface-language)). The tag itself is not drawn in the conversation (`e2e/locale.spec.ts`) |
-| `vymalo.ask` activity, `SUBAGENT_STARTED sub-ask-<n>` | an agent **the thread's agent asked** ([ADR 0026](../docs/decisions/0026-agent-mentions-as-structured-references.md), `ask_agent` of [`thread-tools-v1.md`](../docs/api/thread-tools-v1.md#ask_agent), [the stream](../docs/api/agui.md#asked-agents-as-subagents)): the activity `ask-<n>` (`replace: true`: running, then its end) is **a step of the tree**, "Asked Adam", nested under the step or the ask that asked (`by`, `parentStepId`); the steps it relayed carry the path `ask-<n>`. The subagent events are not read for it: the activity says everything a line draws. `{ask, agent, by, depth, text, stepId, parentStepId?, state, startedAt, at}` and, once it ended, `answer?`, `question?`, `artifacts?`, `error?`; `state` is `running`, `completed`, `input_required`, `auth_required`, `failed`, `rejected`, `canceled` or `timed_out` |
-| `ACTIVITY_SNAPSHOT` cards `vymalo.session` (`session-<seq>`, `session-self`), `vymalo.sessionStart` (`session-start-<request>`), `SUBAGENT_STARTED sub-session-<seq>` | a **subagent** ([ADR 0072](../docs/decisions/0072-child-sessions-are-nested-threads-followed-through-child-sessions-v1.md), [`child-sessions-v1.md`](../docs/api/child-sessions-v1.md), [the stream](../docs/api/agui.md#child-sessions-as-subagents); [Subagents (child sessions)](#subagents-child-sessions)): `vymalo.session` in the parent is the **card** of the session (agent, description, state in words, `Open`), drawn once, in the run that opened it, with the state said last; `vymalo.sessionStart` is the **start line** of a start a person asked for ("Starting…", then a link, or "Did not start" and why, with Try again); `session-self`, in the child's own log, says its state to the banner and the box. Every word the agent says in them (the helper's name, the description, a refusal) is a text node, never Markdown |
+| `forwardedProps["vymalo.send"]` on `POST /agui/agents/{agentId}` | how a message sent **while a run is open** is delivered ([ADR 0036](../docs/architecture/09-architecture-decisions.md)): `steer` (Send) or `interrupt` (Stop and send), on a run that carries the one new message and on no other; without it a run on an open thread is a 409. `GET /agui/agents/{id}/capabilities` is read live for `steer/v1` in `custom`, which words the menu ("reads it at its next step" or "after this turn"); [Sending while the agent works](#sending-while-the-agent-works) |
+| `forwardedProps["vymalo.mentions"]` on `POST /agui/agents/{agentId}` | the agents a **message mentions** ([ADR 0026](../docs/architecture/09-architecture-decisions.md), [`mentions-v1.md`](../docs/api/mentions-v1.md)): `[{agentId, label, start, end, cardUrl?}]`, offsets in **UTF-16 code units** into the message text, on the run that carries the message (a new chat, a follow-up, a message sent while the agent works) and on no other; a 400 for a bad shape, a 422 for a label that is not the text, an unknown or moved agent, one the roles may not invoke or the thread's own, a 503 for a registry that cannot answer, each with the orchestrator's words shown above the box. `metadata["vymalo.mentions"]` of a user message's `START` brings them back (a reload, another tab); `GET /agui/agents/{id}/capabilities` is read live for `mentions/v1` and `thread-tools/v1` in `custom` |
+| `forwardedProps["vymalo.locale"]` on `POST /agui/agents/{agentId}` | the **page's own language tag** ([ADR 0085](../docs/architecture/09-architecture-decisions.md), [`locale-v1.md`](../docs/api/locale-v1.md), `features/locale`): `document.documentElement.lang`, read when the run goes out, on the run that carries a message and on no other — not on an action, a cancel or a resume. It is a **hint**, so it is sent only when it is a tag the orchestrator accepts (a language, an optional script and an optional region) and a page whose `lang` is anything else sends **no member at all** rather than a 400 that would hold the message back; the tag is the one the person picked in the account menu, or the page's own when they picked none ([The interface language](#the-interface-language)). The tag itself is not drawn in the conversation (`e2e/locale.spec.ts`) |
+| `vymalo.ask` activity, `SUBAGENT_STARTED sub-ask-<n>` | an agent **the thread's agent asked** ([ADR 0026](../docs/architecture/09-architecture-decisions.md), `ask_agent` of [`thread-tools-v1.md`](../docs/api/thread-tools-v1.md#ask_agent), [the stream](../docs/api/agui.md#asked-agents-as-subagents)): the activity `ask-<n>` (`replace: true`: running, then its end) is **a step of the tree**, "Asked Adam", nested under the step or the ask that asked (`by`, `parentStepId`); the steps it relayed carry the path `ask-<n>`. The subagent events are not read for it: the activity says everything a line draws. `{ask, agent, by, depth, text, stepId, parentStepId?, state, startedAt, at}` and, once it ended, `answer?`, `question?`, `artifacts?`, `error?`; `state` is `running`, `completed`, `input_required`, `auth_required`, `failed`, `rejected`, `canceled` or `timed_out` |
+| `ACTIVITY_SNAPSHOT` cards `vymalo.session` (`session-<seq>`, `session-self`), `vymalo.sessionStart` (`session-start-<request>`), `SUBAGENT_STARTED sub-session-<seq>` | a **subagent** ([ADR 0072](../docs/architecture/09-architecture-decisions.md), [`child-sessions-v1.md`](../docs/api/child-sessions-v1.md), [the stream](../docs/api/agui.md#child-sessions-as-subagents); [Subagents (child sessions)](#subagents-child-sessions)): `vymalo.session` in the parent is the **card** of the session (agent, description, state in words, `Open`), drawn once, in the run that opened it, with the state said last; `vymalo.sessionStart` is the **start line** of a start a person asked for ("Starting…", then a link, or "Did not start" and why, with Try again); `session-self`, in the child's own log, says its state to the banner and the box. Every word the agent says in them (the helper's name, the description, a refusal) is a text node, never Markdown |
 | `POST /api/threads/{id}/sessions`, `POST /api/threads/{id}/session/close`, `GET /agui/agents/{id}/capabilities` (`custom[child-sessions/v1]`) | **New subagent** and **Close** ([`child-sessions-v1.md`](../docs/api/child-sessions-v1.md)): a start is `202` and its outcome comes on the parent's stream; a close is `202 {state}`; the offer (`agents`, `maxOpen`) is read live with the agent's capabilities, and an agent that lists nothing has no Subagents tab and no button. A subagent's thread has `childOf` and `nestedUnder` (the rail), read with `GET /api/threads/{id}`; it is never forked, shared or handed to another agent (`422 child_thread`) |
-| `ACTIVITY_SNAPSHOT` card `vymalo.suggestions` (`suggestions-<job>`) | the next things the person could say after a job's final answer ([ADR 0035](../docs/decisions/0035-utility-model-tasks.md), amended 2026-11-28, [the stream](../docs/api/agui.md#suggestions)): `{job, suggestions, at}`, at most three strings of at most 80 characters, drawn as chips under the last answer. A chip **fills the message box and never sends** ([ADR 0013](../docs/decisions/0013-a2ui-generative-ui.md), rule 7); [Suggestions](#suggestions) |
-| `CUSTOM` `vymalo.usage`, `vymalo.usage_total` on the connect stream | **token usage** ([ADR 0056](../docs/decisions/0056-token-usage-per-model-call.md), [`usage-v1.md`](../docs/api/usage-v1.md), [the frames](../docs/api/agui.md#token-usage)): the tokens of each model call of an agent that lists `usage/v1`, and a task's totals; folded by `ThreadAgent` into the ring beside Send and never handed to the runtime; [Token usage](#token-usage) |
-| `POST /api/threads/{id}/fork` | **Fork from here** (a turn action) and **continue with another agent** (the agent menu, after a question): `{after: <an event of the turn>, target?}` makes a new chat that holds the conversation up to the end of that turn, and the page goes to it ([ADR 0029](../docs/decisions/0029-forking-a-thread-copies-its-log.md)); **Edit** under a message of the person is the same route with `{replace: <seq>, text, messageId}`: a new chat that holds what came before the message, the new words and the agent's answer, and the page goes to it at `#m-<seq>`. **Regenerate** (the newest turn only) is an edit with the same words and no `tier`, so the server keeps the tier of the message it replaces; it is not offered for a turn that began with a form answer, while a question waits for its answer, for a message that mentioned an agent or was sent while the agent worked, to a read-only person or on a share link. The page chooses the id of the fork, kept for a repeat of the same request. `409 turn_open` is shown under the top bar ("The agent is still working on this turn…"); the buttons are disabled while a turn runs, so it is the race only |
+| `ACTIVITY_SNAPSHOT` card `vymalo.suggestions` (`suggestions-<job>`) | the next things the person could say after a job's final answer ([ADR 0035](../docs/architecture/09-architecture-decisions.md), amended 2026-11-28, [the stream](../docs/api/agui.md#suggestions)): `{job, suggestions, at}`, at most three strings of at most 80 characters, drawn as chips under the last answer. A chip **fills the message box and never sends** ([ADR 0013](../docs/architecture/09-architecture-decisions.md), rule 7); [Suggestions](#suggestions) |
+| `CUSTOM` `vymalo.usage`, `vymalo.usage_total` on the connect stream | **token usage** ([ADR 0056](../docs/architecture/09-architecture-decisions.md), [`usage-v1.md`](../docs/api/usage-v1.md), [the frames](../docs/api/agui.md#token-usage)): the tokens of each model call of an agent that lists `usage/v1`, and a task's totals; folded by `ThreadAgent` into the ring beside Send and never handed to the runtime; [Token usage](#token-usage) |
+| `POST /api/threads/{id}/fork` | **Fork from here** (a turn action) and **continue with another agent** (the agent menu, after a question): `{after: <an event of the turn>, target?}` makes a new chat that holds the conversation up to the end of that turn, and the page goes to it ([ADR 0029](../docs/architecture/09-architecture-decisions.md)); **Edit** under a message of the person is the same route with `{replace: <seq>, text, messageId}`: a new chat that holds what came before the message, the new words and the agent's answer, and the page goes to it at `#m-<seq>`. **Regenerate** (the newest turn only) is an edit with the same words and no `tier`, so the server keeps the tier of the message it replaces; it is not offered for a turn that began with a form answer, while a question waits for its answer, for a message that mentioned an agent or was sent while the agent worked, to a read-only person or on a share link. The page chooses the id of the fork, kept for a repeat of the same request. `409 turn_open` is shown under the top bar ("The agent is still working on this turn…"); the buttons are disabled while a turn runs, so it is the race only |
 | `GET /api/threads/{id}/branches`, `GET /api/threads?branches=include` | the versions of a message: `‹ 2/3 ›` under a message that was edited (each version is a thread; the arrows go to it). The thread list leaves the edits out, and highlights the conversation's first thread while an edit is open |
-| `GET /api/threads?order=rail`, `?archived=only`, `PATCH /api/threads/{id}/rail`, `DELETE /api/threads/{id}` | **the person's own list** ([ADR 0042](../docs/decisions/0042-the-thread-list-is-the-owners.md), [ADR 0043](../docs/decisions/0043-deleting-a-thread-erases-it.md); DESIGN.md "The thread list"): the list is read in the server's order (`order=rail`: each top-level thread, then the threads nested under it; `limit` counts the top-level ones, so the next page is `before=<the last of them>`), Archived only while its section is open (`archived=only`); each row's menu is one `arrangeThread` call (`{pinned}`, `{archived}`, `{nested: false}`) followed by a read, because the ranks are the server's (a `422` with `code: bad_anchor` or `nested_row`, like a `404`, only reads the list again); **Delete** asks first and is `deleteThread`, which a chat that works answers with `409 thread_active`: the dialog then offers **Stop and delete** (`POST /cancel`, `GET /api/threads/{id}` every 400 ms until it is not working, 30 s at most, then the `DELETE`). The menu has Delete only when `GET /api/me` lists `thread.delete` |
-| `GET /api/threads/{id}/export` | **Export Markdown** (the same call, written by `threadToMarkdown`: [Quote, Copy and Export Markdown](#quote-copy-and-export-markdown)) and **Export JSON** in the thread's overflow menu (the `…` of the top bar): the whole thread (messages, agent statuses, artifacts, check, CI and verifier cards, reworks, the job) as `thread-<id>.json`, to send to a developer. The request carries the header `X-Web-Revision`, this build's `NEXT_PUBLIC_BUILD_REVISION` (a Docker build argument, the commit sha in the workflow; none in a local build), and the file says it as `versions.web.revision` beside the orchestrator's and the agents' builds ([ADR 0053](../docs/decisions/0053-a-thread-export-says-which-builds-made-it.md)). The file is the server's: its `thread` carries the description and its log the `thread_described` events, whether or not the web shows descriptions |
+| `GET /api/threads?order=rail`, `?archived=only`, `PATCH /api/threads/{id}/rail`, `DELETE /api/threads/{id}` | **the person's own list** ([ADR 0042](../docs/architecture/09-architecture-decisions.md), [ADR 0043](../docs/architecture/09-architecture-decisions.md); DESIGN.md "The thread list"): the list is read in the server's order (`order=rail`: each top-level thread, then the threads nested under it; `limit` counts the top-level ones, so the next page is `before=<the last of them>`), Archived only while its section is open (`archived=only`); each row's menu is one `arrangeThread` call (`{pinned}`, `{archived}`, `{nested: false}`) followed by a read, because the ranks are the server's (a `422` with `code: bad_anchor` or `nested_row`, like a `404`, only reads the list again); **Delete** asks first and is `deleteThread`, which a chat that works answers with `409 thread_active`: the dialog then offers **Stop and delete** (`POST /cancel`, `GET /api/threads/{id}` every 400 ms until it is not working, 30 s at most, then the `DELETE`). The menu has Delete only when `GET /api/me` lists `thread.delete` |
+| `GET /api/threads/{id}/export` | **Export Markdown** (the same call, written by `threadToMarkdown`: [Quote, Copy and Export Markdown](#quote-copy-and-export-markdown)) and **Export JSON** in the thread's overflow menu (the `…` of the top bar): the whole thread (messages, agent statuses, artifacts, check, CI and verifier cards, reworks, the job) as `thread-<id>.json`, to send to a developer. The request carries the header `X-Web-Revision`, this build's `NEXT_PUBLIC_BUILD_REVISION` (a Docker build argument, the commit sha in the workflow; none in a local build), and the file says it as `versions.web.revision` beside the orchestrator's and the agents' builds ([ADR 0053](../docs/architecture/09-architecture-decisions.md)). The file is the server's: its `thread` carries the description and its log the `thread_described` events, whether or not the web shows descriptions |
 
 The four legacy interaction operations (`createThread`, `postMessage`, `listEvents`,
 `streamEvents`) were removed from the contract and the orchestrator on 2026-09-30 (ADR 0012); the web
@@ -176,7 +176,7 @@ stateDiagram-v2
   while it replays, and is drawn whole at its end ([Opening a long thread](#opening-a-long-thread)). Where the orchestrator
   serves `ui.history` and `ui.history.windowed` is on (the default), the thread is not replayed: its newest turns are read as one
   page, shown at the bottom, and the stream follows from where the page ends ([Opening from the history](#opening-from-the-history)).
-- **A thread never locks** ([ADR 0020](../docs/decisions/0020-a-thread-is-a-conversation.md)). The
+- **A thread never locks** ([ADR 0020](../docs/architecture/09-architecture-decisions.md)). The
   composer is never disabled. While a run is live the box stays open: the button says **Stop** (`POST /api/threads/{id}/cancel`)
   and the draft survives it, and with text a split **Send** joins it, which sends the message while the agent works
   ([Sending while the agent works](#sending-while-the-agent-works)); once the
@@ -412,9 +412,9 @@ signal to look upstream. A bump is a reviewed change that re-runs the goldens an
 | Patch | Why | Upstream draft |
 |---|---|---|
 | [`@assistant-ui__react-ag-ui@0.0.62.patch`](patches/@assistant-ui__react-ag-ui@0.0.62.patch) | AG-UI 1.0's `RUN_FINISHED` outcome `cancelled` was parsed as nothing and shown as a complete run; it now ends the message `incomplete`/`cancelled` (`src/` and `dist/`) | [Run outcome `cancelled`](patches/UPSTREAM.md#run-outcome-cancelled) |
-| (same file, `package.json`) | the thread core of the runtime has no export of its own; the subpath `./runtime/core` lets the history seed make the messages of a page of turns without a render ([ADR 0059](../docs/decisions/0059-a-thread-opens-at-its-end-and-older-turns-load-on-scroll-up.md)) | [Export the thread core](patches/UPSTREAM.md#export-the-thread-core) |
+| (same file, `package.json`) | the thread core of the runtime has no export of its own; the subpath `./runtime/core` lets the history seed make the messages of a page of turns without a render ([ADR 0059](../docs/architecture/09-architecture-decisions.md)) | [Export the thread core](patches/UPSTREAM.md#export-the-thread-core) |
 
-[ADR 0012](../docs/decisions/0012-ag-ui-user-facing-protocol.md#the-web) expected patches for two
+[ADR 0012](../docs/architecture/09-architecture-decisions.md) expected patches for two
 more gaps (activities dropped on reload; no live subscription). Neither is needed here, because the app never restores through `fromAgUiMessages` and applies runs it did not
 start through the runtime's public API; both are drafted as upstream issues anyway
 ([Observed, not patched](patches/UPSTREAM.md#observed-not-patched)).
@@ -526,7 +526,7 @@ run, the side panel and the composer, and it is still quadratic in the runs. App
 
 The cost above is per run applied, so a thread that is opened should apply few runs. Where `GET /api/config` says `ui.history` (the
 orchestrator serves `GET /agui/threads/{id}/history`, [`history.md`](../docs/api/history.md)) and `windowed` is on, which it is by default
-([ADR 0059](../docs/decisions/0059-a-thread-opens-at-its-end-and-older-turns-load-on-scroll-up.md), option C), `ThreadAgent` does not replay the log:
+([ADR 0059](../docs/architecture/09-architecture-decisions.md), option C), `ThreadAgent` does not replay the log:
 
 - **The newest page.** It reads `limit=<initialTurns>` (12): the frames of the newest settled turns, from the same projection the connect stream
   writes, with the `end` of the page, a settled `Last-Event-ID`, and the `carry` of what the turns before it contribute to the readouts that cover the
@@ -640,7 +640,7 @@ at the end (after a garbage collection).
 
 ## Verification (the gate)
 
-A thread whose agent runs under the verification gate ([ADR 0018](../docs/decisions/0018-verification-gate-and-rework-loop.md),
+A thread whose agent runs under the verification gate ([ADR 0018](../docs/architecture/09-architecture-decisions.md),
 [the stream](../docs/api/agui.md#verification-the-gate)) is not done when the agent says `completed`: the orchestrator
 checks the work, sends the agent back with the findings while attempts are left, and only then finishes. One run covers
 all of it, so the transcript is one assistant message that grows through the attempts. The web draws what the stream
@@ -724,13 +724,13 @@ per report today, and a later snapshot with the same id and `replace: true` woul
 ## The step tree
 
 An agent's work has a shape: the agent, a sub-agent it delegated to (OpenCode), their commands
-([ADR 0025](../docs/decisions/0025-nested-steps-events-carry-their-source-path.md),
+([ADR 0025](../docs/architecture/09-architecture-decisions.md),
 [`steps/v1`](../docs/api/steps-v1.md), [the stream](../docs/api/agui.md#nested-steps)). The conversation keeps **one
 line per agent turn**, which opens the right-hand panel, and the panel's **Activity** tab is the tree
 ([DESIGN.md](DESIGN.md), "Steps panel"). The step parts the runtime already holds are its only source (nothing is
 fetched), so the chat's line and the panel can never disagree, on the live stream, on a replay and after a reload.
 
-A step's icon is one of the names of `steps/v1` (`STEP_ICONS` in `lib/agui/vymalo.ts`, drawn by `steps/step-icons.ts`): lucide's glyphs, except `opencode`, the step that hands work to OpenCode over ACP ([ADR 0049](../docs/decisions/0049-the-coder-is-shown-as-adam-agents-may-have-aliases.md)), which is **OpenCode's own mark**; the mark has no words, so its tooltip and a screen reader say OpenCode unless the step's label does. A call of a server the page knows by the `server__tool` of its label is drawn with that server ([Icons, and the words that stay](#icons-and-the-words-that-stay)). It appears once adam-rs sends the `opencode` icon.
+A step's icon is one of the names of `steps/v1` (`STEP_ICONS` in `lib/agui/vymalo.ts`, drawn by `steps/step-icons.ts`): lucide's glyphs, except `opencode`, the step that hands work to OpenCode over ACP ([ADR 0049](../docs/architecture/09-architecture-decisions.md)), which is **OpenCode's own mark**; the mark has no words, so its tooltip and a screen reader say OpenCode unless the step's label does. A call of a server the page knows by the `server__tool` of its label is drawn with that server ([Icons, and the words that stay](#icons-and-the-words-that-stay)). It appears once adam-rs sends the `opencode` icon.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="e2e/__screens__/desktop-dark-steps-opened.png">
@@ -801,7 +801,7 @@ stateDiagram-v2
   of more than 50 rows is a scroll box that draws only the rows in view (`@tanstack/react-virtual`). While the thread
   runs it keeps the step the agent is on in view until the person scrolls or chooses a turn. The leaves of today's
   activities are drawn by the renderers that always drew them (`step-items.tsx`, `check-step.tsx`, `ci-step.tsx`).
-- **A tool step opens onto its input and output** (`steps/step-io.tsx`, [ADR 0030](../docs/decisions/0030-a-step-carries-its-input-and-output-bounded-and-redacted.md);
+- **A tool step opens onto its input and output** (`steps/step-io.tsx`, [ADR 0030](../docs/architecture/09-architecture-decisions.md);
   `parseStep` reads `input`, `output` and `ioDropped` as the orchestrator logs them, one of the wrong shape dropped
   and the step kept). A step with any of them is a button with `aria-expanded`, like a sub-agent (which opens its
   children and its block together); one with none is a plain row. The block lists **Input** (a key/value list when
@@ -826,7 +826,7 @@ stateDiagram-v2
 The owner, on the coder's chat (2026-10-02): the tool calls went to the right rail "while the working comments were
 staying in the middle of the page", and what they wanted was "working tokens like thinking tokens and a final turn
 answer, so that all other ones appear like thinking, but all hidden, not collapsed"
-([ADR 0031](../docs/decisions/0031-working-text-and-the-turns-answer.md)).
+([ADR 0031](../docs/architecture/09-architecture-decisions.md)).
 So the chat's column holds **one answer per turn**. What the agent said while it worked (the sentence before a
 tool call) is not in the column at all, neither collapsed nor behind a control: it is a **note** among the steps of
 the Activity tab, in the place in time it was said.
@@ -864,7 +864,7 @@ the Activity tab, in the place in time it was said.
   listed in the panel even with no step, and its line says "3 notes" when it has no steps. `NoteStep` draws the words
   whole in the page (a screen reader reads "Working note: …" and then all of it) with a three-line clamp and a
   Show more control for a long one, as a text node and never as markup.
-- **Live text** (`lib/agui/live-drafts.ts`, [ADR 0027](../docs/decisions/0027-live-text-relayed-not-stored.md)). A
+- **Live text** (`lib/agui/live-drafts.ts`, [ADR 0027](../docs/architecture/09-architecture-decisions.md)). A
   draft is the answer unless its `END` says `{final: true, purpose: "working"}`: then the plain message the runtime
   reads says `vymalo.purpose: working` on its `START` and the draft draws nothing in the column. An `END` that says
   only `final` is the answer (or unmarked text) and the draft stays. A working sentence is therefore in the column
@@ -878,7 +878,7 @@ the Activity tab, in the place in time it was said.
 
 ## Live text
 
-The agent's words are shown **while they are written** ([ADR 0027](../docs/decisions/0027-live-text-relayed-not-stored.md),
+The agent's words are shown **while they are written** ([ADR 0027](../docs/architecture/09-architecture-decisions.md),
 sys #65, [the stream](../docs/api/agui.md#live-text), [`text-stream/v1`](../docs/api/text-stream-v1.md)). They are not in the
 log: the log holds the reply once, final, and the runtime's transcript is the log. So the words travel as frames of their
 own, and the web keeps them out of the runtime as **drafts**.
@@ -955,7 +955,7 @@ stateDiagram-v2
 ## Thinking
 
 What the agent's model thought before it answered is shown as a **closed "Thinking" block above the words of the turn**, and grows while
-the person has it open and the model is still writing it ([ADR 0044](../docs/decisions/0044-a-models-reasoning-is-shown-beside-the-answer-and-logged-once.md),
+the person has it open and the model is still writing it ([ADR 0044](../docs/architecture/09-architecture-decisions.md),
 [the frames](../docs/api/agui.md#reasoning)). It is the second kind of [draft](#live-text): the runtime's transcript is the log, so the live reasoning
 is kept out of it and drawn by the turn, and the log's reasoning becomes a reasoning part of the runtime's message.
 
@@ -1030,7 +1030,7 @@ stateDiagram-v2
 ## Token usage
 
 How full the model's context is, and what a thread spent, is a **ring beside Send** in the composer's bottom row
-([ADR 0056](../docs/decisions/0056-token-usage-per-model-call.md), [the frames](../docs/api/agui.md#token-usage)). It is there only for an
+([ADR 0056](../docs/architecture/09-architecture-decisions.md), [the frames](../docs/api/agui.md#token-usage)). It is there only for an
 agent whose card lists `usage/v1` and once it has reported a call: a thread with no usage has no ring.
 
 <picture>
@@ -1063,7 +1063,7 @@ agent whose card lists `usage/v1` and once it has reported a call: a thread with
 
 ## The usage page
 
-*Added 2026-11-14 ([ADR 0065](../docs/decisions/0065-a-usage-ledger-per-person.md), the usage ledger of the people). The owner asked for the system to be made "LibreChat-grade"; this is its first slice.* `/usage` shows what the
+*Added 2026-11-14 ([ADR 0065](../docs/architecture/09-architecture-decisions.md), the usage ledger of the people). The owner asked for the system to be made "LibreChat-grade"; this is its first slice.* `/usage` shows what the
 person used in a month: the tokens of each model, the time their runs' commands used in a sandbox, what it cost and a total. It reads
 `GET /api/me/usage?month=` (the contract's `MyUsage`) and nothing else.
 
@@ -1110,7 +1110,7 @@ person used in a month: the tokens of each model, the time their runs' commands 
 
 ## My tool servers
 
-*Added 2026-11-14 ([ADR 0046](../docs/decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md), the screen of the people's own MCP servers; the owner asked for the system to be made "LibreChat-grade"; slice 4 of that work).* `/tools` is
+*Added 2026-11-14 ([ADR 0046](../docs/architecture/09-architecture-decisions.md), the screen of the people's own MCP servers; the owner asked for the system to be made "LibreChat-grade"; slice 4 of that work).* `/tools` is
 where a person adds the MCP servers they use for themselves: a name, an address, how to authenticate to it (nothing, a token, an API key in a header, or an OAuth sign-in), and then each server's **status in words**, what to do when it needs the person, and Edit, Replace key and Delete. A server is
 attached to a chat from the Tools menu beside the message box, as the deployment's are ([above](#mcp-servers-attached-to-a-conversation)). The code is `src/features/tools/components/my-servers/` (the page, `server-form.tsx`, `server-row.tsx`, the two dialogs), `hooks/use-user-tool-servers.ts` and
 `lib/user-servers.ts` (pure: the words, the request bodies, the failures); the page is `app/tools/page.tsx`.
@@ -1159,7 +1159,7 @@ attached to a chat from the Tools menu beside the message box, as the deployment
 
 ## Trusted components
 
-*Added 2026-11-21 ([ADR 0083](../docs/decisions/0083-trusted-components-the-agent-names-and-the-client-draws.md),
+*Added 2026-11-21 ([ADR 0083](../docs/architecture/09-architecture-decisions.md),
 [the contract](../docs/api/trusted-components-v1.md); the owner asked for a component "the model shows him" to create a
 key with, where "the info never goes to the server").* A2UI lets an agent draw a form **and read what is typed into
 it**: anything a component's action binds is resolved by the client, logged as `ui_action.context` and forwarded. That
@@ -1213,7 +1213,7 @@ mark, words and the sentence "the agent can’t see this" — and answers with a
 
 ## Access tier
 
-For an agent whose card lists `access-tier/v1` ([ADR 0061](../docs/decisions/0061-the-person-picks-an-access-tier-for-each-message-the-agent-keeps-to-it.md),
+For an agent whose card lists `access-tier/v1` ([ADR 0061](../docs/architecture/09-architecture-decisions.md),
 [the contract](../docs/api/access-tier-v1.md)) the composer has a **chip beside the tools picker**: how much the agent may do on its own for
 the next message, one of `plan` ("Read and propose"), `edits` ("Change files, open PRs"), `auto` ("Merge and create too") or `bypass`
 ("Anything, never asks"). An agent whose card lists nothing has **no chip**, not a disabled one: kagent and every plain A2A agent look as
@@ -1284,7 +1284,7 @@ they did.
 
 ## Searching threads
 
-*Added 2026-11-15 ([ADR 0068](../docs/decisions/0068-a-person-searches-their-own-threads.md), slices 7a and 7b of [ADR 0067](../docs/decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md)).*
+*Added 2026-11-15 ([ADR 0068](../docs/architecture/09-architecture-decisions.md), slices 7a and 7b of [ADR 0067](../docs/architecture/09-architecture-decisions.md)).*
 A search box under "New chat" finds the person's **own** chats by the words of their titles, descriptions and messages, and its results take the list's place
 while it holds a query. What it looks like and how it behaves (the keys, the shortcut, the states, the highlighting) is [DESIGN.md "Search"](DESIGN.md#search); this is how
 it is built and proven.
@@ -1323,7 +1323,7 @@ reader, or with the browsers' own use of Ctrl+K; and a hit in an older part of a
 
 ## A person's prompt library
 
-*Added 2026-11-15 ([ADR 0070](../docs/decisions/0070-a-persons-prompt-library.md), slices P1, P4 and the server half of P2 of [ADR 0067](../docs/decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md); P2's web added 2026-11-18, and P4's sharing control the same day).*
+*Added 2026-11-15 ([ADR 0070](../docs/architecture/09-architecture-decisions.md), slices P1, P4 and the server half of P2 of [ADR 0067](../docs/architecture/09-architecture-decisions.md); P2's web added 2026-11-18, and P4's sharing control the same day).*
 The page **My prompts** (`/prompts`, slice P1) is built: list, create, edit, rename, delete, read a prompt somebody shared and copy it into one's own. The `/` menu of
 the message box and the form that fills a prompt's questions (P2's web) are built too, on the composer itself, and so is the control that shares a prompt with roles
 (P4, below). The contract is [`docs/api/prompts-v1.md`](../docs/api/prompts-v1.md), with vectors in `docs/api/examples/prompts/`, and the mock server answers
@@ -1519,8 +1519,8 @@ An integer member (`to`, `min`...) is any JSON number whose value is an integer 
 
 ## The agent's own commands
 
-*Added 2026-11-19 (slice 11 of [ADR 0067](../docs/decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md), on
-[ADR 0079](../docs/decisions/0079-an-agents-own-commands-listed-from-its-card.md); the contract is
+*Added 2026-11-19 (slice 11 of [ADR 0067](../docs/architecture/09-architecture-decisions.md), on
+[ADR 0079](../docs/architecture/09-architecture-decisions.md); the contract is
 [`docs/api/commands-v1.md`](../docs/api/commands-v1.md).)* An agent knows how it wants to be asked for some things — review a
 change, explain a file, run the tests — and lists those prompt templates on its card. A message that is one **`/word`**
 opens the one `/` menu above the box with **its commands as the first group**; a pick writes `/name ` into the box and
@@ -1575,7 +1575,7 @@ its own template where the message arrives.
 
 ## A thread's description
 
-*Added 2026-10-02 (S19; [ADR 0035](../docs/decisions/0035-utility-model-tasks.md)).* When a job ends the orchestrator's own
+*Added 2026-10-02 (S19; [ADR 0035](../docs/architecture/09-architecture-decisions.md)).* When a job ends the orchestrator's own
 model says in a sentence or two what the conversation is about now, and the web draws it in three places. It is
 `Thread.description` in the list and in `GET /api/threads/{id}`, in the export's `thread`, and in every
 `STATE_SNAPSHOT.thread` of the stream (absent when there is none or a person cleared it).
@@ -1618,7 +1618,7 @@ model says in a sentence or two what the conversation is about now, and the web 
 
 ## Suggestions
 
-*Added 2026-11-28 ([ADR 0035](../docs/decisions/0035-utility-model-tasks.md), its amendment of that day, ANR-1407).* After a
+*Added 2026-11-28 ([ADR 0035](../docs/architecture/09-architecture-decisions.md), its amendment of that day, ANR-1407).* After a
 job's final answer (`done` or `blocked`) the orchestrator's own model writes at most three things the person could say next,
 from the conversation's last exchange only. They are a card of their own, scoped to the job:
 `ACTIVITY_SNAPSHOT{messageId: "suggestions-<job>", activityType: "vymalo.suggestions", content: {job, suggestions, at}}`
@@ -1626,7 +1626,7 @@ from the conversation's last exchange only. They are a card of their own, scoped
 producer-initiated run of its own that holds it and closes at once; a run that holds nothing else is no turn.
 
 - **Under the last answer**, the chips of the newest job that has them (`suggestion-chips.tsx`). A tap **fills the message box**
-  with the suggestion's text and focuses it; it **never sends** and starts no run ([ADR 0013](../docs/decisions/0013-a2ui-generative-ui.md),
+  with the suggestion's text and focuses it; it **never sends** and starts no run ([ADR 0013](../docs/architecture/09-architecture-decisions.md),
   rule 7). The card of an older job is not drawn: a suggestion belongs to the job whose final answer it follows.
 - **Nothing else.** There is no `thread.suggestions` member of the snapshot and no field of the thread resource; the export
   holds the `thread_suggested` event with every other event, and a fork inherits none of its parent's suggestions (its own jobs
@@ -1636,7 +1636,7 @@ producer-initiated run of its own that holds it and closes at once; a run that h
 
 ## MCP servers attached to a conversation
 
-*Added 2026-10-02 ([ADR 0024](../docs/decisions/0024-mcp-tools-attached-per-conversation.md), MVP slice 8; PR-8 of plan 11).* A person
+*Added 2026-10-02 ([ADR 0024](../docs/architecture/09-architecture-decisions.md), MVP slice 8; PR-8 of plan 11).* A person
 attaches MCP servers (a web search, a documentation index) to a conversation from the composer, and the agent uses them from the
 next message on. The deployment lists what may be attached (`toolServers` of its configuration, [`config.md`](../docs/api/config.md#toolservers));
 a person cannot enter a URL. The web holds ids only: no URL, no header and no credential of a server is ever in the page. The
@@ -1700,14 +1700,14 @@ stateDiagram-v2
   (`Target.tools` of `ThreadAgent`), and on no other run (the orchestrator applies it only then). Choosing another agent drops what
   that agent may not have (the orchestrator would answer 422 for it), and a list read again that no longer has a server does too.
 - **An open thread** changes with `PUT /api/threads/{id}/tools` and the **whole set**, on every toggle, in any state of the thread,
-  finished ones included (a thread is a conversation, [ADR 0020](../docs/decisions/0020-a-thread-is-a-conversation.md): the set
+  finished ones included (a thread is a conversation, [ADR 0020](../docs/architecture/09-architecture-decisions.md): the set
   applies to the next message) and while the agent works. The truth is the log: `STATE_SNAPSHOT.thread.tools` from the stream, else
   `Thread.tools` of the resource, whichever has read further (`lib/servers.ts` `currentTools`), and the answer of the `PUT` stands
   until something newer than it says otherwise, so a toggle shows at once and does not flicker back. A refused change is the
   problem's `detail` above the box (`the server files is not offered for the agent adam`), and the chip is not drawn; more than
   16 is said before asking.
 - **The flag.** An agent whose card does not list `thread-tools/v1` is sent no tools. The web reads the capabilities document live
-  (`custom[<uri>]` is the signal, [ADR 0008](../docs/decisions/0008-platform-integration-via-a2a-extension.md)), on a new chat for
+  (`custom[<uri>]` is the signal, [ADR 0008](../docs/architecture/09-architecture-decisions.md)), on a new chat for
   the chosen agent and on a thread for its own, and says **before anything is sent**, as a warning line above the box: "Reviewer
   cannot use attached tools, so they will not be sent to it." The choice is kept (the thread keeps its servers; a person can take
   them off). A card that cannot be read is "Could not check whether Adam can use attached tools.", never "can" (fail closed); the
@@ -1732,7 +1732,7 @@ stateDiagram-v2
 
 ## Sending while the agent works
 
-*Added 2026-10-02 ([ADR 0036](../docs/decisions/0036-sending-while-an-agent-works.md), PR-15 of plan 11; the screens are in
+*Added 2026-10-02 ([ADR 0036](../docs/architecture/09-architecture-decisions.md), PR-15 of plan 11; the screens are in
 [DESIGN.md](DESIGN.md#sending-while-the-agent-works)).* While a thread is `queued`, `working` or `verifying` the box stays open: **Stop**
 is always there, and with text a split **Send** joins it: **Send** (Enter) is `steer`, **Stop and send** (Ctrl/⌘+Shift+Enter, or the menu
 beside Send) is `interrupt`. The orchestrator logs the message at once, with the `delivery` the core decides, and the projection ends
@@ -1807,7 +1807,7 @@ stateDiagram-v2
 
 ## Mentioning agents
 
-*Added 2026-10-03 ([ADR 0026](../docs/decisions/0026-agent-mentions-as-structured-references.md), PR-18 of plan 11; the screens are in
+*Added 2026-10-03 ([ADR 0026](../docs/architecture/09-architecture-decisions.md), PR-18 of plan 11; the screens are in
 [DESIGN.md](DESIGN.md#mentions)).* Typing an **@** that begins a word in the box opens the agents the person may mention; a pick writes
 the agent's label (`@<id>`) into the text and a structured reference into the message that goes out
 ([`mentions-v1.md`](../docs/api/mentions-v1.md)). The orchestrator checks the references before it writes anything; the addressed agent
@@ -1885,7 +1885,7 @@ stateDiagram-v2
   reload, another tab, a message sent while the agent worked) or, for a message this page sent through the runtime (a run does not hear
   its own message), from the store by the message's id. A reference the text does not bear out is not drawn.
 - **The warning** (`mentions-warning.tsx`), above the box when it holds a mention, from the addressed agent's live card
-  (`useAgentCapabilities`, [ADR 0008](../docs/decisions/0008-platform-integration-via-a2a-extension.md)): no `mentions/v1`, "X does not
+  (`useAgentCapabilities`, [ADR 0008](../docs/architecture/09-architecture-decisions.md)): no `mentions/v1`, "X does not
   use mentions, so it will not be told who you mentioned. The names stay in your message as text."; `mentions/v1` and no
   `thread-tools/v1`, "X will be told who you mentioned, but it cannot ask other agents."; a card that could not be read, "Could not
   check whether X can work with the agents you mentioned." (never "can"). Send is never disabled.
@@ -1907,7 +1907,7 @@ stateDiagram-v2
 
 ## Asked agents
 
-*Added 2026-10-03 ([ADR 0026](../docs/decisions/0026-agent-mentions-as-structured-references.md), PR-22 of plan 11; the screens are in
+*Added 2026-10-03 ([ADR 0026](../docs/architecture/09-architecture-decisions.md), PR-22 of plan 11; the screens are in
 [DESIGN.md](DESIGN.md#asked-agents)).* The agent a thread is addressed to may ask an agent the person mentioned to do part of the work
 (`ask_agent`, [`thread-tools-v1.md`](../docs/api/thread-tools-v1.md#ask_agent)); the asked agent may ask one more. The orchestrator tells
 each ask as a subagent (`sub-ask-<n>`) nested under the one that asked and as a `vymalo.ask` activity. The web draws **the activity**: one
@@ -1973,7 +1973,7 @@ stateDiagram-v2
 
 ## Subagents (child sessions)
 
-*Added 2026-11-20 (S4 of [#332](https://github.com/vymalo/another-agentic-system/issues/332); [ADR 0072](../docs/decisions/0072-child-sessions-are-nested-threads-followed-through-child-sessions-v1.md), [`child-sessions-v1.md`](../docs/api/child-sessions-v1.md); the design is in [DESIGN.md](DESIGN.md#subagents)).* An agent whose card lists `child-sessions/v1` can run a
+*Added 2026-11-20 (S4 of [#332](https://github.com/vymalo/another-agentic-system/issues/332); [ADR 0072](../docs/architecture/09-architecture-decisions.md), [`child-sessions-v1.md`](../docs/api/child-sessions-v1.md); the design is in [DESIGN.md](DESIGN.md#subagents)).* An agent whose card lists `child-sessions/v1` can run a
 helper in the background as a **session**, and a person can start one. The web says **subagent**; each is a **child thread** of its parent chat
 (`childOf`, `nestedUnder`), with a log of its own. Code: `src/features/sessions/{lib,hooks,components}`; the parsers (`lib/offer.ts`, `cards.ts`,
 `description.ts`, `refusals.ts`) read what the orchestrator says strictly and draw nothing they cannot read.
@@ -2052,7 +2052,7 @@ stateDiagram-v2
 
 ## Who you are and what you may do
 
-*Added 2026-10-02 (S17; [ADR 0033](../docs/decisions/0033-the-orchestrator-is-an-oauth2-resource-server.md)).* Roles map to
+*Added 2026-10-02 (S17; [ADR 0033](../docs/architecture/09-architecture-decisions.md)).* Roles map to
 permissions in the orchestrator; the web asks `GET /api/me` once per page load and follows the answer. **It is never a check.** The
 orchestrator refuses what a role may not do whatever the page shows, so a page that shows too much costs a 403 with the server's
 words, and one that cannot read `/api/me` (a 401 that is being left, a network error, an orchestrator from before roles) shows
@@ -2071,7 +2071,7 @@ everything, as before roles (`unknown` in `use-me.ts`). The rules are pure funct
 
 - **A thread is read-only for the person** (`threadAccess`) when no role of theirs holds `thread.write`, or when
   `agent.invoke` does not cover the thread's agent. **Nobody reads another person's thread, an administrator included**
-  ([ADR 0039](../docs/decisions/0039-nobody-reads-another-persons-thread.md), which reversed the "administrators read every thread" of
+  ([ADR 0039](../docs/architecture/09-architecture-decisions.md), which reversed the "administrators read every thread" of
   S17): a link to another's thread is the page of a thread that does not exist (`Thread not found`, a 404 for every role), so there
   is no "someone else's thread" to say. The message box is then a line, `Read only: your roles do not let you write in threads.`
   (a status: words and an eye, never only a colour; `read-only-notice.tsx`), with a **Read only** chip in the top bar (the eye, named and hinted "Read only"). Rename and
@@ -2097,10 +2097,10 @@ everything, as before roles (`unknown` in `use-me.ts`). The rules are pure funct
 ### Signing in again
 
 *Reworked 2026-10-04, on the owner's request ("Token refresh should work without a full page refresh"); until then any 401 left the
-page for the sign-in and the page, its stream and the message in the box were lost ([ADR 0033](../docs/decisions/0033-the-orchestrator-is-an-oauth2-resource-server.md),
+page for the sign-in and the page, its stream and the message in the box were lost ([ADR 0033](../docs/architecture/09-architecture-decisions.md),
 item 5 of the S17 notes, amended).*
 
-> **Two kinds of deployment** ([ADR 0054](../docs/decisions/0054-the-web-holds-its-own-tokens-dpop-bound-in-indexeddb.md)). The page asks
+> **Two kinds of deployment** ([ADR 0054](../docs/architecture/09-architecture-decisions.md)). The page asks
 > `GET /api/public/auth` once per load, before its first API call. A `404` (or a network error) is an **edge** deployment: everything
 > below, the cookie of oauth2-proxy, as it always was. A `200 {issuer, clientId, scope}` is **browser mode**, where the web holds its own
 > tokens: read [Signing in itself](#signing-in-itself-browser-mode) for what replaces the edge's pieces; the banner, the park, the three
@@ -2170,7 +2170,7 @@ stateDiagram-v2
 | Sign in | `openSignIn` (`session.ts`), the button's click | `window.open` of `<path>?rd=/signed-in` (`SIGNED_IN_PATH`), cut off from the page (`opener = null`), so the issuer's page cannot reach back. `/signed-in` (`app/signed-in`, `features/session/components/signed-in.tsx`) says `signed-in` on a `BroadcastChannel` and closes itself, or, in a window a script did not open, says so with a link to the chat. **The message is never believed**: the banner asks the edge |
 | Last resort | `redirectToSignIn` (`session.ts`) | The old full-page redirect, `<path>?rd=<this page's path, query and hash>`, **only** when the browser refuses the popup (the button's click), at most once in `REDIRECT_PAUSE_MS` (30 s, `sessionStorage`): a sign-in that does not help is a deployment that is wrong, and a loop of redirects would hide it, so the banner says "Signing in did not help a moment ago" (also when the session ends again within that pause of a popup sign-in, whether or not a redirect was held back). The shared page's own redirect for a link that is not public (`resolveShare`) is this function too |
 | Somebody else | `renewSession` (`session-refresh.ts`) | The edge's `userinfo` says whose session it is (`email`, else `user`, lower-cased; kept in memory, never shown). When a session comes back as **another person** than the page has been (a different person signed in in the popup or in another tab), nothing held is sent as them, a run's POST included: the held calls are **rejected** (`SessionChangedError`) and the page is read again (`navigation.reload()`, once). A message of the popup starts a **fresh** question after one already on its way (that one started before the cookie was set). A message sent while the agent works (`sendWhileWorking`) that is held is let go when the page stops (`ThreadAgent.stop()` aborts it) |
-| Never | `readerApi` (`client.ts`), the public reader's `ThreadAgent` | A shared page's client is plain `openapi-fetch` ([ADR 0040](../docs/decisions/0040-thread-sharing-by-revocable-link.md)): a 401 is a question there (the public route is tried next), never a session that ended, so nothing is asked of the edge, no banner, no sign-in |
+| Never | `readerApi` (`client.ts`), the public reader's `ThreadAgent` | A shared page's client is plain `openapi-fetch` ([ADR 0040](../docs/architecture/09-architecture-decisions.md)): a 401 is a question there (the public route is tried next), never a session that ended, so nothing is asked of the edge, no banner, no sign-in |
 
 #### Why a 401 happens
 
@@ -2231,7 +2231,7 @@ only by a request to `/oauth2/*`, which the page now makes. Storing sessions in 
 then a ticket) would make the dropped `Set-Cookie` harmless and stop the repeated redeem on every call; it is *unverified* here and
 costs a Redis. Both `--cookie-refresh` (shorter than the token) and the realm's *SSO Session Idle* (longer than a person is away)
 remain deployment settings; the web does not read them. The dev stack sets no `--cookie-refresh`, its mock issuer hands out no
-refresh token and its tokens last an hour ([ADR 0033](../docs/decisions/0033-the-orchestrator-is-an-oauth2-resource-server.md) S16
+refresh token and its tokens last an hour ([ADR 0033](../docs/architecture/09-architecture-decisions.md) S16
 item 6), so there a question to `/oauth2/userinfo` is a 200 that changes nothing, and the ended state is reached by clearing the cookie.
 
 *Verified 2026-10-02 (S16)*, against oauth2-proxy v7.15.5 with the dev stack's flags: both `/oauth2/start` and `/oauth2/sign_in` take
@@ -2327,7 +2327,7 @@ share reader with no token and no database, and zero CSP violations throughout; 
 
 ## Share a conversation
 
-*Added 2026-10-03 (S-B3; [ADR 0040](../docs/decisions/0040-thread-sharing-by-revocable-link.md), build step 2).* The owner of a thread can
+*Added 2026-10-03 (S-B3; [ADR 0040](../docs/architecture/09-architecture-decisions.md), build step 2).* The owner of a thread can
 share it by a link that they can take back: people with the link **read** it, as it goes on, and cannot write in it. A thread is private
 until it is shared, and what it may be shared as is capped by the deployment (`disabled`, `internal`: people who are signed in, or
 `public`: anybody). The orchestrator holds the cap, the permission and the link; the web asks and shows (`src/features/sharing/`).
@@ -2373,7 +2373,7 @@ until it is shared, and what it may be shared as is capped by the deployment (`d
   signed-in route, forgotten by that route's 401; storage that cannot be read says no; in [browser mode](#signing-in-itself-browser-mode) a sign-in stored in IndexedDB counts too, read without opening anything, and a reader with none gets a 401 made in the page, not a request). A browser **that has had one** asks `GET /api/shared/{token}`
   first; a **401** (not signed in) is tried as `GET /api/public/shared/{token}`. A browser **that never has** (a visitor who followed a link) asks the
   **public route first**, so the edge's 401 of the signed-in route is never met just to be refused, and no token is sent either way
-  ([ADR 0040](../docs/decisions/0040-thread-sharing-by-revocable-link.md)); a 404 there (a link that is not public, or a signed-in person whose browser
+  ([ADR 0040](../docs/architecture/09-architecture-decisions.md)); a 404 there (a link that is not public, or a signed-in person whose browser
   forgot) is followed by the signed-in route, and a 401 *there* is the one place a visitor meets one. A wrong hint costs a request, never the answer, with one exception: a signed-in person whose browser has no hint (new, or its site data cleared) who opens a *public* link reads it as anybody (no file cards, an owner not sent to their thread) until the app has been used there once. If both say no, a **404** of the public
   route or a 401 of the signed-in one, the browser goes to `NEXT_PUBLIC_SIGN_IN_PATH?rd=/s/<token>` (the same opt-in and
   pause as [Signing in again](#signing-in-again): the reader's client never goes to sign-in on its first 401, because that 401 is a question, not an
@@ -2588,7 +2588,7 @@ action with a message; `413` over the sizes; `409` a run open or the thread fini
 
 ### The UI catalog
 
-[ADR 0023](../docs/decisions/0023-ui-component-catalog-as-an-a2a-extension.md), [ADR 0075](../docs/decisions/0075-a2ui-v1-0-cutover.md),
+[ADR 0023](../docs/architecture/09-architecture-decisions.md), [ADR 0075](../docs/architecture/09-architecture-decisions.md),
 contract [`docs/api/ui-catalog-v2.md`](../docs/api/ui-catalog-v2.md). The web **defines** the components an agent may name
 beyond the basic vocabulary, tells every thread about them once, and refuses visibly what it cannot draw.
 
@@ -2865,12 +2865,12 @@ stateDiagram-v2
 
 Rendering in an `<img>` was checked in Chromium for ten kinds (flowchart, sequence, class, state, entity relationship, Gantt, pie,
 mind map, timeline, git graph: `e2e/cards.spec.ts`, the mock's `mermaid-kinds`); `neo`, mermaid 12's default look, draws drop
-shadows, so the app asks for `classic`. A future Content-Security-Policy ([ADR 0013](../docs/decisions/0013-a2ui-generative-ui.md), open
+shadows, so the app asks for `classic`. A future Content-Security-Policy ([ADR 0013](../docs/architecture/09-architecture-decisions.md), open
 question 38) must allow `img-src data:` for it, or this component moves to `blob:` URLs.
 
 ### Files the agent made, and `Image`
 
-[ADR 0032](../docs/decisions/0032-files-from-agents-live-in-an-artifact-store.md): an agent can hand over a file (a chart, an
+[ADR 0032](../docs/architecture/09-architecture-decisions.md): an agent can hand over a file (a chart, an
 export, a report), the orchestrator keeps it in its artifact store, and the log has a `vymalo.artifact` with `kind: "file"` and
 the reference (`href`, `sha256`, `size`, `filename?`, `preview`: [`agui.md`](../docs/api/agui.md#typed-artifacts)). The web draws
 it (`components/cards/kept-file-card.tsx`, `lib/files.ts`), lists it in the panel's Sources tab and lets an agent place an image
@@ -3053,7 +3053,7 @@ panel's tabs, the menus' items (an icon and their words: a menu is where a perso
 React SVG components under `components/brand/` (`github-mark.tsx`, `opencode-mark.tsx`, on the frame of `brand-svg.tsx`); `brand-marks.ts` lists them. Each draws
 the brand's paths in `currentColor` and nothing else (no colour of ours, no script, no link, nothing fetched, so the CSP and the offline export are as before), is
 decoration until it is given a `title` (then an image of that name), and says in its header where it came from and on what terms. **A mark's terms are checked
-before it is added** and written down as *verified* or *unverified* ([ADR 0049](../docs/decisions/0049-the-coder-is-shown-as-adam-agents-may-have-aliases.md),
+before it is added** and written down as *verified* or *unverified* ([ADR 0049](../docs/architecture/09-architecture-decisions.md),
 amended 2026-10-11, and the repository's `third-party-notices.md`):
 
 | Mark | Verdict (2026-10-11) | Basis |
@@ -3074,8 +3074,8 @@ amended 2026-10-11, and the repository's `third-party-notices.md`):
 
 ## Theme
 
-The person chooses **System** (the default: it follows the device), **Light** or **Dark** ([ADR 0011](../docs/decisions/0011-web-shadcn-tailwind-feature-layout.md),
-amended 2026-11-14; [ADR 0067](../docs/decisions/0067-the-plan-to-librechat-grade-and-the-client-agnostic-rule.md), slice 5). It is a display preference of
+The person chooses **System** (the default: it follows the device), **Light** or **Dark** ([ADR 0011](../docs/architecture/09-architecture-decisions.md),
+amended 2026-11-14; [ADR 0067](../docs/architecture/09-architecture-decisions.md), slice 5). It is a display preference of
 **this device and of this client**: it is kept in `localStorage` (`chat.theme`) and nowhere else, no API route or field carries it, and another client
 of the same API keeps its own. The client-agnostic rule is met by there being nothing to implement.
 
@@ -3151,7 +3151,7 @@ The person picks the language the page and their messages are in, from the langu
 It is a preference of **this device and of this client**, like the theme: kept in `localStorage` (`chat.lang`) and nowhere else, no API
 field carries it, and another client of the same API keeps its own. **The interface itself is not translated** (out of scope for this
 change): the choice says which language the person reads, and what their messages tell the agent — the one thing an agent is told about
-it (`forwardedProps["vymalo.locale"]`, `locale/v1`, [ADR 0085](../docs/decisions/0085-the-interface-language-travels-with-the-message-as-a-hint.md)).
+it (`forwardedProps["vymalo.locale"]`, `locale/v1`, [ADR 0085](../docs/architecture/09-architecture-decisions.md)).
 
 ```mermaid
 sequenceDiagram
@@ -3407,7 +3407,7 @@ Playwright uses the browser Playwright pins (`@playwright/test` is pinned exactl
 rename, export, cancel) and the AG-UI routes (run, connect with `Last-Event-ID` and `?mode=run`, capabilities). It
 keeps an event log per thread, plays a script against it, and shows it as AG-UI through
 `mock/projection.ts`, its copy of the orchestrator's projection. `mock/server.contract.test.ts`
-validates every response and every AG-UI frame against the contract and the vendored AG-UI schema. The mock plays the person's own list as the orchestrator does (ADR 0042, 0043): ranks it keeps itself (a new chat, a pin and an unpin go on top; `place` between two rows), `GET /api/threads` with `order=rail` and `archived=…`, `PATCH /api/threads/{id}/rail` (`bad_anchor`, `nested_row`, `nested: true` a 422) and `DELETE /api/threads/{id}` (`409 thread_active` while a thread or an edit of it works, `404` the second time, `403` without `thread.delete`, which the `user`, `admin`, `limited` and `capped` profiles hold and `read-only` does not; a fork is kept, whole, in its parent's place; its edits go with it), and a fork is nested under the thread the person sees. `POST /__mock/config?user=<e-mail>` makes a session a person of its own with the profile's roles, so that a test has a list no other test writes to (`aPerson` in `e2e/helpers.ts`). The mock plays `forkThread` and `listBranches` (and the list's `branches=include`), and its projection reads the fork goldens (`fork`, `fork-blocked`: the copied events, `thread_forked`, the fork's own life) and tells the golden stream (`mock/golden.test.ts`). Its projection also reads the `tools-attach` golden (MCP servers attached to a thread, [ADR 0024](../docs/decisions/0024-mcp-tools-attached-per-conversation.md): `thread.tools` in every snapshot and a `vymalo.tools` card, ids only) and the `tools-relay` golden (a relayed call of such a server's tool as one `vymalo.step` with `icon: mcp-server:<id>`, its input and output); the mock server has no route to attach one yet, which the composer's picker brings.
+validates every response and every AG-UI frame against the contract and the vendored AG-UI schema. The mock plays the person's own list as the orchestrator does (ADR 0042, 0043): ranks it keeps itself (a new chat, a pin and an unpin go on top; `place` between two rows), `GET /api/threads` with `order=rail` and `archived=…`, `PATCH /api/threads/{id}/rail` (`bad_anchor`, `nested_row`, `nested: true` a 422) and `DELETE /api/threads/{id}` (`409 thread_active` while a thread or an edit of it works, `404` the second time, `403` without `thread.delete`, which the `user`, `admin`, `limited` and `capped` profiles hold and `read-only` does not; a fork is kept, whole, in its parent's place; its edits go with it), and a fork is nested under the thread the person sees. `POST /__mock/config?user=<e-mail>` makes a session a person of its own with the profile's roles, so that a test has a list no other test writes to (`aPerson` in `e2e/helpers.ts`). The mock plays `forkThread` and `listBranches` (and the list's `branches=include`), and its projection reads the fork goldens (`fork`, `fork-blocked`: the copied events, `thread_forked`, the fork's own life) and tells the golden stream (`mock/golden.test.ts`). Its projection also reads the `tools-attach` golden (MCP servers attached to a thread, [ADR 0024](../docs/architecture/09-architecture-decisions.md): `thread.tools` in every snapshot and a `vymalo.tools` card, ids only) and the `tools-relay` golden (a relayed call of such a server's tool as one `vymalo.step` with `icon: mcp-server:<id>`, its input and output); the mock server has no route to attach one yet, which the composer's picker brings.
 The mock also **stands in for the edge's own two routes** that the page's session refresh and sign-in use (`mock/server.ts`;
 `next.config.ts` forwards `/oauth2/*` to it, for `MOCK_API_ORIGIN` only): `GET /oauth2/userinfo` answers 200 for a session and refreshes a
 stale one, 401 (plain `Unauthorized`) for none, as oauth2-proxy does; `GET /oauth2/start?rd=<path>` signs the session in and redirects to
@@ -3428,7 +3428,7 @@ the loopback redirect `http://127.0.0.1:<any port>/callback` as Keycloak does, a
 the orchestrator's `server.cors` does (`mock/desktop-mode.test.ts`).
 Without the switch the mock is the edge deployment above, unchanged.
 
-The mock's default agent is **Adam** (`adam`, alias `coder`: [ADR 0049](../docs/decisions/0049-the-coder-is-shown-as-adam-agents-may-have-aliases.md)), like the stack's: `GET /api/agents` lists it under `adam` with `aliases: ["coder"]`, a run on `/agui/agents/coder` is a run of Adam and creates the thread under `adam`, and the page names an agent by its id *or* an alias (`useAgentNames`, `selectedAgent`, `requestedAgent` and the mention search), because a thread keeps the id it was created with. The goldens of `docs/api/examples` were recorded with a stand-in agent called `coder`, so `mock/golden.test.ts` reads the mock's `adam` as `coder` when it compares.
+The mock's default agent is **Adam** (`adam`, alias `coder`: [ADR 0049](../docs/architecture/09-architecture-decisions.md)), like the stack's: `GET /api/agents` lists it under `adam` with `aliases: ["coder"]`, a run on `/agui/agents/coder` is a run of Adam and creates the thread under `adam`, and the page names an agent by its id *or* an alias (`useAgentNames`, `selectedAgent`, `requestedAgent` and the mention search), because a thread keeps the id it was created with. The goldens of `docs/api/examples` were recorded with a stand-in agent called `coder`, so `mock/golden.test.ts` reads the mock's `adam` as `coder` when it compares.
 
 The first word of the first message picks the script, the same words as the orchestrator's fake agent:
 
@@ -3531,7 +3531,7 @@ makes a finished thread of that many turns for the session's person at once, one
 job marker, two tool steps with their input and output, the branch and checks artifacts, a Markdown answer with a code block, a pull request card in every
 fifth; `longThreadTurn` in `mock/scripts.ts`). The answer is `201 {threadId, turns, lastSeq}`; `mock/long-thread.test.ts` checks it against the stream.
 
-**Subagents** (child sessions, [ADR 0072](../docs/decisions/0072-child-sessions-are-nested-threads-followed-through-child-sessions-v1.md), `mock/sessions.ts`, contract [`child-sessions-v1.md`](../docs/api/child-sessions-v1.md)): a helper an agent runs as a session is a **child thread**, and a person starts, talks to and closes one.
+**Subagents** (child sessions, [ADR 0072](../docs/architecture/09-architecture-decisions.md), `mock/sessions.ts`, contract [`child-sessions-v1.md`](../docs/api/child-sessions-v1.md)): a helper an agent runs as a session is a **child thread**, and a person starts, talks to and closes one.
 
 | What | How the mock does it |
 |---|---|
@@ -3608,7 +3608,7 @@ sign-in start from ([Signing in again](#signing-in-again)). Next inlines it at b
 submit to besides itself, which in browser mode is the issuer's ([Signing in itself](#signing-in-itself-browser-mode)); empty by default. Caddy reads it
 when it starts and writes it into the policy header **as it is**: it is trusted operator input, never a person's (the chart derives it from `auth.issuer`
 and refuses anything but one `https://host[:port]` origin, `deploy/chart/templates/_validate.tpl`; `scripts/serve-static.ts` drops what is not an origin). `NEXT_PUBLIC_BUILD_REVISION` is another (the workflow passes the commit sha; empty by default): the build the web sends with an export,
-as `X-Web-Revision` ([ADR 0053](../docs/decisions/0053-a-thread-export-says-which-builds-made-it.md)). The caddy binary carries the file capability
+as `X-Web-Revision` ([ADR 0053](../docs/architecture/09-architecture-decisions.md)). The caddy binary carries the file capability
 `cap_net_bind_service`: a pod that drops every capability must keep `NET_BIND_SERVICE` for it to start (the chart does, as for the edge).
 
 The install stage copies `patches/` next to the lockfile: `patchedDependencies` must be on disk when pnpm

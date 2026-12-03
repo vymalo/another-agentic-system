@@ -2,18 +2,18 @@
 
 `PlatformClientCertificates` from an OpenBao PKI secrets engine: the orchestrator's **workload
 certificate**, the identity it presents to the Platform API on the TLS connection (ANR-809,
-[ADR 0110](../../../docs/decisions/0110-the-orchestrator-presents-its-workload-certificate-to-the-platform.md)).
+[ADR 0110](../../../docs/architecture/09-architecture-decisions.md)).
 
 ## Where it sits
 
 An **adapter** of the `PlatformClientCertificates` port in [`orch-ports`](../ports/README.md)
-([ADR 0009](../../../docs/decisions/0009-swappable-implementations-at-build-time.md)). The port is a
+([ADR 0009](../../../docs/architecture/09-architecture-decisions.md)). The port is a
 second, additive sibling of `PlatformCredentials` (a bearer token), never a fallback of it: a provisioner
 is built with one mode or the other. [`orch-provisioner-platform`](../provisioner-platform/README.md)
 asks this adapter for the certificate before **every** request and presents it on the TLS connection; the
 binary composes the two (Cargo feature `provisioner-platform`, `provisioner.credentials.type:
 openbao-pki`). Nothing of OpenBao's crates is a dependency
-([ADR 0007](../../../docs/decisions/0007-protocol-only-dependencies.md)): the adapter speaks HTTP and JSON.
+([ADR 0007](../../../docs/architecture/09-architecture-decisions.md)): the adapter speaks HTTP and JSON.
 
 It is the certificate of **this one use**. It is not the certificate that signs prompts (ANR-718): that is
 another PKI role, another key and another lifetime.

@@ -4,12 +4,12 @@
 - **Status:** 🚧 planned · **proposed (2026-11-27), card ANR-996; nothing is built on either side.** The agent's half is decided
   ([adam-rs ADR 0068](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0068-adam-signs-its-own-history.md),
   accepted 2026-11-22, slice T4) and **not built**; the orchestrator reads no row. This page and
-  [ADR 0111](../decisions/0111-the-orchestrator-verifies-the-rows-an-agent-signs-and-sends-them-back-on-a-fork.md) are
+  [ADR 0111](../architecture/09-architecture-decisions.md) are
   the orchestrator's side, **proposed, with no owner decision yet**. The scenario is ANR-914's `dev/signed-turns-real-e2e.sh`, *unbuilt*.
 - **Defined by:** adam-rs writes the rows and their signatures; this system writes what a client does with them.
   **Used by:** agents that sign their own history (adam, when the deployment turns it on), and the orchestrator.
-- **Not this:** the prompt a person signs ([ADR 0087](../decisions/0087-a-signing-app-signs-each-prompt-and-the-orchestrator-refuses-an-unsigned-one.md)),
-  the prompt statement and a run's certificate ([ADR 0101](../decisions/0101-a-cloud-runs-model-calls-are-signed-for-the-run-and-the-injector-stays-for-custom-cases.md)),
+- **Not this:** the prompt a person signs ([ADR 0087](../architecture/09-architecture-decisions.md)),
+  the prompt statement and a run's certificate ([ADR 0101](../architecture/09-architecture-decisions.md)),
   or [`signed-tool-requests-v1.md`](signed-tool-requests-v1.md). They are other keys and other `typ`s.
 
 ## Purpose
@@ -86,7 +86,7 @@ entry as it is:
 ```
 
 - `keys` is a list of Ed25519 public keys (RFC 7517); a member `d` makes the set invalid. Each `kid` is the key's reference
-  `vault:<name>#v<n>` (adam ADR 0068, decision 7; the form is [ADR 0083](../decisions/0083-trusted-components-the-agent-names-and-the-client-draws.md)'s,
+  `vault:<name>#v<n>` (adam ADR 0068, decision 7; the form is [ADR 0083](../architecture/09-architecture-decisions.md)'s,
   amended 2026-11-21), **or the key's RFC 7638 thumbprint when `TURN_SIGNING_KEY_ID` is unset**. During a rotation the set
   holds the previous version too; a key stays in the set after its private half is gone, so older rows verify.
 - `revoked` is the list of ids no longer accepted. A row signed by one is refused wherever it appears.
@@ -95,7 +95,7 @@ entry as it is:
   ADR 0068 amended 2026-11-25), and ADR 0101 gives a run an in-memory key with a leaf of its own. v1 looks the `kid` up in
   this set and **does not trust `x5c`**: a row signed that way whose `kid` is not in the set is refused `unknown_key`. Verifying
   it against the agents intermediate, with the leaf's run equal to `run` and its person equal to the thread's owner, is
-  [ADR 0111](../decisions/0111-the-orchestrator-verifies-the-rows-an-agent-signs-and-sends-them-back-on-a-fork.md) open question 4.
+  [ADR 0111](../architecture/09-architecture-decisions.md) open question 4.
 - The orchestrator reads the card live on every send and never caches the set. A card whose `params` do not have this shape
   is read as "not listed". A deployment may also pin the agent's turn keys in its configuration (key name open, ADR 0111
   question 2); a pinned set wins over the card.
@@ -203,7 +203,7 @@ history at the fork point** (adam signs again after a compaction or a shortening
 no rows and continues as text. adam verifies them under the source run, then
 signs them again under the new run, so every signature of a run names that run. Rows of another person's conversation are
 `-32602` (`InvalidParams`) and nothing is written. If the rows are refused, **or the source thread was deleted
-([ADR 0043](../decisions/0043-deleting-a-thread-erases-it.md)) and none exist**, the fork continues as it does today, with the
+([ADR 0043](../architecture/09-architecture-decisions.md)) and none exist**, the fork continues as it does today, with the
 history as text (which the agent reads as a person's words), and a refusal is logged. Without the extension nothing changes.
 
 ## Security notes

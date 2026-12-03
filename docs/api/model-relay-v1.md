@@ -7,10 +7,10 @@
   Original status text: The direction is the owner's (the quote below, and the shape he listed: an OpenAI-compatible endpoint per thread, the card
   declares it, the message metadata carries `{url, token, expiresAt, models}`, `POST {url}/v1/chat/completions` and `/v1/models`, the orchestrator forwards with its own key, records usage, enforces a
   budget, lets the person pick the model, passes SSE through, no key in A2A). Every other name, status code and default here is proposed.
-- **Decided in:** [ADR 0063](../decisions/0063-an-openai-compatible-model-endpoint-per-thread-on-the-orchestrator.md); the optional-extension pattern is
-  [ADR 0008](../decisions/0008-platform-integration-via-a2a-extension.md), the endpoint and token follow [`thread-tools/v1`](thread-tools-v1.md), the usage record is
-  [`usage/v1`](usage-v1.md)'s event ([ADR 0056](../decisions/0056-token-usage-per-model-call.md)), the named model endpoints are [ADR 0005](../decisions/0005-openai-compatible-model-endpoint.md) and
-  [ADR 0035](../decisions/0035-utility-model-tasks.md).
+- **Decided in:** [ADR 0063](../architecture/09-architecture-decisions.md); the optional-extension pattern is
+  [ADR 0008](../architecture/09-architecture-decisions.md), the endpoint and token follow [`thread-tools/v1`](thread-tools-v1.md), the usage record is
+  [`usage/v1`](usage-v1.md)'s event ([ADR 0056](../architecture/09-architecture-decisions.md)), the named model endpoints are [ADR 0005](../architecture/09-architecture-decisions.md) and
+  [ADR 0035](../architecture/09-architecture-decisions.md).
 - **Served by:** the orchestrator (a surface). **Used by:** agents whose card lists the extension (adam-rs needs a client side: a model provider whose base URL and key come from the message).
 
 ## Purpose
@@ -150,7 +150,7 @@ Every other member passes untouched: `messages`, `tools`, `tool_choice`, `parall
 member this page does not know. **Tool calls and reasoning fields pass through both ways and are never read, rewritten, filtered or logged:** `tool_calls` and the `tool` role in a request, `tool_calls`,
 `reasoning_content` or `reasoning` (the name varies by provider, *unverified*) in a response or a delta. The relay executes no tool: a tool call goes back to the agent. No person's identifier is added to the request.
 
-The upstream request is `POST {baseUrl}/chat/completions` of the model's named endpoint ([ADR 0035](../decisions/0035-utility-model-tasks.md)), with the orchestrator's key, `Content-Type: application/json`,
+The upstream request is `POST {baseUrl}/chat/completions` of the model's named endpoint ([ADR 0035](../architecture/09-architecture-decisions.md)), with the orchestrator's key, `Content-Type: application/json`,
 the client's `Accept` and nothing else of the client's headers. No redirect is followed.
 
 **The answer** is the upstream's status and body, byte for byte (a streamed answer chunk by chunk, no buffering beyond a chunk, `Content-Type: text/event-stream`, `Cache-Control: no-store`,
@@ -195,7 +195,7 @@ The person's pick is made in the web, per thread, and sent per message: [section
 
 ## 6. Usage and the budget
 
-**Usage.** The orchestrator sees the upstream's own `usage`, so the relay records each call itself as one `model_usage` event ([ADR 0056](../decisions/0056-token-usage-per-model-call.md)): the job, the agent, the
+**Usage.** The orchestrator sees the upstream's own `usage`, so the relay records each call itself as one `model_usage` event ([ADR 0056](../architecture/09-architecture-decisions.md)): the job, the agent, the
 job's task for that agent (read from the ledger), a call id `relay-<jti>-<n>`, the path (empty for `main`, `["ask-<n>"]` for an asked agent), `model` (our id), `inputTokens`, `outputTokens`, `totalTokens`,
 `reasoningTokens`, `cachedInputTokens` and `contextWindow` when known (the configured one). The usual names map as `prompt_tokens`, `completion_tokens`, `total_tokens`, `completion_tokens_details.reasoning_tokens`,
 `prompt_tokens_details.cached_tokens` (*unverified*: the provider's API reference answered 403 on 2026-10-11, and a gateway may name them otherwise; a member that is absent is left out). The idempotency key is
@@ -284,7 +284,7 @@ What a build is tested for (the orchestrator's fake agent and a WireMock model s
 ## Verified and unverified (2026-10-11)
 
 *Verified 2026-10-11 in this repository:* the named endpoints and their `baseUrl` (up to and not including `/chat/completions`), key and timeout ([`config.md`](config.md), `orchestrator/crates/model-openai/README.md`); the thread token
-and endpoint rules this page reuses ([`thread-tools-v1.md`](thread-tools-v1.md)); the `model_usage` event ([ADR 0056](../decisions/0056-token-usage-per-model-call.md)).
+and endpoint rules this page reuses ([`thread-tools-v1.md`](thread-tools-v1.md)); the `model_usage` event ([ADR 0056](../architecture/09-architecture-decisions.md)).
 
 *Unverified:* the names of the usage members, the usage-bearing last chunk of `stream_options.include_usage` and the exact error envelope of OpenAI's API (its reference answered HTTP 403 to the fetch tool on 2026-10-11,
 so nothing was re-read); that the gateways ADR 0005 names (EAIG, AISIX) pass `stream_options` and report usage the same way; the provider-specific names of the reasoning fields; and the adam-rs client side, which is

@@ -28,7 +28,7 @@ namespaces) also bind this system directly.
 | 14 | **Recursive re-chown on every start.** The default `fsGroupChangePolicy` walks the whole volume. | `fsGroupChangePolicy: OnRootMismatch` on anything with a large volume. |
 
 > **Note (2026-09-29).** Lesson 1 stays a requirement, and
-> [ADR 0015](decisions/0015-control-plane-and-workers-on-adam-rs.md) partly reopens it on purpose: an
+> [ADR 0015](architecture/09-architecture-decisions.md) partly reopens it on purpose: an
 > orchestrator worker may host adam agents in-process, including agents that run builds and tools.
 > The mitigations are in that ADR: the feature is off by default, worker pods are separate from
 > control-plane pods, resource limits apply, and sandboxing is the agent's job.

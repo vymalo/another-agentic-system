@@ -2,13 +2,13 @@
 
 The `Authenticator` over OAuth2 bearer tokens: a JWT signed by the issuer, validated here against the issuer's
 keys, so that the orchestrator is an OAuth2 resource server and trusts no header a client can send. With `auth.dpop`
-it also takes tokens **bound to the client's key** (DPoP, RFC 9449, [ADR 0054](../../../docs/decisions/0054-the-web-holds-its-own-tokens-dpop-bound-in-indexeddb.md)).
+it also takes tokens **bound to the client's key** (DPoP, RFC 9449, [ADR 0054](../../../docs/architecture/09-architecture-decisions.md)).
 
 ## Where it sits
 
 An **adapter** of the `Authenticator` port in [`orch-ports`](../ports/README.md)
-([ADR 0009](../../../docs/decisions/0009-swappable-implementations-at-build-time.md),
-[ADR 0033](../../../docs/decisions/0033-the-orchestrator-is-an-oauth2-resource-server.md)). Only the binary
+([ADR 0009](../../../docs/architecture/09-architecture-decisions.md),
+[ADR 0033](../../../docs/architecture/09-architecture-decisions.md)). Only the binary
 ([`orchestrator`](../../bin/orchestrator/README.md)) depends on it, behind the Cargo feature `auth-jwt` (on by
 default), and builds one for `auth.mode: jwt` and `jwt_or_proxy_header`. Depends on
 [`orch-core`](../core/README.md) and [`orch-ports`](../ports/README.md); the signatures are checked by

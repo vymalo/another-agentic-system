@@ -6,7 +6,7 @@
   below), `orch-surface-thread-tools` (the route, the guard, `get_ui_catalog`, the seam for later tools), the binary's
   `thread-tools` surface and `THREAD_TOOLS_*` settings, and the grant in the A2A message (the adapter mints at send
   time, only for an agent whose live card lists the extension). `turn_output` (an agent announces its answer,
-  [ADR 0031](../decisions/0031-working-text-and-the-turns-answer.md) amendment of 2026-10-02) is built, below.
+  [ADR 0031](../architecture/09-architecture-decisions.md) amendment of 2026-10-02) is built, below.
   **Built 2026-10-02 (slice 8, first half):** the servers a person attaches to a thread (the configuration, the events
   and the API: [below](#what-is-attached-and-by-whom)) and the `attached` member of the message
   ([below](#the-attached-member)). **Built 2026-10-02 (slice 8, second half):** the relay of the attached servers' tools (their `_meta`, the
@@ -15,11 +15,11 @@
   default). **Built 2026-10-03 (slice 10, PR-21):** `ask_agent` with the `ask:<n>` callers (`AskTools` in
   `orch-surface-thread-tools`, `App::ask`, the guard's rule 8 for an asked agent, the `asks.*` configuration, the
   projection), [below](#ask_agent); what the adam-rs side does with it is that repository's PR. **Built 2026-10-15
-([ADR 0046](../decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md), slice 5a):** the servers a
+([ADR 0046](../architecture/09-architecture-decisions.md), slice 5a):** the servers a
 person added themselves, attached to their threads and relayed with a fresh credential for every request,
 [below](#a-persons-own-servers). **Built 2026-10-17:** the `person` member of an asked agent's message, what the person
 said in the thread ([below](#the-person-member);
-[ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md#status-note-2026-10-17-fourth-an-asked-agent-is-told-what-the-person-said)). **Built 2026-10-14 (6a):** `request_upload`, offered only while the
+[ADR 0026](../architecture/09-architecture-decisions.md)). **Built 2026-10-14 (6a):** `request_upload`, offered only while the
   deployment offers uploads ([`uploads-v1.md`](uploads-v1.md#3-the-tool-request_upload), whose status is its own).
   **Run against the real agent image:** with the `chat` agent on the then pinned adam (`sha-9f90f1e`, a scripted model),
   `dev/tools-e2e.sh` (the card, an attached server's tool relayed, the detach), `dev/mentions-e2e.sh` (`ask_agent`; the asked
@@ -27,11 +27,11 @@ said in the thread ([below](#the-person-member);
   46075358410, 2026-11-27); no run on the current pin `5883708` was checked, and no `dev/` scenario runs `request_upload`.
   The tools that [`memory-v1.md`](memory-v1.md) and [`windows-v1.md`](windows-v1.md) propose for this endpoint are those pages'
   own, planned, and not part of this status.
-- **Decided in:** the status notes of [ADR 0023](../decisions/0023-ui-component-catalog-as-an-a2a-extension.md) (the
-  endpoint, the token, the refetch), [ADR 0024](../decisions/0024-mcp-tools-attached-per-conversation.md) (the relay)
-  and [ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md) (`ask_agent`); a second MCP endpoint
-  beside the one of [ADR 0019](../decisions/0019-mcp-server-over-streamable-http.md); the optional-extension pattern
-  is [ADR 0008](../decisions/0008-platform-integration-via-a2a-extension.md).
+- **Decided in:** the status notes of [ADR 0023](../architecture/09-architecture-decisions.md) (the
+  endpoint, the token, the refetch), [ADR 0024](../architecture/09-architecture-decisions.md) (the relay)
+  and [ADR 0026](../architecture/09-architecture-decisions.md) (`ask_agent`); a second MCP endpoint
+  beside the one of [ADR 0019](../architecture/09-architecture-decisions.md); the optional-extension pattern
+  is [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Served by:** the orchestrator. **Used by:** agents whose card lists the extension.
 - **Closes:** [open questions](../open-questions.md) 34 (where `ask_agent` lives), 35 (the relay) and 36 (the
   refetch's transport).
@@ -41,8 +41,8 @@ said in the thread ([below](#the-person-member);
 Give an agent, for the thread it is working on, **one MCP endpoint** through which it reaches what the orchestrator
 holds for that thread: the UI catalog (slice 3), the tools the person attached (slice 8), and the other agents it may
 ask (slice 10). The agent needs no other credential, and no credential of a tool server ever travels in an A2A message
-or reaches the event log or the outbox ([ADR 0024](../decisions/0024-mcp-tools-attached-per-conversation.md)). The
-orchestrator sees each call, so it can report it as a step ([ADR 0025](../decisions/0025-nested-steps-events-carry-their-source-path.md)).
+or reaches the event log or the outbox ([ADR 0024](../architecture/09-architecture-decisions.md)). The
+orchestrator sees each call, so it can report it as a step ([ADR 0025](../architecture/09-architecture-decisions.md)).
 
 An agent whose card does not list the extension gets nothing and works as it does today.
 
@@ -145,7 +145,7 @@ export, every AG-UI frame of the runs and, on Postgres, **every row of every tab
 test that makes the adapter log the metadata fails.
 
 **An ask is never sent without the grant** (*2026-10-17*,
-[ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md#status-note-2026-10-17-second-an-ask-never-goes-out-without-its-grant)).
+[ADR 0026](../architecture/09-architecture-decisions.md)).
 The rule above has one exception: a message whose grant names an asked agent (`caller = ask:<n>`), to a card that lists the
 extension, is sent with the grant or not at all. When no token can be minted (a mint error, which is a bug; or a worker replica
 started from a configuration that omits `threadTools` while the control plane still serves the endpoint: the configuration is
@@ -159,7 +159,7 @@ is still sent without the grant in that case, and a card without the URI still g
 ### The `attached` member
 
 *Built 2026-10-02 (slice 8, first half).* When MCP servers are attached to the thread
-([ADR 0024](../decisions/0024-mcp-tools-attached-per-conversation.md)), the metadata above also has `attached`:
+([ADR 0024](../architecture/09-architecture-decisions.md)), the metadata above also has `attached`:
 
 ```json
 {"https://agents.vymalo.com/a2a/extensions/thread-tools/v1": {
@@ -199,7 +199,7 @@ attached. The relay is built, 2026-10-02: see below.)*
 
 ### The `person` member
 
-*Built 2026-10-17* ([ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md#status-note-2026-10-17-fourth-an-asked-agent-is-told-what-the-person-said),
+*Built 2026-10-17* ([ADR 0026](../architecture/09-architecture-decisions.md),
 the owner's decision with adam-rs ADR 0036, the bullet "Decided, a follow-up" under its "Amended 2026-10-17 (an asked agent)":
 *verified 2026-10-17*, adam-rs `main` at `a3c3f01`). The message of an **asked** agent
 ([`ask_agent`](#ask_agent), `caller = ask:<n>`) also says what the person said in the thread:
@@ -215,7 +215,7 @@ the owner's decision with adam-rs ADR 0036, the bullet "Decided, a follow-up" un
 
 | Member | Meaning |
 |---|---|
-| `said` | The `text` of every `user_message` of the thread that is a person's, **oldest first, as written**: no fork preamble, no rewriting. Whitespace-only texts are skipped. Credential-shaped text is redacted as a step's text is (`redact_text`, [ADR 0030](../decisions/0030-a-step-carries-its-input-and-output-bounded-and-redacted.md)): a pasted token never travels to an asked agent, a repository name or URL survives. Each entry is then cut to its first 4096 bytes (`MAX_PERSON_SAID_ENTRY_BYTES`, the same number as a fork's history entry), on a character boundary. |
+| `said` | The `text` of every `user_message` of the thread that is a person's, **oldest first, as written**: no fork preamble, no rewriting. Whitespace-only texts are skipped. Credential-shaped text is redacted as a step's text is (`redact_text`, [ADR 0030](../architecture/09-architecture-decisions.md)): a pasted token never travels to an asked agent, a repository name or URL survives. Each entry is then cut to its first 4096 bytes (`MAX_PERSON_SAID_ENTRY_BYTES`, the same number as a fork's history entry), on a character boundary. |
 | `omitted` | How many of the **oldest** texts were left out whole so that the entries together stay within 64 KiB (`MAX_PERSON_SAID_BYTES`). Present only when above 0. |
 
 - **Why.** An asked agent sees only the asking model's words. adam-coder decides which repositories it may touch without
@@ -240,7 +240,7 @@ the owner's decision with adam-rs ADR 0036, the bullet "Decided, a follow-up" un
   here. A webhook writes no `user_message` (it writes a `ci_result`), so nothing is left out today; an origin added later
   that is not a person's is left out by `Origin::is_person` in the core, which the match forces a decision on.
 - **Forks.** A fork's log begins with a copy of its parent's events up to the cut
-  ([ADR 0029](../decisions/0029-forking-a-thread-copies-its-log.md); *verified 2026-10-17*: the Postgres store copies
+  ([ADR 0029](../architecture/09-architecture-decisions.md); *verified 2026-10-17*: the Postgres store copies
   `… FROM events WHERE thread_id = $2 AND seq <= $3`, every kind, and the memory store filters `seq <= cut`), so the copied
   `user_message`s count on their own, and the agent of a fork is told what the person said in the parent too.
 - **Only on an ask.** Never on the addressed agent's message (it has the messages themselves; the core refuses to mint a
@@ -257,7 +257,7 @@ the owner's decision with adam-rs ADR 0036, the bullet "Decided, a follow-up" un
   leaves the row to be claimed again, as a catalog that cannot be read does.
 - **The adam-rs side** (the coder reading `person` in a run another agent started, and applying `named.rs` to it) landed as
   adam-rs [#116](https://github.com/vymalo/another-adam-rs/pull/116) (`ddef35e`, merged 2026-10-17 23:52 UTC; in the pin since
-  2026-10-18, [ADR 0014](../decisions/0014-adam-coder-default-agent-over-a2a.md)'s note of that day; *verified 2026-10-18* at
+  2026-10-18, [ADR 0014](../architecture/09-architecture-decisions.md)'s note of that day; *verified 2026-10-18* at
   `ddef35e`: `crates/adam-a2a-runtime/src/person.rs`, `bin/adam-coder/src/agent.rs` `carried_sayings`, adam-rs ADR 0036's *Built
   2026-10-17* bullet). `vymalo_inbound` reads the member into the context key `vymalo.person` of every message that carries the
   grant, `null` when it is missing or malformed (an entry over 16 KiB, over 128 KiB together or more than 4096 entries counts as
@@ -301,9 +301,9 @@ A JWS in compact form, HS256 (HMAC-SHA-256), three base64url segments without pa
 | `iss` | `"orch"` | Issuer; checked. |
 | `aud` | `"thread-tools"` | Audience; checked. |
 | `sub` | the thread id (UUID) | The one thread the token opens; must equal `{threadId}` in the path. |
-| `job` | integer, from 1 | The number of the job the message belongs to ([ADR 0020](../decisions/0020-a-thread-is-a-conversation.md)). Tools that attribute work to a job read it; `get_ui_catalog` does not. |
+| `job` | integer, from 1 | The number of the job the message belongs to ([ADR 0020](../architecture/09-architecture-decisions.md)). Tools that attribute work to a job read it; `get_ui_catalog` does not. |
 | `agt` | string | The id of the agent the token was minted for. |
-| `caller` | `"main"` or `"ask:<n>"` | Who is calling: the thread's addressed agent, or the n-th asked agent of the job, n from 1 ([ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md)). A closed set. |
+| `caller` | `"main"` or `"ask:<n>"` | Who is calling: the thread's addressed agent, or the n-th asked agent of the job, n from 1 ([ADR 0026](../architecture/09-architecture-decisions.md)). A closed set. |
 | `depth` | integer, 0 to 255 | 0 for `main`; for an asked agent, its depth in the chain of asks. |
 | `jti` | string | The A2A message id the token was minted for. One token per message. |
 | `iat` | integer, seconds since the epoch | When it was minted (the orchestrator's wall clock). |
@@ -316,7 +316,7 @@ brevity.
 
 **Minting.** By the A2A adapter, when it sends the message, from a non-secret grant on the send request. The key comes
 from the configuration, so **any replica can verify** a token any replica minted (the processes stay stateless,
-[ADR 0001](../decisions/0001-rust-state-machine-on-postgres.md)). The key is at least 32 bytes. For an asked agent the token
+[ADR 0001](../architecture/09-architecture-decisions.md)). The key is at least 32 bytes. For an asked agent the token
 is not optional: an ask to a card that lists the extension is sent with it or not at all ([The message](#the-message)).
 
 **Rotation.** `THREAD_TOOLS_SECRET_PREVIOUS` is verified, never used to sign. The header's `kid` says which key to try
@@ -397,7 +397,7 @@ seconds before its `iat` to 29 seconds after its `exp`, and refused at 30.
 ## The endpoint
 
 - **Route:** `/thread-tools/{threadId}/mcp`. It is **not** under `/mcp`: that mount belongs to the MCP server of
-  [ADR 0019](../decisions/0019-mcp-server-over-streamable-http.md) and would swallow it.
+  [ADR 0019](../architecture/09-architecture-decisions.md) and would swallow it.
 - **A machine route**, outside the edge identity (no cookie; `X-Auth-Request-Email` is never read), like the webhooks
   ([`webhooks.md`](webhooks.md#routes)). Agents call the orchestrator directly, and the edge does not expose it to
   browsers.
@@ -433,18 +433,18 @@ port when the URL names one; a name without a port matches any port. A build wit
 request (the endpoint holds no state, so a server attached a moment ago is listed on the next request).
 `tools/call` offers the name to the built-ins and then to the providers in that order; the first that owns it answers,
 and a name nobody owns is the JSON-RPC error `-32602` (unknown tool). The built-in set is a closed enum
-([ADR 0004](../decisions/0004-closed-enums-over-dyn-registry.md)); providers are chosen when the binary is built and by
-configuration ([ADR 0009](../decisions/0009-swappable-implementations-at-build-time.md)), never loaded at run time.
+([ADR 0004](../architecture/09-architecture-decisions.md)); providers are chosen when the binary is built and by
+configuration ([ADR 0009](../architecture/09-architecture-decisions.md)), never loaded at run time.
 
 | Slice | Tools | Provider | Contract |
 |---|---|---|---|
 | 3 (built) | `get_ui_catalog` | built in | below |
 | built (2026-10-02) | `turn_output`: the agent announces its answer for the turn. | built in | [below](#turn_output) |
-| 8 (built) | `<server>__<tool>`: the tools of each MCP server attached to the thread, relayed. The orchestrator holds the servers' credentials (from its configuration), sees each call and reports it as a tool step with the server's icon. | relay | [below](#attached-servers-and-the-relay-slice-8), [ADR 0024](../decisions/0024-mcp-tools-attached-per-conversation.md) |
-| 10 (built 2026-10-03) | `ask_agent`: the addressed agent asks a mentioned agent. The orchestrator runs it as a nested child task on the same thread, its steps under the step of the agent that asked, and returns its result to the call, with progress notifications. The asked agent's own token has `caller = ask:<n>` and a `depth`. | asks | [below](#ask_agent), [ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md) |
+| 8 (built) | `<server>__<tool>`: the tools of each MCP server attached to the thread, relayed. The orchestrator holds the servers' credentials (from its configuration), sees each call and reports it as a tool step with the server's icon. | relay | [below](#attached-servers-and-the-relay-slice-8), [ADR 0024](../architecture/09-architecture-decisions.md) |
+| 10 (built 2026-10-03) | `ask_agent`: the addressed agent asks a mentioned agent. The orchestrator runs it as a nested child task on the same thread, its steps under the step of the agent that asked, and returns its result to the call, with progress notifications. The asked agent's own token has `caller = ask:<n>` and a `depth`. | asks | [below](#ask_agent), [ADR 0026](../architecture/09-architecture-decisions.md) |
 | built (6a, 2026-10-14) | `request_upload`: a presigned `PUT` for one file too large for the message, for an agent whose message activated `uploads/v1`. `main` only; listed to the thread's addressed agent only while the deployment offers uploads and its live card lists `uploads/v1` and `thread-tools/v1`. A refusal is a tool error whose text starts with a code (`not_activated`, `too_large`, `over_limit`, `unsupported`, `bad_request`, `caller_not_allowed`, `task_over`, `unavailable`). | uploads (a provider, `UploadTools`, mounted when `artifacts.upload` is set) | [`uploads-v1.md`](uploads-v1.md#3-the-tool-request_upload) |
-| built (windows slice 3, 2026-11-28), **on the fake adapter only** | `window_open`, `window_look`, `window_act`, `window_close`: a view onto a page the run produces, driven by the addressed agent. `main` only (an asked agent is offered none and a call by name is `not_main_caller`, before any adapter call). A refusal is a tool error whose text starts with a code (`not_main_caller`, `window_unknown`, `url_refused`, `too_many_windows`, `invalid`, `unavailable`). | windows (a provider, `WindowTools`, mounted by the binary only in a build with the Cargo feature `window-fake`) | [`windows-v1.md`](windows-v1.md), [ADR 0092](../decisions/0092-a-window-is-a-port-on-the-runs-side-and-the-orchestrator-serves-its-tools.md) |
-| built (2026-11-29, ANR-644) | `secret_collect`: a key a person pasted is checked, proved **once** against its provider and only then kept in the vault; the agent gets `{name, version, where}` and never the bytes. `main` only (an asked agent is offered none and a call by name is `not_main_caller`, before the arguments are read). A refusal is a tool error whose text starts with a code (`invalid`, `key_malformed`, `key_rejected`, `unavailable`). | secrets (a provider, `SecretCollect`, mounted by a composition root that has a `VaultStore` and a `KeyProver`) | [below](#secret_collect), [ADR 0083](../decisions/0083-trusted-components-the-agent-names-and-the-client-draws.md) |
+| built (windows slice 3, 2026-11-28), **on the fake adapter only** | `window_open`, `window_look`, `window_act`, `window_close`: a view onto a page the run produces, driven by the addressed agent. `main` only (an asked agent is offered none and a call by name is `not_main_caller`, before any adapter call). A refusal is a tool error whose text starts with a code (`not_main_caller`, `window_unknown`, `url_refused`, `too_many_windows`, `invalid`, `unavailable`). | windows (a provider, `WindowTools`, mounted by the binary only in a build with the Cargo feature `window-fake`) | [`windows-v1.md`](windows-v1.md), [ADR 0092](../architecture/09-architecture-decisions.md) |
+| built (2026-11-29, ANR-644) | `secret_collect`: a key a person pasted is checked, proved **once** against its provider and only then kept in the vault; the agent gets `{name, version, where}` and never the bytes. `main` only (an asked agent is offered none and a call by name is `not_main_caller`, before the arguments are read). A refusal is a tool error whose text starts with a code (`invalid`, `key_malformed`, `key_rejected`, `unavailable`). | secrets (a provider, `SecretCollect`, mounted by a composition root that has a `VaultStore` and a `KeyProver`) | [below](#secret_collect), [ADR 0083](../architecture/09-architecture-decisions.md) |
 
 An agent should expose to its model **every tool the endpoint lists, under the listed name**, and re-read the list at
 each model turn: it is not hard-wired to `get_ui_catalog`.
@@ -493,7 +493,7 @@ A2UI v1.0 cutover, which a v1.0 reader refuses (ADR 0075): it is never served, a
 
 ### `turn_output`
 
-An agent says "this is my answer" before it is done ([ADR 0031](../decisions/0031-working-text-and-the-turns-answer.md),
+An agent says "this is my answer" before it is done ([ADR 0031](../architecture/09-architecture-decisions.md),
 the amendment of 2026-10-02). It serves what the rule of that ADR (the words that end the turn are the answer) misses: an
 agent that shows its answer and **keeps working** (it commits, cleans up), and one whose last words are not the answer (the
 answer, then a surface drawn, then "there it is"). An agent whose card does not list the extension is unchanged: its last
@@ -563,7 +563,7 @@ fake agent's `turn-output` scripts (the `turn-output` golden of [`examples/`](ex
 *Built 2026-11-29 (ANR-644).* The server side of the owner's ruling of 2026-11-22 (decision row 114): **a pasted key
 gets a format check and a test call before it is saved**, and an agent gets only a reference. The client side of the
 same ruling is the trusted component `SecretCollect` of
-[ADR 0083](../decisions/0083-trusted-components-the-agent-names-and-the-client-draws.md), which never puts a value in a
+[ADR 0083](../architecture/09-architecture-decisions.md), which never puts a value in a
 data model, so no action context can carry it; this tool is for the case this contract names: an agent was handed a key
 and must keep it.
 
@@ -593,7 +593,7 @@ Output, as `structuredContent` and as the same JSON in one text content:
 ```
 
 For example `{"name": "prod key", "version": 1, "where": "vault:prod key#v1"}`: `where` is the reference of
-[ADR 0083](../decisions/0083-trusted-components-the-agent-names-and-the-client-draws.md)'s amendment, which the agent
+[ADR 0083](../architecture/09-architecture-decisions.md)'s amendment, which the agent
 may write into a configuration (as `secretRef` or `signingSecretRef`); the key itself is in no member, ever.
 
 **The order, and what a refusal leaves behind.** The arguments are read; the name must be a vault name and the
@@ -634,27 +634,27 @@ the tool over `NoKeyProver` refuses every key rather than saving one unproved.
 icons, no doubled steps); contract accepted on the owner's delegation. **Built (2026-10-02):** what is attached and by
 whom (the configuration, the events, the API, the message's `attached`) and the relay (the tools on the endpoint, the step
 of a call, the error table: `RelayTools`, behind the binary's feature `tool-relay`). It amends the plan of
-[ADR 0024](../decisions/0024-mcp-tools-attached-per-conversation.md) as that ADR's status note of 2026-10-02 says.*
+[ADR 0024](../architecture/09-architecture-decisions.md) as that ADR's status note of 2026-10-02 says.*
 
 ### What is attached, and by whom
 
 - **The deployment lists the servers a person may attach**, in the `toolServers` section of the orchestrator's YAML
-  ([`config.md`](config.md), [ADR 0034](../decisions/0034-one-yaml-configuration-secrets-by-reference.md)): per server
+  ([`config.md`](config.md), [ADR 0034](../architecture/09-architecture-decisions.md)): per server
   `id`, `name`, `description`, `url` (`http(s)`, no credentials in it), `icon` (a `data:` URI of at most 8 KiB),
   `bearer` (a **secret reference**), `headers` (header name to a **secret reference**; `Authorization`, `Accept`,
   `Content-Type`, `Host`, `Mcp-Session-Id`, `Mcp-Protocol-Version` and `Last-Event-ID` are refused), `tools` (an allow-list
   of upstream tool names, default all), `agents` (the agent ids it may be attached for, default every agent) and
   `timeoutSecs` (1 to 600, default 120). The keys are in [`config.md`](config.md#toolservers) and its schema; the
-  loader refuses a bad list at startup (exit 78). A person cannot enter a URL here: this list is the deployment's. (With `userToolServers.enabled` a person who holds `tools.user.add` adds servers of their own on top, [ADR 0046](../decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md), [`config.md`](config.md#usertoolservers); they are attached and relayed [below](#a-persons-own-servers).)
+  loader refuses a bad list at startup (exit 78). A person cannot enter a URL here: this list is the deployment's. (With `userToolServers.enabled` a person who holds `tools.user.add` adds servers of their own on top, [ADR 0046](../architecture/09-architecture-decisions.md), [`config.md`](config.md#usertoolservers); they are attached and relayed [below](#a-persons-own-servers).)
 - **Who may attach:** anyone with `thread.write` on the thread, for the servers whose `agents` list includes the thread's
   agent. There is no per-role filter yet. The set is at most 16 servers; the thread records `tools_attached` and
-  `tools_detached` ([ADR 0004](../decisions/0004-closed-enums-over-dyn-registry.md)) and carries the set from job to job.
+  `tools_detached` ([ADR 0004](../architecture/09-architecture-decisions.md)) and carries the set from job to job.
   An unknown server, one not allowed for the agent, or more than 16 is a **422**. *Built (2026-10-02):* a person attaches
   when the thread is created (`forwardedProps["vymalo.tools"]`, [`agui.md`](agui.md#attaching-mcp-servers)) and afterwards
   with [`PUT /api/threads/{threadId}/tools`](chat-api.yaml) (`putThreadTools`); the picker reads
   [`GET /api/tool-servers`](chat-api.yaml) (`listToolServers`): id, name, description, icon and the agents it is for, never
   a URL or a credential. A thread that is not the caller's is a 404, whatever their roles
-  ([ADR 0039](../decisions/0039-nobody-reads-another-persons-thread.md)); a role without `thread.write` gets a 403 `forbidden`. A server a deployment stops listing stays attached to the threads that have
+  ([ADR 0039](../architecture/09-architecture-decisions.md)); a role without `thread.write` gets a 403 `forbidden`. A server a deployment stops listing stays attached to the threads that have
   it, is not told to the agent and can be detached.
 - **Icons are `data:` URIs from the configuration only.** The relay never fetches an icon from a URL and drops the icons an
   upstream server offers (open question 38); the screen draws a `data:` icon and a generic one otherwise.
@@ -706,7 +706,7 @@ takes (`Input::Step`, [steps-v1 section 6](steps-v1.md#6-steps-the-orchestrator-
 agent: `kind: tool`, `label` `"<server name> · <tool>"`, `icon: "mcp-server:<id>"` (an agent cannot claim that icon),
 `state: running` when the call starts, and the same id again with `completed`, `failed` or `canceled` when it ends, with
 `detail` the public error (at most 200 characters) when it failed. **The step carries its `input` and `output`**
-([ADR 0030](../decisions/0030-a-step-carries-its-input-and-output-bounded-and-redacted.md), which overrides the earlier
+([ADR 0030](../architecture/09-architecture-decisions.md), which overrides the earlier
 plan that a relayed call's arguments and results are not logged): the `input` is the call's arguments and the `output` the
 result's text, under the same bounds and redaction, and **no credential is ever in either**. The agent receives the
 **whole** result (up to 256 KiB); the step keeps its 8 KiB. A step that cannot be committed (a busy store) is logged and does
@@ -766,7 +766,7 @@ MCP client and `FakeToolServer`s, on both stores):
   `timeoutSecs` of the tool's `_meta` (the server's plus 5) is an upper bound the agent can wait for.
 - **No credential** is in a step, an event, a frame, the export, any table of the database or a log line: the tests search
   all of them for the bearer and a header value (`tables_mentioning`), and for the thread token.
-- **A server can be signed for, and speak MCP `2026-07-28`** (*2026-11-02*, [ADR 0080](../decisions/0080-requests-to-a-tool-server-are-signed-for-the-person.md)).
+- **A server can be signed for, and speak MCP `2026-07-28`** (*2026-11-02*, [ADR 0080](../architecture/09-architecture-decisions.md)).
   A `toolServers` entry with `protocol: "2026-07-28"` is opened with `server/discover`, not `initialize`; one with `signing` is sent
   **no bearer**: every HTTP request the relay makes to it (the handshake, each page of the listing, the call) carries one
   `Tool-Request-Claims` header, a signed object that binds the request and **the thread of the call and the thread's owner**
@@ -815,7 +815,7 @@ stateDiagram-v2
 
 ### A person's own servers
 
-*Built 2026-10-15 ([ADR 0046](../decisions/0046-people-add-their-own-mcp-servers-secrets-in-a-credential-broker.md), decisions
+*Built 2026-10-15 ([ADR 0046](../architecture/09-architecture-decisions.md), decisions
 4 and 5, slice 5a).* With `userToolServers.enabled`, the relay also serves the servers a person added themselves
 (`POST /api/user-tool-servers`, [`chat-api.yaml`](chat-api.yaml)). Everything above holds for them except what this section
 changes, and each change is about trust: the URL is a stranger's, and the orchestrator calls it with the person's credential.
@@ -963,7 +963,7 @@ stateDiagram-v2
 ## `ask_agent`
 
 *Slice 10. Written 2026-10-02, **built 2026-10-03** (PR-21; the as-built decisions are marked *as built* below). Decided in the status note of
-[ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md) (option A: the addressed agent coordinates); the
+[ADR 0026](../architecture/09-architecture-decisions.md) (option A: the addressed agent coordinates); the
 references it works from are [`mentions-v1.md`](mentions-v1.md).*
 
 The addressed agent asks an agent the person **mentioned** to do part of the work and waits for its answer. The orchestrator
@@ -1016,7 +1016,7 @@ As `structuredContent` and as the same JSON in one text content:
 | `agent` | The `agentId` asked |
 | `state` | `completed`, `input_required`, `auth_required`, `failed`, `rejected`, `canceled` or `timed_out` |
 | `text` | The asked agent's last words, at most 64 KiB, **untrusted text** in the asker's model |
-| `artifacts` | At most 20 `{name, uri?, mimeType?}`; a file is a reference to the thread's artifact store ([ADR 0032](../decisions/0032-files-from-agents-live-in-an-artifact-store.md)), never its bytes |
+| `artifacts` | At most 20 `{name, uri?, mimeType?}`; a file is a reference to the thread's artifact store ([ADR 0032](../architecture/09-architecture-decisions.md)), never its bytes |
 | `question` | With `input_required` or `auth_required`: what the asked agent asks. Asking the same agent again **continues that task** with the answer, unless `form` is true |
 | `form` | `true` when the asked agent **showed an interface and then waited** (`input_required` or `auth_required`), or when a claim that re-attached to its task saw it wait (it cannot know what the task drew): it waits for the **person's** answer to a form, and the person cannot see an asked agent's screens. The ask is over, the task is cancelled, and **asking that agent again in this job is refused** ([Refusals](#refusals)): a model never answers a form. Absent otherwise |
 | `error` | With a failure: the public reason |
@@ -1058,14 +1058,14 @@ An ask whose depth would pass `asks.maxDepth` is refused: with the default, the 
 (depth 2), and B cannot ask. The keys belong to the `asks` section of the orchestrator's YAML ([`config.md`](config.md#steps-asks-models-tasks-ui),
 beside the variables `ORCH_ASK_MAX_DEPTH`, `ORCH_ASK_MAX_PER_JOB`, `ORCH_ASK_MAX_RUNNING` and `ORCH_ASK_TIMEOUT_SECS`; each is
 range-checked at startup, exit 78). The core never reads a configuration: the limits are passed in the input
-that records the ask ([ADR 0004](../decisions/0004-closed-enums-over-dyn-registry.md)).
+that records the ask ([ADR 0004](../architecture/09-architecture-decisions.md)).
 
 *As built, the `agent.invoke` row.* A role is a claim of a request's credential and is never stored, and an ask is made by an
 agent while the person is not in the room, so the orchestrator cannot ask the person's own roles at that moment. The
 mention was checked against them when it was written. What is checked again is the deployment's: **some role of the policy
 lets its holders invoke the agent** (`Policy::any_role_may_invoke`), so an agent the configuration no longer names for
 any role is refused for everybody ("the person may not use that agent", 403 at `App::ask`), and the registry still lists it
-(422 "agent '<id>' is no longer listed"; a registry that cannot answer is a retry). The agent's **audience** ([ADR 0045](../decisions/0045-admin-dashboard-in-the-web-and-agent-access-from-the-registry.md)) is asked the same way, as *could anyone?*: an agent a registry lists with no audience is for administrators only, and is refused here with the same 422 when no role of the policy holds `admin`; the person's own roles were asked against the audience when they mentioned it. Both checks are made only for an agent
+(422 "agent '<id>' is no longer listed"; a registry that cannot answer is a retry). The agent's **audience** ([ADR 0045](../architecture/09-architecture-decisions.md)) is asked the same way, as *could anyone?*: an agent a registry lists with no audience is for administrators only, and is refused here with the same 422 when no role of the policy holds `admin`; the person's own roles were asked against the audience when they mentioned it. Both checks are made only for an agent
 the person mentioned and for a call that is not a repeat: a repeat is answered from the ledger whatever has become of the
 agent since.
 
@@ -1121,17 +1121,17 @@ about 200 bytes is refused ("the callId is too long").
   since adam-rs #115, `8847c28`, in the pin since 2026-10-17: its consent tools ask nobody there and no words are a consent; defence in
   depth), which needs the token: since 2026-10-17 an ask to a card that lists `thread-tools/v1` never goes out without it (above). *Decided 2026-10-17 on the owner's choices "end the ask" and "send asks the catalog"; the
   alternative, showing the form to the person, is not built
-  ([ADR 0026](../decisions/0026-agent-mentions-as-structured-references.md#status-note-2026-10-17-a-form-is-the-persons-to-answer)).*
+  ([ADR 0026](../architecture/09-architecture-decisions.md)).*
   The orchestrator does not read the words of a message for an agent's convention of what a form answer looks like: that an
   agent takes no such answer from a text part is that agent's duty. Otherwise it is a new task in the same context with `referenceTaskIds` naming the earlier ask tasks to that agent in
-  this job ([ADR 0021](../decisions/0021-context-across-a2a-tasks.md)).
+  this job ([ADR 0021](../architecture/09-architecture-decisions.md)).
 - **The gate never sees an asked agent.** Its `branch`, `checks` and pushed commits do not reach the job's gate
-  ([ADR 0018](../decisions/0018-verification-gate-and-rework-loop.md)): the addressed agent's work is what is verified. An
+  ([ADR 0018](../architecture/09-architecture-decisions.md)): the addressed agent's work is what is verified. An
   asked agent's surface is read and dropped, never applied or drawn (the person does not see it): that it drew one is what ends
   the ask as a form when its task then waits.
 - **Nesting.** The ask is a **subagent** step `ask-<n>` under the step of the agent that asked (`parentStepId` when given,
   prefixed with the task id as the agent's step ids are; the `ask-<m>` of the asker, for an asked agent), and its own steps
-  nest under it ([ADR 0025](../decisions/0025-nested-steps-events-carry-their-source-path.md)). In AG-UI it is a
+  nest under it ([ADR 0025](../architecture/09-architecture-decisions.md)). In AG-UI it is a
   `SUBAGENT_STARTED` named after the asked agent, `sub-ask-<n>`, whose `parentSubagentRunId` is the asker's invocation (the
   sub-agent step the call named while it is open, or `sub-ask-<m>`), with a `vymalo.ask` activity: the rows are in
   [`agui.md`](agui.md#asked-agents-as-subagents).
@@ -1145,7 +1145,7 @@ about 200 bytes is refused ("the callId is too long").
   that finds the orchestrator shutting down says to call again. A repeat of a call starts reading the log from its start
   (the ask may have ended long ago); a new ask, from just before its own event.
 - **Ending.** At the deadline a running ask ends `timed_out` and the asked agent's task is cancelled. **The person's Cancel and
-  a Stop & send** ([ADR 0036](../decisions/0036-sending-while-an-agent-works.md)) cancel every running ask, which ends
+  a Stop & send** ([ADR 0036](../architecture/09-architecture-decisions.md)) cancel every running ask, which ends
   `canceled` ("the person stopped the job"); the addressed agent's task reaching a terminal state does the same ("the asking
   task ended"). An update from an asked agent after its `ask_finished` is dropped like any late input.
 

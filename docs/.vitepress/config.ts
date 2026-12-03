@@ -128,7 +128,8 @@ const sidebar = [
     group("Errors", []),
   ]),
   { text: "Architecture", items: [page("concepts", "Concepts"), page("architecture", "Architecture"), page("orchestrator", "Orchestrator")] },
-  { text: "Decisions", collapsed: true, items: [{ text: "ADR index", link: "/decisions/" }, ...pages("decisions", ["index.md"])] },
+  // The ADRs are kept outside this repository; arc42 section 9 lists their numbers and titles.
+  { text: "Decisions", items: [page("architecture/09-architecture-decisions", "ADR index")] },
   { text: "Contributing", items: [page("contributing", "How to contribute"), page("writing-docs", "Writing docs"), page("security", "Security policy"), page("roadmap", "Roadmap")] },
 ].filter((s) => s.items.length > 0);
 
@@ -234,7 +235,7 @@ export default defineMd3Config({
       { text: "Vision", link: "/vision" },
       { text: "Architecture", link: "/architecture" },
       { text: "API", link: "/api/" },
-      { text: "Decisions", link: "/decisions/" },
+      { text: "Decisions", link: "/architecture/09-architecture-decisions" },
     ],
     sidebar,
     search: { provider: "local" },

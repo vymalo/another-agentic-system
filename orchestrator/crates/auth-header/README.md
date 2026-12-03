@@ -6,8 +6,8 @@ the orchestrator had before it was an OAuth2 resource server, as one implementat
 ## Where it sits
 
 An **adapter** of the `Authenticator` port in [`orch-ports`](../ports/README.md)
-([ADR 0009](../../../docs/decisions/0009-swappable-implementations-at-build-time.md),
-[ADR 0033](../../../docs/decisions/0033-the-orchestrator-is-an-oauth2-resource-server.md)). It was
+([ADR 0009](../../../docs/architecture/09-architecture-decisions.md),
+[ADR 0033](../../../docs/architecture/09-architecture-decisions.md)). It was
 `orch-api`'s `auth.rs`; the API now asks the port. The binary
 ([`orchestrator`](../../bin/orchestrator/README.md)) depends on it behind the Cargo feature
 `auth-header` (on by default) and builds it for `auth.mode: proxy_header` (the default) and

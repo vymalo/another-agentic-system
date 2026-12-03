@@ -5,9 +5,9 @@
   (2026-10-02)**: the `steer` outbox row, the adapter that activates the extension and the fallback. The owner may revisit anything
   here. The adam-rs side (an agent that reads a message sent to its running task) is
   [another-adam-rs#75](https://github.com/vymalo/another-adam-rs/pull/75); the order is in
-  [ADR 0036](../decisions/0036-sending-while-an-agent-works.md) ([Built in PR-13](../decisions/0036-sending-while-an-agent-works.md#built-in-pr-13)).
-- **Decided in:** [ADR 0036](../decisions/0036-sending-while-an-agent-works.md); the optional-extension pattern is
-  [ADR 0008](../decisions/0008-platform-integration-via-a2a-extension.md).
+  [ADR 0036](../architecture/09-architecture-decisions.md) ([Built in PR-13](../architecture/09-architecture-decisions.md)).
+- **Decided in:** [ADR 0036](../architecture/09-architecture-decisions.md); the optional-extension pattern is
+  [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Defined by:** the orchestrator. **Used by:** agents that can read a message while a task runs (adam-coder and
   `adam-agent` first).
 
@@ -21,7 +21,7 @@ at its next step.** The orchestrator uses it for **Send** while a job runs; **St
 a new task that references the cancelled one) and does not use it.
 
 An agent whose card does not list the extension is unchanged. The orchestrator never sends it a message for a running
-task: it keeps the message and sends it after the turn, as before ([ADR 0036](../decisions/0036-sending-while-an-agent-works.md)).
+task: it keeps the message and sends it after the turn, as before ([ADR 0036](../architecture/09-architecture-decisions.md)).
 The rest of this page is for agents that do list it.
 
 ## The flow
@@ -86,7 +86,7 @@ The orchestrator names the URI in the `A2A-Extensions` header and in `message.ex
 
 - the live card lists the URI;
 - the message's `taskId` is the thread's current task, which the orchestrator last saw `submitted` or `working`;
-- its `contextId` is that task's context (the one the agent assigned to the thread, [ADR 0055](../decisions/0055-the-agent-assigns-the-a2a-context.md); an older thread's own id).
+- its `contextId` is that task's context (the one the agent assigned to the thread, [ADR 0055](../architecture/09-architecture-decisions.md); an older thread's own id).
 
 An agent MUST NOT take a `taskId` message to a working task as a steer unless the request activated the extension: without
 it the message is refused ([section 4](#4-refusals)), as the specification leaves an unextended one undefined.
@@ -133,7 +133,7 @@ It carries **no metadata of its own**: the request, not the message, says it is 
 
 **What the orchestrator does with the answer.** The first event names the same task in a non-terminal state: the row is
 delivered. Anything else (an error, a terminal state, another task, no event) is a refusal and the message is kept and
-sent after the turn ([ADR 0036](../decisions/0036-sending-while-an-agent-works.md#the-dispatcher)).
+sent after the turn ([ADR 0036](../architecture/09-architecture-decisions.md)).
 
 An `input-required` or `auth-required` task is not served by this extension: the message answers it as plain A2A does,
 by `taskId`, and the orchestrator does not activate the extension for it.
@@ -162,7 +162,7 @@ agent: the orchestrator cannot see inside a task, and the log shows the message 
 
 The message is in the log at once as `user_message` with `delivery: "steer"` (the core decides it, never the caller). The
 bubble says "read at its next step" when the agent lists this extension and "read after this turn" when it does not
-([ADR 0036](../decisions/0036-sending-while-an-agent-works.md#the-web)); that is what normally happens, and the order of
+([ADR 0036](../architecture/09-architecture-decisions.md)); that is what normally happens, and the order of
 the log is the truth when a steer falls back.
 
 ## 6. Security
@@ -171,7 +171,7 @@ A steered message is the person's own text, as trusted as the message that start
 through the same door. It carries no capability: the thread-tools token it may carry is minted for this message, one
 thread and one caller, like any other. An agent MUST NOT treat the activation as authority for anything the person's
 messages could not do. The orchestrator sends a steer only for the thread's current task, only for a person with
-`thread.write` on the thread ([ADR 0033](../decisions/0033-the-orchestrator-is-an-oauth2-resource-server.md)), and never
+`thread.write` on the thread ([ADR 0033](../architecture/09-architecture-decisions.md)), and never
 for a verifier's or an asked agent's task.
 
 ## Conformance

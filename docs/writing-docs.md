@@ -7,7 +7,7 @@ A change updates its docs in the same pull request.
 - **Keep pages short.** Lead with what the reader needs. Put the rest in an `::: in-depth` block.
 - **A decision is an ADR.** Add `docs/decisions/NNNN-kebab-title.md` with the next number, and a row in the Decisions
   table of the repository's `README.md`. Change a past decision with a dated amendment or a superseding ADR, never by
-  rewriting it. See the [ADR index](decisions/index.md).
+  rewriting it. See the [ADR index](architecture/09-architecture-decisions.md).
 - **A process is a Mermaid pair**, then prose: a `sequenceDiagram` for the interaction and a `stateDiagram-v2` for the
   lifecycle.
 - **Mark facts** as *verified*, with the date and the source, or as *unverified*.
@@ -43,7 +43,7 @@ npm --prefix docs run check:links
 
 There are two kinds of reader, and they want opposite things. A person wants the answer first. An agent that will
 change the code wants the procedure, the invariants to check and the evidence — the file and the line, the test, the
-commit. The two trees keep them apart ([ADR 0113](decisions/0113-docs-for-people-and-docs-for-agents-live-apart.md),
+commit. The two trees keep them apart ([ADR 0113](architecture/09-architecture-decisions.md),
 which follows adam-rs ADR 0079).
 
 | Tree | Reader | Holds |

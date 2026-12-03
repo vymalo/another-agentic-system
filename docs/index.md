@@ -18,5 +18,5 @@ features:
     details: Stateless processes over a single Postgres log. The core is pure and every infrastructure boundary is a trait.
   - title: Decided in the open
     details: Every decision is an ADR, each with a dated status.
-    link: /decisions/
+    link: /architecture/09-architecture-decisions
 ---

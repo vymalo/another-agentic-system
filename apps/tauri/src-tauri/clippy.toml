@@ -2,7 +2,7 @@
 # `tokio::sync`, `Arc`, and atomics. State changed from synchronous code (a `Drop`, a callback, a plain getter) is a
 # `tokio::sync::watch` channel used as a cell (`send_modify`, `borrow`; see orchestrator/crates/cell), an atomic, or owned by a task and reached by a
 # channel; state held by async code is a `tokio::sync::Mutex`; a one-time static is a `tokio::sync::OnceCell`
-# (`tokio::sync::OnceCell::set` and `get` where there is no await). See ../../../docs/decisions/0115-only-tokio-sync-no-std-locks.md.
+# (`tokio::sync::OnceCell::set` and `get` where there is no await). See ADR 0115 in ../../../docs/architecture/09-architecture-decisions.md.
 
 disallowed-types = [
     { path = "std::sync::Mutex", reason = "ADR 0115: use tokio::sync::Mutex, or a tokio::sync::watch cell in synchronous code" },
