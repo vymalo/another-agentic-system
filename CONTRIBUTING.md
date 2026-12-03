@@ -63,8 +63,8 @@ pass: [`.github/workflows`](.github/workflows).
 - **Conventional Commits**, enforced by `tools/commit-lint.sh` in the local hook and in CI. Shape:
   `<type>[(scope)][!]: <description>`. Types: `feat fix docs style refactor perf test build ci chore revert`. The pull
   request title is checked too, and so is every commit.
-- **Decisions are ADRs.** Add `docs/decisions/NNNN-kebab-title.md` (the next number) and a row in the README's
-  Decisions table. Change a past decision with a dated status note or a new ADR, never by rewriting it. The skill
+- **Decisions are ADRs.** Ask the owner to add the ADR (the next number) to their private context repository, and add a row
+  to `docs/architecture/09-architecture-decisions.md`. Change a past decision with a dated status note or a new ADR, never by rewriting it. The skill
   `write-adr` in `.agents/skills/` has the format.
 - **Mark facts** about third parties and about what runs as *verified* (date and source) or *unverified*.
   Say what is proven on mocks and what is not.

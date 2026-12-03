@@ -16,7 +16,7 @@ gates, the risk tiers and the documentation rules. Install or update the skills 
 
 Rules of this repository that override the skills:
 
-- ADRs use `write-adr`'s format and numbering in `docs/decisions/`, indexed in the README's Decisions table: not `aa-madr`'s template or front matter.
+- ADRs use `write-adr`'s format and numbering, not `aa-madr`'s template or front matter. They live in the owner's private context repository; `docs/architecture/09-architecture-decisions.md` lists them.
 - Architecture is `docs/architecture.md` and `docs/orchestrator.md`, not `aa-arc42`'s file set.
 - Open questions are never deleted: they move in `docs/open-questions.md`.
 - The *Invariants* below win over any skill.

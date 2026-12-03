@@ -11,7 +11,7 @@ builds from `docs/` only.
 `.agents/docs/` is for agents (procedures, evidence, the gates), at the same relative path, and the two link both ways (ADR 0113).
 This file is the agents' index.
 
-- **Decisions are ADRs.** New file `docs/decisions/NNNN-kebab-title.md` (next number), added to the README's Decisions table. Change a
+- **Decisions are ADRs.** New ADR (next number) in the owner's private context repository, with a row in `docs/architecture/09-architecture-decisions.md`. Change a
   past decision by amending it with a dated status note, or superseding it with a new ADR — never silently rewriting it. Skill: `write-adr`.
 - **Mark facts** as *verified* (with date and source) or *unverified*.
 - **Screenshots are the web's own.** `pnpm screens` (in `web/`) writes `web/e2e/__screens__/<device>-<scheme>-<state>.png`; docs link those
