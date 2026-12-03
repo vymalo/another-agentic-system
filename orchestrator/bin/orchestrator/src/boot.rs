@@ -535,7 +535,16 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
         tracing::warn!("the wakeup listener is not attached yet; falling back to polling");
     }
 
-    let a2a = A2aAgentClient::new(a2a_config(cfg)).context("cannot build the A2A client")?;
+    let a2a_config = a2a_config(cfg);
+    #[cfg(feature = "provisioner-dac-plane")]
+    let a2a_config = A2aConfig {
+        pinned_ca: cfg
+            .dac_plane_provisioner
+            .as_ref()
+            .and_then(|settings| settings.ca.clone()),
+        ..a2a_config
+    };
+    let a2a = A2aAgentClient::new(a2a_config).context("cannot build the A2A client")?;
     // After the orchestrator's own migrations, before the app: every role creates the local
     // agents' journal too (idempotent, and serialised by its own advisory lock).
     let local = Local::start(cfg).await?;
@@ -543,9 +552,9 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     for agent in &cfg.agents {
         let e = &agent.endpoint;
         match &e.transport {
-            AgentTransport::A2a { card_url, bearer }
-                if bearer.is_some() && card_url.starts_with("http://") =>
-            {
+            AgentTransport::A2a {
+                card_url, bearer, ..
+            } if bearer.is_some() && card_url.starts_with("http://") => {
                 tracing::warn!(agent = %e.id, "a bearer token is sent to this agent over plain http");
             }
             AgentTransport::A2a { .. } | AgentTransport::Local { .. } => {}
@@ -613,11 +622,18 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     // A person's own agents (ANR-806): built from the file here, so that a bad `provisioner` section
     // stops the process at startup (78) and not at a person's first message, and handed to the
     // application, whose message path makes or resumes the agent before it dispatches.
-    #[cfg_attr(not(feature = "provisioner-platform"), allow(unused_mut))]
+    #[cfg_attr(
+        not(any(feature = "provisioner-platform", feature = "provisioner-dac-plane")),
+        allow(unused_mut)
+    )]
     let mut app_config = cfg.app_config();
     #[cfg(feature = "provisioner-platform")]
     if let Some(settings) = &cfg.provisioner {
         app_config.provisioning = Some(crate::provisioner::provisioning(settings)?);
+    }
+    #[cfg(feature = "provisioner-dac-plane")]
+    if let Some(settings) = &cfg.dac_plane_provisioner {
+        app_config.private_provisioning = Some(settings.build()?);
     }
     let app: Arc<App<Stack>> = Arc::new(
         App::new(

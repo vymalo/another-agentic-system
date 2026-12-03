@@ -3345,6 +3345,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "orch-provisioner-dac-plane"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "orch-core",
+ "orch-ports",
+ "rcgen",
+ "reqwest",
+ "rustls",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+ "uuid",
+]
+
+[[package]]
 name = "orch-provisioner-platform"
 version = "0.1.0"
 dependencies = [
@@ -3741,6 +3760,7 @@ dependencies = [
  "orch-pg-migrate",
  "orch-platform-credentials-openbao",
  "orch-ports",
+ "orch-provisioner-dac-plane",
  "orch-provisioner-platform",
  "orch-registry-platform",
  "orch-secrets-openbao",

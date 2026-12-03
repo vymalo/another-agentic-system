@@ -55,7 +55,9 @@ async fn an_entry_is_an_a2a_endpoint_at_the_item_with_its_title_and_tags() {
     assert_eq!(coder.origin, AgentSource::Registry);
     assert!(registry_origin(coder));
     match &endpoint_of(coder).transport {
-        AgentTransport::A2a { card_url, bearer } => {
+        AgentTransport::A2a {
+            card_url, bearer, ..
+        } => {
             assert_eq!(card_url, "http://coder.test/.well-known/agent-card.json");
             assert_eq!(*bearer, None, "no agent token configured");
         }

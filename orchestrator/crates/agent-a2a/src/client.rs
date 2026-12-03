@@ -88,6 +88,8 @@ pub struct A2aConfig {
     /// lists (ADR 0072): the poll that learns a session from an agent that sends no events. Not in
     /// the configuration file.
     pub child_sessions_poll: Duration,
+    /// An additional CA trusted only by the client for endpoint-pinned routes.
+    pub pinned_ca: Option<reqwest::Certificate>,
 }
 
 impl Default for A2aConfig {
@@ -103,6 +105,7 @@ impl Default for A2aConfig {
             fetch_files: None,
             attachment_links: None,
             child_sessions_poll: Duration::from_secs(5),
+            pinned_ca: None,
         }
     }
 }
@@ -164,11 +167,35 @@ fn card_status_error(
 /// other is answered with `Unsupported` (the one place that decides it), never dereferenced.
 fn a2a_parts(ep: &AgentEndpoint) -> Result<(&str, Option<&str>), AgentError> {
     match &ep.transport {
-        AgentTransport::A2a { card_url, bearer } => Ok((card_url, bearer.as_deref())),
+        AgentTransport::A2a {
+            card_url, bearer, ..
+        } => Ok((card_url, bearer.as_deref())),
         AgentTransport::Local { .. } => Err(AgentError::Unsupported(format!(
             "agent {} is hosted in-process; the A2A client only serves A2A endpoints",
             ep.id
         ))),
+    }
+}
+
+fn rpc_pin(ep: &AgentEndpoint) -> Option<&str> {
+    match &ep.transport {
+        AgentTransport::A2a { rpc_pin, .. } => rpc_pin.as_deref(),
+        AgentTransport::Local { .. } => None,
+    }
+}
+
+fn check_pinned_card(card: &AgentCard, expected: &str) -> Result<(), AgentError> {
+    if matches!(card.supported_interfaces.as_slice(), [interface]
+        if interface.url == expected
+            && interface.protocol_binding.as_str() == TRANSPORT_PROTOCOL_JSONRPC
+            && interface.protocol_version.as_str() == "1.0"
+            && interface.tenant.is_none())
+    {
+        Ok(())
+    } else {
+        Err(AgentError::protocol(
+            "the live A2A card changed its pinned JSON-RPC route",
+        ))
     }
 }
 
@@ -194,6 +221,7 @@ impl CallInterceptor for ActivateExtensions {
 pub struct A2aAgentClient {
     card_http: reqwest::Client,
     rpc_http: reqwest::Client,
+    pinned_http: reqwest::Client,
     fetcher: Option<Fetcher>,
     cfg: A2aConfig,
 }
@@ -227,6 +255,14 @@ impl A2aAgentClient {
             .read_timeout(cfg.read_timeout)
             .build()
             .map_err(|e| BuildError(e.without_url().into()))?;
+        let pinned_http = base(reqwest::Client::builder())
+            .tls_certs_merge(cfg.pinned_ca.clone())
+            .https_only(true)
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(cfg.connect_timeout)
+            .read_timeout(cfg.read_timeout)
+            .build()
+            .map_err(|e| BuildError(e.without_url().into()))?;
         let fetcher = cfg
             .fetch_files
             .clone()
@@ -236,6 +272,7 @@ impl A2aAgentClient {
         Ok(A2aAgentClient {
             card_http,
             rpc_http,
+            pinned_http,
             fetcher,
             cfg,
         })
@@ -255,7 +292,12 @@ impl A2aAgentClient {
 
     async fn fetch_card(&self, ep: &AgentEndpoint) -> Result<AgentCard, AgentError> {
         let (_, bearer) = a2a_parts(ep)?;
-        let mut req = self.card_http.get(Self::card_url(ep)?);
+        let url = Self::card_url(ep)?;
+        let mut req = if rpc_pin(ep).is_some() {
+            self.pinned_http.get(url).timeout(self.cfg.card_timeout)
+        } else {
+            self.card_http.get(url)
+        };
         if let Some(token) = bearer {
             req = req.bearer_auth(token);
         }
@@ -281,6 +323,12 @@ impl A2aAgentClient {
         card: &AgentCard,
         activate: Vec<String>,
     ) -> Result<A2AClient<Box<dyn Transport>>, AgentError> {
+        let rpc_http = if let Some(pin) = rpc_pin(ep) {
+            check_pinned_card(card, pin)?;
+            &self.pinned_http
+        } else {
+            &self.rpc_http
+        };
         let mut builder = A2AClientFactory::builder()
             .no_defaults()
             .preferred_bindings(vec![
@@ -288,11 +336,9 @@ impl A2aAgentClient {
                 TRANSPORT_PROTOCOL_HTTP_JSON.to_owned(),
             ])
             .register(Arc::new(JsonRpcTransportFactory::new(Some(
-                self.rpc_http.clone(),
+                rpc_http.clone(),
             ))))
-            .register(Arc::new(RestTransportFactory::new(Some(
-                self.rpc_http.clone(),
-            ))));
+            .register(Arc::new(RestTransportFactory::new(Some(rpc_http.clone()))));
         let (_, bearer) = a2a_parts(ep)?;
         if let Some(token) = bearer {
             builder = builder.with_interceptor(Arc::new(AuthInterceptor::bearer(token.to_owned())));
@@ -1135,6 +1181,9 @@ impl AgentClient for A2aAgentClient {
         Ok(None)
     }
 }
+
+#[cfg(test)]
+mod dac_plane_test;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

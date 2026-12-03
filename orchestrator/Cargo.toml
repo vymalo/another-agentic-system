@@ -27,6 +27,7 @@ orch-store-sqlite = { path = "crates/store-sqlite" }
 orch-a2a-mapping = { path = "crates/a2a-mapping" }
 orch-agent-a2a = { path = "crates/agent-a2a" }
 orch-agent-adam = { path = "crates/agent-adam" }
+orch-provisioner-dac-plane = { path = "crates/provisioner-dac-plane" }
 orch-provisioner-platform = { path = "crates/provisioner-platform" }
 orch-platform-credentials-openbao = { path = "crates/platform-credentials-openbao" }
 orch-registry-platform = { path = "crates/registry-platform" }

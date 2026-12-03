@@ -196,6 +196,7 @@ These sections are on pages of their own:
 - [Every key (continued)](config/every-key-continued.md)
 - [Every key (continued)](config/every-key-continued-2.md)
 - [provisioner](config/provisioner.md)
+- [dacPlaneProvisioner](config/dac-plane-provisioner.md)
 - [userToolServers](config/usertoolservers.md)
 - [sharing](config/sharing.md)
 - [toolServers](config/toolservers.md)

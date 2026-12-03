@@ -60,7 +60,7 @@ pub(crate) use usage::sandbox_rejection;
 pub use usage::{DEFAULT_USAGE_RETENTION_MONTHS, UsageDrop, UsageSettings, UsageStats};
 
 use crate::dispatcher::FileLimits;
-use crate::provisioning::Provisioning;
+use crate::provisioning::{PrivateProvisioning, Provisioning};
 use crate::sharing::{SharingCounters, SharingSettings};
 use crate::tier::TierPin;
 use crate::tool_servers::ToolServerInfo;
@@ -218,6 +218,8 @@ pub struct AppConfig {
     /// the deployment's configured agent. An `@mention` or `ask_agent` does not provision. `None`
     /// (the default) provisions nothing.
     pub provisioning: Option<Provisioning>,
+    /// The owner-scoped backend, when the deployment configures one.
+    pub private_provisioning: Option<PrivateProvisioning>,
 }
 
 /// The default of [`AppConfig::thread_retention_days`]: ninety days.
@@ -249,6 +251,7 @@ impl Default for AppConfig {
             usage: UsageSettings::default(),
             thread_retention_days: DEFAULT_THREAD_RETENTION_DAYS,
             provisioning: None,
+            private_provisioning: None,
         }
     }
 }
@@ -729,10 +732,50 @@ impl<P: Ports> App<P> {
         user: &UserId,
         agent: &AgentId,
     ) -> Result<Option<AgentId>, AppError> {
-        match &self.cfg.provisioning {
-            Some(provisioning) => provisioning.ensure(user, &self.agent_names(agent)).await,
-            None => Ok(None),
+        self.ensure_own_agent_on(user, agent, None).await
+    }
+
+    /// Wake the backend of a recorded route, or select a backend for a new thread.
+    pub(crate) async fn ensure_own_agent_on(
+        &self,
+        user: &UserId,
+        agent: &AgentId,
+        recorded: Option<&AgentId>,
+    ) -> Result<Option<AgentId>, AppError> {
+        let names = self.agent_names(agent);
+        if let Some(private) = self.private_provisioner_for(user, recorded) {
+            if let Some(recorded) = recorded
+                && private
+                    .backend
+                    .own_agent_id(user, &names)
+                    .map(|id| private.record(id))
+                    .as_ref()
+                    != Some(recorded)
+            {
+                return Ok(None);
+            }
+            return Ok(private
+                .backend
+                .ensure(user, &names)
+                .await?
+                .map(|id| private.record(id)));
         }
+        if let Some(backend) = &self.cfg.provisioning
+            && !recorded.is_some_and(PrivateProvisioning::is_route)
+        {
+            return backend.ensure(user, &names).await;
+        }
+        Ok(None)
+    }
+
+    fn private_provisioner_for(
+        &self,
+        user: &UserId,
+        recorded: Option<&AgentId>,
+    ) -> Option<&PrivateProvisioning> {
+        self.cfg.private_provisioning.as_ref().filter(|p| {
+            recorded.map_or_else(|| p.selects(user), |route| p.route_name(route).is_some())
+        })
     }
 
     /// The names an agent answers to: its id and its aliases (ADR 0049). The agent the deployment
@@ -751,8 +794,9 @@ impl<P: Ports> App<P> {
         user: &UserId,
         thread: &orch_core::ThreadRecord,
     ) -> Result<(), AppError> {
-        if thread.job.route.is_some() {
-            self.ensure_own_agent(user, &thread.target.agent_id).await?;
+        if let Some(route) = &thread.job.route {
+            self.ensure_own_agent_on(user, &thread.target.agent_id, Some(route))
+                .await?;
         }
         Ok(())
     }
@@ -761,12 +805,14 @@ impl<P: Ports> App<P> {
     /// plus the backstop of [`ensure_own_agent`](Self::ensure_own_agent). `None` when provisioning
     /// is off.
     pub(crate) fn own_agent_wake_bound(&self) -> Option<std::time::Duration> {
-        let provisioning = self.cfg.provisioning.as_ref()?;
-        Some(
-            provisioning
-                .ready_timeout()
-                .saturating_add(crate::provisioning::OUTER_SLACK),
-        )
+        let registry = self.cfg.provisioning.as_ref();
+        let private = self.cfg.private_provisioning.as_ref().map(|p| &p.backend);
+        registry
+            .into_iter()
+            .chain(private)
+            .map(|backend| backend.ready_timeout())
+            .max()
+            .map(|bound| bound.saturating_add(crate::provisioning::OUTER_SLACK))
     }
 
     /// The id under which `user`'s own agent for a thread bound to `agent` would be listed, when the
@@ -775,8 +821,52 @@ impl<P: Ports> App<P> {
     /// has records the answer's name instead. `None` when provisioning is off or the agent's names
     /// (its id and aliases) say no provisioned kind.
     pub(crate) fn own_agent_id(&self, user: &UserId, agent: &AgentId) -> Option<AgentId> {
-        let provisioning = self.cfg.provisioning.as_ref()?;
-        provisioning.own_agent_id(user, &self.agent_names(agent))
+        let names = self.agent_names(agent);
+        if let Some(private) = self.private_provisioner_for(user, None) {
+            return private
+                .backend
+                .own_agent_id(user, &names)
+                .map(|id| private.record(id));
+        }
+        self.cfg.provisioning.as_ref()?.own_agent_id(user, &names)
+    }
+
+    pub(crate) async fn dispatch_endpoint(
+        &self,
+        owner: &UserId,
+        target: &AgentId,
+        route: Option<&AgentId>,
+    ) -> Result<Option<orch_ports::AgentEndpoint>, AppError> {
+        if let Some(recorded) = route
+            && PrivateProvisioning::is_route(recorded)
+        {
+            let Some(private) = &self.cfg.private_provisioning else {
+                return Ok(None);
+            };
+            let Some(name) = private.route_name(recorded) else {
+                return Ok(None);
+            };
+            return match private
+                .backend
+                .dispatch_route(owner, &self.agent_names(target), &AgentId::new(name))
+                .await?
+            {
+                orch_ports::ProvisionedRoute::Private(endpoint) => Ok(endpoint),
+                orch_ports::ProvisionedRoute::Registry => Ok(None),
+            };
+        }
+        if let (Some(provisioning), Some(recorded)) = (&self.cfg.provisioning, route) {
+            let route = provisioning
+                .dispatch_route(owner, &self.agent_names(target), recorded)
+                .await?;
+            if let orch_ports::ProvisionedRoute::Private(endpoint) = route {
+                return Ok(endpoint);
+            }
+        }
+        Ok(self
+            .resolve_agent(route.unwrap_or(target))
+            .await?
+            .map(|entry| entry.endpoint))
     }
 
     /// The ports this service runs on.

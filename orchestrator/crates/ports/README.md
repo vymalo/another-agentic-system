@@ -18,7 +18,7 @@ The **ports** of the ports-and-adapters split
 [`orch-store-postgres`](../store-postgres/README.md) (`ThreadStore`, `Wakeup`)
 [`orch-agent-a2a`](../agent-a2a/README.md) and [`orch-agent-adam`](../agent-adam/README.md) (`AgentClient`),
 [`orch-registry-platform`](../registry-platform/README.md) (`AgentRegistry`),
-[`orch-provisioner-platform`](../provisioner-platform/README.md) (`AgentProvisioner`),
+[`orch-provisioner-platform`](../provisioner-platform/README.md) and [`orch-provisioner-dac-plane`](../provisioner-dac-plane/README.md) (`AgentProvisioner`),
 [`orch-artifacts-fs`](../artifacts-fs/README.md) and [`orch-artifacts-s3`](../artifacts-s3/README.md) (`ArtifactStore`),
 [`orch-tools-mcp`](../tools-mcp/README.md) (`ToolServerClient`). No
 implementation type appears in a signature, and swapping happens at build time

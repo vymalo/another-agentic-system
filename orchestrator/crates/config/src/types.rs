@@ -156,6 +156,9 @@ pub struct Config {
     /// changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provisioner: Option<Provisioner>,
+    /// Optional dac-plane backend for the person's own coding agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dac_plane_provisioner: Option<DacPlaneProvisioner>,
     /// What the web is told (`GET /api/config`).
     #[serde(default)]
     pub ui: Ui,
@@ -409,6 +412,46 @@ pub struct Provisioner {
     #[schemars(range(min = 1, max = 60))]
     pub request_timeout_secs: u64,
     /// Seconds to wait for a made or resumed agent to be ready, 1 to 600 (default 120).
+    #[serde(default = "default_provisioner_ready_secs")]
+    #[schemars(range(min = 1, max = 600))]
+    pub ready_timeout_secs: u64,
+}
+
+/// The dac-plane backend of the orchestrator's agent provisioner.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DacPlaneProvisioner {
+    /// HTTPS origin of the Surface API.
+    pub surface_url: String,
+    /// HTTPS origin of the A2A gateway.
+    pub a2a_url: String,
+    /// Dedicated dac-plane tenant UUID.
+    pub tenant_id: String,
+    /// Registered dac-plane runtime provider UUID.
+    pub runtime_provider_id: String,
+    /// Registered dac-plane environment provider UUID.
+    pub environment_provider_id: String,
+    /// Purpose of the coding agent.
+    #[schemars(length(min = 1))]
+    pub role: String,
+    /// Standing instructions for the coding agent.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub instructions: String,
+    /// File containing a current scoped service bearer, re-read when making requests.
+    #[schemars(length(min = 1))]
+    pub bearer_token_file: String,
+    /// Optional private CA file for the Surface API and the pinned A2A gateway.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(min = 1))]
+    pub ca_file: Option<String>,
+    /// dac-plane owner keys. An empty list selects every owner in a dac-plane-only deployment.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub owners: Vec<String>,
+    /// Seconds one request to dac-plane may take (default 5).
+    #[serde(default = "default_provisioner_request_secs")]
+    #[schemars(range(min = 1, max = 60))]
+    pub request_timeout_secs: u64,
+    /// Seconds to make or resume an agent and verify its A2A endpoint (default 120).
     #[serde(default = "default_provisioner_ready_secs")]
     #[schemars(range(min = 1, max = 600))]
     pub ready_timeout_secs: u64,

@@ -149,7 +149,7 @@ pub use prompts::{
 };
 pub use provisioner::{
     AgentKind, AgentOwner, AgentProvisioner, AgentState, BlockedReason, InvalidAgentOwner,
-    MAX_OWNER_CHARS, ProvisionError, ProvisionedAgent,
+    MAX_OWNER_CHARS, ProvisionError, ProvisionedAgent, ProvisionedRoute,
 };
 pub use registry::{
     AUDIENCE_EVERYONE, AgentAudience, AgentListing, AgentRegistry, AudienceRoles,
