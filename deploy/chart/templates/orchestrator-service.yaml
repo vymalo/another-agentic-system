@@ -1,5 +1,5 @@
-# ClusterIP only. The edge reaches it for /api and /agui; the agents reach it for the thread tools
-# (http://<this>.<namespace>.svc:8080, `threadTools.url`). The edge never routes /thread-tools.
+# ClusterIP only. The edge reaches it for /api and /agui on `http`; the agents reach it for the thread tools
+# (`threadTools.url`) on `agents` with `orchestrator.agentListener` on (ADR 0122), else on `http`. The edge never routes /thread-tools.
 {{- $root := dict "root" . "component" "orchestrator" }}
 apiVersion: v1
 kind: Service
@@ -21,5 +21,12 @@ spec:
     - name: internal
       port: {{ .Values.orchestrator.internal.port }}
       targetPort: internal
+      protocol: TCP
+    {{- end }}
+    {{- if include "agentic.agentListener" . }}
+    # The agents' listener (ADR 0122): the thread tools, for the agents' pods only; no Ingress and no edge route names it.
+    - name: agents
+      port: {{ int .Values.orchestrator.agentListener.port }}
+      targetPort: agents
       protocol: TCP
     {{- end }}

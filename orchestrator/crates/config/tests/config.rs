@@ -3872,7 +3872,7 @@ fn the_static_signer_key_is_a_secret_by_reference_and_its_chain_a_certificate() 
     );
 }
 
-/// `auth.mode: jwt_or_edge` with the edge's peers and a role for the people it verified.
+/// `auth.mode: jwt_or_edge`: a token when the request has one, the edge's stamp otherwise.
 const EDGE: &str = "\
 auth:
   mode: jwt_or_edge
@@ -3880,8 +3880,6 @@ auth:
     issuer: https://idp.example/realms/main
     audiences: [orchestrator]
     userClaim: sub
-  edge:
-    trustedPeers: [10.42.0.0/16, fd00::/8]
 ";
 
 #[test]
@@ -3893,8 +3891,8 @@ fn the_documented_edge_example_is_valid() {
     .unwrap();
     let block = yaml_fences(&doc)
         .into_iter()
-        .find(|b| b.contains("trustedPeers"))
-        .expect("config.md has a block that shows auth.edge");
+        .find(|b| b.contains("mode: jwt_or_edge"))
+        .expect("config.md has a block that shows auth.mode jwt_or_edge");
     let valid = load(&format!("{MINIMAL}{block}"), &minimal_env()).unwrap();
     assert_eq!(valid.config.auth.mode, AuthMode::JwtOrEdge);
     assert_eq!(
@@ -3904,14 +3902,10 @@ fn the_documented_edge_example_is_valid() {
 }
 
 #[test]
-fn the_edge_modes_are_off_by_default_and_their_key_is_absent() {
+fn the_edge_modes_are_off_by_default() {
     use orch_config::AuthMode;
     let valid = load(MINIMAL, &minimal_env()).unwrap();
-    assert!(valid.config.auth.edge.is_none());
     assert!(!valid.config.auth.mode.reads_edge());
-    let json = serde_json::to_value(valid.config.effective()).unwrap();
-    assert!(json["auth"].get("edge").is_none());
-    // every other mode refuses the section: a key that does nothing is an error
     for mode in [
         AuthMode::ProxyHeader,
         AuthMode::Jwt,
@@ -3920,14 +3914,29 @@ fn the_edge_modes_are_off_by_default_and_their_key_is_absent() {
         assert!(!mode.reads_edge(), "{mode:?}");
     }
     let valid = load(&format!("{MINIMAL}{EDGE}"), &minimal_env()).unwrap();
-    let edge = valid.config.auth.edge.as_ref().unwrap();
-    assert_eq!(edge.trusted_peers, ["10.42.0.0/16", "fd00::/8"]);
     assert!(valid.config.auth.mode.reads_tokens() && valid.config.auth.mode.reads_edge());
+}
+
+/// `auth.edge.trustedPeers` is gone (ADR 0122, a hard cutover): the network decides who reaches the
+/// listener that reads the stamp, and a file that still lists peers is refused, never half-read.
+#[test]
+fn the_trusted_peers_of_before_are_an_unknown_key() {
+    for auth in [
+        "auth: { mode: edge, edge: { trustedPeers: ['10.42.0.0/16'] } }",
+        "auth: { mode: jwt, jwt: { issuer: 'https://i.example', audiences: [a] }, edge: { trustedPeers: ['10.42.0.0/16'] } }",
+        "auth: { edge: {} }",
+    ] {
+        let errors = lines(load(&format!("{MINIMAL}{auth}\n"), &minimal_env()));
+        assert!(
+            errors.iter().any(|l| l == "auth.edge: unknown key"),
+            "{auth}: {errors:?}"
+        );
+    }
 }
 
 #[test]
 fn edge_is_a_mode_without_a_token_issuer() {
-    let auth = "auth: { mode: edge, edge: { trustedPeers: ['10.0.0.0/8'] }, roles: { o: { permissions: [agent.read, thread.read], scope: own, agents: ['*'] } }, defaultRole: o }\n";
+    let auth = "auth: { mode: edge, roles: { o: { permissions: [agent.read, thread.read], scope: own, agents: ['*'] } }, defaultRole: o }\n";
     let valid = load(&format!("{MINIMAL}{auth}"), &minimal_env()).unwrap();
     assert!(valid.config.auth.jwt.is_none());
     // and it is allowed in production, which is its place
@@ -3937,72 +3946,21 @@ fn edge_is_a_mode_without_a_token_issuer() {
 
 #[test]
 fn the_edge_rules_name_the_key() {
-    let jwt = "jwt: { issuer: 'https://i.example', audiences: [a], userClaim: sub }";
-    let cases: Vec<(String, &str)> = vec![
-        (
-            "auth: { mode: edge }".to_owned(),
-            "auth.edge: required when auth.mode is edge: the peers the edge's stamp is trusted from",
+    let errors = lines(load(
+        &format!(
+            "{MINIMAL}auth: {{ mode: jwt_or_edge, jwt: {{ issuer: 'https://i.example', audiences: [a] }} }}\n"
         ),
-        (
-            format!("auth: {{ mode: jwt_or_edge, {jwt} }}"),
-            "auth.edge: required when auth.mode is jwt_or_edge: the peers the edge's stamp is trusted from",
-        ),
-        (
-            format!("auth: {{ mode: jwt, {jwt}, edge: {{ trustedPeers: ['10.0.0.0/8'] }} }}"),
-            "auth.edge: only with auth.mode edge or jwt_or_edge: it would silently do nothing",
-        ),
-        (
-            "auth: { edge: { trustedPeers: ['10.0.0.0/8'] } }".to_owned(),
-            "auth.edge: only with auth.mode edge or jwt_or_edge: it would silently do nothing",
-        ),
-        (
-            "auth: { mode: edge, edge: { trustedPeers: [] } }".to_owned(),
-            "auth.edge.trustedPeers: needs at least 1 item(s)",
-        ),
-        (
-            "auth: { mode: edge, edge: { trustedPeers: ['0.0.0.0/0'] } }".to_owned(),
-            "auth.edge.trustedPeers[0]: the range holds addresses outside private, loopback and link-local space: an edge is never reached from there",
-        ),
-        (
-            "auth: { mode: edge, edge: { trustedPeers: ['::/0'] } }".to_owned(),
-            "auth.edge.trustedPeers[0]: the range holds addresses outside private, loopback and link-local space: an edge is never reached from there",
-        ),
-        (
-            "auth: { mode: edge, edge: { trustedPeers: ['8.8.8.0/24'] } }".to_owned(),
-            "auth.edge.trustedPeers[0]: the range holds addresses outside private, loopback and link-local space: an edge is never reached from there",
-        ),
-        (
-            "auth: { mode: edge, edge: { trustedPeers: ['10.0.0.0/7'] } }".to_owned(),
-            "auth.edge.trustedPeers[0]: the range holds addresses outside private, loopback and link-local space: an edge is never reached from there",
-        ),
-        (
-            "auth: { mode: edge, edge: { trustedPeers: ['10.0.0.1'] } }".to_owned(),
-            "auth.edge.trustedPeers[0]: expected an address and a prefix length, like 10.42.0.0/16",
-        ),
-        (
-            "auth: { mode: edge, edge: { trustedPeers: ['10.0.0.0/33'] } }".to_owned(),
-            "auth.edge.trustedPeers[0]: the prefix is longer than the address",
-        ),
-        (
-            "auth: { mode: edge, edge: { trustedPeers: ['10.0.0.0/8', ' 10.0.0.0/8'] } }".to_owned(),
-            "auth.edge.trustedPeers[1]: a range is listed more than once",
-        ),
-        (
-            "auth: { mode: jwt_or_edge, jwt: { issuer: 'https://i.example', audiences: [a] }, edge: { trustedPeers: ['10.0.0.0/8'] } }".to_owned(),
-            "auth.jwt.userClaim: must be sub with auth.mode jwt_or_edge: the edge names a person by the provider's sub, and a token that named them by another claim would make one person two owners",
-        ),
-    ];
-    for (auth, expected) in cases {
-        let errors = lines(load(&format!("{MINIMAL}{auth}\n"), &minimal_env()));
-        assert!(
-            errors.iter().any(|l| l == expected),
-            "{auth}\nwanted: {expected}\ngot: {errors:#?}"
-        );
-    }
+        &minimal_env(),
+    ));
+    let expected = "auth.jwt.userClaim: must be sub with auth.mode jwt_or_edge: the edge names a person by the provider's sub, and a token that named them by another claim would make one person two owners";
+    assert!(
+        errors.iter().any(|l| l == expected),
+        "wanted: {expected}\ngot: {errors:#?}"
+    );
     // the default role of an edge mode never holds admin: the edge stamps no role yet
     for auth in [
-        "auth: { mode: edge, edge: { trustedPeers: ['10.0.0.0/8'] }, defaultRole: admin }",
-        "auth: { mode: edge, edge: { trustedPeers: ['10.0.0.0/8'] }, roles: { boss: { permissions: [admin, agent.read] } }, defaultRole: boss }",
+        "auth: { mode: edge, defaultRole: admin }",
+        "auth: { mode: edge, roles: { boss: { permissions: [admin, agent.read] } }, defaultRole: boss }",
     ] {
         let errors = lines(load(&format!("{MINIMAL}{auth}\n"), &minimal_env()));
         assert!(
@@ -4012,21 +3970,6 @@ fn the_edge_rules_name_the_key() {
             "{auth}: {errors:?}"
         );
     }
-    // a peer list that is too long
-    let many: Vec<String> = (0..65).map(|i| format!("'10.{i}.0.0/16'")).collect();
-    let errors = lines(load(
-        &format!(
-            "{MINIMAL}auth: {{ mode: edge, edge: {{ trustedPeers: [{}] }} }}\n",
-            many.join(", ")
-        ),
-        &minimal_env(),
-    ));
-    assert!(
-        errors
-            .iter()
-            .any(|l| l.starts_with("auth.edge.trustedPeers: ")),
-        "{errors:?}"
-    );
 }
 
 #[test]

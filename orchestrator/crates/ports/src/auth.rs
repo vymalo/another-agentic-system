@@ -23,7 +23,6 @@
 use std::collections::BTreeSet;
 use std::fmt;
 use std::future::Future;
-use std::net::IpAddr;
 
 use orch_core::{BoxError, Classify, ErrorClass, Timestamp, UserId};
 
@@ -40,22 +39,21 @@ pub struct Credentials<'a> {
     /// What a request with `Authorization: DPoP <token>` carried (RFC 9449). `None` for a request
     /// with another scheme; such a request has no `bearer` either.
     pub dpop: Option<DpopCredentials<'a>>,
-    /// What the edge in front of the orchestrator stamped (ADR 0119), and the address of the peer
-    /// that sent it. Every field is empty for a request with no stamp.
+    /// What the edge in front of the orchestrator stamped (ADR 0119). Every field is empty for a
+    /// request with no stamp.
     pub edge: EdgeCredentials<'a>,
 }
 
 /// The stamp of the edge (`x-edge-verified`, `x-edge-sub`, `x-account-id`, `x-edge-device`,
-/// `x-edge-kind`) and the address of the TCP peer that sent the request.
+/// `x-edge-kind`).
 ///
-/// **A stamp is a claim by whoever sent the request.** It means something only when the peer is the
-/// edge, which this struct cannot say: the authenticator that reads it (`orch-auth-edge`) checks the
-/// peer against the addresses it is configured to trust. A header that is present and cannot be read
-/// as text is `Some("")`, so that it is refused and never taken for an absent one.
+/// **A stamp is a claim by whoever sent the request.** It means something only when the sender is
+/// the edge, which neither this struct nor the process can say: the network policy that admits only
+/// the edge's pods to the API listener says it (ADR 0119, amended by ADR 0122). A header that is
+/// present and cannot be read as text is `Some("")`, so that it is refused and never taken for an
+/// absent one.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub struct EdgeCredentials<'a> {
-    /// The address of the TCP peer, when the server knows it.
-    pub peer: Option<IpAddr>,
     /// `x-edge-verified`: `1` on a request the edge verified.
     pub verified: Option<&'a str>,
     /// `x-edge-sub`: the person's subject at the identity provider.
@@ -88,7 +86,6 @@ impl fmt::Debug for EdgeCredentials<'_> {
     /// Says which parts are present, never the person they name.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("EdgeCredentials")
-            .field("peer", &self.peer)
             .field("verified", &self.verified)
             .field("sub", &self.sub.map(|_| "<redacted>"))
             .field("account_id", &self.account_id.map(|_| "<redacted>"))
@@ -233,8 +230,8 @@ pub enum CredentialKind {
     /// A token presented with DPoP, or a bound token presented as `Bearer`, that is refused on its
     /// own or because it is not bound to the proof's key: `DPoP error="invalid_token"`.
     DpopToken,
-    /// The stamp of the edge, or its absence where the process accepts nothing else, or a stamp from
-    /// a peer that is not the edge. No `WWW-Authenticate` challenge: nobody can answer one.
+    /// The stamp of the edge, or its absence where the process accepts nothing else. No
+    /// `WWW-Authenticate` challenge: nobody can answer one.
     EdgeStamp,
 }
 
@@ -476,7 +473,7 @@ mod tests {
         assert!(shown.contains("redacted"));
         assert_eq!(
             format!("{:?}", Credentials::default()),
-            "Credentials { bearer: None, identity_header: None, dpop: None, edge: EdgeCredentials { peer: None, verified: None, sub: None, account_id: None, device: None, kind: None, roles: None } }"
+            "Credentials { bearer: None, identity_header: None, dpop: None, edge: EdgeCredentials { verified: None, sub: None, account_id: None, device: None, kind: None, roles: None } }"
         );
     }
 
@@ -484,7 +481,6 @@ mod tests {
     fn an_edge_stamp_never_prints_the_person() {
         let c = Credentials {
             edge: EdgeCredentials {
-                peer: Some("10.0.0.1".parse().unwrap()),
                 verified: Some("1"),
                 sub: Some("sub-secret-4711"),
                 account_id: Some("sub-secret-4711"),

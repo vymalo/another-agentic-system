@@ -24,6 +24,14 @@ binary ([`orchestrator`](../../bin/orchestrator/README.md)) mounts the ones
 `ApiConfig::catalog` mounts it beside the identity layer, never under it. `Catalog::new` runs the rules (no operator path, no
 credentials, no fragment, no query on an anchor) and names the key, never the value. `None` mounts no route.
 
+## The agents' listener
+
+`agent_router(surfaces)` builds the router of the agents' own port (`server.agentListener`,
+[ADR 0122](../../../docs/architecture/09-architecture-decisions.md)). It serves the machine routes of the surfaces and
+nothing else, at the root. It has the body limit, tracing and request ids of every served router. It has no identity layer, so a
+stamp or an identity header sent there is never read; each surface's own guard is the only check. Every other path
+is the `404` problem. `tests/agent_router.rs` holds it.
+
 ## Features and environment
 
 No Cargo features. The crate reads no environment variables; `AUTH_DEV_USER` is

@@ -586,46 +586,95 @@ missing identity must fail the render rather than silently serve a link another 
 {{- fail (printf "auth.roles.%s: a scope of `any` is refused: nobody reads or acts on another person's thread (ADR 0039); share it instead" $name) -}}
 {{- end -}}
 {{- end -}}
-{{- /* How a request says who sent it (ADR 0119): a token, or the identity the platform's edge stamps, trusted only from the edge's peers.
-       The orchestrator refuses each of these at start (exit 78); here a bad deploy stops at render instead. Only the modes this chart
-       can serve: no development or identity-header mode. */ -}}
+{{- /* How a request says who sent it (ADR 0119, amended by ADR 0122): a token, or the identity the platform's edge stamps, trusted on the API
+       port that only the edge's pods reach (the NetworkPolicy below), while the agents call a port of their own. The orchestrator refuses
+       each of these at start (exit 78); here a bad deploy stops at render instead. Only the modes this chart can serve: no development or
+       identity-header mode. */ -}}
 {{- $mode := .Values.auth.mode -}}
 {{- if not (and (kindIs "string" $mode) (has $mode (list "jwt" "jwt_or_edge" "edge"))) -}}
 {{- fail (printf "auth.mode must be jwt, jwt_or_edge or edge, got %v: this chart deploys no development or identity-header mode" $mode) -}}
 {{- end -}}
-{{- $authEdge := default dict .Values.auth.edge -}}
-{{- if not (kindIs "map" $authEdge) -}}
-{{- fail (printf "auth.edge must be a map with trustedPeers, got %s" (kindOf $authEdge)) -}}
-{{- end -}}
-{{- $peers := default list $authEdge.trustedPeers -}}
-{{- if not (kindIs "slice" $peers) -}}
-{{- fail (printf "auth.edge.trustedPeers must be a list of CIDR ranges, like [10.42.0.0/16], got %s" (kindOf $peers)) -}}
+{{- /* A hard cutover (the owner's decision of 2026-12-03): the list of the edge's addresses is gone, and the orchestrator refuses the key. */ -}}
+{{- if hasKey .Values.auth "edge" -}}
+{{- fail "auth.edge is gone (auth.edge.trustedPeers, ADR 0122): the network decides who reaches the orchestrator. Remove auth.edge, list only the edge's pods in networkPolicy.callers, and turn on orchestrator.agentListener so the agents call a port of their own" -}}
 {{- end -}}
 {{- if include "agentic.authEdge" . -}}
 {{- if .Values.edge.enabled -}}
 {{- fail (printf "auth.mode %s needs edge.enabled: false: this chart's Caddy edge does not strip a client's x-edge-* headers, so with it in front a client could write the stamp. The stamp must come from an external edge (another-edge) only: turn this chart's edge off (the BFF-only shape) and name that edge's pods in networkPolicy.callers (ADR 0119)" $mode) -}}
 {{- end -}}
-{{- if not $peers -}}
-{{- fail (printf "auth.mode %s needs auth.edge.trustedPeers: the private ranges of the edge's pods, like [10.42.0.0/16]. A stamp is a header anyone who reaches the port can write, so the orchestrator trusts it only from these peers and refuses to start without them (ADR 0119)" $mode) -}}
+{{- if and (has "thread-tools" .Values.orchestrator.surfaces) (not (include "agentic.agentListener" .)) -}}
+{{- fail (printf "auth.mode %s needs orchestrator.agentListener.enabled: true while the thread-tools surface is mounted: the agents call the thread tools, and on the port that reads the edge's stamp any of them could write one. The agents' listener gives them a port of their own, which reads no stamp (ADR 0122)" $mode) -}}
 {{- end -}}
-{{- if gt (len $peers) 64 -}}
-{{- fail (printf "auth.edge.trustedPeers lists %d ranges: at most 64" (len $peers)) -}}
+{{- /* The orchestrator trusts the stamp from the network alone (ADR 0122), so the chart renders an edge mode only with the policy that
+       makes that true: the NetworkPolicy on, the API port admitting the platform's edge (`networkPolicy.callers`) and nobody else, and
+       every agent on the agents' port. A BFF on the stamp's port could write a stamp; so could a pod listed both as a caller and as an
+       agent. */ -}}
+{{- if not (eq (toString .Values.networkPolicy.enabled) "true") -}}
+{{- fail (printf "auth.mode %s needs networkPolicy.enabled: true: the orchestrator trusts the edge's stamp from the network alone (ADR 0122), so the NetworkPolicy that admits only the edge's pods to the API port must be rendered" $mode) -}}
 {{- end -}}
-{{- $seenPeers := list -}}
-{{- range $i, $p := $peers -}}
-{{- if not (and (kindIs "string" $p) (regexMatch "^([0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}|[0-9a-fA-F:]*:[0-9a-fA-F:]*/[0-9]{1,3})$" $p)) -}}
-{{- fail (printf "auth.edge.trustedPeers[%d] must be a CIDR range, an address and a prefix length like 10.42.0.0/16, got %v" $i $p) -}}
+{{- if include "agentic.bff" . -}}
+{{- fail (printf "auth.mode %s refuses networkPolicy.bff: on the port that reads the edge's stamp any caller could write one. Name only the platform's edge's pods, in networkPolicy.callers (ADR 0122)" $mode) -}}
 {{- end -}}
-{{- if has $p $seenPeers -}}
-{{- fail (printf "auth.edge.trustedPeers[%d]: %s is listed more than once" $i $p) -}}
+{{- /* With the edge off, the rule above already needs a caller: with no BFF, that is `networkPolicy.callers`, the edge's pods. */ -}}
+{{- range $i, $c := .Values.networkPolicy.callers -}}
+{{- range $j, $a := $.Values.networkPolicy.agentCallers -}}
+{{- if and (eq (toString $c.namespace) (toString ($a.namespace | default $.Release.Namespace))) (eq (toJson $c.matchLabels) (toJson $a.matchLabels)) -}}
+{{- fail (printf "networkPolicy.callers[%d] is also networkPolicy.agentCallers[%d]: with auth.mode %s a pod is either the edge (the API port, which reads the stamp) or an agent (the agents' port), never both (ADR 0122)" $i $j $mode) -}}
 {{- end -}}
-{{- $seenPeers = append $seenPeers $p -}}
+{{- end -}}
 {{- end -}}
 {{- if and (eq $mode "jwt_or_edge") (ne (toString .Values.auth.userClaim) "sub") -}}
 {{- fail (printf "auth.mode jwt_or_edge needs auth.userClaim: sub, got %q: the edge names a person by the provider's sub, and a token that named them by another claim would make one person two owners (ADR 0119)" (toString .Values.auth.userClaim)) -}}
 {{- end -}}
-{{- else if $peers -}}
-{{- fail "auth.edge.trustedPeers only applies with auth.mode edge or jwt_or_edge (the orchestrator refuses a key that does nothing, so this chart refuses it too)" -}}
+{{- end -}}
+{{- /* The agents' listener (ADR 0122): the thread tools on a port of their own, which the agents' pods alone reach. */ -}}
+{{- $agentListener := .Values.orchestrator.agentListener -}}
+{{- if not (kindIs "map" $agentListener) -}}
+{{- fail (printf "orchestrator.agentListener must be a map with enabled and port, got %s" (kindOf $agentListener)) -}}
+{{- end -}}
+{{- if not (kindIs "bool" $agentListener.enabled) -}}
+{{- fail (printf "orchestrator.agentListener.enabled must be true or false, got %v" $agentListener.enabled) -}}
+{{- end -}}
+{{- if include "agentic.agentListener" . -}}
+{{- $agentPort := $agentListener.port -}}
+{{- if not (and (or (kindIs "int" $agentPort) (kindIs "int64" $agentPort) (kindIs "float64" $agentPort)) (eq (float64 $agentPort) (float64 (int $agentPort))) (ge (int $agentPort) 1) (le (int $agentPort) 65535)) -}}
+{{- fail (printf "orchestrator.agentListener.port must be a port number from 1 to 65535, got %v" $agentPort) -}}
+{{- end -}}
+{{- if eq (int $agentPort) 8080 -}}
+{{- fail "orchestrator.agentListener.port must not be 8080: that is the API's port, and the agents' listener is the port the edge never reaches" -}}
+{{- end -}}
+{{- if and .Values.orchestrator.internal.enabled (eq (int $agentPort) (int .Values.orchestrator.internal.port)) -}}
+{{- fail (printf "orchestrator.agentListener.port must not be orchestrator.internal.port (%d): one process cannot serve two listeners on one port" (int $agentPort)) -}}
+{{- end -}}
+{{- if not (has "thread-tools" .Values.orchestrator.surfaces) -}}
+{{- fail "orchestrator.agentListener.enabled needs the thread-tools surface in orchestrator.surfaces: the agents' listener serves the thread tools and nothing else (the orchestrator refuses a listener that serves nothing)" -}}
+{{- end -}}
+{{- end -}}
+{{- /* `networkPolicy.orchestratorFrom` named pods by labels in this namespace only, beside the edge on the API's port. The agents' pods are
+       now `networkPolicy.agentCallers`, on the agents' port when it is on: the old key is refused, so no deployment keeps an agent on
+       the port that reads the edge's stamp by accident. */ -}}
+{{- if hasKey .Values.networkPolicy "orchestratorFrom" -}}
+{{- fail "networkPolicy.orchestratorFrom is gone: list the agents' pods in networkPolicy.agentCallers ({ namespace, matchLabels }; namespace defaults to the release's). With orchestrator.agentListener on they reach the agents' port only (ADR 0122)" -}}
+{{- end -}}
+{{- $agentCallers := .Values.networkPolicy.agentCallers -}}
+{{- if not (kindIs "slice" $agentCallers) -}}
+{{- fail (printf "networkPolicy.agentCallers must be a list of { namespace, matchLabels }, got %s" (kindOf $agentCallers)) -}}
+{{- end -}}
+{{- range $i, $c := $agentCallers -}}
+{{- if not (kindIs "map" $c) -}}
+{{- fail (printf "networkPolicy.agentCallers[%d] must be a map with matchLabels and an optional namespace, got %s" $i (kindOf $c)) -}}
+{{- end -}}
+{{- range $k, $_ := $c -}}
+{{- if not (has $k (list "namespace" "matchLabels")) -}}
+{{- fail (printf "networkPolicy.agentCallers[%d].%s is not a setting: namespace or matchLabels" $i $k) -}}
+{{- end -}}
+{{- end -}}
+{{- if not (and (kindIs "map" $c.matchLabels) $c.matchLabels) -}}
+{{- fail (printf "networkPolicy.agentCallers[%d].matchLabels must name at least one label: an empty selector admits every pod of the namespace" $i) -}}
+{{- end -}}
+{{- if and (hasKey $c "namespace") (not (and (kindIs "string" $c.namespace) (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $c.namespace))) -}}
+{{- fail (printf "networkPolicy.agentCallers[%d].namespace must be a Kubernetes namespace name (lower-case letters, digits and -, a letter or a digit at both ends), or left out for the release's own, got %v" $i $c.namespace) -}}
+{{- end -}}
 {{- end -}}
 {{- /* The default role is every person's whose credential names no role of auth.roles; with an edge mode, every person the edge verified, since the
        edge stamps no roles yet. The orchestrator refuses a default role that holds admin with an edge mode; this chart refuses it with any mode. */ -}}

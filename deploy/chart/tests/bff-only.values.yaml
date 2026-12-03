@@ -28,7 +28,7 @@ auth:
 
 networkPolicy:
   # No coder in this shape: the BFF is the only peer named.
-  orchestratorFrom: []
+  agentCallers: []
   bff:
     namespace: bff
     matchLabels:

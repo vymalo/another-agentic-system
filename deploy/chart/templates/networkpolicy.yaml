@@ -66,7 +66,12 @@ spec:
           port: {{ $port }}
 ---
 {{- end }}
-# The orchestrator: the edge (the API and AG-UI), the chat agent and the agents of other charts (the thread tools).
+{{- $agentPeers := include "agentic.orchestrator.agentPeers" . | trim }}
+{{- $agentListener := include "agentic.agentListener" . }}
+# The orchestrator. Its API port (8080): the edge (the API and AG-UI), the BFF and `networkPolicy.callers`, and, with the agents'
+# listener off, the agents (the thread tools). With `orchestrator.agentListener` on (ADR 0122) the agents (the chat, the browser and
+# `networkPolicy.agentCallers`) reach the agents' port and nothing else, and the edge never reaches that port: the API port reads
+# the edge's identity stamp, which any caller could write.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -86,20 +91,11 @@ spec:
             matchLabels:
               {{- include "agentic.selectorLabels" $edge | nindent 14 }}
         {{- end }}
-        {{- if .Values.chat.enabled }}
-        - podSelector:
-            matchLabels:
-              {{- include "agentic.selectorLabels" $chat | nindent 14 }}
-        {{- end }}
-        {{- if .Values.browser.enabled }}
-        # The browser agent: an asked agent is sent the thread's tools too (thread-tools/v1).
-        - podSelector:
-            matchLabels:
-              {{- include "agentic.selectorLabels" (dict "root" . "component" "browser") | nindent 14 }}
-        {{- end }}
-        {{- range .Values.networkPolicy.orchestratorFrom }}
-        - podSelector:
-            {{- toYaml . | nindent 12 }}
+        {{- /* Never with an edge mode (ADR 0122): an agent on the port that reads the stamp could write one. With the agents' listener
+               off there the agents have no rule at all, which is right: the render refuses an edge mode with the thread tools and no
+               such listener, so they call nothing. */}}
+        {{- if and $agentPeers (not $agentListener) (not (include "agentic.authEdge" .)) }}
+        {{- $agentPeers | nindent 8 }}
         {{- end }}
         {{- if include "agentic.bff" . }}
         # The BFF (`networkPolicy.bff`): with the edge off, the only caller of the API.
@@ -122,6 +118,15 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+    {{- if and $agentListener $agentPeers }}
+    # The agents' listener (ADR 0122): the thread tools, for the agents' pods only. With no agent at all no rule names the port, so
+    # nothing reaches it.
+    - from:
+        {{- $agentPeers | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: {{ int .Values.orchestrator.agentListener.port }}
+    {{- end }}
     {{- if .Values.orchestrator.internal.enabled }}
     # The run routes (ADR 0084 decision 5, card ANR-378): the orchestrator's own pods bind, the injector's look up, and
     # nothing else may reach the port. The injector is another chart's, so its namespace and labels are values.
@@ -291,7 +296,8 @@ spec:
 # sub-agent, plain http in the cluster: this rule keeps every other pod off the port the chat sends its bearer to) and
 # `browser.allowFrom` (none by default), on its port only; obscura's own port is on the pod's loopback and in no rule. Out: DNS; the
 # public internet on 443 and 80, except `browser.egressExcept` and `egressExceptV6` (the special-purpose ranges: the pages it opens, and
-# the model when it is public); its database (the CNPG instances of this release, 5432); the orchestrator's thread tools (8080); and
+# the model when it is public); its database (the CNPG instances of this release, 5432); the orchestrator's thread tools (the agents'
+# port with `orchestrator.agentListener` on, else 8080); and
 # `browser.extraEgress`. A policy is the pod's, and obscura shares the pod's network: what the agent may reach, obscura may too. For the
 # internet ranges this is a second wall behind obscura's own refusal of private addresses; for the database and the orchestrator it is no
 # wall, and obscura's refusal (the URL of every request and redirect hop, and every address a name resolves to) is the only one.
@@ -361,7 +367,7 @@ spec:
               {{- include "agentic.selectorLabels" $orch | nindent 14 }}
       ports:
         - protocol: TCP
-          port: 8080
+          port: {{ if include "agentic.agentListener" . }}{{ int .Values.orchestrator.agentListener.port }}{{ else }}8080{{ end }}
     {{- with .Values.browser.extraEgress }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
