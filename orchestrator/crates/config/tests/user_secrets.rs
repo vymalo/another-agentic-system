@@ -338,7 +338,7 @@ agents: { file: /nowhere/agents.yaml }
 threadTools:
   url: http://orch:8080
   secret: { file: /run/secrets/orchestrator/thread-tools-secret }
-models: { endpoints: { default: { baseUrl: https://m.example.com/v1, apiKey: { env: MODEL_KEY } } } }
+models: { endpoints: { default: { baseUrl: https://m.example.com/v1 } } }
 log: { format: text }
 secrets:
   store: pg

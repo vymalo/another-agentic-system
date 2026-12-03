@@ -479,7 +479,7 @@ async fn a_message_to_an_idle_helper_is_its_next_round_and_is_followed_once() {
     let w = world();
     let app = w.app();
     let (_parent, kid, context, run) = idle_helper(&w, &app).await;
-    app.post_message(&alice(), kid.id, "echo again".into())
+    app.post_message(&alice(), kid.id, "echo again".into(), None)
         .await
         .unwrap();
     eventually("the second job", || async {
@@ -520,7 +520,7 @@ async fn a_message_to_a_working_helper_is_a_steer_into_its_round() {
         .unwrap()
         .context_id
         .unwrap();
-    app.post_message(&alice(), kid.id, "also the readers".into())
+    app.post_message(&alice(), kid.id, "also the readers".into(), None)
         .await
         .unwrap();
     eventually("the steer", || async {
@@ -542,7 +542,7 @@ async fn an_answer_from_a_foreign_context_to_a_helpers_message_fails_closed() {
     let (_parent, kid, context, run) = idle_helper(&w, &app).await;
     let log_before = events(&app, &alice(), kid.id).await.len();
     w.agent.answer_from_another_context(true);
-    app.post_message(&alice(), kid.id, "echo again".into())
+    app.post_message(&alice(), kid.id, "echo again".into(), None)
         .await
         .unwrap();
     wait_state(&app, &alice(), kid.id, ThreadState::Failed).await;
@@ -584,7 +584,7 @@ async fn stop_and_send_is_only_for_a_session_kept_open() {
     let kid = the_child(&w, parent.id).await;
     wait_state(&app, &alice(), kid.id, ThreadState::Working).await;
     let e = app
-        .stop_and_send(&alice(), kid.id, "echo new".into())
+        .stop_and_send(&alice(), kid.id, "echo new".into(), None)
         .await
         .unwrap_err();
     assert_eq!(code_of(&e), "session_closes_on_stop");
@@ -682,7 +682,7 @@ async fn a_close_reaches_the_agent_and_its_closing_round_is_never_a_job() {
         "nothing was written"
     );
     let e = app
-        .post_message(&alice(), kid.id, "echo late".into())
+        .post_message(&alice(), kid.id, "echo late".into(), None)
         .await
         .unwrap_err();
     assert_eq!(code_of(&e), "session_closed");
@@ -825,7 +825,7 @@ async fn a_stop_and_send_leaves_a_start_backing_off_to_resolve() {
         matches!(p, orch_ports::OutboxPayload::SessionStart { .. })
     })
     .await;
-    app.stop_and_send(&alice(), parent.id, "echo next".into())
+    app.stop_and_send(&alice(), parent.id, "echo next".into(), None)
         .await
         .unwrap();
     wait_state(&app, &alice(), parent.id, ThreadState::Done).await;
@@ -853,7 +853,7 @@ async fn a_stop_and_send_leaves_a_close_backing_off_in_a_kept_open_helper_to_res
     let (_parent, kid, context, run) = idle_helper(&w, &app).await;
     run.shutdown().await;
     let run = spawn_dispatcher(&app, slow_retries(), "d2");
-    app.post_message(&alice(), kid.id, "gate more".into())
+    app.post_message(&alice(), kid.id, "gate more".into(), None)
         .await
         .unwrap();
     wait_state(&app, &alice(), kid.id, ThreadState::Working).await;
@@ -866,7 +866,7 @@ async fn a_stop_and_send_leaves_a_close_backing_off_in_a_kept_open_helper_to_res
         matches!(p, orch_ports::OutboxPayload::SessionClose { .. })
     })
     .await;
-    app.stop_and_send(&alice(), kid.id, "echo last".into())
+    app.stop_and_send(&alice(), kid.id, "echo last".into(), None)
         .await
         .unwrap();
     eventually("the session closed", || async {
@@ -1021,7 +1021,7 @@ async fn a_round_the_person_sent_reported_before_the_answer_is_not_observed() {
     let app = w.app();
     let (parent, kid, _context, run) = idle_helper(&w, &app).await;
     run.shutdown().await;
-    app.post_message(&alice(), kid.id, "echo again".into())
+    app.post_message(&alice(), kid.id, "echo again".into(), None)
         .await
         .unwrap();
     let said = round_report(&kid, 2, false, SessionState::Working);

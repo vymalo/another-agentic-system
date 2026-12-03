@@ -21,6 +21,12 @@ A send the dispatcher starts itself (an ask, a verification) carries the signed 
 read at the send (`App::thread_signed_prompt`, from `Job::signed_prompt`); with none, it carries none. `tests/ask_dispatch.rs`
 and `tests/verifier.rs` hold it.
 
+## Utility calls
+
+A thread's title, description and suggestions are asked of the model with the signed prompt of the thread's latest message
+(`App::post_message` and `stop_and_send` take it as a trailing `Option<SignedPrompt>`). A thread with none makes no call
+(one debug line, no value); an expired prompt is skipped silently and a refused one logs one warning (ADR 0123).
+
 ## Features and environment
 
 No Cargo features. The crate reads no environment variables; the binary maps

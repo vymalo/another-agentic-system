@@ -343,7 +343,7 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts> Embedded<
         self.admit()?;
         Ok(self
             .app
-            .post_message(&self.person, thread, text.into())
+            .post_message(&self.person, thread, text.into(), None)
             .await?)
     }
 

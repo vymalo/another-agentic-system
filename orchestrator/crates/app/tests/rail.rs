@@ -133,7 +133,7 @@ async fn arranging_is_a_row_and_never_an_event() {
         (now.version, now.last_seq, now.updated_at)
     );
     // and the conversation goes on as if nothing had happened
-    app.post_message(&alice(), a.id, "again".to_owned())
+    app.post_message(&alice(), a.id, "again".to_owned(), None)
         .await
         .unwrap();
 }

@@ -65,7 +65,7 @@ services:
         condition: service_healthy
     environment: !override
       DATABASE_URL: postgres://postgres:postgres@coder-postgres:5432/coder
-      MODEL_BASE_URL: "${MODEL_BASE_URL:?set MODEL_BASE_URL in .env (an OpenAI-compatible endpoint, with /v1)}"
+      MODEL_BASE_URL: "${MODEL_BASE_URL:?set MODEL_BASE_URL in .env (the orchestrator's own signer, up to /openai/v1: it holds no key)}"
       MODEL_API_KEY: "${MODEL_API_KEY:-}"
       MODEL: "${MODEL:?set MODEL in .env (the coder's model alias)}"
       GITHUB_API_URL: "${GITHUB_API_URL:-https://api.github.com}"
@@ -281,5 +281,4 @@ services:
       # a YAML file cannot read `.env`: they are the legacy way to say `models.endpoints.default` and `tasks.title`, and the
       # orchestrator logs a warning for each (dev/orchestrator.live.yaml says why, and what replaces them).
       ORCH_MODEL_BASE_URL: "${MODEL_BASE_URL:?set MODEL_BASE_URL in .env (an OpenAI-compatible endpoint, with /v1)}"
-      ORCH_MODEL_API_KEY: "${MODEL_API_KEY:-}"
       ORCH_TITLE_MODEL: "${TITLE_MODEL:-${MODEL:?set MODEL in .env (the model alias)}}"

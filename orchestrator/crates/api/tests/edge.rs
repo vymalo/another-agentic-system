@@ -891,7 +891,7 @@ async fn the_export_holds_the_log_in_order_and_no_credential_of_the_orchestrator
     let thread: ThreadId = id.parse().unwrap();
     for i in 0..600 {
         e.app
-            .post_message(&UserId::new(ALICE), thread, format!("message {i}"))
+            .post_message(&UserId::new(ALICE), thread, format!("message {i}"), None)
             .await
             .unwrap();
     }

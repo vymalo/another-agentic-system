@@ -332,7 +332,9 @@ async fn a_repeat_of_a_signed_stop_is_a_duplicate_and_another_message_is_a_confl
         );
     }
     // an unsigned one too: the held message is signed
-    let refused = app.post_message(&alice(), thread, "and Z".to_owned()).await;
+    let refused = app
+        .post_message(&alice(), thread, "and Z".to_owned(), None)
+        .await;
     assert!(
         matches!(
             refused,

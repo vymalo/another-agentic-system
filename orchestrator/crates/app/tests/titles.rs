@@ -31,7 +31,7 @@ fn titled(events: &[orch_core::Event]) -> Vec<(&str, TitledBy, &str)> {
 async fn a_rename_is_the_title_and_one_event_in_the_log() {
     let w = World::new();
     let app = w.app();
-    let t = create(&app, &alice(), "plain", "echo fix the build").await;
+    let t = create_signed(&app, &alice(), "plain", "echo fix the build").await;
     assert_eq!(t.title, "echo fix the build");
     assert_eq!(t.job.title.source(), TitleSource::FirstMessage);
 
@@ -69,9 +69,9 @@ async fn a_thread_in_every_state_can_be_renamed_and_the_state_does_not_move() {
     let w = World::new();
     let app = w.app();
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let done = create(&app, &alice(), "plain", "echo hi").await;
+    let done = create_signed(&app, &alice(), "plain", "echo hi").await;
     wait_state(&app, &alice(), done.id, ThreadState::Done).await;
-    let blocked = create(&app, &alice(), "plain", "ask me").await;
+    let blocked = create_signed(&app, &alice(), "plain", "ask me").await;
     wait_state(&app, &alice(), blocked.id, ThreadState::Blocked).await;
     run.shutdown().await;
 
@@ -96,7 +96,7 @@ async fn a_thread_in_every_state_can_be_renamed_and_the_state_does_not_move() {
 async fn the_same_title_again_is_no_event() {
     let w = World::new();
     let app = w.app();
-    let t = create(&app, &alice(), "plain", "echo hi").await;
+    let t = create_signed(&app, &alice(), "plain", "echo hi").await;
     app.rename_thread(&alice(), t.id, "Mine").await.unwrap();
     let once = events(&app, &alice(), t.id).await;
     let again = app.rename_thread(&alice(), t.id, " Mine ").await.unwrap();
@@ -111,7 +111,7 @@ async fn the_same_title_again_is_no_event() {
 async fn a_title_the_thread_has_from_its_first_words_is_still_the_persons_once_they_say_so() {
     let w = World::new();
     let app = w.app();
-    let t = create(&app, &alice(), "plain", "echo hi").await;
+    let t = create_signed(&app, &alice(), "plain", "echo hi").await;
     assert_eq!(t.title, "echo hi");
     // the same words as the first message's, but now they are the person's
     let renamed = app.rename_thread(&alice(), t.id, "echo hi").await.unwrap();
@@ -123,7 +123,7 @@ async fn a_title_the_thread_has_from_its_first_words_is_still_the_persons_once_t
 async fn a_title_that_cannot_be_used_writes_nothing() {
     let w = World::new();
     let app = w.app();
-    let t = create(&app, &alice(), "plain", "echo hi").await;
+    let t = create_signed(&app, &alice(), "plain", "echo hi").await;
     let before = app.get_thread(&alice(), t.id).await.unwrap();
     let long = "x".repeat(201);
     for bad in ["", "   ", "two\nlines", "tab\there", long.as_str()] {
@@ -142,7 +142,7 @@ async fn a_title_that_cannot_be_used_writes_nothing() {
 async fn nobody_renames_another_persons_thread() {
     let w = World::new();
     let app = w.app();
-    let t = create(&app, &alice(), "plain", "echo hi").await;
+    let t = create_signed(&app, &alice(), "plain", "echo hi").await;
     let err = app.rename_thread(&bob(), t.id, "Mine").await.unwrap_err();
     assert!(matches!(err, AppError::NotFound), "{err:?}");
     let err = app
@@ -164,7 +164,7 @@ async fn nobody_renames_another_persons_thread() {
 async fn a_surface_cannot_submit_a_title_the_application_would_not_store() {
     let w = World::new();
     let app = w.app();
-    let t = create(&app, &alice(), "plain", "echo hi").await;
+    let t = create_signed(&app, &alice(), "plain", "echo hi").await;
     for bad in [" padded ", "", "two\nlines"] {
         let err = app
             .submit(
@@ -199,13 +199,13 @@ async fn the_persons_title_survives_what_the_agent_does_and_the_next_job() {
     let w = World::new();
     let app = w.app();
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "echo hi").await;
+    let t = create_signed(&app, &alice(), "plain", "echo hi").await;
     app.rename_thread(&alice(), t.id, "Mine").await.unwrap();
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     assert_eq!(app.get_thread(&alice(), t.id).await.unwrap().title, "Mine");
 
     // a message on the finished thread starts the next job; the title stays
-    app.post_message(&alice(), t.id, "echo again".to_owned())
+    app.post_message(&alice(), t.id, "echo again".to_owned(), Some(signed()))
         .await
         .unwrap();
     eventually("the second job", || async {
@@ -227,7 +227,7 @@ async fn renames_racing_the_agent_are_all_applied_and_the_log_stays_contiguous()
     let w = World::new();
     let app = w.app();
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "echo hi").await;
+    let t = create_signed(&app, &alice(), "plain", "echo hi").await;
     let mut tasks = Vec::new();
     for n in 0..5 {
         let app = app.clone();
@@ -298,7 +298,7 @@ async fn the_agents_first_words_get_the_thread_a_title_from_the_model() {
         .then_answer("\"Which branch to use\"\n(the model explains)");
     let app = titling(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "ask me about the build").await;
+    let t = create_signed(&app, &alice(), "plain", "ask me about the build").await;
     wait_state(&app, &alice(), t.id, ThreadState::Blocked).await;
     eventually("the title", || async {
         (title_of(&app, t.id).await != "ask me about the build").then_some(())
@@ -353,7 +353,7 @@ async fn a_title_arrives_for_a_thread_that_finished_meanwhile_and_does_not_move_
     w.model.then_answer("Fibonacci in Rust");
     let app = titling(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "stream write fibonacci").await;
+    let t = create_signed(&app, &alice(), "plain", "stream write fibonacci").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     eventually("the title", || async {
         (title_of(&app, t.id).await == "Fibonacci in Rust").then_some(())
@@ -375,7 +375,7 @@ async fn none_keeps_the_first_words_and_the_next_reply_asks_again() {
         .then_answer("Writing a Fibonacci function");
     let app = titling(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "stream hi").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hi").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     quiet(&w, t.id).await;
     assert_eq!(
@@ -390,6 +390,7 @@ async fn none_keeps_the_first_words_and_the_next_reply_asks_again() {
         &alice(),
         t.id,
         "stream write a fibonacci function".to_owned(),
+        Some(signed()),
     )
     .await
     .unwrap();
@@ -400,7 +401,7 @@ async fn none_keeps_the_first_words_and_the_next_reply_asks_again() {
     quiet(&w, t.id).await;
     assert_eq!(w.model.calls().len(), 2);
     // and that is the last time: a third reply asks nobody
-    app.post_message(&alice(), t.id, "stream thanks".to_owned())
+    app.post_message(&alice(), t.id, "stream thanks".to_owned(), Some(signed()))
         .await
         .unwrap();
     eventually("the third job", || async {
@@ -424,7 +425,7 @@ async fn none_keeps_the_first_words_and_the_next_reply_asks_again() {
 async fn a_reply_the_model_answered_before_it_ended_does_not_ask_twice() {
     let w = World::new();
     let app = titling(&w);
-    let t = create(&app, &alice(), "plain", "stream hi").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hi").await;
     let agent = |update| Input::Agent {
         agent: AgentId::new("plain"),
         revision: None,
@@ -475,9 +476,14 @@ async fn a_reply_the_model_answered_before_it_ended_does_not_ask_twice() {
     assert_eq!(got.job.title.asks(), 1);
 
     // the next reply is another reply, and asks
-    app.post_message(&alice(), t.id, "write a fibonacci function".to_owned())
-        .await
-        .unwrap();
+    app.post_message(
+        &alice(),
+        t.id,
+        "write a fibonacci function".to_owned(),
+        Some(signed()),
+    )
+    .await
+    .unwrap();
     app.apply(
         t.id,
         agent(AgentUpdate::Message {
@@ -505,7 +511,7 @@ async fn a_model_that_cannot_be_reached_costs_the_thread_nothing() {
     };
     let app = titling(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     quiet(&w, t.id).await;
     run.shutdown().await;
@@ -539,7 +545,7 @@ async fn a_refusal_for_good_is_asked_once() {
     };
     let app = titling(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     quiet(&w, t.id).await;
     run.shutdown().await;
@@ -557,7 +563,7 @@ async fn a_model_that_never_answers_is_given_up_on_at_the_timeout() {
     };
     let app = titling(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     quiet(&w, t.id).await;
     run.shutdown().await;
@@ -571,7 +577,7 @@ async fn with_no_title_model_nobody_is_asked_and_no_row_is_written() {
     w.model.then_answer("Never used");
     let app = w.app();
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     quiet(&w, t.id).await;
     run.shutdown().await;
@@ -585,7 +591,7 @@ async fn a_rename_before_the_answer_wins_and_the_model_is_never_asked() {
     let w = World::new();
     w.model.then_answer("The model's title");
     let app = titling(&w);
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     // the agent speaks (no dispatcher is running: the request waits in the outbox) ...
     app.apply(
         t.id,
@@ -625,7 +631,7 @@ async fn a_rename_before_the_answer_wins_and_the_model_is_never_asked() {
 async fn a_title_nobody_can_submit_as_a_user() {
     let w = World::new();
     let app = titling(&w);
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     for input in [
         Input::Titled {
             ask: 1,
@@ -657,7 +663,7 @@ async fn a_chinese_title_for_an_english_conversation_is_declined_and_the_second_
         .then_answer("Exporting the drawing");
     let app = titling(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(
+    let t = create_signed(
         &app,
         &alice(),
         "plain",
@@ -709,7 +715,7 @@ async fn a_model_that_is_wrong_twice_leaves_the_first_words() {
     w.model.then_answer("绘图导出").then_answer("导出图片问题");
     let app = titling(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(
+    let t = create_signed(
         &app,
         &alice(),
         "plain",
@@ -742,7 +748,7 @@ async fn a_chinese_conversation_keeps_its_chinese_title_and_a_french_one_its_fre
     w.model.then_answer("登录页面修复");
     let app = titling(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "ask 请修复登录页面的重定向问题").await;
+    let t = create_signed(&app, &alice(), "plain", "ask 请修复登录页面的重定向问题").await;
     wait_state(&app, &alice(), t.id, ThreadState::Blocked).await;
     eventually("the title", || async {
         (title_of(&app, t.id).await == "登录页面修复").then_some(())
@@ -757,7 +763,7 @@ async fn a_chinese_conversation_keeps_its_chinese_title_and_a_french_one_its_fre
     assert_eq!(last_line_of_call(&w, 0), "Write the title in Chinese.");
 
     w.model.then_answer("Correction de la redirection");
-    let f = create(
+    let f = create_signed(
         &app,
         &alice(),
         "plain",
@@ -781,7 +787,7 @@ async fn a_model_that_says_none_is_not_asked_again_for_the_language() {
     w.model.then_answer("NONE");
     let app = titling(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(
+    let t = create_signed(
         &app,
         &alice(),
         "plain",
@@ -796,4 +802,98 @@ async fn a_model_that_says_none_is_not_asked_again_for_the_language() {
         1,
         "NONE is no title, not a wrong language"
     );
+}
+
+// ---- the call carries the person's signed prompt (ADR 0123) -------------------------------------
+
+#[tokio::test]
+async fn the_call_carries_the_envelope_and_binding_of_the_thread_as_stored() {
+    let w = World::new();
+    w.model.then_answer("Which branch to use");
+    let app = titling(&w);
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let t = create_signed(&app, &alice(), "plain", "ask me about the build").await;
+    wait_state(&app, &alice(), t.id, ThreadState::Blocked).await;
+    eventually("the title", || async {
+        (title_of(&app, t.id).await != "ask me about the build").then_some(())
+    })
+    .await;
+    quiet(&w, t.id).await;
+    run.shutdown().await;
+
+    let calls = w.model.calls();
+    assert_eq!(calls.len(), 1);
+    // both members, byte for byte; the call holds no other credential
+    assert_eq!(calls[0].signed_prompt, Some(signed()));
+}
+
+#[tokio::test]
+async fn a_later_message_replaces_the_envelope_the_next_call_carries() {
+    let w = World::new();
+    w.model.then_answer("NONE").then_answer("Which branch");
+    let app = titling(&w);
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let t = create_signed(&app, &alice(), "plain", "stream hi").await;
+    wait_state(&app, &alice(), t.id, ThreadState::Done).await;
+    quiet(&w, t.id).await;
+    assert_eq!(w.model.calls().len(), 1);
+    let fresh =
+        orch_core::SignedPrompt::new("fresh-envelope".to_owned(), "fresh-binding".to_owned());
+    app.post_message(
+        &alice(),
+        t.id,
+        "stream write a function".to_owned(),
+        Some(fresh.clone()),
+    )
+    .await
+    .unwrap();
+    eventually("the second ask", || async {
+        (w.model.calls().len() == 2).then_some(())
+    })
+    .await;
+    quiet(&w, t.id).await;
+    run.shutdown().await;
+    assert_eq!(w.model.calls()[0].signed_prompt, Some(signed()));
+    assert_eq!(w.model.calls()[1].signed_prompt, Some(fresh));
+}
+
+#[tokio::test]
+async fn a_thread_with_no_envelope_makes_no_call_and_keeps_the_first_words() {
+    let w = World::new();
+    w.model.then_answer("Which branch to use");
+    let app = titling(&w);
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    // a message that carries no envelope (a webhook, or an app of before envelopes)
+    let t = create(&app, &alice(), "plain", "ask me about the build").await;
+    wait_state(&app, &alice(), t.id, ThreadState::Blocked).await;
+    quiet(&w, t.id).await;
+    run.shutdown().await;
+
+    assert!(w.model.calls().is_empty(), "no envelope, no utility call");
+    assert_eq!(title_of(&app, t.id).await, "ask me about the build");
+    let rows = title_rows(&w, t.id);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].status, orch_ports::OutboxStatus::Delivered);
+}
+
+#[tokio::test]
+async fn an_expired_envelope_skips_the_call_at_once_and_a_refused_one_too() {
+    for step in [ModelStep::PromptExpired, ModelStep::PromptInvalid] {
+        let w = World::new();
+        w.model.then(step.clone());
+        let app = titling(&w);
+        let run = spawn_dispatcher(&app, fast(), "d1");
+        let t = create_signed(&app, &alice(), "plain", "ask me about the build").await;
+        wait_state(&app, &alice(), t.id, ThreadState::Blocked).await;
+        quiet(&w, t.id).await;
+        run.shutdown().await;
+
+        // asked once: neither is a failure that asking again would cure
+        assert_eq!(w.model.calls().len(), 1, "{step:?}");
+        assert_eq!(
+            title_of(&app, t.id).await,
+            "ask me about the build",
+            "{step:?}"
+        );
+    }
 }

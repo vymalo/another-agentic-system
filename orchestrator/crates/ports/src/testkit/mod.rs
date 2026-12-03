@@ -262,6 +262,7 @@ macro_rules! chat_model_conformance {
             the_answer_is_the_models_text an_endpoint_that_fails_is_transient
             nonsense_is_not_an_answer a_rate_limit_is_rate_limited a_refusal_is_permanent
             a_refused_credential_is_unauthenticated the_credential_is_never_in_an_error
+            an_expired_prompt_is_its_own_error an_invalid_prompt_is_its_own_error
             an_unknown_endpoint_is_not_configured
         );
     };

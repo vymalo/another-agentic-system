@@ -110,7 +110,7 @@ plain_secret_in_config() {
 check "every secret key of the orchestrator's config is a { file } or { env } reference" test -z "$(plain_secret_in_config)"
 check "the database url is a file reference" cfg_has '^  url: \{ file: /run/secrets/db/uri \}$'
 check "four ExternalSecrets (orchestrator, oauth2-proxy, chat, the chat agent's database role), all on the ClusterSecretStore ssegning-aws" count '^kind: ExternalSecret$' 4
-check "every ExternalSecret reads the AWS secret prod/another-agentic/env" count '^        key: prod/another-agentic/env$' 9
+check "every ExternalSecret reads the AWS secret prod/another-agentic/env" count '^        key: prod/another-agentic/env$' 8
 check "the store is ssegning-aws (ClusterSecretStore)" count '^    name: ssegning-aws$' 4
 check "the store kind is ClusterSecretStore" count '^    kind: ClusterSecretStore$' 4
 check "the thread tools' key is a file" cfg_has 'secret: \{ file: /run/secrets/orchestrator/thread-tools-secret \}'
@@ -292,8 +292,17 @@ render --set networkPolicy.ingressControllerNamespace=kube-system
 check "the edge can be limited to the ingress controller's namespace" dhas NetworkPolicy another-agentic-edge 'kubernetes.io/metadata.name: kube-system'
 render --set model.baseUrl= --set chat.enabled=false --set 'orchestrator.tasks.title.model=' --set 'orchestrator.tasks.description.model=' --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN'
 config_of config.yaml "$cfg"
-check "with no model there is no models section, no model key mounted and no model-api-key" lacks 'model-api-key|model_api_key'
-check "with no model the configuration has no tasks" cfg_lacks '^(models|tasks):'
+check "with no model there is no model key mounted and no model-api-key" lacks 'model-api-key|model_api_key'
+check "with no task model the configuration has no tasks" cfg_lacks '^tasks:'
+render --set 'orchestrator.tasks.baseUrl=' --set 'orchestrator.tasks.title.model=' --set 'orchestrator.tasks.description.model='
+config_of config.yaml "$cfg"
+check "with no tasks endpoint the configuration has no models and no tasks" cfg_lacks '^(models|tasks):'
+check "a task model with no tasks endpoint is refused" fails renders --set 'orchestrator.tasks.baseUrl=' --set 'orchestrator.tasks.title.model=title'
+check "a tasks endpoint that is not an http(s) URL is refused" fails renders --set 'orchestrator.tasks.baseUrl=signer:8090'
+render
+config_of config.yaml "$cfg"
+check "the orchestrator's models endpoint is its own signer, with no key" cfg_all '^models:$' '^      baseUrl: "http://127.0.0.1:8090/openai/v1"$'
+check "the orchestrator's configuration has no model key and no model token" sh -c "! grep -Eq 'apiKey|model-token|model-injector' '$cfg'"
 render --set 'orchestrator.tasks.title.model=' --set 'orchestrator.tasks.description.model='
 config_of config.yaml "$cfg"
 check "a model with no task model: the configuration has models and no tasks key (an empty one is null, refused)" sh -c "grep -Eq '^models:' '$cfg' && ! grep -Eq '^tasks:' '$cfg'"
@@ -312,40 +321,41 @@ chat_base_url_secret() { doc Deployment another-agentic-chat | awk '/- name: MOD
 render
 config_of config.yaml "$cfg"
 check "values.yaml: model.baseUrlFromSecret is false by default" sh -c "awk '/^model:/{m=1} m && /^  baseUrlFromSecret:/{print \$2; exit}' \"$chart/values.yaml\" | grep -qx false"
-check "address off (default): the configuration writes the address as text" cfg_has '^      baseUrl: "https://gateway.example.invalid/v1"$'
+check "address off (default): the chat agent's address is a value, and the orchestrator's own endpoint is its signer" cfg_has '^      baseUrl: "http://127.0.0.1:8090/openai/v1"$'
 check "address off (default): no { file } reference to an address anywhere in the configuration" cfg_lacks 'model-base-url'
 check "address off (default): the chat agent's MODEL_BASE_URL is a literal value" chat_base_url_literal
 check "address off (default): nothing of the address's property in the render" lacks 'model_base_url|model-base-url'
-check "address off (default): the orchestrator's ExternalSecret reads model_api_key alone for the model" dhas ExternalSecret another-agentic-orchestrator 'property: model_api_key$'
+check "address off (default): the orchestrator's ExternalSecret reads no model property" dlacks ExternalSecret another-agentic-orchestrator 'property: model_'
+
 
 # On: no address in the values, so none in the render; the orchestrator reads a file, the chat agent a Secret.
 render --set model.baseUrl= --set model.baseUrlFromSecret=true
 config_of config.yaml "$cfg"
-check "address on: the configuration's baseUrl is a { file } reference under the orchestrator's secrets" cfg_has '^      baseUrl: \{ file: /run/secrets/orchestrator/model-base-url \}$'
-check "address on: the key is still a { file } reference, the endpoint is still the default and the tasks follow" cfg_all '^    default:$' '^      apiKey: \{ file: /run/secrets/orchestrator/model-api-key \}$' '^  title: \{ endpoint: default, model: "title" \}$'
-check "address on: no address written in the render (the netcup placeholder is not there, and no baseUrl is quoted text)" sh -c "! grep -Eq 'gateway.example.invalid|baseUrl: \"' '$out'"
+check "address on: the orchestrator's configuration does not read the address, and has no key" cfg_lacks 'model-base-url|apiKey'
+check "address on: the endpoint is still the default and the tasks follow" cfg_all '^    default:$' '^  title: \{ endpoint: default, model: "title" \}$'
+check "address on: no address written in the render (the netcup placeholder is not there)" sh -c "! grep -Eq 'gateway.example.invalid' '$out'"
 check "address on: the chat agent's MODEL_BASE_URL comes from its own Secret, key MODEL_BASE_URL" chat_base_url_secret
 check "address on: the chat agent has no literal MODEL_BASE_URL" fails chat_base_url_literal
 check "address on: no secret-named variable has a literal value" fails literal_secret_env
 check "address on: every secret key of the config is still a reference" test -z "$(plain_secret_in_config)"
 doc ExternalSecret another-agentic-orchestrator > "$sec"
-check "address on: the orchestrator's ExternalSecret reads model_base_url as the key model-base-url, beside the API key" sec_all 'secretKey: model-base-url$' 'property: model_base_url$' 'secretKey: model-api-key$' 'property: model_api_key$'
+check "address on: the orchestrator's ExternalSecret reads no model property" sh -c "! grep -Eq 'model-base-url|model-api-key|property: model_' '$sec'"
 doc ExternalSecret another-agentic-chat > "$sec"
 check "address on: the chat agent's ExternalSecret reads the same property as MODEL_BASE_URL" sec_all 'secretKey: MODEL_BASE_URL$' 'property: model_base_url$' 'secretKey: MODEL_API_KEY$'
-check "address on: both ExternalSecrets read model_base_url from the AWS secret, ssegning-aws, and no other does" sh -c "
-  [ \"\$(grep -Ec 'property: model_base_url\$' '$out')\" -eq 2 ] && [ \"\$(grep -Ec '^kind: ExternalSecret\$' '$out')\" -eq 4 ]"
+check "address on: the chat and browser ExternalSecrets read model_base_url from the AWS secret, and no other does" sh -c "
+  [ \"\$(grep -Ec 'property: model_base_url\$' '$out')\" -eq 1 ] && [ \"\$(grep -Ec '^kind: ExternalSecret\$' '$out')\" -eq 4 ]"
 doc Deployment another-agentic-orchestrator > "$sec"
-check "address on: the orchestrator mounts the address as a file of its Secret, beside the key" sec_all 'key: model-base-url$' 'path: model-base-url$' 'path: model-api-key$'
+check "address on: the orchestrator mounts no model file" sh -c "! grep -Eq 'model-base-url|model-api-key' '$sec'"
 check "address on: still no Secret object, still the production configuration" sh -c "
   ! grep -Eq '^kind: Secret\$' '$out' && grep -Eq '^  environment: production\$' '$cfg' && grep -Eq '^  mode: jwt\$' '$cfg'"
 check "address on: every image is ours by commit or a tag with a digest" images_ok
 check "address on: the property is a value (a rename is a values change)" sh -c "
-  helm template x '$chart' -n a -f '$base' --set model.baseUrl= --set model.baseUrlFromSecret=true --set externalSecrets.properties.modelBaseUrl=other_url | grep -Ec 'property: other_url\$' | grep -qx 2"
-check "address on with the chat agent off: the orchestrator alone reads it" sh -c "
-  helm template x '$chart' -n a -f '$base' --set model.baseUrl= --set model.baseUrlFromSecret=true --set chat.enabled=false --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN' | grep -Ec 'property: model_base_url\$' | grep -qx 1"
+  helm template x '$chart' -n a -f '$base' --set model.baseUrl= --set model.baseUrlFromSecret=true --set externalSecrets.properties.modelBaseUrl=other_url | grep -Ec 'property: other_url\$' | grep -qx 1"
+check "address on with the chat agent off: nothing reads it (the orchestrator does not)" sh -c "
+  helm template x '$chart' -n a -f '$base' --set model.baseUrl= --set model.baseUrlFromSecret=true --set chat.enabled=false --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN' | grep -Ec 'property: model_base_url\$' | grep -qx 0"
 check "address on, ExternalSecrets off: none is rendered, the Deployments still name their Secrets" sh -c "
   helm template x '$chart' -n a -f '$base' --set model.baseUrl= --set model.baseUrlFromSecret=true --set externalSecrets.enabled=false > '$sec' &&
-  ! grep -Eq '^kind: ExternalSecret\$' '$sec' && grep -Eq 'key: model-base-url\$' '$sec' && grep -Eq 'key: MODEL_BASE_URL\$' '$sec'"
+  ! grep -Eq '^kind: ExternalSecret\$' '$sec' && ! grep -Eq 'key: model-base-url\$' '$sec' && grep -Eq 'key: MODEL_BASE_URL\$' '$sec'"
 render
 config_of config.yaml "$cfg"
 
@@ -575,10 +585,10 @@ refused "the chat agent without a model endpoint" --set model.baseUrl=
 refused "the address both written and kept in the AWS secret" --set model.baseUrlFromSecret=true
 refused "the address from the AWS secret with no property for it" --set model.baseUrl= --set model.baseUrlFromSecret=true --set externalSecrets.properties.modelBaseUrl=
 refused "model.baseUrlFromSecret as a string (the string false would be on)" --set model.baseUrl= --set-string model.baseUrlFromSecret=false
-refused "a title model with neither an address nor the secret" --set model.baseUrl= --set model.baseUrlFromSecret=false --set chat.enabled=false --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c'
+refused "a title model with no tasks endpoint" --set orchestrator.tasks.baseUrl= --set chat.enabled=false --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c'
 check "the address from the AWS secret with ExternalSecrets off needs no property name (the Secrets are the deployment's)" renders --set model.baseUrl= --set model.baseUrlFromSecret=true --set externalSecrets.enabled=false --set externalSecrets.properties.modelBaseUrl=
 check "the address from the AWS secret is accepted alone (the refusals above are the two ways it is not)" renders --set model.baseUrl= --set model.baseUrlFromSecret=true
-refused "a title model without an endpoint" --set model.baseUrl= --set chat.enabled=false --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c'
+refused "a title model without any endpoint" --set orchestrator.tasks.baseUrl= --set model.baseUrl= --set chat.enabled=false --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c'
 refused "an agent whose bearer has no AWS property" --set 'agents[1].tokenEnv=NOPE_TOKEN'
 refused "no agents" --set 'agents=null'
 refused "no AWS secret" --set externalSecrets.key=
@@ -2988,8 +2998,8 @@ injector_audiences() {
     END { exit !(a && agents && orchestrator) }'
 }
 check "injector on: the TokenReview audiences admit the agents and the orchestrator's own calls" injector_audiences
-check "injector on: the orchestrator mounts a projected token for its own model calls" out_all '^        - name: model-token$' '^                  audience: "another-agentic-orchestrator"$' '^                  expirationSeconds: 3600$'
-check "injector on: the orchestrator's model key is that projected token, read from its file" dhas ConfigMap another-agentic-orchestrator 'apiKey: \{ file: /var/run/secrets/model-injector/token \}'
+check "injector on: the orchestrator mounts no projected token for its own model calls (they carry the person's signed prompt)" lacks 'model-token|model-injector'
+check "injector on: the orchestrator's configuration holds no model key" dlacks ConfigMap another-agentic-orchestrator 'apiKey'
 check "injector on: the lease lookup is the broker's run route, keyed by X-Run-Id" dhas AuthConfig another-agentic-injector 'url: "http://another-agentic-orchestrator.another-agentic-system.svc:8081/internal/runs/\{request.headers.x-run-id\}/lease"'
 check "injector on: the lookup presents the injector's own token from a Secret, never a value" dhas AuthConfig another-agentic-injector 'name: another-agentic-injector-broker'
 injector_lease_cached() {

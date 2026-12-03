@@ -28,6 +28,12 @@ secret goes is "a secret is a reference: `{ env: NAME }` or `{ file: PATH }`"; a
 only. `tests/config.rs::no_error_carries_a_value` feeds a recognisable secret into every kind of mistake and asserts it
 is in no message.
 
+## Removed keys
+
+`models.endpoints.<name>.apiKey` (and `ORCH_MODEL_API_KEY`) were removed (ADR 0123): the orchestrator's own model calls carry the
+person's signed prompt and no key. A document that names the key fails with `ErrorKind::Removed`, whose message says why and to
+remove it.
+
 ## Secrets
 
 `SecretRef` is `{ env: NAME }` or `{ file: PATH }` and nothing else; the file holds nothing more. `validate` resolves them

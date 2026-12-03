@@ -689,12 +689,12 @@ async fn a_closed_helper_takes_no_message_steer_stop_and_send_or_action() {
         other => panic!("{other:?}"),
     };
     closed(
-        app.post_message(&alice(), kid.id, "hello".into())
+        app.post_message(&alice(), kid.id, "hello".into(), None)
             .await
             .unwrap_err(),
     );
     closed(
-        app.stop_and_send(&alice(), kid.id, "hello".into())
+        app.stop_and_send(&alice(), kid.id, "hello".into(), None)
             .await
             .unwrap_err(),
     );

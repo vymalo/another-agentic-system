@@ -36,6 +36,12 @@ Running it, the container image, configuration and shutdown are documented in
 [`orchestrator/README.md`](../../README.md); the design is in
 [`docs/orchestrator.md`](../../../docs/orchestrator.md).
 
+## The model endpoint
+
+`models.endpoints.default.baseUrl` is the orchestrator's own another-signer (up to `/openai/v1`). The binary holds no model key:
+setting `ORCH_MODEL_API_KEY`, or naming `apiKey` in the file, is refused at startup (ADR 0123). The run-lease broker's credentials
+are `NoCredentials`, so its model-lease route lends none.
+
 ## The agents' listener
 
 With `server.agentListener` the process binds a second port that serves the thread tools and nothing else

@@ -53,7 +53,7 @@ use tokio_util::sync::CancellationToken;
 use crate::artifacts::ConfiguredArtifacts;
 use crate::auth::ConfiguredAuth;
 use crate::config::{Config, ConfigError, Surface};
-use crate::credentials::ConfiguredCredentials;
+use crate::credentials::NoCredentials;
 use crate::local::{self, Agents, Local};
 use crate::model::ConfiguredModel;
 use crate::run_bindings::ConfiguredRunBindings;
@@ -715,7 +715,7 @@ async fn run_routes(
     let tokens = run_route_tokens(settings);
     let leases = RunLeaseBroker::new(
         PgRunBindings::from_pool(store.pool().clone()),
-        ConfiguredCredentials::build(&cfg.models),
+        NoCredentials,
     )
     .with_tombstone_retention(tombstone_retention(settings));
     let router = orch_credential_broker::router(Arc::new(leases), Arc::new(tokens));

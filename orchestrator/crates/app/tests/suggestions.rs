@@ -79,7 +79,7 @@ async fn the_end_of_a_job_gets_the_person_three_short_suggestions() {
         .then_answer("- Run the tests\n* Open a pull request\n1. Summarise the changes");
     let app = suggesting(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(
+    let t = create_signed(
         &app,
         &alice(),
         "plain",
@@ -162,7 +162,7 @@ async fn with_no_suggestions_task_nobody_is_asked_and_no_row_is_written() {
     w.model.then_answer("Never used");
     let app = w.app();
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     quiet(&w, t.id).await;
     run.shutdown().await;
@@ -190,7 +190,7 @@ async fn a_job_asks_once_and_a_later_job_asks_again_from_the_last_exchange_only(
         .then_answer("Run the second test");
     let app = suggesting(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "stream the first question").await;
+    let t = create_signed(&app, &alice(), "plain", "stream the first question").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     eventually("the first suggestions", || async {
         (!suggested(&events(&app, &alice(), t.id).await).is_empty()).then_some(())
@@ -199,9 +199,14 @@ async fn a_job_asks_once_and_a_later_job_asks_again_from_the_last_exchange_only(
     quiet(&w, t.id).await;
 
     // a second job asks again, and the request shows only its own exchange
-    app.post_message(&alice(), t.id, "stream the second question".to_owned())
-        .await
-        .unwrap();
+    app.post_message(
+        &alice(),
+        t.id,
+        "stream the second question".to_owned(),
+        Some(signed()),
+    )
+    .await
+    .unwrap();
     eventually("the second suggestions", || async {
         (suggested(&events(&app, &alice(), t.id).await).len() == 2).then_some(())
     })
@@ -243,15 +248,20 @@ async fn a_job_that_blocks_and_then_ends_asks_once() {
     w.model.then_answer("Try the main branch");
     let app = suggesting(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "ask which branch").await;
+    let t = create_signed(&app, &alice(), "plain", "ask which branch").await;
     wait_state(&app, &alice(), t.id, ThreadState::Blocked).await;
     eventually("the first suggestions", || async {
         (!suggested(&events(&app, &alice(), t.id).await).is_empty()).then_some(())
     })
     .await;
-    app.post_message(&alice(), t.id, "ask the main one".to_owned())
-        .await
-        .unwrap();
+    app.post_message(
+        &alice(),
+        t.id,
+        "ask the main one".to_owned(),
+        Some(signed()),
+    )
+    .await
+    .unwrap();
     eventually("the answered job to end", || async {
         let ev = events(&app, &alice(), t.id).await;
         (ev.iter()
@@ -278,7 +288,7 @@ async fn the_model_answers_and_the_person_is_only_data() {
     w.model.then_answer("stream hello there");
     let app = suggesting(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "stream hello there").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello there").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     eventually("the suggestions", || async {
         (!suggested(&events(&app, &alice(), t.id).await).is_empty()).then_some(())
@@ -310,7 +320,7 @@ async fn a_model_that_fails_costs_the_thread_nothing() {
         .then(ModelStep::Nonsense);
     let app = suggesting(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     eventually("the row to end", || async {
         (rows(&w, t.id).len() == 1 && rows(&w, t.id)[0].status == OutboxStatus::Delivered)
@@ -320,7 +330,7 @@ async fn a_model_that_fails_costs_the_thread_nothing() {
     assert_eq!(w.model.calls().len(), 3);
     // a refusal for good is not tried again
     w.model.then(ModelStep::Reject);
-    app.post_message(&alice(), t.id, "stream again".to_owned())
+    app.post_message(&alice(), t.id, "stream again".to_owned(), Some(signed()))
         .await
         .unwrap();
     eventually("the second row to end", || async {
@@ -356,7 +366,7 @@ async fn a_model_that_never_answers_is_given_up_on_after_the_tasks_timeout() {
         },
     );
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     eventually("the row to end", || async {
         (rows(&w, t.id).len() == 1 && rows(&w, t.id)[0].status == OutboxStatus::Delivered)
@@ -378,7 +388,7 @@ async fn suggestions_in_a_script_the_language_rule_refuses_are_asked_again_once(
     w.model.then_answer("运行测试").then_answer("Run the tests");
     let app = suggesting(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(
+    let t = create_signed(
         &app,
         &alice(),
         "plain",
@@ -417,6 +427,7 @@ async fn suggestions_in_a_script_the_language_rule_refuses_are_asked_again_once(
         &alice(),
         t.id,
         "stream and again hello there my friend".to_owned(),
+        Some(signed()),
     )
     .await
     .unwrap();
@@ -448,7 +459,7 @@ async fn the_configured_guidance_language_and_tokens_reach_the_request() {
         },
     );
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(
+    let t = create_signed(
         &app,
         &alice(),
         "plain",
@@ -490,7 +501,7 @@ async fn the_configured_guidance_language_and_tokens_reach_the_request() {
 async fn a_suggestion_the_model_forges_cannot_be_submitted_by_a_person() {
     let w = World::new();
     let app = suggesting(&w);
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     for input in [
         orch_core::Input::Suggested {
             job: 1,
@@ -509,7 +520,7 @@ async fn a_long_job_still_carries_the_persons_message() {
     let w = World::new();
     w.model.then_answer("Run the tests");
     let app = suggesting(&w);
-    let t = create(&app, &alice(), "plain", "slow please").await;
+    let t = create_signed(&app, &alice(), "plain", "slow please").await;
     let run = spawn_dispatcher(&app, fast(), "d1");
     eventually("the agent to be sent the message", || async {
         (!w.agent.sends().is_empty()).then_some(())
@@ -573,7 +584,7 @@ async fn a_row_whose_thread_moved_on_declines_without_asking() {
     let w = World::new();
     w.model.then_answer("Never used");
     let app = suggesting(&w);
-    let t = create(&app, &alice(), "plain", "slow please").await;
+    let t = create_signed(&app, &alice(), "plain", "slow please").await;
     // The job ends and its suggestions row waits; the person writes before it is worked.
     app.apply(
         t.id,
@@ -593,7 +604,7 @@ async fn a_row_whose_thread_moved_on_declines_without_asking() {
     .await
     .unwrap();
     assert_eq!(rows(&w, t.id).len(), 1, "the job's end asked");
-    app.post_message(&alice(), t.id, "slow again".to_owned())
+    app.post_message(&alice(), t.id, "slow again".to_owned(), Some(signed()))
         .await
         .unwrap();
     let run = spawn_dispatcher(&app, fast(), "d1");

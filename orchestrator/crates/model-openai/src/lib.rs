@@ -1,37 +1,41 @@
-//! [`ChatModel`] over OpenAI-compatible chat completions endpoints (ADR 0005, ADR 0035).
+//! [`ChatModel`] over OpenAI-compatible Responses endpoints (ADR 0005, ADR 0035, ADR 0123).
 //!
-//! One JSON `POST {base}/chat/completions` with `stream: false`, and the text of the first choice
-//! as the answer. It is the one protocol every model endpoint speaks (a hosted model, a gateway, a
-//! local server), so nothing here is specific to a vendor: no host SDK, no gateway product
-//! (ADR 0007).
+//! One JSON `POST {base}/responses` with `stream: false` and `store: false`, and the text of the
+//! answer's `output_text` parts as the answer. It is the one protocol every model endpoint speaks
+//! (a hosted model, a gateway, a local server), so nothing here is specific to a vendor: no host
+//! SDK, no gateway product (ADR 0007).
 //!
 //! [`OpenAiChat`] holds **one client configuration per endpoint name** (`models.endpoints.<name>`
-//! of the configuration file: a base URL, a credential, a timeout) and sends each request to the
-//! endpoint it names ([`ChatRequest::endpoint`]). A name it does not hold is
-//! [`ModelError::NotConfigured`]: the configuration checks that every task names an endpoint, so
-//! that is a bug and never a configuration outcome, and nothing is sent anywhere else.
+//! of the configuration file: a base URL and a timeout) and sends each request to the endpoint it
+//! names ([`ChatRequest::endpoint`]). A name it does not hold is [`ModelError::NotConfigured`]:
+//! the configuration checks that every task names an endpoint, so that is a bug and never a
+//! configuration outcome, and nothing is sent anywhere else.
 //!
-//! The credential is a bearer token. It is marked sensitive in the request, never part of an error
-//! or of a `Debug` ([`OpenAiChat`] prints `<redacted>` for it, and for the address too: a deployment may keep it in a secret store), and a redirect is never followed:
-//! the token goes to the endpoint it was configured for and nowhere else.
+//! **The adapter holds no key and sends no bearer** (ADR 0123). In a deployment the base URL is the
+//! orchestrator's own signer, which adds the workload signature. What the call carries is the
+//! person's: the envelope and the binding of the message it summarises, byte for byte, in the
+//! headers `Prompt-User-Signature` and `Prompt-Binding`. A request with none is not sent. Both are
+//! marked sensitive in the request and are never part of an error or of a `Debug` (which prints
+//! `<redacted>` for the address too: a deployment may keep it in a secret store). A redirect is
+//! never followed.
 //!
 //! How an answer maps to the port's errors: a refusal of the request for good (4xx other than the
-//! cases below) is [`ModelError::Rejected`]; 401 and 403 are [`ModelError::Unauthenticated`]; 429 is
-//! [`ModelError::RateLimited`] with the `Retry-After` the endpoint gave; 408, 5xx, a timeout and a
-//! connection that failed are [`ModelError::Unreachable`]; a 2xx that is not a chat completion is
-//! [`ModelError::Protocol`]. The last two are transient: the caller may ask again.
+//! cases below) is [`ModelError::Rejected`]; 401 and 403 are [`ModelError::Unauthenticated`],
+//! except the 403 whose body says `prompt_expired` ([`ModelError::PromptExpired`]) or
+//! `prompt_signature_invalid` ([`ModelError::PromptInvalid`]); 429 is [`ModelError::RateLimited`]
+//! with the `Retry-After` the endpoint gave; 408, 5xx, a timeout and a connection that failed are
+//! [`ModelError::Unreachable`]; a 2xx that is not a Responses answer is [`ModelError::Protocol`].
+//! The last two are transient: the caller may ask again.
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use orch_core::BoxError;
 use orch_ports::{ChatModel, ChatRequest, ModelError};
 use reqwest::StatusCode;
-use reqwest::header::{AUTHORIZATION, HeaderValue, RETRY_AFTER};
-use secrecy::{ExposeSecret, SecretString};
+use reqwest::header::{HeaderName, HeaderValue, RETRY_AFTER};
 use serde::{Deserialize, Serialize};
 
 /// The longest `Retry-After` honoured: an endpoint cannot park a request for longer.
@@ -40,26 +44,21 @@ const MAX_RETRY_AFTER: Duration = Duration::from_secs(3600);
 const MAX_BODY_BYTES: usize = 256 * 1024;
 /// Most characters of an endpoint's own error message that are kept.
 const MAX_ERROR_CHARS: usize = 300;
-/// The lease selector the deployment's injector resolves (ADR 0084). A utility call of the
-/// orchestrator's own sends `thread:<thread id>:<title|description>`; an agent's run sends its run
-/// id. **A selector the caller asserts, not proof of identity**: a caller that can reach the
-/// injector can name another lease. The person and the account come from the binding a trusted
-/// writer made, never from this header.
-const X_RUN_ID: &str = "x-run-id";
+/// The header the person's COSE envelope goes in, as the orchestrator stored it (base64url).
+const PROMPT_USER_SIGNATURE: HeaderName = HeaderName::from_static("prompt-user-signature");
+/// The header the binding of that envelope goes in, as the orchestrator stored it (base64url).
+const PROMPT_BINDING: HeaderName = HeaderName::from_static("prompt-binding");
+/// The gateway's error code for a signed prompt that is too old.
+const CODE_PROMPT_EXPIRED: &str = "prompt_expired";
+/// The gateway's error code for a signed prompt it refuses.
+const CODE_PROMPT_INVALID: &str = "prompt_signature_invalid";
 
 /// How to reach the endpoint.
 #[derive(Clone)]
 pub struct OpenAiConfig {
-    /// The endpoint's base URL, up to and not including `/chat/completions` (for example
-    /// `https://api.openai.com/v1`). `http` or `https`.
+    /// The endpoint's base URL, up to and not including `/responses` (for example
+    /// `http://127.0.0.1:8081/openai/v1`). `http` or `https`.
     pub base_url: String,
-    /// The bearer token, when the endpoint wants one.
-    pub api_key: Option<SecretString>,
-    /// A file the bearer is read from **at each call**, when the deployment hands the process a
-    /// credential it rotates (a projected service-account token): the injector authenticates the
-    /// caller by it. It wins over [`api_key`](Self::api_key). The configuration still reads it once
-    /// at startup, so a missing file is an exit 78 and not a surprise at the first title.
-    pub api_key_file: Option<PathBuf>,
     /// How long one question may take, connecting and answering together.
     pub timeout: Duration,
     /// Whether to honour `HTTP(S)_PROXY` from the environment (off by default: the endpoint is
@@ -68,29 +67,13 @@ pub struct OpenAiConfig {
 }
 
 impl OpenAiConfig {
-    /// A configuration for `base_url` with no credential, a 20 second timeout and no proxy.
+    /// A configuration for `base_url` with a 20 second timeout and no proxy.
     pub fn new(base_url: impl Into<String>) -> Self {
         OpenAiConfig {
             base_url: base_url.into(),
-            api_key: None,
-            api_key_file: None,
             timeout: Duration::from_secs(20),
             use_system_proxy: false,
         }
-    }
-
-    /// Sets the bearer token.
-    #[must_use]
-    pub fn with_api_key(mut self, key: SecretString) -> Self {
-        self.api_key = Some(key);
-        self
-    }
-
-    /// Sets the file the bearer is read from at each call (a rotating projected token).
-    #[must_use]
-    pub fn with_api_key_file(mut self, path: impl Into<PathBuf>) -> Self {
-        self.api_key_file = Some(path.into());
-        self
     }
 
     /// Sets the time one question may take.
@@ -106,14 +89,6 @@ impl fmt::Debug for OpenAiConfig {
         f.debug_struct("OpenAiConfig")
             // the address may be one a deployment keeps in a secret store (`baseUrl: { file }`)
             .field("base_url", &"<redacted>")
-            .field(
-                "api_key",
-                &(self.api_key.is_some() || self.api_key_file.is_some()).then_some("<redacted>"),
-            )
-            .field(
-                "api_key_file",
-                &self.api_key_file.as_ref().map(|_| "<file>"),
-            )
             .field("timeout", &self.timeout)
             .field("use_system_proxy", &self.use_system_proxy)
             .finish()
@@ -130,12 +105,6 @@ pub enum BuildError {
         /// The endpoint's name.
         endpoint: String,
     },
-    /// The token cannot be sent in a header (a newline in it).
-    #[error("the API key of the model endpoint `{endpoint}` cannot be sent as a header")]
-    BadApiKey {
-        /// The endpoint's name.
-        endpoint: String,
-    },
     /// The HTTP client could not be built (TLS backend initialisation).
     #[error("cannot build the HTTP client of the model endpoint `{endpoint}`")]
     Http {
@@ -147,37 +116,26 @@ pub enum BuildError {
     },
 }
 
-/// A [`ChatModel`] that asks OpenAI-compatible endpoints, one per name.
+/// A [`ChatModel`] that asks OpenAI-compatible Responses endpoints, one per name.
 #[derive(Clone)]
 pub struct OpenAiChat {
     endpoints: Arc<BTreeMap<String, Endpoint>>,
 }
 
-/// One endpoint: its client (with its timeout), its URL and its credential.
+/// One endpoint: its client (with its timeout) and its URL.
 struct Endpoint {
     http: reqwest::Client,
     url: String,
-    authorization: Option<HeaderValue>,
-    /// Read again at each call, so a rotated token is the one presented.
-    key_file: Option<PathBuf>,
 }
 
 impl fmt::Debug for OpenAiChat {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_map()
-            .entries(self.endpoints.iter().map(|(name, e)| {
-                (
-                    name,
-                    format!(
-                        "<redacted address> (authorization: {})",
-                        if e.authorization.is_some() {
-                            "<redacted>"
-                        } else {
-                            "none"
-                        }
-                    ),
-                )
-            }))
+            .entries(
+                self.endpoints
+                    .keys()
+                    .map(|name| (name, "<redacted address>")),
+            )
             .finish()
     }
 }
@@ -188,8 +146,7 @@ impl OpenAiChat {
     /// every question is [`ModelError::NotConfigured`].
     ///
     /// # Errors
-    /// [`BuildError`] for a base URL that is not `http(s)`, a token that is not a header value,
-    /// or a TLS backend that fails to start; the first endpoint (by name) that is wrong.
+    /// [`BuildError`] for a base URL that is not `http(s)`, a TLS backend that fails to start; the first endpoint (by name) that is wrong.
     pub fn new(
         endpoints: impl IntoIterator<Item = (String, OpenAiConfig)>,
     ) -> Result<Self, BuildError> {
@@ -217,19 +174,6 @@ impl Endpoint {
                 endpoint: name.to_owned(),
             });
         }
-        let key_file = cfg.api_key_file.clone();
-        let authorization = match &cfg.api_key {
-            _ if key_file.is_some() => None,
-            Some(key) if !key.expose_secret().is_empty() => {
-                let mut value = HeaderValue::from_str(&format!("Bearer {}", key.expose_secret()))
-                    .map_err(|_| BuildError::BadApiKey {
-                    endpoint: name.to_owned(),
-                })?;
-                value.set_sensitive(true);
-                Some(value)
-            }
-            Some(_) | None => None,
-        };
         // Err means a provider is already installed, which is what we want.
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let builder = reqwest::Client::builder()
@@ -246,41 +190,40 @@ impl Endpoint {
         })?;
         Ok(Endpoint {
             http,
-            url: format!("{base}/chat/completions"),
-            authorization,
-            key_file,
+            url: format!("{base}/responses"),
         })
     }
 }
 
 #[derive(Serialize)]
-struct WireMessage<'a> {
-    role: &'static str,
-    content: &'a str,
-}
-
-#[derive(Serialize)]
 struct WireRequest<'a> {
     model: &'a str,
-    messages: [WireMessage<'a>; 2],
-    max_tokens: u32,
+    instructions: &'a str,
+    input: &'a str,
+    max_output_tokens: u32,
     stream: bool,
+    store: bool,
 }
 
 #[derive(Deserialize)]
 struct WireResponse {
     #[serde(default)]
-    choices: Vec<WireChoice>,
+    output: Vec<WireItem>,
 }
 
 #[derive(Deserialize)]
-struct WireChoice {
-    message: Option<WireAnswer>,
+struct WireItem {
+    #[serde(rename = "type", default)]
+    kind: String,
+    #[serde(default)]
+    content: Vec<WirePart>,
 }
 
 #[derive(Deserialize)]
-struct WireAnswer {
-    content: Option<String>,
+struct WirePart {
+    #[serde(rename = "type", default)]
+    kind: String,
+    text: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -291,6 +234,7 @@ struct WireErrorBody {
 #[derive(Deserialize)]
 struct WireError {
     message: Option<String>,
+    code: Option<String>,
 }
 
 /// `Retry-After` as delta-seconds, capped at [`MAX_RETRY_AFTER`] (an HTTP date is not read: the
@@ -318,17 +262,19 @@ fn transport(err: reqwest::Error) -> ModelError {
     ModelError::unreachable(detail).with_source(err.without_url())
 }
 
-/// `Bearer <token>` from the file at `path`, marked sensitive. A file that cannot be read, or is
-/// empty, is [`ModelError::Unauthenticated`]: the call is not made without a credential, and
-/// neither the path nor the text is in the error.
-fn read_bearer(path: &Path) -> Result<HeaderValue, ModelError> {
-    let text = std::fs::read_to_string(path).map_err(|_| ModelError::Unauthenticated)?;
-    let token = text.trim();
-    if token.is_empty() {
-        return Err(ModelError::Unauthenticated);
-    }
-    let mut value = HeaderValue::from_str(&format!("Bearer {token}"))
-        .map_err(|_| ModelError::Unauthenticated)?;
+/// The code of the endpoint's error body (`{"error":{"code":...}}`), when it has one.
+fn error_code(body: &[u8]) -> Option<String> {
+    serde_json::from_slice::<WireErrorBody>(body)
+        .ok()?
+        .error?
+        .code
+}
+
+/// A header value for `text`, marked sensitive. Text a header cannot hold is a request that is not
+/// sent: the error names neither header nor value.
+fn sensitive(text: &str) -> Result<HeaderValue, ModelError> {
+    let mut value = HeaderValue::from_str(text)
+        .map_err(|_| ModelError::Rejected("the signed prompt cannot be sent as a header".into()))?;
     value.set_sensitive(true);
     Ok(value)
 }
@@ -373,34 +319,35 @@ impl ChatModel for OpenAiChat {
 
 impl Endpoint {
     async fn complete(&self, request: &ChatRequest) -> Result<String, ModelError> {
+        // No signed prompt, no call: the endpoint would refuse it, and nothing is held that could
+        // stand in for it (ADR 0123).
+        let Some(signed) = request.signed_prompt.as_ref() else {
+            return Err(ModelError::Rejected(
+                "the call carries no signed prompt".to_owned(),
+            ));
+        };
+        let Some(binding) = signed.binding.as_ref() else {
+            return Err(ModelError::Rejected(
+                "the signed prompt has no binding".to_owned(),
+            ));
+        };
         let body = WireRequest {
             model: &request.model,
-            messages: [
-                WireMessage {
-                    role: "system",
-                    content: &request.system,
-                },
-                WireMessage {
-                    role: "user",
-                    content: &request.user,
-                },
-            ],
-            max_tokens: request.max_tokens,
+            instructions: &request.system,
+            input: &request.user,
+            max_output_tokens: request.max_tokens,
             stream: false,
+            store: false,
         };
-        let mut call = self.http.post(&self.url).json(&body);
-        // A key file is read per call: a projected service-account token is rotated under it.
-        let authorization = match &self.key_file {
-            Some(path) => Some(read_bearer(path)?),
-            None => self.authorization.clone(),
-        };
-        if let Some(authorization) = authorization {
-            call = call.header(AUTHORIZATION, authorization);
-        }
-        if let Some(run) = &request.run {
-            call = call.header(X_RUN_ID, run.as_str());
-        }
-        let response = call.send().await.map_err(transport)?;
+        let response = self
+            .http
+            .post(&self.url)
+            .header(PROMPT_USER_SIGNATURE, sensitive(signed.envelope.as_str())?)
+            .header(PROMPT_BINDING, sensitive(binding.as_str())?)
+            .json(&body)
+            .send()
+            .await
+            .map_err(transport)?;
         let status = response.status();
         let wait = retry_after(response.headers());
         let bytes = read_body(response).await?;
@@ -409,7 +356,14 @@ impl Endpoint {
             StatusCode::TOO_MANY_REQUESTS => {
                 return Err(ModelError::RateLimited { retry_after: wait });
             }
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
+            StatusCode::FORBIDDEN => {
+                return Err(match error_code(&bytes).as_deref() {
+                    Some(CODE_PROMPT_EXPIRED) => ModelError::PromptExpired,
+                    Some(CODE_PROMPT_INVALID) => ModelError::PromptInvalid,
+                    _ => ModelError::Unauthenticated,
+                });
+            }
+            StatusCode::UNAUTHORIZED => {
                 return Err(ModelError::Unauthenticated);
             }
             StatusCode::REQUEST_TIMEOUT => {
@@ -430,13 +384,18 @@ impl Endpoint {
             s => return Err(ModelError::Rejected(refusal(s, &bytes))),
         }
         let parsed: WireResponse = serde_json::from_slice(&bytes)
-            .map_err(|_| ModelError::protocol("the model's answer is not a chat completion"))?;
-        parsed
-            .choices
+            .map_err(|_| ModelError::protocol("the model's answer is not a Responses answer"))?;
+        let text: String = parsed
+            .output
             .into_iter()
-            .next()
-            .and_then(|choice| choice.message)
-            .and_then(|message| message.content)
-            .ok_or_else(|| ModelError::protocol("the model's answer has no text"))
+            .filter(|item| item.kind == "message")
+            .flat_map(|item| item.content)
+            .filter(|part| part.kind == "output_text")
+            .filter_map(|part| part.text)
+            .collect();
+        if text.is_empty() {
+            return Err(ModelError::protocol("the model's answer has no text"));
+        }
+        Ok(text)
     }
 }

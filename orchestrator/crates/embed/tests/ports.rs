@@ -29,8 +29,10 @@ fn database(name: &str) -> std::path::PathBuf {
     dir.join("orch.sqlite")
 }
 
+/// An embedded host signs nothing (ADR 0123): a thread has no stored envelope, so the supplied model is
+/// never asked and the thread keeps its first words.
 #[tokio::test]
-async fn the_supplied_model_titles_the_thread() {
+async fn a_thread_with_no_signed_prompt_asks_the_supplied_model_for_nothing() {
     let agent = AgentId::new("helper");
     let model = ScriptedModel::default();
     model.then_answer("A supplied title");
@@ -62,19 +64,13 @@ async fn the_supplied_model_titles_the_thread() {
         .await
         .expect("run finishes")
         .expect("agui");
-    let mut title = None;
-    for _ in 0..200 {
-        let record = embed.read_thread(thread.id).await.expect("read");
-        if record.title == "A supplied title" {
-            title = Some(record.title);
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    assert_eq!(title.as_deref(), Some("A supplied title"));
-    let calls = model.calls();
-    assert_eq!(calls.len(), 1, "the supplied model was asked once");
-    assert_eq!(calls[0].endpoint, "app");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let record = embed.read_thread(thread.id).await.expect("read");
+    assert_eq!(
+        record.title, "stream hello",
+        "the thread keeps its first words"
+    );
+    assert!(model.calls().is_empty(), "no signed prompt, no call");
     embed.shutdown().await;
 }
 

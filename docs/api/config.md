@@ -66,10 +66,10 @@ public `ui` subset of this file from [`GET /api/config`](config/every-key-contin
   overrides nothing. The `ORCH_MODEL_*` variables are the endpoint `default` (they add it to the file's other
   endpoints, or override its keys when the file has one of that name), `ORCH_TITLE_MODEL` is `tasks.title.model`
   (with `tasks.title.endpoint: default` when the file has none). A variable of a group whose first key is not set (a registry timeout with no registry URL, the
-  model key or timeout with no base URL, a webhook age with no secrets) is read, and left out, as it always was.
+  model timeout with no base URL, a webhook age with no secrets) is read, and left out, as it always was.
 - **A process that serves no routes** (`server.role: worker`) is not asked for the secrets of the routes it would not
   mount (`webhooks.*`), so one file serves a control plane and its workers; the secrets every role uses
-  (`database.url`, the registry's, `threadTools`, a model endpoint's, the keys of `secrets`) are read by all.
+  (`database.url`, the registry's, `threadTools`, the keys of `secrets`) are read by all.
 
 ## An example
 
@@ -99,8 +99,7 @@ asks:
 models:
   endpoints:
     default:
-      baseUrl: https://models.example.com/v1
-      apiKey: { env: ORCH_MODEL_API_KEY }
+      baseUrl: http://127.0.0.1:8090/openai/v1   # the orchestrator's own another-signer; no key (ADR 0123)
     small:
       baseUrl: https://small.example.com/v1
       timeoutSecs: 10

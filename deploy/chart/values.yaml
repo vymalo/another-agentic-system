@@ -124,15 +124,12 @@ sharing:
 # The orchestrator's own model calls (thread titles and descriptions, ADR 0035) and the chat agent's.
 # One OpenAI-compatible endpoint with streaming (ADR 0005). No model is named by the chart.
 model:
-  # With its /v1 prefix. Empty: the orchestrator has no model (titles and descriptions are off) and the
-  # chat agent cannot be enabled, unless `baseUrlFromSecret` is on.
+  # With its /v1 prefix. Empty: the chat agent cannot be enabled, unless `baseUrlFromSecret` is on. The orchestrator's own model
+  # calls do not use it: see `orchestrator.tasks.baseUrl`.
   baseUrl: ""
   # true: the address is not a value but a property of the AWS secret (`externalSecrets.properties.modelBaseUrl`,
-  # `model_base_url`), kept there next to the key and not in git. The orchestrator reads it from a file
-  # (`baseUrl: { file }`), the chat agent from its own Secret. Set `baseUrl` OR this, never both.
-  # OFF by default, and **turn it on only once `orchestrator.image.tag` is at or after the commit that made
-  # `baseUrl` accept `{ file }`** (README.md, "The pinned orchestrator image"): an older image refuses the configuration
-  # at startup (exit 78), and Argo CD deploys this chart at HEAD.
+  # `model_base_url`), kept there next to the key and not in git, and read by the chat and browser agents from their own
+  # Secret. Set `baseUrl` OR this, never both.
   baseUrlFromSecret: false
   timeoutSecs: 20
 
@@ -394,8 +391,13 @@ orchestrator:
     # 67108864), the frames of a page as JSON, the newest chain returned whole. null: the orchestrator's default.
     maxTurns: null
     maxPageBytes: null
-  # Titles and descriptions: the model's name at `model.baseUrl`. Empty: off. Needs model.baseUrl.
+  # Titles and descriptions (the orchestrator's own model calls, ADR 0123). `baseUrl` is the orchestrator's own another-signer, with its
+  # /openai/v1 prefix and up to but not including /responses (a sidecar: http://127.0.0.1:8090/openai/v1; a Service: its address). The
+  # signer adds the workload signature, and each call carries the person's signed prompt: the orchestrator holds no model key and
+  # sends no bearer, and a thread whose message carried no signed prompt gets no title. `title.model` and `description.model` are the
+  # model's name there; empty: that task is off. A task needs `baseUrl`.
   tasks:
+    baseUrl: ""
     title:
       model: ""
     description:
@@ -1172,9 +1174,9 @@ externalSecrets:
   properties:
     # orchestrator: `threadTools.secret`, the HMAC key of the per-thread tokens, at least 32 bytes.
     threadToolsSecret: thread_tools_secret
-    # orchestrator `models.endpoints.default.apiKey` and chat `MODEL_API_KEY`; read only with model.baseUrl.
+    # The chat and browser agents' `MODEL_API_KEY`; read only with model.baseUrl. The orchestrator holds no model key.
     modelApiKey: model_api_key
-    # orchestrator `models.endpoints.default.baseUrl` and chat `MODEL_BASE_URL`; read only with model.baseUrlFromSecret.
+    # The chat and browser agents' `MODEL_BASE_URL`; read only with model.baseUrlFromSecret.
     modelBaseUrl: model_base_url
     # oauth2-proxy.
     oauth2ClientSecret: oauth2_client_secret

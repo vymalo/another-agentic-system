@@ -191,7 +191,6 @@ fn the_limits_on_asks_have_ranges_and_say_which_key_is_out_of_them() {
 fn the_example_of_the_contract_is_valid() {
     let fake = Fake::default()
         .env("DATABASE_URL", "postgres://u:pw@db/orch")
-        .env("ORCH_MODEL_API_KEY", "model-key")
         .env("WEBHOOK_GENERIC_SECRET", LONG)
         .env("WEBHOOK_GITHUB_SECRET", LONG)
         .env("WEBSEARCH_TOKEN", "search-token")
@@ -234,10 +233,6 @@ fn the_example_of_the_contract_is_valid() {
     assert_eq!(
         c.models.endpoints.keys().collect::<Vec<_>>(),
         ["default", "small"]
-    );
-    assert_eq!(
-        valid.secrets.model_api_keys["default"].expose(),
-        "model-key"
     );
     // A `{ file }` loses one trailing newline.
     assert_eq!(
@@ -434,15 +429,13 @@ auth: { devUser: 5 }
 
 #[test]
 fn a_plain_string_is_refused_wherever_a_secret_goes() {
-    // One file with a string at each of the ten secrets.
+    // One file with a string at each of the nine secrets.
     let text = "\
 version: 1
 database: { url: postgres://u:hunter2@db/orch }
 agents:
   file: agents.yaml
   registry: { url: https://r.example.com/agents, token: plain, agentToken: plain }
-models:
-  endpoints: { default: { baseUrl: https://m.example.com/v1, apiKey: plain } }
 threadTools: { url: http://orch:8080, secret: plain, previousSecret: plain }
 webhooks:
   generic: { secrets: [plain] }
@@ -459,7 +452,6 @@ artifacts:
         "artifacts.s3.accessKeyId",
         "artifacts.s3.secretAccessKey",
         "database.url",
-        "models.endpoints.default.apiKey",
         "threadTools.previousSecret",
         "threadTools.secret",
         "webhooks.generic.secrets[0]",
@@ -1635,11 +1627,9 @@ database: { url: { env: DATABASE_URL } }
 agents:
   file: agents.yaml
   registry: { url: 'https://r.example.com/a', token: { file: /run/secrets/none }, agentToken: { file: empty } }
-models: { endpoints: { default: { baseUrl: 'https://m.example.com', apiKey: { env: BLANK } } } }
 threadTools: { url: 'http://o:8080', secret: { file: big } }
 ";
     let fake = Fake::default()
-        .env("BLANK", "   ")
         .file("/etc/orchestrator/empty", "\n")
         .file("/etc/orchestrator/big", &"x".repeat(64 * 1024 + 1));
     let errors = lines(load(text, &fake));
@@ -1649,7 +1639,6 @@ threadTools: { url: 'http://o:8080', secret: { file: big } }
             "agents.registry.agentToken: the file empty is empty",
             "agents.registry.token: the file /run/secrets/none cannot be read",
             "database.url: the environment variable DATABASE_URL is unset or empty",
-            "models.endpoints.default.apiKey: the environment variable BLANK is unset or empty",
             "threadTools.secret: the file big is larger than 64 KiB",
         ]
     );
@@ -2675,28 +2664,50 @@ database: { url: { env: DATABASE_URL } }
 agents: { file: agents.yaml }
 models:
   endpoints:
-    default: { baseUrl: 'https://models.example.com/v1', apiKey: { env: ORCH_MODEL_API_KEY }, timeoutSecs: 20 }
-    small: { baseUrl: 'https://small.example.com/v1', apiKey: { file: /run/secrets/small-key } }
+    default: { baseUrl: 'https://models.example.com/v1', timeoutSecs: 20 }
+    small: { baseUrl: 'https://small.example.com/v1' }
 ";
 
 fn tasks_env() -> Fake {
     minimal_env()
-        .env("ORCH_MODEL_API_KEY", "default-key")
-        .file("/run/secrets/small-key", "small-key\n")
 }
 
 #[test]
-fn several_named_endpoints_each_with_its_own_key_and_timeout() {
+fn several_named_endpoints_each_with_its_own_timeout() {
     let valid = load(ENDPOINTS, &tasks_env()).unwrap();
     let endpoints = &valid.config.models.endpoints;
     assert_eq!(endpoints.keys().collect::<Vec<_>>(), ["default", "small"]);
     assert_eq!(endpoints["default"].timeout_secs, 20);
     assert_eq!(endpoints["small"].timeout_secs, 20, "the default");
-    assert_eq!(
-        valid.secrets.model_api_keys["default"].expose(),
-        "default-key"
-    );
-    assert_eq!(valid.secrets.model_api_keys["small"].expose(), "small-key");
+}
+
+#[test]
+fn a_model_key_is_refused_for_good_and_the_message_says_why() {
+    // an endpoint holds no key and no bearer (ADR 0123): whatever is written at `apiKey`, a
+    // reference or a string, the file is refused with the same reason, naming the endpoint
+    for written in [
+        "{ env: ORCH_MODEL_API_KEY }",
+        "plain",
+        "{ file: /run/secrets/k }",
+    ] {
+        let text = format!(
+            "version: 1
+database: {{ url: {{ env: DATABASE_URL }} }}
+agents: {{ file: agents.yaml }}
+models:
+  endpoints:
+    small: {{ baseUrl: 'https://small.example.com/v1', apiKey: {written} }}
+"
+        );
+        let errors = lines(load(&text, &tasks_env()));
+        assert_eq!(errors.len(), 1, "{written}: {errors:?}");
+        assert!(
+            errors[0].starts_with("models.endpoints.small.apiKey: was removed: "),
+            "{errors:?}"
+        );
+        assert!(errors[0].contains("ADR 0123"), "{errors:?}");
+        assert!(errors[0].ends_with("remove the key"), "{errors:?}");
+    }
 }
 
 #[test]

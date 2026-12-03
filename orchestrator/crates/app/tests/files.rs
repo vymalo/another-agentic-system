@@ -671,7 +671,7 @@ async fn an_edit_fork_opens_the_files_before_the_message_it_replaces() {
     let sha = artifacts(&events)[0].file.as_ref().unwrap().sha256.clone();
     let app = app_with(&w, store.clone(), FileLimits::default());
     // a second message, the one to be edited (no dispatcher runs: the log is all an edit reads)
-    app.post_message(&alice(), parent, "echo two".to_owned())
+    app.post_message(&alice(), parent, "echo two".to_owned(), None)
         .await
         .unwrap();
     let log = app.list_events(&alice(), parent, 0, 500).await.unwrap();

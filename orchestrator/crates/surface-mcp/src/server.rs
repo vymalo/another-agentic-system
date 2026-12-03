@@ -560,6 +560,39 @@ impl<P: Ports> McpServer<P> {
         }
     }
 
+    /// The id of the interrupt the job waits on, as the AG-UI stream names it (`int-<seq>`), or an
+    /// empty string when the job is not blocked: what a client signs an answer with as its `msg`.
+    /// It is read from the log by the projection the chat uses, so the two cannot disagree.
+    async fn open_interrupt(
+        &self,
+        who: &Principal,
+        thread: &orch_core::ThreadRecord,
+    ) -> Result<String, orch_app::AppError> {
+        if thread.state != orch_core::ThreadState::Blocked {
+            return Ok(String::new());
+        }
+        let mut projector =
+            orch_agui_projection::Projector::new(orch_agui_projection::ThreadMeta::of(thread));
+        let mut after = 0;
+        loop {
+            let page = self.app.list_events(who, thread.id, after, 500).await?;
+            let full = page.len() >= 500;
+            for event in &page {
+                after = event.seq;
+                projector.apply(event, orch_agui_projection::Audience::Viewer);
+            }
+            if !full {
+                break;
+            }
+        }
+        Ok(match projector.view(&who.user) {
+            orch_agui_projection::ThreadView::Known(known) => {
+                known.open_interrupts.into_iter().next().unwrap_or_default()
+            }
+            orch_agui_projection::ThreadView::New { .. } => String::new(),
+        })
+    }
+
     async fn answer(
         &self,
         who: &Principal,
@@ -573,8 +606,10 @@ impl<P: Ports> McpServer<P> {
         // 0120), is checked as intake checks it and forwarded with its binding; with none, the
         // agent is sent none, and the model gateway then refuses its model calls. `p` of an answer
         // is defined from what the call carries: `thread` is the job's id, `agent` the thread's
-        // agent exactly as it was started, `msg` is empty (an answer names no message id),
-        // `content` the `text` as one JSON string, and there is no `forwardedProps`. A static
+        // agent exactly as it was started, `msg` is the interrupt the job waits on (the same
+        // rule as an AG-UI resume, where the interrupt id stands for the message id) and empty
+        // when the job waits on none, `content` the `text` as one JSON string, and there is no
+        // `forwardedProps`. A static
         // token names no client, so it is never a signing client's and nothing is refused: an
         // envelope that does not cover the call is dropped.
         let signed_prompt = if envelope.is_some() {
@@ -583,11 +618,15 @@ impl<P: Ports> McpServer<P> {
                 Err(e) => return failure(&e),
             };
             let thread_id = id.to_string();
+            let interrupt = match self.open_interrupt(who, &thread).await {
+                Ok(interrupt) => interrupt,
+                Err(e) => return failure(&e),
+            };
             let content = Value::String(args.text.clone());
             let received = orch_api::Received {
                 thread: thread_id.as_str(),
                 agent: thread.target.agent_id.as_str(),
-                msg: "",
+                msg: interrupt.as_str(),
                 content: &content,
                 forwarded_props: None,
             };

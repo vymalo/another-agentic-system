@@ -552,67 +552,129 @@ async fn latest_prompt(h: &Harness, job: &str) -> Option<(String, bool)> {
         .map(|s| (s.envelope.as_str().to_owned(), s.binding.is_some()))
 }
 
+/// The id the AG-UI stream gives the interrupt a blocked job waits on: `int-<seq>` of the agent's
+/// status that asked.
+async fn interrupt_of(h: &Harness, job: &str) -> String {
+    let asked = events(h, job)
+        .await
+        .into_iter()
+        .rev()
+        .find_map(|e| match e.body {
+            orch_core::EventBody::AgentStatus(d)
+                if d.status == orch_core::AgentStatus::InputRequired =>
+            {
+                Some(e.seq)
+            }
+            _ => None,
+        })
+        .expect("the agent asked");
+    format!("int-{asked}")
+}
+
 #[tokio::test]
 async fn answer_takes_the_envelope_header_and_forwards_it_with_its_binding_or_not_at_all() {
     let h = Harness::start().await;
     let client = h.client(ALICE_TOKEN).await;
-    let job = start(&client, "ask me").await;
-    wait_state(&client, &job, "blocked").await;
-    let agent = h
-        .store
-        .get_thread(None, thread(&job))
-        .await
-        .unwrap()
-        .unwrap()
-        .target
-        .agent_id;
-    let answer = |text: &str| {
+    let bearer = format!("Bearer {ALICE_TOKEN}");
+    let agent_of = |job: &str| {
+        let store = h.store.clone();
+        let id = thread(job);
+        async move {
+            store
+                .get_thread(None, id)
+                .await
+                .unwrap()
+                .unwrap()
+                .target
+                .agent_id
+        }
+    };
+    let answer = |job: &str, text: &str| {
         json!({
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": {"name": "answer", "arguments": {"job_id": job, "text": text}}
         })
     };
-    let bearer = format!("Bearer {ALICE_TOKEN}");
+    let sign = |job: &str, agent: &orch_core::AgentId, msg: &str, text: &str| {
+        let content = json!(text);
+        let binding = orch_prompt_envelope::Binding::of(&orch_prompt_envelope::Received {
+            thread: job,
+            agent: agent.as_str(),
+            msg,
+            content: &content,
+            forwarded_props: None,
+        });
+        envelope_over(binding.p())
+    };
 
-    // an envelope over other words is dropped: the answer is taken and nothing is forwarded
-    let content = json!("something else");
-    let other = orch_prompt_envelope::Binding::of(&orch_prompt_envelope::Received {
-        thread: &job,
-        agent: agent.as_str(),
-        msg: "",
-        content: &content,
-        forwarded_props: None,
-    });
+    // a blocked job, and an envelope over other words: the answer is taken, nothing is forwarded
+    let job = start(&client, "ask me").await;
+    wait_state(&client, &job, "blocked").await;
+    let agent = agent_of(&job).await;
+    let interrupt = interrupt_of(&h, &job).await;
     let resp = h
         .post(
             &[
                 ("Authorization", bearer.as_str()),
-                ("Prompt-User-Signature", &envelope_over(other.p())),
+                (
+                    "Prompt-User-Signature",
+                    &sign(&job, &agent, &interrupt, "something else"),
+                ),
             ],
-            &answer("main"),
+            &answer(&job, "main"),
         )
         .await;
     assert_eq!(resp.status(), 200);
     assert_eq!(latest_prompt(&h, &job).await, None);
     wait_state(&client, &job, "done").await;
 
-    // an envelope over this answer is forwarded with its binding
-    let content = json!("again");
-    let own = orch_prompt_envelope::Binding::of(&orch_prompt_envelope::Received {
-        thread: &job,
-        agent: agent.as_str(),
-        msg: "",
-        content: &content,
-        forwarded_props: None,
-    });
-    let signed = envelope_over(own.p());
+    // the old rule signed an answer with no `msg`: that covers nothing while the job waits on an
+    // interrupt, so it is dropped too
+    let job = start(&client, "ask me").await;
+    wait_state(&client, &job, "blocked").await;
+    let agent = agent_of(&job).await;
+    let resp = h
+        .post(
+            &[
+                ("Authorization", bearer.as_str()),
+                ("Prompt-User-Signature", &sign(&job, &agent, "", "main")),
+            ],
+            &answer(&job, "main"),
+        )
+        .await;
+    assert_eq!(resp.status(), 200);
+    assert_eq!(latest_prompt(&h, &job).await, None);
+    wait_state(&client, &job, "done").await;
+
+    // an envelope over this answer, signed with the interrupt id as `msg`, is forwarded with its
+    // binding
+    let job = start(&client, "ask me").await;
+    wait_state(&client, &job, "blocked").await;
+    let agent = agent_of(&job).await;
+    let interrupt = interrupt_of(&h, &job).await;
+    let signed = sign(&job, &agent, &interrupt, "main");
     let resp = h
         .post(
             &[
                 ("Authorization", bearer.as_str()),
                 ("Prompt-User-Signature", &signed),
             ],
-            &answer("again"),
+            &answer(&job, "main"),
+        )
+        .await;
+    assert_eq!(resp.status(), 200);
+    assert_eq!(latest_prompt(&h, &job).await, Some((signed, true)));
+    wait_state(&client, &job, "done").await;
+
+    // a follow-up to a job that waits on nothing has no interrupt: `msg` is empty
+    let signed = sign(&job, &agent, "", "again");
+    let resp = h
+        .post(
+            &[
+                ("Authorization", bearer.as_str()),
+                ("Prompt-User-Signature", &signed),
+            ],
+            &answer(&job, "again"),
         )
         .await;
     assert_eq!(resp.status(), 200);

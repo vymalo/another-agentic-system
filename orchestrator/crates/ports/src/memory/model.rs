@@ -20,6 +20,10 @@ pub enum ModelStep {
     Reject,
     /// Fail as one that refuses the credential does.
     Unauthenticated,
+    /// Fail as one that says the person's signed prompt is too old does.
+    PromptExpired,
+    /// Fail as one that refuses the person's signed prompt does.
+    PromptInvalid,
     /// Fail as one that answers something unreadable does.
     Nonsense,
     /// Never answer (the caller's timeout is what ends the question).
@@ -114,6 +118,8 @@ impl ChatModel for ScriptedModel {
             }),
             ModelStep::Reject => Err(ModelError::Rejected("scripted refusal".to_owned())),
             ModelStep::Unauthenticated => Err(ModelError::Unauthenticated),
+            ModelStep::PromptExpired => Err(ModelError::PromptExpired),
+            ModelStep::PromptInvalid => Err(ModelError::PromptInvalid),
             ModelStep::Nonsense => Err(ModelError::protocol("scripted nonsense")),
             ModelStep::Hang => std::future::pending().await,
         }

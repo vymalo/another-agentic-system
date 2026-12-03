@@ -83,6 +83,7 @@ async fn the_thread_and_each_job_keep_their_client_and_usage_is_counted_under_it
         &stamped("desktop", "dev-desk-1"),
         thread,
         "usage".to_owned(),
+        None,
     )
     .await
     .unwrap();

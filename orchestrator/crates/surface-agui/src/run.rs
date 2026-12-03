@@ -444,23 +444,7 @@ fn check_ids(input: &RunAgentInput) -> Result<(), Problem> {
 }
 
 pub(crate) fn meta_of(thread: &ThreadRecord) -> ThreadMeta {
-    ThreadMeta {
-        thread_id: thread.id,
-        title: thread.title.clone(),
-        description: thread.description.clone(),
-        target: thread.target.clone(),
-        gate: thread.job.gate.clone(),
-        // the helper and `keep_open` are fixed when the session opens, so the current ledger gives
-        // the card the same on every replay of the log
-        child: thread
-            .job
-            .child
-            .as_ref()
-            .map(|c| orch_agui_projection::ChildMeta {
-                agent: c.agent.clone(),
-                keep_open: c.keep_open,
-            }),
-    }
+    ThreadMeta::of(thread)
 }
 
 /// Every event of the thread, oldest first.

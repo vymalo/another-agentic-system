@@ -747,15 +747,11 @@
     },
     "Endpoint": {
       "additionalProperties": false,
-      "description": "An OpenAI-compatible endpoint (ADR 0005).",
+      "description": "An OpenAI-compatible Responses endpoint (ADR 0005, ADR 0123). It has no key and no bearer: a call carries the person's signed prompt, and in a deployment the base URL is the orchestrator's own signer, which adds the workload signature.",
       "properties": {
-        "apiKey": {
-          "$ref": "#/$defs/SecretRef",
-          "description": "The bearer token the endpoint wants, when it wants one. Replaces `ORCH_MODEL_API_KEY`."
-        },
         "baseUrl": {
           "$ref": "#/$defs/UrlRef",
-          "description": "The base URL, up to and not including `/chat/completions`, `http` or `https`: written here, or read from `{ env: NAME }` or `{ file: PATH }` when it is kept in a secret store. Replaces `ORCH_MODEL_BASE_URL`."
+          "description": "The base URL, up to and not including `/responses`, `http` or `https`: written here, or read from `{ env: NAME }` or `{ file: PATH }` when it is kept in a secret store. Replaces `ORCH_MODEL_BASE_URL`."
         },
         "timeoutSecs": {
           "default": 20,

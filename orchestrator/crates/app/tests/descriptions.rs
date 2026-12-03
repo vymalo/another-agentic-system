@@ -87,7 +87,7 @@ async fn the_end_of_a_job_gets_the_thread_a_description_from_the_model() {
         .then_answer("\"The person wants a greeting.\"\n\nA second paragraph that is not used.");
     let app = describing(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(
+    let t = create_signed(
         &app,
         &alice(),
         "plain",
@@ -179,7 +179,7 @@ async fn too_few_new_messages_decline_without_asking_the_model() {
         },
     );
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     eventually("the row to be worked", || async {
         (rows(&w, t.id).len() == 1 && rows(&w, t.id)[0].status == OutboxStatus::Delivered)
@@ -191,7 +191,7 @@ async fn too_few_new_messages_decline_without_asking_the_model() {
 
     // a second job brings the conversation to four messages: now it is asked
     w.model.then_answer("Two greetings.");
-    app.post_message(&alice(), t.id, "stream again".to_owned())
+    app.post_message(&alice(), t.id, "stream again".to_owned(), Some(signed()))
         .await
         .unwrap();
     eventually("the description", || async {
@@ -217,15 +217,20 @@ async fn a_job_asks_once_and_the_next_asks_with_the_description_so_far() {
     let app = describing(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
     // job 1 pauses for the person (the agent asks), is answered, and ends: asked at the pause only
-    let t = create(&app, &alice(), "plain", "ask which branch").await;
+    let t = create_signed(&app, &alice(), "plain", "ask which branch").await;
     wait_state(&app, &alice(), t.id, ThreadState::Blocked).await;
     eventually("the first description", || async {
         description_of(&app, t.id).await
     })
     .await;
-    app.post_message(&alice(), t.id, "ask the main one".to_owned())
-        .await
-        .unwrap();
+    app.post_message(
+        &alice(),
+        t.id,
+        "ask the main one".to_owned(),
+        Some(signed()),
+    )
+    .await
+    .unwrap();
     eventually("the answered job to end", || async {
         let ev = events(&app, &alice(), t.id).await;
         (ev.iter()
@@ -243,9 +248,14 @@ async fn a_job_asks_once_and_the_next_asks_with_the_description_so_far() {
     assert_eq!(rows(&w, t.id).len(), 1);
 
     // job 2: its end asks again, and shows what the thread has
-    app.post_message(&alice(), t.id, "stream a second request".to_owned())
-        .await
-        .unwrap();
+    app.post_message(
+        &alice(),
+        t.id,
+        "stream a second request".to_owned(),
+        Some(signed()),
+    )
+    .await
+    .unwrap();
     eventually("the second description", || async {
         (description_of(&app, t.id).await.as_deref() == Some("Two greetings were asked for."))
             .then_some(())
@@ -274,7 +284,7 @@ async fn with_no_description_task_nobody_is_asked_and_no_row_is_written() {
     w.model.then_answer("Never used");
     let app = w.app();
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     quiet(&w, t.id).await;
     run.shutdown().await;
@@ -293,7 +303,7 @@ async fn a_persons_description_wins_over_the_one_the_model_was_going_to_write() 
     let w = World::new();
     w.model.then_answer("The model's description");
     let app = describing(&w);
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     // the agent finishes (no dispatcher runs: the request waits in the outbox) ...
     app.apply(
         t.id,
@@ -361,7 +371,7 @@ async fn a_persons_edit_is_final_an_empty_one_included_and_the_model_is_never_as
         .then_answer("Never used either");
     let app = describing(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     eventually("the model's description", || async {
         description_of(&app, t.id).await
@@ -381,7 +391,7 @@ async fn a_persons_edit_is_final_an_empty_one_included_and_the_model_is_never_as
     app.apply(t.id, late, None, None, None).await.unwrap();
     assert_eq!(description_of(&app, t.id).await, None);
     // and the next job's end does not ask
-    app.post_message(&alice(), t.id, "stream more".to_owned())
+    app.post_message(&alice(), t.id, "stream more".to_owned(), Some(signed()))
         .await
         .unwrap();
     eventually("the next job to end", || async {
@@ -419,7 +429,7 @@ async fn a_persons_edit_is_final_an_empty_one_included_and_the_model_is_never_as
 async fn a_description_a_person_writes_is_checked_and_stored_as_it_is_checked() {
     let w = World::new();
     let app = describing(&w);
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     let before = events(&app, &alice(), t.id).await.len();
     for bad in [
         "two\nlines".to_owned(),
@@ -457,7 +467,7 @@ async fn a_description_a_person_writes_is_checked_and_stored_as_it_is_checked() 
 async fn what_the_model_writes_cannot_be_submitted_as_a_user_but_a_persons_description_can() {
     let w = World::new();
     let app = describing(&w);
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     for input in [
         Input::Described {
             job: 1,
@@ -502,7 +512,7 @@ async fn a_model_that_fails_costs_the_thread_nothing() {
         .then(ModelStep::Nonsense);
     let app = describing(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     eventually("the row to end", || async {
         (rows(&w, t.id).len() == 1 && rows(&w, t.id)[0].status == OutboxStatus::Delivered)
@@ -513,7 +523,7 @@ async fn a_model_that_fails_costs_the_thread_nothing() {
     assert_eq!(description_of(&app, t.id).await, None);
     // a refusal for good is not tried again
     w.model.then(ModelStep::Reject);
-    app.post_message(&alice(), t.id, "stream again".to_owned())
+    app.post_message(&alice(), t.id, "stream again".to_owned(), Some(signed()))
         .await
         .unwrap();
     eventually("the second row to end", || async {
@@ -547,7 +557,7 @@ async fn a_model_that_never_answers_is_given_up_on_after_the_tasks_timeout() {
         },
     );
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     eventually("the row to end", || async {
         (rows(&w, t.id).len() == 1 && rows(&w, t.id)[0].status == OutboxStatus::Delivered)
@@ -571,7 +581,7 @@ async fn an_endpoint_the_model_does_not_hold_is_given_up_on_at_once() {
         },
     );
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     eventually("the row to end", || async {
         (rows(&w, t.id).len() == 1 && rows(&w, t.id)[0].status == OutboxStatus::Delivered)
@@ -595,7 +605,7 @@ async fn a_description_in_a_script_the_language_rule_refuses_is_asked_again_once
         .then_answer("The person wants a greeting.");
     let app = describing(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(
+    let t = create_signed(
         &app,
         &alice(),
         "plain",
@@ -634,6 +644,7 @@ async fn a_description_in_a_script_the_language_rule_refuses_is_asked_again_once
         &alice(),
         t.id,
         "stream and again hello there my friend".to_owned(),
+        Some(signed()),
     )
     .await
     .unwrap();
@@ -665,7 +676,7 @@ async fn the_configured_guidance_language_tokens_and_length_reach_the_request_an
         },
     );
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(
+    let t = create_signed(
         &app,
         &alice(),
         "plain",
@@ -708,7 +719,7 @@ async fn a_fork_has_the_parents_description_and_its_persons_edit_stays_final() {
     w.model.then_answer("A greeting.");
     let app = describing(&w);
     let run = spawn_dispatcher(&app, fast(), "d1");
-    let t = create(&app, &alice(), "plain", "stream hello").await;
+    let t = create_signed(&app, &alice(), "plain", "stream hello").await;
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;
     eventually("the description", || async {
         description_of(&app, t.id).await

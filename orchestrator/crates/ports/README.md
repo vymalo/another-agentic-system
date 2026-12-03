@@ -7,6 +7,10 @@ testkit and in-memory implementations.
 
 ## Where it sits
 
+`ChatRequest` carries the person's `SignedPrompt` (envelope and binding) and no run id; `ModelError` has `PromptExpired` and
+`PromptInvalid` for the gateway's two 403 refusals (ADR 0123).
+
+
 The **ports** of the ports-and-adapters split
 ([ADR 0009](../../../docs/architecture/09-architecture-decisions.md),
 [`docs/orchestrator.md`](../../../docs/orchestrator.md)). `orch-app` and

@@ -79,8 +79,8 @@ it, and the Authorino instance and its gRPC authorization Service. */}}
 {{- define "agentic.injector.authorinoService" -}}
 {{- printf "%s-authorino-authorization" (include "agentic.injector.authorinoName" .) -}}
 {{- end -}}
-{{/* The audience the orchestrator's own model calls present: a projected service-account token this chart mounts, so
-Authorino's TokenReview admits the orchestrator's pod beside the agents'. */}}
+{{/* The audience Authorino lists for the orchestrator's pod beside the agents'. The orchestrator no longer mounts a token for it
+(its own model calls carry the person's signed prompt through its signer, ADR 0123). */}}
 {{- define "agentic.injector.orchestratorAudience" -}}
 {{- default (printf "%s-orchestrator" (include "agentic.fullname" .)) .Values.injector.authorino.orchestratorAudience -}}
 {{- end -}}
@@ -252,7 +252,7 @@ is lower-case letters and digits, starting with a letter: no hyphen (not an iden
 {{- toYaml $out -}}
 {{- end -}}
 
-{{/* "true" or nothing: whether the orchestrator has a model endpoint (its address a value, or a property of the AWS secret). */}}
+{{/* "true" or nothing: whether the chat and browser agents have a model endpoint (its address a value, or a property of the AWS secret). The orchestrator's own is `orchestrator.tasks.baseUrl`. */}}
 {{- define "agentic.hasModel" -}}{{- if or .Values.model.baseUrl .Values.model.baseUrlFromSecret -}}true{{- end -}}{{- end -}}
 
 {{/* "true" or nothing: whether the model's address is read from the AWS secret (`model.baseUrlFromSecret`). */}}

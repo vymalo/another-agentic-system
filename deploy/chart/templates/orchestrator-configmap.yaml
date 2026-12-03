@@ -147,29 +147,22 @@ data:
       readyTimeoutSecs: {{ int .readyTimeoutSecs }}
     {{- end }}
     {{- end }}
+    {{- end }}
+    {{- /* The orchestrator's own model calls (titles, descriptions) go to its own another-signer, which adds the workload
+           signature; each call carries the person's signed prompt. It holds no key and sends no bearer (ADR 0123). */}}
+    {{- with .Values.orchestrator.tasks.baseUrl }}
     models:
       endpoints:
         default:
-          {{- if include "agentic.modelBaseUrlFromSecret" . }}
-          baseUrl: { file: /run/secrets/orchestrator/model-base-url }
-          {{- else }}
-          baseUrl: {{ .Values.model.baseUrl | quote }}
-          {{- end }}
-          {{- if include "agentic.injector.tokenReview" . }}
-          {{- /* Through the injector the key the endpoint sees is the injector's lease: the orchestrator presents its
-                 own service-account token, which Authorino's TokenReview admits (card ANR-670). */}}
-          apiKey: { file: /var/run/secrets/model-injector/token }
-          {{- else }}
-          apiKey: { file: /run/secrets/orchestrator/model-api-key }
-          {{- end }}
-          timeoutSecs: {{ .Values.model.timeoutSecs }}
+          baseUrl: {{ . | quote }}
+          timeoutSecs: {{ $.Values.model.timeoutSecs }}
     {{- /* Only with a task model: an empty `tasks:` is null, which the orchestrator refuses (exit 78). */}}
-    {{- if or .Values.orchestrator.tasks.title.model .Values.orchestrator.tasks.description.model }}
+    {{- if or $.Values.orchestrator.tasks.title.model $.Values.orchestrator.tasks.description.model }}
     tasks:
-      {{- with .Values.orchestrator.tasks.title.model }}
+      {{- with $.Values.orchestrator.tasks.title.model }}
       title: { endpoint: default, model: {{ . | quote }} }
       {{- end }}
-      {{- with .Values.orchestrator.tasks.description.model }}
+      {{- with $.Values.orchestrator.tasks.description.model }}
       description: { endpoint: default, model: {{ . | quote }} }
       {{- end }}
     {{- end }}

@@ -830,7 +830,7 @@ async fn who_may_read_through_a_link() {
         is_not_found(app.unshare_thread(&who, t.id).await);
         if writes {
             is_not_found(app.rename_thread(&who, t.id, "mine").await);
-            is_not_found(app.post_message(&who, t.id, "hi".to_owned()).await);
+            is_not_found(app.post_message(&who, t.id, "hi".to_owned(), None).await);
             is_not_found(app.cancel(&who, t.id).await);
             is_not_found(app.share_thread(&who, t.id, ShareLevel::Public).await);
         } else {
@@ -1023,7 +1023,7 @@ async fn a_revocation_ends_a_follow() {
     let mut internal_feed = open_feed(&app, &internal, head).await;
 
     // what the owner writes after the share is followed
-    app.post_message(&alice, t.id, "more".to_owned())
+    app.post_message(&alice, t.id, "more".to_owned(), None)
         .await
         .unwrap();
     for feed in [&mut public_feed, &mut internal_feed] {
@@ -1059,7 +1059,7 @@ async fn a_new_link_and_a_narrowing_end_the_streams_that_need_what_is_gone() {
         .await
         .unwrap();
     assert!(ends(public_feed).await);
-    app.post_message(&alice, t.id, "still here".to_owned())
+    app.post_message(&alice, t.id, "still here".to_owned(), None)
         .await
         .unwrap();
     // its next items are the narrowing's events, then the message

@@ -1,10 +1,16 @@
 # orch-model-openai
 
-`ChatModel` over OpenAI-compatible chat completions endpoints: one JSON
-`POST {base}/chat/completions` with `stream: false`, and the text of the first
-choice as the answer. It holds **one client configuration per endpoint name**
+`ChatModel` over an OpenAI **Responses**-compatible endpoint: one JSON
+`POST {base}/responses` with `stream: false` and `store: false`, and the text of the `message`
+output as the answer. It holds **one client configuration per endpoint name**
 (`models.endpoints.<name>` of the configuration file) and sends each request to the
 endpoint it names.
+
+**No key.** The adapter holds no model key and sends no `Authorization` header (ADR 0123). In production
+the endpoint is the orchestrator's own another-signer, which adds the workload signature. Each call
+carries the person's signed prompt, the envelope and the binding stored with the message it summarises, in the
+headers `Prompt-User-Signature` and `Prompt-Binding`, base64url, byte for byte, both marked sensitive.
+A request with no signed prompt is `Rejected` and is **not sent**.
 
 ## Where it sits
 
@@ -22,43 +28,38 @@ the dispatcher asks for the utility tasks (a thread's title and description,
 
 | Item | What |
 |---|---|
-| `OpenAiChat::new(impl IntoIterator<Item = (String, OpenAiConfig)>) -> Result<_, BuildError>` | implements `ChatModel` over the endpoints it is given, by name; installs the `rustls` crypto provider if none is installed. **A request names its endpoint** (`ChatRequest.endpoint`); a name the adapter does not hold is `ModelError::NotConfigured` and nothing is sent anywhere (the configuration checks that every task names an endpoint, so that is a bug, never a configuration outcome). No endpoints is a model that holds none. `endpoint_names()` lists them. Cheap to clone (the endpoints, each with its own HTTP client, key and timeout, are shared) |
-| `OpenAiConfig::new(base_url)`, `.with_api_key(SecretString)`, `.with_timeout(Duration)` | `base_url` is up to and not including `/chat/completions` (`https://api.openai.com/v1`; a trailing slash is fine); `api_key` is the bearer token, none by default (an empty one is none); `timeout` covers connecting and answering together (20 s); `use_system_proxy` is off by default |
-| `BuildError` | `BadBaseUrl` (not `http://` or `https://`), `BadApiKey` (not a header value), `Http` (the TLS backend did not start); each names the endpoint, by its name, never a URL or a key |
+| `OpenAiChat::new(impl IntoIterator<Item = (String, OpenAiConfig)>) -> Result<_, BuildError>` | implements `ChatModel` over the endpoints it is given, by name; installs the `rustls` crypto provider if none is installed. **A request names its endpoint** (`ChatRequest.endpoint`); a name the adapter does not hold is `ModelError::NotConfigured` and nothing is sent anywhere (the configuration checks that every task names an endpoint, so that is a bug, never a configuration outcome). No endpoints is a model that holds none. `endpoint_names()` lists them. Cheap to clone (the endpoints, each with its own HTTP client and timeout, are shared) |
+| `OpenAiConfig::new(base_url)`, `.with_timeout(Duration)` | `base_url` is up to and not including `/responses` (`http://127.0.0.1:8090/openai/v1`; a trailing slash is fine); `timeout` covers connecting and answering together (20 s); `use_system_proxy` is off by default |
+| `BuildError` | `BadBaseUrl` (not `http://` or `https://`), `Http` (the TLS backend did not start); each names the endpoint, by its name, never a URL |
 
-The request is `{"model", "messages": [{"role": "system", ...}, {"role": "user", ...}], "max_tokens",
-"stream": false}`; `max_tokens` is the member every compatible server reads (a hosted model that
-asks for `max_completion_tokens` instead is not supported yet).
+The request is `{"model", "instructions", "input", "max_output_tokens", "stream": false, "store": false}`.
+The text is read from the `output` items of type `message`, in the parts of type `output_text`.
 
 How an answer maps to the port's errors (`Classify`):
 
 | The endpoint | `ModelError` | Class |
 |---|---|---|
-| 2xx with a choice that has text | the text | |
-| 2xx that is not a chat completion, has no text, or is over 256 KiB | `Protocol` | transient |
+| 2xx with a `message` output that has text | the text | |
+| 2xx that is not a response, has no text, or is over 256 KiB | `Protocol` | transient |
 | 429 | `RateLimited` (its `Retry-After` in seconds, at most an hour) | rate limited |
-| 401, 403 | `Unauthenticated` | permanent |
+| 403 with `error.code` `prompt_expired` | `PromptExpired` | rejected |
+| 403 with `error.code` `prompt_signature_invalid` | `PromptInvalid` | invalid |
+| 401, any other 403 | `Unauthenticated` | permanent |
 | 408, 5xx, a timeout, a connection that failed | `Unreachable` (no URL in the text) | transient |
 | a redirect | `Rejected` ("configure the final URL") | permanent |
 | any other 4xx | `Rejected` (the endpoint's own `error.message`, cut at 300 characters, never the request) | permanent |
 
-The credential is sent as a **sensitive** `Authorization: Bearer` header, is never part of an error,
-and `OpenAiConfig` and `OpenAiChat` print `<redacted>` for it in `Debug`, and for the endpoint's address too (a deployment may keep it in a secret store, `baseUrl: { file }`: [ADR 0035](../../../docs/architecture/09-architecture-decisions.md)). A redirect is never
-followed, so the token goes to the configured endpoint and nowhere else. Nothing is retried here:
+The envelope and the binding are never part of an error or a log line, and `OpenAiConfig` and `OpenAiChat` print `<redacted>` for the endpoint's address in `Debug` (a deployment may keep it in a secret store, `baseUrl: { file }`: [ADR 0035](../../../docs/architecture/09-architecture-decisions.md)). A redirect is never
+followed, so the envelope goes to the configured endpoint and nowhere else. Nothing is retried here:
 the caller decides by the error's class.
 
 ## Tests
 
 Offline: an in-process `axum` stub of the endpoint, over real HTTP. No environment variables.
 
-* `tests/openai.rs`: the `ChatModel` conformance suite of `orch-ports` (`chat_model_conformance!`:
-  the answer is the model's text and the endpoint was asked as put, a failing endpoint and nonsense
-  are transient, a rate limit is rate limited, a refusal is permanent, a refused credential is
-  unauthenticated, and the key is in no error, an endpoint the adapter does not hold is `NotConfigured`), and what only this adapter says: the exact request
-  body and bearer token, an endpoint that wants no key is sent none, the base URL with a trailing
-  slash or a path, an answer with no text (six shapes) is a retryable protocol error, the wait asked
-  for passed on and bounded, a refusal's words cut and never the request, a redirect not followed, a
-  timeout and a port nobody listens on (unreachable, no address in what is logged), an answer over
-  the bound not read, a bad base URL or key refused when the adapter is built (naming the endpoint), `Debug` redacting
-  the key and the address, and several endpoints (each request goes to the endpoint it names, with that endpoint's key and
-  timeout; a name that is not held is `NotConfigured` and nothing is sent).
+* `tests/openai.rs`: the `ChatModel` conformance suite of `orch-ports` (`chat_model_conformance!`), and what only this
+  adapter says: the exact request body, both headers byte for byte and no `Authorization` header, a request with no
+  envelope or binding not sent, the two 403 codes told apart from each other and from a plain refusal, an answer with no
+  text (several shapes) is a retryable protocol error, the wait asked for passed on and bounded, a refusal's words cut,
+  a redirect not followed, a timeout and a port nobody listens on, an answer over the bound not read, a bad base URL
+  refused when the adapter is built, `Debug` redacting the address, and several endpoints.

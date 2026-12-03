@@ -85,8 +85,6 @@ pub struct Secrets {
     pub s3_access_key_id: Option<Secret>,
     /// `artifacts.s3.secretAccessKey`; `None` unless `artifacts.store` is `s3`.
     pub s3_secret_access_key: Option<Secret>,
-    /// `models.endpoints.<name>.apiKey`, by endpoint name.
-    pub model_api_keys: BTreeMap<String, Secret>,
     /// `models.endpoints.<name>.baseUrl` when it is a reference, by endpoint name, read and
     /// checked as an `http` or `https` URL. A URL is not a credential, but a deployment that
     /// keeps it in a secret store does not want it printed: `Debug` shows the reference. An
@@ -1975,13 +1973,6 @@ impl Checker<'_> {
             },
             _ => (None, None),
         };
-        let mut model_api_keys = BTreeMap::new();
-        for (name, endpoint) in &cfg.models.endpoints {
-            let path = format!("models.endpoints.{}.apiKey", crate::tree::display_key(name));
-            if let Some(secret) = self.optional(&endpoint.api_key, &path) {
-                model_api_keys.insert(name.clone(), secret);
-            }
-        }
         let mut model_base_urls = BTreeMap::new();
         for (name, endpoint) in &cfg.models.endpoints {
             let UrlRef::Ref(reference) = &endpoint.base_url else {
@@ -2108,7 +2099,6 @@ impl Checker<'_> {
             sharing_previous_secret,
             s3_access_key_id,
             s3_secret_access_key,
-            model_api_keys,
             model_base_urls,
             internal_token,
             internal_agent_tokens,

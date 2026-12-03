@@ -503,6 +503,7 @@ fn plain_message(text: &str, signed_prompt: Option<&str>) -> Input {
         signed_prompt: signed_prompt.map(signature),
         client: None,
         subject: None,
+        edge: None,
     }
 }
 

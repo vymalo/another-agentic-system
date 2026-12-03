@@ -866,8 +866,12 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if and .Values.model.baseUrlFromSecret .Values.externalSecrets.enabled (not .Values.externalSecrets.properties.modelBaseUrl) -}}
 {{- fail "model.baseUrlFromSecret needs externalSecrets.properties.modelBaseUrl: the property of the AWS secret that holds the address (model_base_url)" -}}
 {{- end -}}
-{{- if and (or .Values.orchestrator.tasks.title.model .Values.orchestrator.tasks.description.model) (not (include "agentic.hasModel" .)) -}}
-{{- fail "orchestrator.tasks.title.model or description.model is set but model.baseUrl is empty: a task needs an endpoint" -}}
+{{- /* The orchestrator's own model calls (ADR 0123): its own another-signer, never the model's address, and no key. */ -}}
+{{- if and .Values.orchestrator.tasks.baseUrl (not (regexMatch "^https?://[^/]" (toString .Values.orchestrator.tasks.baseUrl))) -}}
+{{- fail "orchestrator.tasks.baseUrl must be an http(s) URL" -}}
+{{- end -}}
+{{- if and (or .Values.orchestrator.tasks.title.model .Values.orchestrator.tasks.description.model) (not .Values.orchestrator.tasks.baseUrl) -}}
+{{- fail "orchestrator.tasks.title.model or description.model is set but orchestrator.tasks.baseUrl is empty: a task needs an endpoint, the orchestrator's own another-signer" -}}
 {{- end -}}
 {{- if .Values.chat.enabled -}}
 {{- if not (include "agentic.hasModel" .) -}}

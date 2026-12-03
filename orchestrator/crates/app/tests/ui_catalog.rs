@@ -150,7 +150,7 @@ async fn the_agent_is_told_the_catalog_with_every_message_and_the_thread_it_is_a
     assert_eq!(deliveries(&w)[4].0, Some(UiDelivery::Ref(v2.reference())));
 
     // A message that carries none still names the current catalog.
-    app.post_message(&alice(), t.id, "echo six".into())
+    app.post_message(&alice(), t.id, "echo six".into(), None)
         .await
         .unwrap();
     wait_state(&app, &alice(), t.id, ThreadState::Done).await;

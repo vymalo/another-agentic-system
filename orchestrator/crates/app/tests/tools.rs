@@ -347,7 +347,7 @@ async fn an_agent_is_told_the_servers_attached_that_it_may_use_each_time_a_messa
         .await
         .unwrap();
     app.set_tools(&alice(), t.id, ids(&["docs"])).await.unwrap();
-    app.post_message(&alice(), t.id, "echo again".into())
+    app.post_message(&alice(), t.id, "echo again".into(), None)
         .await
         .unwrap();
     eventually("the second send", || async {

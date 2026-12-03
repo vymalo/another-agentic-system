@@ -1,8 +1,6 @@
 //! Shared harness: in-memory stack with a scripted agent and fast dispatcher timings.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
-pub mod billing;
-
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -184,6 +182,52 @@ pub async fn create(app: &TestApp, user: &UserId, agent: &str, text: &str) -> Th
     )
     .await
     .unwrap()
+}
+
+/// The person's signed prompt a message carries when a test needs the thread's utility calls to
+/// run: the orchestrator forwards the envelope and its binding as stored and never reads them.
+pub fn signed() -> orch_core::SignedPrompt {
+    orch_core::SignedPrompt::new("test-envelope".to_owned(), "test-binding".to_owned())
+}
+
+/// [`create`], with the first message carrying [`signed`].
+pub async fn create_signed(app: &TestApp, user: &UserId, agent: &str, text: &str) -> ThreadRecord {
+    let id = ThreadId(orch_ports::IdGen::new_id(orch_ports::Ports::ids(
+        app.ports(),
+    )));
+    match app
+        .create_thread_as(
+            user,
+            id,
+            NewThread {
+                title: None,
+                target: target(agent),
+                text: text.to_owned(),
+            },
+            orch_app::Inbound {
+                signed_prompt: Some(signed()),
+                ..orch_app::Inbound::default()
+            },
+        )
+        .await
+        .unwrap()
+    {
+        orch_app::Creation::Created { thread, .. } => thread,
+        orch_app::Creation::Exists => panic!("a fresh id was taken"),
+    }
+}
+
+/// Waits until no outbox row of the thread is left to work.
+pub async fn quiet(w: &World, id: ThreadId) {
+    eventually("the outbox to be worked", || async {
+        w.store
+            .list_open_outbox(id)
+            .await
+            .unwrap()
+            .is_empty()
+            .then_some(())
+    })
+    .await;
 }
 
 /// Polls `f` until it returns `Some`, or panics after 10 s.

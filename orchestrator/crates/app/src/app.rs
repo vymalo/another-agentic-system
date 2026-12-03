@@ -2640,13 +2640,19 @@ impl<P: Ports> App<P> {
     /// While a job runs the message is **sent** (ADR 0036): logged at once with
     /// `delivery: steer`, and written as a `steer` row, which the dispatcher sends into the
     /// agent's running task when its card lists `steer/v1` and delivers after the turn otherwise.
+    ///
+    /// `signed_prompt` is the person's envelope with its binding (ADR 0123), already checked by the
+    /// surface that received it, as an AG-UI run's is at intake: it rides the delegation or the
+    /// steer and the thread's ledger, never the log. `None` for a message that carries none; the
+    /// thread's utility calls then wait for a message that does.
     pub async fn post_message(
         &self,
         who: &impl Requester,
         id: ThreadId,
         text: String,
+        signed_prompt: Option<orch_core::SignedPrompt>,
     ) -> Result<Event, AppError> {
-        self.send_message(who, id, text, false).await
+        self.send_message(who, id, text, signed_prompt, false).await
     }
 
     /// **Stop & send** (ADR 0036): like [`post_message`](Self::post_message), and while a job
@@ -2655,13 +2661,16 @@ impl<P: Ports> App<P> {
     /// Logged with `delivery: interrupt`. When nothing is running it is exactly a message.
     /// A text that, joined to what an earlier stop holds, is over
     /// [`MAX_AFTER_STOP_BYTES`](orch_core::MAX_AFTER_STOP_BYTES) is [`AppError::Unprocessable`].
+    /// `signed_prompt` is as for [`post_message`](Self::post_message); while a job runs it waits
+    /// with the text for the next job.
     pub async fn stop_and_send(
         &self,
         who: &impl Requester,
         id: ThreadId,
         text: String,
+        signed_prompt: Option<orch_core::SignedPrompt>,
     ) -> Result<Event, AppError> {
-        self.send_message(who, id, text, true).await
+        self.send_message(who, id, text, signed_prompt, true).await
     }
 
     async fn send_message(
@@ -2669,6 +2678,7 @@ impl<P: Ports> App<P> {
         who: &impl Requester,
         id: ThreadId,
         text: String,
+        signed_prompt: Option<orch_core::SignedPrompt>,
         stop: bool,
     ) -> Result<Event, AppError> {
         let user = who.user().clone();
@@ -2685,7 +2695,7 @@ impl<P: Ports> App<P> {
                 tier_cap: None,
                 locale: None,
                 pick: None,
-                signed_prompt: None,
+                signed_prompt: signed_prompt.clone(),
                 client: None,
                 subject: None,
                 // set by `submit` from the requester
@@ -2704,7 +2714,7 @@ impl<P: Ports> App<P> {
                 tier_cap: None,
                 locale: None,
                 pick: None,
-                signed_prompt: None,
+                signed_prompt: signed_prompt.clone(),
                 client: None,
                 subject: None,
                 // set by `submit` from the requester
