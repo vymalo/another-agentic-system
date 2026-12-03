@@ -24,6 +24,7 @@ export function emptyUsage(month: string): MyUsage {
     models: [],
     sandbox: [],
     unmeasured: [],
+    clients: [],
     total: {
       amount: "0.000000",
       currency: "USD",
