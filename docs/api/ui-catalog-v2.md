@@ -10,7 +10,7 @@
 - **Decided in:** [ADR 0075](../architecture/09-architecture-decisions.md) (decision 5, and the owner's answers of
   2026-11-19), which amends [ADR 0023](../architecture/09-architecture-decisions.md) and
   [ADR 0013](../architecture/09-architecture-decisions.md). The agent side is adam-rs
-  [ADR 0056](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0056-a2ui-v1-0-only-a-hard-cutover.md).
+  [ADR 0056](https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0056-a2ui-v1-0-only-a-hard-cutover.md).
 - **Defined by:** the web (the catalog). **Carried by:** the orchestrator. **Used by:** agents that speak A2UI v1.0.
 
 ## Purpose

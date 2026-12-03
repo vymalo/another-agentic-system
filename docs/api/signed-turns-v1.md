@@ -2,7 +2,7 @@
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/signed-turns/v1`
 - **Status:** 🚧 planned · **proposed (2026-11-27), card ANR-996; nothing is built on either side.** The agent's half is decided
-  ([adam-rs ADR 0068](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0068-adam-signs-its-own-history.md),
+  ([adam-rs ADR 0068](https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0068-adam-signs-its-own-history.md),
   accepted 2026-11-22, slice T4) and **not built**; the orchestrator reads no row. This page and
   [ADR 0111](../architecture/09-architecture-decisions.md) are
   the orchestrator's side, **proposed, with no owner decision yet**. The scenario is ANR-914's `dev/signed-turns-real-e2e.sh`, *unbuilt*.
