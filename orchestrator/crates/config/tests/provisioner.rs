@@ -322,3 +322,37 @@ fn the_margin_must_be_less_than_the_life() {
     );
     load(&with(&just_under), &pki_files()).unwrap();
 }
+
+const DAC_PLANE: &str = "\
+dacPlaneProvisioner:
+  surfaceUrl: https://surface.example
+  a2aUrl: https://a2a.example
+  tenantId: 00000000-0000-0000-0000-000000000001
+  runtimeProviderId: 00000000-0000-0000-0000-000000000002
+  environmentProviderId: 00000000-0000-0000-0000-000000000003
+  role: Work on a coding task
+  bearerTokenFile: dac-plane.token
+";
+
+#[test]
+fn dac_plane_requires_subject_identity_and_an_explicit_cohort_in_mixed_deployments() {
+    let missing_auth = lines(load(&format!("{BARE}{DAC_PLANE}"), &env())).join("\n");
+    assert!(
+        missing_auth.contains("dacPlaneProvisioner") && missing_auth.contains("userClaim"),
+        "{missing_auth}"
+    );
+    assert!(load(&with(DAC_PLANE), &env()).is_ok());
+
+    let missing_owners = lines(load(&with(&format!("{GOOD}{DAC_PLANE}")), &env())).join("\n");
+    assert!(
+        missing_owners.contains("dacPlaneProvisioner.owners"),
+        "{missing_owners}"
+    );
+    let mixed = format!("{GOOD}{DAC_PLANE}  owners: ['0123456789abcdef01234567']\n");
+    let loaded = load(&with(&mixed), &env()).unwrap();
+    assert!(loaded.config.provisioner.is_some());
+    assert_eq!(
+        loaded.config.dac_plane_provisioner.unwrap().owners,
+        ["0123456789abcdef01234567"]
+    );
+}

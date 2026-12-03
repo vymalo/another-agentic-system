@@ -257,6 +257,15 @@ impl Classify for ProvisionError {
     }
 }
 
+/// How a provisioner resolves the route of a thread it owns.
+#[derive(Debug)]
+pub enum ProvisionedRoute {
+    /// Use the deployment registry to look up the provisioner's name.
+    Registry,
+    /// The already authorized owner's private endpoint, if it still exists.
+    Private(Option<crate::AgentEndpoint>),
+}
+
 /// Makes, wakes, suspends and deletes a person's own agents.
 ///
 /// Every method acts on **the agent of this owner and kind** and nothing else: an owner never
@@ -284,6 +293,17 @@ pub trait AgentProvisioner: Send + Sync + 'static {
         kind: AgentKind,
         account: &AccountId,
     ) -> impl Future<Output = Result<ProvisionedAgent, ProvisionError>> + Send;
+
+    /// Resolve an already authorized owner's agent for dispatch. A private route never
+    /// falls back to the public registry when the agent is absent.
+    fn route(
+        &self,
+        _owner: &AgentOwner,
+        _kind: AgentKind,
+        _account: &AccountId,
+    ) -> impl Future<Output = Result<ProvisionedRoute, ProvisionError>> + Send {
+        async { Ok(ProvisionedRoute::Registry) }
+    }
 
     /// Where the owner's agent of `kind` is; `None` when there is none. Never makes one.
     fn state(

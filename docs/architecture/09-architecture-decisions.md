@@ -128,3 +128,4 @@ When a page here cites "ADR 0034", it means the row with that number below.
 | 0121 | Request body limits line up with the edge's |
 | 0122 | The agents call a listener of their own, and the edge's stamp is trusted from the network alone |
 | 0123 | The orchestrator forwards the person's envelope and signs nothing |
+| 0124 | An optional dac-plane provisioner for a person's own coder: a host's management client behind the provisioner port and an off-by-default Cargo feature; agents stay A2A |

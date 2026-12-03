@@ -2939,6 +2939,53 @@ refused_says "is set by the chart" "a serviceAccountTokenFile of the deployer's"
 refused_says "serviceAccount.name must be a DNS-1123 name" "a service account name that is not a DNS name" -f "$prov_values" --set orchestrator.provisioner.serviceAccount.name=Not_A_Name
 refused_says "token.expirationSeconds must be 600 to 86400" "a projected token that lives 60 seconds" -f "$prov_values" --set orchestrator.provisioner.token.expirationSeconds=60
 refused_says "token.audience must be one word" "an empty token audience" -f "$prov_values" --set orchestrator.provisioner.token.audience=
+# ---- A person's own coder on dac-plane (ADR 0124): off by default, on by values; needs an image built with ORCH_FEATURES=provisioner-dac-plane ----
+dac_values="$chart/tests/dac-plane.values.yaml"
+dacp_values="$chart/tests/dac-plane-property.values.yaml"
+render
+config_of config.yaml "$cfg"
+check "dac-plane off by default: the config has no dacPlaneProvisioner key at all" cfg_lacks 'dacPlaneProvisioner'
+check "dac-plane off by default: nothing of it is in the render" lacks 'dac-plane|dac_plane|dacPlane'
+check "values.yaml: orchestrator.dacPlaneProvisioner.surfaceUrl is empty by default" sh -c "awk '/^  dacPlaneProvisioner:/{p=1} p && /^    surfaceUrl:/{print \$2; exit}' \"$chart/values.yaml\" | grep -qx '\"\"'"
+render -f "$dac_values"
+config_of config.yaml "$cfg"
+check "dac-plane on: the origins, the UUIDs, the role, the bounds are the values'" cfg_all '^dacPlaneProvisioner:$' '^  surfaceUrl: "https://surface.dac-plane.example"$' '^  a2aUrl: "https://a2a.dac-plane.example"$' '^  tenantId: "11111111-1111-4111-8111-111111111111"$' '^  runtimeProviderId: "22222222-2222-4222-8222-222222222222"$' '^  environmentProviderId: "33333333-3333-4333-8333-333333333333"$' '^  role: "Write and review code for the person who asked."$' '^  instructions: "Keep changes small."$' '^  requestTimeoutSecs: 5$' '^  readyTimeoutSecs: 120$'
+check "dac-plane on: the bearer and the CA are absolute files at the fixed mounts, no owners key (dac-plane alone: all owners)" cfg_all '^  bearerTokenFile: /run/secrets/dac-plane-bearer/token$' '^  caFile: /run/secrets/dac-plane-ca/ca.crt$'
+check "dac-plane on, alone: no owners key" cfg_lacks 'owners:'
+check "dac-plane on: the bearer is never a value in the ConfigMap or the render" sh -c "! grep -Eqi 'bearer(Token)?: [^ ]' '$cfg' && ! grep -Eq '^kind: Secret\$' '$out'"
+check "dac-plane on: the bearer and the CA are mounted read-only from the Secrets of the values, as directories (no subPath)" out_all '^            - name: dac-plane-bearer$' '^              mountPath: /run/secrets/dac-plane-bearer$' '^            - name: dac-plane-ca$' '^              mountPath: /run/secrets/dac-plane-ca$' '^            secretName: "dac-plane-bearer"$' '^            secretName: "dac-plane-ca"$' '^                path: token$' '^                path: ca.crt$'
+check "dac-plane on: no AWS property is asked for the bearer when an existing Secret is named" lacks 'dac-plane-bearer-token|dac_plane'
+check "dac-plane on: every secret key of the configuration is still a reference" test -z "$(plain_secret_in_config)"
+doc NetworkPolicy > "$sec"
+check "dac-plane on: no NetworkPolicy rule for the origins (the orchestrator's egress is not restricted)" sh -c "! grep -Eq 'dac-plane' '$sec'"
+render -f "$dac_values" -f "$dacp_values"
+config_of config.yaml "$cfg"
+check "dac-plane with the bearer from the AWS property: the file is the orchestrator Secret's key" cfg_all '^  bearerTokenFile: /run/secrets/orchestrator/dac-plane-bearer-token$'
+check "dac-plane with the bearer from the AWS property: no caFile" cfg_lacks 'caFile'
+check "dac-plane with the bearer from the AWS property: the ExternalSecret reads it and the Deployment mounts it as a file" out_all '^    - secretKey: dac-plane-bearer-token$' '^        property: dac_plane_bearer_token$' '^              - key: dac-plane-bearer-token$' '^                path: dac-plane-bearer-token$'
+check "dac-plane with the bearer from the AWS property: no volume of its own" lacks 'name: dac-plane-'
+render -f "$dac_values" --set 'orchestrator.dacPlaneProvisioner.owners={0123456789abcdef01234567}'
+config_of config.yaml "$cfg"
+check "dac-plane with owners: the key is written" cfg_all '^  owners:$' '^    - "0123456789abcdef01234567"$'
+for k in a2aUrl tenantId runtimeProviderId environmentProviderId role; do
+  refused_says "orchestrator.dacPlaneProvisioner.$k" "dac-plane with no $k" -f "$dac_values" --set orchestrator.dacPlaneProvisioner.$k=
+done
+refused_says "must be an https URL" "a dac-plane surfaceUrl that is not https" -f "$dac_values" --set orchestrator.dacPlaneProvisioner.surfaceUrl=http://surface.dac-plane.example
+refused_says "must be an https URL" "a dac-plane a2aUrl with a credential" -f "$dac_values" --set orchestrator.dacPlaneProvisioner.a2aUrl=https://u:p@a2a.dac-plane.example
+refused_says "must be a UUID" "a dac-plane tenantId that is not a UUID" -f "$dac_values" --set orchestrator.dacPlaneProvisioner.tenantId=tenant
+refused_says "needs auth.mode: jwt" "dac-plane with auth.mode jwt_or_edge" -f "$dac_values" --set auth.mode=jwt_or_edge
+refused_says "needs auth.userClaim: sub" "dac-plane keyed by e-mail" -f "$dac_values" --set auth.userClaim=email
+refused_says "whose id or alias is coder" "dac-plane with no coder agent" -f "$dac_values" --set agents[0].id=other
+refused_says "needs exactly one of existingSecret" "dac-plane with no bearer source" -f "$dac_values" --set orchestrator.dacPlaneProvisioner.bearerToken.existingSecret=
+refused_says "needs exactly one of existingSecret" "dac-plane with two bearer sources" -f "$dac_values" --set orchestrator.dacPlaneProvisioner.bearerToken.property=p
+refused_says "needs externalSecrets.enabled" "dac-plane bearer property without ExternalSecrets" -f "$dac_values" -f "$dacp_values" --set externalSecrets.enabled=false
+refused_says "must be a DNS-1123 name" "a dac-plane bearer Secret that is not a DNS name" -f "$dac_values" --set orchestrator.dacPlaneProvisioner.bearerToken.existingSecret=Not_A_Name
+refused_says "must be a key of the Secret" "a dac-plane bearer key with a slash" -f "$dac_values" --set orchestrator.dacPlaneProvisioner.bearerToken.key=a/b
+refused_says "must be 24 lowercase hex digits" "a dac-plane owner that is not an owner key" -f "$dac_values" --set 'orchestrator.dacPlaneProvisioner.owners={someone}'
+refused_says "must be a whole number of seconds" "a dac-plane timeout of 0" -f "$dac_values" --set orchestrator.dacPlaneProvisioner.readyTimeoutSecs=0
+refused_says "surfaceUrl is empty but other keys are set" "dac-plane keys with no surfaceUrl" -f "$dac_values" --set orchestrator.dacPlaneProvisioner.surfaceUrl=
+refused_says "owners is required when orchestrator.provisioner is on too" "both provisioners with no dac-plane owners" -f "$prov_values" -f "$dac_values"
+check "dac-plane with the platform provisioner and owners renders both keys" sh -c "helm template another-agentic-system '$chart' --namespace another-agentic-system -f '$base' -f '$prov_values' -f '$dac_values' --set 'orchestrator.dacPlaneProvisioner.owners={0123456789abcdef01234567}' | grep -Eq '^    dacPlaneProvisioner:\$'"
 # ---- The OpenBao secret store (ANR-709, ADR 0046): `orchestrator.secrets.store`, postgres by default -----------------------------
 openbao_values="$chart/tests/openbao.values.yaml"
 render

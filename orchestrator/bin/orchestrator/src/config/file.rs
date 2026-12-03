@@ -1352,6 +1352,13 @@ fn load_file(
                 .to_owned(),
         ));
     }
+    #[cfg(not(feature = "provisioner-dac-plane"))]
+    if valid.config.dac_plane_provisioner.is_some() {
+        return Err(document(
+            "dacPlaneProvisioner: needs the Cargo feature \"provisioner-dac-plane\", which this build does not have"
+                .to_owned(),
+        ));
+    }
     let (file_args, mut resolved) = project(&valid, &tree, args.hostname.clone())?;
     (resolved.sharing, resolved.public_limits) = sharing_of(&valid)?;
     let merged = serde_norway::to_string(&valid.config.effective())
@@ -1608,6 +1615,8 @@ fn project(
         // People's own MCP servers (ADR 0046): the egress policy and the keys, only when enabled.
         user_tools: UserToolsSettings::from_file(valid).map_err(document)?,
         provisioner: crate::provisioner::ProvisionerSettings::from_file(valid),
+        #[cfg(feature = "provisioner-dac-plane")]
+        dac_plane_provisioner: crate::provisioner_dac_plane::Settings::from_file(valid)?,
         auth: super::AuthSettings::from_file(&c.auth),
         models: Some(models_of(valid)),
         tool_servers: tool_servers_of(&c.tool_servers),

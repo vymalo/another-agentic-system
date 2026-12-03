@@ -493,6 +493,15 @@ appendonly no
 {{/* The volume of the i-th `caBundles` entry. */}}
 {{- define "agentic.provisioner.caVolume" -}}provisioner-ca-{{ .i }}{{- end -}}
 
+{{/* "true" or nothing: whether the dac-plane provisioner (a person's own `coder` on dac-plane, ADR 0124) is on, i.e. `orchestrator.dacPlaneProvisioner.surfaceUrl` is
+     set. The binary needs the Cargo feature `provisioner-dac-plane` (the image build arg ORCH_FEATURES); with it off none of this is rendered. */}}
+{{- define "agentic.dacPlane" -}}{{- if .Values.orchestrator.dacPlaneProvisioner.surfaceUrl -}}true{{- end -}}{{- end -}}
+{{/* "true" or nothing: the bearer comes from an existing Secret mounted on its own (not the AWS property copied into the orchestrator's Secret). */}}
+{{- define "agentic.dacPlane.bearerSecret" -}}{{- if and (include "agentic.dacPlane" .) .Values.orchestrator.dacPlaneProvisioner.bearerToken.existingSecret -}}true{{- end -}}{{- end -}}
+{{/* The files the configuration reads: the bearer and the optional CA, at fixed paths. */}}
+{{- define "agentic.dacPlane.bearerFile" -}}{{- if .Values.orchestrator.dacPlaneProvisioner.bearerToken.existingSecret -}}/run/secrets/dac-plane-bearer/token{{- else -}}/run/secrets/orchestrator/dac-plane-bearer-token{{- end -}}{{- end -}}
+{{- define "agentic.dacPlane.caFile" -}}/run/secrets/dac-plane-ca/ca.crt{{- end -}}
+
 {{/* "true" or nothing: whether a person's own credentials are kept in OpenBao (`orchestrator.secrets.store: openbao`, ADR 0046) and not in
      Postgres. The token is the Secret key `openbao-token` (an AWS property, mounted as a file); the CA, when there is one, is the key `ca.crt`
      of the Secret `orchestrator.secrets.openbao.caSecret`, mounted at `/run/secrets/openbao-ca`. */}}

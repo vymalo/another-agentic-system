@@ -336,6 +336,54 @@ orchestrator:
     # no mount is refused) and every path named by one of them (a bundle nothing reads is refused). The files are read at startup
     # and a subPath mount does not follow a change of the object: restart the pod (`podAnnotations`) to take a new bundle.
     caBundles: []
+  # A person's own `coder` on dac-plane (ADR 0124; docs/api/config/dac-plane-provisioner.md). OFF with an empty `surfaceUrl`: nothing is
+  # rendered and the configuration has no `dacPlaneProvisioner` key. **The orchestrator image must be built with
+  # `ORCH_FEATURES=provisioner-dac-plane`** (the Dockerfile build arg; the Cargo feature `provisioner-dac-plane` is off by default): a
+  # binary without it exits 78 on the key. Needs `auth.mode: jwt` and `auth.userClaim: sub` (the account is the verified `sub`), and an
+  # agent `coder` (id or alias) in `agents`. The orchestrator's egress is not restricted by this chart, so no NetworkPolicy rule is
+  # written for the two origins. Every key below is written to the configuration as given; the two files it reads are mounted by the
+  # chart, read-only, at fixed paths (below), so `bearerTokenFile` and `caFile` are not values.
+  #
+  # dacPlaneProvisioner:
+  #   surfaceUrl: https://surface.dac-plane.example      # HTTPS origin of the Surface API. REQUIRED to turn it on.
+  #   a2aUrl: https://a2a.dac-plane.example              # HTTPS origin of the A2A gateway. REQUIRED.
+  #   tenantId: 00000000-0000-0000-0000-000000000000     # UUID of the dedicated dac-plane tenant. REQUIRED.
+  #   runtimeProviderId: 00000000-0000-0000-0000-000000000001      # UUID of the registered runtime provider. REQUIRED.
+  #   environmentProviderId: 00000000-0000-0000-0000-000000000002  # UUID of the registered environment provider. REQUIRED.
+  #   role: "..."            # The coding agent's purpose. REQUIRED.
+  #   instructions: "..."    # Optional standing instructions.
+  #   owners: []             # Owner keys (24 lowercase hex digits) assigned to dac-plane. REQUIRED when `provisioner` is on too; empty
+  #                          # with dac-plane alone selects every owner.
+  #   requestTimeoutSecs: 5
+  #   readyTimeoutSecs: 120
+  dacPlaneProvisioner:
+    surfaceUrl: ""
+    a2aUrl: ""
+    tenantId: ""
+    runtimeProviderId: ""
+    environmentProviderId: ""
+    role: ""
+    instructions: ""
+    owners: []
+    requestTimeoutSecs: 5
+    readyTimeoutSecs: 120
+    # The scoped OIDC service bearer (`bearerTokenFile`), a file the orchestrator reads for each request: keep it current with an external
+    # token refresher that replaces the file atomically. The value is never in this chart or its ConfigMap. Exactly one source:
+    #   existingSecret  a Secret of the release's namespace (the deployer's, or an ExternalSecret's target) whose key `key` is the
+    #                   bearer. Mounted read-only, as a directory (not a subPath), at /run/secrets/dac-plane-bearer/token, so a refresher
+    #                   that updates the Secret is followed by the kubelet.
+    #   property        the property of the AWS secret (`externalSecrets.key`), copied into the orchestrator's Secret as the key
+    #                   `dac-plane-bearer-token` (needs `externalSecrets.enabled`); mounted with the other secrets at
+    #                   /run/secrets/orchestrator/dac-plane-bearer-token.
+    bearerToken:
+      existingSecret: ""
+      key: token
+      property: ""
+    # The optional PEM certificate for the two origins (`caFile`): the key `key` of the Secret `existingSecret`, mounted read-only at
+    # /run/secrets/dac-plane-ca/ca.crt. Empty `existingSecret`: no `caFile`, the system roots.
+    ca:
+      existingSecret: ""
+      key: ca.crt
   # The internal listener the run routes are served on (ADR 0084 decision 5, card ANR-378): a second port that no edge
   # routes, for the credential broker's run routes (`POST /internal/runs`, `DELETE /internal/runs/{run}`,
   # `GET /internal/runs/{run}/lease`, ANR-147a). OFF by default, and the orchestrator serves nothing there until it is on:

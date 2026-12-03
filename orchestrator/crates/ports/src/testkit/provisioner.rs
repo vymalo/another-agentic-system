@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 
 use orch_core::AccountId;
 
-use crate::{AgentKind, AgentOwner, AgentProvisioner, AgentState, ProvisionError};
+use crate::{
+    AgentKind, AgentOwner, AgentProvisioner, AgentState, ProvisionError, ProvisionedRoute,
+};
 
 /// A provisioner under test, with a view of what is behind it.
 pub trait ProvisionerFixture: Send + Sync + 'static {
@@ -23,6 +25,11 @@ pub trait ProvisionerFixture: Send + Sync + 'static {
 
     /// From now on an agent that is made or resumed takes `delay` to be ready.
     fn set_ready_delay(&self, delay: Duration);
+
+    /// Whether this provisioner binds an owner's endpoint without the public registry.
+    fn uses_private_routes(&self) -> bool {
+        false
+    }
 }
 
 fn owner(key: &str) -> AgentOwner {
@@ -222,4 +229,32 @@ pub async fn a_dropped_call_leaves_the_agent_coming_up_and_the_next_call_finds_i
         "the call that returned the agent ready left it ready"
     );
     assert_eq!(f.agent_count(), 1, "the next call made no second agent");
+}
+
+/// A missing or retired private endpoint stays private. Registry-backed adapters use the registry.
+pub async fn route_stays_with_its_backend_and_owner<F: ProvisionerFixture>(f: F) {
+    let p = f.provisioner();
+    let (alice, bob) = (owner("alice"), owner("bob"));
+    let kind = AgentKind::Coder;
+    let acc = account();
+    let missing = p.route(&alice, kind, &acc).await.unwrap();
+    if !f.uses_private_routes() {
+        assert!(matches!(missing, ProvisionedRoute::Registry));
+        return;
+    }
+    assert!(matches!(missing, ProvisionedRoute::Private(None)));
+    p.ensure_ready(&alice, kind, &acc).await.unwrap();
+    assert!(matches!(
+        p.route(&alice, kind, &acc).await.unwrap(),
+        ProvisionedRoute::Private(Some(endpoint)) if endpoint.id.as_str() == "coder-alice"
+    ));
+    assert!(matches!(
+        p.route(&bob, kind, &acc).await.unwrap(),
+        ProvisionedRoute::Private(None)
+    ));
+    p.delete(&alice, kind).await.unwrap();
+    assert!(matches!(
+        p.route(&alice, kind, &acc).await.unwrap(),
+        ProvisionedRoute::Private(None)
+    ));
 }

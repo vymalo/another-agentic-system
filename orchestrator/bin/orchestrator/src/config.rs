@@ -1480,6 +1480,9 @@ pub struct Config {
     /// `provisioner` of the configuration file: a person's own agents on the platform. `None`
     /// without the section (it has no variable), and then nothing changes. Redacted in `Debug`.
     pub provisioner: Option<ProvisionerSettings>,
+    /// Owner-scoped dac-plane provisioning settings, if enabled.
+    #[cfg(feature = "provisioner-dac-plane")]
+    pub dac_plane_provisioner: Option<crate::provisioner_dac_plane::Settings>,
     /// `sharing` of the configuration file (ADR 0040): the cap on what can be shared, the secret
     /// the links are made with and what a public reader may see. Disabled without the section (and
     /// always from the environment alone: the section has no variable). Its `Debug` never shows a
@@ -2116,6 +2119,8 @@ impl Config {
             artifacts: resolved.artifacts,
             user_tools: resolved.user_tools,
             provisioner: resolved.provisioner,
+            #[cfg(feature = "provisioner-dac-plane")]
+            dac_plane_provisioner: resolved.dac_plane_provisioner,
             usage: resolved.usage,
             thread_retention_days: resolved.thread_retention_days,
             sharing: resolved.sharing,
@@ -3188,6 +3193,8 @@ struct Resolved {
     user_tools: Option<UserToolsSettings>,
     /// `provisioner`, read as the file said it (it has no variable).
     provisioner: Option<ProvisionerSettings>,
+    #[cfg(feature = "provisioner-dac-plane")]
+    dac_plane_provisioner: Option<crate::provisioner_dac_plane::Settings>,
     /// `auth.mode` and `auth.jwt`: keys that have no variable, so no string to go through.
     auth: AuthSettings,
     /// `models.endpoints` and `tasks`, read: they replace what the legacy variables make.
@@ -3746,7 +3753,10 @@ mod tests {
 
     /// The card URL and bearer of an A2A endpoint.
     fn a2a(endpoint: &AgentEndpoint) -> (&str, Option<&str>) {
-        let AgentTransport::A2a { card_url, bearer } = &endpoint.transport else {
+        let AgentTransport::A2a {
+            card_url, bearer, ..
+        } = &endpoint.transport
+        else {
             panic!("expected an A2A endpoint, got {endpoint:?}");
         };
         (card_url, bearer.as_deref())

@@ -586,6 +586,84 @@
       ],
       "type": "object"
     },
+    "DacPlaneProvisioner": {
+      "additionalProperties": false,
+      "description": "The dac-plane backend of the orchestrator's agent provisioner.",
+      "properties": {
+        "a2aUrl": {
+          "description": "HTTPS origin of the A2A gateway.",
+          "type": "string"
+        },
+        "bearerTokenFile": {
+          "description": "File containing a current scoped service bearer, re-read when making requests.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "caFile": {
+          "description": "Optional private CA file for the Surface API and the pinned A2A gateway.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "environmentProviderId": {
+          "description": "Registered dac-plane environment provider UUID.",
+          "type": "string"
+        },
+        "instructions": {
+          "description": "Standing instructions for the coding agent.",
+          "type": "string"
+        },
+        "owners": {
+          "description": "dac-plane owner keys. An empty list selects every owner in a dac-plane-only deployment.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "readyTimeoutSecs": {
+          "default": 120,
+          "description": "Seconds to make or resume an agent and verify its A2A endpoint (default 120).",
+          "format": "uint64",
+          "maximum": 600,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "requestTimeoutSecs": {
+          "default": 5,
+          "description": "Seconds one request to dac-plane may take (default 5).",
+          "format": "uint64",
+          "maximum": 60,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "role": {
+          "description": "Purpose of the coding agent.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "runtimeProviderId": {
+          "description": "Registered dac-plane runtime provider UUID.",
+          "type": "string"
+        },
+        "surfaceUrl": {
+          "description": "HTTPS origin of the Surface API.",
+          "type": "string"
+        },
+        "tenantId": {
+          "description": "Dedicated dac-plane tenant UUID.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "surfaceUrl",
+        "a2aUrl",
+        "tenantId",
+        "runtimeProviderId",
+        "environmentProviderId",
+        "role",
+        "bearerTokenFile"
+      ],
+      "type": "object"
+    },
     "Database": {
       "additionalProperties": false,
       "description": "The Postgres database.",
@@ -2400,6 +2478,10 @@
     "catalog": {
       "$ref": "#/$defs/Catalog",
       "description": "The public API catalogue at `/.well-known/api-catalog` (ADR 0117, RFC 9727): the APIs this deployment serves, listed with no sign-in. Absent: one entry, the resource API at `/api`, at the origin of `server.publicOrigin`, else the address the process listens on (`localhost` for an unspecified one)."
+    },
+    "dacPlaneProvisioner": {
+      "$ref": "#/$defs/DacPlaneProvisioner",
+      "description": "Optional dac-plane backend for the person's own coding agent."
     },
     "database": {
       "$ref": "#/$defs/Database",

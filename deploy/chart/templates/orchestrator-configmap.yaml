@@ -148,6 +148,34 @@ data:
     {{- end }}
     {{- end }}
     {{- end }}
+    {{- /* A person's own `coder` on dac-plane (ADR 0124). Only with a surfaceUrl: the default render has no `dacPlaneProvisioner` key, which an
+           image built without the feature `provisioner-dac-plane` refuses (exit 78). The bearer is a file the Deployment mounts, never a value. */}}
+    {{- with .Values.orchestrator.dacPlaneProvisioner }}
+    {{- if .surfaceUrl }}
+    dacPlaneProvisioner:
+      surfaceUrl: {{ .surfaceUrl | quote }}
+      a2aUrl: {{ .a2aUrl | quote }}
+      tenantId: {{ .tenantId | quote }}
+      runtimeProviderId: {{ .runtimeProviderId | quote }}
+      environmentProviderId: {{ .environmentProviderId | quote }}
+      role: {{ .role | quote }}
+      {{- with .instructions }}
+      instructions: {{ . | quote }}
+      {{- end }}
+      bearerTokenFile: {{ include "agentic.dacPlane.bearerFile" $ }}
+      {{- if .ca.existingSecret }}
+      caFile: {{ include "agentic.dacPlane.caFile" $ }}
+      {{- end }}
+      {{- with .owners }}
+      owners:
+        {{- range . }}
+        - {{ . | quote }}
+        {{- end }}
+      {{- end }}
+      requestTimeoutSecs: {{ int .requestTimeoutSecs }}
+      readyTimeoutSecs: {{ int .readyTimeoutSecs }}
+    {{- end }}
+    {{- end }}
     {{- /* The orchestrator's own model calls (titles, descriptions) go to its own another-signer, which adds the workload
            signature; each call carries the person's signed prompt. It holds no key and sends no bearer (ADR 0123). */}}
     {{- with .Values.orchestrator.tasks.baseUrl }}

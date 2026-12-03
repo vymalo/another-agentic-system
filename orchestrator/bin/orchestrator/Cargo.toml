@@ -48,6 +48,8 @@ registry-platform = ["dep:orch-registry-platform"]
 # the feature a `provisioner` section is refused at startup (exit 78), never quietly ignored. It also
 # brings the workload-certificate credentials (`credentials.type: openbao-pki`, ANR-809).
 provisioner-platform = ["dep:orch-provisioner-platform", "dep:orch-platform-credentials-openbao"]
+# dac-plane owner provisioning over the HTTPS Surface API.
+provisioner-dac-plane = ["dep:orch-provisioner-dac-plane", "dep:reqwest"]
 # The artifact stores (`artifacts.store`, ADR 0032): where the files agents hand over are kept, each an
 # implementation of the `ArtifactStore` port in its own crate. `artifacts-fs` (a directory, for development
 # and a single node) and `artifacts-s3` (an S3 bucket, the production store) are on by default, so that the
@@ -113,6 +115,7 @@ orch-agent-a2a.workspace = true
 orch-model-openai.workspace = true
 orch-registry-platform = { workspace = true, optional = true }
 orch-provisioner-platform = { workspace = true, optional = true }
+orch-provisioner-dac-plane = { workspace = true, optional = true }
 orch-platform-credentials-openbao = { workspace = true, optional = true }
 orch-artifacts-fs = { workspace = true, optional = true }
 orch-artifacts-s3 = { workspace = true, optional = true }
@@ -134,6 +137,7 @@ axum.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_norway.workspace = true
+reqwest = { workspace = true, optional = true }
 secrecy.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

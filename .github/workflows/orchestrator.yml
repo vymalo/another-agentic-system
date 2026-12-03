@@ -185,6 +185,13 @@ jobs:
           command: check
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: the dac-plane adapter stays out of the default binary
+        run: |
+          tree="$(cargo tree --locked -p orchestrator -e normal)"
+          if grep -Fq orch-provisioner-dac-plane <<<"$tree"; then
+            echo "the default binary includes the dac-plane provisioner"
+            exit 1
+          fi
       # The binary without its surfaces (each is a Cargo feature): it must still build and its
       # configuration must still be valid. A control plane needs an authenticator (ADR 0033: the
       # default mode, `proxy_header`, is the feature `auth-header`), so the tests keep that one.
@@ -292,6 +299,7 @@ jobs:
       - run: cargo test -p orchestrator --no-default-features --features auth-header --bins --locked
       # The other combinations of the authenticators must build: only tokens, and none (a worker).
       - run: cargo test --workspace --locked
+      - run: cargo test -p orchestrator --features provisioner-dac-plane --locked
       # The configuration the deployments write is one the binary accepts (ANR-959): the dev stack's
       # file, and the chart's rendered one, through the binary's own `--check` (load, resolve the
       # references, print every error, open no connection). `config-check.sh` exits 77 without helm.

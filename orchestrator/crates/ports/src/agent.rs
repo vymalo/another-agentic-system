@@ -31,6 +31,8 @@ pub enum AgentTransport {
         card_url: String,
         /// Bearer token for the agent, if configured (already resolved from the environment).
         bearer: Option<String>,
+        /// Exact JSON-RPC URL required for a deployment-scoped credential.
+        rpc_pin: Option<String>,
     },
     /// An agent hosted in the orchestrator's own process (ADR 0015): no card URL, no network hop,
     /// no bearer token. `name` is the kind of local agent, as the composition root names it (for
@@ -44,7 +46,9 @@ pub enum AgentTransport {
 impl fmt::Debug for AgentTransport {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            AgentTransport::A2a { card_url, bearer } => f
+            AgentTransport::A2a {
+                card_url, bearer, ..
+            } => f
                 .debug_struct("A2a")
                 .field("card_url", card_url)
                 .field("bearer", &bearer.as_ref().map(|_| "<redacted>"))
@@ -72,6 +76,19 @@ impl AgentEndpoint {
             transport: AgentTransport::A2a {
                 card_url: card_url.into(),
                 bearer,
+                rpc_pin: None,
+            },
+        }
+    }
+
+    /// An HTTPS A2A endpoint whose live card must advertise exactly this JSON-RPC URL.
+    pub fn pinned_a2a(id: AgentId, card_url: String, rpc_url: String, bearer: String) -> Self {
+        AgentEndpoint {
+            id,
+            transport: AgentTransport::A2a {
+                card_url,
+                bearer: Some(bearer),
+                rpc_pin: Some(rpc_url),
             },
         }
     }

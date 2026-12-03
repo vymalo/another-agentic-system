@@ -682,6 +682,21 @@ impl Checker<'_> {
             }
         }
 
+        if let Some(section) = &cfg.dac_plane_provisioner {
+            if !reads_sub(&cfg.auth) {
+                self.invalid(
+                    "dacPlaneProvisioner",
+                    "needs auth.mode jwt with auth.jwt.userClaim: sub (ADR 0108)",
+                );
+            }
+            if cfg.provisioner.is_some() && section.owners.is_empty() {
+                self.invalid(
+                    "dacPlaneProvisioner.owners",
+                    "list the dac-plane owners when the platform provisioner is also configured",
+                );
+            }
+        }
+
         // userToolServers
         if let Some(section) = &cfg.user_tool_servers {
             self.user_tool_servers(cfg, section);

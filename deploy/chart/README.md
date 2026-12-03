@@ -95,6 +95,11 @@ off: `web.enabled: false` and `edge.enabled: false`. Then
 the rendered `auth.jwt`) and that `deploy.yml` has the pinned orchestrator image read with `--print-config`. The `orchestrator`
 audience itself is the deployment's identity provider's to issue (card F9); this chart only names the value.
 
+## A person's own coder on dac-plane (`orchestrator.dacPlaneProvisioner`)
+
+Off by default. The image must be built with `ORCH_FEATURES=provisioner-dac-plane`. The keys, the bearer and CA mounts and the
+render checks are on [their own page](dac-plane.md).
+
 ## Releases
 
 Production runs **fixed versions**: a release `vX.Y.Z` publishes the two images and this chart at `X.Y.Z`, and a deployment pins

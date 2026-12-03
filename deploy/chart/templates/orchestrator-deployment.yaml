@@ -176,6 +176,16 @@ spec:
               readOnly: true
             {{- end }}
             {{- end }}
+            {{- if include "agentic.dacPlane.bearerSecret" . }}
+            - name: dac-plane-bearer
+              mountPath: /run/secrets/dac-plane-bearer
+              readOnly: true
+            {{- end }}
+            {{- if and (include "agentic.dacPlane" .) .Values.orchestrator.dacPlaneProvisioner.ca.existingSecret }}
+            - name: dac-plane-ca
+              mountPath: /run/secrets/dac-plane-ca
+              readOnly: true
+            {{- end }}
             {{- if not (include "agentic.artifactsS3" .) }}
             - name: artifacts
               mountPath: /var/lib/orchestrator/artifacts
@@ -209,6 +219,10 @@ spec:
               {{- if .Values.orchestrator.agents.registry.url }}
               - key: agent-registry-token
                 path: agent-registry-token
+              {{- end }}
+              {{- if and (include "agentic.dacPlane" .) (not .Values.orchestrator.dacPlaneProvisioner.bearerToken.existingSecret) }}
+              - key: dac-plane-bearer-token
+                path: dac-plane-bearer-token
               {{- end }}
               {{- if .Values.orchestrator.internal.enabled }}
               {{- /* The run routes' tokens (ADR 0084 decision 5): the orchestrator's own, and one per agent. */}}
@@ -251,6 +265,28 @@ spec:
             items:
               - key: ca.crt
                 path: ca.crt
+        {{- end }}
+        {{- if include "agentic.dacPlane.bearerSecret" . }}
+        {{- with .Values.orchestrator.dacPlaneProvisioner.bearerToken }}
+        - name: dac-plane-bearer
+          secret:
+            secretName: {{ .existingSecret | quote }}
+            defaultMode: 0440
+            items:
+              - key: {{ .key | quote }}
+                path: token
+        {{- end }}
+        {{- end }}
+        {{- if and (include "agentic.dacPlane" .) .Values.orchestrator.dacPlaneProvisioner.ca.existingSecret }}
+        {{- with .Values.orchestrator.dacPlaneProvisioner.ca }}
+        - name: dac-plane-ca
+          secret:
+            secretName: {{ .existingSecret | quote }}
+            defaultMode: 0440
+            items:
+              - key: {{ .key | quote }}
+                path: ca.crt
+        {{- end }}
         {{- end }}
         {{- if include "agentic.provisioner" . }}
         - name: provisioner-token

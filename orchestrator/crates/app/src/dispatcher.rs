@@ -29,6 +29,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
 
 use crate::app::sandbox_rejection;
+use crate::provisioning::PrivateProvisioning;
 use crate::{App, AppError, ApplyOutcome, ChildSessionDrop, LateSource, UsageDrop};
 
 mod ask;
@@ -883,8 +884,12 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         // thread makes sure that agent is up first, except a stop and a follow, which never wake
         // an agent.
         let route = thread.job.route.clone();
-        // owned, so that the binding may be read again after a wake
-        let lookup_id = route.clone().unwrap_or_else(|| binding.agent_id.clone());
+        // Keep the private tenant routing key out of diagnostic messages.
+        let lookup_id = route
+            .as_ref()
+            .filter(|id| !PrivateProvisioning::is_route(id))
+            .cloned()
+            .unwrap_or_else(|| binding.agent_id.clone());
         let lookup = &lookup_id;
         let wakes = route.is_some()
             && !thread.state.is_terminal()
@@ -901,7 +906,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             // Dropping the wait is safe: the wake is a flight of `Provisioning`, which goes on.
             let probed = tokio::time::timeout(
                 self.cfg.own_agent_probe,
-                self.app.ensure_own_agent(&thread.owner, &binding.agent_id),
+                self.app
+                    .ensure_own_agent_on(&thread.owner, &binding.agent_id, route.as_ref()),
             )
             .await;
             match probed {
@@ -954,8 +960,12 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             }
         }
         let mut own_unlisted = false;
-        let endpoint = match self.app.resolve_agent(lookup).await {
-            Ok(Some(entry)) => entry.endpoint,
+        let endpoint = match self
+            .app
+            .dispatch_endpoint(&thread.owner, &binding.agent_id, route.as_ref())
+            .await
+        {
+            Ok(Some(endpoint)) => endpoint,
             // a stop for an agent the platform does not list: `cancel` decides it, never waking the
             // agent (a task running at it cannot be reached; none running is nothing to stop)
             Ok(None) if route.is_some() && matches!(row.payload, OutboxPayload::Cancel { .. }) => {
