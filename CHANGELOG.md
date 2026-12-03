@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.16.0](https://github.com/vymalo/another-agentic-system/compare/v0.15.0...v0.16.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* **orchestrator:** the model API key setting is removed. A configuration that names models.endpoints.<name>.apiKey, or sets ORCH_MODEL_API_KEY, is refused at load. The chart gains orchestrator.tasks.baseUrl and no longer gives the orchestrator a model key or a projected token.
+
+### Features
+
+* **orchestrator:** send the orchestrator's own model calls with the person's signed prompt ([#816](https://github.com/vymalo/another-agentic-system/issues/816)) ([82ae9c7](https://github.com/vymalo/another-agentic-system/commit/82ae9c77e5903333f26a2237396b99bb0013b09d))
+
+
+### Tests
+
+* **orchestrator:** the binary tests take the removed model key out of their configuration ([#817](https://github.com/vymalo/another-agentic-system/issues/817)) ([f3f8e7e](https://github.com/vymalo/another-agentic-system/commit/f3f8e7e2f7bb8fd7125d6b61cbcde89bc22c07e9))
+
 ## [0.15.0](https://github.com/vymalo/another-agentic-system/compare/v0.14.0...v0.15.0) (2026-12-03)
 
 
