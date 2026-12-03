@@ -357,6 +357,11 @@ tolerations:
 
 {{- define "agentic.toolServer.websearch" -}}{{- if .Values.orchestrator.toolServers.websearch.enabled -}}true{{- end -}}{{- end -}}
 {{- define "agentic.toolServer.context7" -}}{{- if .Values.orchestrator.toolServers.context7.enabled -}}true{{- end -}}{{- end -}}
+{{/* "true" or nothing: whether the tool server sends a bearer, so whether the orchestrator's Secret holds its key. A server is sent one
+    when its AWS property is named (`externalSecrets.properties.searchMcpToken`, `context7ApiKey`); an empty property is a server that
+    wants none (the network is its trust): no key, no mount, no `bearer` in the configuration, no `Authorization` header. */}}
+{{- define "agentic.toolServer.websearch.bearer" -}}{{- if and (include "agentic.toolServer.websearch" .) .Values.externalSecrets.properties.searchMcpToken -}}true{{- end -}}{{- end -}}
+{{- define "agentic.toolServer.context7.bearer" -}}{{- if and (include "agentic.toolServer.context7" .) .Values.externalSecrets.properties.context7ApiKey -}}true{{- end -}}{{- end -}}
 
 {{/*
 The `toolServers` list of the orchestrator's configuration, as YAML; nothing at all when no server is enabled, so the
@@ -367,7 +372,8 @@ reference to what the orchestrator's ExternalSecret mounts, never a value.
 {{- $list := list -}}
 {{- $ws := .Values.orchestrator.toolServers.websearch -}}
 {{- if $ws.enabled -}}
-{{- $s := dict "id" "websearch" "name" $ws.name "url" (default (printf "http://%s:8080/mcp" (include "agentic.svcHost" (dict "root" . "component" "websearch"))) $ws.url) "bearer" (dict "file" "/run/secrets/orchestrator/search-mcp-token") -}}
+{{- $s := dict "id" "websearch" "name" $ws.name "url" (default (printf "http://%s:8080/mcp" (include "agentic.svcHost" (dict "root" . "component" "websearch"))) $ws.url) -}}
+{{- if include "agentic.toolServer.websearch.bearer" . }}{{- $_ := set $s "bearer" (dict "file" "/run/secrets/orchestrator/search-mcp-token") -}}{{- end -}}
 {{- with $ws.description }}{{- $_ := set $s "description" . -}}{{- end -}}
 {{- with $ws.icon }}{{- $_ := set $s "icon" . -}}{{- end -}}
 {{- with $ws.tools }}{{- $_ := set $s "tools" . -}}{{- end -}}
@@ -378,7 +384,8 @@ reference to what the orchestrator's ExternalSecret mounts, never a value.
 {{- end -}}
 {{- $c7 := .Values.orchestrator.toolServers.context7 -}}
 {{- if $c7.enabled -}}
-{{- $s := dict "id" "context7" "name" $c7.name "url" (required "orchestrator.toolServers.context7.url is required" $c7.url) "bearer" (dict "file" "/run/secrets/orchestrator/context7-api-key") -}}
+{{- $s := dict "id" "context7" "name" $c7.name "url" (required "orchestrator.toolServers.context7.url is required" $c7.url) -}}
+{{- if include "agentic.toolServer.context7.bearer" . }}{{- $_ := set $s "bearer" (dict "file" "/run/secrets/orchestrator/context7-api-key") -}}{{- end -}}
 {{- with $c7.description }}{{- $_ := set $s "description" . -}}{{- end -}}
 {{- with $c7.icon }}{{- $_ := set $s "icon" . -}}{{- end -}}
 {{- with $c7.tools }}{{- $_ := set $s "tools" . -}}{{- end -}}

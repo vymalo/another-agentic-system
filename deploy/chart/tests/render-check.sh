@@ -474,6 +474,25 @@ check "external search: the bearer is still the file of the orchestrator's secre
 check "external search: no search pod, Service, policy or Brave key" lacks 'another-agentic-websearch|brave|searxng'
 doc ExternalSecret another-agentic-orchestrator > "$sec"
 check "external search: the orchestrator's ExternalSecret reads search_mcp_token" sec_all 'secretKey: search-mcp-token$' 'property: search_mcp_token$'
+# A tool server that wants no bearer: the AWS property is empty, so no key is read, mounted or named, and the orchestrator sends no Authorization header.
+render --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp --set 'orchestrator.toolServers.websearch.tools={web_search}' --set externalSecrets.properties.searchMcpToken=
+config_of config.yaml "$cfg"
+doc ExternalSecret another-agentic-orchestrator > "$sec"
+check "no bearer: websearch is still attached, on its URL" cfg_all 'id: websearch$' 'url: http://foundya.search.svc:8080/mcp$'
+check "no bearer: the entry has no bearer key" sh -c "! grep -Eq 'bearer|search-mcp-token' '$cfg'"
+check "no bearer: the orchestrator's ExternalSecret has no search property or key" sh -c "! grep -Eq 'search_mcp_token|search-mcp-token|property: *\$' '$sec'"
+check "no bearer: nothing of the search token anywhere in the render" lacks 'search-mcp-token|search_mcp_token|SEARCH_MCP_TOKEN'
+check "no bearer: the orchestrator mounts no search-mcp-token file" lacks 'path: search-mcp-token$'
+# With a property named, the bearer path is unchanged (the cases above); one entry without it leaves the other's bearer alone.
+render --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp --set externalSecrets.properties.searchMcpToken= --set orchestrator.toolServers.context7.enabled=true
+config_of config.yaml "$cfg"
+doc ExternalSecret another-agentic-orchestrator > "$sec"
+check "no bearer on one server: context7 keeps its key file, websearch has none" sh -c "
+  [ \"\$(grep -Ec 'bearer:' '$cfg')\" -eq 1 ] && grep -Eq 'file: /run/secrets/orchestrator/context7-api-key\$' '$cfg' && ! grep -Eq 'search-mcp-token' '$cfg'"
+check "no bearer on one server: only context7's property is read" sec_all 'secretKey: context7-api-key$' 'property: context7_api_key$'
+render --set orchestrator.toolServers.context7.enabled=true --set externalSecrets.properties.context7ApiKey=
+config_of config.yaml "$cfg"
+check "no bearer on Context7: no bearer key, no key file, no property" sh -c "! grep -Eq 'bearer|context7-api-key' '$cfg' && ! grep -Eq 'context7_api_key|context7-api-key' '$out'"
 # The MCP revision of a tool server: left out when unset (an image from before the key refuses it), written when set.
 check "external search: no protocol unless set (the key is left out)" cfg_lacks 'protocol:'
 render --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp --set-string orchestrator.toolServers.websearch.protocol=2026-07-28 --set orchestrator.toolServers.context7.enabled=true --set-string orchestrator.toolServers.context7.protocol=legacy
@@ -581,7 +600,6 @@ refused "the websearch URL with a query" --set orchestrator.toolServers.websearc
 refused "the websearch URL that is not http(s)" --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=ftp://foundya.search.svc/mcp
 refused_says "protocol must be" "a tool server protocol that is not a revision the orchestrator knows" -f "$ws_values" --set-string orchestrator.toolServers.websearch.protocol=2025-06-18
 refused_says "protocol must be" "a tool server protocol that is not a string" -f "$ws_values" --set orchestrator.toolServers.websearch.protocol=true
-refused "the Context7 tool server with no property for its key" --set orchestrator.toolServers.context7.enabled=true --set externalSecrets.properties.context7ApiKey=
 refused "the Context7 tool server over plain http (the key would travel in clear)" --set orchestrator.toolServers.context7.enabled=true --set orchestrator.toolServers.context7.url=http://mcp.context7.com/mcp
 refused "a Context7 URL with a credential in it" --set orchestrator.toolServers.context7.enabled=true --set orchestrator.toolServers.context7.url=https://user:key@mcp.context7.com/mcp
 refused "a Context7 URL with a query" --set orchestrator.toolServers.context7.enabled=true --set 'orchestrator.toolServers.context7.url=https://mcp.context7.com/mcp?key=x'
