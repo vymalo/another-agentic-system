@@ -25,7 +25,7 @@ backups keep a deleted thread until they expire) say the invitation to testers m
 | What if the bucket keeps old versions? | Then a version barman deleted lives on until the bucket's own rule expires it, and the sentence above is longer by that. The owner sets that rule to fit the sentence. | the plugin's S3 advice, [object_stores.md](https://raw.githubusercontent.com/cloudnative-pg/plugin-barman-cloud/main/web/docs/object_stores.md), *verified 2026-10-17* |
 | What if backups are switched off later? | Archiving stops and so does the sweep that expires backups: **what is in the bucket stays until someone deletes it.** | by the chart; *unverified* in a cluster |
 | An erasure request? | The operator erases the person's threads from the live database (or the person deletes them). Backups cannot be edited: the answer is "they are gone from every backup within about 30 days" (while the backups are on one server name: see the last line below). | the owner's to confirm |
-| What else keeps a conversation? | The agent's own store of it (A2A has no task deletion: *unverified*), the model provider ([open question 45](open-questions.md)), and in an `agent-local` build adam's journal ([ADR 0043](architecture/09-architecture-decisions.md), decision 7). | as in ADR 0043 |
+| What else keeps a conversation? | The agent's own store of it (A2A has no task deletion: *unverified*), the model provider ([open question 45](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md)), and in an `agent-local` build adam's journal ([ADR 0043](architecture/09-architecture-decisions.md), decision 7). | as in ADR 0043 |
 
 ## What the owner decides or confirms
 

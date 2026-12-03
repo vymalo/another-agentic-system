@@ -186,7 +186,7 @@ commented; the ones that matter:
 | `externalSecrets.properties.braveApiKey`, `searchMcpToken`, `context7ApiKey` | `brave_api_key`, `search_mcp_token`, `context7_api_key` | the [three new properties](#the-aws-secret); read only by what is turned on |
 | `browser.enabled`, `.model`, `.contextWindow`, `.replicas`, `.resources` | `false`, `""` (= `chat.model`), `null`, `1` (anything else is refused), 50m/192Mi and 1Gi | [the browser agent](#the-browser-agent-adr-0057): adam-agent over `files/browser/` with the chart's adam image (`chat.image`); listed in the orchestrator's agents as `browser`, "Browser", unless `agents` lists that id. Off: nothing rendered |
 | `browser.obscura.image`, `.port`, `.resources` | `docker.io/h4ckf0r0day/obscura:0.2.4` by tag **and** digest, `9223`, 100m/256Mi and 1Gi | the sidecar; the port is the loopback port the folder's `mcp.json` names (change both or neither; 8080 is refused) |
-| `browser.allowFrom`, `.egressExcept`, `.egressExceptV6`, `.extraEgress` | `[]` (the coder only after [open question 69](../../docs/open-questions.md#open)), the search pod's ranges, `[]` | who may call it besides the orchestrator; what its egress to the internet excludes; more egress rules (a model gateway on a private address) |
+| `browser.allowFrom`, `.egressExcept`, `.egressExceptV6`, `.extraEgress` | `[]` (the coder only after [open question 69](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md#open)), the search pod's ranges, `[]` | who may call it besides the orchestrator; what its egress to the internet excludes; more egress rules (a model gateway on a private address) |
 | `browser.chatSubagent` | `false` | the chat's remote sub-agent `browser` ([below](#the-browser-agent-adr-0057)): the chat's folder gets `subagents/browser.md` (its files passed on), the chat `A2A_ALLOW_INSECURE_REMOTES=true` and the browser's bearer, and the browser's NetworkPolicy admits the chat. Refused without `browser.enabled`, `chat.enabled` or the browser's bearer property |
 | `externalSecrets.agentTokens.BROWSER_A2A_TOKEN`, `externalSecrets.properties.obscuraMcpToken` | `browser_a2a_token`, `obscura_mcp_token` | [the two new properties](#the-aws-secret); read only with `browser.enabled` |
 | `alerts.enabled`, `.labels` | `false`, `{}` | [example alert rules](#alert-rules) as a Prometheus Operator `PrometheusRule`; off: nothing rendered. `labels` are added to the object for a Prometheus's `ruleSelector` (strings; the chart's own labels are refused) |
@@ -799,7 +799,7 @@ person at the rate one client could use. The two ways to get it wrong, both repr
 - **Depth 1 or more with a proxy Traefik does not trust.** A peer that is not in the entrypoint's `forwardedHeaders.trustedIPs` has its `X-Forwarded-*` headers deleted before
   any middleware runs, so no request has a source (`""`), and every request without one shares one bucket. The same happens when the header has fewer entries than `sourceDepth`.
 
-Nothing in this repository can say which case the netcup ingress is ([open question 51](../../docs/open-questions.md), still open), so the chart leaves the limit off and the
+Nothing in this repository can say which case the netcup ingress is ([open question 51](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md), still open), so the chart leaves the limit off and the
 decision is the deployment's.
 
 ### Turn it on, after looking at the address
@@ -848,7 +848,7 @@ Prometheus rule file.
 **Turning the value on does not make Prometheus see anything.** Three things are the deployment's:
 
 1. **The scrape.** The chart renders no `ServiceMonitor` or `PodMonitor`. Every orchestrator process serves `GET /metrics` on port 8080 with no
-   identity ([observability](../../docs/orchestrator.md#observability-and-scaling)); scrape the pods, not the public host.
+   identity ([observability](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#observability-and-scaling)); scrape the pods, not the public host.
 2. **The NetworkPolicy.** With `networkPolicy.enabled`, the orchestrator admits only the pods it names. `networkPolicy.orchestratorFrom` is a pod
    selector, so it reaches a Prometheus in the release's namespace only. One in another namespace needs a `NetworkPolicy` of the deployment's own
    (policies add up). Either way the pods admitted reach the whole of port 8080, where the API still asks for sign-in.
@@ -930,7 +930,7 @@ max by (namespace, resourcequota, resource) (kube_resourcequota{namespace="<ns>"
 ```
 
 **The orchestrator has no metric for this**, and does not talk to the cluster. The quota is a `ResourceQuota` of the coder's chart, and the series is the
-cluster's ([observability](../../docs/orchestrator.md#observability-and-scaling)). *Unverified:* that your cluster exports `kube_resourcequota`
+cluster's ([observability](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#observability-and-scaling)). *Unverified:* that your cluster exports `kube_resourcequota`
 (kube-state-metrics is the exporter that name comes from; none was run here, and this chart installs none), its labels (`resourcequota`, `resource`,
 `type`), and the quota's `resource` names, which depend on what it sets: list them with `kube_resourcequota{type="hard"}`. For that reason the rule has a
 switch of its own, `alerts.runPodQuota.enabled`, off even with `alerts.enabled`, and without the series **it never fires and says nothing**. It asks for

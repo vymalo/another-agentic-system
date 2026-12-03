@@ -92,7 +92,7 @@ bucket.
 :::
 
 Nothing in this repository can say which case your provider's ingress is — that is
-[open question 51](../../open-questions.md), still open — so the chart leaves the limit off and the decision is yours.
+[open question 51](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md), still open — so the chart leaves the limit off and the decision is yours.
 
 ## 3. Find out what Traefik sees
 
@@ -213,5 +213,5 @@ run here), or the Ingress's TLS through cert-manager (the certificate in the sce
 The values, their defaults and every refusal: [the chart's README](../../../deploy/chart/README.md#a-limit-per-client-at-the-edge).
 What the orchestrator limits by itself, and why a share link is the unit there:
 [ADR 0040](../../architecture/09-architecture-decisions.md). The open question about the address behind the
-provider's ingress: [Open questions](../../open-questions.md). More instances of the database, which is the other kind of
+provider's ingress: [Open questions](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md). More instances of the database, which is the other kind of
 scale: [Scale the database](scale-the-database.md).

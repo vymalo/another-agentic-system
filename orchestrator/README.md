@@ -16,10 +16,10 @@ the process itself keeps nothing, so a restart mid-task loses nothing. Design:
 > gate schedules) and the reports that `App::receive` stores. Since slice 10 a verifier agent can be part of the verify/rework
 > gate: the dispatcher asks it over A2A and its verdict decides. The MCP server (`start_job`,
 > `get_job`, `wait_for_job` with progress notifications, `answer`, `cancel_job`, `list_agents` with bearer tokens, slices
-> 11 and 12 of [`docs/mvp.md`](../docs/mvp.md)) is built and off unless `ORCH_SURFACES` names `mcp`. Since slices 6 and 9 the CI webhooks (`POST /webhooks/ci` generic and `POST /webhooks/github`,
+> 11 and 12 of [`docs/mvp.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md)) is built and off unless `ORCH_SURFACES` names `mcp`. Since slices 6 and 9 the CI webhooks (`POST /webhooks/ci` generic and `POST /webhooks/github`,
 > machine routes, `ORCH_SURFACES=agui,webhook-generic,webhook-github`) write those reports and `ci` is a source the gate honours.
 > The planner and reviewers
-> inputs come in later steps ([`docs/mvp.md`](../docs/mvp.md)).
+> inputs come in later steps ([`docs/mvp.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md)).
 
 ## Run it locally
 
@@ -132,7 +132,7 @@ strips client-supplied copies; run the orchestrator only behind one.
 
 An `AGENTS_FILE` entry with `transport: local` and `agent: echo` is an agent that runs inside the orchestrator
 process, on the durable adam-rs runtime ([ADR 0015](../docs/architecture/09-architecture-decisions.md),
-[`docs/orchestrator.md`](../docs/orchestrator.md#local-agents)). The feature is **off by default**, so the default
+[`docs/orchestrator.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#local-agents)). The feature is **off by default**, so the default
 binary and image link no adam-rs runtime and refuse such an entry at startup (exit 78, naming the feature). Build one
 that hosts them with `cargo run -p orchestrator --features agent-local`, or the image with
 `docker build --build-arg ORCH_FEATURES=agent-local`; [`dev/agents.local-echo.yaml`](../dev/agents.local-echo.yaml) is a
@@ -142,7 +142,7 @@ ready file.
   `orch_agent_meta`, notified on the channels `orch_agent_events` and `orch_agent_signals`. They are created at boot in
   every role, next to the orchestrator's own tables, and nothing else uses the prefix `orch_agent_`. A worker that dies
   mid-step loses nothing: another one resumes the run when its lease (`OUTBOX_LEASE_SECS`) has expired. Nothing deletes
-  finished runs yet ([open question 28](../docs/open-questions.md)).
+  finished runs yet ([open question 28](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md)).
 * **Roles.** `worker` and `all` step runs; `control-plane` only starts and reads them.
 * **Deployment notes.** Each replica of a process that has a local agent configured holds
   `AGENT_LOCAL_CONCURRENCY + 4` more database connections than `DATABASE_MAX_CONNECTIONS` (a pool of its own, one

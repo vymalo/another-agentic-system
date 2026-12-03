@@ -177,7 +177,7 @@ An **exit code** is the other half of the story, and the binary uses `sysexits.h
 `traceparent` column, and a W3C trace context cannot cross it: the request span, the request id and the
 thread id are what tie a task's lines together, not a trace
 ([`orchestrator.md`](../../orchestrator.md), open question 27 in
-[open questions](../../open-questions.md)). The work is tracked in the project's board and is not done
+[open questions](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md)). The work is tracked in the project's board and is not done
 (*unverified* here: the card is not in this repository).
 :::
 

@@ -12,7 +12,7 @@
 //!   would add its events once.
 //!
 //! The states of a row, and the flow from a webhook to a commit, are drawn in
-//! [`docs/orchestrator.md`](../../../../docs/orchestrator.md#inbox-timers-and-watches).
+//! [`docs/orchestrator.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#inbox-timers-and-watches).
 
 use std::sync::Arc;
 use std::time::Duration;

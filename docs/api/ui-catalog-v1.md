@@ -8,7 +8,7 @@
   the [thread tools](thread-tools-v1.md) with `get_ui_catalog`, section 6).** The web's catalog, Choices, Cards and
   Mermaid, Image, the questions of Choices with a title, typed answers and pictures (versions 1 to 5), the components of version 6, the five more kinds of question of [version 7](#version-7-more-kinds-of-question), and the questions that show what they ask about and the checklist that carries a plan of [version 8](#version-8-a-question-that-shows-what-it-asks-about-and-a-plan) were built (the web's side of MVP slices 3 and 4, and of slices 9 and 10 of [ADR 0067](../architecture/09-architecture-decisions.md)); the adam-rs side (an agent that turns the
   catalog into model tools and refetches) is that repository's slice; see
-  [`mvp.md`](../mvp.md#the-new-build-order). The owner may revisit anything here.
+  [`mvp.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md#the-new-build-order). The owner may revisit anything here.
 - **Retired by the A2UI v1.0 cutover** ([ADR 0075](../architecture/09-architecture-decisions.md), accepted 2026-11-19, built
   2026-11-20): A2UI v1.0 requires `"protocolVersion": "1.0"` on a catalog, which broke this page's document, so the cutover
   moved to `ui-catalog/v2` (a new URI and page, the same `catalogId`, version 9 onwards). This page stays as the record of v1.
@@ -19,7 +19,7 @@
   the A2UI transport is [ADR 0013](../architecture/09-architecture-decisions.md); the optional-extension pattern is
   [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Defined by:** the web (the catalog). **Carried by:** the orchestrator. **Used by:** agents that speak A2UI.
-- **Closes:** [open question 36](../open-questions.md).
+- **Closes:** [open question 36](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md).
 
 ## Purpose
 

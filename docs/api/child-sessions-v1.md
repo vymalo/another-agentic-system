@@ -265,7 +265,7 @@ A message to the **parent context**, with no `taskId`, activated, whose `metadat
   **The card says which options that helper takes** ([section 1](#1-the-card)): a client sends a member only to a helper whose
   entry lists it, and draws its form from that entry's bounds. An agent older than adam-rs #464 ignores the member (an unknown
   member of `start` is ignored) and starts the session at its own limits, so a client that sends nothing the card does not list
-  is never surprised; the card's signal is what closed [question 93](../open-questions.md#closed).
+  is never surprised; the card's signal is what closed [question 93](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md#closed).
 - The message's text is round 1's prompt. **It is not a turn of the parent**: the parent's model does not read it, and no parent task
   starts.
 - The answer is **round 1's task**, in the new child context (its `contextId` is the session's; the client adopts it, as

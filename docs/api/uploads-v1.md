@@ -78,7 +78,7 @@ stateDiagram-v2
 
 A `PUT` can be repeated while the URL lives (S3 has no single-use URL). The key is the content's hash and the checksum is signed, so a repeat writes the same bytes.
 
-The same two diagrams, with the code that draws each edge, are in [`orchestrator.md`](../orchestrator.md#uploads-adr-0058).
+The same two diagrams, with the code that draws each edge, are in [`orchestrator.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#uploads-adr-0058).
 
 ## 1. The card
 

@@ -33,7 +33,7 @@ said in the thread ([below](#the-person-member);
   beside the one of [ADR 0019](../architecture/09-architecture-decisions.md); the optional-extension pattern
   is [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Served by:** the orchestrator. **Used by:** agents whose card lists the extension.
-- **Closes:** [open questions](../open-questions.md) 34 (where `ask_agent` lives), 35 (the relay) and 36 (the
+- **Closes:** [open questions](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md) 34 (where `ask_agent` lives), 35 (the relay) and 36 (the
   refetch's transport).
 
 ## Purpose

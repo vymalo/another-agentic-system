@@ -18,7 +18,7 @@ in a signature that the ports see.
 It drives one `adam_runtime::Runtime` per process through the A2A `TaskBackend` seam
 (`adam-a2a-runtime`'s `RuntimeTaskBackend`) and maps the results with
 [`orch-a2a-mapping`](../a2a-mapping/README.md), the mapping `orch-agent-a2a` uses, so the idempotency keys of an
-envelope are the HTTP adapter's. Design, with its two diagrams: [`docs/orchestrator.md`](../../../docs/orchestrator.md#local-agents).
+envelope are the HTTP adapter's. Design, with its two diagrams: [`docs/orchestrator.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#local-agents).
 
 ## API at a glance
 

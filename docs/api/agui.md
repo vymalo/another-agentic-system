@@ -20,8 +20,8 @@ stays in [`chat-api.yaml`](chat-api.yaml).
 > (2026-09-29): surfaces from agents, actions from users, capability detection, see
 > [A2UI](#a2ui-generative-ui). **The web renders it** (2026-09-29): a validator, a shadcn vocabulary and
 > actions on a user gesture only, see [`web/README.md`](../../web/README.md#a2ui-surfaces). How it is served, as
-> diagrams: [architecture](../architecture.md#ag-ui-how-it-is-served) and
-> [orchestrator: live updates](../orchestrator.md#live-updates).
+> diagrams: [architecture](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/architecture.md#ag-ui-how-it-is-served) and
+> [orchestrator: live updates](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#live-updates).
 > **The verification gate is projected** (2026-09-30, [ADR 0018](../architecture/09-architecture-decisions.md),
 > MVP slice 3): a run stays open while the work is verified, `vymalo.check` and `vymalo.rework` activities,
 > `job` in the `STATE_SNAPSHOT`, `RUN_ERROR` `checks_failed`, and the gate a run asks for in

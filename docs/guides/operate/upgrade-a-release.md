@@ -209,7 +209,7 @@ server below the floor to `78`).
 **There is no downgrade.** Once a release's migrations have run, the previous build cannot start: its
 own migrator returns `VersionMissing` for a migration it does not know, "as for every migration", so a
 pod of the older build that restarts refuses to start
-([the migrations list](../../orchestrator.md#data-model)). A replica of the older build that is *already
+([the migrations list](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#data-model)). A replica of the older build that is *already
 running* keeps running and ignores what it does not read, but it cannot be rescheduled, and a
 `helm rollback` or a reverted tag turns into a CrashLoopBackOff on the first new pod.
 

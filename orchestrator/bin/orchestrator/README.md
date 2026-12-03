@@ -332,7 +332,7 @@ dispatcher processes an outbox row, its lines also sit in an `outbox` span (`id`
 Every role serves `GET /metrics` on `LISTEN_ADDR` without an identity: the outbox queue as
 Prometheus text, for dashboards and for scaling the workers (see
 [`orch-api`](../../crates/api/README.md#get-metrics) for the samples, and
-[`docs/orchestrator.md`](../../../docs/orchestrator.md#observability-and-scaling) for the KEDA
+[`docs/orchestrator.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#observability-and-scaling) for the KEDA
 recipe). The edge proxy of the compose stack does not route it.
 
 ### Roles

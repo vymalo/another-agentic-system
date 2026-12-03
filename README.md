@@ -11,8 +11,8 @@ chat surface. Planner-led parallel work and reviewer agents are post-MVP.
 Documentation site: <https://vymalo.github.io/another-agentic-system/>
 
 > **Status, 2026-10-03: the MVP is complete against its build order** — the orchestrator
-> (`orchestrator/`) and the chat surface (`web/`) carry every slice of the [MVP](docs/mvp.md) and every
-> requirement of the [vision](docs/vision.md) that is not listed there as post-MVP: a live registry of agents, rich
+> (`orchestrator/`) and the chat surface (`web/`) carry every slice of the [MVP](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md) and every
+> requirement of the [vision](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/vision.md) that is not listed there as post-MVP: a live registry of agents, rich
 > answers and questions through the web's own components, tools attached to a conversation, several agents in one
 > message by mention, nested steps, workspaces and the devcontainer contract for the coder (the dev path was removed
 > from this stack on 2026-11-19: [ADR 0028](docs/architecture/09-architecture-decisions.md)), writing while an agent works, forks,
@@ -20,11 +20,11 @@ Documentation site: <https://vymalo.github.io/another-agentic-system/>
 > GitHub, search, registry and sign-in) by the scenario scripts of [`dev/`](dev/README.md) and by tests; nothing was run
 > against a live model, GitHub.com, the platform or a live web page (the browser agent of [ADR 0057](docs/architecture/09-architecture-decisions.md)
 > reads a local page; the browser in the football example is still a mock), and the owner, who judged the first build "not ready" on 2026-10-01, has not tried this state.
-> What is built and how it is proven, requirement by requirement: [vision](docs/vision.md#requirement-by-requirement-2026-10-03);
-> what is post-MVP: [MVP](docs/mvp.md#post-mvp); the decision: [ADR 0037](docs/architecture/09-architecture-decisions.md)
-> (proposed). What exists, with diagrams: [Architecture: as built](docs/architecture.md#as-built).
+> What is built and how it is proven, requirement by requirement: [vision](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/vision.md#requirement-by-requirement-2026-10-03);
+> what is post-MVP: [MVP](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md#post-mvp); the decision: [ADR 0037](docs/architecture/09-architecture-decisions.md)
+> (proposed). What exists, with diagrams: [Architecture: as built](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/architecture.md#as-built).
 > Decisions are recorded as ADRs; what is not yet verified is listed in
-> [open questions](docs/open-questions.md).
+> [open questions](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md).
 
 It hosts no agents. It drives anything that speaks A2A, uses tools over MCP,
 reacts to webhooks, and can be driven the same way. Its processes are
@@ -55,7 +55,7 @@ flowchart LR
 
 Everything drawn is built (tools are the servers a deployment lists, relayed to agents; the model endpoint is the orchestrator's own, for thread titles and descriptions). The web serves the UI only; the browser talks to the
 orchestrator through the edge. Component, request and state diagrams:
-[Architecture](docs/architecture.md#as-built).
+[Architecture](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/architecture.md#as-built).
 
 ## Features
 
@@ -90,7 +90,7 @@ web page was used for any row, and the owner has not accepted this state. The 37
 | Chat | Share a thread by a revocable link, signed-in or public | ✅ | [`dev/share-e2e.sh`](dev/share-e2e.sh) through the real oauth2-proxy edge in CI. [ADR 0040](docs/architecture/09-architecture-decisions.md) |
 | Chat | Deleting a thread erases it and its files | ✅ | [`dev/delete-e2e.sh`](dev/delete-e2e.sh) on Postgres and the artifact volume in CI. [ADR 0043](docs/architecture/09-architecture-decisions.md) (proposed) |
 | Chat | Attachments from the browser; a person's memory | 🚧 | Attachments: the server half, no control in the web ([`attachments`](docs/api/attachments.md)). Memory: the core's types and rules only ([ADR 0091](docs/architecture/09-architecture-decisions.md)) |
-| Chat | Still to build: temporary chats, tags, import, an artifacts panel, French; the components List, Stepper, Web view; trusted components | 📋 | [ADR 0067](docs/architecture/09-architecture-decisions.md), [0083](docs/architecture/09-architecture-decisions.md), [MVP: post-MVP](docs/mvp.md#post-mvp) |
+| Chat | Still to build: temporary chats, tags, import, an artifacts panel, French; the components List, Stepper, Web view; trusted components | 📋 | [ADR 0067](docs/architecture/09-architecture-decisions.md), [0083](docs/architecture/09-architecture-decisions.md), [MVP: post-MVP](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md#post-mvp) |
 | Access | Sign-in and roles: an OAuth2 resource server behind oauth2-proxy, the web's own DPoP tokens; nobody reads another person's thread | ⚠️ | [`dev/rbac-e2e.sh`](dev/rbac-e2e.sh) through the real oauth2-proxy and [`dev/browser-auth-e2e.sh`](dev/browser-auth-e2e.sh), both with a mock issuer; a real identity provider is *unverified*. [ADR 0033](docs/architecture/09-architecture-decisions.md), [0039](docs/architecture/09-architecture-decisions.md), [0054](docs/architecture/09-architecture-decisions.md) |
 | Access | Limits per person before a run starts | 🚧 | Per-role limits in the configuration and a refusal over the messages per minute; the rest of the record is not built. [ADR 0081](docs/architecture/09-architecture-decisions.md) |
 | Access | Signed prompts; deleting an account | 🚧 | Ports, a pure statement builder and a test signer; no signing app, no delete route. [ADR 0087](docs/architecture/09-architecture-decisions.md), [0098](docs/architecture/09-architecture-decisions.md) |
@@ -142,15 +142,15 @@ web page was used for any row, and the owner has not accepted this state. The 37
 | [Architecture](docs/architecture.md) | Components, agent hosts, **as built** (component diagram, a chat turn over AG-UI, thread state, how AG-UI is served), the target job flow and lifecycle, where it runs |
 | [Orchestrator](docs/orchestrator.md) | Ports & adapters, the crate dependency graph, event flow (design against built), outbox lifecycle, transition table, core types, data model, live updates (how AG-UI streams come from the log), testing |
 | [Orchestrator workspace](orchestrator/README.md) | Running it, configuration, shutdown, error classes; each crate has its own README (role, API, environment, tests) |
-| [MVP](docs/mvp.md) | Build order, smallest working loop first, with what is built |
+| [MVP](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md) | Build order, smallest working loop first, with what is built |
 | [API contract](docs/api/chat-api.yaml) | OpenAPI 3.1: the resource API (agents, threads, cancel, health), the AG-UI operations (the legacy REST interaction endpoints were removed on 2026-09-30) |
 | [AG-UI binding](docs/api/agui.md) | How the orchestrator speaks AG-UI 1.0: run and connect endpoints, log-to-AG-UI mapping, `vymalo.*` schemas |
 | [Webhooks](docs/api/webhooks.md) | CI results by webhook: the generic signed shape (built) and the GitHub adapter (planned): headers, HMAC, body, conclusions, response codes, a worked signature and known-answer vectors |
 | [Model injector](docs/api/model-injector.md) | The internal model path: who the injector is, what it checks before a model call (the agent pod's service-account token, a run id, the run's live lease), its refusals, and why `Authorization` and `x-account-id` at the model endpoint are the injector's statement and not the client's |
 | [API index](docs/api/README.md) | What is in `docs/api/`, and the optional A2A extensions the orchestrator speaks (**every one, with its status and who uses it, in [one table](docs/api/extensions.md)**; the first two: [`ui-catalog/v1`](docs/api/ui-catalog-v1.md) (the web's component catalog, sent to agents) and [`thread-tools/v1`](docs/api/thread-tools-v1.md) (a per-thread MCP endpoint for agents, with an HMAC token); contracts accepted 2026-10-01 and built (the catalog handshake, the thread tools with their token and `get_ui_catalog`), except what [`thread-tools/v1`](docs/api/thread-tools-v1.md) marks as later slices; the later ones, `usage`, `uploads`, `network-tier` and `model-relay` among them, are in the table) |
 | [Deployment chart](deploy/chart/README.md) | A real deployment on Kubernetes ([ADR 0041](docs/architecture/09-architecture-decisions.md)): the Helm chart, the AWS secret's properties and which pod reads each, the owner's manual steps, the Keycloak client ([`deploy/keycloak`](deploy/keycloak/README.md)) |
-| [Open questions](docs/open-questions.md) | Open, closed, and moved to the platform |
-| [Lessons from Agent Canvas](docs/lessons-from-agent-canvas.md) | What running OpenHands Agent Canvas taught us, as requirements |
+| [Open questions](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md) | Open, closed, and moved to the platform |
+| [Lessons from Agent Canvas](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/lessons-from-agent-canvas.md) | What running OpenHands Agent Canvas taught us, as requirements |
 
 ### API catalogue
 
@@ -255,7 +255,7 @@ The coder, the chat and the researcher are not reachable from an orchestrator ru
 
 ## Roadmap and contributing
 
-- [`ROADMAP.md`](ROADMAP.md): where the project is going (milestones M1 to M5), what is left, and what you can pick up.
+- [`ROADMAP.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/ROADMAP.md): where the project is going (milestones M1 to M5), what is left, and what you can pick up.
   Every piece of work is a GitHub issue.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): how to build, test and open a pull request.
 - [`SECURITY.md`](SECURITY.md): how to report a vulnerability privately.

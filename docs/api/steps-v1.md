@@ -5,7 +5,7 @@
   slice 5: the `agent_step` event and its coalescing, the AG-UI projection as nested subagents and `vymalo.step`
   activities, and the A2A adapter that reads the extension).** The web's step tree and the right-hand panel are the
   web's slice; the adam-rs side (an agent that reports its tool calls and its sub-agent's as steps) is that
-  repository's slice; see [`mvp.md`](../mvp.md#the-new-build-order). The owner may revisit anything here.
+  repository's slice; see [`mvp.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md#the-new-build-order). The owner may revisit anything here.
   **Revised 2026-10-02 (additive, still v1): a step may carry `input` and `output`**
   ([section 3](#3-the-report), [ADR 0030](../architecture/09-architecture-decisions.md)).
   An orchestrator that ignores them reads the step as before, and an agent that sends none still works.

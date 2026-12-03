@@ -95,17 +95,7 @@ const configurationPages = ["config", "client-version", "model-injector"].map((f
 const withPages = (g: { items: unknown[] }) => g.items.length > 0;
 const section = (text: string, groups: ReturnType<typeof group>[], collapsed = true) => ({ text, collapsed, items: groups.filter(withPages) });
 const sidebar = [
-  {
-    text: "Overview",
-    items: [
-      page("vision", "Vision"),
-      page("reference/status", "Status"),
-      page("mvp", "MVP and build order"),
-      page("lessons-from-agent-canvas", "Lessons as requirements"),
-      page("open-questions", "Open questions"),
-      group("Plans and checks", [page("vendor-check-2026-11-24", "Vendor check")]),
-    ],
-  },
+  // The overview pages (vision, status, MVP, lessons, open questions, plans) are kept outside this repository.
   { text: "Get started", items: [page("getting-started", "Run it locally")] },
   // Guides: one task per page. A group with no page is not drawn.
   section("Guides", [
@@ -127,10 +117,22 @@ const sidebar = [
     group("Configuration", configurationPages),
     group("Errors", []),
   ]),
-  { text: "Architecture", items: [page("concepts", "Concepts"), page("architecture", "Architecture"), page("orchestrator", "Orchestrator")] },
+  {
+    text: "Architecture",
+    items: [
+      page("concepts", "Concepts"),
+      page("architecture", "Architecture (arc42)"),
+      page("architecture/01-introduction-and-goals"),
+      page("architecture/03-context-and-scope"),
+      page("architecture/05-building-block-view"),
+      page("architecture/06-runtime-view"),
+      page("architecture/07-deployment-view"),
+      page("orchestrator", "Orchestrator"),
+    ],
+  },
   // The ADRs are kept outside this repository; arc42 section 9 lists their numbers and titles.
   { text: "Decisions", items: [page("architecture/09-architecture-decisions", "ADR index")] },
-  { text: "Contributing", items: [page("contributing", "How to contribute"), page("writing-docs", "Writing docs"), page("security", "Security policy"), page("roadmap", "Roadmap")] },
+  { text: "Contributing", items: [page("contributing", "How to contribute"), page("writing-docs", "Writing docs"), page("security", "Security policy")] },
 ].filter((s) => s.items.length > 0);
 
 // No label of a page is longer than LABEL_MAX: a longer one wraps in the sidebar. Give the page a `sidebarTitle`.
@@ -232,7 +234,6 @@ export default defineMd3Config({
   themeConfig: {
     md3: { style: "expressive", seed: "#0f766e" },
     nav: [
-      { text: "Vision", link: "/vision" },
       { text: "Architecture", link: "/architecture" },
       { text: "API", link: "/api/" },
       { text: "Decisions", link: "/architecture/09-architecture-decisions" },

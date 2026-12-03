@@ -1434,7 +1434,7 @@ model request holds the cancelled task's first message in front of the new one (
 
 ## Choices: the coder asks with a form
 
-Since adam-rs `d411249` ([#59](https://github.com/vymalo/another-adam-rs/pull/59), MVP slice 3 of [`docs/mvp.md`](../docs/mvp.md)) the coder, and
+Since adam-rs `d411249` ([#59](https://github.com/vymalo/another-adam-rs/pull/59), MVP slice 3 of [`docs/mvp.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md)) the coder, and
 every agent served by `adam-agent`, draws from the component catalog of the person's screen
 ([ADR 0023](../docs/architecture/09-architecture-decisions.md), [`ui-catalog-v2.md`](../docs/api/ui-catalog-v2.md)): `ask_user`
 takes `choices` (up to eight questions of two to eight options), and the coder asks several questions at once as **one form** instead of a
@@ -1495,7 +1495,7 @@ The vendored mapping is a deliberate part of the mocks: without it the coder's m
 
 ## Cards and Mermaid: the researcher answers with cards and a graph
 
-Since adam-rs `c13ddf1` ([#60](https://github.com/vymalo/another-adam-rs/pull/60), MVP slice 4 of [`docs/mvp.md`](../docs/mvp.md)) the researcher
+Since adam-rs `c13ddf1` ([#60](https://github.com/vymalo/another-adam-rs/pull/60), MVP slice 4 of [`docs/mvp.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md)) the researcher
 folder tells its agent to show what it found: after it searched it reads which components the screen has (`ui_catalog`) and, when there is a `Cards`, calls `show`
 with one `Cards` block of the sources it used (title, site, a sentence, the link exactly as the search returned it, tags), and a `Mermaid` block when the question
 is about how things relate. The blocks come back as **one surface**, a Column of a Text, the Cards and the Mermaid, under the screen's own catalogId; the words still
@@ -1568,7 +1568,7 @@ that run, what the orchestrator owns: **no `ui_catalog` is added to the log and 
 ## Steps and live text: the coder shows its work as a tree, and its words as it writes them
 
 Since adam-rs `cf6ddbb` ([#61](https://github.com/vymalo/another-adam-rs/pull/61), steps, and [#63](https://github.com/vymalo/another-adam-rs/pull/63), streamed text; MVP slices 5 and 6 of
-[`docs/mvp.md`](../docs/mvp.md); adam-rs ADR 0007) the coder, and every agent served by `adam-agent`, tell the orchestrator two more things, each an optional extension of A2A read live
+[`docs/mvp.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md); adam-rs ADR 0007) the coder, and every agent served by `adam-agent`, tell the orchestrator two more things, each an optional extension of A2A read live
 from the card, never cached, failing closed ([ADR 0008](../docs/architecture/09-architecture-decisions.md)). Nothing about the decision of the coder changes: it is still a plain A2A agent.
 
 | Extension | What the agent sends | What the screen gets |
@@ -1753,7 +1753,7 @@ legacy variables); add `tasks.description` to [`orchestrator.live.yaml`](orchest
 
 ## Mentions: one sentence, three agents
 
-The owner's example ([`vision.md`](../docs/vision.md), capability 4): "Help me understand football in Europe from 2011 till 2019. @researcher first check for data from that period and @browser
+The owner's example ([`vision.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/vision.md), capability 4): "Help me understand football in Europe from 2011 till 2019. @researcher first check for data from that period and @browser
 you look for pictures to illustrate this experiment. And then @coder will plot the whole thing." The composer sends **references** to the agents (`forwardedProps["vymalo.mentions"]`, with
 UTF-16 offsets, [`mentions-v1.md`](../docs/api/mentions-v1.md)); the orchestrator checks them before anything is written, and the **addressed agent coordinates**: it reads the sentence and calls the thread tool
 `ask_agent` ([`thread-tools-v1.md`](../docs/api/thread-tools-v1.md#ask_agent)) for each agent the person mentioned, in the order it chooses, and waits for each answer
@@ -2088,7 +2088,7 @@ could not run code, the fork went to Adam, and Adam apologised for the chat's cl
 Only a **text** message of a fork's first task carries the conversation: a task that follows another (the fork's next message names
 the previous task in its context), a UI action and the verifier of a gate are sent as they always were. The conversation is built from
 the fork's own log each time the message is sent, so a retry says the same words, and it is not stored anywhere else. A coder that is
-forked starts with the conversation, not the workspace ([open question 40](../docs/open-questions.md)).
+forked starts with the conversation, not the workspace ([open question 40](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md)).
 
 ## The thread list: pin, order, archive and eject
 
@@ -2390,7 +2390,7 @@ Authentication (*verified*: `go/core/internal/httpserver/auth/authn.go`, [`docs/
   (`finding: auth`); a 401 or 403 is recorded just the same, and then the orchestrator's `tokenEnv` must be a token kagent accepts.
 - `trusted-proxy` (behind oauth2-proxy) decodes the bearer's claims **without verifying the signature**: it is only safe behind a proxy that validates, and the network around kagent must see to it.
   The orchestrator's agent token is one static string per agent, not a person's token, so a deployment of kagent in that mode sees the orchestrator as one user. That is a design question for
-  [open question 11](../docs/open-questions.md), not something this scenario decides.
+  [open question 11](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md), not something this scenario decides.
 - Substrate's own credential injection keeps the model's API key out of the agent (a placeholder in the runtime, the key put in by the gateway), and only admits a DNS name for the model's endpoint, never an IP: the mock is a Service.
 
 A first message (*verified in the source for 1.x; 0.10 is recorded, not assumed*):
@@ -2453,7 +2453,7 @@ docker compose --profile app --profile split down -v
 `worker`. Left at `all`, the orchestrator delivers threads itself and `dev/split-e2e.sh` fails saying so. The edge
 and the web UI are unchanged: they talk to `orchestrator:8080`, the control plane. The workers publish nothing;
 every process serves `GET /metrics` (the outbox queue, see
-[`docs/orchestrator.md`](../docs/orchestrator.md#observability-and-scaling)), which the edge does not route, so read it
+[`docs/orchestrator.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#observability-and-scaling)), which the edge does not route, so read it
 from inside the network: `docker compose exec -T edge wget -qO- http://orchestrator-worker-1:8080/metrics`.
 Log lines start `role=worker instance=orchestrator-worker-1`.
 

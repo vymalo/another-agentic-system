@@ -127,7 +127,7 @@ the roles lack); there is no `read_only` code since ADR 0039, because nobody rea
 ### `GET /api/threads/{id}/export`
 
 The thread as one downloadable JSON document, for the owner to send to a developer
-([`docs/orchestrator.md`](../../../docs/orchestrator.md#exporting-a-thread), operation `exportThread` of the contract).
+([`docs/orchestrator.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#exporting-a-thread), operation `exportThread` of the contract).
 The `job` member is the ledger as stored, except the prompt signature of a message a Stop & send holds, which `App::export_thread` takes out ([ADR 0087](../../../docs/architecture/09-architecture-decisions.md)).
 
 Authorised exactly like `GET /api/threads/{id}`: behind the identity layer (401 without it), and `App::export_thread` reads the
@@ -284,7 +284,7 @@ any process can answer.
 | `thread_purges_pending` | gauge: threads deleted whose files are still to be erased, over every replica's rows (`App::purges_pending`; left out when the store cannot say). It is `0` when the inline purge worked; a value that stays up says the artifact store is down or the sweep is not running |
 
 The pure `render(&OutboxStats, now)` is unit tested against a golden text. How to scale
-workers on it: [`docs/orchestrator.md`](../../../docs/orchestrator.md#observability-and-scaling).
+workers on it: [`docs/orchestrator.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#observability-and-scaling).
 
 ## Features and environment
 

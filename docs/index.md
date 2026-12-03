@@ -6,8 +6,8 @@ hero:
   tagline: A chat surface and a stateless Rust orchestrator over one Postgres event log. It drives any A2A agent, uses tools over MCP and reacts to webhooks.
   actions:
     - theme: brand
-      text: Vision
-      link: /vision
+      text: Run it locally
+      link: /getting-started
     - theme: alt
       text: Architecture
       link: /architecture

@@ -15,7 +15,7 @@ A change updates its docs in the same pull request.
   files and never copy them. Use a `<picture>` of the light and the dark file, alt text that says what the screen shows,
   and a caption that says it comes from the web's mock server.
 - **Open questions are never deleted.** They move between Open, Closed and Moved in
-  [Open questions](open-questions.md).
+  [Open questions](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md).
 - **A page for people carries no line of a file.** Name the file or the crate; the line number, the test that proves
   a case and the commit a claim was checked at belong to [the two trees](#two-trees-docs-for-people-and-docs-for-agents).
 

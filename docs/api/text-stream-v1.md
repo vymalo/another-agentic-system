@@ -4,7 +4,7 @@
 - **Status:** ✅ built · **contract accepted (2026-10-01, on the owner's delegation); the orchestrator's side is built (MVP
   slice 6: the A2A adapter that reads it, the relay between processes, and the AG-UI live frames), and so is the
   web's (the words growing on screen, [`web/README.md`](../../web/README.md#live-text)).** The adam-rs side (an agent
-  that streams the model's answer) is that repository's slice; see [`mvp.md`](../mvp.md#the-new-build-order). The owner may revisit anything here.
+  that streams the model's answer) is that repository's slice; see [`mvp.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md#the-new-build-order). The owner may revisit anything here.
   **Amended (2026-10-05, [ADR 0044](../architecture/09-architecture-decisions.md)):** a chunk
   may say `"kind": "reasoning"` and then carries what the model *thought*, not what it said; see [section 6](#6-reasoning).
   Additive: a chunk with no `kind` is a reply, as before. **Roll the orchestrator out before the agents** (section 6).
