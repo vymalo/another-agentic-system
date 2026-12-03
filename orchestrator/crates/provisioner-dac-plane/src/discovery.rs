@@ -54,6 +54,29 @@ pub enum DiscoveryError {
     ResponseTooLarge,
 }
 
+impl orch_core::Classify for DiscoveryError {
+    fn class(&self) -> orch_core::ErrorClass {
+        use orch_core::ErrorClass;
+        match self {
+            Self::InvalidOrigin => ErrorClass::Invalid,
+            Self::InactiveBinding => ErrorClass::Rejected,
+            Self::InvalidCardUrl
+            | Self::InvalidInterface
+            | Self::InvalidProbe
+            | Self::ResponseTooLarge => ErrorClass::Corrupt,
+            Self::HttpStatus(status) => match status.as_u16() {
+                401 => ErrorClass::Unauthenticated,
+                403 => ErrorClass::Forbidden,
+                404 => ErrorClass::NotFound,
+                429 => ErrorClass::RateLimited,
+                500..=599 => ErrorClass::Transient,
+                _ => ErrorClass::Rejected,
+            },
+            Self::Transport(_) => ErrorClass::Transient,
+        }
+    }
+}
+
 impl From<reqwest::Error> for DiscoveryError {
     fn from(error: reqwest::Error) -> Self {
         Self::Transport(error.without_url())

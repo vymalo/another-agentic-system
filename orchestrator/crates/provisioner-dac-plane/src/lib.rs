@@ -106,6 +106,26 @@ pub enum Error {
     MissingEtag,
 }
 
+impl orch_core::Classify for Error {
+    fn class(&self) -> orch_core::ErrorClass {
+        use orch_core::ErrorClass;
+        match self {
+            Self::InvalidOrigin => ErrorClass::Invalid,
+            Self::Transport(_) => ErrorClass::Transient,
+            Self::Status(status) => match status.as_u16() {
+                401 => ErrorClass::Unauthenticated,
+                403 => ErrorClass::Forbidden,
+                404 => ErrorClass::NotFound,
+                409 | 412 => ErrorClass::Conflict,
+                429 => ErrorClass::RateLimited,
+                500..=599 => ErrorClass::Transient,
+                _ => ErrorClass::Rejected,
+            },
+            Self::MissingEtag => ErrorClass::Corrupt,
+        }
+    }
+}
+
 impl From<reqwest::Error> for Error {
     fn from(error: reqwest::Error) -> Self {
         Self::Transport(error.without_url())
