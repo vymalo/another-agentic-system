@@ -350,6 +350,27 @@ async fn an_endpoint_the_client_cannot_use_is_misconfigured_and_nothing_is_sent(
 }
 
 #[tokio::test]
+async fn an_endpoint_with_no_bearer_sends_no_authorization_header_at_all() {
+    // A server that wants no credentials (the network is the trust): the client sends no `Authorization`, not an
+    // empty one and not `Bearer` with nothing after it.
+    let server = FakeToolServer::spawn(FakeToolServerOptions::default()).await;
+    let client = McpToolClient::new().unwrap();
+    let endpoint = ToolServerEndpoint::new("open", server.url(), Duration::from_secs(10));
+    assert!(endpoint.bearer.is_none());
+    client.list_tools(&endpoint).await.unwrap();
+    client
+        .call_tool(&endpoint, &ToolCall::new("echo"))
+        .await
+        .unwrap();
+    let seen = server.seen();
+    assert!(!seen.is_empty());
+    for request in &seen {
+        assert!(request.bearer.is_none(), "{request:?}");
+        assert!(request.header("authorization").is_none(), "{request:?}");
+    }
+}
+
+#[tokio::test]
 async fn a_listing_is_read_on_every_request() {
     // Nothing is cached between requests: each lists again.
     let f = fixture(FakeToolServerOptions::default()).await;

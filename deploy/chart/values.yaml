@@ -533,13 +533,19 @@ orchestrator:
   # server's own tool names the relay may expose.
   toolServers:
     # Our search pod (webSearch). Reached over its Service, bearer `externalSecrets.properties.searchMcpToken`.
+    # A server's bearer is optional. It is sent when its AWS property is named (`externalSecrets.properties.searchMcpToken`,
+    # `context7ApiKey`); with the property set to "" (`--set externalSecrets.properties.searchMcpToken=`) the chart reads no key for
+    # that server: no property in the orchestrator's ExternalSecret, no file mounted, no `bearer` in its `toolServers` entry, and the
+    # orchestrator sends no `Authorization` header (not an empty one). For a server whose trust is the network, such as foundya from
+    # 0.3.0 behind a NetworkPolicy. Our own search pod needs its token: `webSearch.enabled` refuses an empty property.
     websearch:
       enabled: false
       name: Web search
       description: Search the web (Brave), and read a page.
       # EMPTY: the search pod of this release (`webSearch`). A URL (`http(s)://host[:port]/path`, no user name, password, query or
       # fragment) attaches an MCP search server that is not this release's pod instead, with no pod (ADR 0114): the
-      # same bearer (`externalSecrets.properties.searchMcpToken`, the property of that server's token) and the same tool names.
+      # same bearer (`externalSecrets.properties.searchMcpToken`, the property of that server's token, or "" for a server that wants none)
+      # and the same tool names.
       # E.g. foundya, http://foundya.<namespace>.svc:8080/mcp, which offers `web_search` and not `fetch`: set `tools: [web_search]`.
       # Refused together with `webSearch.enabled` (one source of search).
       url: ""
@@ -1180,6 +1186,7 @@ externalSecrets:
     braveApiKey: brave_api_key
     # The bearer that guards the search pod: read by it, by the orchestrator (with toolServers.websearch) and by the coder's
     # chart (its own properties), so the sides cannot differ. Random, at least 32 bytes (`openssl rand -hex 32`).
+    # EMPTY ("") only for `orchestrator.toolServers.websearch.url` with no pod: that server is sent no bearer (see `orchestrator.toolServers`).
     searchMcpToken: search_mcp_token
     # The bearer of the browser's obscura sidecar (browser.enabled), read by the sidecar and by the agent beside it, nothing else. Random,
     # at least 32 bytes (`openssl rand -hex 32`): obscura refuses a shorter one.

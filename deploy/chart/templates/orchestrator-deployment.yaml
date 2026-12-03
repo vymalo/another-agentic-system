@@ -209,11 +209,11 @@ spec:
                 path: model-base-url
               {{- end }}
               {{- end }}
-              {{- if include "agentic.toolServer.websearch" . }}
+              {{- if include "agentic.toolServer.websearch.bearer" . }}
               - key: search-mcp-token
                 path: search-mcp-token
               {{- end }}
-              {{- if include "agentic.toolServer.context7" . }}
+              {{- if include "agentic.toolServer.context7.bearer" . }}
               - key: context7-api-key
                 path: context7-api-key
               {{- end }}
