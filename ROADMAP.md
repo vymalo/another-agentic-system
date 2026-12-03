@@ -1,123 +1,185 @@
-# Roadmap to launch
+# Roadmap
 
-The front door for all four repositories of the another-agentic family: where the project is going, what is left,
-and where you can help. *Checked 2026-11-21; agent-team recounted 2026-11-27; per-repository gaps read 2026-11-28.*
+This is the roadmap of another-agentic-system: the orchestrator, the chat and its web app, the deploy chart, the
+compose stack and the releases. It says where this repository is going, what is left, and where you can help.
+*Checked 2026-11-21; agent-team recounted 2026-11-27; per-repository gaps read 2026-11-28.*
 
-## What this is
+The other repositories of the family keep their own roadmaps:
+[another-adam-rs](https://github.com/vymalo/another-adam-rs/blob/main/docs/reference/roadmap.md),
+[another-agentic-platform](https://github.com/vymalo/another-agentic-platform/blob/main/ROADMAP.md) and
+[another-agentic-images](https://github.com/vymalo/another-agentic-images/blob/main/ROADMAP.md).
+The ADRs this page names are listed in [arc42 section 9](docs/architecture/09-architecture-decisions.md).
 
-Four repositories make one product. Each name below is short for the repository in the same row.
+The goal is a coder that an operator can offer to many people at once. In these repositories that needs four things.
+Each is a milestone below:
 
-| Short name | Repository | Role |
-|---|---|---|
-| **sys** | [another-agentic-system](https://github.com/vymalo/another-agentic-system) | The orchestrator (Rust, one Postgres event log) and the chat surface (Next.js). It also holds this roadmap and the epics. |
-| **adam** | [another-adam-rs](https://github.com/vymalo/another-adam-rs) | The durable agent framework, and the coder: an agent that takes a coding task to a verified pull request. |
-| **plat** | [another-agentic-platform](https://github.com/vymalo/another-agentic-platform) | The Kubernetes operator and the Platform API that run agents as services. |
-| **img** | [another-agentic-images](https://github.com/vymalo/another-agentic-images) | The toolchain container images that agents work in. |
-
-The goal is a coder that an operator can offer to many people at once. In these repositories that needs four things,
-and each is a milestone below. They are isolation between people (M1) and a record and a limit of what each person
-uses (M2). They are also a platform that holds the load (M4), and data protection and trust (M5). Six further milestones, M6 to M11, take
-their goals from the feature list of a durable-actor platform ([below](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/ROADMAP.md#milestones-from-rivets-feature-list)).
+- isolation between people (M1);
+- a record and a limit of what each person uses (M2);
+- a platform that holds the load (M4);
+- data protection and trust (M5).
 
 Running a service on these building blocks, and everything about it beyond the code, is the business of whoever runs
 it. That part is not open source; it left this roadmap on 2026-11-15, and M3 keeps its number and nothing else.
-
-**adam-rs is the coder** (the owner, 2026-11-19). OpenCode is no longer used, except as the baseline the benchmark
-measures adam against.
 
 ## Where we are, honestly
 
 - **The MVP is complete against its build order, and proven on mocks only.** Scripted models, WireMock agents, a mock
   GitHub, a mock sign-in. No live model, GitHub.com or live web page was used in any proof. Complete is not
   accepted: the owner, who judged the first build not ready on 2026-10-01, has not tried this state. See
-  [`docs/vision.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/vision.md) and [`docs/mvp.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md).
-- **The first isolation step is merged:** [adam#117](https://github.com/vymalo/another-adam-rs/pull/117) makes a run pod
-  see only its own run (adam ADR 0041). Its known limits are the first tickets of M1.
+  [`docs/vision.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/vision.md) and
+  [`docs/mvp.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md), in their last public version.
 - **Nothing has been measured live.** No load test, no cost per person.
 - **There is no launch date.** The order below is the order of dependencies, not a schedule.
 
-## Next
+## Progress
 
-1. Finish the open work that needs no cluster: agent-team's web and push notifications (sys#377, sys#384), `v0.10.0`'s release run, release channels R1 (plat#198).
-2. Run the first live loop: one real model, GitHub.com and an identity provider through the chat. Then run the coder to a pull request (sys#202, sys#203, sys#205).
-3. Get a real cluster, and prove on it: the chain, gVisor on a real node (plat#54), a restore (sys#151), then the load test (sys#290).
-4. Build M1's cross-repository pieces in order: ADR 0064 (sys#278), the coder's access check, no key in run pods (adam#119).
-5. Then scale to zero end to end (ANR-1068, ANR-1200) and release channels R2 to R4.
+*Measured 2026-11-21.* "Done" means built and proven on mocks, scripted models, kind or CI. Nothing runs live yet. A
+share is a count of merged items against the items of a plan, not effort. A row marked *estimate* is the maintainers'
+judgement, with no count behind it.
 
-## Every open ticket, by step
-
-*Read on 2026-11-19: 99 open issues across the four repositories; 96 on 2026-11-21, after the closings in the last row.* Each ticket is in one row, at its earliest step; an
-epic that spans steps says the rest in its note. The epics and their tickets stay the live lists.
-
-| Step | Tickets | Note |
+| Goal or step | Progress | Basis |
 |---|---|---|
-| **Layer 1** | none | the gateway and the sign-in are the deployment's own |
-| **Layer 2 (R1)** | epics sys#334 (B1, S8 to S10), sys#336 (slices 1, 2), sys#338 (slice 4), sys#377, sys#384; sys#294, sys#151, sys#149; the human tests sys#202, sys#205, sys#204 and adam#102, re-run on the new deployment; the milestone epics sys#274, sys#276, sys#277 for their layer 2 parts | the musts of [Layer 2](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/ROADMAP.md#layer-2-r1-chat-in-production) |
-| **Now, no gate** | sys#380 (A2UI v1.0, starts now); sys#389 and sys#390 (the benchmark, before smoke test 4); the started and exempt epics sys#332, sys#333, sys#335 (its slices about agents), sys#344, sys#345, sys#359, sys#387; of sys#359, sys#361, sys#362, sys#368, sys#369, sys#370, sys#371, sys#373, sys#374; the good first issues sys#297, adam#129, plat#37, img#13 | [Work that keeps going](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/ROADMAP.md#work-that-keeps-going-with-no-release-gate) |
-| **R2** | sys#382 (E2 to E6; E1 may land earlier) | most of R2's musts are adam ADR 0047's slices under sys#387 |
-| **R3** | sys#273, sys#278, sys#279, adam#121, sys#280, adam#122, adam#123, adam#119, plat#54 (M1); sys#282 and sys#170 (limits before a run); sys#291, sys#292, adam#127 (M4); sys#295 (M5); sys#341 (step 1); sys#363, sys#364, sys#367 (only if the load test asks); sys#203 (the coder from chat to a pull request, live) | the musts of [R3](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/ROADMAP.md#r3-agents-in-the-cloud-safe-for-many-people) |
-| **Later** | sys#337, sys#339, sys#342, sys#144, sys#155, sys#157, sys#208 | [Waits for a later release](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/ROADMAP.md#waits-for-a-later-release-or-not-planned) |
-| **Closed** (were proposed to close; all closed by 2026-11-21) | done: sys#360 (adam#201), sys#365 (adam#206), adam#52, adam#53, adam#54 (after a check); dropped or cut: sys#366, sys#340, sys#343, the post-MVP epic sys#146 with sys#160 to sys#169 and sys#171 (sys#170 moves to R3); superseded: sys#162 (by sys#384), sys#167 (by sys#359), sys#145 (by M5, sys#277), sys#159 (a fresh deployment keys people by `sub` by configuration), sys#222 to sys#226 (by the A2UI v1.0 cutover, sys#380); the first test deployment, which is down: sys#143, sys#148, sys#158, sys#206, sys#207, sys#209, adam#101 | read from the issues on 2026-11-21: every ticket named in the row is closed |
+| **LibreChat-grade** | 37% | 13 of the 35 slices of ADR 0067. The chat slices that are not about agents are paused |
+| **Client-agnostic APIs** | about 25% (estimate) | The chat API is about 15%: 0 of the 8 gaps of [sys#336](https://github.com/vymalo/another-agentic-system/issues/336) are closed, and there is no reference client |
+| **Layer 2 (R1)** | about 11% | 2.0 of the 18 must rows of [Layer 2](#layer-2-r1-chat-in-production): A2UI v1.0 is 7 of 7 slices ([sys#380](https://github.com/vymalo/another-agentic-system/issues/380)), and the chat and browser agents run a current adam (one row). Agent-team is 0 of 9 slices ([sys#377](https://github.com/vymalo/another-agentic-system/issues/377)), with 3 begun on 2026-11-27; push 0 of 9 ([sys#384](https://github.com/vymalo/another-agentic-system/issues/384)). Exit criteria: 0 of 11 |
+
+## What is missing, incomplete and long
+
+*Read on 2026-11-28 from `main`.* Every repository builds and passes its own CI. **Nothing has run against a live
+model, GitHub.com, a real identity provider or a real cluster.**
+
+**Built and proven.** The log, dispatcher, A2A client, share, delete, usage ledger, secret stores and artifact stores.
+Also the chart, backups on kind, and the 37 scenarios of `dev/e2e-all.sh` (green in CI on 2026-11-27). The
+[features table](README.md#features) has every row.
+
+| Missing: not started | What it is | Card |
+|---|---|---|
+| The agent knows who the person is, and a linked GitHub account | ADR 0064, accepted 2026-11-24; nothing built | [sys#278](https://github.com/vymalo/another-agentic-system/issues/278), [#279](https://github.com/vymalo/another-agentic-system/issues/279) |
+| A network tier per message | ADR 0062, accepted 2026-11-26; nothing built | ANR-1290 (the ADR) |
+| A model endpoint per thread, for agents that do not sign their calls | ADR 0063; shape still proposed; nothing built | ANR-994 (the ADR) |
+| The admin dashboard in the web | ADR 0045: only its first decision (who may use an agent) is built | no card yet |
+| Temporary chats, tags, import, an artifacts panel, French; the components List, Stepper and Web view; trusted components | ADR 0067, ADR 0083; the chat slices not about agents are paused | [sys#335](https://github.com/vymalo/another-agentic-system/issues/335) |
+| Schedules, projects, missions, an inspector, a terminal client, cold threads, regions | Decided or proposed, nothing built | [sys#342](https://github.com/vymalo/another-agentic-system/issues/342) (missions); [sys#402](https://github.com/vymalo/another-agentic-system/issues/402) to [#407](https://github.com/vymalo/another-agentic-system/issues/407) (M6 to M11) |
+
+| Incomplete: started, or built but unproven | What proves it, or what has never run | Card |
+|---|---|---|
+| Sign-in and roles | `dev/rbac-e2e.sh` through the real oauth2-proxy, with a mock issuer; a real identity provider has never been used | [sys#294](https://github.com/vymalo/another-agentic-system/issues/294) |
+| Limits per person before a run | Per-role limits and a messages-per-minute refusal only; the rest of the record is not built (ADR 0081) | [sys#282](https://github.com/vymalo/another-agentic-system/issues/282) |
+| Signed prompts | Ports, a statement builder and a test signer; no signing app (ADR 0087) | [sys#294](https://github.com/vymalo/another-agentic-system/issues/294) |
+| Agent-team | The core's ledger, its hand-off gate and the presets API; the web draws no team | [sys#377](https://github.com/vymalo/another-agentic-system/issues/377) |
+| Push notifications | The core folds the intents from the log; no devices, routes or delivery | [sys#384](https://github.com/vymalo/another-agentic-system/issues/384) |
+| Attachments; memory | Attachments: the server half, no control in the web. Memory: the core's types and rules only | [sys#335](https://github.com/vymalo/another-agentic-system/issues/335) |
+| The orchestrator embedded in an application, on SQLite | The SQLite store and a killed application resuming, in CI; local agents and the target builds are not finished (E5) | [sys#382](https://github.com/vymalo/another-agentic-system/issues/382) |
+| The SQL adapters keep their rules in the database | Slices P0 and P1 merged on 2026-11-27; the rest of ADR 0107 is open | ANR-1149 |
+| Retention | Idle threads are erased after 90 days; files, the local journal and the inbox are not swept (ADR 0094) | no card yet |
+| Releases | `v0.10.0` is tagged; its release run (images and chart) was still queued at 00:30Z. No tag has yet run `release.yml` to the end (ADR 0106). Since then, `v0.11.0` to `v0.13.0` were tagged, the last on 2026-12-02 (read from the tags on 2026-12-03) | no card yet |
+| Desktop and mobile apps | An unsigned Linux bundle is built in CI; the mobile release has not succeeded | no card yet |
+
+**Needs more time.** The first live run needs a real model, GitHub.com, an identity provider and the owner trying it
+([sys#202](https://github.com/vymalo/another-agentic-system/issues/202),
+[#205](https://github.com/vymalo/another-agentic-system/issues/205)). The load test needs a real cluster and a named
+first bottleneck.
+
+## Production in two layers, then two releases
+
+*Agreed with the owner on 2026-11-19.* A new feature is started when it is on a step's list; work already started
+keeps going to its end, with no gate. There are no dates; the order is the order of dependencies. Layer 1, the model
+gateway in production, is the deployment's own and needs no ticket here.
+
+### Layer 2 (R1): chat in production
+
+People sign in and chat on the web and the desktop, and answers stream. History follows them across devices, and the
+orchestrator counts usage per person. Several agents work together in one chat (agent-team). A push tells the person
+when a run waits for them or ends. What this repository must build for it:
+
+- The chart runs the orchestrator without its own web and edge (new ticket).
+- A person's token forwarded by that peer is accepted by configuration of `auth.jwt` alone.
+- **The credential broker's first part** (sys#334 slice B1).
+- **The injector**: Agent Router with Authorino in front (sys#334 S9). A spike comes first: that the added header
+  reaches the model endpoint is *unverified*. The `chat` and `browser` agents
+  reach the model endpoint only through Agent Router (sys#334 S10).
+- **A model credential per run, held by no one but the vault** (new ticket, ADR first).
+- The orchestrator shows the over-limit pause: a thread state and an AG-UI event with the typed reason (new ticket).
+- The orchestrator's own model calls go through Agent Router with the person's credential
+  ([sys#338](https://github.com/vymalo/another-agentic-system/issues/338) slice 4).
+- A second client forks, edits and regenerates safely (sys#336 slices 1, 2).
+- The chat contract cannot break silently: CI fails on an incompatible change to `docs/api/chat-api.yaml` or the
+  AG-UI goldens without a version note (new ticket).
+- Delete my account ([sys#294](https://github.com/vymalo/another-agentic-system/issues/294)).
+- Backups that restore: one restore of a live database into a new cluster returns a seeded thread. They passed on kind
+  and were never restored on a real deployment ([sys#151](https://github.com/vymalo/another-agentic-system/issues/151)).
+- **Agent-team** (sys#377, ADR 0074), **A2UI v1.0** (sys#380, ADR 0075; built on mocks, 7 of 7 slices on 2026-11-21)
+  and **push notifications** (sys#384, ADR 0077). All three hold this exit (the owner, 2026-11-19).
+
+**Exit criteria**, measured on a real deployment with a real model:
+
+1. For 7 days, the owner and at least 3 people outside the maintainers chat on it.
+2. No model call is made without a person's credential, in the model endpoint's own record, and no agent holds a model key.
+3. The person's usage record and the model endpoint's own record agree, call for call, 7 days running.
+4. A person over their limit sees the pause, and the same run continues once the limit is lifted.
+5. `dev/rbac-e2e.sh` passes against the deployment, and the restore drill has passed.
+6. The human tests sys#202 and sys#205 pass on the deployment.
+7. The orchestrator adds at most 1 s at p95 between a message accepted and the agent's first model request.
+8. Agent-team's end-to-end is green, and one live hand-off between two agents, approved by a person, is recorded.
+9. The owner tries the chat and accepts it (ADR 0037).
+10. A2UI v1.0 is the only dialect: sys#380's proofs are green, and nothing writes or relays v0.9.1.
+11. Push works: `dev/notify-e2e.sh` is green, and a real device receives one push with no word of the thread.
+
+### R2 and R3
+
+- **R2, agents on the person's computer.** This repository adds attachments: files and images in a message, at most
+  10 MiB (sys#335 slice 10). It also builds **the orchestrator as a library** in an application, beside an in-process
+  adam (ADR 0076; [sys#382](https://github.com/vymalo/another-agentic-system/issues/382) E2 to E6).
+- **R3, agents in the cloud, safe for many people.** All of M1 and M4, and the abuse controls (sys#295). A run is
+  refused before dispatch when the person is at their limit (sys#282). The coder goes from chat to a pull request, live
+  (sys#203).
+
+### Waits for a later release, or not planned
+
+| Work | Verdict | Why |
+|---|---|---|
+| Missions, then federation ([sys#342](https://github.com/vymalo/another-agentic-system/issues/342)) | After R3 | They need cloud agents, limits and sys ADR 0064 first |
+| Windows: browser frames, web and phone previews ([sys#339](https://github.com/vymalo/another-agentic-system/issues/339)) | After R3 | No release needs them |
+| Memory, then its refinement ([sys#337](https://github.com/vymalo/another-agentic-system/issues/337)) | Memory after R2; refinement after R3 | Not needed to run R1 or R2 |
+| The API gaps 3 to 8 and the reference client ([sys#336](https://github.com/vymalo/another-agentic-system/issues/336)) | Later | A person's own MCP servers are not in R1 |
+
+Not planned: diagrams as a UI catalog component (sys#340), and search by meaning (sys#343), since word search is built.
+
+## Milestones
+
+M1 comes before M2. M4 and M5 run alongside and can start now. Launch needs all four. Each has an epic in this
+repository, which holds the live list of its tickets. M6 to M11 are milestones of capability, not of launch.
+
+| Milestone | Goal | Epic, and progress on 2026-11-21 |
+|---|---|---|
+| **M1: A coder that is safe for many people** | In production, one person's run cannot read, change or act on another person's work, or reach the coder's secrets | [sys#273](https://github.com/vymalo/another-agentic-system/issues/273), 5 of 13 tickets closed; here: sys#278 (agree ADR 0064), sys#279 (the person assertion and GitHub linking), sys#280 (prove the whole chain on mocks) |
+| **M2: Usage and limits per person** | Know what each person uses, in model tokens and sandbox time, and refuse a run before it starts when the person is over their limit or has too many runs at once | [sys#274](https://github.com/vymalo/another-agentic-system/issues/274), 4 of 5 closed; left: [sys#282](https://github.com/vymalo/another-agentic-system/issues/282) |
+| **M4: Scale and operations** | The databases, the dispatcher and the run pods hold about 200 runs at once at peak, and someone is told before they run out | [sys#276](https://github.com/vymalo/another-agentic-system/issues/276), 1 of 4 closed; sys#290, sys#291, sys#292 |
+| **M5: Data protection and trust** | Let people delete their data, and keep a deployment that is open to many people from being abused | [sys#277](https://github.com/vymalo/another-agentic-system/issues/277); neither "Delete my account" (sys#294) nor the abuse controls (sys#295) is done |
+| **M6 to M11** | Durable work primitives, sleep and wake, an inspector, agent conversations, sandboxed execution, operations | [sys#402](https://github.com/vymalo/another-agentic-system/issues/402) to [sys#407](https://github.com/vymalo/another-agentic-system/issues/407); M6 has 3 of 6 gaps ticked, M7 to M11 none |
 
 ## Good first issues
 
-Small, outside any epic, and explained in the issue. Each also carries `help wanted`.
-
-| Issue | Repo | Size | What it takes |
-|---|---|---|---|
-| [The coder reads a repository's package.json without following links](https://github.com/vymalo/another-adam-rs/issues/128) | adam | S | Rust. Use `safe_fs` and add a test |
-| [Move GitHub Actions off Node 20](https://github.com/vymalo/another-adam-rs/issues/129) | adam | S | Update the `actions/*` majors |
-| [Move GitHub Actions off Node 20](https://github.com/vymalo/another-agentic-system/issues/297) | sys | S | The same, in this repository |
-| [Move GitHub Actions off Node 20](https://github.com/vymalo/another-agentic-platform/issues/37) | plat | S | The same, in this repository |
-| [Move GitHub Actions off Node 20](https://github.com/vymalo/another-agentic-images/issues/13) | img | S | The same, in this repository |
+| Issue | Size | What it takes |
+|---|---|---|
+| [Move GitHub Actions off Node 20](https://github.com/vymalo/another-agentic-system/issues/297) | S | Update the `actions/*` majors |
 
 ## Decisions waiting on the owner
 
 Anyone may comment on these in the issue or the pull request. The owner decides.
 
-**Tickets labelled `owner-decision`**
-
-| Ticket | Milestone | What is to decide |
-|---|---|---|
-| [adam#119](https://github.com/vymalo/another-adam-rs/issues/119) | M1 | Build adam ADR 0038: no model key in run pods |
-| [sys#278](https://github.com/vymalo/another-agentic-system/issues/278) | M1 | Agree sys ADR 0064: the person reaches the agent and links their GitHub |
-| [adam#123](https://github.com/vymalo/another-adam-rs/issues/123) | M1 | The package cache: per person, or read-only in run pods |
-| [plat#54](https://github.com/vymalo/another-agentic-platform/issues/54) | M1 | gVisor for run pods: run pods only at first, required when set, BuildKit and Podman refused with it until proven (plat P-040) |
-| [sys#282](https://github.com/vymalo/another-agentic-system/issues/282) | M2 | The limits that the check enforces |
-
-**Proposed decisions.** Their ADRs say *proposed*: the owner has not confirmed them. Status as written in each ADR on
-2026-10-18.
-
-| Decision | Where it stands |
-|---|---|
-| [sys ADR 0064](docs/architecture/09-architecture-decisions.md): the person reaches the agent and links their GitHub | Proposed 2026-10-18. Nothing is built. Fifteen decisions for the owner to confirm, and open questions 85 to 89 |
-| [adam ADR 0041](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0041-a-run-pod-sees-only-its-own-run.md#decisions-for-the-owner-to-confirm): a run pod sees only its own run | Proposed, and built in [adam#117](https://github.com/vymalo/another-adam-rs/pull/117). Eight decisions for the owner to confirm, and [known limits](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0041-a-run-pod-sees-only-its-own-run.md#known-limits-not-built) that M1 closes |
-| [plat §60a](https://github.com/vymalo/another-agentic-platform/blob/main/docs/architecture/10-control-plane-and-crds.md#60a-admin-dashboard-v0): the admin dashboard v0 | Each slice lists its decisions "for the owner to confirm" in the section. They are not copied here |
-| [sys ADR 0037](docs/architecture/09-architecture-decisions.md): the MVP is complete against its build order | Proposed until the owner has tried the stack and agrees |
-| [sys ADR 0042](docs/architecture/09-architecture-decisions.md): the thread list is the owner's | Proposed. Built on mocks, with drag and drop outstanding |
-| [sys ADR 0043](docs/architecture/09-architecture-decisions.md): deleting a thread erases it | Proposed. Built on mocks, backend and web |
-| [sys ADR 0047](docs/architecture/09-architecture-decisions.md): one UI for web, desktop and mobile | The direction is accepted. The rest is proposed. Token storage on the desktop is the owner's to confirm |
-| [sys ADR 0059](docs/architecture/09-architecture-decisions.md): a thread opens at its end | Proposed and built. The owner has not tried it |
-| [sys ADR 0060](docs/architecture/09-architecture-decisions.md): a bounded copy of recent threads on the client | Proposed. Design only |
-| [sys ADR 0061](docs/architecture/09-architecture-decisions.md): the access tier | Proposed. The orchestrator and the web are built against mocks |
-| [sys ADR 0062](docs/architecture/09-architecture-decisions.md): the network tier | Accepted 2026-11-26, with two amendments. Nothing is built |
-| [sys ADR 0063](docs/architecture/09-architecture-decisions.md): a model endpoint per thread | Kept 2026-11-26 for agents that are not adam and do not sign their calls (shape still proposed). Nothing is built |
+- [sys#278](https://github.com/vymalo/another-agentic-system/issues/278) (M1): agree sys ADR 0064, the person reaches
+  the agent and links their GitHub.
+- [sys#282](https://github.com/vymalo/another-agentic-system/issues/282) (M2): the limits that the check enforces.
+- ADRs that were still proposed on 2026-10-18: 0037, 0042, 0043, 0047, 0059, 0060 and 0061. Arc42 section 9 gives
+  their titles.
 
 ## How to help
 
 1. **Pick an issue.** Start with a [good first issue](#good-first-issues) or a `help wanted` ticket of a milestone.
-   The "Who and when" column says what an issue needs first.
-2. **Claim it** by commenting on the issue. One person per ticket at a time. If you stop, say so, so someone else can
-   take it.
-3. **Agree the approach first** on tickets that ask for it: the large ones, the security ones, and any marked
-   "design first". Write the approach in the issue before you write code.
-4. **Follow the repository's contributing guide:**
-   [sys](CONTRIBUTING.md),
-   [adam](https://github.com/vymalo/another-adam-rs/blob/main/CONTRIBUTING.md),
-   [plat](https://github.com/vymalo/another-agentic-platform/blob/main/CONTRIBUTING.md),
-   [img](https://github.com/vymalo/another-agentic-images/blob/main/CONTRIBUTING.md).
-   Open a pull request against `main`. A maintainer merges it when CI is green. AI-assisted work is welcome and is
-   declared in the pull request.
+2. **Claim it** by commenting on the issue. If you stop, say so, so someone else can take it.
+3. **Agree the approach first** on the large tickets, the security ones, and any marked "design first".
+4. **Follow the [contributing guide](CONTRIBUTING.md).** AI-assisted work is welcome and is declared in the pull request.
 5. **Report a security problem privately,** never in a public issue: [SECURITY.md](SECURITY.md).
 
 ## Keeping this current
@@ -125,40 +187,3 @@ Anyone may comment on these in the issue or the pull request. The owner decides.
 The epics hold the live ticket lists, so this page does not repeat what they track. Change `ROADMAP.md` when a
 milestone, an epic or the order changes. A pull request that finishes a milestone updates this file in the same pull
 request.
-
-## The full description
-
-The done work, the progress and the history of this roadmap are kept by the owner in a private context repository.
-These sections of it are not on this page:
-
-- Progress
-- The goals
-- The steps
-- What is missing, incomplete and long, repository by repository
-- sys: the orchestrator and the chat
-- adam: the agent framework and the coder
-- plat: the operator and the Platform API
-- img: the toolchain images
-- Production in two layers, then two releases
-- Layer 1: the model gateway in production
-- Layer 2 (R1): chat in production
-- R2: agents on the person's computer
-- R3: agents in the cloud, safe for many people
-- Work that keeps going, with no release gate
-- Waits for a later release, or not planned
-- Three quality goals, alongside the milestones
-- Tracks, one epic each
-- How the work is organised
-- How the milestones depend on each other
-- M1: A coder that is safe for many people
-- M2: Usage and limits per person
-- M3: Not in these repositories
-- M4: Scale and operations
-- M5: Data protection and trust
-- Milestones from Rivet's feature list
-- M6: Durable work primitives
-- M7: Sleep and wake
-- M8: Inspector and developer tools
-- M9: Agent conversations
-- M10: Sandboxed execution
-- M11: Operations
