@@ -77,6 +77,32 @@ jobs:
         run: node tools/agents/sync.mjs --check
       - name: Check that no tracked file names a private repository
         run: sh tools/check-private-names.sh
+      - name: mise.toml pins the tool versions CI uses
+        # `mise install` gives a developer the toolchain of the checks; a pin that drifted from CI's would pass or fail
+        # there and not here. Each pin is read from the file CI reads. shellcheck has no such file (the runner image's).
+        run: |
+          set -eu
+          fail=0
+          pin() { sed -nE "s#^\"?$1\"? = (\"([^\"]*)\"|\{ version = \"([^\"]*)\".*)\$#\2\3#p" mise.toml; }
+          expect() { # <mise.toml key> <the versions CI uses, one per line> <where CI reads them>
+            got=$(pin "$1")
+            if [ "$(printf '%s\n' "$2" | sort -u | grep -c .)" -ne 1 ] || [ "$got" != "$2" ]; then
+              echo "::error file=mise.toml::$1 is '${got:-missing}', $3 says: $(printf '%s' "$2" | sort -u | tr '\n' ' ')"
+              fail=1
+            fi
+          }
+          toolchains=$(sed -nE 's/^channel = "([^"]+)"$/\1/p' orchestrator/rust-toolchain.toml apps/tauri/src-tauri/rust-toolchain.toml)
+          installs=$(sed -nE 's/.*rustup toolchain install ([0-9][0-9.]*).*/\1/p' .github/workflows/*.yml)
+          expect rust "$(printf '%s\n%s\n' "$toolchains" "$installs" | sort -u)" "the rust-toolchain.toml files and the workflows' rustup installs"
+          expect node "$(sed -nE 's/^ *node-version: "?([0-9]+)"?$/\1/p' .github/workflows/*.yml | sort -u)" "setup-node in the workflows"
+          expect aqua:pnpm/pnpm "$(sed -nE 's/.*"packageManager": "pnpm@([^"]+)".*/\1/p' web/package.json apps/tauri/package.json | sort -u)" "packageManager in web/ and apps/tauri/"
+          expect aqua:helm/helm "$(sed -nE 's/^ *HELM_VERSION: "?v([0-9.]+)"?$/\1/p' .github/workflows/*.yml | sort -u)" "HELM_VERSION in the workflows"
+          expect aqua:yannh/kubeconform "$(sed -nE 's/^ *KUBECONFORM_VERSION: "?v([0-9.]+)"?$/\1/p' .github/workflows/deploy.yml)" "deploy.yml"
+          # cargo-deny comes inside cargo-deny-action: mise.toml names the action's commit next to the version it ships.
+          for sha in $(grep -ho 'cargo-deny-action@[0-9a-f]\{40\}' .github/workflows/*.yml | sort -u); do
+            grep -qF "$sha" mise.toml || { echo "::error file=mise.toml::the workflows run $sha; check its cargo-deny version and name the commit in mise.toml"; fail=1; }
+          done
+          exit "$fail"
       - name: The change rules are shellcheck-clean
         # The same linter the dev scripts get (compose.yml). They decide which jobs run, so they are held to it here,
         # where every pull request runs.
