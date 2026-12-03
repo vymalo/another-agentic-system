@@ -388,11 +388,9 @@ if (pairs === 0) failures.push('.agents/docs:1 no pair checked: the agents\' pag
 // counted: the changelog, licence texts, vendored skills (a `skills/` folder under a dot folder), the generated site, and
 // the agents' runtime prompts (dev/coder/agent/, dev/agents/, deploy/chart/files/), which are inputs, not docs. A page
 // still over the limit is named in OVER_LIMIT until it is split, and must leave the list once it is under it, so the
-// list can only shrink. The docs/api/ pages are there because tests and the site's tools read them as they are;
-// ROADMAP.md stays one public page by the owner's rule until it is split.
+// list can only shrink. The docs/api/ pages are there because tests and the site's tools read them as they are.
 const PAGE_WORDS = 2400;
 const OVER_LIMIT = new Set([
-  'ROADMAP.md',
   'docs/api/README.md',
   'docs/api/access-tier-v1.md',
   'docs/api/agui.md',
