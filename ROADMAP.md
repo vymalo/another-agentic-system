@@ -5,7 +5,7 @@ compose stack and the releases. It says where this repository is going, what is 
 *Checked 2026-11-21; agent-team recounted 2026-11-27; per-repository gaps read 2026-11-28.*
 
 The other repositories of the family keep their own roadmaps:
-[another-adam-rs](https://github.com/vymalo/another-adam-rs/blob/main/docs/reference/roadmap.md),
+[another-adam-rs](https://github.com/vymalo/another-adam-rs/blob/main/ROADMAP.md),
 [another-agentic-platform](https://github.com/vymalo/another-agentic-platform/blob/main/ROADMAP.md) and
 [another-agentic-images](https://github.com/vymalo/another-agentic-images/blob/main/ROADMAP.md).
 The ADRs this page names are listed in [arc42 section 9](docs/architecture/09-architecture-decisions.md).

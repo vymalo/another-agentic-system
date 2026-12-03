@@ -203,7 +203,7 @@ A chat of a project starts from the project's values. Each rule below is a funct
    **first** id (*proposed*; see [Open](../architecture/09-architecture-decisions.md)). A chat with no project has no project layer.
    This chooses a *server*. A model **alias** a person picks ([`model-pick-v1.md`](model-pick-v1.md)) is a different choice, the agent's.
 2. **The instructions:** the project's `instructions` are read **first**, then each repository's own `AGENTS.md` (else `CLAUDE.md`), in the
-   project's order of repositories. The project's text grants no tool and no tier, as a repository's file does not ([adam-rs ADR 0044](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0044-paged-tools-a-stable-prompt-prefix-a-plan-skills-commands-and-project-context.md),
+   project's order of repositories. The project's text grants no tool and no tier, as a repository's file does not ([adam-rs ADR 0044](https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0044-paged-tools-a-stable-prompt-prefix-a-plan-skills-commands-and-project-context.md),
    decision 10: *unverified* here, not re-read on 2026-11-24). **How the text reaches the agent** (A2A metadata or the agent's folder) is *unverified* and
    [Open](../architecture/09-architecture-decisions.md).
 3. **The access tier** of a message:

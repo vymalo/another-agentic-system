@@ -2,7 +2,7 @@
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/commands/v1`
 - **Status:** 🧪 experimental · **proposed (2026-11-19).** The feature is the owner's decision of 2026-11-14 (adam-rs
-  [ADR 0044](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0044-paged-tools-a-stable-prompt-prefix-a-plan-skills-commands-and-project-context.md), decision 9, which puts this contract here);
+  [ADR 0044](https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0044-paged-tools-a-stable-prompt-prefix-a-plan-skills-commands-and-project-context.md), decision 9, which puts this contract here);
   the shape of this page is proposed with [ADR 0079](../architecture/09-architecture-decisions.md).
   **Built:** on the agent's side, adam-rs — the card entry
   (`crates/adam-a2a/src/extensions.rs`, `COMMANDS_EXTENSION`, `CommandInfo`, `ExtensionConfig::commands`) and the invocation
@@ -11,7 +11,7 @@
   2026-11-19); the web's `/` menu is built (`web/src/features/commands`, `web/src/features/slash`, proven on the web's mock server). Neither half has run against the other: nothing here was
   proved against a live agent. (Since 2026-11-27 `dev/commands-e2e.sh` is written to prove the card, the capabilities document and the expansion against the real coder; CI has not run it yet.)
 - **Decided in:** [ADR 0079](../architecture/09-architecture-decisions.md), and adam-rs
-  [ADR 0044](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0044-paged-tools-a-stable-prompt-prefix-a-plan-skills-commands-and-project-context.md) decision 9; the optional-extension pattern is
+  [ADR 0044](https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0044-paged-tools-a-stable-prompt-prefix-a-plan-skills-commands-and-project-context.md) decision 9; the optional-extension pattern is
   [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Defined by:** this system. **Served by:** agents that hold prompt templates of their own (adam-rs agents, from their
   `commands/` folder). **Used by:** the orchestrator, to list them to the web; the web, to draw a `/` menu and insert the text.
