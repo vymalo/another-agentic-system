@@ -23,7 +23,7 @@ The provisioner derives its URLs from the configured gateway origin, tenant, and
 The A2A client checks the JSON-RPC URL on every card read and refuses redirects.
 Other provisioners use their usual registry routes.
 
-The [orchestrator configuration reference](../../../docs/api/config.md#dacplaneprovisioner)
+The [orchestrator configuration reference](../../../docs/api/config/dac-plane-provisioner.md#dacplaneprovisioner)
 explains how to run dac-plane on its own or assign selected owners to it. Use the same
 configuration on the control plane and workers.
 

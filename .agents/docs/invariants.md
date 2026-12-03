@@ -26,19 +26,17 @@ OpenAI-compatible endpoints, named in the configuration (ADR 0005, ADR 0035).
 *(Amended by ADR 0015: `adam-host` is a git dependency, and a worker may host adam agents in-process behind the
 off-by-default feature `agent-local`; remote agents stay plain A2A.)*
 
-*(Amended by ADR 0124: a provisioner adapter for a host's management API, today dac-plane's Surface API, is
-allowed when it is its own crate behind the `AgentProvisioner` port and an off-by-default Cargo feature
-(`provisioner-dac-plane`), and passes `agent_provisioner_conformance!`. The agent it makes is still reached only over
-A2A by its card URL.)*
+*(Amended by ADR 0124: a provisioner adapter may call a host's management API, today dac-plane's Surface API.
+It lives in its own crate behind the `AgentProvisioner` port and the off-by-default feature `provisioner-dac-plane`.
+It passes `agent_provisioner_conformance!`. The agent it makes is still reached only over A2A by its card URL.)*
 
 **How to check.** `adam-host` and `adam-engine` are git dependencies of the workspace, pinned by rev
-(`orchestrator/Cargo.toml`); the only in-process host is the binary's `agent-local` feature, off by default
+(`orchestrator/Cargo.toml`). The only in-process host is the binary's `agent-local` feature, off by default
 (`orchestrator/bin/orchestrator/Cargo.toml`). A remote agent is still a card URL over plain A2A, through
-`orch-agent-a2a`; a model is still an OpenAI-compatible endpoint behind the `ChatModel` port
-(`orch-model-openai`). A change that adds any other agent host, gateway or SDK to a manifest contradicts this
-invariant: make it an optional, capability-detected extension (invariant 2), an off-by-default provisioner
-adapter under ADR 0124, or supersede ADR 0007. CI checks that `orch-provisioner-dac-plane` is absent from
-`cargo tree -p orchestrator -e normal`.
+`orch-agent-a2a`. A model is still an OpenAI-compatible endpoint behind the `ChatModel` port (`orch-model-openai`).
+Any other agent host, gateway or SDK in a manifest contradicts this invariant. Make it an optional,
+capability-detected extension (invariant 2) or an off-by-default provisioner adapter under ADR 0124, or supersede
+ADR 0007. CI checks that `orch-provisioner-dac-plane` is absent from `cargo tree -p orchestrator -e normal`.
 
 ## 2. Host conveniences are optional extensions (ADR 0008)
 
