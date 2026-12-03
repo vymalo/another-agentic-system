@@ -605,6 +605,24 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if and (has "thread-tools" .Values.orchestrator.surfaces) (not (include "agentic.agentListener" .)) -}}
 {{- fail (printf "auth.mode %s needs orchestrator.agentListener.enabled: true while the thread-tools surface is mounted: the agents call the thread tools, and on the port that reads the edge's stamp any of them could write one. The agents' listener gives them a port of their own, which reads no stamp (ADR 0122)" $mode) -}}
 {{- end -}}
+{{- /* The orchestrator trusts the stamp from the network alone (ADR 0122), so the chart renders an edge mode only with the policy that
+       makes that true: the NetworkPolicy on, the API port admitting the platform's edge (`networkPolicy.callers`) and nobody else, and
+       every agent on the agents' port. A BFF on the stamp's port could write a stamp; so could a pod listed both as a caller and as an
+       agent. */ -}}
+{{- if not (eq (toString .Values.networkPolicy.enabled) "true") -}}
+{{- fail (printf "auth.mode %s needs networkPolicy.enabled: true: the orchestrator trusts the edge's stamp from the network alone (ADR 0122), so the NetworkPolicy that admits only the edge's pods to the API port must be rendered" $mode) -}}
+{{- end -}}
+{{- if include "agentic.bff" . -}}
+{{- fail (printf "auth.mode %s refuses networkPolicy.bff: on the port that reads the edge's stamp any caller could write one. Name only the platform's edge's pods, in networkPolicy.callers (ADR 0122)" $mode) -}}
+{{- end -}}
+{{- /* With the edge off, the rule above already needs a caller: with no BFF, that is `networkPolicy.callers`, the edge's pods. */ -}}
+{{- range $i, $c := .Values.networkPolicy.callers -}}
+{{- range $j, $a := $.Values.networkPolicy.agentCallers -}}
+{{- if and (eq (toString $c.namespace) (toString ($a.namespace | default $.Release.Namespace))) (eq (toJson $c.matchLabels) (toJson $a.matchLabels)) -}}
+{{- fail (printf "networkPolicy.callers[%d] is also networkPolicy.agentCallers[%d]: with auth.mode %s a pod is either the edge (the API port, which reads the stamp) or an agent (the agents' port), never both (ADR 0122)" $i $j $mode) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- if and (eq $mode "jwt_or_edge") (ne (toString .Values.auth.userClaim) "sub") -}}
 {{- fail (printf "auth.mode jwt_or_edge needs auth.userClaim: sub, got %q: the edge names a person by the provider's sub, and a token that named them by another claim would make one person two owners (ADR 0119)" (toString .Values.auth.userClaim)) -}}
 {{- end -}}

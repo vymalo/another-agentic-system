@@ -88,7 +88,9 @@ auth:
   # Both edge modes need `edge.enabled: false`: this chart's Caddy edge does not strip a client's `x-edge-*` headers, so the
   # stamp must come from an external edge (another-edge) only. The orchestrator cannot tell who sent a stamp (ADR 0122): name
   # only that edge's pods in `networkPolicy.callers`, and turn on `orchestrator.agentListener` so the agents call a port of their
-  # own (both modes require it while thread-tools is mounted). `auth.edge` (`trustedPeers`) is gone: the chart refuses it.
+  # own (both modes require it while thread-tools is mounted). `auth.edge` (`trustedPeers`) is gone: the chart refuses it. The render
+  # also refuses an edge mode unless `networkPolicy.enabled`, with no `networkPolicy.bff`, and with no pod both in `callers` and in
+  # `agentCallers`: the CNI is then the only wall, so the policy must be there (tests/edge-stamp.values.yaml is the shape).
   # The development and header modes (`internal`, `proxy_header`, `jwt_or_proxy_header`) are refused: this chart deploys none.
   mode: jwt
   # `auth.defaultRole`: the role of a person whose credential names none of `roles`. null: such a person is refused (ADR

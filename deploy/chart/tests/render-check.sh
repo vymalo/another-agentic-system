@@ -3313,8 +3313,10 @@ check "edge stamp off by default: values.yaml says auth.mode jwt, no auth.edge, 
 check "edge stamp off by default: no auth.edge key" cfg_lacks '^  edge:$'
 
 # An edge mode needs this chart's edge off (the Caddy edge passes a client's `x-edge-*` headers through): the cases below are the
-# BFF-only shape (tests/bff-only.values.yaml: the web and the edge off, `userClaim: sub`), with the agents' listener on.
-render -f "$bff_values" --set auth.mode=jwt_or_edge --set orchestrator.agentListener.enabled=true --set auth.defaultRole=user
+# BFF-only shape (tests/bff-only.values.yaml: the web and the edge off, `userClaim: sub`) turned into an edge deployment
+# (tests/edge-stamp.values.yaml: the agents' listener on, the platform's edge the only caller, no BFF).
+edge_values="$chart/tests/edge-stamp.values.yaml"
+render -f "$bff_values" -f "$edge_values" --set auth.mode=jwt_or_edge --set orchestrator.agentListener.enabled=true --set auth.defaultRole=user
 config_of config.yaml "$cfg"
 check "auth.mode jwt_or_edge: auth.mode is jwt_or_edge" cfg_has '^  mode: jwt_or_edge$'
 check "auth.mode jwt_or_edge: the token is still read (auth.jwt, userClaim sub)" cfg_all '^  jwt:$' '^    userClaim: "sub"$'
@@ -3324,35 +3326,57 @@ check "auth.mode jwt_or_edge: the agents' listener is in the configuration" cfg_
 check "auth.mode jwt_or_edge: the ConfigMap's header says auth.mode and defaultRole are values" dhas ConfigMap another-agentic-orchestrator '^# .auth\.mode. and .defaultRole. are values \(ADR 0119\)\.$'
 check "auth.mode jwt_or_edge: the header no longer says they are not values" dlacks ConfigMap another-agentic-orchestrator 'are written here and are not values'
 
-render -f "$bff_values" --set auth.mode=edge --set orchestrator.agentListener.enabled=true --set auth.defaultRole=user
+render -f "$bff_values" -f "$edge_values" --set auth.mode=edge --set orchestrator.agentListener.enabled=true --set auth.defaultRole=user
 config_of config.yaml "$cfg"
 check "auth.mode edge: auth.mode is edge" cfg_has '^  mode: edge$'
 check "auth.mode edge: no auth.jwt (the orchestrator refuses a section that does nothing)" cfg_lacks '^  jwt:$'
 check "auth.mode edge: no auth.edge" cfg_lacks '^  edge:$|trustedPeers'
 # Without the thread tools there is no agent to keep off the API port, and no listener is needed.
-check "auth.mode edge without the thread tools needs no agents' listener" renders -f "$bff_values" --set auth.mode=edge --set auth.defaultRole=user --set 'orchestrator.surfaces={agui}'
+check "auth.mode edge without the thread tools needs no agents' listener" renders -f "$bff_values" -f "$edge_values" --set auth.mode=edge --set auth.defaultRole=user --set 'orchestrator.surfaces={agui}' --set orchestrator.agentListener.enabled=false
 
 refused_says "auth.mode jwt_or_edge needs edge.enabled: false: this chart's Caddy edge does not strip" "edge stamp: jwt_or_edge with this chart's edge on" --set auth.mode=jwt_or_edge --set auth.userClaim=sub --set orchestrator.agentListener.enabled=true --set auth.defaultRole=user
 refused_says "auth.mode edge needs edge.enabled: false: this chart's Caddy edge does not strip" "edge stamp: edge with this chart's edge on" --set auth.mode=edge --set orchestrator.agentListener.enabled=true --set auth.defaultRole=user
-refused_says "auth.mode edge needs orchestrator.agentListener.enabled: true while the thread-tools surface is mounted" "edge stamp: auth.mode edge with the agents on the API port" -f "$bff_values" --set auth.mode=edge
-refused_says "auth.mode jwt_or_edge needs orchestrator.agentListener.enabled: true while the thread-tools surface is mounted" "edge stamp: auth.mode jwt_or_edge with the agents on the API port" -f "$bff_values" --set auth.mode=jwt_or_edge --set auth.defaultRole=user
-refused_says 'auth.defaultRole: "admin" holds admin' "edge stamp: a default role that holds admin, with an edge mode" -f "$bff_values" --set auth.mode=jwt_or_edge --set orchestrator.agentListener.enabled=true --set auth.defaultRole=admin
+refused_says "auth.mode edge needs orchestrator.agentListener.enabled: true while the thread-tools surface is mounted" "edge stamp: auth.mode edge with the agents on the API port" -f "$bff_values" -f "$edge_values" --set auth.mode=edge --set orchestrator.agentListener.enabled=false
+refused_says "auth.mode jwt_or_edge needs orchestrator.agentListener.enabled: true while the thread-tools surface is mounted" "edge stamp: auth.mode jwt_or_edge with the agents on the API port" -f "$bff_values" -f "$edge_values" --set orchestrator.agentListener.enabled=false --set auth.mode=jwt_or_edge --set auth.defaultRole=user
+refused_says 'auth.defaultRole: "admin" holds admin' "edge stamp: a default role that holds admin, with an edge mode" -f "$bff_values" -f "$edge_values" --set auth.mode=jwt_or_edge --set orchestrator.agentListener.enabled=true --set auth.defaultRole=admin
 refused_says 'auth.defaultRole: "admin" holds admin' "edge stamp: a default role that holds admin, with jwt" --set auth.defaultRole=admin
 refused_says 'auth.defaultRole: "nobody" is not a role of auth.roles' "edge stamp: a default role auth.roles does not name" --set auth.defaultRole=nobody
 refused_says "auth.defaultRole must be null or the name of a role" "edge stamp: an empty default role" --set-string auth.defaultRole=
 refused_says "auth.mode must be jwt, jwt_or_edge or edge, got proxy_header" "edge stamp: a header mode" --set auth.mode=proxy_header
 refused_says "auth.mode must be jwt, jwt_or_edge or edge, got internal" "edge stamp: the development mode" --set auth.mode=internal
 refused_says "auth.edge is gone (auth.edge.trustedPeers, ADR 0122)" "edge stamp: the trusted peers of before, with jwt" --set 'auth.edge.trustedPeers={10.42.0.0/16}'
-refused_says "auth.edge is gone (auth.edge.trustedPeers, ADR 0122)" "edge stamp: the trusted peers of before, with an edge mode" -f "$bff_values" --set auth.mode=edge --set orchestrator.agentListener.enabled=true --set 'auth.edge.trustedPeers={10.42.0.0/16}'
-refused_says "auth.mode jwt_or_edge needs auth.userClaim: sub" "edge stamp: jwt_or_edge with the e-mail as the user" -f "$bff_values" --set auth.userClaim=email --set auth.mode=jwt_or_edge --set orchestrator.agentListener.enabled=true
+refused_says "auth.edge is gone (auth.edge.trustedPeers, ADR 0122)" "edge stamp: the trusted peers of before, with an edge mode" -f "$bff_values" -f "$edge_values" --set auth.mode=edge --set orchestrator.agentListener.enabled=true --set 'auth.edge.trustedPeers={10.42.0.0/16}'
+refused_says "auth.mode jwt_or_edge needs auth.userClaim: sub" "edge stamp: jwt_or_edge with the e-mail as the user" -f "$bff_values" -f "$edge_values" --set auth.userClaim=email --set auth.mode=jwt_or_edge --set orchestrator.agentListener.enabled=true
 
-# ---- The agents' listener (ADR 0122): off by default, the thread tools on a port of their own when on ----------------------
 # api_rule / agent_rule: the orchestrator's NetworkPolicy from its `ingress:` to the API port's line, and from there to the agents' port's.
+# same_objects <golden>: the orchestrator's Service and policies of the last render are the golden's, line for line, blank lines aside (helm
+# versions differ on the blank line that ends a document).
+same_objects() { sh "$chart/tests/golden/internal-objects.sh" < "$out" | grep -v '^$' > "$out.objects"; grep -v '^$' "$chart/tests/golden/$1" | cmp -s - "$out.objects"; }
 api_rule() { doc NetworkPolicy another-agentic-orchestrator | awk '/^  ingress:$/ { on = 1 } on { print } on && /^          port: 8080$/ { exit }'; }
 agent_rule() { doc NetworkPolicy another-agentic-orchestrator | awk 'done { print } /^          port: 8080$/ { done = 1 }' | awk '{ print } /^          port: 8082$/ { exit }'; }
 api_rule_lacks() { ! api_rule | grep -Eq -- "$1"; }
 api_rule_has() { api_rule | grep -Eq -- "$1"; }
 agent_rule_all() { r=$(agent_rule); for p in "$@"; do printf '%s\n' "$r" | grep -Eq -- "$p" || return 1; done; }
+agent_rule_lacks() { ! agent_rule | grep -Eq -- "$1"; }
+
+# ---- The NetworkPolicy an edge mode needs (ADR 0122): the API port admits the platform's edge alone ---------------------------
+# The orchestrator trusts the stamp from the network alone, so an edge mode renders only with the policy on, the edge's pods as the
+# API port's only peers, and every agent on the agents' port. The good case is tests/golden/edge-stamp.yaml, byte for byte.
+render -f "$bff_values" -f "$edge_values"
+check "edge policy: the API port admits the platform's edge alone" api_rule_has 'kubernetes.io/metadata.name: "platform-edge"'
+check "edge policy: no BFF, no agent and no other pod on the API port" api_rule_lacks 'name: bff|platform-agents|component: (chat|browser|agent)$|name: coder'
+check "edge policy: the agents' port admits the agents" agent_rule_all 'kubernetes.io/metadata.name: "platform-agents"' 'app.kubernetes.io/component: agent$' '^          port: 8082$'
+check "edge policy: the agents' port does not admit the edge" agent_rule_lacks 'platform-edge' 
+check "edge policy: the Service and the policy are the golden's (tests/golden/edge-stamp.yaml)" same_objects edge-stamp.yaml
+render -f "$bff_values" -f "$edge_values" --set chat.enabled=true --set 'orchestrator.surfaces={agui}' --set orchestrator.agentListener.enabled=false
+check "edge policy without the thread tools: no agent on the API port, and no agents' port" api_rule_lacks 'component: chat$|platform-agents'
+check "edge policy without the thread tools: no rule for 8082" lacks 'port: 8082$'
+refused_says "auth.mode jwt_or_edge needs networkPolicy.enabled: true" "edge policy: the NetworkPolicy off" -f "$bff_values" -f "$edge_values" --set networkPolicy.enabled=false
+refused_says "auth.mode jwt_or_edge refuses networkPolicy.bff" "edge policy: a BFF on the stamp's port" -f "$bff_values" -f "$edge_values" --set-json 'networkPolicy.bff={"namespace":"bff","matchLabels":{"app":"bff"}}'
+refused_says "needs networkPolicy.bff or networkPolicy.callers" "edge policy: no caller named" -f "$bff_values" -f "$edge_values" --set auth.mode=edge --set 'networkPolicy.callers=null'
+refused_says "networkPolicy.callers[0] is also networkPolicy.agentCallers[0]" "edge policy: one pod both the edge and an agent" -f "$bff_values" -f "$edge_values" --set-json 'networkPolicy.agentCallers=[{"namespace":"platform-edge","matchLabels":{"app.kubernetes.io/controller":"main"}}]'
+
+# ---- The agents' listener (ADR 0122): off by default, the thread tools on a port of their own when on ----------------------
 render
 config_of config.yaml "$cfg"
 check "agents' listener off by default: no agents port anywhere" lacks 'name: agents$|port: 8082$|containerPort: 8082$'
@@ -3373,7 +3397,7 @@ check "agents' listener on: the API port's rule admits no agent (chat, browser, 
 check "agents' listener on: the agents' port's rule admits the chat, the browser and the coder" agent_rule_all 'app.kubernetes.io/component: chat' 'app.kubernetes.io/component: browser' 'app.kubernetes.io/name: coder' '^          port: 8082$' 
 check "agents' listener on: the browser's egress to the orchestrator is the agents' port" dhas NetworkPolicy another-agentic-browser '^          port: 8082$'
 render --set orchestrator.agentListener.enabled=true
-check "agents' listener on: the Service and the policy are the golden's, byte for byte" sh -c "sh \"$chart/tests/golden/internal-objects.sh\" < \"$out\" | cmp -s - \"$chart/tests/golden/agent-listener.yaml\""
+check "agents' listener on: the Service and the policy are the golden's (tests/golden/agent-listener.yaml)" same_objects agent-listener.yaml
 render --set orchestrator.agentListener.enabled=true --set orchestrator.agentListener.port=9100 -f "$bff_values" --set orchestrator.basePath=/chat
 config_of config.yaml "$cfg"
 check "agents' listener on another port with a base path: the agents' URL has the port and no base path" cfg_has '^  url: "http://another-agentic-orchestrator\.another-agentic-system\.svc:9100"$'
@@ -3389,6 +3413,8 @@ refused_says "orchestrator.agentListener.enabled must be true or false" "agents'
 refused_says "networkPolicy.agentCallers[0].matchLabels must name at least one label" "agentCallers: an empty selector" --set 'networkPolicy.agentCallers[0].namespace=x'
 refused_says "networkPolicy.agentCallers[0].podSelector is not a setting" "agentCallers: a raw peer of before" --set 'networkPolicy.agentCallers[0].podSelector.matchLabels.app=x' --set 'networkPolicy.agentCallers[0].matchLabels.app=x'
 refused_says "networkPolicy.agentCallers[0].namespace must be a Kubernetes namespace name" "agentCallers: a namespace that is not one" --set 'networkPolicy.agentCallers[0].namespace=Not_A_Namespace' --set 'networkPolicy.agentCallers[0].matchLabels.app=x'
+
+rm -f "$out.objects"
 
 # ---- The shipped values.yaml --------------------------------------------------------------------------------------------
 check "values.yaml leaves the deployment's own values empty (host, issuer, model)" sh -c "
