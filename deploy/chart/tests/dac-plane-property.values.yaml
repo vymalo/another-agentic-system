@@ -1,0 +1,8 @@
+# The dac-plane provisioner on, the bearer from the AWS secret (deploy/chart/tests/render-check.sh): layered over dac-plane.values.yaml, with no CA.
+orchestrator:
+  dacPlaneProvisioner:
+    bearerToken:
+      existingSecret: ""
+      property: dac_plane_bearer_token
+    ca:
+      existingSecret: ""

@@ -328,7 +328,7 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- if or (has "." (splitList "/" $b.path)) (has ".." (splitList "/" $b.path)) -}}
 {{- fail (printf "orchestrator.provisioner.caBundles[%d].path must not contain a '.' or '..' part, got %q" $i $b.path) -}}
 {{- end -}}
-{{- range $taken := list "/etc/orchestrator" "/run/secrets/orchestrator" "/run/secrets/db" "/run/secrets/openbao-ca" "/run/secrets/model-injector" "/var/run/secrets" "/var/lib/orchestrator" "/tmp" -}}
+{{- range $taken := list "/etc/orchestrator" "/run/secrets/orchestrator" "/run/secrets/db" "/run/secrets/openbao-ca" "/run/secrets/dac-plane-bearer" "/run/secrets/dac-plane-ca" "/run/secrets/model-injector" "/var/run/secrets" "/var/lib/orchestrator" "/tmp" -}}
 {{- if or (eq $b.path $taken) (hasPrefix (printf "%s/" $taken) $b.path) -}}
 {{- fail (printf "orchestrator.provisioner.caBundles[%d].path %q is inside %s, which the orchestrator pod mounts for something else: pick another directory (e.g. /etc/orchestrator-ca/)" $i $b.path $taken) -}}
 {{- end -}}
@@ -362,6 +362,101 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- end -}}
 {{- if $prov.caBundles -}}
 {{- fail "orchestrator.provisioner.url is empty but caBundles are set: nothing reads them without a platform to ask" -}}
+{{- end -}}
+{{- end -}}
+{{- /* A person's own `coder` on dac-plane (ADR 0124, docs/api/config/dac-plane-provisioner.md). On with `surfaceUrl`; the binary must be built with the Cargo
+       feature `provisioner-dac-plane` (ORCH_FEATURES), or it exits 78 on the key, which a render cannot see. Every required key is named here, the bearer
+       is a file from a Secret (never a value), and the account is the verified `sub`, so the auth is jwt with `sub`. */ -}}
+{{- $dac := .Values.orchestrator.dacPlaneProvisioner -}}
+{{- if not (kindIs "map" $dac) -}}
+{{- fail "orchestrator.dacPlaneProvisioner must be a map" -}}
+{{- end -}}
+{{- if not (and (kindIs "map" $dac.bearerToken) (kindIs "map" $dac.ca)) -}}
+{{- fail "orchestrator.dacPlaneProvisioner.bearerToken and .ca must be maps" -}}
+{{- end -}}
+{{- range $k := list "surfaceUrl" "a2aUrl" "tenantId" "runtimeProviderId" "environmentProviderId" "role" "instructions" -}}
+{{- if not (kindIs "string" (index $dac $k)) -}}
+{{- fail (printf "orchestrator.dacPlaneProvisioner.%s must be a string (empty: off or unset)" $k) -}}
+{{- end -}}
+{{- end -}}
+{{- if not (kindIs "slice" $dac.owners) -}}
+{{- fail "orchestrator.dacPlaneProvisioner.owners must be a list of owner keys" -}}
+{{- end -}}
+{{- if $dac.surfaceUrl -}}
+{{- range $k := list "surfaceUrl" "a2aUrl" -}}
+{{- $u := index $dac $k -}}
+{{- if not (regexMatch "^https://[^/@?#\\s]+(/[^?#\\s]*)?$" $u) -}}
+{{- fail (printf "orchestrator.dacPlaneProvisioner.%s must be an https URL with a host, no credential, query or fragment (it is required with surfaceUrl), got %q" $k $u) -}}
+{{- end -}}
+{{- end -}}
+{{- range $k := list "tenantId" "runtimeProviderId" "environmentProviderId" -}}
+{{- if not (regexMatch "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" (index $dac $k)) -}}
+{{- fail (printf "orchestrator.dacPlaneProvisioner.%s is required with surfaceUrl and must be a UUID, got %q" $k (index $dac $k)) -}}
+{{- end -}}
+{{- end -}}
+{{- if not $dac.role -}}
+{{- fail "orchestrator.dacPlaneProvisioner.role is required with surfaceUrl: the coding agent's purpose" -}}
+{{- end -}}
+{{- if ne (toString .Values.auth.mode) "jwt" -}}
+{{- fail (printf "orchestrator.dacPlaneProvisioner needs auth.mode: jwt, got %q: the account comes from the verified identity" (toString .Values.auth.mode)) -}}
+{{- end -}}
+{{- if ne (toString .Values.auth.userClaim) "sub" -}}
+{{- fail "orchestrator.dacPlaneProvisioner needs auth.userClaim: sub: an agent's account is the person's sub, and a deployment keyed by e-mail has none" -}}
+{{- end -}}
+{{- $named := false -}}
+{{- range .Values.agents -}}
+{{- if or (eq (toString .id) "coder") (has "coder" (.aliases | default list)) -}}
+{{- $named = true -}}
+{{- end -}}
+{{- end -}}
+{{- if not $named -}}
+{{- fail "orchestrator.dacPlaneProvisioner needs an agent in agents whose id or alias is coder: a message to that name is what makes a person's agent" -}}
+{{- end -}}
+{{- /* The bearer: exactly one source, and it is a Secret or an AWS property, never a value. */ -}}
+{{- $b := $dac.bearerToken -}}
+{{- range $k := list "existingSecret" "key" "property" -}}
+{{- if not (kindIs "string" (index $b $k)) -}}
+{{- fail (printf "orchestrator.dacPlaneProvisioner.bearerToken.%s must be a string (a Secret's name, a key or an AWS property: never the bearer)" $k) -}}
+{{- end -}}
+{{- end -}}
+{{- if not (ne (empty $b.existingSecret) (empty $b.property)) -}}
+{{- fail "orchestrator.dacPlaneProvisioner.bearerToken needs exactly one of existingSecret (a Secret of the release's namespace) and property (an AWS property of externalSecrets.key): the bearer file has no default and is never a value" -}}
+{{- end -}}
+{{- if and $b.property (not .Values.externalSecrets.enabled) -}}
+{{- fail "orchestrator.dacPlaneProvisioner.bearerToken.property needs externalSecrets.enabled: true; otherwise name the Secret in bearerToken.existingSecret" -}}
+{{- end -}}
+{{- range $pair := list (list "bearerToken.existingSecret" $b.existingSecret) (list "ca.existingSecret" $dac.ca.existingSecret) -}}
+{{- $n := index $pair 1 -}}
+{{- if and $n (not (regexMatch "^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$" $n)) -}}
+{{- fail (printf "orchestrator.dacPlaneProvisioner.%s must be a DNS-1123 name, got %q" (index $pair 0) $n) -}}
+{{- end -}}
+{{- end -}}
+{{- range $pair := list (list "bearerToken.key" $b.key $b.existingSecret) (list "ca.key" $dac.ca.key $dac.ca.existingSecret) -}}
+{{- if and (index $pair 2) (not (and (kindIs "string" (index $pair 1)) (regexMatch "^[-._a-zA-Z0-9]{1,253}$" (index $pair 1)) (ne (index $pair 1) ".") (ne (index $pair 1) ".."))) -}}
+{{- fail (printf "orchestrator.dacPlaneProvisioner.%s must be a key of the Secret (letters, digits, '-', '_' and '.'), got %q" (index $pair 0) (toString (index $pair 1))) -}}
+{{- end -}}
+{{- end -}}
+{{- if not (kindIs "string" $dac.ca.existingSecret) -}}
+{{- fail "orchestrator.dacPlaneProvisioner.ca.existingSecret must be a string (empty: no caFile)" -}}
+{{- end -}}
+{{- /* An owner key is the first 24 lowercase hex digits of the SHA-256 of the normalized subject. Both provisioners on: the owners decide who goes where. */ -}}
+{{- range $i, $o := $dac.owners -}}
+{{- if not (and (kindIs "string" $o) (regexMatch "^[0-9a-f]{24}$" $o)) -}}
+{{- fail (printf "orchestrator.dacPlaneProvisioner.owners[%d] must be 24 lowercase hex digits, got %q" $i (toString $o)) -}}
+{{- end -}}
+{{- end -}}
+{{- if and $prov.url (not $dac.owners) -}}
+{{- fail "orchestrator.dacPlaneProvisioner.owners is required when orchestrator.provisioner is on too: the listed owners go to dac-plane and the others to the platform" -}}
+{{- end -}}
+{{- range $k := list "requestTimeoutSecs" "readyTimeoutSecs" -}}
+{{- if or (not (or (kindIs "float64" (index $dac $k)) (kindIs "int" (index $dac $k)) (kindIs "int64" (index $dac $k)))) (lt (int64 (index $dac $k)) 1) -}}
+{{- fail (printf "orchestrator.dacPlaneProvisioner.%s must be a whole number of seconds, at least 1, got %v" $k (index $dac $k)) -}}
+{{- end -}}
+{{- end -}}
+{{- else -}}
+{{- /* Off: values for a section nothing reads would be ignored silently, so they are refused. */ -}}
+{{- if or $dac.a2aUrl $dac.tenantId $dac.runtimeProviderId $dac.environmentProviderId $dac.role $dac.instructions $dac.owners $dac.bearerToken.existingSecret $dac.bearerToken.property $dac.ca.existingSecret -}}
+{{- fail "orchestrator.dacPlaneProvisioner.surfaceUrl is empty but other keys are set: nothing is provisioned without a surface to ask" -}}
 {{- end -}}
 {{- end -}}
 {{- /* Where a person's own credentials are kept (ADR 0046): `postgres` (what `userSecrets` turns on) or `openbao`. With `openbao` the address is https (the token
