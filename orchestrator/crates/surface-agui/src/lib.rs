@@ -108,6 +108,10 @@ pub struct Intake {
     /// taken from the request. `None`: an envelope is carried with no claims. A deployment that
     /// lists a signing client does not start without one.
     pub public_origin: Option<Arc<str>>,
+    /// `server.basePath` as a prefix (`/chat`; empty, the default, at the root): what the `href` of
+    /// a kept file starts with, in every frame this surface sends. The composer nests the routes
+    /// under it.
+    pub route_prefix: Arc<str>,
 }
 
 impl<P: Ports> Clone for State<P> {
@@ -145,8 +149,10 @@ pub fn routes<P: Ports>(
         app,
         keepalive: sse_keepalive,
         lifetime: sse_lifetime,
+        snapshots: Arc::new(snapshots::Snapshots::under(Arc::clone(
+            &intake.route_prefix,
+        ))),
         intake,
-        snapshots: Arc::new(snapshots::Snapshots::new()),
     };
     let streaming = Router::new()
         .route("/agui/agents/{agent_id}", post(run::run::<P>))

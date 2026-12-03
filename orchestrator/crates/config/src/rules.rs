@@ -551,6 +551,7 @@ impl Checker<'_> {
         self.database_pool(&cfg.database);
         self.cors(cfg);
         self.min_client_version(cfg);
+        self.base_path(cfg);
 
         // ui.history: the web may not ask for more turns than a page may hold
         for (key, turns) in [
@@ -1304,6 +1305,22 @@ impl Checker<'_> {
             self.invalid(
                 "server.minClientVersion",
                 "one to four dotted decimal numbers of at most nine digits, such as `1.4.0`, or leave it out",
+            );
+        }
+    }
+
+    /// `server.basePath`: a path the router can nest every route under, and nothing it would read
+    /// two ways. An error names the key, never the value.
+    fn base_path(&mut self, cfg: &Config) {
+        let Some(path) = &cfg.server.base_path else {
+            return;
+        };
+        if !is_base_path(path) {
+            self.invalid(
+                "server.basePath",
+                "expected / or a path like /chat or /agentic/v1: it starts with /, has no trailing \
+                 slash, at most 256 bytes, and each segment is one or more letters, digits, -, ., _ \
+                 or ~ but not . or .. (no //, query, fragment, percent sign or space)",
             );
         }
     }
@@ -2379,15 +2396,16 @@ impl Checker<'_> {
                      after a person authorizes a server"
                 },
             );
-        } else if explicit.is_some_and(|url| !has_callback_path(url)) {
+        } else if explicit.is_some_and(|url| !has_callback_path(url, &cfg.oauth_callback_path())) {
             // the router serves the callback at one path (axum matches exactly), so any other path
             // ends every authorization at a 404 and makes the document list a redirect nobody serves
             self.invalid(
                 "userToolServers.oauth.callbackUrl",
                 format!(
-                    "its path must be {OAUTH_CALLBACK_PATH}, the only path the orchestrator \
-                     serves the callback at (and the edge lets through): the key may name another \
-                     origin, not another path"
+                    "its path must be {}, the only path the orchestrator serves the callback at \
+                     (server.basePath and {OAUTH_CALLBACK_PATH}, which the edge lets through): the \
+                     key may name another origin, not another path",
+                    cfg.oauth_callback_path()
                 ),
             );
         } else if section.enabled && cfg.secrets.is_some() {
@@ -2418,7 +2436,7 @@ impl Checker<'_> {
                      as the client_id",
                 );
             } else {
-                self.client_metadata_url(url, callback.as_deref());
+                self.client_metadata_url(url, callback.as_deref(), cfg.route_prefix());
             }
         }
         if section.enabled {
@@ -2437,11 +2455,29 @@ impl Checker<'_> {
     /// The orchestrator serves the Client ID Metadata Document at the path of `url`, so the path must
     /// be one nothing else is served at and the origin one the orchestrator is reached at (the
     /// origin of the OAuth callback, which the document lists as the redirect URI).
-    fn client_metadata_url(&mut self, url: &str, callback: Option<&str>) {
+    ///
+    /// Under a `server.basePath` other than `/` the document is served under it like every other
+    /// route, so the path must start with it, and what follows it is held to the same reserved
+    /// paths.
+    fn client_metadata_url(&mut self, url: &str, callback: Option<&str>, prefix: &str) {
         let Ok(parsed) = Url::parse(url) else {
             return;
         };
-        let path = parsed.path();
+        let path = if prefix.is_empty() {
+            parsed.path()
+        } else {
+            match parsed.path().strip_prefix(prefix) {
+                Some(rest) if rest.starts_with('/') && rest != "/" => rest,
+                _ => {
+                    self.invalid(
+                        "userToolServers.oauth.clientMetadataUrl",
+                        "its path must be under server.basePath, where the orchestrator serves \
+                         every route but its probes, such as <basePath>/oauth/client-metadata.json",
+                    );
+                    return;
+                }
+            }
+        };
         if let Some(prefix) = CLIENT_METADATA_RESERVED_PATHS
             .iter()
             .find(|p| path == **p || path.starts_with(&format!("{p}/")))
@@ -2978,11 +3014,34 @@ fn is_oauth_callback_url(raw: &str, production: bool) -> bool {
         })
 }
 
-/// Whether `raw` has the path the orchestrator serves the OAuth callback at,
-/// [`OAUTH_CALLBACK_PATH`], once it is read: the path the broker sends as the `redirect_uri`, and the
-/// one the router matches (exactly: no trailing slash, no case folding, no decoded `%2F`).
-fn has_callback_path(raw: &str) -> bool {
-    Url::parse(raw).is_ok_and(|u| u.path() == OAUTH_CALLBACK_PATH)
+/// Whether `raw` has the path the orchestrator serves the OAuth callback at, `served`
+/// (`server.basePath` and [`OAUTH_CALLBACK_PATH`]), once it is read: the path the broker sends as
+/// the `redirect_uri`, and the one the router matches (exactly: no trailing slash, no case folding,
+/// no decoded `%2F`).
+fn has_callback_path(raw: &str, served: &str) -> bool {
+    Url::parse(raw).is_ok_and(|u| u.path() == served)
+}
+
+/// `server.basePath`: `/`, or `/` and segments of RFC 3986's unreserved characters (letters,
+/// digits, `-`, `.`, `_`, `~`) joined by `/`, none empty, `.` or `..`, at most 256 bytes. So it has
+/// no trailing slash, no `//`, nothing a URL normalises (a dot segment, a percent-encoding) and no
+/// query or fragment: the router matches it byte for byte.
+fn is_base_path(raw: &str) -> bool {
+    if raw == "/" {
+        return true;
+    }
+    let Some(rest) = raw.strip_prefix('/') else {
+        return false;
+    };
+    raw.len() <= 256
+        && rest.split('/').all(|segment| {
+            !segment.is_empty()
+                && segment != "."
+                && segment != ".."
+                && segment
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~'))
+        })
 }
 
 /// A tool server's id: `^[a-z0-9][a-z0-9-]{0,30}$`.

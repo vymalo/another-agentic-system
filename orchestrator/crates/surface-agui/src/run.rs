@@ -91,7 +91,7 @@ pub(crate) async fn run<P: Ports>(
         return Err(Problem::not_found("no such agent").into());
     }
     for _ in 0..MAX_ATTEMPTS {
-        if let Some(feed) = attempt(
+        if let Some(mut feed) = attempt(
             &state,
             &principal,
             &agent,
@@ -115,6 +115,11 @@ pub(crate) async fn run<P: Ports>(
             // and the deployment's lifetime (ADR 0082): the client reopens and attaches with the
             // same `runId`.
             let budget = stream_budget(&principal, state.app.ports().clock().now(), state.lifetime);
+            // A kept file's `href` names the route under `server.basePath`: the backlog and the
+            // live events are folded after this, and a cached projection has the prefix already.
+            feed.projector = feed
+                .projector
+                .with_route_prefix(std::sync::Arc::clone(&state.intake.route_prefix));
             let stream = hold(bounded(frames(feed), budget), state.app.open_subscriber());
             let response = respond(format, stream, state.keepalive);
             return Ok((stream_headers(), response).into_response());

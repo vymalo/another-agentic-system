@@ -78,6 +78,14 @@ impl Connect {
         self
     }
 
+    /// The same, for a deployment whose routes are under `prefix` (`server.basePath`): see
+    /// [`Projector::with_route_prefix`].
+    #[must_use]
+    pub fn with_route_prefix(mut self, prefix: std::sync::Arc<str>) -> Self {
+        self.projector = self.projector.with_route_prefix(prefix);
+        self
+    }
+
     /// The cursor after clamping: events up to and including it are not written.
     pub fn cursor(&self) -> i64 {
         self.cursor

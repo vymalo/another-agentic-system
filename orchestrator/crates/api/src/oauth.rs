@@ -368,6 +368,10 @@ pub enum ClientMetadataError {
     /// The name is empty or holds a line break.
     #[error("the client name is empty or has a control character")]
     Name,
+    /// Under a base path (`server.basePath`), the client identifier's path is not under it: the
+    /// document would be served at a path the orchestrator no longer serves.
+    #[error("the client metadata URL's path is not under the base path the orchestrator serves at")]
+    OutsideBasePath,
 }
 
 /// The Client ID Metadata Document of this orchestrator, made once: where it is served and what it
@@ -389,6 +393,23 @@ impl ClientMetadata {
         client_name: &str,
         redirect_uri: &str,
     ) -> Result<Self, ClientMetadataError> {
+        Self::under("", client_id_url, client_name, redirect_uri)
+    }
+
+    /// [`ClientMetadata::new`] for a router whose routes are under `prefix` (`server.basePath`, such
+    /// as `/chat`; empty for the root): the client identifier's path is under it and what follows
+    /// the prefix is held to the reserved paths, and the redirect URI's path is the prefix and
+    /// [`CALLBACK_PATH`]. [`path`](Self::path) is then the path after the prefix, where the router
+    /// mounts the document among its other routes.
+    ///
+    /// # Errors
+    /// [`ClientMetadataError`].
+    pub fn under(
+        prefix: &str,
+        client_id_url: &str,
+        client_name: &str,
+        redirect_uri: &str,
+    ) -> Result<Self, ClientMetadataError> {
         let url = Url::parse(client_id_url).map_err(|_| ClientMetadataError::NotAUrl)?;
         if url.scheme() != "https"
             || !url.has_host()
@@ -399,16 +420,23 @@ impl ClientMetadata {
         {
             return Err(ClientMetadataError::Shape);
         }
-        let path = url.path().to_owned();
-        if let Some(prefix) = RESERVED_PATHS
+        let path = if prefix.is_empty() {
+            url.path().to_owned()
+        } else {
+            match url.path().strip_prefix(prefix) {
+                Some(rest) if rest.starts_with('/') && rest != "/" => rest.to_owned(),
+                _ => return Err(ClientMetadataError::OutsideBasePath),
+            }
+        };
+        if let Some(reserved) = RESERVED_PATHS
             .iter()
             .find(|p| path == **p || path.starts_with(&format!("{p}/")))
         {
-            return Err(ClientMetadataError::Reserved(prefix));
+            return Err(ClientMetadataError::Reserved(reserved));
         }
         let redirect =
             Url::parse(redirect_uri).map_err(|_| ClientMetadataError::RedirectNotAUrl)?;
-        if redirect.path() != CALLBACK_PATH {
+        if redirect.path().strip_prefix(prefix) != Some(CALLBACK_PATH) {
             return Err(ClientMetadataError::RedirectPath);
         }
         if client_name.trim().is_empty() || client_name.chars().any(char::is_control) {
@@ -426,7 +454,8 @@ impl ClientMetadata {
         Ok(ClientMetadata { path, body })
     }
 
-    /// The path the document is served at: the path of the client identifier.
+    /// The path the document is served at among the routes: the path of the client identifier,
+    /// after the base path when it was made [`under`](Self::under) one.
     pub fn path(&self) -> &str {
         &self.path
     }
@@ -600,5 +629,65 @@ mod tests {
                 "{name:?}"
             );
         }
+    }
+
+    #[test]
+    fn under_a_base_path_the_document_and_the_redirect_are_under_it() {
+        let callback = "https://chat.example.com/chat/api/user-tool-servers/oauth/callback";
+        let document = ClientMetadata::under(
+            "/chat",
+            "https://chat.example.com/chat/oauth/client.json",
+            "Chat",
+            callback,
+        )
+        .unwrap();
+        // mounted among the routes, after the base path
+        assert_eq!(document.path(), "/oauth/client.json");
+        assert!(document.body().contains(callback));
+        for outside in [
+            "https://chat.example.com/oauth/client.json",
+            "https://chat.example.com/chat",
+            "https://chat.example.com/chat/",
+            "https://chat.example.com/chatty/client.json",
+        ] {
+            assert_eq!(
+                ClientMetadata::under("/chat", outside, "Chat", callback),
+                Err(ClientMetadataError::OutsideBasePath),
+                "{outside}"
+            );
+        }
+        assert_eq!(
+            ClientMetadata::under(
+                "/chat",
+                "https://chat.example.com/chat/api/client.json",
+                "Chat",
+                callback
+            ),
+            Err(ClientMetadataError::Reserved("/api"))
+        );
+        // the redirect at the old path ends at a 404 now
+        assert_eq!(
+            ClientMetadata::under(
+                "/chat",
+                "https://chat.example.com/chat/oauth/client.json",
+                "Chat",
+                CALLBACK
+            ),
+            Err(ClientMetadataError::RedirectPath)
+        );
+        // the root is `new`
+        assert_eq!(
+            ClientMetadata::under(
+                "",
+                "https://chat.example.com/oauth/client.json",
+                "Chat",
+                CALLBACK
+            ),
+            ClientMetadata::new(
+                "https://chat.example.com/oauth/client.json",
+                "Chat",
+                CALLBACK
+            )
+        );
     }
 }

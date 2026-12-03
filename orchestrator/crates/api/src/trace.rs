@@ -47,17 +47,46 @@ pub fn redact_path(path: &str) -> Cow<'_, str> {
 /// The URI as a log may show it: the path redacted, the query as it is, **but on the OAuth callback**,
 /// whose query (`code`, `state`, `iss`, `error`) is written as `…`.
 pub fn redact_uri(uri: &Uri) -> String {
-    let path = redact_path(uri.path());
-    match uri.query() {
-        Some(_) if uri.path() == crate::oauth::CALLBACK_PATH => format!("{path}?{REDACTED}"),
-        Some(query) => format!("{path}?{query}"),
-        None => path.into_owned(),
+    redact(uri.path(), uri.query())
+}
+
+/// [`redact_uri`] for a router whose routes are under `prefix` (`server.basePath`, such as
+/// `/chat`; empty for the root): the path after the prefix is redacted as a route's path is, and a
+/// path outside it (a probe, or a stale client at a path no longer served) as it is.
+pub fn redact_uri_under(uri: &Uri, prefix: &str) -> String {
+    match uri.path().strip_prefix(prefix) {
+        Some(rest) if !prefix.is_empty() && rest.starts_with('/') => {
+            format!("{prefix}{}", redact(rest, uri.query()))
+        }
+        _ => redact_uri(uri),
+    }
+}
+
+fn redact(path: &str, query: Option<&str>) -> String {
+    let shown = redact_path(path);
+    match query {
+        Some(_) if path == crate::oauth::CALLBACK_PATH => format!("{shown}?{REDACTED}"),
+        Some(query) => format!("{shown}?{query}"),
+        None => shown.into_owned(),
     }
 }
 
 /// The span of one request, at the level of the default one, over a redacted URI.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct RedactedSpan;
+/// [`RedactedSpan::default`] is for routes at the root; [`RedactedSpan::under`] for routes under
+/// `server.basePath`.
+#[derive(Debug, Clone, Default)]
+pub struct RedactedSpan {
+    prefix: std::sync::Arc<str>,
+}
+
+impl RedactedSpan {
+    /// The span of a router whose routes are under `prefix` (empty for the root).
+    pub fn under(prefix: &str) -> Self {
+        RedactedSpan {
+            prefix: std::sync::Arc::from(prefix),
+        }
+    }
+}
 
 impl<B> MakeSpan<B> for RedactedSpan {
     fn make_span(&mut self, request: &Request<B>) -> Span {
@@ -69,7 +98,7 @@ impl<B> MakeSpan<B> for RedactedSpan {
         tracing::debug_span!(
             "request",
             method = %request.method(),
-            uri = %redact_uri(request.uri()),
+            uri = %redact_uri_under(request.uri(), &self.prefix),
             version = ?request.version(),
             request_id = %request_id,
         )
@@ -146,6 +175,33 @@ mod tests {
         // another route keeps its query
         let uri: Uri = "/api/user-tool-servers?code=1".parse().unwrap();
         assert_eq!(redact_uri(&uri), "/api/user-tool-servers?code=1");
+    }
+
+    #[test]
+    fn under_a_base_path_the_token_and_the_callback_query_are_taken_out_too() {
+        let shown = |raw: &str| redact_uri_under(&raw.parse::<Uri>().unwrap(), "/chat");
+        assert_eq!(
+            shown("/chat/api/shared/SECRET/artifacts/ab"),
+            "/chat/api/shared/…/artifacts/ab"
+        );
+        assert_eq!(
+            shown("/chat/agui/public/shared/SECRET/connect?mode=run"),
+            "/chat/agui/public/shared/…/connect?mode=run"
+        );
+        assert_eq!(
+            shown("/chat/api/user-tool-servers/oauth/callback?code=SECRET"),
+            "/chat/api/user-tool-servers/oauth/callback?…"
+        );
+        // outside the prefix: a probe as it is, and a stale client's link redacted all the same
+        assert_eq!(shown("/healthz"), "/healthz");
+        assert_eq!(shown("/api/shared/SECRET"), "/api/shared/…");
+        assert_eq!(
+            shown("/chatty/api/shared/SECRET"),
+            "/chatty/api/shared/SECRET"
+        );
+        // the root prefix is redact_uri
+        let uri: Uri = "/api/shared/SECRET".parse().unwrap();
+        assert_eq!(redact_uri_under(&uri, ""), redact_uri(&uri));
     }
 
     #[test]

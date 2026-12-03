@@ -128,6 +128,42 @@ fn the_owners_route_is_the_default() {
 }
 
 #[test]
+fn under_a_base_path_every_route_names_it_and_the_default_names_none() {
+    let under = |route: FileRoute| {
+        let mut projector = Projector::new(meta())
+            .with_file_route(route)
+            .with_route_prefix("/chat".into());
+        let frames: Vec<Frame> = log()
+            .iter()
+            .flat_map(|e| projector.apply(e, Audience::Viewer))
+            .collect();
+        hrefs(&frames)
+    };
+    let prefixed = |hrefs: Vec<String>| {
+        hrefs
+            .into_iter()
+            .map(|h| format!("/chat{h}"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(under(FileRoute::Owner), prefixed(owners()));
+    assert_eq!(
+        under(FileRoute::shared(TOKEN)),
+        prefixed(hrefs(&project(FileRoute::shared(TOKEN))))
+    );
+    assert_eq!(
+        under(FileRoute::public(TOKEN)),
+        prefixed(hrefs(&project(FileRoute::public(TOKEN))))
+    );
+    // the root is the empty prefix: the frames of before, byte for byte
+    let mut root = Projector::new(meta()).with_route_prefix("".into());
+    let frames: Vec<Frame> = log()
+        .iter()
+        .flat_map(|e| root.apply(e, Audience::Viewer))
+        .collect();
+    assert_eq!(json_of(&frames), json_of(&project(FileRoute::Owner)));
+}
+
+#[test]
 fn a_reader_of_a_link_is_given_the_links_own_route() {
     let signed_in = hrefs(&project(FileRoute::shared(TOKEN)));
     assert_eq!(

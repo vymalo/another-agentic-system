@@ -380,6 +380,8 @@ pub struct Projector {
     meta: ThreadMeta,
     /// The route the `href` of a kept file names (the owner's, unless the viewer reads by a link).
     files: FileRoute,
+    /// What that `href` starts with: the deployment's `server.basePath`, empty at the root.
+    route_prefix: std::sync::Arc<str>,
     state: ThreadState,
     run: Option<RunId>,
     invocation: Option<Invocation>,
@@ -492,7 +494,7 @@ fn canceled_subagent(id: SubagentRunId) -> SubagentFinishedEvent {
 
 /// What a `vymalo.artifact` adds to the artifact as sent: its `kind` and the fields a card needs,
 /// from [`recognise_artifact`]. A `branch` or `checks` artifact that cannot be used is a `file`.
-fn typed_artifact(route: &FileRoute, thread: ThreadId, d: &ArtifactData) -> Metadata {
+fn typed_artifact(route: &FileRoute, prefix: &str, thread: ThreadId, d: &ArtifactData) -> Metadata {
     let mut out = Metadata::new();
     let mut put = |key: &str, value: Value| {
         out.insert(key.to_owned(), value);
@@ -501,7 +503,10 @@ fn typed_artifact(route: &FileRoute, thread: ThreadId, d: &ArtifactData) -> Meta
     // looked at. It is the file the worker kept, so the agent's words cannot make it anything else.
     if let Some(file) = &d.file {
         put("kind", Value::from("file"));
-        put("href", Value::from(route.href(thread, file)));
+        put(
+            "href",
+            Value::from(format!("{prefix}{}", route.href(thread, file))),
+        );
         put("sha256", Value::from(file.sha256.clone()));
         put("size", Value::from(file.size));
         if let Some(filename) = &file.filename {
@@ -576,6 +581,7 @@ impl Projector {
         Projector {
             meta,
             files: FileRoute::Owner,
+            route_prefix: std::sync::Arc::from(""),
             state: ThreadState::Queued,
             run: None,
             invocation: None,
@@ -626,6 +632,15 @@ impl Projector {
     #[must_use]
     pub fn with_file_route(mut self, route: FileRoute) -> Self {
         self.files = route;
+        self
+    }
+
+    /// The same projector, for a deployment whose routes are under `prefix` (`server.basePath`,
+    /// such as `/chat`; empty, the default, for the root): the `href` of a kept file starts with
+    /// it, so a client that resolves it against the origin reaches the route that serves the file.
+    #[must_use]
+    pub fn with_route_prefix(mut self, prefix: std::sync::Arc<str>) -> Self {
+        self.route_prefix = prefix;
         self
     }
 
@@ -1290,7 +1305,7 @@ impl Projector {
                 | Recognised::Other => {}
             }
         }
-        let mut content = typed_artifact(&self.files, ev.thread_id, d);
+        let mut content = typed_artifact(&self.files, &self.route_prefix, ev.thread_id, d);
         content.insert("name".to_owned(), Value::from(d.name.clone()));
         for (key, value) in [
             ("mimeType", &d.mime_type),

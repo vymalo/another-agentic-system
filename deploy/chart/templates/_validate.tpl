@@ -25,6 +25,20 @@ Included from orchestrator-configmap.yaml, which every render contains, so they 
 {{- if and .Values.edge.enabled (not .Values.web.enabled) -}}
 {{- fail "web.enabled: false needs edge.enabled: false: the edge's catch-all routes the browser to this chart's web Service, which is not rendered without it" -}}
 {{- end -}}
+{{- /* `orchestrator.basePath` (`server.basePath`, the owner's decision of 2026-12-03): every route of the orchestrator but its probes moves
+       under it, and nothing stays at the old paths. This chart's edge and web call `/api`, `/agui` and the OAuth callback at the root, so a
+       base path other than `/` is for the shape whose only caller is a gateway or a BFF of the deployment's (edge and web off). The
+       orchestrator checks the rest of the rule (no `.` or `..` segment) when it reads its file. */ -}}
+{{- $basePath := .Values.orchestrator.basePath | default "/" -}}
+{{- if not (kindIs "string" $basePath) -}}
+{{- fail (printf "orchestrator.basePath must be a string such as /chat, got %v" $basePath) -}}
+{{- end -}}
+{{- if not (regexMatch "^(/|(/[A-Za-z0-9._~-]+)+)$" $basePath) -}}
+{{- fail (printf "orchestrator.basePath must be / or a path such as /chat: a / and segments of letters, digits, -, ., _ or ~, with no trailing slash, got %q" $basePath) -}}
+{{- end -}}
+{{- if and (ne $basePath "/") .Values.edge.enabled -}}
+{{- fail "orchestrator.basePath other than / needs edge.enabled: false: this chart's edge and web call the orchestrator at /api and /agui, which a base path no longer serves" -}}
+{{- end -}}
 {{- if and (not .Values.web.enabled) .Values.mobileAppLinks.enabled -}}
 {{- fail "web.enabled: false needs mobileAppLinks.enabled: false: the association documents are a ConfigMap of the web and are served by the edge, neither of which is rendered" -}}
 {{- end -}}

@@ -1670,6 +1670,8 @@ fn project(
             .public_origin
             .clone()
             .filter(|origin| !origin.is_empty()),
+        // checked by the rules: `/` or a path the router nests every route under
+        route_prefix: c.route_prefix().to_owned(),
         catalog: c.catalog.clone(),
         prompt_statement_aud,
         prompt_signer,

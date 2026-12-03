@@ -377,6 +377,7 @@ impl Harness {
                     .collect::<Vec<String>>()
                     .into(),
                 public_origin: Some(PUBLIC_ORIGIN.into()),
+                ..orch_surface_agui::Intake::default()
             },
         )
         .await

@@ -204,7 +204,8 @@ struct Document {
 }
 
 impl CatalogSpec {
-    fn build(&self, prefix: &str) -> Result<Document, Vec<CatalogError>> {
+    /// `under` is the base path the catalogue is served under (`server.basePath`; empty at the root).
+    fn build(&self, prefix: &str, under: &str) -> Result<Document, Vec<CatalogError>> {
         let mut errors = Vec::new();
         let Some(origin) = self.origin(prefix, &mut errors) else {
             return Err(errors);
@@ -223,7 +224,10 @@ impl CatalogSpec {
                 "expected a whole number of seconds between 1 and 86400",
             ));
         }
-        let own = format!("{}{WELL_KNOWN_PATH}", origin.as_str().trim_end_matches('/'));
+        let own = format!(
+            "{}{under}{WELL_KNOWN_PATH}",
+            origin.as_str().trim_end_matches('/')
+        );
         let mut resolver = Resolver {
             origin: &origin,
             errors: &mut errors,
@@ -275,7 +279,7 @@ impl CatalogSpec {
     /// Every rule the section breaks, each naming its key under `prefix` (`catalog`). Empty when the section is sound.
     #[must_use]
     pub fn rules(&self, prefix: &str) -> Vec<CatalogError> {
-        self.build(prefix).err().unwrap_or_default()
+        self.build(prefix, "").err().unwrap_or_default()
     }
 
     fn origin(&self, prefix: &str, errors: &mut Vec<CatalogError>) -> Option<Url> {
@@ -415,7 +419,18 @@ impl Catalog {
     /// # Errors
     /// Every rule the section breaks, each naming its key under `catalog`. The class of each is `invalid`.
     pub fn new(section: &CatalogSpec) -> Result<Self, Vec<CatalogError>> {
-        let document = section.build("catalog")?;
+        Self::under(section, "")
+    }
+
+    /// [`Catalog::new`] for a router whose routes are under `prefix` (`server.basePath`, such as `/chat`; empty for
+    /// the root): the catalogue is served at `{prefix}/.well-known/api-catalog` among them, and its own URL (the
+    /// first context's anchor and the `Link` header) says so. The anchors and links of the section are as written:
+    /// the composer puts the prefix in the ones it writes.
+    ///
+    /// # Errors
+    /// As [`Catalog::new`].
+    pub fn under(section: &CatalogSpec, prefix: &str) -> Result<Self, Vec<CatalogError>> {
+        let document = section.build("catalog", prefix)?;
         let fail = |reason: &str| vec![CatalogError::new("catalog", reason)];
         let body = serde_json::to_vec(&document.linkset)
             .map_err(|_| fail("the document could not be written"))?;
@@ -441,7 +456,7 @@ impl Catalog {
         })
     }
 
-    /// The catalogue's own URL, `{origin}/.well-known/api-catalog`.
+    /// The catalogue's own URL, `{origin}{basePath}/.well-known/api-catalog`.
     #[must_use]
     pub fn url(&self) -> &str {
         &self.inner.url

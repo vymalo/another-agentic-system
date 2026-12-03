@@ -3521,6 +3521,59 @@ fn min_client_version_is_off_by_default_and_reads_dotted_numbers() {
 }
 
 #[test]
+fn base_path_is_the_root_by_default_and_reads_a_path() {
+    let valid = load(MINIMAL, &minimal_env()).unwrap();
+    assert!(valid.config.server.base_path.is_none());
+    assert_eq!(valid.config.route_prefix(), "");
+    for (given, prefix) in [
+        ("/", ""),
+        ("/chat", "/chat"),
+        ("/agentic/v1", "/agentic/v1"),
+        ("/a-b.c_d~e", "/a-b.c_d~e"),
+    ] {
+        let text = format!("{MINIMAL}server:\n  basePath: '{given}'\n");
+        let valid = load(&text, &minimal_env()).unwrap();
+        assert_eq!(valid.config.server.base_path.as_deref(), Some(given));
+        assert_eq!(valid.config.route_prefix(), prefix, "{given}");
+    }
+}
+
+#[test]
+fn a_base_path_the_router_cannot_nest_is_refused_by_its_key_alone() {
+    for bad in [
+        "",
+        "chat",
+        "/chat/",
+        "//chat",
+        "/chat//api",
+        "/./chat",
+        "/chat/..",
+        "/chat?x=1",
+        "/chat#top",
+        "/ch%61t",
+        "/ch at",
+        "/chät",
+        "/{chat}",
+        "/*rest",
+    ] {
+        let text = format!("{MINIMAL}server:\n  basePath: '{bad}'\n");
+        let errors = lines(load(&text, &minimal_env()));
+        assert_eq!(errors.len(), 1, "{bad:?}: {errors:?}");
+        assert!(
+            errors[0].starts_with("server.basePath: expected / or a path"),
+            "{bad:?}: {errors:?}"
+        );
+    }
+    // the error names the key and never quotes the value
+    let text = format!("{MINIMAL}server:\n  basePath: '/SENTINEL/'\n");
+    let errors = lines(load(&text, &minimal_env()));
+    assert!(!errors[0].contains("SENTINEL"), "{errors:?}");
+    let long = format!("/{}", "a".repeat(256));
+    let text = format!("{MINIMAL}server:\n  basePath: '{long}'\n");
+    assert!(load(&text, &minimal_env()).is_err());
+}
+
+#[test]
 fn signing_clients_are_read_and_default_to_none() {
     let valid = load(MINIMAL, &minimal_env()).unwrap();
     assert!(valid.config.auth.signing_clients.is_empty());

@@ -83,7 +83,8 @@ pub(crate) async fn connect<P: Ports>(
     // 404 is decided here, before any stream byte is sent.
     let thread = parse_thread_id(&id)?;
     let record = state.app.get_thread(&principal, thread).await?;
-    let connect = Connect::new(meta_of(&record), cursor, record.last_seq, follow);
+    let connect = Connect::new(meta_of(&record), cursor, record.last_seq, follow)
+        .with_route_prefix(std::sync::Arc::clone(&state.intake.route_prefix));
     // From the first event, always: the fold up to the cursor is silent, and is what makes the
     // preamble the same on every replica. `head` is `record.last_seq`; what arrives after it is
     // live.
@@ -177,8 +178,9 @@ fn shared_response<P: Ports>(
         None => Follow::Forever,
     };
     let record = read.thread();
-    let connect =
-        Connect::new(meta_of(record), cursor, record.last_seq, follow).with_file_route(files);
+    let connect = Connect::new(meta_of(record), cursor, record.last_seq, follow)
+        .with_file_route(files)
+        .with_route_prefix(std::sync::Arc::clone(&state.intake.route_prefix));
     let live = state.app.shared_feed(read, 0);
     tracing::debug!(
         thread = %record.id,
