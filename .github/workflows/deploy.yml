@@ -479,9 +479,15 @@ jobs:
             echo "::warning::model.baseUrlFromSecret is not read through the pinned image: the commit $tag_sha named by orchestrator.image.tag is not in this checkout"
           elif git merge-base --is-ancestor "$intro" "$tag_sha"; then
             echo "orchestrator.image.tag ($tag) is at or after $short, which reads baseUrl { file }: reading the model-address render"
-            sh deploy/chart/tests/print-config.sh \
+            # Since ADR 0123 (#816) only the chat and browser agents read the address from the secret: the image must accept the
+            # render, and the orchestrator's own configuration must name no model-base-url file (render-check.sh asserts the same).
+            printed=$(sh deploy/chart/tests/print-config.sh \
               deploy/chart/examples/netcup.values.yaml,deploy/chart/tests/model-secret.values.yaml docker \
-              "ghcr.io/vymalo/another-agentic-system/orchestrator:$tag" | grep -q 'file: /run/secrets/orchestrator/model-base-url'
+              "ghcr.io/vymalo/another-agentic-system/orchestrator:$tag")
+            if printf '%s\n' "$printed" | grep -q 'model-base-url'; then
+              echo "::error::the orchestrator's configuration reads model-base-url with model.baseUrlFromSecret on; since ADR 0123 only the agents do"
+              exit 1
+            fi
           else
             echo "::notice::model.baseUrlFromSecret is not read through the pinned image yet: orchestrator.image.tag ($tag) is before the commit that made baseUrl accept { file } ($short). This step reads it by itself at the first bump at or after that commit."
           fi
