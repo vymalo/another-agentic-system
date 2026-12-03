@@ -72,7 +72,7 @@ Also the chart, backups on kind, and the 37 scenarios of `dev/e2e-all.sh` (green
 | The orchestrator embedded in an application, on SQLite | The SQLite store and a killed application resuming, in CI; local agents and the target builds are not finished (E5) | [sys#382](https://github.com/vymalo/another-agentic-system/issues/382) |
 | The SQL adapters keep their rules in the database | Slices P0 and P1 merged on 2026-11-27; the rest of ADR 0107 is open | ANR-1149 |
 | Retention | Idle threads are erased after 90 days; files, the local journal and the inbox are not swept (ADR 0094) | no card yet |
-| Releases | `v0.10.0` is tagged; its release run (images and chart) was still queued at 00:30Z. No tag has yet run `release.yml` to the end (ADR 0106) | no card yet |
+| Releases | `v0.10.0` is tagged; its release run (images and chart) was still queued at 00:30Z. No tag has yet run `release.yml` to the end (ADR 0106). Since then, `v0.11.0` to `v0.13.0` were tagged, the last on 2026-12-02 (read from the tags on 2026-12-03) | no card yet |
 | Desktop and mobile apps | An unsigned Linux bundle is built in CI; the mobile release has not succeeded | no card yet |
 
 **Needs more time.** The first live run needs a real model, GitHub.com, an identity provider and the owner trying it
