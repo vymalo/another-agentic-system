@@ -5,7 +5,7 @@ from its *Layout* section. This page is not published: the site builds from `doc
 
 | Path | What |
 |---|---|
-| `CONTRIBUTING.md`, `SECURITY.md` | How to contribute, and how to report a vulnerability. The roadmap, with its milestones, is kept in the owner's private context repository |
+| `ROADMAP.md`, `CONTRIBUTING.md`, `SECURITY.md` | This repository's public roadmap (its milestones; epics and tickets are GitHub issues), how to contribute, and how to report a vulnerability. A change to a milestone, an epic or the order updates `ROADMAP.md` in the same PR |
 | `docs/.vitepress/`, `docs/package.json` | The documentation site (VitePress 1.6.4 + `@vaam-apps/vitepress-md3`, pinned), built from `docs/` on GitHub Pages by `docs-site.yml`; `STRUCTURE.md` is the section structure the platform's site copies. `npm --prefix docs ci && npm --prefix docs run build` |
 | `docs/architecture.md`, `docs/architecture/`, `docs/orchestrator.md` | The arc42 index and its sections (context, building blocks, runtime, deployment, the ADR index); how the orchestrator works, and its crate layout in `.agents/docs/orchestrator.md` |
 | `tools/docs-check/`, `tools/agui-conformance/`, `tools/api-breaking-check/` | Diagram, link and image checker; the AG-UI goldens read through the reference client, `@ag-ui/client` 1.0.0; fails when a change to `docs/api/chat-api.yaml` breaks a client (all three also run in CI) |
