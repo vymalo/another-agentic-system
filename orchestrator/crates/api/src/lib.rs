@@ -85,9 +85,9 @@ pub use oauth::{
     CALLBACK_PATH as OAUTH_CALLBACK_PATH, ClientMetadata, ClientMetadataError,
     RESERVED_PATHS as CLIENT_METADATA_RESERVED_PATHS,
 };
-pub use orch_prompt_statement::Received;
+pub use orch_prompt_envelope::Received;
 pub use problem::{ApiError, Problem};
-pub use prompt_signature::{check_prompt_signature, prompt_claims};
+pub use prompt_signature::{Intake as PromptIntake, check_prompt_signature, prompt_user_signature};
 pub use public_auth::BrowserAuth;
 pub use routes::parse_thread_id;
 pub use shared::too_many_streams;
@@ -137,17 +137,10 @@ pub struct ApiConfig {
     /// one or none gets the problem of [`client_version`]. `None` (the default): no client is refused.
     pub min_client_version: Option<client_version::ClientVersion>,
     /// `auth.signingClients` (ADR 0087, decision 1): the clients whose prompts must carry
-    /// `vymalo.promptSignature` on the resource API's routes that write a person's words,
-    /// `startChildSession` and `forkThread`. Empty (the default) asks nobody. A composer that mounts the AG-UI
+    /// a person's envelope in `Prompt-User-Signature` on the resource API's routes that write a
+    /// person's words, `startChildSession` and `forkThread`. Empty (the default) asks nobody. A composer that mounts the AG-UI
     /// surface gives it the same list.
     pub signing_clients: Vec<String>,
-    /// `server.publicOrigin` (ADR 0087, decision 2): the deployment's canonical API origin, and the
-    /// `aud` of the claims kept beside a person's envelope on `startChildSession` (the note of
-    /// 2026-11-28), **never** taken from a request. `None` (the default): an envelope is carried
-    /// with no claims. The configuration refuses a signing client without it, so a deployment that
-    /// asks for a signature has one. A composer that mounts the AG-UI surface gives it the same
-    /// origin.
-    pub public_origin: Option<Arc<str>>,
     /// The `Host` values a request on this listener may carry; `None` (the default) checks none.
     ///
     /// It is what an **unauthenticated** listener has instead of a credential (ADR 0099 decision 6):
@@ -187,7 +180,6 @@ impl Default for ApiConfig {
             catalog: None,
             min_client_version: None,
             signing_clients: Vec::new(),
-            public_origin: None,
             host_authorities: None,
             base_path: None,
         }
@@ -281,8 +273,6 @@ pub(crate) struct ApiState<P: Ports> {
     pub(crate) search_slots: Arc<tokio::sync::Semaphore>,
     /// [`ApiConfig::signing_clients`].
     pub(crate) signing_clients: Arc<[String]>,
-    /// [`ApiConfig::public_origin`]: the `aud` of the claims a route keeps beside an envelope.
-    pub(crate) public_origin: Option<Arc<str>>,
     /// [`ApiConfig::route_prefix`]: what a link the API hands out (a `Location`, a kept file's
     /// address) starts with. Empty for the root.
     pub(crate) route_prefix: Arc<str>,
@@ -296,7 +286,6 @@ impl<P: Ports> Clone for ApiState<P> {
             search: Arc::clone(&self.search),
             search_slots: Arc::clone(&self.search_slots),
             signing_clients: Arc::clone(&self.signing_clients),
-            public_origin: self.public_origin.clone(),
             route_prefix: Arc::clone(&self.route_prefix),
         }
     }
@@ -410,7 +399,6 @@ pub fn health_router<P: Ports>(app: Arc<App<P>>) -> Router {
             search_slots: Arc::new(tokio::sync::Semaphore::new(search::MAX_CONCURRENT_SEARCHES)),
             // no resource route is served here
             signing_clients: Arc::from([]),
-            public_origin: None,
             route_prefix: Arc::from(""),
         }),
         "",
@@ -464,7 +452,6 @@ pub fn router_with_surfaces<P: Ports>(
         search: Arc::new(AuthorizeLimiter::new(cfg.search_limits)),
         search_slots: Arc::new(tokio::sync::Semaphore::new(search::MAX_CONCURRENT_SEARCHES)),
         signing_clients: Arc::from(cfg.signing_clients.clone()),
-        public_origin: cfg.public_origin.clone(),
         route_prefix: Arc::from(cfg.route_prefix()),
     };
     let prefix = cfg.route_prefix().to_owned();

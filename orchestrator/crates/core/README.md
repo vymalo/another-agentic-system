@@ -15,6 +15,10 @@ protocols are closed enums). The JSON shapes match
 [`docs/api/chat-api.yaml`](../../../docs/api/chat-api.yaml); the design is in
 [`docs/orchestrator.md`](../../../docs/orchestrator.md).
 
+`SignedPrompt { envelope, binding }` is the person's envelope with its binding, one value from intake to the agent's request.
+`Job::signed_prompt` keeps the one of the thread's latest message (each message replaces it, an unsigned one with nothing)
+for the sends the orchestrator starts itself; the thread export leaves it out.
+
 ## Features and environment
 
 None. (`regex` is a dependency for the redaction filter: pure, no I/O.)

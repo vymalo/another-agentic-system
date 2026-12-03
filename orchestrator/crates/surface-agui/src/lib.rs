@@ -97,17 +97,12 @@ pub(crate) struct State<P: Ports> {
     pub(crate) snapshots: Arc<snapshots::Snapshots>,
 }
 
-/// What the run route asks of a person's prompt, and what it records beside a signed one
-/// (ADR 0087). The default lists no signing client and names no origin.
+/// What the run route asks of a person's prompt (ADR 0087). The default lists no signing client.
 #[derive(Debug, Clone, Default)]
 pub struct Intake {
     /// `auth.signingClients` (decision 1): the clients whose prompts must carry
-    /// `vymalo.promptSignature`. Empty asks nobody.
+    /// a person's envelope in `Prompt-User-Signature`. Empty asks nobody.
     pub signing_clients: Arc<[String]>,
-    /// `server.publicOrigin` (decision 2): the `aud` of the claims kept beside an envelope, never
-    /// taken from the request. `None`: an envelope is carried with no claims. A deployment that
-    /// lists a signing client does not start without one.
-    pub public_origin: Option<Arc<str>>,
     /// `server.basePath` as a prefix (`/chat`; empty, the default, at the root): what the `href` of
     /// a kept file starts with, in every frame this surface sends. The composer nests the routes
     /// under it.
@@ -133,9 +128,8 @@ impl<P: Ports> Clone for State<P> {
 /// `GET /agui/agents/{agentId}/capabilities` and `GET /agui/threads/{threadId}/history` (and its two
 /// shared variants) are ordinary requests.
 ///
-/// `intake` is the deployment's `auth.signingClients` and `server.publicOrigin` (ADR 0087): the
-/// clients whose prompts must carry `vymalo.promptSignature`, and the `aud` kept beside an
-/// envelope. No signing client (the default of a deployment that lists none) asks nobody. A token
+/// `intake` is the deployment's `auth.signingClients` (ADR 0087): the clients whose prompts must
+/// carry a person's envelope in `Prompt-User-Signature`. No signing client (the default of a deployment that lists none) asks nobody. A token
 /// that names no client at all — the `Some("")` sentinel — **is** a signing client's (fail
 /// closed); only a credential with no token (`None`: the proxy header, an MCP static token) is never
 /// checked.

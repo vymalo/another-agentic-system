@@ -12,7 +12,9 @@ use orch_agui_projection::{
 };
 use orch_agui_proto::RunAgentInput;
 use orch_api::sse::{bounded, hold, stream_budget, stream_headers};
-use orch_api::{ApiError, Problem, Received, check_prompt_signature, prompt_claims};
+use orch_api::{
+    ApiError, Problem, PromptIntake, Received, check_prompt_signature, prompt_user_signature,
+};
 use orch_app::{
     App, AppError, ApplyOutcome, Creation, FirstMessage, GateLayer, Inbound, NewThread,
     THREAD_GATE_KEY, THREAD_LOCALE_KEY, THREAD_MENTIONS_KEY, THREAD_MODEL_KEY,
@@ -21,7 +23,7 @@ use orch_app::{
 };
 use orch_core::{
     AccessTier, AgentId, AgentTarget, Event, Input, LocaleHint, Mention, ModelPick, Origin,
-    PromptClaims, ThreadId, ThreadRecord, UiCatalogData, fork_message, is_fork_at, report,
+    ThreadId, ThreadRecord, UiCatalogData, fork_message, is_fork_at, report,
 };
 use orch_ports::{Clock, Ports, Principal};
 
@@ -552,57 +554,35 @@ struct Requested<'a> {
     fork: Option<ForkRun>,
 }
 
-/// The header that carries the person's envelope, an attached `COSE_Sign1` (ADR 0120).
-const PROMPT_USER_SIGNATURE: &str = "prompt-user-signature";
-
-/// The value of the `Prompt-User-Signature` header, trimmed: `None` when absent, `Some("")` when it
-/// is sent twice, is not text or is blank.
-fn prompt_user_signature(headers: &axum::http::HeaderMap) -> Option<String> {
-    let mut all = headers.get_all(PROMPT_USER_SIGNATURE).iter();
-    let first = all.next()?;
-    if all.next().is_some() {
-        return Some(String::new());
-    }
-    Some(
-        first
-            .to_str()
-            .map(|v| v.trim().to_owned())
-            .unwrap_or_default(),
-    )
-}
-
 /// What the check of a prompt signature needs (ADR 0087): the request as it arrived, which is what
 /// a signature covers, and the deployment's [`Intake`].
 struct Arrived<'a> {
-    /// The `Prompt-User-Signature` header (ADR 0120): the primary carrier of the person's envelope.
+    /// The `Prompt-User-Signature` header (ADR 0120): the only carrier of the person's envelope.
     /// `Some("")` when it is sent twice or is not text, so that it is refused and never taken for absent.
     header_signature: Option<&'a str>,
     /// The body's bytes.
     body: &'a Bytes,
     /// The `agentId` path segment, percent-decoded once (by the router), alias and all.
     agent: &'a str,
-    /// Who must sign, and the `aud` of the claims. Never read from the request.
+    /// Who must sign. Never read from the request.
     intake: &'a Intake,
 }
 
-/// The claims of the person's signed message (ADR 0087, decision 2), made from the part of the
-/// request `source` names, **as it arrived**.
+/// The part of the request `source` names, **as it arrived**, as `p` is computed from it.
 ///
 /// **The body is read again as plain JSON, and nothing here is hashed from the typed
 /// [`RunAgentInput`].** [`RunAgentInput::parse`] drops every member AG-UI does not define, inside a
 /// content part too (and inside a `resume` entry), so `content` serialised from the typed view can
-/// differ from what the person's app hashed, and the verifier would refuse a message nobody
-/// touched. The raw `forwardedProps` is read the same way.
-fn claims_of(
-    arrived: &Arrived<'_>,
-    aud: &str,
-    thread: &str,
+/// differ from what the person's app hashed, and the gateway would refuse a message nobody
+/// touched. The raw `forwardedProps` is read the same way. A CBOR body has been turned into the
+/// same JSON by the API's media-type layer before it gets here, so both encodings of one request
+/// give one `p`.
+fn signed_part<'b>(
+    body: &'b serde_json::Value,
     source: &SignedSource,
-    envelope: &str,
-) -> Result<PromptClaims, ApiError> {
+) -> Result<(&'b serde_json::Value, Option<&'b serde_json::Value>), ApiError> {
     // the same bytes the typed view was parsed from, so none of this can fail
     let unreadable = || AppError::internal("the signed part of a parsed request is not there");
-    let body: serde_json::Value = serde_json::from_slice(arrived.body).map_err(|_| unreadable())?;
     let (array, index, member) = match source {
         SignedSource::Message { index, .. } => ("messages", *index, "content"),
         SignedSource::Resume { index, .. } => ("resume", *index, "payload"),
@@ -612,17 +592,7 @@ fn claims_of(
         .and_then(|entries| entries.get(index))
         .and_then(|entry| entry.get(member))
         .ok_or_else(unreadable)?;
-    Ok(prompt_claims(
-        aud,
-        &Received {
-            thread,
-            agent: arrived.agent,
-            msg: source.msg(),
-            content,
-            forwarded_props: body.get("forwardedProps"),
-        },
-        envelope,
-    ))
+    Ok((content, body.get("forwardedProps")))
 }
 
 /// One look at the thread and one try at doing what the request asks. `None` means "look
@@ -737,9 +707,9 @@ async fn attempt<P: Ports>(
     // is checked here — after the thread, the agent and the translation are known, and before
     // `create_thread_as`, `fork_and_send` or `submit` writes anything. **Only an input that writes
     // the person's words is a prompt**: an attach, a cancel and a surface action are not, and are
-    // never refused for a missing signature. The envelope is the one the projection read from the
-    // raw source (the new message's `metadata`, or an answer's `resume` entry), passed on as it
-    // arrived or not at all: every client's is bounded here, before a Stop & send can hold it.
+    // never refused for a missing signature, and never read the header. The envelope is the
+    // `Prompt-User-Signature` header's, the only carrier, passed on as it arrived or not at all:
+    // every client's is bounded here, before a Stop & send can hold it.
     let prompt = inputs.iter_mut().find_map(|input| match input {
         Input::UserMessage { signed_prompt, .. } | Input::StopAndSend { signed_prompt, .. } => {
             Some(signed_prompt)
@@ -747,50 +717,33 @@ async fn attempt<P: Ports>(
         _ => None,
     });
     if let Some(signed_prompt) = prompt {
-        // The header is the primary carrier and the message's metadata the compatibility one (ADR
-        // 0120). Both, and different: refused. Only an input that writes words is a prompt, so an
-        // attach or a cancel never reads the header.
-        if let (Some(header), true) = (arrived.header_signature, signed_source.is_some()) {
-            match signed_prompt {
-                Some(from_body) if from_body.envelope.as_str() != header => {
-                    return Err(Problem::bad_request(
-                        "Prompt-User-Signature and metadata[\"vymalo.promptSignature\"] are both sent and differ: send one",
-                    )
-                    .with_code("prompt_signature_conflict")
-                    .into());
-                }
-                Some(_) => {}
-                None => {
-                    let src = match &signed_source {
-                        Some(SignedSource::Resume { .. }) => orch_core::PromptSource::Resume,
-                        _ => orch_core::PromptSource::Chat,
-                    };
-                    *signed_prompt = Some(
-                        orch_core::SignedPrompt::envelope_only(header.to_owned()).with_source(src),
-                    );
-                }
-            }
-        }
-        let received = signed_prompt.as_ref().map(|p| p.envelope.as_str());
-        // an empty or over-long value of a client that is not asked for one is not carried
-        if check_prompt_signature(principal, &arrived.intake.signing_clients, received)?.is_none() {
-            *signed_prompt = None;
-        }
-        // What a verifier needs beside the envelope is computed here, where the request is still
-        // in hand. Without a public origin there is no `aud`, and none is taken from the request:
-        // the envelope then goes alone (a deployment that lists a signing client has one).
-        if let Some(signed) = signed_prompt
-            && let Some(aud) = arrived.intake.public_origin.as_deref()
-            && let Some(source) = &signed_source
-        {
-            signed.claims = Some(claims_of(
-                arrived,
-                aud,
-                input.thread_id.as_str(),
-                source,
-                signed.envelope.as_str(),
-            )?);
-        }
+        // `p` is recomputed from the request as it arrived, where it is still in hand: none of the
+        // hashes can be rebuilt from the text that is kept. With no part of the request made the
+        // message there is nothing to bind: a signing client is refused and any other client's
+        // envelope is dropped, never carried without its binding.
+        let body: serde_json::Value = serde_json::from_slice(arrived.body)
+            .map_err(|_| AppError::internal("the body of a parsed request is not JSON"))?;
+        let part = match &signed_source {
+            Some(source) => Some((source, signed_part(&body, source)?)),
+            None => None,
+        };
+        let received = part.map(|(source, (content, forwarded_props))| Received {
+            thread: input.thread_id.as_str(),
+            agent: arrived.agent,
+            msg: source.msg(),
+            content,
+            forwarded_props,
+        });
+        let now = u64::try_from(state.app.ports().clock().now().as_second()).unwrap_or(0);
+        *signed_prompt = check_prompt_signature(
+            principal,
+            &arrived.intake.signing_clients,
+            arrived.header_signature,
+            PromptIntake {
+                now,
+                received: received.as_ref(),
+            },
+        )?;
     }
     // The client the token was issued to (`azp`, ADR 0087) rides every input that writes the
     // person's words, as the envelope does: to the delegation's outbox row, never the log, so that

@@ -669,6 +669,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         // addressed agent has the messages. A log that cannot be read is no reason to send without
         // it: the row is claimed again, as for the catalog.
         let grant = grant.with_person(Some(self.app.person_said(a.thread).await?));
+        // The person's latest signed prompt goes with the ask, as the person's words do (ADR 0087):
+        // the asked agent's model calls are the person's, and the gateway attributes them from it.
+        // Read now, not when the ask was made: a message sent meanwhile replaces it. A thread whose
+        // latest message carried none sends none, and the gateway then refuses the model call.
+        let signed_prompt = self.app.thread_signed_prompt(a.thread).await?;
         // The reads above take time: an ask that ended meanwhile (the person's stop, the deadline,
         // the end of the task that asked) is not sent.
         if !self.ask_wanted(a).await {
@@ -694,8 +699,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             tier_cap: plain_cap(tier, a.tier_cap),
             locale: None,
             pick: None,
-            signed_prompt: None,
-            prompt: None,
+            signed_prompt,
         };
         self.app
             .record_agent_build(a.row.thread_id, &a.endpoint)

@@ -6,7 +6,6 @@
 //! [`UserToolServerStore`](crate::UserToolServerStore),
 //! [`PendingAuthorizations`](crate::PendingAuthorizations),
 //! [`TeamPresetStore`](crate::TeamPresetStore), [`MemoryNoteStore`](crate::MemoryNoteStore),
-//! [`PromptSigner`](crate::PromptSigner),
 //! [`CredentialBroker`](crate::CredentialBroker), [`AgentProvisioner`](crate::AgentProvisioner) and
 //! [`EntitlementSource`](crate::EntitlementSource) and
 //! [`PlatformClientCertificates`](crate::PlatformClientCertificates) implementation must pass it.
@@ -29,7 +28,6 @@ pub mod key_prover;
 pub mod memory_notes;
 pub mod pending_authorizations;
 pub mod platform_client_certificates;
-pub mod prompt_signer;
 pub mod prompt_store;
 pub mod provisioner;
 pub mod registry;
@@ -420,48 +418,6 @@ macro_rules! tool_server_conformance {
                 match $make().await {
                     Some(fixture) => $crate::testkit::tool_server::$case(fixture).await,
                     None => eprintln!("skipped: no tool server available"),
-                }
-            }
-        )*
-    };
-}
-
-/// Generates one `#[tokio::test]` per `PromptSigner` conformance case (ADR 0087, the note of 2026-11-25).
-/// `$make` is an `async fn() -> Option<S>` returning a fresh signer (`None` skips the suite), and `$unavailable` an
-/// `async fn(&S)` after which that signer has no certificate it may sign with. Each case gives up after 20 s. The
-/// calling crate needs `tokio` (with `macros`, `rt` and `time`) as a dev-dependency.
-#[macro_export]
-macro_rules! prompt_signer_conformance {
-    ($make:path, unavailable = $unavailable:path) => {
-        $crate::prompt_signer_conformance!(@cases $make;
-            the_payload_is_attached_byte_for_byte
-            the_protected_header_is_the_statements
-            the_signature_verifies_under_the_leaf_key
-            each_payload_gets_its_own_statement
-            a_signer_that_signs_is_not_unavailable
-            a_signer_that_can_sign_reports_its_certificates_end
-        );
-        #[tokio::test]
-        async fn an_unavailable_signer_refuses_and_says_so() {
-            match $make().await {
-                Some(signer) => {
-                    $crate::testkit::prompt_signer::an_unavailable_signer_refuses_and_says_so(
-                        signer,
-                        $unavailable,
-                    )
-                    .await
-                }
-                None => eprintln!("skipped: no prompt signer available"),
-            }
-        }
-    };
-    (@cases $make:path; $($case:ident)*) => {
-        $(
-            #[tokio::test]
-            async fn $case() {
-                match $make().await {
-                    Some(signer) => $crate::testkit::prompt_signer::$case(signer).await,
-                    None => eprintln!("skipped: no prompt signer available"),
                 }
             }
         )*

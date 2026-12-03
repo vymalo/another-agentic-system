@@ -54,7 +54,6 @@ fn request(ep: &AgentEndpoint, context: &str, content: SendContent) -> SendReque
         locale: None,
         pick: None,
         signed_prompt: None,
-        prompt: None,
     }
 }
 

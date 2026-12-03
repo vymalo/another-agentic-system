@@ -55,7 +55,6 @@ fn request(text: &str, message_id: &str, context_id: &str) -> SendRequest {
         locale: None,
         pick: None,
         signed_prompt: None,
-        prompt: None,
     }
 }
 

@@ -64,7 +64,6 @@ fn app_with_roles(w: &World) -> Arc<TestApp> {
     Arc::new(
         App::new(
             PortSet {
-                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: w.store.clone(),
                 wakeup: w.wakeup.clone(),

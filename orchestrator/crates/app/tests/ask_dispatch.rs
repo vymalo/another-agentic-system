@@ -73,7 +73,6 @@ fn app3(w: &World) -> Arc<TestApp> {
     Arc::new(
         App::new(
             PortSet {
-                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: w.store.clone(),
                 wakeup: w.wakeup.clone(),
@@ -1012,6 +1011,84 @@ async fn an_ask_carries_what_the_person_said_in_the_whole_thread_and_nothing_of_
     assert!(!format!("{grant:?}").contains("docs too"), "{grant:?}");
 }
 
+/// An ask is a send the orchestrator starts itself, and its model calls are the person's: it
+/// carries the envelope and binding of the thread's latest message, read at the send. A later
+/// message that carries none replaces them with nothing.
+#[tokio::test]
+async fn an_ask_carries_the_envelope_and_binding_of_the_latest_message_and_none_after_an_unsigned_one()
+ {
+    let w = World::new();
+    let app = app3(&w);
+    let id = ThreadId(uuid::Uuid::now_v7());
+    let signed = orch_core::SignedPrompt::new("env-1".to_owned(), "binding-1".to_owned());
+    let Creation::Created { .. } = app
+        .create_thread_as(
+            &alice(),
+            id,
+            NewThread {
+                title: None,
+                target: target("plain"),
+                text: TEXT.to_owned(),
+            },
+            Inbound {
+                mentions: mentions(),
+                signed_prompt: Some(signed.clone()),
+                ..Inbound::default()
+            },
+        )
+        .await
+        .unwrap()
+    else {
+        panic!("a new thread");
+    };
+    w.store
+        .skip_unsent_delegates(id, SystemClock.now())
+        .await
+        .unwrap();
+    app.apply(
+        id,
+        plain_says(status(AgentTaskState::Working)),
+        None,
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    let signed_sends = |w: &World| -> Vec<Option<orch_core::SignedPrompt>> {
+        sends_to(w, "coder")
+            .into_iter()
+            .map(|call| match call {
+                Call::Send(call) => call.signed_prompt,
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    };
+    put(&*app, &w.store, id, ask_of("coder", "echo one", "k1")).await;
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let (done, _) = finished(&app, id, 1).await;
+    assert_eq!(done.state, AskOutcome::Completed, "{done:?}");
+    assert_eq!(signed_sends(&w), [Some(signed)], "the first message's own");
+
+    // an unsigned message sent while the job works replaces it with nothing
+    app.post_message(&alice(), id, "and the docs too".to_owned())
+        .await
+        .unwrap();
+    w.store
+        .skip_unsent_delegates(id, SystemClock.now())
+        .await
+        .unwrap();
+    put(&*app, &w.store, id, ask_of("coder", "echo two", "k2")).await;
+    let (done, _) = finished(&app, id, 2).await;
+    run.shutdown().await;
+    assert_eq!(done.state, AskOutcome::Completed, "{done:?}");
+    let sent = signed_sends(&w);
+    assert_eq!(sent.len(), 2);
+    assert_eq!(
+        sent[1], None,
+        "an old envelope never stands for a newer message"
+    );
+}
+
 /// An asked agent that asks the person something **with choices** (adam's `ask_user`, the coder's
 /// consent) draws a surface when it is given the catalog: the ask ends with the form, its task is
 /// cancelled and the agent is not asked again in the job. That is the point of sending the catalog.
@@ -1377,7 +1454,6 @@ fn app_over(w: &World, registry: &MemoryRegistry) -> Arc<App<RegistryPorts>> {
     Arc::new(
         App::new(
             PortSet {
-                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: w.store.clone(),
                 wakeup: w.wakeup.clone(),
@@ -1685,7 +1761,6 @@ async fn sent_and_forgotten(
             locale: None,
             pick: None,
             signed_prompt: None,
-            prompt: None,
         },
     )
     .await

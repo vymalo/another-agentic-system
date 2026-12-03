@@ -109,7 +109,6 @@ async fn the_token_is_in_the_message_and_nowhere_else() {
         locale: None,
         pick: None,
         signed_prompt: None,
-        prompt: None,
     };
     let req = request();
     let shown_request = format!("{req:?}");

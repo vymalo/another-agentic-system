@@ -383,6 +383,16 @@ pub struct Job {
     /// before the field existed has none, and a thread export says `unknown` for it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub builds: Vec<crate::AgentBuild>,
+    /// The person's signed prompt of the thread's **latest message** (ADR 0087, the owner's decision
+    /// of 2026-12-03), byte for byte: what a send the orchestrator starts itself (an ask, a
+    /// verification) forwards, so that the model gateway can attribute its model calls to the
+    /// person who wrote the message. Every message replaces it, with `None` when it carried none, so
+    /// that an old envelope is never forwarded for a newer unsigned message. A new job starts with
+    /// none and takes its first message's ([`Job::next`]). Like
+    /// [`Job::after_stop_signed_prompt`] it is **not** conversation content: the thread export takes
+    /// it out, and `Debug` shows its length.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_prompt: Option<SignedPrompt>,
     /// The text the thread's **next** job starts with, once a person has sent a message with
     /// "Stop & send" while this job ran (ADR 0036). A job that has it is **stopping**: the cancel
     /// of its task is on its way, it is still `queued` or `working` (stopping is not a state),
@@ -564,6 +574,7 @@ impl Default for Job {
             suggestions: SuggestionsLedger::default(),
             tools: Vec::new(),
             builds: Vec::new(),
+            signed_prompt: None,
             after_stop: None,
             after_stop_signed_prompt: None,
             after_stop_client: None,

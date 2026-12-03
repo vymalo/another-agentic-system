@@ -24,6 +24,7 @@ serde_json.workspace = true
 
 [dev-dependencies]
 orch-cell.workspace = true
+orch-prompt-envelope.workspace = true
 orch-ports = { workspace = true, features = ["testkit"] }
 orch-auth-header.workspace = true
 orch-agui-proto = { workspace = true, features = ["testkit"] }

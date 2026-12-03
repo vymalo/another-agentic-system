@@ -12,12 +12,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use orch_agui_proto::{ContentPart, Message, MessageContent, ResumeStatus, RunAgentInput};
 use orch_core::{
-    AgentId, Delivery, Input, Origin, SignedPrompt, ThreadId, ThreadState, UiActionData, UiVersion,
-    UserId,
+    AgentId, Delivery, Input, Origin, ThreadId, ThreadState, UiActionData, UiVersion, UserId,
 };
 use serde_json::{Map, Value};
 
-use crate::vocab::{PROMPT_SIGNATURE_KEY, RELEASE_CHANNELS_URI, SEND_KEY};
+use crate::vocab::{RELEASE_CHANNELS_URI, SEND_KEY};
 
 /// What [`translate`] needs to know about the thread the request names.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -524,13 +523,9 @@ pub fn translate_with_warnings(
             count: new_users.len(),
         });
     }
-    // The person's prompt signature (ADR 0087, decision 2), read here because this is where the
-    // raw source that produces the input is known: the new message's `metadata`, or an answer's
-    // `resume` entry (decision 3). It is passed on as it arrived; whether it must be there, and
-    // whether it is shaped like a compact JWS, is the surface's check.
-    let mut signed_prompt = new_users
-        .first()
-        .and_then(|u| envelope(u.metadata.as_ref()));
+    // The person's envelope is not read here: it is the `Prompt-User-Signature` header's, which
+    // the surface reads (ADR 0120). This crate says which part of the request was made the
+    // message, so that the surface can recompute `p` from it.
     let mut signed_source =
         new_user_index
             .zip(new_users.first())
@@ -560,8 +555,20 @@ pub fn translate_with_warnings(
     // Resume: answers to the interrupt the thread is blocked on.
     let mut answer: Option<String> = None;
     let mut cancelled = false;
+    // The entry the person's envelope covers: the client signs the first resolved answer that has
+    // text, whatever the interrupt's state, since it cannot know which interrupts are open.
+    let mut signed_answer: Option<SignedSource> = None;
     for (index, entry) in input.resume().iter().enumerate() {
         let id = entry.interrupt_id.as_str();
+        if signed_answer.is_none()
+            && entry.status == ResumeStatus::Resolved
+            && entry.payload.as_ref().and_then(payload_text).is_some()
+        {
+            signed_answer = Some(SignedSource::Resume {
+                index,
+                interrupt_id: id.to_owned(),
+            });
+        }
         let why = match known {
             None => Some("the thread does not exist yet"),
             Some(k) if k.state != ThreadState::Blocked => Some("the thread is not blocked"),
@@ -587,28 +594,14 @@ pub fn translate_with_warnings(
                     .ok_or_else(|| InputError::InvalidResumePayload {
                         interrupt_id: id.to_owned(),
                     })?;
-                // The first answer is the one that becomes the message: its entry carries the
-                // envelope (ADR 0087, decision 3).
-                if answer.is_none() {
-                    signed_prompt = envelope(entry.metadata.as_ref());
-                    signed_source = Some(SignedSource::Resume {
-                        index,
-                        interrupt_id: id.to_owned(),
-                    });
-                }
                 answer.get_or_insert(text);
             }
         }
     }
 
-    // No claims yet: they are made of the request as it arrived, which this crate does not see.
-    // What started the run rides beside them (ADR 0087): a resumed answer attests `resume`.
-    let src = match signed_source {
-        Some(SignedSource::Resume { .. }) => orch_core::PromptSource::Resume,
-        Some(SignedSource::Message { .. }) | None => orch_core::PromptSource::Chat,
-    };
-    let signed_prompt =
-        signed_prompt.map(|envelope| SignedPrompt::envelope_only(envelope).with_source(src));
+    if answer.is_some() && signed_answer.is_some() {
+        signed_source = signed_answer;
+    }
     let user = thread.user().clone();
     let run_id = Some(input.run_id.to_string());
     if let Some(mut action) = action {
@@ -655,7 +648,8 @@ pub fn translate_with_warnings(
             tier_cap: None,
             locale: None,
             pick: None,
-            signed_prompt,
+            // the surface fills it at intake, where the request as it arrived is in hand
+            signed_prompt: None,
             client: None,
             subject: None,
             user,
@@ -675,7 +669,8 @@ pub fn translate_with_warnings(
                 tier_cap: None,
                 locale: None,
                 pick: None,
-                signed_prompt,
+                // the surface fills it at intake, where the request as it arrived is in hand
+                signed_prompt: None,
                 client: None,
                 subject: None,
                 user,
@@ -693,7 +688,8 @@ pub fn translate_with_warnings(
             tier_cap: None,
             locale: None,
             pick: None,
-            signed_prompt,
+            // the surface fills it at intake, where the request as it arrived is in hand
+            signed_prompt: None,
             client: None,
             subject: None,
             user,
@@ -916,17 +912,6 @@ fn user_text(content: &MessageContent) -> (String, usize) {
 }
 
 /// The answer in a resume payload: `{"text": "…"}`, or a bare string.
-/// The person's prompt signature in `metadata` (ADR 0087, decision 2): the member
-/// `vymalo.promptSignature`, when it is text. A member of another type names none, which the
-/// surface's presence check refuses for a signing client (fail closed). The string is passed on
-/// as it arrived, never decoded or re-encoded.
-fn envelope(metadata: Option<&Map<String, Value>>) -> Option<String> {
-    metadata?
-        .get(PROMPT_SIGNATURE_KEY)?
-        .as_str()
-        .map(str::to_owned)
-}
-
 fn payload_text(payload: &Value) -> Option<String> {
     match payload {
         Value::String(text) => Some(text.clone()),

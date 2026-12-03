@@ -3045,20 +3045,11 @@ pub async fn steer_rows_claim_beside_an_inflight_delegate<S: ThreadStore>(store:
     );
 }
 
-/// A signed prompt with every claim, so that a store that dropped one would be seen. (The claims
-/// are the route's to build; a store does not know them, and keeps what it is given.)
+/// A signed prompt with its binding, so that a store that dropped one would be seen.
 fn signed_prompt(envelope: &str) -> orch_core::SignedPrompt {
     orch_core::SignedPrompt {
         envelope: envelope.to_owned().into(),
-        claims: Some(orch_core::PromptClaims {
-            aud: "https://api.test.invalid".to_owned(),
-            thread: "thread-as-sent".to_owned(),
-            agent: "agent-as-sent".to_owned(),
-            msg: "message-id-as-sent".to_owned(),
-            content_sha256: "K8rpkPgbh7xKFEA3Gls76MNqPvNQeKp1OnLWUgCDNj4".to_owned(),
-            props_sha256: "RBNvo1WzZ4oRRq0W9-hknpT7T8If536DEMBg9hyq_4o".to_owned(),
-        }),
-        src: orch_core::PromptSource::Chat,
+        binding: Some("hVgg_binding-as-sent".to_owned().into()),
     }
 }
 
@@ -3559,6 +3550,8 @@ fn busy_job() -> Job {
     gate.ci.required = ["build".to_owned()].into();
     gate.verifier = Some(AgentId::new("reviewer"));
     let mut job = Job {
+        // ADR 0087: the latest message's prompt is the job's, saved with it
+        signed_prompt: Some(signed_prompt("eyJhbGciOiJFZERTQSJ9..bGF0ZXN0")),
         after_stop_locale: None,
         after_stop_pick: None,
         number: 3,
@@ -3915,6 +3908,7 @@ pub async fn job_roundtrip<S: ThreadStore>(store: S) {
     next.hold = None;
     // ADR 0087: a cleared signature stays cleared, and is not left behind by the earlier write
     next.after_stop_signed_prompt = None;
+    next.signed_prompt = None;
     let mut c = commit(ThreadState::Verifying, vec![user_event("x", None)], vec![]);
     c.job = Some(next.clone());
     let (record, _) = applied(store.commit(thread_id(2), 1, c).await.unwrap());
@@ -3922,6 +3916,7 @@ pub async fn job_roundtrip<S: ThreadStore>(store: S) {
     let got = store.get_thread(None, thread_id(2)).await.unwrap().unwrap();
     assert_eq!(got, record);
     assert_eq!(got.job.after_stop_signed_prompt, None);
+    assert_eq!(got.job.signed_prompt, None);
 
     // A commit with no job changes the state and leaves the job.
     let (record, _) = applied(

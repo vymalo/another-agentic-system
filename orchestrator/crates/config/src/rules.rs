@@ -22,9 +22,8 @@ use crate::types::{
     ArtifactDownloads, ArtifactStoreKind, Artifacts, Auth, AuthMode, AuthPermission, AuthScope,
     AuthScopes, Config, Database, Environment, LogFormat, MAX_PRESIGN_TTL_SECS,
     MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS,
-    OAUTH_CALLBACK_PATH, Prompt, PromptSignerKind, Provisioner, ProvisionerCredentials, SecretRef,
-    SecretStoreKind, SharingMode, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets,
-    UserToolServers,
+    OAUTH_CALLBACK_PATH, Prompt, Provisioner, ProvisionerCredentials, SecretRef, SecretStoreKind,
+    SharingMode, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets, UserToolServers,
 };
 
 /// The tokens of the run routes: the orchestrator's own, each agent's, the meter's, the injector's.
@@ -127,13 +126,6 @@ pub struct Secrets {
     /// `provisioner.credentials.serverCaFile` (`openbao-pki`), read: the PEM text of the
     /// certificates the platform's listener is checked against.
     pub provisioner_server_ca: Option<Secret>,
-    /// `promptStatement.static.key` (ADR 0087): the Ed25519 private key of the static signer.
-    /// `None` without the section or with another signer.
-    pub prompt_statement_key: Option<Secret>,
-    /// `promptStatement.static.chain` (ADR 0087): the PEM chain of the static signer, read. A
-    /// certificate is public, but it is held as a `Secret` for the one reader that resolves a file
-    /// the same way.
-    pub prompt_statement_chain: Option<Secret>,
 }
 
 /// One key of `secrets.pg.keys`, resolved. `Debug` shows the reference, never the key.
@@ -658,9 +650,6 @@ impl Checker<'_> {
                 );
             }
         }
-
-        // promptStatement (ADR 0087)
-        self.prompt_statement(cfg);
 
         // artifacts
         if let Some(artifacts) = &cfg.artifacts {
@@ -1475,9 +1464,10 @@ impl Checker<'_> {
     }
 
     /// `server.publicOrigin` (ADR 0087): there, in its normal form, whenever a signing client is
-    /// listed, because the `aud` of a signed prompt is never read from a request. An empty value is
-    /// no value (fail closed). With no signing client the key may be absent, and a value that is
-    /// given is checked all the same.
+    /// listed: it is the audience a person's device signs a prompt for, which the model gateway
+    /// checks, and it is never read from a request. The orchestrator does not read it for the
+    /// envelope. An empty value is no value (fail closed). With no signing client the key may be
+    /// absent, and a value that is given is checked all the same.
     fn public_origin(&mut self, cfg: &Config) {
         const KEY: &str = "server.publicOrigin";
         let given = cfg.server.public_origin.as_deref();
@@ -1485,8 +1475,8 @@ impl Checker<'_> {
             None if cfg.auth.signing_clients.is_empty() => {}
             None => self.invalid(
                 KEY,
-                "required when auth.signingClients lists a client: it is the aud of a signed \
-                 prompt, which is never taken from a request",
+                "required when auth.signingClients lists a client: it is the audience a signed \
+                 prompt is made for, which is never taken from a request",
             ),
             Some(origin) if !is_normal_origin(origin) => self.invalid(
                 KEY,
@@ -1509,7 +1499,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `auth.signingClients` (ADR 0087): client ids that can be told apart, bounded, and never the web's.
+    /// `auth.signingClients` (ADR 0087): client ids that can be told apart and bounded. The web's client may be one.
     /// An error names the key and the index, never the value.
     fn signing_clients(&mut self, auth: &Auth) {
         if auth.signing_clients.len() > 64 {
@@ -1528,61 +1518,6 @@ impl Checker<'_> {
                 );
             } else if !seen.insert(client.as_str()) {
                 self.invalid(at, "a client is listed more than once");
-            } else if auth
-                .browser
-                .as_ref()
-                .is_some_and(|b| &b.client_id == client)
-            {
-                self.invalid(
-                    at,
-                    "the web's client (auth.browser.clientId) is not a signing client",
-                );
-            }
-        }
-    }
-
-    /// `promptStatement` (ADR 0087, the note of 2026-11-25): the statement's `aud` is an origin in
-    /// its normal form, the static signer has its files, and **a production process never signs with
-    /// the static signer** (it never renews or revokes its certificate; a deployment's signer is
-    /// certified by a PKI). An absent section is signing off, and it is the only way to have none.
-    fn prompt_statement(&mut self, cfg: &Config) {
-        let Some(statement) = &cfg.prompt_statement else {
-            return;
-        };
-        const AUD: &str = "promptStatement.aud";
-        if !is_normal_origin(&statement.aud) {
-            self.invalid(
-                AUD,
-                "expected an origin in its normal form, like https://gateway.example.com: http or \
-                 https, a lower-case host (an international name as punycode), no default port, \
-                 credentials, path, query, fragment or trailing slash",
-            );
-        } else if cfg.server.environment == Environment::Production
-            && is_plain_http_origin(&statement.aud)
-            && !is_loopback_origin(&statement.aud)
-        {
-            self.invalid(
-                AUD,
-                "an https:// origin when server.environment is production (http:// only for \
-                 localhost, 127.0.0.1 and [::1])",
-            );
-        }
-        match statement.signer {
-            PromptSignerKind::Static => {
-                if cfg.server.environment == Environment::Production {
-                    self.invalid(
-                        "promptStatement.signer",
-                        "the static signer is for tests: it never renews or revokes its \
-                         certificate, and is refused when server.environment is production (a \
-                         deployment's signer is certified by a PKI, ADR 0087)",
-                    );
-                }
-                if statement.static_signer.is_none() {
-                    self.invalid(
-                        "promptStatement.static",
-                        "required with promptStatement.signer: static: its key and chain",
-                    );
-                }
             }
         }
     }
@@ -2134,18 +2069,6 @@ impl Checker<'_> {
             Some(section) => self.user_secrets_openbao(section),
             None => (None, None),
         };
-        let (prompt_statement_key, prompt_statement_chain) = match &cfg.prompt_statement {
-            Some(statement) if statement.signer == PromptSignerKind::Static => {
-                match &statement.static_signer {
-                    Some(signer) => (
-                        self.resolve(&signer.key, "promptStatement.static.key", true),
-                        self.pem_file(Some(signer.chain.as_str()), "promptStatement.static.chain"),
-                    ),
-                    None => (None, None),
-                }
-            }
-            _ => (None, None),
-        };
         let (provisioner_client_secret, provisioner_openbao_ca, provisioner_server_ca) =
             match &cfg.provisioner {
                 Some(Provisioner {
@@ -2200,8 +2123,6 @@ impl Checker<'_> {
             provisioner_client_secret,
             provisioner_openbao_ca,
             provisioner_server_ca,
-            prompt_statement_key,
-            prompt_statement_chain,
         })
     }
 

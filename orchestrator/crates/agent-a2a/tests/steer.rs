@@ -50,7 +50,6 @@ fn request(ep: &AgentEndpoint, text: &str) -> SendRequest {
         locale: None,
         pick: None,
         signed_prompt: None,
-        prompt: None,
     }
 }
 

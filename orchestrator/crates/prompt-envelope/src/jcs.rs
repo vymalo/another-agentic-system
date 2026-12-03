@@ -1,4 +1,4 @@
-//! RFC 8785 (the JSON Canonicalization Scheme) over `serde_json` values, and the hashes the contract takes of it.
+//! RFC 8785 (the JSON Canonicalization Scheme) over `serde_json` values, and the hashes the envelope's `p` takes of it.
 //!
 //! Written out here, not left to `serde_json`'s printer: object members are sorted by the UTF-16 code units of their
 //! names (§3.2.3, not by code point and not in `serde_json`'s map order, which a feature of another crate can change for
@@ -8,8 +8,6 @@
 
 use std::fmt::Write as _;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Number, Value};
 use sha2::{Digest, Sha256};
 
@@ -20,20 +18,23 @@ pub fn canonical(value: &Value) -> Vec<u8> {
     out.into_bytes()
 }
 
-/// `base64url(SHA-256(bytes))`, without padding: the form of every `*_sha256` member of the contract.
-pub fn sha256_b64u(bytes: &[u8]) -> String {
-    URL_SAFE_NO_PAD.encode(Sha256::digest(bytes))
+/// `SHA-256(bytes)`.
+pub fn sha256(bytes: &[u8]) -> [u8; 32] {
+    Sha256::digest(bytes).into()
 }
 
-/// `base64url(SHA-256(JCS(value)))`: the hash of a message's `content`, of `forwardedProps` or of the A2A parts.
-pub fn hash_of(value: &Value) -> String {
-    sha256_b64u(&canonical(value))
+/// `SHA-256(JCS(value))`: the hash of a message's `content` or of `forwardedProps`, raw. The JSON
+/// the hash is over is the value as the request arrived, a CBOR body having been turned into JSON
+/// first (the API does that before any handler reads it), so both encodings of one request give one
+/// hash.
+pub fn hash_of(value: &Value) -> [u8; 32] {
+    sha256(&canonical(value))
 }
 
 /// The `props_sha256` of a run: the hash of its `forwardedProps`, or of `{}` when it has none (absent or JSON `null`).
-pub fn props_hash(forwarded_props: Option<&Value>) -> String {
+pub fn props_hash(forwarded_props: Option<&Value>) -> [u8; 32] {
     match forwarded_props {
-        None | Some(Value::Null) => sha256_b64u(b"{}"),
+        None | Some(Value::Null) => sha256(b"{}"),
         Some(props) => hash_of(props),
     }
 }

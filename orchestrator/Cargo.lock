@@ -2841,14 +2841,12 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "futures",
- "getrandom 0.3.4",
  "jiff",
  "orch-a2a-mapping",
  "orch-cell",
  "orch-core",
  "orch-ports",
- "orch-prompt-signer-static",
- "orch-prompt-statement",
+ "orch-prompt-envelope",
  "orch-testsupport",
  "orch-thread-token",
  "percent-encoding",
@@ -2952,7 +2950,7 @@ dependencies = [
  "orch-core",
  "orch-credential-broker",
  "orch-ports",
- "orch-prompt-statement",
+ "orch-prompt-envelope",
  "orch-surface-agui",
  "orch-svg-clean",
  "reqwest",
@@ -3132,7 +3130,6 @@ name = "orch-core"
 version = "0.1.0"
 dependencies = [
  "jiff",
- "orch-prompt-statement",
  "proptest",
  "regex",
  "serde",
@@ -3315,8 +3312,6 @@ dependencies = [
 name = "orch-ports"
 version = "0.1.0"
 dependencies = [
- "aws-lc-rs",
- "base64 0.22.1",
  "bytes",
  "futures",
  "getrandom 0.3.4",
@@ -3324,7 +3319,6 @@ dependencies = [
  "orch-cell",
  "orch-core",
  "orch-ports",
- "orch-prompt-statement",
  "proptest",
  "serde",
  "serde_json",
@@ -3340,28 +3334,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "orch-prompt-signer-static"
-version = "0.1.0"
-dependencies = [
- "aws-lc-rs",
- "base64 0.22.1",
- "orch-cell",
- "orch-core",
- "orch-ports",
- "orch-prompt-statement",
- "serde_json",
- "thiserror",
- "tokio",
- "zeroize",
-]
-
-[[package]]
-name = "orch-prompt-statement"
+name = "orch-prompt-envelope"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "ciborium",
  "ryu-js",
- "serde",
  "serde_json",
  "sha2 0.10.9",
  "thiserror",
@@ -3532,6 +3510,7 @@ dependencies = [
  "orch-cell",
  "orch-core",
  "orch-ports",
+ "orch-prompt-envelope",
  "reqwest",
  "secrecy",
  "serde",
@@ -3548,6 +3527,7 @@ name = "orch-surface-mcp"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "futures",
  "jiff",
  "orch-api",
@@ -3556,6 +3536,7 @@ dependencies = [
  "orch-cell",
  "orch-core",
  "orch-ports",
+ "orch-prompt-envelope",
  "orch-testsupport",
  "reqwest",
  "rmcp",
@@ -3760,7 +3741,6 @@ dependencies = [
  "orch-pg-migrate",
  "orch-platform-credentials-openbao",
  "orch-ports",
- "orch-prompt-signer-static",
  "orch-provisioner-platform",
  "orch-registry-platform",
  "orch-secrets-openbao",

@@ -42,15 +42,14 @@ webhook secrets of a role that serves no routes are not resolved (a worker is no
 Every object has `additionalProperties: false`. The doc comment of a key is its description, so an editor shows it.
 A test compares the generated schema with the file and fails on any difference.
 Regenerate with `UPDATE_SCHEMA=1 cargo test -p orch-config --test schema` and review the diff.
-The same test lists the secret fields of the schema and asserts they are the twenty-three the contract names.
+The same test lists the secret fields of the schema and asserts they are the twenty-two the contract names.
 They are:
 
 * the eight of ADR 0034, and the two credentials of the S3 store (ADR 0032);
 * those of `sharing`, `toolServers` and `secrets.pg.keys`, and `database.directUrl`;
 * ADR 0080's `toolServers[].signing.key`;
 * ADR 0084's `server.internal.token`, `server.internal.agents` and `server.internal.injector`;
-* ADR 0108's `server.internal.meter`, then `secrets.openbao.token`;
-* ADR 0087's `promptStatement.static.key`.
+* ADR 0108's `server.internal.meter`, then `secrets.openbao.token`.
 
 The same test asserts that the `ui` section reaches no secret reference.
 

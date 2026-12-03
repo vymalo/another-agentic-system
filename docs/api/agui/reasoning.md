@@ -78,15 +78,10 @@ github.com and gitlab.com), or the bare host when the URL names neither.
 
 ## Inbound: AG-UI → core input
 
-**The prompt signature has two forms.** The `metadata["vymalo.promptSignature"]` row below describes the compact JWS. The same
-member also takes the person's envelope as a `COSE_Sign1` ([ADR 0120](../../architecture/09-architecture-decisions.md)).
-The value is base64url without padding and has no dot, which is how the two forms are told apart. Its bytes are the untagged
-array `[protected, {}, p, signature]`. `protected` holds `{4: kid, 15: {6: iat, 7: nonce}}`, with `kid` and `nonce` of 8 bytes.
-`p` is attached and has 32 bytes. The signature has 64 bytes. The encoding is deterministic CBOR. A value that is not that
-profile is the same `403 prompt_signature_invalid` as a malformed JWS. The orchestrator checks the shape and nothing else, and
-passes the string on unchanged.
-
-**The header carries it first.** The run route reads the envelope from the `Prompt-User-Signature` header, and from the message's
-`metadata["vymalo.promptSignature"]` as the compatibility path. If both are sent and differ, the answer is a 400
-`prompt_signature_conflict`. A header that is sent twice, blank or not text is a `403 prompt_signature_invalid`. An attach, a
-cancel and a surface action never read it.
+**The prompt signature is a `COSE_Sign1` in a header.** The run route reads the person's envelope from the
+`Prompt-User-Signature` header and from nowhere else ([ADR 0120](../../architecture/09-architecture-decisions.md); the owner's
+decision of 2026-12-03). The value is base64url without padding. Its bytes are the untagged array `[protected, {}, p, signature]`.
+`protected` holds `{4: kid, 15: {6: iat, 7: nonce}}`, with `kid` and `nonce` of 8 bytes. `p` is attached and has 32 bytes. The
+signature has 64 bytes. The encoding is deterministic CBOR. The orchestrator checks the shape, the `iat` window and `p` against the
+request as it arrived, and passes the string on unchanged. A header that is sent twice, blank or not text, or a value that is not
+that profile, is a `403 prompt_signature_invalid`. An attach, a cancel and a surface action never read it.

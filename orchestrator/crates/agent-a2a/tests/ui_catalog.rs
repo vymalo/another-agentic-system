@@ -86,7 +86,6 @@ async fn send(client: &A2aAgentClient, fake: &FakeAgent, delivery: Option<UiDeli
         locale: None,
         pick: None,
         signed_prompt: None,
-        prompt: None,
     };
     drain(client.send_stream(request).await.unwrap()).await;
     fake.executions().pop().unwrap()

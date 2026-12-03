@@ -1,43 +1,90 @@
-//! The presence check of a signing client's prompt (ADR 0087, decisions 1 and 7), one for every
-//! route that writes a person's words: the AG-UI run (`orch-surface-agui`), `startChildSession` and
-//! `forkThread`.
+//! The check of a signing client's prompt (ADR 0087; the owner's decision of 2026-12-03), one for
+//! every route that writes a person's words: the AG-UI run (`orch-surface-agui`),
+//! `startChildSession` and `forkThread`.
 
-use orch_core::PromptClaims;
+use orch_core::{PromptBinding, SignedPrompt};
 use orch_ports::Principal;
-use orch_prompt_statement::{MAX_ENVELOPE_LEN, Received, UserClaims};
+use orch_prompt_envelope::{Binding, MAX_BINDING_LEN, PresenceError, Received};
 
 use crate::Problem;
 
-/// ADR 0087, decision 1 and 7: a prompt from a **signing client** (`auth.signingClients`) that
-/// carries no envelope, or one that is not a compact JWS, is refused with `403
-/// prompt_signature_invalid`, reason `invalid`, before anything is written or any agent is called.
-/// No cryptography happens here (the verifier behind the model gateway checks the signature); the
-/// finer reason (`missing`, `malformed`) is logged and never sent. A client that is not listed, and
-/// a deployment that lists none, is never checked.
+/// What a prompt is checked against: the clock, and the request as it arrived.
+#[derive(Debug, Clone, Copy)]
+pub struct Intake<'a> {
+    /// Whole seconds since the Unix epoch, from the deployment's clock.
+    pub now: u64,
+    /// The part of the request the envelope signs, as `p` is computed from it. `None` when the
+    /// request has no such part: nothing can be bound then, so a signing client's prompt is
+    /// refused and any other client's envelope is dropped.
+    pub received: Option<&'a Received<'a>>,
+}
+
+/// ADR 0087, decisions 1 and 7: a prompt from a **signing client** (`auth.signingClients`) that
+/// carries no envelope, one that is not a `COSE_Sign1` of the envelope's profile, one whose `p` is
+/// not the hash of the request, or one whose `iat` is more than 300 s old or 60 s ahead, is refused
+/// with `403 prompt_signature_invalid` (`prompt_signature_expired` for an old one) before anything
+/// is written or any agent is called. No cryptography happens here (the verifier behind the model
+/// gateway checks the signature); the finer reason (`missing`, `malformed`, `mismatch`, `unbound`,
+/// `ahead`) is logged and never sent.
 ///
-/// Returns the envelope **to carry**. **A caller must carry the value this returns, not the one it
-/// received**, because the bound and the drop happen inside it, and a caller that passes the raw
-/// value on silently skips both. An empty string is no envelope for everyone (so it never makes a
-/// message count as signed). A value over [`MAX_ENVELOPE_LEN`] is a signing client's `403`; from a
-/// client that is not asked for one it is dropped, since a Stop & send keeps what is carried in the
-/// job ledger. Nothing else about such a client's value is looked at.
+/// Returns the prompt **to carry**: the envelope as received **and its binding**, always both. The
+/// agent refuses an entry that lacks either, so an envelope is never carried alone: the binding is
+/// computed from the request for every client that sends an envelope, listed or not, and an
+/// envelope whose binding cannot be computed, or whose `p` is not the request's, is dropped from
+/// a client that is not listed (nothing is refused for it). **A caller must carry the value this
+/// returns, not the one it received.** An empty string is no envelope for everyone (so it never
+/// makes a message count as signed). A value over 16 KiB is a signing client's `403`
+/// and is dropped from any other, since a Stop & send keeps what is carried in the job ledger.
 ///
-/// Call it only for a request that writes the person's words, before anything is written and before
+/// A binding over [`MAX_BINDING_LEN`] bytes (an interrupt id of an unknown `resume` entry can make
+/// one) is a `400` for an envelope that otherwise passed, because the gateway would refuse the
+/// model call; it is refused before anything is written.
+///
+/// Call it only for a request that writes a person's words, before anything is written and before
 /// the rate limit and the allowance: a message that is both unsigned and over the limit is the 403,
 /// and nothing is counted.
 ///
 /// # Errors
-/// The `403` problem above.
-pub fn check_prompt_signature<'a>(
+/// The `403` and the `400` problems above.
+pub fn check_prompt_signature(
     principal: &Principal,
     signing_clients: &[String],
-    envelope: Option<&'a str>,
-) -> Result<Option<&'a str>, Problem> {
-    if !orch_prompt_statement::requires_signature(signing_clients, principal.client_id.as_deref()) {
-        return Ok(envelope.filter(|value| !value.is_empty() && value.len() <= MAX_ENVELOPE_LEN));
-    }
-    match orch_prompt_statement::check_presence(envelope) {
-        Ok(envelope) => Ok(Some(envelope)),
+    envelope: Option<&str>,
+    intake: Intake<'_>,
+) -> Result<Option<SignedPrompt>, Problem> {
+    let signing =
+        orch_prompt_envelope::requires_signature(signing_clients, principal.client_id.as_deref());
+    let outcome = match intake.received {
+        Some(received) => orch_prompt_envelope::check_presence(envelope, received, intake.now),
+        None => match envelope {
+            None | Some("") => Err(PresenceError::Missing),
+            Some(_) => Err(PresenceError::Unbound),
+        },
+    };
+    match outcome {
+        Ok(checked) => {
+            if checked.binding.as_bytes().len() > MAX_BINDING_LEN {
+                return Err(Problem::bad_request(format!(
+                    "the message's ids are too long to sign: the signature's binding is at most \
+                     {MAX_BINDING_LEN} bytes"
+                )));
+            }
+            Ok(Some(SignedPrompt::new(
+                checked.envelope.to_owned(),
+                binding_of(&checked.binding),
+            )))
+        }
+        // a client that is not listed is never refused: its envelope is dropped, and an absent one
+        // is no envelope
+        Err(refusal) if !signing => {
+            if refusal != PresenceError::Missing {
+                tracing::debug!(
+                    reason = refusal.log_reason(),
+                    "an envelope of a client that is not a signing one was dropped"
+                );
+            }
+            Ok(None)
+        }
         Err(refusal) => {
             tracing::warn!(
                 reason = refusal.log_reason(),
@@ -52,26 +99,26 @@ pub fn check_prompt_signature<'a>(
     }
 }
 
-/// The claims kept beside a person's envelope (ADR 0087, decision 2), from the request **as it
-/// arrived** ([`Received`]) and the deployment's configured public origin `aud`. The members and
-/// their hashes are `orch-prompt-statement`'s [`UserClaims::from_request`], so that intake and the
-/// statement cannot hash differently. `env_sha256` is not kept: it is a function of the envelope.
-pub fn prompt_claims(aud: &str, received: &Received<'_>, envelope: &str) -> PromptClaims {
-    let UserClaims {
-        env_sha256: _,
-        aud,
-        thread,
-        agent,
-        msg,
-        content_sha256,
-        props_sha256,
-    } = UserClaims::from_request(aud, received, envelope);
-    PromptClaims {
-        aud,
-        thread,
-        agent,
-        msg,
-        content_sha256,
-        props_sha256,
+fn binding_of(binding: &Binding) -> PromptBinding {
+    binding.to_b64u().into()
+}
+
+/// The header that carries the person's envelope, a `COSE_Sign1` as base64url (ADR 0120). It is the
+/// only carrier.
+const PROMPT_USER_SIGNATURE: &str = "prompt-user-signature";
+
+/// The value of the `Prompt-User-Signature` header, trimmed: `None` when absent, `Some("")` when it
+/// is sent twice, is not text or is blank, so that it is refused and never taken for absent.
+pub fn prompt_user_signature(headers: &axum::http::HeaderMap) -> Option<String> {
+    let mut all = headers.get_all(PROMPT_USER_SIGNATURE).iter();
+    let first = all.next()?;
+    if all.next().is_some() {
+        return Some(String::new());
     }
+    Some(
+        first
+            .to_str()
+            .map(|v| v.trim().to_owned())
+            .unwrap_or_default(),
+    )
 }

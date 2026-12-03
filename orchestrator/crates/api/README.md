@@ -17,6 +17,14 @@ binary ([`orchestrator`](../../bin/orchestrator/README.md)) mounts the ones
 `ORCH_SURFACES` names
 ([ADR 0012](../../../docs/architecture/09-architecture-decisions.md)).
 
+## The person's prompt at intake
+
+`check_prompt_signature` is the one check of a person's envelope for every route that writes their words: the AG-UI run
+(in `orch-surface-agui`), `startChildSession`, `forkThread` and the MCP `answer`. It recomputes `p` and the binding from the
+request as it arrived and returns the envelope **with its binding**, or nothing: a listed client's prompt without a valid
+envelope is a `403`, any other client's envelope that is not the request's is dropped, and a binding over 1 KiB is a
+`400`. `forkThread` reads the envelope from the `Prompt-User-Signature` header only. `tests/fork_signature.rs` holds it.
+
 ## The public API catalogue
 
 `catalog` (`Catalog`, `CatalogSpec`, `ApiSpec`, `LinkSpec`, `CatalogError`) serves `GET` and `HEAD /.well-known/api-catalog` ([ADR 0117](../../../docs/architecture/09-architecture-decisions.md),

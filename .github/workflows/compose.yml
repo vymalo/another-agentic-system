@@ -142,7 +142,7 @@ jobs:
           jq -e '.services.coder.environment | (has("GITHUB_MCP_URL") or has("MCP_ALLOW_STDIO") or has("GITHUB_MCP_HOST")) | not' "$RUNNER_TEMP/compose-live.json"
           jq -e '[.services.coder.volumes[] | select(.target == "/etc/adam/agent/mcp.json")] | length == 0' "$RUNNER_TEMP/compose-live.json"
           # the offline stand-ins go (last, so that this line's status is the step's: `set -e` ignores a negated command)
-          ! grep -E '^(mock-openai|mock-github|mock-github-mcp|git-server|mock-ci|mock-model|mock-injector)$' services.txt
+          ! grep -E '^(mock-openai|mock-github|mock-github-mcp|git-server|mock-ci|mock-model)$' services.txt
       - name: Start the infrastructure and the mocks
         run: docker compose up -d --wait postgres mock-agent mock-agent-releases mock-verifier mock-registry mock-researcher mock-browser mock-usage mock-tiered mock-sessions
       - name: Every mock scenario answers as documented

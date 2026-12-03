@@ -27,7 +27,7 @@ use orch_core::{
 };
 use orch_ports::{
     AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentStream, AgentTransport,
-    AttachmentLinks, PromptSigner, SendContent, SendRequest, TaskHandle, TaskSnapshot, UiSupport,
+    AttachmentLinks, SendContent, SendRequest, TaskHandle, TaskSnapshot, UiSupport,
 };
 use orch_thread_token::{ThreadToolsGrant, ThreadToolsIssuer};
 use serde_json::{Value, json};
@@ -196,10 +196,6 @@ pub struct A2aAgentClient {
     rpc_http: reqwest::Client,
     fetcher: Option<Fetcher>,
     cfg: A2aConfig,
-    /// Who signs the cloud path's prompt statement (ADR 0087); `None` (the default) signs nothing.
-    prompt_signer: Option<Arc<dyn prompt_statement::Sign>>,
-    /// The model gateway's canonical origin the statement is signed for; `None` with no signer.
-    statement_aud: Option<String>,
 }
 
 impl std::fmt::Debug for A2aAgentClient {
@@ -242,27 +238,7 @@ impl A2aAgentClient {
             rpc_http,
             fetcher,
             cfg,
-            prompt_signer: None,
-            statement_aud: None,
         })
-    }
-
-    /// Signs the prompt statement of each message with `signer` (ADR 0087, the cloud path). With
-    /// no signer, or no [`with_statement_aud`](Self::with_statement_aud), nothing is signed and
-    /// every message is today's. The composition root calls this from the `promptStatement`
-    /// section.
-    #[must_use]
-    pub fn with_prompt_signer<S: PromptSigner>(mut self, signer: Option<Arc<S>>) -> Self {
-        self.prompt_signer = signer.map(|signer| signer as Arc<dyn prompt_statement::Sign>);
-        self
-    }
-
-    /// The model gateway's canonical origin the statement is signed for: the statement's `aud`.
-    /// Required beside a signer; a signer without an `aud` signs nothing.
-    #[must_use]
-    pub fn with_statement_aud(mut self, aud: String) -> Self {
-        self.statement_aud = Some(aud);
-        self
     }
 
     /// The card document URL: a URL ending in `.json` is used as is, anything else is treated
@@ -1009,27 +985,12 @@ impl AgentClient for A2aAgentClient {
         // can refuse the message. All of them or nothing is sent.
         let files = attachment_parts(&req, self.cfg.attachment_links.as_deref()).await?;
         message.parts.extend(files);
-        // The prompt statement (ADR 0087, the cloud path): built and signed here, from the parts
-        // that go on the wire (the files' links included), for this message only, and only when
-        // the live card lists the exact URI. A deployment with no signer, or no `aud`, signs
-        // nothing and the message is today's.
-        if let (Some(signer), Some(aud), Some(prompt)) = (
-            self.prompt_signer.as_deref(),
-            self.statement_aud.as_deref(),
-            req.prompt.as_ref(),
-        ) && prompt_statement::offered(&card)
+        // The person's signed prompt (ADR 0087): forwarded as it is, for this message only, and
+        // only when the live card lists the exact URI. No signer is needed: the orchestrator signs
+        // nothing.
+        if let Some(entry) = req.signed_prompt.as_ref().and_then(prompt_statement::entry)
+            && prompt_statement::offered(&card)
         {
-            let entry = prompt_statement::entry(
-                signer,
-                aud,
-                prompt,
-                &req.endpoint.id.to_string(),
-                &message,
-                req.signed_prompt
-                    .as_ref()
-                    .map(|signed| signed.envelope.as_str()),
-            )
-            .await?;
             message
                 .metadata
                 .get_or_insert_with(HashMap::new)

@@ -52,7 +52,6 @@ fn app_with(w: &World, attempts: u32) -> Arc<TestApp> {
     Arc::new(
         App::new(
             PortSet {
-                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: w.store.clone(),
                 wakeup: w.wakeup.clone(),
@@ -96,8 +95,18 @@ async fn verifying_with(
     app: &TestApp,
     catalog: Option<orch_core::UiCatalogData>,
 ) -> ThreadRecord {
+    verifying_signed(w, app, catalog, None).await
+}
+
+/// [`verifying_with`], the second message of the job carrying `signed_prompt` too.
+async fn verifying_signed(
+    w: &World,
+    app: &TestApp,
+    catalog: Option<orch_core::UiCatalogData>,
+    signed_prompt: Option<orch_core::SignedPrompt>,
+) -> ThreadRecord {
     let t = create(app, &alice(), "plain", "fix the login").await;
-    if let Some(catalog) = catalog {
+    if catalog.is_some() || signed_prompt.is_some() {
         app.submit(
             &alice(),
             t.id,
@@ -106,7 +115,7 @@ async fn verifying_with(
                 tier_cap: None,
                 locale: None,
                 pick: None,
-                signed_prompt: None,
+                signed_prompt,
                 client: None,
                 subject: None,
                 user: alice(),
@@ -114,7 +123,7 @@ async fn verifying_with(
                 message_id: None,
                 run_id: None,
                 origin: orch_core::Origin::Agui,
-                catalog: Some(catalog),
+                catalog,
                 mentions: Vec::new(),
                 tier: None,
             },
@@ -322,6 +331,26 @@ async fn a_passing_verdict_finishes_the_job_and_is_never_the_workers_update() {
     assert!(ev.iter().all(|e| e.actor.name != "reviewer"));
     let job: Job = app.get_thread(&alice(), t.id).await.unwrap().job;
     assert_eq!(job.attempt, 1);
+    run.shutdown().await;
+}
+
+/// A verification is a send the orchestrator starts itself, and the verifier's model calls are the
+/// person's: it is sent the envelope and binding of the thread's latest message, as the worker was.
+#[tokio::test]
+async fn the_verifier_is_sent_the_envelope_and_binding_of_the_latest_message() {
+    let w = World::new();
+    w.agent.set_verifier("reviewer", VerdictScript::Pass);
+    let app = app_with(&w, 3);
+    let signed = orch_core::SignedPrompt::new("env-1".to_owned(), "binding-1".to_owned());
+    let t = verifying_signed(&w, &app, None, Some(signed.clone())).await;
+    verify_row(&w, &t).await;
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    wait_state(&app, &alice(), t.id, ThreadState::Done).await;
+    let sends = sends_to(&w, "reviewer");
+    let [Call::Send(call)] = sends.as_slice() else {
+        panic!("one request to the verifier: {sends:?}");
+    };
+    assert_eq!(call.signed_prompt, Some(signed));
     run.shutdown().await;
 }
 
@@ -629,7 +658,6 @@ async fn a_verifier_that_is_not_configured_any_more_holds_the_thread() {
     let lean = Arc::new(
         App::new(
             PortSet {
-                prompt_signer: orch_ports::NoPromptSigner,
                 artifacts: orch_ports::NoArtifacts,
                 store: w.store.clone(),
                 wakeup: w.wakeup.clone(),
@@ -905,7 +933,6 @@ async fn a_request_that_reached_the_verifier_before_the_crash_is_found_not_resen
             locale: None,
             pick: None,
             signed_prompt: None,
-            prompt: None,
         },
     )
     .await
@@ -1020,7 +1047,6 @@ async fn sent_and_forgotten(w: &World, _t: &ThreadRecord, row: &OutboxItem) {
             locale: None,
             pick: None,
             signed_prompt: None,
-            prompt: None,
         },
     )
     .await

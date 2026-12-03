@@ -91,10 +91,9 @@
 //! `Message` metadata, and a request for a component the card did not offer is dropped
 //! (`orch_a2a_mapping` reads the request).
 //!
-//! The prompt statement (`prompt-statement/v1`, ADR 0087, the cloud path) is built and signed at
-//! send time, from the parts this adapter sends, and only when the live card lists the exact URI:
-//! the message's metadata carries `{statement}` (and the person's envelope as `user` when there is
-//! one) and the URI is activated. A deployment with no `PromptSigner` signs nothing.
+//! The person's signed prompt (`prompt-statement/v1`, ADR 0087, the cloud path) is forwarded at
+//! send time, only when the live card lists the exact URI: the message's metadata carries
+//! `{user, binding}` and the URI is activated. The orchestrator signs nothing.
 
 mod a2ui;
 mod access_tier;

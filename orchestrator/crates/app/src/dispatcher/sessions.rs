@@ -197,7 +197,6 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             // the bytes the person's app sent with the start (ADR 0087); `PersonPrompt`, which
             // becomes the child's logged message, has no place for them
             signed_prompt,
-            prompt: None,
         };
         let answer = match tokio::time::timeout(ANSWER_TIMEOUT, self.read_answer(req)).await {
             Ok(Ok(answer)) => answer,
@@ -311,7 +310,6 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             locale: None,
             pick: None,
             signed_prompt: None,
-            prompt: None,
         };
         let answer = match tokio::time::timeout(ANSWER_TIMEOUT, self.read_answer(req)).await {
             Ok(Ok(answer)) => answer,

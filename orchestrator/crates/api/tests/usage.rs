@@ -155,7 +155,6 @@ impl Harness {
         let app = Arc::new(
             App::new(
                 PortSet {
-                    prompt_signer: orch_ports::NoPromptSigner,
                     artifacts: orch_ports::NoArtifacts,
                     store: store.clone(),
                     wakeup: MemoryWakeup::new(),

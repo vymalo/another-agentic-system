@@ -303,7 +303,8 @@ const CARD_READS_AT_ONCE: usize = 16;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThreadExport {
     /// The thread, with its job ledger: all of it but
-    /// [`Job::after_stop_signed_prompt`](orch_core::Job), which is never exported (ADR 0087).
+    /// [`Job::signed_prompt`](orch_core::Job) and [`Job::after_stop_signed_prompt`](orch_core::Job),
+    /// which are never exported (ADR 0087).
     pub thread: ThreadRecord,
     /// The A2A side: agent, context and task; `None` for a thread with none.
     pub binding: Option<AgentBinding>,
@@ -2471,6 +2472,28 @@ impl<P: Ports> App<P> {
         Ok(forms)
     }
 
+    /// The signed prompt of the latest message of thread `id` (ADR 0087, the owner's decision of
+    /// 2026-12-03), as its job ledger holds it: what a send the orchestrator starts itself (an ask,
+    /// a verification) forwards. `None` when the latest message carried none, when the thread has no
+    /// message yet, or when the prompt has no binding (an agent is never sent an envelope alone).
+    /// Read at every send and never remembered: a message the person sent meanwhile replaces it.
+    ///
+    /// # Errors
+    ///
+    /// [`AppError::Store`] when the store fails.
+    pub async fn thread_signed_prompt(
+        &self,
+        id: ThreadId,
+    ) -> Result<Option<orch_core::SignedPrompt>, AppError> {
+        Ok(self
+            .ports
+            .store()
+            .get_thread(None, id)
+            .await?
+            .and_then(|thread| thread.job.signed_prompt)
+            .filter(|signed| signed.binding.is_some()))
+    }
+
     /// What the person said in thread `id`, as an **asked** agent is told it (ADR 0026, amended
     /// 2026-10-17, fourth note; `person` of the `thread-tools/v1` metadata): the `text` of every
     /// `user_message` whose origin is a person's ([`Origin::is_person`]), every job of the thread,
@@ -2563,6 +2586,7 @@ impl<P: Ports> App<P> {
         // (ADR 0087), and the client its token named. Neither is part of what a person is handed,
         // so they leave here, where every user of an export reads it from.
         let mut thread = thread;
+        thread.job.signed_prompt = None;
         thread.job.after_stop_signed_prompt = None;
         thread.job.after_stop_client = None;
         thread.job.after_stop_subject = None;

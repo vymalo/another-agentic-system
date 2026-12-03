@@ -52,9 +52,6 @@
 //! - [`EgressPolicy`]: whether a URL a person typed may be fetched and whether a connection may be
 //!   made to the addresses its host resolved to (ADR 0046, decision 5); pure, so the broker and the
 //!   relay apply one function;
-//! - [`PromptSigner`]: who signs the orchestrator's prompt statement on the cloud path, with a certified key; it
-//!   takes only an [`AttestedPayload`], a statement the integrity rule of `orch-prompt-statement` passed (ADR 0087,
-//!   the note of 2026-11-25);
 //! - [`AccountErase`]: deleting an account erases what a person owns, in one decision, refused while a job runs,
 //!   and keeps only counts under a pseudonym for a set time (ADR 0098);
 //! - [`Clock`], [`IdGen`]: time and identifiers.
@@ -80,7 +77,6 @@ mod model;
 mod notes;
 mod pending;
 mod platform_credentials;
-mod prompt_signer;
 mod prompts;
 mod provisioner;
 mod registry;
@@ -103,8 +99,8 @@ pub mod testkit;
 pub use account_erase::{AccountErase, EraseError, EraseOutcome};
 pub use agent::{
     AgentCardInfo, AgentClient, AgentEndpoint, AgentEnvelope, AgentError, AgentStream,
-    AgentTransport, AttachmentLinks, IdemKey, MentionInfo, PresignedLinks, PromptRequest,
-    SendAttachment, SendContent, SendRequest, TaskHandle, TaskSnapshot, UiSupport,
+    AgentTransport, AttachmentLinks, IdemKey, MentionInfo, PresignedLinks, SendAttachment,
+    SendContent, SendRequest, TaskHandle, TaskSnapshot, UiSupport,
 };
 pub use artifacts::{
     ArtifactError, ArtifactHead, ArtifactKey, ArtifactMeta, ArtifactStore, ByteStream, CHUNK_BYTES,
@@ -139,8 +135,6 @@ pub use key_provider::{
 pub use lookup::{HostLookup, LOOKUP_TIMEOUT, LookupFailure, LookupFuture, judge_lookup};
 pub use model::{ChatModel, ChatRequest, ModelError, NoModel};
 pub use notes::{MAX_NOTES, MAX_READ_NOTES, MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
-/// What started a run, for a prompt statement (the closed set of `orch-prompt-statement`).
-pub use orch_prompt_statement::Source as PromptSource;
 pub use pending::{
     NoPendingAuthorizations, PendingAuthorization, PendingAuthorizationError,
     PendingAuthorizations, StateDigest,
@@ -148,9 +142,6 @@ pub use pending::{
 pub use platform_credentials::{
     PlatformCertificateFuture, PlatformClientCertificate, PlatformClientCertificates,
     PlatformCredentials, PlatformCredentialsError, PlatformToken, PlatformTokenFuture,
-};
-pub use prompt_signer::{
-    AttestedPayload, NoPromptSigner, PromptSigner, SignedStatement, SignerError, SignerState,
 };
 pub use prompts::{
     MAX_PROMPTS, PROMPT_PAGE, PromptPage, PromptRevision, PromptScope, PromptStore,

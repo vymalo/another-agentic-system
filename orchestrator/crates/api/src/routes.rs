@@ -9,7 +9,8 @@ use orch_core::{
     check_description, check_title, report,
 };
 use orch_ports::{
-    ArchivedFilter, Arrangement, Authenticator, ListOrder, Place, Ports, Principal, ThreadListing,
+    ArchivedFilter, Arrangement, Authenticator, Clock, ListOrder, Place, Ports, Principal,
+    ThreadListing,
 };
 use serde::{Deserialize, Serialize};
 
@@ -20,9 +21,14 @@ use crate::openapi::{
     ForkRequest as ForkRequestSchema, Problem as ProblemSchema, Thread, ThreadExport, ThreadPatch,
 };
 use crate::problem::{ApiError, Problem};
-use crate::{Received, prompt_claims};
+use crate::{Received, prompt_user_signature};
 
 type ApiResult<T> = Result<T, ApiError>;
+
+/// The deployment clock's now, in whole seconds since the Unix epoch.
+fn now_secs<P: Ports>(state: &ApiState<P>) -> u64 {
+    u64::try_from(state.app.ports().clock().now().as_second()).unwrap_or(0)
+}
 
 /// Parses a `{threadId}`; anything that is not a UUID is simply a thread that does not exist.
 ///
@@ -919,9 +925,6 @@ pub(crate) struct StartSessionBody {
     keep_open: bool,
     /// As `forwardedProps["vymalo.tier"]`: one of the four words, or `null`.
     tier: Option<serde_json::Value>,
-    /// The metadata of `text`, as an AG-UI message's: only
-    /// [`PROMPT_SIGNATURE_KEY`](orch_core::PROMPT_SIGNATURE_KEY) is read.
-    metadata: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
 /// The answer to `startChildSession`: the request's id, which the parent's
@@ -938,6 +941,7 @@ pub(crate) async fn start_child_session<P: Ports>(
     State(state): State<ApiState<P>>,
     Extension(principal): Extension<Principal>,
     Path(id): Path<String>,
+    headers: HeaderMap,
     ApiJson(body): ApiJson<StartSessionBody>,
 ) -> ApiResult<Response> {
     let parent = parse_thread_id(&id)?;
@@ -947,51 +951,34 @@ pub(crate) async fn start_child_session<P: Ports>(
         }
         None => None,
     };
-    // The person's prompt signature, read as the AG-UI run reads a message's: a member that is not
-    // text names none. The string is passed on as it arrived.
-    let signed_prompt = body
-        .metadata
-        .as_ref()
-        .and_then(|metadata| metadata.get(orch_core::PROMPT_SIGNATURE_KEY))
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_owned);
+    // The person's envelope is the `Prompt-User-Signature` header's, as for the AG-UI run (ADR
+    // 0120); a header sent twice, or not text, is refused as a missing one is.
+    let header = prompt_user_signature(&headers);
     // ADR 0087, decision 3: `text` is the person's words, so a signing client's start is signed or
-    // refused, here, before the application reads, makes or writes anything.
-    // what is carried on is what the check answers: bounded, and never empty
-    let envelope =
-        check_prompt_signature(&principal, &state.signing_clients, signed_prompt.as_deref())?;
-    // The claims a verifier needs (ADR 0087, decision 2 and the note of 2026-11-28). The route has
-    // no AG-UI `content`, `forwardedProps` or `agentId` segment, so each member comes from what it
-    // does carry: `thread` is the parent of the path, `agent` the helper's exact name, `msg` the
-    // body's `id`, `content` the body's `text` as one JSON string, and there is no `forwardedProps`.
-    // `thread` and `msg` are printed in their normal form (lower-case, hyphenated): both are parsed
-    // into a UUID and printed again, so an upper-case id in the request signs a different payload.
-    // Without a configured public origin there is no `aud`, and none is taken from the request: the
-    // envelope then goes alone (a deployment that lists a signing client has one).
-    let signed_prompt = envelope.map(|envelope| {
-        let thread = parent.to_string();
-        let msg = body.id.to_string();
-        let content = serde_json::Value::String(body.text.clone());
-        let claims = state.public_origin.as_deref().map(|aud| {
-            prompt_claims(
-                aud,
-                &Received {
-                    thread: thread.as_str(),
-                    agent: body.agent.as_str(),
-                    msg: msg.as_str(),
-                    content: &content,
-                    forwarded_props: None,
-                },
-                envelope,
-            )
-        });
-        orch_core::SignedPrompt {
-            envelope: envelope.to_owned().into(),
-            claims,
-            // a helper start is a person's message on a REST route
-            src: orch_core::PromptSource::Chat,
-        }
-    });
+    // refused, here, before the application reads, makes or writes anything. `p` of a start is
+    // defined from what the route carries: `thread` is the parent of the path, `agent` the helper's
+    // exact name, `msg` the body's `id`, `content` the body's `text` as one JSON string, and there
+    // is no `forwardedProps`. `thread` and `msg` are printed in their normal form (lower-case,
+    // hyphenated): both are parsed into a UUID and printed again, so an upper-case id in the
+    // request signs a different `p`.
+    let thread = parent.to_string();
+    let msg = body.id.to_string();
+    let content = serde_json::Value::String(body.text.clone());
+    let signed_prompt = check_prompt_signature(
+        &principal,
+        &state.signing_clients,
+        header.as_deref(),
+        crate::PromptIntake {
+            now: now_secs(&state),
+            received: Some(&Received {
+                thread: thread.as_str(),
+                agent: body.agent.as_str(),
+                msg: msg.as_str(),
+                content: &content,
+                forwarded_props: None,
+            }),
+        },
+    )?;
     state
         .app
         .start_child_session(
@@ -1176,17 +1163,31 @@ struct ForkBody {
     /// The reasoning effort of the fork's message or of the edit (ADR 0086), or `null`; read as
     /// `forwardedProps["vymalo.reasoningEffort"]` is.
     reasoning_effort: Option<serde_json::Value>,
-    /// The person's prompt signature for the fork's message or for the edit (ADR 0087, decision 3):
-    /// a compact JWS, read as the AG-UI run reads `metadata["vymalo.promptSignature"]`. Required for
-    /// a signing client (`auth.signingClients`) when the body writes the person's words, never
-    /// logged, and in no event. Kept as a [`SignedPrompt`](orch_core::SignedPrompt) with **no
-    /// claims**: this body does not say what an AG-UI message's signature covers, so it is signed
-    /// and not verifiable yet.
-    prompt_signature: Option<String>,
+}
+
+/// The `forwardedProps` a fork's body stands for, as an AG-UI run's would carry them: the members
+/// the body gives, under the names the run reads them from. `None` when it gives none, as a run
+/// with no `forwardedProps` hashes.
+fn fork_props(body: &ForkBody) -> Option<serde_json::Value> {
+    let members: serde_json::Map<String, serde_json::Value> = [
+        ("vymalo.tier", &body.tier),
+        ("vymalo.locale", &body.locale),
+        ("vymalo.model", &body.model),
+        ("vymalo.reasoningEffort", &body.reasoning_effort),
+    ]
+    .into_iter()
+    .filter_map(|(name, value)| Some((name.to_owned(), value.clone()?)))
+    .collect();
+    (!members.is_empty()).then_some(serde_json::Value::Object(members))
 }
 
 impl ForkBody {
-    fn into_request(self) -> Result<orch_app::ForkRequest, Problem> {
+    /// `signed_prompt` is the prompt of the fork's message or of the edit, as
+    /// [`check_prompt_signature`] answered: it goes with `text` and nothing else.
+    fn into_request(
+        self,
+        signed_prompt: Option<orch_core::SignedPrompt>,
+    ) -> Result<orch_app::ForkRequest, Problem> {
         if self
             .message_id
             .as_deref()
@@ -1231,10 +1232,6 @@ impl ForkBody {
                         "`model` and `reasoningEffort` go with `text`",
                     ));
                 }
-                // a signature is a message's too (ADR 0087): a fork that writes no words carries none
-                if self.prompt_signature.is_some() && self.text.is_none() {
-                    return Err(Problem::bad_request("`promptSignature` goes with `text`"));
-                }
                 orch_app::ForkAt::AfterTurn {
                     seq,
                     first: self.text.map(|text| orch_app::FirstMessage {
@@ -1247,9 +1244,7 @@ impl ForkBody {
                         tier,
                         locale,
                         pick,
-                        signed_prompt: self
-                            .prompt_signature
-                            .map(orch_core::SignedPrompt::envelope_only),
+                        signed_prompt,
                     }),
                 }
             }
@@ -1262,9 +1257,7 @@ impl ForkBody {
                 tier,
                 locale,
                 pick,
-                signed_prompt: self
-                    .prompt_signature
-                    .map(orch_core::SignedPrompt::envelope_only),
+                signed_prompt,
             },
             (Some(_), Some(_)) => {
                 return Err(Problem::bad_request("give `after` or `replace`, not both"));
@@ -1287,9 +1280,14 @@ impl ForkBody {
 /// another thread has, 422 for a point that is not in the log or not a person's message.
 ///
 /// A fork with `text` (its first message, or the replacement an edit makes) writes and delegates
-/// the person's words, so it is a prompt (ADR 0087, decision 3): a signing client's body must carry
-/// `promptSignature`, checked here — before anything is written — with the same 403
-/// `prompt_signature_invalid` as the AG-UI run.
+/// the person's words, so it is a prompt (ADR 0087, decision 3): a signing client's request must
+/// carry the envelope in the `Prompt-User-Signature` header (the only carrier, as for the AG-UI
+/// run), checked here — before anything is written — with the same 403 `prompt_signature_invalid`.
+/// `p` is recomputed from the request: `thread` is the thread of the path, `agent` the body's
+/// `target.agentId` as sent (the thread's own agent when there is none), `msg` the body's
+/// `messageId` (a signed fork needs one), `content` the body's `text` as one JSON string, and
+/// `forwardedProps` the members of the body that AG-UI reads there (`vymalo.tier`,
+/// `vymalo.locale`, `vymalo.model`, `vymalo.reasoningEffort`) that the body gives, or none.
 ///
 /// The body is read as an object first, so that an array or a member this API does not know is
 /// refused, not skipped.
@@ -1299,7 +1297,13 @@ impl ForkBody {
     tag = "Threads",
     operation_id = "forkThread",
     summary = "Fork a thread from a point, or branch it by editing a message",
-    params(("threadId" = String, Path)),
+    params(
+        (
+            "Prompt-User-Signature" = Option<String>, Header, max_length = 16384,
+            description = "The person's prompt envelope for the message the fork writes (with `text`), an attached `COSE_Sign1` as base64url (ADR 0120). The only carrier: the body has no member for it."
+        ),
+        ("threadId" = String, Path)
+    ),
     request_body(
         content(
             (ForkRequestSchema = "application/json"),
@@ -1333,7 +1337,7 @@ impl ForkBody {
         ),
         (
             status = 403,
-            description = "No role of theirs holds `thread.write`, or their roles do not name the target agent; or a signing client's fork with `text` carries no valid `promptSignature`",
+            description = "No role of theirs holds `thread.write`, or their roles do not name the target agent; or a signing client's fork with `text` carries no valid `Prompt-User-Signature` header (its `p` is recomputed from the request)",
             body = ProblemSchema,
             content_type = "application/problem+json",
         ),
@@ -1379,28 +1383,57 @@ pub(crate) async fn fork_thread<P: Ports>(
     State(state): State<ApiState<P>>,
     Extension(principal): Extension<Principal>,
     Path(id): Path<String>,
+    headers: HeaderMap,
     ApiJson(body): ApiJson<serde_json::Map<String, serde_json::Value>>,
 ) -> ApiResult<Response> {
     let id = parse_thread_id(&id)?;
-    let mut body: ForkBody = serde_json::from_value(serde_json::Value::Object(body))
+    let body: ForkBody = serde_json::from_value(serde_json::Value::Object(body))
         .map_err(|e| Problem::bad_request(format!("invalid body: {e}")))?;
     // ADR 0087, decision 3: a fork that writes the person's words — its first message, or the
     // replacement an edit makes — is a prompt, and a signing client's must carry its envelope. A
-    // fork with no message writes no words and is never refused for one. The check is the AG-UI
-    // run's own (`orch_api::check_prompt_signature`), and it runs before `fork_thread` writes
-    // anything. What is carried on is **what the check answers**, not what the body held: bounded,
-    // and empty (or too long) from a client that is not a signing one dropped rather than passed on.
-    if body.text.is_some() {
-        body.prompt_signature = crate::check_prompt_signature(
-            &principal,
-            &state.signing_clients,
-            body.prompt_signature.as_deref(),
-        )?
-        .map(str::to_owned);
-    }
+    // fork with no message writes no words and is never refused for one, and never reads the
+    // header. What is carried on is **what the check answers**, not what the header held: the
+    // envelope with the binding recomputed here, or nothing.
+    let signed_prompt = match &body.text {
+        Some(text) => {
+            let header = prompt_user_signature(&headers);
+            let thread = id.to_string();
+            let agent = match &body.target {
+                Some(target) => Some(target.agent_id.as_str().to_owned()),
+                // a thread that is not there is `fork_thread`'s 404, after nothing is written
+                None => state
+                    .app
+                    .find_thread(&principal, id)
+                    .await?
+                    .map(|record| record.target.agent_id.as_str().to_owned()),
+            };
+            let content = serde_json::Value::String(text.clone());
+            let props = fork_props(&body);
+            let received = match (&agent, &body.message_id) {
+                (Some(agent), Some(msg)) => Some(Received {
+                    thread: thread.as_str(),
+                    agent: agent.as_str(),
+                    msg: msg.as_str(),
+                    content: &content,
+                    forwarded_props: props.as_ref(),
+                }),
+                _ => None,
+            };
+            check_prompt_signature(
+                &principal,
+                &state.signing_clients,
+                header.as_deref(),
+                crate::PromptIntake {
+                    now: now_secs(&state),
+                    received: received.as_ref(),
+                },
+            )?
+        }
+        None => None,
+    };
     let forked = state
         .app
-        .fork_thread(&principal, id, body.into_request()?)
+        .fork_thread(&principal, id, body.into_request(signed_prompt)?)
         .await?;
     let status = if forked.created {
         StatusCode::CREATED

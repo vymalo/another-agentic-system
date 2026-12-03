@@ -97,9 +97,9 @@ pub enum Input {
         locale: Option<LocaleHint>,
         /// The model and reasoning effort picked for the message (ADR 0086), checked against the live card before anything is written, and carried as the tier is.
         pick: Option<ModelPick>,
-        /// The person's prompt signature for this message (ADR 0087, decision 2): the compact JWS
-        /// their app sent as the message's `metadata["vymalo.promptSignature"]`, already checked
-        /// for presence at intake and passed on byte for byte. It is **not conversation content**:
+        /// The person's prompt signature for this message (ADR 0087, decision 2): the `COSE_Sign1`
+        /// their app sent in the `Prompt-User-Signature` header, with its binding, already checked
+        /// at intake and passed on byte for byte. It is **not conversation content**:
         /// it is never written to the log (no event, no frame, no step, no export), and it rides
         /// the delegation's outbox row and then the agent's request. `None` for a message that
         /// carries none.
@@ -1210,6 +1210,7 @@ fn user_message(job: &mut Job, said: &Said<'_>) -> Vec<Command> {
     job.edge_client = said.edge.cloned();
     job.tier = said.tier;
     job.tier_cap = said.tier_cap;
+    job.signed_prompt = said.signed_prompt.cloned();
     let (record, delivery) = deliver(job, said.user, said.catalog.as_ref());
     job.note_mentions(said.mentions);
     let mut cmds: Vec<Command> = record.into_iter().collect();
@@ -1235,6 +1236,7 @@ fn steered_message(job: &mut Job, said: &Said<'_>) -> Vec<Command> {
     job.answer.reset();
     job.tier = said.tier;
     job.tier_cap = said.tier_cap;
+    job.signed_prompt = said.signed_prompt.cloned();
     let (record, delivery) = deliver(job, said.user, said.catalog.as_ref());
     // The agents of a message sent while the job runs may be asked for from then on (ADR 0026).
     job.note_mentions(said.mentions);
@@ -1310,6 +1312,7 @@ fn stopping_message(job: &mut Job, said: &Said<'_>) -> Result<Vec<Command>, Tran
     }
     job.tier = said.tier;
     job.tier_cap = said.tier_cap;
+    job.signed_prompt = said.signed_prompt.cloned();
     let (record, _) = deliver(job, said.user, said.catalog.as_ref());
     let mut cmds: Vec<Command> = record.into_iter().collect();
     cmds.push(user_message_event(said, Some(Delivery::Interrupt)));
@@ -1339,6 +1342,7 @@ fn start_after_stop(job: &mut Job) -> Vec<Command> {
     job.edge_client = edge;
     job.tier = tier;
     job.tier_cap = tier_cap;
+    job.signed_prompt = signed_prompt.clone();
     note_task(job, &text);
     // The next job starts with the mentions of the messages that stopped this one (ADR 0026).
     job.note_mentions(&mentions);
@@ -1391,6 +1395,7 @@ fn redelegate(
     job.answer.reset();
     job.tier = tier;
     job.tier_cap = tier_cap;
+    job.signed_prompt = signed_prompt.cloned();
     job.note_mentions(mentions);
     Command::Delegate {
         text: text.to_owned(),
@@ -1430,6 +1435,7 @@ fn redelegation(
         // follows continues it
         job.tier = tier;
         job.tier_cap = tier_cap;
+        job.signed_prompt = signed_prompt.cloned();
         Vec::new()
     } else {
         vec![redelegate(
@@ -2090,6 +2096,7 @@ fn decide(
                 // the held messages are the job's now, and so is the tier they named
                 job.tier = tier;
                 job.tier_cap = tier_cap;
+                job.signed_prompt = signed_prompt.clone();
                 note_task(job, &text);
                 // The stop did not happen: the held messages are those of the job that goes on.
                 job.note_mentions(&mentions);

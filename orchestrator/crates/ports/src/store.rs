@@ -296,8 +296,8 @@ pub enum OutboxPayload {
         /// offers it: a pick is never dropped.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pick: Option<orch_core::ModelPick>,
-        /// The person's prompt signature for the message (ADR 0087, decision 2): the compact JWS
-        /// their app sent, checked for presence at intake and kept here byte for byte. It is
+        /// The person's prompt signature for the message (ADR 0087, decision 2): the `COSE_Sign1`
+        /// envelope their app sent and its binding, checked at intake and kept here byte for byte. It is
         /// **not conversation content**: it is in no event, frame, step or export. The row keeps
         /// it so that a redelivery sends the same bytes. The dispatcher puts it on the agent's
         /// request and the adapter never decodes it. *(Amended 2026-11-28, ANR-1376: the row was
@@ -309,18 +309,17 @@ pub enum OutboxPayload {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         signed_prompt: Option<orch_core::SignedPrompt>,
         /// The client the person's token was issued to (`azp`, ADR 0087), as the intake received it:
-        /// the dispatcher names it in the prompt statement it signs for this message. **Not
-        /// conversation content and not a secret**: it is in no event, frame, step or export, and
-        /// the row keeps it so that a redelivery signs the same `azp`. Absent in a row written
+        /// kept as the intake received it; the orchestrator signs no statement
+        /// since 2026-12-03, so nothing reads it any more. **Not conversation content and not a
+        /// secret**: it is in no event, frame, step or export. Absent in a row written
         /// before the field existed, and for a message with no client to name.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         client: Option<String>,
         /// The credential's token subject (`sub`, ADR 0087, ANR-1429), as the intake received it: the
-        /// statement's `sub`, an opaque subject the issuer assigned and **never** the owner key (the
-        /// e-mail). **Not conversation content**: it is in no event, frame, step or export, and the
-        /// row keeps it so that a redelivery signs the same `sub`. `None` for a credential that
-        /// names no token subject (the proxy header, an MCP static token): the dispatcher then
-        /// builds no statement rather than name an e-mail.
+        /// an opaque subject the issuer assigned and **never** the owner key (the e-mail). **Not
+        /// conversation content**: it is in no event, frame, step or export. `None` for a credential that
+        /// names no token subject (the proxy header, an MCP static token): nothing reads it
+        /// any more (the orchestrator signs no statement).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         subject: Option<String>,
     },
@@ -436,16 +435,14 @@ pub enum OutboxPayload {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         signed_prompt: Option<orch_core::SignedPrompt>,
         /// The client the person's token was issued to (`azp`), as for
-        /// [`OutboxPayload::Delegate`]: a steer carries it into the running task's statement, and
-        /// the delegation it becomes keeps it.
+        /// [`OutboxPayload::Delegate`]: kept for the delegation a steer becomes.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         client: Option<String>,
         /// The credential's token subject (`sub`, ADR 0087, ANR-1429), as the intake received it: the
-        /// statement's `sub`, an opaque subject the issuer assigned and **never** the owner key (the
-        /// e-mail). **Not conversation content**: it is in no event, frame, step or export, and the
-        /// row keeps it so that a redelivery signs the same `sub`. `None` for a credential that
-        /// names no token subject (the proxy header, an MCP static token): the dispatcher then
-        /// builds no statement rather than name an e-mail.
+        /// an opaque subject the issuer assigned and **never** the owner key (the e-mail). **Not
+        /// conversation content**: it is in no event, frame, step or export. `None` for a credential that
+        /// names no token subject (the proxy header, an MCP static token): nothing reads it
+        /// any more (the orchestrator signs no statement).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         subject: Option<String>,
     },

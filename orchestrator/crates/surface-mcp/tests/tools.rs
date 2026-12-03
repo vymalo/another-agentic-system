@@ -520,6 +520,105 @@ async fn answer_continues_a_blocked_job_and_says_it_came_from_mcp() {
     assert!(empty.is_error);
 }
 
+/// An envelope of the platform's profile over `p`, dated now.
+fn envelope_over(p: [u8; 32]) -> String {
+    let iat = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let mut protected = vec![
+        0xa2, 0x04, 0x48, 7, 7, 7, 7, 7, 7, 7, 7, 0x0f, 0xa2, 0x06, 0x1a,
+    ];
+    protected.extend(u32::try_from(iat).unwrap().to_be_bytes());
+    protected.extend([0x07, 0x48, 9, 9, 9, 9, 9, 9, 9, 9]);
+    let mut v = vec![0x84, 0x58, u8::try_from(protected.len()).unwrap()];
+    v.extend(&protected);
+    v.extend([0xa0, 0x58, 0x20]);
+    v.extend(p);
+    v.extend([0x58, 0x40]);
+    v.extend([2u8; 64]);
+    base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, v)
+}
+
+/// What the thread's job holds as its latest signed prompt: the envelope and whether it has a binding.
+async fn latest_prompt(h: &Harness, job: &str) -> Option<(String, bool)> {
+    h.store
+        .get_thread(None, thread(job))
+        .await
+        .unwrap()
+        .unwrap()
+        .job
+        .signed_prompt
+        .map(|s| (s.envelope.as_str().to_owned(), s.binding.is_some()))
+}
+
+#[tokio::test]
+async fn answer_takes_the_envelope_header_and_forwards_it_with_its_binding_or_not_at_all() {
+    let h = Harness::start().await;
+    let client = h.client(ALICE_TOKEN).await;
+    let job = start(&client, "ask me").await;
+    wait_state(&client, &job, "blocked").await;
+    let agent = h
+        .store
+        .get_thread(None, thread(&job))
+        .await
+        .unwrap()
+        .unwrap()
+        .target
+        .agent_id;
+    let answer = |text: &str| {
+        json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "answer", "arguments": {"job_id": job, "text": text}}
+        })
+    };
+    let bearer = format!("Bearer {ALICE_TOKEN}");
+
+    // an envelope over other words is dropped: the answer is taken and nothing is forwarded
+    let content = json!("something else");
+    let other = orch_prompt_envelope::Binding::of(&orch_prompt_envelope::Received {
+        thread: &job,
+        agent: agent.as_str(),
+        msg: "",
+        content: &content,
+        forwarded_props: None,
+    });
+    let resp = h
+        .post(
+            &[
+                ("Authorization", bearer.as_str()),
+                ("Prompt-User-Signature", &envelope_over(other.p())),
+            ],
+            &answer("main"),
+        )
+        .await;
+    assert_eq!(resp.status(), 200);
+    assert_eq!(latest_prompt(&h, &job).await, None);
+    wait_state(&client, &job, "done").await;
+
+    // an envelope over this answer is forwarded with its binding
+    let content = json!("again");
+    let own = orch_prompt_envelope::Binding::of(&orch_prompt_envelope::Received {
+        thread: &job,
+        agent: agent.as_str(),
+        msg: "",
+        content: &content,
+        forwarded_props: None,
+    });
+    let signed = envelope_over(own.p());
+    let resp = h
+        .post(
+            &[
+                ("Authorization", bearer.as_str()),
+                ("Prompt-User-Signature", &signed),
+            ],
+            &answer("again"),
+        )
+        .await;
+    assert_eq!(resp.status(), 200);
+    assert_eq!(latest_prompt(&h, &job).await, Some((signed, true)));
+}
+
 #[tokio::test]
 async fn cancel_job_stops_a_running_job_and_is_a_no_op_on_a_finished_one() {
     let h = Harness::start().await;

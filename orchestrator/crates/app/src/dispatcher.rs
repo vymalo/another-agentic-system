@@ -1358,25 +1358,6 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             Ok(sent_tier) => sent_tier,
             Err(e) => return self.send_failed(&row, e).await,
         };
-        // What the adapter needs to build and sign this message's prompt statement (ADR 0087):
-        // only when the person's token named a client, which is the only case in which there is a
-        // statement to make. The adapter decides whether the agent's live card lists the
-        // extension; a deployment with no signer signs nothing.
-        // The statement's `sub` is the credential's subject, never the owner key (the e-mail): a
-        // prompt with no subject builds no statement rather than naming the e-mail in it.
-        let prompt =
-            client
-                .clone()
-                .zip(subject.clone())
-                .map(|(azp, sub)| orch_ports::PromptRequest {
-                    thread: row.thread_id.to_string(),
-                    sub,
-                    azp,
-                    // what started the run, from the person's prompt: a resumed answer attests `resume`
-                    src: signed_prompt
-                        .as_ref()
-                        .map_or(orch_ports::PromptSource::Chat, |signed| signed.src),
-                });
         let req = SendRequest {
             endpoint: ctx.endpoint.clone(),
             message_id: row.id.to_string(),
@@ -1412,7 +1393,6 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             // the person's envelope, as the row holds it (ADR 0087): byte for byte, never decoded.
             // Cloned because the row's copy is what an adoption hands the core.
             signed_prompt: signed_prompt.clone(),
-            prompt,
         };
         // A message that starts a task of its own while the thread has meanwhile ended is adopted
         // (open question 33): `consume` tells the core, from the first event.
@@ -1726,8 +1706,6 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             locale,
             pick,
             signed_prompt,
-            client,
-            subject,
             ..
         } = row.payload.clone()
         else {
@@ -1785,21 +1763,6 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     .await;
             }
         };
-        // The statement's `sub` is the credential's subject, never the owner key (the e-mail): a
-        // prompt with no subject builds no statement rather than naming the e-mail in it.
-        let prompt =
-            client
-                .clone()
-                .zip(subject.clone())
-                .map(|(azp, sub)| orch_ports::PromptRequest {
-                    thread: row.thread_id.to_string(),
-                    sub,
-                    azp,
-                    // what started the run, from the person's prompt: a resumed answer attests `resume`
-                    src: signed_prompt
-                        .as_ref()
-                        .map_or(orch_ports::PromptSource::Chat, |signed| signed.src),
-                });
         let req = SendRequest {
             endpoint: ctx.endpoint.clone(),
             // the row's id is the message's: a row retried after a lost lease is the same message,
@@ -1829,7 +1792,6 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             pick,
             // the person's envelope, as the row holds it (ADR 0087): byte for byte
             signed_prompt,
-            prompt,
         };
         let answer = tokio::time::timeout(STEER_ANSWER_TIMEOUT, async {
             let mut stream = self.app.ports().agents().send_stream(req).await?;

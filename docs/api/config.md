@@ -51,8 +51,7 @@ public `ui` subset of this file from [`GET /api/config`](config/every-key-contin
   none: a rule cannot be checked on a value that is not there.
 - **Anchors and aliases** are resolved by the parser and merge keys (`<<:`) are applied before validation; a YAML tag
   (`!something`) is an error.
-- **A key that selects an implementation** (`artifacts.store`, `secrets.store`, `auth.mode`, a surface in `server.surfaces`,
-  `promptStatement.signer`) names only what this build compiled in; anything else is exit 78 naming the Cargo feature, as
+- **A key that selects an implementation** (`artifacts.store`, `secrets.store`, `auth.mode`, a surface in `server.surfaces`) names only what this build compiled in; anything else is exit 78 naming the Cargo feature, as
   `ORCH_SURFACES` does today.
 - The JSON Schema of the file is generated from the Rust types (`schemars`) and committed at
   [`docs/api/config.schema.json`](config.schema.json); a test fails when the types and the committed file differ
