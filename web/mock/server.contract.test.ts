@@ -2591,6 +2591,7 @@ describe("who the session is, and what its roles let it do (ADR 0033), as the mo
       ],
       sandbox: [],
       unmeasured: [{ environment: "local", tasks: 1 }],
+      clients: [{ client: "web", tasks: 1, inputTokens: 10, outputTokens: 5, totalTokens: 15 }],
       total: {
         amount: "0.000000",
         currency: "EUR",
