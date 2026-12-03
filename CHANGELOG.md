@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.14.0](https://github.com/vymalo/another-agentic-system/compare/v0.13.0...v0.14.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* **orchestrator:** `auth.edge` is an unknown key. An edge mode with the thread tools needs `server.agentListener`, and the agents call its port.
+
+### Features
+
+* **chart:** make the bearer of a tool server optional ([#808](https://github.com/vymalo/another-agentic-system/issues/808)) ([a2391f5](https://github.com/vymalo/another-agentic-system/commit/a2391f5e576416e6e0ef16939583d404a750719c))
+* **orchestrator:** give the agents a listener of their own and drop auth.edge.trustedPeers ([#806](https://github.com/vymalo/another-agentic-system/issues/806)) ([76b7c8b](https://github.com/vymalo/another-agentic-system/commit/76b7c8b66a47a97da151dc1da0b94047f8a839f1))
+* **orchestrator:** record the client kind of a thread, a job and its usage ([#809](https://github.com/vymalo/another-agentic-system/issues/809)) ([7915efc](https://github.com/vymalo/another-agentic-system/commit/7915efc7a433c30725a2461ebf1bbba84fc30b31))
+* **orchestrator:** serve every route under a configurable server.basePath ([#803](https://github.com/vymalo/another-agentic-system/issues/803)) ([9b4219a](https://github.com/vymalo/another-agentic-system/commit/9b4219ad5c4a33720b0d0bde8655bdf9cecb1dc0))
+
+
+### Documentation
+
+* a public roadmap of this repository's own work ([#802](https://github.com/vymalo/another-agentic-system/issues/802)) ([a82e38a](https://github.com/vymalo/another-agentic-system/commit/a82e38ac29657b99f5af08dd04a806012257dd53))
+* **api:** cut the API pages over 2,400 words into pages and parts, with their readers ([#807](https://github.com/vymalo/another-agentic-system/issues/807)) ([0b31d44](https://github.com/vymalo/another-agentic-system/commit/0b31d443ed91077876fab993639bbf72571d43ef))
+* fix the links into another-adam-rs that its docs revamp broke ([#805](https://github.com/vymalo/another-agentic-system/issues/805)) ([680b149](https://github.com/vymalo/another-agentic-system/commit/680b1490bbdb9d52728b5a312d42afbfa48b333b))
+* move design, plans and status out and add a small arc42 ([#797](https://github.com/vymalo/another-agentic-system/issues/797)) ([983afcc](https://github.com/vymalo/another-agentic-system/commit/983afccb224d1476c4de3db2d6f7c43e30401106))
+
+
+### Build System
+
+* **deps:** move pin-project-lite off the yanked 0.2.17 ([#801](https://github.com/vymalo/another-agentic-system/issues/801)) ([4609ac3](https://github.com/vymalo/another-agentic-system/commit/4609ac3eb8c3ab95f5431e187c5561a0f4fba67f))
+* pin the local toolchain in mise.toml ([#796](https://github.com/vymalo/another-agentic-system/issues/796)) ([175aa82](https://github.com/vymalo/another-agentic-system/commit/175aa82722287cbc237b008457372c0faf45bd1e))
+
+
+### Continuous Integration
+
+* **docs:** limit pages to 2,400 words and put the first pages in plain language ([#800](https://github.com/vymalo/another-agentic-system/issues/800)) ([699b58d](https://github.com/vymalo/another-agentic-system/commit/699b58d34d4edd1379b76057277ac405536da1be))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-0b31d44 ([79e3afb](https://github.com/vymalo/another-agentic-system/commit/79e3afbc30898dcc0fdec81d4a6012682923d6e5))
+* **deploy:** bump orchestrator to sha-76b7c8b ([0191f72](https://github.com/vymalo/another-agentic-system/commit/0191f728a5e654dd1bfe701a73431e5a6b667da2))
+* **deploy:** bump orchestrator to sha-9b4219a ([4a9d549](https://github.com/vymalo/another-agentic-system/commit/4a9d54906106886109cd6e8abde3a342ea44a84f))
+* **deploy:** bump web to sha-0b31d44 ([d3452ff](https://github.com/vymalo/another-agentic-system/commit/d3452fff4863fbb8521a7bdb7e97bda502a56880))
+* **deploy:** bump web to sha-699b58d ([1d3c27d](https://github.com/vymalo/another-agentic-system/commit/1d3c27d12fdf85a32d46aa3920376d4c1a9a55d9))
+* **deploy:** bump web to sha-983afcc ([30f6c3e](https://github.com/vymalo/another-agentic-system/commit/30f6c3e62d313da1f02009b28ab28a8c4432092d))
+* **web:** re-baseline the screens from CI's own image ([#804](https://github.com/vymalo/another-agentic-system/issues/804)) ([1c1a7e0](https://github.com/vymalo/another-agentic-system/commit/1c1a7e0b3f6e8daa4b01db061e67c3108fee9bd3))
+
 ## [0.13.0](https://github.com/vymalo/another-agentic-system/compare/v0.12.0...v0.13.0) (2026-12-02)
 
 
