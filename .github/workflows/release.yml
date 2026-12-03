@@ -17,6 +17,9 @@ name: Release
 # (`imagetools create --prefer-index=false`: a carbon copy, the digest unchanged). If that commit's run did not push (a red check, or
 # a run that was cancelled by hand or lost to an outage: a push to main no longer cancels one, ADR 0106 amended 2026-11-27), nothing is published: re-run its failed jobs, then run this workflow again with
 # `workflow_dispatch` and the tag. There is no fallback build: a release is an image that passed CI on main.
+# The release pull request checks this before it merges (the `version` job's dry run): it fails when either `sha-<7>` is not in the
+# registry, so a release is not cut over a red or unfinished image build. A tag's source commit can never change, so a release cut
+# that way cannot be published: the next release carries the fix.
 #
 # Because the images are copied and not built here, BuildKit's provenance and SBOM cannot be attached at build time. Instead each
 # digest gets a cosign keyless signature, an SPDX SBOM made by syft from the image and attested with actions/attest, and a SLSA
@@ -102,10 +105,22 @@ jobs:
             # A dry run: the release scripts are clean, each image workflow names a commit, every version file is listed and
             # marked, and on release-please's own pull request there is one version everywhere.
             shellcheck tools/check-release-version.sh tools/release-source.sh deploy/chart/release-pin.sh
+            missing=0
             for w in orchestrator web; do
               src=$(sh tools/release-source.sh ".github/workflows/$w.yml" HEAD)
               echo "$w.yml: a release of this commit would copy sha-${src:0:7} ($(git log -1 --format=%s "$src"))" | tee -a "$GITHUB_STEP_SUMMARY"
+              # On release-please's own pull request the image must already exist: a release is cut when this merges, and the
+              # tag's source commit cannot change afterwards. An image that main did not build (a red check, a run still going)
+              # fails here, before the tag, instead of after it (v0.14.0 was cut over a red web build and could not be published).
+              if [ "$HEAD_REF" = release-please--branches--main ]; then
+                img=$ORCH_IMAGE; [ "$w" = web ] && img=$WEB_IMAGE
+                if ! docker buildx imagetools inspect "$img:sha-${src:0:7}" > /dev/null 2>&1; then
+                  echo "::error::$img:sha-${src:0:7} is not in the registry: $w.yml has not pushed an image for $src. Merge this release only after that run is green (re-run it if it failed), then re-run this check."
+                  missing=1
+                fi
+              fi
             done
+            [ "$missing" = 0 ] || exit 1
             version=$(sed -n 's/^ *"\." *: *"\([^"]*\)".*$/\1/p' .release-please-manifest.json)
             if [ "$HEAD_REF" = release-please--branches--main ]; then
               sh tools/check-release-version.sh "$version"
