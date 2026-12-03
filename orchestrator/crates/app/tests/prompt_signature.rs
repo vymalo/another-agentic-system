@@ -165,6 +165,7 @@ async fn a_message_that_carries_no_envelope_has_no_member_on_the_row() {
 /// A Stop & send of `alice`'s that a signing app signed.
 fn signed_stop(text: &str, envelope: &str) -> Input {
     Input::StopAndSend {
+        edge: None,
         user: alice(),
         text: text.to_owned(),
         message_id: None,

@@ -15,6 +15,7 @@ pub mod client_version;
 mod commands;
 mod delete;
 mod description;
+mod edge_client;
 mod error;
 mod event;
 mod extension;
@@ -93,6 +94,7 @@ pub use description::{
     DescriptionLedger, DescriptionSource, MAX_DESCRIPTION_CHARS, ThreadDescribedData,
     check_description, clean_description, messages_since_description,
 };
+pub use edge_client::{ClientKind, DeviceId, EdgeClient, MAX_DEVICE_ID_BYTES, NotADeviceId};
 pub use error::{BoxError, Classify, ErrorClass, report};
 pub use event::{
     Actor, ActorType, AgentMessageData, AgentStatus, AgentStatusData, AnswerVia, ArtifactData,
@@ -234,9 +236,9 @@ pub use usage::{
     UsageLedger, UsageTotals, UsageUpdate,
 };
 pub use usage_record::{
-    MAX_LEDGER_COUNT, SandboxShape, UnmeasuredSandbox, UsageChange, UsageMonth, UsageMonthError,
-    UsageMonthTotals, UsageRow, UsageSource, UsageTaskKey, UsageWhat, usage_change,
-    usage_counted_through,
+    ClientUsage, MAX_LEDGER_COUNT, SandboxShape, UnmeasuredSandbox, UsageChange, UsageMonth,
+    UsageMonthError, UsageMonthTotals, UsageRow, UsageSource, UsageTaskKey, UsageWhat,
+    usage_change, usage_counted_through,
 };
 
 /// Timestamps are `jiff` instants everywhere (no `f64` time).

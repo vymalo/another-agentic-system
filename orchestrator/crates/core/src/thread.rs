@@ -4,6 +4,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::child_sessions::{ChildOf, SessionState};
+use crate::edge_client::ClientKind;
 use crate::fork::ForkedFrom;
 use crate::gate::{Job, JobView, Snapshot};
 use crate::ids::{AgentId, ThreadId, UserId};
@@ -188,6 +189,8 @@ impl Serialize for ThreadRecord {
             nested_under: Option<ThreadId>,
             #[serde(skip_serializing_if = "Option::is_none")]
             child_of: Option<ChildOfView<'a>>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            client_kind: Option<ClientKind>,
             last_seq: i64,
             created_at: Timestamp,
             updated_at: Timestamp,
@@ -233,6 +236,8 @@ impl Serialize for ThreadRecord {
                 closing: child.is_some_and(|c| c.closing),
                 close_asked: child.is_some_and(|c| c.close_asked),
             }),
+            // the kind only: the device is personal data and stays in the ledger
+            client_kind: self.job.thread_edge_client.as_ref().and_then(|c| c.kind),
             last_seq: self.last_seq,
             created_at: self.created_at,
             updated_at: self.updated_at,

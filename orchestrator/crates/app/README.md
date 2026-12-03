@@ -30,6 +30,8 @@ No Cargo features. The crate reads no environment variables; the binary maps
 [`orch-ports`](../ports/README.md), [`orch-api`](../api/README.md),
 [`orch-e2e`](../e2e/README.md).
 
+**The client the edge stamped (ADR 0119, additive):** `Requester::edge_client` (`None` by default; a `Principal` answers its own). `create_thread_as`, `submit` and `fork_thread` take the client from the requester alone and overwrite what a surface put on the input. The export takes the devices out of the job ledger. `App::client_stats` (`ClientStats`) counts the threads created and the messages logged by kind, `unknown` for none.
+
 ## The full description
 
 The owner keeps the full text of this page in a private context repository.

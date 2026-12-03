@@ -102,6 +102,7 @@ fn call_at(when: Timestamp, agent: &str, task: &str, id: &str, tokens: TokenCoun
         at: when,
         actor: Actor::agent(&AgentId::new(agent), None),
         body: EventBody::ModelUsage(Box::new(ModelUsageData {
+            client_kind: None,
             job: 1,
             agent: agent.into(),
             task: task.into(),
@@ -132,6 +133,7 @@ fn total_at(
         at: when,
         actor: Actor::agent(&AgentId::new(agent), None),
         body: EventBody::ModelUsageTotal(ModelUsageTotalData {
+            client_kind: None,
             job: 1,
             agent: agent.into(),
             task: task.into(),
@@ -210,6 +212,74 @@ async fn month_of<S: LogAndLedger>(
 }
 
 // ---- cases ------------------------------------------------------------------------------------
+
+/// The kind of client a task's usage events name (`clientKind`, ADR 0119) is kept on its row and
+/// splits the month: the latest event's kind, one that names none keeps the row's, and the tasks
+/// that never named one are a line with no kind. A row reads back with its kind.
+pub async fn the_month_is_split_by_the_kind_of_client<S: LogAndLedger>(store: S) {
+    let from = |kind: Option<orch_core::ClientKind>, mut event: NewEvent| {
+        match &mut event.body {
+            EventBody::ModelUsage(d) => d.client_kind = kind,
+            EventBody::ModelUsageTotal(d) => d.client_kind = kind,
+            _ => {}
+        }
+        event
+    };
+    use orch_core::ClientKind::{Desktop, Phone};
+    let v = open(&store, &alice(), 1).await;
+    let v = append(
+        &store,
+        1,
+        v,
+        vec![
+            from(Some(Phone), call("coder", "t1", "c1", 10, 2)),
+            // a call that names none leaves the row's kind
+            from(None, call("coder", "t1", "c2", 20, 3)),
+            from(Some(Desktop), total("coder", "t2", vec![glm(7, 1)])),
+            call("coder", "t3", "c1", 1, 1),
+        ],
+    )
+    .await;
+    let rows = store.thread_rows(&alice(), thread_id(1)).await.unwrap();
+    let kinds: Vec<(String, Option<orch_core::ClientKind>)> = rows
+        .iter()
+        .map(|r| (r.key.task.clone(), r.client))
+        .collect();
+    assert!(kinds.contains(&("t1".to_owned(), Some(Phone))), "{kinds:?}");
+    assert!(
+        kinds.contains(&("t2".to_owned(), Some(Desktop))),
+        "{kinds:?}"
+    );
+    assert!(kinds.contains(&("t3".to_owned(), None)), "{kinds:?}");
+
+    let split = |totals: &UsageMonthTotals| -> Vec<(Option<orch_core::ClientKind>, u64, u64)> {
+        totals
+            .clients
+            .iter()
+            .map(|c| (c.kind, c.tasks, c.tokens.total_tokens))
+            .collect()
+    };
+    let month = month_of(&store, &alice(), jan()).await;
+    assert_eq!(
+        split(&month),
+        [(None, 1, 2), (Some(Phone), 1, 35), (Some(Desktop), 1, 8)]
+    );
+    // what a store sums is what the rows sum
+    assert_eq!(month.clients, UsageMonthTotals::of(jan(), &rows).clients);
+
+    // a later total of the phone's task from the desktop moves it there
+    append(
+        &store,
+        1,
+        v,
+        vec![from(Some(Desktop), total("coder", "t1", vec![glm(5, 5)]))],
+    )
+    .await;
+    let month = month_of(&store, &alice(), jan()).await;
+    assert_eq!(split(&month), [(None, 1, 2), (Some(Desktop), 2, 18)]);
+    // and another person's month has none of it
+    assert!(month_of(&store, &bob(), jan()).await.clients.is_empty());
+}
 
 /// Calls add up while the task has no total; the total replaces them and is never added to them; a
 /// call after the total changes nothing; a later total replaces the earlier one, even a lower one.

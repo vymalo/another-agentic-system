@@ -525,6 +525,12 @@ pub trait Requester {
 
     /// The roles the credential carried, as an identity provider spelled them.
     fn roles(&self) -> Vec<&Role>;
+
+    /// The client the edge stamped on the request ([`Principal::edge_client`]): `None` for a
+    /// requester that is not a request through the edge (a bare [`UserId`], a token, the proxy).
+    fn edge_client(&self) -> Option<&orch_core::EdgeClient> {
+        None
+    }
 }
 
 impl Requester for Principal {
@@ -534,6 +540,10 @@ impl Requester for Principal {
 
     fn roles(&self) -> Vec<&Role> {
         self.roles.iter().collect()
+    }
+
+    fn edge_client(&self) -> Option<&orch_core::EdgeClient> {
+        self.edge_client.as_ref()
     }
 }
 
@@ -884,6 +894,7 @@ mod tests {
 
     fn principal(email: &str, roles: &[&str]) -> Principal {
         Principal {
+            edge_client: None,
             subject: None,
             user: user(email),
             email: Some(email.to_owned()),

@@ -53,6 +53,8 @@ pub use uploads::{
     JobFiles, UploadCaller, UploadRefusal, UploadRequest, UploadSettings, UploadSettingsError,
     UploadSlot,
 };
+mod clients;
+pub use clients::ClientStats;
 mod usage;
 pub(crate) use usage::sandbox_rejection;
 pub use usage::{DEFAULT_USAGE_RETENTION_MONTHS, UsageDrop, UsageSettings, UsageStats};
@@ -68,6 +70,7 @@ use crate::{
     Policy, PublicConfig, Requester, Resource, TaskSettings, check_catalog_schemas,
 };
 use child_sessions::ChildSessionCounters;
+use clients::ClientCounters;
 use delete::DeleteCounters;
 use echo::EchoCounters;
 use history::HistoryCounters;
@@ -555,6 +558,7 @@ pub struct App<P: Ports> {
     sharing_counters: SharingCounters,
     delete_counters: DeleteCounters,
     usage_counters: UsageCounters,
+    client_counters: ClientCounters,
     echo_counters: EchoCounters,
     child_session_counters: ChildSessionCounters,
     history_counters: HistoryCounters,
@@ -692,6 +696,7 @@ impl<P: Ports> App<P> {
             sharing_counters: SharingCounters::default(),
             delete_counters: DeleteCounters::default(),
             usage_counters: UsageCounters::default(),
+            client_counters: ClientCounters::default(),
             echo_counters: EchoCounters::default(),
             child_session_counters: ChildSessionCounters::default(),
             history_counters: HistoryCounters::default(),
@@ -1355,6 +1360,8 @@ impl<P: Ports> App<P> {
                 signed_prompt: inbound.signed_prompt,
                 client: inbound.client,
                 subject: inbound.subject,
+                // from the requester alone: only the edge authenticator sets it
+                edge: who.edge_client().cloned(),
             },
         )?;
         // the route is recorded with the thread: where every message of it is sent from now on
@@ -1442,6 +1449,7 @@ impl<P: Ports> App<P> {
         };
         match created {
             Ok((thread, events)) => {
+                self.count_clients(Some(who.edge_client().and_then(|c| c.kind)), &events);
                 self.notify(Topic::Thread(id)).await;
                 self.notify(Topic::Outbox).await;
                 Ok(Creation::Created { thread, events })
@@ -1913,6 +1921,7 @@ impl<P: Ports> App<P> {
                         signed_prompt: first.signed_prompt,
                         run_id: first.run_id,
                         origin: first.origin,
+                        edge: None,
                     }),
                 )
             }
@@ -1938,6 +1947,8 @@ impl<P: Ports> App<P> {
         target.agent_id = self.agents.canonical(&target.agent_id);
         let replacement = replacement.map(|mut r| {
             r.mentions = self.canonical_mentions(std::mem::take(&mut r.mentions));
+            // the client of the fork's request, from the requester alone
+            r.edge = who.edge_client().cloned();
             r
         });
         self.validate_target(&access, &target).await?;
@@ -2070,6 +2081,8 @@ impl<P: Ports> App<P> {
                 cmds.extend(detach);
             }
             next.job.route = route;
+            // the request that made the fork is the one that created the thread
+            next.job.thread_edge_client = who.edge_client().cloned();
             (next, cmds)
         };
         let job = (next.job != Job::default()).then_some(next.job);
@@ -2104,7 +2117,8 @@ impl<P: Ports> App<P> {
         self.copy_files_to_fork(parent_id, id, copied(&events, cut))
             .await?;
         match self.ports.store().fork_thread(new, origin, commit).await {
-            Ok((thread, _)) => {
+            Ok((thread, events)) => {
+                self.count_clients(Some(who.edge_client().and_then(|c| c.kind)), &events);
                 self.notify(Topic::Thread(id)).await;
                 if has_message {
                     self.notify(Topic::Outbox).await;
@@ -2552,6 +2566,17 @@ impl<P: Ports> App<P> {
         thread.job.after_stop_signed_prompt = None;
         thread.job.after_stop_client = None;
         thread.job.after_stop_subject = None;
+        // The devices the edge stamped are personal data and stay in the ledger (the kinds go).
+        for client in [
+            &mut thread.job.edge_client,
+            &mut thread.job.thread_edge_client,
+            &mut thread.job.after_stop_edge_client,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            client.device = None;
+        }
         Ok(ThreadExport {
             thread,
             binding,
@@ -2639,6 +2664,8 @@ impl<P: Ports> App<P> {
                 signed_prompt: None,
                 client: None,
                 subject: None,
+                // set by `submit` from the requester
+                edge: None,
             }
         } else {
             Input::UserMessage {
@@ -2656,6 +2683,8 @@ impl<P: Ports> App<P> {
                 signed_prompt: None,
                 client: None,
                 subject: None,
+                // set by `submit` from the requester
+                edge: None,
             }
         };
         // like any message of a person: the checks, the mentions and the access tier (ADR 0061)
@@ -2690,6 +2719,11 @@ impl<P: Ports> App<P> {
     ) -> Result<ApplyOutcome, AppError> {
         let access = self.access(who);
         let thread = self.writable_thread(&access, id).await?;
+        // The client of a message is the requester's, as the edge stamped it, whatever a surface
+        // put there: only the edge authenticator can name one.
+        if let Input::UserMessage { edge, .. } | Input::StopAndSend { edge, .. } = &mut input {
+            *edge = who.edge_client().cloned();
+        }
         // What starts the agent's work takes the right to invoke it.
         if matches!(
             input,
@@ -3859,6 +3893,7 @@ impl<P: Ports> App<P> {
                         // The commit may have re-armed parked reports.
                         self.notify(Topic::Inbox).await;
                     }
+                    self.count_clients(None, &events);
                     return Ok(ApplyOutcome::Applied { thread: t, events });
                 }
                 Ok(CommitOutcome::Duplicate) => {

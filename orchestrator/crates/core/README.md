@@ -25,6 +25,16 @@ None. (`regex` is a dependency for the redaction filter: pure, no I/O.)
 
 **`Job.route: Option<AgentId>` (ANR-1061, additive):** the agent a thread's messages are sent to when it is not the agent the thread is aimed at, the person's own agent recorded when the thread's first message provisioned it ([ADR 0103](../../../docs/architecture/09-architecture-decisions.md)); `None` is the thread's own agent. Belongs to the conversation (`Job::next` keeps it), `skip_serializing_if` none, so a ledger without it reads as none and nothing migrates. No event or input is new: the application writes it with the thread's first commit, and `transition` is unchanged. A `Job { .. }` literal outside this workspace needs `route: None`.
 
+**The client the edge stamped (ADR 0119, additive).** `EdgeClient` holds a closed `ClientKind` and a `DeviceId`. The kinds
+are `phone`, `desktop`, `web` and `agent`. The device is personal data, and its `Debug` hides it. `Input::UserMessage` and
+`Input::StopAndSend` take `edge`. `transition` writes its kind on the `user_message` (`clientKind`). It keeps kind and
+device in the job ledger: `Job.edge_client` for the job, `Job.thread_edge_client` for the thread, and
+`Job.after_stop_edge_client` for a held text. `Job::next` keeps the thread's. `record_usage` writes the job's kind on the
+usage events (`client_kind`). `usage_change`, `UsageRow` and `UsageMonthTotals::clients` carry it to the ledger.
+`price_month` copies the split into `PricedMonth::clients`. Serde skips every member when it is none and reads it leniently,
+so an older log or ledger reads as none and nothing migrates. A struct literal outside this workspace needs the new member:
+`edge: None`, `client_kind: None`, `client: None` or `clients: Vec::new()`.
+
 ## The full description
 
 The owner keeps the full text of this page in a private context repository.

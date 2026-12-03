@@ -82,6 +82,7 @@ fn call(task: &str, id: &str, tokens: TokenCounts) -> NewEvent {
         at: t0(),
         actor: Actor::agent(&AgentId::new("coder"), None),
         body: EventBody::ModelUsage(Box::new(ModelUsageData {
+            client_kind: None,
             job: 1,
             agent: "coder".into(),
             task: task.into(),
@@ -102,6 +103,7 @@ fn total(task: &str, totals: Vec<ModelTokens>, sandbox: Option<SandboxUsage>) ->
         at: t0(),
         actor: Actor::agent(&AgentId::new("coder"), None),
         body: EventBody::ModelUsageTotal(ModelUsageTotalData {
+            client_kind: None,
             job: 1,
             agent: "coder".into(),
             task: task.into(),
@@ -557,6 +559,80 @@ async fn the_backfill_runs_beside_commits_and_loses_nothing() {
     let again = store.backfill(None, 100).await.unwrap();
     assert_eq!((again.threads, again.events), (0, 0));
     assert_eq!(store.month(&alice(), jan()).await.unwrap(), totals);
+}
+
+/// Migration 0046 on a database at 0045 that holds a person's usage: the rows keep their counts and
+/// read as tasks with no client kind, a new row takes one, and the column refuses a word outside the
+/// four (ADR 0119).
+#[tokio::test]
+async fn migration_0046_gives_the_rows_a_client_kind_and_keeps_what_was_there() {
+    let db = db_or_skip!();
+    let pool = db.pool("orch-test-upgrade", 4).await;
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("orch-migrations-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    for entry in std::fs::read_dir(&source).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if name.as_str() < "0046" {
+            std::fs::copy(&path, dir.join(&name)).unwrap();
+        }
+    }
+    history::migrate_dir(&pool, &dir).await;
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    // a task counted by a build before the column
+    let task: i64 = query_scalar(
+        "INSERT INTO usage_tasks (owner, thread_id, agent, task, month, source, seq) \
+         VALUES ('alice@example.com', $1, 'coder', 't1', '2026-01', 'total', 2) RETURNING id",
+    )
+    .bind(Uuid::now_v7())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    query(
+        "INSERT INTO usage_lines (task_id, provider, model, input_tokens, output_tokens, total_tokens) \
+         VALUES ($1, 'openai', 'glm', 12, 3, 15)",
+    )
+    .bind(task)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let store = PgStore::from_pool(pool.clone());
+    store.migrate().await.unwrap();
+    let month = store.month(&alice(), jan()).await.unwrap();
+    assert_eq!(month.tasks, 1);
+    let split: Vec<(Option<orch_core::ClientKind>, u64, u64)> = month
+        .clients
+        .iter()
+        .map(|c| (c.kind, c.tasks, c.tokens.total_tokens))
+        .collect();
+    assert_eq!(split, [(None, 1, 15)]);
+
+    // the four words go in, and nothing else does
+    for word in ["phone", "desktop", "web", "agent"] {
+        query("UPDATE usage_tasks SET client_kind = $1 WHERE id = $2")
+            .bind(word)
+            .bind(task)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    for word in ["toaster", "Phone", ""] {
+        let refused = query("UPDATE usage_tasks SET client_kind = $1 WHERE id = $2")
+            .bind(word)
+            .bind(task)
+            .execute(&pool)
+            .await;
+        assert!(refused.is_err(), "{word:?}");
+    }
+    let month = store.month(&alice(), jan()).await.unwrap();
+    assert_eq!(
+        month.clients.first().map(|c| c.kind),
+        Some(Some(orch_core::ClientKind::Agent))
+    );
 }
 
 /// Migration 0023 on a database that has run 0001 to 0022 and holds threads with usage in their

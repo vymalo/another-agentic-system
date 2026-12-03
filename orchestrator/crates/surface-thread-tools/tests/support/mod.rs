@@ -340,6 +340,7 @@ impl Harness {
             .apply(
                 thread,
                 Input::UserMessage {
+                    edge: None,
                     tier_cap: None,
                     locale: None,
                     pick: None,
@@ -379,6 +380,7 @@ impl Harness {
                 &alice,
                 thread,
                 Input::UserMessage {
+                    edge: None,
                     tier_cap: None,
                     locale: None,
                     pick: None,

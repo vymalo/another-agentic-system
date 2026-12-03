@@ -572,6 +572,7 @@ use serde_json::json;
 
 fn message(text: &str, id: &str) -> Input {
     Input::UserMessage {
+        edge: None,
         user: alice(),
         text: text.to_owned(),
         message_id: Some(id.to_owned()),

@@ -30,7 +30,7 @@ mod user_tools;
 
 pub use app::{
     AGENT_NAME_WAIT, AgentDescription, AgentList, App, AppConfig, ApplyOutcome, BranchView,
-    Branches, ChildCloseState, ChildSessionDrop, ChildSessionStats, Creation,
+    Branches, ChildCloseState, ChildSessionDrop, ChildSessionStats, ClientStats, Creation,
     DEFAULT_MAX_EXPORT_BYTES, DEFAULT_MAX_EXPORT_EVENTS, DEFAULT_THREAD_RETENTION_DAYS, FeedItem,
     FirstMessage, ForkAt, ForkRequest, Forked, Inbound, NewThread, Received, SharedRead,
     SiblingView, StartChildSession, ThreadExport,

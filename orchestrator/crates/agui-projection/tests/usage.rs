@@ -77,6 +77,7 @@ fn call(seq: i64, task: &str, call: &str, path: &[&str], input: u64, output: u64
         seq,
         plain(),
         EventBody::ModelUsage(Box::new(ModelUsageData {
+            client_kind: None,
             job: 1,
             agent: "plain".into(),
             task: task.into(),
@@ -96,6 +97,7 @@ fn total(seq: i64, task: &str, path: &[&str], input: u64, output: u64) -> Event 
         seq,
         plain(),
         EventBody::ModelUsageTotal(ModelUsageTotalData {
+            client_kind: None,
             job: 1,
             agent: "plain".into(),
             task: task.into(),

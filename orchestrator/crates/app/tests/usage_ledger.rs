@@ -82,6 +82,7 @@ fn call(when: &str, task: &str, tokens: TokenCounts) -> NewEvent {
         at: when.parse::<Timestamp>().unwrap(),
         actor: Actor::agent(&AgentId::new("coder"), None),
         body: EventBody::ModelUsage(Box::new(ModelUsageData {
+            client_kind: None,
             job: 1,
             agent: "coder".into(),
             task: task.into(),
@@ -102,6 +103,7 @@ fn total(when: &str, task: &str, model: &str, tokens: TokenCounts) -> NewEvent {
         at: when.parse::<Timestamp>().unwrap(),
         actor: Actor::agent(&AgentId::new("coder"), None),
         body: EventBody::ModelUsageTotal(ModelUsageTotalData {
+            client_kind: None,
             job: 1,
             agent: "coder".into(),
             task: task.into(),

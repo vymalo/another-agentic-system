@@ -67,6 +67,7 @@ async fn spend(w: &World, owner: &UserId, total: u64) -> ThreadId {
             at: now,
             actor: Actor::agent(&AgentId::new("plain"), None),
             body: EventBody::ModelUsage(Box::new(ModelUsageData {
+                client_kind: None,
                 job: 1,
                 agent: "plain".into(),
                 task: "t1".into(),

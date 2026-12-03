@@ -26,6 +26,10 @@ An **adapter** of the `Authenticator` port in [`orch-ports`](../ports/README.md)
   `subject` is the subject as sent. `client_id` is `x-edge-kind`. `roles` are the ones of `x-edge-roles` when the edge stamps it (it does not yet), else empty, so `auth.defaultRole` applies.
   A kind that is missing, or not made of letters, digits, `.`, `_` and `-`, is `Some("")`. That is the fail-closed sentinel of a
   token with no client (ADR 0087). There is no e-mail, no name and no expiry: a stream's lifetime bounds it.
+- `edge_client` is the client of the request, `x-edge-kind` and `x-edge-device` read as `orch_core::EdgeClient` reads them.
+  The kind is one of `phone`, `desktop`, `web` and `agent`, else absent. The device is 1 to 128 of letters, digits, `.`, `_`
+  and `-`, else absent. No other authenticator sets it, so a request that did not come through the edge has none. The
+  application records it with the thread and the job; the device is personal data and stays in the job's ledger.
 - It needs nothing outside itself: it is always ready.
 
 ## Tests
@@ -34,6 +38,7 @@ An **adapter** of the `Authenticator` port in [`orch-ports`](../ports/README.md)
 cargo test -p orch-auth-edge
 ```
 
-- `src/lib.rs` (unit): the person, every refusal, the sentinel.
+- `src/lib.rs` (unit): the person, every refusal, the sentinel, the client of the stamp.
 - `tests/http.rs`: real HTTP through the identity layer of `orch-api`. A stamp is the person with the default role. No stamp
   and a broken stamp are a 401. A refused token is never reconsidered as a stamp. The proxy-header mode ignores a stamp.
+  A thread a stamped request created answers its `clientKind` and never the device, and `/metrics` counts the kind.

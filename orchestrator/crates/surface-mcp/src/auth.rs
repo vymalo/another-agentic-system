@@ -124,6 +124,7 @@ impl TokenTable {
             let email = user.as_str().contains('@').then(|| user.to_string());
             entries.push(Entry {
                 principal: Principal {
+                    edge_client: None,
                     subject: None,
                     email,
                     user,

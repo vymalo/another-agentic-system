@@ -22,6 +22,7 @@ use crate::answer::announce;
 use crate::ask::{self, AskLimits, AskRefusal, AskRequest, AskResult};
 use crate::child_sessions::{self, SessionBy, SessionRefusal, SessionReport, SessionStartOutcome};
 use crate::description::{DescribedBy, DescriptionSource, ThreadDescribedData, check_description};
+use crate::edge_client::EdgeClient;
 use crate::error::{Classify, ErrorClass};
 use crate::event::{
     Actor, AgentMessageData, AgentStatus, AgentStatusData, ArtifactData, Delivery, ErrorData,
@@ -116,6 +117,13 @@ pub enum Input {
         /// signs. `None` for a credential that names no token subject (the proxy header, an MCP
         /// static token): no statement is built rather than one naming an e-mail.
         subject: Option<String>,
+        /// The client the edge in front of the orchestrator stamped on the request (ADR 0119):
+        /// its kind and device, read only from a verified stamp by the edge authenticator, so
+        /// `None` for a request that did not come through the edge. The kind is written on the
+        /// `user_message` (`clientKind`); the kind and the device go to the job's ledger
+        /// ([`Job::edge_client`]), the device nowhere else. When the message **stops a running
+        /// job** it is held with its text ([`Job::after_stop_edge_client`]).
+        edge: Option<EdgeClient>,
     },
     /// The user sent a message with "Stop & send" (ADR 0036): the same fields as
     /// [`Input::UserMessage`], and a different decision while a job runs. On a thread that is
@@ -169,6 +177,13 @@ pub enum Input {
         /// signs. `None` for a credential that names no token subject (the proxy header, an MCP
         /// static token): no statement is built rather than one naming an e-mail.
         subject: Option<String>,
+        /// The client the edge in front of the orchestrator stamped on the request (ADR 0119):
+        /// its kind and device, read only from a verified stamp by the edge authenticator, so
+        /// `None` for a request that did not come through the edge. The kind is written on the
+        /// `user_message` (`clientKind`); the kind and the device go to the job's ledger
+        /// ([`Job::edge_client`]), the device nowhere else. When the message **stops a running
+        /// job** it is held with its text ([`Job::after_stop_edge_client`]).
+        edge: Option<EdgeClient>,
     },
     /// The user acted on an A2UI surface (a button with an event action). Like a message, it
     /// answers a blocked thread and is delegated to the agent; unlike one it carries no text.
@@ -1162,6 +1177,9 @@ struct Said<'a> {
     /// The credential's token subject (ADR 0087, ANR-1429): the statement's `sub`, carried to the
     /// delegation, never to the event.
     subject: Option<&'a String>,
+    /// The client the edge stamped on the request: its kind goes to the event, kind and device to
+    /// the job's ledger.
+    edge: Option<&'a EdgeClient>,
 }
 
 /// The `user_message` event for `said`, with how it reached the running job (ADR 0036).
@@ -1179,6 +1197,7 @@ fn user_message_event(said: &Said<'_>, delivery: Option<Delivery>) -> Command {
             tier_cap: said.tier_cap,
             locale: said.locale.clone(),
             pick: said.pick.clone(),
+            client_kind: said.edge.and_then(|e| e.kind),
         }),
     )
 }
@@ -1187,6 +1206,8 @@ fn user_message_event(said: &Said<'_>, delivery: Option<Delivery>) -> Command {
 /// finished, or the message starts a job): the catalog it carried, the message, the delegation.
 fn user_message(job: &mut Job, said: &Said<'_>) -> Vec<Command> {
     job.answer.reset();
+    // the job's usage is counted under the client of the message it last delegated
+    job.edge_client = said.edge.cloned();
     job.tier = said.tier;
     job.tier_cap = said.tier_cap;
     let (record, delivery) = deliver(job, said.user, said.catalog.as_ref());
@@ -1268,6 +1289,8 @@ fn stopping_message(job: &mut Job, said: &Said<'_>) -> Result<Vec<Command>, Tran
     // the same subject
     job.after_stop_client = said.client.cloned();
     job.after_stop_subject = said.subject.cloned();
+    // the newest held message's client starts the next job
+    job.after_stop_edge_client = said.edge.cloned();
     let room = MAX_MENTIONS.saturating_sub(job.after_stop_mentions.len());
     job.after_stop_mentions
         .extend(said.mentions.iter().take(room).map(|m| m.shifted(in_front)));
@@ -1305,6 +1328,7 @@ fn start_after_stop(job: &mut Job) -> Vec<Command> {
     let signed_prompt = job.after_stop_signed_prompt.take();
     let client = job.after_stop_client.take();
     let subject = job.after_stop_subject.take();
+    let edge = job.after_stop_edge_client.take();
     let mentions = std::mem::take(&mut job.after_stop_mentions);
     let tier = job.after_stop_tier.take();
     let tier_cap = job.after_stop_tier_cap.take();
@@ -1312,6 +1336,7 @@ fn start_after_stop(job: &mut Job) -> Vec<Command> {
     let pick = job.after_stop_pick.take();
     let abandoned = job.number;
     *job = job.next();
+    job.edge_client = edge;
     job.tier = tier;
     job.tier_cap = tier_cap;
     note_task(job, &text);
@@ -1616,6 +1641,7 @@ pub fn start_thread(
             signed_prompt,
             client,
             subject,
+            edge,
         }
         | Input::StopAndSend {
             user,
@@ -1632,6 +1658,7 @@ pub fn start_thread(
             signed_prompt,
             client,
             subject,
+            edge,
         } => {
             let said = Said {
                 user,
@@ -1648,8 +1675,11 @@ pub fn start_thread(
                 signed_prompt: signed_prompt.as_ref(),
                 client: client.as_ref(),
                 subject: subject.as_ref(),
+                edge: edge.as_ref(),
             };
             let mut job = Job::with_gate(gate);
+            // the request that created the thread
+            job.thread_edge_client = edge.clone();
             note_task(&mut job, text);
             let cmds = user_message(&mut job, &said);
             Ok((
@@ -1740,6 +1770,7 @@ fn decide(
             signed_prompt,
             client,
             subject,
+            edge,
         } => {
             let said = Said {
                 user,
@@ -1756,6 +1787,7 @@ fn decide(
                 signed_prompt: signed_prompt.as_ref(),
                 client: client.as_ref(),
                 subject: subject.as_ref(),
+                edge: edge.as_ref(),
             };
             message(state, job, &said, false)
         }
@@ -1774,6 +1806,7 @@ fn decide(
             signed_prompt,
             client,
             subject,
+            edge,
         } => {
             let said = Said {
                 user,
@@ -1790,6 +1823,7 @@ fn decide(
                 signed_prompt: signed_prompt.as_ref(),
                 client: client.as_ref(),
                 subject: subject.as_ref(),
+                edge: edge.as_ref(),
             };
             message(state, job, &said, true)
         }
@@ -1920,6 +1954,7 @@ fn decide(
                 job.after_stop_signed_prompt = None;
                 job.after_stop_client = None;
                 job.after_stop_subject = None;
+                job.after_stop_edge_client = None;
                 job.after_stop_mentions.clear();
                 job.after_stop_tier = None;
                 job.after_stop_tier_cap = None;
@@ -2045,6 +2080,8 @@ fn decide(
                 let signed_prompt = job.after_stop_signed_prompt.take();
                 let client = job.after_stop_client.take();
                 let subject = job.after_stop_subject.take();
+                // a steer: the job's client stays the one of the message that started it
+                job.after_stop_edge_client = None;
                 let mentions = std::mem::take(&mut job.after_stop_mentions);
                 let tier = job.after_stop_tier.take();
                 let tier_cap = job.after_stop_tier_cap.take();

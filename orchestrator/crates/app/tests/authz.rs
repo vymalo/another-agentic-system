@@ -239,6 +239,7 @@ async fn an_administrator_reads_and_changes_only_their_own_threads() {
                 &root,
                 thread,
                 Input::UserMessage {
+                    edge: None,
                     tier_cap: None,
                     locale: None,
                     pick: None,
@@ -620,6 +621,7 @@ async fn agents_are_listed_described_and_invoked_by_the_roles_that_name_them() {
                 &chat,
                 on_coder.id,
                 Input::UserMessage {
+                    edge: None,
                     tier_cap: None,
                     locale: None,
                     pick: None,

@@ -556,6 +556,7 @@ impl<P: Ports> McpServer<P> {
             return Ok(refused("no such job"));
         };
         let input = Input::UserMessage {
+            edge: None,
             tier_cap: None,
             locale: None,
             pick: None,

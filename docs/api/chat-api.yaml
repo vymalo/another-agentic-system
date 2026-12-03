@@ -1978,7 +1978,7 @@ components:
           description: "The highest access tier the person may pick for a message ([`access-tier/v1`](access-tier-v1/7-the-orchestrator.md#8-roles-and-the-web), [ADR 0061](../architecture/09-architecture-decisions.md)): the highest `auth.roles.<role>.maxTier` of their roles that let them invoke an agent, and absent when any of those has no cap (the built-in `user` and `admin` have none; a role that cannot invoke any agent has no say). A hint, never a check, and not what the web draws its chip from: the cap differs by agent, so the capabilities document of the selected agent (`getAgentCapabilities`) carries the person's cap for that agent (`maxTier`), and the orchestrator decides per agent, over the roles that let them invoke that agent, when the message is written (`422`)"
     MyUsage:
       type: object
-      required: [month, currency, prices, tasks, models, sandbox, unmeasured, total]
+      required: [month, currency, prices, tasks, models, sandbox, unmeasured, clients, total]
       description: "What a person used in a UTC month, priced (`getMyUsage`)"
       properties:
         month: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", description: "The month, `YYYY-MM`" }
@@ -1997,6 +1997,10 @@ components:
           type: array
           items: { $ref: "#/components/schemas/UsageUnmeasured" }
           description: "The tasks whose commands ran where the sandbox is not measured, per environment; their time is not zero, it is not known, and it is never priced"
+        clients:
+          type: array
+          items: { $ref: "#/components/schemas/UsageClientLine" }
+          description: "The month split by the kind of client each task's job was started from ([ADR 0119](../architecture/09-architecture-decisions.md)): `unknown` first, then `phone`, `desktop`, `web`, `agent`; a kind with no task is left out. Counts only, never priced. Additive"
         total: { $ref: "#/components/schemas/UsageTotal" }
     UsageModelLine:
       type: object
@@ -2023,6 +2027,19 @@ components:
         commands: { type: integer, minimum: 0, description: "How many commands ran" }
         milliseconds: { type: integer, minimum: 0, description: "The sum of their wall times in milliseconds; commands that ran at the same time are summed, so it can exceed the time the runs took" }
         price: { type: [string, "null"], pattern: "^[0-9]+\\.[0-9]{6}$", description: "What the line costs in `currency`, six decimals; `null` when it cannot be priced" }
+    UsageClientLine:
+      type: object
+      required: [client, tasks, inputTokens, outputTokens, totalTokens]
+      description: "The tasks of one kind of client in the month and their tokens over every provider and model, AG-UI's `TokenUsage` accounting. The kind is the `clientKind` of the task's usage events: the edge's stamp on the message that started the job"
+      properties:
+        client: { type: string, enum: [unknown, phone, desktop, web, agent], description: "The kind; `unknown` for the tasks whose usage named none (a message that did not come through the edge, a kind outside the four, a task counted before the field existed)" }
+        tasks: { type: integer, minimum: 0, description: "How many tasks" }
+        inputTokens: { type: integer, minimum: 0 }
+        outputTokens: { type: integer, minimum: 0 }
+        totalTokens: { type: integer, minimum: 0 }
+        reasoningTokens: { type: integer, minimum: 0, description: "Absent until a task of the line says it" }
+        cachedInputTokens: { type: integer, minimum: 0, description: "Absent until a task of the line says it" }
+        cacheWriteInputTokens: { type: integer, minimum: 0, description: "Absent until a task of the line says it" }
     UsageUnmeasured:
       type: object
       required: [environment, tasks]
@@ -2609,6 +2626,7 @@ components:
         pinned: { type: boolean, enum: [true], description: "Present, and `true`, while the owner has the thread pinned ([ADR 0042](../architecture/09-architecture-decisions.md)); absent otherwise. Set with `arrangeThread`. The owner's routes and the export say it; the reader projection of a shared thread never does. Additive" }
         archived: { type: boolean, enum: [true], description: "Present, and `true`, while the owner has the thread archived; absent otherwise. Set with `arrangeThread`. Same readers as `pinned`. Additive" }
         nestedUnder: { type: string, format: uuid, description: "The thread this one is nested under in the owner's list, one level deep: a fork is made nested under the thread the person sees (its parent; for a fork of a nested fork the same parent; for a fork of an edit the conversation's root), and a child thread (`childOf`, ADR 0072) under its parent's row. Absent for a thread of the list's own level. Display grouping only: the lineage is `forkedFrom`. `arrangeThread` with `nested: false` ejects it. Same readers as `pinned`. Additive" }
+        clientKind: { type: string, enum: [phone, desktop, web, agent], description: "The kind of client of the request that created the thread, as the edge in front of the orchestrator stamped it on a request it verified (`x-edge-kind`, [ADR 0119](../architecture/09-architecture-decisions.md)); a fork has the one of the request that made it. Read only from a stamp the edge authenticator accepted (`auth.mode` `edge` or `jwt_or_edge` without a token): absent for any other request, for a kind outside the four, and for a thread created before the field existed. Only the kind: the device the edge stamps is personal data and is never answered. Additive" }
         childOf:
           type: object
           description: |
@@ -3335,6 +3353,10 @@ components:
           type: boolean
           enum: [false]
           description: "model_usage, model_usage_total (ADR 0072): `false` when the usage ledger does not count the tokens because they are the parent's, whose totals hold them (a round a child thread follows and a person did not start). Absent when counted, and in every event written before the member existed."
+        clientKind:
+          type: string
+          enum: [phone, desktop, web, agent]
+          description: "user_message, model_usage, model_usage_total ([ADR 0119](../architecture/09-architecture-decisions.md)): the kind of client, as the edge in front of the orchestrator stamped it (`x-edge-kind`) on a request it verified. On a `user_message`, the kind of the request that sent the message; on a usage event, the kind of the message that started the job the usage belongs to, written by the orchestrator from the job and never from the agent's report, so usage can be split by client (`getMyUsage`'s `clients`). Absent for a request that did not come through the edge, for a kind outside the four, and in every event written before the member existed; a reader that meets a word it does not know reads it as absent. Only the kind: the device the edge stamps is personal data and is never in the log."
         attempt:
           type: integer
           minimum: 1

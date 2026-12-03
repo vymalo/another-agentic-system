@@ -875,6 +875,7 @@ fn stop_and_send_ends_the_asks_of_the_job_it_replaces_and_the_next_job_has_none(
     let snap = running(Working, &["a"]);
     let (snap, _) = step(&snap, &ask("a"));
     let stop = Input::StopAndSend {
+        edge: None,
         tier_cap: None,
         locale: None,
         pick: None,
@@ -911,6 +912,7 @@ fn a_new_job_starts_a_ledger_of_its_own_and_an_old_deadline_is_stale_in_it() {
     let (next, _) = step(
         &done,
         &Input::UserMessage {
+            edge: None,
             tier_cap: None,
             locale: None,
             pick: None,
@@ -953,6 +955,7 @@ fn what_an_earlier_jobs_ask_reports_is_not_the_later_jobs_ask() {
     let (next, _) = step(
         &done,
         &Input::UserMessage {
+            edge: None,
             tier_cap: None,
             locale: None,
             pick: None,
@@ -1567,6 +1570,7 @@ fn arb_input() -> impl Strategy<Value = Input> {
                 })
                 .collect();
             Input::UserMessage {
+                edge: None,
                 tier_cap: None,
                 locale: None,
                 pick: None,
@@ -1583,6 +1587,7 @@ fn arb_input() -> impl Strategy<Value = Input> {
             }
         }),
         1 => agent_name().prop_map(|n| Input::StopAndSend {
+            edge: None,
             tier_cap: None,
             locale: None,
             pick: None,
@@ -1652,6 +1657,7 @@ proptest! {
         inputs in prop::collection::vec(arb_input(), 0..80),
     ) {
         let first = Input::UserMessage {
+            edge: None,
             tier_cap: None,
             locale: None,
             pick: None,

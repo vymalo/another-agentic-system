@@ -805,6 +805,7 @@ fn user_message_ids_are_optional_camel_case_and_absent_when_none() {
 
     let named = event(
         EventBody::UserMessage(UserMessageData {
+            client_kind: None,
             tier_cap: None,
             text: "hi".into(),
             message_id: Some("msg-1".into()),

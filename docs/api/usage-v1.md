@@ -153,6 +153,11 @@ and each of its entries, and **ignores every other member**: a member an agent a
 extension, and a client that predates it takes the tokens as before. Removing a member or changing what one means is a `v2` URI and file
 ([ADR 0008](../architecture/09-architecture-decisions.md)). The same rule holds for the call report (section 3).
 
+**The client is not the agent's to say.** The orchestrator writes `clientKind` on the `model_usage` and `model_usage_total`
+events it logs. It is the kind of client of the message that started the job, as the edge stamped it
+([ADR 0119](../architecture/09-architecture-decisions.md)). It comes from the job, never from the report. The usage ledger
+splits a person's month by it.
+
 ## More of this page
 
 These sections are on pages of their own:

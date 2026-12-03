@@ -29,7 +29,9 @@ use std::fmt;
 use sha2::{Digest, Sha256};
 
 use crate::usage::{ModelTokens, TokenCounts};
-use crate::usage_record::{SandboxShape, UnmeasuredSandbox, UsageMonth, UsageMonthTotals};
+use crate::usage_record::{
+    ClientUsage, SandboxShape, UnmeasuredSandbox, UsageMonth, UsageMonthTotals,
+};
 
 /// Millionths of a currency unit in one unit.
 pub const MICROS_PER_UNIT: u128 = 1_000_000;
@@ -414,6 +416,9 @@ pub struct PricedMonth {
     pub sandbox: Vec<PricedSandbox>,
     /// The tasks whose sandbox was not measured; never priced.
     pub unmeasured: Vec<UnmeasuredSandbox>,
+    /// The month split by the kind of client, in the order of the totals: counts only, never
+    /// priced (a price is per model, and these lines sum every model).
+    pub clients: Vec<ClientUsage>,
     /// The total.
     pub total: PricedTotal,
 }
@@ -496,6 +501,7 @@ pub fn price_month(table: Option<&PriceTable>, totals: &UsageMonthTotals) -> Pri
         models,
         sandbox,
         unmeasured: totals.unmeasured.clone(),
+        clients: totals.clients.clone(),
         total: PricedTotal {
             amount,
             currency,

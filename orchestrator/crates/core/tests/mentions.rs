@@ -33,6 +33,7 @@ fn set(ids: &[&str]) -> BTreeSet<AgentId> {
 }
 fn said_with(text: &str, mentions: Vec<Mention>) -> Input {
     Input::UserMessage {
+        edge: None,
         tier_cap: None,
         locale: None,
         pick: None,
@@ -51,6 +52,7 @@ fn said_with(text: &str, mentions: Vec<Mention>) -> Input {
 }
 fn stop_with(text: &str, mentions: Vec<Mention>) -> Input {
     Input::StopAndSend {
+        edge: None,
         tier_cap: None,
         locale: None,
         pick: None,

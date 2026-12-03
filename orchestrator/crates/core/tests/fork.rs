@@ -304,6 +304,7 @@ fn the_next_message_of_a_fork_starts_the_next_job() {
     let (after, commands) = transition(
         &snapshot,
         &Input::UserMessage {
+            edge: None,
             tier_cap: None,
             locale: None,
             pick: None,
@@ -469,6 +470,7 @@ fn a_fork_has_no_catalog_for_its_agent_has_been_sent_none() {
     let (_, commands) = transition(
         &snapshot,
         &Input::UserMessage {
+            edge: None,
             tier_cap: None,
             locale: None,
             pick: None,
@@ -681,6 +683,7 @@ fn mention() -> Mention {
 /// What a person's first message of a fork says, as the AG-UI surface hands it over.
 fn first_message() -> Replacement {
     Replacement {
+        edge: None,
         tier_cap: None,
         locale: None,
         pick: None,

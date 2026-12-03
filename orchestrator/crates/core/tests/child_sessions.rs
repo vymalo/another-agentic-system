@@ -1200,6 +1200,7 @@ fn an_asked_agents_usage_in_a_followed_round_is_not_counted_either() {
 #[test]
 fn uncounted_is_written_only_when_false_and_read_back() {
     let data = |counted| ModelUsageData {
+        client_kind: None,
         job: 1,
         agent: "a".into(),
         task: "t".into(),
@@ -1234,6 +1235,7 @@ fn uncounted_is_written_only_when_false_and_read_back() {
     );
 
     let total = |counted| ModelUsageTotalData {
+        client_kind: None,
         job: 1,
         agent: "a".into(),
         task: "t".into(),
@@ -1264,6 +1266,7 @@ fn the_ledger_skips_what_is_not_counted() {
         at: "2026-11-18T10:00:00Z".parse().unwrap(),
         actor: Actor::agent(&AgentId::new("planner"), None),
         body: EventBody::ModelUsage(Box::new(ModelUsageData {
+            client_kind: None,
             job: 1,
             agent: "planner".into(),
             task: "t".into(),
@@ -1281,6 +1284,7 @@ fn the_ledger_skips_what_is_not_counted() {
     assert!(usage_change(&owner, &event(false)).is_none());
     let total = Event {
         body: EventBody::ModelUsageTotal(ModelUsageTotalData {
+            client_kind: None,
             job: 1,
             agent: "planner".into(),
             task: "t".into(),

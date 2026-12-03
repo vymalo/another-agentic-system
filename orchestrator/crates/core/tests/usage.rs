@@ -142,6 +142,7 @@ fn a_call_report_is_a_model_usage_of_the_agent_and_moves_nothing() {
         assert_eq!(
             draft.body,
             EventBody::ModelUsage(Box::new(ModelUsageData {
+                client_kind: None,
                 job: 1,
                 agent: "coder".into(),
                 task: "t1".into(),
@@ -259,6 +260,7 @@ fn totals_are_a_model_usage_total_and_are_never_capped() {
     assert_eq!(
         bodies(&cmds),
         vec![&EventBody::ModelUsageTotal(ModelUsageTotalData {
+            client_kind: None,
             job: 1,
             agent: "coder".into(),
             task: "t1".into(),

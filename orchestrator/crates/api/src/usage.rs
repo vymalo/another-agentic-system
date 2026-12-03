@@ -16,7 +16,8 @@ use axum::extract::State;
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use orch_core::{
-    LinePrice, ModelKey, ModelTokens, PricedMonth, SandboxShape, UnmeasuredSandbox, UsageMonth,
+    ClientKind, ClientUsage, LinePrice, ModelKey, ModelTokens, PricedMonth, SandboxShape,
+    TokenCounts, UnmeasuredSandbox, UsageMonth,
 };
 use orch_ports::{Ports, Principal};
 use serde::{Deserialize, Serialize};
@@ -64,7 +65,18 @@ struct MyUsage<'a> {
     models: Vec<ModelLine<'a>>,
     sandbox: Vec<SandboxLine<'a>>,
     unmeasured: Vec<UnmeasuredLine>,
+    clients: Vec<ClientLine<'a>>,
     total: Total<'a>,
+}
+
+/// Contract `UsageClientLine`: the tasks of one kind of client and their tokens over every model,
+/// `unknown` for the tasks whose usage named no kind. Never priced.
+#[derive(Serialize)]
+struct ClientLine<'a> {
+    client: &'static str,
+    tasks: u64,
+    #[serde(flatten)]
+    tokens: &'a TokenCounts,
 }
 
 /// Contract `UsageModelLine`: the counts as `ModelTokens` writes them (the provider and the parts
@@ -143,6 +155,7 @@ impl<'a> MyUsage<'a> {
                 .map(|line| sandbox_line(&line.shape, price(line.price)))
                 .collect(),
             unmeasured: priced.unmeasured.iter().map(unmeasured_line).collect(),
+            clients: priced.clients.iter().map(client_line).collect(),
             total: Total {
                 amount: priced.total.amount.to_string(),
                 currency: priced.total.currency.map(|c| c.to_string()),
@@ -171,6 +184,14 @@ fn sandbox_line(shape: &SandboxShape, price: Option<String>) -> SandboxLine<'_> 
         commands: shape.commands,
         milliseconds: shape.milliseconds,
         price,
+    }
+}
+
+fn client_line(line: &ClientUsage) -> ClientLine<'_> {
+    ClientLine {
+        client: ClientKind::label(line.kind),
+        tasks: line.tasks,
+        tokens: &line.tokens,
     }
 }
 

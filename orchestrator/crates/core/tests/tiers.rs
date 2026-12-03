@@ -15,6 +15,7 @@ fn user() -> UserId {
 }
 fn said(text: &str, tier: Option<AccessTier>) -> Input {
     Input::UserMessage {
+        edge: None,
         tier_cap: None,
         locale: None,
         pick: None,
@@ -33,6 +34,7 @@ fn said(text: &str, tier: Option<AccessTier>) -> Input {
 }
 fn stop(text: &str, tier: Option<AccessTier>) -> Input {
     Input::StopAndSend {
+        edge: None,
         tier_cap: None,
         locale: None,
         pick: None,

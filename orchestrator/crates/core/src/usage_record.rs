@@ -34,6 +34,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 
+use crate::edge_client::ClientKind;
 use crate::event::{Event, EventBody};
 use crate::ids::{ThreadId, UserId};
 use crate::usage::{ModelTokens, SandboxEntry, SandboxEnvironment, SandboxUsage, TokenCounts};
@@ -200,6 +201,9 @@ pub struct UsageRow {
     /// The sandbox time of the task, from its latest total; `None` for a task that has no total or
     /// whose total said none.
     pub sandbox: Option<SandboxUsage>,
+    /// The kind of client of the job the task's latest usage event belongs to (`clientKind` of the
+    /// event): what usage is split by. `None` when no event of the task said one.
+    pub client: Option<ClientKind>,
 }
 
 /// What one usage event changes in the ledger.
@@ -215,6 +219,8 @@ pub struct UsageChange {
     pub month: UsageMonth,
     /// What the event says.
     pub what: UsageWhat,
+    /// The kind of client the event names (`clientKind`); `None` when it names none.
+    pub client: Option<ClientKind>,
 }
 
 /// What a usage event says.
@@ -234,13 +240,14 @@ pub enum UsageWhat {
 /// What `event`, an event of a thread of `owner`, changes in the ledger: `None` for every event that
 /// is not a usage event.
 pub fn usage_change(owner: &UserId, event: &Event) -> Option<UsageChange> {
-    let (agent, task, what) = match &event.body {
+    let (agent, task, client, what) = match &event.body {
         // a round the thread only follows: its parent's totals hold the tokens (ADR 0072)
         EventBody::ModelUsage(d) if !d.counted => return None,
         EventBody::ModelUsageTotal(d) if !d.counted => return None,
         EventBody::ModelUsage(d) => (
             &d.agent,
             &d.task,
+            d.client_kind,
             UsageWhat::Call(ModelTokens {
                 provider: d.provider.clone(),
                 model: d.model.clone(),
@@ -250,6 +257,7 @@ pub fn usage_change(owner: &UserId, event: &Event) -> Option<UsageChange> {
         EventBody::ModelUsageTotal(d) => (
             &d.agent,
             &d.task,
+            d.client_kind,
             UsageWhat::Total {
                 tokens: d.totals.clone(),
                 sandbox: d.sandbox.clone(),
@@ -267,6 +275,7 @@ pub fn usage_change(owner: &UserId, event: &Event) -> Option<UsageChange> {
         seq: event.seq,
         month: UsageMonth::of(event.at),
         what,
+        client,
     })
 }
 
@@ -318,6 +327,8 @@ impl UsageRow {
             seq: change.seq,
             tokens: sorted(tokens),
             sandbox,
+            // the latest event's client; one that names none keeps the row's
+            client: change.client.or_else(|| current.and_then(|row| row.client)),
         })
     }
 }
@@ -405,6 +416,22 @@ pub struct UsageMonthTotals {
     pub sandbox: Vec<SandboxShape>,
     /// The tasks whose sandbox was not measured, per environment, ordered by environment word.
     pub unmeasured: Vec<UnmeasuredSandbox>,
+    /// The month split by the kind of client the tasks' jobs were started from, ordered by kind
+    /// (no kind first, then `phone`, `desktop`, `web`, `agent`); a kind with no task is left out.
+    pub clients: Vec<ClientUsage>,
+}
+
+/// What the tasks of one kind of client used in a month: how many there were, and their tokens over
+/// every provider and model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClientUsage {
+    /// The kind of client; `None` for the tasks whose usage named none (a request that did not come
+    /// through the edge, a kind not in the set, a task logged before the member existed).
+    pub kind: Option<ClientKind>,
+    /// How many tasks.
+    pub tasks: u64,
+    /// Their counts summed over every provider and model. A count past `u64::MAX` stops there.
+    pub tokens: TokenCounts,
 }
 
 impl UsageMonthTotals {
@@ -416,6 +443,7 @@ impl UsageMonthTotals {
             models: Vec::new(),
             sandbox: Vec::new(),
             unmeasured: Vec::new(),
+            clients: Vec::new(),
         }
     }
 
@@ -442,7 +470,26 @@ impl UsageMonthTotals {
             models: sorted(models),
             sandbox,
             unmeasured,
+            clients: Vec::new(),
         }
+    }
+
+    /// These totals with the split by client a store computed, put in the order every store gives
+    /// (see [`UsageMonthTotals::clients`]). Kinds named twice are added together.
+    #[must_use]
+    pub fn with_clients(mut self, clients: impl IntoIterator<Item = ClientUsage>) -> Self {
+        let mut by_kind: BTreeMap<Option<ClientKind>, ClientUsage> = BTreeMap::new();
+        for usage in clients {
+            let slot = by_kind.entry(usage.kind).or_insert(ClientUsage {
+                kind: usage.kind,
+                tasks: 0,
+                tokens: TokenCounts::default(),
+            });
+            slot.tasks = slot.tasks.saturating_add(usage.tasks);
+            slot.tokens = plus(&slot.tokens, &usage.tokens, u64::MAX);
+        }
+        self.clients = by_kind.into_values().filter(|c| c.tasks > 0).collect();
+        self
     }
 
     /// The totals of `rows`, which the caller has chosen: the rows of one person's month.
@@ -455,11 +502,19 @@ impl UsageMonthTotals {
         let mut shapes: BTreeMap<(&'static str, Option<u64>, Option<u64>), SandboxShape> =
             BTreeMap::new();
         let mut unmeasured: BTreeMap<&'static str, UnmeasuredSandbox> = BTreeMap::new();
+        let mut clients: Vec<ClientUsage> = Vec::new();
         for row in rows {
             tasks = tasks.saturating_add(1);
+            let mut used = TokenCounts::default();
             for line in &row.tokens {
                 add_line(&mut models, line, u64::MAX);
+                used = plus(&used, &line.tokens, u64::MAX);
             }
+            clients.push(ClientUsage {
+                kind: row.client,
+                tasks: 1,
+                tokens: used,
+            });
             let Some(sandbox) = &row.sandbox else {
                 continue;
             };
@@ -501,5 +556,6 @@ impl UsageMonthTotals {
             shapes.into_values().collect(),
             unmeasured.into_values().collect(),
         )
+        .with_clients(clients)
     }
 }

@@ -623,6 +623,7 @@ macro_rules! usage_ledger_conformance {
     (@common $make:path) => {
         $crate::usage_ledger_conformance!(@cases $make;
             calls_add_up_and_a_total_replaces_them
+            the_month_is_split_by_the_kind_of_client
             a_thread_created_with_usage_events_is_counted
             agents_and_tasks_are_counted_apart
             a_month_sums_the_threads_and_models_of_a_person
