@@ -51,6 +51,40 @@ service-account token or mTLS; the model keys are the deployment's configuration
 `docs/api/chat-api.yaml` on purpose. S9 brings the injector's own identity scheme, and the deployment of the vault. The chart's
 `orchestrator.internal` values are what turn the section on ([`deploy/chart/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-run-routes-adr-0084-cards-anr-378-and-anr-578)).
 
+### The agents' listener
+
+*Built 2026-12-03 (the owner's decision of 2026-12-03, [ADR 0122](../../architecture/09-architecture-decisions.md)).* The
+agents call the orchestrator for one thing: the thread tools (`/thread-tools/{threadId}/mcp`, the `thread-tools/v1`
+extension), with the thread token the orchestrator gave them. `server.agentListener` serves them on **their own port**,
+and nothing else is served there: no resource API, no AG-UI, no probe, no identity layer. `server.listen` then no longer
+serves the thread tools.
+
+```yaml [orchestrator.yaml]
+server:
+  listen: 0.0.0.0:8080                  # the edge only: the API and AG-UI
+  surfaces: [agui, thread-tools]
+  agentListener:
+    listen: 0.0.0.0:8082                # the agents only: the thread tools
+threadTools:
+  url: http://orchestrator:8082         # what the agents are told to call; no base path here
+  secret: { file: /run/secrets/orchestrator/thread-tools-secret }
+  allowedHosts: ["orchestrator:8082"]
+```
+
+Why a port of its own: with `auth.mode` `edge` or `jwt_or_edge` the orchestrator takes
+[the edge's stamp](the-edge-s-stamp.md#the-edges-stamp) as the person. A stamp is a header that anyone who reaches the port can write. The
+orchestrator cannot tell the edge from another caller, so the network must. The deployment admits only the edge's pods to
+`server.listen`, and only the agents' pods to this port. An agent that writes a stamp here gains nothing, because nothing
+here reads one.
+
+- **Required** with `auth.mode` `edge` or `jwt_or_edge` while the `thread-tools` surface is mounted (exit 78 naming
+  `server.agentListener`). Refused without that surface: it would serve nothing.
+- **No base path.** `server.basePath` is for routes an edge shares a host for. No edge routes this port, so it serves at
+  the root.
+- Only a process that serves routes (`all`, `control-plane`) binds it; a worker that shares the file opens nothing.
+- The chart's `orchestrator.agentListener` values turn it on, with the Service port `agents` and its own NetworkPolicy
+  rule ([`deploy/chart/README.md`](../../../deploy/chart/README.md)).
+
 ### Database behind a pooler
 
 With many replicas, each holds a pool, and Postgres has a fixed number of connections: a connection pooler in front of it (PgBouncer, which CloudNativePG runs as a `Pooler`) lets every replica keep a small pool. Then `database.url` is **the pooler's address** and `database.directUrl` is **the database itself**. Without `directUrl` nothing changes: every connection uses `database.url`, as it always did.
@@ -96,16 +130,3 @@ The chart can deploy one: a CloudNativePG `Pooler` in transaction mode with `max
 The in-process agents' pool (`transport: local`, feature `agent-local`) is its own, sized from `agents.localConcurrency`; it takes the **wait**, the **idle timeout** and the **lifetime** from `database.pool` and not the size or the minimum. The `directUrl` connections (the migrations, the `LISTEN`, a command's session, the agents' two-connection direct pool) are not pooled by these settings.
 
 Not proven here: other poolers (Pgpool-II, Supavisor), PgBouncer versions other than 1.22.0 and 1.26.1 (the chart's `Pooler` runs the operator's default, 1.25.2 in CloudNativePG 1.30.1), and a real load: the suites run on a pooler with a few connections, and measure nothing.
-
-### `agents`
-
-| Key | Type, default | Replaces | When |
-|---|---|---|---|
-| `agents.file` | path; required unless `agents.registry.url` is set | `AGENTS_FILE` | now. The file's format (`{id, name, aliases?, transport?, cardUrl?, tokenEnv?, agent?, gate?}`) gains `aliases`, a list of other names of the agent ([ADR 0049](../../architecture/09-architecture-decisions.md)); a file without it is read as before |
-| `agents.localConcurrency` | ≥ 1, `4`; a build without the feature `agent-local` refuses the key (78) | `AGENT_LOCAL_CONCURRENCY` | now |
-| `agents.registry.url` | `http(s)` URL without credentials; a build without `registry-platform` refuses it (78). **Who may use an agent it lists is the item's `audience`, not `agents.file` or a role's `agents` alone** ([ADR 0045](../../architecture/09-architecture-decisions.md), [who may use a platform agent](roles-and-permissions.md#who-may-use-a-platform-agent)): an item with none is for administrators only | `AGENT_REGISTRY_URL` | now. Chart: `orchestrator.agents.registry.url` |
-| `agents.registry.token` | **secret**, none | `AGENT_REGISTRY_TOKEN` | now. Chart: `orchestrator.agents.registry.tokenProperty`, the AWS property mounted as a `{ file }` |
-| `agents.registry.agentToken` | **secret**, none | `AGENT_REGISTRY_AGENT_TOKEN` | now |
-| `agents.registry.timeoutSecs` | 1 to 60, `3` | `AGENT_REGISTRY_TIMEOUT_SECS` | now |
-| `agents.registry.maxAgeSecs` | 1 to 3600, `60` | `AGENT_REGISTRY_MAX_AGE_SECS` | now |
-| `agents.sleep.wakeTimeoutSecs` | 1 to 300, absent by default and then the deployment never wakes an agent; how long a dispatch waits for a sleeping agent before the thread fails with a readable message ([ADR 0096](../../architecture/09-architecture-decisions.md)) | — | proposed |

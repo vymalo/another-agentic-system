@@ -86,7 +86,7 @@ and the surfaces it mounted
 
 Verbosity is **not** a configuration key: it is `RUST_LOG`, read before anything else, and it is a
 process override — a deployment sets it as an environment variable, not in the file
-([`config.md`](../../api/config/every-key-continued-2.md#variables-that-are-not-keys)). The chart renders one value into it:
+([`config.md`](../../api/config/every-key-continued-3.md#variables-that-are-not-keys)). The chart renders one value into it:
 
 ```yaml [my-values.yaml]
 orchestrator:

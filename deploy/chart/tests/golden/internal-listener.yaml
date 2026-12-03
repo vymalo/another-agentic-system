@@ -1,6 +1,9 @@
 ---
 # Source: another-agentic-system/templates/networkpolicy.yaml
-# The orchestrator: the edge (the API and AG-UI), the chat agent and the agents of other charts (the thread tools).
+# The orchestrator. Its API port (8080): the edge (the API and AG-UI), the BFF and `networkPolicy.callers`, and, with the agents'
+# listener off, the agents (the thread tools). With `orchestrator.agentListener` on (ADR 0122) the agents (the chat, the browser and
+# `networkPolicy.agentCallers`) reach the agents' port and nothing else, and the edge never reaches that port: the API port reads
+# the edge's identity stamp, which any caller could write.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -26,12 +29,17 @@ spec:
               app.kubernetes.io/name: another-agentic-system
               app.kubernetes.io/instance: another-agentic-system
               app.kubernetes.io/component: edge
+        # The chat agent: the thread tools (thread-tools/v1).
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: another-agentic-system
               app.kubernetes.io/instance: another-agentic-system
               app.kubernetes.io/component: chat
-        - podSelector:
+        # An agent of another chart (`networkPolicy.agentCallers`).
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: "another-agentic-system"
+          podSelector:
             matchLabels:
               app.kubernetes.io/name: coder
       ports:
@@ -89,8 +97,8 @@ spec:
 
 ---
 # Source: another-agentic-system/templates/orchestrator-service.yaml
-# ClusterIP only. The edge reaches it for /api and /agui; the agents reach it for the thread tools
-# (http://<this>.<namespace>.svc:8080, `threadTools.url`). The edge never routes /thread-tools.
+# ClusterIP only. The edge reaches it for /api and /agui on `http`; the agents reach it for the thread tools
+# (`threadTools.url`) on `agents` with `orchestrator.agentListener` on (ADR 0122), else on `http`. The edge never routes /thread-tools.
 apiVersion: v1
 kind: Service
 metadata:

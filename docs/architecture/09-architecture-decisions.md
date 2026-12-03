@@ -126,3 +126,4 @@ When a page here cites "ADR 0034", it means the row with that number below.
 | 0119 | The orchestrator trusts the edge's identity stamp from the edge's peers only |
 | 0120 | A prompt envelope may be a `COSE_Sign1` beside the compact JWS |
 | 0121 | Request body limits line up with the edge's |
+| 0122 | The agents call a listener of their own, and the edge's stamp is trusted from the network alone |

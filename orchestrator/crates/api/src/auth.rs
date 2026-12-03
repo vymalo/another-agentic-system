@@ -1,14 +1,11 @@
 //! The identity layer: reads the credentials of a request, asks the [`Authenticator`] of the
 //! application's ports who is calling (ADR 0033), and either lets the request through with the
 //! [`Principal`] in its extensions or answers it. The only place that reads `Authorization`, `DPoP`
-//! (RFC 9449, ADR 0054), `X-Auth-Request-Email` and the edge's stamp (ADR 0119), with the address of
-//! the peer that sent the request.
+//! (RFC 9449, ADR 0054), `X-Auth-Request-Email` and the edge's stamp (ADR 0119).
 
 use std::sync::Arc;
 
-use std::net::{IpAddr, SocketAddr};
-
-use axum::extract::{ConnectInfo, OriginalUri, Request, State};
+use axum::extract::{OriginalUri, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -91,11 +88,11 @@ fn identity_header(headers: &HeaderMap) -> Option<&str> {
 }
 
 /// The stamp of the edge (ADR 0119): each header as text, `Some("")` when it is not text or is sent
-/// twice (so that it is refused and never taken for an absent one), and the peer's address. The
-/// authenticator decides whether the stamp counts; this only reads it. A process whose mode does not
-/// read a stamp never looks at it, so a client's copy of these headers is ignored there.
-fn edge_stamp<'a>(headers: &'a HeaderMap, peer: Option<IpAddr>) -> EdgeCredentials<'a> {
-    let one = |name: &str| -> Option<&'a str> {
+/// twice (so that it is refused and never taken for an absent one). The authenticator decides
+/// whether the stamp counts; this only reads it. A process whose mode does not read a stamp never
+/// looks at it, so a client's copy of these headers is ignored there.
+fn edge_stamp(headers: &HeaderMap) -> EdgeCredentials<'_> {
+    let one = |name: &str| -> Option<&str> {
         let mut all = headers.get_all(name).iter();
         let first = all.next()?;
         if all.next().is_some() {
@@ -104,7 +101,6 @@ fn edge_stamp<'a>(headers: &'a HeaderMap, peer: Option<IpAddr>) -> EdgeCredentia
         Some(first.to_str().ok().unwrap_or(""))
     };
     EdgeCredentials {
-        peer,
         verified: one("x-edge-verified"),
         sub: one("x-edge-sub"),
         account_id: one("x-account-id"),
@@ -215,16 +211,10 @@ pub(crate) async fn require_identity<P: Ports>(
             .extensions()
             .get::<OriginalUri>()
             .map_or_else(|| req.uri().path(), |original| original.0.path());
-        // The address of the TCP peer, known when the server was started with connection info (the
-        // binary is). Without it a stamp is never trusted.
-        let peer = req
-            .extensions()
-            .get::<ConnectInfo<SocketAddr>>()
-            .map(|info| info.0.ip());
         let credentials = Credentials {
             bearer: bearer(headers),
             identity_header: identity_header(headers),
-            edge: edge_stamp(headers, peer),
+            edge: edge_stamp(headers),
             dpop: dpop_token(headers).map(|token| DpopCredentials {
                 token,
                 proofs: &proofs,

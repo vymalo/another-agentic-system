@@ -1182,9 +1182,6 @@ pub struct AuthSettings {
     /// `auth.browser`: the web's own sign-in, served at `GET /api/public/auth` (ADR 0054); set only
     /// with `dpop`.
     pub browser: Option<BrowserSettings>,
-    /// `auth.edge` (ADR 0119): the ranges the edge's stamp is trusted from; set exactly when the mode
-    /// reads the stamp.
-    pub edge: Option<EdgeSettings>,
     /// `auth.roles` and `auth.defaultRole`: what each role grants (the built-in `user` and `admin`
     /// without a file, as before roles existed everyone is a `user`).
     pub policy: Policy,
@@ -1219,14 +1216,6 @@ pub struct DpopSettings {
     pub future_skew: Duration,
 }
 
-/// `auth.edge`: where the edge's stamp is trusted from.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EdgeSettings {
-    /// `auth.edge.trustedPeers`, as written (trimmed): each is parsed again by
-    /// `orch_auth_edge::Cidr::parse` when the authenticator is built.
-    pub trusted_peers: Vec<String>,
-}
-
 /// `auth.browser`: the web's client of the token issuer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BrowserSettings {
@@ -1257,13 +1246,6 @@ impl AuthSettings {
                     .collect(),
                 max_age: Duration::from_secs(dpop.max_age_seconds),
                 future_skew: Duration::from_secs(dpop.future_skew_seconds),
-            }),
-            edge: auth.edge.as_ref().map(|edge| EdgeSettings {
-                trusted_peers: edge
-                    .trusted_peers
-                    .iter()
-                    .map(|p| p.trim().to_owned())
-                    .collect(),
             }),
             browser: auth.browser.as_ref().map(|browser| BrowserSettings {
                 client_id: browser.client_id.clone(),
@@ -1633,6 +1615,10 @@ pub struct Config {
     /// the section has no variable), and then no second listener is bound. Its `Debug` never
     /// shows a token.
     pub internal: Option<InternalSettings>,
+    /// `server.agentListener.listen` (ADR 0122): the agents' listener, which serves the thread tools
+    /// and nothing else. `None` without the section, and then the thread tools are served on
+    /// `listen_addr` with everything else.
+    pub agent_listen: Option<SocketAddr>,
     /// `dispatcher.order` (ADR 0066): which due rows a claim takes first. `Fair` from the
     /// environment alone (the key has no variable).
     pub dispatcher_order: orch_ports::ClaimOrder,
@@ -1692,6 +1678,7 @@ impl fmt::Debug for Config {
             .field("prompt_signer", &self.prompt_signer)
             .field("history", &self.history)
             .field("internal", &self.internal)
+            .field("agent_listen", &self.agent_listen)
             .field("dispatcher_order", &self.dispatcher_order)
             .field("run_binding", &self.run_binding)
             .field("tool_servers", &self.tool_servers)
@@ -2219,6 +2206,7 @@ impl Config {
             prompt_signer: resolved.prompt_signer,
             history: resolved.history,
             internal: resolved.internal,
+            agent_listen: resolved.agent_listen,
             dispatcher_order: resolved.dispatcher_order,
             run_binding,
         })
@@ -3325,6 +3313,8 @@ struct Resolved {
     history: orch_app::HistorySettings,
     /// `server.internal` (ADR 0084 decision 5): the listener, its tokens and the agents' read.
     internal: Option<InternalSettings>,
+    /// `server.agentListener.listen` (ADR 0122).
+    agent_listen: Option<SocketAddr>,
     /// `dispatcher.order` (ADR 0066).
     dispatcher_order: orch_ports::ClaimOrder,
     /// `toolServers`, the public part of each server.

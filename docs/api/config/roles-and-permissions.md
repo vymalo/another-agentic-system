@@ -80,7 +80,7 @@ auth:
   ids a role of theirs names in `agents`; `auth.defaultRole` counts, so a deployment that gives the role everybody falls back to `admin`
   makes all of them administrators here, and one that wants the contract's rule (an administrator is held to the audience too) gives no
   role `admin`. **A narrowed audience reaches the orchestrator when its registry reader's copy refreshes**: at most
-  [`agents.registry.maxAgeSecs`](the-internal-listener-the-run-routes.md#agents) (default 60 s), and sooner when the registry's own `max-age` is shorter. A job already running keeps the
+  [`agents.registry.maxAgeSecs`](agents.md#agents) (default 60 s), and sooner when the registry's own `max-age` is shorter. A job already running keeps the
   agents it was given by mention (`job.mentioned`), so one mentioned before the change can still be asked until that job ends. The view of
   a shared thread names its agent (the id to every reader, the display name to a signed-in one) with no audience filter: the owner chose
   to share, and the content already shows it.

@@ -1,0 +1,22 @@
+# The edge's identity stamp as a deployment turns it on (ADR 0119, amended by ADR 0122), layered over tests/bff-only.values.yaml:
+# `jwt_or_edge`, the agents on their own port, and a NetworkPolicy whose API port admits the platform's edge alone. The render
+# checks assert this good case and refuse each way of breaking it.
+auth:
+  mode: jwt_or_edge
+  defaultRole: user
+orchestrator:
+  agentListener:
+    enabled: true
+networkPolicy:
+  # No BFF on the port that reads the stamp: null removes bff-only's peer.
+  bff:
+    namespace: ""
+    matchLabels: null
+  callers:
+    - namespace: platform-edge
+      matchLabels:
+        app.kubernetes.io/controller: main
+  agentCallers:
+    - namespace: platform-agents
+      matchLabels:
+        app.kubernetes.io/component: agent

@@ -417,6 +417,31 @@ pub fn health_router<P: Ports>(app: Arc<App<P>>) -> Router {
     )
 }
 
+/// Builds the router of the **agents' listener** (`server.agentListener`, ADR 0122): the
+/// [machine routes](SurfaceRoutes::machine) of `surfaces` and nothing else, at the root (a base path
+/// is for the routes an edge shares a host for, and no edge routes this listener), with the body
+/// limit, tracing and request ids of every served router. A surface's other routes are not served
+/// here, and the binary passes the thread tools alone.
+///
+/// There is **no identity layer**: nothing on this router reads a person's credential, the identity
+/// header or the edge's stamp, so a caller that reaches it can write a stamp and gains nothing by it.
+/// Each surface's own guard (the thread token of the thread tools) is the only check. Every other
+/// path is the plain 404 problem, and there are no probes: they stay on the API listener.
+///
+/// # Panics
+///
+/// Like axum's `Router::merge`, when two surfaces route the same method and path.
+pub fn agent_router(surfaces: Vec<SurfaceRoutes>) -> Router {
+    let machine = surfaces
+        .into_iter()
+        .fold(Router::new(), |router, surface| {
+            router.merge(surface.machine)
+        })
+        .fallback(routes::not_found)
+        .method_not_allowed_fallback(routes::method_not_allowed);
+    edge_layers(machine, "")
+}
+
 /// Builds the router for the resource API and health, with no interaction surface mounted.
 pub fn router<P: Ports>(app: Arc<App<P>>, cfg: ApiConfig) -> Router {
     router_with_surfaces(app, cfg, Vec::new())

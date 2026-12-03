@@ -392,6 +392,35 @@ reference to what the orchestrator's ExternalSecret mounts, never a value.
 
 {{/* "true" or nothing: whether the web keeps its own tokens (`auth.browser.enabled`, ADR 0054), and the origin of the issuer (scheme and host), which the web's CSP lets the page connect to. */}}
 {{- define "agentic.browser" -}}{{- if .Values.auth.browser.enabled -}}true{{- end -}}{{- end -}}
+{{/* "true" or nothing: whether the agents' listener is on (`orchestrator.agentListener.enabled`, ADR 0122): the thread tools on a port of
+     their own, which the agents' pods alone reach and which reads no stamp. */}}
+{{- define "agentic.agentListener" -}}{{- if eq (toString .Values.orchestrator.agentListener.enabled) "true" -}}true{{- end -}}{{- end -}}
+{{/* The peers of the orchestrator's NetworkPolicy that are agents (ADR 0122), as list items: this chart's chat and browser agents, and
+     `networkPolicy.agentCallers`. Rendered on the agents' port with `orchestrator.agentListener` on, on the API port otherwise; empty
+     when there is none, and then the caller renders no rule (a rule with no peer would admit every source). */}}
+{{- define "agentic.orchestrator.agentPeers" -}}
+{{- if .Values.chat.enabled }}
+# The chat agent: the thread tools (thread-tools/v1).
+- podSelector:
+    matchLabels:
+      {{- include "agentic.selectorLabels" (dict "root" . "component" "chat") | nindent 6 }}
+{{- end }}
+{{- if .Values.browser.enabled }}
+# The browser agent: an asked agent is sent the thread's tools too (thread-tools/v1).
+- podSelector:
+    matchLabels:
+      {{- include "agentic.selectorLabels" (dict "root" . "component" "browser") | nindent 6 }}
+{{- end }}
+{{- range .Values.networkPolicy.agentCallers }}
+# An agent of another chart (`networkPolicy.agentCallers`).
+- namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: {{ .namespace | default $.Release.Namespace | quote }}
+  podSelector:
+    matchLabels:
+      {{- toYaml .matchLabels | nindent 6 }}
+{{- end }}
+{{- end -}}
 {{/* "true" or nothing: whether `auth.mode` reads the platform's edge's identity stamp (`edge` or `jwt_or_edge`, ADR 0119). */}}
 {{- define "agentic.authEdge" -}}{{- if has (toString .Values.auth.mode) (list "edge" "jwt_or_edge") -}}true{{- end -}}{{- end -}}
 {{/* "true" or nothing: whether `auth` is the chart's default, `auth.mode: jwt` and no `auth.defaultRole`: the render of a chart that has

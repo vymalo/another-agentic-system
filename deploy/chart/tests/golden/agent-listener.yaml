@@ -1,0 +1,116 @@
+---
+# Source: another-agentic-system/templates/networkpolicy.yaml
+# The orchestrator. Its API port (8080): the edge (the API and AG-UI), the BFF and `networkPolicy.callers`, and, with the agents'
+# listener off, the agents (the thread tools). With `orchestrator.agentListener` on (ADR 0122) the agents (the chat, the browser and
+# `networkPolicy.agentCallers`) reach the agents' port and nothing else, and the edge never reaches that port: the API port reads
+# the edge's identity stamp, which any caller could write.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: another-agentic-orchestrator
+  labels:
+    app.kubernetes.io/name: another-agentic-system
+    app.kubernetes.io/instance: another-agentic-system
+    app.kubernetes.io/component: orchestrator
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: another-agentic-system
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: another-agentic-system
+      app.kubernetes.io/instance: another-agentic-system
+      app.kubernetes.io/component: orchestrator
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: another-agentic-system
+              app.kubernetes.io/instance: another-agentic-system
+              app.kubernetes.io/component: edge
+      ports:
+        - protocol: TCP
+          port: 8080
+    # The agents' listener (ADR 0122): the thread tools, for the agents' pods only. With no agent at all no rule names the port, so
+    # nothing reaches it.
+    - from:
+        # The chat agent: the thread tools (thread-tools/v1).
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: another-agentic-system
+              app.kubernetes.io/instance: another-agentic-system
+              app.kubernetes.io/component: chat
+        # An agent of another chart (`networkPolicy.agentCallers`).
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: "another-agentic-system"
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: coder
+      ports:
+        - protocol: TCP
+          port: 8082
+---
+# Source: another-agentic-system/templates/networkpolicy.yaml
+# The chat agent: the orchestrator only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: another-agentic-chat
+  labels:
+    app.kubernetes.io/name: another-agentic-system
+    app.kubernetes.io/instance: another-agentic-system
+    app.kubernetes.io/component: chat
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: another-agentic-system
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: another-agentic-system
+      app.kubernetes.io/instance: another-agentic-system
+      app.kubernetes.io/component: chat
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: another-agentic-system
+              app.kubernetes.io/instance: another-agentic-system
+              app.kubernetes.io/component: orchestrator
+      ports:
+        - protocol: TCP
+          port: 8080
+
+---
+# Source: another-agentic-system/templates/orchestrator-service.yaml
+# ClusterIP only. The edge reaches it for /api and /agui on `http`; the agents reach it for the thread tools
+# (`threadTools.url`) on `agents` with `orchestrator.agentListener` on (ADR 0122), else on `http`. The edge never routes /thread-tools.
+apiVersion: v1
+kind: Service
+metadata:
+  name: another-agentic-orchestrator
+  labels:
+    app.kubernetes.io/name: another-agentic-system
+    app.kubernetes.io/instance: another-agentic-system
+    app.kubernetes.io/component: orchestrator
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: another-agentic-system
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: another-agentic-system
+    app.kubernetes.io/instance: another-agentic-system
+    app.kubernetes.io/component: orchestrator
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
+    # The agents' listener (ADR 0122): the thread tools, for the agents' pods only; no Ingress and no edge route names it.
+    - name: agents
+      port: 8082
+      targetPort: agents
+      protocol: TCP
+

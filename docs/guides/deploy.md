@@ -291,7 +291,9 @@ this shape: [ADR 0041](../architecture/09-architecture-decisions.md). What has n
 run on a cluster: [the chart's list](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#unverified).
 
 The orchestrator reads a token only (`auth.mode: jwt`). It can also trust the identity that the platform's edge stamps. For
-that, turn the chart's own edge off and set `auth.mode`, `auth.edge.trustedPeers` and `auth.defaultRole`
-([the edge's identity stamp](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-edges-identity-stamp-adr-0119)). A stamp is a header, so once the
-orchestrator trusts it, only the edge's pods may reach its port. Your NetworkPolicy does that: with the chart's policy,
-list only the edge's pods in `networkPolicy.callers`.
+that, turn the chart's own edge off and set `auth.mode`, `auth.defaultRole` and `orchestrator.agentListener.enabled`
+([the edge's identity stamp](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-edges-identity-stamp-adr-0119),
+[the agents' listener](../api/config/the-internal-listener-the-run-routes.md#the-agents-listener)). A stamp is a header, so once the orchestrator trusts it,
+only the edge's pods may reach its API port. The NetworkPolicy does that: list only the edge's pods in
+`networkPolicy.callers`, and the agents' pods in `networkPolicy.agentCallers`. The agents then call their own port, which
+reads no stamp.

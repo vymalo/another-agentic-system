@@ -29,6 +29,7 @@ secret variable of today stands for a reference to itself: `ORCH_MODEL_API_KEY` 
 | `server.internal.token` | **secret**, required, at least 32 bytes | — | now. The orchestrator's own bearer on the run routes: `POST /internal/runs` and `DELETE /internal/runs/{run}` |
 | `server.internal.agents` | map from an agent id (`a-z`, `0-9`, `-`, at most 63) to a **secret**, at least 32 bytes each; none | — | now. Each agent's bearer on the internal listener, so an agent is told apart and refused: binding or unbinding is `403`, and it may not read a run's lease, its own run included (ADR 0084 decision 2, amended 2026-11-24). No two callers may share a token (exit 78 naming the second key) |
 | `server.internal.injector` | **secret**, at least 32 bytes, not another caller's token; none | — | now; [ADR 0084](../../architecture/09-architecture-decisions.md) decision 2, amended 2026-11-30. The model-credential injector's bearer on the run routes: the one caller besides the orchestrator and the run's own agent of `GET /internal/runs/{run}/lease`, and it may do nothing else. It needs no particular `auth.jwt.userClaim`: the lease carries the account id of the run's person as the file's claim gives it. Absent: no injector may ask, and its every lookup is a `401` |
+| `server.agentListener.listen` | socket address, `0.0.0.0:8082`; never `server.listen` or `server.internal.listen` on a port that is not 0, **a loopback address under `auth.mode: internal`**, and the section only with the `thread-tools` surface (each exit 78 naming the key). **Required with `auth.mode` `edge` or `jwt_or_edge` while `thread-tools` is mounted** | — | now; the owner's decision of 2026-12-03, [ADR 0122](../../architecture/09-architecture-decisions.md). The **agents' listener**: the thread tools and nothing else, below. Absent: no second listener, and the thread tools are on `server.listen` |
 | `server.internal.meter` | **secret**, at least 32 bytes, not another caller's token; none | — | now; [ADR 0108](../../architecture/09-architecture-decisions.md), card ANR-1099. The operator's pod-minute meter's bearer on the run routes: the one caller of `GET /internal/runs/{run}/account`. **Refused (exit 78 naming this key) unless `auth.mode` is `jwt` and `auth.jwt.userClaim` is `sub`**: the meter is answered the person's `UserId` under the identity provider's `sub` (trimmed and lower-cased), never an e-mail address. Absent: nobody may ask |
 | `server.environment` | `development` \| `production`, `development` | — (plan 10 §3.4 called it `ORCH_ENV`; it is a key, not a variable) | now. A `production` process refuses `auth.mode: proxy_header`, and an `http://` `auth.jwt.issuer`, or a `jwksUrl` over `http://` that is not a cluster-local name ([Authentication](toolservers.md#authentication)) |
 | `log.format` | `json` \| `text`, `json` | `LOG_FORMAT` | now |
@@ -59,7 +60,7 @@ secret variable of today stands for a reference to itself: `ORCH_MODEL_API_KEY` 
 |---|---|
 | the resource API (`/chat/api/...`) and its public routes (`/chat/api/public/...`) | `/healthz` and `/readyz`, so probes do not move |
 | the AG-UI routes (`/chat/agui/...`) | `/metrics` |
-| the MCP server (`/chat/mcp`), the thread tools (`/chat/thread-tools/...`) and the webhooks (`/chat/webhooks/...`) | |
+| the MCP server (`/chat/mcp`), the thread tools (`/chat/thread-tools/...`) and the webhooks (`/chat/webhooks/...`) | the thread tools on [the agents' listener](the-internal-listener-the-run-routes.md#the-agents-listener), when there is one |
 | the OAuth callback (`/chat/api/user-tool-servers/oauth/callback`) and the client metadata document | |
 | the API catalogue (`/chat/.well-known/api-catalog`) | |
 
@@ -80,7 +81,8 @@ What follows the base path:
 - `userToolServers.oauth.clientMetadataUrl` must have a path under `/chat`. What follows `/chat` keeps the reserved
   paths of the key.
 - `threadTools.url` is the address agents call. Include the base path in it when agents reach the orchestrator
-  directly, such as `http://orchestrator:8080/chat`.
+  directly, such as `http://orchestrator:8080/chat`. With `server.agentListener` the agents call that listener, which
+  serves at the root: `http://orchestrator:8082`, with no base path.
 
 The web of this repository calls `/api` and `/agui` at the root. It does not follow a base path, so set one only where a
 gateway or a BFF is the caller. The Helm chart refuses a base path other than `/` while its edge is on.

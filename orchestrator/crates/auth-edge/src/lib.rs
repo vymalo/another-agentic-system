@@ -4,11 +4,11 @@
 //! send tokens.
 //!
 //! **A stamp is a header, and anyone who can reach the listener can write one.** This authenticator
-//! trusts it only when the TCP peer is inside a range it was built with (`auth.edge.trustedPeers`),
-//! which is never public address space ([`Cidr::parse`]). It has no mode in which the peer is not
-//! asked, and it fails closed:
+//! cannot tell who sent it, and does not try: the network does (ADR 0122). The API listener is
+//! reached by the edge's pods alone, which the deployment's network policy enforces, and the agents
+//! call their own listener (`server.agentListener`), which never reads a stamp. It fails closed:
 //!
-//! - no stamp at all, a stamp from another peer, an unknown peer: [`AuthError::Invalid`];
+//! - no stamp at all: [`AuthError::Invalid`];
 //! - `x-edge-verified` other than `1`, a missing, blank or oversized `x-edge-sub`, one with a control
 //!   character, an `x-account-id` that is not the same value: [`AuthError::Invalid`].
 //!
@@ -17,37 +17,23 @@
 //! subject as it is, `client_id` is the stamp's kind, and `roles` are the ones of `x-edge-roles` when
 //! the edge stamps it (it does not yet), else empty, so the deployment's `auth.defaultRole` applies. It never runs out; the lifetime of a stream bounds it.
 
-mod cidr;
-
-use std::sync::Arc;
-
 use orch_core::UserId;
 use orch_ports::{AuthError, Authenticator, Credentials, EdgeCredentials, Principal, Role};
-
-pub use cidr::{Cidr, CidrError};
 
 /// The longest subject taken: the identity provider's `sub` is at most 255 bytes (OIDC Core 2.).
 const MAX_SUB_BYTES: usize = 255;
 /// The longest client kind taken.
 const MAX_KIND_BYTES: usize = 64;
 
-/// The edge-stamp authenticator.
-#[derive(Debug, Clone)]
-pub struct EdgeAuth {
-    trusted: Arc<[Cidr]>,
-}
+/// The edge-stamp authenticator. It holds nothing: what it trusts is the listener it is mounted on,
+/// which only the edge reaches (ADR 0122).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct EdgeAuth;
 
 impl EdgeAuth {
-    /// Trusts a stamp from a peer in `trusted`. An empty list trusts nobody, so nothing is let in.
-    pub fn new(trusted: impl IntoIterator<Item = Cidr>) -> Self {
-        EdgeAuth {
-            trusted: trusted.into_iter().collect(),
-        }
-    }
-
-    /// The ranges a stamp is trusted from.
-    pub fn trusted_peers(&self) -> &[Cidr] {
-        &self.trusted
+    /// The authenticator.
+    pub fn new() -> Self {
+        EdgeAuth
     }
 }
 
@@ -89,18 +75,10 @@ fn kind(value: Option<&str>) -> Option<&str> {
     })
 }
 
-fn check(stamp: &EdgeCredentials<'_>, trusted: &[Cidr]) -> Result<Principal, AuthError> {
+fn check(stamp: &EdgeCredentials<'_>) -> Result<Principal, AuthError> {
     if !stamp.is_stamped() {
         return Err(AuthError::invalid_edge(
             "the request carries no edge identity",
-        ));
-    }
-    let peer = stamp
-        .peer
-        .ok_or_else(|| AuthError::invalid_edge("the peer of the request is not known"))?;
-    if !trusted.iter().any(|net| net.contains(peer)) {
-        return Err(AuthError::invalid_edge(
-            "the request does not come from the edge",
         ));
     }
     if stamp.verified != Some("1") {
@@ -139,26 +117,21 @@ fn check(stamp: &EdgeCredentials<'_>, trusted: &[Cidr]) -> Result<Principal, Aut
 
 impl Authenticator for EdgeAuth {
     async fn authenticate(&self, credentials: &Credentials<'_>) -> Result<Principal, AuthError> {
-        check(&credentials.edge, &self.trusted)
+        check(&credentials.edge)
     }
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use std::net::IpAddr;
-
     use super::*;
 
-    const EDGE: &str = "10.42.3.4";
-
     fn auth() -> EdgeAuth {
-        EdgeAuth::new([Cidr::parse("10.42.0.0/16").unwrap()])
+        EdgeAuth::new()
     }
 
-    fn stamp<'a>(peer: &str, sub: &'a str) -> EdgeCredentials<'a> {
+    fn stamp(sub: &str) -> EdgeCredentials<'_> {
         EdgeCredentials {
-            peer: Some(peer.parse::<IpAddr>().unwrap()),
             verified: Some("1"),
             sub: Some(sub),
             account_id: Some(sub),
@@ -179,7 +152,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_stamp_from_the_edge_is_the_person() {
-        let principal = run(stamp(EDGE, " 4F2A-Sub ")).await.unwrap();
+        let principal = run(stamp(" 4F2A-Sub ")).await.unwrap();
         assert_eq!(principal.user.as_str(), "4f2a-sub");
         assert_eq!(principal.subject.as_deref(), Some("4F2A-Sub"));
         assert_eq!(principal.client_id.as_deref(), Some("phone"));
@@ -191,34 +164,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn nothing_is_let_in_on_a_stamp_that_is_missing_or_from_anyone_else() {
-        let nothing = EdgeCredentials {
-            peer: Some(EDGE.parse().unwrap()),
-            ..EdgeCredentials::default()
-        };
+    async fn nothing_is_let_in_without_a_stamp() {
+        let nothing = EdgeCredentials::default();
         assert!(matches!(run(nothing).await, Err(AuthError::Invalid { .. })));
-        // the same stamp from a peer outside the ranges, and from an unknown peer
-        for peer in ["10.43.0.1", "8.8.8.8", "127.0.0.1", "fd00::1"] {
-            assert!(
-                matches!(
-                    run(stamp(peer, "sub")).await,
-                    Err(AuthError::Invalid { .. })
-                ),
-                "{peer}"
-            );
-        }
-        let unknown = EdgeCredentials {
-            peer: None,
-            ..stamp(EDGE, "sub")
-        };
-        assert!(matches!(run(unknown).await, Err(AuthError::Invalid { .. })));
-        // and an authenticator that trusts no range trusts nobody
-        let nobody = EdgeAuth::new([]);
-        let credentials = Credentials {
-            edge: stamp(EDGE, "sub"),
+        // a bearer or the proxy's header is not a stamp
+        let other = Credentials {
+            bearer: Some("a-token"),
+            identity_header: Some("alice@example.com"),
             ..Credentials::default()
         };
-        assert!(nobody.authenticate(&credentials).await.is_err());
+        assert!(matches!(
+            auth().authenticate(&other).await,
+            Err(AuthError::Invalid { .. })
+        ));
     }
 
     #[tokio::test]
@@ -226,40 +184,40 @@ mod tests {
         let bad: Vec<EdgeCredentials<'_>> = vec![
             EdgeCredentials {
                 verified: None,
-                ..stamp(EDGE, "s")
+                ..stamp("s")
             },
             EdgeCredentials {
                 verified: Some("0"),
-                ..stamp(EDGE, "s")
+                ..stamp("s")
             },
             EdgeCredentials {
                 verified: Some("true"),
-                ..stamp(EDGE, "s")
+                ..stamp("s")
             },
             EdgeCredentials {
                 verified: Some(""),
-                ..stamp(EDGE, "s")
+                ..stamp("s")
             },
             EdgeCredentials {
                 sub: None,
-                ..stamp(EDGE, "s")
+                ..stamp("s")
             },
             EdgeCredentials {
                 sub: Some("  "),
-                ..stamp(EDGE, "s")
+                ..stamp("s")
             },
             EdgeCredentials {
                 sub: Some(""),
-                ..stamp(EDGE, "s")
+                ..stamp("s")
             },
             EdgeCredentials {
                 sub: Some("a\nb"),
                 account_id: Some("a\nb"),
-                ..stamp(EDGE, "s")
+                ..stamp("s")
             },
             EdgeCredentials {
                 account_id: Some("other"),
-                ..stamp(EDGE, "s")
+                ..stamp("s")
             },
         ];
         for stamp in bad {
@@ -272,14 +230,14 @@ mod tests {
         let too_long = EdgeCredentials {
             sub: Some(&long),
             account_id: Some(&long),
-            ..stamp(EDGE, "s")
+            ..stamp("s")
         };
         assert!(run(too_long).await.is_err(), "a subject over 255 bytes");
         let ok = "a".repeat(255);
         let longest = EdgeCredentials {
             sub: Some(&ok),
             account_id: Some(&ok),
-            ..stamp(EDGE, "s")
+            ..stamp("s")
         };
         assert!(run(longest).await.is_ok());
     }
@@ -288,7 +246,7 @@ mod tests {
     async fn roles_are_the_ones_the_edge_stamped_and_none_when_it_stamps_none() {
         let with = |roles: Option<&'static str>| EdgeCredentials {
             roles,
-            ..stamp(EDGE, "s")
+            ..stamp("s")
         };
         let names = |p: Principal| {
             p.roles
@@ -318,18 +276,13 @@ mod tests {
     #[tokio::test]
     async fn a_kind_the_stamp_does_not_say_is_the_no_client_sentinel() {
         for kind in [None, Some(""), Some("a b"), Some("ph\none")] {
-            let principal = run(EdgeCredentials {
-                kind,
-                ..stamp(EDGE, "s")
-            })
-            .await
-            .unwrap();
+            let principal = run(EdgeCredentials { kind, ..stamp("s") }).await.unwrap();
             assert_eq!(principal.client_id.as_deref(), Some(""), "{kind:?}");
         }
         // no account id is not a refusal: the edge stamps it, but the subject is what counts
         let principal = run(EdgeCredentials {
             account_id: None,
-            ..stamp(EDGE, "s")
+            ..stamp("s")
         })
         .await
         .unwrap();

@@ -8,7 +8,7 @@
 > The loader builds every key marked **now** (crate [`orch-config`](../../orchestrator/crates/config/README.md), the
 > loader in [`orchestrator/bin/orchestrator`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/bin/orchestrator/README.md#the-configuration-file));
 > a key marked **reserved** belongs to the PR named beside it and is refused (exit 78, naming that PR and ADR) until it
-> lands. The JSON Schema is [`config.schema.json`](config.schema.json). [`GET /api/config`](config/every-key-continued-2.md#get-apiconfig) serves the
+> lands. The JSON Schema is [`config.schema.json`](config.schema.json). [`GET /api/config`](config/every-key-continued-3.md#get-apiconfig) serves the
 > `ui` section.
 > The environment variables of
 > [`orchestrator/bin/orchestrator/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/bin/orchestrator/README.md#environment) still work in
@@ -16,7 +16,7 @@
 
 One YAML file, named by `ORCH_CONFIG_FILE` (or `--config <path>`), read once at startup. It configures the
 orchestrator only: the web has no configuration and no secrets ([architecture](../architecture.md)), and reads the
-public `ui` subset of this file from [`GET /api/config`](config/every-key-continued-2.md#get-apiconfig).
+public `ui` subset of this file from [`GET /api/config`](config/every-key-continued-3.md#get-apiconfig).
 
 ## Rules
 
@@ -194,14 +194,14 @@ These sections are on pages of their own:
 - [The local profile (`--profile local`)](config/the-local-profile-profile-local.md#the-local-profile---profile-local)
 - [Every key](config/every-key.md#every-key)
 - [The internal listener (the run routes)](config/the-internal-listener-the-run-routes.md)
-- [gate](config/gate.md)
-- [threadTools, mcp, webhooks, auth, artifacts](config/threadtools-mcp-webhooks-auth-artifacts.md)
+- [agents](config/agents.md)
 - [Every key (continued)](config/every-key-continued.md)
+- [Every key (continued)](config/every-key-continued-2.md)
 - [provisioner](config/provisioner.md)
 - [userToolServers](config/usertoolservers.md)
 - [sharing](config/sharing.md)
 - [toolServers](config/toolservers.md)
 - [The edge's stamp](config/the-edge-s-stamp.md)
 - [Roles and permissions](config/roles-and-permissions.md)
-- [Every key (continued)](config/every-key-continued-2.md)
-- [`GET /api/config`](config/every-key-continued-2.md#get-apiconfig)
+- [Every key (continued)](config/every-key-continued-3.md)
+- [`GET /api/config`](config/every-key-continued-3.md#get-apiconfig)

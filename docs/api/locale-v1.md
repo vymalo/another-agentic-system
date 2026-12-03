@@ -7,7 +7,7 @@
   (proven against the real chat by `dev/locale-real-e2e.sh`); and **the web sends it** — the tag the page is drawn in,
   `document.documentElement.lang`, on each message that carries the person's words (`web/src/features/locale`, `web/e2e/locale.spec.ts`;
   the owner's ruling of 2026-11-26, option b) — and **the person picks the interface language** from the list the deployment
-  offers (`ui.languages` of [`GET /api/config`](config/every-key-continued-2.md#get-apiconfig), ADR 0085's four by default): the picker is in the
+  offers (`ui.languages` of [`GET /api/config`](config/every-key-continued-3.md#get-apiconfig), ADR 0085's four by default): the picker is in the
   account menu, the choice is kept in the browser, and `<html lang>` follows it before the first paint, so the send is the
   same code path (ANR-957).
 - **Decided in:** [ADR 0085](../architecture/09-architecture-decisions.md); the
@@ -135,7 +135,7 @@ grandfathered tags (`i-klingon`, `en-GB-oed`), which no interface produces.
 
 **The set of languages is not a list in the code.** Which ones an interface offers is the **deployment's configuration**
 (ADR 0085): the orchestrator accepts any well-formed tag, and the deployment names its list under `ui.languages` of
-[`GET /api/config`](config/every-key-continued-2.md#get-apiconfig) — ADR 0085's four (`en-GB`, `fr-FR`, `gsw-CH`, `fur-IT`) when it names none. Each entry is a
+[`GET /api/config`](config/every-key-continued-3.md#get-apiconfig) — ADR 0085's four (`en-GB`, `fr-FR`, `gsw-CH`, `fur-IT`) when it names none. Each entry is a
 language, an optional script and an optional region (the shape the picker sends, narrower than the tag a message may carry), so a
 deployment cannot offer a tag the client would never send. The
 web draws a picker for exactly those, and a tag a person picks is the one each message carries. A tag the agent cannot write

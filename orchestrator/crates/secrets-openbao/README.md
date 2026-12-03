@@ -16,7 +16,7 @@ Errors hold a status code at most: no URL, path, token, owner or material.
 
 `OpenBaoConfig` has `address`, `mount`, `prefix`, `token`, `timeout` and `ca_pem` (PEM certificates added to the system's roots; a
 bundle that is not PEM is `Unavailable` with no text of it). The binary builds it from `secrets.store: openbao`
-([`docs/api/config.md`](../../../docs/api/config/every-key-continued.md#secrets)): the prefix is fixed to `orchestrator` and the timeout to 10 s.
+([`docs/api/config.md`](../../../docs/api/config/every-key-continued-2.md#secrets)): the prefix is fixed to `orchestrator` and the timeout to 10 s.
 
 ## Tests
 

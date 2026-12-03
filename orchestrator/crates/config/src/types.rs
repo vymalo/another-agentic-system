@@ -20,6 +20,10 @@ pub const DEFAULT_LISTEN: &str = "0.0.0.0:8080";
 /// named by an Ingress or an edge route.
 pub const DEFAULT_INTERNAL_LISTEN: &str = "0.0.0.0:8081";
 
+/// The default of `server.agentListener.listen` (ADR 0122): the port the chart publishes as `agents`,
+/// reached by the agents' pods alone and never named by an Ingress or an edge route.
+pub const DEFAULT_AGENT_LISTEN: &str = "0.0.0.0:8082";
+
 /// A reference to a secret: where its value is read from at startup, never the value.
 ///
 /// `{ env: NAME }` reads the environment variable `NAME` (it must be set and not empty);
@@ -556,6 +560,27 @@ pub struct Server {
     /// no second listener.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub internal: Option<ServerInternal>,
+    /// The **agents' listener** (ADR 0122): a second port that serves the thread-tools endpoint
+    /// (`/thread-tools/{threadId}/mcp`) and nothing else, at the root (`server.basePath` does not
+    /// apply), and that never reads the edge's stamp. With it, `server.listen` no longer serves the
+    /// thread tools, so a deployment admits only the edge to the API port and only the agents to
+    /// this one. **Required with `auth.mode` `edge` or `jwt_or_edge` while the thread-tools
+    /// surface is mounted**, and refused without that surface (it would serve nothing). Absent: no
+    /// second listener, and the thread tools are on `server.listen` as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_listener: Option<ServerAgentListener>,
+}
+
+/// The agents' listener (`server.agentListener`, ADR 0122): its own address. Only a process that
+/// serves routes binds it, so a worker that shares the file opens nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ServerAgentListener {
+    /// The socket address to listen on (default `0.0.0.0:8082`). It must differ from
+    /// `server.listen` and `server.internal.listen`: one process cannot bind two listeners on one
+    /// address.
+    #[serde(default = "default_agent_listen")]
+    pub listen: String,
 }
 
 /// The internal listener the run routes are served on (ADR 0084 decision 5): its own address, the
@@ -665,6 +690,10 @@ fn default_internal_listen() -> String {
     DEFAULT_INTERNAL_LISTEN.to_owned()
 }
 
+fn default_agent_listen() -> String {
+    DEFAULT_AGENT_LISTEN.to_owned()
+}
+
 fn default_shutdown_grace_secs() -> u64 {
     15
 }
@@ -685,6 +714,7 @@ impl Default for Server {
             base_path: None,
             history: ServerHistory::default(),
             internal: None,
+            agent_listener: None,
         }
     }
 }
@@ -2485,8 +2515,9 @@ pub struct Auth {
     /// request is the one local user, which is why it is refused unless `server.listen` is a
     /// loopback address and refused when `server.environment` is `production` (ADR 0099 decision
     /// 6). `edge` trusts the identity the edge in front of the orchestrator stamps
-    /// (`x-edge-verified`, `x-edge-sub`), and only from the peers listed in `auth.edge`;
-    /// `jwt_or_edge` takes the token when there is one and the stamp when there is not (ADR 0119).
+    /// (`x-edge-verified`, `x-edge-sub`) on the API listener, which only the edge may reach;
+    /// `jwt_or_edge` takes the token when there is one and the stamp when there is not (ADR 0119,
+    /// amended by ADR 0122).
     /// A mode whose Cargo feature (`auth-jwt`, `auth-header`, `auth-edge`) is not in the build is
     /// refused.
     #[serde(default)]
@@ -2501,10 +2532,6 @@ pub struct Auth {
     /// they were. Only with a mode that reads tokens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dpop: Option<AuthDpop>,
-    /// The edge in front of the orchestrator (ADR 0119): the addresses a stamp is trusted from.
-    /// Required by `edge` and `jwt_or_edge`, refused by every other mode.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub edge: Option<AuthEdge>,
     /// How the web signs a person in by itself (ADR 0054): its public client of the issuer, served at
     /// `GET /api/public/auth` so that the web needs no configuration of its own. Absent (the default),
     /// that route is a 404 and the web keeps the edge's cookie. Needs a mode that reads tokens and
@@ -2603,21 +2630,6 @@ pub struct PromptStatementStatic {
     /// door as a secret.
     #[schemars(length(min = 1, max = 1024))]
     pub chain: String,
-}
-
-/// The edge in front of the orchestrator (`auth.edge`, ADR 0119).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AuthEdge {
-    /// The ranges of peer addresses the edge's stamp is trusted from, for example `10.42.0.0/16`: the
-    /// pods of the edge. A request whose TCP peer is outside them is a 401 even with a stamp. Each is
-    /// an address and a prefix length inside private, loopback or link-local space (RFC 1918, RFC
-    /// 6598, `127.0.0.0/8`, `fc00::/7`, `fe80::/10`): a range that holds a public address, `0.0.0.0/0`
-    /// included, is refused. At least one and at most 64 are needed. Keep the edge's NetworkPolicy
-    /// narrower than this: the list protects against a stamp from the wrong peer, not against a
-    /// peer in the range that is not the edge.
-    #[schemars(length(min = 1, max = 64))]
-    pub trusted_peers: Vec<String>,
 }
 
 /// How DPoP proofs are checked (`auth.dpop`, RFC 9449, ADR 0054).
@@ -2945,8 +2957,9 @@ pub enum AuthMode {
     ///
     /// [ADR 0099]: ../../../../docs/architecture/09-architecture-decisions.md
     Internal,
-    /// The identity the edge stamps on a request it verified (ADR 0119), trusted only from the peers
-    /// of `auth.edge.trustedPeers`. A request with no stamp, or a stamp from another peer, is a 401.
+    /// The identity the edge stamps on a request it verified (ADR 0119). A request with no stamp is a
+    /// 401. The process cannot tell who sent a stamp: only the edge's pods may reach the API listener
+    /// (the deployment's network policy), and the agents call `server.agentListener` (ADR 0122).
     /// Off by default: no other mode reads a stamp.
     Edge,
     /// A request with a bearer token is the token's, and a bad token is never reconsidered as a
@@ -2977,7 +2990,7 @@ impl AuthMode {
         )
     }
 
-    /// Whether this mode reads the edge's stamp (it needs `auth.edge` and the feature `auth-edge`).
+    /// Whether this mode reads the edge's stamp (it needs the feature `auth-edge`).
     pub const fn reads_edge(self) -> bool {
         matches!(self, AuthMode::Edge | AuthMode::JwtOrEdge)
     }

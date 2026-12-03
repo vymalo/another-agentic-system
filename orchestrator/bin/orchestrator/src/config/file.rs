@@ -1677,6 +1677,8 @@ fn project(
         prompt_signer,
         // The run routes' own listener (ADR 0084 decision 5), only when the file has the section.
         internal: internal_settings(valid)?,
+        // The agents' listener (ADR 0122), only when the file has the section.
+        agent_listen: agent_listen_of(valid)?,
         #[cfg(feature = "surface-webhook")]
         webhook_generic: webhook_values(&s.webhook_generic, "WEBHOOK_GENERIC_SECRETS"),
         #[cfg(feature = "surface-webhook")]
@@ -1843,6 +1845,28 @@ fn internal_settings(valid: &Validated) -> Result<Option<InternalSettings>, Conf
             .as_ref()
             .map(|secret| SecretString::from(secret.expose().to_owned())),
     }))
+}
+
+/// The agents' listener (ADR 0122): its address, `None` without the section. The rules checked it;
+/// a bad one here is a bug the document error names.
+///
+/// # Errors
+/// A configuration error (exit 78) naming the key.
+fn agent_listen_of(valid: &Validated) -> Result<Option<SocketAddr>, ConfigError> {
+    valid
+        .config
+        .server
+        .agent_listener
+        .as_ref()
+        .map(|section| {
+            section.listen.parse::<SocketAddr>().map_err(|_| {
+                ConfigError::Document(vec![
+                    "server.agentListener.listen: not a socket address like 0.0.0.0:8082"
+                        .to_owned(),
+                ])
+            })
+        })
+        .transpose()
 }
 
 /// The models of a valid file: its endpoints with their keys read, and the tasks that are on, each

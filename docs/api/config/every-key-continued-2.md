@@ -4,88 +4,43 @@ This page is part of [The orchestrator's configuration file](../config.md).
 
 ## Every key (continued)
 
-  ```yaml [orchestrator.yaml]
-  auth:
-    roles:
-      chat-only: { permissions: [agent.read, agent.invoke, thread.read, thread.write], agents: [chat], maxTier: auto }
-  ```
-- **Several roles** are unioned, each judged alone: a person with a role that holds `thread.read` and another that holds
-  `agent.invoke` for `coder` has both, and may invoke `coder` and no other agent (a role's `agents` limit only the agent
-  permissions that role holds).
-- **Rules** (exit 78, each naming its key): a `maxTier` that is not one of the four tiers, or on a role that does not hold `agent.invoke` (`auth.roles.<role>.maxTier`);
-  `auth.defaultRole` is one of the roles; a role name has no space around
-  it; no permission is listed twice; a `scope` or `agents` that its role would ignore is an error, `scope: any` is an error naming
-  the ADR (`auth.roles.<role>.scope: any is refused: reading or acting on another person's thread is not a permission (ADR 0039); share the thread instead`;
-  `.scope.read` and `.scope.write` for the split form), and so is an empty
-  `agents`; `auth.roles: {}` is an error (leave the key out for the built-ins). An agent id that no agent has matches
-  nothing (the roles are read before the agents are). A `role` of the MCP tokens file that `auth.roles` does not define
-  is exit 78 too: a typo would otherwise hand the token the default role.
-- **A stream ends at the shortest of its token, an hour and the deployment's lifetime**: an AG-UI connect or run stream is
-  ended at the token's `exp` plus 60 s, at most an hour, and at most the lifetime (60 s by default, `ApiConfig::sse_lifetime`,
-  the contract's own and not a key of this file: [ADR 0082](../../architecture/09-architecture-decisions.md));
-  the client reopens it with `Last-Event-ID`. A credential that does not run out (the proxy header, an MCP token) is bounded by
-  the lifetime like any other: no stream is unbounded.
-- **The proxy header** carries no roles, so every request of `auth.mode: proxy_header` has the default role: with the
-  built-ins, everybody is a `user`, as before roles existed. To have an administrator in that mode, name `admin` the
-  default role (everybody is one: for one person on a local machine, and it adds nothing to what a user reads) or use `jwt`.
+| Key | Type, default | Replaces | When |
+|---|---|---|---|
+| `auth.signingClients` | the clients of the issuer (the token's `azp`, or `client_id`) whose prompts must carry `vymalo.promptSignature` ([ADR 0087](../../architecture/09-architecture-decisions.md)): at most 64, each 1 to 256 printable characters with no space, none twice, none the `auth.browser.clientId`. Absent or `[]`: no signing client | — | now (ANR-719; the **presence check at intake** reads it since ANR-1338: a prompt from a listed client — or from a token that names no client at all (fail closed, `Some("")`) — whose new user message (for an answer, its `resume` entry; for `startChildSession`, the body) carries no `metadata["vymalo.promptSignature"]`, or one that is not a compact JWS, is a **403** `prompt_signature_invalid` with `reason: invalid` before anything is written; an attach, a cancel and an A2UI action are never checked. No cryptography happens there; the rule that a `production` profile refuses an empty list is not built yet. A list that names a client needs `server.publicOrigin`) |
+| `artifacts` | the artifact store ([ADR 0032](../../architecture/09-architecture-decisions.md)). Absent: no store, and a file an agent hands over is refused with "no artifact store configured". Present: `store` is required | — | now (S10) |
+| `artifacts.store` | `fs` \| `s3`; required with the section. Names only what this build compiled in: `fs` needs the Cargo feature `artifacts-fs`, `s3` needs `artifacts-s3`, else exit 78 naming it. The section of the store chosen is required and the other one is an error | — | now |
+| `artifacts.fs.root` | path (relative to this file's directory); required with `store: fs`. Made (mode `0700`) when missing. Every role must see the same directory (one machine, or a shared volume) | — | now |
+| `artifacts.s3.bucket` | 3 to 63 characters of `a-z`, `0-9`, `-`, `.`, starting and ending with a letter or a digit; required with `store: s3`; the bucket must exist | — | now |
+| `artifacts.s3.region` | slug, `us-east-1` | — | now |
+| `artifacts.s3.endpoint` | `http(s)` URL with a host, no credentials, query or fragment; absent: AWS S3. The bucket is then in the path (`<endpoint>/<bucket>/<key>`). An `http` endpoint sends the files in the clear | — | now |
+| `artifacts.s3.prefix` | `a-z A-Z 0-9 . _ - /`, no `..`, at most 128 characters; keys go under it, so one bucket serves several deployments | — | now |
+| `artifacts.s3.accessKeyId`, `artifacts.s3.secretAccessKey` | **secrets**, required with `store: s3`. Static credentials only: this build does not read `AWS_*` variables or an instance profile | — | now |
+| `artifacts.s3.timeoutSecs` | 1 to 3600, `60` (one request) | — | now |
+| `artifacts.s3.publicEndpoint` | `https` URL with a host, no credentials, query or fragment (`http` only when `server.environment` is not `production`); the path style of `endpoint` applies. **The host of every presigned URL** ([ADR 0058](../../architecture/09-architecture-decisions.md), A2): SigV4 signs the `Host`, so a URL for the Service `endpoint` names does not work at the public name. The store builds a second signer for it and uses it to sign only; no request goes to the public host from the orchestrator. Absent: nothing is presigned and `artifacts.upload` is an error. (The name `publicEndpoint` is the ADR's.) | — | now (6a, 2026-10-14) |
+| `artifacts.s3.downloads` | `stream` \| `redirect`, `stream`. How a file is sent to the person who reads it ([ADR 0058](../../architecture/09-architecture-decisions.md), A1): `stream` sends the bytes through the orchestrator, as for the directory store; `redirect` makes the three file routes answer `302` to a presigned `GET` on `publicEndpoint` (see [`uploads-v1.md`](../uploads-v1/downloads-a1.md#downloads-a1)). **Opt-in, and a departure from A1** (which redirects whenever `publicEndpoint` is set): the web fetches a file with `fetch` and its `connect-src` does not list the files host, so a redirect switched on by `publicEndpoint` alone, which uploads need, would break every file in the stock web. Turn it on together with the files host's CORS and the web's policy: **a control plane that starts with `redirect` logs one warning saying so** (the web's `connect-src` and `img-src` must list the files host; the files host must add `nosniff`, `Content-Security-Policy: default-src 'none'; sandbox` and CORS) (the chart's `rustfs.ingress`, step 6c, adds them to the files host it renders), because nothing here can check either. `redirect` without `publicEndpoint` is exit 78 naming the key. A store that cannot presign streams whatever is set | — | now (6b, 2026-10-14) |
+| `artifacts.s3.presignTtlSecs` | 30 to 3600, `300`. How long the URL of a redirected download works; the two link routes (`/api/shared`, `/api/public/shared`) use at most 60 seconds of it, so a revoked link stops serving within a minute. Used by `downloads: redirect`, and range-checked whatever `downloads` is (a value out of range is refused even when files are streamed) | — | now (6b, 2026-10-14) |
+| `artifacts.maxFileBytes` | 1 to 268435456 (256 MiB), `10485760` (10 MiB). Read by the ingest (ADR 0032, S11): a larger file is not kept; the agent's artifact is logged without it, with an error "the file is too large to keep" | — | now |
+| `artifacts.maxPerJobBytes` | 1 to 4294967296 (4 GiB), `104857600` (100 MiB). The bytes of files one job (one run of an agent) keeps; a job also keeps at most 50 files (not a key). A file over either is refused like one over `maxFileBytes` | — | now (S11) |
+| `artifacts.fetchHosts` | list of hosts (`files.example.com`, `10.0.0.5:8080`: a host name or address with or without a port, which without one is the scheme's default, 80 or 443; no scheme, path, wildcard or credentials), default none. A `url` part of an agent's artifact on one of them is fetched by the worker and kept like a `raw` part; any other `url` stays a link. The list is the SSRF control: a host on it is trusted; the fetch is `http(s)` only, follows no redirect, sends no credential and stops at `maxFileBytes` | — | now (S11) |
+| `artifacts.upload` | large files by a presigned upload ([`uploads/v1`](../uploads-v1.md), [ADR 0058](../../architecture/09-architecture-decisions.md)). Absent: the extension is off and `raw` is the only way a file reaches a thread. Present: needs `artifacts.store: s3` **with** `artifacts.s3.publicEndpoint` (the directory store cannot presign), `threadTools.url` and `threadTools.secret` (the extension rides on `thread-tools/v1`, and its upload ids are signed with that key), and the `thread-tools` surface in `server.surfaces`; each is an error naming the key when missing. The extension is still activated only for an agent whose live card lists `uploads/v1` and `thread-tools/v1` and only while the store can presign | — | now (6a) |
+| `artifacts.upload.maxBytes` | required with the section; 1 to 5368709120 (5 GiB, what one S3 `PUT` takes), and **not more than `artifacts.maxPerJobBytes`** (a file larger than a job may keep could never be kept; a deployment that wants a gigabyte raises `maxPerJobBytes`, which allows up to 4 GiB), so **the most in practice is 4 GiB**. Told to the agent in the message, checked when it asks for a slot and again when it names the upload | — | now (6a) |
+| `artifacts.upload.ttlSecs` | 30 to 3600, `300`. How long a slot's URL works; told to the agent in the message | — | now (6a) |
 
-### Variables that are not keys
+### `secrets`
 
-| Variable | Why it has no key |
-|---|---|
-| `ORCH_CONFIG_FILE` | Names the file (also `--config`). Kept for good. Unset in the transition release: the environment alone configures the process, as today |
-| `RUST_LOG` | The log filter of `tracing-subscriber` (`EnvFilter`), read before anything else; the standard way to change verbosity of one process. Unset: `info,rmcp=off`. **`rmcp=off` is added to a value that does not name `rmcp`** (`RUST_LOG=info` runs as `info,rmcp=off`): `rmcp`, the MCP library, logs what the servers it talks to say and the URL of a failed request, so an operator who wants its lines names it (`info,rmcp=warn`) ([`orch-log-filter`](../../../orchestrator/crates/log-filter/README.md)). Kept for good |
-| `HOSTNAME` | Set by the container runtime; only the first part of `server.instanceId`'s default. Kept |
-| the `tokenEnv` names of the agents file and of the MCP tokens file (`CODER_A2A_TOKEN`, `MCP_TOKEN_<NAME>`, …) | Not the orchestrator's variables: those files name them, and already hold references, not values. Unchanged |
+Where the credentials of the MCP servers **people add themselves** are kept ([ADR 0046](../../architecture/09-architecture-decisions.md): a token, a key, the pending state of an authorization): by default (`store: pg`) sealed with AES-256-GCM in a table of the orchestrator's own Postgres (the crate [`orch-secrets-pg`](../../../orchestrator/crates/secrets-pg/README.md)), under a key that lives here, **by reference**; or (`store: openbao`) in a KV v2 mount of OpenBao, which seals them (below the table). **Absent: no store.** The running service reads and checks the section (every role does) and **uses it only when [`userToolServers.enabled`](usertoolservers.md#usertoolservers) is true** (the credential broker and the sealed store are then built at startup, by the roles that serve routes, `all` and `control-plane`; with it off, or in a `worker`, nothing is opened or migrated, the section is only checked). The routes of slice 4b reach the store only through the credential broker (a token or a key a person types goes to the broker, which seals it here; nothing else reads the store). `orchestrator secrets rewrap` uses it too.
 
-**Process overrides.** `ORCH_ROLE` and `ORCH_INSTANCE_ID` (and their flags `--role`, `--instance-id`) stay after the
-deprecation: they describe one process, not the deployment, and a control plane and its workers share one file. They
-win over the file and log at `info`, not `warn`.
+A key is 64 hexadecimal characters (32 random bytes: `openssl rand -hex 32`; 64 zeros is refused), in a secret file or a variable. **Losing every key loses every stored credential** (people authorize again), and a backup of the database does not restore them without the key. To rotate: add a key, make it `current`, restart every replica and wait until none runs the old configuration, run `orchestrator secrets rewrap` (it opens every secret, the ones under the current key too), and when it reports nothing failed or changed and a second run finds everything current, remove the old key from `keys`. **Never change the bytes behind an id** (overwrite the file or variable a key is read from, or remove a key and add a different one under its name): add a new id, because a row says only which id sealed it, and every row under the old bytes stops opening. A secret sealed under a key that is not listed cannot be read, and only that server is unavailable.
 
-**Inventory** (verified 2026-10-02 against `orchestrator/bin/orchestrator/src/config.rs` at `9dddfc1`, every
-`#[arg(env = …)]`, and `logging.rs`): 52 variables are declared as flags with an environment fallback (one of them,
-`HOSTNAME`, hidden), and `RUST_LOG` is read by `EnvFilter`: 53 names. 51 map to a key above; `HOSTNAME` and `RUST_LOG`
-do not. No other crate of `orchestrator/` reads the environment outside tests and test helpers.
+| Key | Type, default | Replaces | When |
+|---|---|---|---|
+| `secrets` | the store of a person's own credentials. Absent: none. Present: `store` is required | — | now (ADR 0046, slice 3) |
+| `secrets.store` | `pg` \| `openbao`; required with the section. Any other name is refused at load (exit 78) naming the key. Names only what this build compiled in: `pg` needs the Cargo feature `secrets-pg`, `openbao` needs `secrets-openbao` (both on by default), else exit 78 naming it. The section of the store chosen is required, and the other store's section is refused | — | now |
+| `secrets.pg.keys` | 1 to 16 keys, each `{ id, key }`. **`key` is a secret**: 64 hexadecimal characters, in either case, white space around them cut. `id` is 1 to 64 characters of `A-Z a-z 0-9 . _ -`, unique in the list; it is written beside every secret the key seals and is part of what the seal authenticates | — | now |
+| `secrets.pg.current` | the `id` of one of `keys`; required. Seals every new secret and every secret `rewrap` re-seals | — | now |
+| `secrets.openbao.address` | required with `store: openbao`. An `https` URL with a host and no credential, query or fragment (`https://bao.internal:8200`): the token is sent with every call and never in the clear | — | now |
+| `secrets.openbao.mount` | the KV v2 mount, `secret`. 1 to 128 characters of `A-Z a-z 0-9 . _ -` with `/` between names (no leading or trailing `/`, no `.` or `..` name) | — | now |
+| `secrets.openbao.token` | **secret**, required with `store: openbao`: the token the orchestrator reads and writes with, by reference. The adapter calls `data` (read, write), `metadata` (read) and `destroy` (update) under `<mount>/…/orchestrator/`, so a policy on those three paths and no other is enough | — | now |
+| `secrets.openbao.caFile` | none. A file of PEM certificates the server's certificate is also checked against, besides the system's roots (a private authority); read at startup, relative to the file's directory. A file that is unreadable or holds no certificate is refused naming the key | — | now |
 
-## `GET /api/config`
-
-**Built (PR S18, 2026-10-02); the web reads it (PR S19, 2026-10-02).** The public subset of the configuration, for the web.
-
-```http [GET /api/config]
-GET /api/config
-→ 200 application/json
-{ "search": { "maxQueryLength": 200, "maxTerms": 8 },
-  "prompts": { "limit": 100, "maxVariables": 8, "maxBodyBytes": 16384, "maxRenderedBytes": 32768 },
-  "ui": { "showDescriptions": true,
-          "languages": ["en-GB", "fr-FR", "gsw-CH", "fur-IT"],
-          "history": { "initialTurns": 12, "pageTurns": 20, "maxTurns": 100, "projection": 2, "windowed": true } } }
-```
-
-- The body is `{ "ui": { … } }`, `search` and `prompts`: every key of the `ui` section, with its effective value (defaults filled in).
-  Nothing else of the file is ever in it. The `ui` section's Rust type has no secret field, and a test asserts that its
-  schema has no secret reference, so a secret cannot be added to it by mistake.
-- `search` is **not configuration**: it is the capability of the build ([ADR 0068](../../architecture/09-architecture-decisions.md), [ADR 0067](../../architecture/09-architecture-decisions.md) rule 3). Its presence says this orchestrator serves `searchThreads`
-  ([`thread-search-v1.md`](../thread-search-v1.md)); an older one leaves it out and a client then offers no search box. `maxQueryLength` and `maxTerms` are what the server enforces.
-- `prompts` is **not configuration either**: it is the capability of the build ([ADR 0070](../../architecture/09-architecture-decisions.md)). Its presence says this orchestrator serves the prompt library
-  ([`prompts-v1.md`](../prompts-v1.md)); an older one leaves it out and a client then offers no library. There is no switch to turn it off. `limit` (prompts per person and per page), `maxVariables`,
-  `maxBodyBytes` and `maxRenderedBytes` are what the server enforces.
-- `windows` is **not configuration either**, and is **absent** unless this process serves the window tools ([ADR 0092](../../architecture/09-architecture-decisions.md) decision 8,
-  [`windows-v1.md`](../windows-v1.md)): `{ "adapters": ["fake"] }`, the adapters it has. Today the only one is `fake`, in a build with the Cargo feature `window-fake` (off in the image that ships), so a
-  client draws no window feature where the member is missing. It has no key in the file.
-- **Behind the identity layer**, like every `/api/*` route (401 without an identity, fail closed). The web asks for it
-  after the edge has let the browser in, and nothing in it is needed before that.
-- `ui.history` is the one key that can be **absent**: it is served only by a process that serves the history route
-  ([`history.md`](../history.md), [ADR 0059](../../architecture/09-architecture-decisions.md)), so its
-  presence is the capability and an orchestrator without it (older, or with no AG-UI surface, or a worker) leaves it out. Its
-  `projection` is the version of the frames this build writes and `maxTurns` is `server.history.maxTurns`, the largest page the server accepts: neither is a key of `ui.history`.
-- `ui.languages` is the list the web offers as the interface's languages ([ADR 0085](../../architecture/09-architecture-decisions.md), [`locale-v1.md`](../locale-v1.md)):
-  the deployment's own, validated as BCP 47 tags at startup (a malformed, empty, duplicated or over-long list is refused, exit 78),
-  defaulting to `en-GB`, `fr-FR`, `gsw-CH` and `fur-IT`. The web draws a picker for exactly these and sends the tag a person
-  picks; a client that does not know the key offers no picker and sends the tag of the page it draws, as it always did.
-- It changes only when the process restarts. The web treats a missing key as its default and ignores a key it does not
-  know, so the section grows additively; a key is never renamed or retyped in `version: 1`.
-- It is `getConfig` in [`chat-api.yaml`](../chat-api.yaml), served by the resource API of every role that serves routes, and
-  the contract test of the API checks it (200 with exactly `{ "search": …, "ui": … }`, 401 without an identity). A deployment with no
-  `ui` section serves the defaults.
-</content>
-</invoke>
+`store: openbao` keeps the credentials in a KV v2 mount of a self-hosted OpenBao (or Vault), one path per person and server under `<mount>/orchestrator/`, named by a hash: the crate [`orch-secrets-openbao`](../../../orchestrator/crates/secrets-openbao/README.md). **OpenBao seals what it keeps, so there are no keys of ours: `orchestrator secrets rewrap` has nothing to do and exits 78 for this store.** It is used under the same conditions as the sealed store (`userToolServers.enabled`, and a role that serves routes), and the pending authorizations of an OAuth flow stay in the orchestrator's own Postgres in both. The server is not contacted at startup: a server that does not answer is an unavailable credential for the person whose server needs it, not a process that will not start. No message, log line or error holds the token, a path of OpenBao or a body it answered with. **Status: unverified against a live OpenBao** (the adapter's conformance suite needs one, [its README](../../../orchestrator/crates/secrets-openbao/README.md)).

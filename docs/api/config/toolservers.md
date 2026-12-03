@@ -77,17 +77,20 @@ character. The chart's `tests/bff-only.values.yaml` is such a deployment ([`depl
   local profile (`--profile local`, above) and of nothing else, and because the loopback socket is not a credential (a
   browser on the same machine reaches it from a page of a foreign origin through DNS rebinding) the API also refuses a
   request whose `Host` is not the address it was bound to or a loopback name of its port: `421 host_not_allowed`.
-- **Rules** (exit 78, each naming its key): `auth.jwt` is required by `jwt` and `jwt_or_proxy_header` and refused by
-  `proxy_header` (a key that does nothing is an error); `auth.devUser` only with `proxy_header`; **`proxy_header` is
-  refused when `server.environment` is `production`**; a mode needs its Cargo feature. A process that serves no routes
-  (`server.role: worker`) needs no authenticator. **`internal` is refused unless `server.listen` is a loopback address**
-  (the message names the address and the missing authenticator, and never a value of a secret) **and unless
-  `server.internal.listen`, when the section is there, is one too** (its default, `0.0.0.0:8081`, is refused), **and it
-  is refused when `server.environment` is `production`** — whose default is `development`, so that key is what keeps a
-  file copied into a deployment from starting an unauthenticated server: **never set this mode in a deployment's file**.
-  It is the only unauthenticated listener this process serves
-  ([ADR 0099](../../architecture/09-architecture-decisions.md) decision 6). A file that
-  lists `auth.roles` under it must name one in `auth.defaultRole` (the `auth.roles` row of [Every key](every-key.md#every-key)).
+- **Rules** (exit 78, each naming its key):
+  - `jwt` and `jwt_or_proxy_header` need `auth.jwt`, and `proxy_header` refuses it (a key that does nothing is an error).
+  - `auth.devUser` goes only with `proxy_header`.
+  - **A `production` process refuses `proxy_header`.**
+  - A mode needs its Cargo feature. A process that serves no routes (`server.role: worker`) needs no authenticator.
+  - **`internal` needs a loopback `server.listen`.** The message names the address and the missing authenticator, and
+    never a value of a secret. **`server.internal.listen` and `server.agentListener.listen` must be loopback too** when
+    their sections are there, so their defaults, `0.0.0.0:8081` and `0.0.0.0:8082`, are refused.
+  - **A `production` process refuses `internal`.** The default of `server.environment` is `development`, so that key is
+    what keeps a file copied into a deployment from starting an unauthenticated server. **Never set this mode in a
+    deployment's file.** It is the only unauthenticated listener this process serves
+    ([ADR 0099](../../architecture/09-architecture-decisions.md) decision 6).
+  - A file that lists `auth.roles` under `internal` must name one in `auth.defaultRole` (the `auth.roles` row of
+    [Every key](every-key.md#every-key)).
 - **The token** must be signed with RS256, RS384, ES256 or EdDSA by a key of the issuer's JWKS, and carry `iss` equal to
   `issuer` (one text, not a list), one of `audiences` in `aud`, `exp` and `iat`; 60 seconds of leeway; `email_verified`
   must not be `false`. The user is `userClaim`, trimmed and lower-cased; blank, or with a control character (Unicode Cc: U+0000–U+001F, U+007F–U+009F), it is no user.

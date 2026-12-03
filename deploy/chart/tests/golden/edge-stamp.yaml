@@ -1,0 +1,85 @@
+---
+# Source: another-agentic-system/templates/networkpolicy.yaml
+# Ingress to each pod is limited to the pods that need it. Egress is not restricted (Keycloak, the model endpoint, GitHub
+# and the agents' own needs), except the search pod's. The databases are not restricted either: CloudNativePG's operator and the instances talk to
+# each other (deploy/chart/README.md, "Not in v0").
+# The edge: Traefik is the only caller that matters, but its namespace is the cluster's to say.# The web, and oauth2-proxy: the edge only.
+# The orchestrator. Its API port (8080): the edge (the API and AG-UI), the BFF and `networkPolicy.callers`, and, with the agents'
+# listener off, the agents (the thread tools). With `orchestrator.agentListener` on (ADR 0122) the agents (the chat, the browser and
+# `networkPolicy.agentCallers`) reach the agents' port and nothing else, and the edge never reaches that port: the API port reads
+# the edge's identity stamp, which any caller could write.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: another-agentic-orchestrator
+  labels:
+    app.kubernetes.io/name: another-agentic-system
+    app.kubernetes.io/instance: another-agentic-system
+    app.kubernetes.io/component: orchestrator
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: another-agentic-system
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: another-agentic-system
+      app.kubernetes.io/instance: another-agentic-system
+      app.kubernetes.io/component: orchestrator
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        # A caller of the deployment's (`networkPolicy.callers`).
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: "platform-edge"
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/controller: main
+      ports:
+        - protocol: TCP
+          port: 8080
+    # The agents' listener (ADR 0122): the thread tools, for the agents' pods only. With no agent at all no rule names the port, so
+    # nothing reaches it.
+    - from:
+        # An agent of another chart (`networkPolicy.agentCallers`).
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: "platform-agents"
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: agent
+      ports:
+        - protocol: TCP
+          port: 8082
+
+---
+# Source: another-agentic-system/templates/orchestrator-service.yaml
+# ClusterIP only. The edge reaches it for /api and /agui on `http`; the agents reach it for the thread tools
+# (`threadTools.url`) on `agents` with `orchestrator.agentListener` on (ADR 0122), else on `http`. The edge never routes /thread-tools.
+apiVersion: v1
+kind: Service
+metadata:
+  name: another-agentic-orchestrator
+  labels:
+    app.kubernetes.io/name: another-agentic-system
+    app.kubernetes.io/instance: another-agentic-system
+    app.kubernetes.io/component: orchestrator
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: another-agentic-system
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: another-agentic-system
+    app.kubernetes.io/instance: another-agentic-system
+    app.kubernetes.io/component: orchestrator
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
+    # The agents' listener (ADR 0122): the thread tools, for the agents' pods only; no Ingress and no edge route names it.
+    - name: agents
+      port: 8082
+      targetPort: agents
+      protocol: TCP
+

@@ -29,8 +29,9 @@ It is a layer of defaults **under** the file, and a promise about the process:
 `orchestrator --profile local --print-config` shows exactly what it would run with. The rules of `auth.mode: internal`
 hold with or without the flag, because they are what makes an unauthenticated listener safe:
 
-- **Every listener of the process is a loopback address.** `server.listen` (exit 78, naming the address and the missing
-  authenticator) **and `server.internal.listen`**, whose default is `0.0.0.0:8081`: the run routes are a surface of the
+- **Every listener of the process is a loopback address.** This holds for `server.listen` (exit 78, naming the address
+  and the missing authenticator). It also holds for **`server.internal.listen`** (default `0.0.0.0:8081`) and
+  **`server.agentListener.listen`** (default `0.0.0.0:8082`). The run routes and the agents' listener are surfaces of the
   same process, and this mode's premise is that nothing outside the machine reaches it.
 - **`server.environment` may not be `production`** — and its default is `development`. That key is the guard that keeps
   a file copied into a deployment from starting an unauthenticated server, so **never set this mode in a deployment's

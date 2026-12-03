@@ -157,7 +157,7 @@ paths:
       tags: [Config]
       summary: The public subset of the orchestrator's configuration, for the web
       description: |
-        The `ui` section of the configuration file ([`config.md`](config/every-key-continued-2.md#get-apiconfig), [ADR 0034](../architecture/09-architecture-decisions.md)): every key with its effective value, defaults filled in, and nothing else of the file. Behind the identity layer like every `/api/*` route (401 without an identity). It changes only when the process restarts. A client treats a missing key as its default and ignores a key it does not know, so the section grows additively.
+        The `ui` section of the configuration file ([`config.md`](config/every-key-continued-3.md#get-apiconfig), [ADR 0034](../architecture/09-architecture-decisions.md)): every key with its effective value, defaults filled in, and nothing else of the file. Behind the identity layer like every `/api/*` route (401 without an identity). It changes only when the process restarts. A client treats a missing key as its default and ignores a key it does not know, so the section grows additively.
       responses:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { description: "The caller's roles grant nothing (`code: no_access`)", $ref: "#/components/responses/Problem" }

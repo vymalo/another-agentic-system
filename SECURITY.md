@@ -30,7 +30,7 @@ reported to that project; tell us too if our configuration makes it worse.
 Some limits are already written down. Reporting them privately adds nothing; a fix or a better idea is welcome as an
 ordinary issue or pull request.
 
-- The coder's known limits: [adam ADR 0041, "Known limits, not built"](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0041-a-run-pod-sees-only-its-own-run.md#known-limits-not-built).
+- The coder's known limits: [adam ADR 0041, "Known limits, not built"](https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0041-a-run-pod-sees-only-its-own-run.md#known-limits-not-built).
 - The open questions of this system, such as rate limiting at the edge: the owner keeps them in a private repository.
 - The hardening work on the [roadmap](ROADMAP.md): the tickets labelled `security`.
 - The MVP is proven on mocks only. Nothing here has been audited.
