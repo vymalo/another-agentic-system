@@ -147,6 +147,24 @@ second worker component beside it; like the dispatcher, it ends the process if i
 ready once the database is migrated and answers. The probe router of a worker is a worker component that
 ends after the dispatcher, so a draining worker answers 503 rather than refusing connections.
 
+## The client of a request
+
+The edge in front of the orchestrator stamps each request it verified with the kind of client (`x-edge-kind`) and the
+device that signed it (`x-edge-device`). Only the edge authenticator reads them
+([ADR 0119](architecture/09-architecture-decisions.md)), so usage can be split by client:
+
+| What | Kind (`phone`, `desktop`, `web`, `agent`) | Device |
+|---|---|---|
+| The thread: the request that created it, or the fork | job ledger, and `Thread.clientKind` | job ledger only |
+| Each job: the message that started it, a Stop & send's held text included | job ledger | job ledger only |
+| The log: `user_message`, `model_usage`, `model_usage_total` | `clientKind` | never |
+| The usage ledger and `getMyUsage` | `usage_tasks.client_kind`, `clients` | never |
+| Telemetry: the request span, `/metrics` | `client_kind`, the `client` label (`unknown` for none) | never |
+
+The core writes the kind on a usage event from the job's ledger, never from the agent's report. The orchestrator records
+a kind outside the four as absent, and a reader reads a kind it does not know as absent. The device is a pseudonymous id.
+The edge binds it to the person's account, so it is personal data. It stays in the job ledger, and the export takes it out.
+
 ## Design choices
 
 The design choices are:
