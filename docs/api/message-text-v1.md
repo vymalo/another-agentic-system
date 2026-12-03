@@ -78,5 +78,5 @@ the message. The rules, with selections, code and the file export, are in [`thre
 ## How a client is built from this
 
 The web's implementation, its libraries, its tests and its limits are in
-[`web/README.md`](../../web/README.md#code-and-math-in-answers); that page is *how the web does it*, this one is what any client
+[`web/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#code-and-math-in-answers); that page is *how the web does it*, this one is what any client
 does.

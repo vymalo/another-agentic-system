@@ -102,6 +102,7 @@ const sidebar = [
     group("Deploy", [page("guides/deploy")]),
     group("Operate", [
       page("guides/operate/backup-and-restore"),
+      page("guides/operate/restore-the-database"),
       page("guides/operate/scale-the-database"),
       page("guides/operate/rate-limit"),
       page("guides/operate/upgrade-a-release"),

@@ -2,7 +2,7 @@
 
 Does what the chart renders for `database.instances: 3` and `database.pooler.enabled` run, and does the orchestrator, started with the chart's own configuration, migrate and
 listen on the database itself and carry its requests through the pooler? This directory answers it on a throwaway [kind](https://kind.sigs.k8s.io/) cluster. What the values
-are, what each connection does and why the URLs are built as they are: the chart's [README](../../README.md#scaling-the-database-issue-290); the orchestrator's side:
+are, what each connection does and why the URLs are built as they are: the chart's [README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#scaling-the-database-issue-290); the orchestrator's side:
 [`docs/api/config.md`](../../../../docs/api/config.md#database-behind-a-pooler).
 
 ```sh

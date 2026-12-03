@@ -16,10 +16,10 @@ stays in [`chat-api.yaml`](chat-api.yaml).
 > with a replica killed under it. The three routes are operations of [`chat-api.yaml`](chat-api.yaml)
 > ([The contract](#the-contract)); the four legacy operations it used to deprecate are gone. The **web runs on it** (2026-09-29): `@assistant-ui/react-ag-ui` over a `ThreadAgent`
 > that follows the connect stream and sends runs to the run route, see
-> [`web/README.md`](../../web/README.md#the-chat-layer). **A2UI is relayed by the orchestrator**
+> [`web/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#the-chat-layer). **A2UI is relayed by the orchestrator**
 > (2026-09-29): surfaces from agents, actions from users, capability detection, see
 > [A2UI](#a2ui-generative-ui). **The web renders it** (2026-09-29): a validator, a shadcn vocabulary and
-> actions on a user gesture only, see [`web/README.md`](../../web/README.md#a2ui-surfaces). How it is served, as
+> actions on a user gesture only, see [`web/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#a2ui-surfaces). How it is served, as
 > diagrams: [architecture](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/architecture.md#ag-ui-how-it-is-served) and
 > [orchestrator: live updates](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#live-updates).
 > **The verification gate is projected** (2026-09-30, [ADR 0018](../architecture/09-architecture-decisions.md),
@@ -111,7 +111,7 @@ legacy routes (`POST /api/threads`, `POST /api/threads/{id}/messages`, `GET /api
 and `…/stream`) were deprecated on 2026-09-29 and removed on 2026-09-30: they answer 404 (`POST
 /api/threads` answers 405, because its path also serves the thread list), and an `ORCH_SURFACES` that
 still names `chat-api` stops the process at startup with an error that points here
-([`bin/orchestrator`](../../orchestrator/bin/orchestrator/README.md#surfaces)). To start a thread and
+([`bin/orchestrator`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/bin/orchestrator/README.md#surfaces)). To start a thread and
 send a message, `POST /agui/agents/{agentId}` with a thread id you mint; to read the log,
 `GET /agui/threads/{threadId}/connect`. `{agentId}` may be an alias of an agent (`aliases` of `GET /api/agents`, [ADR 0049](../architecture/09-architecture-decisions.md)): the run is about that agent, a new thread is created under its `id`, and a thread made under the old name before the rename is continued (the URL names the same agent as its `agentId`, so no 409).
 
@@ -306,7 +306,7 @@ does any log written before the field existed. The projection puts it on the mes
 - **A generic AG-UI client reads today's transcript**: the working sentences and the answer are all assistant
   messages, in order. A screen that knows the key can keep the answer in the conversation and put the working text with
   the steps. The web does: one answer per turn in the chat, the rest as notes among the steps in
-  its Activity tab ([`web/README.md`](../../web/README.md#the-answer-and-the-working-text)). The words stated on a status with no stream marker are the [status words](#the-agents-words) above, `st-<seq>`,
+  its Activity tab ([`web/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#the-answer-and-the-working-text)). The words stated on a status with no stream marker are the [status words](#the-agents-words) above, `st-<seq>`,
   and carry no purpose: an agent that does not state its reply as a stream gets the screen's fallback (in an ended turn
   the last text is the answer).
 - **Reasoning is `REASONING_*`, not text** ([ADR 0044](../architecture/09-architecture-decisions.md), 2026-10-05;
@@ -387,7 +387,7 @@ ignores them still reads every reply, whole, when the log says it.
 - **The web.** It reads a live frame the moment it arrives and keeps these words as drafts, out of its runtime (an
   unknown assistant message in `RunAgentInput.messages` is a 422); the log's message, in its group, becomes the one
   plain message the runtime reads, and a group it cannot tell whole (a final for a message this connection never saw
-  start) is dropped and read again from the last `id:`. See [`web/README.md`](../../web/README.md#live-text).
+  start) is dropped and read again from the last `id:`. See [`web/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#live-text).
 
 ### Reasoning
 
@@ -429,7 +429,7 @@ An open text message is closed first (a reasoning span never opens inside one). 
 - **Goldens:** [`reasoning.events.json`](examples/reasoning.events.json) → [`agui/reasoning.agui.json`](examples/agui/reasoning.agui.json) (the log's reasoning, five events before the reply) and
   [`reasoning-live.feed.json`](examples/reasoning-live.feed.json) → [`agui/reasoning-live.agui.json`](examples/agui/reasoning-live.agui.json) (three live pieces, continued by the log's reasoning, then the reply's live pieces);
   the reference client reads both (`tools/agui-conformance`) as a message of `role: "reasoning"`. The cut note, a duplicate, a given-up reasoning (`~final`) and the order against text are held by the tests of `orch-agui-projection` (`tests/live.rs`, `tests/golden.rs`).
-- **The web** ([`web/README.md`](../../web/README.md#thinking)) reads the live frames as drafts and the log's as the runtime's reasoning part, and draws one closed "Thinking" block above the turn's words.
+- **The web** ([`web/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#thinking)) reads the live frames as drafts and the log's as the runtime's reasoning part, and draws one closed "Thinking" block above the turn's words.
 
 ### When: `at`
 
@@ -1116,7 +1116,7 @@ and [`sessions-start-failed`](examples/agui/sessions-start-failed.agui.json) (a 
 
 **Built** (2026-11-20, [ADR 0072](../architecture/09-architecture-decisions.md), slice S3e;
 the contract was S3a). A person starts a helper from the parent (`startChildSession`), talks to it in the child thread
-(`runAgent` on the child, `cancelThread`) and closes it (`closeChildSession`). Three cards carry it; the web draws them (S4, built 2026-11-20: [`web/README.md`](../../web/README.md#subagents-child-sessions)).
+(`runAgent` on the child, `cancelThread`) and closes it (`closeChildSession`). Three cards carry it; the web draws them (S4, built 2026-11-20: [`web/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#subagents-child-sessions)).
 
 ```mermaid
 sequenceDiagram
@@ -1271,7 +1271,7 @@ description has the event in the log. AG-UI says it exactly as it says a [title]
 
 `source` is `model` for a description the orchestrator had a model write (attributed to the orchestrator; at most once per job,
 and only when the conversation has grown by `recompute.minNewMessages` messages since the last one) and `user` for a person's
-(attributed to the person), which is final: the model never writes it again. The web shows it (built 2026-10-02, PR S19: [`web/README.md`](../../web/README.md#a-threads-description)); `ui.showDescriptions`
+(attributed to the person), which is final: the model never writes it again. The web shows it (built 2026-10-02, PR S19: [`web/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#a-threads-description)); `ui.showDescriptions`
 (`GET /api/config`) can hide it there. Goldens: `description.events.json` (a model's description after the job's end, then a
 person clearing it), `agui/description.agui.json` (what a live viewer reads for it) and `agui/connect-description.agui.json` (what a
 viewer that connects after a person wrote one reads).
@@ -2228,7 +2228,7 @@ The orchestrator's part:
 | A surface arrives late, after the run | It opens a run of its own and closes it, like any late event (open question 17); it is never dropped silently |
 
 What only the renderer can do (vocabulary, template expansion, depth, actions that never auto-send) is in
-ADR 0013 and is the web's, built (2026-09-29: [`web/README.md`](../../web/README.md#a2ui-surfaces));
+ADR 0013 and is the web's, built (2026-09-29: [`web/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#a2ui-surfaces));
 nothing here relies on it for storage safety, and a viewer must not trust the log to be catalog-valid.
 
 ## `vymalo.*` schemas

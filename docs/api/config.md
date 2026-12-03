@@ -6,12 +6,12 @@
 > [ADR 0032](../architecture/09-architecture-decisions.md) (the `artifacts` section) and
 > [ADR 0033](../architecture/09-architecture-decisions.md) (the `auth` section, its roles, and `server.environment`).
 > The loader builds every key marked **now** (crate [`orch-config`](../../orchestrator/crates/config/README.md), the
-> loader in [`orchestrator/bin/orchestrator`](../../orchestrator/bin/orchestrator/README.md#the-configuration-file));
+> loader in [`orchestrator/bin/orchestrator`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/bin/orchestrator/README.md#the-configuration-file));
 > a key marked **reserved** belongs to the PR named beside it and is refused (exit 78, naming that PR and ADR) until it
 > lands. The JSON Schema is [`config.schema.json`](config.schema.json). [`GET /api/config`](#get-apiconfig) serves the
 > `ui` section.
 > The environment variables of
-> [`orchestrator/bin/orchestrator/README.md`](../../orchestrator/bin/orchestrator/README.md#environment) still work in
+> [`orchestrator/bin/orchestrator/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/bin/orchestrator/README.md#environment) still work in
 > this release, over the file.
 
 One YAML file, named by `ORCH_CONFIG_FILE` (or `--config <path>`), read once at startup. It configures the
@@ -183,9 +183,9 @@ value does for a check elsewhere); the notes about variables that override the f
 
 `orchestrator artifacts migrate --from fs --to s3 --fs-root <dir> [--dry-run] [--allow-empty]` ([ADR 0058](../architecture/09-architecture-decisions.md) A5.4) is the binary's one command; with none the process is the service. It reads this file too,
 but **only the `artifacts` section and its two credentials** (`store: s3` is required; `artifacts.s3.accessKeyId` and `secretAccessKey` are the only secrets resolved; the rules the service applies to that section and that need nothing outside it (the download and presign settings, the public endpoint, the limits an upload needs) are applied too; the database, the agents and every other section are neither checked nor read, and Postgres is never opened). `--config` and `--log-format` may come before the command.
-Its flags, report and exit codes are in [`bin/orchestrator`](../../orchestrator/bin/orchestrator/README.md#the-command-artifacts-migrate).
+Its flags, report and exit codes are in [`bin/orchestrator`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/bin/orchestrator/README.md#the-command-artifacts-migrate).
 
-`orchestrator secrets rewrap` ([ADR 0046](../architecture/09-architecture-decisions.md), slice 3) re-seals the stored secrets under the current key, after a key was made current. It reads this file too, but **only `database.url` and the `secrets` section with its keys** (the section is required, and `secrets.store` must be one this build has, else exit 78; every other section is neither checked nor read). Its report and exit codes are in [`bin/orchestrator`](../../orchestrator/bin/orchestrator/README.md#the-command-secrets-rewrap).
+`orchestrator secrets rewrap` ([ADR 0046](../architecture/09-architecture-decisions.md), slice 3) re-seals the stored secrets under the current key, after a key was made current. It reads this file too, but **only `database.url` and the `secrets` section with its keys** (the section is required, and `secrets.store` must be one this build has, else exit 78; every other section is neither checked nor read). Its report and exit codes are in [`bin/orchestrator`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/bin/orchestrator/README.md#the-command-secrets-rewrap).
 
 ## The local profile (`--profile local`)
 
@@ -321,7 +321,7 @@ orchestrator's first, so one caller would answer as another).
 **What is not here:** today's caller authentication is one static token per caller (`SharedTokens`), not a TokenReview of the
 service-account token or mTLS; the model keys are the deployment's configuration, not a vault; and the routes are absent from
 `docs/api/chat-api.yaml` on purpose. S9 brings the injector's own identity scheme, and the deployment of the vault. The chart's
-`orchestrator.internal` values are what turn the section on ([`deploy/chart/README.md`](../../deploy/chart/README.md#the-run-routes-adr-0084-cards-anr-378-and-anr-578)).
+`orchestrator.internal` values are what turn the section on ([`deploy/chart/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-run-routes-adr-0084-cards-anr-378-and-anr-578)).
 
 ### Database behind a pooler
 
@@ -351,7 +351,7 @@ With the feature `agent-local`, the URL the in-process agents' notifier listens 
 
 `database.pool.maxConnections` (alias `database.maxConnections`) stays the size of the request pool. With `directUrl` the wakeup's listener is no longer taken from it, so the pool of at least 2 is for the requests alone; the listener, the migrations and a command's session are extra connections to the database itself (one each, per process).
 
-The chart can deploy one: a CloudNativePG `Pooler` in transaction mode with `max_prepared_statements` set, the orchestrator's `url` the pooler and its `directUrl` the cluster's `-rw` Service ([`deploy/chart/README.md`](../../deploy/chart/README.md#scaling-the-database-issue-290), off by default; its kind end-to-end had not run when this was written).
+The chart can deploy one: a CloudNativePG `Pooler` in transaction mode with `max_prepared_statements` set, the orchestrator's `url` the pooler and its `directUrl` the cluster's `-rw` Service ([`deploy/chart/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#scaling-the-database-issue-290), off by default; its kind end-to-end had not run when this was written).
 
 #### The pool
 
@@ -849,7 +849,7 @@ auth:
 ```
 - **A worked example** is the dev stack (S16): [`dev/orchestrator.yaml`](../../dev/orchestrator.yaml) runs `jwt` against a mock issuer
   (`issuer: http://mock-oidc:8080`, `audiences: [dev-chat]`, `rolesClaim: roles`, `server.environment: development` because the issuer is plain http) behind a
-  real oauth2-proxy, with the roles `user`, `admin` and `chat-only` ([`dev/README.md`](../../dev/README.md#sign-in-a-mock-issuer-and-oauth2-proxy)).
+  real oauth2-proxy, with the roles `user`, `admin` and `chat-only` ([`dev/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/dev/README.md#sign-in-a-mock-issuer-and-oauth2-proxy)).
 
 ### The edge's stamp
 

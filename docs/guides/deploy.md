@@ -62,7 +62,7 @@ cluster, because it assumes Kubernetes 1.31 (*verified 2026-11-28* by running it
 | Need | Why | Your value |
 |---|---|---|
 | Kubernetes **1.37 or later** | the chart's `kubeVersion` | |
-| [CloudNativePG](https://cloudnative-pg.io/), 1.25 or later | the chart renders a `Cluster` and a `Database`. The `Database` kind came in 1.25 (*verified 2026-10-04*, [the chart's source](../../deploy/chart/README.md#one-database-cluster)). Whether your release runs the chart's PostgreSQL 18 image is *unverified* ([the image](../../deploy/chart/README.md#the-postgresql-image)) | |
+| [CloudNativePG](https://cloudnative-pg.io/), 1.25 or later | the chart renders a `Cluster` and a `Database`. The `Database` kind came in 1.25 (*verified 2026-10-04*, [the chart's source](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#one-database-cluster)). Whether your release runs the chart's PostgreSQL 18 image is *unverified* ([the image](../../deploy/chart/README.md#the-postgresql-image)) | |
 | [External Secrets Operator](https://external-secrets.io/) with a `ClusterSecretStore` of yours | the chart renders `external-secrets.io/v1` `ExternalSecret`s. Which operator release first served `v1` is *unverified* | `externalSecrets.secretStoreRef.name` |
 | An ingress controller. The chart is written for **Traefik** | it renders one `Ingress`. Another controller is *unverified*, in particular with the long streams | `ingress.className` (default `traefik`) |
 | [cert-manager](https://cert-manager.io/) with a `ClusterIssuer` | the `Ingress` asks it for the certificate | `ingress.clusterIssuer` |
@@ -144,7 +144,7 @@ rendered chart.)
 
 The six properties. `oauth2_client_secret` comes from Keycloak and `model_api_key` from your model provider. You
 make the other four. How to make each one, with its length and format, is in
-[the chart's table](../../deploy/chart/README.md#the-aws-secret). These print random values of the two forms it asks
+[the chart's table](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-aws-secret). These print random values of the two forms it asks
 for (ran):
 
 ```sh [terminal]
@@ -155,7 +155,7 @@ openssl rand -hex 16   # oauth2_cookie_secret
 Write the six properties **before** you install: one missing property stops the whole Secret from syncing.
 
 ::: in-depth Where that rule comes from, and how you write the properties
-That is External Secrets behaviour as [the chart's README](../../deploy/chart/README.md#the-key-of-the-stored-secrets-adr-0046-slice-3)
+That is External Secrets behaviour as [the chart's README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-key-of-the-stored-secrets-adr-0046-slice-3)
 and its `values.yaml` state it; *unverified* here: there was no cluster. How you
 write them depends on your store, so this page has no command for it (***unverified***). The chart's own deployment
 uses AWS Secrets Manager. A store of another kind must answer `remoteRef.property` (***unverified*** here).
@@ -205,8 +205,8 @@ externalSecrets:
 ```
 
 `host` is a name with no `https://`. `auth.issuer` has no trailing slash. If your ingress class is not `traefik`, set
-`ingress.className`. All keys: [Values](../../deploy/chart/README.md#values). To add the coder later:
-[The coder](../../deploy/chart/README.md#the-coder).
+`ingress.className`. All keys: [Values](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#values). To add the coder later:
+[The coder](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-coder).
 
 Check the file before you touch the cluster. All three ran with Helm 4.3.2: the lint passed with one note that the
 chart has no icon, the render succeeded, and the dry run printed `DESCRIPTION: Dry run complete` near the top of its
@@ -278,19 +278,19 @@ Last, in a browser. ***Unverified*: no deployment.**
 | The orchestrator never becomes ready | `/readyz` answers 503 until it has the issuer's keys: can the pod reach `auth.issuer`? |
 | Keycloak refuses the redirect | the client's redirect URI must be `https://` + `host` + `/oauth2/callback` (step 2) |
 | Sign-in works and then access is refused | the user needs the client role `user` and **Email verified** |
-| A new secret value has no effect | pods read secrets once, at start: [restart them](../../deploy/chart/README.md#the-aws-secret) |
+| A new secret value has no effect | pods read secrets once, at start: [restart them](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-aws-secret) |
 
 ## Next
 
-Nothing here backs up the database: [Backups](../../deploy/chart/README.md#backups) are off by default. Also off or
-left out: [several coders](../../deploy/chart/README.md#several-coders-one-per-github-owner),
-[web search](../../deploy/chart/README.md#web-search-and-context7), [sharing](../../deploy/chart/README.md#sharing-a-thread)
-and [more database instances](../../deploy/chart/README.md#scaling-the-database-issue-290). Why the deployment has
+Nothing here backs up the database: [Backups](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#backups) are off by default. Also off or
+left out: [several coders](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#several-coders-one-per-github-owner),
+[web search](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#web-search-and-context7), [sharing](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#sharing-a-thread)
+and [more database instances](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#scaling-the-database-issue-290). Why the deployment has
 this shape: [ADR 0041](../architecture/09-architecture-decisions.md). What has not
-run on a cluster: [the chart's list](../../deploy/chart/README.md#unverified).
+run on a cluster: [the chart's list](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#unverified).
 
 The orchestrator reads a token only (`auth.mode: jwt`). It can also trust the identity that the platform's edge stamps. For
 that, turn the chart's own edge off and set `auth.mode`, `auth.edge.trustedPeers` and `auth.defaultRole`
-([the edge's identity stamp](../../deploy/chart/README.md#the-edges-identity-stamp-adr-0119)). A stamp is a header, so once the
+([the edge's identity stamp](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-edges-identity-stamp-adr-0119)). A stamp is a header, so once the
 orchestrator trusts it, only the edge's pods may reach its port. Your NetworkPolicy does that: with the chart's policy,
 list only the edge's pods in `networkPolicy.callers`.

@@ -1,7 +1,7 @@
 # Desktop app
 
 The chat in a window of its own ([ADR 0047](../../docs/architecture/09-architecture-decisions.md)):
-the web's static export ([`web/README.md`, "Static export"](../../web/README.md#static-export)) packed into a [Tauri 2](https://v2.tauri.app/)
+the web's static export ([`web/README.md`, "Static export"](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#static-export)) packed into a [Tauri 2](https://v2.tauri.app/)
 app. It is the same UI, the same API and the same tokens as the browser web in browser mode
 ([ADR 0054](../../docs/architecture/09-architecture-decisions.md)); only the sign-in and the address
 of the API differ. The release pipeline builds macOS (Apple Silicon and Intel) and Linux (x86_64 and arm64); Windows is deliberately not distributed.
@@ -37,7 +37,7 @@ Build with `pnpm build` (or `build:debug`): a bare `tauri build` has no `connect
    DPoP-bound tokens, the redirect `http://127.0.0.1/callback` (Keycloak matches it with any port: RFC 8252 section 7.3) and the web origins
    `tauri://localhost`, `http://tauri.localhost` and `https://tauri.localhost` (what lets the page call the token endpoint).
 2. The chart in browser mode, with `orchestrator.cors.allowedOrigins: [tauri://localhost, http://tauri.localhost]`
-   ([`deploy/chart/README.md`, "Calls from the desktop and mobile apps"](../../deploy/chart/README.md#calls-from-the-desktop-and-mobile-apps)), and an orchestrator image
+   ([`deploy/chart/README.md`, "Calls from the desktop and mobile apps"](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#calls-from-the-desktop-and-mobile-apps)), and an orchestrator image
    that has `server.cors`.
 
 ## Signing in

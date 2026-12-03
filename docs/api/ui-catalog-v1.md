@@ -158,7 +158,7 @@ Two output components: nothing is sent back from either. A **card's link** is dr
 card never loads anything (no image, no favicon: ADR 0013 rule 5). A **Mermaid** graph is drawn by the web as an
 **image** (mermaid in the browser, strict security level, no HTML labels, the SVG shown through an `<img>`), with the
 source one click away as its text alternative; a graph that does not parse says so and shows its source, and does not
-refuse the surface. Both are in the [web's README](../../web/README.md#cards-and-mermaid).
+refuse the surface. Both are in the [web's README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#cards-and-mermaid).
 
 ```json
 {
@@ -2329,7 +2329,7 @@ agent; the usual plan is a `Column` of a `Text` and a `Checklist`. The agent sen
 - **In the conversation**, one drawing per stretch of the thread ([rule 4](#a-surface-sent-again)): a section named "Plan from <the agent>". The
   newest drawing changes in place as copies arrive; an earlier one stays as it was, under "This plan was updated further down.".
 - **Pinned in the thread's panel**: the **latest plan of the thread** (the plan surface sent last) is the **Plan** tab of the panel
-  ([`web/DESIGN.md`](../../web/DESIGN.md#panel)), a third tab beside Activity and Sources that exists only while the thread has a plan, with
+  ([`web/DESIGN.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/DESIGN.md#panel)), a third tab beside Activity and Sources that exists only while the thread has a plan, with
   its progress (`2/5`) after its name. It shows the newest copy, the same one the newest drawing does. A thread may hold several plans
   (`plan-a`, then `plan-b`), each with its drawings; **the pinned one is the newest plan that still exists**: when the plan sent last was
   deleted (`deleteSurface`) the one before it is pinned, and with none there is no tab. A plan the agent deleted draws nothing. The tab says
@@ -2693,7 +2693,7 @@ day, and from <https://a2ui.org/specification/v0.9.1-a2ui-extension-specificatio
   specification 2025-11-25, <https://modelcontextprotocol.io/specification/2025-11-25/server/tools>).
 
 *Verified 2026-10-01*, for the web's Mermaid (`mermaid` 12.0.0 from the npm registry, MIT, read in the installed package and run;
-see the [web's README](../../web/README.md#dependencies-and-patches)): `securityLevel` and `maxTextSize` are in mermaid's default
+see the [web's README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#dependencies-and-patches)): `securityLevel` and `maxTextSize` are in mermaid's default
 `secure` list, so a graph's directive or front matter cannot change them; `htmlLabels` and `theme` are not, so the web adds them
 (and the CSS, the font, the look, the layout) to the list; and ten kinds of graph (flowchart, sequence, class, state, entity
 relationship, Gantt, pie, mind map, timeline, git graph) are drawn in Chromium as an image.
