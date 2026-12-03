@@ -647,7 +647,16 @@ fn under_a_base_path_the_callback_and_the_document_are_under_it() {
             &with_keys(),
         ))
     };
-    assert!(document("/chat/oauth/client.json").is_empty());
+    assert!(
+        load(
+            &oauth_file(
+                base,
+                "    clientMetadataUrl: https://chat.example.com/chat/oauth/client.json\n",
+            ),
+            &with_keys(),
+        )
+        .is_ok()
+    );
     for outside in [
         "/oauth/client.json",
         "/chat",
