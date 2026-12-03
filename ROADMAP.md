@@ -15,8 +15,8 @@ Four repositories make one product. Each name below is short for the repository 
 | **img** | [another-agentic-images](https://github.com/vymalo/another-agentic-images) | The toolchain container images that agents work in. |
 
 The goal is a coder that an operator can offer to many people at once. In these repositories that needs four things,
-and each is a milestone below: isolation between people (M1), a record and a limit of what each person uses (M2), a
-platform that holds the load (M4), and data protection and trust (M5). Six further milestones, M6 to M11, take
+and each is a milestone below. They are isolation between people (M1) and a record and a limit of what each person
+uses (M2). They are also a platform that holds the load (M4), and data protection and trust (M5). Six further milestones, M6 to M11, take
 their goals from the feature list of a durable-actor platform ([below](#milestones-from-rivets-feature-list)).
 
 Running a service on these building blocks, and everything about it beyond the code, is the business of whoever runs
@@ -74,7 +74,7 @@ M3 is not in these repositories. A closed ticket is built and proven on mocks, k
 - **A2UI v1.0:** the orchestrator, the web and the dev stack ([sys#410](https://github.com/vymalo/another-agentic-system/pull/410), S1 to S3) and adam's side ([adam#251](https://github.com/vymalo/another-adam-rs/pull/251)). S4, the pin to the coder `sha-8501494`, is merged ([sys#418](https://github.com/vymalo/another-agentic-system/pull/418)).
 - **Child sessions:** a person drives a child session ([sys#395](https://github.com/vymalo/another-agentic-system/pull/395)), and the web draws it ([sys#411](https://github.com/vymalo/another-agentic-system/pull/411)).
 - **adam, embedded:** the SQLite store ([adam#245](https://github.com/vymalo/another-adam-rs/pull/245)) and the engine, with kill and resume ([adam#286](https://github.com/vymalo/another-adam-rs/pull/286), [#290](https://github.com/vymalo/another-adam-rs/pull/290), [#295](https://github.com/vymalo/another-adam-rs/pull/295)); the parity matrix ([adam#271](https://github.com/vymalo/another-adam-rs/pull/271), [#285](https://github.com/vymalo/another-adam-rs/pull/285)).
-- **adam decisions:** [adam ADR 0060](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0060-schedules-are-parked-runs.md) (schedules), [0061](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0061-a-step-names-its-retry-policy.md) (a step names its retry policy), [0062](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0062-a-race-of-steps-records-its-winner.md) (a race records its winner), [0063](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0063-a-reasoning-effort-is-one-setting.md) (a reasoning effort per model, no default) and [0064](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0064-model-profiles-reasoning-effort-and-output-cap-follow-the-model.md) (the output cap and presets per model, a fallback of 128,000 tokens).
+- **adam decisions:** [adam ADR 0060](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0060-schedules-are-parked-runs.md) (schedules) and [0061](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0061-a-step-names-its-retry-policy.md) (a step names its retry policy). Then [0062](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0062-a-race-of-steps-records-its-winner.md) (a race records its winner), [0063](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0063-a-reasoning-effort-is-one-setting.md) (a reasoning effort per model, no default). Then [0064](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0064-model-profiles-reasoning-effort-and-output-cap-follow-the-model.md) (the output cap and presets per model, a fallback of 128,000 tokens).
 - **plat:** the tool catalogue's kind end-to-end (K10, [plat#70](https://github.com/vymalo/another-agentic-platform/pull/70)) and the model's extra body, echo and context window as form fields ([plat#77](https://github.com/vymalo/another-agentic-platform/pull/77)).
 
 ## What is missing, incomplete and long, repository by repository
@@ -89,12 +89,12 @@ The counts in [Progress](#progress) are from 2026-11-21 and are not recounted he
 **Where it stands (2026-11-28).**
 
 - Every repository builds and passes its own CI. **Nothing has run against a live model, GitHub.com, a real identity provider or a real cluster.**
-- Releases: sys `v0.10.0` is tagged and its release run (images and chart) was still queued at 00:30Z, so no sys release is published yet; plat `v0.2.0` is released (2026-11-27); img has no release-please, on purpose, and publishes `<version>-<sha7>` tags from `main`.
-- The long pieces are the same in all four: a first live run, isolation of one person's work from another's (M1), and a real cluster to prove plat's sandbox and wake paths on.
+- Releases: sys `v0.10.0` is tagged, and its release run (images and chart) was still queued at 00:30Z. So no sys release is published yet. plat `v0.2.0` is released (2026-11-27). img has no release-please, on purpose, and publishes `<version>-<sha7>` tags from `main`.
+- The long pieces are the same in all four. They are a first live run and isolation of one person's work from another's (M1). The third is a real cluster to prove plat's sandbox and wake paths on.
 
 ### sys: the orchestrator and the chat
 
-**Built and proven.** The log, dispatcher, A2A client, share, delete, usage ledger, secret stores, artifact stores, the chart, backups on kind, and the 37 scenarios of `dev/e2e-all.sh` (green in CI on 2026-11-27): the [features table](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/README.md#features) has every row.
+**Built and proven.** The log, dispatcher, A2A client, share, delete, usage ledger, secret stores and artifact stores. The chart, backups on kind, and the 37 scenarios of `dev/e2e-all.sh` (green in CI on 2026-11-27). The [features table](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/README.md#features) has every row.
 
 | Missing: not started | What it is | Card |
 |---|---|---|
@@ -137,7 +137,7 @@ adam keeps its own roadmap: [`docs/reference/roadmap.md`](https://github.com/vym
 
 ### plat: the operator and the Platform API
 
-**Built and proven.** The operator, the Platform API, `aapctl`, tool discovery, several namespaces, two replicas with a leader, traces, metrics, the tool catalogue and a bring-your-own A2A image: 13 of the 16 increments of §59c, each on a fake API server, a bare kube-apiserver or kind in CI (v0.2.0 is released). The status log has the evidence per slice.
+**Built and proven.** The operator, the Platform API, `aapctl`, tool discovery, several namespaces and two replicas with a leader. Traces, metrics, the tool catalogue and a bring-your-own A2A image. That is 13 of the 16 increments of §59c, each on a fake API server, a bare kube-apiserver or kind in CI (v0.2.0 is released). The status log has the evidence per slice.
 
 | Missing: not started | What it is | Card |
 |---|---|---|
@@ -170,7 +170,7 @@ adam keeps its own roadmap: [`docs/reference/roadmap.md`](https://github.com/vym
 
 ### img: the toolchain images
 
-**Built and proven.** The three images build, pass their smoke test as uid 10001 and answer the language-server and dev-container checks in CI; the last runs on `main` passed (2026-11-26 and 2026-11-27). All three pull anonymously (*verified 2026-11-28* with a manifest request to `ghcr.io`: `agent-canvas`, `workspace` and the third image answered 200). img has no release-please on purpose: tags are `<version>-<sha7>`.
+**Built and proven.** The three images build and pass their smoke test as uid 10001. They answer the language-server and dev-container checks in CI; the last runs on `main` passed (2026-11-26 and 2026-11-27). All three pull anonymously (*verified 2026-11-28* with a manifest request to `ghcr.io`). `agent-canvas`, `workspace` and the third image answered 200. img has no release-please on purpose: tags are `<version>-<sha7>`.
 
 | Missing: not started | What it is | Card |
 |---|---|---|
@@ -194,7 +194,7 @@ adam keeps its own roadmap: [`docs/reference/roadmap.md`](https://github.com/vym
 ### Next
 
 1. Finish the open work that needs no cluster: agent-team's web and push notifications (sys#377, sys#384), `v0.10.0`'s release run, release channels R1 (plat#198).
-2. Run the first live loop: one real model, GitHub.com and an identity provider through the chat, then the coder to a pull request (sys#202, sys#203, sys#205).
+2. Run the first live loop: one real model, GitHub.com and an identity provider through the chat. Then run the coder to a pull request (sys#202, sys#203, sys#205).
 3. Get a real cluster, and prove on it: the chain, gVisor on a real node (plat#54), a restore (sys#151), then the load test (sys#290).
 4. Build M1's cross-repository pieces in order: ADR 0064 (sys#278), the coder's access check, no key in run pods (adam#119).
 5. Then scale to zero end to end (ANR-1068, ANR-1200) and release channels R2 to R4.
@@ -208,10 +208,10 @@ waits. **The rules:** a new feature is started when it is on a step's list; work
 end, with no gate. Layer 2's build starts on the owner's go once layer 1 is in production, and its decision records and
 designs may merge before. There are no dates; the order is the order of dependencies.
 
-**Where the work of these repositories centres** (the owner, 2026-11-19): **agents, on the person's computer (R2) and in
-the cloud (R3), with their features, and A2UI.** That is background sessions, hooks and approvals, credentials, adam
-embedded in an application, the stores, run pods, gVisor and the platform, and A2UI v1.0 with its catalog, which starts
-now. Layers 1 and 2 are run and built by the deployment's own team; what layer 2 needs from these repositories stays
+**Where the work of these repositories centres** (the owner, 2026-11-19): **agents and A2UI.** The agents run on the
+person's computer (R2) and in the cloud (R3), with their features. That is background sessions, hooks and approvals,
+credentials and adam embedded in an application. It is also the stores, run pods, gVisor and the platform. A2UI v1.0
+with its catalog starts now. Layers 1 and 2 are run and built by the deployment's own team; what layer 2 needs from these repositories stays
 listed in [its section](#layer-2-r1-chat-in-production). The chat slices of LibreChat-grade that are not about agents
 are paused.
 
@@ -236,21 +236,21 @@ People sign in, every model call goes through the gateway with their credential,
 person. The gateway and the sign-in are the deployment's own and are not in these repositories, so **layer 1 needs no
 ticket here**. What these repositories do meanwhile:
 
-- **Smoke tests run.** Smoke test 4 runs adam's coder on six of our own tasks, with OpenCode as the baseline. The two
-  blockers are fixed: the benchmark's doctor no longer passes the model key to its children
-  ([sys#389](https://github.com/vymalo/another-agentic-system/issues/389), closed by [adam#207](https://github.com/vymalo/another-adam-rs/pull/207)),
-  and two slots no longer race on one agent folder ([sys#390](https://github.com/vymalo/another-agentic-system/issues/390), closed by
+- **Smoke tests run.** Smoke test 4 runs adam's coder on six of our own tasks, with OpenCode as the baseline. Two
+  blockers are fixed. The benchmark's doctor no longer passes the model key to its children
+  ([sys#389](https://github.com/vymalo/another-agentic-system/issues/389), closed by [adam#207](https://github.com/vymalo/another-adam-rs/pull/207)).
+  Two slots no longer race on one agent folder ([sys#390](https://github.com/vymalo/another-agentic-system/issues/390), closed by
   [adam#216](https://github.com/vymalo/another-adam-rs/pull/216)). A first pilot has run ([Progress](#progress)). It measures; it decides nothing.
 - **Open tickets are finished or closed**: the started and exempt epics keep going
-  ([below](#work-that-keeps-going-with-no-release-gate)), and every open ticket has its step in
+  ([below](#work-that-keeps-going-with-no-release-gate)). Every open ticket has its step in
   [Every open ticket, by step](#every-open-ticket-by-step).
 - Layer 2's decision records and designs may merge.
 
 ### Layer 2 (R1): chat in production
 
 The chat is built: the orchestrator, its chat API and AG-UI stream, and the `chat` agent served by `adam-agent`. R1 is
-what it lacks to run for real people, often behind a gateway of the deployment's own in front of the orchestrator, and
-one new feature: agent-team.
+what it lacks to run for real people, often behind a gateway of the deployment's own in front of the orchestrator. R1
+also adds one new feature: agent-team.
 
 | Must | Repo | Ticket | Done when |
 |---|---|---|---|
@@ -292,17 +292,23 @@ one new feature: agent-team.
 All three of agent-team, A2UI v1.0 and push hold this exit (the owner, 2026-11-19). Layer 2's chat runs on this
 orchestrator (the owner, 2026-11-19).
 
-**Not in layer 2:** sharing an agent-team preset by role (later); the coder in the cloud and all of M1 (R3); attachments (R2); memory (after R2); a person's own
-MCP servers and the other API gaps of [sys#336](https://github.com/vymalo/another-agentic-system/issues/336) (later);
-the limit check before dispatch, [sys#282](https://github.com/vymalo/another-agentic-system/issues/282) (R3); thread
-sharing (later); web search for the chat (later).
+**Not in layer 2:**
+
+- sharing an agent-team preset by role (later);
+- the coder in the cloud and all of M1 (R3);
+- attachments (R2);
+- memory (after R2);
+- a person's own MCP servers and the other API gaps of [sys#336](https://github.com/vymalo/another-agentic-system/issues/336) (later);
+- the limit check before dispatch, [sys#282](https://github.com/vymalo/another-agentic-system/issues/282) (R3);
+- thread sharing (later);
+- web search for the chat (later).
 
 ### R2: agents on the person's computer
 
 adam is embedded in a desktop application as a library ([adam ADR 0047](https://github.com/vymalo/another-adam-rs/blob/main/docs/decisions/0047-adam-rs-can-be-embedded-in-an-application.md),
 accepted, not built). The application brings the model client. **Its slices start now** (the owner, 2026-11-19): adam is
-wanted in the first versions of the applications, so the embedding work below keeps going with no release gate, as the
-work in [Work that keeps going](#work-that-keeps-going-with-no-release-gate) does; R2 is when it is used by people.
+wanted in the first versions of the applications. So the embedding work below keeps going with no release gate, as the
+work in [Work that keeps going](#work-that-keeps-going-with-no-release-gate) does. R2 is when it is used by people.
 
 | Must | Repo | Ticket | Done when |
 |---|---|---|---|
@@ -321,16 +327,21 @@ work in [Work that keeps going](#work-that-keeps-going-with-no-release-gate) doe
 **Exit criteria:**
 
 1. The bench has reported adam's pass rate, model cost and time per solved task against OpenCode's as the baseline,
-   with intervals. adam is the coder on a person's computer; the report is its baseline, not a gate (the owner,
+   with intervals. On a person's computer, adam is the coder. The report is its baseline, not a gate (the owner,
    2026-11-19: the parity gate is gone).
 2. The engine's suites are green on Linux and macOS: kill and resume, approve once across a crash, the sandbox's
    refusal, the dependency check.
-3. A person outside the maintainers runs a local agent in a folder of their own, approves one command, kills the
-   application mid-run, sees the run resume, and reads what it used.
+3. A person outside the maintainers runs a local agent in a folder of their own and approves one command. They kill
+   the application mid-run, see the run resume, and read what it used.
 
-**Not in R2:** the orchestrator on a phone (later); Windows (not planned); adam as an ACP agent (later); the other hooks and hook programs (no release gate, below); the store service of
-[adam ADR 0053](https://github.com/vymalo/another-adam-rs/pull/196) (R3, only if the load test asks for it); memory
-(after R2).
+**Not in R2:**
+
+- the orchestrator on a phone (later);
+- Windows (not planned);
+- adam as an ACP agent (later);
+- the other hooks and hook programs (no release gate, below);
+- the store service of [adam ADR 0053](https://github.com/vymalo/another-adam-rs/pull/196) (R3, only if the load test asks for it);
+- memory (after R2).
 
 ### R3: agents in the cloud, safe for many people
 
@@ -344,15 +355,18 @@ work in [Work that keeps going](#work-that-keeps-going-with-no-release-gate) doe
 | A conversation keeps its repository checkouts between jobs | adam | [sys#341](https://github.com/vymalo/another-agentic-system/issues/341) slices 1 to 4 | a second job continues a dirty tree and says so |
 | A repository's own environment is a run pod of its image, and Podman is gone | adam, plat | [sys#368](https://github.com/vymalo/another-agentic-system/issues/368), [#370](https://github.com/vymalo/another-agentic-system/issues/370), [#371](https://github.com/vymalo/another-agentic-system/issues/371) | the proofs of [sys#359](https://github.com/vymalo/another-agentic-system/issues/359) |
 
-**Exit criteria:** M1's "Done when" holds on a real cluster; the load test reports its limit, and the cluster holds 200 runs
-at once until a measured number replaces it; a person starts a cloud run, closes their
-computer, and reads the result on another device; a person at their limit is refused before a pod starts.
+**Exit criteria:**
+
+- M1's "Done when" holds on a real cluster;
+- the load test reports its limit, and the cluster holds 200 runs at once until a measured number replaces it;
+- a person starts a cloud run, closes their computer, and reads the result on another device;
+- a person at their limit is refused before a pod starts.
 
 **Not in R3:** everything in the next table.
 
 ### Work that keeps going, with no release gate
 
-An epic with at least one merged slice is finished, whatever release it serves, and merges as it is built; so are the two epics the owner exempted. It must not
+An epic with at least one merged slice is finished, whatever release it serves, and merges as it is built. So are the two epics the owner exempted. It must not
 delay a release. An epic with only a decision record or a plan waits for its release.
 
 | Epic | Note |
@@ -400,10 +414,10 @@ epic that spans steps says the rest in its note. The epics and their tickets sta
 
 ## Three quality goals, alongside the milestones
 
-On 2026-11-14 the owner set three goals that run beside M1 to M5 and are not launch milestones: the coder, this
-system "LibreChat-grade" with every feature usable by a second client, and the platform at a "kagent-grade minimum".
-The first was "a coder as good as OpenCode, and above"; since 2026-11-19 it is **adam-rs, measured against OpenCode as a
-baseline**: adam is the coder, and the benchmark measures it with no gate. Each has a plan of its own, and the plan is where its slices
+On 2026-11-14 the owner set three goals that run beside M1 to M5 and are not launch milestones. The first is the coder.
+The second is this system "LibreChat-grade", with every feature usable by a second client. The third is the platform at
+a "kagent-grade minimum". The first was "a coder as good as OpenCode, and above". Since 2026-11-19 it is **adam-rs,
+measured against OpenCode as a baseline**: adam is the coder, and the benchmark measures it with no gate. Each has a plan of its own, and the plan is where its slices
 and their state live. The [Progress](#progress) section above gives each goal's share, with its basis. *Checked 2026-11-21.* The share is the slices merged to `main` against the slices of the plan:
 a count, not a measure of effort. As everywhere in this roadmap, all of it is proven on tests and mocks, none on a
 live model or a real cluster.
@@ -418,7 +432,7 @@ live model or a real cluster.
 ## Tracks, one epic each
 
 Beside the milestones, the work is split into tracks so that several people or agents can work at once without
-editing the same files. Each track is one epic in sys: its slices, each one pull request; its source of truth; and a
+editing the same files. Each track is one epic in sys. It has its slices, each one pull request, and its source of truth. It also has a
 section *Working on this epic without colliding* that names the paths it owns. *Filed 2026-11-18.*
 
 | Track | Repo | Epic | Step | Note |
@@ -503,7 +517,7 @@ secrets. The coder knows who the person is and checks their GitHub access before
 
 - Commands run only in run pods that hold no secret and see one run, and production is configured that way.
 - No command that git can be told to run (filters, hooks, embedded repositories) runs where a secret is readable.
-- The orchestrator sends a signed assertion of the person, the person links their GitHub account, and the coder
+- The orchestrator sends a signed assertion of the person, and the person links their GitHub account. The coder
   checks read and push access before it adds, clones, fetches or pushes a repository, failing closed.
 - Each person's git mirror and package cache are apart from everyone else's.
 - Run pods reach the network only through a proxy with an allow-list.
@@ -511,14 +525,20 @@ secrets. The coder knows who the person is and checks their GitHub access before
 
 **Epic:** [M1: A coder that is safe for many people](https://github.com/vymalo/another-agentic-system/issues/273).
 Related: [sys#159](https://github.com/vymalo/another-agentic-system/issues/159) (the token's `sub` as the user key).
-Not in this milestone: limits (M2). gVisor, which the owner had left out on 2026-10-17, is back in
-it by the owner's decision of 2026-11-15: the last ticket below.
+Not in this milestone: limits (M2). The owner had left gVisor out on 2026-10-17. It is back in by the
+owner's decision of 2026-11-15: the last ticket below.
 
 **Done already.** [adam#117](https://github.com/vymalo/another-adam-rs/pull/117), merged 2026-10-18: a run pod mounts
-only its own run. Still true today: run pods are off by default (`runPods.enabled`), so the live deployment runs
+only its own run. Still true today: run pods are off by default (`runPods.enabled`). So the live deployment runs
 commands in the coder's own container, next to the GitHub App key file.
 
-**Closed since** (checked 2026-11-21 in the epic's sub-issues; built and proven on mocks and kind, none of it live): [adam#118](https://github.com/vymalo/another-adam-rs/issues/118) (the coder's own git apart from its secrets), [adam#120](https://github.com/vymalo/another-adam-rs/issues/120) (production runs commands only in run pods), [adam#124](https://github.com/vymalo/another-adam-rs/issues/124) (run-pod egress through a proxy), [adam#125](https://github.com/vymalo/another-adam-rs/issues/125) (the slot-directory race) and [plat#36](https://github.com/vymalo/another-agentic-platform/issues/36) (run pods through the operator): 5 of the 13 tickets below.
+**Closed since**, 5 of the 13 tickets below. They were checked 2026-11-21 in the epic's sub-issues, and built and proven on mocks and kind, none of it live:
+
+- [adam#118](https://github.com/vymalo/another-adam-rs/issues/118) (the coder's own git apart from its secrets);
+- [adam#120](https://github.com/vymalo/another-adam-rs/issues/120) (production runs commands only in run pods);
+- [adam#124](https://github.com/vymalo/another-adam-rs/issues/124) (run-pod egress through a proxy);
+- [adam#125](https://github.com/vymalo/another-adam-rs/issues/125) (the slot-directory race);
+- [plat#36](https://github.com/vymalo/another-agentic-platform/issues/36) (run pods through the operator).
 
 | Ticket | Repo | Size | Labels | Who and when |
 |---|---|---|---|---|
@@ -540,7 +560,7 @@ commands in the coder's own container, next to the GitHub App key file.
 
 **Step:** the usage record is used in layer 2; the check before a run starts is R3.
 
-**Goal.** Know what each person uses, in model tokens and sandbox time, and refuse a run before it starts when the
+**Goal.** Know what each person uses, in model tokens and sandbox time. Refuse a run before it starts when the
 person is over their limit or has too many runs at once.
 
 **Done when**
@@ -555,7 +575,7 @@ Related: [sys#170](https://github.com/vymalo/another-agentic-system/issues/170) 
 
 **Done already** (2026-10-28):
 
-- **A usage ledger per person.** It is written in the commit of each usage event, keeps a task's totals with the call
+- **A usage ledger per person.** It is written in the commit of each usage event. It keeps a task's totals with the call
   reported twice counted once, and outlives an erased thread ([ADR 0065](docs/architecture/09-architecture-decisions.md),
   proposed).
   - `GET /api/me/usage?month=YYYY-MM` answers the caller's own month, valued by the `usage.prices` table of the
@@ -572,7 +592,7 @@ Related: [sys#170](https://github.com/vymalo/another-agentic-system/issues/170) 
 - **The chart can limit each client address at the Ingress** (`ingress.rateLimit`, a Traefik `RateLimit` middleware).
   - It is proven on kind (`ratelimit-e2e.yml`, run 40695070844, 2026-10-28).
   - It is **off by default**: whether the netcup ingress shows each client's real address is still
-    [open question 51](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md), and turning the limit on waits for that check.
+    [open question 51](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md). Turning the limit on waits for that check.
   - [sys#284](https://github.com/vymalo/another-agentic-system/issues/284) is closed.
 - **Left:** refusing a run before dispatch ([sys#282](https://github.com/vymalo/another-agentic-system/issues/282)), which
   waits on the owner's decision on the limits. Nothing of M2 has run on the live deployment.
@@ -588,9 +608,8 @@ Related: [sys#170](https://github.com/vymalo/another-agentic-system/issues/170) 
 ## M3: Not in these repositories
 
 M3 belongs to the operator of a service, not to the open-source building blocks. It left the roadmap on 2026-11-15
-and keeps its number so that M4 and M5 keep theirs. What it needs from these repositories is M2: a usage record per
-person
-([ADR 0065](docs/architecture/09-architecture-decisions.md)) and a check of a person's limit before a run starts
+and keeps its number so that M4 and M5 keep theirs. What it needs from these repositories is M2. That is a usage record per
+person ([ADR 0065](docs/architecture/09-architecture-decisions.md)), and a check of a person's limit before a run starts
 ([sys#282](https://github.com/vymalo/another-agentic-system/issues/282)).
 
 ## M4: Scale and operations
@@ -615,11 +634,11 @@ Related: [sys#151](https://github.com/vymalo/another-agentic-system/issues/151) 
 
 **Done already.** Continuous backups of the orchestrator's database to S3 are built and passed a kind end-to-end in CI.
 They were not run on the live deployment, and [sys#151](https://github.com/vymalo/another-agentic-system/issues/151)
-is still open. The orchestrator can use a pooler (`database.directUrl`, [sys#309](https://github.com/vymalo/another-agentic-system/pull/309)),
-and the chart can run its database as three instances with resources and put a CloudNativePG pooler in front of it
-([sys#290](https://github.com/vymalo/another-agentic-system/issues/290), `database.instances`, `database.resources` and
-`database.pooler`, all off by default). That is proven on renders and by a kind end-to-end that CI had not run when this was
-written; it has not run on the live deployment. The coder's database has not changed: one instance with no pooler. Nothing
+is still open. The orchestrator can use a pooler (`database.directUrl`, [sys#309](https://github.com/vymalo/another-agentic-system/pull/309)).
+The chart can run its database as three instances with resources, with a CloudNativePG pooler in front of it
+([sys#290](https://github.com/vymalo/another-agentic-system/issues/290)). The values are `database.instances`,
+`database.resources` and `database.pooler`, all off by default. That is proven on renders and by a kind end-to-end that CI
+had not run when this was written. It has not run on the live deployment. The coder's database has not changed: one instance with no pooler. Nothing
 is pruned, and nothing has been load-tested.
 
 | Ticket | Repo | Size | Labels | Who and when |
@@ -634,8 +653,8 @@ is pruned, and nothing has been load-tested.
 **Step:** "Delete my account" is layer 2; the abuse controls are R3.
 
 **Goal.** Let people delete their data, and keep a deployment that is open to many people from being abused. Which
-law applies, and what it asks of an operator, depends on where the service runs: legal advice, terms of service and
-a privacy policy are the operator's and are not in these repositories.
+law applies, and what it asks of an operator, depends on where the service runs. Legal advice, terms of service and
+a privacy policy are the operator's, and are not in these repositories.
 
 **Done when**
 
@@ -659,7 +678,7 @@ Nothing deletes a person.
 
 The owner had [Rivet](https://rivet.dev), a durable-actor platform, evaluated and asked for its feature list to be used
 as milestones for this stack (2026-11-20). Each row below was checked against the code, the ADRs and the open issues of
-the four repositories on 2026-11-20; what is already built is left out. *Source: Rivet's docs, read 2026-11-20.*
+the four repositories on 2026-11-20. What is already built is left out. *Source: Rivet's docs, read 2026-11-20.*
 
 **The order is M6, M7, M8, M9, M10, M11: the recommended priority.** None is on a release's list yet, so by
 [the rules above](#production-in-two-layers-then-two-releases) none is started until the owner puts it on one. Where no
