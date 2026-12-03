@@ -97,7 +97,7 @@ stateDiagram-v2
 
 `OpenBaoPkiConfig::new(address, auth_role, pki_mount, pki_role, spiffe_id)` and its public fields; the binary
 reads them from the `provisioner.credentials` block of its configuration
-([`docs/api/config.md`](../../../docs/api/config.md#provisioner)).
+([`docs/api/config.md`](../../../docs/api/config/provisioner.md#provisioner)).
 
 | Setting | Default | |
 |---|---|---|

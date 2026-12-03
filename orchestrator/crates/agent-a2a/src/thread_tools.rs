@@ -96,8 +96,8 @@ fn without_token(grant: &ToolsGrant, reason: &str) -> Result<(), AgentError> {
 /// it (`ToolsGrant::is_consistent`), so such a grant is never minted. `expiresAt` is the token's
 /// `exp` as RFC 3339.
 ///
-/// [`docs/api/thread-tools-v1.md`]: ../../../../docs/api/thread-tools-v1.md#the-attached-member
-/// [the `person` member]: ../../../../docs/api/thread-tools-v1.md#the-person-member
+/// [`docs/api/thread-tools-v1.md`]: ../../../../docs/api/thread-tools-v1/the-message.md#the-attached-member
+/// [the `person` member]: ../../../../docs/api/thread-tools-v1/the-message.md#the-person-member
 pub fn thread_tools_metadata(
     grant: &ThreadToolsGrant,
     attached: &[AttachedServer],

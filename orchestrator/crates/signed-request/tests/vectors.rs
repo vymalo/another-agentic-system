@@ -129,14 +129,32 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// `docs/api/{name}.md` and its parts (the folder `docs/api/{name}/`), in the order the page links
+/// them: the contract as one text, as it was before the page was cut in parts of 2,400 words.
+fn contract(name: &str) -> String {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/api");
+    let page = std::fs::read_to_string(dir.join(format!("{name}.md"))).unwrap();
+    let link = format!("]({name}/");
+    let mut parts: Vec<&str> = Vec::new();
+    for (at, _) in page.match_indices(&link) {
+        let rest = &page[at + link.len()..];
+        let file = &rest[..rest.find(['#', ')']).unwrap_or(rest.len())];
+        if !parts.contains(&file) {
+            parts.push(file);
+        }
+    }
+    let mut text = page.clone();
+    for part in parts {
+        text.push('\n');
+        text.push_str(&std::fs::read_to_string(dir.join(name).join(part)).unwrap());
+    }
+    text
+}
+
 #[test]
 fn the_contract_page_and_the_vectors_say_the_same_thing() {
     let v = vectors();
-    let page = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../docs/api/signed-tool-requests-v1.md"
-    ))
-    .unwrap();
+    let page = contract("signed-tool-requests-v1");
     for key in [
         "seed",
         "public_key",

@@ -98,7 +98,7 @@ auth:
   # a role of `roles`, and a role that holds `admin` (admin is never given by default).
   defaultRole: null
 
-# Sharing a thread by a revocable link (ADR 0040, docs/api/config.md#sharing). OFF by default: with `disabled` the configuration
+# Sharing a thread by a revocable link (ADR 0040, docs/api/config/sharing.md#sharing). OFF by default: with `disabled` the configuration
 # has no `sharing` key, no role holds `thread.share`, the edge has no extra route and the orchestrator's Secret no extra file, so the
 # render is the one of a chart that has never heard of sharing.
 #   internal  signed-in people who have the link read the thread. No edge change: `/s/<token>` is behind sign-in like the rest, and a
@@ -526,7 +526,7 @@ orchestrator:
   cors:
     allowedOrigins: []
   # The MCP servers a person may attach to a conversation (`toolServers` of the configuration, ADR 0024,
-  # docs/api/config.md#toolservers). The orchestrator relays the calls and holds the credentials: an agent never sees them.
+  # docs/api/config/toolservers.md#toolservers). The orchestrator relays the calls and holds the credentials: an agent never sees them.
   # None unless enabled: with none enabled the configuration has no `toolServers` key at all. A server's key is a file read
   # at startup, from an ExternalSecret property (externalSecrets.properties). `agents` lists the agent ids it may be
   # attached for (every agent when empty; an id that is not in `agents` above is refused at startup); `tools` is the

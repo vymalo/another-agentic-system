@@ -14,6 +14,7 @@ import {
 } from "../src/features/chat/lib/thread-markdown";
 import type { components } from "../src/lib/api/schema";
 import { postRun } from "./agui-client";
+import { readContract } from "./contract-page";
 import { createMockServer } from "./server";
 import {
   GOLDEN_AT,
@@ -300,10 +301,7 @@ describe("the round trip: remove the two-character prefix", () => {
 });
 
 describe("the page says what the code writes", () => {
-  const page = readFileSync(
-    path.resolve(import.meta.dirname, "../../docs/api/thread-markdown-v1.md"),
-    "utf8",
-  );
+  const page = readContract("thread-markdown-v1");
   it("quotes every sentence the exporter writes itself, and the members of the front matter in order", () => {
     const literals = [
       WORDS.person,

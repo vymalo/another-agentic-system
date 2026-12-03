@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { readContract } from "./contract-page";
 import {
   CONTEXT_UNITS,
   CONTEXT_WORDS,
@@ -28,10 +29,7 @@ import {
  */
 
 const DIR = path.resolve(import.meta.dirname, "../../docs/api/examples/thread-search");
-const PAGE = readFileSync(
-  path.resolve(import.meta.dirname, "../../docs/api/thread-search-v1.md"),
-  "utf8",
-);
+const PAGE = readContract("thread-search-v1");
 const read = <T>(file: string): T => JSON.parse(readFileSync(path.join(DIR, file), "utf8")) as T;
 
 type Text = string | { repeat: string; times: number; suffix?: string };

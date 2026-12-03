@@ -30,7 +30,7 @@ not match. When the agent asks a question, the run ends, and the answer opens th
 
 A run is open exactly while the thread is `queued`, `working` or `verifying`. An event that arrives when none is open
 gets a run of its own, closed at once. [A chat turn](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/architecture.md#a-chat-turn),
-[AG-UI binding](api/agui.md#outbound-log-event--ag-ui), [ADR 0012](architecture/09-architecture-decisions.md)
+[AG-UI binding](api/agui/ids.md#outbound-log-event--ag-ui), [ADR 0012](architecture/09-architecture-decisions.md)
 
 The credential broker's "run" is another thing: its id is the agent's A2A task id
 ([ADR 0084](architecture/09-architecture-decisions.md) and
@@ -179,7 +179,7 @@ file, when a registry URL is configured. If it cannot be read, none of its agent
 ::: in-depth In the code, and what is proven
 The port is `AgentRegistry`, which also covers the agents file; the platform's reader is the crate
 `orch-registry-platform`. The dev stack uses a mock registry, and a run against a real platform is *unverified*.
-[Who may use a platform agent](api/config.md#who-may-use-a-platform-agent),
+[Who may use a platform agent](api/config/roles-and-permissions.md#who-may-use-a-platform-agent),
 [ADR 0022](architecture/09-architecture-decisions.md),
 [ADR 0045](architecture/09-architecture-decisions.md)
 :::

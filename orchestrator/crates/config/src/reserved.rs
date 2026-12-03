@@ -1,7 +1,7 @@
 //! The keys that are reserved: named in the contract, built by a later PR, and refused until then
 //! so that a file never holds a setting that silently does nothing.
 //!
-//! The table is the "reserved" rows of [`docs/api/config.md`](../../../../docs/api/config.md#every-key).
+//! The table is the "reserved" rows of [`docs/api/config.md`](../../../../docs/api/config/every-key.md#every-key).
 //! A reserved key is reported as reserved, naming the change that brings it, not as unknown.
 
 /// A reserved key.

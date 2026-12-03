@@ -39,7 +39,7 @@ Running it, the container image, configuration and shutdown are documented in
 ## The agents' listener
 
 With `server.agentListener` the process binds a second port that serves the thread tools and nothing else
-([ADR 0122](../../../docs/architecture/09-architecture-decisions.md), [the reference](../../../docs/api/config.md#the-agents-listener)),
+([ADR 0122](../../../docs/architecture/09-architecture-decisions.md), [the reference](../../../docs/api/config/the-internal-listener-the-run-routes.md#the-agents-listener)),
 and `server.listen` stops serving them. Only a process that serves routes binds it, and it drains with the control plane.
 The log line `the agents' listener serves the thread tools` carries its `addr`. `tests/agent_listener.rs` holds it. A file
 in an edge mode with the thread tools and no such listener exits 78. So does a file with `auth.edge`. Against a database,

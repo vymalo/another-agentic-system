@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
+import { readCatalogBlock, readContract } from "./contract-page";
 import {
   aliveFrom,
   answeredCopies,
@@ -23,10 +24,7 @@ import {
  */
 
 type Rec = Record<string, unknown>;
-const doc = readFileSync(
-  path.resolve(import.meta.dirname, "../../docs/api/ui-catalog-v1.md"),
-  "utf8",
-);
+const doc = readContract("ui-catalog-v1");
 const block = <T>(kind: string): T => {
   const found = [...doc.matchAll(new RegExp(`\`\`\`json ${kind}\\n([\\s\\S]*?)\`\`\``, "g"))];
   expect(found.length, `one ${kind} block`).toBe(1);
@@ -52,7 +50,7 @@ const check = (c: Rec): string | undefined => {
 
 describe("the page's vectors, judged by the second implementation", () => {
   it("what a surface may be and hold (v8-surfaces)", () => {
-    const { files, cases } = block<{
+    const { files, cases } = readCatalogBlock<{
       files: Files;
       cases: (SurfaceCase & { because: string; result: string })[];
     }>("v8-surfaces");

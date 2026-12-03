@@ -69,7 +69,7 @@ A line has one of two shapes, chosen by `log.format`:
 The chart does not expose the format as a value: its configuration template writes `log:
 {format: json}`, so a deployment's lines are JSON
 ([`orchestrator-configmap.yaml`](../../../deploy/chart/templates/orchestrator-configmap.yaml)). The
-config key and its default are in [`config.md`](../../api/config.md#server-log-database-dispatcher-inbox).
+config key and its default are in [`config.md`](../../api/config/every-key.md#server-log-database-dispatcher-inbox).
 :::
 
 **Two fields are on every line**, and they are what tell two replicas apart once a collector merges
@@ -86,7 +86,7 @@ and the surfaces it mounted
 
 Verbosity is **not** a configuration key: it is `RUST_LOG`, read before anything else, and it is a
 process override — a deployment sets it as an environment variable, not in the file
-([`config.md`](../../api/config.md#variables-that-are-not-keys)). The chart renders one value into it:
+([`config.md`](../../api/config/every-key-continued-3.md#variables-that-are-not-keys)). The chart renders one value into it:
 
 ```yaml [my-values.yaml]
 orchestrator:

@@ -1,5 +1,5 @@
 //! `App::ask`: the application's half of the thread tool `ask_agent` (ADR 0026,
-//! [`docs/api/thread-tools-v1.md`](../../../../docs/api/thread-tools-v1.md#ask_agent)).
+//! [`docs/api/thread-tools-v1.md`](../../../../docs/api/thread-tools-v1/ask-agent.md#ask_agent)).
 //!
 //! The thread-tools endpoint verified a token and hands the call here. Nothing is written until
 //! every check has passed, and the rules that decide whether the job may ask (who may be asked,

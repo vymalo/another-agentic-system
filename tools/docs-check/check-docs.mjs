@@ -21,7 +21,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
-import { readContractTable, readExtensionIndex, STATUS_PATTERN, visibleLines } from '../../docs/.vitepress/extension-index.mjs';
+import { CONTRACT_TABLE_PAGES, EXTENSION_INDEX_PAGES, readContractTable, readExtensionIndex, STATUS_PATTERN, visibleLines } from '../../docs/.vitepress/extension-index.mjs';
 
 const root = process.cwd();
 // dist: the site's build output, which holds a generated .md per page (vitepress-plugin-llms), not sources.
@@ -169,6 +169,7 @@ function conflictMarkers(src) {
   return { found, unclosed: opened };
 }
 
+const mixedFound = new Map();
 for (const file of markdownFiles(root)) {
   const rel = path.relative(root, file);
   const src = fs.readFileSync(file, 'utf8');
@@ -211,8 +212,11 @@ for (const file of markdownFiles(root)) {
   if (relPosix.startsWith('docs/') && !isDatedRecord(relPosix)) {
     const noFences = src.replace(/```[\s\S]*?```/g, blank);
     const found = [...noFences.matchAll(PATH_LINE)].filter((m) => !/(?:https?:)?\/\//.test(noFences.slice(Math.max(0, m.index - 24), m.index)));
-    if (MIXED_PAGES.has(relPosix)) {
-      if (found.length === 0) failures.push(`${relPosix}:1 no longer carries a path:line: remove it from MIXED_PAGES (the list can only shrink)`);
+    // A page cut in parts (`page.md` and the folder `page/`) is one page here: its parts are mixed with it, and the
+    // list shrinks when none of them carries a path:line any more (checked after this loop).
+    const mixed = [...MIXED_PAGES].find((p) => relPosix === p || relPosix.startsWith(p.replace(/\.md$/, '/')));
+    if (mixed) {
+      mixedFound.set(mixed, (mixedFound.get(mixed) ?? 0) + found.length);
     } else {
       for (const m of found) {
         failures.push(`${relPosix}:${lineOf(src, m.index)} path:line in a page for people (${m[0]}): the evidence belongs in .agents/docs/${relPosix.slice('docs/'.length)}`);
@@ -261,6 +265,9 @@ for (const file of markdownFiles(root)) {
     }
   }
 }
+for (const page of MIXED_PAGES) {
+  if (!mixedFound.get(page)) failures.push(`${page}:1 no longer carries a path:line, nor do its parts: remove it from MIXED_PAGES (the list can only shrink)`);
+}
 
 // The extension contract pages say the status the index says (ANR-925). Each row of docs/api/extensions.md links its
 // contract page (A2UI: a section of agui.md); that page has exactly one `- **Status:**` line before its first section (or
@@ -275,11 +282,15 @@ let statuses = 0;
 const indexRel = path.join('docs', 'api', 'extensions.md');
 const apiDir = path.join(root, 'docs', 'api');
 if (fs.existsSync(path.join(root, indexRel))) {
-  const rows = readExtensionIndex(fs.readFileSync(path.join(root, indexRel), 'utf8'));
+  // The index is cut in two pages (EXTENSION_INDEX_PAGES); each row keeps the page it is on.
+  const rows = EXTENSION_INDEX_PAGES.flatMap((page) => {
+    const rel = path.join('docs', 'api', page);
+    return fs.existsSync(path.join(root, rel)) ? readExtensionIndex(fs.readFileSync(path.join(root, rel), 'utf8')).map((r) => ({ ...r, rel })) : [];
+  });
   if (!rows.length) failures.push(`${indexRel}:1 no extension table (| Extension | URI suffix | Status | …) found`);
   const listed = new Set();
   for (const row of rows) {
-    const at = `${indexRel}:${row.line}`;
+    const at = `${row.rel}:${row.line}`;
     if (row.malformed) {
       failures.push(`${at} ${row.malformed}`);
       continue;
@@ -327,19 +338,23 @@ if (fs.existsSync(path.join(root, indexRel))) {
   // The third copy: the contract table of api/README.md. A row of the index that links a section (A2UI) is not compared:
   // the README's row for that file is the whole page's, which is not the extension.
   const readmeRel = path.join('docs', 'api', 'README.md');
-  const readme = fs.existsSync(path.join(root, readmeRel)) ? readContractTable(fs.readFileSync(path.join(root, readmeRel), 'utf8')) : [];
+  // The contract table is cut in two pages too (CONTRACT_TABLE_PAGES); each row keeps the page it is on.
+  const readme = CONTRACT_TABLE_PAGES.flatMap((page) => {
+    const rel = path.join('docs', 'api', page);
+    return fs.existsSync(path.join(root, rel)) ? readContractTable(fs.readFileSync(path.join(root, rel), 'utf8')).map((c) => ({ ...c, rel })) : [];
+  });
   if (!readme.length) failures.push(`${readmeRel}:1 no contract table (| Page | What it is | Status |) found`);
-  for (const bad of readme.filter((c) => c.malformed)) failures.push(`${readmeRel}:${bad.line} ${bad.malformed}`);
+  for (const bad of readme.filter((c) => c.malformed)) failures.push(`${bad.rel}:${bad.line} ${bad.malformed}`);
   for (const row of readme.length ? rows.filter((r) => r.page && !r.page.anchor) : []) {
     const copies = readme.filter((c) => c.file === row.page.file);
-    const at = `${indexRel}:${row.line}`;
+    const at = `${row.rel}:${row.line}`;
     if (!copies.length) failures.push(`${readmeRel}:1 no row for ${row.page.file}; ${at} says ${row.status}`);
     for (const copy of copies) {
-      if (!copy.status) failures.push(`${readmeRel}:${copy.line} status does not start with an icon and word of the legend; ${at} says ${row.status}`);
-      else if (row.status && copy.status !== row.status) failures.push(`${readmeRel}:${copy.line} status is ${copy.status}, but ${at} says ${row.status}`);
+      if (!copy.status) failures.push(`${copy.rel}:${copy.line} status does not start with an icon and word of the legend; ${at} says ${row.status}`);
+      else if (row.status && copy.status !== row.status) failures.push(`${copy.rel}:${copy.line} status is ${copy.status}, but ${at} says ${row.status}`);
     }
   }
-  for (const name of fs.readdirSync(apiDir).filter((f) => f.endsWith('.md') && f !== 'README.md' && f !== 'extensions.md')) {
+  for (const name of fs.readdirSync(apiDir).filter((f) => f.endsWith('.md') && !CONTRACT_TABLE_PAGES.includes(f) && !EXTENSION_INDEX_PAGES.includes(f))) {
     const head = visibleLines(fs.readFileSync(path.join(apiDir, name), 'utf8')).join('\n').split(/^## /m)[0];
     const declares = /^# A2A extension:|^- \*\*(?:URI|A2A extension):\*\* `https:\/\/[^`]*\/a2a\/extensions\//m.test(head);
     if (declares && !listed.has(name)) failures.push(`docs/api/${name}:1 an extension contract page that ${indexRel} does not list`);
@@ -388,39 +403,10 @@ if (pairs === 0) failures.push('.agents/docs:1 no pair checked: the agents\' pag
 // counted: the changelog, licence texts, vendored skills (a `skills/` folder under a dot folder), the generated site, and
 // the agents' runtime prompts (dev/coder/agent/, dev/agents/, deploy/chart/files/), which are inputs, not docs. A page
 // still over the limit is named in OVER_LIMIT until it is split, and must leave the list once it is under it, so the
-// list can only shrink. The docs/api/ pages are there because tests and the site's tools read them as they are.
+// list can only shrink. A page cut in parts keeps its path and holds the first sections; its other sections are in a folder
+// named after it (docs/api/agui.md and docs/api/agui/).
 const PAGE_WORDS = 2400;
-const OVER_LIMIT = new Set([
-  'docs/api/README.md',
-  'docs/api/access-tier-v1.md',
-  'docs/api/agui.md',
-  'docs/api/attachments.md',
-  'docs/api/child-sessions-v1.md',
-  'docs/api/commands-v1.md',
-  'docs/api/config.md',
-  'docs/api/examples/README.md',
-  'docs/api/extensions.md',
-  'docs/api/history.md',
-  'docs/api/locale-v1.md',
-  'docs/api/mentions-v1.md',
-  'docs/api/model-injector.md',
-  'docs/api/model-relay-v1.md',
-  'docs/api/network-tier-v1.md',
-  'docs/api/projects-v1.md',
-  'docs/api/prompts-v1.md',
-  'docs/api/signed-tool-requests-v1.md',
-  'docs/api/signed-turns-v1.md',
-  'docs/api/steps-v1.md',
-  'docs/api/text-stream-v1.md',
-  'docs/api/thread-markdown-v1.md',
-  'docs/api/thread-search-v1.md',
-  'docs/api/thread-tools-v1.md',
-  'docs/api/ui-catalog-v1.md',
-  'docs/api/ui-catalog-v2.md',
-  'docs/api/uploads-v1.md',
-  'docs/api/usage-v1.md',
-  'docs/api/webhooks.md',
-]);
+const OVER_LIMIT = new Set([]);
 const notCounted = (relPosix) => /(^|\/)(CHANGELOG|LICEN[CS]E)[^/]*$/.test(relPosix)
   || /^third-party-licenses\//.test(relPosix)
   || /^\.[^/]+\/skills\//.test(relPosix)

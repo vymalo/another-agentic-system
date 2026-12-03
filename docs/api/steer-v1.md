@@ -77,7 +77,7 @@ The orchestrator reads the card on **every send** (never cached) and fails close
 listed exactly (no other version, no trailing slash, no other case). It carries no `params`. The extensions of a live card
 are read into one closed set (`KnownExtension::Steer`), and the AG-UI capabilities document lists the URI under `custom`,
 so the web can say "reads it at its next step" or "reads it after this turn" before the person sends
-([`agui.md`](agui.md#capabilities-document), updated by the pull request that builds this).
+([`agui.md`](agui/reading-a-shared-thread.md#capabilities-document), updated by the pull request that builds this).
 
 ## 2. Activation
 

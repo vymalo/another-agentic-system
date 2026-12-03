@@ -39,7 +39,7 @@ of its own ([ADR 0080, amendment](../../../docs/architecture/09-architecture-dec
 
 * `tests/vectors.rs`: **the worked example, byte for byte** (`tests/vectors/v1.json`: a throwaway seed, a request and the 379 bytes the real
   `cratestack-cose` 0.17.2 `sign_claims` wrote for them on 2026-11-02, and the same bytes in
-  [the contract page](../../../docs/api/signed-tool-requests-v1.md#worked-example); a test fails when the page and the file disagree);
+  [the contract page](../../../docs/api/signed-tool-requests-v1/time.md#worked-example); a test fails when the page and the file disagree);
   the receiving side accepting it, with the skew on both sides of the lifetime; **each check failing in its own place** (a missing, repeated,
   over-long or not-base64url header, a query, a `Content-Encoding`; another key, no key, a flipped bit in the signature, the payload and the
   protected header, trailing bytes, another tag, a cut object, a non-minimal head, a non-empty unprotected header, another algorithm;

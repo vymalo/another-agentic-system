@@ -15,7 +15,7 @@ implementation that speaks the network. The in-memory one, `MemoryToolServers`, 
 (`RelayTools` of `orch-surface-thread-tools`): the binary composes this client into it behind its feature `tool-relay`
 (default). The client side of `rmcp` is enabled in this crate's manifest only (the
 workspace entry has the server side, which the surfaces use). The server a person lists is the
-deployment's own (`toolServers` of the configuration, [`config.md`](../../../docs/api/config.md#toolservers)),
+deployment's own (`toolServers` of the configuration, [`config.md`](../../../docs/api/config/toolservers.md#toolservers)),
 never one a person or an agent typed.
 
 ## The full description

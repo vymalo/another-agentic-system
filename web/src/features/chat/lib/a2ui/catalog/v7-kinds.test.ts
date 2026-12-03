@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { readContract } from "../../../../../../mock/contract-page";
 import { duplicateIn, limitsIn, readChoices } from "../choices";
 import { checkValues } from "../choices-kinds";
 import { prepareSurface } from "../prepare";
@@ -139,10 +138,7 @@ describe("the schema of the five kinds", () => {
 });
 
 /** The fenced blocks of the contract page that carry a second word after `json`. */
-const doc = readFileSync(
-  path.resolve(import.meta.dirname, "../../../../../../../docs/api/ui-catalog-v1.md"),
-  "utf8",
-);
+const doc = readContract("ui-catalog-v1");
 const block = (kind: string): unknown => {
   const found = [...doc.matchAll(new RegExp(`\`\`\`json ${kind}\\n([\\s\\S]*?)\`\`\``, "g"))];
   expect(found.length, `one \`\`\`json ${kind} block in the contract`).toBe(1);

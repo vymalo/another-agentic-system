@@ -1,6 +1,11 @@
 // The table of docs/api/extensions.md, read once for both of its users: the Reference > Extensions group of the sidebar
 // (config.ts) and the status rule of tools/docs-check, which also reads the Status column of docs/api/README.md. No dependency, so the checker needs none of the site's packages.
 
+// Each table is cut in two pages, so that no page is over 2,400 words: a reader reads the pages in this order, the
+// rows of the first table then the rows of the second. The paths are relative to docs/api/.
+export const EXTENSION_INDEX_PAGES = ["extensions.md", "more-extensions.md"];
+export const CONTRACT_TABLE_PAGES = ["README.md", "more-contracts.md"];
+
 // The index's words, each with its icon (the legend in api/README.md#status-icons).
 export const STATUS_ICONS = { built: "✅", experimental: "🧪", partial: "⚠️", planned: "🚧", retired: "➖" };
 
@@ -99,12 +104,12 @@ export function readContractTable(source) {
 }
 
 // One row per extension: its line, name, status (or null if the cell does not start with a legend icon and word), the
-// cell itself, and the page its Contract column links first in this directory (`{ file, anchor }`, or null). A malformed
+// cell itself, and the page its Contract column links first in this directory or a folder of it (`{ file, anchor }`, or null). A malformed
 // row is `{ line, malformed, page: null }`.
 export function readExtensionIndex(source) {
   return tableRows(source, /^\|\s*Extension\s*\|\s*URI suffix\s*\|\s*Status\s*\|/).map(({ line, cells, malformed }) => {
     if (malformed) return { line, malformed, page: null };
-    const link = cells.at(-1).match(/\]\(([\w.-]+\.md)(?:#([^)]*))?\)/);
+    const link = cells.at(-1).match(/\]\(((?:[\w-][\w.-]*\/)*[\w.-]+\.md)(?:#([^)]*))?\)/);
     return {
       line,
       name: cells[0].replace(/\*\*/g, ""),
