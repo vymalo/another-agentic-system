@@ -1,7 +1,7 @@
 # Contributing to another-agentic-system
 
 Thank you for helping. This repository is the **orchestrator** (Rust, one Postgres event log) and the **chat surface**
-(Next.js) of a family of four repositories. The product roadmap, with every open piece of work as a GitHub issue,
+(Next.js) of a family of four repositories. This repository's roadmap, with every open piece of work as a GitHub issue,
 is in [`ROADMAP.md`](ROADMAP.md). Start there.
 
 ## Find something to work on
