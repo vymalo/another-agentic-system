@@ -255,7 +255,7 @@ The coder, the chat and the researcher are not reachable from an orchestrator ru
 
 ## Roadmap and contributing
 
-- [`ROADMAP.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/ROADMAP.md): where the project is going (milestones M1 to M5), what is left, and what you can pick up.
+- [`ROADMAP.md`](ROADMAP.md): where the project is going (milestones M1 to M5), what is left, and what you can pick up.
   Every piece of work is a GitHub issue.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): how to build, test and open a pull request.
 - [`SECURITY.md`](SECURITY.md): how to report a vulnerability privately.
