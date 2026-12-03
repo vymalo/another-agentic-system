@@ -98,8 +98,8 @@ not tried with the `0.9.0` package.
 ## 2. Keycloak
 
 The chart signs people in with a confidential Keycloak client named `another-agentic`. The exports are in
-`deploy/keycloak/` and hold no secret. The export of this client carries the host of this repository's own deployment
-(so do the web, Android and iOS clients, which this page does not use), so write your host into a copy first. (Ran.)
+`deploy/keycloak/` and hold no secret. The export of this client carries the host of this repository's own deployment, so write your host into a copy
+first. So do the web, Android and iOS clients, which this page does not use. (Ran.)
 
 ```sh [terminal]
 APP_HOST=agentic.example.com
@@ -155,6 +155,7 @@ openssl rand -hex 16   # oauth2_cookie_secret
 Write the six properties **before** you install: one missing property stops the whole Secret from syncing.
 
 ::: in-depth Where that rule comes from, and how you write the properties
+
 That is External Secrets behaviour as [the chart's README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-key-of-the-stored-secrets-adr-0046-slice-3)
 and its `values.yaml` state it; *unverified* here: there was no cluster. How you
 write them depends on your store, so this page has no command for it (***unverified***). The chart's own deployment
@@ -208,8 +209,8 @@ externalSecrets:
 `ingress.className`. All keys: [Values](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#values). To add the coder later:
 [The coder](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-coder).
 
-Check the file before you touch the cluster. All three ran with Helm 4.3.2: the lint passed with one note that the
-chart has no icon, the render succeeded, and the dry run printed `DESCRIPTION: Dry run complete` near the top of its
+Check the file before you touch the cluster. All three ran with Helm 4.3.2. The lint passed with one remark: the
+chart has no icon. The render succeeded. The dry run printed `DESCRIPTION: Dry run complete` near the top of its
 output, which ends with the chart's notes. They check the chart and your
 values, **not** your cluster.
 

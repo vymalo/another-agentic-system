@@ -6,8 +6,8 @@ sidebarTitle: "6 · Runtime view"
 
 ## How a job flows
 
-**Target design** (MVP steps 3–7; steps 1–2 exist, see [As built](#); the verify and rework part
-of it for one agent is [designed in more detail below](#)). The built system
+**Target design** (MVP steps 3–7). Steps 1–2 exist: see [As built](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/architecture.md#as-built).
+The verify and rework part of it for one agent is [designed in more detail below](#verifying-the-rework-loop-and-attempts). The built system
 delegates a whole thread to one agent; this is the multi-agent flow it grows into.
 
 ```mermaid
@@ -47,7 +47,7 @@ sequenceDiagram
 ## Job lifecycle
 
 **Target design.** The built states are the subset `queued`, `working`, `blocked`, `done`, `failed`
-and `cancelled` ([Thread state](#)); planning, verifying and reviewing arrive with MVP
+and `cancelled` ([Thread state](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/architecture.md#thread-state)); planning, verifying and reviewing arrive with MVP
 steps 3–5.
 
 ```mermaid
@@ -79,19 +79,25 @@ The two backward edges (checks fail → rework, change requests → rework) carr
 concrete findings and are bounded by budgets (attempts, wall clock, tokens).
 Exhausting a budget ends in `Failed` with the findings in the chat — never a
 silent "done". A finished job is not the end of the thread: the next message starts the next job
-([Thread state](#)).
+([Thread state](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/architecture.md#thread-state)).
 
 ### Verifying, the rework loop and attempts
 
-**Partly built** (designed 2026-09-30; the core, the configuration and the AG-UI projection are built for
-the agent's own checks, MVP slices 2 and 3, and the verifier agent is built, slice 10; CI is built, slices 6 and 9,
-and the web draws the gate, slices 4 and 8).
+**Partly built**, designed 2026-09-30:
+
+- the core, the configuration and the AG-UI projection are built for the agent's own checks (MVP slices 2 and 3);
+- the verifier agent is built (slice 10);
+- CI is built (slices 6 and 9), and the web draws the gate (slices 4 and 8).
+
+
 [ADR 0018](09-architecture-decisions.md) makes the `Verifying` edges above
 concrete for the single-agent thread that exists today, and
 [ADR 0016](09-architecture-decisions.md) holds the job ledger they need
-(`threads.job`). It differs from the target diagram in three ways: there is no `Reworking` state (a
-rework is `Queued` or `Working` with `attempt > 1`); a timeout in `Verifying` goes to `Blocked`, not
-`Failed`, and spends no attempt; and `Reviewing` is not part of it (step 5).
+(`threads.job`). It differs from the target diagram in three ways:
+
+- there is no `Reworking` state: a rework is `Queued` or `Working` with `attempt > 1`;
+- a timeout in `Verifying` goes to `Blocked`, not `Failed`, and spends no attempt;
+- `Reviewing` is not part of it (step 5).
 
 ```mermaid
 sequenceDiagram
@@ -145,23 +151,27 @@ stateDiagram-v2
 ::: in-depth The gate verifies only pushed work
 
 The gate verifies **only pushed work** ([ADR 0018](09-architecture-decisions.md),
-2026-10-04, completed 2026-10-07 by [a status note](09-architecture-decisions.md)): an agent that finishes an attempt with no `branch` artifact gave an answer (a question, a demo, a
-"hi", an investigation), and the thread is `Done` with no rework and no `check_result`, whatever else it reported, in any job of the
-thread. A `branch` artifact the gate cannot use, and a rework of a commit that was pushed, still fail. A failing check that fails
+2026-10-04, completed 2026-10-07 by [a status note](09-architecture-decisions.md)). An agent that finishes an attempt
+with no `branch` artifact gave an answer: a question, a demo, a "hi", an investigation. The thread is then `Done` with
+no rework and no `check_result`, whatever else it reported, in any job of the thread. A `branch` artifact the gate cannot use, and a rework of a commit that was pushed, still fail. A failing check that fails
 on the base commit too (the agent marks it `preexisting`) does not fail the work.
 
 :::
 
 ::: in-depth Sources, attempts and what the chat shows
 
-Three sources can be required, in any combination: CI on the pushed commit (a signed webhook,
-[ADR 0017](09-architecture-decisions.md)), the agent's own reported checks, and a verifier
-agent. The default gate is empty, which is today's behaviour. The attempts are 3 by default, raised no
+A gate can require three sources, in any combination:
+
+- CI on the pushed commit, by a signed webhook ([ADR 0017](09-architecture-decisions.md));
+- the agent's own reported checks;
+- a verifier agent.
+
+The default gate is empty, which is today's behaviour. The attempts are 3 by default, raised no
 higher than 10; a target or a thread may add sources, never remove one its target requires. The gate
-applies to **each job** of a thread (attempts start again at 1 with a new job), while verifications are counted
-per thread ([ADR 0020](09-architecture-decisions.md)). The chat
-shows the pill **Checking the work…** while the gate runs; its checks (with the findings of a failed one), the CI reports and each rework
-("Checks failed — trying again (2/3)") are steps in the **Activity** tab of the side panel, and the header has no attempt counter
-([`api/agui.md`](../api/agui.md) carries the `vymalo.check`, `vymalo.rework` and `vymalo.ci` activities).
+applies to **each job** of a thread: attempts start again at 1 with a new job. Verifications are counted per thread
+([ADR 0020](09-architecture-decisions.md)). The chat shows the pill **Checking the work…** while the gate runs.
+Its checks, with the findings of a failed one, are steps in the **Activity** tab of the side panel. So are the CI
+reports and each rework ("Checks failed — trying again (2/3)"). The header has no attempt counter.
+[`api/agui.md`](../api/agui.md) carries the `vymalo.check`, `vymalo.rework` and `vymalo.ci` activities.
 
 :::
