@@ -131,8 +131,8 @@ render instead of producing a route that forwards the client's own Authorization
 {{- if and .Values.externalSecrets.enabled (not (and (kindIs "string" .Values.injector.broker.tokenProperty) .Values.injector.broker.tokenProperty)) -}}
 {{- fail "injector.broker.tokenProperty is required with externalSecrets.enabled: the AWS property of the injector's own token" -}}
 {{- end -}}
-{{- if not (and (kindIs "float64" .Values.injector.broker.cacheTtlSecs) (ge (int .Values.injector.broker.cacheTtlSecs) 1) (le (int .Values.injector.broker.cacheTtlSecs) 30)) -}}
-{{- fail (printf "injector.broker.cacheTtlSecs must be a number between 1 and 30 (the lease is at most 30 s), got %v" .Values.injector.broker.cacheTtlSecs) -}}
+{{- if hasKey .Values.injector.broker "cacheTtlSecs" -}}
+{{- fail "injector.broker.cacheTtlSecs is gone (ADR 0084, amended 2026-12-03): a lease is answered for the agent's thread token, never cached by run id. Remove the key" -}}
 {{- end -}}
 {{- /* The person's balance (ADR 0084 decision 7) is optional since the bridge of ADR 0101 (amended 2026-11-30): with no URL
 nothing reads it and the model gateway's own limiter is the one check. Set, every part of it is validated. */ -}}
@@ -452,6 +452,36 @@ policy that never admits the whole namespace by accident. */ -}}
 {{- fail "orchestrator.internal.meter.matchLabels is required when the meter may reach the run routes: an empty selector admits every pod of the namespace" -}}
 {{- end -}}
 {{- end -}}
+{{- /* The model gateway (ADR 0084, amended 2026-12-03): answered the person's `sub` as the payer of a run. */ -}}
+{{- if not (kindIs "bool" .Values.orchestrator.internal.gateway.enabled) -}}
+{{- fail (printf "orchestrator.internal.gateway.enabled must be true or false, got %v" .Values.orchestrator.internal.gateway.enabled) -}}
+{{- end -}}
+{{- if .Values.orchestrator.internal.gateway.enabled -}}
+{{- if ne (toString .Values.auth.userClaim) "sub" -}}
+{{- fail (printf "orchestrator.internal.gateway.enabled needs auth.userClaim: sub, got %q: the gateway is answered the identity provider's sub as the payer, never an e-mail address (ADR 0108)" (toString .Values.auth.userClaim)) -}}
+{{- end -}}
+{{- if not (and (kindIs "string" .Values.orchestrator.internal.gateway.tokenProperty) .Values.orchestrator.internal.gateway.tokenProperty) -}}
+{{- fail "orchestrator.internal.gateway.tokenProperty is required when the gateway may ask: the AWS property of its token" -}}
+{{- end -}}
+{{- if has (toString .Values.orchestrator.internal.gateway.tokenProperty) $seen -}}
+{{- fail "orchestrator.internal.gateway.tokenProperty names a token another caller of the run routes already has: each caller has its own" -}}
+{{- end -}}
+{{- if and .Values.orchestrator.internal.meter.enabled (eq (toString .Values.orchestrator.internal.gateway.tokenProperty) (toString .Values.orchestrator.internal.meter.tokenProperty)) -}}
+{{- fail "orchestrator.internal.gateway.tokenProperty is the meter's: each caller has its own" -}}
+{{- end -}}
+{{- if and .Values.injector.enabled (eq (toString .Values.orchestrator.internal.gateway.tokenProperty) (toString .Values.injector.broker.tokenProperty)) -}}
+{{- fail "orchestrator.internal.gateway.tokenProperty is the injector's: each caller has its own" -}}
+{{- end -}}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" (toString .Values.orchestrator.internal.gateway.namespace)) -}}
+{{- fail "orchestrator.internal.gateway.namespace is required when the gateway may reach the run routes, and is a namespace name" -}}
+{{- end -}}
+{{- if not (kindIs "map" .Values.orchestrator.internal.gateway.matchLabels) -}}
+{{- fail "orchestrator.internal.gateway.matchLabels must be a map of labels" -}}
+{{- end -}}
+{{- if not .Values.orchestrator.internal.gateway.matchLabels -}}
+{{- fail "orchestrator.internal.gateway.matchLabels is required when the gateway may reach the run routes: an empty selector admits every pod of the namespace" -}}
+{{- end -}}
+{{- end -}}
 {{- if .Values.orchestrator.internal.injector.enabled -}}
 {{- if ne (toString .Values.auth.userClaim) "sub" -}}
 {{- fail (printf "orchestrator.internal.injector.enabled needs auth.userClaim: sub, got %q: the lease names the person's sub as the account, and an e-mail address is refused (422 account_not_opaque) on every call (ADR 0108)" (toString .Values.auth.userClaim)) -}}
@@ -470,6 +500,8 @@ policy that never admits the whole namespace by accident. */ -}}
 {{- fail "orchestrator.internal.injector.enabled needs orchestrator.internal.enabled" -}}
 {{- else if .Values.orchestrator.internal.meter.enabled -}}
 {{- fail "orchestrator.internal.meter.enabled needs orchestrator.internal.enabled" -}}
+{{- else if .Values.orchestrator.internal.gateway.enabled -}}
+{{- fail "orchestrator.internal.gateway.enabled needs orchestrator.internal.enabled" -}}
 {{- end -}}
 {{- /* The deployment's own values: no defaults, so a forgotten one is an error. */ -}}
 {{- if not .Values.host -}}

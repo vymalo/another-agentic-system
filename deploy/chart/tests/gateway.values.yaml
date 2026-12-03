@@ -1,0 +1,13 @@
+# Layered over examples/netcup.values.yaml and internal.values.yaml by the checks (render-check.sh): the deployment's model
+# gateway on the run routes (ADR 0084, amended 2026-12-03), with its token's AWS property and its pods admitted to the port.
+# The gateway is answered the identity provider's `sub` as a run's payer, so the layer reads it. Not a deployment's values.
+auth:
+  userClaim: sub
+orchestrator:
+  internal:
+    gateway:
+      enabled: true
+      tokenProperty: internal_gateway_token
+      namespace: model-gateway
+      matchLabels:
+        app.kubernetes.io/name: model-gateway

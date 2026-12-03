@@ -142,6 +142,16 @@ spec:
             matchLabels:
               {{- toYaml .Values.orchestrator.internal.injector.matchLabels | nindent 14 }}
         {{- end }}
+        {{- if .Values.orchestrator.internal.gateway.enabled }}
+        # The model gateway (ADR 0084, amended 2026-12-03): it asks which account pays for a run, with the agent's thread token,
+        # and nothing else. Its token, not this rule, says it may; the rule says only its pods can reach the port.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.orchestrator.internal.gateway.namespace | quote }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.orchestrator.internal.gateway.matchLabels | nindent 14 }}
+        {{- end }}
         {{- if .Values.orchestrator.internal.meter.enabled }}
         # The operator's pod-minute meter (ADR 0108): it asks `GET /internal/runs/{run}/account` and nothing else. Its token,
         # not this rule, says it may; the rule says only its pods can reach the port.

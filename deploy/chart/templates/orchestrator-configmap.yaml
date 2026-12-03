@@ -78,6 +78,10 @@ data:
         {{- if .Values.orchestrator.internal.meter.enabled }}
         meter: { file: /run/secrets/orchestrator/internal-meter-token }
         {{- end }}
+        {{- if .Values.orchestrator.internal.gateway.enabled }}
+        {{- /* The model gateway's token (ADR 0084, amended 2026-12-03): the payer of a run, with the run's thread token. */}}
+        gateway: { file: /run/secrets/orchestrator/internal-gateway-token }
+        {{- end }}
         {{- if .Values.injector.enabled }}
         {{- /* The injector's token (ADR 0084 decision 2): the same AWS property the injector's Secret reads, so the AuthConfig's
                lease lookup is the one caller of that name. Without this key every lookup is a 401. */}}

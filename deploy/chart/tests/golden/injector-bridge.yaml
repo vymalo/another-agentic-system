@@ -87,15 +87,20 @@ spec:
 # The injector's contract, and the only place the model credential and the caller's account are decided:
 #  1. identify the agent: a TokenReview of its service-account token (`agentIdentity.mode: tokenReview`), or, in the
 #     bridge mode `anonymous`, nobody: the NetworkPolicy at the end of this file admits only the agents' pods;
-#  2. ask the broker's run-lease route for the run named by `X-Run-Id`, with the injector's own token;
-#  3. cache that answer per run for at most the lease;
+#  2. ask the broker's run-lease route for the run named by `X-Run-Id`, with the injector's own token, forwarding the
+#     agent's thread token (`X-Thread-Token`, the `thread-tools/v1` token the orchestrator minted for the thread): since
+#     ADR 0084's amendment of 2026-12-03 the run id is no longer a bare selector, and the broker lends the lease only when the
+#     token verifies and names the lease's thread and agent, so an agent spends only on the threads it was given;
+#  3. never cache that answer by the run id: an answer cached for a run would be lent to the next caller that names the same
+#     run with any token. Each call asks the broker (one internal call per model call);
 #  4. (only with `injector.budget.url`) read the person's balance from the ledger's budget read, with the lease's account id and the injector's own
 #     secret — a READ, never a debit (ADR 0084 decision 7);
 #  5. add `Authorization`, the account header (`injector.accountHeader`, `x-account-id` by default) and, with a budget,
 #     `x-budget-remaining` upstream only. Envoy Gateway applies the
 #     ok_response headers and replaces a client-sent header of the same name (verified 2026-11-24: exactly one header
 #     at the upstream), so a client cannot choose its own balance either;
-#  6. deny when the lease carries no token or no account id, or when the balance could not be read. A refused lookup
+#  6. deny when the request carries no run id or no thread token, when the lease carries no token or no account id, or when
+#     the balance could not be read. A refused lookup
 #     (the broker's 410/404) leaves the metadata unset and Authorino still applies the ok_response headers, so without
 #     these rules the gateway receives `Authorization: Bearer` (an empty token) — unusable, but still a header — or an
 #     empty `x-account-id`. Denied, a run with no usable lease reaches no gateway at all (ANR-662, ANR-667; verified
@@ -139,9 +144,12 @@ spec:
       anonymous: {}
   metadata:
     "lease":
-      # A request without a run id is denied below; do not call the broker with an empty run.
+      # A request without a run id or a thread token is denied below; do not call the broker without them.
       when:
         - selector: request.headers.x-run-id
+          operator: neq
+          value: ""
+        - selector: request.headers.x-thread-token
           operator: neq
           value: ""
       http:
@@ -150,19 +158,28 @@ spec:
         headers:
           Accept:
             value: application/json
+          # The agent's thread token, as it sent it: the broker verifies it and lends the lease only for its thread and
+          # agent (ADR 0084, amended 2026-12-03). It is never logged by the broker and the filter below removes it before
+          # the model endpoint.
+          X-Thread-Token:
+            selector: request.headers.x-thread-token
         # The injector's own token, presented as `Authorization: Bearer <token>` (the default credentials placeholder).
         sharedSecretRef:
           name: another-agentic-injector-broker
           key: token
-      cache:
-        key:
-          selector: request.headers.x-run-id
-        ttl: 30
+      # No `cache`: see step 3 above. A lease answer is valid for the presenter of the token, not for the run id.
   authorization:
     "run-id":
       patternMatching:
         patterns:
           - selector: request.headers.x-run-id
+            operator: neq
+            value: ""
+    # The run id alone opens nothing (ADR 0084, amended 2026-12-03): a call without the thread's token reaches no broker.
+    "thread-token":
+      patternMatching:
+        patterns:
+          - selector: request.headers.x-thread-token
             operator: neq
             value: ""
     # A refused lookup leaves the metadata unset, and Authorino still applies the ok_response headers above: without
@@ -258,6 +275,42 @@ spec:
       name: another-agentic-injector
   connection:
     bufferLimit: 50Mi
+
+---
+# Source: another-agentic-system/templates/injector.yaml
+# One Envoy Lua filter on the generated route, later in the chain than ext-auth (Envoy Gateway v1.10 orders ext_authz 6
+# and lua 13, verified in its `internal/xds/translator/httpfilters.go`). Envoy Gateway accepts one EnvoyExtensionPolicy per
+# target, so both of its jobs are here:
+#  - always: it removes `x-thread-token`, so the agent's thread token reaches the broker (the AuthConfig forwards it) and
+#    never the model endpoint (ADR 0084, amended 2026-12-03);
+#  - with a budget: the 402 a spent balance earns, which Authorino cannot produce per rule: its denial status is one code
+#    for the whole authorization phase (v0.26.4 `response.unauthorized.code`, 300-599). A zero balance denied there would
+#    make a refused lease a 402 too. Authorino therefore lets the request through carrying the balance it read on
+#    `x-budget-remaining`, and this filter refuses a spent balance with 402 before the router calls the model. It also
+#    removes the header, so the person's balance never reaches the model endpoint. An absent or non-numeric header is
+#    refused too (503): the filter fails closed even if it runs without the authorizer's rule.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyExtensionPolicy
+metadata:
+  name: another-agentic-injector-request
+  labels:
+    app.kubernetes.io/name: another-agentic-system
+    app.kubernetes.io/instance: another-agentic-system
+    app.kubernetes.io/component: injector
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: another-agentic-system
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: another-agentic-injector
+  lua:
+    - type: Inline
+      inline: |
+        function envoy_on_request(handle)
+          local headers = handle:headers()
+          headers:remove("x-thread-token")
+        end
 
 ---
 # Source: another-agentic-system/templates/injector.yaml

@@ -170,9 +170,9 @@ injector:
   broker:
     url: ""
     tokenProperty: ""
-    # How long Authorino may cache one run's lease, keyed by run id. The lease itself is at most 30 s; a larger TTL
-    # is refused.
-    cacheTtlSecs: 30
+    # No cache of the lease: since ADR 0084's amendment of 2026-12-03 a lease is answered for the agent's thread token,
+    # not for the run id, so an answer cached by run id would be lent to anyone naming the run. `cacheTtlSecs` is gone
+    # and the chart refuses it.
   # The header the injector stamps the person's account id into, upstream only. A client's own copy is replaced. A
   # production gateway strips `x-account-id` from every request at its edge, so there set another name (for example
   # `x-injected-account`) and have the gateway read it. Lower case, an HTTP header name.
@@ -368,6 +368,17 @@ orchestrator:
     # it presents, never a value of this chart, at least 32 bytes and not another caller's. The meter is another chart's, so
     # its namespace and labels are values, and an empty selector is refused.
     meter:
+      enabled: false
+      tokenProperty: ""
+      namespace: ""
+      matchLabels: {}
+    # The deployment's model gateway, when it verifies an agent's signed model calls itself (ADR 0084, amended 2026-12-03): it
+    # asks `GET /internal/runs/{run}/lease` which account pays for a run, forwarding the agent's thread token, and is answered
+    # the account and never the model credential. OFF by default. It is answered the `sub`, so it needs `auth.userClaim: sub`.
+    # The token is the property of the AWS secret (`externalSecrets.key`) whose value it presents, never a value of this chart,
+    # at least 32 bytes and not another caller's. The gateway is another chart's, so its namespace and labels are values, and an
+    # empty selector is refused.
+    gateway:
       enabled: false
       tokenProperty: ""
       namespace: ""

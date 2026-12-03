@@ -2849,6 +2849,27 @@ refused_says "injector.enabled needs auth.userClaim: sub" "the injector with an 
 refused_says "orchestrator.internal.injector.enabled needs auth.userClaim: sub" "the run routes' injector peer with an e-mail claim" -f "$internal_values" --set auth.userClaim=email
 refused_says "orchestrator.internal.injector.matchLabels must be a map" "an injector selector that is a list, not a map" -f "$internal_values" --set 'orchestrator.internal.injector.matchLabels={a,b}'
 refused_says "orchestrator.internal.meter.enabled must be true or false" "a meter switch that is not a boolean" -f "$internal_values" -f "$meter_values" --set orchestrator.internal.meter.enabled=yes
+# ---- The model gateway on the run routes (ADR 0084, amended 2026-12-03): off by default, on by values, only with `sub` -------
+gateway_values="$chart/tests/gateway.values.yaml"
+render -f "$internal_values"
+config_of config.yaml "$cfg"
+check "gateway off by default: no gateway key, token, mount or selector anywhere" sh -c "! grep -Eq '^    gateway:' '$cfg' && ! grep -Eq 'internal-gateway-token|internal_gateway_token' '$out'"
+check "values.yaml: orchestrator.internal.gateway.enabled is false by default" sh -c "awk '/^  internal:/{i=1} i && /^    gateway:/{m=1} m && /^      enabled:/{print \$2; exit}' \"$chart/values.yaml\" | grep -qx false"
+render -f "$internal_values" -f "$gateway_values"
+config_of config.yaml "$cfg"
+check "gateway on: the config declares server.internal.gateway as a { file } reference" cfg_has '^    gateway: \{ file: /run/secrets/orchestrator/internal-gateway-token \}$'
+check "gateway on: the orchestrator's Secret carries the gateway's token, by AWS property" dhas ExternalSecret another-agentic-orchestrator 'internal_gateway_token'
+check "gateway on: the pod mounts the token where the config reads it" out_all '^              - key: internal-gateway-token$' '^                path: internal-gateway-token$'
+check "gateway on: the port admits the gateway's pods by namespace and labels" out_all '^              kubernetes.io/metadata.name: "model-gateway"$' '^              app.kubernetes.io/name: model-gateway$'
+check "gateway on: every secret key of the configuration is still a reference" test -z "$(plain_secret_in_config)"
+refused_says "orchestrator.internal.gateway.enabled needs auth.userClaim: sub" "a gateway with an e-mail claim (it is answered the sub as the payer)" -f "$internal_values" -f "$gateway_values" --set auth.userClaim=email
+refused_says "orchestrator.internal.gateway.enabled needs orchestrator.internal.enabled" "a gateway without orchestrator.internal" --set orchestrator.internal.gateway.enabled=true --set auth.userClaim=sub --set orchestrator.internal.gateway.tokenProperty=internal_gateway_token --set orchestrator.internal.gateway.namespace=gw --set orchestrator.internal.gateway.matchLabels.a=b
+refused_says "orchestrator.internal.gateway.tokenProperty is required" "a gateway without a token property" -f "$internal_values" -f "$gateway_values" --set orchestrator.internal.gateway.tokenProperty=
+refused_says "names a token another caller" "a gateway naming the orchestrator's own token" -f "$internal_values" -f "$gateway_values" --set orchestrator.internal.gateway.tokenProperty=internal_orchestrator_token
+refused_says "is the meter's" "a gateway naming the meter's token" -f "$internal_values" -f "$meter_values" -f "$gateway_values" --set orchestrator.internal.gateway.tokenProperty=internal_meter_token
+refused_says "orchestrator.internal.gateway.namespace is required" "a gateway without a namespace" -f "$internal_values" -f "$gateway_values" --set orchestrator.internal.gateway.namespace=
+refused_says "orchestrator.internal.gateway.matchLabels" "a gateway without a selector" -f "$internal_values" -f "$gateway_values" --set orchestrator.internal.gateway.matchLabels=null
+refused_says "orchestrator.internal.gateway.enabled must be true or false" "a gateway switch that is not a boolean" -f "$internal_values" -f "$gateway_values" --set orchestrator.internal.gateway.enabled=yes
 # ---- The platform's agent registry (ANR-685): off by default, on by values ---------------------------------------------------
 registry_values="$chart/tests/registry.values.yaml"
 render
@@ -2992,11 +3013,15 @@ check "injector on: the orchestrator mounts a projected token for its own model 
 check "injector on: the orchestrator's model key is that projected token, read from its file" dhas ConfigMap another-agentic-orchestrator 'apiKey: \{ file: /var/run/secrets/model-injector/token \}'
 check "injector on: the lease lookup is the broker's run route, keyed by X-Run-Id" dhas AuthConfig another-agentic-injector 'url: "http://another-agentic-orchestrator.another-agentic-system.svc:8081/internal/runs/\{request.headers.x-run-id\}/lease"'
 check "injector on: the lookup presents the injector's own token from a Secret, never a value" dhas AuthConfig another-agentic-injector 'name: another-agentic-injector-broker'
-injector_lease_cached() {
-  doc AuthConfig another-agentic-injector > "$inj"
-  all_in "$inj" '^          selector: request.headers.x-run-id$' '^        ttl: 30$'
+injector_lease_uncached() {
+  doc AuthConfig another-agentic-injector > "$inj" &&
+    awk '
+      /^    "lease":$/ { l = 1 }
+      /^    "budget":$/ { l = 0 }
+      l && /^      cache:$/ { cached = 1 }
+      END { exit cached }' "$inj"
 }
-check "injector on: the lease is cached per run, no longer than the lease" injector_lease_cached
+check "injector on: the lease is never cached (ADR 0084, amended 2026-12-03: it is answered for the thread token, not the run id)" injector_lease_uncached
 injector_response_headers() {
   doc AuthConfig another-agentic-injector | awk '
     /^  response:$/ { res = 1 }
@@ -3048,7 +3073,7 @@ check "injector on: the budget read is the ledger's route, keyed by the lease's 
 injector_budget_after_lease() {
   doc AuthConfig another-agentic-injector > "$inj" &&
     awk '
-      /^        ttl: 30$/ { lease = NR }
+      !lease && /^    "lease":$/ { lease = NR }
       /^      priority: 1$/ { budget = NR }
       END { exit !(lease && budget && lease < budget) }' "$inj"
 }
@@ -3072,7 +3097,7 @@ injector_budget_header() {
 }
 check "injector on: the balance reaches the gateway's filter as a selector, never a literal" injector_budget_header
 injector_402_filter() {
-  doc EnvoyExtensionPolicy another-agentic-injector-balance > "$inj" &&
+  doc EnvoyExtensionPolicy another-agentic-injector-request > "$inj" &&
     all_in "$inj" \
       '^      name: another-agentic-injector$' \
       '^kind: EnvoyExtensionPolicy$' \
@@ -3094,7 +3119,10 @@ check "injector on: the objects are the golden's, byte for byte" sh -c "sh \"$ch
 check "injector: no GatewayClass is required" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.gatewayClassName=
 check "injector: no upstream is refused" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.upstream.url=
 check "injector: no model is refused" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.model=
-check "injector: a cache longer than the 30 s lease is refused" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.broker.cacheTtlSecs=60
+check "injector: a lease cache by run id is refused (ADR 0084, amended 2026-12-03: a lease is the thread token's, not the run id's)" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.broker.cacheTtlSecs=30
+check "injector on: the lease lookup forwards the agent's thread token and asks without one is refused" out_all '^          X-Thread-Token:$' '^            selector: request.headers.x-thread-token$' '^    "thread-token":$'
+check "injector on: no lease answer is cached by run id" sh -c "! grep -A3 '^      cache:' \"$out\" | grep -q 'request.headers.x-run-id'"
+check "injector on: the thread token never reaches the model endpoint (the filter removes it)" out_all 'headers:remove\("x-thread-token"\)'
 check "injector: a token property is required with ExternalSecrets" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.broker.tokenProperty=
 check "injector: no ledger URL is allowed since the bridge (ADR 0101, amended 2026-11-30): the model gateway's limiter is the one check" renders -f "$injector_values" --set injector.budget.url=
 check "injector: a ledger URL with a path, query or credential is refused (the route is appended)" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.budget.url=https://ledger.example.invalid:8201/other
@@ -3109,7 +3137,8 @@ check "injector: ExternalSecrets off needs no token property (the deployment cre
 # ---- The bridge (ADR 0101, amended 2026-11-30): no budget read, the agents known by NetworkPolicy, a configurable account header ----
 bridge_values="$chart/tests/injector-bridge.values.yaml"
 render -f "$bridge_values"
-check "bridge: no budget lookup, no balance header and no Lua 402 filter anywhere" lacks '^kind: EnvoyExtensionPolicy$|injector-budget|budget/v1/remaining|^        "x-budget-remaining":|"budget-readable"'
+check "bridge: no budget lookup, no balance header and no Lua 402 filter anywhere" lacks 'model_locked|injector-budget|budget/v1/remaining|^        "x-budget-remaining":|"budget-readable"'
+check "bridge: the one Lua filter still removes the thread token before the model endpoint" dhas EnvoyExtensionPolicy another-agentic-injector-request 'headers:remove\("x-thread-token"\)'
 check "bridge: the AuthConfig asks no token (anonymous)" dhas AuthConfig another-agentic-injector '^      anonymous: \{\}$'
 check "bridge: no TokenReview anywhere" lacks '^      kubernetesTokenReview:$' 
 check "bridge: the account header is the configured one" dhas AuthConfig another-agentic-injector '^        "x-injected-account":$'
@@ -3126,7 +3155,7 @@ refused_says "injector.agentIdentity.mode must be tokenReview or anonymous" "an 
 refused_says "injector.accountHeader must be a lower-case HTTP header name" "an account header with upper case" -f "$bridge_values" --set injector.accountHeader=X-Account
 refused_says "injector.accountHeader must not be" "an account header that is Authorization" -f "$bridge_values" --set injector.accountHeader=authorization
 refused_says "injector.envoyNamespace must be a namespace name" "the anonymous mode with a bad Envoy namespace" -f "$bridge_values" --set injector.envoyNamespace=Bad_NS
-check "bridge: a budget URL turns the balance read back on, with the filter and the ledger secret" sh -c "helm template another-agentic-system '$chart' --namespace another-agentic-system -f '$base' -f '$bridge_values' --set injector.budget.url=http://ledger.example.invalid:8201 --set injector.budget.tokenProperty=injector_budget_token | grep -Eq 'kind: EnvoyExtensionPolicy'"
+check "bridge: a budget URL turns the balance read back on, with the filter and the ledger secret" sh -c "helm template another-agentic-system '$chart' --namespace another-agentic-system -f '$base' -f '$bridge_values' --set injector.budget.url=http://ledger.example.invalid:8201 --set injector.budget.tokenProperty=injector_budget_token | grep -Eq 'model_locked'"
 check "bridge: the TokenReview mode with a bad account header is refused too" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.accountHeader=Bad_Header
 render
 config_of config.yaml "$cfg"
