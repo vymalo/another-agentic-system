@@ -56,8 +56,9 @@
 #   * the ledger user's month is empty to begin with; two threads of `mock-usage` end `done`;
 #   * GET /api/me/usage, with no month and with the current UTC month named, answers 200 as JSON with `Cache-Control: no-store`, `tasks: 2`,
 #     the two models and the sandbox line above, currency EUR, a `prices` id of `sha256:` and sixteen hex digits, no unmeasured task, and
-#     `total` `0.003484`, `complete: false`, naming glm-5.3-mini;
-#   * another person reads an empty month that is complete (tasks 0, nothing listed, 0.000000) priced with the same table, and `?owner=` and
+#     `total` `0.003484`, `complete: false`, naming glm-5.3-mini, and `clients` (ADR 0119) of one line: `unknown`, 2 tasks, the two
+#     models' tokens added (8400 in, 480 out, 8880, reasoning 40, cached 2000): the scripts' requests carry no `x-edge-kind`;
+#   * another person reads an empty month that is complete (tasks 0, nothing listed, `clients: []`, 0.000000) priced with the same table, and `?owner=` and
 #     `?user=` are 400 for them (the route has no owner: nobody asks for another person's usage);
 #   * `?month=2026-13`, a month that is not `YYYY-MM` and a month twice are 400; no token is 401;
 #   * one of the two threads is deleted (204, and a 404 after), the purge of its files is awaited, and the answer is the same as before:
@@ -299,6 +300,10 @@ expected='{
     {"environment": "kubernetes", "cpuMillis": 250, "memoryBytes": 536870912, "commands": 24, "milliseconds": 162468, "price": "0.000564"}
   ],
   "unmeasured": [],
+  "clients": [
+    {"client": "unknown", "tasks": 2, "inputTokens": 8400, "outputTokens": 480, "totalTokens": 8880,
+     "reasoningTokens": 40, "cachedInputTokens": 2000}
+  ],
   "total": {
     "amount": "0.003484", "currency": "EUR", "complete": false,
     "unpriced": {"models": [{"provider": "openai", "model": "glm-5.3-mini"}], "sandbox": 0, "unmeasured": 0}
@@ -345,7 +350,7 @@ code=$(fetch "$bystander_header" /api/me/usage)
 expect "the bystander: 200" "$code" "200"
 expect "the bystander: an empty month that is complete, in the same currency and priced with the same table" \
   "$(jq -cS . "$tmp/body")" \
-  "$(jq -cnS --arg m "$month" --arg p "$prices_id" '{month: $m, currency: "EUR", prices: $p, tasks: 0, models: [], sandbox: [], unmeasured: [],
+  "$(jq -cnS --arg m "$month" --arg p "$prices_id" '{month: $m, currency: "EUR", prices: $p, tasks: 0, models: [], sandbox: [], unmeasured: [], clients: [],
      total: {amount: "0.000000", currency: "EUR", complete: true, unpriced: {models: [], sandbox: 0, unmeasured: 0}}}')"
 for q in "owner=$ledger_email" "user=$ledger_email" "owner=dev" "user=dev" "month=$month&owner=$ledger_email" "email=$ledger_email"; do
   expect "the bystander: ?$q is 400" "$(fetch "$bystander_header" "/api/me/usage?$q")" "400"
