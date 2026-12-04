@@ -5,7 +5,7 @@
       "priority": 1,
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -16,7 +16,18 @@
           {
             "contains": "[mock:title-slow]"
           }
-        ]
+        ],
+        "headers": {
+          "Prompt-User-Signature": {
+            "matches": "^[A-Za-z0-9_-]{16,}$"
+          },
+          "Prompt-Binding": {
+            "matches": "^[A-Za-z0-9_-]{16,}$"
+          },
+          "Authorization": {
+            "absent": true
+          }
+        }
       },
       "response": {
         "status": 200,
@@ -25,25 +36,29 @@
           "Content-Type": "application/json"
         },
         "jsonBody": {
-          "id": "chatcmpl-title-slow",
-          "object": "chat.completion",
-          "created": 1700000000,
+          "id": "resp-title-slow",
+          "object": "response",
+          "created_at": 1700000000,
+          "status": "completed",
           "model": "mock-title",
-          "system_fingerprint": "fp_mock",
-          "choices": [
+          "output": [
             {
-              "index": 0,
-              "message": {
-                "role": "assistant",
-                "content": "Slow mock title"
-              },
-              "logprobs": null,
-              "finish_reason": "stop"
+              "type": "message",
+              "id": "msg-title-slow",
+              "status": "completed",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "text": "Slow mock title",
+                  "annotations": []
+                }
+              ]
             }
           ],
           "usage": {
-            "prompt_tokens": 100,
-            "completion_tokens": 3,
+            "input_tokens": 100,
+            "output_tokens": 3,
             "total_tokens": 103
           }
         }
@@ -54,7 +69,7 @@
       "priority": 1,
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -65,7 +80,18 @@
           {
             "contains": "[mock:title-error]"
           }
-        ]
+        ],
+        "headers": {
+          "Prompt-User-Signature": {
+            "matches": "^[A-Za-z0-9_-]{16,}$"
+          },
+          "Prompt-Binding": {
+            "matches": "^[A-Za-z0-9_-]{16,}$"
+          },
+          "Authorization": {
+            "absent": true
+          }
+        }
       },
       "response": {
         "status": 500,
@@ -85,7 +111,7 @@
       "priority": 1,
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -96,7 +122,18 @@
           {
             "contains": "[mock:untitled]"
           }
-        ]
+        ],
+        "headers": {
+          "Prompt-User-Signature": {
+            "matches": "^[A-Za-z0-9_-]{16,}$"
+          },
+          "Prompt-Binding": {
+            "matches": "^[A-Za-z0-9_-]{16,}$"
+          },
+          "Authorization": {
+            "absent": true
+          }
+        }
       },
       "response": {
         "status": 200,
@@ -104,25 +141,29 @@
           "Content-Type": "application/json"
         },
         "jsonBody": {
-          "id": "chatcmpl-title-none",
-          "object": "chat.completion",
-          "created": 1700000000,
+          "id": "resp-title-none",
+          "object": "response",
+          "created_at": 1700000000,
+          "status": "completed",
           "model": "mock-title",
-          "system_fingerprint": "fp_mock",
-          "choices": [
+          "output": [
             {
-              "index": 0,
-              "message": {
-                "role": "assistant",
-                "content": "NONE"
-              },
-              "logprobs": null,
-              "finish_reason": "stop"
+              "type": "message",
+              "id": "msg-title-none",
+              "status": "completed",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "text": "NONE",
+                  "annotations": []
+                }
+              ]
             }
           ],
           "usage": {
-            "prompt_tokens": 100,
-            "completion_tokens": 1,
+            "input_tokens": 100,
+            "output_tokens": 1,
             "total_tokens": 101
           }
         }
@@ -136,7 +177,7 @@
       "newScenarioState": "said-in-chinese",
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -147,7 +188,18 @@
           {
             "contains": "[mock:title-chinese]"
           }
-        ]
+        ],
+        "headers": {
+          "Prompt-User-Signature": {
+            "matches": "^[A-Za-z0-9_-]{16,}$"
+          },
+          "Prompt-Binding": {
+            "matches": "^[A-Za-z0-9_-]{16,}$"
+          },
+          "Authorization": {
+            "absent": true
+          }
+        }
       },
       "response": {
         "status": 200,
@@ -155,25 +207,29 @@
           "Content-Type": "application/json"
         },
         "jsonBody": {
-          "id": "chatcmpl-title-zh-once",
-          "object": "chat.completion",
-          "created": 1700000000,
+          "id": "resp-title-zh-once",
+          "object": "response",
+          "created_at": 1700000000,
+          "status": "completed",
           "model": "mock-title",
-          "system_fingerprint": "fp_mock",
-          "choices": [
+          "output": [
             {
-              "index": 0,
-              "message": {
-                "role": "assistant",
-                "content": "绘图导出问题"
-              },
-              "logprobs": null,
-              "finish_reason": "stop"
+              "type": "message",
+              "id": "msg-title-zh-once",
+              "status": "completed",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "text": "绘图导出问题",
+                  "annotations": []
+                }
+              ]
             }
           ],
           "usage": {
-            "prompt_tokens": 100,
-            "completion_tokens": 6,
+            "input_tokens": 100,
+            "output_tokens": 6,
             "total_tokens": 106
           }
         }
@@ -184,7 +240,7 @@
       "priority": 1,
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -195,7 +251,18 @@
           {
             "contains": "[mock:title-zh]"
           }
-        ]
+        ],
+        "headers": {
+          "Prompt-User-Signature": {
+            "matches": "^[A-Za-z0-9_-]{16,}$"
+          },
+          "Prompt-Binding": {
+            "matches": "^[A-Za-z0-9_-]{16,}$"
+          },
+          "Authorization": {
+            "absent": true
+          }
+        }
       },
       "response": {
         "status": 200,
@@ -203,25 +270,29 @@
           "Content-Type": "application/json"
         },
         "jsonBody": {
-          "id": "chatcmpl-title-zh",
-          "object": "chat.completion",
-          "created": 1700000000,
+          "id": "resp-title-zh",
+          "object": "response",
+          "created_at": 1700000000,
+          "status": "completed",
           "model": "mock-title",
-          "system_fingerprint": "fp_mock",
-          "choices": [
+          "output": [
             {
-              "index": 0,
-              "message": {
-                "role": "assistant",
-                "content": "登录页面修复"
-              },
-              "logprobs": null,
-              "finish_reason": "stop"
+              "type": "message",
+              "id": "msg-title-zh",
+              "status": "completed",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "text": "登录页面修复",
+                  "annotations": []
+                }
+              ]
             }
           ],
           "usage": {
-            "prompt_tokens": 100,
-            "completion_tokens": 6,
+            "input_tokens": 100,
+            "output_tokens": 6,
             "total_tokens": 106
           }
         }
@@ -232,7 +303,7 @@
       "priority": 2,
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -240,7 +311,18 @@
               "equalTo": "mock-title"
             }
           }
-        ]
+        ],
+        "headers": {
+          "Prompt-User-Signature": {
+            "matches": "^[A-Za-z0-9_-]{16,}$"
+          },
+          "Prompt-Binding": {
+            "matches": "^[A-Za-z0-9_-]{16,}$"
+          },
+          "Authorization": {
+            "absent": true
+          }
+        }
       },
       "response": {
         "status": 200,
@@ -248,25 +330,29 @@
           "Content-Type": "application/json"
         },
         "jsonBody": {
-          "id": "chatcmpl-title",
-          "object": "chat.completion",
-          "created": 1700000000,
+          "id": "resp-title",
+          "object": "response",
+          "created_at": 1700000000,
+          "status": "completed",
           "model": "mock-title",
-          "system_fingerprint": "fp_mock",
-          "choices": [
+          "output": [
             {
-              "index": 0,
-              "message": {
-                "role": "assistant",
-                "content": "Mock thread title"
-              },
-              "logprobs": null,
-              "finish_reason": "stop"
+              "type": "message",
+              "id": "msg-title",
+              "status": "completed",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "text": "Mock thread title",
+                  "annotations": []
+                }
+              ]
             }
           ],
           "usage": {
-            "prompt_tokens": 100,
-            "completion_tokens": 4,
+            "input_tokens": 100,
+            "output_tokens": 4,
             "total_tokens": 104
           }
         }

@@ -47,6 +47,9 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 auth=${AUTH_EMAIL:-dev@example.com}
 id_header=$(sh "$here/auth-header.sh" "$auth")
+# The orchestrator's own model calls carry the person's signed prompt and make none for a thread whose latest message has none (ADR 0123):
+# the runs are sent as the signing client (`auth.signingClients`), the same person, with the envelope of dev/prompt-envelope.py.
+sign_header=$(OIDC_AZP=dev-signing sh "$here/auth-header.sh" "$auth")
 model=${MOCK_MODEL_URL:-http://127.0.0.1:${MOCK_MODEL_PORT:-8094}}
 model=${model%/}
 timeout=${TIMEOUT:-120}
@@ -72,12 +75,14 @@ api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status i
   fi
 }
 
-say() { # say AGENT THREAD TEXT: one run (a message), to its end
-  _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$3" '{
+say() { # say AGENT THREAD TEXT: one run (a message), to its end, signed as the person's client (ADR 0123)
+  _msg=$(uuid)
+  _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$_msg" --arg text "$3" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
+  _env=$(python3 -I "$here/prompt-envelope.py" "$1" "$2" "$_msg" "$3" | sed -n 1p)
   curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-    "$base/agui/agents/$1" -H "$id_header" \
+    "$base/agui/agents/$1" -H "$sign_header" -H "Prompt-User-Signature: $_env" \
     -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
 }
 
@@ -158,7 +163,7 @@ fi
 # the model was asked once, with the conversation as data and the language line last
 n=$(asked | grep -c 'user: hi' || true)
 if [ "$n" = 1 ]; then ok "hi: mock-suggestions was asked once for this conversation"; else bad "hi: mock-suggestions was asked $n times for this conversation, want 1"; fi
-prompt=$(asked | head -1 | jq -r '[.messages[] | .content] | join("\n---\n")' 2>/dev/null || echo '')
+prompt=$(asked | head -1 | jq -r '[.instructions, .input] | join("\n---\n")' 2>/dev/null || echo '')
 if printf '%s' "$prompt" | grep -q 'user: hi'; then ok "hi: the conversation is in the prompt as data"; else bad "hi: the prompt does not hold 'user: hi'"; fi
 if printf '%s' "$prompt" | grep -qi 'language'; then ok "hi: the prompt names the language"; else bad "hi: the prompt names no language"; fi
 

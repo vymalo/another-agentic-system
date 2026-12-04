@@ -5,7 +5,7 @@
       "priority": 1,
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -13,7 +13,18 @@
               "equalTo": "mock-suggestions"
             }
           }
-        ]
+        ],
+        "headers": {
+          "Prompt-User-Signature": {
+            "matches": "^[A-Za-z0-9_-]{16,}$"
+          },
+          "Prompt-Binding": {
+            "matches": "^[A-Za-z0-9_-]{16,}$"
+          },
+          "Authorization": {
+            "absent": true
+          }
+        }
       },
       "response": {
         "status": 200,
@@ -21,25 +32,29 @@
           "Content-Type": "application/json"
         },
         "jsonBody": {
-          "id": "chatcmpl-suggestions",
-          "object": "chat.completion",
-          "created": 1700000000,
+          "id": "resp-suggestions",
+          "object": "response",
+          "created_at": 1700000000,
+          "status": "completed",
           "model": "mock-suggestions",
-          "system_fingerprint": "fp_mock",
-          "choices": [
+          "output": [
             {
-              "index": 0,
-              "message": {
-                "role": "assistant",
-                "content": "Show me the failing check\nWhat does the diff change?\nOpen a pull request"
-              },
-              "logprobs": null,
-              "finish_reason": "stop"
+              "type": "message",
+              "id": "msg-suggestions",
+              "status": "completed",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "text": "Show me the failing check\nWhat does the diff change?\nOpen a pull request",
+                  "annotations": []
+                }
+              ]
             }
           ],
           "usage": {
-            "prompt_tokens": 100,
-            "completion_tokens": 20,
+            "input_tokens": 100,
+            "output_tokens": 20,
             "total_tokens": 120
           }
         }
@@ -50,7 +65,7 @@
       "priority": 1,
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -61,7 +76,18 @@
           {
             "contains": "[mock:suggestions-slow]"
           }
-        ]
+        ],
+        "headers": {
+          "Prompt-User-Signature": {
+            "matches": "^[A-Za-z0-9_-]{16,}$"
+          },
+          "Prompt-Binding": {
+            "matches": "^[A-Za-z0-9_-]{16,}$"
+          },
+          "Authorization": {
+            "absent": true
+          }
+        }
       },
       "response": {
         "status": 200,
@@ -70,25 +96,29 @@
           "Content-Type": "application/json"
         },
         "jsonBody": {
-          "id": "chatcmpl-suggestions-slow",
-          "object": "chat.completion",
-          "created": 1700000000,
+          "id": "resp-suggestions-slow",
+          "object": "response",
+          "created_at": 1700000000,
+          "status": "completed",
           "model": "mock-suggestions",
-          "system_fingerprint": "fp_mock",
-          "choices": [
+          "output": [
             {
-              "index": 0,
-              "message": {
-                "role": "assistant",
-                "content": "This one is too late to be shown"
-              },
-              "logprobs": null,
-              "finish_reason": "stop"
+              "type": "message",
+              "id": "msg-suggestions-slow",
+              "status": "completed",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "text": "This one is too late to be shown",
+                  "annotations": []
+                }
+              ]
             }
           ],
           "usage": {
-            "prompt_tokens": 100,
-            "completion_tokens": 9,
+            "input_tokens": 100,
+            "output_tokens": 9,
             "total_tokens": 109
           }
         }

@@ -108,6 +108,12 @@
       "roles": [
         "user"
       ]
+    },
+    "prompt-envelope@example.com": {
+      "name": "Prompt Envelope",
+      "roles": [
+        "user"
+      ]
     }
   }
 }

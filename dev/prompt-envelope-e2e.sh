@@ -38,7 +38,7 @@
 # It signs in as `prompt-envelope@example.com`, a user no other scenario uses, and UNSETS `OIDC_ROLES`, `OIDC_AZP`, `OIDC_AUDIENCE`
 # and `AUTH_BEARER` of your shell: any of them would change every token the script asks for. It EMPTIES the request journal of
 # `mock-agent` first, so run it on a stack you are not in the middle of another scenario on. Needs curl, jq and python3 (the
-# envelope is built there: CBOR by hand, SHA-256 and the RFC 8785 form of a plain string). Not run here yet: the stack needs Docker.
+# envelope is built there: CBOR by hand, SHA-256 and the RFC 8785 form of a plain string). 
 set -eu
 
 base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
@@ -72,36 +72,10 @@ done
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))'; }
 
-# envelope AGENT THREAD MSG TEXT: prints the envelope (a COSE_Sign1 of the profile, base64url) and, on a second line, the binding
-# (the CBOR array whose hash is `p`, base64url), for a run whose one message `MSG` says TEXT and whose `forwardedProps` is `{}`.
-# `p` = SHA-256(CBOR[agent, content_sha256, msg, props_sha256, thread]); each hash is the SHA-256 of the RFC 8785 form of the JSON
-# as sent: a plain ASCII string's is its JSON form, and `{}`'s is `{}`.
+# envelope AGENT THREAD MSG TEXT: prints the envelope and, on a second line, the binding (dev/prompt-envelope.py, which the other
+# scenarios that need a signed message share).
 envelope() {
-  python3 -I - "$1" "$2" "$3" "$4" <<'PY'
-import base64, hashlib, json, os, sys, time
-agent, thread, msg, text = sys.argv[1:5]
-
-def head(major, n):
-    m = major << 5
-    if n < 24: return bytes([m | n])
-    if n < 256: return bytes([m | 24, n])
-    if n < 65536: return bytes([m | 25]) + n.to_bytes(2, "big")
-    return bytes([m | 26]) + n.to_bytes(4, "big")
-
-def tstr(s): b = s.encode(); return head(3, len(b)) + b
-def bstr(b): return head(2, len(b)) + b
-def sha(b): return hashlib.sha256(b).digest()
-
-content = sha(json.dumps(text, ensure_ascii=False, separators=(",", ":")).encode())
-props = sha(b"{}")
-binding = head(4, 5) + tstr(agent) + bstr(content) + tstr(msg) + bstr(props) + tstr(thread)
-p = sha(binding)
-protected = head(5, 2) + head(0, 4) + bstr(os.urandom(8)) + head(0, 15) + head(5, 2) + head(0, 6) + head(0, int(time.time())) + head(0, 7) + bstr(os.urandom(8))
-cose = head(4, 4) + bstr(protected) + head(5, 0) + bstr(p) + bstr(os.urandom(64))
-b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
-print(b64(cose))
-print(b64(binding))
-PY
+  python3 -I "$here/prompt-envelope.py" "$@"
 }
 
 # claims_of HEADER: the claims of the bearer token in HEADER, as JSON (a JWT's payload is base64url, unpadded).
@@ -271,8 +245,8 @@ thread=$(uuid); msg=$(uuid)
 envelope "$agent" "$thread" "$msg" "$text" >"$tmp/own.txt"
 expect "a signed run is accepted" "$(run_agui "$control" "$thread" "$msg" "$text" "$(sed -n 1p "$tmp/own.txt")")" "200"
 expect "its thread ends done" "$(wait_state "$thread" "$control")" "done"
-expect "mock-coder is sent the same {user, binding}" "$(entry_of "$nonce")" \
-  "$(jq -cn --arg u "$(sed -n 1p "$tmp/own.txt")" --arg b "$(sed -n 2p "$tmp/own.txt")" '{user: $u, binding: $b}')"
+expect "mock-coder is sent the same {user, binding}" "$(entry_of "$nonce" | jq -cS .)" \
+  "$(jq -cnS --arg u "$(sed -n 1p "$tmp/own.txt")" --arg b "$(sed -n 2p "$tmp/own.txt")" '{user: $u, binding: $b}')"
 
 nonce="control-other-$(uuid)"
 text="add a health endpoint ($nonce)"
