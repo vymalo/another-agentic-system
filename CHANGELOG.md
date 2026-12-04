@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.17.0](https://github.com/vymalo/another-agentic-system/compare/v0.16.0...v0.17.0) (2026-12-04)
+
+
+### Features
+
+* **provisioning:** add dac-plane as an optional agent backend ([#818](https://github.com/vymalo/another-agentic-system/issues/818)) ([d832faf](https://github.com/vymalo/another-agentic-system/commit/d832faf36b23ccb2456365a0201c83b188a569b3))
+
+
+### Tests
+
+* **e2e:** sign the utility scenarios and follow the Responses API of the orchestrator's model calls ([#820](https://github.com/vymalo/another-agentic-system/issues/820)) ([2641d40](https://github.com/vymalo/another-agentic-system/commit/2641d4054c86ca2248797bd8202dacfdb33ddb24))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-d832faf ([84c9db2](https://github.com/vymalo/another-agentic-system/commit/84c9db2951352521f8808b94006e5eadb03d1dda))
+* **deploy:** bump orchestrator to sha-f3f8e7e ([c8030df](https://github.com/vymalo/another-agentic-system/commit/c8030df509ef150f75649993e0945f56e16e1734))
+
 ## [0.16.0](https://github.com/vymalo/another-agentic-system/compare/v0.15.0...v0.16.0) (2026-12-03)
 
 
