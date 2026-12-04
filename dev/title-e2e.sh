@@ -52,6 +52,10 @@ base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+here=$(cd "$(dirname "$0")" && pwd)
+# The orchestrator's own model calls carry the person's signed prompt and make none for a thread whose latest message has none (ADR 0123):
+# the runs are sent as the signing client (`auth.signingClients`), the same person, with the envelope of dev/prompt-envelope.py.
+sign_header=$(OIDC_AZP=dev-signing sh "$here/auth-header.sh" "$email")
 model=${MOCK_MODEL_URL:-http://127.0.0.1:${MOCK_MODEL_PORT:-8094}}
 model=${model%/}
 timeout=${TIMEOUT:-120}
@@ -77,12 +81,14 @@ api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status i
   fi
 }
 
-say() { # say AGENT THREAD TEXT: one run (a message), to its end
-  _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$3" '{
+say() { # say AGENT THREAD TEXT: one run (a message), to its end, signed as the person's client (ADR 0123)
+  _msg=$(uuid)
+  _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$_msg" --arg text "$3" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
+  _env=$(python3 -I "$here/prompt-envelope.py" "$1" "$2" "$_msg" "$3" | sed -n 1p)
   curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-    "$base/agui/agents/$1" -H "$id_header" \
+    "$base/agui/agents/$1" -H "$sign_header" -H "Prompt-User-Signature: $_env" \
     -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
 }
 
@@ -161,8 +167,8 @@ else
 fi
 n=$(asked)
 if [ "$n" = 1 ]; then ok "hi: mock-model was asked once"; else bad "hi: mock-model was asked $n times, want 1"; fi
-prompt=$(requests | jq -rs '.[0] | [.messages[] | select(.role == "system") | .content] | join(" ")')
-user=$(requests | jq -rs '.[0] | [.messages[] | select(.role == "user") | .content] | join(" ")')
+prompt=$(requests | jq -rs '.[0] | (.instructions // "")')
+user=$(requests | jq -rs '.[0] | (.input // "")')
 case $prompt in
   *"3 to 6 word title"*) ok "hi: the instruction asks for a 3 to 6 word title" ;;
   *) bad "hi: the instruction is: $prompt" ;;
@@ -171,6 +177,16 @@ case $user in
   *'conversation'*'user: hi'*) ok "hi: the conversation is shown as data, in a fence (user: hi)" ;;
   *) bad "hi: the model was shown: $user" ;;
 esac
+# the call is the orchestrator's own and carries the person's signed prompt, not a key (ADR 0123): the envelope and the binding of the
+# message it titles, and no `Authorization`
+hdrs=$(curl -s --max-time 30 "$model/__admin/requests" |
+  jq -c '[.requests | sort_by(.request.loggedDate) | .[].request | select((.body | fromjson? | .model) == "mock-title")][0].headers
+         | with_entries(.key |= ascii_downcase) | {envelope: has("prompt-user-signature"), binding: has("prompt-binding"), key: has("authorization")}' 2>/dev/null || true)
+if [ "$hdrs" = '{"envelope":true,"binding":true,"key":false}' ]; then
+  ok "hi: the call carries Prompt-User-Signature and Prompt-Binding and no Authorization"
+else
+  bad "hi: the call's headers: $hdrs"
+fi
 
 # --- a model with no topic yet: the first words stay --------------------------------------------------------
 b=$(uuid)
@@ -224,7 +240,7 @@ fi
 n=$(requests | grep -c 'mock:title-chinese' || true)
 if [ "$n" = 2 ]; then ok "chinese: the model was asked twice (the Chinese title was declined, then asked again)"; else bad "chinese: the model was asked $n times, want 2"; fi
 last_line() { # last_line N: the last line of the user message of the N-th (from 1) request that holds the marker
-  requests | grep 'mock:title-chinese' | jq -rs --argjson n "$1" '.[$n - 1] | [.messages[] | select(.role == "user") | .content] | join("\n") | split("\n") | map(select(length > 0)) | last'
+  requests | grep 'mock:title-chinese' | jq -rs --argjson n "$1" '.[$n - 1] | (.input // "") | split("\n") | map(select(length > 0)) | last'
 }
 first=$(last_line 1)
 second=$(last_line 2)
@@ -238,7 +254,7 @@ if [ "$second" = "Write the title in English." ]; then
 else
   bad "chinese: the last line of the second ask is \"$second\", want \"Write the title in English.\""
 fi
-retry=$(requests | grep 'mock:title-chinese' | jq -rs '.[1] | [.messages[] | select(.role == "user") | .content] | join("\n")')
+retry=$(requests | grep 'mock:title-chinese' | jq -rs '.[1] | (.input // "")')
 case $retry in
   *"script the person did not write in"*) ok "chinese: the second ask says what was wrong with the first answer" ;;
   *) bad "chinese: the second ask is: $retry" ;;
@@ -260,7 +276,7 @@ else
 fi
 n=$(requests | grep -c 'mock:title-zh' || true)
 if [ "$n" = 1 ]; then ok "zh: the model was asked once"; else bad "zh: the model was asked $n times, want 1"; fi
-last=$(requests | grep 'mock:title-zh' | jq -rs '.[0] | [.messages[] | select(.role == "user") | .content] | join("\n") | split("\n") | map(select(length > 0)) | last')
+last=$(requests | grep 'mock:title-zh' | jq -rs '.[0] | (.input // "") | split("\n") | map(select(length > 0)) | last')
 if [ "$last" = "Write the title in Chinese." ]; then ok "zh: the ask names the language last (\"$last\")"; else bad "zh: the last line of the ask is \"$last\""; fi
 
 # --- a person's title is final ----------------------------------------------------------------------------------

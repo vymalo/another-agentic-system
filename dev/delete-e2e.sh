@@ -71,6 +71,7 @@ other_email=${OTHER_EMAIL:-someone-else@example.com}
 admin_email=${ADMIN_EMAIL:-admin@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$here/auth-header.sh" "$email")
+sign_header=$(OIDC_AZP=dev-signing sh "$here/auth-header.sh" "$email")
 other_header=$(sh "$here/auth-header.sh" "$other_email")
 admin_header=$(sh "$here/auth-header.sh" "$admin_email")
 service=${ORCH_SERVICE:-orchestrator}
@@ -294,8 +295,17 @@ expect "nothing is left to purge (thread_purges_pending)" "$(metric thread_purge
 echo "== a model's late reply for a deleted thread is dropped"
 late=$(uuid)
 late_before=$(metric 'late_input_dropped_total{source="dispatcher"}')
-run_input "$late" '[mock:title-slow] hello there' >"$tmp/late.json"
-expect "the run is accepted" "$(post_run chat "$tmp/late.json" "$tmp/late.sse")" 200
+# the title is the orchestrator's own model call, made with the person's signed prompt and never without one (ADR 0123): this run
+# is sent as the signing client, with the envelope of its message
+late_text='[mock:title-slow] hello there'
+late_msg=$(uuid)
+jq -nc --arg thread "$late" --arg run "$(uuid)" --arg msg "$late_msg" --arg text "$late_text" '{
+  threadId: $thread, runId: $run, state: {}, tools: [], context: [],
+  messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}' >"$tmp/late.json"
+late_env=$(python3 -I "$here/prompt-envelope.py" chat "$late" "$late_msg" "$late_text" | sed -n 1p)
+expect "the run is accepted" "$(curl -sS -N --max-time "$timeout" -o "$tmp/late.sse" -w '%{http_code}' -X POST "$base/agui/agents/chat" \
+  -H "$sign_header" -H "Prompt-User-Signature: $late_env" -H 'content-type: application/json' -H 'accept: text/event-stream' \
+  --data-binary "@$tmp/late.json" 2>"$tmp/err" || true)" 200
 if wait_state "$late" "done"; then ok "the thread ends done (its title is on its way: the model takes six seconds)"; else bad "the thread did not end done"; fi
 # the title is asked for right after the first reply: delete now, while the model is still thinking
 expect "DELETE is 204" "$(call "$id_header" DELETE "/api/threads/$late")" 204

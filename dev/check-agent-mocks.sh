@@ -516,54 +516,102 @@ check "twin, mock-persona [mock:think]: the reasoning arrives in several deltas,
 check "mock-persona [mock:think]: without the keyword nothing reasons" \
   "$(completion mock-persona "[$persona_system, $(user hi)]" | jq -r '.message | has("reasoning_content")')" "false"
 
+# The orchestrator's own model calls (the title, the description and the suggestions of a thread, ADR 0035, ADR 0123) speak the OpenAI
+# **Responses** API, as `orch-model-openai` does: `POST {base}/responses` with {model, instructions, input, max_output_tokens, stream: false,
+# store: false}, the person's signed prompt in `Prompt-User-Signature` and `Prompt-Binding`, and no `Authorization`. The stubs refuse a
+# call without the two headers or with a key, as the gateway behind the orchestrator does, so a probe sends them (placeholders: nothing here
+# verifies them).
+signed_prompt_headers='-H Prompt-User-Signature:probe-envelope-0123456789 -H Prompt-Binding:probe-binding-0123456789'
+# responded MODEL_NAME USER_TEXT [PATH]: the body of a Responses call as the orchestrator makes it, and the text of its answer, or `HTTP code`
+# when it is not a 200. PATH is /v1/responses (the endpoint `default`) or /responses (the endpoint `small`).
+responded() {
+  _out=$(mktemp)
+  # shellcheck disable=SC2086
+  _code=$(jq -cn --arg m "$1" --arg u "$2" '{model: $m, instructions: "Reply with a 3 to 6 word title", input: $u, max_output_tokens: 120, stream: false, store: false}' |
+    curl -sS -o "$_out" -w '%{http_code}' -X POST "$MODEL${3:-/v1/responses}" -H 'content-type: application/json' $signed_prompt_headers --data-binary @-)
+  if [ "$_code" = 200 ]; then
+    jq -r '[.output[] | select(.type == "message") | .content[] | select(.type == "output_text") | .text] | join("")' "$_out"
+  else
+    echo "HTTP $_code"
+  fi
+  rm -f "$_out"
+}
+
 # `mock-title`: the orchestrator's own model call (the title of a thread, ADR 0005): a title, "no topic yet", a failing model and
 # a model that answers in Chinese (once, or always),
 # chosen by the markers in the conversation it is shown. The agents' mocks above never answer it, and it never answers theirs.
 check "mock-title: any conversation is titled \"Mock thread title\"" \
-  "$(completion mock-title "$(jq -cn '[{role: "system", content: "Reply with a 3 to 6 word title"}, {role: "user", content: "Title this conversation.\n```conversation\nuser: hello\nagent: hi there\n```"}]')" | jq -r '[.finish_reason, .message.content] | join(" | ")')" \
-  "stop | Mock thread title"
+  "$(responded mock-title 'Title this conversation.
+```conversation
+user: hello
+agent: hi there
+```')" \
+  "Mock thread title"
 check "mock-title: [mock:untitled] in the conversation says NONE (no topic yet)" \
-  "$(completion mock-title "$(jq -cn '[{role: "system", content: "Reply with a 3 to 6 word title"}, {role: "user", content: "```conversation\nuser: [mock:untitled] hello\n```"}]')" | jq -r .message.content)" \
+  "$(responded mock-title '```conversation
+user: [mock:untitled] hello
+```')" \
   "NONE"
 check "mock-title: [mock:title-error] in the conversation is a 500" \
-  "$(jq -cn '{model: "mock-title", messages: [{role: "user", content: "```conversation\nuser: [mock:title-error] hello\n```"}]}' | curl -s -o /dev/null -w '%{http_code}' -X POST "$MODEL/v1/chat/completions" -H 'content-type: application/json' --data-binary @-)" "500"
+  "$(responded mock-title '```conversation
+user: [mock:title-error] hello
+```')" "HTTP 500"
 # a model that drifts into Chinese, once (a WireMock scenario: its state is reset here and after), and one that is right to
 curl -sS -X POST "$MODEL/__admin/scenarios/reset" -o /dev/null
-chinese_body=$(jq -cn '[{role: "system", content: "Reply with a 3 to 6 word title"}, {role: "user", content: "```conversation\nuser: [mock:title-chinese] Please fix the login page\n```\nWrite the title in English."}]')
+chinese_text='```conversation
+user: [mock:title-chinese] Please fix the login page
+```
+Write the title in English.'
 check "mock-title: the first ask about [mock:title-chinese] is answered in Chinese" \
-  "$(completion mock-title "$chinese_body" | jq -r .message.content)" "绘图导出问题"
+  "$(responded mock-title "$chinese_text")" "绘图导出问题"
 check "mock-title: the next ask about it is the default title (the Chinese answer is given once)" \
-  "$(completion mock-title "$chinese_body" | jq -r .message.content)" "Mock thread title"
+  "$(responded mock-title "$chinese_text")" "Mock thread title"
 check "mock-title: [mock:title-zh] in the conversation is always titled in Chinese" \
-  "$(completion mock-title "$(jq -cn '[{role: "user", content: "```conversation\nuser: [mock:title-zh] 请修复登录页面\n```"}]')" | jq -r .message.content)" "登录页面修复"
+  "$(responded mock-title '```conversation
+user: [mock:title-zh] 请修复登录页面
+```')" "登录页面修复"
 check "mock-title: [mock:title-slow] in the conversation is titled \"Slow mock title\", after six seconds (dev/delete-e2e.sh deletes the thread meanwhile)" \
   "$(_started=$(date +%s)
-    _title=$(completion mock-title "$(jq -cn '[{role: "system", content: "Reply with a 3 to 6 word title"}, {role: "user", content: "```conversation\nuser: [mock:title-slow] hello\n```"}]')" | jq -r .message.content)
+    _title=$(responded mock-title '```conversation
+user: [mock:title-slow] hello
+```')
     echo "$_title $(( $(date +%s) - _started >= 5 ))")" \
   "Slow mock title 1"
 curl -sS -X POST "$MODEL/__admin/scenarios/reset" -o /dev/null
-check "mock-title: the base path may be /chat/completions as well as /v1/chat/completions" \
-  "$(jq -cn '{model: "mock-title", messages: [{role: "user", content: "hello"}]}' | curl -sS -X POST "$MODEL/chat/completions" -H 'content-type: application/json' --data-binary @- | jq -r '.choices[0].message.content')" \
+check "mock-title: the base path may be /responses as well as /v1/responses" \
+  "$(responded mock-title hello /responses)" \
   "Mock thread title"
-
 # `mock-description`: the orchestrator's second utility task (the description of a thread, ADR 0035): a description, "nothing to
 # describe yet" and a failing model, chosen by the markers in the conversation it is shown. The orchestrator reaches it at the
 # endpoint `small` (`http://mock-model:8080`, no `/v1`), so the path without `/v1` is the one that matters here.
-description_body=$(jq -cn '{model: "mock-description", messages: [{role: "system", content: "Say in one sentence what the person wants and where it stands."}, {role: "user", content: "Describe this conversation.\n```conversation\nuser: hello\nagent: hi there\n```\nWrite the description in English."}]}')
-check "mock-description: any conversation is described as \"Mock thread description.\" (at /chat/completions, the endpoint small)" \
-  "$(printf '%s' "$description_body" | curl -sS -X POST "$MODEL/chat/completions" -H 'content-type: application/json' --data-binary @- | jq -r '[.choices[0].finish_reason, .choices[0].message.content] | join(" | ")')" \
-  "stop | Mock thread description."
-check "mock-description: and at /v1/chat/completions too" \
-  "$(printf '%s' "$description_body" | curl -sS -X POST "$MODEL/v1/chat/completions" -H 'content-type: application/json' --data-binary @- | jq -r '.choices[0].message.content')" \
+description_text='Describe this conversation.
+```conversation
+user: hello
+agent: hi there
+```
+Write the description in English.'
+check "mock-description: any conversation is described as \"Mock thread description.\" (at /responses, the endpoint small)" \
+  "$(responded mock-description "$description_text" /responses)" \
+  "Mock thread description."
+check "mock-description: and at /v1/responses too" \
+  "$(responded mock-description "$description_text")" \
   "Mock thread description."
 check "mock-description: [mock:undescribed] in the conversation says NONE (nothing to describe yet)" \
-  "$(jq -cn '{model: "mock-description", messages: [{role: "user", content: "```conversation\nuser: [mock:undescribed] hello\n```"}]}' | curl -sS -X POST "$MODEL/chat/completions" -H 'content-type: application/json' --data-binary @- | jq -r '.choices[0].message.content')" \
+  "$(responded mock-description '```conversation
+user: [mock:undescribed] hello
+```' /responses)" \
   "NONE"
 check "mock-description: [mock:description-error] in the conversation is a 500" \
-  "$(jq -cn '{model: "mock-description", messages: [{role: "user", content: "```conversation\nuser: [mock:description-error] hello\n```"}]}' | curl -s -o /dev/null -w '%{http_code}' -X POST "$MODEL/chat/completions" -H 'content-type: application/json' --data-binary @-)" "500"
+  "$(responded mock-description '```conversation
+user: [mock:description-error] hello
+```' /responses)" "HTTP 500"
 check "mock-description: the title model does not answer for it, nor it for the title (the model name decides)" \
-  "$(jq -cn '{model: "mock-title", messages: [{role: "user", content: "```conversation\nuser: [mock:undescribed] hello\n```"}]}' | curl -sS -X POST "$MODEL/chat/completions" -H 'content-type: application/json' --data-binary @- | jq -r '.choices[0].message.content')" \
+  "$(responded mock-title '```conversation
+user: [mock:undescribed] hello
+```' /responses)" \
   "Mock thread title"
+check "mock-suggestions: three next things, one per line" \
+  "$(responded mock-suggestions 'Suggest what the person could say next.' /responses | wc -l | tr -d ' ')" "3"
 
 # `[mock:football]`: the chat's model in the football example (dev/mentions-e2e.sh). When the thread's tools offer `ask_agent` it asks the three
 # agents the person mentioned, one call a turn and in order (`mock-researcher`, `mock-browser`, `mock-coder`), and each turn is told by the
@@ -807,6 +855,12 @@ check "an unknown model is a 404, not an invented answer" \
   "$(jq -cn '{model: "no-such-model", messages: [{role: "user", content: "hi"}]}' | curl -s -o /dev/null -w '%{http_code}' -X POST "$MODEL/v1/chat/completions" -H 'content-type: application/json' --data-binary @-)" "404"
 check "the journal holds the requests, and exactly the unknown model was unmatched" \
   "$(curl -fsS "$MODEL/__admin/requests/unmatched" | jq -r '[(.requests | length), (.requests[0].body | fromjson | .model)] | join(" ")')" "1 no-such-model"
+curl -sS -X DELETE "$MODEL/__admin/requests" -o /dev/null
+# a utility call the gateway would refuse is not served by the stub either (these are unmatched requests, so they come after the check above)
+check "mock-title: a call with no signed prompt is not served (the gateway refuses it, so the stub does)" \
+  "$(jq -cn '{model: "mock-title", instructions: "x", input: "hello", max_output_tokens: 50, stream: false, store: false}' | curl -s -o /dev/null -w '%{http_code}' -X POST "$MODEL/v1/responses" -H 'content-type: application/json' --data-binary @-)" "404"
+check "mock-title: a call with a key is not served either (the orchestrator holds none, ADR 0123)" \
+  "$(jq -cn '{model: "mock-title", instructions: "x", input: "hello", max_output_tokens: 50, stream: false, store: false}' | curl -s -o /dev/null -w '%{http_code}' -X POST "$MODEL/v1/responses" -H 'content-type: application/json' -H 'Authorization: Bearer sk-not-held' -H 'Prompt-User-Signature: probe-envelope-0123456789' -H 'Prompt-Binding: probe-binding-0123456789' --data-binary @-)" "404"
 curl -sS -X DELETE "$MODEL/__admin/requests" -o /dev/null
 
 # --- the coder's model: the `[mock:share]` script (WireMock, dev/wiremock/coder-share) ----------------------------------------------

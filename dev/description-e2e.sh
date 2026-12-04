@@ -14,7 +14,7 @@
 # every conversation as "Mock thread description.", says NONE (nothing to describe yet) when the conversation holds
 # `[mock:undescribed]` and fails with a 500 when it holds `[mock:description-error]`. The orchestrator reaches it through
 # `tasks.description` of dev/orchestrator.yaml: the endpoint `small` (`http://mock-model:8080`, no `/v1`, so the request
-# journal tells it from the title's `/v1/chat/completions`), the model `mock-description`, the guidance "Say in one sentence
+# journal tells it from the title's `/v1/responses`), the model `mock-description`, the guidance "Say in one sentence
 # what the person wants and where it stands." and `recompute.minNewMessages: 2`. The agent is the `chat` of dev/agents,
 # which answers every first message.
 #
@@ -25,7 +25,7 @@
 # It prints one ok or FAIL line per check and exits 1 if any failed:
 #   * "hi": the thread ends `done`, then its description becomes "Mock thread description." (the sidebar's list says so
 #     too, and so does the last STATE_SNAPSHOT of the AG-UI stream), the log has a `thread_described` of the orchestrator
-#     (`source: model`), and `mock-model` was asked once for it, at `/chat/completions` (the endpoint `small`, not the
+#     (`source: model`), and `mock-model` was asked once for it, at `/responses` (the endpoint `small`, not the
 #     title's `/v1/...`), with the configured guidance, the form of the answer and the data clause the core always adds in
 #     the system message, and the conversation in a fence as data ("user: hi") with the language line last;
 #   * `[mock:undescribed] hi`: the model says NONE, and the thread has no description and no `thread_described`;
@@ -56,6 +56,10 @@ base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+here=$(cd "$(dirname "$0")" && pwd)
+# The orchestrator's own model calls carry the person's signed prompt and make none for a thread whose latest message has none (ADR 0123):
+# the runs are sent as the signing client (`auth.signingClients`), the same person, with the envelope of dev/prompt-envelope.py.
+sign_header=$(OIDC_AZP=dev-signing sh "$here/auth-header.sh" "$email")
 model=${MOCK_MODEL_URL:-http://127.0.0.1:${MOCK_MODEL_PORT:-8094}}
 model=${model%/}
 timeout=${TIMEOUT:-120}
@@ -81,12 +85,14 @@ api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status i
   fi
 }
 
-say() { # say AGENT THREAD TEXT: one run (a message), to its end
-  _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$3" '{
+say() { # say AGENT THREAD TEXT: one run (a message), to its end, signed as the person's client (ADR 0123)
+  _msg=$(uuid)
+  _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$_msg" --arg text "$3" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
+  _env=$(python3 -I "$here/prompt-envelope.py" "$1" "$2" "$_msg" "$3" | sed -n 1p)
   curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-    "$base/agui/agents/$1" -H "$id_header" \
+    "$base/agui/agents/$1" -H "$sign_header" -H "Prompt-User-Signature: $_env" \
     -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
 }
 
@@ -195,13 +201,13 @@ n=$(asked)
 if [ "$n" = 1 ]; then ok "hi: mock-model was asked once for a description"; else bad "hi: mock-model was asked $n times, want 1"; fi
 first=$(requests | head -n 1)
 url=$(printf '%s' "$first" | jq -r '.url')
-if [ "$url" = "/chat/completions" ]; then
-  ok "hi: the request went to the endpoint small (/chat/completions), not the title's /v1/chat/completions"
+if [ "$url" = "/responses" ]; then
+  ok "hi: the request went to the endpoint small (/responses), not the title's /v1/responses"
 else
   bad "hi: the request went to $url"
 fi
-system=$(printf '%s' "$first" | jq -r '[.body.messages[] | select(.role == "system") | .content] | join("\n")')
-user=$(printf '%s' "$first" | jq -r '[.body.messages[] | select(.role == "user") | .content] | join("\n")')
+system=$(printf '%s' "$first" | jq -r '(.body.instructions // "")')
+user=$(printf '%s' "$first" | jq -r '(.body.input // "")')
 case $system in
   "Say in one sentence what the person wants and where it stands."*) ok "hi: the system message starts with the configured guidance" ;;
   *) bad "hi: the system message is: $system" ;;
@@ -219,8 +225,8 @@ case $lastline in
   "Write the description in"*) ok "hi: the language line is last (\"$lastline\")" ;;
   *) bad "hi: the last line of the request is \"$lastline\"" ;;
 esac
-maxtok=$(printf '%s' "$first" | jq -r '.body.max_tokens')
-if [ "$maxtok" = 120 ]; then ok "hi: max_tokens is the task's (120)"; else bad "hi: max_tokens is $maxtok, want 120"; fi
+maxtok=$(printf '%s' "$first" | jq -r '.body.max_output_tokens')
+if [ "$maxtok" = 120 ]; then ok "hi: max_output_tokens is the task's (120)"; else bad "hi: max_output_tokens is $maxtok, want 120"; fi
 titled=$(events_of "$a" | jq -c '[.[] | select(.kind == "thread_titled") | .data.title]')
 if [ "$titled" = '["Mock thread title"]' ]; then ok "hi: the title task works beside it (the title is \"Mock thread title\")"; else bad "hi: the log's titles: $titled"; fi
 
@@ -264,7 +270,7 @@ deadline=$(( $(date +%s) + timeout ))
 while [ "$(described_events "$a" | jq -r 'length')" -lt 2 ] && [ "$(date +%s)" -lt "$deadline" ]; do sleep 1; done
 after=$(asked)
 if [ "$after" = "$(( before + 1 ))" ]; then ok "next job: the model was asked once more (job 2 asks at its end)"; else bad "next job: the model was asked ${before}->${after} times, want one more"; fi
-second=$(requests | tail -n 1 | jq -r '[.body.messages[] | select(.role == "user") | .content] | join("\n")')
+second=$(requests | tail -n 1 | jq -r '(.body.input // "")')
 case $second in
   *'previous description'*'Mock thread description.'*'conversation'*'and one more thing'*) ok "next job: the description so far is in a fence of its own, before the conversation" ;;
   *) bad "next job: the model was shown: $second" ;;
