@@ -15,8 +15,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+// Used only by the redirect test, which is Linux's (see below): gated alike, so that macOS builds the file warning-free.
+#[cfg(target_os = "linux")]
 use axum::Router;
+#[cfg(target_os = "linux")]
 use axum::http::{StatusCode, header};
+#[cfg(target_os = "linux")]
 use axum::routing::any;
 use orch_core::{Classify, ErrorClass};
 use orch_ports::testkit::tool_server::{SeenRequest, ToolServerFixture};
