@@ -57,4 +57,4 @@ These sections of it are not on this page:
 - API at a glance
 - Tests
 
-**Schedules.** `A2aAgentClient` implements `AgentClient::schedule_call` and `scheduled_firings` (`schedules/v1`): a message that activates the extension, only when the card read for that call lists it, and a bounded `ListTasks` for the contexts `schedule/<id>@<due>`. An endpoint on the compact wire is answered `NotOffered`.
+**Schedules.** `A2aAgentClient` implements `AgentClient::schedule_call` and `scheduled_firings` (`schedules/v1`). The first sends a message that activates the extension, only when the card read for that call lists it. The second runs a bounded `ListTasks` for the contexts `schedule/<id>@<due>`. An endpoint on the compact wire gets `NotOffered`.
