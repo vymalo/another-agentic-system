@@ -71,7 +71,15 @@ x-orchestrator: &orchestrator
     - ./dev/agents.yaml:/etc/orchestrator/agents.yaml:ro
     # The files agents hand over (`artifacts` of dev/orchestrator.yaml, ADR 0032): one volume for every role.
     - orchestrator-artifacts:/var/lib/orchestrator/artifacts
+    # The orchestrator's own leaf (`leaf` of dev/orchestrator.yaml, ADR 0126), made by `leaf-init`.
+    - orchestrator-leaf:/etc/orchestrator/leaf:ro
   depends_on:
+    # The leaf exists before the orchestrator starts, and the shim its model calls go through is up.
+    leaf-init:
+      condition: service_completed_successfully
+    model-unwrap:
+      condition: service_healthy
+      required: false # compose.live.yaml moves the shim, with the mock it fronts, out of the stack
     postgres:
       condition: service_healthy
     mock-agent:
@@ -451,6 +459,7 @@ services:
       - ./dev/agents.yaml:/etc/orchestrator/agents.yaml:ro
       - ./dev/mcp-tokens.yaml:/etc/orchestrator/mcp-tokens.yaml:ro
       - orchestrator-artifacts:/var/lib/orchestrator/artifacts
+      - orchestrator-leaf:/etc/orchestrator/leaf:ro
     environment:
       <<: *orchestrator-env
       # `all` (control plane and dispatcher in one process) unless the split profile is in use, where
@@ -931,6 +940,38 @@ services:
     volumes:
       - ./dev/wiremock/model/mappings:/home/wiremock/mappings:ro
 
+  # The orchestrator's own leaf (ADR 0126): a throwaway Ed25519 key and a self-signed certificate in a volume, once. Dev only.
+  leaf-init:
+    profiles: [app]
+    build:
+      context: ./dev/model-unwrap
+    image: another-agentic-system/model-unwrap:dev
+    user: "0:0" # writes the volume; the files are made readable by the orchestrator's user (65532)
+    entrypoint: ["sh", "/app/init-leaf.sh", "/leaf"]
+    volumes:
+      - orchestrator-leaf:/leaf
+    restart: "no"
+
+  # The orchestrator signs its own model calls (titles, descriptions, suggestions) with its leaf; wiremock cannot read a signed body. This
+  # shim takes a single signed message apart and gives the mock its JSON and headers, so the e2e scripts read the plain request in the mock's
+  # journal. Dev only (never a chart). A signed stream (a body over 4 KiB) is answered 501; no scenario sends one. See dev/model-unwrap/Dockerfile.
+  model-unwrap:
+    profiles: [app]
+    build:
+      context: ./dev/model-unwrap
+    image: another-agentic-system/model-unwrap:dev
+    environment:
+      UPSTREAM: http://mock-model:8080
+    depends_on:
+      mock-model:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 2s
+
   # A casual chat: greets and talks in plain words, no repository talk, with three helpers that are sub-agents of its folder
   # (agent/subagents/: `researcher`, `writer`, `planner`; ADR 0050). A sub-agent inherits nothing, not even the conversation's tools,
   # so the researcher has its own `mcp.json` (the mock web search, like the researcher agent's) and needs the same variable and
@@ -1164,6 +1205,8 @@ volumes:
   rustfs-data:
   # The files agents hand over, kept by the orchestrator and its workers (ADR 0032).
   orchestrator-artifacts:
+  # The dev leaf of the orchestrator (`leaf-init`).
+  orchestrator-leaf:
   coder-postgres-data:
   agents-postgres-data:
   git-data:

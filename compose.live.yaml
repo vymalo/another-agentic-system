@@ -256,6 +256,10 @@ services:
     profiles: !override [offline-mocks]
   mock-model:
     profiles: !override [offline-mocks]
+  # The shim in front of `mock-model` for the orchestrator's own (signed) model calls goes with it. Live, those calls would need the
+  # orchestrator to hold a leaf from a real identity provider (ADR 0126); until a deployment gives this stack one, no title is asked.
+  model-unwrap:
+    profiles: !override [offline-mocks]
 
   orchestrator:
     # The anchor's volumes are replaced again: the live configuration (a whole file, the same path), the live agents file,
