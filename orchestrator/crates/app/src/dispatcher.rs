@@ -256,6 +256,8 @@ struct Ctx {
     agent: AgentId,
     /// The person the thread belongs to: the run this delegation opens spends for them (ADR 0084).
     person: UserId,
+    /// The person as an agent of the deployment's own is told of them (ADR 0126).
+    stamp: orch_ports::PersonStamp,
     endpoint: AgentEndpoint,
     revision: Option<String>,
     /// What the delegation has kept of the agent's files so far (ADR 0032).
@@ -593,6 +595,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     async fn find_by_message(
         &self,
         endpoint: &AgentEndpoint,
+        person: Option<&orch_ports::PersonStamp>,
         context: Option<&str>,
         row: &OutboxItem,
     ) -> Result<Option<String>, AgentError> {
@@ -603,7 +606,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 .app
                 .ports()
                 .agents()
-                .find_task_by_message(endpoint, context, &row.id.to_string())
+                .find_task_by_message(endpoint, person, context, &row.id.to_string())
                 .await
             {
                 Ok(found) => return Ok(found),
@@ -1054,6 +1057,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             job: thread.job.number,
             agent: binding.agent_id.clone(),
             person: thread.owner.clone(),
+            stamp: crate::app::person_stamp_of(&thread),
             endpoint,
             revision: binding.revision.clone(),
             files: files::Budget::default(),
@@ -1306,6 +1310,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 .agents()
                 .find_task_by_message(
                     &ctx.endpoint,
+                    Some(&ctx.stamp),
                     binding.context_id.as_deref(),
                     &row.id.to_string(),
                 )
@@ -1399,6 +1404,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             // the person's envelope, as the row holds it (ADR 0087): byte for byte, never decoded.
             // Cloned because the row's copy is what an adoption hands the core.
             signed_prompt: signed_prompt.clone(),
+            person: Some(ctx.stamp.clone()),
         };
         // A message that starts a task of its own while the thread has meanwhile ended is adopted
         // (open question 33): `consume` tells the core, from the first event.
@@ -1798,6 +1804,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             pick,
             // the person's envelope, as the row holds it (ADR 0087): byte for byte
             signed_prompt,
+            person: Some(ctx.stamp.clone()),
         };
         let answer = tokio::time::timeout(STEER_ANSWER_TIMEOUT, async {
             let mut stream = self.app.ports().agents().send_stream(req).await?;
@@ -1894,6 +1901,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         let handle = TaskHandle {
             endpoint: ctx.endpoint.clone(),
             task_id,
+            person: Some(ctx.stamp.clone()),
         };
         match self.app.ports().agents().resubscribe(&handle).await {
             Ok(stream) => match self.consume(ctx, stream, false, None, false).await? {
@@ -2386,6 +2394,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             let handle = TaskHandle {
                 endpoint: ctx.endpoint.clone(),
                 task_id,
+                person: Some(ctx.stamp.clone()),
             };
             return match self.app.ports().agents().cancel(&handle).await {
                 Ok(snap) => {

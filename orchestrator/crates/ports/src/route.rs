@@ -1,7 +1,7 @@
 //! [`ByTransport`]: one [`AgentClient`] made of two, chosen by the endpoint's transport.
 
 use crate::{
-    AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentStream, AgentTransport,
+    AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentStream, AgentTransport, PersonStamp,
     SendRequest, TaskHandle, TaskSnapshot,
 };
 
@@ -74,18 +74,19 @@ impl<A: AgentClient, L: AgentClient> AgentClient for ByTransport<A, L> {
     async fn find_task_by_message(
         &self,
         ep: &AgentEndpoint,
+        person: Option<&PersonStamp>,
         context_id: Option<&str>,
         message_id: &str,
     ) -> Result<Option<String>, AgentError> {
         match route(ep) {
             Route::A2a => {
                 self.a2a
-                    .find_task_by_message(ep, context_id, message_id)
+                    .find_task_by_message(ep, person, context_id, message_id)
                     .await
             }
             Route::Local => {
                 self.local
-                    .find_task_by_message(ep, context_id, message_id)
+                    .find_task_by_message(ep, person, context_id, message_id)
                     .await
             }
         }
@@ -121,14 +122,12 @@ mod tests {
             locale: None,
             pick: None,
             signed_prompt: None,
+            person: None,
         }
     }
 
     fn handle(ep: &AgentEndpoint, task: &str) -> TaskHandle {
-        TaskHandle {
-            endpoint: ep.clone(),
-            task_id: task.to_owned(),
-        }
+        TaskHandle { endpoint: ep.clone(), task_id: task.to_owned(), person: None }
     }
 
     fn agents_of(calls: &[Call]) -> Vec<String> {
@@ -163,7 +162,7 @@ mod tests {
                 .unwrap()
                 .unwrap();
             assert!(matches!(first.key, IdemKey::Turn(_) | IdemKey::Task(_)));
-            both.find_task_by_message(ep, Some("ctx"), message)
+            both.find_task_by_message(ep, None, Some("ctx"), message)
                 .await
                 .unwrap();
             let task = handle(ep, &first.task_id);

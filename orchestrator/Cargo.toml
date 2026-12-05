@@ -74,7 +74,9 @@ orch-leaf = { path = "crates/leaf" }
 adam-host = { git = "https://github.com/vymalo/another-adam-rs", rev = "fe641867c6f46da9a0925c79e94abf3829da7e7e", default-features = false, features = ["supervisor"] }
 adam-core = { git = "https://github.com/vymalo/another-adam-rs", rev = "fe641867c6f46da9a0925c79e94abf3829da7e7e" }
 adam-runtime = { git = "https://github.com/vymalo/another-adam-rs", rev = "fe641867c6f46da9a0925c79e94abf3829da7e7e" }
-adam-a2a = { git = "https://github.com/vymalo/another-adam-rs", rev = "fe641867c6f46da9a0925c79e94abf3829da7e7e" }
+# No default features: the A2A server (axum, Swagger UI) is for `orch-agent-adam`, which asks for it; `orch-agent-a2a` takes the
+# generated client and its signing transport (feature `client`, ADR 0126).
+adam-a2a = { git = "https://github.com/vymalo/another-adam-rs", rev = "fe641867c6f46da9a0925c79e94abf3829da7e7e", default-features = false }
 adam-a2a-runtime = { git = "https://github.com/vymalo/another-adam-rs", rev = "fe641867c6f46da9a0925c79e94abf3829da7e7e" }
 adam-store-postgres = { git = "https://github.com/vymalo/another-adam-rs", rev = "fe641867c6f46da9a0925c79e94abf3829da7e7e" }
 adam-notify-postgres = { git = "https://github.com/vymalo/another-adam-rs", rev = "fe641867c6f46da9a0925c79e94abf3829da7e7e" }

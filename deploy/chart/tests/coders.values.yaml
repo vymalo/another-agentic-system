@@ -15,16 +15,19 @@ agents:
   - id: chat
     name: Chat
     cardUrl: "http://{{ include \"agentic.fullname\" . }}-chat.{{ .Release.Namespace }}.svc:8080/.well-known/agent-card.json"
+    wire: a2a
     tokenEnv: CHAT_A2A_TOKEN
   - id: coder-vymalo
     name: Coder (vymalo)
     cardUrl: "http://coder-vymalo.{{ .Release.Namespace }}.svc:8080/.well-known/agent-card.json"
+    wire: a2a
     tokenEnv: CODER_VYMALO_A2A_TOKEN
     gate:
       require: [agent-checks]
   - id: coder-stephane
     name: Coder (stephane)
     cardUrl: "http://coder-stephane.{{ .Release.Namespace }}.svc:8080/.well-known/agent-card.json"
+    wire: a2a
     tokenEnv: CODER_STEPHANE_A2A_TOKEN
     gate:
       require: [agent-checks]

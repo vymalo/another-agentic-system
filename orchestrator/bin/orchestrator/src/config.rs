@@ -413,6 +413,20 @@ enum TransportKind {
     Local,
 }
 
+/// The `wire` key of an `a2a` entry of `AGENTS_FILE` (ADR 0126): how the orchestrator calls the agent.
+/// Absent means `compact`, the wire of our own agents. A value that is not listed here is a parse
+/// error naming the choices.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum WireKind {
+    /// Our own agents: the generated client on the compact signed wire, signed with the
+    /// orchestrator's own leaf, every call carrying the person's stamp. No bearer.
+    #[default]
+    Compact,
+    /// An agent that is not ours: standard A2A, with an optional bearer.
+    A2a,
+}
+
 /// One entry of `AGENTS_FILE`, as written.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -428,8 +442,11 @@ struct AgentSpec {
     transport: TransportKind,
     /// Required for `a2a`, refused for `local`.
     card_url: Option<String>,
-    /// `a2a` only.
+    /// `a2a` only, and only with `wire: a2a`: a compact agent is called with the orchestrator's own
+    /// signature and takes no bearer.
     token_env: Option<String>,
+    /// `a2a` only (ADR 0126): `compact` (the default, our own agents) or `a2a` (not ours).
+    wire: Option<WireKind>,
     /// Required for `local` (the kind of agent), refused for `a2a`.
     agent: Option<String>,
     /// The verification gate of this target (ADR 0018), on top of the deployment's.
@@ -3591,6 +3608,14 @@ fn a2a_endpoint(
         }
         Err(e) => return Err(invalid(&spec.id, format!("cardUrl is not a URL ({e})"))),
     }
+    let wire = spec.wire.unwrap_or_default();
+    if matches!(wire, WireKind::Compact) && spec.token_env.is_some() {
+        return Err(invalid(
+            &spec.id,
+            "tokenEnv applies to wire: a2a only: a compact agent is called with the orchestrator's own \
+             signature and takes no bearer (add `wire: a2a` if the agent is not ours)",
+        ));
+    }
     let bearer = match spec.token_env.as_deref().map(str::trim) {
         None => None,
         Some("") => {
@@ -3606,11 +3631,10 @@ fn a2a_endpoint(
             }
         },
     };
-    Ok(AgentEndpoint::a2a(
-        AgentId::new(spec.id.clone()),
-        card_url,
-        bearer,
-    ))
+    Ok(AgentEndpoint::a2a(AgentId::new(spec.id.clone()), card_url, bearer).on_wire(match wire {
+        WireKind::Compact => orch_ports::Wire::Compact,
+        WireKind::A2a => orch_ports::Wire::A2a,
+    }))
 }
 
 /// `transport: local`: the kind of agent, and nothing that belongs to a remote one. The keys of
@@ -3620,10 +3644,10 @@ fn local_endpoint(
     spec: &AgentSpec,
     compiled_in: &impl Fn(LocalAgentKind) -> bool,
 ) -> Result<AgentEndpoint, ConfigError> {
-    if spec.card_url.is_some() || spec.token_env.is_some() {
+    if spec.card_url.is_some() || spec.token_env.is_some() || spec.wire.is_some() {
         return Err(invalid(
             &spec.id,
-            "cardUrl and tokenEnv apply to transport a2a only (a local agent has no card and no token)",
+            "cardUrl, tokenEnv and wire apply to transport a2a only (a local agent has no card, no token and no wire)",
         ));
     }
     let Some(name) = spec.agent.as_deref().map(str::trim) else {

@@ -72,7 +72,8 @@ async fn rig_polling(agents: &[(&str, &str)], poll: Duration) -> Rig {
                 AgentId::new(*id),
                 format!("{}/.well-known/agent-card.json", base.trim_end_matches('/')),
                 Some(DUMMY_TOKEN.to_owned()),
-            ),
+            )
+            .on_wire(orch_ports::Wire::A2a),
         })
         .collect();
     let client = A2aAgentClient::new(A2aConfig {

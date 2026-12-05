@@ -29,10 +29,15 @@ pub enum AgentTransport {
     A2a {
         /// URL of the agent card (or of the agent's base URL).
         card_url: String,
-        /// Bearer token for the agent, if configured (already resolved from the environment).
+        /// Bearer token for the agent, if configured (already resolved from the environment). Only
+        /// for [`Wire::A2a`]: a [`Wire::Compact`] agent is called with the orchestrator's own
+        /// signature, never a bearer.
         bearer: Option<String>,
         /// Exact JSON-RPC URL required for a deployment-scoped credential.
         rpc_pin: Option<String>,
+        /// How the agent is called (ADR 0126): the compact signed wire of our own agents, or
+        /// standard A2A for agents that are not ours.
+        wire: Wire,
     },
     /// An agent hosted in the orchestrator's own process (ADR 0015): no card URL, no network hop,
     /// no bearer token. `name` is the kind of local agent, as the composition root names it (for
@@ -43,15 +48,66 @@ pub enum AgentTransport {
     },
 }
 
+/// The wire an A2A agent is called on (ADR 0126, `wire` of an entry of the agents file).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Wire {
+    /// The agents we build: the generated `a2a.cstack` client on the compact signed wire, signed with the
+    /// orchestrator's own leaf, every call carrying the person's stamp. The default.
+    #[default]
+    Compact,
+    /// An agent that is not ours: standard A2A (JSON-RPC or HTTP+JSON, an optional bearer). Unchanged.
+    A2a,
+}
+
+impl Wire {
+    /// The word of the agents file.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Wire::Compact => "compact",
+            Wire::A2a => "a2a",
+        }
+    }
+}
+
+/// The person a call to an agent is made for, as the orchestrator vouches for them (ADR 0126, the
+/// `caller` and `thread` of every input of the compact wire): the thread, and the stamp the edge put
+/// on the request that started the work. The device is personal data: `Debug` shows neither it nor
+/// the subject.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PersonStamp {
+    /// The conversation the call belongs to.
+    pub thread: orch_core::ThreadId,
+    /// The person at the identity provider: the owner of the thread.
+    pub sub: String,
+    /// The device whose key signed the request, as the edge stamped it; `None` when the work did not
+    /// come through the edge.
+    pub device: Option<String>,
+    /// The kind of client the edge saw (`phone`, `desktop`, `web`, `agent`); `None` as above.
+    pub kind: Option<String>,
+}
+
+impl fmt::Debug for PersonStamp {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PersonStamp")
+            .field("thread", &self.thread)
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
+}
+
 impl fmt::Debug for AgentTransport {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             AgentTransport::A2a {
-                card_url, bearer, ..
+                card_url,
+                bearer,
+                wire,
+                ..
             } => f
                 .debug_struct("A2a")
                 .field("card_url", card_url)
                 .field("bearer", &bearer.as_ref().map(|_| "<redacted>"))
+                .field("wire", wire)
                 .finish(),
             AgentTransport::Local { name } => f.debug_struct("Local").field("name", name).finish(),
         }
@@ -77,8 +133,18 @@ impl AgentEndpoint {
                 card_url: card_url.into(),
                 bearer,
                 rpc_pin: None,
+                wire: Wire::Compact,
             },
         }
+    }
+
+    /// The same endpoint, called on `wire` (the default of [`AgentEndpoint::a2a`] is [`Wire::Compact`]).
+    #[must_use]
+    pub fn on_wire(mut self, new: Wire) -> Self {
+        if let AgentTransport::A2a { wire, .. } = &mut self.transport {
+            *wire = new;
+        }
+        self
     }
 
     /// An HTTPS A2A endpoint whose live card must advertise exactly this JSON-RPC URL.
@@ -89,6 +155,7 @@ impl AgentEndpoint {
                 card_url,
                 bearer: Some(bearer),
                 rpc_pin: Some(rpc_url),
+                wire: Wire::A2a,
             },
         }
     }
@@ -416,6 +483,11 @@ pub struct SendRequest {
     /// nothing of it is stored in the log. `None` for a message that carries none and for the
     /// orchestrator's own messages (a rework, an ask, the verifier).
     pub signed_prompt: Option<orch_core::SignedPrompt>,
+    /// The person the message is sent for (ADR 0126): the thread and the stamp the edge put on the
+    /// request, carried in every input of a [`Wire::Compact`] agent as `caller`, `thread` and `iat`.
+    /// With none, a compact call is not sent (nothing says who asks). A [`Wire::A2a`] agent never
+    /// reads it.
+    pub person: Option<PersonStamp>,
 }
 
 impl fmt::Debug for SendRequest {
@@ -442,6 +514,7 @@ impl fmt::Debug for SendRequest {
             .field("locale", &self.locale)
             .field("pick", &self.pick)
             .field("signed_prompt", &self.signed_prompt)
+            .field("person", &self.person)
             .finish()
     }
 }
@@ -475,6 +548,9 @@ pub struct TaskHandle {
     pub endpoint: AgentEndpoint,
     /// Task id.
     pub task_id: String,
+    /// The person the call is made for (ADR 0126). A [`Wire::Compact`] agent is called with it in every
+    /// input; with none the call is not sent. [`Wire::A2a`] agents never read it.
+    pub person: Option<PersonStamp>,
 }
 
 /// How an envelope's idempotency key is scoped.
@@ -733,6 +809,7 @@ pub trait AgentClient: Send + Sync + 'static {
     fn find_task_by_message(
         &self,
         ep: &AgentEndpoint,
+        person: Option<&PersonStamp>,
         context_id: Option<&str>,
         message_id: &str,
     ) -> impl Future<Output = Result<Option<String>, AgentError>> + Send;

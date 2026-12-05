@@ -54,6 +54,7 @@ fn text(ep: &AgentEndpoint, text: &str, task_id: Option<String>) -> SendRequest 
         locale: None,
         pick: None,
         signed_prompt: None,
+        person: None,
     }
 }
 
@@ -383,10 +384,7 @@ async fn a_polled_task_carries_the_surface_under_the_stream_keys() {
     let ep = fake.endpoint("ui", None);
     let c = client();
     let live = drain(c.send_stream(text(&ep, "ui pick", None)).await.unwrap()).await;
-    let handle = TaskHandle {
-        endpoint: ep.clone(),
-        task_id: live[0].task_id.clone(),
-    };
+    let handle = TaskHandle { endpoint: ep.clone(), task_id: live[0].task_id.clone(), person: None };
     let snapshot = c.get_task(&handle).await.unwrap();
     let live_ui = live
         .iter()
@@ -437,6 +435,7 @@ async fn an_action_goes_back_as_a_data_part_of_the_same_task() {
         locale: None,
         pick: None,
         signed_prompt: None,
+        person: None,
     };
     let second = drain(c.send_stream(request).await.unwrap()).await;
     assert_eq!(
@@ -543,6 +542,7 @@ async fn an_action_is_a_v1_0_message_whatever_the_card_says() {
         locale: None,
         pick: None,
         signed_prompt: None,
+        person: None,
     };
     drain(c.send_stream(request).await.unwrap()).await;
     let call = &fake.executions()[1];

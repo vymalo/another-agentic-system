@@ -440,10 +440,7 @@ async fn cancel_reaches_the_local_task(backend: Backend) {
     orch.wait_state(id, ThreadState::Cancelled).await;
 
     // The task itself is cancelled in the local journal, not merely forgotten by the thread.
-    let handle = TaskHandle {
-        endpoint: scripted_endpoint(SCRIPTED),
-        task_id: task,
-    };
+    let handle = TaskHandle { endpoint: scripted_endpoint(SCRIPTED), task_id: task, person: None };
     eventually("the local task is cancelled", || async {
         let snapshot = orch.local.client.get_task(&handle).await.unwrap();
         (snapshot.state == AgentTaskState::Canceled).then_some(())

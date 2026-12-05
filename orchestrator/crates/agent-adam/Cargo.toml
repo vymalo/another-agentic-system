@@ -25,7 +25,7 @@ orch-a2a-mapping.workspace = true
 orch-pg-connect.workspace = true
 adam-core.workspace = true
 adam-runtime.workspace = true
-adam-a2a.workspace = true
+adam-a2a = { workspace = true, features = ["server"] }
 adam-a2a-runtime.workspace = true
 adam-store-postgres.workspace = true
 adam-notify-postgres.workspace = true

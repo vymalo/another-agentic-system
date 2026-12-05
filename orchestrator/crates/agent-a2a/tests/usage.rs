@@ -52,6 +52,7 @@ fn request(ep: &AgentEndpoint, text: &str) -> SendRequest {
         locale: None,
         pick: None,
         signed_prompt: None,
+        person: None,
     }
 }
 
@@ -276,10 +277,7 @@ async fn a_resubscribe_activates_it_when_the_card_lists_it() {
     // a task that runs until it is cancelled, so that it can be subscribed to
     let mut first = client.send_stream(request(&ep, "slow work")).await.unwrap();
     let task = first.next().await.unwrap().unwrap().task_id;
-    let handle = TaskHandle {
-        endpoint: ep.clone(),
-        task_id: task,
-    };
+    let handle = TaskHandle { endpoint: ep.clone(), task_id: task, person: None };
     let again = client.resubscribe(&handle).await.unwrap();
     drop(again);
     assert_eq!(

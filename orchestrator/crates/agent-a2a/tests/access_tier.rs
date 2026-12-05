@@ -60,6 +60,7 @@ fn request(fake: &FakeAgent, text: &str, tier: Option<AccessTier>) -> SendReques
         locale: None,
         pick: None,
         signed_prompt: None,
+        person: None,
     }
 }
 

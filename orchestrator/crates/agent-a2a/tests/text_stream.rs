@@ -55,6 +55,7 @@ fn request(ep: &AgentEndpoint, text: &str) -> SendRequest {
         locale: None,
         pick: None,
         signed_prompt: None,
+        person: None,
     }
 }
 
@@ -251,10 +252,7 @@ async fn a_resubscribe_asks_again_when_the_card_lists_the_extension() {
     // a task that runs until it is cancelled, so that it can be subscribed to
     let mut first = client.send_stream(request(&ep, "slow work")).await.unwrap();
     let task = first.next().await.unwrap().unwrap().task_id;
-    let handle = TaskHandle {
-        endpoint: ep.clone(),
-        task_id: task,
-    };
+    let handle = TaskHandle { endpoint: ep.clone(), task_id: task, person: None };
     let again = client.resubscribe(&handle).await.unwrap();
     drop(again);
     assert_eq!(
@@ -360,10 +358,7 @@ async fn a_poll_gets_the_stated_text_under_the_key_of_the_stream_and_no_chunk() 
     .await;
     let task = envs[0].task_id.clone();
     let snap = client
-        .get_task(&TaskHandle {
-            endpoint: ep,
-            task_id: task.clone(),
-        })
+        .get_task(&TaskHandle { endpoint: ep, task_id: task.clone(), person: None })
         .await
         .unwrap();
     assert_eq!(snap.state, AgentTaskState::Completed);

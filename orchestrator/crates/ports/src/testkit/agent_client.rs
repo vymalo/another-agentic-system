@@ -178,14 +178,12 @@ fn request(
         locale: None,
         pick: None,
         signed_prompt: None,
+        person: None,
     }
 }
 
 fn handle(ep: &AgentEndpoint, task_id: &str) -> TaskHandle {
-    TaskHandle {
-        endpoint: ep.clone(),
-        task_id: task_id.to_owned(),
-    }
+    TaskHandle { endpoint: ep.clone(), task_id: task_id.to_owned(), person: None }
 }
 
 /// The task state an envelope implies.
@@ -621,7 +619,7 @@ pub async fn find_task_by_message_never_names_a_wrong_task<F: AgentFixture>(fx: 
             let (ep, fx) = (ep.clone(), &fx);
             async move {
                 fx.client()
-                    .find_task_by_message(&ep, Some(context), message)
+                    .find_task_by_message(&ep, None, Some(context), message)
                     .await
                     .unwrap_or_else(|e| panic!("find_task_by_message failed: {e}"))
             }
@@ -639,7 +637,7 @@ pub async fn find_task_by_message_never_names_a_wrong_task<F: AgentFixture>(fx: 
         let sent = drain(fx.client().send_stream(bare).await.unwrap()).await;
         let found = fx
             .client()
-            .find_task_by_message(&ep, None, "m-find-bare")
+            .find_task_by_message(&ep, None, None, "m-find-bare")
             .await
             .unwrap_or_else(|e| panic!("find_task_by_message failed: {e}"));
         assert!(
@@ -649,7 +647,7 @@ pub async fn find_task_by_message_never_names_a_wrong_task<F: AgentFixture>(fx: 
         );
         assert_eq!(
             fx.client()
-                .find_task_by_message(&ep, None, "m-never-sent")
+                .find_task_by_message(&ep, None, None, "m-never-sent")
                 .await
                 .unwrap_or_else(|e| panic!("find_task_by_message failed: {e}")),
             None
@@ -726,7 +724,7 @@ pub async fn a_tier_is_refused_by_an_agent_that_does_not_list_the_extension<F: A
         // cannot look a message up says so; it may never name a task)
         match fx
             .client()
-            .find_task_by_message(&fx.endpoint(), Some("ctx-tier"), "m-tier")
+            .find_task_by_message(&fx.endpoint(), None, Some("ctx-tier"), "m-tier")
             .await
         {
             Ok(None) | Err(AgentError::Unsupported(_)) => {}
@@ -769,7 +767,7 @@ pub async fn a_pick_is_refused_by_an_agent_that_does_not_offer_it<F: AgentFixtur
         assert!(!err.is_retryable(), "never retried without the pick");
         match fx
             .client()
-            .find_task_by_message(&fx.endpoint(), Some("ctx-pick"), "m-pick")
+            .find_task_by_message(&fx.endpoint(), None, Some("ctx-pick"), "m-pick")
             .await
         {
             Ok(None) | Err(AgentError::Unsupported(_)) => {}
@@ -807,7 +805,7 @@ pub async fn a_locale_never_holds_a_message_back<F: AgentFixture>(fx: F) {
         // the agent holds the task: the message reached it, without the extension
         match fx
             .client()
-            .find_task_by_message(&fx.endpoint(), Some("ctx-locale"), "m-locale")
+            .find_task_by_message(&fx.endpoint(), None, Some("ctx-locale"), "m-locale")
             .await
         {
             Ok(Some(_)) => {}
@@ -856,7 +854,7 @@ pub async fn a_plain_message_under_a_cap_is_not_sent_to_an_agent_that_lists_tier
         // nothing was started: the agent holds no task for the refused message
         match fx
             .client()
-            .find_task_by_message(&tiered, Some("ctx-cap"), "m-cap")
+            .find_task_by_message(&tiered, None, Some("ctx-cap"), "m-cap")
             .await
         {
             Ok(None) | Err(AgentError::Unsupported(_)) => {}
@@ -936,7 +934,7 @@ pub async fn attachments_are_carried_or_refused_never_dropped<F: AgentFixture>(f
             }
             match fx
                 .client()
-                .find_task_by_message(&fx.endpoint(), Some("ctx-files"), "m-files")
+                .find_task_by_message(&fx.endpoint(), None, Some("ctx-files"), "m-files")
                 .await
             {
                 Ok(None) | Err(AgentError::Unsupported(_)) => {}

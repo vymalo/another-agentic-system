@@ -44,6 +44,7 @@ fn request(ep: &AgentEndpoint, text: &str) -> SendRequest {
         locale: None,
         pick: None,
         signed_prompt: None,
+        person: None,
     }
 }
 
@@ -110,10 +111,7 @@ async fn an_unnamed_text_artifact_is_the_answer_said_once_and_the_poll_says_it_u
     // the poll after a crash says the same message, under the key that collapses with the stream's
     let task = live[0].task_id.clone();
     let snap = c
-        .get_task(&TaskHandle {
-            endpoint: ep.clone(),
-            task_id: task,
-        })
+        .get_task(&TaskHandle { endpoint: ep.clone(), task_id: task, person: None })
         .await
         .unwrap();
     let polled = answers(&snap.envelopes);

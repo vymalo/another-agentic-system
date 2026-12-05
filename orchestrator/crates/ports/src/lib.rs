@@ -99,8 +99,8 @@ pub mod testkit;
 pub use account_erase::{AccountErase, EraseError, EraseOutcome};
 pub use agent::{
     AgentCardInfo, AgentClient, AgentEndpoint, AgentEnvelope, AgentError, AgentStream,
-    AgentTransport, AttachmentLinks, IdemKey, MentionInfo, PresignedLinks, SendAttachment,
-    SendContent, SendRequest, TaskHandle, TaskSnapshot, UiSupport,
+    AgentTransport, AttachmentLinks, IdemKey, MentionInfo, PersonStamp, PresignedLinks,
+    SendAttachment, SendContent, SendRequest, TaskHandle, TaskSnapshot, UiSupport, Wire,
 };
 pub use artifacts::{
     ArtifactError, ArtifactHead, ArtifactKey, ArtifactMeta, ArtifactStore, ByteStream, CHUNK_BYTES,
