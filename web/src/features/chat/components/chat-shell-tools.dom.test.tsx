@@ -12,6 +12,8 @@ import {
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { uuidv7 } from "@/lib/uuid";
+import { overRpc } from "../../../../mock/rpc-client";
+import { routeKey } from "../../../../mock/rpc-keys";
 import { createMockServer } from "../../../../mock/server";
 
 /*
@@ -32,6 +34,8 @@ let resetRedirectPause: () => void;
 const server = createMockServer({ stepMs: 5, keepaliveMs: 1000 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0124): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 /** Every request the app made: `METHOD path`. */
 let calls: string[] = [];
@@ -62,9 +66,10 @@ beforeAll(async () => {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(request ? request.url : String(abs(String(input))));
     const method = request?.method ?? init?.method ?? "GET";
-    calls.push(`${method} ${url.pathname}`);
-    if (method === "POST" && url.pathname.startsWith("/agui/agents/") && request) {
-      runs.push(JSON.parse(await request.clone().text()));
+    calls.push(await routeKey(request, method, url.pathname));
+    // a run is the `runAgent` procedure: the AG-UI input is the argument `body`
+    if (method === "POST" && url.pathname.endsWith("/rpc/procedure.runAgent") && request) {
+      runs.push((JSON.parse(await request.clone().text()) as { body: (typeof runs)[number] }).body);
     }
     const carried = new RealRequest(abs(input) as RequestInfo, init);
     if (cookie) carried.headers.set("cookie", cookie);
@@ -86,12 +91,12 @@ let sessions = 0;
 /** Makes the app's requests those of a session that is `profile`. */
 async function as(profile: "user" | "admin" | "read-only"): Promise<void> {
   const session = `dom-tools-${++sessions}`;
-  await realFetch(`${base}/__mock/config?me=${profile}&session=${session}`, { method: "POST" });
+  await mockFetch(`${base}/__mock/config?me=${profile}&session=${session}`, { method: "POST" });
   cookie = `mock-registry=${session}`;
 }
 
 beforeEach(async () => {
-  await realFetch(`${base}/__mock/reset`, { method: "POST" });
+  await mockFetch(`${base}/__mock/reset`, { method: "POST" });
   Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true, writable: true });
   window.localStorage.clear();
   window.sessionStorage.clear();
@@ -119,7 +124,7 @@ const shell = (threadId: string | null) =>
 /** A thread of the default person run to its end; `tools` ride the run that creates it. */
 async function makeThread(text: string, tools?: string[], agent = "adam"): Promise<string> {
   const threadId = uuidv7();
-  const res = await realFetch(`${base}/agui/agents/${agent}`, {
+  const res = await mockFetch(`${base}/agui/agents/${agent}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({
@@ -166,7 +171,7 @@ describe("a new chat", () => {
     expect(runs[0]?.forwardedProps["vymalo.tools"]).toEqual(["docs", "websearch"]);
     // the thread the orchestrator made has them
     const id = runs[0]?.threadId ?? "";
-    const thread = (await (await realFetch(`${base}/api/threads/${id}`)).json()) as {
+    const thread = (await (await mockFetch(`${base}/api/threads/${id}`)).json()) as {
       tools: string[];
     };
     expect(thread.tools).toEqual(["docs", "websearch"]);
@@ -260,7 +265,7 @@ describe("a thread the person may read and not change", () => {
   it("has no picker, and no chip, and the line still names what was attached", async () => {
     // a thread of a role that reads and does not write (nobody's else's is readable, ADR 0039)
     const viewed = await makeThread("echo viewed", ["websearch"]);
-    await realFetch(`${base}/__mock/owner?thread=${viewed}&owner=viewer@example.com`, {
+    await mockFetch(`${base}/__mock/owner?thread=${viewed}&owner=viewer@example.com`, {
       method: "POST",
     });
     await as("read-only");

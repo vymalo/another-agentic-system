@@ -12,6 +12,7 @@ import {
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { uuidv7 } from "@/lib/uuid";
+import { overRpc } from "../../../../mock/rpc-client";
 import { createMockServer } from "../../../../mock/server";
 
 /*
@@ -29,6 +30,8 @@ let ChatShell: typeof import("./chat-shell").ChatShell;
 const server = createMockServer({ stepMs: 5, keepaliveMs: 1000 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0124): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 
 beforeAll(async () => {
@@ -78,7 +81,7 @@ const shell = (threadId: string) =>
 /** A thread made the way any AG-UI client makes one; resolves with the run (or at its start). */
 async function makeThread(text: string, untilStarted = false): Promise<string> {
   const threadId = uuidv7();
-  const res = await realFetch(`${base}/agui/agents/adam`, {
+  const res = await mockFetch(`${base}/agui/agents/adam`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({
@@ -204,7 +207,7 @@ describe("the answer in the chat and the working text in Activity", () => {
     expect(activity().querySelectorAll('li[data-kind="note"]')).toHaveLength(0);
 
     // the run goes on: a step starts after them and they fold into Activity, then the answer
-    const released = await realFetch(`${base}/__mock/release?thread=${id}`, { method: "POST" });
+    const released = await mockFetch(`${base}/__mock/release?thread=${id}`, { method: "POST" });
     expect(released.status).toBe(204);
     await waitFor(() => expect(stateBadge().textContent).toBe("Done"));
     await waitFor(() => expect(answers()).toHaveLength(1));

@@ -12,7 +12,7 @@ import type { ApiMe, ApiUserToolServer } from "@/lib/api/types";
 const client = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() }));
 vi.mock("@/lib/api/client", async () => ({
   ...(await vi.importActual<typeof import("@/lib/api/client")>("@/lib/api/client")),
-  api: client,
+  api: (await import("../../../../../mock/rpc-legacy-api")).legacyApi(client),
 }));
 const me = vi.hoisted(() => ({ state: { status: "loading", me: null } as MeState }));
 vi.mock("@/features/me/hooks/use-me", () => ({ useMe: () => me.state }));

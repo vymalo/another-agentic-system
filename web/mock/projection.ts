@@ -53,7 +53,7 @@ export type ThreadInfo = {
   child?: { agent: string; keepOpen: boolean };
 };
 
-/** What `Thread.job` and the `job` of a `STATE_SNAPSHOT` say (docs/api/chat-api.yaml, `ThreadJob`). */
+/** What `Thread.job` and the `job` of a `STATE_SNAPSHOT` say (`orchestrator/schema/chat`, `ThreadJob`). */
 export type Job = components["schemas"]["ThreadJob"];
 
 /** Which UI catalog (ADR 0023), without its contents: `thread.uiCatalog` of the state snapshot. */

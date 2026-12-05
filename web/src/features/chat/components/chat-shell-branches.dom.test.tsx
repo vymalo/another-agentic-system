@@ -12,6 +12,8 @@ import {
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { uuidv7 } from "@/lib/uuid";
+import { overRpc } from "../../../../mock/rpc-client";
+import { routeKey } from "../../../../mock/rpc-keys";
 import { createMockServer } from "../../../../mock/server";
 
 /*
@@ -29,6 +31,8 @@ let ChatShell: typeof import("./chat-shell").ChatShell;
 const server = createMockServer({ stepMs: 5, keepaliveMs: 1000 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0124): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 /** Every request the app made: `METHOD path status`. */
 let calls: string[] = [];
@@ -59,7 +63,7 @@ beforeAll(async () => {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(request ? request.url : String(abs(String(input))));
     const method = request?.method ?? init?.method ?? "GET";
-    const key = `${method} ${url.pathname}`;
+    const key = await routeKey(request, method, url.pathname);
     if (failing && key === failing.key) {
       calls.push(`${key} ${failing.status}`);
       return new Response(
@@ -100,7 +104,7 @@ const shell = (threadId: string) =>
 
 async function makeThread(text: string, agent = "coder", untilStarted = false): Promise<string> {
   const threadId = uuidv7();
-  const res = await realFetch(`${base}/agui/agents/${agent}`, {
+  const res = await mockFetch(`${base}/agui/agents/${agent}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({
@@ -125,7 +129,7 @@ type ApiJson = {
 };
 
 const api = async (path: string, init?: RequestInit) => {
-  const res = await realFetch(`${base}${path}`, {
+  const res = await mockFetch(`${base}${path}`, {
     headers: { "Content-Type": "application/json" },
     ...init,
   });
@@ -142,7 +146,7 @@ const pickers = () =>
 /** A finished thread of two jobs and the same thread edited at its second message. */
 async function editedPair() {
   const id = await makeThread("echo first");
-  const send = await realFetch(`${base}/agui/agents/coder`, {
+  const send = await mockFetch(`${base}/agui/agents/coder`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({
@@ -202,7 +206,7 @@ describe("a message of the person, edited", () => {
     const forkId = String(to).replace("/threads/", "");
     const { body: made } = await api(`/api/threads/${forkId}`);
     expect(made.forkedFrom).toEqual({ threadId: id, seq: 0, kind: "edit" });
-    expect(calls).toContain(`POST /api/threads/${id}/fork 201`);
+    expect(calls).toContain(`POST /api/threads/${id}/fork 200`);
     // the old thread is as it was
     cleanup();
     shell(id);

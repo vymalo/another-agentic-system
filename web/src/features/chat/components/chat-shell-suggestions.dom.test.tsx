@@ -12,6 +12,8 @@ import {
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { uuidv7 } from "@/lib/uuid";
+import { overRpc } from "../../../../mock/rpc-client";
+import { routeKey } from "../../../../mock/rpc-keys";
 import { createMockServer } from "../../../../mock/server";
 
 /*
@@ -29,6 +31,8 @@ let ChatShell: typeof import("./chat-shell").ChatShell;
 const server = createMockServer({ stepMs: 5, keepaliveMs: 1000 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0124): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 /** Every request the app made: `METHOD path`. */
 let calls: string[] = [];
@@ -56,7 +60,7 @@ beforeAll(async () => {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(request ? request.url : String(abs(String(input))));
     const method = request?.method ?? init?.method ?? "GET";
-    calls.push(`${method} ${url.pathname}`);
+    calls.push(await routeKey(request, method, url.pathname));
     return realFetch(abs(input) as RequestInfo, init);
   }) as typeof fetch;
   ({ ChatShell } = await import("./chat-shell"));
@@ -84,7 +88,7 @@ const shell = (threadId: string) =>
 /** A thread made the way any AG-UI client makes one; the mock plays its script on. */
 async function makeThread(text: string, agent = "reviewer"): Promise<string> {
   const threadId = uuidv7();
-  const res = await realFetch(`${base}/agui/agents/${agent}`, {
+  const res = await mockFetch(`${base}/agui/agents/${agent}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({
@@ -123,7 +127,7 @@ describe("the suggestions under a job's final answer", () => {
     expect(document.activeElement).toBe(box());
     // and nothing was sent: no run, no event
     expect(runs()).toHaveLength(0);
-    const thread = (await (await realFetch(`${base}/api/threads/${id}`)).json()) as {
+    const thread = (await (await mockFetch(`${base}/api/threads/${id}`)).json()) as {
       lastSeq: number;
     };
     expect(thread.lastSeq).toBe(8);

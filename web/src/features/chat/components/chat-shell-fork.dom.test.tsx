@@ -12,6 +12,8 @@ import {
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { uuidv7 } from "@/lib/uuid";
+import { overRpc } from "../../../../mock/rpc-client";
+import { routeKey } from "../../../../mock/rpc-keys";
 import { createMockServer } from "../../../../mock/server";
 
 /*
@@ -29,6 +31,8 @@ let ChatShell: typeof import("./chat-shell").ChatShell;
 const server = createMockServer({ stepMs: 5, keepaliveMs: 1000 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0124): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 /** Every request the app made: `METHOD path status`. */
 let calls: string[] = [];
@@ -59,7 +63,7 @@ beforeAll(async () => {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(request ? request.url : String(abs(String(input))));
     const method = request?.method ?? init?.method ?? "GET";
-    const key = `${method} ${url.pathname}`;
+    const key = await routeKey(request, method, url.pathname);
     if (failing && key === failing.key) {
       calls.push(`${key} ${failing.status}`);
       return new Response(
@@ -100,7 +104,7 @@ const shell = (threadId: string) =>
 
 async function makeThread(text: string, agent = "coder", untilStarted = false): Promise<string> {
   const threadId = uuidv7();
-  const res = await realFetch(`${base}/agui/agents/${agent}`, {
+  const res = await mockFetch(`${base}/agui/agents/${agent}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({
@@ -125,7 +129,7 @@ type ApiJson = {
 };
 
 const api = async (path: string, init?: RequestInit) => {
-  const res = await realFetch(`${base}${path}`, {
+  const res = await mockFetch(`${base}${path}`, {
     headers: { "Content-Type": "application/json" },
     ...init,
   });
@@ -148,7 +152,7 @@ describe("fork from here, in the app", () => {
 
     await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
     const forkId = String(push.mock.calls[0]?.[0]).replace("/threads/", "");
-    expect(calls).toContain(`POST /api/threads/${id}/fork 201`);
+    expect(calls).toContain(`POST /api/threads/${id}/fork 200`);
     const { body: made } = await api(`/api/threads/${forkId}`);
     const { body: parent } = await api(`/api/threads/${id}`);
     expect(made.forkedFrom).toEqual({ threadId: id, seq: parent.lastSeq, kind: "fork" });
@@ -184,7 +188,7 @@ describe("fork from here, in the app", () => {
     shell(id);
     await waitFor(() => expect(forkButtons()).toHaveLength(1));
     expect((forkButtons()[0] as HTMLElement).getAttribute("aria-disabled")).toBe("true");
-    await realFetch(`${base}/api/threads/${id}/cancel`, { method: "POST" });
+    await mockFetch(`${base}/api/threads/${id}/cancel`, { method: "POST" });
     await waitFor(() => expect(stateBadge().textContent).toBe("Stopped"));
     await waitFor(() =>
       expect((forkButtons()[0] as HTMLElement).getAttribute("aria-disabled")).toBe("false"),

@@ -13,7 +13,9 @@ import { SearchBox, SearchResults } from "./thread-search";
  */
 
 let answer: () => Promise<unknown>;
-vi.mock("@/lib/api/client", () => ({ api: { POST: () => answer() } }));
+vi.mock("@/lib/api/client", async () => ({
+  api: (await import("../../../../mock/rpc-legacy-api")).legacyApi({ POST: () => answer() }),
+}));
 vi.mock("@/features/chat/hooks/use-ui-config", () => ({
   useSearchConfig: () => ({ maxQueryLength: 200, maxTerms: 8 }),
 }));

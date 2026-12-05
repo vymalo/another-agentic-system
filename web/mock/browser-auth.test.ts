@@ -102,6 +102,14 @@ afterEach(() => {
 });
 let current: { went: string[] };
 
+const GET_ME = "/rpc/procedure.getMe";
+const PUBLIC_AUTH = "/public/rpc/procedure.getPublicAuth";
+const RPC_POST = {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: "{}",
+};
+
 /** The whole sign-in against the mock: the redirect, the issuer approving, the callback. */
 async function signIn(returnTo = "/threads/1") {
   await startSignIn({ returnTo });
@@ -117,21 +125,21 @@ const nearExpiry = () =>
     .modify({ expiresAt: Date.now() + 5_000 });
 
 describe("the mock as an issuer and as an orchestrator that wants DPoP", () => {
-  it("names the issuer at /api/public/auth in browser mode and answers 404 as an edge", async () => {
-    const res = await fetch(`${origin}/api/public/auth`);
+  it("names the issuer with getPublicAuth in browser mode and answers 404 as an edge", async () => {
+    const res = await fetch(`${origin}${PUBLIC_AUTH}`, RPC_POST);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       issuer: `${origin}/oidc`,
       clientId: "another-agentic-web",
       scope: "openid email profile offline_access",
     });
-    expect((await fetch(`${edgeOrigin}/api/public/auth`)).status).toBe(404);
+    expect((await fetch(`${edgeOrigin}${PUBLIC_AUTH}`, RPC_POST)).status).toBe(404);
   });
 
   it("signs the person in with PKCE and DPoP, and the API takes a request with the right headers", async () => {
     const done = await signIn("/threads/1");
     expect(done).toEqual({ returnTo: "/threads/1", mode: "redirect" });
-    const res = await authenticatedFetch(new Request(`${APP}/api/me`), toMock);
+    const res = await authenticatedFetch(new Request(`${APP}${GET_ME}`, RPC_POST), toMock);
     expect(res.status).toBe(200);
     expect(((await res.json()) as { user: string }).user).toBe("dev@example.com");
     expect((await stats()).apiRequests).toBe(1);
@@ -142,14 +150,19 @@ describe("the mock as an issuer and as an orchestrator that wants DPoP", () => {
     await signIn();
     const { accessToken } = await getAccessToken();
     const pair = (await storedKeyPair()) as CryptoKeyPair;
-    const send = (headers: Record<string, string>, path = "/api/me") =>
-      fetch(`${origin}${path}`, { headers: { ...cookie(), ...headers } });
+    // a procedure is POSTed: the proof binds `POST` and `/rpc/procedure.<name>` (ADR 0124)
+    const send = (headers: Record<string, string>, path = GET_ME) =>
+      fetch(`${origin}${path}`, {
+        method: "POST",
+        headers: { ...cookie(), "content-type": "application/json", ...headers },
+        body: "{}",
+      });
 
     const bearer = await send({ Authorization: `Bearer ${accessToken}` });
     expect(bearer.status).toBe(401);
     expect(bearer.headers.get("WWW-Authenticate")).toMatch(/^DPoP error="invalid_token"/);
 
-    const proof = await dpopProof(pair, { method: "GET", url: `${APP}/api/me`, accessToken });
+    const proof = await dpopProof(pair, { method: "POST", url: `${APP}${GET_ME}`, accessToken });
     const good = { Authorization: `DPoP ${accessToken}`, DPoP: proof };
     expect((await send(good)).status).toBe(200);
     const replay = await send(good);
@@ -157,20 +170,20 @@ describe("the mock as an issuer and as an orchestrator that wants DPoP", () => {
     expect(replay.headers.get("WWW-Authenticate")).toMatch(/error="invalid_dpop_proof"/);
 
     const otherUrl = await dpopProof(pair, {
-      method: "GET",
-      url: `${APP}/api/threads`,
+      method: "POST",
+      url: `${APP}/rpc/procedure.listThreads`,
       accessToken,
     });
     expect((await send({ Authorization: `DPoP ${accessToken}`, DPoP: otherUrl })).status).toBe(401);
     const otherMethod = await dpopProof(pair, {
-      method: "POST",
-      url: `${APP}/api/me`,
+      method: "GET",
+      url: `${APP}${GET_ME}`,
       accessToken,
     });
     expect((await send({ Authorization: `DPoP ${accessToken}`, DPoP: otherMethod })).status).toBe(
       401,
     );
-    const noAth = await dpopProof(pair, { method: "GET", url: `${APP}/api/me` });
+    const noAth = await dpopProof(pair, { method: "POST", url: `${APP}${GET_ME}` });
     expect((await send({ Authorization: `DPoP ${accessToken}`, DPoP: noAth })).status).toBe(401);
 
     const stranger = await crypto.subtle.generateKey(
@@ -178,7 +191,11 @@ describe("the mock as an issuer and as an orchestrator that wants DPoP", () => {
       false,
       ["sign", "verify"],
     );
-    const foreign = await dpopProof(stranger, { method: "GET", url: `${APP}/api/me`, accessToken });
+    const foreign = await dpopProof(stranger, {
+      method: "POST",
+      url: `${APP}${GET_ME}`,
+      accessToken,
+    });
     const stolen = await send({ Authorization: `DPoP ${accessToken}`, DPoP: foreign });
     expect(stolen.status).toBe(401);
     expect((await stats()).refused.at(-1)?.description).toMatch(/cnf\.jkt/);
@@ -212,7 +229,7 @@ describe("the mock as an issuer and as an orchestrator that wants DPoP", () => {
   it("is signed in as the person a test chose", async () => {
     await hook("/__mock/issuer-config?loginAs=admin");
     await signIn();
-    const res = await authenticatedFetch(new Request(`${APP}/api/me`), toMock);
+    const res = await authenticatedFetch(new Request(`${APP}${GET_ME}`, RPC_POST), toMock);
     expect(((await res.json()) as { user: string }).user).toBe("admin@example.com");
   });
 
@@ -239,14 +256,20 @@ describe("the mock as an issuer and as an orchestrator that wants DPoP", () => {
 
   it("sees no credentials on a public route from a reader of a public link", async () => {
     const res = await readerFetch(
-      new Request(`${APP}/api/public/shared/${"a".repeat(43)}`),
+      new Request(`${APP}/public/rpc/procedure.getPublicSharedThread`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token: "a".repeat(43) }),
+      }),
       toMock,
     );
     expect(res.status).toBe(404);
     expect((await stats()).publicWithCredentials).toBe(0);
     // and one that carried them would have been counted
-    await fetch(`${origin}/api/public/shared/x`, {
-      headers: { ...cookie(), Authorization: "DPoP x" },
+    await fetch(`${origin}/public/rpc/procedure.getPublicSharedThread`, {
+      method: "POST",
+      headers: { ...cookie(), "content-type": "application/json", Authorization: "DPoP x" },
+      body: JSON.stringify({ token: "x" }),
     });
     expect((await stats()).publicWithCredentials).toBe(1);
   });

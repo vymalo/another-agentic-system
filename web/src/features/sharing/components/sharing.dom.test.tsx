@@ -13,6 +13,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { hadSession, rememberSession } from "@/lib/api/session-hint";
 import { uuidv7 } from "@/lib/uuid";
+import { overRpc } from "../../../../mock/rpc-client";
+import { routeKey } from "../../../../mock/rpc-keys";
 import { createMockServer } from "../../../../mock/server";
 
 /*
@@ -36,6 +38,8 @@ let navigation: { go: (url: string) => void };
 const server = createMockServer({ stepMs: 5, keepaliveMs: 1000 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0124): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 let calls: string[] = [];
 let cookie = "";
@@ -62,11 +66,12 @@ beforeAll(async () => {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(request ? request.url : String(abs(String(input))));
     const method = request?.method ?? init?.method ?? "GET";
+    const key = await routeKey(request, method, url.pathname);
     const carried = new RealRequest(abs(input) as RequestInfo, init);
     const sent = cookie;
     if (sent) carried.headers.set("cookie", sent);
     const res = await realFetch(carried);
-    if (sent === cookie) calls.push(`${method} ${url.pathname} ${res.status}`);
+    if (sent === cookie) calls.push(`${key} ${res.status}`);
     return res;
   }) as typeof fetch;
   ({ ChatShell } = await import("@/features/chat/components/chat-shell"));
@@ -100,7 +105,7 @@ async function as(
 }
 
 beforeEach(async () => {
-  await realFetch(`${base}/__mock/reset`, { method: "POST" });
+  await mockFetch(`${base}/__mock/reset`, { method: "POST" });
   Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true, writable: true });
   window.localStorage.clear();
   window.sessionStorage.clear();
@@ -118,6 +123,9 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
+
+/** How many times the page has read who the person is (`getMe`, `GET /api/me` before ADR 0124). */
+const meReads = () => calls.filter((c) => c === "GET /api/me 200").length;
 
 const shell = (threadId: string) =>
   render(
@@ -137,7 +145,7 @@ async function makeThread(
   { agent = "coder", as: who = "", untilStarted = false } = {},
 ): Promise<string> {
   const threadId = uuidv7();
-  const res = await realFetch(`${base}/agui/agents/${agent}`, {
+  const res = await mockFetch(`${base}/agui/agents/${agent}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -162,7 +170,7 @@ async function shareAs(
   id: string,
   visibility: "internal" | "public",
 ): Promise<string> {
-  const res = await realFetch(`${base}/api/threads/${id}/share`, {
+  const res = await mockFetch(`${base}/api/threads/${id}/share`, {
     method: "PUT",
     headers: { "Content-Type": "application/json", cookie: who },
     body: JSON.stringify({ visibility }),
@@ -202,6 +210,8 @@ describe("the owner's menu", () => {
     const id = await makeThread("echo mine", { as: mine });
     shell(id);
     await waitFor(() => expect(stateBadge().textContent).toBe("Done"));
+    // what the deployment lets the person do is `getMe`'s answer, which comes in its own round trip
+    await waitFor(() => expect(meReads()).toBe(1));
     expect(await menuItems()).toContain("Share…");
     cleanup();
     resetMe();
@@ -209,6 +219,7 @@ describe("the owner's menu", () => {
     await as("user", "disabled");
     shell(id);
     await waitFor(() => expect(stateBadge().textContent).toBe("Done"));
+    await waitFor(() => expect(meReads()).toBe(2));
     expect(await menuItems()).not.toContain("Share…");
   });
 
@@ -227,7 +238,7 @@ describe("the owner's menu", () => {
     expect(within(dialog).queryByRole("button", { name: "Copy" })).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Stop sharing" }));
     await waitFor(() => expect(chip()).toBeNull());
-    expect(calls).toContain(`DELETE /api/threads/${id}/share 204`);
+    expect(calls).toContain(`DELETE /api/threads/${id}/share 200`);
   });
 });
 
@@ -333,7 +344,7 @@ describe("the share dialog", () => {
     await waitFor(() => expect(stateBadge().textContent).toBe("Done"));
     const dialog = await openDialog();
     // the deployment lowers its cap after the page has read it
-    await realFetch(`${base}/__mock/config?sharing=disabled&session=${mine.split("=")[1]}`, {
+    await mockFetch(`${base}/__mock/config?sharing=disabled&session=${mine.split("=")[1]}`, {
       method: "POST",
     });
     await choose(dialog, "Signed-in people with the link");
@@ -446,8 +457,8 @@ describe("the page of a link", () => {
     const owner = await as("user", "public");
     const id = await makeThread("echo first", { as: owner });
     // the first turn happened ten minutes ago; the second is sent now
-    await realFetch(`${base}/__mock/age?thread=${id}&seconds=600`, { method: "POST" });
-    const res = await realFetch(`${base}/agui/agents/coder`, {
+    await mockFetch(`${base}/__mock/age?thread=${id}&seconds=600`, { method: "POST" });
+    const res = await mockFetch(`${base}/agui/agents/coder`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream", cookie: owner },
       body: JSON.stringify({
@@ -542,7 +553,7 @@ describe("the page of a link", () => {
     reader(token);
     expect(await screen.findByText("Shared conversation, read only")).toBeTruthy();
     await waitFor(() => expect(stateBadge().textContent).toBe("Working…"));
-    await realFetch(`${base}/api/threads/${id}/share`, {
+    await mockFetch(`${base}/api/threads/${id}/share`, {
       method: "DELETE",
       headers: { cookie: owner },
     });

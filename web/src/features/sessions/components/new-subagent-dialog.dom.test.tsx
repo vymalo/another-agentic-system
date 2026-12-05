@@ -160,7 +160,7 @@ describe("the dialog", () => {
     await screen.findByRole("alert");
     page.fake("POST /api/threads/:id/sessions", null);
     submit();
-    await waitFor(() => expect(page.seen.at(-1)).toMatch(/sessions 202$/));
+    await waitFor(() => expect(page.seen.at(-1)).toMatch(/sessions 200$/));
     const events = await asked(parent);
     expect(events).toHaveLength(1);
   });
@@ -241,7 +241,7 @@ describe("a refusal stays in the dialog with the draft", () => {
   it("too_many_starts: four starts waiting (the mock, held), at the top", async () => {
     const parent = await page.api.answered();
     await page.api.config("sessionStarts=hold");
-    for (let i = 0; i < 4; i++) expect((await page.api.start(parent)).status).toBe(202);
+    for (let i = 0; i < 4; i++) expect((await page.api.start(parent)).status).toBe(200);
     const spies = mount(parent);
     fill("Another one");
     submit();
@@ -458,8 +458,10 @@ describe("the request the dialog makes", () => {
     const real = globalThis.fetch;
     const bodies: Record<string, unknown>[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (input instanceof Request && input.method === "POST" && input.url.endsWith("/sessions")) {
-        bodies.push(JSON.parse(await input.clone().text()) as Record<string, unknown>);
+      // `startChildSession`: the request's body is the argument `body`
+      if (input instanceof Request && input.url.endsWith("/rpc/procedure.startChildSession")) {
+        const args = JSON.parse(await input.clone().text()) as { body: Record<string, unknown> };
+        bodies.push(args.body);
       }
       return real(input, init);
     }) as typeof fetch;
@@ -481,7 +483,7 @@ describe("the request the dialog makes", () => {
       await screen.findByRole("alert");
       page.fake("POST /api/threads/:id/sessions", null);
       submit();
-      await waitFor(() => expect(page.seen.at(-1)).toMatch(/sessions 202$/));
+      await waitFor(() => expect(page.seen.at(-1)).toMatch(/sessions 200$/));
     });
     expect(bodies).toHaveLength(2);
     expect(bodies[1]?.id).toBe(bodies[0]?.id);
@@ -523,7 +525,7 @@ describe("the request the dialog makes", () => {
       await screen.findByRole("button", { name: "Starting…" });
       fireEvent.submit(form);
       release();
-      await waitFor(() => expect(page.seen.at(-1)).toMatch(/sessions 202$/));
+      await waitFor(() => expect(page.seen.at(-1)).toMatch(/sessions 200$/));
     });
     expect(bodies).toHaveLength(1);
   });

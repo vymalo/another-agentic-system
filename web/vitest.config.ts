@@ -14,6 +14,8 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts", "src/**/*.test.tsx", "mock/**/*.test.ts"],
     environment: "node",
+    // cborg checks `instanceof Uint8Array`: run by vite-node it shares the realm of the jsdom tests (loaded by Node it would not)
+    server: { deps: { inline: ["cborg"] } },
     setupFiles: ["src/test/setup.ts"],
     // the jsdom tests run the whole app against the mock orchestrator, and CI shares its cores
     testTimeout: 20_000,

@@ -20,6 +20,9 @@ export const streamCodec = {
     if (bytes.length === 0) return undefined;
     const first = bytes[0];
     if (first === 0x7b || first === 0x5b) return JSON.parse(new TextDecoder().decode(bytes));
-    return decode(bytes);
+    // cborg wants a `Uint8Array` of this realm (a test's jsdom is another realm than the bytes of a Node stream)
+    return decode(
+      bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes as ArrayLike<number>),
+    );
   },
 } as const;

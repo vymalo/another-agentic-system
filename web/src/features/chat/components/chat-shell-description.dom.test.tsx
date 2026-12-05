@@ -12,6 +12,8 @@ import {
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { uuidv7 } from "@/lib/uuid";
+import { overRpc } from "../../../../mock/rpc-client";
+import { legacyCall } from "../../../../mock/rpc-keys";
 import { createMockServer } from "../../../../mock/server";
 
 /*
@@ -29,6 +31,8 @@ let resetUiConfig: () => void;
 const server = createMockServer({ stepMs: 5, keepaliveMs: 1000 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0124): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 /** Every request the app made: `METHOD path status`. */
 let calls: string[] = [];
@@ -59,8 +63,10 @@ beforeAll(async () => {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(request ? request.url : String(abs(String(input))));
     const method = request?.method ?? init?.method ?? "GET";
-    const key = `${method} ${url.pathname}`;
-    if (method === "PATCH") patches.push(JSON.parse((await request?.clone().text()) ?? "null"));
+    // in the words of the route each procedure replaced (`mock/rpc-keys.ts`)
+    const legacy = await legacyCall(request, method, url.pathname);
+    const key = `${legacy.method} ${legacy.path}`;
+    if (legacy.method === "PATCH") patches.push(JSON.parse(legacy.body || "null"));
     if (failing && key === failing.key) {
       calls.push(`${key} ${failing.status}`);
       return new Response(
@@ -100,7 +106,7 @@ const shell = (threadId: string) =>
 
 async function makeThread(text: string, agent = "reviewer"): Promise<string> {
   const threadId = uuidv7();
-  const res = await realFetch(`${base}/agui/agents/${agent}`, {
+  const res = await mockFetch(`${base}/agui/agents/${agent}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({
@@ -167,7 +173,7 @@ describe("a thread's description in the app", () => {
     await waitFor(() => expect(stateBadge().textContent).toBe("Done"));
     expect(line()).toBeNull();
     // the orchestrator's model describes it later (a producer-initiated run on the stream)
-    const written = await realFetch(`${base}/api/threads/${id}`, {
+    const written = await mockFetch(`${base}/api/threads/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ description: "Written elsewhere." }),
@@ -175,7 +181,7 @@ describe("a thread's description in the app", () => {
     expect(written.status).toBe(200);
     await waitFor(() => expect(line()?.textContent).toBe("Written elsewhere."));
     // and cleared elsewhere
-    await realFetch(`${base}/api/threads/${id}`, {
+    await mockFetch(`${base}/api/threads/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ description: "" }),
@@ -186,7 +192,7 @@ describe("a thread's description in the app", () => {
   it("is plain text, whatever the model wrote", async () => {
     const id = await makeThread("talk to me");
     const text = "**bold** <img src=x onerror=alert(1)> [x](javascript:alert(1))";
-    await realFetch(`${base}/api/threads/${id}`, {
+    await mockFetch(`${base}/api/threads/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ description: text }),
@@ -287,12 +293,12 @@ describe("a thread's description in the app", () => {
   it("with ui.showDescriptions off there is no line, no hover card text and no menu item", async () => {
     const id = await makeThread("describe talk to me");
     await waitFor(async () => {
-      const got = (await (await realFetch(`${base}/api/threads/${id}`)).json()) as {
+      const got = (await (await mockFetch(`${base}/api/threads/${id}`)).json()) as {
         description?: string;
       };
       expect(got.description).toBe(MODEL);
     });
-    await realFetch(`${base}/__mock/config?showDescriptions=false`, { method: "POST" });
+    await mockFetch(`${base}/__mock/config?showDescriptions=false`, { method: "POST" });
     try {
       shell(id);
       await waitFor(() => expect(calls).toContain("GET /api/config 200"));
@@ -308,7 +314,7 @@ describe("a thread's description in the app", () => {
       await screen.findByRole("menuitem", { name: "Rename" });
       expect(screen.queryByRole("menuitem", { name: /description/ })).toBeNull();
     } finally {
-      await realFetch(`${base}/__mock/config?showDescriptions=true`, { method: "POST" });
+      await mockFetch(`${base}/__mock/config?showDescriptions=true`, { method: "POST" });
     }
   });
 });

@@ -1,9 +1,11 @@
 /**
- * A small stateful mock of the orchestrator for `pnpm dev:mock` and the e2e tests: the REST
- * resource API of docs/api/chat-api.yaml (agents, threads, rename, cancel) and the AG-UI operations
- * (`POST /agui/agents/{agentId}`, `GET /agui/threads/{id}/connect`, capabilities).
+ * A small stateful mock of the orchestrator for `pnpm dev:mock` and the e2e tests. It serves the chat API as CrateStack RPC
+ * (ADR 0124): `POST /rpc/procedure.<name>` and `POST /public/rpc/procedure.<name>`, in JSON or CBOR, the `@stream`
+ * procedures as a sequence of `AguiFrame` items. The handlers below are the routes the API had before (agents, threads, rename,
+ * cancel, the AG-UI run and connect, capabilities), kept as they were and reached only through the forwarder of
+ * `rpc-front.ts`, which reads the orchestrator's own route table (`rpc-routes.ts`); a route asked for as it was is a 404.
  *
- * It is typed from the generated contract types and checked against the contract by
+ * It is typed from the generated contract types and checked against the schemas of the orchestrator by
  * server.contract.test.ts; the AG-UI frames are the orchestrator's (mock/projection.ts, checked
  * against the goldens of docs/api/examples/agui by golden.test.ts). Authentication is not enforced
  * (oauth2-proxy's job in production), but who a session is, is: `GET /api/me`, and the 403s and 404s
@@ -1624,14 +1626,6 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     const path = url.pathname;
 
     if (path === "/healthz" || path === "/readyz") return void res.writeHead(200).end("ok");
-    // The chat API is CrateStack RPC (ADR 0124): a procedure is forwarded to the handler of its old route (`rpc-front.ts`), and
-    // that route, asked for as such, no longer exists. A request the front forwarded says so.
-    const forwarded = req.headers[RPC_HEADER] === rpcSecret;
-    const procedure = procedureOfPath(path);
-    if (procedure) return serveProcedure(req, res, url, procedure);
-    if (!forwarded && isOldApiPath(path) && !stillServed(method, path) && path !== CALLBACK_PATH) {
-      return problem(res, 404, "Not found", "this route was removed: the API is served as RPC");
-    }
     const origin = req.headers.origin;
     if (
       typeof origin === "string" &&
@@ -1651,6 +1645,14 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         res.setHeader("Access-Control-Max-Age", "600");
         return void res.writeHead(204).end();
       }
+    }
+    // The chat API is CrateStack RPC (ADR 0124): a procedure is forwarded to the handler of its old route (`rpc-front.ts`), and
+    // that route, asked for as such, no longer exists. A request the front forwarded says so.
+    const forwarded = req.headers[RPC_HEADER] === rpcSecret;
+    const procedure = procedureOfPath(path);
+    if (procedure) return serveProcedure(req, res, url, procedure);
+    if (!forwarded && isOldApiPath(path) && !stillServed(method, path) && path !== CALLBACK_PATH) {
+      return problem(res, 404, "Not found", "this route was removed: the API is served as RPC");
     }
     // the issuer's own routes, in browser mode (mock/issuer.ts)
     if (issuer && (await issuer.handle(req, res, url))) return;

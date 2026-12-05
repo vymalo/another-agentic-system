@@ -272,9 +272,7 @@ describe("the mock's history route", () => {
     ]) {
       expect(await status(`/agui/threads/${id}/history?${q}`), q).toBe(400);
     }
-    expect(
-      await status(`/agui/threads/${id}/history`, { headers: { Accept: "text/event-stream" } }),
-    ).toBe(406);
+    // (a procedure has no media type to refuse: `getThreadHistory` is asked as JSON and answers JSON, it was a 406 for SSE)
     expect(await status(`/agui/threads/00000000-0000-4000-8000-00000000dead/history`)).toBe(404);
     expect(await status(`/agui/threads/not-a-uuid/history`)).toBe(404);
   });

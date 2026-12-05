@@ -12,6 +12,7 @@ import {
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { uuidv7 } from "@/lib/uuid";
+import { overRpc } from "../../../../mock/rpc-client";
 import { createMockServer } from "../../../../mock/server";
 
 /*
@@ -30,6 +31,8 @@ let ChatShell: typeof import("./chat-shell").ChatShell;
 const server = createMockServer({ stepMs: 250, keepaliveMs: 1000, refreshMs: 400 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0124): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 
 beforeAll(async () => {
@@ -87,7 +90,7 @@ const shell = (threadId: string) =>
 /** A thread made the way any AG-UI client makes one; returns once its run has started. */
 async function makeThread(text: string, agent = "reviewer"): Promise<string> {
   const threadId = uuidv7();
-  const res = await realFetch(`${base}/agui/agents/${agent}`, {
+  const res = await mockFetch(`${base}/agui/agents/${agent}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({
@@ -106,7 +109,7 @@ async function makeThread(text: string, agent = "reviewer"): Promise<string> {
  */
 async function release(threadId: string) {
   await waitFor(async () => {
-    const released = await realFetch(`${base}/__mock/release?thread=${threadId}`, {
+    const released = await mockFetch(`${base}/__mock/release?thread=${threadId}`, {
       method: "POST",
     });
     expect(released.status).toBe(204);
@@ -242,7 +245,7 @@ describe("live text, in the app", { timeout: 60_000 }, () => {
     shell(id);
     await waitFor(() => expect(drafts()).toHaveLength(1));
     // the network went away: every open stream is cut; the drafts go with the connection
-    await realFetch(`${base}/__mock/drop-streams`, { method: "POST" });
+    await mockFetch(`${base}/__mock/drop-streams`, { method: "POST" });
     await waitFor(() => expect(drafts()).toHaveLength(0));
     // the reply goes on while the page is reconnecting, and is over when it is back
     await release(id);
@@ -276,7 +279,7 @@ describe("live text, in the app", { timeout: 60_000 }, () => {
     const id = await makeThread("stream write fibonacci in rust");
     // let the run finish before anyone looks
     for (let i = 0; i < 100; i++) {
-      const t = (await (await realFetch(`${base}/api/threads/${id}`)).json()) as { state: string };
+      const t = (await (await mockFetch(`${base}/api/threads/${id}`)).json()) as { state: string };
       if (t.state === "done") break;
       await new Promise((r) => setTimeout(r, 50));
     }

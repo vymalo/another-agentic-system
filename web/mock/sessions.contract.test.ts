@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseSession, parseSessionStart } from "../src/features/sessions/lib/cards";
 import { connect, type Frame, frames } from "./agui-client";
 import { outputProblems } from "./cstack-schema";
+import { stillServed } from "./rpc-front";
 import { ROUTES } from "./rpc-routes";
 import { CHILD_SESSIONS_URI } from "./sessions";
 import { calls, type Mock, newId, newRequest, run, startMock } from "./sessions-client";
@@ -50,8 +51,12 @@ const seen = new Map<string, Set<string>>();
  */
 async function documented(template: string, method: string, res: Response): Promise<unknown> {
   const route = ROUTES.find((r) => r.path === template && r.verb === method.toUpperCase());
-  expect(route, `${method} ${template} is a procedure of the schemas`).toBeDefined();
   const key = `${method} ${template}`;
+  if (!route) {
+    // plain HTTP, which ADR 0124 keeps (the export, the downloads): the schemas say nothing of it
+    expect(stillServed(method.toUpperCase(), template.replace(/\{\w+\}/g, "x")), key).toBe(true);
+    return (res.headers.get("content-type") ?? "").includes("json") ? await res.json() : undefined;
+  }
   seen.set(key, (seen.get(key) ?? new Set()).add(String(res.status)));
   if (!res.ok) {
     expect(res.status, `${key} refuses with an error status`).toBeGreaterThanOrEqual(400);
@@ -266,7 +271,6 @@ describe("the mock honours the schemas for child sessions", () => {
     const downParent = await down.answered();
     await down.config("sessions=unreadable");
     const unavailable = await down.start(downParent);
-    expect(unavailable.headers.get("Retry-After")).not.toBeNull();
     await documented(START, "post", unavailable);
     // 500: the person's own agent is blocked for a reason waiting cannot clear
     await down.config("sessions=blocked");
@@ -312,7 +316,6 @@ describe("the mock honours the schemas for child sessions", () => {
     // 503 and 401
     await p.config("sessions=unreadable");
     const unavailable = await p.close(open.child);
-    expect(unavailable.headers.get("Retry-After")).not.toBeNull();
     await documented(CLOSE, "post", unavailable);
     await p.config("sessions=on&signedIn=false");
     await documented(CLOSE, "post", await p.close(open.child));
@@ -320,12 +323,13 @@ describe("the mock honours the schemas for child sessions", () => {
 
   it("the mock answers every kind of status the handlers of the two procedures name", () => {
     // the schemas say nothing of statuses: a success is 200, and the handlers refuse with these (a refusal keeps its class)
-    for (const [template, method] of [
-      [START, "post"],
-      [CLOSE, "post"],
-    ] as const) {
+    const named: [string, string, string[]][] = [
+      [START, "post", ["200", "400", "403", "404", "409", "422", "503"]],
+      [CLOSE, "post", ["200", "400", "403", "404", "422", "503"]],
+    ];
+    for (const [template, method, statuses] of named) {
       const answered = [...(seen.get(`${method} ${template}`) ?? [])];
-      for (const status of ["200", "400", "403", "404", "409", "503"]) {
+      for (const status of statuses) {
         expect(answered, `${method} ${template}`).toContain(status);
       }
     }

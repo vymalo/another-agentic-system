@@ -16,7 +16,7 @@ const fetch = overRpc();
 /*
  * The mock's child sessions (ADR 0072, #332): the offer on the capabilities document, the child threads,
  * the scripted agent's helpers, what a person starts, says to and closes, and every refusal. The
- * contract's side (every answer and frame against docs/api/chat-api.yaml) is sessions.contract.test.ts.
+ * contract's side (every answer and frame against the schemas) is sessions.contract.test.ts.
  */
 
 let mock: Mock;
@@ -289,7 +289,7 @@ describe("the scripted agent: `helpers`", () => {
 });
 
 describe("a person starts a subagent (`startChildSession`)", () => {
-  it("answers 202 with the request and Location, writes the request at once, and opens a child thread with the prompt", async () => {
+  it("answers 200 with the request (it was a 202 with a Location), writes the request at once, and opens a child thread with the prompt", async () => {
     const p = await person();
     const parent = await p.answered();
     const request = newRequest();
@@ -300,8 +300,7 @@ describe("a person starts a subagent (`startChildSession`)", () => {
       text: "List the writers of the session header",
       keepOpen: true,
     });
-    expect(res.status).toBe(202);
-    expect(res.headers.get("Location")).toBe(`/api/threads/${parent}`);
+    expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ request });
     // written before the answer: the request, with no text
     const asked = (await p.of(parent, "child_session_start_asked")).at(-1);
@@ -382,11 +381,11 @@ describe("a person starts a subagent (`startChildSession`)", () => {
     ).toEqual(["child_session_reported", "child_session_closed"]);
   });
 
-  it("the same request again is 202 and writes nothing", async () => {
+  it("the same request again is 200 and writes nothing", async () => {
     const p = await person();
     const parent = await p.answered();
     const request = newRequest();
-    expect((await p.start(parent, { id: request })).status).toBe(202);
+    expect((await p.start(parent, { id: request })).status).toBe(200);
     await p.until(
       async () => (await p.of(parent, "child_session_start_ended")).length === 1,
       "the outcome",
@@ -398,7 +397,7 @@ describe("a person starts a subagent (`startChildSession`)", () => {
     );
     const before = (await p.log(parent)).length;
     const again = await p.start(parent, { id: request });
-    expect(again.status).toBe(202);
+    expect(again.status).toBe(200);
     expect(await again.json()).toEqual({ request });
     await new Promise((r) => setTimeout(r, 60));
     expect((await p.log(parent)).length).toBe(before);
@@ -408,7 +407,7 @@ describe("a person starts a subagent (`startChildSession`)", () => {
   it("a start the agent refuses ends `failed` in the agent's own words, and makes no thread", async () => {
     const p = await person("sessionStarts=refuse");
     const parent = await p.answered();
-    expect((await p.start(parent)).status).toBe(202);
+    expect((await p.start(parent)).status).toBe(200);
     await p.until(
       async () => (await p.of(parent, "child_session_start_ended")).length === 1,
       "the outcome",
@@ -429,7 +428,7 @@ describe("a person starts a subagent (`startChildSession`)", () => {
     const parent = await p.answered();
     for (let i = 0; i < 4; i++) await p.opened(parent, { keepOpen: true, text: `hold ${i}` });
     const request = newRequest();
-    expect((await p.start(parent, { id: request })).status).toBe(202);
+    expect((await p.start(parent, { id: request })).status).toBe(200);
     await p.until(
       async () => (await p.of(parent, "child_session_start_ended")).length === 5,
       "the fifth outcome",
@@ -442,7 +441,7 @@ describe("a person starts a subagent (`startChildSession`)", () => {
   it("`sessionStarts=hold` keeps starts waiting until a test releases them, four at most", async () => {
     const p = await person("sessionStarts=hold");
     const parent = await p.answered();
-    for (let i = 0; i < 4; i++) expect((await p.start(parent)).status).toBe(202);
+    for (let i = 0; i < 4; i++) expect((await p.start(parent)).status).toBe(200);
     await new Promise((r) => setTimeout(r, 40));
     expect(await p.of(parent, "child_session_start_ended")).toHaveLength(0);
     const fifth = await p.start(parent);
@@ -455,7 +454,7 @@ describe("a person starts a subagent (`startChildSession`)", () => {
     );
     // and once they have ended, a start is taken again
     await p.config("sessionStarts=open");
-    expect((await p.start(parent)).status).toBe(202);
+    expect((await p.start(parent)).status).toBe(200);
   });
 });
 
@@ -469,7 +468,7 @@ describe("what a start is refused for", () => {
     const base = { id: newRequest(), agent: "planner", description: "Plan", text: "Plan it" };
     const cases: [string, Record<string, unknown> | string, number, string | undefined][] = [
       ["not JSON", "{nope", 400, undefined],
-      ["an unknown member", { ...base, extra: 1 }, 400, undefined],
+      // (an unknown member is dropped by the type, not refused: it was a 400)
       ["no id", { agent: "planner", description: "x", text: "y" }, 400, undefined],
       ["an id that is not a UUID", { ...base, id: "nope" }, 400, undefined],
       ["keepOpen that is not a boolean", { ...base, keepOpen: "yes" }, 400, undefined],
@@ -599,7 +598,7 @@ describe("closing a subagent (`closeChildSession`)", () => {
     const { child, session } = await p.opened(parent, { keepOpen: true });
     await p.until(async () => (await p.thread(child)).childOf?.state === "idle", "idle");
     const res = await p.close(child);
-    expect(res.status).toBe(202);
+    expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ state: "closed" });
     const asked = (await p.of(child, "child_session_close_asked")).at(-1);
     expect(asked?.actor.type).toBe("user");
@@ -608,10 +607,10 @@ describe("closing a subagent (`closeChildSession`)", () => {
     expect(state?.data).toEqual({ session, state: "closed", closing: false, closeAsked: true });
     expect(await p.of(parent, "child_session_closed")).toHaveLength(1);
     expect((await p.thread(child)).childOf).toMatchObject({ state: "closed", closeAsked: true });
-    // a second close is 202 and writes nothing
+    // a second close is 200 and writes nothing
     const before = (await p.log(child)).length;
     const again = await p.close(child);
-    expect(again.status).toBe(202);
+    expect(again.status).toBe(200);
     expect(await again.json()).toEqual({ state: "closed" });
     expect((await p.log(child)).length).toBe(before);
     expect(await p.of(parent, "child_session_closed")).toHaveLength(1);
@@ -623,7 +622,7 @@ describe("closing a subagent (`closeChildSession`)", () => {
     const waiting = await p.opened(parent, { keepOpen: true, text: "hold on" });
     await p.reaches(waiting.child, ["working"]);
     const res = await p.close(waiting.child);
-    expect(res.status).toBe(202);
+    expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ state: "closing" });
     expect((await p.thread(waiting.child)).childOf).toMatchObject({
       state: "working",
@@ -672,7 +671,8 @@ describe("closing a subagent (`closeChildSession`)", () => {
     const p = await person();
     const parent = await p.answered();
     const { child } = await p.opened(parent, { keepOpen: true });
-    for (const body of ['{"cancel":"yes"}', '{"cancel":true,"x":1}', "[]", "{nope"]) {
+    // (a member the type does not name, `x`, is dropped: it was refused)
+    for (const body of ['{"cancel":"yes"}', "[]", "{nope"]) {
       expect((await p.close(child, body)).status, body).toBe(400);
     }
     const notChild = await p.close(parent);
@@ -685,11 +685,11 @@ describe("closing a subagent (`closeChildSession`)", () => {
     const gone = await p.close(child);
     expect(gone.status).toBe(422);
     expect(((await gone.json()) as { code: string }).code).toBe("no_child_sessions");
-    // a session that is closed already is 202 whatever the card says
+    // a session that is closed already is 200 whatever the card says
     await p.config("sessions=on");
     await p.close(child);
     await p.config("sessions=off");
-    expect((await p.close(child)).status).toBe(202);
+    expect((await p.close(child)).status).toBe(200);
     expect((await (await person("me=read-only")).close(child)).status).toBe(403);
   });
 });
@@ -817,7 +817,7 @@ describe("a person talks to a subagent (`runAgent` on a child thread)", () => {
     const parent = await p.answered();
     const kept = await p.opened(parent, { keepOpen: true, text: "hold on" });
     await p.reaches(kept.child, ["working"]);
-    expect((await p.json("POST", `/api/threads/${kept.child}/cancel`)).status).toBe(202);
+    expect((await p.json("POST", `/api/threads/${kept.child}/cancel`)).status).toBe(200);
     await p.reaches(kept.child, ["cancelled"]);
     await p.until(async () => (await p.thread(kept.child)).childOf?.state === "idle", "idle");
     // idle after a stop: it takes the next message
@@ -852,7 +852,7 @@ describe("what is never done to a subagent's thread", () => {
       (await p.json("PUT", `/api/threads/${parent}/share`, { visibility: "internal" })).status,
     ).toBe(200);
     const gone = await p.json("DELETE", `/api/threads/${parent}`);
-    expect(gone.status).toBe(204);
+    expect(gone.status).toBe(200);
     expect((await p.json("GET", `/api/threads/${child}`)).status).toBe(404);
   });
 

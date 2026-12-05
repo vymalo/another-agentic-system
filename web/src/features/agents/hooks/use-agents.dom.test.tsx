@@ -2,6 +2,8 @@
 import type { AddressInfo } from "node:net";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { overRpc } from "../../../../mock/rpc-client";
+import { routeKey } from "../../../../mock/rpc-keys";
 import { createMockServer } from "../../../../mock/server";
 
 /*
@@ -17,6 +19,8 @@ let useAgents: typeof import("./use-agents").useAgents;
 const server = createMockServer({ stepMs: 5, keepaliveMs: 50 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0124): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 /** Paths the next fetches should fail with this status instead of reaching the mock. */
 let failing: Record<string, number> = {};
@@ -36,9 +40,16 @@ beforeAll(async () => {
   } as typeof Request;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(abs(input)));
-    seen.push(url.pathname);
+    // the path of the route the procedure replaced (`mock/rpc-keys.ts`), as the log and `failing` always named it
+    const key = await routeKey(
+      input instanceof Request ? input : undefined,
+      input instanceof Request ? input.method : (init?.method ?? "GET"),
+      url.pathname,
+    );
+    const route = key.slice(key.indexOf(" ") + 1);
+    seen.push(route);
     if (held) await held;
-    const status = failing[url.pathname];
+    const status = failing[route];
     if (status)
       return new Response("{}", { status, headers: { "Content-Type": "application/json" } });
     return realFetch(input instanceof Request ? input : (abs(input) as RequestInfo), init);
@@ -57,11 +68,11 @@ afterEach(async () => {
   failing = {};
   held = null;
   seen.length = 0;
-  await realFetch(`${base}/__mock/reset`, { method: "POST" });
+  await mockFetch(`${base}/__mock/reset`, { method: "POST" });
 });
 
 const post = (path: string, body?: unknown) =>
-  realFetch(base + path, {
+  mockFetch(base + path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),

@@ -74,7 +74,7 @@ describe("the mock for the desktop app", () => {
 
   it("answers a preflight from a listed origin before identity, and nothing for another", async () => {
     const preflight = (origin: string, base: string) =>
-      fetch(`${base}/api/threads`, {
+      fetch(`${base}/rpc/procedure.listThreads`, {
         method: "OPTIONS",
         headers: {
           origin,
@@ -93,8 +93,10 @@ describe("the mock for the desktop app", () => {
       (await preflight("tauri://localhost", browser)).headers.get("access-control-allow-origin"),
     ).toBeNull();
     // a request with no token is still refused, and the page may read why
-    const refused = await fetch(`${desktop}/api/threads`, {
-      headers: { origin: "tauri://localhost" },
+    const refused = await fetch(`${desktop}/rpc/procedure.listThreads`, {
+      method: "POST",
+      headers: { origin: "tauri://localhost", "content-type": "application/json" },
+      body: "{}",
     });
     expect(refused.status).toBe(401);
     expect(refused.headers.get("access-control-expose-headers")).toContain("www-authenticate");

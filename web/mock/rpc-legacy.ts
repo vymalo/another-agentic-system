@@ -20,11 +20,31 @@ export type Call = {
 
 export type Handler = (call: Call, request: Request) => Response | Promise<Response>;
 
-/** SSE (the route's answer) as the sequence of CBOR items the procedure answers. */
-function sequenceOfSse(body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+/**
+ * SSE (the route's answer) as the sequence of CBOR items the procedure answers. Like a real `fetch`, an aborted request lets go
+ * of the body: the reader of the route's answer is cancelled, and the sequence ends in an `AbortError`.
+ */
+function sequenceOfSse(
+  body: ReadableStream<Uint8Array>,
+  signal: AbortSignal,
+): ReadableStream<Uint8Array> {
   const reader = body.getReader();
   const frames = new SseFrames();
   return new ReadableStream<Uint8Array>({
+    start(controller) {
+      signal.addEventListener(
+        "abort",
+        () => {
+          void reader.cancel().catch(() => {});
+          try {
+            controller.error(new DOMException("The operation was aborted.", "AbortError"));
+          } catch {
+            // already closed
+          }
+        },
+        { once: true },
+      );
+    },
     async pull(controller) {
       for (;;) {
         const { done, value } = await reader.read();
@@ -76,12 +96,14 @@ export function legacyFetch(handler: Handler): { fetch: typeof fetch; calls: Cal
     const answer = await handler(call, legacy);
     if (route.stream) {
       if (answer.ok && answer.body) {
-        return new Response(sequenceOfSse(answer.body), {
+        return new Response(sequenceOfSse(answer.body, request.signal), {
           status: 200,
           headers: { "content-type": CBOR_SEQ_TYPE },
         });
       }
-      // refused before the stream opened: a 200 whose one item is the error
+      // the identity layer and the version check are in front of the procedures: their 401 and 426 are HTTP statuses
+      // (the session refresh reads them), and a handler's refusal is a 200 whose one item is the error
+      if (answer.status === 401 || answer.status === 426) return answer;
       const refused = await answer.json().catch(() => ({}));
       return new Response(new Uint8Array(errorItem(rpcError(answer.status, refused))), {
         status: 200,

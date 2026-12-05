@@ -11,7 +11,7 @@ import type { ApiMyUsage } from "@/lib/api/types";
 const client = vi.hoisted(() => ({ GET: vi.fn() }));
 vi.mock("@/lib/api/client", async () => ({
   ...(await vi.importActual<typeof import("@/lib/api/client")>("@/lib/api/client")),
-  api: client,
+  api: (await import("../../../../mock/rpc-legacy-api")).legacyApi(client),
 }));
 
 import { useMyUsage } from "./use-my-usage";

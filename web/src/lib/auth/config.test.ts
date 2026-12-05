@@ -1,7 +1,22 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { serverNowSeconds } from "./clock";
 import { authReady, browserAuth, setBrowserAuth } from "./config";
 
+const RealRequest = globalThis.Request;
+beforeEach(() => {
+  // a browser resolves `/public/rpc/...` against the page; the test's Request does it against a made-up origin
+  vi.stubGlobal(
+    "Request",
+    class extends RealRequest {
+      constructor(input: RequestInfo | URL, init?: RequestInit) {
+        super(
+          typeof input === "string" && input.startsWith("/") ? `http://app.test${input}` : input,
+          init,
+        );
+      }
+    },
+  );
+});
 afterEach(() => {
   vi.unstubAllGlobals();
   setBrowserAuth(null);
