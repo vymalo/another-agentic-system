@@ -37,7 +37,7 @@ use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::error::{Classify, ErrorClass};
-use crate::ids::{AgentId, UserId};
+use crate::ids::{AgentId, ThreadId, UserId};
 
 /// The most schedules one person holds.
 pub const MAX_SCHEDULES: usize = 50;
@@ -646,6 +646,12 @@ pub struct Schedule {
     pub next_due: Option<Timestamp>,
     /// When it last fired.
     pub last_fired: Option<Timestamp>,
+    /// The thread its firings go to: made at the first firing, the same from then on.
+    pub thread: Option<ThreadId>,
+    /// The roles the person's credential carried when they made it, sorted. A firing has no
+    /// credential, so it is allowed what these roles are allowed **now** (the deployment's policy
+    /// is read at each firing), never more than the person had when they asked.
+    pub roles: Vec<String>,
 }
 
 #[cfg(test)]
