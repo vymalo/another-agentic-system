@@ -45,8 +45,8 @@ use std::time::Duration;
 use orch_core::report;
 use orch_core::schedule::{Due, due};
 use orch_core::{
-    AgentId, AgentTarget, Input, KnownExtension, MAX_SCHEDULES, Origin, Schedule, ScheduleId, ScheduleRefusal,
-    ScheduleSource, ScheduleSpec, ThreadId, Timestamp, Timetable,
+    AgentId, AgentTarget, Input, KnownExtension, MAX_SCHEDULES, Origin, Schedule, ScheduleId,
+    ScheduleRefusal, ScheduleSource, ScheduleSpec, ThreadId, Timestamp, Timetable,
 };
 use orch_ports::{
     AgentClient, AgentEndpoint, AgentScheduleError, AgentWhen, Clock, IdGen, Ports, Principal,
@@ -515,11 +515,9 @@ fn agent_schedule_err(agent: &AgentId, e: AgentScheduleError) -> AppError {
 /// The id of the thread an agent's schedule tells its firings to: a function of the schedule's id,
 /// so that replicas that find the first firing together make **one** thread.
 fn firing_thread(id: &ScheduleId) -> ThreadId {
-    let n = id
-        .as_str()
-        .bytes()
-        .skip(2)
-        .fold(0u128, |n, b| n * 36 + u128::from(char::from(b).to_digit(36).unwrap_or(0)));
+    let n = id.as_str().bytes().skip(2).fold(0u128, |n, b| {
+        n * 36 + u128::from(char::from(b).to_digit(36).unwrap_or(0))
+    });
     ThreadId(uuid::Uuid::from_u128(
         0x5c4e_d01e_0000_4000_8000_0000_0000_0000 | n,
     ))
@@ -563,10 +561,9 @@ impl<P: Ports> App<P> {
                 }
             };
             for firing in firings.iter().filter(|f| f.state.is_terminal()) {
-                let Some(schedule) = kept
-                    .iter()
-                    .find(|s| s.spec.agent == agent && s.remote.as_deref() == Some(&firing.remote_id))
-                else {
+                let Some(schedule) = kept.iter().find(|s| {
+                    s.spec.agent == agent && s.remote.as_deref() == Some(&firing.remote_id)
+                }) else {
                     // not one of ours (or already deleted): nothing to tell
                     continue;
                 };
@@ -599,7 +596,9 @@ impl<P: Ports> App<P> {
             task_id: firing.task_id.clone(),
             agent: schedule.spec.agent.clone(),
         };
-        let thread = schedule.thread.unwrap_or_else(|| firing_thread(&schedule.id));
+        let thread = schedule
+            .thread
+            .unwrap_or_else(|| firing_thread(&schedule.id));
         // the key says whether this firing is in the log already: the same answer for a thread that
         // is not there yet
         if self

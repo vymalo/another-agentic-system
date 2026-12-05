@@ -1473,7 +1473,12 @@ impl Front {
             .into_iter()
             .flatten()
             .any(|h| h.split(',').any(|e| e.trim() == uri));
-        let Some(config) = self.shared.schedules.clone().filter(|_| listed && activated) else {
+        let Some(config) = self
+            .shared
+            .schedules
+            .clone()
+            .filter(|_| listed && activated)
+        else {
             return Some(Err(A2AError::invalid_params(
                 "schedules/v1 is not activated by this request",
             )));
@@ -1483,11 +1488,20 @@ impl Front {
         let op = entry.get("op").and_then(Value::as_str).unwrap_or_default();
         let data = match op {
             "create" => {
-                if entry.get("prompt").and_then(Value::as_str).is_none_or(|p| p.trim().is_empty()) {
+                if entry
+                    .get("prompt")
+                    .and_then(Value::as_str)
+                    .is_none_or(|p| p.trim().is_empty())
+                {
                     return Some(Err(A2AError::invalid_params("a schedule takes a prompt")));
                 }
-                if entry.get("cron").is_none() && entry.get("at").is_none() && entry.get("after").is_none() {
-                    return Some(Err(A2AError::invalid_params("a schedule takes cron, at or after")));
+                if entry.get("cron").is_none()
+                    && entry.get("at").is_none()
+                    && entry.get("after").is_none()
+                {
+                    return Some(Err(A2AError::invalid_params(
+                        "a schedule takes cron, at or after",
+                    )));
                 }
                 let made = self.shared.kept.with(|k| {
                     if config.cap.is_some_and(|cap| k.rows.len() >= cap) {
@@ -1530,7 +1544,11 @@ impl Front {
                 }
                 json!({ "deleted": id })
             }
-            _ => return Some(Err(A2AError::invalid_params("`op` is create, list or delete"))),
+            _ => {
+                return Some(Err(A2AError::invalid_params(
+                    "`op` is create, list or delete",
+                )));
+            }
         };
         Some(Ok(schedules_answer(message.context_id.as_deref(), data)))
     }
@@ -1540,14 +1558,18 @@ impl Front {
         let shared = Arc::clone(&self.shared);
         tokio::spawn(async move {
             tokio::time::sleep(delay).await;
-            let due = jiff::Timestamp::now().to_string();
+            let due = format!("t{}", nanos() / 1_000_000_000);
             shared.kept.with(|k| {
                 let Some((_, _, entry)) = k.rows.iter().find(|(i, _, _)| *i == id) else {
                     return;
                 };
-                let prompt = entry.get("prompt").and_then(Value::as_str).unwrap_or_default();
+                let prompt = entry
+                    .get("prompt")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
                 let mut task = schedules_answer(Some(&format!("schedule/{id}@{due}")), json!({}));
                 task.id = format!("fire-{id}-{}", k.firings.len() + 1);
+                task.status.message = None;
                 task.artifacts = Some(vec![a2a::Artifact {
                     artifact_id: format!("answer-{}", k.firings.len() + 1),
                     name: Some("answer".to_owned()),
@@ -1577,6 +1599,12 @@ impl Front {
     }
 }
 
+fn nanos() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos())
+}
+
 /// A schedule as `schedules/v1` reports it.
 fn schedule_json(id: &str, entry: &Value) -> Value {
     let mut v = json!({ "id": id, "prompt": entry.get("prompt").cloned().unwrap_or(Value::Null) });
@@ -1591,14 +1619,14 @@ fn schedule_json(id: &str, entry: &Value) -> Value {
 /// The answer to a `schedules/v1` operation: a `completed` task with one `schedules` artifact.
 fn schedules_answer(context: Option<&str>, data: Value) -> Task {
     let mut message = Message::new(Role::Agent, vec![Part::text("done")]);
-    message.message_id = format!("sched-answer-{}", jiff::Timestamp::now().as_nanosecond());
+    message.message_id = format!("sched-answer-{}", nanos());
     Task {
-        id: format!("sched-{}", jiff::Timestamp::now().as_nanosecond()),
+        id: format!("sched-{}", nanos()),
         context_id: context.unwrap_or("schedules").to_owned(),
         status: a2a::TaskStatus {
             state: TaskState::Completed,
             message: Some(message),
-            timestamp: Some(chrono::Utc::now()),
+            timestamp: None,
         },
         artifacts: Some(vec![a2a::Artifact {
             artifact_id: "schedules".to_owned(),

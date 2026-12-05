@@ -145,6 +145,13 @@
   tokenEnv: MOCK_AGENT_TOKEN
   # A WireMock agent that runs a helper as a session (child-sessions/v1, ADR 0072, dev/child-sessions-e2e.sh): its parent task opens one
   # session of the helper `planner` and ends before it does; the orchestrator follows the round by task into a child thread of its own.
+- id: mock-schedules
+  name: Mock schedules
+  cardUrl: http://mock-schedules:8080/.well-known/agent-card.json
+  wire: a2a
+  tokenEnv: MOCK_AGENT_TOKEN
+  # A WireMock agent that keeps schedules (schedules/v1, dev/agent-schedules-e2e.sh): one fixed schedule, `mock-1`, and one completed
+  # firing of it that the orchestrator reads by ListTasks and tells to the schedule's thread.
 - id: mock-locale
   name: Mock locale
   cardUrl: http://mock-locale:8080/.well-known/agent-card.json

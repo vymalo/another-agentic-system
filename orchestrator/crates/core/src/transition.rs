@@ -2450,7 +2450,10 @@ fn decide(
             if !answer.trim().is_empty() {
                 cmds.push(append(
                     Actor::agent(agent, None),
-                    EventBody::AgentMessage(AgentMessageData::plain(task_id.clone(), answer.clone())),
+                    EventBody::AgentMessage(AgentMessageData::plain(
+                        task_id.clone(),
+                        answer.clone(),
+                    )),
                 ));
             }
             Ok((state, cmds))

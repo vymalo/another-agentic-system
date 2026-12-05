@@ -68,7 +68,10 @@ fn record(value: &Value) -> Result<AgentScheduleRecord, AgentScheduleError> {
 }
 
 /// The data part of the `schedules` artifact of the answer to `call`, read as the operation says.
-pub(crate) fn answer(call: &ScheduleCall, task: &Task) -> Result<ScheduleAnswer, AgentScheduleError> {
+pub(crate) fn answer(
+    call: &ScheduleCall,
+    task: &Task,
+) -> Result<ScheduleAnswer, AgentScheduleError> {
     let data = task
         .artifacts
         .iter()
@@ -116,11 +119,7 @@ pub(crate) fn parse_context(context: &str) -> Option<(&str, &str)> {
 fn answer_text(task: &Task) -> String {
     let mut text = String::new();
     let status = task.status.message.iter().flat_map(|m| m.parts.iter());
-    let artifacts = task
-        .artifacts
-        .iter()
-        .flatten()
-        .flat_map(|a| a.parts.iter());
+    let artifacts = task.artifacts.iter().flatten().flat_map(|a| a.parts.iter());
     for part in status.chain(artifacts) {
         if let PartContent::Text(t) = &part.content {
             if !text.is_empty() {
@@ -193,6 +192,9 @@ mod tests {
         assert_eq!(v["cron"], "0 9 * * *");
         assert_eq!(v["timezone"], "UTC");
         assert_eq!(v["prompt"], "news");
-        assert_eq!(entry(&ScheduleCall::Delete { id: "r-1".into() })["id"], "r-1");
+        assert_eq!(
+            entry(&ScheduleCall::Delete { id: "r-1".into() })["id"],
+            "r-1"
+        );
     }
 }

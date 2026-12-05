@@ -1,9 +1,9 @@
 //! [`ByTransport`]: one [`AgentClient`] made of two, chosen by the endpoint's transport.
 
 use crate::{
-    AgentScheduleError, ScheduleAnswer, ScheduleCall, ScheduledFiring,
-    AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentStream, AgentTransport,
-    PersonStamp, SendRequest, TaskHandle, TaskSnapshot,
+    AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentScheduleError, AgentStream,
+    AgentTransport, PersonStamp, ScheduleAnswer, ScheduleCall, ScheduledFiring, SendRequest,
+    TaskHandle, TaskSnapshot,
 };
 
 /// Which of the two clients an endpoint belongs to. The only place that reads

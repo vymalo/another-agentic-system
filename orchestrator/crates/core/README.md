@@ -39,6 +39,8 @@ so an older log or ledger reads as none and nothing migrates. A struct literal o
 `edge: None`, `client_kind: None`, `client: None` or `clients: Vec::new()`.
 
 **Schedules (issue #414, additive).** `schedule` holds the pure rules of a person's schedules. `Timetable` is a
+
+**Agent-kept schedules.** `ScheduleSource::Agent`, `Schedule::remote`, `KnownExtension::Schedules` (`SCHEDULES_EXTENSION`), two `ScheduleRefusal` values and `Input::ScheduleFired` (a closed enum: new in every `match` on `Input`). The input appends the person's prompt and the agent's answer and starts no job.
 five-field cron expression in UTC or an IANA zone, or one `at` instant. `Timetable::next_due(after)`, `due` and `until`
 take the instant, so nothing reads a clock.
 

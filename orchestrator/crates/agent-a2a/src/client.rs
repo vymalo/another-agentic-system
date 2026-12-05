@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use a2a::{
     A2AError, AgentCard, CancelTaskRequest, GetTaskRequest, ListTasksRequest, Message, Part, Role,
-    SVC_PARAM_EXTENSIONS, SendMessageRequest, SendMessageResponse, SubscribeToTaskRequest, TRANSPORT_PROTOCOL_HTTP_JSON,
-    TRANSPORT_PROTOCOL_JSONRPC,
+    SVC_PARAM_EXTENSIONS, SendMessageRequest, SendMessageResponse, SubscribeToTaskRequest,
+    TRANSPORT_PROTOCOL_HTTP_JSON, TRANSPORT_PROTOCOL_JSONRPC,
 };
 use a2a_client::auth::AuthInterceptor;
 use a2a_client::jsonrpc::JsonRpcTransportFactory;
@@ -21,9 +21,10 @@ use orch_a2a_mapping::{StreamMapper, sessions_news, snapshot, usage_totals, want
 use orch_core::{
     ACCESS_TIER_EXTENSION, BoxError, CHILD_SESSIONS_EXTENSION, KnownExtension, LOCALE_EXTENSION,
     MENTIONS_EXTENSION, MODEL_PICK_EXTENSION, PROMPT_STATEMENT_EXTENSION, REASONING_EXTENSION,
-    SCHEDULES_EXTENSION, STEER_EXTENSION, STEPS_EXTENSION, TEXT_STREAM_EXTENSION, THREAD_TOOLS_EXTENSION,
-    TRUSTED_COMPONENTS_EXTENSION, TrustedComponentsOffer, UI_CATALOG_EXTENSION, UPLOADS_EXTENSION,
-    USAGE_EXTENSION, UiDelivery, UiVersion, history_preamble,
+    SCHEDULES_EXTENSION, STEER_EXTENSION, STEPS_EXTENSION, TEXT_STREAM_EXTENSION,
+    THREAD_TOOLS_EXTENSION, TRUSTED_COMPONENTS_EXTENSION, TrustedComponentsOffer,
+    UI_CATALOG_EXTENSION, UPLOADS_EXTENSION, USAGE_EXTENSION, UiDelivery, UiVersion,
+    history_preamble,
 };
 use orch_ports::{
     AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentScheduleError, AgentStream,
@@ -48,8 +49,8 @@ use crate::locale::{locale_from_card, locale_metadata};
 use crate::mentions::mentions_metadata;
 use crate::pick::{pick_from_card, pick_metadata};
 use crate::prompt_statement;
-use crate::schedules;
 use crate::releases::{RELEASE_CHANNELS_URI, releases_from_card};
+use crate::schedules;
 use crate::thread_tools::{mint, thread_tools_metadata};
 use crate::trusted::trusted_components_from_card;
 use crate::uploads::uploads_metadata;
@@ -1279,13 +1280,22 @@ impl AgentClient for A2aAgentClient {
         ep: &AgentEndpoint,
         call: ScheduleCall,
     ) -> Result<ScheduleAnswer, AgentScheduleError> {
+        // the compact wire carries no schedules operation yet: such an agent offers none here
+        if wire_of(ep) == Wire::Compact {
+            return Err(AgentScheduleError::NotOffered);
+        }
         // the card read for this very call decides (ADR 0008): not listed, nothing is sent
         let card = self.fetch_card(ep).await?;
         if !extensions_from_card(&card).contains(&KnownExtension::Schedules) {
             return Err(AgentScheduleError::NotOffered);
         }
         let client = self
-            .client_for(ep, &card, vec![SCHEDULES_EXTENSION.to_owned()])
+            .client_for(
+                ep,
+                &card,
+                vec![SCHEDULES_EXTENSION.to_owned()],
+                Who::default(),
+            )
             .await?;
         let id = format!("schedules-{}", jiff::Timestamp::now().as_nanosecond());
         let request = SendMessageRequest {
@@ -1318,11 +1328,16 @@ impl AgentClient for A2aAgentClient {
         since: orch_core::Timestamp,
     ) -> Result<Vec<ScheduledFiring>, AgentScheduleError> {
         const MAX_PAGES: usize = 4;
+        if wire_of(ep) == Wire::Compact {
+            return Err(AgentScheduleError::NotOffered);
+        }
         let card = self.fetch_card(ep).await?;
         if !extensions_from_card(&card).contains(&KnownExtension::Schedules) {
             return Err(AgentScheduleError::NotOffered);
         }
-        let client = self.client_for(ep, &card, Vec::new()).await?;
+        let client = self
+            .client_for(ep, &card, Vec::new(), Who::default())
+            .await?;
         let mut firings = Vec::new();
         let mut page_token: Option<String> = None;
         for _ in 0..MAX_PAGES {

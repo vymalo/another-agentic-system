@@ -318,7 +318,13 @@ fn agent_daily() -> NewSchedule {
     daily("coder", "summarise the news")
 }
 
-fn firing(remote: &str, due: &str, task: &str, state: AgentTaskState, answer: &str) -> ScheduledFiring {
+fn firing(
+    remote: &str,
+    due: &str,
+    task: &str,
+    state: AgentTaskState,
+    answer: &str,
+) -> ScheduledFiring {
     ScheduledFiring {
         remote_id: remote.to_owned(),
         due: due.to_owned(),
@@ -344,14 +350,31 @@ async fn an_agent_that_offers_schedules_keeps_the_schedule_and_the_row_points_at
         w.agent.kept_schedule_prompt("coder", "r-1").as_deref(),
         Some("summarise the news")
     );
-    let row = w.store.get_schedule(&alice(), &s.id).await.unwrap().unwrap();
-    assert_eq!((row.source, row.remote.as_deref()), (ScheduleSource::Agent, Some("r-1")));
-    assert_eq!(app.fire_due_schedules(Timestamp::now() + days(400), 10).await, 0);
+    let row = w
+        .store
+        .get_schedule(&alice(), &s.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (row.source, row.remote.as_deref()),
+        (ScheduleSource::Agent, Some("r-1"))
+    );
+    assert_eq!(
+        app.fire_due_schedules(Timestamp::now() + days(400), 10)
+            .await,
+        0
+    );
 
     // the same API lists and reads it, and only for its owner
     assert_eq!(app.list_schedules(&me, None).await.unwrap().len(), 1);
     assert_eq!(app.get_schedule(&me, &s.id).await.unwrap().id, s.id);
-    assert!(app.list_schedules(&who(bob()), None).await.unwrap().is_empty());
+    assert!(
+        app.list_schedules(&who(bob()), None)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert!(matches!(
         app.delete_schedule(&who(bob()), &s.id).await,
         Err(AppError::NotFound)
@@ -409,7 +432,12 @@ async fn a_card_without_the_extension_is_plain_and_asking_for_the_agent_is_refus
         "agent_schedules_not_offered"
     );
     assert_eq!(app.list_schedules(&me, None).await.unwrap().len(), 1);
-    assert!(!w.agent.calls().iter().any(|c| matches!(c, Call::Schedule { .. })));
+    assert!(
+        !w.agent
+            .calls()
+            .iter()
+            .any(|c| matches!(c, Call::Schedule { .. }))
+    );
 }
 
 #[tokio::test]
@@ -457,7 +485,8 @@ async fn the_agents_refusals_map_to_the_codes_and_leave_nothing_behind() {
     w.agent.keep_schedules("coder", Some(1));
     let app = w.app();
     let me = who(alice());
-    w.agent.refuse_next_schedule("coder", "the interval is shorter than 60 seconds");
+    w.agent
+        .refuse_next_schedule("coder", "the interval is shorter than 60 seconds");
     assert_eq!(
         refusal(app.create_schedule(&me, agent_daily()).await.unwrap_err()),
         "agent_refused"
@@ -501,11 +530,29 @@ async fn a_firing_the_agent_ran_is_told_to_the_thread_and_starts_no_job() {
     w.agent.set_firings(
         "coder",
         vec![
-            firing("r-1", "2026-12-06T09:00:00Z", "t1", AgentTaskState::Completed, "ten headlines"),
+            firing(
+                "r-1",
+                "2026-12-06T09:00:00Z",
+                "t1",
+                AgentTaskState::Completed,
+                "ten headlines",
+            ),
             // still running: told when it ends
-            firing("r-1", "2026-12-07T09:00:00Z", "t2", AgentTaskState::Working, ""),
+            firing(
+                "r-1",
+                "2026-12-07T09:00:00Z",
+                "t2",
+                AgentTaskState::Working,
+                "",
+            ),
             // not a schedule of ours
-            firing("r-99", "2026-12-06T09:00:00Z", "t3", AgentTaskState::Completed, "x"),
+            firing(
+                "r-99",
+                "2026-12-06T09:00:00Z",
+                "t3",
+                AgentTaskState::Completed,
+                "x",
+            ),
         ],
     );
     assert_eq!(app.import_agent_firings(since, 100).await, 1);
@@ -514,7 +561,10 @@ async fn a_firing_the_agent_ran_is_told_to_the_thread_and_starts_no_job() {
 
     let row = app.get_schedule(&me, &s.id).await.unwrap();
     let thread = row.thread.expect("the thread of the firings");
-    assert_eq!(app.get_thread(&me, thread).await.unwrap().state, ThreadState::Done);
+    assert_eq!(
+        app.get_thread(&me, thread).await.unwrap().state,
+        ThreadState::Done
+    );
     let log = events(&app, &alice(), thread).await;
     let said: Vec<_> = log
         .iter()
@@ -538,16 +588,39 @@ async fn a_firing_the_agent_ran_is_told_to_the_thread_and_starts_no_job() {
     w.agent.set_firings(
         "coder",
         vec![
-            firing("r-1", "2026-12-06T09:00:00Z", "t1", AgentTaskState::Completed, "ten headlines"),
-            firing("r-1", "2026-12-07T09:00:00Z", "t2", AgentTaskState::Completed, "eleven headlines"),
-            firing("r-1", "2026-12-08T09:00:00Z", "t4", AgentTaskState::Failed, ""),
+            firing(
+                "r-1",
+                "2026-12-06T09:00:00Z",
+                "t1",
+                AgentTaskState::Completed,
+                "ten headlines",
+            ),
+            firing(
+                "r-1",
+                "2026-12-07T09:00:00Z",
+                "t2",
+                AgentTaskState::Completed,
+                "eleven headlines",
+            ),
+            firing(
+                "r-1",
+                "2026-12-08T09:00:00Z",
+                "t4",
+                AgentTaskState::Failed,
+                "",
+            ),
         ],
     );
     assert_eq!(app.import_agent_firings(since, 100).await, 2);
-    assert_eq!(app.get_schedule(&me, &s.id).await.unwrap().thread, Some(thread));
+    assert_eq!(
+        app.get_schedule(&me, &s.id).await.unwrap().thread,
+        Some(thread)
+    );
     let log = events(&app, &alice(), thread).await;
     assert_eq!(
-        log.iter().filter(|e| e.kind() == EventKind::UserMessage).count(),
+        log.iter()
+            .filter(|e| e.kind() == EventKind::UserMessage)
+            .count(),
         3
     );
     // the thread is the person's own, and nobody else's
@@ -564,7 +637,13 @@ async fn two_workers_reading_the_same_firing_make_one_thread_and_one_record() {
     let s = app.create_schedule(&me, agent_daily()).await.unwrap();
     w.agent.set_firings(
         "coder",
-        vec![firing("r-1", "2026-12-06T09:00:00Z", "t1", AgentTaskState::Completed, "done")],
+        vec![firing(
+            "r-1",
+            "2026-12-06T09:00:00Z",
+            "t1",
+            AgentTaskState::Completed,
+            "done",
+        )],
     );
     let since = Timestamp::now() - SignedDuration::from_hours(1);
     let (a, b) = tokio::join!(
@@ -575,11 +654,15 @@ async fn two_workers_reading_the_same_firing_make_one_thread_and_one_record() {
     let thread = app.get_schedule(&me, &s.id).await.unwrap().thread.unwrap();
     let log = events(&app, &alice(), thread).await;
     assert_eq!(
-        log.iter().filter(|e| e.kind() == EventKind::UserMessage).count(),
+        log.iter()
+            .filter(|e| e.kind() == EventKind::UserMessage)
+            .count(),
         1
     );
     assert_eq!(
-        log.iter().filter(|e| e.kind() == EventKind::AgentMessage).count(),
+        log.iter()
+            .filter(|e| e.kind() == EventKind::AgentMessage)
+            .count(),
         1
     );
 }

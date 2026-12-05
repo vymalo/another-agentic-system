@@ -12,9 +12,7 @@ use orch_core::{
     UiVersion,
 };
 
-use crate::agent_schedules::{
-    AgentScheduleError, ScheduleAnswer, ScheduleCall, ScheduledFiring,
-};
+use crate::agent_schedules::{AgentScheduleError, ScheduleAnswer, ScheduleCall, ScheduledFiring};
 use crate::artifacts::{
     ArtifactError, ArtifactKey, ArtifactStore, PresignedGet, ResponseOverrides,
 };

@@ -167,6 +167,12 @@
 #                     `schedule`, the agent replies), a cron one stays armed; the
 #                     refusals are 422 with a code and the field; another person sees
 #                     and deletes nothing
+#   agent-schedules   a schedule the agent keeps (schedules/v1): mock-schedules lists    agent-schedules-e2e.sh
+#                     the extension, so `createSchedule` makes it at the agent
+#                     (`source: agent`); `source: orchestrator` is honoured; a firing
+#                     the agent ran comes back as a task and lands in the thread
+#                     (origin `schedule`, the agent's answer) with no new message to
+#                     the agent; delete removes it
 #   prompts           a person's prompt library (ADR 0070): `createPrompt` saves a      prompts-e2e.sh
 #                     prompt with variables that are questions of the UI catalog (a
 #                     select and a scale), lists summaries without bodies, renders the
@@ -318,7 +324,7 @@ base=${base%/}
 . "$here/lib/rpc.sh"
 export BASE_URL="$base"
 
-all="greeting agents choices cards tools steer reasoning mentions browser usage usage-ledger tier tier-real pick pick-real commands locale locale-real child-sessions title description suggestions fork rail search prompts prompt-envelope schedules delete share sub registry rbac user-tools user-tools-relay windows coder workspace artifact verify verifier mcp ci folder"
+all="greeting agents choices cards tools steer reasoning mentions browser usage usage-ledger tier tier-real pick pick-real commands locale locale-real child-sessions title description suggestions fork rail search prompts prompt-envelope schedules agent-schedules delete share sub registry rbac user-tools user-tools-relay windows coder workspace artifact verify verifier mcp ci folder"
 # shellcheck disable=SC2086 # the list is words on purpose
 [ "$#" -gt 0 ] || set -- $all
 for s in "$@"; do
@@ -485,6 +491,11 @@ for s in "$@"; do
         *" mock-sessions "*) ;;
         *) echo "scenario child-sessions needs the agent 'mock-sessions', which listAgents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
       esac ;;
+    agent-schedules)
+      case " $agents " in
+        *" mock-schedules "*) ;;
+        *) echo "scenario agent-schedules needs the agent 'mock-schedules', which listAgents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+      esac ;;
     tools)
       for a in chat mock-coder; do
         case " $agents " in
@@ -584,6 +595,7 @@ for s in "$@"; do
     search) run search sh "$here/search-e2e.sh" ;;
     prompts) run prompts sh "$here/prompts-e2e.sh" ;;
     schedules) run schedules sh "$here/schedules-e2e.sh" ;;
+    agent-schedules) run agent-schedules sh "$here/agent-schedules-e2e.sh" ;;
     prompt-envelope) run prompt-envelope sh "$here/prompt-envelope-e2e.sh" ;;
     delete) run delete sh "$here/delete-e2e.sh" ;;
     share) run share sh "$here/share-e2e.sh" ;;

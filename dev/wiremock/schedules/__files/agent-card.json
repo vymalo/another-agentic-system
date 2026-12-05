@@ -1,0 +1,31 @@
+{
+  "name": "mock-schedules",
+  "description": "WireMock stand-in for an A2A 1.0 agent that keeps schedules (schedules/v1; local development only). It keeps one fixed schedule, mock-1: create answers it, list lists it, delete deletes it, and ListTasks returns one firing of it.",
+  "version": "0.0.0-mock",
+  "supportedInterfaces": [
+    {
+      "url": "{{request.baseUrl}}/a2a",
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "capabilities": {
+    "streaming": true,
+    "extensions": [
+      {
+        "uri": "https://agents.vymalo.com/a2a/extensions/schedules/v1",
+        "description": "Keeps a caller's schedules and runs each as a task of the caller.",
+        "required": false,
+        "params": {
+          "kinds": ["cron", "at", "after"],
+          "maxPerCaller": 50,
+          "minIntervalSecs": 60,
+          "maxPromptBytes": 8192
+        }
+      }
+    ]
+  },
+  "defaultInputModes": ["text/plain"],
+  "defaultOutputModes": ["text/plain"],
+  "skills": []
+}
