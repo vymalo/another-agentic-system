@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.18.0](https://github.com/vymalo/another-agentic-system/compare/v0.17.1...v0.18.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **orchestrator:** the /api/* and /agui/* routes of the chat API are removed, but the probes, the OAuth callback, the client metadata, /api/threads/{threadId}/export, the attachment upload and the three artifact downloads. A client calls POST /rpc/procedure.<name> (or /public/rpc/procedure.<name>) instead; the web and the desktop and mobile apps must move to the generated client.
+
+### Features
+
+* **orchestrator:** errors carry a Problem's other members as details, and a Thread carries its default pick ([#829](https://github.com/vymalo/another-agentic-system/issues/829)) ([81416f3](https://github.com/vymalo/another-agentic-system/commit/81416f392601bf5282ea66869705d4e09d6a75ea))
+* **orchestrator:** serve the agents' listener over TLS ([#832](https://github.com/vymalo/another-agentic-system/issues/832)) ([8e57edf](https://github.com/vymalo/another-agentic-system/commit/8e57edf049518467ebe048e9629885d6f83ae06e))
+* **orchestrator:** the chat API is CrateStack schemas, served on /rpc only, with a generated SDK and web client (0.18) ([#823](https://github.com/vymalo/another-agentic-system/issues/823)) ([2fa4784](https://github.com/vymalo/another-agentic-system/commit/2fa4784f91ac737afb470a30ab77d0019b974589))
+
+
+### Bug Fixes
+
+* **dev:** bring seven coder-e2e scenarios to /rpc ([#828](https://github.com/vymalo/another-agentic-system/issues/828)) ([dd9a3bc](https://github.com/vymalo/another-agentic-system/commit/dd9a3bced007863625a27f5bdb7d5044eaafaa01))
+* **dev:** e2e-all.sh keeps id_header, which the RPC helper reads ([#825](https://github.com/vymalo/another-agentic-system/issues/825)) ([a8acab9](https://github.com/vymalo/another-agentic-system/commit/a8acab96f2ca609df946375e72409c4ffb275cfd))
+* **dev:** the RPC helper gives a success without its null members, as the old routes did ([#827](https://github.com/vymalo/another-agentic-system/issues/827)) ([4b9590e](https://github.com/vymalo/another-agentic-system/commit/4b9590e3308a252a7f630519278730e5580dbb83))
+* **web:** read an RPC error's details as the members of the problem, and bring four e2e tests to /rpc ([#830](https://github.com/vymalo/another-agentic-system/issues/830)) ([296662e](https://github.com/vymalo/another-agentic-system/commit/296662e01d4cafa0fd6452975f81529f84932f95))
+* **web:** the refused-save stills show the selected braces again, and the browser-auth spec counts a kept file's route ([#831](https://github.com/vymalo/another-agentic-system/issues/831)) ([04b7983](https://github.com/vymalo/another-agentic-system/commit/04b7983962cf410695b2bf6cc8b2a0e5264aa9df))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-2fa4784 ([a40c1ff](https://github.com/vymalo/another-agentic-system/commit/a40c1ff3b25d9399078bbd7ef05e6d19e4df580e))
+* **deploy:** bump orchestrator to sha-81416f3 ([41943c0](https://github.com/vymalo/another-agentic-system/commit/41943c08ee1e67607e9534cecec3fc7313b02462))
+* **web:** re-baseline six screens from CI's image after the move to RPC ([#826](https://github.com/vymalo/another-agentic-system/issues/826)) ([bc6b044](https://github.com/vymalo/another-agentic-system/commit/bc6b04401cda779cded166968dd3cb3512f65707))
+
 ## [0.17.1](https://github.com/vymalo/another-agentic-system/compare/v0.17.0...v0.17.1) (2026-12-05)
 
 
