@@ -880,6 +880,8 @@ mod tests {
             signed_prompt: Some(orch_core::SignedPrompt {
                 envelope: envelope.to_owned().into(),
                 binding: Some("binding-as-sent".to_owned().into()),
+                content: None,
+                forwarded_props: None,
             }),
             person: None,
         };

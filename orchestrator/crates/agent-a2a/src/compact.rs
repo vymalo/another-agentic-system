@@ -6,7 +6,8 @@
 //! ([`orch_leaf::Signing`]), so the rest of this crate (the stream mapper, the extensions, the
 //! errors) is the one the standard wire uses. A call is made for one person: **every input carries
 //! `caller` (`sub`, `device`, `kind` of the edge's stamp), `thread` and `iat` (now), and the person's
-//! signed prompt as `envelope` when the message has one**. A transport with no valid leaf sends
+//! signed prompt as `envelope` (`user`, `binding`, and the message's `content` and `forwardedProps`) when the
+//! message has one**. A transport with no valid leaf sends
 //! nothing, and a call made for nobody (no [`PersonStamp`]) is not sent either.
 //!
 //! The extensions of a call (`ServiceParams`, `A2A-Extensions` on the other wires) are the input's
@@ -41,17 +42,23 @@ const UNKNOWN_KIND: &str = "unknown";
 pub(crate) struct PersonEnvelope {
     user: String,
     binding: String,
+    /// The AG-UI message's `content` and the run's `forwardedProps`, verbatim: the agent recomputes `p` from them.
+    content: Value,
+    forwarded_props: Option<Value>,
 }
 
 impl PersonEnvelope {
-    /// The envelope of a request's signed prompt, when it has one with a binding (an agent is never
-    /// sent an envelope alone).
+    /// The envelope of a request's signed prompt, when it has a binding and the message it covers (an agent
+    /// is never sent an envelope alone, nor one it cannot recompute `p` from).
     pub(crate) fn of(req: &SendRequest) -> Option<Self> {
         let signed = req.signed_prompt.as_ref()?;
         let binding = signed.binding.as_ref()?;
+        let content = signed.content.clone()?;
         Some(PersonEnvelope {
             user: signed.envelope.as_str().to_owned(),
             binding: binding.as_str().to_owned(),
+            content,
+            forwarded_props: signed.forwarded_props.clone(),
         })
     }
 }
@@ -109,10 +116,15 @@ impl CompactTransport {
         call.insert("thread".to_owned(), json!(self.person.thread.to_string()));
         call.insert("iat".to_owned(), json!(jiff::Timestamp::now().as_second()));
         if let Some(envelope) = &self.envelope {
-            call.insert(
-                "envelope".to_owned(),
-                json!({"user": envelope.user, "binding": envelope.binding}),
-            );
+            let mut value = json!({
+                "user": envelope.user,
+                "binding": envelope.binding,
+                "content": envelope.content,
+            });
+            if let (Some(props), Some(map)) = (&envelope.forwarded_props, value.as_object_mut()) {
+                map.insert("forwardedProps".to_owned(), props.clone());
+            }
+            call.insert("envelope".to_owned(), value);
         }
         let extensions = params
             .get(SVC_PARAM_EXTENSIONS)

@@ -31,6 +31,10 @@ const MEDIA: &str = "application/vnd.another.cose+cbor-seq; v=1";
 const ENVELOPE: &str = "oEBAWEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA_-Zz09";
 const BINDING: &str = "hmFhomFiYWNk_-Zz09";
 
+fn props() -> Value {
+    json!({"mode": "plan"})
+}
+
 /// What the in-house agent saw of one call.
 #[derive(Clone, Debug)]
 struct Seen {
@@ -214,10 +218,10 @@ fn request(ep: &AgentEndpoint, person: Option<PersonStamp>) -> SendRequest {
         tier_cap: None,
         locale: None,
         pick: None,
-        signed_prompt: Some(orch_core::SignedPrompt::new(
-            ENVELOPE.to_owned(),
-            BINDING.to_owned(),
-        )),
+        signed_prompt: Some(
+            orch_core::SignedPrompt::new(ENVELOPE.to_owned(), BINDING.to_owned())
+                .with_message(json!([{"type": "text", "text": "hello"}]), Some(props())),
+        ),
         person,
     }
 }
