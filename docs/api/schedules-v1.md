@@ -1,6 +1,6 @@
 # A person's schedules (v1)
 
-- **Status:** built in the orchestrator (issue #414), no web screen yet. *Verified 2026-12-05*: the application tests `schedules.rs` and the store testkit pass in memory. The Postgres adapter passes the same testkit on Postgres 16. *Unverified*: a deployed stack, and the end-to-end scenario `dev/schedules-e2e.sh`, which only CI runs.
+- **Status:** built in the orchestrator (issue #414), with a web screen at `/schedules`. *Verified 2026-12-05*: the application tests `schedules.rs` and the store testkit pass in memory. The Postgres adapter passes the same testkit on Postgres 16. *Unverified*: a deployed stack, and the end-to-end scenario `dev/schedules-e2e.sh`, which only CI runs.
 - **What it covers:** the four routes `listSchedules`, `createSchedule`, `getSchedule` and `deleteSchedule` (`/api/schedules`).
 - **Words:** MUST, SHOULD and MAY are used as in RFC 2119.
 
@@ -65,5 +65,25 @@ A rule of the schedule is **422** with a `code` and `at`, the field of the reque
 | `unknown_agent` | `agent` | an agent the caller may not use, or that nobody lists |
 
 The caller needs `thread.write` and `agent.invoke` over the agent, as for a message (403 otherwise). A person who holds 50 schedules gets **409 `too_many_schedules`**. A request that is not the JSON of the route is 400.
+
+## The web screen
+
+The web's **My schedules** page (in the account menu) lists a person's schedules and narrows them to one agent. It adds one from an agent, a prompt, and a cron with a zone or one instant. It deletes one after a confirmation. Each refusal appears beside its field, chosen by its `code` and `at`. A schedule with a thread links to it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../web/e2e/__screens__/desktop-dark-schedules-page.png">
+  <img src="../../web/e2e/__screens__/desktop-light-schedules-page.png" alt="The My schedules page: three schedules (a weekly one for Adam, a monthly one for Reviewer and a one-time one that is done), each with its timetable, next and last time, and a Delete button." width="720">
+</picture>
+
+*The list, from the web's mock server.*
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../web/e2e/__screens__/desktop-dark-schedules-refused.png">
+  <img src="../../web/e2e/__screens__/desktop-light-schedules-refused.png" alt="The add form after a refusal: the cron expression field is marked and the words under it say it is not a cron expression." width="720">
+</picture>
+
+*A refusal under its field, from the web's mock server.*
+
+The thread labels a message that a schedule sent with a small **Scheduled** badge. The web reads `metadata["vymalo.origin"] = "schedule"` on the message's `TEXT_MESSAGE_START`. *Unverified*: the orchestrator's AG-UI projection does not write that member yet, so no real message is labelled until it does; the mock writes it.
 
 For agents: [schedules](../../.agents/docs/api/schedules-v1.md).

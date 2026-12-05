@@ -612,6 +612,90 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, "usage-page");
     });
 
+    // the person's schedules (issue #414): a repeating one that has fired, one that has not, and a one-time one that is done;
+    // the dates are fixed, so the stills do not move from one run to the next
+    async function schedulesSession(context: BrowserContext, items: unknown[]) {
+      const session = `screens-schedules-${uuidv7()}`;
+      const headers = { "Content-Type": "application/json", Cookie: `mock-registry=${session}` };
+      const post = (path: string, body?: unknown) =>
+        fetch(`${MOCK_URL}${path}`, {
+          method: "POST",
+          headers,
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        });
+      expect((await post(`/__mock/schedules?session=${session}`, { items })).status).toBe(204);
+      await context.addCookies([
+        { name: "mock-registry", value: session, url: "http://127.0.0.1:3000" },
+      ]);
+      return post;
+    }
+    const SCHEDULES = [
+      {
+        id: "s-aaaaaaaaaaaa",
+        agent: "adam",
+        prompt: "Summarise the pull requests merged last week",
+        timetable: { kind: "cron", cron: "0 9 * * mon", zone: "Europe/Paris" },
+        createdAt: "2026-12-01T10:00:00Z",
+        nextDue: "2026-12-14T08:00:00Z",
+        lastFired: "2026-12-07T08:00:00Z",
+      },
+      {
+        id: "s-bbbbbbbbbbbb",
+        agent: "reviewer",
+        prompt: "Check the dependency advisories and open an issue for each new one",
+        timetable: { kind: "cron", cron: "30 6 1 * *", zone: "UTC" },
+        createdAt: "2026-12-01T10:05:00Z",
+        nextDue: "2027-01-01T06:30:00Z",
+      },
+      {
+        id: "s-cccccccccccc",
+        agent: "adam",
+        prompt: "Remind me to cut the 1.4 release",
+        timetable: { kind: "at", at: "2026-12-03T07:30:00Z" },
+        createdAt: "2026-12-01T10:10:00Z",
+        lastFired: "2026-12-03T07:30:00Z",
+      },
+    ];
+
+    test("schedules: the list and the delete dialog", async ({ page, context }) => {
+      await schedulesSession(context, SCHEDULES);
+      await page.goto("/schedules");
+      await expect(page.locator('[data-slot="schedule-row"]')).toHaveCount(3);
+      await shot(page, "schedules-page");
+      await page
+        .locator('[data-slot="schedule-row"]')
+        .first()
+        .getByRole("button", { name: "Delete" })
+        .click();
+      await expect(page.getByRole("alertdialog")).toBeVisible();
+      await shot(page, "schedules-delete");
+    });
+
+    test("schedules: a refusal beside its field", async ({ page, context }) => {
+      await schedulesSession(context, []);
+      await page.goto("/schedules");
+      await page.getByLabel("Prompt").fill("Post the build status to the team");
+      await page.getByLabel("Cron expression").fill("99 9 * * *");
+      await page.getByRole("button", { name: "Add schedule" }).click();
+      await expect(page.locator('[data-slot="field-error"]')).toContainText(
+        "not a cron expression",
+      );
+      // the form is taller than a phone: the whole page is the still
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await shot(page, "schedules-refused", { full: true });
+    });
+
+    test("schedules: the label on a message a schedule sent", async ({ page, context }) => {
+      const post = await schedulesSession(context, SCHEDULES);
+      // the first firing makes the thread
+      const fired = await post("/__mock/schedules/fire?id=s-aaaaaaaaaaaa");
+      expect(fired.status).toBe(200);
+      const { threadId } = (await fired.json()) as { threadId: string };
+      await page.goto(`/threads/${threadId}`);
+      await expect(page.locator('[data-slot="origin-badge"]')).toHaveText("Scheduled");
+      await shot(page, "schedules-scheduled-message");
+    });
+
     // the person's own MCP servers (ADR 0046): one ready, one that wants a sign-in, one whose address the deployment now refuses
     test("my tool servers: the page, Connect and the picker", async ({ page, context }) => {
       const session = `screens-tools-${uuidv7()}`;
