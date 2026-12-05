@@ -15,7 +15,8 @@
 //!   left out, not `null`): the REST statuses
 //!   `201`, `202` and `204` are not part of the RPC contract. A failure answers the status of the
 //!   RPC error and a Problem body (`application/problem+json`) made of its message: the `code` of
-//!   the Problem is the `<code>:` that leads the message, and its other members are gone.
+//!   the Problem is the `<code>:` that leads the message, and its other members are the `details`
+//!   of the error (an error of a stream that fails before its first frame has none).
 //! - A stream is asked for as `application/cbor-seq` and answered as the SSE the AG-UI route used to
 //!   send, so the readers of the tests stay as they are. An error that comes before the first
 //!   frame (CrateStack 0.23 cannot answer a stream with a status) is answered as the failure above,
@@ -468,6 +469,16 @@ fn problem(status: StatusCode, message: &str, details: Option<&Value>) -> Value 
         "status": status.as_u16(),
         "detail": detail,
     });
+    if let (Some(details), Some(object)) =
+        (details.and_then(Value::as_object), body.as_object_mut())
+    {
+        // the other members of the old Problem (`offered`, `at`, `offset`, ...) are the details
+        for (member, value) in details {
+            object
+                .entry(member.clone())
+                .or_insert_with(|| value.clone());
+        }
+    }
     if let Some(code) = code {
         body["code"] = Value::String(code);
     }

@@ -4,7 +4,7 @@ The Rust client of the orchestrator's chat API. It is generated, not written. A 
 
 ## Where it sits
 
-A leaf. It depends on `cratestack-client` 0.23.0, the client half of CrateStack (the macro and the generated runtime, no server framework). It depends on no other crate of the workspace. Nothing in the workspace depends on it yet.
+A leaf. It depends on `cratestack-client` 0.23.1, the client half of CrateStack (the macro and the generated runtime, no server framework). It depends on no other crate of the workspace. Nothing in the workspace depends on it yet.
 
 | Module | Schema | Holds |
 |---|---|---|

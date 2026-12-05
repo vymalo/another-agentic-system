@@ -62,12 +62,11 @@ a hard cutover. The REST paths the pages below name are the handlers behind each
   `POST /public/rpc/procedure.<name>` ([`public.cstack`](../../orchestrator/schema/public.cstack)), no identity.
 - The arguments are one object. Path and query parameters and the headers `promptUserSignature` and `lastEventId` are members
   named as before. The old JSON body is the member `body`. CBOR, JSON and compact keys are served.
-- An error is `{code, message}`; the old Problem's `code` leads the message (`thread_active: ...`).
+- An error is `{code, message, details?}`. The old Problem's `code` leads the message (`thread_active: ...`). Its other members (`at`, `offset`, `offered`...) are the `details`.
 - `runAgent` and the three connects answer a stream of frames (`application/cbor-seq`, ADR 0118); a refusal before it is its one item.
 - Still plain routes: the probes, `/metrics`, the OAuth callback and client metadata, the export, the file upload, the downloads.
 
-Lost: the other members of a Problem (`at`, `offset`...), the headers of an answer (`Retry-After`), the status of a success
-(a success is `200`).
+Lost: the headers of an answer (`Retry-After`), the status of a success (a success is `200`).
 
 ## Status icons
 

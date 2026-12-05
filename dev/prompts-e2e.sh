@@ -174,11 +174,14 @@ expect "it wrote nothing: the revision is the same" "$(call "$owner" getPrompt p
 expect "a scale answer above the most is 422" \
   "$(call "$owner" renderPrompt promptId="$id" body:='{"answers":[{"id":"focus","values":["security"]},{"id":"depth","values":["6"]}]}')" 422
 expect "the problem is invalid_answer" "$(rpc_error_code "$tmp/body")" invalid_answer
-# The question, the rule and the offset were members of the old Problem; an RPC error carries `details` only on 401 and 403 (ADR 0125).
+expect "for the question depth" "$(field .details.question)" depth
+expect "by the rule above_max" "$(field .details.rule)" above_max
 expect "answers in the wrong order are 422" \
   "$(call "$owner" renderPrompt promptId="$id" body:='{"answers":[{"id":"depth","values":["4"]},{"id":"focus","values":["security"]}]}')" 422
+expect "unknown, for the whole answer" "$(field .details.rule)/$(field .details.question)" 'unknown/*'
 expect "a note is refused: a prompt has no free box" \
   "$(call "$owner" renderPrompt promptId="$id" body:='{"answers":[{"id":"focus","values":["security"]},{"id":"depth","values":["4"]}],"note":"hi"}')" 422
+expect "unexpected" "$(field .details.rule)" unexpected
 
 echo "== a save that the rules refuse"
 refuse() { # refuse DESCRIPTION BODY STATUS CODE
@@ -190,10 +193,13 @@ refuse "an undeclared variable" '{"name":"x","title":"T","body":"Hi {{who}}"}' 4
 refuse "a variable nothing uses" \
   '{"name":"x","title":"T","body":"Hi","variables":[{"id":"who","question":"Who?","type":"text"}]}' 400 unused_variable
 refuse "spaces in a reference" '{"name":"x","title":"T","body":"Hi {{ who }}"}' 400 bad_reference
+expect "and the offset is the one of the {{" "$(field .details.offset)" 3
 refuse "an images question" \
   '{"name":"x","title":"T","body":"{{p}}","variables":[{"id":"p","question":"P?","type":"images","options":[{"value":"a","label":"A"},{"value":"b","label":"B"}]}]}' 400 bad_variable
 refuse "the same name again" "$(jq -n --arg name "$name" '{name: $name, title: "T", body: "x"}')" 409 name_taken
-refuse "a body that is not JSON" 'not json' 400 bad_request
+# A body that is not JSON cannot go through the helper, which builds the arguments with jq: it is posted as it is.
+expect "a body that is not JSON: status" \
+  "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 -X POST "$base/rpc/procedure.createPrompt" -H "$owner" -H 'content-type: application/json' --data 'not json')" 400
 # "a media type that is not JSON is 415" is gone: the body of a procedure is a member of a JSON object, never a media type of its own.
 
 echo "== revisions"

@@ -19,7 +19,7 @@ testing = ["dep:reqwest", "dep:ciborium"]
 # The server facade of CrateStack for a schema with no database (`db = None`): the macro, the axum
 # router of the RPC transport and the codecs. Named `cratestack` because the generated code calls it
 # by that path; the workspace's `cratestack` is the client half the SDK uses, so it is named here.
-cratestack = { package = "cratestack-api", version = "=0.23.0" }
+cratestack = { package = "cratestack-api", version = "=0.23.1" }
 orch-ports.workspace = true
 orch-agui-proto = { workspace = true, features = ["compact"] }
 axum.workspace = true
