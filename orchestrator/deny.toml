@@ -74,6 +74,10 @@ allow = [
   # Mozilla's CA bundle data licence (`webpki-roots`, `webpki-root-certs`, through rustls): a permissive
   # data licence, not a code one, and the certificates are the reason it is here.
   "CDLA-Permissive-2.0",
+  # Blue Oak Model License 1.0.0, a permissive licence: `minicbor` 2.3.1 and `minicbor-serde` 0.7.2, the CBOR codec
+  # that `cratestack-client-rust` pulls in for the generated chat API client (ADR 0124). Allowed by the owner on
+  # 2026-12-05.
+  "BlueOak-1.0.0",
 ]
 # The workspace's own crates carry the repository's licence; `clarify` names each, so that the check
 # reads a licence for every package rather than guessing from a manifest field.
