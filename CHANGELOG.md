@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.19.0](https://github.com/vymalo/another-agentic-system/compare/v0.18.0...v0.19.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **orchestrator:** an agent with a tokenEnv and no wire is refused at startup; set `wire: a2a` for it, or move it to `compact` and drop its token.
+* **orchestrator:** orchestrator.provisioner.serviceAccount moved to orchestrator.serviceAccount, which is always rendered; orchestrator.tasks.baseUrl is the model gateway and needs orchestrator.leaf.enabled; without a leaf source no utility model call is made.
+
+### Features
+
+* **orchestrator:** call the agents of ours on the compact signed wire with the person's stamp ([#839](https://github.com/vymalo/another-agentic-system/issues/839)) ([8b04107](https://github.com/vymalo/another-agentic-system/commit/8b041071e34e2688d5068fe8f89352ecf4052997))
+* **orchestrator:** the orchestrator holds its own signing leaf and signs utility model calls with it ([#833](https://github.com/vymalo/another-agentic-system/issues/833)) ([7a75ff8](https://github.com/vymalo/another-agentic-system/commit/7a75ff861b1548f41b2b3de5623135375e2784b7))
+* **schedules:** orchestrator-owned schedules that fire into a thread ([#841](https://github.com/vymalo/another-agentic-system/issues/841)) ([5ae1719](https://github.com/vymalo/another-agentic-system/commit/5ae171975dc08c045a400c0f3e592f8522846627))
+
+
+### Documentation
+
+* **api:** the per-message pick is built as model-pick/v1 and reasoning/v1 ([#838](https://github.com/vymalo/another-agentic-system/issues/838)) ([046060c](https://github.com/vymalo/another-agentic-system/commit/046060c3d175cb50a2ae0f4013017b7dd7973d0a))
+* **usage-v1:** document the urgency member of a call report ([#840](https://github.com/vymalo/another-agentic-system/issues/840)) ([d47ff55](https://github.com/vymalo/another-agentic-system/commit/d47ff5536253405293e911f1dd232c3f1a4d3fef))
+
+
+### Tests
+
+* **surface-thread-tools:** give each rig's dispatcher an owner of its own ([#837](https://github.com/vymalo/another-agentic-system/issues/837)) ([670114d](https://github.com/vymalo/another-agentic-system/commit/670114dd17dddda9cc1851058e4a1c539a59e6f8))
+* **tools-mcp:** gate the redirect test's imports to Linux like the test ([#835](https://github.com/vymalo/another-agentic-system/issues/835)) ([df7d37e](https://github.com/vymalo/another-agentic-system/commit/df7d37e966d8c5e31697c64fada90f2d7d46157d))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-670114d ([1da3f6e](https://github.com/vymalo/another-agentic-system/commit/1da3f6e360ee675191945114b32ae6b33826b435))
+
 ## [0.18.0](https://github.com/vymalo/another-agentic-system/compare/v0.17.1...v0.18.0) (2026-12-05)
 
 
