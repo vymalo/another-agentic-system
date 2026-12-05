@@ -3695,7 +3695,7 @@ async fn sigterm_with_a_running_task_exits_within_the_grace() {
     .await;
     assert_eq!(agent.rpc_count("send_streaming_message"), 1);
     // And it is in control of it: a cancel through the second process reaches the agent.
-    assert_eq!(chat.cancel(&id).await, 202);
+    assert_eq!(chat.cancel(&id).await, 200);
     chat.wait_state(&id, "cancelled").await;
     assert_eq!(agent.cancels().len(), 1);
     let status = second.run.borrow_mut().terminate(Duration::from_secs(20));
@@ -4077,7 +4077,7 @@ async fn a_worker_stopped_with_a_running_task_hands_it_over_at_once() {
     })
     .await;
     assert_eq!(agent.rpc_count("send_streaming_message"), 1);
-    assert_eq!(chat.cancel(&id).await, 202);
+    assert_eq!(chat.cancel(&id).await, 200);
     chat.wait_state(&id, "cancelled").await;
     assert_eq!(agent.cancels().len(), 1);
     for replica in [&second, &cp] {

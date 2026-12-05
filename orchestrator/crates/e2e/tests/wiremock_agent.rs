@@ -1228,7 +1228,7 @@ async fn a_tier_the_plain_agent_does_not_list_is_refused_before_anything_is_writ
     let rig = rig(&[("mock-coder", &url)]).await;
     let (status, problem, thread) =
         run_with_tier(&rig.chat, "mock-coder", "fix the test", Some("plan")).await;
-    assert_eq!(status, 422, "{problem}");
+    assert_eq!(status, 400, "{problem}");
     assert_eq!(
         problem["detail"],
         "this agent does not take the tier 'plan'"
