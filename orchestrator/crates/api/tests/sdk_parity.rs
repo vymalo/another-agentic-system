@@ -1,5 +1,5 @@
 //! The generated Rust client (`orch-sdk`) against the real router over a loopback listener
-//! (ADR 0124): what the SDK writes is what `/rpc` reads, and what `/rpc` answers is what the SDK
+//! (ADR 0125): what the SDK writes is what `/rpc` reads, and what `/rpc` answers is what the SDK
 //! reads, for a unary call, a list, an error and an AG-UI stream, in CBOR and with compact keys.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 

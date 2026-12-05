@@ -4,7 +4,7 @@
 #   * the procedure `getPublicAuth` (`POST /public/rpc/procedure.getPublicAuth`): the issuer the web signs in at, from the orchestrator
 #     (`auth.browser`), with no sign-in and no identity. dev/Caddyfile's `@publicRpc` serves it (Authorization and X-Auth-Request-Email
 #     removed), so this file adds nothing for it;
-#   * a request to /rpc/* (the chat API, ADR 0124) or /api/* (the files an agent hands over) whose Authorization starts with `DPoP ` goes
+#   * a request to /rpc/* (the chat API, ADR 0125) or /api/* (the files an agent hands over) whose Authorization starts with `DPoP ` goes
 #     straight to the orchestrator, with its Authorization and DPoP headers and without X-Auth-Request-Email: oauth2-proxy (v7.15.5) has no
 #     DPoP, and would take a DPoP-bound token sent as `Bearer` for a plain one. The orchestrator verifies token and proof itself. Any other
 #     request to /rpc and /api is routed by dev/Caddyfile as before, behind `forward_auth`;

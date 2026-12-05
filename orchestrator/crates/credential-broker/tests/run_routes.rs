@@ -618,7 +618,7 @@ async fn an_agent_may_not_bind_or_unbind_and_a_bad_body_is_refused() {
 
 #[tokio::test]
 async fn the_routes_are_not_in_the_public_api_schemas() {
-    // the public API is the CrateStack schemas (ADR 0124)
+    // the public API is the CrateStack schemas (ADR 0125)
     let schema = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schema");
     let mut seen = 0;
     for entry in walk(&schema) {

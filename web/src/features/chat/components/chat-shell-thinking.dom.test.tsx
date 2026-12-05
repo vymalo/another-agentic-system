@@ -31,7 +31,7 @@ let ChatShell: typeof import("./chat-shell").ChatShell;
 const server = createMockServer({ stepMs: 250, keepaliveMs: 1000, refreshMs: 400 });
 let base = "";
 const realFetch = globalThis.fetch;
-/** The mock serves the API as RPC (ADR 0124): the calls below are the routes\' words, sent as their procedures. */
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes\' words, sent as their procedures. */
 const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 

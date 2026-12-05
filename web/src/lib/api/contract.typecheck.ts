@@ -2,7 +2,7 @@
  * Contract drift guards. Compiled by `tsc --noEmit`, never imported.
  *
  * Each `@ts-expect-error` marks a deliberate mismatch with the CrateStack schemas of the orchestrator
- * (`orchestrator/schema/*.cstack`, ADR 0124), from which the clients in `generated/` are made at dev, build and test time.
+ * (`orchestrator/schema/*.cstack`, ADR 0125), from which the clients in `generated/` are made at dev, build and test time.
  * It MUST be a type error. If a schema changes so that a line stops erroring, the unused directive fails the typecheck and
  * someone has to look at what the contract now allows.
  */

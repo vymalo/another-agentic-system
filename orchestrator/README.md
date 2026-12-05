@@ -3,7 +3,7 @@
 A stateless Rust service that speaks AG-UI to people
 ([`docs/api/agui.md`](../docs/api/agui.md)), serves its chat API as CrateStack procedures
 ([`schema/chat.cstack`](schema/chat.cstack), [`schema/public.cstack`](schema/public.cstack); `/rpc` and `/public/rpc`,
-[`orch-rpc`](crates/rpc/README.md), ADR 0124) and delegates each
+[`orch-rpc`](crates/rpc/README.md), ADR 0125) and delegates each
 thread to one configured A2A agent. Every thread is an event log in Postgres;
 the process itself keeps nothing, so a restart mid-task loses nothing. Design:
 [`docs/orchestrator.md`](../docs/orchestrator.md); decisions: ADRs 0001, 0004,

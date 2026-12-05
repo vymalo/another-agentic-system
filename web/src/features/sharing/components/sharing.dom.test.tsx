@@ -38,7 +38,7 @@ let navigation: { go: (url: string) => void };
 const server = createMockServer({ stepMs: 5, keepaliveMs: 1000 });
 let base = "";
 const realFetch = globalThis.fetch;
-/** The mock serves the API as RPC (ADR 0124): the calls below are the routes\' words, sent as their procedures. */
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes\' words, sent as their procedures. */
 const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 let calls: string[] = [];
@@ -124,7 +124,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** How many times the page has read who the person is (`getMe`, `GET /api/me` before ADR 0124). */
+/** How many times the page has read who the person is (`getMe`, `GET /api/me` before ADR 0125). */
 const meReads = () => calls.filter((c) => c === "GET /api/me 200").length;
 
 const shell = (threadId: string) =>

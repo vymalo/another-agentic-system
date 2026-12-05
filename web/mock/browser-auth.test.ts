@@ -14,7 +14,7 @@ import { getAccessToken, sessionId } from "../src/lib/auth/tokens";
 import { overRpc } from "./rpc-client";
 import { createMockServer } from "./server";
 
-/** The mock serves the API as RPC (ADR 0124): the calls below are the routes' words, sent as their procedures. */
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes' words, sent as their procedures. */
 const fetch = overRpc();
 
 /*
@@ -150,7 +150,7 @@ describe("the mock as an issuer and as an orchestrator that wants DPoP", () => {
     await signIn();
     const { accessToken } = await getAccessToken();
     const pair = (await storedKeyPair()) as CryptoKeyPair;
-    // a procedure is POSTed: the proof binds `POST` and `/rpc/procedure.<name>` (ADR 0124)
+    // a procedure is POSTed: the proof binds `POST` and `/rpc/procedure.<name>` (ADR 0125)
     const send = (headers: Record<string, string>, path = GET_ME) =>
       fetch(`${origin}${path}`, {
         method: "POST",

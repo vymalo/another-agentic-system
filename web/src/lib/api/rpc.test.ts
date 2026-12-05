@@ -4,7 +4,7 @@ import { wireShapes } from "./generated/chat/src/models";
 import { absent, chatClient, type Frame, problemOfBody, publicClient, RpcRefusal } from "./rpc";
 
 /*
- * What the web puts around the generated RPC clients (ADR 0124): the calls it makes, how a refusal and a success read, and how
+ * What the web puts around the generated RPC clients (ADR 0125): the calls it makes, how a refusal and a success read, and how
  * a `@stream` procedure is read, item by item as the bytes arrive.
  */
 

@@ -457,7 +457,7 @@ impl Harness {
         self.raw(method, path, Some(token), body).await
     }
 
-    /// The answer, as it is: the shape of an answer is the generated type's (ADR 0124), which the
+    /// The answer, as it is: the shape of an answer is the generated type's (ADR 0125), which the
     /// SDK's tests read, and the problem of a refusal is the shim's.
     fn checked(&self, resp: Resp, _method: &str, _template: &str) -> Resp {
         resp

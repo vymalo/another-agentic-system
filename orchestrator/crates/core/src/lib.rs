@@ -1,6 +1,6 @@
 //! Pure core of the orchestrator.
 //!
-//! This crate holds the types of the chat API contract (the schemas in `orchestrator/schema`, ADR 0124)
+//! This crate holds the types of the chat API contract (the schemas in `orchestrator/schema`, ADR 0125)
 //! and the one function that decides what happens next: [`transition`]. It has no
 //! async runtime, no I/O and no protocol dependencies, so the compiler enforces
 //! that it stays pure (ADR 0001, ADR 0004).

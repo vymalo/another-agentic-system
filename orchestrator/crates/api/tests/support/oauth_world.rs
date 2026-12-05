@@ -353,7 +353,7 @@ impl World {
         Self::answer(self.browser.get(url).send().await.unwrap()).await
     }
 
-    /// The answer, as it is: the shape of an answer is the generated type's (ADR 0124).
+    /// The answer, as it is: the shape of an answer is the generated type's (ADR 0125).
     pub fn checked(&self, resp: Resp, _method: &str, _template: &str) -> Resp {
         resp
     }

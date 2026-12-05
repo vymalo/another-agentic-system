@@ -28,7 +28,7 @@ import {
 import { overRpc } from "./rpc-client";
 import { createMockServer } from "./server";
 
-/** The mock serves the API as RPC (ADR 0124): the calls below are the routes' words, sent as their procedures. */
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes' words, sent as their procedures. */
 const fetch = overRpc();
 
 /**
@@ -192,7 +192,7 @@ type Who = "sharer" | "plain";
 type Driver = {
   name: string;
   /**
-   * What a procedure keeps of the route's answer (ADR 0124): the status of a success is 200 (it was 201 and 204), and the
+   * What a procedure keeps of the route's answer (ADR 0125): the status of a success is 200 (it was 201 and 204), and the
    * problem's members other than its `code` (`at`, `offset`, `question`, `rule`) are not carried. The route function keeps all.
    */
   success: (status: number) => number;
@@ -283,7 +283,7 @@ const http: Driver = {
 const json = (o: unknown): string => JSON.stringify(o);
 
 /**
- * The vectors that name what a REST body could say and an RPC call cannot (ADR 0124), so the procedures do not keep it and
+ * The vectors that name what a REST body could say and an RPC call cannot (ADR 0125), so the procedures do not keep it and
  * the HTTP driver leaves them to the route function, which still holds all of them: a member the type does not name (the types
  * drop it, where the route refused it), the same member twice, `null` where the route told an absent member from a null one, and
  * a media type other than JSON or CBOR (`application/problem+json`, capitals) or a body that is not JSON, which the procedure's

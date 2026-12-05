@@ -42,7 +42,7 @@ describe("which kind of deployment this is", () => {
     expect(b).toBe(a);
     expect(browserAuth()).toBe(a);
     expect(fetch).toHaveBeenCalledTimes(1);
-    // `getPublicAuth`: a POST to the public procedure's own path (ADR 0124)
+    // `getPublicAuth`: a POST to the public procedure's own path (ADR 0125)
     const [request] = fetch.mock.calls[0] as unknown as [Request];
     expect(request.method).toBe("POST");
     expect(new URL(request.url).pathname).toBe("/public/rpc/procedure.getPublicAuth");

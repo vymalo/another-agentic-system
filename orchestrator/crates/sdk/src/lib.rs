@@ -1,5 +1,5 @@
 //! The Rust client of the orchestrator's chat API, generated from its CrateStack schemas
-//! (ADR 0124).
+//! (ADR 0125).
 //!
 //! There is no hand-written call in this crate. [`include_client_schema!`] reads a `.cstack` file at
 //! compile time and writes the types, the procedure arguments and the typed client; this crate

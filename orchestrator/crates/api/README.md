@@ -7,7 +7,7 @@ and health, over `orch_app::App`. Interaction surfaces plug into it, and
 
 ## What is served: `/rpc`, and what stays a route
 
-Since 0.18 the chat API is served **only** as CrateStack procedures ([ADR 0124](../../../docs/architecture/09-architecture-decisions.md)):
+Since 0.18 the chat API is served **only** as CrateStack procedures ([ADR 0125](../../../docs/architecture/09-architecture-decisions.md)):
 [`orch-rpc`](../rpc/README.md) serves `schema/chat.cstack` at `/rpc/...` behind the identity layer and `schema/public.cstack`
 at `/public/rpc/...` behind the public routes' rate limit, with no identity. The handlers of this crate (and of the surfaces) are
 the implementation: `router_with_surfaces` builds them into an **internal** router that is never served, and each procedure

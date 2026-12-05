@@ -2,7 +2,7 @@ import { procedureOfPath } from "./rpc-front";
 import { restCall, routeOf } from "./rpc-routes";
 
 /*
- * Test support: what a request the app made says, in the words of the routes the procedures replaced (ADR 0124). The DOM tests
+ * Test support: what a request the app made says, in the words of the routes the procedures replaced (ADR 0125). The DOM tests
  * keep a log of the app's requests (`GET /api/threads/<id>/branches 200`) and answer some of them with a failure by that key;
  * the app now POSTs `/rpc/procedure.<name>` with the arguments in the body, so the key is read from the procedure's route and
  * its arguments (the table of `rpc-routes.ts`, read forwards). A request that is not a procedure's keeps its own method and path.

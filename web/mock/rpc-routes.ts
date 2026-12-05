@@ -1,5 +1,5 @@
 /*
- * The procedures of the chat API and the HTTP request each stood for before ADR 0124: the verb and path of the handler
+ * The procedures of the chat API and the HTTP request each stood for before ADR 0125: the verb and path of the handler
  * (`{name}` is the argument of that name), which arguments are query parameters, which are headers, and whether the argument
  * `body` is the JSON body. It is the table of the orchestrator's forwarder (`orchestrator/crates/rpc/src/registry.rs`), written
  * once for the mock and the tests, which serve and call the procedures through it: `routes.test.ts` reads the two together and

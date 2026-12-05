@@ -15,7 +15,7 @@ import { overRpc } from "./rpc-client";
 import type { components } from "./schema-types";
 import { createMockServer } from "./server";
 
-/** The mock serves the API as RPC (ADR 0124): the calls below are the routes' words, sent as their procedures. */
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes' words, sent as their procedures. */
 const fetch = overRpc();
 
 /**

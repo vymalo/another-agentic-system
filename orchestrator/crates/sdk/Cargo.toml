@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "The Rust client of the orchestrator's chat API, generated from the CrateStack schemas in orchestrator/schema (ADR 0124): one module per schema, no hand-written call."
+description = "The Rust client of the orchestrator's chat API, generated from the CrateStack schemas in orchestrator/schema (ADR 0125): one module per schema, no hand-written call."
 readme = "README.md"
 
 [dependencies]

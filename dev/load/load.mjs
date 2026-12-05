@@ -50,7 +50,7 @@ async function authFor(email) {
 }
 
 // ---- one run: the procedure runAgent (POST /rpc/procedure.runAgent), its frames read once the stream has ended -------------------
-// The orchestrator serves the chat API as CrateStack RPC (ADR 0124). A stream procedure asked for `application/json` answers ONE
+// The orchestrator serves the chat API as CrateStack RPC (ADR 0125). A stream procedure asked for `application/json` answers ONE
 // buffered array of frames when the stream has ended, so a run is an HTTP request held open until its terminal event, as the SSE
 // POST was, but the time to the first event can no longer be seen: it is the time to the whole answer, and `post` and `first` are
 // the same number here. The refusal of a run (an item of the array that is no frame, or an error status) is an error of the run.

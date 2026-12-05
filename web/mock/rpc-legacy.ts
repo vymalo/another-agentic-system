@@ -3,7 +3,7 @@ import { restCall, routeOf } from "./rpc-routes";
 
 /*
  * Test support: a `fetch` for tests that stand in for the orchestrator with a handler written in the old routes' words
- * (`GET /api/threads/{id}`, an SSE body for `connect`), for an app that now sends procedures (ADR 0124). The call is the
+ * (`GET /api/threads/{id}`, an SSE body for `connect`), for an app that now sends procedures (ADR 0125). The call is the
  * table of `rpc-routes.ts` read forwards (the request the procedure stood for), the handler answers as the route did, and its
  * answer becomes the procedure's: a success is JSON in a 200 (an empty one is `{}`), a refusal is the old problem (which the
  * web reads as the RPC error it is), and the SSE of a stream is a sequence of CBOR frames, a refusal before it opens being its

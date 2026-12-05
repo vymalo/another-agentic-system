@@ -84,7 +84,7 @@ export type { Call } from "../../../../../mock/rpc-legacy";
 
 /**
  * A `fetch` for the routes ThreadAgent uses; `handler` answers each call in the words of the routes the procedures replaced
- * (ADR 0124): an SSE body for a stream, a problem for a refusal (`mock/rpc-legacy.ts` turns them into the procedures' answers).
+ * (ADR 0125): an SSE body for a stream, a problem for a refusal (`mock/rpc-legacy.ts` turns them into the procedures' answers).
  */
 export function fakeFetch(handler: Handler): { fetch: typeof fetch; calls: Call[] } {
   return legacyFetch(handler);

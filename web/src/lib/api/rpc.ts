@@ -6,7 +6,7 @@ import { streamCodec } from "./stream-codec";
 import { type Absent, NULLABLE_MEMBERS } from "./types";
 
 /*
- * The chat API as the web calls it (ADR 0124): CrateStack RPC, through the clients `pnpm gen:api` generates from
+ * The chat API as the web calls it (ADR 0125): CrateStack RPC, through the clients `pnpm gen:api` generates from
  * `orchestrator/schema/*.cstack`. `POST /rpc/procedure.<name>` is behind the identity layer, `POST
  * /public/rpc/procedure.<name>` is not. The generated clients make the calls; this file is what the app puts around them.
  *

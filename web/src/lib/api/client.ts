@@ -4,7 +4,7 @@ import { withSessionHint } from "./session-hint";
 import { withSessionRefresh } from "./session-refresh";
 
 /**
- * The chat API (ADR 0124): `POST /rpc/procedure.<name>` on the page's own origin, through the clients generated from
+ * The chat API (ADR 0125): `POST /rpc/procedure.<name>` on the page's own origin, through the clients generated from
  * `orchestrator/schema/chat.cstack` (`rpc.ts` says how a call answers). A 401 is a session that has ended: the call
  * refreshes it and goes again, or waits for the person to sign in again, when the deployment has an edge to sign in at
  * (session-refresh.ts); without one it is the 401 itself.

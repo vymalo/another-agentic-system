@@ -168,7 +168,7 @@ impl fmt::Display for Role {
 /// Who is calling, as an authenticator established it.
 ///
 /// It serializes, with its field names, so that the RPC edge can carry it from the identity layer to
-/// the procedure that runs a handler in process (ADR 0124).
+/// the procedure that runs a handler in process (ADR 0125).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Principal {
     /// The key of everything the person owns (`threads.owner`): the e-mail, trimmed and lower-cased

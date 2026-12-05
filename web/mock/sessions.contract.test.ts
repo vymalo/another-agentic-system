@@ -12,7 +12,7 @@ import { CHILD_SESSIONS_URI } from "./sessions";
 import { calls, type Mock, newId, newRequest, run, startMock } from "./sessions-client";
 
 /**
- * Keeps the mock's child sessions honest against the schemas of the orchestrator (ADR 0072, ADR 0124): every answer of
+ * Keeps the mock's child sessions honest against the schemas of the orchestrator (ADR 0072, ADR 0125): every answer of
  * `startChildSession` and `closeChildSession`, of a run on a child thread, of a fork or a share of one,
  * and of a thread that is one, every event it writes, and every frame of its streams, against the
  * schemas; and the mock answers every kind of status the handlers of the two new procedures name.
@@ -53,7 +53,7 @@ async function documented(template: string, method: string, res: Response): Prom
   const route = ROUTES.find((r) => r.path === template && r.verb === method.toUpperCase());
   const key = `${method} ${template}`;
   if (!route) {
-    // plain HTTP, which ADR 0124 keeps (the export, the downloads): the schemas say nothing of it
+    // plain HTTP, which ADR 0125 keeps (the export, the downloads): the schemas say nothing of it
     expect(stillServed(method.toUpperCase(), template.replace(/\{\w+\}/g, "x")), key).toBe(true);
     return (res.headers.get("content-type") ?? "").includes("json") ? await res.json() : undefined;
   }

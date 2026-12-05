@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 /*
- * The CrateStack schemas of the chat API (`orchestrator/schema/*.cstack`, ADR 0124), read for the tests: the contract the mock
+ * The CrateStack schemas of the chat API (`orchestrator/schema/*.cstack`, ADR 0125), read for the tests: the contract the mock
  * is held to. The orchestrator serves them and the web's client is generated from them, so a document the mock answers is right
  * when it has the type the schema gives the procedure's output: every member that is not optional is there, none that the
  * type does not name (the types drop it, where the old REST body kept it), each of the type the schema says.

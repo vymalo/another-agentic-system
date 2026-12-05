@@ -25,7 +25,7 @@ export function webRevision(): string | undefined {
 }
 
 /**
- * `GET /api/threads/{id}/export` (plain HTTP, not a procedure: ADR 0124) with the app's session and DPoP proofs, like every
+ * `GET /api/threads/{id}/export` (plain HTTP, not a procedure: ADR 0125) with the app's session and DPoP proofs, like every
  * other call of the app: it asks as `revision` says the web is, and answers the response or throws an `Error` with the
  * words of the server's refusal.
  */

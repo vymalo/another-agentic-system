@@ -49,7 +49,7 @@
 		}
 	}
 
-	# The public procedures (ADR 0124, `/public/rpc/procedure.<name>`, `public.cstack`): where a browser signs in, a public link and
+	# The public procedures (ADR 0125, `/public/rpc/procedure.<name>`, `public.cstack`): where a browser signs in, a public link and
 	# its history and stream. A POST that carries no sign-in: the identity is dropped, and the orchestrator limits the rate per link and in all.
 	# Streams are not buffered; the request is, as for the AG-UI run route.
 	@publicRpc {
@@ -139,7 +139,7 @@
 		}
 	}
 
-	# The chat API (ADR 0124): `POST /rpc/procedure.<name>`, behind sign-in. A stream (`runAgent`, the connects) is a streaming POST, so no
+	# The chat API (ADR 0125): `POST /rpc/procedure.<name>`, behind sign-in. A stream (`runAgent`, the connects) is a streaming POST, so no
 	# buffering of the response either. The REQUEST is buffered (`request_buffers`, here and on /mcp and /webhooks/*): see the note at
 	# the end of this file. `forward_auth` sends no body to oauth2-proxy (its request is a GET), so the body is still there for this proxy.
 	# `/agui/*` is no route of the orchestrator any more (a 404 behind sign-in); it is listed until the web calls `/rpc` alone.

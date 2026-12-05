@@ -1,5 +1,5 @@
 //! A client for tests: the shape of `reqwest::Client`, sending the calls of the REST and AG-UI
-//! routes that the procedures replaced (ADR 0124) **as the procedure calls** and answering as the
+//! routes that the procedures replaced (ADR 0125) **as the procedure calls** and answering as the
 //! old routes did.
 //!
 //! A test that read `GET /api/threads` and `POST /agui/agents/coder` keeps its words and now proves

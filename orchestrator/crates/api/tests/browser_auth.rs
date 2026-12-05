@@ -98,7 +98,7 @@ async fn edge(dpop: bool, cfg: ApiConfig) -> Edge {
 }
 
 impl Edge {
-    /// The request for `path`: the procedure call that replaced the route (ADR 0124), for the routes
+    /// The request for `path`: the procedure call that replaced the route (ADR 0125), for the routes
     /// that have one, else a `GET`.
     fn get(&self, path: &str) -> orch_rpc::testing::RequestBuilder {
         match procedure(path) {
@@ -393,7 +393,7 @@ async fn the_public_route_says_where_to_sign_in_and_needs_no_identity() {
         .send()
         .await
         .unwrap();
-    // `/api/public/auth` is no route since the cutover to `/rpc` (ADR 0124): the identity layer
+    // `/api/public/auth` is no route since the cutover to `/rpc` (ADR 0125): the identity layer
     // answers the path it does not know
     assert!(
         response.status() == StatusCode::UNAUTHORIZED || response.status() == StatusCode::NOT_FOUND,

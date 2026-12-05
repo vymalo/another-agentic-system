@@ -197,7 +197,7 @@ async function main() {
   // --- 1. the issuer the web signs in at: the orchestrator says it, with no sign-in -------------------------------------------------
   let config = { issuer: process.env.OIDC_ISSUER ?? "http://mock-oidc:8080", clientId: "dev-web", scope: "openid email profile offline_access" };
   if (!issuerOnly) {
-    // The chat API is CrateStack RPC (ADR 0124): every call is a POST of a JSON object to /rpc/procedure.<name>, and the procedures that ask for
+    // The chat API is CrateStack RPC (ADR 0125): every call is a POST of a JSON object to /rpc/procedure.<name>, and the procedures that ask for
     // no sign-in are under /public/rpc/ (public.cstack).
     const told = await call("POST", `${edge}/public/rpc/procedure.getPublicAuth`, { headers: rpcHeaders, body: "{}" });
     expect("the procedure getPublicAuth answers 200 with no sign-in", told.status === 200 && told.json, brief(told));

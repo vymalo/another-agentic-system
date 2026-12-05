@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "The chat API as CrateStack RPC (ADR 0124): the server side of the schemas in orchestrator/schema. Each procedure forwards, in process, to the handlers of the HTTP edge."
+description = "The chat API as CrateStack RPC (ADR 0125): the server side of the schemas in orchestrator/schema. Each procedure forwards, in process, to the handlers of the HTTP edge."
 readme = "README.md"
 
 [features]

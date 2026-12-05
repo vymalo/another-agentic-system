@@ -1,6 +1,6 @@
 /*
  * The thread's event log as the export document and the mock hold it. The chat API has no procedure that answers these
- * (`exportThread` is plain HTTP, ADR 0124; the AG-UI streams carry events as AG-UI events), so they are written here,
+ * (`exportThread` is plain HTTP, ADR 0125; the AG-UI streams carry events as AG-UI events), so they are written here,
  * as the former OpenAPI document gave them, and not generated.
  */
 

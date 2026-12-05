@@ -2,7 +2,7 @@
 //! `Authenticator` port, RFC 9457 problems, the handlers of the resource API (agents, thread list and details, export, cancel,
 //! fork, branches) and health.
 //!
-//! The chat API is served only as CrateStack procedures (ADR 0124): [`router_with_surfaces`] builds the handlers into an
+//! The chat API is served only as CrateStack procedures (ADR 0125): [`router_with_surfaces`] builds the handlers into an
 //! internal router that `orch_rpc` forwards each procedure to, and mounts `/rpc` (behind the identity layer) and `/public/rpc`
 //! (behind the public routes' rate limit). The routes that stay plain are the probes, the OAuth callback, the client metadata
 //! document, the thread export, the upload of a person's file and the three artifact downloads. The schemas are in
@@ -368,7 +368,7 @@ impl SurfaceRoutes {
 }
 
 /// `Cache-Control: private, no-store` on every answer at `/rpc/...`, however it was made: a person's
-/// prompts, teams, threads and settings are never kept by a cache (ADR 0070, ADR 0124). The path is the
+/// prompts, teams, threads and settings are never kept by a cache (ADR 0070, ADR 0125). The path is the
 /// route's own, inside the base path. `/public/rpc/...` says `no-store` through the public routes' headers.
 async fn no_store_for_rpc(
     request: Request,
@@ -607,7 +607,7 @@ pub fn router_with_surfaces<P: Ports>(
         axum::http::StatusCode::SERVICE_UNAVAILABLE,
         cfg.request_timeout,
     );
-    // The routes that stay plain HTTP (ADR 0124): a file or a download is not an RPC answer. The
+    // The routes that stay plain HTTP (ADR 0125): a file or a download is not an RPC answer. The
     // export, the files of a thread and of a thread shared with a signed-in reader, and the upload
     // of a person's file (raw bytes, which no procedure can carry). Same layers as before: the
     // request timeout, then the guard of a person whose roles grant nothing.
@@ -670,7 +670,7 @@ pub fn router_with_surfaces<P: Ports>(
     let oauth_limiter = limiter.clone();
     let catalog_limiter = limiter.clone();
     let browser_auth = cfg.browser_auth.map(Arc::new);
-    // What a procedure of the public schema forwards to (ADR 0124): the handlers behind the limiter,
+    // What a procedure of the public schema forwards to (ADR 0125): the handlers behind the limiter,
     // which keys a link by the token in the path of the request it is given, and which puts the
     // permit of a stream in that request. The forwarded request has the handler's own path, so it
     // is the one the limiter counts; the call itself is not charged a second time.
@@ -742,7 +742,7 @@ pub fn router_with_surfaces<P: Ports>(
         .catalog
         .map(|catalog| catalog::router(catalog, catalog_limiter));
     // The handlers a procedure forwards to: in front of the identity layer, so that the principal a
-    // call carries is the one these handlers read (ADR 0124). Never served on their own.
+    // call carries is the one these handlers read (ADR 0125). Never served on their own.
     let internal = guarded.merge(me);
     // The identity layer wraps every non-health path, unknown ones included: the procedures at
     // `/rpc/...` (CrateStack negotiates CBOR, JSON and compact keys itself), and the routes that
@@ -772,7 +772,7 @@ pub fn router_with_surfaces<P: Ports>(
         business = business.merge(catalog);
     }
     // Nothing a procedure answers is kept by a cache, whatever answers: the identity layer's 401, the
-    // minimum version's 426, a 404 or a 405 included (ADR 0070, ADR 0124). Outside every other layer
+    // minimum version's 426, a 404 or a 405 included (ADR 0070, ADR 0125). Outside every other layer
     // of the routes, and inside the base path, so it reads the route's own path.
     let business = business
         .merge(api)

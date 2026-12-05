@@ -24,12 +24,12 @@ import type { components } from "./schema-types";
 import { createMockServer } from "./server";
 import { readSse, type SseFrame } from "./sse";
 
-/** The mock serves the API as RPC (ADR 0124): the calls below are the routes' words, sent as their procedures. */
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes' words, sent as their procedures. */
 const fetch = overRpc();
 
 /**
  * Keeps the mock honest: every response it produces is held to the schemas of the orchestrator
- * (`orchestrator/schema/*.cstack`, ADR 0124): a JSON body has the type the schema gives the procedure's output, and each frame of
+ * (`orchestrator/schema/*.cstack`, ADR 0125): a JSON body has the type the schema gives the procedure's output, and each frame of
  * a run is an event of the vendored AG-UI JSON Schema. The calls are the old routes' words, sent as their procedures.
  */
 
@@ -65,7 +65,7 @@ function validateAgainst(schema: unknown, body: unknown, label: string) {
 async function expectDocumented(template: string, method: string, res: Response): Promise<unknown> {
   const route = ROUTES.find((r) => r.path === template && r.verb === method.toUpperCase());
   if (!route) {
-    // plain HTTP, which ADR 0124 keeps (the export, the downloads): the schemas say nothing of it
+    // plain HTTP, which ADR 0125 keeps (the export, the downloads): the schemas say nothing of it
     expect(
       stillServed(method.toUpperCase(), template.replace(/\{\w+\}/g, "x")),
       `${method} ${template}`,

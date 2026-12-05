@@ -103,7 +103,7 @@ const label = (f: Frame): string => {
   }
 };
 
-/** One item of a stream procedure (`AguiFrame`, ADR 0124): an event with the resume point that closes its group, a cursor, a keep-alive. */
+/** One item of a stream procedure (`AguiFrame`, ADR 0125): an event with the resume point that closes its group, a cursor, a keep-alive. */
 type Item = { kind: string; id?: number | null; event?: Frame["event"] | null };
 
 /** The events of the items of a stream, each with its resume point when it has one. */

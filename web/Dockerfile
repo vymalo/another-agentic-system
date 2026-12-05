@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Build context is the REPOSITORY ROOT (the API client is generated from the CrateStack schemas in
-# orchestrator/schema, ADR 0124):
+# orchestrator/schema, ADR 0125):
 #   docker build -f web/Dockerfile -t web .
 FROM node:24-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm \

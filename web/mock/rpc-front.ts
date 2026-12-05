@@ -3,7 +3,7 @@ import { decode, encode } from "cborg";
 import { procedureOf, ROUTES, type Route, restCall } from "./rpc-routes";
 
 /*
- * The mock serves the chat API as CrateStack RPC (ADR 0124), as the orchestrator does: `POST /rpc/procedure.<name>` behind the
+ * The mock serves the chat API as CrateStack RPC (ADR 0125), as the orchestrator does: `POST /rpc/procedure.<name>` behind the
  * identity layer and `POST /public/rpc/procedure.<name>` without it, in JSON or CBOR, and the `@stream` procedures as a
  * sequence of `AguiFrame` items.
  *
@@ -186,7 +186,7 @@ export function procedureOfPath(
   return m ? { schema: m[1] ? "public" : "chat", name: m[2] ?? "" } : undefined;
 }
 
-/** What the handlers still serve as plain HTTP (ADR 0124): everything else of `/api/` and `/agui/` is a removed route. */
+/** What the handlers still serve as plain HTTP (ADR 0125): everything else of `/api/` and `/agui/` is a removed route. */
 export function stillServed(method: string, path: string): boolean {
   if (method === "GET" && /^\/api\/threads\/[^/]+\/export$/.test(path)) return true;
   if (method === "GET" && /^\/api\/threads\/[^/]+\/artifacts\/[^/]+$/.test(path)) return true;

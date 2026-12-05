@@ -1,7 +1,7 @@
-// The chat API behind the identity layer (ADR 0124): every operation of the former OpenAPI document of the
+// The chat API behind the identity layer (ADR 0125): every operation of the former OpenAPI document of the
 // chat API that is a procedure and needs a signed-in person. Its sibling public.cstack holds the ones that do not.
 //
-// The argument convention (ADR 0124), which a forwarder turns back into the REST call:
+// The argument convention (ADR 0125), which a forwarder turns back into the REST call:
 //   - a path parameter is a top-level argument with its OpenAPI name;
 //   - a query parameter is a top-level optional argument with its OpenAPI name;
 //   - the JSON request body, when there is one, is one argument `body`;

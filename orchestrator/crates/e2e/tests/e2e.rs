@@ -133,7 +133,7 @@ async fn the_legacy_interaction_routes_are_gone(backend: Backend) {
         )
         .await;
     assert_eq!((status, &body["detail"]), (404, &json!("no such route")));
-    // `POST /api/threads` is no route since the cutover to `/rpc` (ADR 0124).
+    // `POST /api/threads` is no route since the cutover to `/rpc` (ADR 0125).
     let (status, _) = chat
         .post(
             "/api/threads",

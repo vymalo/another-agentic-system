@@ -59,7 +59,7 @@ fn expand(v: &Value) -> Value {
 }
 
 /// The cases a REST body was refused for what the typed body of a procedure drops or reads: a member
-/// nobody has, a `null` (an absent member and a `null` are one, ADR 0124).
+/// nobody has, a `null` (an absent member and a `null` are one, ADR 0125).
 fn dropped_by_the_types(name: &str) -> bool {
     name.contains("nobody has") || name.contains("null") || name.contains("shape is read before")
 }
@@ -342,7 +342,7 @@ async fn every_whole_save_of_prompts_json() {
             assert_eq!(gone.status, 200, "{name}");
             continue;
         }
-        // a member nobody has is dropped by the typed body before any handler reads it (ADR 0124): the
+        // a member nobody has is dropped by the typed body before any handler reads it (ADR 0125): the
         // call succeeds, where a REST body was refused member by member
         if expect["status"] == 400 && r.status == 200 && dropped_by_the_types(name) {
             let id = r.json()["id"].as_str().unwrap().to_owned();
@@ -361,7 +361,7 @@ async fn every_whole_save_of_prompts_json() {
         if !(r.status == 400 && r.code().is_none()) {
             assert_eq!(r.code().as_deref(), expect["code"].as_str(), "{name}");
         }
-        // `at` and `offset` of the problem do not cross `/rpc` (ADR 0124): CrateStack 0.22 carries only
+        // `at` and `offset` of the problem do not cross `/rpc` (ADR 0125): CrateStack 0.22 carries only
         // a `code`, in front of the message, on an error that is not a 401 or a 403.
     }
 }

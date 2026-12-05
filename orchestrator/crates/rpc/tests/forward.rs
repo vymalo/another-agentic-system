@@ -1,5 +1,5 @@
 //! The forwarder: what a procedure call becomes as a request, what each answer becomes as an error,
-//! that a stream leaves as it arrives, and that a call with no identity is refused (ADR 0124).
+//! that a stream leaves as it arrives, and that a call with no identity is refused (ADR 0125).
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 use std::convert::Infallible;

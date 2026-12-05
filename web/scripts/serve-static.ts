@@ -1,6 +1,6 @@
 /*
  * The web image's server (`Caddyfile`) for the e2e and the system tests, where there is no Caddy: the static export, the same
- * rewrites, headers and content security policy, and, like the edge of a deployment, `/rpc/*` and `/public/rpc/*` (the chat API as CrateStack RPC, ADR 0124) and `/api/*` (the routes that
+ * rewrites, headers and content security policy, and, like the edge of a deployment, `/rpc/*` and `/public/rpc/*` (the chat API as CrateStack RPC, ADR 0125) and `/api/*` (the routes that
  * stay plain HTTP) (and with `--edge`
  * the edge's own `/oauth2/*`) forwarded to the API on the same origin. `src/lib/static-server.test.ts` holds it and the
  * `Caddyfile` to the same routes and headers.

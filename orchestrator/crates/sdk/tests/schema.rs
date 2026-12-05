@@ -1,4 +1,4 @@
-//! The schemas and the operations of the chat API (ADR 0124).
+//! The schemas and the operations of the chat API (ADR 0125).
 //!
 //! The set of procedures is written out here on purpose: adding or dropping an operation is a
 //! decision, so it is a change to this list and not a side effect of editing a schema.
@@ -148,7 +148,7 @@ fn no_operation_is_in_both_schemas() {
     assert!(names(&CHAT).is_disjoint(&names(&PUBLIC)));
 }
 
-/// The server forwards each procedure to a handler (ADR 0124): its tables say which, and name the same
+/// The server forwards each procedure to a handler (ADR 0125): its tables say which, and name the same
 /// procedures as the schemas, so a procedure cannot be added to a schema and left unserved, or served
 /// with no schema.
 #[test]
@@ -270,7 +270,7 @@ fn a_client_is_built_without_sending_anything() {
 
 #[test]
 fn a_client_with_compact_keys_is_built() {
-    // The compact field keys are chosen when the client is built (ADR 0124); the generated key table
+    // The compact field keys are chosen when the client is built (ADR 0125); the generated key table
     // must be valid for both schemas.
     let _chat = chat::client::Client::with_compact_keys(runtime());
     let _public = public::client::Client::with_compact_keys(runtime());

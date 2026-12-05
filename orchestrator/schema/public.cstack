@@ -1,7 +1,7 @@
-// The operations with no sign-in (ADR 0124): the routes outside the identity layer. Mounted apart
+// The operations with no sign-in (ADR 0125): the routes outside the identity layer. Mounted apart
 // from chat.cstack, which holds everything behind it.
 //
-// The argument convention (ADR 0124): a path parameter is an argument with its OpenAPI name, a query
+// The argument convention (ADR 0125): a path parameter is an argument with its OpenAPI name, a query
 // parameter an optional one, a JSON body one argument `body`, a header an optional argument.
 
 datasource db {

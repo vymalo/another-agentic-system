@@ -124,7 +124,7 @@ before the checks pass.
 
 [`chat.cstack`](../../orchestrator/schema/chat.cstack) describes these routes as the procedures `runAgent`, `connectThread` and
 `getAgentCapabilities`, beside the resource API; [the chat API reference](reference.md) lists them all. A client calls
-`POST /rpc/procedure.<name>` ([ADR 0124](../architecture/09-architecture-decisions.md)); the `/agui/*` routes themselves are gone.
+`POST /rpc/procedure.<name>` ([ADR 0125](../architecture/09-architecture-decisions.md)); the `/agui/*` routes themselves are gone.
 
 - **The run input stays JSON.** `runAgent` takes the AG-UI `RunAgentInput` as its argument `body`, typed `Json`: its messages are a
   union the schema language cannot say. The vendored schema, `orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json`, is

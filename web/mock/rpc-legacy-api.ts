@@ -2,7 +2,7 @@ import { routeOf } from "./rpc-routes";
 
 /*
  * Test support: the app's `api` (`src/lib/api/client.ts`, one method for each procedure) as a test that mocks the module wrote
- * it before ADR 0124, with a `GET`, `POST`, `PATCH`, `PUT` and `DELETE` that are given the route's template and its parameters
+ * it before ADR 0125, with a `GET`, `POST`, `PATCH`, `PUT` and `DELETE` that are given the route's template and its parameters
  * (`client.GET("/api/threads/{threadId}", { params: { path: { threadId } } })`). A call of a procedure is turned into that call
  * of the verb of its route (the table of `rpc-routes.ts`), so a test keeps asserting which operation is asked for and with
  * what, and answers it as it always did (`{ data, error, response }`).

@@ -45,7 +45,7 @@ protocol:
 
 The chat's user-facing protocol is **AG-UI 1.0**, a pure projection of the event log
 ([ADR 0012](09-architecture-decisions.md), binding in [`api/agui.md`](../api/agui.md)). Since 0.18 the whole chat API is
-served as **CrateStack RPC** ([ADR 0124](09-architecture-decisions.md)): `/rpc/procedure.<name>` behind the identity layer
+served as **CrateStack RPC** ([ADR 0125](09-architecture-decisions.md)): `/rpc/procedure.<name>` behind the identity layer
 (`schema/chat.cstack`) and `/public/rpc/procedure.<name>` behind the public routes' rate limit with no identity
 (`schema/public.cstack`), in CBOR or JSON, with compact keys for a client that offers them. The four AG-UI streams (`runAgent`
 and the three connects) are `application/cbor-seq` streams of frames. What stays a plain route is what is not a call:

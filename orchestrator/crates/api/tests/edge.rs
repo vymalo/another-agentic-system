@@ -349,7 +349,7 @@ async fn the_legacy_interaction_routes_are_gone() {
                 "{path} ({mounted} surfaces)"
             );
         }
-        // `POST /api/threads` is no route at all since the cutover to `/rpc` (ADR 0124).
+        // `POST /api/threads` is no route at all since the cutover to `/rpc` (ADR 0125).
         let r = e
             .call(reqwest::Method::POST, "/api/threads", Some(ALICE))
             .await;

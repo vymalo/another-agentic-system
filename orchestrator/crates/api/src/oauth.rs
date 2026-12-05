@@ -82,7 +82,7 @@ pub const RESERVED_PATHS: [&str; 30] = [
     // the orchestrator, and oauth2-proxy's own routes
     "/api",
     "/agui",
-    // the chat API as CrateStack procedures (ADR 0124)
+    // the chat API as CrateStack procedures (ADR 0125)
     "/rpc",
     "/public",
     "/mcp",

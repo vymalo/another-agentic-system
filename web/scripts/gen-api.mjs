@@ -1,5 +1,5 @@
 /*
- * Generates the TypeScript clients of the chat API from the orchestrator's CrateStack schemas (ADR 0124), into
+ * Generates the TypeScript clients of the chat API from the orchestrator's CrateStack schemas (ADR 0125), into
  * `src/lib/api/generated/` (gitignored: generated at dev, build, typecheck and test time, never committed).
  *
  *   chat    orchestrator/schema/chat.cstack    POST /rpc/procedure.<name>          behind the identity layer

@@ -8,7 +8,7 @@ import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 // server: no rewrites, no headers, no proxy. The headers and the content security policy are the static server's
 // (`Caddyfile`; `scripts/csp-meta.mjs` writes each page's script hashes into it after the build).
 //
-// `next dev` is not an export: it forwards /rpc/* and /public/rpc/* (the chat API as CrateStack RPC, ADR 0124), /api/* (the
+// `next dev` is not an export: it forwards /rpc/* and /public/rpc/* (the chat API as CrateStack RPC, ADR 0125), /api/* (the
 // routes that stay plain HTTP: the export, the kept files, the upload) and, against the mock, /oauth2/* (the edge's routes) to
 // the mock server (MOCK_API_ORIGIN) or a real orchestrator (API_ORIGIN), as the edge does in a deployment.
 const apiOrigin = process.env.API_ORIGIN ?? process.env.MOCK_API_ORIGIN;

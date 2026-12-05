@@ -88,7 +88,7 @@ Playwright uses the browser Playwright pins (`@playwright/test` is pinned exactl
 
 ## The API: CrateStack RPC
 
-The orchestrator serves the chat API only as CrateStack RPC ([ADR 0124](../docs/architecture/09-architecture-decisions.md)):
+The orchestrator serves the chat API only as CrateStack RPC ([ADR 0125](../docs/architecture/09-architecture-decisions.md)):
 `POST /rpc/procedure.<name>` behind the identity layer and `POST /public/rpc/procedure.<name>` without it, described by
 `../orchestrator/schema/chat.cstack` and `public.cstack`. Nothing of the clients is committed. `pnpm gen:api` runs
 `cratestack generate-typescript` (`@cratestack/cli`, pinned in `package.json`) on each schema into `src/lib/api/generated/`, and

@@ -72,7 +72,7 @@ describe("a request to the orchestrator in browser mode", () => {
     expect(new Set(api.seen.map((s) => s.proof)).size).toBe(2);
   });
 
-  it("covers the procedures too (ADR 0124): a proof of POST and the procedure's URL, and a POST's body kept", async () => {
+  it("covers the procedures too (ADR 0125): a proof of POST and the procedure's URL, and a POST's body kept", async () => {
     await signInAs(page, ALICE);
     const api = orchestrator();
     const res = await authenticatedFetch(

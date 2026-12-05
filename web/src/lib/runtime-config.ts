@@ -94,7 +94,7 @@ export const apiOrigin = (): string | undefined => runtimeConfig().apiOrigin ?? 
 
 /**
  * The API's routes: the procedures (`/rpc/procedure.<name>`, and `/public/rpc/procedure.<name>` outside the identity layer,
- * ADR 0124) and the routes that stay plain HTTP (`/api/...`: the export, the kept files, the attachment upload).
+ * ADR 0125) and the routes that stay plain HTTP (`/api/...`: the export, the kept files, the attachment upload).
  */
 export const isApiPath = (pathname: string): boolean =>
   pathname.startsWith("/rpc/") ||

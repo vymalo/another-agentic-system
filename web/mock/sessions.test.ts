@@ -10,7 +10,7 @@ import {
 } from "./sessions";
 import { calls, type Mock, newId, newRequest, run, startMock } from "./sessions-client";
 
-/** The mock serves the API as RPC (ADR 0124): the calls below are the routes' words, sent as their procedures. */
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes' words, sent as their procedures. */
 const fetch = overRpc();
 
 /*

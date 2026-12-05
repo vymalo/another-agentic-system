@@ -2,7 +2,7 @@ import type { APIRequestContext, APIResponse } from "@playwright/test";
 import { overRpc } from "../mock/rpc-client";
 
 /*
- * The chat API is CrateStack RPC (ADR 0124): `POST /rpc/procedure.<name>` with the arguments as the JSON body. The specs call
+ * The chat API is CrateStack RPC (ADR 0125): `POST /rpc/procedure.<name>` with the arguments as the JSON body. The specs call
  * it two ways.
  *
  * - `rest` is `fetch` for the words the routes had (`GET /api/threads/{id}`, `POST /agui/agents/{id}`): each such call is sent

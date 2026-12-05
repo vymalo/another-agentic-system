@@ -1,4 +1,4 @@
-//! The chat API as CrateStack RPC (ADR 0124).
+//! The chat API as CrateStack RPC (ADR 0125).
 //!
 //! The orchestrator serves the chat API **only** as procedures: `/rpc/...` for
 //! [`chat.cstack`](../../../schema/chat.cstack), behind the identity layer, and `/public/rpc/...`

@@ -6,7 +6,7 @@
 //!
 //! # Why `cratestack` is off too
 //!
-//! `cratestack`, the RPC library that serves the chat API (ADR 0124), logs at `warn` a procedure whose
+//! `cratestack`, the RPC library that serves the chat API (ADR 0125), logs at `warn` a procedure whose
 //! arguments it could not decode, with the text of the decoder's error, and that text **quotes the
 //! value** that was refused (`invalid type: string "..."`). A person's call can hold a secret (the
 //! bearer of a server of their own) in a place the types do not take, so the library's lines are off:

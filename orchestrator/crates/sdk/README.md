@@ -2,7 +2,7 @@
 
 The Rust client of the orchestrator's chat API. It is generated, not written: a CrateStack schema in
 [`orchestrator/schema`](../../schema) says what an operation takes and answers, and `include_client_schema!` turns it
-into types and a typed client at compile time ([ADR 0124](../../../docs/architecture/09-architecture-decisions.md),
+into types and a typed client at compile time ([ADR 0125](../../../docs/architecture/09-architecture-decisions.md),
 proposed). There is no hand-written call in this crate. `publish = false`, like the rest of the workspace.
 
 ## Where it sits

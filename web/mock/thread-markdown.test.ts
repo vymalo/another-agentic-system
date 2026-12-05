@@ -26,7 +26,7 @@ import {
 } from "./thread-markdown-golden";
 import { HAND } from "./thread-markdown-vectors";
 
-/** The mock serves the API as RPC (ADR 0124): the calls below are the routes' words, sent as their procedures. */
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes' words, sent as their procedures. */
 const fetch = overRpc();
 
 /**

@@ -50,7 +50,7 @@ type AgentCapabilities {
 
 // POST /agui/agents/{agentId}. `body` is the AG-UI RunAgentInput, kept as JSON: its messages are a
 // union the schema language cannot say. promptUserSignature is the Prompt-User-Signature header:
-// base64url of the COSE_Sign1 envelope, at most 16384 characters (ADR 0124, decision 6).
+// base64url of the COSE_Sign1 envelope, at most 16384 characters (ADR 0125, decision 6).
 procedure runAgent(agentId: String, body: Json, promptUserSignature: String?): AguiFrame[]
   @allow(auth() != null)
   @stream

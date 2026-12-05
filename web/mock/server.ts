@@ -1,6 +1,6 @@
 /**
  * A small stateful mock of the orchestrator for `pnpm dev:mock` and the e2e tests. It serves the chat API as CrateStack RPC
- * (ADR 0124): `POST /rpc/procedure.<name>` and `POST /public/rpc/procedure.<name>`, in JSON or CBOR, the `@stream`
+ * (ADR 0125): `POST /rpc/procedure.<name>` and `POST /public/rpc/procedure.<name>`, in JSON or CBOR, the `@stream`
  * procedures as a sequence of `AguiFrame` items. The handlers below are the routes the API had before (agents, threads, rename,
  * cancel, the AG-UI run and connect, capabilities), kept as they were and reached only through the forwarder of
  * `rpc-front.ts`, which reads the orchestrator's own route table (`rpc-routes.ts`); a route asked for as it was is a 404.
@@ -1646,7 +1646,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         return void res.writeHead(204).end();
       }
     }
-    // The chat API is CrateStack RPC (ADR 0124): a procedure is forwarded to the handler of its old route (`rpc-front.ts`), and
+    // The chat API is CrateStack RPC (ADR 0125): a procedure is forwarded to the handler of its old route (`rpc-front.ts`), and
     // that route, asked for as such, no longer exists. A request the front forwarded says so.
     const forwarded = req.headers[RPC_HEADER] === rpcSecret;
     const procedure = procedureOfPath(path);

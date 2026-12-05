@@ -1,6 +1,6 @@
-//! The generated types read and write the JSON the REST API speaks (ADR 0124).
+//! The generated types read and write the JSON the REST API speaks (ADR 0125).
 //!
-//! The samples in `tests/samples` are the examples of the REST API's former OpenAPI document (`docs/api/chat-api.yaml`, removed by ADR 0124) (the usage one with
+//! The samples in `tests/samples` are the examples of the REST API's former OpenAPI document (`docs/api/chat-api.yaml`, removed by ADR 0125) (the usage one with
 //! `clients`, which the schema and the handler require and the YAML's example leaves out). A type is right
 //! when a sample read into it and written back is the sample again, with the members that are
 //! `null` left out (the generated types write an absent optional member as `null`, which the REST
@@ -143,7 +143,7 @@ fn the_frames_of_the_compact_stream() {
 
 #[test]
 fn an_absent_optional_member_is_written_as_null() {
-    // What the forwarder of ADR 0124 relies on: it drops these before it calls the REST API.
+    // What the forwarder of ADR 0125 relies on: it drops these before it calls the REST API.
     let patch = chat::ThreadPatch {
         title: Some("A title".to_owned()),
         description: None,

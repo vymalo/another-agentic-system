@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# The chat API as a script speaks it: CrateStack RPC (ADR 0124), the only way the orchestrator serves it since 0.18. A script
+# The chat API as a script speaks it: CrateStack RPC (ADR 0125), the only way the orchestrator serves it since 0.18. A script
 # of this directory sources this file and calls a procedure by its name (orchestrator/schema/chat.cstack, public.cstack):
 #
 #   # shellcheck disable=SC1091   (the path is the script's own directory: shellcheck does not follow it)
@@ -11,7 +11,7 @@
 # It reads the script's own variables, as dev/auth-header.sh and the scripts do: `base` (the edge, `http://127.0.0.1:8080`) and
 # `id_header` (the line dev/auth-header.sh printed). RPC_BASE and RPC_AUTH name others, RPC_TIMEOUT (seconds, 60) bounds a call.
 #
-# The arguments of a procedure are one JSON object (ADR 0124): a path or query parameter is a member with its old name, the old JSON
+# The arguments of a procedure are one JSON object (ADR 0125): a path or query parameter is a member with its old name, the old JSON
 # body is the member `body`, the header `Prompt-User-Signature` is `promptUserSignature` and `Last-Event-ID` is `lastEventId`.
 # They are written after the procedure, one word each:
 #

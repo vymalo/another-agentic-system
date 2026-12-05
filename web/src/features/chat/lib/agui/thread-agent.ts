@@ -83,7 +83,7 @@ import {
  * user starts, a run another tab started and a run that was already open when the page loaded all
  * reach the runtime the same way, and a dropped connection resumes with `lastEventId`.
  *
- * The API is CrateStack RPC (ADR 0124): a stream is a `@stream` procedure that answers a sequence of
+ * The API is CrateStack RPC (ADR 0125): a stream is a `@stream` procedure that answers a sequence of
  * `AguiFrame` items (`lib/api/rpc.ts`), read one at a time as they arrive. An `event` frame carries the
  * AG-UI event (`frame.event`) that is handled here as the SSE `data:` was; a `cursor` and a `keepalive`
  * only say the stream is alive.

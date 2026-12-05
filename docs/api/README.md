@@ -10,7 +10,7 @@ Start with [`extensions.md`](extensions.md) for the A2A extensions, [`chat.cstac
 | Page | What it is | Status |
 |---|---|---|
 | [`extensions.md`](extensions.md) | **Start here for the extensions:** every A2A extension this system defines in one table (URI, status, who defines and who uses it, what it is for), how they all work, and what a new page holds | Index of the pages below; the status of each is its own |
-| [`chat.cstack`](../../orchestrator/schema/chat.cstack), [`public.cstack`](../../orchestrator/schema/public.cstack) | The chat API as CrateStack schemas ([ADR 0124](../architecture/09-architecture-decisions.md)): 48 procedures, and the Rust client `orch-sdk` generated from them. They replace the OpenAPI document | 🧪 experimental · Built (0.18) |
+| [`chat.cstack`](../../orchestrator/schema/chat.cstack), [`public.cstack`](../../orchestrator/schema/public.cstack) | The chat API as CrateStack schemas ([ADR 0125](../architecture/09-architecture-decisions.md)): 48 procedures, and the Rust client `orch-sdk` generated from them. They replace the OpenAPI document | 🧪 experimental · Built (0.18) |
 | [`agui.md`](agui.md) | The AG-UI 1.0 binding: run, connect and capabilities, the log-to-AG-UI mapping, the `vymalo.*` schemas, A2UI | ✅ built · Built |
 | [`api-catalog.md`](api-catalog.md) | The public API catalogue at `/.well-known/api-catalog` (RFC 9727): a Linkset of the APIs, their documentation and their health endpoint, with no sign-in; the headers, the relations, the optional `catalog` section and the rules that keep an operator path out ([ADR 0117](../architecture/09-architecture-decisions.md)) | ✅ built · Built 2026-12-01; the edge does not route it yet |
 | [`webhooks.md`](webhooks.md) | CI results by webhook: the generic signed shape and the GitHub adapter | 🧪 experimental · Built |
@@ -55,7 +55,7 @@ lacks one before the person sends a message that needs it.
 
 ## The chat API is CrateStack RPC
 
-Since 0.18 the orchestrator serves the chat API **only** as procedures ([ADR 0124](../architecture/09-architecture-decisions.md)),
+Since 0.18 the orchestrator serves the chat API **only** as procedures ([ADR 0125](../architecture/09-architecture-decisions.md)),
 a hard cutover: the REST paths the pages below name are the handlers behind each procedure, not routes.
 
 - `POST /rpc/procedure.<name>` ([`chat.cstack`](../../orchestrator/schema/chat.cstack)) behind the identity layer;

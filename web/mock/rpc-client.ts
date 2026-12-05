@@ -3,7 +3,7 @@ import { rpcError } from "./rpc-front";
 import { argsOf, procedureOf, ROUTES } from "./rpc-routes";
 
 /*
- * Test support: the calls of the API as the tests wrote them before ADR 0124 (`GET /api/threads`, `POST /agui/agents/{id}`),
+ * Test support: the calls of the API as the tests wrote them before ADR 0125 (`GET /api/threads`, `POST /agui/agents/{id}`),
  * sent as the procedures that replaced them. A test keeps its words and proves its behaviour through `/rpc`: the request is the
  * table of `rpc-routes.ts` read backwards, and the answer is turned back into what the route answered (a problem for a
  * refusal, SSE for a stream). What is not a procedure (the export, a download, the mock's own routes) is sent as it is.
@@ -184,7 +184,7 @@ export function overRpc(send: typeof fetch = globalThis.fetch): typeof fetch {
       status: answer.status,
       headers: {
         "content-type": "application/json",
-        // what the schema's answers always say (ADR 0124): never kept, never indexed
+        // what the schema's answers always say (ADR 0125): never kept, never indexed
         ...(answer.headers.get("cache-control")
           ? { "cache-control": answer.headers.get("cache-control") ?? "" }
           : {}),
@@ -200,7 +200,7 @@ export function overRpc(send: typeof fetch = globalThis.fetch): typeof fetch {
 export const cborValue = (bytes: Uint8Array): unknown => decode(bytes);
 
 /**
- * The status a refusal has as the caller sees it, for a route that was answered with `status` before ADR 0124. A call keeps its
+ * The status a refusal has as the caller sees it, for a route that was answered with `status` before ADR 0125. A call keeps its
  * own. A `@stream` procedure that is refused before it opens answers 200 with one error item, whose code is all that is left of
  * the status: 400, 413 and 422 are `invalid_argument`, and the call turns it back as 422.
  */

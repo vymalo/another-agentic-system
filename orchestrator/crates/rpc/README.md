@@ -1,6 +1,6 @@
 # orch-rpc
 
-The chat API as CrateStack RPC ([ADR 0124](../../../docs/architecture/09-architecture-decisions.md)): the server side of the
+The chat API as CrateStack RPC ([ADR 0125](../../../docs/architecture/09-architecture-decisions.md)): the server side of the
 schemas in [`orchestrator/schema`](../../schema), whose client side is [`orch-sdk`](../sdk/README.md). The orchestrator serves the
 chat API **only** this way since 0.18, a hard cutover.
 
