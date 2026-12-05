@@ -1,0 +1,15 @@
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "owner": "user@example.com",
+  "title": "Fix the failing login test",
+  "target": {
+    "agentId": "coder"
+  },
+  "state": "working",
+  "tools": [
+    "websearch"
+  ],
+  "createdAt": "2026-01-15T09:12:03Z",
+  "updatedAt": "2026-01-15T09:14:41Z",
+  "lastSeq": 7
+}

@@ -1,0 +1,30 @@
+part of "../chat.cstack"
+
+// Sharing a thread by a revocable link, and reading a thread shared with the signed-in reader.
+
+type ThreadShareRequest {
+  visibility ShareVisibility
+}
+
+type ThreadShareLink {
+  visibility ShareVisibility
+  effective EffectiveVisibility
+  url String?
+  sharedAt String
+}
+
+// PUT /api/threads/{threadId}/share
+mutation procedure shareThread(threadId: String, body: ThreadShareRequest): ThreadShareLink
+  @allow(auth() != null)
+
+// DELETE /api/threads/{threadId}/share (204)
+mutation procedure unshareThread(threadId: String): NoContent
+  @allow(auth() != null)
+
+// POST /api/threads/{threadId}/share/rotate (no body)
+mutation procedure rotateThreadShare(threadId: String): ThreadShareLink
+  @allow(auth() != null)
+
+// GET /api/shared/{token}
+procedure getSharedThread(token: String): SharedThread
+  @allow(auth() != null)

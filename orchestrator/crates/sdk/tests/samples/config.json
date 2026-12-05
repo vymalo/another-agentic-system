@@ -1,0 +1,28 @@
+{
+  "ui": {
+    "showDescriptions": true,
+    "history": {
+      "initialTurns": 20,
+      "pageTurns": 20,
+      "maxTurns": 200,
+      "projection": 1,
+      "windowed": true
+    },
+    "languages": [
+      "en-GB",
+      "fr-FR",
+      "gsw-CH",
+      "fur-IT"
+    ]
+  },
+  "search": {
+    "maxQueryLength": 200,
+    "maxTerms": 8
+  },
+  "prompts": {
+    "limit": 100,
+    "maxVariables": 16,
+    "maxBodyBytes": 16384,
+    "maxRenderedBytes": 65536
+  }
+}

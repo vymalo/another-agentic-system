@@ -1,0 +1,195 @@
+part of "../chat.cstack"
+
+// The caller, their usage, and the public subset of the configuration.
+
+/// An answer with no body (a 202 or a 204 of the REST API).
+type NoContent {
+}
+
+enum SharingMode {
+  disabled
+  internal
+  public
+}
+
+enum AccessTier {
+  plan
+  edits
+  auto
+  bypass
+}
+
+enum PermissionScope {
+  own
+}
+
+/// `permission` is one of agent.read, agent.invoke, thread.read, thread.write, thread.share,
+/// thread.delete, artifact.read, admin, tools.user.add, prompts.share. It stays text because the
+/// names hold dots.
+type Permission {
+  permission String
+  scope PermissionScope?
+}
+
+type MeAgents {
+  read String[]
+  invoke String[]
+}
+
+type Me {
+  sharing SharingMode?
+  user String
+  email String?
+  name String?
+  roles String[]
+  permissions Permission[]
+  agents MeAgents
+  maxTier AccessTier?
+}
+
+enum SandboxEnvironment {
+  kubernetes
+  local
+  devcontainer
+}
+
+enum UsageClient {
+  unknown
+  phone
+  desktop
+  web
+  agent
+}
+
+/// Money is a string with six decimals (millionths of the currency unit); `price` is null when
+/// the table does not price the line.
+type UsageModelLine {
+  provider String?
+  model String
+  inputTokens Int
+  outputTokens Int
+  totalTokens Int
+  reasoningTokens Int?
+  cachedInputTokens Int?
+  cacheWriteInputTokens Int?
+  price String?
+}
+
+type UsageSandboxLine {
+  environment SandboxEnvironment
+  cpuMillis Int?
+  memoryBytes Int?
+  commands Int
+  milliseconds Int
+  price String?
+}
+
+type UsageClientLine {
+  client UsageClient
+  tasks Int
+  inputTokens Int
+  outputTokens Int
+  totalTokens Int
+  reasoningTokens Int?
+  cachedInputTokens Int?
+  cacheWriteInputTokens Int?
+}
+
+type UsageUnmeasured {
+  environment SandboxEnvironment
+  tasks Int
+}
+
+type UnpricedModel {
+  provider String?
+  model String
+}
+
+type UsageUnpriced {
+  models UnpricedModel[]
+  sandbox Int
+  unmeasured Int
+}
+
+type UsageTotal {
+  amount String
+  currency String?
+  complete Boolean
+  unpriced UsageUnpriced
+}
+
+type MyUsage {
+  month String
+  currency String?
+  prices String?
+  tasks Int
+  models UsageModelLine[]
+  sandbox UsageSandboxLine[]
+  unmeasured UsageUnmeasured[]
+  clients UsageClientLine[]
+  total UsageTotal
+}
+
+type SearchConfig {
+  maxQueryLength Int
+  maxTerms Int
+}
+
+type PromptsConfig {
+  limit Int
+  maxVariables Int
+  maxBodyBytes Int
+  maxRenderedBytes Int
+}
+
+type TeamsConfig {
+  limit Int
+  minMembers Int
+  maxMembers Int
+  maxCharterBytes Int
+  minMaxHandoffs Int
+  maxMaxHandoffs Int
+  defaultMaxHandoffs Int
+  minPushTokens Int
+  maxPushTokens Int
+  defaultPushTokens Int
+}
+
+type WindowsConfig {
+  adapters String[]
+}
+
+type HistoryConfig {
+  initialTurns Int
+  pageTurns Int
+  maxTurns Int
+  projection Int
+  windowed Boolean
+}
+
+/// `languages` is a list of at most 32 tags, absent when none.
+type UiConfig {
+  showDescriptions Boolean?
+  languages Json?
+  history HistoryConfig?
+}
+
+type PublicConfig {
+  search SearchConfig?
+  prompts PromptsConfig?
+  teams TeamsConfig?
+  windows WindowsConfig?
+  ui UiConfig
+}
+
+// GET /api/me
+procedure getMe(): Me
+  @allow(auth() != null)
+
+// GET /api/me/usage
+procedure getMyUsage(month: String?): MyUsage
+  @allow(auth() != null)
+
+// GET /api/config
+procedure getConfig(): PublicConfig
+  @allow(auth() != null)

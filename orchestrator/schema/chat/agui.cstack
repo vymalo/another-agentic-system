@@ -1,0 +1,78 @@
+part of "../chat.cstack"
+
+// The AG-UI binding: run an agent, follow a thread live, read its history and an agent's
+// capabilities. The streams answer the compact items of ADR 0118 as `AguiFrame`.
+
+type SubagentInfo {
+  name String
+  description String?
+}
+
+type IdentityCapabilities {
+  name String?
+  type String?
+  description String?
+  version String?
+  provider String?
+  documentationUrl String?
+  metadata Json?
+}
+
+type TransportCapabilities {
+  streaming Boolean?
+  websocket Boolean?
+  httpBinary Boolean?
+  pushNotifications Boolean?
+  resumable Boolean?
+}
+
+/// `subagents` is a list of `SubagentInfo`, absent when there are none.
+type MultiAgentCapabilities {
+  supported Boolean?
+  delegation Boolean?
+  handoffs Boolean?
+  subagents Json?
+}
+
+type HumanInTheLoopCapabilities {
+  supported Boolean?
+  interrupts Boolean?
+}
+
+/// `custom` is an open map, keyed by a vendor prefix or a URI.
+type AgentCapabilities {
+  identity IdentityCapabilities?
+  transport TransportCapabilities?
+  multiAgent MultiAgentCapabilities?
+  humanInTheLoop HumanInTheLoopCapabilities?
+  custom Json?
+}
+
+// POST /agui/agents/{agentId}. `body` is the AG-UI RunAgentInput, kept as JSON: its messages are a
+// union the schema language cannot say. promptUserSignature is the Prompt-User-Signature header:
+// base64url of the COSE_Sign1 envelope, at most 16384 characters (ADR 0124, decision 6).
+procedure runAgent(agentId: String, body: Json, promptUserSignature: String?): AguiFrame[]
+  @allow(auth() != null)
+  @stream
+
+// GET /agui/threads/{threadId}/connect. lastEventId is the Last-Event-ID header.
+procedure connectThread(threadId: String, lastEventId: Int?, mode: ConnectMode?): AguiFrame[]
+  @allow(auth() != null)
+  @stream
+
+// GET /agui/shared/{token}/connect
+procedure connectSharedThread(token: String, lastEventId: Int?, mode: ConnectMode?): AguiFrame[]
+  @allow(auth() != null)
+  @stream
+
+// GET /agui/threads/{threadId}/history
+procedure getThreadHistory(threadId: String, before: Int?, limit: Int?, since: Int?, after: Int?): HistoryPage
+  @allow(auth() != null)
+
+// GET /agui/shared/{token}/history
+procedure getSharedThreadHistory(token: String, before: Int?, limit: Int?, since: Int?, after: Int?): HistoryPage
+  @allow(auth() != null)
+
+// GET /agui/agents/{agentId}/capabilities
+procedure getAgentCapabilities(agentId: String): AgentCapabilities
+  @allow(auth() != null)

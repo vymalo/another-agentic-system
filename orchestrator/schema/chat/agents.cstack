@@ -1,0 +1,68 @@
+part of "../chat.cstack"
+
+// The agents a person may target, and where the list comes from.
+
+enum AgentSource {
+  static
+  registry
+}
+
+enum ReasoningEffort {
+  none
+  minimal
+  low
+  medium
+  high
+  xhigh
+  max
+}
+
+enum RegistryState {
+  ok
+  unavailable
+}
+
+type ReleaseChannels {
+  defaultChannel String
+  channels Json
+  revisions Json?
+}
+
+/// `models` and `efforts` are lists, absent when the card lists none.
+type AgentPick {
+  models Json?
+  modelDefault String?
+  efforts Json?
+  effortDefault ReasoningEffort?
+}
+
+/// `aliases` and `tags` are lists of text, absent when there are none.
+type Agent {
+  id String
+  name String
+  aliases Json?
+  description String?
+  source AgentSource?
+  tags Json?
+  cardUrl String?
+  releases ReleaseChannels?
+  pick AgentPick?
+}
+
+type RegistrySource {
+  name String
+  status RegistryState
+  detail String?
+}
+
+type Registry {
+  sources RegistrySource[]
+}
+
+// GET /api/agents (a JSON array on the REST side: a list answer here)
+procedure listAgents(): Agent[]
+  @allow(auth() != null)
+
+// GET /api/registry
+procedure getRegistry(): Registry
+  @allow(auth() != null)

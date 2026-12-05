@@ -1,0 +1,276 @@
+part of "../chat.cstack"
+
+// Threads and what a person does to them, and the search over them.
+
+enum EffectiveVisibility {
+  private
+  internal
+  public
+}
+
+enum ClientKind {
+  phone
+  desktop
+  web
+  agent
+}
+
+enum ChildSessionState {
+  working
+  idle
+  closed
+}
+
+enum ForkKind {
+  fork
+  edit
+}
+
+enum ArchivedFilter {
+  exclude
+  only
+  include
+}
+
+enum BranchesFilter {
+  include
+}
+
+enum ListOrder {
+  recent
+  rail
+}
+
+enum CloseState {
+  closing
+  closed
+}
+
+enum SearchField {
+  title
+  description
+  message
+}
+
+enum SearchRole {
+  person
+  agent
+}
+
+/// The share of a thread, as the owner sees it. `url` is absent while the link is not effective.
+type ThreadShare {
+  visibility ShareVisibility
+  effective EffectiveVisibility
+  url String?
+}
+
+type ChildOf {
+  threadId String
+  session String
+  agent String?
+  state ChildSessionState?
+  keepOpen Boolean?
+  closing Boolean?
+  closeAsked Boolean?
+}
+
+type ForkedFrom {
+  threadId String?
+  seq Int
+  kind ForkKind
+}
+
+/// `tools` is a list of tool server ids, absent when there are none. `pinned` and `archived` are
+/// present only when true. Timestamps are RFC 3339 text.
+type Thread {
+  id String
+  owner String
+  title String
+  description String?
+  target AgentTarget
+  state ThreadState
+  tools Json?
+  job ThreadJob?
+  share ThreadShare?
+  createdAt String
+  updatedAt String
+  lastSeq Int
+  pinned Boolean?
+  archived Boolean?
+  nestedUnder String?
+  clientKind ClientKind?
+  childOf ChildOf?
+  forkedFrom ForkedFrom?
+}
+
+/// In the REST body `model` and `reasoningEffort` may be null, which clears the thread's default;
+/// here an absent member and a null one are the same.
+type ThreadPatch {
+  title String?
+  description String?
+  model String?
+  reasoningEffort ReasoningEffort?
+}
+
+/// `place` is `"top"`, `{"before": id}` or `{"after": id}`, so it stays JSON. `nested` is only ever
+/// false.
+type ThreadArrangement {
+  pinned Boolean?
+  archived Boolean?
+  nested Boolean?
+  place Json?
+}
+
+type ThreadToolsRequest {
+  servers String[]
+}
+
+type ThreadTools {
+  servers String[]
+}
+
+type ForkRequest {
+  after Int?
+  replace Int?
+  text String?
+  messageId String?
+  target AgentTarget?
+  id String?
+  tier AccessTier?
+  locale String?
+  model String?
+  reasoningEffort ReasoningEffort?
+}
+
+type ChildSessionClose {
+  cancel Boolean?
+}
+
+type ChildSessionCloseAccepted {
+  state CloseState
+}
+
+type ChildSessionStart {
+  id String
+  agent String
+  description String
+  text String
+  keepOpen Boolean?
+  tier AccessTier?
+}
+
+type ChildSessionStartAccepted {
+  request String
+}
+
+type BranchSibling {
+  threadId String
+  seq Int
+  title String
+}
+
+type BranchPoint {
+  seq Int
+  index Int
+  siblings BranchSibling[]
+}
+
+type Branches {
+  root String
+  points BranchPoint[]
+}
+
+type SearchThreadsRequest {
+  q String
+  limit Int?
+  cursor String?
+  archived ArchivedFilter?
+  branches BranchesFilter?
+}
+
+type SearchQuery {
+  terms String[]
+}
+
+type SnippetMatch {
+  start Int
+  end Int
+}
+
+type SearchSnippet {
+  text String
+  cutStart Boolean
+  cutEnd Boolean
+  matches SnippetMatch[]
+}
+
+type SearchHit {
+  field SearchField
+  seq Int?
+  role SearchRole?
+  at String?
+  snippet SearchSnippet
+}
+
+/// `rank` is 0, 1 or 2.
+type ThreadHit {
+  thread Thread
+  rank Int
+  hits SearchHit[]
+  messageHits Int
+}
+
+type ThreadSearchPage {
+  query SearchQuery
+  results ThreadHit[]
+  next String?
+}
+
+// GET /api/threads (a JSON array on the REST side: a list answer here)
+procedure listThreads(limit: Int?, before: String?, branches: BranchesFilter?, order: ListOrder?, archived: ArchivedFilter?): Thread[]
+  @allow(auth() != null)
+
+// GET /api/threads/{threadId}
+procedure getThread(threadId: String): Thread
+  @allow(auth() != null)
+
+// PATCH /api/threads/{threadId}
+mutation procedure patchThread(threadId: String, body: ThreadPatch): Thread
+  @allow(auth() != null)
+
+// DELETE /api/threads/{threadId} (204)
+mutation procedure deleteThread(threadId: String): NoContent
+  @allow(auth() != null)
+
+// PATCH /api/threads/{threadId}/rail
+mutation procedure arrangeThread(threadId: String, body: ThreadArrangement): Thread
+  @allow(auth() != null)
+
+// PUT /api/threads/{threadId}/tools
+mutation procedure putThreadTools(threadId: String, body: ThreadToolsRequest): ThreadTools
+  @allow(auth() != null)
+
+// POST /api/threads/{threadId}/cancel (202, no body)
+mutation procedure cancelThread(threadId: String): NoContent
+  @allow(auth() != null)
+
+// POST /api/threads/{threadId}/session/close (202)
+mutation procedure closeChildSession(threadId: String, body: ChildSessionClose): ChildSessionCloseAccepted
+  @allow(auth() != null)
+
+// POST /api/threads/{threadId}/sessions (202)
+mutation procedure startChildSession(threadId: String, body: ChildSessionStart): ChildSessionStartAccepted
+  @allow(auth() != null)
+
+// POST /api/threads/{threadId}/fork (201, or 200 for a fork made already). promptUserSignature is the
+// Prompt-User-Signature header: base64url of the COSE_Sign1 envelope, at most 16384 characters.
+mutation procedure forkThread(threadId: String, body: ForkRequest, promptUserSignature: String?): Thread
+  @allow(auth() != null)
+
+// GET /api/threads/{threadId}/branches
+procedure listBranches(threadId: String): Branches
+  @allow(auth() != null)
+
+// POST /api/search/threads (a read: nothing is written)
+procedure searchThreads(body: SearchThreadsRequest): ThreadSearchPage
+  @allow(auth() != null)
