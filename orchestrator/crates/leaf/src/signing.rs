@@ -45,7 +45,11 @@ impl Signing {
                 url,
                 audience,
                 token_path,
-            } => Arc::new(Issuer::new(url.clone(), audience.clone(), token_path.clone())?),
+            } => Arc::new(Issuer::new(
+                url.clone(),
+                audience.clone(),
+                token_path.clone(),
+            )?),
             LeafConfig::Files { chain, key } => Arc::new(Files::new(chain.clone(), key.clone())),
         };
         Ok(Some(Self::with_source(source)))

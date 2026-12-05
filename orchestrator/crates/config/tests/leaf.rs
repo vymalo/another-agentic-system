@@ -57,7 +57,9 @@ fn the_issuer_source_needs_its_url_and_has_its_defaults() {
             &env(),
         ));
         assert!(
-            errors.iter().any(|l| l.starts_with("leaf.issuerUrl: not an absolute")),
+            errors
+                .iter()
+                .any(|l| l.starts_with("leaf.issuerUrl: not an absolute")),
             "{bad}: {errors:?}"
         );
     }
@@ -74,8 +76,14 @@ fn the_files_source_needs_both_files() {
     );
     let errors = lines(load(&text("leaf: { source: files }"), &env()));
     assert_eq!(errors.len(), 2, "{errors:?}");
-    assert!(errors[0].starts_with("leaf.chainFile: required"), "{errors:?}");
-    assert!(errors[1].starts_with("leaf.keyFile: required"), "{errors:?}");
+    assert!(
+        errors[0].starts_with("leaf.chainFile: required"),
+        "{errors:?}"
+    );
+    assert!(
+        errors[1].starts_with("leaf.keyFile: required"),
+        "{errors:?}"
+    );
 }
 
 #[test]
@@ -94,7 +102,9 @@ fn a_setting_of_another_source_is_a_problem_and_never_ignored() {
     ] {
         let errors = lines(load(&text(leaf), &env()));
         assert!(
-            errors.iter().any(|l| l.starts_with(&format!("{key}: does not fit leaf.source"))),
+            errors
+                .iter()
+                .any(|l| l.starts_with(&format!("{key}: does not fit leaf.source"))),
             "{leaf}: {errors:?}"
         );
     }

@@ -493,8 +493,8 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     // The orchestrator's own leaf (ADR 0126): the holder asks the source at once and renews the leaf at two thirds
     // of its life, with a new key each time, for as long as the runtime lives. The key is made in memory and never
     // written. Started first, so that the leaf is on its way while the database is migrated.
-    let signing = orch_leaf::Signing::start(&cfg.leaf)
-        .map_err(|e| ConfigError::Leaf(e.to_string()))?;
+    let signing =
+        orch_leaf::Signing::start(&cfg.leaf).map_err(|e| ConfigError::Leaf(e.to_string()))?;
     if signing.is_some() {
         tracing::info!("the process asks for its own leaf (leaf.source)");
     }
