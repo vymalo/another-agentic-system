@@ -36,6 +36,7 @@ mod prompt_signature;
 mod rank;
 mod reasoning;
 mod redact;
+pub mod schedule;
 pub mod search;
 mod share;
 mod step;
