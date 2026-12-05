@@ -301,7 +301,7 @@ jobs:
           helm template another-agentic-system deploy/chart --namespace another-agentic-system \
             -f deploy/chart/examples/netcup.values.yaml \
             --set chat.enabled=false --set 'agents[0].id=coder' --set 'agents[0].name=Coder' \
-            --set 'agents[0].cardUrl=http://coder.another-agentic-system.svc:8080/c' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN' \
+            --set 'agents[0].cardUrl=http://coder.another-agentic-system.svc:8080/c' --set 'agents[0].wire=a2a' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN' \
             --set externalSecrets.enabled=false --set networkPolicy.enabled=false \
             > "$RUNNER_TEMP/rendered-minimal.yaml"
           helm template another-agentic-system deploy/chart --namespace another-agentic-system \
@@ -419,6 +419,14 @@ jobs:
           else
             echo "::notice::the pinned image does not read the leaf section yet: the renders are read without it until the first bump at or after the commit that introduced it"
             drop="$drop leaf"
+          fi
+          # The same for the `wire` of an agent (ADR 0126): an older image refuses the key of the agents file.
+          intro=$(git log --format=%H -S 'enum WireKind' -- orchestrator/bin/orchestrator/src/config.rs | tail -1)
+          if [ -n "$intro" ] && git rev-parse --verify --quiet "${pin_sha}^{commit}" > /dev/null && git merge-base --is-ancestor "$intro" "$pin_sha"; then
+            echo "orchestrator.image.tag ($tag) reads the wire of an agent"
+          else
+            echo "::notice::the pinned image does not read the wire of an agent yet: the agents file is read without it until the first bump at or after the commit that introduced it"
+            drop="$drop wire"
           fi
           export PRINT_CONFIG_DROP="$drop"
           sh deploy/chart/tests/print-config.sh deploy/chart/examples/netcup.values.yaml docker \

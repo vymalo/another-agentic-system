@@ -27,8 +27,8 @@ use orch_core::{
 };
 use orch_ports::{
     AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentScheduleError, AgentStream,
-    AgentTransport, AttachmentLinks, ScheduleAnswer, ScheduleCall, ScheduledFiring, SendContent,
-    SendRequest, TaskHandle, TaskSnapshot, UiSupport,
+    AgentTransport, AttachmentLinks, PersonStamp, ScheduleAnswer, ScheduleCall, ScheduledFiring,
+    SendContent, SendRequest, TaskHandle, TaskSnapshot, UiSupport, Wire,
 };
 use orch_thread_token::{ThreadToolsGrant, ThreadToolsIssuer};
 use serde_json::{Value, json};
@@ -40,6 +40,7 @@ use crate::access_tier::{access_tier_from_card, check_plain_under_cap, tier_meta
 use crate::attachments::attachment_parts;
 use crate::child_sessions::{child_sessions_from_card, session_metadata};
 use crate::commands::commands_from_card;
+use crate::compact::{CompactTransport, PersonEnvelope};
 use crate::errors::classify;
 use crate::extensions::{build_from_card, extensions_from_card};
 use crate::files::{Fetcher, FileFetch};
@@ -92,6 +93,9 @@ pub struct A2aConfig {
     pub child_sessions_poll: Duration,
     /// An additional CA trusted only by the client for endpoint-pinned routes.
     pub pinned_ca: Option<reqwest::Certificate>,
+    /// The orchestrator's own leaf (ADR 0126): what signs each call to an agent on `wire: compact`. Without it
+    /// (no `leaf.source`) a call to such an agent is not sent; `wire: a2a` agents never use it.
+    pub signing: Option<orch_leaf::Signing>,
 }
 
 impl Default for A2aConfig {
@@ -108,6 +112,7 @@ impl Default for A2aConfig {
             attachment_links: None,
             child_sessions_poll: Duration::from_secs(5),
             pinned_ca: None,
+            signing: None,
         }
     }
 }
@@ -177,6 +182,21 @@ fn a2a_parts(ep: &AgentEndpoint) -> Result<(&str, Option<&str>), AgentError> {
             ep.id
         ))),
     }
+}
+
+/// The wire an endpoint is called on (ADR 0126).
+fn wire_of(ep: &AgentEndpoint) -> Wire {
+    match &ep.transport {
+        AgentTransport::A2a { wire, .. } => *wire,
+        AgentTransport::Local { .. } => Wire::A2a,
+    }
+}
+
+/// Who a call is made for, when the wire says so: the person's stamp and the signed prompt of the message.
+#[derive(Default)]
+struct Who<'a> {
+    person: Option<&'a PersonStamp>,
+    envelope: Option<PersonEnvelope>,
 }
 
 fn rpc_pin(ep: &AgentEndpoint) -> Option<&str> {
@@ -324,7 +344,11 @@ impl A2aAgentClient {
         ep: &AgentEndpoint,
         card: &AgentCard,
         activate: Vec<String>,
+        who: Who<'_>,
     ) -> Result<A2AClient<Box<dyn Transport>>, AgentError> {
+        if wire_of(ep) == Wire::Compact {
+            return self.compact_client(ep, card, activate, who);
+        }
         let rpc_http = if let Some(pin) = rpc_pin(ep) {
             check_pinned_card(card, pin)?;
             &self.pinned_http
@@ -355,6 +379,49 @@ impl A2aAgentClient {
             .map_err(classify)
     }
 
+    /// The client of an agent of ours (`wire: compact`, ADR 0126): the generated client over the compact signed
+    /// wire, signed with the orchestrator's own leaf, for the person the call is made for. Nothing is built, so
+    /// nothing is sent, without a leaf or without a person: a call that says nobody asks is not made.
+    fn compact_client(
+        &self,
+        ep: &AgentEndpoint,
+        card: &AgentCard,
+        activate: Vec<String>,
+        who: Who<'_>,
+    ) -> Result<A2AClient<Box<dyn Transport>>, AgentError> {
+        let Some(signing) = self.cfg.signing.as_ref() else {
+            return Err(AgentError::not_sent(
+                "the process holds no leaf (leaf.source is none): a call to an agent on wire compact is not sent unsigned",
+            ));
+        };
+        let Some(person) = who.person else {
+            return Err(AgentError::not_sent(
+                "the call names no person: a call to an agent on wire compact is not sent without who asks",
+            ));
+        };
+        let http = if let Some(pin) = rpc_pin(ep) {
+            check_pinned_card(card, pin)?;
+            self.pinned_http.clone()
+        } else {
+            self.rpc_http.clone()
+        };
+        // the agent's own address: the interface its card names for JSON-RPC, else its first
+        let interface = card
+            .supported_interfaces
+            .iter()
+            .find(|i| i.protocol_binding.as_str() == TRANSPORT_PROTOCOL_JSONRPC)
+            .or_else(|| card.supported_interfaces.first())
+            .ok_or_else(|| AgentError::protocol("the agent card names no interface"))?;
+        let transport =
+            CompactTransport::new(&interface.url, signing, http, person.clone(), who.envelope)
+                .map_err(classify)?;
+        let mut client = A2AClient::new(Box::new(transport) as Box<dyn Transport>);
+        if !activate.is_empty() {
+            client = client.with_interceptors(vec![Arc::new(ActivateExtensions(activate))]);
+        }
+        Ok(client)
+    }
+
     /// Fetches the live card and builds a client for a call about a task (`GetTask`, `CancelTask`,
     /// `ListTasks`), and says whether it activated `child-sessions/v1`. The card read for this very
     /// call decides: activated, the task says its sessions and a round of a child context can be
@@ -362,13 +429,18 @@ impl A2aAgentClient {
     async fn connect_for_task(
         &self,
         ep: &AgentEndpoint,
+        person: Option<&PersonStamp>,
     ) -> Result<(A2AClient<Box<dyn Transport>>, bool), AgentError> {
         let card = self.fetch_card(ep).await?;
         let activate = child_sessions_from_card(&card)
             .map(|_| vec![CHILD_SESSIONS_EXTENSION.to_owned()])
             .unwrap_or_default();
         let activated = !activate.is_empty();
-        Ok((self.client_for(ep, &card, activate).await?, activated))
+        let who = Who {
+            person,
+            envelope: None,
+        };
+        Ok((self.client_for(ep, &card, activate, who).await?, activated))
     }
 
     /// The snapshot with the links on allowed hosts turned into the files they name.
@@ -1036,7 +1108,9 @@ impl AgentClient for A2aAgentClient {
         // The person's signed prompt (ADR 0087): forwarded as it is, for this message only, and
         // only when the live card lists the exact URI. No signer is needed: the orchestrator signs
         // nothing.
-        if let Some(entry) = req.signed_prompt.as_ref().and_then(prompt_statement::entry)
+        // On the compact wire the same pair is the input's `envelope` (ADR 0126), whatever the card lists.
+        if wire_of(&req.endpoint) == Wire::A2a
+            && let Some(entry) = req.signed_prompt.as_ref().and_then(prompt_statement::entry)
             && prompt_statement::offered(&card)
         {
             message
@@ -1048,7 +1122,11 @@ impl AgentClient for A2aAgentClient {
             message.extensions = Some(extensions);
             activate.push(PROMPT_STATEMENT_EXTENSION.to_owned());
         }
-        let client = Arc::new(self.client_for(&req.endpoint, &card, activate).await?);
+        let who = Who {
+            person: req.person.as_ref(),
+            envelope: PersonEnvelope::of(&req),
+        };
+        let client = Arc::new(self.client_for(&req.endpoint, &card, activate, who).await?);
         let reader = self.task_reader(&req.endpoint, &reporting, &client);
         let request = SendMessageRequest {
             message,
@@ -1077,8 +1155,16 @@ impl AgentClient for A2aAgentClient {
             trusted.is_some(),
         );
         let client = Arc::new(
-            self.client_for(&task.endpoint, &card, reporting.clone())
-                .await?,
+            self.client_for(
+                &task.endpoint,
+                &card,
+                reporting.clone(),
+                Who {
+                    person: task.person.as_ref(),
+                    envelope: None,
+                },
+            )
+            .await?,
         );
         let reader = self.task_reader(&task.endpoint, &reporting, &client);
         let request = SubscribeToTaskRequest {
@@ -1095,7 +1181,9 @@ impl AgentClient for A2aAgentClient {
     }
 
     async fn get_task(&self, task: &TaskHandle) -> Result<TaskSnapshot, AgentError> {
-        let (client, activated) = self.connect_for_task(&task.endpoint).await?;
+        let (client, activated) = self
+            .connect_for_task(&task.endpoint, task.person.as_ref())
+            .await?;
         let request = GetTaskRequest {
             id: task.task_id.clone(),
             history_length: Some(0),
@@ -1114,7 +1202,9 @@ impl AgentClient for A2aAgentClient {
     }
 
     async fn cancel(&self, task: &TaskHandle) -> Result<TaskSnapshot, AgentError> {
-        let (client, activated) = self.connect_for_task(&task.endpoint).await?;
+        let (client, activated) = self
+            .connect_for_task(&task.endpoint, task.person.as_ref())
+            .await?;
         let request = CancelTaskRequest {
             id: task.task_id.clone(),
             metadata: None,
@@ -1140,12 +1230,13 @@ impl AgentClient for A2aAgentClient {
     async fn find_task_by_message(
         &self,
         ep: &AgentEndpoint,
+        person: Option<&PersonStamp>,
         context_id: Option<&str>,
         message_id: &str,
     ) -> Result<Option<String>, AgentError> {
         const MAX_PAGES: usize = 10;
         // a child context is listed only by a request that activated the extension
-        let (client, _) = self.connect_for_task(ep).await?;
+        let (client, _) = self.connect_for_task(ep, person).await?;
         let mut page_token: Option<String> = None;
         for _ in 0..MAX_PAGES {
             let request = ListTasksRequest {

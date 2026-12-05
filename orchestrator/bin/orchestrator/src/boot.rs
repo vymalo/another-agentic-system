@@ -543,7 +543,11 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
         tracing::warn!("the wakeup listener is not attached yet; falling back to polling");
     }
 
-    let a2a_config = a2a_config(cfg);
+    // The calls to our own agents (`wire: compact`) are signed with the same leaf (ADR 0126).
+    let a2a_config = A2aConfig {
+        signing: signing.clone(),
+        ..a2a_config(cfg)
+    };
     #[cfg(feature = "provisioner-dac-plane")]
     let a2a_config = A2aConfig {
         pinned_ca: cfg

@@ -37,38 +37,46 @@
   name: Adam
   aliases: [coder] # what the agent was called (ADR 0049)
   cardUrl: http://coder:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: CODER_A2A_TOKEN
   gate:
     require: [agent-checks]
 - id: chat
   name: Chat
   cardUrl: http://chat:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: CHAT_A2A_TOKEN
 - id: researcher
   name: Researcher
   cardUrl: http://researcher:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: RESEARCHER_A2A_TOKEN
 - id: browser
   name: Browser
   cardUrl: http://browser:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: BROWSER_A2A_TOKEN
 - id: mock-coder
   name: Mock coder
   cardUrl: http://mock-agent:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
 - id: mock-coder-gated
   name: Mock coder (gated)
   cardUrl: http://mock-agent:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
   gate:
     require: [agent-checks]
 - id: verifier
   name: Mock verifier
   cardUrl: http://mock-verifier:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
 - id: mock-coder-verified
   name: Mock coder (verified)
   cardUrl: http://mock-agent:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
   gate:
     require: [verifier]

@@ -55,6 +55,16 @@ for key in ${PRINT_CONFIG_DROP:-}; do
   awk -v k="$key:" '$0 == k { skip = 1; next } skip && /^[ ]/ { next } { skip = 0; print }' "$work/etc/config.yaml" > "$work/etc/config.dropped" && mv "$work/etc/config.dropped" "$work/etc/config.yaml"
 done
 if [ "$job" = job ]; then : > "$work/etc/agents.yaml"; else extract agents.yaml "$work/etc/agents.yaml"; fi
+# `PRINT_CONFIG_DROP` (CI, deploy.yml): top-level keys a pinned image older than their commit refuses, left out so that it still reads the rest.
+for key in ${PRINT_CONFIG_DROP:-}; do
+  # `wire` is a key of every agent of the agents file, not a section of the configuration
+  if [ "$key" = wire ]; then
+    grep -v '^ *wire: ' "$work/etc/agents.yaml" > "$work/etc/agents.dropped" || true
+    mv "$work/etc/agents.dropped" "$work/etc/agents.yaml"
+    continue
+  fi
+  awk -v k="$key:" '$0 == k { skip = 1; next } skip && /^[ ]/ { next } { skip = 0; print }' "$work/etc/config.yaml" > "$work/etc/config.dropped" && mv "$work/etc/config.dropped" "$work/etc/config.yaml"
+done
 
 # One dummy file per `{ file: /run/secrets/... }` of the configuration (at least 32 bytes: the thread tools' key needs it; a URL
 # for the model's address).

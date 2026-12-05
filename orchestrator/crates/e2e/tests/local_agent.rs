@@ -443,6 +443,7 @@ async fn cancel_reaches_the_local_task(backend: Backend) {
     let handle = TaskHandle {
         endpoint: scripted_endpoint(SCRIPTED),
         task_id: task,
+        person: None,
     };
     eventually("the local task is cancelled", || async {
         let snapshot = orch.local.client.get_task(&handle).await.unwrap();

@@ -1073,7 +1073,9 @@ impl FakeAgent {
 
     /// An orchestrator endpoint pointing at this agent.
     pub fn endpoint(&self, id: &str, bearer: Option<&str>) -> AgentEndpoint {
+        // the fake speaks standard A2A, not the compact signed wire (ADR 0126, `wire: a2a`)
         AgentEndpoint::a2a(AgentId::new(id), self.card_url(), bearer.map(str::to_owned))
+            .on_wire(orch_ports::Wire::A2a)
     }
 
     /// Everything the executor saw, in order.

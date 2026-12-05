@@ -33,7 +33,7 @@ async fn dac_plane_native_delegation() -> Result<(), Box<dyn std::error::Error>>
         token.clone(),
     );
     let wrong = AgentEndpoint::pinned_a2a(endpoint.id.clone(), card, format!("{rpc}-other"), token);
-    assert!(client.connect_for_task(&wrong).await.is_err());
+    assert!(client.connect_for_task(&wrong, None).await.is_err());
     assert_eq!(
         client.read_card(&endpoint).await?.name.as_deref(),
         Some("A2A integration reviewer"),
@@ -58,6 +58,7 @@ async fn dac_plane_native_delegation() -> Result<(), Box<dyn std::error::Error>>
         locale: None,
         pick: None,
         signed_prompt: None,
+        person: None,
     };
     let mut task = None;
     for _ in 0..2 {
@@ -73,7 +74,7 @@ async fn dac_plane_native_delegation() -> Result<(), Box<dyn std::error::Error>>
         task = Some(envelope.task_id);
     }
     let found = client
-        .find_task_by_message(&endpoint, None, &message_id)
+        .find_task_by_message(&endpoint, None, None, &message_id)
         .await?;
     assert_eq!(found, task, "task recovery by the original message ID");
     let mut stream = client

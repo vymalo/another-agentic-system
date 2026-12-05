@@ -14,6 +14,7 @@
   # `adam` (ADR 0049). The service, the image and CODER_A2A_TOKEN keep the name coder.
   aliases: [coder]
   cardUrl: http://coder:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: CODER_A2A_TOKEN
   # Under a gate of two sources (ADR 0017, ADR 0018): the job is done when the coder's own checks
   # passed on the pushed commit (`agent-checks`: since adam-rs ae540e9 the coder reports `run_checks` as a
@@ -33,24 +34,28 @@
 - id: chat
   name: Chat
   cardUrl: http://chat:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: CHAT_A2A_TOKEN
   # A casual chat, an adam-agent over dev/agents/chat/agent, with three helpers (sub-agents: researcher, writer, planner; ADR 0050). No gate: an agent with no gate is done when it says so,
   # so "hi" ends the thread `done`, where Adam (it asks what it can help with) leaves it `blocked`.
 - id: researcher
   name: Researcher
   cardUrl: http://researcher:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: RESEARCHER_A2A_TOKEN
   # Searches the web through the MCP server of its folder (dev/agents/researcher/agent/mcp.json: the mock web search)
   # and answers with the sources it found. No gate either: a question ends `done` with its answer.
 - id: browser
   name: Browser
   cardUrl: http://browser:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: BROWSER_A2A_TOKEN
   # Opens public web pages with obscura, its sidecar (dev/agents/browser/agent, ADR 0057): a person mentions @browser to the chat, whose
   # model asks it with `ask_agent` (dev/browser-e2e.sh). Offline it reads `browser-site`, on a scripted model (`mock-browse`). No gate.
 - id: coder-share
   name: Adam (hands over files)
   cardUrl: http://coder:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: CODER_A2A_TOKEN
   # The same agent as `adam`, with NO gate, for dev/artifact-e2e.sh (ADR 0032): a task that asks for a result, not for a change to a
   # repository, ends when the coder says so: it makes the files in a scratch project, shares them (`share_file`) and answers. Under
@@ -61,10 +66,12 @@
 - id: mock-coder
   name: Mock coder
   cardUrl: http://mock-agent:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
 - id: mock-coder-gated
   name: Mock coder (gated)
   cardUrl: http://mock-agent:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
   # The same mock as `mock-coder`, under the verification gate (ADR 0018): its own `checks` artifact
   # must pass, or the agent is sent back with the findings, three attempts in all. Try it with the
@@ -74,6 +81,7 @@
 - id: verifier
   name: Mock verifier
   cardUrl: http://mock-verifier:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
   # The verifier agent of the gate (ADR 0018), a WireMock stand-in: it reviews the commit an agent
   # pushed and answers with a `verdict` artifact, findings for a commit of forty `a` and a pass for
@@ -81,6 +89,7 @@
 - id: mock-coder-verified
   name: Mock coder (verified)
   cardUrl: http://mock-agent:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
   # The same mock as `mock-coder`, under a gate that asks the verifier (dev/README.md, "Verifier"): its
   # work is not done until `verifier` passes the commit it pushed, or the agent is sent back with the
@@ -92,6 +101,7 @@
 - id: mock-coder-ci
   name: Mock coder (CI gated)
   cardUrl: http://mock-agent:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
   # The same mock again, under a CI gate (ADR 0017, ADR 0018): it pushes a commit and says it is done, and
   # the job then waits for a CI report about that very commit, posted to /webhooks/ci (dev/ci-webhook.sh).
@@ -105,34 +115,40 @@
 - id: mock-coder-releases
   name: Mock coder (releases)
   cardUrl: http://mock-agent-releases:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
 - id: mock-researcher
   name: Mock researcher
   cardUrl: http://mock-researcher:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
   # A WireMock researcher for the football example (dev/mentions-e2e.sh, dev/README.md, "Mentions"): it answers every request with
   # "Data: ...". The person mentions it as @researcher and `chat` asks it with `ask_agent`; the real `researcher` above is a folder on a model.
 - id: mock-browser
   name: Mock browser
   cardUrl: http://mock-browser:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
   # A WireMock browser for the football example: it answers every request with "Pictures: ...". `mock-coder` above is the third
   # agent of the example (a message that holds `[mock:football]` is answered with "Plot: ...").
 - id: mock-usage
   name: Mock usage
   cardUrl: http://mock-usage:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
   # A WireMock agent that reports its token usage (usage/v1, ADR 0056, dev/usage-e2e.sh): three model calls, one under a
   # sub-agent step, and the task's totals on the task; the thread shows the ring beside Send.
 - id: mock-sessions
   name: Mock sessions
   cardUrl: http://mock-sessions:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
   # A WireMock agent that runs a helper as a session (child-sessions/v1, ADR 0072, dev/child-sessions-e2e.sh): its parent task opens one
   # session of the helper `planner` and ends before it does; the orchestrator follows the round by task into a child thread of its own.
 - id: mock-locale
   name: Mock locale
   cardUrl: http://mock-locale:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
   # A WireMock agent that answers in the language of the interface a message names (locale/v1, ADR 0085, dev/locale-e2e.sh): its card
   # lists the extension and says its own language is en-GB; it says in its answer which tag it was told, and answers in its own when a
@@ -140,6 +156,7 @@
 - id: mock-pick
   name: Mock pick
   cardUrl: http://mock-pick:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
   # A WireMock agent that answers with the model alias and the reasoning level a message names (model-pick/v1 and reasoning/v1,
   # ADR 0086, dev/pick-e2e.sh): its card lists both extensions, so the composer draws its two chips, and it says in its answer
@@ -147,6 +164,7 @@
 - id: mock-tiered
   name: Mock tiered
   cardUrl: http://mock-tiered:8080/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
   # A WireMock agent that works under the access tier a message names (access-tier/v1, ADR 0061, dev/tier-e2e.sh): its card lists all
   # four tiers and the default `auto`, so the composer draws the tier chip; it says in its answer which tier it was told and echoes it.

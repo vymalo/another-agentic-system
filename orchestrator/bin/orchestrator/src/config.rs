@@ -413,6 +413,20 @@ enum TransportKind {
     Local,
 }
 
+/// The `wire` key of an `a2a` entry of `AGENTS_FILE` (ADR 0126): how the orchestrator calls the agent.
+/// Absent means `compact`, the wire of our own agents. A value that is not listed here is a parse
+/// error naming the choices.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum WireKind {
+    /// Our own agents: the generated client on the compact signed wire, signed with the
+    /// orchestrator's own leaf, every call carrying the person's stamp. No bearer.
+    #[default]
+    Compact,
+    /// An agent that is not ours: standard A2A, with an optional bearer.
+    A2a,
+}
+
 /// One entry of `AGENTS_FILE`, as written.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -428,8 +442,11 @@ struct AgentSpec {
     transport: TransportKind,
     /// Required for `a2a`, refused for `local`.
     card_url: Option<String>,
-    /// `a2a` only.
+    /// `a2a` only, and only with `wire: a2a`: a compact agent is called with the orchestrator's own
+    /// signature and takes no bearer.
     token_env: Option<String>,
+    /// `a2a` only (ADR 0126): `compact` (the default, our own agents) or `a2a` (not ours).
+    wire: Option<WireKind>,
     /// Required for `local` (the kind of agent), refused for `a2a`.
     agent: Option<String>,
     /// The verification gate of this target (ADR 0018), on top of the deployment's.
@@ -774,7 +791,7 @@ pub struct Args {
     )]
     pub database_direct_url: Option<String>,
 
-    /// YAML list of `{id, name, transport?, cardUrl?, tokenEnv?, agent?, gate?}`: the agents of
+    /// YAML list of `{id, name, transport?, cardUrl?, wire?, tokenEnv?, agent?, gate?}`: the agents of
     /// this deployment, listed first. Required unless AGENT_REGISTRY_URL is set, and then it may
     /// be unset or list no agent.
     #[arg(long, env = "AGENTS_FILE", value_name = "PATH")]
@@ -3591,6 +3608,14 @@ fn a2a_endpoint(
         }
         Err(e) => return Err(invalid(&spec.id, format!("cardUrl is not a URL ({e})"))),
     }
+    let wire = spec.wire.unwrap_or_default();
+    if matches!(wire, WireKind::Compact) && spec.token_env.is_some() {
+        return Err(invalid(
+            &spec.id,
+            "tokenEnv applies to wire: a2a only: a compact agent is called with the orchestrator's own \
+             signature and takes no bearer (add `wire: a2a` if the agent is not ours)",
+        ));
+    }
     let bearer = match spec.token_env.as_deref().map(str::trim) {
         None => None,
         Some("") => {
@@ -3606,11 +3631,12 @@ fn a2a_endpoint(
             }
         },
     };
-    Ok(AgentEndpoint::a2a(
-        AgentId::new(spec.id.clone()),
-        card_url,
-        bearer,
-    ))
+    Ok(
+        AgentEndpoint::a2a(AgentId::new(spec.id.clone()), card_url, bearer).on_wire(match wire {
+            WireKind::Compact => orch_ports::Wire::Compact,
+            WireKind::A2a => orch_ports::Wire::A2a,
+        }),
+    )
 }
 
 /// `transport: local`: the kind of agent, and nothing that belongs to a remote one. The keys of
@@ -3620,10 +3646,10 @@ fn local_endpoint(
     spec: &AgentSpec,
     compiled_in: &impl Fn(LocalAgentKind) -> bool,
 ) -> Result<AgentEndpoint, ConfigError> {
-    if spec.card_url.is_some() || spec.token_env.is_some() {
+    if spec.card_url.is_some() || spec.token_env.is_some() || spec.wire.is_some() {
         return Err(invalid(
             &spec.id,
-            "cardUrl and tokenEnv apply to transport a2a only (a local agent has no card and no token)",
+            "cardUrl, tokenEnv and wire apply to transport a2a only (a local agent has no card, no token and no wire)",
         ));
     }
     let Some(name) = spec.agent.as_deref().map(str::trim) else {
@@ -3669,6 +3695,7 @@ mod tests {
 - id: coder
   name: Coder
   cardUrl: https://coder.example.com/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: CODER_A2A_TOKEN
 - id: plain
   name: Plain
@@ -4328,6 +4355,45 @@ mod tests {
     }
 
     #[test]
+    fn an_agent_is_on_the_compact_wire_unless_it_says_a2a_and_a_compact_agent_takes_no_bearer() {
+        let wire_of = |yaml: &str| match &parsed_agents(yaml).unwrap().entries[0].endpoint.transport
+        {
+            AgentTransport::A2a { wire, .. } => *wire,
+            AgentTransport::Local { .. } => panic!("an a2a agent"),
+        };
+        assert_eq!(
+            wire_of("- {id: a, name: A, cardUrl: 'https://a.example.com/card'}\n"),
+            orch_ports::Wire::Compact,
+            "ours, the default"
+        );
+        assert_eq!(
+            wire_of("- {id: a, name: A, wire: compact, cardUrl: 'https://a.example.com/card'}\n"),
+            orch_ports::Wire::Compact
+        );
+        assert_eq!(
+            wire_of("- {id: a, name: A, wire: a2a, cardUrl: 'https://a.example.com/card'}\n"),
+            orch_ports::Wire::A2a
+        );
+        // a bearer belongs to the standard wire: next to the compact one it is refused, never ignored
+        let refused = parsed_agents(
+            "- {id: a, name: A, cardUrl: 'https://a.example.com/card', tokenEnv: T}\n",
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            refused.contains("tokenEnv applies to wire: a2a only"),
+            "{refused}"
+        );
+        // an unknown wire is a parse error, not a default
+        assert!(
+            parsed_agents(
+                "- {id: a, name: A, wire: smoke, cardUrl: 'https://a.example.com/card'}\n"
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
     fn a_token_is_trimmed_because_secret_files_end_with_a_newline() {
         let mut env = base();
         env.retain(|(k, _)| *k != "CODER_A2A_TOKEN");
@@ -4644,7 +4710,11 @@ mod tests {
             unknown.contains("unknown local agent") && unknown.contains("echo"),
             "{unknown}"
         );
-        for extra in ["  cardUrl: https://h.example.com/card\n", "  tokenEnv: T\n"] {
+        for extra in [
+            "  cardUrl: https://h.example.com/card\n",
+            "  tokenEnv: T\n",
+            "  wire: a2a\n",
+        ] {
             let reason = reason_of(&format!("{head}  agent: echo\n{extra}"));
             assert!(reason.contains("transport a2a only"), "{reason}");
         }
@@ -5550,6 +5620,7 @@ mod tests {
 - id: coder
   name: Coder
   cardUrl: https://coder.example.com/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: CODER_A2A_TOKEN
   gate: {gate}
 - id: plain
@@ -5596,6 +5667,7 @@ mod tests {
 - id: coder
   name: Coder
   cardUrl: https://coder.example.com/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: CODER_A2A_TOKEN
 - id: plain
   name: Plain

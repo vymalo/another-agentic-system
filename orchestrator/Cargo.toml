@@ -71,24 +71,26 @@ orch-leaf = { path = "crates/leaf" }
 # rustls on aws-lc-rs, the one TLS backend of this process. `orch-agent-adam` builds their pools with
 # `orch-pg-connect`; `adam-postgres` is named for the one thing that needs it, the `PgConfig` the
 # notifier's listener connects with (`PgNotify::new` takes nothing else).
-adam-host = { git = "https://github.com/vymalo/another-adam-rs", rev = "fe641867c6f46da9a0925c79e94abf3829da7e7e", default-features = false, features = ["supervisor"] }
-adam-core = { git = "https://github.com/vymalo/another-adam-rs", rev = "fe641867c6f46da9a0925c79e94abf3829da7e7e" }
-adam-runtime = { git = "https://github.com/vymalo/another-adam-rs", rev = "fe641867c6f46da9a0925c79e94abf3829da7e7e" }
-adam-a2a = { git = "https://github.com/vymalo/another-adam-rs", rev = "fe641867c6f46da9a0925c79e94abf3829da7e7e" }
-adam-a2a-runtime = { git = "https://github.com/vymalo/another-adam-rs", rev = "fe641867c6f46da9a0925c79e94abf3829da7e7e" }
-adam-store-postgres = { git = "https://github.com/vymalo/another-adam-rs", rev = "fe641867c6f46da9a0925c79e94abf3829da7e7e" }
-adam-notify-postgres = { git = "https://github.com/vymalo/another-adam-rs", rev = "fe641867c6f46da9a0925c79e94abf3829da7e7e" }
-adam-postgres = { git = "https://github.com/vymalo/another-adam-rs", rev = "fe641867c6f46da9a0925c79e94abf3829da7e7e" }
-adam-engine = { git = "https://github.com/vymalo/another-adam-rs", rev = "fe641867c6f46da9a0925c79e94abf3829da7e7e" }
-adam-store-sqlite = { git = "https://github.com/vymalo/another-adam-rs", rev = "fe641867c6f46da9a0925c79e94abf3829da7e7e" }
+adam-host = { git = "https://github.com/vymalo/another-adam-rs", rev = "ccc2d9ecc93e60e73b1be56b706105cb24cdb550", default-features = false, features = ["supervisor"] }
+adam-core = { git = "https://github.com/vymalo/another-adam-rs", rev = "ccc2d9ecc93e60e73b1be56b706105cb24cdb550" }
+adam-runtime = { git = "https://github.com/vymalo/another-adam-rs", rev = "ccc2d9ecc93e60e73b1be56b706105cb24cdb550" }
+# No default features: the A2A server (axum, Swagger UI) is for `orch-agent-adam`, which asks for it; `orch-agent-a2a` takes the
+# generated client and its signing transport (feature `client`, ADR 0126).
+adam-a2a = { git = "https://github.com/vymalo/another-adam-rs", rev = "ccc2d9ecc93e60e73b1be56b706105cb24cdb550", default-features = false }
+adam-a2a-runtime = { git = "https://github.com/vymalo/another-adam-rs", rev = "ccc2d9ecc93e60e73b1be56b706105cb24cdb550" }
+adam-store-postgres = { git = "https://github.com/vymalo/another-adam-rs", rev = "ccc2d9ecc93e60e73b1be56b706105cb24cdb550" }
+adam-notify-postgres = { git = "https://github.com/vymalo/another-adam-rs", rev = "ccc2d9ecc93e60e73b1be56b706105cb24cdb550" }
+adam-postgres = { git = "https://github.com/vymalo/another-adam-rs", rev = "ccc2d9ecc93e60e73b1be56b706105cb24cdb550" }
+adam-engine = { git = "https://github.com/vymalo/another-adam-rs", rev = "ccc2d9ecc93e60e73b1be56b706105cb24cdb550" }
+adam-store-sqlite = { git = "https://github.com/vymalo/another-adam-rs", rev = "ccc2d9ecc93e60e73b1be56b706105cb24cdb550" }
 # The public stream repository (adam-rs ADR 0109, ADR 0126): the workload's own signing leaf (`adam-leaf`) and the compact
 # signed wire it signs on (`adam-cose-stream`), with the check of a signed request (`adam-request-verify`, the tests of
 # the signed calls only). One revision for all three, and the SAME revision adam-rs pins for `adam-a2a`'s signed client: a
 # second revision would put a second `LeafHolder` in the graph that the client cannot be given. A PR bumps it with the
-# adam-rs crates above. (3ad8faa is the head of the stream repository's request-verify Redis branch, a superset of its main.)
-adam-leaf = { version = "0.1.0", git = "https://github.com/vaam-apps/adam-stream", rev = "3ad8faa6ed5ffc6660b0242dc872062a2558c93e" }
-adam-cose-stream = { version = "2.0.0", git = "https://github.com/vaam-apps/adam-stream", rev = "3ad8faa6ed5ffc6660b0242dc872062a2558c93e" }
-adam-request-verify = { version = "0.1.0", git = "https://github.com/vaam-apps/adam-stream", rev = "3ad8faa6ed5ffc6660b0242dc872062a2558c93e", default-features = false }
+# adam-rs crates above. (f16ee73 is the merge commit of the stream repository's request-verify Redis store, the revision adam-rs pins.)
+adam-leaf = { version = "0.1.0", git = "https://github.com/vaam-apps/adam-stream", rev = "f16ee7301601b5587bf019b3f5e2d0fd150b7d6b" }
+adam-cose-stream = { version = "2.0.0", git = "https://github.com/vaam-apps/adam-stream", rev = "f16ee7301601b5587bf019b3f5e2d0fd150b7d6b" }
+adam-request-verify = { version = "0.1.0", git = "https://github.com/vaam-apps/adam-stream", rev = "f16ee7301601b5587bf019b3f5e2d0fd150b7d6b", default-features = false }
 clap = { version = "4.6", features = ["derive", "env"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

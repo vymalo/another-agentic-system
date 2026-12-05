@@ -2233,6 +2233,7 @@ mod tests {
 - id: coder
   name: Coder
   cardUrl: https://coder.example.com/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: CODER_A2A_TOKEN
 ";
     const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef";

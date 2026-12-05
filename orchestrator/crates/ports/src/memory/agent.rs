@@ -2289,6 +2289,7 @@ impl AgentClient for ScriptedAgent {
     async fn find_task_by_message(
         &self,
         ep: &AgentEndpoint,
+        _person: Option<&crate::PersonStamp>,
         context_id: Option<&str>,
         message_id: &str,
     ) -> Result<Option<String>, AgentError> {

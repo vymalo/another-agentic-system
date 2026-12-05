@@ -48,6 +48,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// task (`GetTask`): the contract puts the session on the task as well.
     async fn read_answer(&self, req: SendRequest) -> Result<Answer, AgentError> {
         let endpoint = req.endpoint.clone();
+        let person = req.person.clone();
         let agents = self.app.ports().agents();
         let mut stream = agents.send_stream(req).await?;
         let mut first: Option<(String, String)> = None;
@@ -72,6 +73,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             let handle = TaskHandle {
                 endpoint,
                 task_id: task_id.clone(),
+                person,
             };
             if let Ok(snapshot) = agents.get_task(&handle).await {
                 report = snapshot.envelopes.iter().find_map(|e| match &e.update {
@@ -197,6 +199,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             // the bytes the person's app sent with the start (ADR 0087); `PersonPrompt`, which
             // becomes the child's logged message, has no place for them
             signed_prompt,
+            person: Some(crate::app::person_stamp_of(&parent)),
         };
         let answer = match tokio::time::timeout(ANSWER_TIMEOUT, self.read_answer(req)).await {
             Ok(Ok(answer)) => answer,
@@ -310,6 +313,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             locale: None,
             pick: None,
             signed_prompt: None,
+            person: Some(crate::app::person_stamp_of(&thread)),
         };
         let answer = match tokio::time::timeout(ANSWER_TIMEOUT, self.read_answer(req)).await {
             Ok(Ok(answer)) => answer,
