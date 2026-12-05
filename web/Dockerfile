@@ -2,7 +2,7 @@
 # Build context is the REPOSITORY ROOT (the API client is generated from the CrateStack schemas in
 # orchestrator/schema, ADR 0125):
 #   docker build -f web/Dockerfile -t web .
-FROM node:24-bookworm-slim AS base
+FROM node:24-trixie-slim AS base
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
     NEXT_TELEMETRY_DISABLED=1

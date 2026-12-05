@@ -143,7 +143,8 @@
 	# buffering of the response either. The REQUEST is buffered (`request_buffers`, here and on /mcp and /webhooks/*): see the note at
 	# the end of this file. `forward_auth` sends no body to oauth2-proxy (its request is a GET), so the body is still there for this proxy.
 	# `/agui/*` is no route of the orchestrator any more (a 404 behind sign-in); it is listed until the web calls `/rpc` alone.
-	handle /agui/* /rpc/* {
+	@chatApi path /agui/* /rpc/*
+	handle @chatApi {
 		# The client's Authorization header is dropped and replaced by the one oauth2-proxy answers with, or the request is refused here.
 		forward_auth oauth2-proxy:4180 {
 			uri /oauth2/auth

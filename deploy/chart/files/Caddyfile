@@ -250,7 +250,8 @@ With it off none of this is in the file (the render is the one of a chart that h
 	# (its request is a GET), so the body is still there for this proxy.
 	# The chat API (ADR 0125) is `POST /rpc/procedure.<name>`, the same kind of call for a stream as for the run route above;
 	# `/agui/*` is no route of the orchestrator any more, and is listed until the web calls `/rpc` alone.
-	handle /agui/* /rpc/* {
+	@chatApi path /agui/* /rpc/*
+	handle @chatApi {
 		forward_auth {{ include "agentic.component" (dict "root" . "component" "oauth2-proxy") }}:4180 {
 			uri /oauth2/auth
 			copy_headers Authorization

@@ -28,6 +28,8 @@ tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+# The client of the tests: the calls of the old REST routes, sent as the procedures that replaced them (ADR 0125).
+orch-rpc = { workspace = true, features = ["testing"] }
 orch-ports = { workspace = true, features = ["testkit"] }
 orch-auth-header.workspace = true
 axum.workspace = true
