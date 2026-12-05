@@ -130,6 +130,12 @@ fn flag_secrets(args: &Args, matches: &clap::ArgMatches) -> FlagSecrets {
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    // First thing, before any key is made (ADR 0126, adam-rs ADR 0109): no core file, and no process of the same user
+    // may read this one's memory. A refusal by the kernel is fatal: the key of the leaf is in this memory.
+    if let Err(e) = orch_leaf::forbid_memory_dumps() {
+        eprintln!("cannot make the process undumpable: {e}");
+        return ExitCode::from(EX_OSERR);
+    }
     // `--help` and `--version` exit 0 here, and a malformed command line exits 2 (clap's usage
     // error); every problem with a *value* is a `ConfigError`, exit 78, after tracing is up.
     let matches = Args::command().get_matches();

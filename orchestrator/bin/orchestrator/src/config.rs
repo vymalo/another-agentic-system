@@ -266,6 +266,10 @@ pub enum ConfigError {
         /// What is wrong, naming the agent.
         reason: String,
     },
+    /// The orchestrator's own leaf (ADR 0126) cannot be started: its source cannot be built (the HTTP client of the
+    /// issuer).
+    #[error("leaf: {0}")]
+    Leaf(String),
     /// The configuration file (`ORCH_CONFIG_FILE`, ADR 0034) has errors: every one it could find,
     /// one line each, each naming a key path and never a value.
     #[error("the configuration has {} error(s): {}", .0.len(), .0.join("; "))]
@@ -1453,6 +1457,9 @@ pub struct Config {
     /// `ORCH_MODEL_TIMEOUT_SECS` (the endpoint `default` and the title task): the models the
     /// orchestrator asks itself. No task turns that task off. Its `Debug` never shows the address of a deployment that keeps it in a secret store.
     pub models: ModelsSettings,
+    /// `leaf` of the configuration file (ADR 0126): where the orchestrator's own signing leaf comes from. No section
+    /// is no leaf: nothing is signed, and readiness depends on none. There is no variable.
+    pub leaf: orch_leaf::LeafConfig,
     /// `ui` of the configuration file: what `GET /api/config` says to the web.
     pub public: PublicConfig,
     /// `toolServers` of the configuration file: the MCP servers a person may attach to a
@@ -1586,6 +1593,7 @@ impl fmt::Debug for Config {
             .field("verifier_watch", &self.verifier_watch)
             .field("steps_record_io", &self.steps_record_io)
             .field("models", &self.models)
+            .field("leaf", &self.leaf)
             .field("public", &self.public)
             .field("usage", &self.usage)
             .field("sharing", &self.sharing)
@@ -2123,6 +2131,7 @@ impl Config {
             steps_record_io,
             asks,
             models,
+            leaf: resolved.leaf,
             public,
             tool_servers,
             tool_endpoints,
@@ -3215,6 +3224,8 @@ struct Resolved {
     auth: AuthSettings,
     /// `models.endpoints` and `tasks`, read: they replace what the legacy variables make.
     models: Option<ModelsSettings>,
+    /// `leaf` (ADR 0126), read as the file said it (it has no variable).
+    leaf: orch_leaf::LeafConfig,
     /// `ui`, for `GET /api/config`.
     public: Option<PublicConfig>,
     /// `usage` (ADR 0065): the retention of the usage ledger and its price table.

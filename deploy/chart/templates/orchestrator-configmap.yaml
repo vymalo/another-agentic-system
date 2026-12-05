@@ -182,8 +182,16 @@ data:
       readyTimeoutSecs: {{ int .readyTimeoutSecs }}
     {{- end }}
     {{- end }}
-    {{- /* The orchestrator's own model calls (titles, descriptions) go to its own another-signer, which adds the workload
-           signature; each call carries the person's signed prompt. It holds no key and sends no bearer (ADR 0123). */}}
+    {{- /* The orchestrator's own leaf (ADR 0126): asked of the identity provider with the projected token the Deployment mounts at
+           the default `tokenPath`. The key is made in memory; nothing here names one. */}}
+    {{- if include "agentic.leaf" . }}
+    leaf:
+      source: issuer
+      issuerUrl: {{ .Values.orchestrator.leaf.issuerUrl | quote }}
+      issuerAudience: {{ .Values.orchestrator.leaf.audience | quote }}
+    {{- end }}
+    {{- /* The orchestrator's own model calls (titles, descriptions) go to the model gateway, each signed in process with its own
+           leaf and carrying the person's signed prompt. It holds no key and sends no bearer (ADR 0123, ADR 0126). */}}
     {{- with .Values.orchestrator.tasks.baseUrl }}
     models:
       endpoints:

@@ -96,6 +96,10 @@ off: `web.enabled: false` and `edge.enabled: false`. Then
 the rendered `auth.jwt`) and that `deploy.yml` has the pinned orchestrator image read with `--print-config`. The `orchestrator`
 audience itself is the deployment's identity provider's to issue (card F9); this chart only names the value.
 
+## The orchestrator's own service account and leaf
+
+The pods have a ServiceAccount of their own, and `orchestrator.leaf` gives them a signing leaf: see [the page](leaf.md).
+
 ## A person's own coder on dac-plane (`orchestrator.dacPlaneProvisioner`)
 
 Off by default. The image must be built with `ORCH_FEATURES=provisioner-dac-plane`. The keys, the bearer and CA mounts and the

@@ -11,10 +11,13 @@
 //! the configuration checks that every task names an endpoint, so that is a bug and never a
 //! configuration outcome, and nothing is sent anywhere else.
 //!
-//! **The adapter holds no key and sends no bearer** (ADR 0123). In a deployment the base URL is the
-//! orchestrator's own signer, which adds the workload signature. What the call carries is the
-//! person's: the envelope and the binding of the message it summarises, byte for byte, in the
-//! headers `Prompt-User-Signature` and `Prompt-Binding`. A request with none is not sent. Both are
+//! **The adapter holds no key and sends no bearer** (ADR 0123, ADR 0126). Each call is signed in
+//! process with the orchestrator's own leaf ([`orch_leaf::Signing`]) on the compact signed wire: a
+//! single message when the body is at most 4 KiB, else a stream with a `Stream-Header`. The base
+//! URL is the model gateway itself, not a signing proxy. A process with no valid leaf sends nothing.
+//! What the call carries beside the signature is the person's: the envelope and the binding of the
+//! message it summarises, byte for byte, in the headers `Prompt-User-Signature` and
+//! `Prompt-Binding`. A request with none is not sent. Both are
 //! marked sensitive in the request and are never part of an error or of a `Debug` (which prints
 //! `<redacted>` for the address too: a deployment may keep it in a secret store). A redirect is
 //! never followed.
@@ -33,9 +36,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use orch_core::BoxError;
+use orch_leaf::{CALL_TTL, STREAM_HEADER, SignError, Signing, sign_call};
 use orch_ports::{ChatModel, ChatRequest, ModelError};
 use reqwest::StatusCode;
-use reqwest::header::{HeaderName, HeaderValue, RETRY_AFTER};
+use reqwest::header::{CONTENT_TYPE, HeaderName, HeaderValue, RETRY_AFTER};
 use serde::{Deserialize, Serialize};
 
 /// The longest `Retry-After` honoured: an endpoint cannot park a request for longer.
@@ -120,6 +124,7 @@ pub enum BuildError {
 #[derive(Clone)]
 pub struct OpenAiChat {
     endpoints: Arc<BTreeMap<String, Endpoint>>,
+    signing: Option<Signing>,
 }
 
 /// One endpoint: its client (with its timeout) and its URL.
@@ -143,12 +148,14 @@ impl fmt::Debug for OpenAiChat {
 impl OpenAiChat {
     /// Builds the adapter over the endpoints `endpoints` (name and configuration) and installs the
     /// `rustls` crypto provider if none is installed yet. No endpoints is a model that holds none:
-    /// every question is [`ModelError::NotConfigured`].
+    /// every question is [`ModelError::NotConfigured`]. Every call is signed with the leaf of
+    /// `signing`; with `None`, or while the leaf is not valid, a call fails and nothing is sent.
     ///
     /// # Errors
     /// [`BuildError`] for a base URL that is not `http(s)`, a TLS backend that fails to start; the first endpoint (by name) that is wrong.
     pub fn new(
         endpoints: impl IntoIterator<Item = (String, OpenAiConfig)>,
+        signing: Option<Signing>,
     ) -> Result<Self, BuildError> {
         let mut built = BTreeMap::new();
         for (name, cfg) in endpoints {
@@ -157,6 +164,7 @@ impl OpenAiChat {
         }
         Ok(OpenAiChat {
             endpoints: Arc::new(built),
+            signing,
         })
     }
 
@@ -313,12 +321,16 @@ impl ChatModel for OpenAiChat {
         let Some(endpoint) = self.endpoints.get(&request.endpoint) else {
             return Err(ModelError::NotConfigured);
         };
-        endpoint.complete(request).await
+        endpoint.complete(request, self.signing.as_ref()).await
     }
 }
 
 impl Endpoint {
-    async fn complete(&self, request: &ChatRequest) -> Result<String, ModelError> {
+    async fn complete(
+        &self,
+        request: &ChatRequest,
+        signing: Option<&Signing>,
+    ) -> Result<String, ModelError> {
         // No signed prompt, no call: the endpoint would refuse it, and nothing is held that could
         // stand in for it (ADR 0123).
         let Some(signed) = request.signed_prompt.as_ref() else {
@@ -339,15 +351,34 @@ impl Endpoint {
             stream: false,
             store: false,
         };
-        let response = self
+        let user_signature = sensitive(signed.envelope.as_str())?;
+        let binding = sensitive(binding.as_str())?;
+        let json = serde_json::to_vec(&body)
+            .map_err(|_| ModelError::Rejected("the request cannot be written".to_owned()))?;
+        // The call is signed in process with the orchestrator's own leaf (ADR 0126), and sent only then.
+        let Some(signing) = signing else {
+            return Err(ModelError::unreachable(
+                "the process holds no leaf: the call is not sent unsigned",
+            ));
+        };
+        let call = sign_call(signing, CALL_TTL, "POST", &self.url, "application/json", &json)
+            .await
+            .map_err(|e| match e {
+                SignError::NoLeaf(_) => ModelError::unreachable(
+                    "the process holds no valid leaf: the call is not sent unsigned",
+                ),
+                other => ModelError::Rejected(other.to_string()),
+            })?;
+        let mut post = self
             .http
             .post(&self.url)
-            .header(PROMPT_USER_SIGNATURE, sensitive(signed.envelope.as_str())?)
-            .header(PROMPT_BINDING, sensitive(binding.as_str())?)
-            .json(&body)
-            .send()
-            .await
-            .map_err(transport)?;
+            .header(CONTENT_TYPE, call.media_type)
+            .header(PROMPT_USER_SIGNATURE, user_signature)
+            .header(PROMPT_BINDING, binding);
+        if let Some(head) = call.stream_header {
+            post = post.header(STREAM_HEADER, head);
+        }
+        let response = post.body(call.body).send().await.map_err(transport)?;
         let status = response.status();
         let wait = retry_after(response.headers());
         let bytes = read_body(response).await?;

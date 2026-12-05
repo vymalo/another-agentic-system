@@ -322,17 +322,12 @@ orchestrator:
     requestTimeoutSecs: 5
     readyTimeoutSecs: 120
     # The pod's identity for the Kubernetes auth method of OpenBao (ANR-810, ADR 0041 amended 2026-11-29). Nothing here is rendered
-    # unless `url` is set: the pod keeps `automountServiceAccountToken: false` and its default service account. With the provisioner
-    # on, the pod runs as `serviceAccount.name` (OpenBao's role binds `<namespace>/<name>`, e.g. `aas-orchestrator/orchestrator`) and
+    # unless `url` is set: the pod keeps `automountServiceAccountToken: false`. With the provisioner on, the pod runs as
+    # `orchestrator.serviceAccount.name` (OpenBao's role binds `<namespace>/<name>`, e.g. `aas-orchestrator/orchestrator`) and
     # mounts ONE projected token, for `token.audience`, at /var/run/secrets/provisioner-openbao/token (narrower than automounting the
     # API token: one audience, short life, rotated by the kubelet). The chart writes `credentials.serviceAccountTokenFile` to that
-    # path itself and refuses a value of yours (the file the config names must be the file that is mounted).
-    serviceAccount:
-      # Make the ServiceAccount. `false`: it exists already (the deployer's) and only its name is used.
-      create: true
-      name: orchestrator
-      # Annotations of the ServiceAccount made here (a cloud role, say).
-      annotations: {}
+    # path itself and refuses a value of yours (the file the config names must be the file that is mounted). The ServiceAccount
+    # moved to `orchestrator.serviceAccount` (ADR 0126): the chart refuses `orchestrator.provisioner.serviceAccount`.
     token:
       # The `aud` of the projected token: the `audience` of OpenBao's Kubernetes auth role (the role `credentials.authRole`).
       audience: openbao
@@ -448,11 +443,34 @@ orchestrator:
     # 67108864), the frames of a page as JSON, the newest chain returned whole. null: the orchestrator's default.
     maxTurns: null
     maxPageBytes: null
-  # Titles and descriptions (the orchestrator's own model calls, ADR 0123). `baseUrl` is the orchestrator's own another-signer, with its
-  # /openai/v1 prefix and up to but not including /responses (a sidecar: http://127.0.0.1:8090/openai/v1; a Service: its address). The
-  # signer adds the workload signature, and each call carries the person's signed prompt: the orchestrator holds no model key and
-  # sends no bearer, and a thread whose message carried no signed prompt gets no title. `title.model` and `description.model` are the
-  # model's name there; empty: that task is off. A task needs `baseUrl`.
+  # The orchestrator's own ServiceAccount (ADR 0126): the pods run as it, never as `default`, so that the identity provider's allow-list
+  # names exactly one account for the orchestrator: `<namespace>/<name>` (e.g. `aas-orchestrator/orchestrator`). The pod never
+  # automounts the API token (`automountServiceAccountToken: false`): the only tokens it holds are the projected ones below and, with
+  # the provisioner, OpenBao's. `create: false`: the account exists already (the deployer's) and only its name is used.
+  serviceAccount:
+    create: true
+    name: orchestrator
+    # Annotations of the ServiceAccount made here (a cloud role, say).
+    annotations: {}
+  # The orchestrator's own signing leaf (ADR 0126, adam-rs ADR 0110): a certificate of kind `orchestrator` from the deployment's
+  # identity provider, for a key made in memory at start and renewed at two thirds of each leaf's life. OFF by default: nothing is
+  # signed and `/readyz` depends on no leaf. On, the process asks the identity provider at `issuerUrl` with a projected
+  # service-account token (audience `audience`, 600 seconds, rotated by the kubelet, mounted at /var/run/secrets/another/issuer/token),
+  # `/readyz` is 503 until the first leaf arrives and after the last one ended, and the utility model calls are signed with it. The
+  # identity provider must list `<namespace>/<orchestrator.serviceAccount.name>` as a service account allowed to hold a leaf of kind
+  # `orchestrator`; until then the issuer answers 403 and the pods stay not ready.
+  leaf:
+    enabled: false
+    # The identity provider's in-cluster address: an absolute http(s) URL, required with `enabled`.
+    issuerUrl: ""
+    # The identity provider's name: the audience of the projected token, and `leaf.issuerAudience` of the configuration.
+    audience: another-idp
+  # Titles and descriptions (the orchestrator's own model calls, ADR 0123, ADR 0126). `baseUrl` is the model gateway itself, with its
+  # /openai/v1 prefix and up to but not including /responses. Each call is signed IN PROCESS with the orchestrator's own leaf
+  # (`orchestrator.leaf`, which these tasks need): a single signed message up to 4 KiB, else a signed stream. The orchestrator holds
+  # no model key and sends no bearer, each call carries the person's signed prompt, and a thread whose message carried no signed
+  # prompt gets no title. A signing proxy (a sidecar signer on a loopback address) is refused, as are tasks without `leaf.enabled`.
+  # `title.model` and `description.model` are the model's name there; empty: that task is off. A task needs `baseUrl`.
   tasks:
     baseUrl: ""
     title:

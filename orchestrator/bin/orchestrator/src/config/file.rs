@@ -1619,6 +1619,7 @@ fn project(
         dac_plane_provisioner: crate::provisioner_dac_plane::Settings::from_file(valid)?,
         auth: super::AuthSettings::from_file(&c.auth),
         models: Some(models_of(valid)),
+        leaf: leaf_of(&c.leaf),
         tool_servers: tool_servers_of(&c.tool_servers),
         tool_endpoints: tool_endpoints_of(valid),
         public: Some(PublicConfig {
@@ -1691,6 +1692,37 @@ fn project(
         webhook_github: webhook_values(&s.webhook_github, "WEBHOOK_GITHUB_SECRETS"),
     };
     Ok((a, resolved))
+}
+
+/// The leaf of the valid file (ADR 0126), in the terms of this process: the paths as the file wrote them (a relative
+/// one is the process's own working directory's, as `server.agentListener.tls`'s are). The rules have checked that each
+/// source has what it needs.
+fn leaf_of(leaf: &orch_config::Leaf) -> orch_leaf::LeafConfig {
+    let text = |value: &Option<String>| value.as_deref().map(str::trim).unwrap_or_default().to_owned();
+    match leaf.source {
+        orch_config::LeafSourceKind::None => orch_leaf::LeafConfig::None,
+        orch_config::LeafSourceKind::Issuer => orch_leaf::LeafConfig::Issuer {
+            url: text(&leaf.issuer_url),
+            audience: leaf
+                .issuer_audience
+                .as_deref()
+                .map(str::trim)
+                .filter(|a| !a.is_empty())
+                .unwrap_or(orch_config::DEFAULT_LEAF_AUDIENCE)
+                .to_owned(),
+            token_path: leaf
+                .token_path
+                .as_deref()
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+                .unwrap_or(orch_config::DEFAULT_LEAF_TOKEN_PATH)
+                .into(),
+        },
+        orch_config::LeafSourceKind::Files => orch_leaf::LeafConfig::Files {
+            chain: text(&leaf.chain_file).into(),
+            key: text(&leaf.key_file).into(),
+        },
+    }
 }
 
 /// The artifact store of the valid file, in the terms of this process: the directory resolved
@@ -4101,6 +4133,44 @@ provisioner:
         }
         #[cfg(not(feature = "provisioner-platform"))]
         assert!(lines(on)[0].contains("provisioner"));
+    }
+
+    #[test]
+    fn a_leaf_section_is_read_with_its_defaults_and_no_section_is_no_leaf() {
+        let file =
+            "version: 1\ndatabase: { url: { env: DATABASE_URL } }\nagents:\n  file: agents.yaml\n";
+        let mut pairs = base();
+        pairs.retain(|(k, _)| *k != "THREAD_TOOLS_SECRET");
+        let off = load_file_only(&pairs, file).unwrap();
+        assert_eq!(off.config.leaf, orch_leaf::LeafConfig::None);
+        assert!(!off.config.leaf.is_set());
+
+        let issuer = load_file_only(
+            &pairs,
+            &format!("{file}leaf: {{ source: issuer, issuerUrl: 'http://idp.idp.svc:8091' }}\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            issuer.config.leaf,
+            orch_leaf::LeafConfig::Issuer {
+                url: "http://idp.idp.svc:8091".to_owned(),
+                audience: "another-idp".to_owned(),
+                token_path: "/var/run/secrets/another/issuer/token".into(),
+            }
+        );
+
+        let files = load_file_only(
+            &pairs,
+            &format!("{file}leaf: {{ source: files, chainFile: /l/chain.pem, keyFile: /l/key.pem }}\n"),
+        )
+        .unwrap();
+        assert!(matches!(files.config.leaf, orch_leaf::LeafConfig::Files { .. }));
+
+        let bad = lines(load_file_only(
+            &pairs,
+            &format!("{file}leaf: {{ source: issuer }}\n"),
+        ));
+        assert!(bad[0].contains("leaf.issuerUrl"), "{bad:?}");
     }
 
     #[test]

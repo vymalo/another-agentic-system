@@ -3,6 +3,7 @@
 //! application sees only the `ChatModel` port, and names the endpoint of each request.
 
 use anyhow::Context as _;
+use orch_leaf::Signing;
 use orch_model_openai::{OpenAiChat, OpenAiConfig};
 use orch_ports::{ChatModel, ChatRequest, ModelError, NoModel};
 
@@ -19,18 +20,26 @@ pub enum ConfiguredModel {
 }
 
 impl ConfiguredModel {
-    /// The model `settings` name: one client per endpoint, or none when no task is on.
-    pub fn build(settings: &ModelsSettings) -> anyhow::Result<Self> {
+    /// The model `settings` name: one client per endpoint, or none when no task is on. Every call is signed with the
+    /// leaf of `signing` (ADR 0126); with none, a task is asked of nobody and says so at start.
+    pub fn build(settings: &ModelsSettings, signing: Option<Signing>) -> anyhow::Result<Self> {
         if settings.tasks.is_empty() {
             return Ok(ConfiguredModel::Off(NoModel));
         }
         let endpoints = settings.endpoints.iter().map(|(name, endpoint)| {
-            // No key and no bearer (ADR 0123): the endpoint is the orchestrator's own signer, and a
-            // call carries the person's signed prompt.
+            // No key and no bearer (ADR 0123, ADR 0126): the endpoint is the model gateway, a call is signed in
+            // process with the orchestrator's own leaf, and it carries the person's signed prompt.
             let cfg = OpenAiConfig::new(endpoint.base_url.clone()).with_timeout(endpoint.timeout);
             (name.clone(), cfg)
         });
-        let chat = OpenAiChat::new(endpoints).context("cannot build the model endpoints")?;
+        if signing.is_none() {
+            tracing::warn!(
+                "a task asks a model, but leaf.source is none: no call can be signed, so none is sent \
+                 and no title or description is made (ADR 0126)"
+            );
+        }
+        let chat =
+            OpenAiChat::new(endpoints, signing).context("cannot build the model endpoints")?;
         for (kind, task) in &settings.tasks {
             let endpoint = settings.endpoints.get(&task.endpoint);
             tracing::info!(

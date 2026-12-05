@@ -490,6 +490,14 @@ struct Shared {
 
 /// Connects, migrates and builds the [`App`] every role runs on.
 async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
+    // The orchestrator's own leaf (ADR 0126): the holder asks the source at once and renews the leaf at two thirds
+    // of its life, with a new key each time, for as long as the runtime lives. The key is made in memory and never
+    // written. Started first, so that the leaf is on its way while the database is migrated.
+    let signing = orch_leaf::Signing::start(&cfg.leaf)
+        .map_err(|e| ConfigError::Leaf(e.to_string()))?;
+    if signing.is_some() {
+        tracing::info!("the process asks for its own leaf (leaf.source)");
+    }
     // `0` is no bound, as `database.statementTimeoutMs` says it.
     let statement_timeout = (cfg.database_statement_timeout_ms > 0)
         .then(|| Duration::from_millis(cfg.database_statement_timeout_ms));
@@ -645,7 +653,7 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
                 agents,
                 clock: SystemClock,
                 ids: UuidV7Ids,
-                model: ConfiguredModel::build(&cfg.models)
+                model: ConfiguredModel::build(&cfg.models, signing.clone())
                     .context("cannot build the model endpoints (models.endpoints)")?,
                 auth,
                 registry: CompositeRegistry::new(directory.fixed_registry(), platform),
@@ -658,6 +666,11 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
             reason: e.to_string(),
         })?,
     );
+    // `/readyz` follows the leaf (ADR 0126): 503 before the first one and after the last one ended. With no source
+    // the process depends on none.
+    if let Some(signing) = signing.clone() {
+        app.set_leaf_probe(Arc::new(move || signing.ready()));
+    }
     let pools = store.pool().clone();
     app.set_pool_probe(Arc::new(move || {
         let s = pools.stats();

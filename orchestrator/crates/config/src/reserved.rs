@@ -48,8 +48,8 @@ pub struct Removed {
 /// Every removed key.
 pub const REMOVED: &[Removed] = &[Removed {
     path: "models.endpoints.*.apiKey",
-    why: "the orchestrator holds no model key and sends no bearer (ADR 0123): a utility call \
-          carries the person's signed prompt, and its base URL is the orchestrator's own signer",
+    why: "the orchestrator holds no model key and sends no bearer (ADR 0123, ADR 0126): a utility \
+          call carries the person's signed prompt and is signed in process with the orchestrator's own leaf (`leaf`)",
 }];
 
 /// The removal that covers `path` (dotted, such as `models.endpoints.default.apiKey`), if any.

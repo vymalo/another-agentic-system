@@ -490,6 +490,10 @@ appendonly no
 {{/* "true" or nothing: whether the provisioner (a person's own agents on the platform) is on, i.e. `orchestrator.provisioner.url` is set. The pod then
      runs as its own service account and mounts one projected token for OpenBao's Kubernetes auth (ANR-810); with it off none of that is rendered. */}}
 {{- define "agentic.provisioner" -}}{{- if .Values.orchestrator.provisioner.url -}}true{{- end -}}{{- end -}}
+{{/* "true" or nothing: whether the orchestrator holds a signing leaf of its own (ADR 0126), i.e. `orchestrator.leaf.enabled`. */}}
+{{- define "agentic.leaf" -}}{{- if .Values.orchestrator.leaf.enabled -}}true{{- end -}}{{- end -}}
+{{/* The file the identity provider's projected token is mounted at: the orchestrator's default (`leaf.tokenPath`), so the configuration writes none. */}}
+{{- define "agentic.leaf.tokenFile" -}}/var/run/secrets/another/issuer/token{{- end -}}
 {{/* The file the projected token is mounted at; `credentials.serviceAccountTokenFile` is set to it by the chart. */}}
 {{- define "agentic.provisioner.tokenFile" -}}/var/run/secrets/provisioner-openbao/token{{- end -}}
 {{/* The volume of the i-th `caBundles` entry. */}}

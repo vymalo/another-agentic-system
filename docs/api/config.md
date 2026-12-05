@@ -99,7 +99,7 @@ asks:
 models:
   endpoints:
     default:
-      baseUrl: http://127.0.0.1:8090/openai/v1   # the orchestrator's own another-signer; no key (ADR 0123)
+      baseUrl: https://gateway.example.com/openai/v1   # the model gateway; each call is signed with the leaf; no key (ADR 0123, ADR 0126)
     small:
       baseUrl: https://small.example.com/v1
       timeoutSecs: 10

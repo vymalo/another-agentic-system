@@ -38,7 +38,7 @@ pub use app::{
 pub use app::{AttachmentRefusal, StoredAttachment};
 pub use app::{
     DEFAULT_USAGE_RETENTION_MONTHS, DeleteStats, DownloadMode, DownloadModeError, HistorySettings,
-    HistoryStats, JobFiles, LateSource, LoadStats, PoolProbe, PoolReading, ReadableFile,
+    HistoryStats, JobFiles, LateSource, LeafProbe, LoadStats, PoolProbe, PoolReading, ReadableFile,
     SubscriberGuard, TierStats, UploadCaller, UploadRefusal, UploadRequest, UploadSettings,
     UploadSettingsError, UploadSlot, UsageDrop, UsageSettings, UsageStats,
 };

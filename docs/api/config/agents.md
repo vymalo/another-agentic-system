@@ -33,6 +33,29 @@ with the same member names as an agent entry's `gate` in the agents file, plus t
 | `gate.ci.required` | list of check names, `[]` | `ORCH_CI_REQUIRED` | now |
 | `gate.ci.timeoutSecs` | ≥ 1, `3600` | `ORCH_CI_TIMEOUT_SECS` | now |
 
+### `leaf`
+
+The orchestrator's own signing leaf ([ADR 0126](../../architecture/09-architecture-decisions.md), adam-rs ADR 0110): a certificate of
+kind `orchestrator` for a key that the process makes in memory at start and renews at two thirds of each leaf's life, with a new key
+each time. The key is never written to a file or to the environment, and nothing logs it. The process is also made undumpable at start
+(`PR_SET_DUMPABLE` 0 on Linux). **Absent is `none`**: nothing is signed and readiness depends on no leaf.
+
+With a source, `GET /readyz` is `503` until the first leaf arrives and after the last one ended, and `/healthz` is unchanged. The leaf
+signs each utility model call (`tasks`) on the compact signed wire. A task with no leaf sends nothing, and the process logs a warning at start.
+A key of another source is a startup error (exit 78), never ignored. There is no variable.
+
+| Key | Type, default | When |
+|---|---|---|
+| `leaf.source` | `none` (default), `issuer` or `files` | `issuer` asks the deployment's identity provider (a certificate request and the pod's projected service-account token, `leaf/v1`); `files` reads a PEM chain and a PKCS#8 key, for tests and for operators with their own tooling |
+| `leaf.issuerUrl` | `issuer`, required: an absolute `http` or `https` URL with a host, and no user name, password, query or fragment | the identity provider's in-cluster address |
+| `leaf.issuerAudience` | `issuer`, `another-idp` | the identity provider's name, the audience of the projected token |
+| `leaf.tokenPath` | `issuer`, `/var/run/secrets/another/issuer/token` | where the kubelet projects the token; read at every request because the kubelet rotates it |
+| `leaf.chainFile`, `leaf.keyFile` | `files`, both required | a PEM chain with the leaf first, and the leaf's PKCS#8 key |
+
+In the Helm chart, `orchestrator.leaf.enabled` writes `leaf.source: issuer`, projects the token (600 seconds, audience
+`orchestrator.leaf.audience`) at the default `tokenPath`, and runs the pods as their own service account
+(`orchestrator.serviceAccount`). The identity provider's allow-list names `<namespace>/<service account>` ([chart README](../../../deploy/chart/README.md)).
+
 ### `steps`, `asks`, `models`, `tasks`, `ui`
 
 | Key | Type, default | Replaces | When |
@@ -42,7 +65,7 @@ with the same member names as an agent entry's `gate` in the agents file, plus t
 | `asks.maxPerJob` | 1 to 64, `16`; the asks of one job, those that ended included | `ORCH_ASK_MAX_PER_JOB` | now |
 | `asks.maxRunning` | 1 to 16, `4`; the asks of one thread that may run at once | `ORCH_ASK_MAX_RUNNING` | now |
 | `asks.timeoutSecs` | 10 to 7200, `1800`; an ask that runs this long ends `timed_out` and its asked agent is told to stop. A call may ask for less (`timeout_secs`), never for more | `ORCH_ASK_TIMEOUT_SECS` | now |
-| `models.endpoints.<name>.baseUrl` | `http(s)` URL up to, not including, `/responses`: the orchestrator's own another-signer (`/openai/v1`), as text or read from `{ env: NAME }` or `{ file: PATH }` (checked after it is read); a name is a slug (`a-z`, `0-9`, `-`, 1 to 32 characters) | `ORCH_MODEL_BASE_URL` (endpoint `default`) | now: **several endpoints** |
+| `models.endpoints.<name>.baseUrl` | `http(s)` URL up to, not including, `/responses`: the model gateway (`/openai/v1`; each call is signed in process with the orchestrator's own leaf, see [`leaf`](#leaf)), as text or read from `{ env: NAME }` or `{ file: PATH }` (checked after it is read); a name is a slug (`a-z`, `0-9`, `-`, 1 to 32 characters) | `ORCH_MODEL_BASE_URL` (endpoint `default`) | now: **several endpoints** |
 | `models.endpoints.<name>.apiKey` | **removed** (ADR 0123): the orchestrator holds no model key | `ORCH_MODEL_API_KEY` is refused at load | removed. A configuration that still names it, or the variable, is exit 78 with a message that says so |
 | `models.endpoints.<name>.timeoutSecs` | ≥ 1, `20`; the longest one try of a task at this endpoint may take | `ORCH_MODEL_TIMEOUT_SECS` (endpoint `default`) | now |
 | `tasks.title.endpoint` | an endpoint name (required with `tasks.title`) | — (`default` when `ORCH_TITLE_MODEL` is used) | now. A name that is not in `models.endpoints` is exit 78. Each call carries the person's signed prompt of the thread's latest message (`Prompt-User-Signature`, `Prompt-Binding`); a thread with none makes no call ([model-injector.md](../model-injector.md), "The orchestrator's own calls") |

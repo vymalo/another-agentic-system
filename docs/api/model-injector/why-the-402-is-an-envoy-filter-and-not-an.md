@@ -39,8 +39,8 @@ one, and one `x-account-id`, the lease's account — never the client's values. 
 
 A thread's title, description and suggestions are asked by the orchestrator itself, outside any run, by the
 outbox worker (`crates/app/src/dispatcher/utility.rs`). **They no longer go through the injector or the broker's
-lease** (ADR 0123). The worker sends the call to `orchestrator.tasks.baseUrl`, the orchestrator's own
-another-signer, which adds the workload signature. The orchestrator holds no model key and sends no bearer.
+lease** (ADR 0123). The worker sends the call to `orchestrator.tasks.baseUrl`, the model gateway, and signs it in process
+with the orchestrator's own leaf (ADR 0126). The orchestrator holds no model key and sends no bearer.
 
 What the call carries instead is the person's signed prompt: the envelope and binding stored with the latest
 message of the thread, sent byte for byte (base64url) in the headers `Prompt-User-Signature` and `Prompt-Binding`.

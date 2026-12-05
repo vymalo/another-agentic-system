@@ -1034,6 +1034,47 @@
       ],
       "type": "string"
     },
+    "Leaf": {
+      "additionalProperties": false,
+      "description": "The orchestrator's own signing leaf (ADR 0126, adam-rs ADR 0110): a certificate of kind `orchestrator` for a key that is made in memory at start and never written. With a source, `/readyz` is 503 until the first leaf arrives and after the last one ended, and the utility model calls and the calls to the agents of the deployment are signed with it.",
+      "properties": {
+        "chainFile": {
+          "description": "`files`, required: a PEM certificate chain, the leaf first.",
+          "type": "string"
+        },
+        "issuerAudience": {
+          "description": "`issuer`: the identity provider's name, the audience of the projected token (default `another-idp`).",
+          "type": "string"
+        },
+        "issuerUrl": {
+          "description": "`issuer`, required: the identity provider's in-cluster address, an absolute `http` or `https` URL.",
+          "type": "string"
+        },
+        "keyFile": {
+          "description": "`files`, required: the leaf's PKCS#8 private key, PEM. For tests and operators with their own tooling: the `issuer` source never writes a key anywhere.",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/LeafSourceKind",
+          "default": "none",
+          "description": "Where the leaf comes from (default `none`)."
+        },
+        "tokenPath": {
+          "description": "`issuer`: the file the kubelet projects the token to, read at every request because the kubelet rotates it (default `/var/run/secrets/another/issuer/token`).",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "LeafSourceKind": {
+      "description": "Where the orchestrator's leaf comes from (`leaf.source`).",
+      "enum": [
+        "none",
+        "issuer",
+        "files"
+      ],
+      "type": "string"
+    },
     "Log": {
       "additionalProperties": false,
       "description": "Logging. The filter is `log.filter` (default `info,rmcp=off`: `rmcp=off`, the MCP library, is added to a filter that does not name `rmcp`); `RUST_LOG` still wins while it is set, and is deprecated.",
@@ -2542,6 +2583,13 @@
         "pollSecs": 2
       },
       "description": "The inbox worker: timers and stored reports."
+    },
+    "leaf": {
+      "$ref": "#/$defs/Leaf",
+      "default": {
+        "source": "none"
+      },
+      "description": "The orchestrator's own signing leaf (ADR 0126): where its certificate comes from, so that it can sign the calls it makes in its own name. Absent: no leaf, nothing is signed, and readiness depends on none."
     },
     "log": {
       "$ref": "#/$defs/Log",

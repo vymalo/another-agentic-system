@@ -2,8 +2,8 @@
 //! suggestions workers ask a model the same way, and none fails a thread when it cannot be had.
 //!
 //! **The call carries the person's signed prompt, and the orchestrator holds nothing else to pay
-//! with** (ADR 0123). The model endpoint is, in a deployment, the orchestrator's own signer, which
-//! adds the workload signature; the gateway behind it checks the envelope and bills its person.
+//! with** (ADR 0123). The model endpoint is the model gateway, and the orchestrator signs each call in
+//! process with its own leaf (ADR 0126); the gateway checks the signature and the envelope and bills its person.
 //! The envelope and binding are those of the thread's latest message, read when the row is worked
 //! ([`App::thread_signed_prompt`](crate::App::thread_signed_prompt)) and never remembered.
 //!

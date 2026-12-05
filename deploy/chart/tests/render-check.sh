@@ -182,7 +182,7 @@ check "the orchestrator and the web are ours, by commit" has 'image: "ghcr.io/vy
 
 # ---- The pods ---------------------------------------------------------------------------------------------------------
 check "five Deployments" count '^kind: Deployment$' 5
-check "no pod mounts a service account token" count 'automountServiceAccountToken: false' 5
+check "no pod mounts a service account token (five Deployments, and the orchestrator's own ServiceAccount)" count 'automountServiceAccountToken: false' 6
 check "every pod is non-root with a seccomp profile" count 'runAsNonRoot: true' 5
 check "no container escalates privileges" count 'allowPrivilegeEscalation: false' 5
 check "every container drops all capabilities" count 'drop: \["ALL"\]' 5
@@ -301,7 +301,7 @@ check "a task model with no tasks endpoint is refused" fails renders --set 'orch
 check "a tasks endpoint that is not an http(s) URL is refused" fails renders --set 'orchestrator.tasks.baseUrl=signer:8090'
 render
 config_of config.yaml "$cfg"
-check "the orchestrator's models endpoint is its own signer, with no key" cfg_all '^models:$' '^      baseUrl: "http://127.0.0.1:8090/openai/v1"$'
+check "the orchestrator's models endpoint is the model gateway itself (ADR 0126), with no key" cfg_all '^models:$' '^      baseUrl: "https://models.example.invalid/openai/v1"$'
 check "the orchestrator's configuration has no model key and no model token" sh -c "! grep -Eq 'apiKey|model-token|model-injector' '$cfg'"
 render --set 'orchestrator.tasks.title.model=' --set 'orchestrator.tasks.description.model='
 config_of config.yaml "$cfg"
@@ -321,7 +321,7 @@ chat_base_url_secret() { doc Deployment another-agentic-chat | awk '/- name: MOD
 render
 config_of config.yaml "$cfg"
 check "values.yaml: model.baseUrlFromSecret is false by default" sh -c "awk '/^model:/{m=1} m && /^  baseUrlFromSecret:/{print \$2; exit}' \"$chart/values.yaml\" | grep -qx false"
-check "address off (default): the chat agent's address is a value, and the orchestrator's own endpoint is its signer" cfg_has '^      baseUrl: "http://127.0.0.1:8090/openai/v1"$'
+check "address off (default): the chat agent's address is a value, and the orchestrator's own endpoint is the gateway's" cfg_has '^      baseUrl: "https://models.example.invalid/openai/v1"$'
 check "address off (default): no { file } reference to an address anywhere in the configuration" cfg_lacks 'model-base-url'
 check "address off (default): the chat agent's MODEL_BASE_URL is a literal value" chat_base_url_literal
 check "address off (default): nothing of the address's property in the render" lacks 'model_base_url|model-base-url'
@@ -2904,8 +2904,8 @@ refused "a provisioner credential with no address" -f "$prov_values" --set orche
 refused "a provisioner credential with no PKI role" -f "$prov_values" --set orchestrator.provisioner.credentials.pkiRole=
 # ---- The provisioner's pod identity and CA bundles (ANR-810, ADR 0041 amended 2026-11-29) --------------------------------------
 provid_values="$chart/tests/provisioner-identity.values.yaml"
-render
-check "provisioner identity off by default: no service account object, no serviceAccountName, no projected token, no CA mount" lacks 'kind: ServiceAccount|serviceAccountName|serviceAccountToken|provisioner-token|provisioner-ca-'
+render --set orchestrator.leaf.enabled=false --set 'orchestrator.tasks.baseUrl=' --set 'orchestrator.tasks.title.model=' --set 'orchestrator.tasks.description.model='
+check "provisioner identity off by default: no projected token (the leaf is off too), no CA mount" lacks 'serviceAccountToken|provisioner-token|provisioner-ca-'
 check "provisioner identity off by default: the pod still automounts no API token" has '^      automountServiceAccountToken: false$'
 check "values.yaml: orchestrator.provisioner.caBundles is empty by default" sh -c "awk '/^  provisioner:/{p=1} p && /^    caBundles:/{print \$2; exit}' \"$chart/values.yaml\" | grep -qx '\[\]'"
 render -f "$prov_values"
@@ -2921,7 +2921,7 @@ check "provisioner identity on: the config names the two CA files and the token 
 check "provisioner identity on: each CA is mounted at exactly the path the config names (one a ConfigMap, one a Secret)" out_all '^            - name: provisioner-ca-0$' '^              mountPath: "/etc/orchestrator-ca/openbao/ca.crt"$' '^            - name: provisioner-ca-1$' '^              mountPath: "/etc/orchestrator-ca/platform/ca.crt"$' '^            name: "another-ca-bundle"$' '^                - key: "openbao-ca.crt"$|^              - key: "openbao-ca.crt"$' '^            secretName: "platform-listener-ca"$'
 check "provisioner identity on: the CA mounts are read-only subPath files" count '^              subPath: "ca.crt"$' 2
 check "provisioner identity on: every secret key of the configuration is still a reference" test -z "$(plain_secret_in_config)"
-render -f "$prov_values" --set orchestrator.provisioner.serviceAccount.name=aas-orch --set orchestrator.provisioner.serviceAccount.create=false --set orchestrator.provisioner.token.audience=bao --set orchestrator.provisioner.token.expirationSeconds=900
+render -f "$prov_values" --set orchestrator.serviceAccount.name=aas-orch --set orchestrator.serviceAccount.create=false --set orchestrator.provisioner.token.audience=bao --set orchestrator.provisioner.token.expirationSeconds=900
 check "provisioner identity: the name, the audience and the lifetime are settable, and create=false renders no ServiceAccount" sh -c "grep -Eq '^      serviceAccountName: \"aas-orch\"\$' '$out' && grep -Eq '^                  audience: \"bao\"\$' '$out' && grep -Eq '^                  expirationSeconds: 900\$' '$out' && ! grep -Eq '^kind: ServiceAccount\$' '$out'"
 refused_says "no orchestrator.provisioner.caBundles entry mounts a file there" "a caFile with no mount" -f "$prov_values" --set orchestrator.provisioner.credentials.caFile=/etc/orchestrator-ca/openbao/ca.crt
 refused_says "no orchestrator.provisioner.caBundles entry mounts a file there" "a serverCaFile with no mount" -f "$prov_values" --set orchestrator.provisioner.credentials.serverCaFile=/etc/orchestrator-ca/platform/ca.crt
@@ -2936,9 +2936,35 @@ refused_says "which the orchestrator pod mounts for something else" "a CA bundle
 refused_says "twice" "two CA bundles at one path" -f "$prov_values" -f "$provid_values" --set orchestrator.provisioner.caBundles[1].path=/etc/orchestrator-ca/openbao/ca.crt --set orchestrator.provisioner.credentials.serverCaFile=/etc/orchestrator-ca/openbao/ca.crt
 refused_says "caBundles are set" "CA bundles with no provisioner url" -f "$provid_values"
 refused_says "is set by the chart" "a serviceAccountTokenFile of the deployer's" -f "$prov_values" --set orchestrator.provisioner.credentials.serviceAccountTokenFile=/var/run/secrets/kubernetes.io/serviceaccount/token
-refused_says "serviceAccount.name must be a DNS-1123 name" "a service account name that is not a DNS name" -f "$prov_values" --set orchestrator.provisioner.serviceAccount.name=Not_A_Name
+refused_says "serviceAccount.name must be a DNS-1123 name" "a service account name that is not a DNS name" -f "$prov_values" --set orchestrator.serviceAccount.name=Not_A_Name
+refused_says "moved to orchestrator.serviceAccount" "the provisioner's old service account key" -f "$prov_values" --set orchestrator.provisioner.serviceAccount.name=orchestrator
 refused_says "token.expirationSeconds must be 600 to 86400" "a projected token that lives 60 seconds" -f "$prov_values" --set orchestrator.provisioner.token.expirationSeconds=60
 refused_says "token.audience must be one word" "an empty token audience" -f "$prov_values" --set orchestrator.provisioner.token.audience=
+# ---- The orchestrator's own service account and signing leaf (ADR 0126) ---------------------------------------------------------
+render
+config_of config.yaml "$cfg"
+check "leaf on (the netcup values): the orchestrator runs as its own service account, never the default, and never automounts the API token" out_all '^      automountServiceAccountToken: false$' '^      serviceAccountName: "orchestrator"$'
+check "leaf on: the ServiceAccount is made, named as the identity provider's allow-list must name it, with automount off" out_all '^kind: ServiceAccount$' '^  name: "orchestrator"$' '^automountServiceAccountToken: false$'
+check "leaf on: ONE projected token for the identity provider's audience, 600 seconds, at the default token path" out_all '^        - name: leaf-token$' '^                  audience: "another-idp"$' '^                  expirationSeconds: 600$' '^                  path: token$' '^              mountPath: /var/run/secrets/another/issuer$'
+check "leaf on: the configuration asks the issuer, writes no key and no token path" cfg_all '^leaf:$' '^  source: issuer$' '^  issuerUrl: "http://another-idp.another-idp.svc.cluster.local:8091"$' '^  issuerAudience: "another-idp"$'
+check "leaf on: the configuration names no key file, no chain file and no token" sh -c "! grep -Eq 'keyFile|chainFile|tokenPath|PRIVATE' '$cfg'"
+orch_ready_path() { doc Deployment another-agentic-orchestrator | awk '/readinessProbe:/{r=1} r && /path:/{print $2; exit}' | grep -qx '/readyz'; }
+check "leaf on: the readiness probe is /readyz (503 until the leaf arrives)" orch_ready_path
+render --set orchestrator.leaf.enabled=false --set 'orchestrator.tasks.baseUrl=' --set 'orchestrator.tasks.title.model=' --set 'orchestrator.tasks.description.model='
+config_of config.yaml "$cfg"
+check "leaf off (default): no leaf token, no leaf in the configuration" sh -c "! grep -Eq 'leaf-token|another-idp' '$out' && ! grep -Eq '^leaf:' '$cfg'"
+check "leaf off: the pod still runs as its own service account" out_all '^      serviceAccountName: "orchestrator"$' '^kind: ServiceAccount$'
+check "values.yaml: orchestrator.leaf.enabled is false by default, and its audience is another-idp" sh -c "awk '/^orchestrator:/{o=1} o && /^  leaf:/{l=1} l && /^    enabled:/{print \$2; exit}' \"$chart/values.yaml\" | grep -qx false && awk '/^orchestrator:/{o=1} o && /^  leaf:/{l=1} l && /^    audience:/{print \$2; exit}' \"$chart/values.yaml\" | grep -qx another-idp"
+render --set orchestrator.serviceAccount.name=aas-orch --set orchestrator.serviceAccount.create=false --set orchestrator.leaf.audience=idp --set orchestrator.leaf.issuerUrl=https://idp.example.svc
+config_of config.yaml "$cfg"
+check "leaf: the service account's name, its creation, the audience and the address are settable" sh -c "grep -Eq '^      serviceAccountName: \"aas-orch\"\$' '$out' && ! grep -Eq '^kind: ServiceAccount\$' '$out' && grep -Eq '^                  audience: \"idp\"\$' '$out' && grep -Eq '^  issuerUrl: \"https://idp.example.svc\"\$' '$cfg' && grep -Eq '^  issuerAudience: \"idp\"\$' '$cfg'"
+refused_says "orchestrator.leaf.issuerUrl must be the identity provider's in-cluster http(s) address" "a leaf with no issuer address" --set orchestrator.leaf.issuerUrl=
+refused_says "orchestrator.leaf.issuerUrl must be the identity provider's in-cluster http(s) address" "a leaf whose issuer address carries a credential" --set orchestrator.leaf.issuerUrl=http://user:pw@idp.svc
+refused_says "orchestrator.leaf.audience must be one word" "a leaf with an empty audience" --set orchestrator.leaf.audience=
+refused_says "orchestrator.serviceAccount.name must be a DNS-1123 name" "an orchestrator service account name that is not a DNS name" --set orchestrator.serviceAccount.name=Not_A_Name
+refused_says "orchestrator.leaf.enabled is false" "utility model calls with no leaf to sign them" --set orchestrator.leaf.enabled=false --set orchestrator.leaf.issuerUrl=
+refused_says "a signing proxy beside the pod" "a signing proxy for utility calls (a loopback address)" --set orchestrator.tasks.baseUrl=http://127.0.0.1:8090/openai/v1
+refused_says "a signing proxy beside the pod" "a signing proxy for utility calls (localhost)" --set orchestrator.tasks.baseUrl=http://localhost:8090/openai/v1
 # ---- A person's own coder on dac-plane (ADR 0124): off by default, on by values; needs an image built with ORCH_FEATURES=provisioner-dac-plane ----
 dac_values="$chart/tests/dac-plane.values.yaml"
 dacp_values="$chart/tests/dac-plane-property.values.yaml"
