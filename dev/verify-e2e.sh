@@ -38,12 +38,12 @@
 set -eu
 
 BASE_URL=${BASE_URL:-http://127.0.0.1:8080}
-export RPC_BASE=$BASE_URL
+export RPC_BASE="$BASE_URL"
 AGENT_ID=${AGENT_ID:-mock-coder-gated}
 AUTH_EMAIL=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$AUTH_EMAIL")
-export RPC_AUTH=$id_header
+export RPC_AUTH="$id_header"
 # shellcheck disable=SC1091
 . "$(dirname "$0")/lib/rpc.sh"
 TIMEOUT=${TIMEOUT:-90}

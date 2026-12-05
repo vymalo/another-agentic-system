@@ -49,28 +49,12 @@
 		}
 	}
 
-	# The public procedures (ADR 0125, `/public/rpc/procedure.<name>`, `public.cstack`): where a browser signs in, a public link and
-	# its history and stream. A POST that carries no sign-in: the identity is dropped, and the orchestrator limits the rate per link and in all.
-	# Streams are not buffered; the request is, as for the AG-UI run route.
+	# The public procedures (ADR 0125, `POST /public/rpc/procedure.<name>`): a public link, its history and its stream (no buffering of the response).
 	@publicRpc {
 		method POST
 		path /public/rpc/*
 	}
 	handle @publicRpc {
-		reverse_proxy orchestrator:8080 {
-			header_up -Authorization
-			header_up -X-Auth-Request-Email
-			flush_interval -1
-			request_buffers 8MiB
-		}
-	}
-
-	# The AG-UI replay and follow of a shared thread (a server-sent event stream: no buffering of the response).
-	@publicAgui {
-		method GET HEAD
-		path /agui/public/shared/*
-	}
-	handle @publicAgui {
 		reverse_proxy orchestrator:8080 {
 			header_up -Authorization
 			header_up -X-Auth-Request-Email
@@ -143,8 +127,7 @@
 	# buffering of the response either. The REQUEST is buffered (`request_buffers`, here and on /mcp and /webhooks/*): see the note at
 	# the end of this file. `forward_auth` sends no body to oauth2-proxy (its request is a GET), so the body is still there for this proxy.
 	# `/agui/*` is no route of the orchestrator any more (a 404 behind sign-in); it is listed until the web calls `/rpc` alone.
-	@chatApi path /agui/* /rpc/*
-	handle @chatApi {
+	handle /rpc/* {
 		# The client's Authorization header is dropped and replaced by the one oauth2-proxy answers with, or the request is refused here.
 		forward_auth oauth2-proxy:4180 {
 			uri /oauth2/auth

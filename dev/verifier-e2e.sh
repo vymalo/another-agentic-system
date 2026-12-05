@@ -37,13 +37,13 @@
 set -eu
 
 BASE_URL=${BASE_URL:-http://127.0.0.1:8080}
-export RPC_BASE=$BASE_URL
+export RPC_BASE="$BASE_URL"
 AGENT_ID=${AGENT_ID:-mock-coder-verified}
 VERIFIER_URL=${VERIFIER_URL:-http://127.0.0.1:8083}
 AUTH_EMAIL=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$AUTH_EMAIL")
-export RPC_AUTH=$id_header
+export RPC_AUTH="$id_header"
 # shellcheck disable=SC1091
 . "$(dirname "$0")/lib/rpc.sh"
 TIMEOUT=${TIMEOUT:-90}
@@ -61,10 +61,6 @@ expect() { # expect DESCRIPTION ACTUAL EXPECTED
     echo "FAIL  $1: expected '$3', got '$2'" >&2
     fail=1
   fi
-}
-
-api() { # api PATH: GET on the resource API
-  curl -fsS -H "$id_header" "$BASE_URL$1"
 }
 
 # run_input THREAD TEXT [GATE_JSON]: a RunAgentInput, with the gate request in forwardedProps when given.

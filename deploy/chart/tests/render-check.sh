@@ -826,7 +826,7 @@ no_other_user_tool_path() {
   [ "$(caddyfile | grep -Ec 'user-tool-servers')" -eq 1 ] && caddyfile | grep -Eq "^${T}${T}path /api/user-tool-servers/oauth/callback\$"
 }
 oauth_callback_first() {
-  caddyfile | grep -E "^${T}handle " | awk '{ o = o $2 "|" } END { exit (o ~ /@oauthCallback.*\/api\/\*.*\/agui\/\*/) ? 0 : 1 }'
+  caddyfile | grep -E "^${T}handle " | awk '{ o = o $2 "|" } END { exit (o ~ /@oauthCallback.*\/api\/\*.*\/rpc\/\*/) ? 0 : 1 }'
 }
 # dev/Caddyfile (the edge dev/user-tools-e2e.sh runs against) has the same block, line for line, with its upstream's name.
 oauth_callback_region() {
@@ -844,7 +844,7 @@ dev_has_the_chart_oauth_callback() {
 sharing_off_everywhere() { ! grep -Ev '^ *#' "$out" | grep -Eq 'sharing_secret|sharing-secret|thread\.share|public/shared'; }
 public_paths() { caddyfile | grep -E "^${T}${T}path " | sed "s/^${T}${T}path //" | sort | tr '\n' '|'; }
 public_blocks_ok() {
-  for m in @publicApi @publicAgui @publicWeb; do
+  for m in @publicApi @publicRpc @publicWeb; do
     b=$(handle_block "$m")
     [ -n "$b" ] || return 1
     printf '%s\n' "$b" | grep -Fq 'header_up -Authorization' || return 1
@@ -853,10 +853,10 @@ public_blocks_ok() {
   done
 }
 public_first() {
-  caddyfile | grep -E "^${T}handle " | awk '{ o = o $2 "|" } END { exit (o ~ /@publicApi.*@publicAgui.*@publicWeb.*\/api\/\*.*\/agui\/\*/) ? 0 : 1 }'
+  caddyfile | grep -E "^${T}handle " | awk '{ o = o $2 "|" } END { exit (o ~ /@publicApi.*@publicRpc.*@publicWeb.*\/api\/\*.*\/rpc\/\*/) ? 0 : 1 }'
 }
 public_targets() {
-  handle_block @publicApi | grep -Fq 'another-agentic-orchestrator:8080' && handle_block @publicAgui | grep -Fq 'another-agentic-orchestrator:8080' &&
+  handle_block @publicApi | grep -Fq 'another-agentic-orchestrator:8080' && handle_block @publicRpc | grep -Fq 'another-agentic-orchestrator:8080' &&
     handle_block @publicWeb | grep -Fq 'another-agentic-web:3000' && ! handle_block @publicWeb | grep -Fq 'oauth2-proxy'
 }
 no_other_surface() { caddyfile | grep -Fq 'handle /thread-tools/*' && ! caddyfile | grep -Eq 'handle (/mcp|/webhooks)'; }
@@ -909,12 +909,12 @@ matcher_is() {
   [ "$_got" = "$_want" ]
 }
 public_streams_unbuffered() {
-  for m in @publicApi @publicAgui; do
+  for m in @publicApi @publicRpc; do
     in_block "$m" 'flush_interval -1' && in_block "$m" 'header_up -Authorization' && in_block "$m" 'header_up -X-Auth-Request-Email' || return 1
   done
 }
 public_buffering() {
-  in_block @publicAgui 'request_buffers 8MiB' && not_in_block @publicApi 'request_buffers' && not_in_block @publicWeb 'request_buffers|flush_interval'
+  in_block @publicRpc 'request_buffers 8MiB' && not_in_block @publicApi 'request_buffers' && not_in_block @publicWeb 'request_buffers|flush_interval'
 }
 
 # Off (the default): the render has no trace of sharing.
@@ -925,11 +925,11 @@ check "sharing off (default): no sharing secret, permission or public route anyw
 check "sharing off (default): the edge has no public route (no header stripped, no /s/, no public/shared)" edge_has_no_public_route
 check "sharing off (default): eight handle blocks in the Caddyfile (health, oauth2, thread-tools, config.json, the OAuth callback, api, agui, the web)" test "$(n_handles)" -eq 8
 check "sharing off (default): only the health check, oauth2-proxy's own routes, the thread tools' 404, config.json and the OAuth callback skip forward_auth" test "$(handles_by_auth without)" = '/edge-healthz|/oauth2/*|/thread-tools/*|@runtimeConfig|@oauthCallback|'
-check "sharing off (default): the API, the AG-UI route and the web are what asks oauth2-proxy" test "$(handles_by_auth with)" = '/api/*|/agui/*|(web)|'
+check "sharing off (default): the API, the AG-UI route and the web are what asks oauth2-proxy" test "$(handles_by_auth with)" = '/api/*|/rpc/*|(web)|'
 check "edge mode: /config.json (the web's runtime configuration) is read with no sign-in, GET and HEAD only, from the web" runtime_config_public
 check "edge mode: the OAuth callback of a person's own MCP server is read with no sign-in, GET of its one path only, from the orchestrator, carrying no identity" oauth_callback_exact
 check "edge mode: no other path under /api/user-tool-servers is public (the callback is the one the file names)" no_other_user_tool_path
-check "edge mode: the OAuth callback comes before /api/* and /agui/*, so that Caddy takes it first" oauth_callback_first
+check "edge mode: the OAuth callback comes before /api/* and /rpc/*, so that Caddy takes it first" oauth_callback_first
 check "edge mode: dev/Caddyfile has the same OAuth callback block, line for line (the dev edge of dev/user-tools-e2e.sh)" dev_has_the_chart_oauth_callback
 check "values.yaml: sharing.mode is disabled by default" sh -c "awk '/^sharing:/{m=1} m && /^  mode:/{print \$2; exit}' '$chart/values.yaml' | grep -qx disabled"
 cp "$out" "$out.off"
@@ -970,17 +970,17 @@ check "sharing public: every secret key of the configuration is a reference" tes
 check "sharing public: no token-looking value in the render, no secret-named literal" sh -c "! grep -Eq '(ghp_|github_pat_|sk-[A-Za-z0-9]{8}|-----BEGIN|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{20})' '$out'"
 check "sharing public: no secret-named environment variable has a literal value" fails literal_secret_env
 check "sharing public: eleven handle blocks: the eight, and the three public ones, no fourth" test "$(n_handles)" -eq 11
-check "sharing public: the public routes are exactly the page and its files, /api/public/shared/* and /agui/public/shared/*, the OAuth callback and config.json" test "$(public_paths)" = '/agui/public/shared/*|/api/public/shared/*|/api/user-tool-servers/oauth/callback|/config.json|/s/* /_next/static/* /favicon.ico /icon.svg /apple-icon.png /manifest.webmanifest /brand/*|'
-check "sharing public: three public blocks and config.json's, each GET and HEAD only" test "$(caddyfile | grep -Ec "^${T}${T}method GET HEAD\$")" -eq 4
+check "sharing public: the public routes are exactly the page and its files, /api/public/shared/* and /public/rpc/*, the OAuth callback and config.json" test "$(public_paths)" = '/api/public/shared/*|/api/user-tool-servers/oauth/callback|/config.json|/public/rpc/*|/s/* /_next/static/* /favicon.ico /icon.svg /apple-icon.png /manifest.webmanifest /brand/*|'
+check "sharing public: the link's file, the page and config.json are GET and HEAD only (three), and the public procedures are POST only (one)" test "$(caddyfile | grep -Ec "^${T}${T}method GET HEAD\$")" -eq 3 -a "$(caddyfile | grep -Ec "^${T}${T}method POST\$")" -eq 1
 check "sharing public: each public block drops the client's Authorization and X-Auth-Request-Email, and asks no sign-in" public_blocks_ok
-check "sharing public: the public blocks come before /api/*, /agui/* and the catch-all (Caddy takes the first match)" public_first
+check "sharing public: the public blocks come before /api/*, /rpc/* and the catch-all (Caddy takes the first match)" public_first
 check "sharing public: the three protected routes still ask oauth2-proxy (forward_auth, copy_headers: three, as without sharing)" count '^\s+copy_headers Authorization$' 3
 check "sharing public: the public API goes to the orchestrator and the page to the web, nothing to oauth2-proxy" public_targets
 check "sharing public: the thread tools are still not routed, nor /mcp, nor webhooks" no_other_surface
-check "sharing public: ONLY the health check, oauth2-proxy's own routes, the thread tools' 404, config.json, the OAuth callback and the three public links skip forward_auth" test "$(handles_by_auth without)" = '/edge-healthz|/oauth2/*|/thread-tools/*|@runtimeConfig|@oauthCallback|@publicApi|@publicAgui|@publicWeb|'
-check "sharing public: the API, the AG-UI route and the web are still what asks oauth2-proxy" test "$(handles_by_auth with)" = '/api/*|/agui/*|(web)|'
+check "sharing public: ONLY the health check, oauth2-proxy's own routes, the thread tools' 404, config.json, the OAuth callback and the three public links skip forward_auth" test "$(handles_by_auth without)" = '/edge-healthz|/oauth2/*|/thread-tools/*|@runtimeConfig|@oauthCallback|@publicApi|@publicRpc|@publicWeb|'
+check "sharing public: the API, the AG-UI route and the web are still what asks oauth2-proxy" test "$(handles_by_auth with)" = '/api/*|/rpc/*|(web)|'
 check "sharing public: @publicApi is GET and HEAD of /api/public/shared/* and of nothing else" matcher_is @publicApi 'method GET HEAD' 'path /api/public/shared/*'
-check "sharing public: @publicAgui is GET and HEAD of /agui/public/shared/* and of nothing else" matcher_is @publicAgui 'method GET HEAD' 'path /agui/public/shared/*'
+check "sharing public: @publicRpc is GET and HEAD of /agui/public/shared/* and of nothing else" matcher_is @publicRpc 'method POST' 'path /public/rpc/*'
 check "sharing public: @publicWeb is GET and HEAD of the page and the web's files and of nothing else" matcher_is @publicWeb 'method GET HEAD' 'path /s/* /_next/static/* /favicon.ico /icon.svg /apple-icon.png /manifest.webmanifest /brand/*'
 check "sharing public: the public API and the stream drop both identity headers and are not buffered (flush_interval -1)" public_streams_unbuffered
 check "sharing public: the stream's request is buffered like the other stream routes' (request_buffers 8MiB), the page's block has none of that" public_buffering
@@ -1135,7 +1135,7 @@ check "the cookie store does not ask for the Redis's property, image or memory b
 # behind it.
 web_args() { awk '/^kind: Deployment$/ { d = 1 } /^---$/ { d = 0 } d' "$out" | awk '/^  name: another-agentic-web$/ { w = 1 } w'; }
 browser_order() { # the public auth route and the DPoP routes are declared before the routes they would otherwise fall into
-  caddyfile | grep -E "^${T}handle " | awk '{ o = o $2 "|" } END { exit (o ~ /@publicAuth.*@dpopApi.*@dpopAgui.*\/api\/\*.*\/agui\/\*/) ? 0 : 1 }'
+  caddyfile | grep -E "^${T}handle " | awk '{ o = o $2 "|" } END { exit (o ~ /@publicAuth.*@dpopApi.*@dpopAgui.*\/api\/\*.*\/rpc\/\*/) ? 0 : 1 }'
 }
 dpop_blocks_ok() { # to the orchestrator, no sign-in, X-Auth-Request-Email removed, Authorization and DPoP left alone
   for m in @dpopApi @dpopAgui; do
@@ -1169,28 +1169,28 @@ check "browser on: still a production, jwt, fail-closed configuration with the s
 check "browser on: every secret key of the configuration is still a reference" test -z "$(plain_secret_in_config)"
 check "browser on: eleven handle blocks: the eight, the public auth route and the two DPoP ones, no twelfth" test "$(n_handles)" -eq 11
 check "browser on: the handles that skip forward_auth are the five of before, the public auth route, the two DPoP routes and the web's pages, and no other" test "$(handles_by_auth without)" = '/edge-healthz|/oauth2/*|/thread-tools/*|@runtimeConfig|@oauthCallback|@publicAuth|@dpopApi|@dpopAgui|(web)|'
-check "browser on: /api/* and /agui/* are what still asks oauth2-proxy" test "$(handles_by_auth with)" = '/api/*|/agui/*|'
+check "browser on: /api/* and /rpc/* are what still asks oauth2-proxy" test "$(handles_by_auth with)" = '/api/*|/rpc/*|'
 check "browser mode: /config.json is read with no sign-in too" runtime_config_public
 check "browser on: the DPoP matcher of /api/*" matcher_has @dpopApi 'path /api/*'
 check "browser on: ... and its header is Authorization: DPoP *" matcher_has @dpopApi 'header Authorization "DPoP *"'
-check "browser on: the DPoP matcher of /agui/*" matcher_has @dpopAgui 'path /agui/*'
+check "browser on: the DPoP matcher of /rpc/*" matcher_has @dpopAgui 'path /rpc/*'
 check "browser on: ... and its header is Authorization: DPoP *" matcher_has @dpopAgui 'header Authorization "DPoP *"'
 check "browser on: the DPoP routes go to the orchestrator, remove X-Auth-Request-Email and never touch Authorization or DPoP, no oauth2-proxy" dpop_blocks_ok
 check "browser on: ... the AG-UI one buffers 8MiB" in_block @dpopAgui 'request_buffers 8MiB'
 check "browser on: ... and streams" in_block @dpopAgui 'flush_interval -1'
 check "browser on: ... the API one streams" in_block @dpopApi 'flush_interval -1'
-check "browser on: /api/public/auth is GET and HEAD only" matcher_has @publicAuth 'method GET HEAD'
-check "browser on: ... exactly that path" matcher_has @publicAuth 'path /api/public/auth'
+check "browser on: /public/rpc/* is POST only" matcher_has @publicAuth 'method POST'
+check "browser on: ... exactly that path" matcher_has @publicAuth 'path /public/rpc/*'
 check "browser on: ... Authorization removed" in_block @publicAuth 'header_up -Authorization'
 check "browser on: ... X-Auth-Request-Email removed" in_block @publicAuth 'header_up -X-Auth-Request-Email'
 check "browser on: ... to the orchestrator" in_block @publicAuth 'another-agentic-orchestrator:8080'
 check "browser on: ... with no sign-in" not_in_block @publicAuth 'forward_auth|copy_headers|oauth2-proxy'
-check "browser on: those three routes are declared before /api/* and /agui/*" browser_order
+check "browser on: those three routes are declared before /api/* and /rpc/*" browser_order
 check "browser on: the web's catch-all goes to the web" catch_all_is_web
 check "browser on: ... with no forward_auth, no redirect to sign in, no oauth2-proxy" not_in_block '' 'forward_auth|/oauth2/start|copy_headers|oauth2-proxy'
 check "browser on: ... Authorization removed" in_block '' 'header_up -Authorization'
 check "browser on: ... X-Auth-Request-Email removed" in_block '' 'header_up -X-Auth-Request-Email'
-check "browser on: /api/* and /agui/* are still behind forward_auth for what is not DPoP (two copy_headers, none for the web)" count '^\s+copy_headers Authorization$' 2
+check "browser on: /api/* and /rpc/* are still behind forward_auth for what is not DPoP (two copy_headers, none for the web)" count '^\s+copy_headers Authorization$' 2
 check "browser on: /oauth2/* is still routed to oauth2-proxy (a cookie of before ends where it began)" has 'handle /oauth2/\*'
 check "browser on: the thread tools are still answered 404 and no MCP or webhook route exists" no_other_surface
 csp_origin_ok() { web_args | grep -A1 -F 'name: WEB_CSP_CONNECT_SRC' | grep -Fq 'value: "https://auth.verif.fyi"'; }
@@ -1209,12 +1209,12 @@ check "browser on: the client id and the scope are values" cfg_all '^    clientI
 render --set auth.browser.enabled=true --set sharing.mode=public
 check "browser on with public sharing: fourteen handle blocks (the eight, the three public links, the three of the browser)" test "$(n_handles)" -eq 14
 check "browser on with public sharing: the public links keep their own routes, stripped of identity" public_blocks_ok
-check "browser on with public sharing: the handles that skip forward_auth are those of the two features and no other" test "$(handles_by_auth without)" = '/edge-healthz|/oauth2/*|/thread-tools/*|@runtimeConfig|@oauthCallback|@publicApi|@publicAgui|@publicWeb|@publicAuth|@dpopApi|@dpopAgui|(web)|'
+check "browser on with public sharing: the handles that skip forward_auth are those of the two features and no other" test "$(handles_by_auth without)" = '/edge-healthz|/oauth2/*|/thread-tools/*|@runtimeConfig|@oauthCallback|@publicApi|@publicRpc|@publicWeb|@publicAuth|@dpopApi|@dpopAgui|(web)|'
 check "browser on with public sharing: dev/Caddyfile still has the same three public blocks" dev_has_the_chart_public_blocks
 all_public_first() {
-  caddyfile | grep -E "^${T}handle " | awk '{ o = o $2 "|" } END { exit (o ~ /@publicApi.*@publicAgui.*@publicWeb.*@publicAuth.*@dpopApi.*@dpopAgui.*\/api\/\*.*\/agui\/\*/) ? 0 : 1 }'
+  caddyfile | grep -E "^${T}handle " | awk '{ o = o $2 "|" } END { exit (o ~ /@publicApi.*@publicRpc.*@publicWeb.*@publicAuth.*@dpopApi.*@dpopAgui.*\/api\/\*.*\/rpc\/\*/) ? 0 : 1 }'
 }
-check "browser on with public sharing: the public link routes come first, then the browser's, then /api/* and /agui/*" all_public_first
+check "browser on with public sharing: the public link routes come first, then the browser's, then /api/* and /rpc/*" all_public_first
 render --set auth.browser.enabled=false
 check "browser: turning it off again gives back the default render, byte for byte" cmp -s "$out" "$out.browser-off"
 rm -f "$out.browser-off"
@@ -2077,15 +2077,15 @@ config_of config.yaml "$cfg"
 check "cors on: the orchestrator allows exactly the listed origins (server.cors)" cfg_all '^  cors:$' '^    allowedOrigins:$' '^      - "tauri://localhost"$' '^      - "http://tauri.localhost"$'
 check "cors on: no wildcard origin anywhere" fails grep -Eq 'allowedOrigins:.*\*|- "\*"' "$cfg"
 check "cors on: ... OPTIONS only" matcher_has @preflight 'method OPTIONS'
-check "cors on: ... /api/* and /agui/* only" matcher_has @preflight 'path /api/* /agui/*'
+check "cors on: ... /api/* and /rpc/* only" matcher_has @preflight 'path /api/* /rpc/*'
 check "cors on: ... with an Origin" matcher_has @preflight 'header Origin *'
 check "cors on: ... and an Access-Control-Request-Method" matcher_has @preflight 'header Access-Control-Request-Method *'
 check "cors on: the preflight goes to the orchestrator" in_block @preflight 'another-agentic-orchestrator:8080'
 check "cors on: ... with no sign-in and no credential riding along" not_in_block @preflight 'forward_auth|copy_headers|oauth2-proxy'
 check "cors on: ... Authorization removed" in_block @preflight 'header_up -Authorization'
-preflight_before_api() { caddyfile | grep -E "^${T}handle " | awk '{ o = o $2 "|" } END { exit (o ~ /@preflight.*\/api\/\*.*\/agui\/\*/) ? 0 : 1 }'; }
-check "cors on: the preflight route is declared before /api/* and /agui/*" preflight_before_api
-check "cors on: /api/* and /agui/* are still behind forward_auth for what is neither DPoP nor a preflight" count '^\s+copy_headers Authorization$' 2
+preflight_before_api() { caddyfile | grep -E "^${T}handle " | awk '{ o = o $2 "|" } END { exit (o ~ /@preflight.*\/api\/\*.*\/rpc\/\*/) ? 0 : 1 }'; }
+check "cors on: the preflight route is declared before /api/* and /rpc/*" preflight_before_api
+check "cors on: /api/* and /rpc/* are still behind forward_auth for what is neither DPoP nor a preflight" count '^\s+copy_headers Authorization$' 2
 render --set auth.browser.enabled=true --set-json 'orchestrator.cors.allowedOrigins=[]'
 check "cors: an empty list again gives back the browser render, byte for byte" cmp -s "$out" "$out.cors-off"
 rm -f "$out.cors-off"
