@@ -4419,6 +4419,26 @@ mod tests {
                            "outputTokens": 9100, "totalTokens": 521100}]})
     }
 
+    /// adam-rs ADR 0098: a call that asked for more than the stream carries an `urgency` member
+    /// (`asked`, `mechanism`, `note?`). The orchestrator does not keep it (usage/v1, section 3); the
+    /// report must read as it did without it, so one that carries it is not dropped as invalid.
+    #[test]
+    fn a_report_with_an_urgency_member_is_read_and_the_member_is_ignored() {
+        let mut with = call_report();
+        with["urgency"] = json!({"asked": "bulk", "mechanism": "background",
+                                 "note": {"served": "deferred", "cause": "ceiling"}});
+        let read = |entry| {
+            only(StreamMapper::default().map(usage_update(TaskState::Working, None, entry)))
+        };
+        let (plain, urgent) = (read(call_report()), read(with));
+        assert_eq!(plain.key, urgent.key);
+        assert_eq!(plain.update, urgent.update, "the member changes nothing");
+        assert!(matches!(
+            urgent.update,
+            Some(AgentUpdate::Usage(UsageUpdate::Call(_)))
+        ));
+    }
+
     #[test]
     fn a_working_update_with_a_report_and_no_message_is_the_report_and_nothing_else() {
         let env = only(StreamMapper::default().map(usage_update(

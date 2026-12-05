@@ -112,6 +112,21 @@ After a model call completes (the provider answered, with or without usage), the
 | `inputTokens`, `outputTokens`, `totalTokens` | yes | AG-UI `TokenUsage` accounting: totals; `totalTokens` is the sum of the other two. |
 | `reasoningTokens`, `cachedInputTokens`, `cacheWriteInputTokens` | no | Parts of `outputTokens` / `inputTokens`, never additions. Absent when the provider does not say. |
 | `contextWindow` | no | The model's context window in tokens, as the deployment configured it. Absent when not configured: the screen then shows totals, not how full. |
+| `urgency` | no | Present only when the call asked for more than the stream (a deferred or bulk call). An object, below. An interactive call has no member. |
+
+The `urgency` member (adam-rs ADR 0098, *verified 2026-12-05* in adam-rs `677692c1`: `docs/reference/extensions.md`, the Usage row; `crates/adam-a2a-runtime/src/usage.rs`, `urgency_report` and its tests) is `{"asked", "mechanism", "note"?}`. Every word is the lower-case, snake_case word of the agent's own type, so a value added later is spelled the same way: read it as text and do not reject one you do not know.
+
+| Member | Required | Values |
+|---|---|---|
+| `asked` | yes | `interactive`, `deferred`, `bulk`: the level the call asked for. |
+| `mechanism` | yes | `stream`, `background`, `tier`, `off_peak`, `batch`: how the call was served. |
+| `note` | no | Only when the agent ran the call more immediately, so at more cost, than asked: `{"served", "cause"}`. `served` is a level as in `asked`. `cause` is `ceiling` (the deployment's ceiling is below the level asked), `not_served` (the model client does not serve the level), `retention` (the only mechanism keeps data and the deployment forbids that) or `no_capacity` (a service tier had none, so the call was made again without it). |
+
+```json
+"urgency": {"asked": "bulk", "mechanism": "background", "note": {"served": "deferred", "cause": "ceiling"}}
+```
+
+The orchestrator reads the report and **ignores `urgency`**: it is neither logged, projected nor counted, and a report that carries it is valid (a test in `orchestrator/crates/a2a-mapping`). Showing a call's urgency, or its cost by mechanism, is a later change.
 
 Every count is an integer from 0 to 9007199254740991: a JSON number with no fractional part, `41250.0` included (A2A
 metadata is a protobuf `Struct`, so an SDK hands every number back as a double). A report with a missing required member,
