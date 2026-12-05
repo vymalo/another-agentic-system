@@ -339,7 +339,9 @@ or point BASE_URL (or EDGE_PORT) at the edge you started. See dev/README.md, "Te
 EOF
   exit 2
 fi
-if ! sh "$here/auth-header.sh" "${AUTH_EMAIL:-dev@example.com}" >/dev/null; then
+# id_header is read by dev/lib/rpc.sh, which shellcheck does not follow
+# shellcheck disable=SC2034
+if ! id_header=$(sh "$here/auth-header.sh" "${AUTH_EMAIL:-dev@example.com}"); then
   echo "no token from the mock issuer: is the stack up with the mock-oidc service (docker compose --profile app up -d --build --wait)? See dev/README.md, \"Sign in\"." >&2
   exit 2
 fi
