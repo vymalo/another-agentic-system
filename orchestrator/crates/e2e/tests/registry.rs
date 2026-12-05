@@ -168,6 +168,7 @@ async fn world() -> World {
     let registry = PlatformRegistry::new(
         PlatformConfig::new(platform.url.clone())
             .without_system_proxy()
+            .with_wire(orch_ports::Wire::A2a)
             .with_timeout(Duration::from_secs(2)),
     )
     .unwrap();
