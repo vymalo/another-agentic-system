@@ -113,6 +113,7 @@ orch-surface-webhook = { workspace = true, optional = true }
 orch-window = { workspace = true, features = ["testkit"], optional = true }
 orch-agent-a2a.workspace = true
 orch-model-openai.workspace = true
+orch-leaf.workspace = true
 orch-registry-platform = { workspace = true, optional = true }
 orch-provisioner-platform = { workspace = true, optional = true }
 orch-provisioner-dac-plane = { workspace = true, optional = true }

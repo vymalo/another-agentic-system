@@ -4,7 +4,7 @@ The page for people: [How the orchestrator works](../../docs/orchestrator.md).
 
 ## Crate layout
 
-**Built.** The workspace (`orchestrator/Cargo.toml`, `members = ["crates/*", "bin/*"]`) has thirty-seven
+**Built.** The workspace (`orchestrator/Cargo.toml`, `members = ["crates/*", "bin/*"]`) has thirty-eight
 library crates (two of them test-only, and one a signer for tests) and one binary. Dependencies below are read from the `Cargo.toml` files. Each crate has
 a README with its API, environment and tests; the [workspace README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/README.md#crates)
 has the same map with one line per crate.
@@ -38,6 +38,7 @@ flowchart TB
     token["<b>orch-thread-token</b><br/>the thread-tools token: HS256 JWS,<br/>claims, keys, issuer, vectors"]
     statement["<b>orch-prompt-envelope</b><br/>the person's prompt envelope: p recomputed from the request,<br/>iat window, the binding; no cryptography (ADR 0087)"]
     signed["<b>orch-signed-request</b><br/>the signed requests to a tool server: a COSE_Sign1 claim object,<br/>Ed25519, bound to the request, its thread and its owner (ADR 0080)"]
+    leaf["<b>orch-leaf</b><br/>the orchestrator's own signing leaf (ADR 0126): the holder that renews it, readiness,<br/>and one call signed on the compact signed wire; the key stays in memory"]
     config["<b>orch-config</b><br/>the configuration file: types, JSON Schema,<br/>three-pass validation, secrets by reference"]
     svgclean["<b>orch-svg-clean</b><br/>allow-list sanitizer for SVG<br/>quick-xml, served inline"]
   end
@@ -83,6 +84,8 @@ flowchart TB
   registry --> ports
   toolsmcp --> ports
   toolsmcp --> signed
+  openai --> leaf
+  bin --> leaf
   broker --> ports
   secretspg --> ports
   artfs --> ports

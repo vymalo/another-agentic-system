@@ -15,9 +15,15 @@ model:
 chat:
   model: chat
 orchestrator:
+  # PLACEHOLDER: the identity provider's in-cluster address (ADR 0126). Its allow-list must name `<namespace>/orchestrator`, the
+  # orchestrator's own service account, as a workload of kind `orchestrator`.
+  leaf:
+    enabled: true
+    issuerUrl: http://another-idp.another-idp.svc.cluster.local:8091
   tasks:
-    # PLACEHOLDER: the orchestrator's own another-signer (ADR 0123), which signs its titles' and descriptions' model calls.
-    baseUrl: http://127.0.0.1:8090/openai/v1
+    # PLACEHOLDER: the model gateway (ADR 0123, ADR 0126), up to /openai/v1. The orchestrator signs each title and description call
+    # itself, with its own leaf.
+    baseUrl: https://models.example.invalid/openai/v1
     title:
       model: title
     description:

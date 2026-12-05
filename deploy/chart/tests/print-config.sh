@@ -50,6 +50,10 @@ extract() { # extract <key> <out>
 }
 mkdir -p "$work/etc" "$work/secrets/orchestrator" "$work/secrets/db"
 extract config.yaml "$work/etc/config.yaml"
+# `PRINT_CONFIG_DROP` (CI, deploy.yml): top-level keys a pinned image older than their commit refuses, left out so that it still reads the rest.
+for key in ${PRINT_CONFIG_DROP:-}; do
+  awk -v k="$key:" '$0 == k { skip = 1; next } skip && /^[ ]/ { next } { skip = 0; print }' "$work/etc/config.yaml" > "$work/etc/config.dropped" && mv "$work/etc/config.dropped" "$work/etc/config.yaml"
+done
 if [ "$job" = job ]; then : > "$work/etc/agents.yaml"; else extract agents.yaml "$work/etc/agents.yaml"; fi
 
 # One dummy file per `{ file: /run/secrets/... }` of the configuration (at least 32 bytes: the thread tools' key needs it; a URL

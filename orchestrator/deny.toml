@@ -87,6 +87,12 @@ exceptions = []
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-# The one git repository the workspace names: adam-rs, pinned to a full commit sha in
-# `orchestrator/Cargo.toml` (ADR 0015). A branch or a tag there would fail this check.
-allow-git = ["https://github.com/vymalo/another-adam-rs"]
+# The git repositories the workspace names, each pinned to a full commit sha in `orchestrator/Cargo.toml`: adam-rs
+# (ADR 0015) and the public stream repository (the signing leaf and the compact signed wire, ADR 0126). A branch or a
+# tag there would fail this check.
+allow-git = [
+  "https://github.com/vymalo/another-adam-rs",
+  # The owner approved git dependencies from vaam-apps/adam-stream on 2026-12-05, in these words: "yes, allow deps from
+  # vaam-apps/adam-stream, since they're ours".
+  "https://github.com/vaam-apps/adam-stream",
+]

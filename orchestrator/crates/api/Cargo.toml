@@ -36,6 +36,8 @@ uuid.workspace = true
 # The client of the tests: the calls of the old REST routes, sent as the procedures that replaced them.
 orch-rpc = { workspace = true, features = ["testing"] }
 orch-ports = { workspace = true, features = ["testkit"] }
+# The leaf the readiness follows (`tests/leaf_readiness.rs`, ADR 0126).
+orch-leaf = { workspace = true, features = ["testkit"] }
 # The AG-UI surface and the chat conformance kit over the HTTP home (`tests/chat_kit.rs`,
 # ANR-758); `orch-testsupport` cannot be a dev-dependency here, since it depends on this crate.
 orch-surface-agui.workspace = true

@@ -132,6 +132,10 @@ pub struct Config {
     /// How long threads are kept (`retention.threads.days`, default 90). Absent: 90 days.
     #[serde(default)]
     pub retention: Retention,
+    /// The orchestrator's own signing leaf (ADR 0126): where its certificate comes from, so that it can sign the
+    /// calls it makes in its own name. Absent: no leaf, nothing is signed, and readiness depends on none.
+    #[serde(default)]
+    pub leaf: Leaf,
     /// The OpenAI-compatible endpoints the orchestrator asks itself (ADR 0005, ADR 0035).
     #[serde(default)]
     pub models: Models,
@@ -1428,6 +1432,66 @@ pub struct UsageSandboxPrice {
     pub gib_hour: String,
 }
 
+/// The audience the deployment's identity provider is known by, unless `leaf.issuerAudience` says another.
+pub const DEFAULT_LEAF_AUDIENCE: &str = "another-idp";
+
+/// The file the kubelet projects the service-account token to, unless `leaf.tokenPath` says another.
+pub const DEFAULT_LEAF_TOKEN_PATH: &str = "/var/run/secrets/another/issuer/token";
+
+/// The orchestrator's own signing leaf (ADR 0126, adam-rs ADR 0110): a certificate of kind `orchestrator` for a key
+/// that is made in memory at start and never written. With a source, `/readyz` is 503 until the first leaf arrives
+/// and after the last one ended, and the utility model calls and the calls to the agents of the deployment are signed
+/// with it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Leaf {
+    /// Where the leaf comes from (default `none`).
+    #[serde(default)]
+    pub source: LeafSourceKind,
+    /// `issuer`, required: the identity provider's in-cluster address, an absolute `http` or `https` URL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer_url: Option<String>,
+    /// `issuer`: the identity provider's name, the audience of the projected token (default `another-idp`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer_audience: Option<String>,
+    /// `issuer`: the file the kubelet projects the token to, read at every request because the kubelet rotates it
+    /// (default `/var/run/secrets/another/issuer/token`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token_path: Option<String>,
+    /// `files`, required: a PEM certificate chain, the leaf first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chain_file: Option<String>,
+    /// `files`, required: the leaf's PKCS#8 private key, PEM. For tests and operators with their own tooling: the
+    /// `issuer` source never writes a key anywhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_file: Option<String>,
+}
+
+/// Where the orchestrator's leaf comes from (`leaf.source`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LeafSourceKind {
+    /// No leaf: nothing is signed, and readiness depends on none. A local run.
+    #[default]
+    None,
+    /// The deployment's identity provider issues it, for a certificate request and the pod's projected
+    /// service-account token.
+    Issuer,
+    /// A chain and a key read from files.
+    Files,
+}
+
+impl LeafSourceKind {
+    /// The name used in the file.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Issuer => "issuer",
+            Self::Files => "files",
+        }
+    }
+}
+
 /// The model endpoints.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1438,9 +1502,9 @@ pub struct Models {
     pub endpoints: BTreeMap<String, Endpoint>,
 }
 
-/// An OpenAI-compatible Responses endpoint (ADR 0005, ADR 0123). It has no key and no bearer: a
-/// call carries the person's signed prompt, and in a deployment the base URL is the
-/// orchestrator's own signer, which adds the workload signature.
+/// An OpenAI-compatible Responses endpoint (ADR 0005, ADR 0123, ADR 0126). It has no key and no
+/// bearer: a call carries the person's signed prompt, and the orchestrator signs it in process with
+/// its own leaf (`leaf`). The base URL is the model gateway, never a signing proxy.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Endpoint {

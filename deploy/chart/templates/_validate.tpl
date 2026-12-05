@@ -283,16 +283,9 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- if hasKey $cred "serviceAccountTokenFile" -}}
 {{- fail "orchestrator.provisioner.credentials.serviceAccountTokenFile is set by the chart (the projected token it mounts): remove it, and set orchestrator.provisioner.token.audience for the audience" -}}
 {{- end -}}
-{{- $sa := $prov.serviceAccount -}}
 {{- $tok := $prov.token -}}
-{{- if not (and (kindIs "map" $sa) (kindIs "map" $tok)) -}}
-{{- fail "orchestrator.provisioner.serviceAccount and .token must be maps" -}}
-{{- end -}}
-{{- if not (and (kindIs "string" $sa.name) (regexMatch "^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$" $sa.name)) -}}
-{{- fail (printf "orchestrator.provisioner.serviceAccount.name must be a DNS-1123 name (lower-case letters, digits, '-' and '.'), got %q" (toString $sa.name)) -}}
-{{- end -}}
-{{- if not (kindIs "bool" $sa.create) -}}
-{{- fail "orchestrator.provisioner.serviceAccount.create must be true or false" -}}
+{{- if not (kindIs "map" $tok) -}}
+{{- fail "orchestrator.provisioner.token must be a map" -}}
 {{- end -}}
 {{- if not (and (kindIs "string" $tok.audience) (regexMatch "^[^\\s]{1,253}$" $tok.audience)) -}}
 {{- fail (printf "orchestrator.provisioner.token.audience must be one word of 1 to 253 characters (the audience of OpenBao's Kubernetes auth role), got %q" (toString $tok.audience)) -}}
@@ -971,12 +964,47 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if and .Values.model.baseUrlFromSecret .Values.externalSecrets.enabled (not .Values.externalSecrets.properties.modelBaseUrl) -}}
 {{- fail "model.baseUrlFromSecret needs externalSecrets.properties.modelBaseUrl: the property of the AWS secret that holds the address (model_base_url)" -}}
 {{- end -}}
-{{- /* The orchestrator's own model calls (ADR 0123): its own another-signer, never the model's address, and no key. */ -}}
+{{- /* The orchestrator's own service account and signing leaf (ADR 0126). The provisioner's service account moved to
+       `orchestrator.serviceAccount`: a value left under the old key would be silently ignored, so it is refused. */ -}}
+{{- if hasKey .Values.orchestrator.provisioner "serviceAccount" -}}
+{{- fail "orchestrator.provisioner.serviceAccount moved to orchestrator.serviceAccount (ADR 0126): the orchestrator's pods run as one service account of their own, whatever is on" -}}
+{{- end -}}
+{{- $sa := .Values.orchestrator.serviceAccount -}}
+{{- if not (kindIs "map" $sa) -}}
+{{- fail "orchestrator.serviceAccount must be a map of create, name and annotations" -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $sa.name) (regexMatch "^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$" $sa.name)) -}}
+{{- fail (printf "orchestrator.serviceAccount.name must be a DNS-1123 name (lower-case letters, digits, '-' and '.'), got %q" (toString $sa.name)) -}}
+{{- end -}}
+{{- if not (kindIs "bool" $sa.create) -}}
+{{- fail "orchestrator.serviceAccount.create must be true or false" -}}
+{{- end -}}
+{{- $leaf := .Values.orchestrator.leaf -}}
+{{- if not (and (kindIs "map" $leaf) (kindIs "bool" $leaf.enabled)) -}}
+{{- fail "orchestrator.leaf must be a map, and orchestrator.leaf.enabled true or false" -}}
+{{- end -}}
+{{- if $leaf.enabled -}}
+{{- if not (regexMatch "^https?://[^/@?#\\s]+(/[^?#\\s]*)?$" (toString $leaf.issuerUrl)) -}}
+{{- fail (printf "orchestrator.leaf.issuerUrl must be the identity provider's in-cluster http(s) address when orchestrator.leaf.enabled is true, got %q" (toString $leaf.issuerUrl)) -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $leaf.audience) (regexMatch "^[^\\s]{1,253}$" $leaf.audience)) -}}
+{{- fail (printf "orchestrator.leaf.audience must be one word of 1 to 253 characters (the identity provider's name, the audience of the projected token), got %q" (toString $leaf.audience)) -}}
+{{- end -}}
+{{- end -}}
+{{- /* The orchestrator's own model calls (ADR 0123, ADR 0126): the model gateway itself, each call signed in process with the
+       orchestrator's own leaf. A signing proxy for them is refused (a sidecar signer is on the pod's own address), and so are tasks
+       with no leaf to sign with: they would send nothing. */ -}}
 {{- if and .Values.orchestrator.tasks.baseUrl (not (regexMatch "^https?://[^/]" (toString .Values.orchestrator.tasks.baseUrl))) -}}
 {{- fail "orchestrator.tasks.baseUrl must be an http(s) URL" -}}
 {{- end -}}
+{{- if regexMatch "(?i)^https?://(localhost|127\\.[0-9.]+|\\[::1\\]|0\\.0\\.0\\.0)([:/]|$)" (toString .Values.orchestrator.tasks.baseUrl) -}}
+{{- fail "orchestrator.tasks.baseUrl is a loopback address: that is a signing proxy beside the pod, which utility calls no longer use (ADR 0126). Point it at the model gateway: the orchestrator signs each call itself with its own leaf (orchestrator.leaf)" -}}
+{{- end -}}
 {{- if and (or .Values.orchestrator.tasks.title.model .Values.orchestrator.tasks.description.model) (not .Values.orchestrator.tasks.baseUrl) -}}
-{{- fail "orchestrator.tasks.title.model or description.model is set but orchestrator.tasks.baseUrl is empty: a task needs an endpoint, the orchestrator's own another-signer" -}}
+{{- fail "orchestrator.tasks.title.model or description.model is set but orchestrator.tasks.baseUrl is empty: a task needs an endpoint, the model gateway" -}}
+{{- end -}}
+{{- if and .Values.orchestrator.tasks.baseUrl (not $leaf.enabled) -}}
+{{- fail "orchestrator.tasks.baseUrl is set but orchestrator.leaf.enabled is false: the orchestrator signs each utility call with its own leaf (ADR 0126), and a signing proxy is no longer an option" -}}
 {{- end -}}
 {{- if .Values.chat.enabled -}}
 {{- if not (include "agentic.hasModel" .) -}}

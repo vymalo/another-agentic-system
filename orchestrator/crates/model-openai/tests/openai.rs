@@ -9,12 +9,16 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use adam_cose_stream::{Expect, Incoming, StreamBody, Verified};
 use axum::Router;
+use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use orch_core::{Classify, ErrorClass};
+use orch_leaf::Signing;
+use orch_leaf::testkit::installed_signing;
 use orch_model_openai::{BuildError, OpenAiChat, OpenAiConfig};
 use orch_ports::testkit::chat_model::ModelFixture;
 use orch_ports::{ChatModel, ChatRequest, ModelError};
@@ -42,7 +46,56 @@ enum Mode {
     Huge,
 }
 
+thread_local! {
+    /// The leaf of the test's thread: the adapter signs with it and the stub verifies with its key. A test runs on one
+    /// thread (a current-thread runtime), so each has a leaf of its own.
+    static LEAF: (Signing, adam_cose_stream::Key) = installed_signing();
+}
+
+const MEDIA: &str = "application/vnd.another.cose+cbor-seq; v=1";
+
+/// What the stub got of the signature: the body, once it verified under the leaf's key, and how it was signed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Wire {
+    Message,
+    Stream,
+}
+
+fn unsign(headers: &HeaderMap, path: &str, body: &[u8]) -> Option<(Wire, Vec<u8>)> {
+    let key = LEAF.with(|(_, key)| key.clone());
+    let expect = Expect {
+        media_type: MEDIA,
+        method: "POST",
+        path,
+        now: jiff::Timestamp::now().as_second(),
+        max_lifetime: 900,
+        max_total: 1 << 20,
+    };
+    if let Some(head) = headers.get("stream-header") {
+        use base64::Engine as _;
+        let head = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(head.to_str().ok()?)
+            .ok()?;
+        if !body.starts_with(&head) {
+            return None;
+        }
+        let Verified::Stream(header) = Incoming::parse(&head).ok()?.verify(&key, &expect).ok()?
+        else {
+            return None;
+        };
+        let mut stream = StreamBody::new(header, key, 1 << 20);
+        let chunks = stream.push(body).ok()?;
+        stream.finish().ok()?;
+        return Some((Wire::Stream, chunks.concat()));
+    }
+    let Verified::Message(message) = Incoming::parse(body).ok()?.verify(&key, &expect).ok()? else {
+        return None;
+    };
+    (message.content_type == "application/json").then_some((Wire::Message, message.body))
+}
+
 struct Stub {
+    wire: Cell<Option<Wire>>,
     mode: Cell<Mode>,
     body: Cell<Option<Value>>,
     authorization: Cell<Option<String>>,
@@ -68,8 +121,17 @@ fn gateway_error(code: &str) -> Value {
     json!({"error": {"message": "refused", "type": "invalid_request_error", "code": code}})
 }
 
-async fn responses(State(stub): State<Arc<Stub>>, headers: HeaderMap, body: String) -> Response {
+async fn responses(State(stub): State<Arc<Stub>>, headers: HeaderMap, body: Bytes) -> Response {
     stub.hits.fetch_add(1, Ordering::SeqCst);
+    let path = stub
+        .paths
+        .with(|paths| paths.first().cloned().unwrap_or_default());
+    let unsigned = unsign(&headers, &path, &body);
+    stub.wire
+        .with(|state| *state = unsigned.as_ref().map(|(wire, _)| wire.clone()));
+    let body = unsigned
+        .map(|(_, body)| String::from_utf8_lossy(&body).into_owned())
+        .unwrap_or_default();
     let all = |name: &str| -> Vec<String> {
         headers
             .get_all(name)
@@ -133,6 +195,7 @@ async fn responses(State(stub): State<Arc<Stub>>, headers: HeaderMap, body: Stri
 
 async fn serve(prefix: &str) -> (Arc<Stub>, String) {
     let stub = Arc::new(Stub {
+        wire: Cell::new(None),
         mode: Cell::new(Mode::Answer("A title".to_owned())),
         body: Cell::new(None),
         authorization: Cell::new(None),
@@ -154,9 +217,13 @@ async fn serve(prefix: &str) -> (Arc<Stub>, String) {
     (stub, format!("http://{addr}{prefix}"))
 }
 
+fn signing() -> Option<Signing> {
+    Some(LEAF.with(|(signing, _)| signing.clone()))
+}
+
 fn model(base: &str, timeout: Duration) -> OpenAiChat {
     let cfg = OpenAiConfig::new(base).with_timeout(timeout);
-    OpenAiChat::new([(ENDPOINT.to_owned(), cfg)]).unwrap()
+    OpenAiChat::new([(ENDPOINT.to_owned(), cfg)], signing()).unwrap()
 }
 
 /// The name the one endpoint of most tests has.
@@ -452,7 +519,8 @@ fn a_base_url_that_is_not_http_is_refused_when_the_adapter_is_built() {
         "http://",
         "example.com",
     ] {
-        let err = OpenAiChat::new([("small".to_owned(), OpenAiConfig::new(bad))]).unwrap_err();
+        let err =
+            OpenAiChat::new([("small".to_owned(), OpenAiConfig::new(bad))], signing()).unwrap_err();
         assert!(
             matches!(&err, BuildError::BadBaseUrl { endpoint } if endpoint == "small"),
             "{bad:?}: {err:?}"
@@ -468,7 +536,7 @@ fn nothing_the_adapter_prints_has_the_address_in_it() {
     // nor the address: a deployment may keep it in a secret store (`baseUrl: { file }`)
     assert!(!shown.contains("api.example.com"), "{shown}");
     assert!(shown.contains("<redacted>"), "{shown}");
-    let m = OpenAiChat::new([("default".to_owned(), cfg)]).unwrap();
+    let m = OpenAiChat::new([("default".to_owned(), cfg)], signing()).unwrap();
     let shown = format!("{m:?}");
     assert!(!shown.contains("api.example.com"), "{shown}");
     assert!(shown.contains("default"), "the endpoint is named: {shown}");
@@ -489,13 +557,16 @@ async fn each_request_goes_to_the_endpoint_it_names_with_that_endpoints_timeout(
     small_stub
         .mode
         .with(|state| *state = Mode::Answer("From the small endpoint".to_owned()));
-    let chat = OpenAiChat::new([
-        ("default".to_owned(), OpenAiConfig::new(&default_base)),
-        (
-            "small".to_owned(),
-            OpenAiConfig::new(&small_base).with_timeout(Duration::from_millis(300)),
-        ),
-    ])
+    let chat = OpenAiChat::new(
+        [
+            ("default".to_owned(), OpenAiConfig::new(&default_base)),
+            (
+                "small".to_owned(),
+                OpenAiConfig::new(&small_base).with_timeout(Duration::from_millis(300)),
+            ),
+        ],
+        signing(),
+    )
     .unwrap();
     assert_eq!(
         chat.endpoint_names().collect::<Vec<_>>(),
@@ -538,7 +609,11 @@ async fn each_request_goes_to_the_endpoint_it_names_with_that_endpoints_timeout(
 #[tokio::test]
 async fn a_name_the_model_does_not_hold_is_not_configured_and_nothing_is_sent() {
     let (stub, base) = serve("/v1").await;
-    let chat = OpenAiChat::new([("default".to_owned(), OpenAiConfig::new(&base))]).unwrap();
+    let chat = OpenAiChat::new(
+        [("default".to_owned(), OpenAiConfig::new(&base))],
+        signing(),
+    )
+    .unwrap();
     for name in ["small", "", "Default", "default "] {
         let err = chat
             .complete(&ChatRequest {
@@ -554,7 +629,57 @@ async fn a_name_the_model_does_not_hold_is_not_configured_and_nothing_is_sent() 
     }
     assert_eq!(stub.hits.load(Ordering::SeqCst), 0);
     // a model that holds none is not configured for any name
-    let none = OpenAiChat::new(std::iter::empty()).unwrap();
+    let none = OpenAiChat::new(std::iter::empty(), signing()).unwrap();
     let err = none.complete(&question()).await.unwrap_err();
     assert!(matches!(err, ModelError::NotConfigured), "{err:?}");
+}
+
+// ---- the signature (ADR 0126) -----------------------------------------------------------------
+
+#[tokio::test]
+async fn a_small_call_is_a_signed_message_that_verifies_under_the_leaf() {
+    let (stub, base) = serve("/openai/v1").await;
+    let m = model(&base, Duration::from_secs(5));
+    assert_eq!(m.complete(&question()).await.unwrap(), "A title");
+    assert_eq!(stub.wire.get(), Some(Wire::Message));
+    // the body is the Responses request, recovered from the signed message
+    let body = stub.body.get().expect("a body that verified");
+    assert_eq!(body["model"], "mock-title");
+    // no bearer and no key: the signature is the credential; the person's pair passes through unchanged
+    assert_eq!(stub.authorization.get(), None);
+    assert_eq!(stub.envelope.get(), vec![SECRET.to_owned()]);
+    assert_eq!(stub.binding.get(), vec![BINDING.to_owned()]);
+}
+
+#[tokio::test]
+async fn a_call_over_four_kib_is_a_signed_stream_with_its_header() {
+    let (stub, base) = serve("/openai/v1").await;
+    let m = model(&base, Duration::from_secs(5));
+    let big = ChatRequest {
+        user: "x".repeat(3 * orch_leaf::MESSAGE_MAX),
+        ..question()
+    };
+    assert_eq!(m.complete(&big).await.unwrap(), "A title");
+    assert_eq!(stub.wire.get(), Some(Wire::Stream));
+    let body = stub.body.get().expect("a body that verified");
+    assert!(body["input"].as_str().unwrap().len() >= 3 * orch_leaf::MESSAGE_MAX);
+    assert_eq!(stub.authorization.get(), None);
+    assert_eq!(stub.envelope.get(), vec![SECRET.to_owned()]);
+}
+
+#[tokio::test]
+async fn with_no_leaf_nothing_is_sent() {
+    let (stub, base) = serve("/openai/v1").await;
+    let cfg = OpenAiConfig::new(&base);
+    // no signing at all
+    let none = OpenAiChat::new([(ENDPOINT.to_owned(), cfg.clone())], None).unwrap();
+    let err = none.complete(&question()).await.unwrap_err();
+    assert!(matches!(err, ModelError::Unreachable { .. }), "{err:?}");
+    assert!(err.to_string().contains("not sent unsigned"), "{err}");
+    // a signing that holds no leaf yet
+    let empty = Signing::new(orch_leaf::LeafHolder::new());
+    let waiting = OpenAiChat::new([(ENDPOINT.to_owned(), cfg)], Some(empty)).unwrap();
+    let err = waiting.complete(&question()).await.unwrap_err();
+    assert!(matches!(err, ModelError::Unreachable { .. }), "{err:?}");
+    assert_eq!(stub.hits.load(Ordering::SeqCst), 0, "nothing was sent");
 }

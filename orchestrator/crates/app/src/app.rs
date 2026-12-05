@@ -552,12 +552,18 @@ pub enum ApplyOutcome {
     Fenced,
 }
 
+/// Whether the process's own leaf is valid now (ADR 0126): the readiness check of a process that holds one.
+pub type LeafProbe = std::sync::Arc<dyn Fn() -> bool + Send + Sync>;
+
 /// The thread service: validation, the transition + commit loop, and live event streams.
 pub struct App<P: Ports> {
     ports: P,
     agents: AgentDirectory,
     cfg: AppConfig,
     ready: AtomicBool,
+    /// How to ask whether the process's own leaf is valid (ADR 0126), set by the composition root when a leaf source is
+    /// configured: while it answers `false`, `/readyz` is 503.
+    leaf_ready: orch_cell::OnceCell<LeafProbe>,
     shutting_down: AtomicBool,
     sharing_counters: SharingCounters,
     delete_counters: DeleteCounters,
@@ -696,6 +702,7 @@ impl<P: Ports> App<P> {
             agents,
             cfg,
             ready: AtomicBool::new(true),
+            leaf_ready: orch_cell::OnceCell::new(),
             shutting_down: AtomicBool::new(false),
             sharing_counters: SharingCounters::default(),
             delete_counters: DeleteCounters::default(),
@@ -945,9 +952,18 @@ impl<P: Ports> App<P> {
         self.shutting_down.load(Ordering::SeqCst)
     }
 
-    /// Ready flag set and the store reachable.
+    /// The composition root says how to ask whether the process's own leaf is valid (ADR 0126). With a probe the
+    /// process is not ready without a valid leaf: before the first one, and after the last one ended. Set once; a
+    /// second call is ignored.
+    pub fn set_leaf_probe(&self, probe: LeafProbe) {
+        let _ = self.leaf_ready.set(probe);
+    }
+
+    /// Ready flag set, the leaf valid when one is configured, and the store reachable.
     pub async fn is_ready(&self) -> bool {
-        self.ready.load(Ordering::SeqCst) && self.ports.store().ping().await.is_ok()
+        self.ready.load(Ordering::SeqCst)
+            && self.leaf_ready.get().is_none_or(|valid| valid())
+            && self.ports.store().ping().await.is_ok()
     }
 
     /// The open outbox rows counted at the application clock's `now`, with that `now`: the

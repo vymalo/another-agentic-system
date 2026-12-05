@@ -40,12 +40,11 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
-      {{- /* The pod never automounts the API token. With the provisioner on it runs as its own service account (OpenBao's role binds it)
-             and gets ONE projected token for OpenBao's audience, below (ANR-810). */}}
+      {{- /* The pod never automounts the API token. It runs as its own service account, never `default` (ADR 0126: the identity
+             provider's allow-list and OpenBao's role bind `<namespace>/<name>`), and gets the projected tokens it needs: one for
+             the identity provider's audience with the leaf on, one for OpenBao's with the provisioner on (ANR-810). */}}
       automountServiceAccountToken: false
-      {{- if include "agentic.provisioner" . }}
-      serviceAccountName: {{ .Values.orchestrator.provisioner.serviceAccount.name | quote }}
-      {{- end }}
+      serviceAccountName: {{ .Values.orchestrator.serviceAccount.name | quote }}
       terminationGracePeriodSeconds: {{ .Values.orchestrator.terminationGracePeriodSeconds }}
       securityContext:
         runAsNonRoot: true
@@ -138,7 +137,8 @@ spec:
             periodSeconds: 15
             timeoutSeconds: 3
             failureThreshold: 4
-          # 503 until the issuer's keys have been fetched and the database answers.
+          # 503 until the issuer's keys have been fetched and the database answers, and, with `orchestrator.leaf.enabled`, until the
+          # first leaf has arrived (and again after the last one ended).
           readinessProbe:
             httpGet:
               path: /readyz
@@ -163,6 +163,11 @@ spec:
             {{- if and (include "agentic.secrets.openbao" .) .Values.orchestrator.secrets.openbao.caSecret }}
             - name: openbao-ca
               mountPath: /run/secrets/openbao-ca
+              readOnly: true
+            {{- end }}
+            {{- if include "agentic.leaf" . }}
+            - name: leaf-token
+              mountPath: {{ dir (include "agentic.leaf.tokenFile" .) }}
               readOnly: true
             {{- end }}
             {{- if include "agentic.provisioner" . }}
@@ -303,6 +308,17 @@ spec:
               - key: {{ .key | quote }}
                 path: ca.crt
         {{- end }}
+        {{- end }}
+        {{- if include "agentic.leaf" . }}
+        {{- /* ONE projected token for the identity provider's audience: 600 seconds, the shortest the kubelet allows, rotated by it
+               (the orchestrator reads the file at every request). It is the pod's only proof of who it is when it asks for its leaf. */}}
+        - name: leaf-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: {{ .Values.orchestrator.leaf.audience | quote }}
+                  expirationSeconds: 600
+                  path: {{ base (include "agentic.leaf.tokenFile" .) }}
         {{- end }}
         {{- if include "agentic.provisioner" . }}
         - name: provisioner-token

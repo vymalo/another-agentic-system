@@ -6,9 +6,13 @@ output as the answer. It holds **one client configuration per endpoint name**
 (`models.endpoints.<name>` of the configuration file) and sends each request to the
 endpoint it names.
 
-**No key.** The adapter holds no model key and sends no `Authorization` header (ADR 0123). In production
-the endpoint is the orchestrator's own another-signer, which adds the workload signature. Each call
-carries the person's signed prompt, the envelope and the binding stored with the message it summarises, in the
+**No key.** The adapter holds no model key and sends no `Authorization` header (ADR 0123). It signs each call in process with the
+orchestrator's own leaf ([`orch-leaf`](../leaf/README.md), ADR 0126). A body of at most 4 KiB goes as a single message. A longer body
+goes as a stream with a `Stream-Header`. The signature covers the path without its query, lasts 60 seconds and never outlives the leaf.
+The endpoint is the model gateway, not a signing proxy. A process with no valid leaf fails the call as `Unreachable` and **sends
+nothing**.
+
+Each call carries the person's signed prompt: the envelope and the binding stored with the message it summarises. They travel in the
 headers `Prompt-User-Signature` and `Prompt-Binding`, base64url, byte for byte, both marked sensitive.
 A request with no signed prompt is `Rejected` and is **not sent**.
 

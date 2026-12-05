@@ -20,7 +20,7 @@ use crate::secret::{MAX_SECRET_FILE_BYTES, Resolve, Secret};
 use crate::tree::child;
 use crate::types::{
     ArtifactDownloads, ArtifactStoreKind, Artifacts, Auth, AuthMode, AuthPermission, AuthScope,
-    AuthScopes, Config, Database, Environment, LogFormat, MAX_PRESIGN_TTL_SECS,
+    AuthScopes, Config, Database, Environment, LeafSourceKind, LogFormat, MAX_PRESIGN_TTL_SECS,
     MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS,
     OAUTH_CALLBACK_PATH, Prompt, Provisioner, ProvisionerCredentials, SecretRef, SecretStoreKind,
     SharingMode, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets, UserToolServers,
@@ -519,6 +519,7 @@ impl Checker<'_> {
         }
         self.internal(cfg);
         self.agent_listener(cfg, mounts(Surface::ThreadTools));
+        self.leaf(cfg);
         if let Some(listed) = &cfg.server.surfaces {
             for (i, surface) in listed.iter().enumerate() {
                 if listed[..i].contains(surface) {
@@ -850,6 +851,58 @@ impl Checker<'_> {
                     format!("server.internal.agents.{}", crate::tree::display_key(agent)),
                     "not an agent id: lower-case letters, digits and -, at most 63, starting with \
                      a letter or a digit",
+                );
+            }
+        }
+    }
+
+    /// `leaf` (ADR 0126): the settings of the source that is named, and none of another source's. A setting that
+    /// belongs to another source is never ignored.
+    fn leaf(&mut self, cfg: &Config) {
+        let leaf = &cfg.leaf;
+        let set = |v: &Option<String>| v.as_deref().is_some_and(|v| !v.trim().is_empty());
+        let source = leaf.source.as_str();
+        // `(key, set)` for every key of the section, and which sources take it.
+        let keys = [
+            ("issuerUrl", set(&leaf.issuer_url), LeafSourceKind::Issuer),
+            (
+                "issuerAudience",
+                set(&leaf.issuer_audience),
+                LeafSourceKind::Issuer,
+            ),
+            ("tokenPath", set(&leaf.token_path), LeafSourceKind::Issuer),
+            ("chainFile", set(&leaf.chain_file), LeafSourceKind::Files),
+            ("keyFile", set(&leaf.key_file), LeafSourceKind::Files),
+        ];
+        for (key, is_set, takes) in keys {
+            if takes == leaf.source {
+                // issuerAudience and tokenPath have defaults; the others are required with their source
+                if !is_set && !matches!(key, "issuerAudience" | "tokenPath") {
+                    self.invalid(
+                        format!("leaf.{key}"),
+                        format!("required with leaf.source {source}"),
+                    );
+                }
+            } else if is_set {
+                self.invalid(
+                    format!("leaf.{key}"),
+                    format!("does not fit leaf.source {source}: remove it or change the source"),
+                );
+            }
+        }
+        if let Some(url) = leaf.issuer_url.as_deref().filter(|u| !u.trim().is_empty()) {
+            let ok = Url::parse(url.trim()).is_ok_and(|parsed| {
+                matches!(parsed.scheme(), "http" | "https")
+                    && parsed.host_str().is_some()
+                    && parsed.username().is_empty()
+                    && parsed.password().is_none()
+                    && parsed.query().is_none()
+                    && parsed.fragment().is_none()
+            });
+            if !ok {
+                self.invalid(
+                    "leaf.issuerUrl",
+                    "not an absolute http or https URL with a host, and no user name, password, query or fragment",
                 );
             }
         }
