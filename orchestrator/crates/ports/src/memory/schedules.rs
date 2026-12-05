@@ -1,0 +1,125 @@
+//! The in-memory schedules: the reference implementation of `schedule_store_conformance!`.
+
+use std::collections::BTreeMap;
+
+use orch_core::{AgentId, MAX_SCHEDULES, Schedule, ScheduleId, ThreadId, Timestamp, UserId};
+
+use super::MemoryStore;
+use crate::{ScheduleStore, ScheduleStoreError};
+
+/// Every person's schedules, ordered by id.
+#[derive(Debug, Default)]
+pub(super) struct ScheduleShelf {
+    rows: BTreeMap<ScheduleId, Schedule>,
+}
+
+impl ScheduleStore for MemoryStore {
+    async fn insert_schedule(&self, schedule: &Schedule) -> Result<(), ScheduleStoreError> {
+        self.schedules.with(|shelf| {
+            if shelf.rows.contains_key(&schedule.id) {
+                return Err(ScheduleStoreError::Exists);
+            }
+            let held = shelf
+                .rows
+                .values()
+                .filter(|s| s.owner == schedule.owner)
+                .count();
+            if held >= MAX_SCHEDULES {
+                return Err(ScheduleStoreError::TooMany {
+                    limit: MAX_SCHEDULES,
+                });
+            }
+            shelf.rows.insert(schedule.id.clone(), schedule.clone());
+            Ok(())
+        })
+    }
+
+    async fn get_schedule(
+        &self,
+        owner: &UserId,
+        id: &ScheduleId,
+    ) -> Result<Option<Schedule>, ScheduleStoreError> {
+        Ok(self
+            .schedules
+            .with(|shelf| shelf.rows.get(id).filter(|s| &s.owner == owner).cloned()))
+    }
+
+    async fn list_schedules(
+        &self,
+        owner: &UserId,
+        agent: Option<&AgentId>,
+    ) -> Result<Vec<Schedule>, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| {
+            shelf
+                .rows
+                .values()
+                .filter(|s| &s.owner == owner && agent.is_none_or(|a| &s.spec.agent == a))
+                .cloned()
+                .collect()
+        }))
+    }
+
+    async fn delete_schedule(
+        &self,
+        owner: &UserId,
+        id: &ScheduleId,
+    ) -> Result<bool, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| {
+            if shelf.rows.get(id).is_some_and(|s| &s.owner == owner) {
+                shelf.rows.remove(id).is_some()
+            } else {
+                false
+            }
+        }))
+    }
+
+    async fn due_schedules(
+        &self,
+        now: Timestamp,
+        limit: u32,
+    ) -> Result<Vec<Schedule>, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| {
+            let mut due: Vec<Schedule> = shelf
+                .rows
+                .values()
+                .filter(|s| s.next_due.is_some_and(|at| at <= now))
+                .cloned()
+                .collect();
+            due.sort_by(|a, b| a.next_due.cmp(&b.next_due).then_with(|| a.id.cmp(&b.id)));
+            due.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+            due
+        }))
+    }
+
+    async fn claim_schedule(
+        &self,
+        id: &ScheduleId,
+        armed: Timestamp,
+        next: Option<Timestamp>,
+        fired: Timestamp,
+    ) -> Result<Option<Schedule>, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| {
+            let row = shelf.rows.get_mut(id)?;
+            if row.next_due != Some(armed) {
+                return None;
+            }
+            row.next_due = next;
+            row.last_fired = Some(fired);
+            Some(row.clone())
+        }))
+    }
+
+    async fn bind_schedule_thread(
+        &self,
+        id: &ScheduleId,
+        thread: ThreadId,
+    ) -> Result<bool, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| match shelf.rows.get_mut(id) {
+            Some(row) if row.thread.is_none() => {
+                row.thread = Some(thread);
+                true
+            }
+            _ => false,
+        }))
+    }
+}

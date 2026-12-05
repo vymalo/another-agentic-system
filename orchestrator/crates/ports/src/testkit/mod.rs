@@ -32,6 +32,7 @@ pub mod prompt_store;
 pub mod provisioner;
 pub mod registry;
 pub mod run_leases;
+pub mod schedules;
 pub mod secret_store;
 pub mod teams;
 pub mod thread_search;
@@ -834,6 +835,36 @@ macro_rules! team_preset_store_conformance {
                 match $make().await {
                     Some(store) => $crate::testkit::teams::$case(store).await,
                     None => eprintln!("skipped: no team preset store available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `ScheduleStore` conformance case (issue #414): what the API
+/// and the dispatcher rely on from any store of people's schedules. `$make` is an `async fn() ->
+/// Option<S>` returning a fresh store (`None` skips the suite). Each case uses owners of its own.
+#[macro_export]
+macro_rules! schedule_store_conformance {
+    ($make:path) => {
+        $crate::schedule_store_conformance!(@cases $make;
+            insert_then_get_round_trips another_owner_never_reads_or_deletes_it
+            a_listing_is_the_owners_ordered_by_id_and_filters_by_agent
+            an_id_that_exists_is_refused at_most_fifty_per_owner
+            due_is_earliest_first_bounded_and_skips_the_future
+            a_claim_advances_the_schedule_and_a_stale_claim_changes_nothing
+            a_claim_with_no_next_spends_the_schedule
+            concurrent_claims_have_one_winner the_thread_is_bound_once
+            a_deleted_schedule_is_not_claimed
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(store) => $crate::testkit::schedules::$case(store).await,
+                    None => eprintln!("skipped: no schedule store available"),
                 }
             }
         )*

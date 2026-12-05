@@ -81,6 +81,7 @@ mod prompts;
 mod provisioner;
 mod registry;
 mod route;
+mod schedules;
 mod search;
 mod secrets;
 mod store;
@@ -157,6 +158,7 @@ pub use registry::{
     RegistryError, STATIC_SOURCE, SourceStatus,
 };
 pub use route::ByTransport;
+pub use schedules::{ScheduleStore, ScheduleStoreError};
 pub use search::{
     MatchedMessage, SearchBackfill, SearchPosition, SearchRank, SearchRequest, SearchRow,
     SearchRows, ThreadSearch,

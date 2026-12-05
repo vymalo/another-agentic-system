@@ -146,6 +146,10 @@ pub mod chat_table {
         unary unshare_thread = "unshareThread" Delete "/api/threads/{threadId}/share" query [] headers [] body false;
         unary rotate_thread_share = "rotateThreadShare" Post "/api/threads/{threadId}/share/rotate" query [] headers [] body false;
         unary get_shared_thread = "getSharedThread" Get "/api/shared/{token}" query [] headers [] body false;
+        unary list_schedules = "listSchedules" Get "/api/schedules" query ["agent"] headers [] body false;
+        unary create_schedule = "createSchedule" Post "/api/schedules" query [] headers [] body true;
+        unary get_schedule = "getSchedule" Get "/api/schedules/{scheduleId}" query [] headers [] body false;
+        unary delete_schedule = "deleteSchedule" Delete "/api/schedules/{scheduleId}" query [] headers [] body false;
         unary list_teams = "listTeams" Get "/api/teams" query ["cursor"] headers [] body false;
         unary create_team = "createTeam" Post "/api/teams" query [] headers [] body true;
         unary get_team = "getTeam" Get "/api/teams/{teamId}" query [] headers [] body false;

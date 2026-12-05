@@ -15,6 +15,7 @@ mod prompts;
 mod provisioner;
 mod registry;
 mod run_leases;
+mod schedules;
 mod secrets;
 mod store;
 mod teams;

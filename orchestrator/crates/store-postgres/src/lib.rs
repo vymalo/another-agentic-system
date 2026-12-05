@@ -45,6 +45,7 @@ mod owner_map;
 mod pending_authorizations;
 mod prompts;
 mod run_leases;
+mod schedules;
 mod search;
 pub mod sql;
 mod store;
@@ -61,6 +62,7 @@ pub use prompts::{
     LOCK_TIMEOUT as PROMPT_LOCK_TIMEOUT, PROMPT_OWNER_LOCK_CLASS, list_sql as prompt_list_sql,
 };
 pub use run_leases::PgRunBindings;
+pub use schedules::SCHEDULE_OWNER_LOCK_CLASS;
 pub use sql::{PgPool, PoolStats};
 pub use store::{MIGRATIONS_TABLE, PgStore};
 pub use teams::{LOCK_TIMEOUT as TEAM_LOCK_TIMEOUT, TEAM_OWNER_LOCK_CLASS};

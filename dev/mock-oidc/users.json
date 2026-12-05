@@ -84,6 +84,18 @@
         "user"
       ]
     },
+    "schedules@example.com": {
+      "name": "Schedules Owner",
+      "roles": [
+        "user"
+      ]
+    },
+    "schedules-other@example.com": {
+      "name": "Schedules Other",
+      "roles": [
+        "user"
+      ]
+    },
     "prompts@example.com": {
       "name": "Prompts Sharer",
       "roles": [

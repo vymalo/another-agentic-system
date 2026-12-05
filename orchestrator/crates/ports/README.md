@@ -25,6 +25,8 @@ implementation type appears in a signature, and swapping happens at build time
 in the composition root, not through runtime plugins. Depends on
 [`orch-core`](../core/README.md).
 
+**`ScheduleStore` (issue #414, breaking for implementers).** The port that keeps a person's schedules. The owner predicate is in the store for `insert_schedule`, `get_schedule`, `list_schedules` and `delete_schedule`. The worker uses `due_schedules`, `claim_schedule` (a compare and swap on `next_due`, so one worker fires) and `bind_schedule_thread`. It is a supertrait of `ThreadStore`, so every implementer must add `impl ScheduleStore for X {}`: every method has a default that answers `Unsupported`. `schedule_store_conformance!` is its testkit. `MemoryStore` and `PgStore` implement it, SQLite does not.
+
 ## See also
 
 [`orch-core`](../core/README.md), [`orch-app`](../app/README.md),

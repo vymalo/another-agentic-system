@@ -1182,6 +1182,9 @@ impl orch_ports::PromptStore for RacyStore {
     }
 }
 
+/// No schedules in this double (the defaults answer `Unsupported`).
+impl orch_ports::ScheduleStore for RacyStore {}
+
 /// The team presets of a [`ThreadStore`] are the store's own (ADR 0074): this one delegates to its
 /// inner store's.
 impl orch_ports::TeamPresetStore for RacyStore {

@@ -1,0 +1,285 @@
+//! `ScheduleStore` over Postgres: a person's schedules (issue #414, migration `0047`).
+//!
+//! The table is `schedules`, **beside the log**: no event records a definition, and deleting a thread
+//! erases nothing of it.
+//!
+//! - **The owner predicate is in every statement a person's request reaches**: another person's
+//!   schedule is `None` or `false`, the same answer as for an id that never existed.
+//! - **The limit of 50 is kept under a lock of the owner** (`pg_advisory_xact_lock`, class `schd`),
+//!   taken before the count, so writers racing for the last place take turns.
+//! - **Firing is one `UPDATE … WHERE id = $1 AND next_due = $armed`**: the compare and the swap are
+//!   one statement, so of several workers that find a schedule due, one wins.
+//! - **A row is read back through `orch_core`'s rules**: one that is not a schedule is `Corrupt`,
+//!   with a message that holds no owner and no word of the prompt.
+
+use crate::codec::to_db;
+use crate::error::{DbFailure, SqlError, is_unique_violation};
+use crate::sql::{FromRow, Row as DbRow, query, query_as, query_scalar};
+use crate::store::PgStore;
+use orch_core::{
+    AgentId, ErrorClass, MAX_SCHEDULES, Schedule, ScheduleId, ScheduleSource, ScheduleSpec,
+    ThreadId, Timestamp, Timetable, UserId,
+};
+use orch_ports::{ScheduleStore, ScheduleStoreError};
+
+/// The `classid` of the owner's advisory lock: `schd`.
+pub const SCHEDULE_OWNER_LOCK_CLASS: i32 = 0x7363_6864;
+
+const PRIMARY_KEY: &str = "schedules_pk";
+
+const COLUMNS: &str = "id, owner, source, agent, prompt, kind, cron_expr, zone, at_instant, \
+     created_at, next_due, last_fired, thread, roles";
+
+struct ScheduleRow {
+    id: String,
+    owner: String,
+    source: String,
+    agent: String,
+    prompt: String,
+    kind: String,
+    cron_expr: Option<String>,
+    zone: Option<String>,
+    at_instant: Option<jiff::Timestamp>,
+    created_at: jiff::Timestamp,
+    next_due: Option<jiff::Timestamp>,
+    last_fired: Option<jiff::Timestamp>,
+    thread: Option<uuid::Uuid>,
+    roles: Vec<String>,
+}
+
+impl FromRow for ScheduleRow {
+    fn from_row(row: &DbRow) -> Result<Self, SqlError> {
+        Ok(ScheduleRow {
+            id: row.try_get(0)?,
+            owner: row.try_get(1)?,
+            source: row.try_get(2)?,
+            agent: row.try_get(3)?,
+            prompt: row.try_get(4)?,
+            kind: row.try_get(5)?,
+            cron_expr: row.try_get(6)?,
+            zone: row.try_get(7)?,
+            at_instant: row.try_get(8)?,
+            created_at: row.try_get(9)?,
+            next_due: row.try_get(10)?,
+            last_fired: row.try_get(11)?,
+            thread: row.try_get(12)?,
+            roles: row.try_get(13)?,
+        })
+    }
+}
+
+fn corrupt() -> ScheduleStoreError {
+    ScheduleStoreError::Corrupt("a row of the store is not a schedule".to_owned())
+}
+
+fn schedule_of(row: ScheduleRow) -> Result<Schedule, ScheduleStoreError> {
+    let source = ScheduleSource::parse(&row.source).ok_or_else(corrupt)?;
+    let timetable = match (row.kind.as_str(), row.cron_expr, row.zone, row.at_instant) {
+        ("cron", Some(expr), Some(zone), None) => {
+            Timetable::cron(&expr, &zone).map_err(|_| corrupt())?
+        }
+        ("at", None, None, Some(at)) => Timetable::at_instant(at),
+        _ => return Err(corrupt()),
+    };
+    Ok(Schedule {
+        source,
+        id: ScheduleId::parse(&row.id).map_err(|_| corrupt())?,
+        owner: UserId::new(&row.owner),
+        spec: ScheduleSpec {
+            agent: AgentId::new(row.agent),
+            prompt: row.prompt,
+            timetable,
+        },
+        created_at: row.created_at,
+        next_due: row.next_due,
+        last_fired: row.last_fired,
+        thread: row.thread.map(ThreadId),
+        roles: row.roles,
+    })
+}
+
+fn db_err(err: SqlError) -> ScheduleStoreError {
+    let failure = DbFailure::of(&err);
+    match failure.class() {
+        ErrorClass::Corrupt => corrupt(),
+        _ => ScheduleStoreError::unavailable("the schedule store failed").with_source(failure),
+    }
+}
+
+impl ScheduleStore for PgStore {
+    async fn insert_schedule(&self, schedule: &Schedule) -> Result<(), ScheduleStoreError> {
+        let mut tx = self
+            .pool()
+            .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+            .await
+            .map_err(db_err)?;
+        let result = insert(&mut tx, schedule).await;
+        match result {
+            Ok(()) => tx.commit().await.map_err(db_err),
+            Err(e) => {
+                // a failed rollback is a connection that is gone, and the locks went with it
+                let _ = tx.rollback().await;
+                Err(e)
+            }
+        }
+    }
+
+    async fn get_schedule(
+        &self,
+        owner: &UserId,
+        id: &ScheduleId,
+    ) -> Result<Option<Schedule>, ScheduleStoreError> {
+        let found: Option<ScheduleRow> = query_as(format!(
+            "SELECT {COLUMNS} FROM schedules WHERE id = $1 AND owner = $2"
+        ))
+        .bind(id.as_str())
+        .bind(owner.as_str())
+        .fetch_optional(self.pool())
+        .await
+        .map_err(db_err)?;
+        found.map(schedule_of).transpose()
+    }
+
+    async fn list_schedules(
+        &self,
+        owner: &UserId,
+        agent: Option<&AgentId>,
+    ) -> Result<Vec<Schedule>, ScheduleStoreError> {
+        let rows: Vec<ScheduleRow> = query_as(format!(
+            "SELECT {COLUMNS} FROM schedules \
+             WHERE owner = $1 AND ($2::text IS NULL OR agent = $2) ORDER BY id LIMIT $3"
+        ))
+        .bind(owner.as_str())
+        .bind(agent.map(AgentId::as_str))
+        .bind(i64::try_from(MAX_SCHEDULES).unwrap_or(50))
+        .fetch_all(self.pool())
+        .await
+        .map_err(db_err)?;
+        rows.into_iter().map(schedule_of).collect()
+    }
+
+    async fn delete_schedule(
+        &self,
+        owner: &UserId,
+        id: &ScheduleId,
+    ) -> Result<bool, ScheduleStoreError> {
+        let done = query("DELETE FROM schedules WHERE id = $1 AND owner = $2")
+            .bind(id.as_str())
+            .bind(owner.as_str())
+            .execute(self.pool())
+            .await
+            .map_err(db_err)?;
+        Ok(done.rows_affected() > 0)
+    }
+
+    async fn due_schedules(
+        &self,
+        now: Timestamp,
+        limit: u32,
+    ) -> Result<Vec<Schedule>, ScheduleStoreError> {
+        let rows: Vec<ScheduleRow> = query_as(format!(
+            "SELECT {COLUMNS} FROM schedules WHERE next_due IS NOT NULL AND next_due <= $1 \
+             ORDER BY next_due, id LIMIT $2"
+        ))
+        .bind(to_db(now))
+        .bind(i64::from(limit))
+        .fetch_all(self.pool())
+        .await
+        .map_err(db_err)?;
+        rows.into_iter().map(schedule_of).collect()
+    }
+
+    async fn claim_schedule(
+        &self,
+        id: &ScheduleId,
+        armed: Timestamp,
+        next: Option<Timestamp>,
+        fired: Timestamp,
+    ) -> Result<Option<Schedule>, ScheduleStoreError> {
+        let row: Option<ScheduleRow> = query_as(format!(
+            "UPDATE schedules SET next_due = $3, last_fired = $4 \
+             WHERE id = $1 AND next_due = $2 RETURNING {COLUMNS}"
+        ))
+        .bind(id.as_str())
+        .bind(to_db(armed))
+        .bind(next.map(to_db))
+        .bind(to_db(fired))
+        .fetch_optional(self.pool())
+        .await
+        .map_err(db_err)?;
+        row.map(schedule_of).transpose()
+    }
+
+    async fn bind_schedule_thread(
+        &self,
+        id: &ScheduleId,
+        thread: ThreadId,
+    ) -> Result<bool, ScheduleStoreError> {
+        let done = query("UPDATE schedules SET thread = $2 WHERE id = $1 AND thread IS NULL")
+            .bind(id.as_str())
+            .bind(thread.0)
+            .execute(self.pool())
+            .await
+            .map_err(db_err)?;
+        Ok(done.rows_affected() > 0)
+    }
+}
+
+async fn insert(tx: &mut crate::sql::Tx, schedule: &Schedule) -> Result<(), ScheduleStoreError> {
+    query("SELECT pg_advisory_xact_lock($1, hashtext($2))")
+        .bind(SCHEDULE_OWNER_LOCK_CLASS)
+        .bind(schedule.owner.as_str())
+        .execute(&mut **tx)
+        .await
+        .map_err(db_err)?;
+    let exists: bool = query_scalar("SELECT EXISTS (SELECT 1 FROM schedules WHERE id = $1)")
+        .bind(schedule.id.as_str())
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(db_err)?;
+    if exists {
+        return Err(ScheduleStoreError::Exists);
+    }
+    let held: i64 = query_scalar("SELECT count(*) FROM schedules WHERE owner = $1")
+        .bind(schedule.owner.as_str())
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(db_err)?;
+    if !usize::try_from(held).is_ok_and(|held| held < MAX_SCHEDULES) {
+        return Err(ScheduleStoreError::TooMany {
+            limit: MAX_SCHEDULES,
+        });
+    }
+    let (kind, expr, zone, at_instant) = match &schedule.spec.timetable {
+        Timetable::Cron { expr, zone, .. } => {
+            ("cron", Some(expr.as_str()), Some(zone.as_str()), None)
+        }
+        Timetable::At(at) => ("at", None, None, Some(to_db(*at))),
+    };
+    let inserted = query(
+        "INSERT INTO schedules (id, owner, source, agent, prompt, kind, cron_expr, zone, \
+            at_instant, created_at, next_due, last_fired, thread, roles) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+    )
+    .bind(schedule.id.as_str())
+    .bind(schedule.owner.as_str())
+    .bind(schedule.source.as_str())
+    .bind(schedule.spec.agent.as_str())
+    .bind(schedule.spec.prompt.as_str())
+    .bind(kind)
+    .bind(expr)
+    .bind(zone)
+    .bind(at_instant)
+    .bind(to_db(schedule.created_at))
+    .bind(schedule.next_due.map(to_db))
+    .bind(schedule.last_fired.map(to_db))
+    .bind(schedule.thread.map(|t| t.0))
+    .bind(&schedule.roles)
+    .execute(&mut **tx)
+    .await;
+    match inserted {
+        Ok(_) => Ok(()),
+        Err(err) if is_unique_violation(&err, Some(PRIMARY_KEY)) => Err(ScheduleStoreError::Exists),
+        Err(err) => Err(db_err(err)),
+    }
+}

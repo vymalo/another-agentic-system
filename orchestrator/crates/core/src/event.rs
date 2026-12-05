@@ -246,6 +246,9 @@ pub enum Origin {
     Agui,
     /// An MCP client (Claude Code, opencode, ...), through the MCP server.
     Mcp,
+    /// One of the person's schedules fired (issue #414): the prompt they wrote, sent at the time
+    /// they chose. The web labels it.
+    Schedule,
 }
 
 impl Origin {
@@ -254,6 +257,7 @@ impl Origin {
         match self {
             Origin::Agui => "agui",
             Origin::Mcp => "mcp",
+            Origin::Schedule => "schedule",
         }
     }
 
@@ -270,7 +274,7 @@ impl Origin {
     /// it.
     pub const fn is_person(self) -> bool {
         match self {
-            Origin::Agui | Origin::Mcp => true,
+            Origin::Agui | Origin::Mcp | Origin::Schedule => true,
         }
     }
 }

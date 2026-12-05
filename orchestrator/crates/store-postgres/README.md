@@ -22,6 +22,8 @@ it.
 
 No Cargo features. The crate reads no environment variables of its own; a connection string is completed from the `PG*` variables and the password file by `orch-pg-connect`, as sqlx completed it.
 
+**Schedules (issue #414).** `PgStore` implements `ScheduleStore` over the table `schedules` (migration `0047`), beside the log. The limit of 50 is kept under an advisory lock of the owner (class `schd`), and a firing is one `UPDATE ... WHERE next_due = $armed`. `tests/schedules.rs` runs the conformance testkit and cannot skip.
+
 ## See also
 
 [`orch-ports`](../ports/README.md), [`orch-e2e`](../e2e/README.md).

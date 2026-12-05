@@ -1071,6 +1071,7 @@ pub trait ThreadStore:
     + crate::ThreadSearch
     + crate::PromptStore
     + crate::TeamPresetStore
+    + crate::ScheduleStore
     + Send
     + Sync
     + 'static

@@ -432,6 +432,22 @@ pub(crate) fn problem_for(err: &AppError) -> (Problem, Option<u64>) {
     if let AppError::TeamPreset(refusal) = err {
         return (team_preset_problem(refusal), None);
     }
+    // A person's schedules (issue #414): a 422 with the refusal's code and the field it is about, and
+    // never a word of the prompt.
+    if let AppError::Schedule(refusal) = err {
+        return (
+            Problem::new(StatusCode::UNPROCESSABLE_ENTITY, refusal.to_string())
+                .with_code(refusal.code())
+                .with_place(refusal.at(), None),
+            None,
+        );
+    }
+    if let AppError::TooManySchedules { .. } = err {
+        return (
+            Problem::new(StatusCode::CONFLICT, err.to_string()).with_code("too_many_schedules"),
+            None,
+        );
+    }
     // Sharing (ADR 0040): what a client acts on has a code of its own.
     match err {
         AppError::SharingDisabled => {

@@ -18,6 +18,7 @@ mod prompts;
 mod provisioning;
 mod purge;
 pub mod reader;
+mod schedules;
 mod share_link;
 mod sharing;
 mod tasks;
@@ -71,6 +72,7 @@ pub use purge::{DEFAULT_PURGE_LEASE_SECS, DEFAULT_PURGE_POLL_SECS, PurgeConfig, 
 pub use reader::{
     ReaderAudience, ReaderRules, SharedThreadView, THE_OWNER, inert, reader_event, reader_thread,
 };
+pub use schedules::{NewSchedule, ScheduleConfig, ScheduleWorker, TimetableInput};
 pub use share_link::{
     MAC_LEN, MIN_SECRET_BYTES, OpenedToken, ShareKeyError, ShareKeys, TOKEN_CHARS,
 };

@@ -72,6 +72,8 @@ mod pending_authorizations;
 mod prompts;
 mod schema;
 mod search;
+/// No schedules: nothing is awake on a device to fire one.
+impl orch_ports::ScheduleStore for SqliteStore {}
 mod store;
 mod teams;
 mod usage;

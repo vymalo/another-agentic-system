@@ -36,6 +36,7 @@ mod prompt_signature;
 mod rank;
 mod reasoning;
 mod redact;
+pub mod schedule;
 pub mod search;
 mod share;
 mod step;
@@ -158,6 +159,10 @@ pub use prompt_signature::{PromptBinding, PromptSignature, SignedPrompt};
 pub use rank::{MAX_RANK_LEN, RankError, between, is_valid_rank, spread};
 pub use reasoning::{AgentReasoningData, MAX_REASONING_BYTES, bound_reasoning};
 pub use redact::{REDACTED, is_secret_key, redact_text, redact_value};
+pub use schedule::{
+    BadScheduleId, Due, MAX_SCHEDULES, Schedule, ScheduleId, ScheduleRefusal, ScheduleSource,
+    ScheduleSpec, Timetable,
+};
 pub use share::{
     NONCE_LEN, ShareLevel, ShareNonce, ThreadShare, ThreadSharedData, ThreadUnsharedData,
     Visibility,

@@ -1,0 +1,181 @@
+//! A person's schedules and the port that keeps them (issue #414, ADR 0009).
+//!
+//! A schedule says "at these times, send this prompt to this agent, in one thread of mine"
+//! ([`orch_core::schedule`]). This port is **where a schedule lives**. The first adapter keeps it in
+//! the thread store's database, beside the log, and the dispatcher reads what is due by polling
+//! ([`due_schedules`](ScheduleStore::due_schedules)); a later adapter may keep a schedule in the agent
+//! itself (`ScheduleSource::Agent`, the planned `schedules/v1` extension) behind the same trait.
+//!
+//! # The port is a supertrait of [`ThreadStore`](crate::ThreadStore)
+//!
+//! **Every `ThreadStore` is a [`ScheduleStore`]**, as it is a
+//! [`TeamPresetStore`](crate::TeamPresetStore): the rows live in its database and pool. This breaks
+//! every implementer of `ThreadStore`. Every method has a default that answers
+//! [`ScheduleStoreError::Unsupported`], so an adapter with no use for schedules (the embedded SQLite
+//! store: nothing is awake there to fire one) adds an empty `impl`.
+//!
+//! # Who sees what, decided by the store
+//!
+//! The owner predicate is in the store's own query: a schedule that is not the person's is `None` or
+//! `false`, the same answer as for an id that never existed. The methods of the dispatcher
+//! ([`due_schedules`](ScheduleStore::due_schedules), [`claim_schedule`](ScheduleStore::claim_schedule),
+//! [`bind_schedule_thread`](ScheduleStore::bind_schedule_thread)) take no owner: they are system access,
+//! as `get_thread(None, ..)` is.
+//!
+//! # Firing is a compare and swap
+//!
+//! A schedule is armed for one `next_due`. [`claim_schedule`](ScheduleStore::claim_schedule) moves it
+//! to the next one only if it still holds the instant the caller read, so of several workers that
+//! find the same schedule due, one fires it. A worker that crashes after the claim and before it
+//! sends loses that firing (at most once); a schedule is never fired twice.
+
+use std::future::Future;
+
+use orch_core::{AgentId, BoxError, Classify, ErrorClass, Timestamp, UserId};
+use orch_core::{Schedule, ScheduleId, ThreadId};
+
+/// Why a store refused or failed. None holds a prompt or an owner.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum ScheduleStoreError {
+    /// The owner already holds [`orch_core::MAX_SCHEDULES`]. Nothing was written.
+    #[error("a person holds at most {limit} schedules")]
+    TooMany {
+        /// The limit.
+        limit: usize,
+    },
+    /// An insert of an id somebody holds. Nothing was written.
+    #[error("a schedule with that id exists")]
+    Exists,
+    /// This store keeps no schedules.
+    #[error("this store keeps no schedules")]
+    Unsupported,
+    /// The store could not be reached or failed.
+    #[error("the schedule store is unavailable: {detail}")]
+    Unavailable {
+        /// What was attempted, without the words of a prompt.
+        detail: String,
+        /// The lower error.
+        #[source]
+        source: Option<BoxError>,
+    },
+    /// What the store holds is not a schedule. Alert.
+    #[error("the schedule store holds corrupt data: {0}")]
+    Corrupt(String),
+}
+
+impl ScheduleStoreError {
+    /// The store failed or could not be reached.
+    pub fn unavailable(detail: impl Into<String>) -> Self {
+        ScheduleStoreError::Unavailable {
+            detail: detail.into(),
+            source: None,
+        }
+    }
+}
+
+impl ScheduleStoreError {
+    /// This error with `source` as its cause, when it can carry one.
+    #[must_use]
+    pub fn with_source(self, source: impl Into<BoxError>) -> Self {
+        match self {
+            ScheduleStoreError::Unavailable { detail, .. } => ScheduleStoreError::Unavailable {
+                detail,
+                source: Some(source.into()),
+            },
+            other => other,
+        }
+    }
+}
+
+impl Classify for ScheduleStoreError {
+    fn class(&self) -> ErrorClass {
+        match self {
+            ScheduleStoreError::TooMany { .. } => ErrorClass::Rejected,
+            ScheduleStoreError::Exists => ErrorClass::Rejected,
+            ScheduleStoreError::Unsupported => ErrorClass::Unsupported,
+            ScheduleStoreError::Unavailable { .. } => ErrorClass::Transient,
+            ScheduleStoreError::Corrupt(_) => ErrorClass::Corrupt,
+        }
+    }
+}
+
+/// The port that keeps a person's schedules.
+pub trait ScheduleStore {
+    /// Stores a new schedule. The refusals come in this order: [`Exists`](ScheduleStoreError::Exists),
+    /// then [`TooMany`](ScheduleStoreError::TooMany), **enforced by the store**.
+    fn insert_schedule(
+        &self,
+        schedule: &Schedule,
+    ) -> impl Future<Output = Result<(), ScheduleStoreError>> + Send {
+        let _ = schedule;
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// The owner's schedule `id`, if it is theirs.
+    fn get_schedule(
+        &self,
+        owner: &UserId,
+        id: &ScheduleId,
+    ) -> impl Future<Output = Result<Option<Schedule>, ScheduleStoreError>> + Send {
+        let _ = (owner, id);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// The owner's schedules ordered by id, bytewise: all of them (at most [`orch_core::MAX_SCHEDULES`]), or those
+    /// of one agent.
+    fn list_schedules(
+        &self,
+        owner: &UserId,
+        agent: Option<&AgentId>,
+    ) -> impl Future<Output = Result<Vec<Schedule>, ScheduleStoreError>> + Send {
+        let _ = (owner, agent);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// Deletes the owner's schedule: `true` when it was theirs and is gone, `false` otherwise.
+    fn delete_schedule(
+        &self,
+        owner: &UserId,
+        id: &ScheduleId,
+    ) -> impl Future<Output = Result<bool, ScheduleStoreError>> + Send {
+        let _ = (owner, id);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// System access: the schedules armed for `now` or earlier, the earliest first, at most `limit`.
+    fn due_schedules(
+        &self,
+        now: Timestamp,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<Schedule>, ScheduleStoreError>> + Send {
+        let _ = (now, limit);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// System access: fires the schedule once. It is claimed only if it is still armed for `armed`
+    /// (the `next_due` the caller read): then `next_due` becomes `next` (`None` spends it) and
+    /// `last_fired` becomes `fired`, and the schedule as it now is comes back. `None` is a lost race
+    /// or a schedule that was deleted meanwhile: do not fire.
+    fn claim_schedule(
+        &self,
+        id: &ScheduleId,
+        armed: Timestamp,
+        next: Option<Timestamp>,
+        fired: Timestamp,
+    ) -> impl Future<Output = Result<Option<Schedule>, ScheduleStoreError>> + Send {
+        let _ = (id, armed, next, fired);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// System access: fixes the thread of the schedule's firings, once. `true` when this call set it;
+    /// `false` when the schedule is gone or has a thread already.
+    fn bind_schedule_thread(
+        &self,
+        id: &ScheduleId,
+        thread: ThreadId,
+    ) -> impl Future<Output = Result<bool, ScheduleStoreError>> + Send {
+        let _ = (id, thread);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+}

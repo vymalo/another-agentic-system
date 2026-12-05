@@ -38,7 +38,7 @@ use orch_agent_a2a::{A2aAgentClient, A2aConfig, FileFetch, install_crypto_provid
 use orch_api::{ApiConfig, SurfaceRoutes};
 use orch_app::{
     AgentDirectory, App, Dispatcher, DispatcherConfig, InboxWorker, PurgeConfig, PurgeWorker,
-    UsageSweepConfig, UsageSweepWorker,
+    ScheduleConfig, ScheduleWorker, UsageSweepConfig, UsageSweepWorker,
 };
 use orch_core::BoxError;
 use orch_credential_broker::{RunLeaseBroker, SharedTokens};
@@ -1254,6 +1254,15 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
     let host = host.worker("the inbox worker", move |stop| async move {
         let _mark = mark;
         inbox.run(stop).await;
+        Ok(())
+    });
+
+    // A person's schedules (issue #414): what is due fires, once, from any replica.
+    let schedules = ScheduleWorker::new(Arc::clone(&app), ScheduleConfig::default());
+    let mark = MarkStopping(Arc::clone(&app));
+    let host = host.worker("the schedule worker", move |stop| async move {
+        let _mark = mark;
+        schedules.run(stop).await;
         Ok(())
     });
 

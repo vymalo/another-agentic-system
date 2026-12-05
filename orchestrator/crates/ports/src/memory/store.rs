@@ -141,6 +141,8 @@ pub struct MemoryStore {
     pub(super) prompts: Arc<Cell<super::prompts::PromptShelf>>,
     /// The team presets (ADR 0074): every person's saved teams.
     pub(super) team_presets: Arc<Cell<super::teams::TeamShelf>>,
+    /// The schedules (issue #414): every person's own.
+    pub(super) schedules: Arc<Cell<super::schedules::ScheduleShelf>>,
     /// The memory notes and grants (ADR 0091): every person's own.
     pub(super) memory_notes: Arc<Cell<super::notes::NoteShelf>>,
 }
