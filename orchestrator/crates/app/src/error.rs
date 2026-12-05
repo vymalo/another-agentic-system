@@ -123,6 +123,16 @@ pub enum AppError {
     /// [`TeamPresetRefusal`].
     #[error(transparent)]
     TeamPreset(TeamPresetRefusal),
+    /// A schedule that the rules refuse (issue #414): a cron expression, a zone, an `at` in the past,
+    /// an empty or too long prompt, an agent the person may not use. A 422 with the refusal's code.
+    #[error(transparent)]
+    Schedule(orch_core::ScheduleRefusal),
+    /// The person holds as many schedules as they may.
+    #[error("a person holds at most {limit} schedules")]
+    TooManySchedules {
+        /// The limit.
+        limit: usize,
+    },
     /// A person's own file is refused (ADR 0067, slice 12): a size, an empty body, a type that is
     /// not one media type, a name that is not usable, or a deployment that keeps no files. See
     /// [`AttachmentRefusal`].
@@ -371,6 +381,8 @@ impl Classify for AppError {
                 TeamPresetRefusal::Invalid(_) => ErrorClass::Invalid,
                 _ => ErrorClass::Rejected,
             },
+            AppError::Schedule(_) => ErrorClass::Invalid,
+            AppError::TooManySchedules { .. } => ErrorClass::Rejected,
             AppError::Attachment(refusal) => match refusal {
                 AttachmentRefusal::NoStore => ErrorClass::Unsupported,
                 AttachmentRefusal::TooLarge { .. }
@@ -428,6 +440,8 @@ impl Classify for AppError {
             | AppError::UserTool(_)
             | AppError::Prompt(_)
             | AppError::TeamPreset(_)
+            | AppError::Schedule(_)
+            | AppError::TooManySchedules { .. }
             | AppError::Attachment(_)
             | AppError::Fork(_)
             | AppError::Artifacts(_)
@@ -534,6 +548,8 @@ mod tests {
             AppError::TeamPreset(TeamPresetRefusal::NotFound),
             AppError::TeamPreset(TeamPresetRefusal::NameTaken),
             AppError::TeamPreset(TeamPresetRefusal::StaleRevision),
+            AppError::Schedule(orch_core::ScheduleRefusal::EmptyPrompt),
+            AppError::TooManySchedules { limit: 50 },
             AppError::Fork(ForkError::OutOfRange),
             AppError::Fork(ForkError::TurnOpen),
             AppError::Store(StoreError::unavailable(io("down"))),
@@ -622,6 +638,8 @@ mod tests {
                     TeamPresetRefusal::Invalid(_) => ErrorClass::Invalid,
                     _ => ErrorClass::Rejected,
                 },
+                AppError::Schedule(_) => ErrorClass::Invalid,
+                AppError::TooManySchedules { .. } => ErrorClass::Rejected,
                 AppError::Attachment(refusal) => match refusal {
                     AttachmentRefusal::NoStore => ErrorClass::Unsupported,
                     _ => ErrorClass::Invalid,

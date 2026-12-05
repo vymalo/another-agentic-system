@@ -161,6 +161,12 @@ pub enum ScheduleRefusal {
     /// The prompt is empty.
     #[error("the prompt is empty")]
     EmptyPrompt,
+    /// The prompt is longer than a message may be.
+    #[error("the prompt is longer than a message may be")]
+    PromptTooLong,
+    /// The agent is not one the person may send to.
+    #[error("unknown agent")]
+    UnknownAgent,
 }
 
 impl ScheduleRefusal {
@@ -174,6 +180,8 @@ impl ScheduleRefusal {
             ScheduleRefusal::NeverFires => "never_fires",
             ScheduleRefusal::AtInPast => "at_in_past",
             ScheduleRefusal::EmptyPrompt => "empty_prompt",
+            ScheduleRefusal::PromptTooLong => "prompt_too_long",
+            ScheduleRefusal::UnknownAgent => "unknown_agent",
         }
     }
 
@@ -186,7 +194,8 @@ impl ScheduleRefusal {
             | ScheduleRefusal::NeverFires => "timetable.cron",
             ScheduleRefusal::UnknownZone => "timetable.zone",
             ScheduleRefusal::AtInPast => "timetable.at",
-            ScheduleRefusal::EmptyPrompt => "prompt",
+            ScheduleRefusal::EmptyPrompt | ScheduleRefusal::PromptTooLong => "prompt",
+            ScheduleRefusal::UnknownAgent => "agent",
         }
     }
 }

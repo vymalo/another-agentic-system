@@ -576,7 +576,7 @@ pub struct App<P: Ports> {
     pub(crate) authorize_locks: AuthorizeLocks,
 }
 
-fn validate_text(text: &str) -> Result<(), AppError> {
+pub(crate) fn validate_text(text: &str) -> Result<(), AppError> {
     if text.trim().is_empty() {
         return Err(AppError::Invalid("text must not be empty".to_owned()));
     }
@@ -2759,6 +2759,42 @@ impl<P: Ports> App<P> {
         signed_prompt: Option<orch_core::SignedPrompt>,
     ) -> Result<Event, AppError> {
         self.send_message(who, id, text, signed_prompt, false).await
+    }
+
+    /// A message that one of the person's schedules fired (issue #414): exactly a message of the
+    /// person's ([`post_message`](Self::post_message): the same checks, the same job or steer), with
+    /// the origin [`Origin::Schedule`] and the idempotency `key` of the firing, so a repeat of it is
+    /// a no-op ([`ApplyOutcome::Duplicate`] is `Ok`).
+    pub(crate) async fn post_scheduled(
+        &self,
+        who: &impl Requester,
+        id: ThreadId,
+        text: String,
+        key: &str,
+    ) -> Result<(), AppError> {
+        let input = Input::UserMessage {
+            user: who.user().clone(),
+            text,
+            message_id: None,
+            run_id: None,
+            origin: Origin::Schedule,
+            catalog: None,
+            mentions: Vec::new(),
+            tier: None,
+            tier_cap: None,
+            locale: None,
+            pick: None,
+            signed_prompt: None,
+            client: None,
+            subject: None,
+            edge: None,
+        };
+        match self.submit(who, id, input, Some(key.to_owned())).await? {
+            ApplyOutcome::Applied { .. } | ApplyOutcome::Duplicate => Ok(()),
+            ApplyOutcome::Fenced => Err(AppError::internal(
+                "a commit without a lease was reported as fenced",
+            )),
+        }
     }
 
     /// **Stop & send** (ADR 0036): like [`post_message`](Self::post_message), and while a job
