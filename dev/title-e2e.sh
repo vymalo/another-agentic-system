@@ -15,9 +15,9 @@
 # holds `[mock:title-chinese]` (and "Mock thread title" after) and always in Chinese for one that holds `[mock:title-zh]`. The orchestrator reaches it through ORCH_MODEL_BASE_URL and
 # ORCH_TITLE_MODEL (compose.yaml). The agent is the `chat` of dev/agents, which answers every first message.
 #
-# The script speaks what the web speaks (docs/api/agui.md): one POST /agui/agents/{agentId} per message, the
-# thread from GET /api/threads/{id} and the list the sidebar shows from GET /api/threads, and a rename is
-# PATCH /api/threads/{id} (docs/api/chat-api.yaml, `patchThread`).
+# The script speaks what the web speaks (docs/api/agui.md): one runAgent {agentId} per message, the
+# thread from getThread and the list the sidebar shows from listThreads, and a rename is
+# patchThread (orchestrator/schema/chat.cstack, `patchThread`).
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
 #   * "hi": the thread ends `done`, then its title becomes "Mock thread title" (the sidebar's list says so too),
@@ -52,6 +52,8 @@ base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 here=$(cd "$(dirname "$0")" && pwd)
 # The orchestrator's own model calls carry the person's signed prompt and make none for a thread whose latest message has none (ADR 0123):
 # the runs are sent as the signing client (`auth.signingClients`), the same person, with the envelope of dev/prompt-envelope.py.
@@ -87,16 +89,14 @@ say() { # say AGENT THREAD TEXT: one run (a message), to its end, signed as the 
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
   _env=$(python3 -I "$here/prompt-envelope.py" "$1" "$2" "$_msg" "$3" | sed -n 1p)
-  curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-    "$base/agui/agents/$1" -H "$sign_header" -H "Prompt-User-Signature: $_env" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+  rpc_frames_code "$tmp/run.frames" -t "$timeout" -H "$sign_header" runAgent agentId="$1" body:="$_input" promptUserSignature="$_env" 2>"$tmp/err"
 }
 
 wait_state() { # wait_state THREAD: the thread's state once it stops moving (done, blocked, failed, cancelled)
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(api GET "/api/threads/$1" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' || true)
     case $_state in done | blocked | failed | cancelled) break ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then break; fi
     sleep 1
@@ -104,7 +104,7 @@ wait_state() { # wait_state THREAD: the thread's state once it stops moving (don
   echo "$_state"
 }
 
-title_of() { api GET "/api/threads/$1" 2>/dev/null | jq -r '.title // empty' || true; }
+title_of() { rpc getThread threadId="$1" 2>/dev/null | jq -r '.title // empty' || true; }
 
 wait_title() { # wait_title THREAD WANT: succeeds once the thread has the title WANT, within the timeout
   _deadline=$(( $(date +%s) + timeout ))
@@ -122,8 +122,8 @@ requests() { # requests: what mock-title was asked, one JSON body per line, OLDE
 
 asked() { requests | wc -l | tr -d ' '; }
 
-sidebar_title() { # sidebar_title THREAD: the title the thread list (GET /api/threads) shows
-  api GET /api/threads 2>/dev/null | jq -r --arg id "$1" '.[] | select(.id == $id) | .title' || true
+sidebar_title() { # sidebar_title THREAD: the title the thread list (listThreads) shows
+  rpc listThreads 2>/dev/null | jq -r --arg id "$1" '.[] | select(.id == $id) | .title' || true
 }
 
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X DELETE "$model/__admin/requests" || true)
@@ -135,7 +135,7 @@ if [ "$code" = 200 ]; then ok "scenarios reset: $model"; else bad "scenarios res
 a=$(uuid)
 echo "thread $a (hi)"
 code=$(say chat "$a" "hi")
-if [ "$code" != 200 ]; then bad "POST /agui/agents/chat answered HTTP ${code:-none}: $(head -c 300 "$tmp/err")"; finish; fi
+if [ "$code" != 200 ]; then bad "runAgent chat answered HTTP ${code:-none}: $(head -c 300 "$tmp/err")"; finish; fi
 state=$(wait_state "$a")
 if [ "$state" = "done" ]; then ok "hi: the thread ended done (the chat answered)"; else bad "hi: the thread ended '${state:-unknown}', want done"; fi
 if wait_title "$a" "Mock thread title"; then
@@ -149,8 +149,7 @@ else
   bad "hi: the thread list says \"$(sidebar_title "$a")\""
 fi
 events=$tmp/events.json
-curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' \
-  "$base/agui/threads/$a/connect?mode=run" 2>/dev/null | sed -n 's/^data: *//p' | jq -s '.' > "$events" 2>/dev/null ||
+rpc_events connectThread threadId="$a" mode=run 2>/dev/null | jq -s '.' > "$events" 2>/dev/null ||
   echo '[]' > "$events"
 last=$(jq -r '[.[] | select(.type == "STATE_SNAPSHOT") | .snapshot.thread.title] | last // empty' "$events" 2>/dev/null || true)
 if [ "$last" = "Mock thread title" ]; then
@@ -192,7 +191,7 @@ fi
 b=$(uuid)
 echo "thread $b ([mock:untitled] hi)"
 code=$(say chat "$b" "[mock:untitled] hi")
-if [ "$code" != 200 ]; then bad "POST /agui/agents/chat answered HTTP ${code:-none}"; finish; fi
+if [ "$code" != 200 ]; then bad "runAgent chat answered HTTP ${code:-none}"; finish; fi
 state=$(wait_state "$b")
 if [ "$state" = "done" ]; then ok "untitled: the thread ended done"; else bad "untitled: the thread ended '${state:-unknown}', want done"; fi
 deadline=$(( $(date +%s) + timeout ))
@@ -209,7 +208,7 @@ fi
 c=$(uuid)
 echo "thread $c ([mock:title-error] hi)"
 code=$(say chat "$c" "[mock:title-error] hi")
-if [ "$code" != 200 ]; then bad "POST /agui/agents/chat answered HTTP ${code:-none}"; finish; fi
+if [ "$code" != 200 ]; then bad "runAgent chat answered HTTP ${code:-none}"; finish; fi
 state=$(wait_state "$c")
 if [ "$state" = "done" ]; then ok "title-error: the thread ended done"; else bad "title-error: the thread ended '${state:-unknown}', want done"; fi
 deadline=$(( $(date +%s) + timeout ))
@@ -229,7 +228,7 @@ if [ "$errors" = 0 ]; then ok "title-error: nothing failed in the thread's log (
 d=$(uuid)
 echo "thread $d ([mock:title-chinese], English)"
 code=$(say chat "$d" "[mock:title-chinese] Please fix the login page and the redirect to the dashboard")
-if [ "$code" != 200 ]; then bad "POST /agui/agents/chat answered HTTP ${code:-none}"; finish; fi
+if [ "$code" != 200 ]; then bad "runAgent chat answered HTTP ${code:-none}"; finish; fi
 state=$(wait_state "$d")
 if [ "$state" = "done" ]; then ok "chinese: the thread ended done"; else bad "chinese: the thread ended '${state:-unknown}', want done"; fi
 if wait_title "$d" "Mock thread title"; then
@@ -266,7 +265,7 @@ if [ "$titled" = '["Mock thread title"]' ]; then ok "chinese: the log has one th
 e=$(uuid)
 echo "thread $e ([mock:title-zh], Chinese)"
 code=$(say chat "$e" "[mock:title-zh] 请修复登录页面的重定向问题")
-if [ "$code" != 200 ]; then bad "POST /agui/agents/chat answered HTTP ${code:-none}"; finish; fi
+if [ "$code" != 200 ]; then bad "runAgent chat answered HTTP ${code:-none}"; finish; fi
 state=$(wait_state "$e")
 if [ "$state" = "done" ]; then ok "zh: the thread ended done"; else bad "zh: the thread ended '${state:-unknown}', want done"; fi
 if wait_title "$e" "登录页面修复"; then
@@ -282,13 +281,13 @@ if [ "$last" = "Write the title in Chinese." ]; then ok "zh: the ask names the l
 # --- a person's title is final ----------------------------------------------------------------------------------
 before=$(asked)
 for t in "$a" "$b"; do
-  if renamed=$(api PATCH "/api/threads/$t" '{"title":"My own title"}' 2>"$tmp/err"); then
+  if renamed=$(rpc patchThread threadId="$t" body:='{"title":"My own title"}' 2>"$tmp/err"); then
     if [ "$(printf '%s' "$renamed" | jq -r .title)" = "My own title" ]; then ok "rename $t: PATCH answered the thread with the new title"; else bad "rename $t: PATCH answered $renamed"; fi
   else
     bad "rename $t: PATCH failed: $(head -c 300 "$tmp/err") $renamed"
   fi
   code=$(say chat "$t" "and one more thing")
-  if [ "$code" != 200 ]; then bad "POST /agui/agents/chat answered HTTP ${code:-none}"; continue; fi
+  if [ "$code" != 200 ]; then bad "runAgent chat answered HTTP ${code:-none}"; continue; fi
   state=$(wait_state "$t")
   if [ "$state" = "done" ]; then ok "rename $t: the next message was answered (done)"; else bad "rename $t: the thread ended '${state:-unknown}'"; fi
 done

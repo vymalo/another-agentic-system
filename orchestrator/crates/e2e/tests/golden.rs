@@ -2,7 +2,7 @@
 //! written to `docs/api/examples/*.events.json`. `orch-agui-projection` projects them into the
 //! AG-UI goldens the web and `tools/agui-conformance` read, so the chat surface is checked against
 //! the orchestrator's real event sequences (kinds, status spellings, failure shape, message
-//! finality), not only against the schema in `docs/api/chat-api.yaml`.
+//! finality), not only against the types of `orch-core`.
 //!
 //! The first message of a scenario enters the log through the application, with no surface in
 //! between (`Chat::seed_thread`, `Chat::seed_message`), so the transcripts hold what the core and
@@ -128,7 +128,7 @@ async fn run(world: &World, name: &str) -> Vec<Value> {
         "cancel" => {
             let id = chat.seed_thread("plain", "slow work", None).await;
             chat.wait_state(&id, "working").await;
-            assert_eq!(chat.cancel(&id).await, 202);
+            assert_eq!(chat.cancel(&id).await, 200);
             (id, "cancelled")
         }
         "fail" => (
@@ -229,7 +229,7 @@ async fn run(world: &World, name: &str) -> Vec<Value> {
         "followup-after-cancel" => {
             let id = chat.seed_thread("plain", "slow work", None).await;
             chat.wait_state(&id, "working").await;
-            assert_eq!(chat.cancel(&id).await, 202);
+            assert_eq!(chat.cancel(&id).await, 200);
             chat.wait_state(&id, "cancelled").await;
             let event = chat.seed_message(&id, "echo never mind, do this").await;
             assert_eq!(event["kind"], "user_message");
@@ -284,7 +284,7 @@ async fn run(world: &World, name: &str) -> Vec<Value> {
             let (status, thread) = chat.rename(&id, "Fix the login").await;
             assert_eq!(status, 200, "{thread}");
             assert_eq!(thread["title"], "Fix the login");
-            assert_eq!(chat.cancel(&id).await, 202);
+            assert_eq!(chat.cancel(&id).await, 200);
             chat.wait_state(&id, "cancelled").await;
             let (status, thread) = chat.rename(&id, "Fix the login page").await;
             assert_eq!(status, 200, "{thread}");
@@ -360,7 +360,7 @@ async fn run(world: &World, name: &str) -> Vec<Value> {
                     Some(json!({"replace": second["seq"], "text": "echo three"})),
                 )
                 .await;
-            assert_eq!(status, 201, "{forked}");
+            assert_eq!(status, 200, "{forked}");
             (forked["id"].as_str().unwrap().to_owned(), "done")
         }
         // `fork-blocked`: a thread that waits for an answer is forked as it is, with its
@@ -374,7 +374,7 @@ async fn run(world: &World, name: &str) -> Vec<Value> {
                     Some(json!({"after": 1})),
                 )
                 .await;
-            assert_eq!(status, 201, "{forked}");
+            assert_eq!(status, 200, "{forked}");
             let fork = forked["id"].as_str().unwrap().to_owned();
             assert_eq!(forked["state"], "done");
             let event = chat.seed_message(&fork, "echo thanks").await;

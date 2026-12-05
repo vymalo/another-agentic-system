@@ -1,9 +1,25 @@
 # orch-api
 
-The HTTP edge of the orchestrator: an axum 0.8 router whose identity layer asks the `Authenticator` port,
-RFC 9457 problems, the resource API (agents, thread list and details, export, cancel)
-and health, over `orch_app::App`. Interaction surfaces plug into it, and
+The HTTP edge of the orchestrator is an axum 0.8 router whose identity layer asks the `Authenticator` port. It has RFC 9457 problems, the handlers of the resource API (agents, thread list and details, export, cancel) and health, over `orch_app::App`. Interaction surfaces plug into it, and
 `health_router` serves health alone.
+
+## What is served: `/rpc`, and what stays a route
+
+Since 0.18 the chat API is served **only** as CrateStack procedures ([ADR 0125](../../../docs/architecture/09-architecture-decisions.md)):
+[`orch-rpc`](../rpc/README.md) serves `schema/chat.cstack` at `/rpc/...` behind the identity layer. It serves `schema/public.cstack` at `/public/rpc/...` behind the public routes' rate limit, with no identity. The handlers of this crate (and of the surfaces) are the implementation. `router_with_surfaces` builds them into an **internal** router that is never served. Each procedure sends it the request its handler serves, in process. Every `/api/*` and `/agui/*` route is gone from what is mounted, but eight:
+
+| Stays | Why |
+|---|---|
+| `/healthz`, `/readyz` | probes |
+| `oauth::CALLBACK_PATH`, the client metadata document | an authorization server and a browser call them, not a client of the API |
+| `GET /api/threads/{threadId}/export` | a file |
+| the three artifact downloads (`/api/threads/{threadId}/artifacts/{sha256}`, `/api/shared/{token}/artifacts/{sha256}`, `/api/public/shared/{token}/artifacts/{sha256}`) | files, with their own headers |
+
+`POST /api/threads/{threadId}/attachments` (the upload of a person's file, raw bytes) also stays: no procedure can carry it. The
+machine routes (thread tools for agents, the agents' listener), `/metrics` and the API catalogue are as they were.
+
+Layers: the identity layer wraps `/rpc` and the routes that stay, and `client_version::require_minimum` is outside it. CrateStack negotiates CBOR, JSON and compact keys itself, so `cbor::negotiate` stays only on the plain routes. The public side is `/public/rpc`. Its forwarded requests pass through `shared::guard` with the path of the handler. The limiter keys a link by the token in that path, and puts the stream permit in the request. So a call is charged once. Every answer at `/rpc/...` is
+`Cache-Control: private, no-store`.
 
 ## Where it sits
 

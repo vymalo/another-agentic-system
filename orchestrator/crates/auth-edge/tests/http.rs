@@ -35,7 +35,7 @@ impl Authenticator for RefusesTokens {
 
 struct Server {
     base: String,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     task: JoinHandle<()>,
 }
 
@@ -103,7 +103,7 @@ async fn serve_app<A: Authenticator>(auth: A) -> (Server, Arc<TestApp<A>>) {
     (
         Server {
             base: format!("http://{addr}"),
-            client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            client: orch_rpc::testing::Client::new(),
             task,
         },
         app,

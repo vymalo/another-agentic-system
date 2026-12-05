@@ -6,10 +6,10 @@
 #   dev/try-thread.sh "ask which branch"                      # ends `blocked` ...
 #   THREAD_ID=<id> dev/try-thread.sh "main"                   # ... answer it (a follow-up message)
 #
-# It speaks what the web speaks (docs/api/agui.md): a run is one POST /agui/agents/{agentId} with a
+# It speaks what the web speaks (docs/api/agui.md): a run is one runAgent {agentId} with a
 # thread id the script mints (a UUID), whose response streams until the run ends; the thread's state
-# is read from the resource API (GET /api/threads/{id}); the events printed are the thread's AG-UI
-# frames, replayed by GET /agui/threads/{id}/connect?mode=run. The legacy chat API routes
+# is read from the resource API (getThread); the events printed are the thread's AG-UI
+# frames, replayed by connectThread, mode run. The legacy chat API routes
 # (POST /api/threads, .../messages, .../events, .../stream) were removed on 2026-09-30.
 #
 # Environment (all optional):
@@ -32,6 +32,10 @@ AGENT_ID=${AGENT_ID:-mock-coder}
 AUTH_EMAIL=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$AUTH_EMAIL")
+export RPC_AUTH="$id_header"
+export RPC_BASE="$BASE_URL"
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 TIMEOUT=${TIMEOUT:-60}
 [ $# -ge 1 ] || { echo "usage: $0 TEXT..." >&2; exit 2; }
 TEXT=$*
@@ -40,10 +44,6 @@ uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-
-api() { # api PATH: GET on the resource API, non-zero when the status is not 2xx
-  curl --fail-with-body -sS -H "$id_header" "$BASE_URL$1"
-}
 
 ID=${THREAD_ID:-$(uuid)}
 # The release channel or revision (ADR 0008) travels in forwardedProps, under the extension's URI.
@@ -59,16 +59,14 @@ echo "thread $ID" >&2
 # The response streams until the run ends (a finished, blocked or failed run), or until TIMEOUT.
 # Closing it early would not cancel the run; the state loop below is what decides.
 deadline=$(( $(date +%s) + TIMEOUT ))
-code=$(curl -sS -N --max-time "$TIMEOUT" -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-  "$BASE_URL/agui/agents/$AGENT_ID" -H "$id_header" \
-  -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$INPUT" || true)
+code=$(rpc_frames_code "$tmp/run.frames" -t "$TIMEOUT" runAgent agentId="$AGENT_ID" body:="$INPUT" 2>/dev/null)
 if [ "$code" != 200 ]; then
-  echo "POST /agui/agents/$AGENT_ID answered HTTP ${code:-none}: $(head -c 400 "$tmp/run.sse" 2>/dev/null)" >&2
+  echo "runAgent $AGENT_ID answered HTTP ${code:-none}: $(head -c 400 "$tmp/run.frames" 2>/dev/null)" >&2
   exit 1
 fi
 
 while :; do
-  state=$(api "/api/threads/$ID" | jq -r .state)
+  state=$(rpc getThread threadId="$ID" | jq -r .state)
   case $state in done | blocked | failed | cancelled) break ;; esac
   [ "$(date +%s)" -lt "$deadline" ] || { echo "timed out in state $state" >&2; exit 1; }
   sleep 0.5
@@ -76,8 +74,7 @@ done
 
 # The thread's frames, one per line: the whole conversation, every run. `mode=run` ends the stream
 # once the replay is done and no run is open.
-curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' \
-  "$BASE_URL/agui/threads/$ID/connect?mode=run" | sed -n 's/^data: *//p' | jq -rs '
+rpc_events connectThread threadId="$ID" mode=run | jq -rs '
   to_entries[] | .key as $n | .value
   | ((.metadata // {})["vymalo.actor"].revision // "") as $rev
   | (if $rev == "" then "" else "[\($rev)] " end) as $r

@@ -61,7 +61,7 @@ pub fn keys() -> ThreadToolsKeys {
 
 pub struct Harness {
     pub base: String,
-    pub http: reqwest::Client,
+    pub http: orch_rpc::testing::Client,
     pub app: Arc<App<Ports>>,
     pub ids: SeqIds,
     /// The scripted agent every agent of the harness is: a test releases its gate.
@@ -187,7 +187,7 @@ impl Harness {
         });
         Harness {
             base: format!("http://{addr}"),
-            http: reqwest::Client::builder().no_proxy().build().unwrap(),
+            http: orch_rpc::testing::Client::new(),
             app,
             ids,
             agent,

@@ -56,7 +56,7 @@ fn platform(id: &str, audience: AgentAudience) -> RegistryEntry {
 
 struct Api {
     base: String,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     app: Arc<App<Stack>>,
     registry: MemoryRegistry,
     server: JoinHandle<()>,
@@ -136,7 +136,7 @@ async fn start() -> Api {
     });
     Api {
         base,
-        client: reqwest::Client::builder().no_proxy().build().unwrap(),
+        client: orch_rpc::testing::Client::new(),
         app,
         registry,
         server,

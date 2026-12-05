@@ -1,7 +1,11 @@
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CLIENT_ID } from "./issuer";
+import { overRpc } from "./rpc-client";
 import { createMockServer } from "./server";
+
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes' words, sent as their procedures. */
+const fetch = overRpc();
 
 /*
  * The two switches that let the desktop app (apps/tauri) run against the mock: the loopback redirect of RFC 8252
@@ -70,7 +74,7 @@ describe("the mock for the desktop app", () => {
 
   it("answers a preflight from a listed origin before identity, and nothing for another", async () => {
     const preflight = (origin: string, base: string) =>
-      fetch(`${base}/api/threads`, {
+      fetch(`${base}/rpc/procedure.listThreads`, {
         method: "OPTIONS",
         headers: {
           origin,
@@ -89,8 +93,10 @@ describe("the mock for the desktop app", () => {
       (await preflight("tauri://localhost", browser)).headers.get("access-control-allow-origin"),
     ).toBeNull();
     // a request with no token is still refused, and the page may read why
-    const refused = await fetch(`${desktop}/api/threads`, {
-      headers: { origin: "tauri://localhost" },
+    const refused = await fetch(`${desktop}/rpc/procedure.listThreads`, {
+      method: "POST",
+      headers: { origin: "tauri://localhost", "content-type": "application/json" },
+      body: "{}",
     });
     expect(refused.status).toBe(401);
     expect(refused.headers.get("access-control-expose-headers")).toContain("www-authenticate");

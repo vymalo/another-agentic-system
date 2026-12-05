@@ -17,6 +17,7 @@ import {
   startThread,
   threadList,
 } from "./helpers";
+import { call, rest } from "./rpc";
 
 /*
  * Deleting a chat erases it (ADR 0043, web/DESIGN.md "Layout"): the row's menu has Delete, a dialog says what
@@ -59,7 +60,7 @@ test("Delete asks first, says what is erased, and Cancel keeps the chat and the 
   await box.getByRole("button", { name: "Cancel" }).click();
   await expect(box).toBeHidden();
   await expect(rowMenuButton(page, title)).toBeFocused();
-  expect((await page.request.get(`/api/threads/${id}`)).status()).toBe(200);
+  expect((await call(page.request, "getThread", { threadId: id })).status()).toBe(200);
   await expectNoHorizontalScroll(page);
 });
 
@@ -74,13 +75,15 @@ test("a finished chat is deleted from the list: the row goes without a reload, a
   await listOpen(page);
   await expect.poll(() => rowTitles(page)).toEqual([gone, keep]);
   await askToDelete(page, gone);
-  const request = page.waitForRequest((r) => r.method() === "DELETE" && r.url().endsWith(id));
+  const request = page.waitForRequest(
+    (r) => r.url().endsWith("/rpc/procedure.deleteThread") && r.postDataJSON().threadId === id,
+  );
   await dialog(page).getByRole("button", { name: "Delete", exact: true }).click();
   await request;
   await expect(dialog(page)).toBeHidden();
   await expect.poll(() => rowTitles(page)).toEqual([keep]);
   // erased: the chat is a 404 now, and the page was never reloaded
-  expect((await page.request.get(`/api/threads/${id}`)).status()).toBe(404);
+  expect((await call(page.request, "getThread", { threadId: id })).status()).toBe(404);
   await expect(page).toHaveURL(/\/$/);
   // the focus is somewhere the person can go on from
   await expect(page.locator("body")).not.toBeFocused();
@@ -123,15 +126,17 @@ test("a chat that works is stopped first: Stop and delete cancels, waits for the
   await expect(box).toContainText("still working");
   await expect(box.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
   const cancel = page.waitForRequest(
-    (r) => r.method() === "POST" && r.url().endsWith(`/api/threads/${id}/cancel`),
+    (r) => r.url().endsWith("/rpc/procedure.cancelThread") && r.postDataJSON().threadId === id,
   );
-  const erase = page.waitForRequest((r) => r.method() === "DELETE" && r.url().endsWith(id));
+  const erase = page.waitForRequest(
+    (r) => r.url().endsWith("/rpc/procedure.deleteThread") && r.postDataJSON().threadId === id,
+  );
   await box.getByRole("button", { name: "Stop and delete" }).click();
   await cancel;
   await erase;
   await expect(page).toHaveURL(/\/$/);
   await expect(dialog(page)).toBeHidden();
-  expect((await page.request.get(`/api/threads/${id}`)).status()).toBe(404);
+  expect((await call(page.request, "getThread", { threadId: id })).status()).toBe(404);
 });
 
 test("a chat that started working since the list was read is told so by the server, and is stopped then", async ({
@@ -142,7 +147,7 @@ test("a chat that started working since the list was read is told so by the serv
   const quiet = await makeThread(person, title);
   await listOpen(page);
   // the list says done; then the chat is asked something that takes a while
-  const run = await fetch(`${MOCK_URL}/agui/agents/adam`, {
+  const run = await rest(`${MOCK_URL}/agui/agents/adam`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -177,7 +182,7 @@ test("a chat that started working since the list was read is told so by the serv
   await box.getByRole("button", { name: "Stop and delete" }).click();
   await expect(box).toBeHidden();
   await expect.poll(() => rowTitles(page)).toEqual([]);
-  expect((await page.request.get(`/api/threads/${quiet}`)).status()).toBe(404);
+  expect((await call(page.request, "getThread", { threadId: quiet })).status()).toBe(404);
 });
 
 test("a fork is kept when its parent is deleted: it takes the parent's place in the list", async ({
@@ -198,8 +203,8 @@ test("a fork is kept when its parent is deleted: it takes the parent's place in 
   const menu = await openRowMenu(page, forkTitle);
   await expect(menu.getByRole("menuitem", { name: "Pin", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  expect((await page.request.get(`/api/threads/${fork}`)).status()).toBe(200);
-  expect((await page.request.get(`/api/threads/${parent}`)).status()).toBe(404);
+  expect((await call(page.request, "getThread", { threadId: fork })).status()).toBe(200);
+  expect((await call(page.request, "getThread", { threadId: parent })).status()).toBe(404);
 });
 
 test("a person whose roles do not hold thread.delete is not offered it", async ({ page }, info) => {

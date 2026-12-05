@@ -91,7 +91,7 @@ chat. A step's text is untrusted: a screen draws it as text.
 
 ## 4. What the orchestrator logs
 
-Each valid report becomes an `agent_step` event ([`chat-api.yaml`](../chat-api.yaml)), attributed to the agent:
+Each valid report becomes an `agent_step` event ([`chat.cstack`](../../../orchestrator/schema/chat.cstack)), attributed to the agent:
 
 ```json
 {"seq": 5, "kind": "agent_step", "actor": {"type": "agent", "name": "coder", "revision": "rev-2"},

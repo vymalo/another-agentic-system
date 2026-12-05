@@ -14,6 +14,7 @@ import {
   THREAD_URL,
   turnSections,
 } from "./helpers";
+import { rest } from "./rpc";
 
 /*
  * MCP servers attached to a conversation (ADR 0024, web/DESIGN.md "Tools"), against the mock: the
@@ -111,8 +112,11 @@ test("a new chat: pick Web search and Team docs, send, and the thread starts wit
   void deployment;
   const runs: Record<string, unknown>[] = [];
   page.on("request", (req) => {
-    if (req.method() === "POST" && new URL(req.url()).pathname.startsWith("/agui/agents/")) {
-      runs.push(req.postDataJSON() as Record<string, unknown>);
+    if (
+      req.method() === "POST" &&
+      new URL(req.url()).pathname.endsWith("/rpc/procedure.runAgent")
+    ) {
+      runs.push((req.postDataJSON() as { body: Record<string, unknown> }).body);
     }
   });
   await page.goto("/");
@@ -394,7 +398,7 @@ test("the read-only view has no picker: a role that writes nothing", async ({
 }) => {
   // a thread made by the default person, then handed to the person who reads and does not write
   const id = uuidv7();
-  const made = await fetch(`${MOCK_URL}/agui/agents/adam`, {
+  const made = await rest(`${MOCK_URL}/agui/agents/adam`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({
@@ -428,7 +432,7 @@ test("the read-only view has no picker: a role that writes nothing", async ({
   await page.reload();
   await expect(page.locator('[data-slot="read-only"]')).toBeVisible();
   await page.waitForLoadState("networkidle");
-  expect(asked).not.toContain("/api/tool-servers");
+  expect(asked).not.toContain("/rpc/procedure.listToolServers");
 });
 
 test("the keyboard alone: open the picker, choose, close, take a chip off, send", async ({
@@ -483,7 +487,7 @@ test("a refused change is said in the orchestrator's words, and the chip is not 
 }) => {
   void deployment;
   await finishedThread(page, "echo refusal");
-  await page.route("**/api/threads/*/tools", (route) =>
+  await page.route("**/rpc/procedure.putThreadTools", (route) =>
     route.fulfill({
       status: 422,
       contentType: "application/problem+json",

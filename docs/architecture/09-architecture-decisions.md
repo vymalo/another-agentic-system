@@ -129,3 +129,4 @@ When a page here cites "ADR 0034", it means the row with that number below.
 | 0122 | The agents call a listener of their own, and the edge's stamp is trusted from the network alone |
 | 0123 | The orchestrator forwards the person's envelope and signs nothing |
 | 0124 | An optional dac-plane provisioner for a person's own coder: a host's management client behind the provisioner port and an off-by-default Cargo feature; agents stay A2A |
+| 0125 | The chat API is CrateStack schemas served on `/rpc` only, with a generated Rust SDK and web client; `/api/*`, `/agui` and the OpenAPI document are gone (proposed) |

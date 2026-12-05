@@ -431,7 +431,7 @@ async fn a_fork_replays_the_parents_frames_then_the_marker_and_takes_a_run_with_
             Some(json!({"after": cut})),
         )
         .await;
-    assert_eq!(status, 201, "{forked}");
+    assert_eq!(status, 200, "{forked}");
     let fork = forked["id"].as_str().unwrap().to_owned();
 
     let theirs = whole(chat.agui_connect(&parent, None, true).await).await;
@@ -626,7 +626,7 @@ async fn viewer_frames(world: &World, name: &str, thread: &str) -> Vec<Vec<Frame
                 )
                 .await;
             chat.wait_state(thread, "working").await;
-            assert_eq!(chat.cancel(thread).await, 202);
+            assert_eq!(chat.cancel(thread).await, 200);
             whole(sse).await;
             chat.wait_state(thread, "cancelled").await;
         }
@@ -659,7 +659,7 @@ async fn viewer_frames(world: &World, name: &str, thread: &str) -> Vec<Vec<Frame
                     Some(json!({"replace": second, "text": "echo three", "messageId": "msg-3", "id": fork})),
                 )
                 .await;
-            assert_eq!(status, 201, "{forked}");
+            assert_eq!(status, 200, "{forked}");
             chat.wait_state(&fork, "done").await;
             return vec![whole(chat.agui_connect(&fork, None, true).await).await];
         }
@@ -682,7 +682,7 @@ async fn viewer_frames(world: &World, name: &str, thread: &str) -> Vec<Vec<Frame
                     Some(json!({"after": 1, "id": fork})),
                 )
                 .await;
-            assert_eq!(status, 201, "{forked}");
+            assert_eq!(status, 200, "{forked}");
             let frames = conforming(
                 chat.agui_run(
                     "plain",

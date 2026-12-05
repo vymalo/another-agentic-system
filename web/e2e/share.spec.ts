@@ -12,6 +12,7 @@ import {
   startThread,
   threadList,
 } from "./helpers";
+import { rest } from "./rpc";
 
 /*
  * Sharing a thread by a link (ADR 0040) against the mock, in a real browser: the owner's menu, dialog,
@@ -63,7 +64,7 @@ const test = base.extend<{
 /** A thread of the person `cookie` is, run to its end. */
 async function threadOf(cookie: string, text: string, agent = "adam"): Promise<string> {
   const id = uuidv7();
-  const res = await fetch(`${MOCK_URL}/agui/agents/${agent}`, {
+  const res = await rest(`${MOCK_URL}/agui/agents/${agent}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream", cookie },
     body: JSON.stringify({
@@ -79,7 +80,7 @@ async function threadOf(cookie: string, text: string, agent = "adam"): Promise<s
 
 /** The owner shares a thread, as the dialog does; returns the token of the link. */
 async function shareAs(cookie: string, id: string, visibility: "internal" | "public") {
-  const res = await fetch(`${MOCK_URL}/api/threads/${id}/share`, {
+  const res = await rest(`${MOCK_URL}/api/threads/${id}/share`, {
     method: "PUT",
     headers: { "Content-Type": "application/json", cookie },
     body: JSON.stringify({ visibility }),
@@ -87,6 +88,10 @@ async function shareAs(cookie: string, id: string, visibility: "internal" | "pub
   expect(res.status).toBe(200);
   return ((await res.json()) as { url: string }).url.replace("/s/", "");
 }
+
+/** The page's call that follows the shared thread (the token is an argument now, not part of the address). */
+const isConnect = (r: Request, token: string) =>
+  r.url().endsWith("/rpc/procedure.connectSharedThread") && r.postDataJSON()?.token === token;
 
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Share this conversation" });
 const chip = (page: Page) => page.locator('[data-slot="share-chip"]');
@@ -508,20 +513,28 @@ test.describe("the page of a link", () => {
     await join({ sharing: "public", signedIn: false });
     const asked: string[] = [];
     page.on("response", (r) => {
-      if (/\/(api|agui)\/(public\/)?shared\//.test(r.url())) {
-        asked.push(`${new URL(r.url()).pathname.split(token)[0]}${r.status()}`);
+      const { pathname } = new URL(r.url());
+      if (/^(\/public)?\/rpc\/procedure\.\w*Shared\w*$/.test(pathname)) {
+        asked.push(`${pathname} ${r.status()}`);
       }
     });
     await page.goto(`/s/${token}`);
     await expect(banner(page)).toBeVisible();
     await expect(conversation(page).getByText("echo for everybody").first()).toBeVisible();
     // a browser that never had a session asks the public route first, and no route answers it 401
-    expect(asked[0]).toBe("/api/public/shared/200");
-    await expect.poll(() => asked).toContain("/agui/public/shared/200");
+    expect(asked[0]).toBe("/public/rpc/procedure.getPublicSharedThread 200");
+    await expect
+      .poll(() =>
+        asked.some((a) =>
+          /^\/public\/rpc\/procedure\.(connectPublicSharedThread|getPublicSharedThreadHistory) 200$/.test(
+            a,
+          ),
+        ),
+      )
+      .toBe(true);
     expect(asked.filter((a) => a.endsWith("401"))).toEqual([]);
-    expect(
-      asked.filter((a) => a.startsWith("/api/shared/") || a.startsWith("/agui/shared/")),
-    ).toEqual([]);
+    // the signed-in procedures (`/rpc/…`, not `/public/rpc/…`) are never asked
+    expect(asked.filter((a) => a.startsWith("/rpc/"))).toEqual([]);
     expect(await page.content()).not.toContain("dev@example.com");
   });
 
@@ -550,7 +563,7 @@ test.describe("the page of a link", () => {
     await join({ sharing: "public", signedIn: false });
     await seen(`/s/${internal}`); // internal: not for anybody, and no sign-in is built into the image
     await join({ me: "admin", sharing: "public" });
-    await fetch(`${MOCK_URL}/api/threads/${id}/share`, {
+    await rest(`${MOCK_URL}/api/threads/${id}/share`, {
       method: "DELETE",
       headers: { cookie: owner },
     });
@@ -572,9 +585,8 @@ test.describe("the page of a link", () => {
     // the thread is done and its log ends in `thread_shared`: the head the thread names is one the
     // stream never reaches, and the page must not hold the stream open for ever (a public one holds a permit)
     const ended = new Promise<string>((resolve) => {
-      const route = `/agui/shared/${token}/connect`;
-      page.on("requestfinished", (r) => r.url().includes(route) && resolve("finished"));
-      page.on("requestfailed", (r) => r.url().includes(route) && resolve("aborted"));
+      page.on("requestfinished", (r) => isConnect(r, token) && resolve("finished"));
+      page.on("requestfailed", (r) => isConnect(r, token) && resolve("aborted"));
     });
     await page.goto(`/s/${token}`);
     await expect(banner(page)).toBeVisible();
@@ -592,10 +604,13 @@ test.describe("the page of a link", () => {
     await join({ me: "admin", sharing: "public" });
     // the page's `end` takes in the events with no frame that follow the last run, so the thread is
     // caught up at once and there is nothing left for a stream to wait for
-    const history = page.waitForRequest((r) => r.url().includes(`/agui/shared/${token}/history`));
-    const route = `/agui/shared/${token}/connect`;
+    const history = page.waitForRequest(
+      (r) =>
+        r.url().endsWith("/rpc/procedure.getSharedThreadHistory") &&
+        r.postDataJSON()?.token === token,
+    );
     const open = new Set<Request>();
-    page.on("request", (r) => r.url().includes(route) && open.add(r));
+    page.on("request", (r) => isConnect(r, token) && open.add(r));
     page.on("requestfinished", (r) => open.delete(r));
     page.on("requestfailed", (r) => open.delete(r));
     await page.goto(`/s/${token}`);

@@ -15,7 +15,7 @@ function useParentAgent(parentId: string | undefined): string | null {
     if (parentId === undefined) return;
     let current = true;
     api
-      .GET("/api/threads/{threadId}", { params: { path: { threadId: parentId } } })
+      .getThread({ threadId: parentId })
       .then(({ data }) => {
         if (current && data) setAgentId(data.target.agentId);
       })

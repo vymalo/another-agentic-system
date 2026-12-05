@@ -1,4 +1,4 @@
-import type { components } from "../src/lib/api/schema";
+import type { components } from "./schema-types";
 
 type Agent = components["schemas"]["Agent"];
 

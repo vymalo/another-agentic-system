@@ -34,7 +34,8 @@ function posted(page: Page) {
     forwardedProps: Record<string, unknown>;
   }[] = [];
   page.on("request", (r) => {
-    if (r.method() === "POST" && /\/agui\/agents\//.test(r.url())) bodies.push(r.postDataJSON());
+    if (r.method() === "POST" && r.url().includes("/rpc/procedure.runAgent"))
+      bodies.push(r.postDataJSON().body);
   });
   return bodies;
 }

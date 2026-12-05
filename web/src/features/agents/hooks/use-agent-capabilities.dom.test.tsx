@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { THREAD_TOOLS_URI } from "@/features/tools/lib/servers";
+import { routeKey } from "../../../../mock/rpc-keys";
 import { createMockServer } from "../../../../mock/server";
 
 /*
@@ -32,8 +33,15 @@ beforeAll(async () => {
   } as typeof Request;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(abs(input)));
-    seen.push(url.pathname);
-    const status = failing[url.pathname];
+    // the path of the route the procedure replaced (`mock/rpc-keys.ts`), as the log and `failing` always named it
+    const key = await routeKey(
+      input instanceof Request ? input : undefined,
+      input instanceof Request ? input.method : (init?.method ?? "GET"),
+      url.pathname,
+    );
+    const route = key.slice(key.indexOf(" ") + 1);
+    seen.push(route);
+    const status = failing[route];
     if (status)
       return new Response("{}", { status, headers: { "Content-Type": "application/json" } });
     return realFetch(input instanceof Request ? input : (abs(input) as RequestInfo), init);

@@ -3,32 +3,26 @@ import path from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { parse } from "yaml";
 import { parseSession, parseSessionStart } from "../src/features/sessions/lib/cards";
 import { connect, type Frame, frames } from "./agui-client";
+import { outputProblems } from "./cstack-schema";
+import { stillServed } from "./rpc-front";
+import { ROUTES } from "./rpc-routes";
 import { CHILD_SESSIONS_URI } from "./sessions";
 import { calls, type Mock, newId, newRequest, run, startMock } from "./sessions-client";
 
 /**
- * Keeps the mock's child sessions honest against docs/api/chat-api.yaml (ADR 0072): every answer of
+ * Keeps the mock's child sessions honest against the schemas of the orchestrator (ADR 0072, ADR 0125): every answer of
  * `startChildSession` and `closeChildSession`, of a run on a child thread, of a fork or a share of one,
  * and of a thread that is one, every event it writes, and every frame of its streams, against the
- * contract; and every status the contract documents for the two new routes is one the mock answers.
+ * schemas; and the mock answers every kind of status the handlers of the two new procedures name.
  * The cards have no schema in the contract, so their schemas are written here from docs/api/agui.md.
  */
-
-const contract = parse(
-  readFileSync(path.resolve(import.meta.dirname, "../../docs/api/chat-api.yaml"), "utf8"),
-) as {
-  paths: Record<string, Record<string, { responses: Record<string, unknown> }>>;
-  components: Record<string, unknown>;
-};
 
 const interop = <T>(m: T): T => (m as unknown as { default?: T }).default ?? m;
 const ajv = new (interop(Ajv2020))({ strict: false, allErrors: true });
 interop(addFormats)(ajv);
 ajv.addFormat("int64", true);
-const AGUI_SCHEMA_REF = "../../orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json";
 const aguiSchema = JSON.parse(
   readFileSync(
     path.resolve(
@@ -39,50 +33,43 @@ const aguiSchema = JSON.parse(
   ),
 ) as { $id: string };
 ajv.addSchema(aguiSchema);
-const rewriteRefs = (schema: unknown) =>
-  JSON.parse(
-    JSON.stringify(schema)
-      .replaceAll('"#/components', '"chat#/components')
-      .replaceAll(`"${AGUI_SCHEMA_REF}#`, `"${aguiSchema.$id}#`),
-  );
-ajv.addSchema({ $id: "chat", components: rewriteRefs(contract.components) });
-
-function resolveRef<T>(node: unknown): T {
-  const ref = (node as { $ref?: string }).$ref;
-  if (!ref) return node as T;
-  let cur: unknown = { components: contract.components };
-  for (const part of ref.replace(/^#\//, "").split("/"))
-    cur = (cur as Record<string, unknown>)[part];
-  return cur as T;
-}
 
 function validateAgainst(schema: unknown, body: unknown, label: string) {
-  const validate = ajv.compile(rewriteRefs(schema));
+  const validate = ajv.compile(schema as object);
   expect(
     validate(body),
     `${label}: ${JSON.stringify(validate.errors)} in ${JSON.stringify(body)}`,
   ).toBe(true);
 }
 
-/** The statuses each operation was answered with, to hold against what the contract documents. */
+/** The statuses each operation was answered with, to hold against what the handlers answer. */
 const seen = new Map<string, Set<string>>();
 
-/** `res` is a documented response of `method template` and its JSON body matches the schema. */
+/**
+ * `res` is the answer of the procedure that replaced `method template`: a success is 200 and its JSON body has the type the
+ * schema gives the output; a refusal is an error status, as the problem it was.
+ */
 async function documented(template: string, method: string, res: Response): Promise<unknown> {
-  const op = contract.paths[template]?.[method];
-  expect(op, `${method} ${template} is in the contract`).toBeDefined();
+  const route = ROUTES.find((r) => r.path === template && r.verb === method.toUpperCase());
   const key = `${method} ${template}`;
+  if (!route) {
+    // plain HTTP, which ADR 0125 keeps (the export, the downloads): the schemas say nothing of it
+    expect(stillServed(method.toUpperCase(), template.replace(/\{\w+\}/g, "x")), key).toBe(true);
+    return (res.headers.get("content-type") ?? "").includes("json") ? await res.json() : undefined;
+  }
   seen.set(key, (seen.get(key) ?? new Set()).add(String(res.status)));
-  const def = op?.responses[String(res.status)];
-  expect(def, `${key} documents ${res.status}`).toBeDefined();
-  const resolved = resolveRef<{ content?: Record<string, { schema: unknown }> }>(def);
-  if (!resolved.content) return undefined;
+  if (!res.ok) {
+    expect(res.status, `${key} refuses with an error status`).toBeGreaterThanOrEqual(400);
+    const problem = (await res.json()) as { title?: unknown; status?: unknown };
+    expect(typeof problem.title, `${key} ${res.status} says what it is`).toBe("string");
+    expect(problem.status).toBe(res.status);
+    return problem;
+  }
+  expect(res.status, `${key} answers 200: a procedure's success is never 202`).toBe(200);
   const contentType = (res.headers.get("content-type") ?? "").split(";")[0] ?? "";
-  const media = resolved.content[contentType];
-  expect(media, `content-type ${contentType} is documented`).toBeDefined();
   if (contentType === "text/event-stream") return undefined;
   const body: unknown = await res.json();
-  validateAgainst(media?.schema, body, `${key} ${res.status}`);
+  expect(outputProblems(route?.name ?? "", body), key).toEqual([]);
   return body;
 }
 
@@ -145,7 +132,7 @@ const CARDS = {
 function validFrames(list: Frame[], label: string): Frame[] {
   const started = new Set<string>();
   for (const f of list) {
-    validateAgainst({ $ref: "#/components/schemas/AgUiEvent" }, f.event, label);
+    validateAgainst({ $ref: `${aguiSchema.$id}#/$defs/Event` }, f.event, label);
     const e = f.event;
     if (e.type === "RUN_STARTED") started.clear();
     if (e.type === "SUBAGENT_STARTED" && String(e.subagentRunId).startsWith("sub-session-")) {
@@ -218,13 +205,13 @@ async function person(config?: string) {
 const START = "/api/threads/{threadId}/sessions";
 const CLOSE = "/api/threads/{threadId}/session/close";
 
-describe("the mock honours docs/api/chat-api.yaml for child sessions", () => {
+describe("the mock honours the schemas for child sessions", () => {
   it("startChildSession: every answer is documented and its body matches", async () => {
     const p = await person();
     const parent = await p.answered();
     const request = newRequest();
     const accepted = await p.start(parent, { id: request });
-    expect(accepted.headers.get("Location")).toBe(`/api/threads/${parent}`);
+    // (an accepted start was a 202 with a `Location`: it is a 200 now, and the request's id is the answer)
     expect(await documented(START, "post", accepted)).toEqual({ request });
     // a repeat
     expect(await documented(START, "post", await p.start(parent, { id: request }))).toEqual({
@@ -284,7 +271,6 @@ describe("the mock honours docs/api/chat-api.yaml for child sessions", () => {
     const downParent = await down.answered();
     await down.config("sessions=unreadable");
     const unavailable = await down.start(downParent);
-    expect(unavailable.headers.get("Retry-After")).not.toBeNull();
     await documented(START, "post", unavailable);
     // 500: the person's own agent is blocked for a reason waiting cannot clear
     await down.config("sessions=blocked");
@@ -330,20 +316,22 @@ describe("the mock honours docs/api/chat-api.yaml for child sessions", () => {
     // 503 and 401
     await p.config("sessions=unreadable");
     const unavailable = await p.close(open.child);
-    expect(unavailable.headers.get("Retry-After")).not.toBeNull();
     await documented(CLOSE, "post", unavailable);
     await p.config("sessions=on&signedIn=false");
     await documented(CLOSE, "post", await p.close(open.child));
   });
 
-  it("every status the contract documents for the two routes is one the mock answers", () => {
-    for (const [template, method] of [
-      [START, "post"],
-      [CLOSE, "post"],
-    ] as const) {
-      const documentedStatuses = Object.keys(contract.paths[template]?.[method]?.responses ?? {});
+  it("the mock answers every kind of status the handlers of the two procedures name", () => {
+    // the schemas say nothing of statuses: a success is 200, and the handlers refuse with these (a refusal keeps its class)
+    const named: [string, string, string[]][] = [
+      [START, "post", ["200", "400", "403", "404", "409", "422", "503"]],
+      [CLOSE, "post", ["200", "400", "403", "404", "422", "503"]],
+    ];
+    for (const [template, method, statuses] of named) {
       const answered = [...(seen.get(`${method} ${template}`) ?? [])];
-      expect(answered.sort(), `${method} ${template}`).toEqual(documentedStatuses.sort());
+      for (const status of statuses) {
+        expect(answered, `${method} ${template}`).toContain(status);
+      }
     }
   });
 

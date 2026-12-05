@@ -1,0 +1,38 @@
+// The operations with no sign-in (ADR 0125): the routes outside the identity layer. Mounted apart
+// from chat.cstack, which holds everything behind it.
+//
+// The argument convention (ADR 0125): a path parameter is an argument with its OpenAPI name, a query
+// parameter an optional one, a JSON body one argument `body`, a header an optional argument.
+
+datasource db {
+  provider = "none"
+}
+
+transport rpc
+
+import "shared/sharing.cstack"
+import "shared/agui.cstack"
+
+/// Where a browser signs in.
+type BrowserAuth {
+  issuer String
+  clientId String
+  scope String
+}
+
+// GET /api/public/auth
+procedure getPublicAuth(): BrowserAuth
+  @allow(true)
+
+// GET /api/public/shared/{token}
+procedure getPublicSharedThread(token: String): SharedThread
+  @allow(true)
+
+// GET /agui/public/shared/{token}/history
+procedure getPublicSharedThreadHistory(token: String, before: Int?, limit: Int?, since: Int?, after: Int?): HistoryPage
+  @allow(true)
+
+// GET /agui/public/shared/{token}/connect
+procedure connectPublicSharedThread(token: String, lastEventId: Int?, mode: ConnectMode?): AguiFrame[]
+  @allow(true)
+  @stream

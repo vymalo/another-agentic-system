@@ -113,7 +113,7 @@ impl Drop for Running {
 /// these tests.
 struct Replica {
     run: RefCell<Running>,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
 }
 
 fn database_url_of(db: &pgdb::TestDb) -> String {
@@ -148,7 +148,7 @@ impl Replica {
             .unwrap();
         Replica {
             run: RefCell::new(Running { child, log }),
-            client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            client: orch_rpc::testing::Client::new(),
         }
     }
 

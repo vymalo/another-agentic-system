@@ -1,0 +1,40 @@
+[
+  {
+    "id": "coder",
+    "name": "Coder",
+    "description": "Reads a repository, makes a change and opens a pull request.",
+    "source": "static",
+    "tags": [
+      "code"
+    ],
+    "cardUrl": "https://agents.example.com/coder/.well-known/agent-card.json"
+  },
+  {
+    "id": "chat",
+    "name": "Chat",
+    "aliases": [
+      "assistant"
+    ],
+    "description": "Answers questions.",
+    "source": "static",
+    "pick": {
+      "models": [
+        {
+          "id": "model-a",
+          "label": "Model A"
+        },
+        {
+          "id": "model-b",
+          "label": "Model B"
+        }
+      ],
+      "modelDefault": "model-a",
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "effortDefault": "medium"
+    }
+  }
+]

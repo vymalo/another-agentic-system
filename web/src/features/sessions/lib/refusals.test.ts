@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { REFUSAL_CODES, refusalWords } from "./refusals";
 
 /*
- * What a person is told when a subagent is refused (docs/api/chat-api.yaml: `startChildSession`,
+ * What a person is told when a subagent is refused (`orchestrator/schema/chat/threads.cstack`: `startChildSession`,
  * `closeChildSession`, `runAgent` on a child thread). The words are ours, one for each code the contract
  * gives; a code we do not know falls back to the server's own `detail`. The agent's own words (a failed
  * start's `reason`) are drawn as text elsewhere and never come through here.

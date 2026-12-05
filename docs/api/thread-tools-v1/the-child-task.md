@@ -12,11 +12,9 @@ This page is part of [A2A extension: thread tools (v1)](../thread-tools-v1.md).
 - **Events.** `ask_started {ask, agent, by, depth, text (at most 16 KiB, untrusted), stepId: "ask-<n>", parentStepId?}`,
   attributed to the asking agent; `ask_finished {ask, state, text?, question?, artifacts?, error?}`, attributed to the
   asked agent (the system for `timed_out`, a cancel or a delivery failure). Their schemas are in
-  [`chat-api.yaml`](../chat-api.yaml). *As built:* **what the asked agent says and does is not copied into the thread**: its
+  [`chat.cstack`](../../../orchestrator/schema/chat.cstack). *As built:* **what the asked agent says and does is not copied into the thread**. Its
   messages, steps and artifacts are read by the dispatcher for its answer and nowhere else (no `AskUpdate`). What it does
-  **through this endpoint** is seen, because the orchestrator sees each call: a relayed tool call of an asked agent is an
-  `agent_step` under `ask-<n>` (path `["ask-<n>"]`, id `tool-<callId>`, attributed to the asked agent, whatever
-  `parentStepId` it names), and it ends with its ask ("this task is over", no step).
+  **through this endpoint** is seen, because the orchestrator sees each call. A relayed tool call of an asked agent is an `agent_step` under `ask-<n>`. Its path is `["ask-<n>"]` and its id is `tool-<callId>`. It is attributed to the asked agent, whatever `parentStepId` it names. It ends with its ask ("this task is over", no step).
 - **The asked agent's token** has `caller = ask:<n>` and a `depth`. It gets the attached servers allowed for **it**, and
   `ask_agent` only while its depth is below the limit; it gets **no** `get_ui_catalog`, no `turn_output` (only the addressed
   agent announces the turn's answer) and no mentions metadata. It is never left out: an ask to an agent whose card lists

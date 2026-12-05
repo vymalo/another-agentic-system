@@ -18,8 +18,8 @@ type Call = {
 };
 let calls: Call[] = [];
 
-vi.mock("@/lib/api/client", () => ({
-  api: {
+vi.mock("@/lib/api/client", async () => ({
+  api: (await import("../../../../mock/rpc-legacy-api")).legacyApi({
     POST: (path: string, init: { body: Call["body"]; signal: AbortSignal }) =>
       new Promise((resolve, reject) => {
         calls.push({
@@ -33,7 +33,7 @@ vi.mock("@/lib/api/client", () => ({
           reject(new DOMException("The operation was aborted.", "AbortError")),
         );
       }),
-  },
+  }),
 }));
 vi.mock("@/features/chat/hooks/use-ui-config", () => ({
   useSearchConfig: () => ({ maxQueryLength: 10, maxTerms: 2 }),

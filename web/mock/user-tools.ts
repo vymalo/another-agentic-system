@@ -1,8 +1,8 @@
 /**
  * The mock's people's own MCP servers (ADR 0046): `listUserToolServers`, `createUserToolServer`, `updateUserToolServer`,
  * `deleteUserToolServer`, `authorizeUserToolServer`, `finishUserToolAuthorization`, the person's servers beside the
- * deployment's in `listToolServers`, and a stand-in for the authorization server's consent page. Each answer is the one
- * `docs/api/chat-api.yaml` documents, and `server.contract.test.ts` validates every one against it.
+ * deployment's in `listToolServers`, and a stand-in for the authorization server's consent page. Each answer has the type
+ * `orchestrator/schema/chat/tools.cstack` gives its procedure, and `server.contract.test.ts` validates every one against it.
  *
  * It is a function of its state and the request, with no I/O of its own (`server.ts` reads the body and writes the
  * answer): a person is one session of the mock, as for every other route, so another session's servers are a 404.
@@ -13,7 +13,7 @@
  * what the person's browser is sent to, and it sends the browser on to the callback as the real one would.
  */
 import { randomBytes } from "node:crypto";
-import type { components } from "../src/lib/api/schema";
+import type { components } from "./schema-types";
 
 export type UserToolServer = components["schemas"]["UserToolServer"];
 type ToolServer = components["schemas"]["ToolServer"];

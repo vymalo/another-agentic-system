@@ -1,0 +1,100 @@
+part of "../chat.cstack"
+
+// A person's saved team presets: several agents that work on one thread.
+
+/// `history` is `agent-keeps` or `orchestrator-sends`; it stays text because of the hyphens.
+type TeamMember {
+  name String
+  target AgentTarget
+  role String
+  history String?
+}
+
+/// `after` is a list of member names, absent when there are none.
+type TeamCheckpoints {
+  after Json?
+  beforePullRequest Boolean?
+}
+
+/// `handoffApproval` is `"ask"`, `"auto"` or `{"after": {"seconds": n}}`, so it stays JSON.
+type TeamInput {
+  name String
+  title String
+  lead String
+  members TeamMember[]
+  charter String
+  maxHandoffs Int
+  handoffApproval Json?
+  checkpoints TeamCheckpoints?
+  pushTokens Int
+  summary Boolean?
+}
+
+/// The members of `TeamInput`, and the revision the replacement is based on.
+type ReplaceTeamRequest {
+  name String
+  title String
+  lead String
+  members TeamMember[]
+  charter String
+  maxHandoffs Int
+  handoffApproval Json?
+  checkpoints TeamCheckpoints?
+  pushTokens Int
+  summary Boolean?
+  revision String
+}
+
+/// The members of `TeamInput`, and the id, revision and time of the last write.
+type Team {
+  name String
+  title String
+  lead String
+  members TeamMember[]
+  charter String
+  maxHandoffs Int
+  handoffApproval Json?
+  checkpoints TeamCheckpoints?
+  pushTokens Int
+  summary Boolean?
+  id String
+  revision String
+  updatedAt String
+}
+
+type TeamSummary {
+  id String
+  name String
+  title String
+  lead String
+  memberCount Int
+  revision String
+  updatedAt String
+}
+
+type TeamList {
+  limit Int
+  held Int
+  items TeamSummary[]
+  nextCursor String?
+}
+
+// GET /api/teams
+procedure listTeams(cursor: String?): TeamList
+  @allow(auth() != null)
+
+// POST /api/teams (201)
+mutation procedure createTeam(body: TeamInput): Team
+  @allow(auth() != null)
+
+// GET /api/teams/{teamId}
+procedure getTeam(teamId: String): Team
+  @allow(auth() != null)
+
+// PUT /api/teams/{teamId}
+mutation procedure replaceTeam(teamId: String, body: ReplaceTeamRequest): Team
+  @allow(auth() != null)
+
+// DELETE /api/teams/{teamId} (204)
+mutation procedure deleteTeam(teamId: String, revision: String?): NoContent
+  @allow(auth() != null)

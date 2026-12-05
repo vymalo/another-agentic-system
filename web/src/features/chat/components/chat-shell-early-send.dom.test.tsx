@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { overRpc } from "../../../../mock/rpc-client";
 import { createMockServer } from "../../../../mock/server";
 
 /*
@@ -36,6 +37,8 @@ let ChatShell: typeof import("./chat-shell").ChatShell;
 const server = createMockServer({ stepMs: 5, keepaliveMs: 1000 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 /** The messages the app sent to an agent: `POST /agui/agents/{id}`, with the words. */
 let sent: string[] = [];
@@ -67,8 +70,14 @@ beforeAll(async () => {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const request =
       input instanceof Request ? input : new RealRequest(abs(input) as RequestInfo, init);
-    if (request.method === "POST" && new URL(request.url).pathname.startsWith("/agui/agents/")) {
-      const body = (await request.clone().json()) as { messages: { content: string }[] };
+    // a run is the `runAgent` procedure: the AG-UI input is the argument `body`
+    if (
+      request.method === "POST" &&
+      new URL(request.url).pathname.endsWith("/rpc/procedure.runAgent")
+    ) {
+      const { body } = (await request.clone().json()) as {
+        body: { messages: { content: string }[] };
+      };
       sent.push(...body.messages.map((m) => m.content));
     }
     return realFetch(request);
@@ -102,7 +111,7 @@ const shell = (threadId: string) =>
   );
 
 async function longThread(turns: number): Promise<string> {
-  const res = await realFetch(`${base}/__mock/long-thread?turns=${turns}`, { method: "POST" });
+  const res = await mockFetch(`${base}/__mock/long-thread?turns=${turns}`, { method: "POST" });
   return ((await res.json()) as { threadId: string }).threadId;
 }
 

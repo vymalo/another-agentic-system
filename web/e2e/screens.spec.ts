@@ -23,6 +23,7 @@ import {
   turnSections,
   turnSummaries,
 } from "./helpers";
+import { rest } from "./rpc";
 
 /*
  * `pnpm screens`: the screenshots of every state a person meets, for both color schemes, on a
@@ -512,7 +513,7 @@ for (const scheme of ["light", "dark"] as const) {
       };
       // a thread of the default person (dev@example.com), then handed to the person who may read and not write
       const id = uuidv7();
-      const made = await fetch(`${MOCK_URL}/agui/agents/adam`, {
+      const made = await rest(`${MOCK_URL}/agui/agents/adam`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
         body: JSON.stringify({
@@ -627,12 +628,12 @@ for (const scheme of ["light", "dark"] as const) {
       ).toBe(204);
       await context.addCookies([{ name: "mock-registry", value: session, url: origin }]);
       const add = async (body: unknown) => {
-        const res = await fetch(`${MOCK_URL}/api/user-tool-servers`, {
+        const res = await rest(`${MOCK_URL}/api/user-tool-servers`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Cookie: `mock-registry=${session}` },
           body: JSON.stringify(body),
         });
-        expect(res.status).toBe(201);
+        expect(res.status).toBe(200); // a procedure answers 200 for a create, it was 201
       };
       await add({
         name: "Team search",
@@ -700,12 +701,12 @@ for (const scheme of ["light", "dark"] as const) {
         { name: "mock-registry", value: session, url: "http://127.0.0.1:3000" },
       ]);
       const make = async (body: unknown) => {
-        const res = await fetch(`${MOCK_URL}/api/prompts`, {
+        const res = await rest(`${MOCK_URL}/api/prompts`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Cookie: `mock-registry=${session}` },
           body: JSON.stringify(body),
         });
-        expect(res.status, await res.clone().text()).toBe(201);
+        expect(res.status, await res.clone().text()).toBe(200); // a procedure answers 200 for a create, it was 201
       };
       const share = async (prompts: unknown[]) =>
         expect((await hook("/__mock/prompts/shared", prompts)).status).toBe(204);
@@ -929,7 +930,7 @@ for (const scheme of ["light", "dark"] as const) {
     test("sign-in screen, and the same after a sign-in lapsed (browser mode)", async ({ page }) => {
       // the mock is an edge deployment: the page is told it is a browser-mode one, whose issuer is never reached here
       const issuer = "https://auth.example.com/realms/acme";
-      await page.route("**/api/public/auth", (route) =>
+      await page.route("**/public/rpc/procedure.getPublicAuth", (route) =>
         route.fulfill({
           json: { issuer, clientId: "web", scope: "openid email profile offline_access" },
         }),
@@ -1179,7 +1180,7 @@ for (const scheme of ["light", "dark"] as const) {
       const cookie = `mock-registry=${session}`;
       const made = async (text: string) => {
         const id = uuidv7();
-        const res = await fetch(`${MOCK_URL}/agui/agents/adam`, {
+        const res = await rest(`${MOCK_URL}/agui/agents/adam`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "text/event-stream", cookie },
           body: JSON.stringify({
@@ -1196,7 +1197,7 @@ for (const scheme of ["light", "dark"] as const) {
       const shared = await made("Fix the redirect loop after signing in");
       await made("echo notes for the release");
       await made("echo the copy of the login page");
-      const put = await fetch(`${MOCK_URL}/api/threads/${shared}/share`, {
+      const put = await rest(`${MOCK_URL}/api/threads/${shared}/share`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", cookie },
         body: JSON.stringify({ visibility: "internal" }),
@@ -1260,12 +1261,13 @@ for (const scheme of ["light", "dark"] as const) {
       await forkThread(person, root, fork);
       await makeThread(person, working, "adam", true);
       const arrange = (id: string, body: unknown) =>
-        page.request.patch(`${MOCK_URL}/api/threads/${id}/rail`, {
-          data: body,
-          headers: { Cookie: person.cookie },
+        rest(`${MOCK_URL}/api/threads/${id}/rail`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+          headers: { "Content-Type": "application/json", Cookie: person.cookie },
         });
-      expect((await arrange(pin, { pinned: true })).ok()).toBe(true);
-      expect((await arrange(tidy, { archived: true })).ok()).toBe(true);
+      expect((await arrange(pin, { pinned: true })).ok).toBe(true);
+      expect((await arrange(tidy, { archived: true })).ok).toBe(true);
 
       await page.goto("/");
       await expect(agentPicker(page)).toBeVisible();
@@ -1317,11 +1319,12 @@ for (const scheme of ["light", "dark"] as const) {
       // the mock's `Plan …` script: an answer that says "Plan: add a test", and a description a model wrote
       await makeThread(person, "Plan the session expiry test");
       await makeThread(person, "Summarize last week's incidents");
-      const archive = await page.request.patch(`${MOCK_URL}/api/threads/${old}/rail`, {
-        data: { archived: true },
-        headers: { Cookie: person.cookie },
+      const archive = await rest(`${MOCK_URL}/api/threads/${old}/rail`, {
+        method: "PATCH",
+        body: JSON.stringify({ archived: true }),
+        headers: { "Content-Type": "application/json", Cookie: person.cookie },
       });
-      expect(archive.ok()).toBe(true);
+      expect(archive.ok).toBe(true);
 
       await page.goto("/");
       await expect(agentPicker(page)).toBeVisible();

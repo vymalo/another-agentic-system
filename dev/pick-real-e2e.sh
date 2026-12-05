@@ -25,10 +25,10 @@
 # It prints one ok or FAIL line per check and exits 1 if any failed:
 #   * the chat's live card lists reasoning/v1 once, with `params.efforts` low, medium and high (lowest first, as adam
 #     orders them) and `params.default` medium, while the researcher's card (no profiles file) lists none;
-#   * GET /api/agents lists chat with pick = the two aliases and those three levels, and no model default (adam names
+#   * listAgents lists chat with pick = the two aliases and those three levels, and no model default (adam names
 #     none), while an agent with no profiles file (researcher) has no pick member at all;
 #   * a first message that names nothing is answered by the chat's own model (mock-persona);
-#   * PATCH /api/threads/{id} makes `mock-persona-one` the thread's default: the next message names nothing and is
+#   * patchThread makes `mock-persona-one` the thread's default: the next message names nothing and is
 #     answered by mock-persona-one, and the log's `user_message` holds it as the resolved pick;
 #   * a message that names `mock-persona-two` on that same thread wins over the thread's default: it is answered by
 #     mock-persona-two, and its `user_message` names it;
@@ -36,7 +36,7 @@
 #     thread is created, and the model was sent nothing for it;
 #   * a fresh thread's first message naming `high` reaches mock-model as `"reasoning_effort": "high"` on its
 #     `mock-persona` request, and the log's `user_message` holds `{"reasoningEffort":"high"}`;
-#   * PATCH /api/threads/{id} with `reasoningEffort: low` makes the thread's default, the next message naming nothing is
+#   * patchThread with `reasoningEffort: low` makes the thread's default, the next message naming nothing is
 #     sent as `"reasoning_effort": "low"`, and its `user_message` holds `{"reasoningEffort":"low"}`;
 #   * a message naming `max`, which the card does not offer, is a 422 `reasoning_not_offered` with the offered levels,
 #     no thread is created, and the model was sent nothing for it.
@@ -62,6 +62,8 @@ base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 model=${MOCK_MODEL_URL:-http://127.0.0.1:${MOCK_MODEL_PORT:-8094}}
 model=${model%/}
 chated=${CHAT_URL:-http://127.0.0.1:${CHAT_PORT:-8097}}
@@ -105,8 +107,7 @@ run_agui() {
   _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$3" --argjson props "$_props" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: $props}')
-  curl -sS -N --max-time "$timeout" -o "$tmp/run.out" -w '%{http_code}' -X POST "$base/agui/agents/$1" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+  rpc_frames_code "$tmp/run.out" -t "$timeout" runAgent agentId="$1" body:="$_input" 2>"$tmp/err"
 }
 
 # wait_state THREAD: waits (up to TIMEOUT seconds) until the thread stops, and prints the state it ended in (or the last one it saw).
@@ -114,7 +115,7 @@ wait_state() {
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(api GET "/api/threads/$1" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' || true)
     case $_state in done | blocked | failed | cancelled) echo "$_state"; return 0 ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then echo "${_state:-unknown}"; return 0; fi
     sleep 2
@@ -160,12 +161,12 @@ picks() {
 }
 
 # --- the stack ---------------------------------------------------------------------------------------------------------
-agents=$(api GET /api/agents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
+agents=$(rpc listAgents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
 case " $agents " in
   *" chat "*) ;;
-  *) echo "the agent 'chat' is not listed by GET /api/agents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+  *) echo "the agent 'chat' is not listed by listAgents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
 esac
-ok "GET /api/agents lists chat"
+ok "listAgents lists chat"
 _code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X DELETE "$model/__admin/requests" || true)
 if [ "$_code" = 200 ]; then ok "journal reset: $model"; else bad "journal reset: $model answered HTTP $_code"; fi
 nonce=$(uuid)
@@ -200,27 +201,26 @@ expect "the researcher's card does not list reasoning/v1" \
 
 # --- what the web reads ------------------------------------------------------------------------------------------------
 echo "== the agent list carries the chat's choices and levels from its live card"
-api GET /api/agents >"$tmp/agents.json" 2>/dev/null || echo '[]' >"$tmp/agents.json"
+rpc listAgents >"$tmp/agents.json" 2>/dev/null || echo '[]' >"$tmp/agents.json"
 expect "chat: its whole pick — the two aliases of MODEL_ALIASES_FILE, no model default (adam names none), and the levels and default of the mock-persona profile" \
   "$(jq -cS '[.[] | select(.id == "chat") | .pick] | first' "$tmp/agents.json")" \
   '{"effortDefault":"medium","efforts":["low","medium","high"],"models":[{"id":"mock-persona-one","label":"mock-persona-one"},{"id":"mock-persona-two","label":"mock-persona-two"}]}'
 expect "researcher: it sets no MODEL_ALIASES_FILE, so its card lists neither extension and the web draws no chip" \
-  "$(jq -r '[.[] | select(.id == "researcher")][0] | has("pick")' "$tmp/agents.json")" "false"
+  "$(jq -r '[.[] | select(.id == "researcher")][0] | (.pick != null)' "$tmp/agents.json")" "false"
 
 # --- a first message names nothing: the chat's own model answers ------------------------------------------------------
 echo "== a message that names no pick is answered by the chat's own model"
 thread=$(uuid)
 code=$(run_agui chat "$thread" "hello there ($nonce)")
-expect "POST /agui/agents/chat answers 200" "$code" "200"
+expect "runAgent chat answers 200" "$code" "200"
 expect "the thread ends done" "$(wait_state "$thread")" "done"
 expect "mock-model was asked with the chat's own model, mock-persona" \
   "$(models_sent "$nonce" | paste -sd, -)" "mock-persona"
 
 # --- the thread's default ----------------------------------------------------------------------------------------------
 echo "== the thread's default reaches the model, and the log"
-code=$(curl -sS -o "$tmp/patch.out" -w '%{http_code}' --max-time 60 -X PATCH "$base/api/threads/$thread" -H "$id_header" \
-  -H 'content-type: application/json' -d '{"model":"mock-persona-one"}')
-expect "PATCH /api/threads/{id} naming mock-persona-one answers 200" "$code" "200"
+code=$(RPC_BODY=$tmp/patch.out rpc_http patchThread threadId="$thread" body:='{"model":"mock-persona-one"}')
+expect "patchThread naming mock-persona-one answers 200" "$code" "200"
 expect "the thread's default is what the PATCH named" "$(jq -r '.model // "-"' "$tmp/patch.out")" "mock-persona-one"
 
 code=$(run_agui chat "$thread" "and now with the thread's default ($nonce)")
@@ -247,11 +247,10 @@ expect "the log: each message has its own pick, the third naming the message's" 
 echo "== a pick the card does not offer is refused, with the offered list"
 bad_thread=$(uuid)
 code=$(run_agui chat "$bad_thread" "something else please ($nonce)" '{"vymalo.model":"mock-persona-three"}')
-expect "an alias the card does not offer is a 422" "$code" "422"
-expect "its code is model_not_offered" "$(jq -r '.code // ""' "$tmp/run.out")" "model_not_offered"
-expect "it carries the aliases the card does offer" "$(jq -cS '.offered // []' "$tmp/run.out")" \
-  '["mock-persona-one","mock-persona-two"]'
-expect "no thread was created" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$base/api/threads/$bad_thread" -H "$id_header")" "404"
+expect "an alias the card does not offer is refused" "$code" "refused"
+expect "its code is model_not_offered" "$(rpc_error_code "$tmp/run.out")" "model_not_offered"
+# (The old Problem carried the offered list in `offered`; an RPC error keeps only the code and the message, so that check is gone.)
+expect "no thread was created" "$(rpc_http getThread threadId="$bad_thread")" "404"
 expect "the model was sent nothing for the refused pick" \
   "$(models_sent "$nonce" | grep -c 'mock-persona-three' || true)" "0"
 
@@ -270,9 +269,8 @@ expect "the log: the message's pick is the level it named" "$(picks "$high_threa
 
 # --- the thread's default level -----------------------------------------------------------------------------------------
 echo "== the thread's default reasoning level reaches the model, and the log"
-code=$(curl -sS -o "$tmp/patch-effort.out" -w '%{http_code}' --max-time 60 -X PATCH "$base/api/threads/$high_thread" \
-  -H "$id_header" -H 'content-type: application/json' -d '{"reasoningEffort":"low"}')
-expect "PATCH /api/threads/{id} naming low answers 200" "$code" "200"
+code=$(RPC_BODY=$tmp/patch-effort.out rpc_http patchThread threadId="$high_thread" body:='{"reasoningEffort":"low"}')
+expect "patchThread naming low answers 200" "$code" "200"
 expect "the thread's default level is what the PATCH named" "$(jq -r '.reasoningEffort // "-"' "$tmp/patch-effort.out")" "low"
 
 low_nonce=$(uuid)
@@ -291,11 +289,11 @@ echo "== a reasoning level the card does not offer is refused, with the offered 
 max_nonce=$(uuid)
 max_thread=$(uuid)
 code=$(run_agui chat "$max_thread" "think as hard as you can ($max_nonce)" '{"vymalo.reasoningEffort":"max"}')
-expect "a level the card does not offer is a 422" "$code" "422"
-expect "its code is reasoning_not_offered" "$(jq -r '.code // ""' "$tmp/run.out")" "reasoning_not_offered"
-expect "it carries the levels the card does offer" "$(jq -cS '.offered // []' "$tmp/run.out")" '["low","medium","high"]'
+expect "a level the card does not offer is refused" "$code" "refused"
+expect "its code is reasoning_not_offered" "$(rpc_error_code "$tmp/run.out")" "reasoning_not_offered"
+# (The old Problem carried the offered list in `offered`; an RPC error keeps only the code and the message, so that check is gone.)
 expect "no thread was created" \
-  "$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$base/api/threads/$max_thread" -H "$id_header")" "404"
+  "$(rpc_http getThread threadId="$max_thread")" "404"
 expect "the model was sent nothing for the refused level" \
   "$(models_sent "$max_nonce" | wc -l | tr -d ' ')" "0"
 

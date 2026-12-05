@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import { uuidv7 } from "../src/lib/uuid";
 import { animationsDone, badge, conversation, MOCK_URL, startThread } from "./helpers";
+import { rest } from "./rpc";
 
 /*
  * Quote, Copy (docs/api/thread-markdown-v1.md "Client recipe for Copy and Quote"), against the mock: a button under the person's own
@@ -50,7 +51,7 @@ async function select(target: Locator, from: number, to: number, within?: string
 /** A finished thread the way any AG-UI client makes one: the consumer mints the id, the POST runs it. */
 async function makeThread(text: string, origin: string, cookie?: string): Promise<string> {
   const id = uuidv7();
-  const res = await fetch(`${origin}/agui/agents/adam`, {
+  const res = await rest(`${origin}/agui/agents/adam`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -78,7 +79,7 @@ test.describe("Quote", () => {
     await talk(page);
     const posts: string[] = [];
     page.on("request", (r) => {
-      if (r.method() === "POST" && r.url().includes("/agui/agents/")) posts.push(r.url());
+      if (r.method() === "POST" && r.url().includes("/rpc/procedure.runAgent")) posts.push(r.url());
     });
     const words = turn(page).locator('[data-slot="agent-message"]');
     await expect(words).toContainText("Plan: add a test");
@@ -199,7 +200,7 @@ test.describe("Quote", () => {
     };
     const owner = `mock-registry=${await sessionOf("sharing=public")}`;
     const id = await makeThread("talk", MOCK_URL, owner);
-    const shared = await fetch(`${MOCK_URL}/api/threads/${id}/share`, {
+    const shared = await rest(`${MOCK_URL}/api/threads/${id}/share`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", cookie: owner },
       body: JSON.stringify({ visibility: "internal" }),

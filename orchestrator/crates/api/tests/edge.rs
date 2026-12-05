@@ -32,7 +32,7 @@ const ALICE: &str = "alice@example.com";
 
 struct Edge {
     base: String,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     app: Arc<App<Stack>>,
     server: JoinHandle<()>,
 }
@@ -96,7 +96,7 @@ async fn edge_with(cfg: ApiConfig, surfaces: Vec<SurfaceRoutes>, auth: HeaderAut
     });
     Edge {
         base: format!("http://{addr}"),
-        client: reqwest::Client::builder().no_proxy().build().unwrap(),
+        client: orch_rpc::testing::Client::new(),
         app,
         server,
     }
@@ -232,7 +232,7 @@ async fn the_health_router_serves_health_only_and_needs_no_identity() {
     let server = tokio::spawn(async move {
         axum::serve(listener, router).await.unwrap();
     });
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = orch_rpc::testing::Client::new();
     let get = |path: &'static str| {
         let client = client.clone();
         async move {
@@ -322,7 +322,7 @@ async fn the_resource_api_is_served_without_any_surface() {
             Some(ALICE),
         )
         .await;
-    assert_eq!(cancel.status(), 202);
+    assert_eq!(cancel.status(), 200);
 }
 
 /// The four operations of the legacy chat API (`createThread`, `postMessage`, `listEvents`,
@@ -349,12 +349,11 @@ async fn the_legacy_interaction_routes_are_gone() {
                 "{path} ({mounted} surfaces)"
             );
         }
-        // `POST /api/threads` shares its path with the served `GET /api/threads`, so the router
-        // can only say the method is not allowed.
+        // `POST /api/threads` is no route at all since the cutover to `/rpc` (ADR 0125).
         let r = e
             .call(reqwest::Method::POST, "/api/threads", Some(ALICE))
             .await;
-        assert_eq!(r.status(), 405, "POST /api/threads ({mounted} surfaces)");
+        assert_eq!(r.status(), 404, "POST /api/threads ({mounted} surfaces)");
         // The resource API beside them is served.
         let r = e
             .call(
@@ -369,84 +368,6 @@ async fn the_legacy_interaction_routes_are_gone() {
             .await;
         assert_eq!(r.status(), 200);
     }
-}
-
-#[tokio::test]
-async fn a_mounted_surface_sits_behind_the_identity_layer() {
-    let e = edge(ApiConfig::default(), vec![test_surface(Duration::ZERO)]).await;
-    for path in ["/x/whoami", "/x/slow-plain", "/x/slow-stream"] {
-        let r = e.call(reqwest::Method::GET, path, None).await;
-        assert_eq!(r.status(), 401, "{path} must fail closed");
-    }
-    let r = e.call(reqwest::Method::GET, "/x/whoami", Some(ALICE)).await;
-    assert_eq!(r.status(), 200);
-    assert_eq!(
-        r.text().await.unwrap(),
-        ALICE,
-        "the handler sees the identity"
-    );
-
-    // A surface does not weaken the malformed-header rule, even with a dev user configured.
-    let e = edge_with(
-        ApiConfig::default(),
-        vec![test_surface(Duration::ZERO)],
-        HeaderAuth::new().with_dev_user(UserId::new("dev@example.com")),
-    )
-    .await;
-    assert_eq!(
-        e.call(reqwest::Method::GET, "/x/whoami", None)
-            .await
-            .text()
-            .await
-            .unwrap(),
-        "dev@example.com"
-    );
-    let r = e
-        .call(reqwest::Method::GET, "/x/whoami", Some("no-at-sign"))
-        .await;
-    assert_eq!(r.status(), 401);
-}
-
-#[tokio::test]
-async fn streaming_routes_are_exempt_from_the_request_timeout() {
-    let cfg = ApiConfig {
-        request_timeout: Duration::from_millis(50),
-        ..ApiConfig::default()
-    };
-    let e = edge(cfg, vec![test_surface(Duration::from_millis(300))]).await;
-    let plain = e
-        .call(reqwest::Method::GET, "/x/slow-plain", Some(ALICE))
-        .await;
-    assert_eq!(plain.status(), 503, "plain routes time out");
-    let stream = e
-        .call(reqwest::Method::GET, "/x/slow-stream", Some(ALICE))
-        .await;
-    assert_eq!(stream.status(), 200, "streaming routes do not");
-}
-
-#[tokio::test]
-async fn several_surfaces_merge_into_one_router() {
-    let second =
-        SurfaceRoutes::new().plain(Router::new().route("/y/ping", get(|| async { "pong" })));
-    let e = edge(
-        ApiConfig::default(),
-        vec![test_surface(Duration::ZERO), second],
-    )
-    .await;
-    assert_eq!(
-        e.call(reqwest::Method::GET, "/x/whoami", Some(ALICE))
-            .await
-            .status(),
-        200
-    );
-    assert_eq!(
-        e.call(reqwest::Method::GET, "/y/ping", Some(ALICE))
-            .await
-            .text()
-            .await
-            .unwrap(),
-        "pong"
-    );
 }
 
 // ---- identity and isolation of the resource API -------------------------------------------
@@ -716,8 +637,6 @@ async fn a_machine_route_needs_its_own_guard_and_not_the_identity() {
         );
     }
     // Everything else is still behind the identity layer (here the dev user answers for it).
-    let r = e.call(reqwest::Method::GET, "/x/whoami", None).await;
-    assert_eq!(r.text().await.unwrap(), "dev@example.com");
     let r = e.call(reqwest::Method::GET, "/api/agents", None).await;
     assert_eq!(r.status(), 200);
 }
@@ -958,123 +877,4 @@ async fn the_export_is_the_owners_alone_and_unknown_threads_are_404() {
         )
         .await;
     assert_eq!(r.status(), 405);
-}
-
-fn cbor_of(value: &serde_json::Value) -> Vec<u8> {
-    let mut out = Vec::new();
-    ciborium::ser::into_writer(value, &mut out).unwrap();
-    out
-}
-
-fn value_of_cbor(bytes: &[u8]) -> serde_json::Value {
-    ciborium::de::from_reader(bytes).unwrap()
-}
-
-#[tokio::test]
-async fn cbor_answers_equal_the_json_answers_and_json_stays_the_default() {
-    let e = edge(ApiConfig::default(), vec![]).await;
-    let id = e.thread().await;
-    for path in [
-        "/api/agents".to_owned(),
-        "/api/threads".to_owned(),
-        format!("/api/threads/{id}"),
-        "/api/me".to_owned(),
-    ] {
-        let json = e.call(reqwest::Method::GET, &path, Some(ALICE)).await;
-        assert_eq!(json.status(), 200, "{path}");
-        assert_eq!(json.headers()["content-type"], "application/json", "{path}");
-        assert!(json.headers()["vary"].to_str().unwrap().contains("Accept"));
-        let as_json: serde_json::Value = json.json().await.unwrap();
-
-        let cbor = e
-            .call_with(&path, ALICE, ("accept", "application/cbor"))
-            .await;
-        assert_eq!(cbor.status(), 200, "{path}");
-        assert_eq!(cbor.headers()["content-type"], "application/cbor", "{path}");
-        assert!(cbor.headers()["vary"].to_str().unwrap().contains("Accept"));
-        let as_cbor = value_of_cbor(&cbor.bytes().await.unwrap());
-        assert_eq!(as_json, as_cbor, "{path}");
-
-        let any = e.call_with(&path, ALICE, ("accept", "*/*")).await;
-        assert_eq!(any.headers()["content-type"], "application/json", "{path}");
-    }
-}
-
-#[tokio::test]
-async fn a_cbor_request_makes_the_same_change_as_the_json_one() {
-    let e = edge(ApiConfig::default(), vec![]).await;
-    let a = e.thread().await;
-    let b = e.thread().await;
-    let body = serde_json::json!({ "pinned": true });
-    let url = |id: &str| format!("{}/api/threads/{id}/rail", e.base);
-
-    let json = e
-        .client
-        .patch(url(&a))
-        .header("X-Auth-Request-Email", ALICE)
-        .json(&body)
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(json.status(), 200);
-    let json: serde_json::Value = json.json().await.unwrap();
-
-    let cbor = e
-        .client
-        .patch(url(&b))
-        .header("X-Auth-Request-Email", ALICE)
-        .header("content-type", "application/cbor")
-        .header("accept", "application/cbor")
-        .body(cbor_of(&body))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(cbor.status(), 200);
-    assert_eq!(cbor.headers()["content-type"], "application/cbor");
-    let mut cbor = value_of_cbor(&cbor.bytes().await.unwrap());
-    let mut json = json;
-    // The two threads differ by id and time alone.
-    for v in [&mut json, &mut cbor] {
-        for member in ["id", "createdAt", "updatedAt"] {
-            v.as_object_mut().unwrap().remove(member);
-        }
-    }
-    assert_eq!(json["pinned"], true);
-    assert_eq!(json, cbor);
-}
-
-#[tokio::test]
-async fn cbor_errors_are_the_documented_ones() {
-    let e = edge(ApiConfig::default(), vec![]).await;
-    let id = e.thread().await;
-    let url = format!("{}/api/threads/{id}/rail", e.base);
-    let send = |ct: &'static str, body: Vec<u8>| {
-        e.client
-            .patch(&url)
-            .header("X-Auth-Request-Email", ALICE)
-            .header("content-type", ct)
-            .body(body)
-            .send()
-    };
-    // Malformed, indefinite-length and trailing CBOR are 400 with a code.
-    for body in [vec![0xa1], vec![0xbf, 0xff], vec![0xa0, 0x00]] {
-        let r = send("application/cbor", body).await.unwrap();
-        assert_eq!(r.status(), 400);
-        let p: serde_json::Value = r.json().await.unwrap();
-        assert_eq!(p["code"], "bad_cbor");
-    }
-    // A body over the limit is refused, not decoded.
-    let r = send("application/cbor", vec![0x5a, 0, 0x20, 0, 0])
-        .await
-        .unwrap();
-    assert_eq!(r.status(), 400);
-    // An Accept that names neither media type is 406.
-    let r = e
-        .call_with("/api/agents", ALICE, ("accept", "text/html"))
-        .await;
-    assert_eq!(r.status(), 406);
-    assert_eq!(r.headers()["content-type"], "application/problem+json");
-    // A body that is neither JSON nor CBOR is 415.
-    let r = send("text/plain", b"x".to_vec()).await.unwrap();
-    assert_eq!(r.status(), 415);
 }

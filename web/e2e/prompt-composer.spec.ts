@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 import { animationsDone, expectNoHorizontalScroll, MOCK_URL } from "./helpers";
+import { rest } from "./rpc";
 
 /*
  * The `/` menu of the message box and the form that fills a prompt (docs/api/prompts-v1.md, the
@@ -34,7 +35,7 @@ const test = base.extend<{ mine: Mine }>({
       expect(res.ok, await res.clone().text()).toBe(true);
     };
     const call: Mine["call"] = (method, path, body) =>
-      fetch(`${MOCK_URL}${path}`, {
+      rest(`${MOCK_URL}${path}`, {
         method,
         headers: { "Content-Type": "application/json", Cookie: `mock-registry=${session}` },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -43,7 +44,8 @@ const test = base.extend<{ mine: Mine }>({
       call,
       seed: async (body) => {
         const res = await call("POST", "/api/prompts", body);
-        expect(res.status, await res.clone().text()).toBe(201);
+        // a procedure answers 200 for a create, it was 201
+        expect(res.status, await res.clone().text()).toBe(200);
         return (await res.json()) as { id: string; revision: string; name: string };
       },
       share: (prompts) => hook("/__mock/prompts/shared", prompts),
@@ -101,13 +103,11 @@ test("the / menu lists the person's prompts; a pick fills the form and puts the 
   const sends: string[] = [];
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
-    if (request.method() === "POST" && path.endsWith("/render")) {
-      renders.push(request.postDataJSON());
-    }
-    if (request.method() === "POST" && path.startsWith("/agui/")) sends.push(path);
+    if (path.endsWith("/rpc/procedure.renderPrompt")) renders.push(request.postDataJSON().body);
+    if (path.endsWith("/rpc/procedure.runAgent")) sends.push(path);
   });
 
-  const config = page.waitForResponse("**/api/config");
+  const config = page.waitForResponse("**/rpc/procedure.getConfig");
   await open(page);
   await config;
   // a slash in the middle of a message is a message, not a command
@@ -192,11 +192,11 @@ test("a prompt with no questions is filled at once with answers: [], and Escape 
   const notes = await mine.seed({ name: "notes", title: "Write notes", body: "Write the notes." });
   const renders: unknown[] = [];
   page.on("request", (request) => {
-    if (request.method() === "POST" && request.url().endsWith("/render")) {
-      renders.push(request.postDataJSON());
+    if (request.url().endsWith("/rpc/procedure.renderPrompt")) {
+      renders.push(request.postDataJSON().body);
     }
   });
-  const config = page.waitForResponse("**/api/config");
+  const config = page.waitForResponse("**/rpc/procedure.getConfig");
   await open(page);
   await config;
   await composer(page).fill("/notes");
@@ -218,7 +218,7 @@ test("a stale prompt is never overwritten: the form offers the current version a
   mine,
 }) => {
   const made = await mine.seed(review());
-  const config = page.waitForResponse("**/api/config");
+  const config = page.waitForResponse("**/rpc/procedure.getConfig");
   await open(page);
   await config;
   await composer(page).fill("/rev");
@@ -261,16 +261,17 @@ test("without a library in the configuration nothing opens, and no prompt is ask
 }) => {
   const asked: string[] = [];
   page.on("request", (request) => {
-    if (new URL(request.url()).pathname.startsWith("/api/prompts")) asked.push(request.url());
+    if (/\/rpc\/procedure\.\w*Prompt\w*$/.test(new URL(request.url()).pathname))
+      asked.push(request.url());
   });
-  await page.route("**/api/config", async (route) => {
+  await page.route("**/rpc/procedure.getConfig", async (route) => {
     const res = await route.fetch();
     const body = (await res.json()) as Record<string, unknown>;
     delete body.prompts;
     await route.fulfill({ response: res, json: body });
   });
   // the configuration was answered: the absence of the menu is not the absence of an answer
-  const config = page.waitForResponse("**/api/config");
+  const config = page.waitForResponse("**/rpc/procedure.getConfig");
   await open(page);
   await config;
   await composer(page).fill("/");
@@ -293,7 +294,7 @@ for (const scheme of ["light", "dark"] as const) {
       mine,
     }) => {
       await mine.seed(review());
-      const config = page.waitForResponse("**/api/config");
+      const config = page.waitForResponse("**/rpc/procedure.getConfig");
       await open(page);
       await config;
       await composer(page).fill("/rev");

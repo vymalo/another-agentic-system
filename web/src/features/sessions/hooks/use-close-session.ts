@@ -14,11 +14,12 @@ export function useCloseSession() {
   const close = useCallback(async (child: string, cancel: boolean): Promise<CloseResult> => {
     setBusy(true);
     try {
-      const { data, error, response } = await api.POST("/api/threads/{threadId}/session/close", {
-        params: { path: { threadId: child } },
+      const { data, error, response } = await api.closeChildSession({
+        threadId: child,
         body: { cancel },
       });
-      if (response.status === 202) {
+      // an accepted close is a 200 like every success of a procedure (it was a 202)
+      if (response.ok) {
         return { ok: true, state: data?.state === "closed" ? "closed" : "closing" };
       }
       return refusedBy(error, response.status);

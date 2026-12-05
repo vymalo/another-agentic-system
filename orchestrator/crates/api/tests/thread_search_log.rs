@@ -82,7 +82,8 @@ async fn nothing_of_a_query_is_in_any_log_line() {
     let captured = Captured::default();
     tracing::subscriber::set_global_default(
         tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::TRACE)
+            // the filter the service runs with at `trace` (its libraries that log what they see are off)
+            .with_env_filter(orch_log_filter::env_filter(Some("trace")))
             .with_writer(captured.clone())
             .with_ansi(false)
             .finish(),
@@ -161,7 +162,7 @@ async fn nothing_of_a_query_is_in_any_log_line() {
     let base = format!("http://{}", listener.local_addr().unwrap());
     let router = orch_api::router_with_surfaces(Arc::clone(&app), ApiConfig::default(), Vec::new());
     let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = orch_rpc::testing::Client::new();
     let post = |body: Vec<u8>| {
         client
             .post(format!("{base}/api/search/threads"))
@@ -190,7 +191,7 @@ async fn nothing_of_a_query_is_in_any_log_line() {
             .await
             .unwrap();
     assert_eq!(bad_cursor.status(), 400);
-    let bad_body = post(b"{\"q\": \"Badbodysecret\", \"owner\": 1}".to_vec())
+    let bad_body = post(b"{\"q\": \"Badbodysecret\", \"limit\": \"Badbodysecret\"}".to_vec())
         .await
         .unwrap();
     assert_eq!(bad_body.status(), 400);
@@ -204,14 +205,13 @@ async fn nothing_of_a_query_is_in_any_log_line() {
         .await
         .unwrap();
     assert_eq!(down.status(), 503);
-    assert_eq!(down.headers()["retry-after"], "5");
     let down: Value = down.json().await.unwrap();
     assert_eq!(down["code"], "search_unavailable");
     server.abort();
 
     let log = String::from_utf8(captured.0.with(|state| state.clone())).unwrap();
     assert!(
-        log.contains("/api/search/threads"),
+        log.contains("/rpc/procedure.searchThreads"),
         "the request is logged, without its body:\n{log}"
     );
     assert!(

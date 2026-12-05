@@ -7,6 +7,7 @@ import {
   MOCK_URL,
   THREAD_URL,
 } from "./helpers";
+import { rest } from "./rpc";
 
 /*
  * "My tool servers" (ADR 0046, web/DESIGN.md "My tool servers"), against the mock's people's own servers: the page, the
@@ -49,7 +50,7 @@ const test = base.extend<{ mine: Mine }>({
       expect(res.ok).toBe(true);
     };
     const call: Mine["call"] = (method, path, body) =>
-      fetch(`${MOCK_URL}${path}`, {
+      rest(`${MOCK_URL}${path}`, {
         method,
         headers: { "Content-Type": "application/json", Cookie: `mock-registry=${session}` },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -62,7 +63,7 @@ const test = base.extend<{ mine: Mine }>({
       call,
       seed: async (body) => {
         const res = await call("POST", "/api/user-tool-servers", body);
-        expect(res.status).toBe(201);
+        expect(res.status).toBe(200); // a procedure answers 200 for a create, it was 201
         return (await res.json()) as { id: string; revision: string; name: string };
       },
     });
@@ -108,7 +109,7 @@ test("a bearer server is added and its secret is never shown again", async ({ pa
       sentIn.push(`${request.method()} ${request.url()}`);
   });
   page.on("response", async (response) => {
-    if (!response.url().includes("/api/")) return;
+    if (!response.url().includes("/rpc/")) return;
     answers.push(await response.text().catch(() => ""));
   });
   await page.goto("/tools");
@@ -147,7 +148,7 @@ test("a bearer server is added and its secret is never shown again", async ({ pa
   // the one request that carried it was the add; no address and no answer ever did
   await page.waitForLoadState("networkidle");
   expect(sentIn).toHaveLength(1);
-  expect(sentIn[0]).toMatch(/^POST .*\/api\/user-tool-servers$/);
+  expect(sentIn[0]).toMatch(/^POST .*\/rpc\/procedure\.createUserToolServer$/);
   expect(addresses.join("\n")).not.toContain(SECRET);
   expect(answers.join("\n")).not.toContain(SECRET);
 
@@ -262,7 +263,7 @@ test("a refused add leaves the secret nowhere: not in the page, not in any field
   await expect(errorLine(page)).toBeVisible();
   await nowhere("after a 400");
   // a 503 from the credential broker
-  await page.route("**/api/user-tool-servers", (route) =>
+  await page.route("**/rpc/procedure.createUserToolServer", (route) =>
     route.request().method() === "POST"
       ? route.fulfill({
           status: 503,
@@ -274,7 +275,7 @@ test("a refused add leaves the secret nowhere: not in the page, not in any field
   await add(SECRET);
   await expect(errorLine(page)).toContainText("could not be kept or removed");
   await nowhere("after a 503");
-  await page.unroute("**/api/user-tool-servers");
+  await page.unroute("**/rpc/procedure.createUserToolServer");
   // a 409 (another tab took the last place)
   await mine.seed(bearer("S7", "s7.example.com"));
   await add(SECRET);

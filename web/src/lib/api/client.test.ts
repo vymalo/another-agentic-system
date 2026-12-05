@@ -25,7 +25,7 @@ beforeAll(async () => {
       }
     },
   );
-  // and so does `fetch`: the reader's client is plain openapi-fetch, which keeps the one it finds
+  // and so does `fetch`: the clients keep the one they find
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
@@ -51,17 +51,15 @@ afterEach(() => {
 
 describe("the clients and a 401", () => {
   it("the app's client asks the edge about the session, and the page is told it has ended", async () => {
-    void api.GET("/api/me");
+    void api.getMe({});
     await vi.waitFor(() => expect(sessionStatus()).toBe("ended"));
-    expect(asked).toEqual(["/api/me", "/oauth2/userinfo"]);
+    expect(asked).toEqual(["/rpc/procedure.getMe", "/oauth2/userinfo"]);
   });
 
   it("a shared page's reader never does: a 401 is its answer, and nothing is asked of the edge", async () => {
-    const { response } = await readerApi.GET("/api/shared/{token}", {
-      params: { path: { token: "t".repeat(43) } },
-    });
+    const { response } = await readerApi.getSharedThread({ token: "t".repeat(43) });
     expect(response.status).toBe(401);
-    expect(asked).toEqual([`/api/shared/${"t".repeat(43)}`]);
+    expect(asked).toEqual(["/rpc/procedure.getSharedThread"]);
     expect(sessionStatus()).toBe("ok");
   });
 });

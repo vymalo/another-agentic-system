@@ -15,7 +15,7 @@ async fn the_document_conforms_and_describes_the_agent() {
     let resp = h.get("/agui/agents/plain/capabilities", Some(ALICE)).await;
     assert_eq!(resp.status, 200);
     assert!(resp.content_type.starts_with("application/json"));
-    assert_eq!(resp.headers["cache-control"], "no-store");
+    assert_eq!(resp.headers["cache-control"], "private, no-store");
     let doc = resp.json();
     assert_capabilities_json_conforms(&doc);
     assert_eq!(doc["identity"]["name"], "Plain");

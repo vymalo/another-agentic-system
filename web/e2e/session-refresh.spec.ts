@@ -1,6 +1,7 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { uuidv7 } from "../src/lib/uuid";
 import { agentPicker, badge, MOCK_URL, THREAD_URL } from "./helpers";
+import { rest } from "./rpc";
 
 /*
  * A session that is about to end, or has, without the page being lost (web/README.md "Signing in
@@ -78,7 +79,7 @@ function answers(page: Page) {
   const seen: string[] = [];
   page.on("response", (r) => {
     const { pathname } = new URL(r.url());
-    if (pathname.startsWith("/api/") || pathname.startsWith("/oauth2/")) {
+    if (pathname.startsWith("/rpc/") || pathname.startsWith("/oauth2/")) {
       seen.push(`${pathname} ${r.status()}`);
     }
   });
@@ -100,7 +101,11 @@ test.describe("a session that can be refreshed", () => {
     // the call was refused, the browser asked the edge (which refreshed the token) and the call went again
     await expect
       .poll(() => seen)
-      .toEqual(["/api/threads 401", "/oauth2/userinfo 200", "/api/threads 200"]);
+      .toEqual([
+        "/rpc/procedure.listThreads 401",
+        "/oauth2/userinfo 200",
+        "/rpc/procedure.listThreads 200",
+      ]);
     expect((await edge(session)).refreshes).toBe(1);
     await expect(notice(page)).toHaveCount(0);
     await expectKept(page);
@@ -124,7 +129,7 @@ test.describe("a session that can be refreshed", () => {
     await expect.poll(() => seen).toEqual(["/oauth2/userinfo 200"]);
     // and a call after it is not refused
     await windowComesBack(page);
-    await expect.poll(() => seen).toContain("/api/threads 200");
+    await expect.poll(() => seen).toContain("/rpc/procedure.listThreads 200");
     expect(seen.filter((s) => s.endsWith(" 401"))).toEqual([]);
     await expect(notice(page)).toHaveCount(0);
     await expectKept(page);
@@ -148,7 +153,7 @@ test.describe("a run sent on a session that can be refreshed", () => {
     const asked: string[] = [];
     page.on("response", (r) => {
       const { pathname } = new URL(r.url());
-      if (r.request().method() === "POST" && pathname.startsWith("/agui/agents/")) {
+      if (r.request().method() === "POST" && pathname.endsWith("/rpc/procedure.runAgent")) {
         posts.push(r.status());
       }
       if (pathname === "/oauth2/userinfo") asked.push(`${r.status()}`);
@@ -169,7 +174,7 @@ test.describe("a run sent on a session that can be refreshed", () => {
 
     // and the orchestrator took the message once
     const id = /\/threads\/([0-9a-f-]{36})$/.exec(new URL(page.url()).pathname)?.[1];
-    const exported = await fetch(`${MOCK_URL}/api/threads/${id}/export`, {
+    const exported = await rest(`${MOCK_URL}/api/threads/${id}/export`, {
       headers: { cookie: `mock-registry=${session}` },
     });
     expect(exported.status).toBe(200);
@@ -193,7 +198,9 @@ test.describe("a session that has ended", () => {
     await expect(notice(page)).toContainText("Your session has ended");
     await expectKept(page);
     expect(new URL(page.url()).pathname).toBe("/");
-    expect(seen.filter((s) => s.startsWith("/api/threads"))).toEqual(["/api/threads 401"]);
+    expect(seen.filter((s) => s.startsWith("/rpc/procedure.listThreads"))).toEqual([
+      "/rpc/procedure.listThreads 401",
+    ]);
 
     // the sign-in opens in a window of its own: the issuer approves, and the last page closes it
     const [popup] = await Promise.all([
@@ -204,7 +211,7 @@ test.describe("a session that has ended", () => {
 
     await expect(notice(page)).toHaveCount(0);
     // the call that was held went again, and was answered
-    await expect.poll(() => seen).toContain("/api/threads 200");
+    await expect.poll(() => seen).toContain("/rpc/procedure.listThreads 200");
     expect((await edge(session)).signIns).toBe(1);
     await expectKept(page);
     expect(new URL(page.url()).pathname).toBe("/");
@@ -267,7 +274,7 @@ test.describe("a shared page", () => {
     const owner = await join("sharing=public");
     const id = uuidv7();
     const cookie = `mock-registry=${owner}`;
-    const run = await fetch(`${MOCK_URL}/agui/agents/adam`, {
+    const run = await rest(`${MOCK_URL}/agui/agents/adam`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream", cookie },
       body: JSON.stringify({
@@ -278,7 +285,7 @@ test.describe("a shared page", () => {
     });
     expect(run.ok).toBe(true);
     await run.text();
-    const shared = await fetch(`${MOCK_URL}/api/threads/${id}/share`, {
+    const shared = await rest(`${MOCK_URL}/api/threads/${id}/share`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", cookie },
       body: JSON.stringify({ visibility: "public" }),

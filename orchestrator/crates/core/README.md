@@ -7,12 +7,11 @@ next, `transition`. No async, no I/O, no protocol dependencies.
 ## Where it sits
 
 The innermost crate. Dependency direction: `core` <- `ports` <- `app` <- `api`
-([workspace overview](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/README.md#crates)). Nothing here talks to a store,
-an agent or the network, so the compiler enforces that the core stays pure
+([workspace overview](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/README.md#crates)). Nothing here talks to a store, an agent or the network. So the compiler enforces that the core stays pure
 ([ADR 0001](../../../docs/architecture/09-architecture-decisions.md),
 [ADR 0004](../../../docs/architecture/09-architecture-decisions.md):
 protocols are closed enums). The JSON shapes match
-[`docs/api/chat-api.yaml`](../../../docs/api/chat-api.yaml); the design is in
+[`orchestrator/schema`](../../schema); the design is in
 [`docs/orchestrator.md`](../../../docs/orchestrator.md).
 
 `SignedPrompt { envelope, binding }` is the person's envelope with its binding, one value from intake to the agent's request.

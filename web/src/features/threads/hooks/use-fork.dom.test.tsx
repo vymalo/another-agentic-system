@@ -14,7 +14,7 @@ const hoisted = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: hoisted.push }) }));
 vi.mock("@/lib/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/client")>()),
-  api: { POST: hoisted.post },
+  api: (await import("../../../../mock/rpc-legacy-api")).legacyApi({ POST: hoisted.post }),
 }));
 
 import { readPick, writePick } from "@/features/tier/lib/pick";

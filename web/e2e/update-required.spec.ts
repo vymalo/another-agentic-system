@@ -48,9 +48,9 @@ test("every call to the API states the version", async ({ page, context }) => {
   await join(context, "minClient=none");
   const stated: Array<string | undefined> = [];
   page.on("request", (request) => {
-    // `/api/public/…` is outside identity and the version check (the page's own sign-in configuration)
+    // `/public/rpc/…` is outside identity and the version check (the page's own sign-in configuration)
     const path = new URL(request.url()).pathname;
-    if (path.startsWith("/api/") && !path.startsWith("/api/public/")) {
+    if (path.startsWith("/rpc/")) {
       stated.push(request.headers()["x-client-version"] ?? `MISSING ${request.url()}`);
     }
   });

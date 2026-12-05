@@ -8,9 +8,7 @@ test("cancel calls the endpoint and the thread ends cancelled", async ({ page })
   await expect(cancel).toBeVisible();
   await expect(badge(page)).toHaveText("Working…");
 
-  const request = page.waitForRequest(
-    (r) => r.method() === "POST" && /\/api\/threads\/[^/]+\/cancel$/.test(r.url()),
-  );
+  const request = page.waitForRequest((r) => r.url().endsWith("/rpc/procedure.cancelThread"));
   await cancel.click();
   await request;
 

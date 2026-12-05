@@ -8,9 +8,10 @@
  * message extends it, events with no frame ride along with the chain before, the first chain starts at event 1. A turn is a
  * chain a person's message opens (the first counts as one). A page never holds the chain that is still open.
  */
-import type { components } from "../src/lib/api/schema";
+
 import { type Carry, CarryLog, type Prefix } from "./carry";
 import { type Frame, Projector, type ThreadInfo } from "./projection";
+import type { components } from "./schema-types";
 
 type Event = components["schemas"]["Event"];
 

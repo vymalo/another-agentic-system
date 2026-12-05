@@ -12,6 +12,7 @@ import {
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { uuidv7 } from "@/lib/uuid";
+import { overRpc } from "../../../../mock/rpc-client";
 import { createMockServer } from "../../../../mock/server";
 
 /*
@@ -28,6 +29,8 @@ let ChatShell: typeof import("./chat-shell").ChatShell;
 const server = createMockServer({ stepMs: 100, keepaliveMs: 1000 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 
 beforeAll(async () => {
@@ -76,7 +79,7 @@ const shell = (threadId: string) =>
 /** A thread made the way any AG-UI client makes one; returns once its run has started. */
 async function makeThread(text: string, agent = "reviewer"): Promise<string> {
   const threadId = uuidv7();
-  const res = await realFetch(`${base}/agui/agents/${agent}`, {
+  const res = await mockFetch(`${base}/agui/agents/${agent}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({
@@ -249,7 +252,7 @@ describe("a thread under the verification gate, in the app", () => {
     expect(box.placeholder).toBe("Send a follow-up…");
 
     // the network drops: the stream comes back from the last id and nothing is doubled
-    expect((await realFetch(`${base}/__mock/drop-streams`, { method: "POST" })).status).toBe(204);
+    expect((await mockFetch(`${base}/__mock/drop-streams`, { method: "POST" })).status).toBe(204);
     await waitFor(() => expect(screen.queryByText("Reconnecting…")).not.toBeNull());
     await waitFor(() => expect(screen.queryByText("Reconnecting…")).toBeNull());
     expect(stateBadge().textContent).toBe("Checking the work…");
@@ -271,13 +274,13 @@ describe("a thread under the verification gate, in the app", () => {
 
   it("the resource API tells the job before any stream does", async () => {
     const id = await makeThread("verify-red-once fix the login");
-    const thread = (await (await realFetch(`${base}/api/threads/${id}`)).json()) as {
+    const thread = (await (await mockFetch(`${base}/api/threads/${id}`)).json()) as {
       job?: { attempt: number; maxAttempts: number; gate: string[] };
     };
     expect(thread.job).toMatchObject({ attempt: 1, maxAttempts: 3, gate: ["agent_checks"] });
     const plain = await makeThread("echo hi");
     expect(
-      (await (await realFetch(`${base}/api/threads/${plain}`)).json()) as object,
+      (await (await mockFetch(`${base}/api/threads/${plain}`)).json()) as object,
     ).not.toHaveProperty("job");
   });
 });

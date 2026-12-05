@@ -5,7 +5,7 @@
 #   dev/browser-auth-e2e.sh        # the sign-in, DPoP through the edge, the refresh token used once, revocation
 #
 # Without this file the stack is what it was: the edge asks oauth2-proxy for everything, the orchestrator has neither `auth.dpop` nor
-# `auth.browser`, and `GET /api/public/auth` is a 404 (the web of before: the edge's cookie). The override needs an orchestrator image
+# `auth.browser`, and the procedure `getPublicAuth` is a 404 (the web of before: the edge's cookie). The override needs an orchestrator image
 # that has ADR 0054 (CI builds it from the checkout; an older image refuses the configuration, exit 78: `auth.dpop` is an unknown key).
 #
 # What it changes, and nothing else:

@@ -2,6 +2,8 @@
 import type { AddressInfo } from "node:net";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { overRpc } from "../../../../mock/rpc-client";
+import { routeKey } from "../../../../mock/rpc-keys";
 import { createMockServer } from "../../../../mock/server";
 
 /*
@@ -17,6 +19,8 @@ let useThreadTools: typeof import("./use-thread-tools").useThreadTools;
 const server = createMockServer({ stepMs: 5, keepaliveMs: 50 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 let failing: Record<string, number> = {};
 let held: Promise<void> | null = null;
@@ -36,9 +40,11 @@ beforeAll(async () => {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(abs(input)));
     const method = input instanceof Request ? input.method : (init?.method ?? "GET");
-    seen.push(`${method} ${url.pathname}`);
+    const key = await routeKey(input instanceof Request ? input : undefined, method, url.pathname);
+    seen.push(key);
     if (held) await held;
-    const status = failing[url.pathname];
+    // `failing` is keyed by the path of the route the procedure replaced
+    const status = failing[key.slice(key.indexOf(" ") + 1)];
     if (status) {
       return new Response(
         JSON.stringify({ title: "Failure", status, detail: "the server says no" }),
@@ -68,11 +74,11 @@ afterEach(async () => {
   held = null;
   cookie = "";
   seen.length = 0;
-  await realFetch(`${base}/__mock/reset`, { method: "POST" });
+  await mockFetch(`${base}/__mock/reset`, { method: "POST" });
 });
 
 const post = (path: string, body?: unknown) =>
-  realFetch(base + path, {
+  mockFetch(base + path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -137,7 +143,7 @@ describe("useThreadTools", () => {
   /** A finished thread of the default session, and its id. */
   async function thread(): Promise<string> {
     const id = "00000000-0000-4000-8000-0000000000aa";
-    const res = await realFetch(`${base}/agui/agents/coder`, {
+    const res = await mockFetch(`${base}/agui/agents/coder`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify({
@@ -176,7 +182,7 @@ describe("useThreadTools", () => {
     expect(result.current.tools).toEqual(["docs", "websearch"]);
     expect(result.current.error).toBeNull();
     expect(a.refetchSoon).toHaveBeenCalledTimes(1);
-    const log = (await (await realFetch(`${base}/api/threads/${id}`)).json()) as {
+    const log = (await (await mockFetch(`${base}/api/threads/${id}`)).json()) as {
       tools: string[];
     };
     expect(log.tools).toEqual(["docs", "websearch"]);

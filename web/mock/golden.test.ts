@@ -2,7 +2,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { components } from "../src/lib/api/schema";
 import {
   connect,
   type Frame,
@@ -12,7 +11,12 @@ import {
   RELEASE_CHANNELS_URI,
 } from "./agui-client";
 import { type Frame as ProjectedFrame, Projector } from "./projection";
+import { overRpc } from "./rpc-client";
+import type { components } from "./schema-types";
 import { createMockServer } from "./server";
+
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes' words, sent as their procedures. */
+const fetch = overRpc();
 
 /**
  * The mock must tell the same story as the real orchestrator. Each scenario of golden.rs is
@@ -134,7 +138,7 @@ const SCENARIOS: Record<string, (id: string) => Promise<{ agent: string; last: T
       expect(res.status).toBe(200);
       await waitForState(id, "working");
       expect((await fetch(`${base}/api/threads/${id}/cancel`, { method: "POST" })).status).toBe(
-        202,
+        200,
       );
       return { agent: "reviewer", last: "cancelled" };
     },
@@ -284,7 +288,7 @@ const SCENARIOS: Record<string, (id: string) => Promise<{ agent: string; last: T
       expect(first.status).toBe(200);
       await waitForState(id, "working");
       expect((await fetch(`${base}/api/threads/${id}/cancel`, { method: "POST" })).status).toBe(
-        202,
+        200,
       );
       await waitForState(id, "cancelled");
       const second = await postRun(base, "reviewer", {
@@ -429,7 +433,7 @@ const SCENARIOS: Record<string, (id: string) => Promise<{ agent: string; last: T
       await waitForState(id, "working");
       await rename(id, "Fix the login");
       expect((await fetch(`${base}/api/threads/${id}/cancel`, { method: "POST" })).status).toBe(
-        202,
+        200,
       );
       await waitForState(id, "cancelled");
       await rename(id, "Fix the login page");

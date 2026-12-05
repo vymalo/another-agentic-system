@@ -19,11 +19,12 @@ import {
   openThreadList,
   startThread,
 } from "./helpers";
+import { rest } from "./rpc";
 
 async function finishedThreadUrl(): Promise<string> {
   // A thread the way any AG-UI client makes one: the consumer mints the id, the POST runs it.
   const id = uuidv7();
-  const res = await fetch(`${BASE_URL}/agui/agents/adam`, {
+  const res = await rest(`${BASE_URL}/agui/agents/adam`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({
@@ -35,7 +36,7 @@ async function finishedThreadUrl(): Promise<string> {
   if (!res.ok) throw new Error(`run refused: ${res.status}`);
   await res.text(); // the response ends with the run
   for (let i = 0; i < 100; i++) {
-    const t = (await (await fetch(`${BASE_URL}/api/threads/${id}`)).json()) as { state: string };
+    const t = (await (await rest(`${BASE_URL}/api/threads/${id}`)).json()) as { state: string };
     if (t.state === "done") return `${BASE_URL}/threads/${id}`;
     await new Promise((r) => setTimeout(r, 200));
   }
@@ -65,7 +66,7 @@ for (const scheme of ["light", "dark"] as const) {
       const person = await aPerson(page, info);
       const first = await makeThread(person, "talk lantern alpha");
       await makeThread(person, "talk lantern bravo");
-      const archive = await fetch(`${MOCK_URL}/api/threads/${first}/rail`, {
+      const archive = await rest(`${MOCK_URL}/api/threads/${first}/rail`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json", Cookie: person.cookie },
         body: JSON.stringify({ archived: true }),
@@ -571,7 +572,7 @@ test.describe("Lighthouse accessibility on the thread page", () => {
 /** A thread whose agent is writing its reply and never finishes (until Stop): the draft is on the page. */
 async function writingThreadUrl(): Promise<{ url: string; id: string }> {
   const id = uuidv7();
-  const res = await fetch(`${BASE_URL}/agui/agents/adam`, {
+  const res = await rest(`${BASE_URL}/agui/agents/adam`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({
@@ -616,7 +617,7 @@ test.describe("Lighthouse accessibility with a reply being written", () => {
           .annotations.push({ type: "score", description: `${scheme} ${device}: ${score}` });
         expect(score, `failing audits: ${failing.join("; ")}`).toBeGreaterThanOrEqual(0.95);
       } finally {
-        await fetch(`${BASE_URL}/api/threads/${id}/cancel`, { method: "POST" });
+        await rest(`${BASE_URL}/api/threads/${id}/cancel`, { method: "POST" });
       }
     });
   }

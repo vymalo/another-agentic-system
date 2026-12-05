@@ -103,7 +103,7 @@ when a run waits for them or ends. What this repository must build for it:
 - The orchestrator's own model calls go through Agent Router with the person's credential
   ([sys#338](https://github.com/vymalo/another-agentic-system/issues/338) slice 4).
 - A second client forks, edits and regenerates safely (sys#336 slices 1, 2).
-- The chat contract cannot break silently: CI fails on an incompatible change to `docs/api/chat-api.yaml` or the
+- The chat contract cannot break silently: CI fails on an incompatible change to `orchestrator/schema/chat.cstack` or the
   AG-UI goldens without a version note (new ticket).
 - Delete my account ([sys#294](https://github.com/vymalo/another-agentic-system/issues/294)).
 - Backups that restore: one restore of a live database into a new cluster returns a seeded thread. They passed on kind

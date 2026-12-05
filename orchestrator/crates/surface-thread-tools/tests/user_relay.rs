@@ -473,7 +473,7 @@ struct Tuning {
 
 struct Rig {
     base: String,
-    http: reqwest::Client,
+    http: orch_rpc::testing::Client,
     app: Arc<App<Stack>>,
     ids: SeqIds,
     servers: MemoryUserToolServers,
@@ -697,7 +697,7 @@ impl Rig {
         });
         Rig {
             base: format!("http://{addr}"),
-            http: reqwest::Client::builder().no_proxy().build().unwrap(),
+            http: orch_rpc::testing::Client::new(),
             app,
             ids,
             servers,

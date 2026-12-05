@@ -18,7 +18,7 @@
     "jsx": "react-jsx",
     "incremental": true,
     "plugins": [{ "name": "next" }],
-    "paths": { "@/*": ["./src/*"] }
+    "paths": { "@/*": ["./src/*"], "@cratestack/cbor": ["./src/lib/api/cratestack-cbor.ts"] }
   },
   "include": [
     "next-env.d.ts",

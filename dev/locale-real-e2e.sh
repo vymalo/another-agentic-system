@@ -26,7 +26,7 @@
 #   * a second thread of the chat naming no tag sends the model no such line;
 #   * a tag for the researcher, whose card lists no extension, is accepted (a hint never holds a message back),
 #     and its model request has no line either;
-#   * `GET /api/config` carries `ui.languages` — the list the web's picker offers (ANR-957): ADR 0085's four by default.
+#   * `getConfig` carries `ui.languages` — the list the web's picker offers (ANR-957): ADR 0085's four by default.
 # Exit status 0 when every check passed.
 #
 # Environment (defaults match compose.yaml on one machine):
@@ -55,6 +55,8 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 chated=${CHAT_URL:-http://127.0.0.1:${CHAT_PORT:-8097}}
 chated=${chated%/}
 chat_token=${CHAT_TOKEN:-dev-chat-token}
@@ -113,8 +115,7 @@ run_agui() {
   _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$3" --argjson props "$_props" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: $props}')
-  curl -sS -N --max-time "$timeout" -o "$tmp/run.out" -w '%{http_code}' -X POST "$base/agui/agents/$1" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>/dev/null || true
+  rpc_frames_code "$tmp/run.out" -t "$timeout" runAgent agentId="$1" body:="$_input" 2>/dev/null
 }
 
 # wait_state THREAD: waits (up to TIMEOUT seconds) until the thread stops, and prints the state it ended in.
@@ -122,7 +123,7 @@ wait_state() {
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(api GET "/api/threads/$1" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' || true)
     case $_state in done | blocked | failed | cancelled) echo "$_state"; return 0 ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then echo "${_state:-unknown}"; return 0; fi
     sleep 2
@@ -159,8 +160,8 @@ expect "the web sends no member for a page that names no tag" "$(node "$web_prop
 
 # --- the deployment's list -------------------------------------------------------------------------------------------
 echo "== the interface languages this deployment offers"
-expect "GET /api/config carries ui.languages, ADR 0085's four by default (the picker's source, ANR-957)" \
-  "$(api GET /api/config | jq -r '.ui.languages | join(",")')" "en-GB,fr-FR,gsw-CH,fur-IT"
+expect "getConfig carries ui.languages, ADR 0085's four by default (the picker's source, ANR-957)" \
+  "$(rpc getConfig | jq -r '.ui.languages | join(",")')" "en-GB,fr-FR,gsw-CH,fur-IT"
 
 # --- the cards ---------------------------------------------------------------------------------------------------------
 echo "== the chat's card lists the extension with the deployment's tag"

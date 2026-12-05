@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { call } from "../e2e/rpc";
 import { createThread, resetDb, THREAD_URL, threadList, threadRows } from "./helpers";
 
 test.beforeEach(resetDb);
@@ -11,7 +12,7 @@ test("newest first, Load older pages, selecting navigates", async ({ page }) => 
   await expect
     .poll(
       async () => {
-        const res = await page.request.get("/api/threads?limit=100");
+        const res = await call(page.request, "listThreads", { limit: 100 });
         const threads = (await res.json()) as { state: string }[];
         return threads.filter((t) => t.state === "done").length;
       },

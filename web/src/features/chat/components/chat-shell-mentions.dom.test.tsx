@@ -12,6 +12,8 @@ import {
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { uuidv7 } from "@/lib/uuid";
+import { overRpc } from "../../../../mock/rpc-client";
+import { routeKey } from "../../../../mock/rpc-keys";
 import { createMockServer } from "../../../../mock/server";
 
 const push = vi.fn();
@@ -24,6 +26,8 @@ let ChatShell: typeof import("./chat-shell").ChatShell;
 const server = createMockServer({ stepMs: 5, keepaliveMs: 1000 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 /** Every request the app made: `METHOD path status`. */
 let calls: string[] = [];
@@ -57,7 +61,7 @@ beforeAll(async () => {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(request ? request.url : String(abs(String(input))));
     const method = request?.method ?? init?.method ?? "GET";
-    const key = `${method} ${url.pathname}`;
+    const key = await routeKey(request, method, url.pathname);
     if (failing && key === failing.key) {
       calls.push(`${key} ${failing.status}`);
       return new Response(
@@ -100,7 +104,7 @@ const shell = (threadId: string | null) =>
 /** A thread made the way any AG-UI client makes one; the promise ends with the run (or at RUN_STARTED). */
 async function makeThread(text: string, agent = "adam", untilStarted = false): Promise<string> {
   const threadId = uuidv7();
-  const res = await realFetch(`${base}/agui/agents/${agent}`, {
+  const res = await mockFetch(`${base}/agui/agents/${agent}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({
@@ -234,7 +238,7 @@ describe("mentions in the app", () => {
   });
 
   it("a refused send shows the orchestrator's words and keeps the text with its mentions", async () => {
-    await realFetch(`${base}/__mock/registry/agents`, {
+    await mockFetch(`${base}/__mock/registry/agents`, {
       method: "POST",
       body: JSON.stringify({ id: "helper", name: "Helper" }),
     });
@@ -246,7 +250,7 @@ describe("mentions in the app", () => {
       key("Enter");
       expect(box().value).toBe("ask @helper ");
       // the registry stops answering after the list was read
-      await realFetch(`${base}/__mock/registry?down=true`, { method: "POST" });
+      await mockFetch(`${base}/__mock/registry?down=true`, { method: "POST" });
       const reads = calls.filter((c) => c.startsWith("GET /api/agents")).length;
       key("Enter");
       const alert = await screen.findByText(/the agent registry could not answer/);
@@ -261,7 +265,7 @@ describe("mentions in the app", () => {
         expect(calls.filter((c) => c.startsWith("GET /api/agents")).length).toBeGreaterThan(reads),
       );
     } finally {
-      await realFetch(`${base}/__mock/reset`, { method: "POST" });
+      await mockFetch(`${base}/__mock/reset`, { method: "POST" });
     }
   });
 });

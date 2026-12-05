@@ -12,14 +12,14 @@
 #
 #   docker compose --profile app up -d --build --wait
 #
-# The script speaks AG-UI, as the web does (docs/api/agui.md): one POST /agui/agents/{agentId} per message, the thread from
-# GET /api/threads/{id}, its frames from GET /agui/threads/{id}/connect?mode=run, its log from GET /api/threads/{id}/export. The model of
+# The script speaks AG-UI, as the web does (docs/api/agui.md): one runAgent {agentId} per message, the thread from
+# getThread, its frames from connectThread, mode run, its log from GET /api/threads/{id}/export. The model of
 # `chat` is `mock-persona` (dev/wiremock/model): a message that carries `[mock:websearch]` selects the script, which calls the tool
 # `websearch__web_search` when the agent offers it to the model (the relayed tool of the thread's endpoint is `<server>__<tool>`), then
 # answers from its result, and answers "No web search attached" when the tool is not offered.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
-#   * GET /api/tool-servers lists `websearch` with its name, its `data:` icon (the one of dev/orchestrator.yaml) and the agents it is
+#   * listToolServers lists `websearch` with its name, its `data:` icon (the one of dev/orchestrator.yaml) and the agents it is
 #     offered for (chat, adam, coder), and nothing that is the orchestrator's alone: no URL, header, credential, allow-list or timeout;
 #   * the capabilities of `chat` list thread-tools/v1 (the agent can use an attached tool) and those of the plain agent `mock-coder` have no
 #     thread-tools key (a screen can say so before the person sends); a run that attaches `websearch` to `mock-coder`, for which the
@@ -35,7 +35,7 @@
 #     `X-Search-Tenant` with the value its configuration sets (the orchestrator holds both; the agent never sees them);
 #   * no secret value (the bearer, the header's value) is in the export, the frames, the thread, the list of servers or anything the model
 #     was sent;
-#   * DETACH, `PUT /api/threads/{id}/tools` with an empty list: 200 and `servers: []`, the thread has none attached, and the log has one
+#   * DETACH, `putThreadTools` with an empty list: 200 and `servers: []`, the thread has none attached, and the log has one
 #     `tools_detached` of `websearch`;
 #   * RUN 2, "[mock:websearch] And now?" on the same thread: the thread ends `done` again and the answer is "No web search attached"
 #     (the model was not offered the tool), and the mock search got no second call.
@@ -60,6 +60,8 @@ base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 model=${MOCK_MODEL_URL:-http://127.0.0.1:${MOCK_MODEL_PORT:-8094}}
 model=${model%/}
 search=${MOCK_MCP_SEARCH_URL:-http://127.0.0.1:${MOCK_MCP_SEARCH_PORT:-8096}}
@@ -89,7 +91,7 @@ for tool in curl jq; do
   command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required and was not found" >&2; exit 2; }
 done
 
-api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status is not 2xx (the resource API)
+api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status is not 2xx (a plain route: the export)
   if [ $# -ge 3 ]; then
     curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header" -H 'content-type: application/json' -d "$3"
   else
@@ -99,10 +101,6 @@ api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status i
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
-sse_events() { # sse_events FILE: the AG-UI events of a saved SSE response, one JSON per line
-  sed -n 's/^data: *//p' "$1"
-}
-
 # run_agui AGENT THREAD TEXT [FORWARDED_PROPS_JSON]: one run (a message) on the thread, to its end. Prints the HTTP status, and sets
 # `outcome` to how the run stream ended (success, interrupt, error: <code>, or empty).
 run_agui() {
@@ -111,12 +109,11 @@ run_agui() {
   _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$3" --argjson props "$_props" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: $props}')
-  curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST "$base/agui/agents/$1" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+  rpc_frames_code "$tmp/run.frames" -t "$timeout" runAgent agentId="$1" body:="$_input" 2>"$tmp/err"
 }
 
 run_outcome() { # run_outcome: how the run saved by the last run_agui ended
-  sse_events "$tmp/run.sse" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
+  rpc_events_of "$tmp/run.frames" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
     | if . == null then "" elif .type == "RUN_ERROR" then "error: \(.code // "")" else (.outcome.type // "success") end' 2>/dev/null || true
 }
 
@@ -128,7 +125,7 @@ wait_state() {
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(api GET "/api/threads/$_thread" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc getThread threadId="$_thread" 2>/dev/null | jq -r '.state // empty' || true)
     for _want in "$@"; do
       if [ "$_state" = "$_want" ]; then echo "$_state"; return 0; fi
     done
@@ -140,10 +137,10 @@ wait_state() {
 
 # snapshot THREAD NAME: the thread, its export and its frames, saved as $tmp/NAME.thread.json, NAME.export.json and NAME.frames.json
 snapshot() {
-  api GET "/api/threads/$1" >"$tmp/$2.thread.json" 2>/dev/null || echo '{}' >"$tmp/$2.thread.json"
+  rpc getThread threadId="$1" >"$tmp/$2.thread.json" 2>/dev/null || echo '{}' >"$tmp/$2.thread.json"
   api GET "/api/threads/$1/export" >"$tmp/$2.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/$2.export.json"
-  curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' "$base/agui/threads/$1/connect?mode=run" 2>/dev/null |
-    sed -n 's/^data: *//p' | jq -s '.' >"$tmp/$2.frames.json" 2>/dev/null || echo '[]' >"$tmp/$2.frames.json"
+  rpc_events connectThread threadId="$1" mode=run 2>/dev/null |
+    jq -s '.' >"$tmp/$2.frames.json" 2>/dev/null || echo '[]' >"$tmp/$2.frames.json"
 }
 
 # requests MOCK-MODEL-NAME: the bodies of the requests the model mock got for that model, as a JSON array, the oldest first (WireMock's
@@ -167,20 +164,20 @@ no_secret() {
 tool_steps='[.events[] | select(.kind == "agent_step" and .data.kind == "tool")]'
 
 # --- the stack, and the agents the scenario needs ----------------------------------------------------
-agents=$(api GET /api/agents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
+agents=$(rpc listAgents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
 for a in chat mock-coder; do
   case " $agents " in
     *" $a "*) ;;
-    *) echo "the agent '$a' is not listed by GET /api/agents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+    *) echo "the agent '$a' is not listed by listAgents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
   esac
 done
 
 # --- what the deployment offers ------------------------------------------------------------------------
-echo "== GET /api/tool-servers"
-if api GET /api/tool-servers >"$tmp/servers.json" 2>"$tmp/err"; then
-  ok "GET /api/tool-servers answered 200"
+echo "== listToolServers"
+if rpc listToolServers >"$tmp/servers.json" 2>"$tmp/err"; then
+  ok "listToolServers answered 200"
 else
-  bad "GET /api/tool-servers: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/servers.json")"
+  bad "listToolServers: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/servers.json")"
   finish
 fi
 want_icon=$(sed -n 's/^    icon: *//p' "$config" | head -n 1)
@@ -203,10 +200,10 @@ case $(cat "$tmp/servers.json") in
 esac
 
 echo "== what an agent can do with an attached tool, before anyone sends"
-chat_caps=$(api GET /agui/agents/chat/capabilities 2>/dev/null || echo '{}')
+chat_caps=$(rpc getAgentCapabilities agentId=chat 2>/dev/null || echo '{}')
 expect "the capabilities of chat list thread-tools/v1" \
   "$(printf '%s' "$chat_caps" | jq -r --arg u "$tools_uri" '(.custom // {}) | has($u)')" "true"
-plain_caps=$(api GET /agui/agents/mock-coder/capabilities 2>/dev/null || echo 'none')
+plain_caps=$(rpc getAgentCapabilities agentId=mock-coder 2>/dev/null || echo 'none')
 expect "the capabilities of the plain agent mock-coder were read (a document with its identity)" \
   "$(printf '%s' "$plain_caps" | jq -r '.identity.name // "none"')" "Mock coder"
 expect "and have no thread-tools key (a card that does not list the extension is never told what is attached)" \
@@ -214,9 +211,10 @@ expect "and have no thread-tools key (a card that does not list the extension is
 # The deployment does not offer websearch for mock-coder: a run that attaches it is refused before anything is created.
 refused=$(uuid)
 code=$(run_agui mock-coder "$refused" "hello" '{"vymalo.tools":["websearch"]}')
-expect "a run that attaches websearch to an agent it is not offered for is 422" "$code" "422"
+# A run refused before its stream opens has no HTTP status of its own (the 422 of the route): it is `refused`.
+expect "a run that attaches websearch to an agent it is not offered for is refused" "$code" "refused"
 expect "and creates no thread" \
-  "$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -H "$id_header" "$base/api/threads/$refused")" "404"
+  "$(rpc_http getThread threadId="$refused")" "404"
 
 # --- the journals start empty ------------------------------------------------------------------------------
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X DELETE "$model/__admin/requests" || true)
@@ -229,7 +227,7 @@ thread=$(uuid)
 echo "== run 1: thread $thread (chat), websearch attached by the run that creates it"
 code=$(run_agui chat "$thread" "[mock:websearch] Who won the football world cup in 2014?" '{"vymalo.tools":["websearch"]}')
 if [ "$code" != 200 ]; then
-  bad "POST /agui/agents/chat answered HTTP ${code:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.sse")"
+  bad "runAgent chat answered HTTP ${code:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.frames")"
   finish
 fi
 outcome=$(run_outcome)
@@ -259,7 +257,7 @@ expect "exactly one tool step (one id, two events: nothing from the agent's own 
   "$(jq -r "$tool_steps"' | [(map(.data.id) | unique | length), length] | join(" ")' "$tmp/one.export.json")" "1 2"
 expect "the step runs, then completes" \
   "$(jq -r "$tool_steps"' | [.[] | "\(.data.phase):\(.data.state)"] | join(" ")' "$tmp/one.export.json")" "start:running end:completed"
-expect "both events carry the icon mcp-server:websearch, which the screen resolves with GET /api/tool-servers" \
+expect "both events carry the icon mcp-server:websearch, which the screen resolves with listToolServers" \
   "$(jq -r "$tool_steps"' | map(.data.icon) | unique | join(" ")' "$tmp/one.export.json")" "mcp-server:websearch"
 expect "the label is the server's name and the tool's: Web search · web_search" \
   "$(jq -r "$tool_steps"' | map(.data.label) | unique | join(" ")' "$tmp/one.export.json")" "Web search · web_search"
@@ -320,14 +318,14 @@ no_secret "the thread" "$tmp/one.thread.json"
 no_secret "what the model was sent" "$tmp/model.json"
 
 # --- detach -------------------------------------------------------------------------------------------------------
-echo "== detach: PUT /api/threads/$thread/tools with an empty list"
-if api PUT "/api/threads/$thread/tools" '{"servers":[]}' >"$tmp/put.json" 2>"$tmp/err"; then
-  ok "PUT /api/threads/{id}/tools answered 200"
+echo "== detach: putThreadTools with an empty list"
+if rpc putThreadTools threadId="$thread" body:='{"servers":[]}' >"$tmp/put.json" 2>"$tmp/err"; then
+  ok "putThreadTools answered 200"
 else
-  bad "PUT /api/threads/{id}/tools: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/put.json")"
+  bad "putThreadTools: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/put.json")"
 fi
 expect "the set after the change is empty" "$(jq -c '.servers' "$tmp/put.json" 2>/dev/null || echo none)" "[]"
-expect "the thread has none attached" "$(api GET "/api/threads/$thread" | jq -r '(.tools // []) | length')" "0"
+expect "the thread has none attached" "$(rpc getThread threadId="$thread" | jq -r '(.tools // []) | length')" "0"
 api GET "/api/threads/$thread/export" >"$tmp/detached.export.json"
 expect "the log has one tools_detached event, for websearch" \
   "$(jq -r '[.events[] | select(.kind == "tools_detached") | .data.servers | join(",")] | join(" ")' "$tmp/detached.export.json")" "websearch"

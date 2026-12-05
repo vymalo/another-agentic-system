@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { type APIResponse, expect, test } from "@playwright/test";
+import { call } from "../e2e/rpc";
 import { WEB } from "./env";
 import {
   ALICE,
@@ -18,9 +19,20 @@ import {
 
 test.beforeEach(resetDb);
 
+/**
+ * A stream that was refused before it opened: asked for JSON, it is the refusal's own 404, or a 200 whose items are the error
+ * and carry no event (an item of the stream is all a refusal can be there). Either way no event of the thread reaches bob.
+ */
+async function expectNotOpened(res: APIResponse) {
+  if (res.status() === 404) return;
+  expect(res.status()).toBe(200);
+  const items = (await res.json()) as { kind?: string }[];
+  expect(items.filter((i) => i.kind === "event")).toEqual([]);
+}
+
 test("the proxy identity reaches the orchestrator", async ({ page }) => {
   await page.goto("/");
-  // /api/agents answered 200 through the app's rewrite, with the identity header
+  // listAgents answered 200 through the app's rewrite, with the identity header
   await expect(agentPicker(page)).toBeVisible();
   await openAgentMenu(page);
   await expect(
@@ -77,18 +89,19 @@ test("bob does not see alice's threads", async ({ page, browser }) => {
 
     await bobPage.goto(`/threads/${id}`);
     await expect(bobPage.getByText("Thread not found.")).toBeVisible();
-    expect((await bob.request.get(`/api/threads/${id}`)).status()).toBe(404);
-    expect((await bob.request.get(`/agui/threads/${id}/connect`)).status()).toBe(404);
+    expect((await call(bob.request, "getThread", { threadId: id })).status()).toBe(404);
+    await expectNotOpened(await call(bob.request, "connectThread", { threadId: id, mode: "run" }));
     // nor can bob run into it with the same id: existence is not leaked, the id is his to mint
-    const run = await bob.request.post("/agui/agents/plain", {
-      headers: { Accept: "text/event-stream" },
-      data: {
-        threadId: id,
-        runId: "run-x",
-        messages: [{ id: "m-x", role: "user", content: "echo hijack" }],
-      },
-    });
-    expect(run.status()).toBe(404);
+    await expectNotOpened(
+      await call(bob.request, "runAgent", {
+        agentId: "plain",
+        body: {
+          threadId: id,
+          runId: "run-x",
+          messages: [{ id: "m-x", role: "user", content: "echo hijack" }],
+        },
+      }),
+    );
   } finally {
     await bob.close();
   }

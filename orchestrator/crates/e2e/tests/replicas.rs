@@ -63,7 +63,7 @@ async fn cancel_through_another_replica_reaches_the_agent(backend: Backend) {
     })
     .await;
 
-    assert_eq!(chat.cancel(&id).await, 202);
+    assert_eq!(chat.cancel(&id).await, 200);
     chat.wait_state(&id, "cancelled").await;
 
     let cancels = world.plain.cancels();

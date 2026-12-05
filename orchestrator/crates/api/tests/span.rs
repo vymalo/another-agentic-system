@@ -115,7 +115,7 @@ async fn the_token_is_not_in_the_request_span() {
     let base = format!("http://{}", listener.local_addr().unwrap());
     let router = orch_api::router_with_surfaces(Arc::clone(&app), ApiConfig::default(), Vec::new());
     let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = orch_rpc::testing::Client::new();
 
     let captured = Captured::default();
     let subscriber = tracing_subscriber::fmt()
@@ -151,14 +151,17 @@ async fn the_token_is_not_in_the_request_span() {
 
     let log = String::from_utf8(captured.0.with(|state| state.clone())).unwrap();
     assert!(
-        log.contains("uri=/api/public/shared/…") && log.contains("uri=/api/shared/…"),
-        "the paths are in the log, redacted:\n{log}"
+        log.contains("uri=/api/public/shared/…"),
+        "the path of a file is in the log, redacted:\n{log}"
+    );
+    // a procedure's path holds no token (it is in the body, which no log line has)
+    assert!(
+        log.contains("uri=/rpc/procedure.getSharedThread")
+            && log.contains("uri=/public/rpc/procedure.getPublicSharedThread"),
+        "{log}"
     );
     assert!(log.contains("uri=/s/…"), "{log}");
     assert!(!log.contains(&token), "the token is in the log:\n{log}");
     assert!(!log.contains(&guess), "a guessed token is in the log");
-    assert!(
-        log.contains(&format!("uri=/api/threads/{}", thread.id)),
-        "{log}"
-    );
+    assert!(log.contains("uri=/rpc/procedure.getThread"), "{log}");
 }

@@ -165,7 +165,7 @@ async fn cancel(backend: Backend) {
         )
         .await;
     chat.wait_state(&thread, "working").await;
-    assert_eq!(chat.cancel(&thread).await, 202);
+    assert_eq!(chat.cancel(&thread).await, 200);
     let frames = read(sse).await;
     assert_eq!(last(&frames)["type"], "RUN_FINISHED");
     assert_eq!(last(&frames)["outcome"], json!({"type": "cancelled"}));
@@ -228,9 +228,9 @@ async fn refusals_are_problems_before_the_stream(backend: Backend) {
         &[("a", "echo 1"), ("b", "echo 2")],
         json!({}),
     );
-    assert_eq!(post(&chat, "plain", two).await, 422);
+    assert_eq!(post(&chat, "plain", two).await, 400);
     let nothing = input(&thread_id(6), "run-1", &[], json!({}));
-    assert_eq!(post(&chat, "plain", nothing).await, 422);
+    assert_eq!(post(&chat, "plain", nothing).await, 400);
 
     // 409: the thread exists on another agent.
     let ran = run(&chat, "plain", &ok).await;
@@ -660,7 +660,7 @@ async fn responses_of(world: &World, name: &str, thread: &str) -> Vec<Vec<Frame>
                 )
                 .await;
             chat.wait_state(thread, "working").await;
-            assert_eq!(chat.cancel(thread).await, 202);
+            assert_eq!(chat.cancel(thread).await, 200);
             vec![read(sse).await]
         }
         "release" => {
@@ -784,7 +784,7 @@ async fn responses_of(world: &World, name: &str, thread: &str) -> Vec<Vec<Frame>
                     Some(json!({"after": last_seq, "id": fork})),
                 )
                 .await;
-            assert_eq!(status, 201, "{forked}");
+            assert_eq!(status, 200, "{forked}");
             vec![
                 run(
                     &chat,

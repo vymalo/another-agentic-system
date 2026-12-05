@@ -10,7 +10,7 @@
 #   docker compose --profile app up -d --build --wait
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
-#   * `GET /agui/agents/adam/capabilities` lists, under the commands/v1 URI, exactly the commands of the folder the coder
+#   * `getAgentCapabilities adam` lists, under the commands/v1 URI, exactly the commands of the folder the coder
 #     runs on (dev/coder/agent/commands, AGENT_DIR: `explain`, `fix-checks` and `review`), sorted by name, each with a
 #     description; the coder's own card lists the extension;
 #   * an agent whose card lists no commands lists none: `chat` (a folder with no `commands/`) and, when the stack has
@@ -69,7 +69,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 api() { curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"; }
 # shellcheck disable=SC1091 # the path is the script's own directory: shellcheck does not follow it
-. "$(dirname "$0")/sse.sh"
+. "$(dirname "$0")/lib/rpc.sh"
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
 # --- the commands of the folder -------------------------------------------------------------------------
@@ -93,13 +93,13 @@ fi
 want_line=$(printf '%s' "$args_line" | sed "s|\\\$ARGUMENTS|acme/app|")
 
 # --- the capabilities document --------------------------------------------------------------------------
-if agents=$(api GET /api/agents 2>"$tmp/err"); then
+if agents=$(rpc listAgents 2>"$tmp/err"); then
   ids=$(printf '%s' "$agents" | jq -r '[.[].id] | join(" ")')
 else
-  bad "GET /api/agents: $(head -c 300 "$tmp/err") ${agents:-}"
+  bad "listAgents: $(head -c 300 "$tmp/err") ${agents:-}"
   finish
 fi
-caps() { api GET "/agui/agents/$1/capabilities" 2>/dev/null || echo '{}'; }
+caps() { rpc getAgentCapabilities agentId="$1" 2>/dev/null || echo '{}'; }
 
 # shellcheck disable=SC2016 # jq's own variables, not the shell's
 got=$(caps adam | jq -r --arg u "$commands_uri" '[.custom[$u].commands[]?.name] | join(" ")')
@@ -128,7 +128,7 @@ for other in chat mock-coder; do
   case " $ids " in
     *" $other "*)
       # A real document first (an HTTP error or an empty answer would pass "has no entry"), then the absence.
-      if doc=$(api GET "/agui/agents/$other/capabilities" 2>"$tmp/err"); then
+      if doc=$(rpc getAgentCapabilities agentId="$other" 2>"$tmp/err"); then
         # shellcheck disable=SC2016
         if printf '%s' "$doc" | jq -e --arg u "$commands_uri" '(.identity.name | type == "string" and length > 0) and ((.custom // {}) | has($u) | not)' >/dev/null 2>&1; then
           ok "$other has a capabilities document (named) and it lists no commands"
@@ -136,10 +136,10 @@ for other in chat mock-coder; do
           bad "$other's capabilities are not a named document with no commands/v1 entry: $(printf '%s' "$doc" | head -c 300)"
         fi
       else
-        bad "GET /agui/agents/$other/capabilities: $(head -c 300 "$tmp/err") $(printf '%s' "$doc" | head -c 300)"
+        bad "getAgentCapabilities $other: $(head -c 300 "$tmp/err") $(printf '%s' "$doc" | head -c 300)"
       fi ;;
     *)
-      if [ "$other" = chat ]; then bad "GET /api/agents does not list chat (it lists: $ids)"; else echo "skip $other is not in this stack"; fi ;;
+      if [ "$other" = chat ]; then bad "listAgents does not list chat (it lists: $ids)"; else echo "skip $other is not in this stack"; fi ;;
   esac
 done
 
@@ -152,14 +152,12 @@ send() {
   input=$(jq -n --arg thread "$thread" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$1" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
-  code=$(curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-    "$base/agui/agents/adam" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$input" 2>"$tmp/err" || true)
+  code=$(rpc_frames_code "$tmp/run.frames" -t "$timeout" runAgent agentId=adam body:="$input" 2>"$tmp/err")
   if [ "$code" != 200 ]; then
-    bad "POST /agui/agents/adam answered HTTP ${code:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.sse")"
+    bad "runAgent adam answered HTTP ${code:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.frames")"
     return 1
   fi
-  sse_run_to_end "$base" "$thread" "$tmp/run.sse" "$id_header" "$timeout"
+  rpc_run_to_end "$thread" "$tmp/run.frames" "$timeout"
   # shellcheck disable=SC2016
   curl -s --max-time 30 "$openai/__admin/requests" |
     jq -c --arg n "$2" '[.requests[].request.body | fromjson? | select(.model == "mock-coder" and (.messages | tojson | contains($n)))] | last // empty' \

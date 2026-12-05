@@ -254,7 +254,8 @@ async fn the_servers_are_listed_without_a_url_and_a_refused_creation_makes_no_th
         let (status, body) = chat
             .try_create_thread_with_tools("plain", "echo hi", &refused)
             .await;
-        assert_eq!(status, 422, "{refused:?}: {body}");
+        // a refusal before a run stream is the 400 of its error item (ADR 0125)
+        assert_eq!(status, 400, "{refused:?}: {body}");
     }
     assert!(world.plain.executions().is_empty());
     let (_, threads) = chat.get("/api/threads").await;

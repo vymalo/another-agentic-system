@@ -71,5 +71,5 @@ model that costs nothing says so); a model or a sandbox with **no** entry is *un
 
 The refusals name the key path (`usage.prices.models[1].cachedInput`) and say what a price looks like; none quotes the value. How a
 line is priced (one division per line, rounded half up, and what makes a line unpriced) is in
-[`chat-api.yaml`](../chat-api.yaml) `GET /api/me/usage` and ADR 0065.
+[`chat.cstack`](../../../orchestrator/schema/chat.cstack) `GET /api/me/usage` and ADR 0065.
 

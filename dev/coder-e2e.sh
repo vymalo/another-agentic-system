@@ -9,16 +9,16 @@
 #   docker compose --profile app up -d --build --wait
 #
 # The script speaks AG-UI, as the UI does (docs/api/agui.md): it runs a thread for the default agent
-# (the first entry of dev/agents.yaml) with one POST /agui/agents/{agentId} whose message names the
+# (the first entry of dev/agents.yaml) with one runAgent {agentId} whose message names the
 # seeded repository, waits for a terminal state, and checks the whole chain. The agent list and the
 # thread state come from the resource API. (The legacy chat API routes were removed on 2026-09-30.)
 # Before the task it puts an empty commit naming the thread on main of the sandbox, so that the pushed
 # commit is this run's own even when an earlier run made the same change in the same second.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
-#   * the default agent of GET /api/agents is `adam`;
+#   * the default agent of listAgents is `adam`;
 #   * the run stream ends with RUN_FINISHED (success), and the thread ends `done` within TIMEOUT;
-#   * the thread's AG-UI frames (GET /agui/threads/{id}/connect?mode=run) carry the `checks`, `branch` and
+#   * the thread's AG-UI frames (connectThread, mode run) carry the `checks`, `branch` and
 #     `pull_request` artifacts (`vymalo.artifact` activities; their JSON is in `content.text`). Since adam-rs
 #     ae540e9 the coder emits `checks` twice, in this order: from `run_checks` (bound to the HEAD it ran on)
 #     and from `commit_and_push` (bound to the pushed commit, before `branch`). The LAST one must have
@@ -132,26 +132,22 @@ api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
-sse_events() { # sse_events FILE: the AG-UI events of a saved SSE response, one JSON per line
-  sed -n 's/^data: *//p' "$1"
-}
-
 # A stream that ends is not a run that ended: the orchestrator ends every SSE stream after a minute (ADR 0082), and the
 # coder's run (a clone, a commit, a push and a pull request over MCP) takes minutes, so the client reopens the run from
-# the last `id:` it saw and sees each later event once (dev/sse.sh).
+# the last `id:` it saw and sees each later event once (dev/lib/rpc.sh).
 # shellcheck disable=SC1091
-. "$(dirname "$0")/sse.sh"
+. "$(dirname "$0")/lib/rpc.sh"
 
 # --- the default agent -----------------------------------------------------------
-if agents=$(api GET /api/agents 2>"$tmp/err"); then
+if agents=$(rpc listAgents 2>"$tmp/err"); then
   default_agent=$(printf '%s' "$agents" | jq -r '.[0].id // empty')
   if [ "$default_agent" = adam ]; then
-    ok "the default agent (first of /api/agents) is adam"
+    ok "the default agent (first of listAgents) is adam"
   else
     bad "the default agent is '${default_agent:-none}', want adam (agents: $(printf '%s' "$agents" | jq -c '[.[].id]'))"
   fi
 else
-  bad "GET /api/agents: $(head -c 300 "$tmp/err") $agents"
+  bad "listAgents: $(head -c 300 "$tmp/err") $agents"
   finish
 fi
 # Target whatever the first entry is, as the UI does; the check above says whether that is the coder.
@@ -213,15 +209,13 @@ input=$(jq -n --arg thread "$thread" --arg run "$(uuid)" --arg msg "$(uuid)" --a
   messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
 echo "thread $thread"
 deadline=$(( $(date +%s) + timeout ))
-code=$(curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-  "$base/agui/agents/$agent_id" -H "$id_header" \
-  -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$input" 2>"$tmp/err" || true)
+code=$(rpc_frames_code "$tmp/run.frames" -t "$timeout" runAgent agentId="$agent_id" body:="$input" 2>"$tmp/err")
 if [ "$code" != 200 ]; then
-  bad "POST /agui/agents/$agent_id answered HTTP ${code:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.sse")"
+  bad "runAgent $agent_id answered HTTP ${code:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.frames")"
   finish
 fi
-sse_run_to_end "$base" "$thread" "$tmp/run.sse" "$id_header" "$timeout"
-outcome=$(sse_events "$tmp/run.sse" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
+rpc_run_to_end "$thread" "$tmp/run.frames" "$timeout"
+outcome=$(rpc_events_of "$tmp/run.frames" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
   | if . == null then "" elif .type == "RUN_ERROR" then "error: \(.code // "")" else (.outcome.type // "success") end' 2>/dev/null || true)
 if [ "$outcome" = success ]; then
   ok "the run stream ended with RUN_FINISHED (success)"
@@ -233,15 +227,14 @@ fi
 # `blocked` is not final for a thread but nothing here will answer it, so it ends the wait too.
 state=
 while :; do
-  state=$(api GET "/api/threads/$thread" 2>/dev/null | jq -r '.state // empty' || true)
+  state=$(rpc getThread threadId="$thread" 2>/dev/null | jq -r '.state // empty' || true)
   case $state in done | blocked | failed | cancelled) break ;; esac
   if [ "$(date +%s)" -ge "$deadline" ]; then break; fi
   sleep 2
 done
 # The thread's AG-UI frames as one JSON array: the viewer replay, which closes after the run.
 events=$tmp/events.json
-curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' \
-  "$base/agui/threads/$thread/connect?mode=run" 2>/dev/null | sed -n 's/^data: *//p' | jq -s '.' > "$events" 2>/dev/null ||
+rpc_events connectThread threadId="$thread" mode=run 2>/dev/null | jq -s '.' > "$events" 2>/dev/null ||
   echo '[]' > "$events"
 
 if [ "$state" = "done" ]; then
@@ -295,7 +288,7 @@ fi
 # --- the gate: the coder's checks and CI (ADR 0017, ADR 0018) -------------------------------------------
 # mock-ci polls git-server and posts a signed check_run (mock-ci/build) for the pushed commit; the gate
 # waited for it, and the gate names that check (`ci.required` of the coder's entry).
-gate=$(api GET "/api/threads/$thread" 2>/dev/null | jq -r '(.job.gate // []) | join("+")' || true)
+gate=$(rpc getThread threadId="$thread" 2>/dev/null | jq -r '(.job.gate // []) | join("+")' || true)
 if [ "$gate" = ci+agent_checks ]; then ok "the job runs under the gates ci and agent_checks"; else bad "the job's gate is '${gate:-none}', want ci+agent_checks"; fi
 # The coder's own checks, as the gate saw them (source `agent_checks`), in the chat as a vymalo.check card.
 check_cards=$(jq -r '[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .activityType == "vymalo.check" and .content.source == "agent_checks")
@@ -421,7 +414,7 @@ fi
 reading='reduce (.[] | select(.type == "TEXT_MESSAGE_CONTENT" and .messageId == $id)) as $c ("";
   (if $c.metadata["vymalo.live"].offset != null then .[0:$c.metadata["vymalo.live"].offset] else . end) + $c.delta)'
 run_frames=$tmp/run-frames.json
-sse_events "$tmp/run.sse" | jq -s '.' > "$run_frames" 2>/dev/null || echo '[]' > "$run_frames"
+rpc_events_of "$tmp/run.frames" | jq -s '.' > "$run_frames" 2>/dev/null || echo '[]' > "$run_frames"
 live_id=$(jq -r '[.[] | select(.type == "TEXT_MESSAGE_START" and .role == "assistant" and .metadata["vymalo.live"] != null) | .messageId] | last // empty' "$run_frames" 2>/dev/null || true)
 if [ -z "$live_id" ]; then
   bad "live text: no assistant message marked vymalo.live on the run stream: the coder's answer was not shown as it was written (does its card list text-stream/v1? frames: $(jq -c '[.[].type] | group_by(.) | map("\(.[0]) \(length)")' "$run_frames" 2>/dev/null | head -c 400))"

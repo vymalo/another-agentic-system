@@ -81,7 +81,7 @@ fn principal(email: &str, roles: &[&str]) -> Principal {
 
 /// Everything a client saw of every request.
 struct Transcript {
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     base: String,
     seen: Cell<String>,
 }
@@ -132,7 +132,8 @@ impl Transcript {
 async fn a_secret_typed_for_a_server_is_in_no_response_no_log_no_event_and_no_definition() {
     let captured = Captured::default();
     let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
+        // the filter the service runs with at `trace`: the libraries that log what they see are off
+        .with_env_filter(orch_log_filter::env_filter(Some("trace")))
         .with_span_events(FmtSpan::FULL)
         .with_writer(captured.clone())
         .with_ansi(false)
@@ -205,7 +206,7 @@ async fn a_secret_typed_for_a_server_is_in_no_response_no_log_no_event_and_no_de
     let router = orch_api::router_with_surfaces(Arc::clone(&app), ApiConfig::default(), Vec::new());
     let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     let t = Transcript {
-        client: reqwest::Client::builder().no_proxy().build().unwrap(),
+        client: orch_rpc::testing::Client::new(),
         base,
         seen: Cell::new(String::new()),
     };
@@ -221,7 +222,7 @@ async fn a_secret_typed_for_a_server_is_in_no_response_no_log_no_event_and_no_de
             json!({"name": "GitHub", "url": path_url, "auth": {"kind": "bearer"}, "secret": BEARER}),
         )
         .await;
-    assert_eq!(status, 201, "{bearer}");
+    assert_eq!(status, 200, "{bearer}");
     let bearer_id = bearer["id"].as_str().unwrap().to_owned();
     let (status, api_key) = t
         .json(
@@ -232,7 +233,7 @@ async fn a_secret_typed_for_a_server_is_in_no_response_no_log_no_event_and_no_de
                    "auth": {"kind": "api_key", "header": "X-Api-Key"}, "secret": KEY}),
         )
         .await;
-    assert_eq!(status, 201, "{api_key}");
+    assert_eq!(status, 200, "{api_key}");
     let key_id = api_key["id"].as_str().unwrap().to_owned();
 
     // the control: the broker does hold the secret, sealed in its store, so a check of the
@@ -365,7 +366,7 @@ async fn a_secret_typed_for_a_server_is_in_no_response_no_log_no_event_and_no_de
                 json!({"name": format!("filler{n}"), "url": "https://mcp.example.com/", "auth": {"kind": "none"}}),
             )
             .await;
-        assert!(status == 201 || status == 409, "{status}");
+        assert!(status == 200 || status == 409, "{status}");
     }
     let (status, _) = t
         .json(
@@ -387,7 +388,7 @@ async fn a_secret_typed_for_a_server_is_in_no_response_no_log_no_event_and_no_de
                 None,
             )
             .await;
-        assert_eq!(status, 204);
+        assert_eq!(status, 200);
     }
     drop(_guard);
     server.abort();

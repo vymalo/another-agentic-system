@@ -1,0 +1,25 @@
+[package]
+name = "orch-sdk"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The Rust client of the orchestrator's chat API, generated from the CrateStack schemas in orchestrator/schema (ADR 0125): one module per schema, no hand-written call."
+readme = "README.md"
+
+[dependencies]
+cratestack.workspace = true
+# The generated types derive `serde::Serialize` and `serde::Deserialize` by the bare `serde::` path,
+# so `serde` must be a direct dependency of this crate.
+serde.workspace = true
+# `ClientConfig::new` takes a `url::Url`; re-exported so that a caller needs no second version.
+url.workspace = true
+
+[dev-dependencies]
+# The tables that say which handler serves each procedure (`tests/schema.rs`).
+orch-rpc.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

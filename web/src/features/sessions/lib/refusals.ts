@@ -1,9 +1,9 @@
 /**
  * What a person is told when a subagent is refused. The contract names a code for each refusal
- * (`docs/api/chat-api.yaml`: `startChildSession`, `closeChildSession`, `runAgent` on a child thread);
+ * (`startChildSession`, `closeChildSession`, `runAgent` on a child thread: the code leads the message of the RPC error, `lib/api/rpc.ts`);
  * the words here are the screen's own, in the screen's vocabulary (a helper session is a *subagent*).
  *
- * A code this module does not know falls back to the problem's `detail`, so a refusal added to the
+ * A code this module does not know falls back to the error's `detail`, so a refusal added to the
  * contract later still reaches the person in the server's words. The agent's own words (the `reason` of
  * a start that failed) are text of the agent's and never pass through here.
  */

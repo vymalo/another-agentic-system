@@ -198,7 +198,7 @@ struct Started {
     _run: RefCell<Running>,
     main: String,
     agents: String,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     _scratch: Scratch,
 }
 
@@ -212,7 +212,7 @@ async fn start(db: &pgdb::TestDb) -> Started {
         env.push(("DATABASE_DIRECT_URL", direct.as_str()));
     }
     let run = RefCell::new(spawn(&scratch, &config, &env));
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = orch_rpc::testing::Client::new();
     let main = format!("http://{}", bound(&run).await);
     let agents = format!("http://{}", agents_bound(&run).await);
     let deadline = Instant::now() + Duration::from_secs(60);
@@ -238,7 +238,7 @@ async fn start(db: &pgdb::TestDb) -> Started {
     }
 }
 
-fn stamped(req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+fn stamped(req: orch_rpc::testing::RequestBuilder) -> orch_rpc::testing::RequestBuilder {
     req.header("x-edge-verified", "1")
         .header("x-edge-sub", PERSON)
         .header("x-account-id", PERSON)

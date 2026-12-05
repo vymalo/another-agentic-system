@@ -148,6 +148,8 @@ url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+# The client of the tests: the calls of the old REST routes, sent as the procedures that replaced them (ADR 0125).
+orch-rpc = { workspace = true, features = ["testing"] }
 futures.workspace = true
 orch-ports = { workspace = true, features = ["testkit"] }
 # The token issuer on a local port that the tests of `auth.mode: jwt` ask the binary to trust.

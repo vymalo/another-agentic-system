@@ -1,0 +1,43 @@
+{
+  "month": "2026-01",
+  "currency": null,
+  "prices": null,
+  "tasks": 2,
+  "models": [
+    {
+      "provider": "example",
+      "model": "model-a",
+      "inputTokens": 12840,
+      "outputTokens": 2310,
+      "totalTokens": 15150,
+      "price": null
+    }
+  ],
+  "sandbox": [
+    {
+      "environment": "kubernetes",
+      "cpuMillis": 4200,
+      "memoryBytes": 536870912,
+      "commands": 31,
+      "milliseconds": 18450,
+      "price": null
+    }
+  ],
+  "unmeasured": [],
+  "total": {
+    "amount": "0.000000",
+    "currency": null,
+    "complete": false,
+    "unpriced": {
+      "models": [
+        {
+          "provider": "example",
+          "model": "model-a"
+        }
+      ],
+      "sandbox": 1,
+      "unmeasured": 0
+    }
+  },
+  "clients": []
+}

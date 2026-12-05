@@ -11,6 +11,8 @@ import {
   within,
 } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { overRpc } from "../../../../mock/rpc-client";
+import { legacyCall } from "../../../../mock/rpc-keys";
 import { createMockServer } from "../../../../mock/server";
 
 /*
@@ -36,6 +38,8 @@ let resetMe: typeof import("@/features/me/hooks/use-me").resetMe;
 const server = createMockServer({ stepMs: 5, keepaliveMs: 1000 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 /** Every request the page made: `METHOD path`. */
 let calls: string[] = [];
@@ -70,20 +74,22 @@ beforeAll(async () => {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(request ? request.url : String(abs(String(input))));
     const method = request?.method ?? init?.method ?? "GET";
-    calls.push(`${method} ${url.pathname}`);
-    if (method !== "GET" && method !== "HEAD") {
-      const body = request ? await request.clone().text() : String(init?.body ?? "");
-      if (body !== "") sent.push({ method, path: url.pathname, body });
+    // in the words of the route each procedure replaced (`mock/rpc-keys.ts`): its verb, its path, the body it had
+    const legacy = await legacyCall(request, method, url.pathname);
+    calls.push(`${legacy.method} ${legacy.path}`);
+    if (legacy.method !== "GET" && legacy.method !== "HEAD") {
+      const body = request ? legacy.body : String(init?.body ?? "");
+      if (body !== "") sent.push({ method: legacy.method, path: legacy.path, body });
     }
-    if (configOverride && method === "GET" && url.pathname === "/api/config") {
+    if (configOverride && legacy.method === "GET" && legacy.path === "/api/config") {
       return new Response(JSON.stringify(configOverride), {
         status: 200,
         headers: { "content-type": "application/json" },
       });
     }
-    const replaced = answerWith?.(method, url.pathname);
+    const replaced = answerWith?.(legacy.method, legacy.path);
     if (replaced) return replaced;
-    const gate = hold?.(method, url.pathname);
+    const gate = hold?.(legacy.method, legacy.path);
     if (gate) await gate;
     return realFetch(abs(input) as RequestInfo, init);
   }) as typeof fetch;
@@ -99,7 +105,7 @@ afterAll(async () => {
 });
 
 const api = async (method: string, path: string, body?: unknown) =>
-  realFetch(`${base}${path}`, {
+  mockFetch(`${base}${path}`, {
     method,
     headers: { "Content-Type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -213,7 +219,7 @@ describe("My prompts, against the mock's own rules", () => {
       ["second", "Second prompt"],
     ] as const) {
       const made = await api("POST", "/api/prompts", { name, title, body: "Text" });
-      expect(made.status).toBe(201);
+      expect(made.status).toBe(200);
     }
     const list = (await (await api("GET", "/api/prompts")).json()) as {
       items: { id: string; title: string }[];
@@ -352,7 +358,7 @@ describe("My prompts, against the mock's own rules", () => {
 /** A prompt of the person's own, made behind the page's back, as another tab would. */
 const make = async (body: unknown) => {
   const res = await api("POST", "/api/prompts", body);
-  expect(res.status, await res.clone().text()).toBe(201);
+  expect(res.status, await res.clone().text()).toBe(200);
   return (await res.json()) as { id: string; revision: string };
 };
 

@@ -127,7 +127,7 @@ type Stack = PortSet<
 
 struct Harness {
     base: String,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     app: Arc<App<Stack>>,
     bucket: Counting,
     server: JoinHandle<()>,
@@ -237,11 +237,7 @@ impl Harness {
         });
         Harness {
             base: format!("http://{addr}"),
-            client: reqwest::Client::builder()
-                .no_proxy()
-                .redirect(reqwest::redirect::Policy::none())
-                .build()
-                .unwrap(),
+            client: orch_rpc::testing::Client::without_redirects(),
             app,
             bucket,
             server,

@@ -26,7 +26,7 @@ struct Server {
     /// The address it was bound to, spelled as a `Host` value is.
     authority: String,
     base: String,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     task: JoinHandle<()>,
 }
 
@@ -87,7 +87,7 @@ where
     Server {
         authority: addr.to_string(),
         base: format!("http://{addr}"),
-        client: reqwest::Client::builder().no_proxy().build().unwrap(),
+        client: orch_rpc::testing::Client::new(),
         task,
     }
 }

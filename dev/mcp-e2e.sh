@@ -41,6 +41,8 @@ token=${MCP_TOKEN:-dev-mcp-token-0123456789abcdef0123456789}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 agent_id=${AGENT_ID:-mock-coder}
 timeout=${TIMEOUT:-120}
 
@@ -74,8 +76,8 @@ message() {
   esac
 }
 
-# rpc ID METHOD PARAMS: a request with a token; the answer is on stdout, "-" when there is none.
-rpc() {
+# mcp_rpc ID METHOD PARAMS: a request with a token; the answer is on stdout, "-" when there is none.
+mcp_rpc() {
   body=$(jq -cn --argjson id "$1" --arg method "$2" --argjson params "$3" \
     '{jsonrpc: "2.0", id: $id, method: $method, params: $params}')
   code=$(post "$token" "$body")
@@ -90,7 +92,7 @@ n=10
 # is not called in a command substitution.
 call() {
   n=$((n + 1))
-  answer=$(rpc "$n" tools/call "$(jq -cn --arg name "$1" --argjson arguments "$2" '{name: $name, arguments: $arguments}')")
+  answer=$(mcp_rpc "$n" tools/call "$(jq -cn --arg name "$1" --argjson arguments "$2" '{name: $name, arguments: $arguments}')")
   is_error=$(printf '%s' "$answer" | jq -r '.result.isError // false' 2>/dev/null || echo true)
   result=$(printf '%s' "$answer" | jq -c '.result.structuredContent // {text: (.result.content[0].text // .error.message // "no answer")}' 2>/dev/null || echo '{}')
 }
@@ -125,7 +127,7 @@ fi
 code=$(post "$token" '{"jsonrpc":"2.0","method":"notifications/initialized"}')
 if [ "$code" = 202 ]; then ok "notifications/initialized accepted"; else bad "notifications/initialized: HTTP $code"; fi
 
-tools=$(rpc 3 tools/list '{}' | jq -r '[.result.tools[]?.name] | join(" ")')
+tools=$(mcp_rpc 3 tools/list '{}' | jq -r '[.result.tools[]?.name] | join(" ")')
 want="list_agents start_job get_job wait_for_job answer cancel_job"
 if [ "$tools" = "$want" ]; then ok "tools/list: $tools"; else bad "tools/list: '$tools', want '$want'"; fi
 
@@ -189,7 +191,7 @@ case $pr in
 esac
 
 # --- the same job in the chat ------------------------------------------------------------------
-chat_state=$(curl -sS --max-time 30 -H "$id_header" "$base/api/threads/$job" 2>/dev/null | jq -r '.state // empty' || true)
+chat_state=$(rpc getThread threadId="$job" 2>/dev/null | jq -r '.state // empty' || true)
 if [ "$chat_state" = "done" ]; then
   ok "the chat's resource API shows the job done for $email"
 else

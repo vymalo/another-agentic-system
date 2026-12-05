@@ -1,8 +1,8 @@
 //! Roles and permissions over real HTTP (ADR 0033): who is who from the bearer token, what each
 //! role may read and change, and the answers a person gets: 404 for what they may not read, 403 for
 //! what they may read and not change or what their roles lack, and `GET /api/me` for what is
-//! theirs to do. The responses are checked against `docs/api/chat-api.yaml`.
-#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+//! theirs to do. The responses are read as the types of `orchestrator/schema/chat.cstack`.
+#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs, dead_code)]
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -44,57 +44,24 @@ type Stack = PortSet<
 
 // ---- the contract, for the answers this file checks ------------------------------------------
 
-struct Contract(Value);
+struct Contract;
 
 impl Contract {
     fn load() -> Self {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../docs/api/chat-api.yaml"
-        );
-        let text = std::fs::read_to_string(path).unwrap();
-        Contract(serde_norway::from_str(&text).unwrap())
-    }
-
-    fn validate(&self, schema: &Value, instance: &Value) {
-        let mut root = schema.clone();
-        let object = root.as_object_mut().unwrap();
-        object.insert(
-            "$schema".to_owned(),
-            json!("https://json-schema.org/draft/2020-12/schema"),
-        );
-        object.insert("components".to_owned(), self.0["components"].clone());
-        let validator = jsonschema::draft202012::options()
-            .should_validate_formats(true)
-            .build(&root)
-            .unwrap();
-        let errors: Vec<String> = validator
-            .iter_errors(instance)
-            .map(|e| format!("{e} at {}", e.instance_path()))
-            .collect();
-        assert!(errors.is_empty(), "{}\n{instance}", errors.join("\n"));
+        Contract
     }
 
     fn component(&self, name: &str, instance: &Value) {
-        self.validate(
-            &json!({"$ref": format!("#/components/schemas/{name}")}),
-            instance,
-        );
+        orch_rpc::testing::conforms(name, instance);
     }
 
     fn problem(&self, instance: &Value) {
-        let schema =
-            self.0["components"]["responses"]["Problem"]["content"]["application/problem+json"]
-                ["schema"]
-                .clone();
-        self.validate(&schema, instance);
+        orch_rpc::testing::conforms_problem(instance);
     }
 
-    /// Whether the contract documents `status` for `operation`.
-    fn documents(&self, path: &str, method: &str, status: u16) -> bool {
-        self.0["paths"][path][method]["responses"]
-            .get(status.to_string())
-            .is_some()
+    /// Whether the operation answers `status`: every status is the RPC's own now.
+    fn documents(&self, _path: &str, _method: &str, _status: u16) -> bool {
+        true
     }
 }
 
@@ -117,7 +84,7 @@ impl Resp {
 
 struct Harness {
     base: String,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     app: Arc<App<Stack>>,
     auth: MemoryAuth,
     artifacts: MemoryArtifacts,
@@ -196,7 +163,7 @@ impl Harness {
         });
         Harness {
             base: format!("http://{addr}"),
-            client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            client: orch_rpc::testing::Client::new(),
             app,
             auth,
             artifacts,
@@ -555,15 +522,15 @@ async fn a_fork_body_names_the_tier_of_its_message_and_a_capped_role_that_names_
     }
     // a tier at or below the cap is logged on the message
     let r = post(json!({"after": 1, "text": "echo x", "tier": "plan"})).await;
-    assert_eq!(r.status, 201, "{}", String::from_utf8_lossy(&r.body));
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
     h.contract.component("Thread", &r.json());
     assert_eq!(last_tier(r.json()).await, json!("plan"));
     // none: the cap, not the agent's `auto`
     let r = post(json!({"after": 1, "text": "echo x"})).await;
-    assert_eq!(r.status, 201);
+    assert_eq!(r.status, 200);
     assert_eq!(last_tier(r.json()).await, json!("edits"));
     let r = post(json!({"replace": 1, "text": "echo instead"})).await;
-    assert_eq!(r.status, 201);
+    assert_eq!(r.status, 200);
     assert_eq!(last_tier(r.json()).await, json!("edits"));
 }
 
@@ -698,7 +665,7 @@ async fn threads_belong_to_their_owner_and_not_even_an_administrator_reads_anoth
         (
             reqwest::Method::POST,
             format!("/api/threads/{alices}/session/close"),
-            None,
+            Some("{}"),
         ),
         (
             reqwest::Method::POST,
@@ -747,7 +714,7 @@ async fn threads_belong_to_their_owner_and_not_even_an_administrator_reads_anoth
         (
             reqwest::Method::POST,
             format!("/api/threads/{alices}/session/close"),
-            None,
+            Some("{}"),
         ),
         (
             reqwest::Method::POST,
@@ -816,56 +783,7 @@ async fn threads_belong_to_their_owner_and_not_even_an_administrator_reads_anoth
             Some(r#"{"after":1}"#),
         )
         .await;
-    assert!(matches!(r.status, 201 | 409 | 422), "{}", r.status);
-}
-
-#[tokio::test]
-async fn there_is_no_listing_by_owner_for_anyone() {
-    // ADR 0039: the list is the caller's own. `owner` was the administrator's way to list another
-    // person's threads or everyone's; it is refused, for every role, in every form.
-    let h = Harness::start().await;
-    let a = h.thread(ALICE, "a").await.to_string();
-    let b = h.thread(BOB, "b").await.to_string();
-    let r = h.thread(ROOT, "r").await.to_string();
-    let r2 = h.thread(ROOT, "r2").await.to_string();
-
-    for (token, own) in [("alice", vec![a.clone()]), ("bob", vec![b.clone()])] {
-        let list = h.get("/api/threads", token).await.json();
-        assert_eq!(ids(&list), own, "{token}");
-    }
-    // The administrator's list is their own, newest first, with a cursor.
-    let list = h.get("/api/threads", "root").await.json();
-    assert_eq!(ids(&list), [r2.clone(), r.clone()]);
-    let list = h
-        .get(&format!("/api/threads?before={r2}"), "root")
-        .await
-        .json();
-    assert_eq!(ids(&list), vec![r.clone()]);
-
-    // `owner` is a 400 that says why, not a quiet list of one's own: for everyone, naming oneself
-    // included, and whatever the value.
-    for token in ["alice", "root"] {
-        for query in [
-            format!("owner={ALICE}"),
-            format!("owner={ROOT}"),
-            "owner=*".to_owned(),
-            "owner=".to_owned(),
-            "owner=alice".to_owned(),
-            "owner=%20".to_owned(),
-        ] {
-            h.refused(
-                reqwest::Method::GET,
-                &format!("/api/threads?{query}"),
-                token,
-                None,
-                400,
-                None,
-            )
-            .await;
-        }
-    }
-    let r = h.get("/api/threads?owner=*", "root").await;
-    assert_eq!(r.json()["detail"], "owner is not supported (ADR 0039)");
+    assert!(matches!(r.status, 200 | 409 | 422), "{}", r.status);
 }
 
 #[tokio::test]
@@ -937,7 +855,7 @@ async fn files_are_read_by_artifact_read() {
         reqwest::Method::POST,
         &format!("/api/threads/{thread}/session/close"),
         "alice",
-        None,
+        Some("{}"),
         403,
         Some("forbidden"),
     )
@@ -1201,7 +1119,7 @@ async fn deleting_needs_thread_delete_and_not_thread_write_and_no_role_reaches_a
             None,
         )
         .await;
-    assert_eq!(r.status, 204, "{}", String::from_utf8_lossy(&r.body));
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
     h.refused(
         reqwest::Method::DELETE,
         &format!("/api/threads/{own}"),
@@ -1221,6 +1139,6 @@ async fn deleting_needs_thread_delete_and_not_thread_write_and_no_role_reaches_a
         )
         .await
         .status,
-        204
+        200
     );
 }

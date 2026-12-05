@@ -5,8 +5,9 @@
  * docs/api/examples through the mock and requires the frames of `agui/<name>.agui.json`, so this
  * cannot drift from the real one unnoticed.
  */
-import type { components } from "../src/lib/api/schema";
+
 import { previewOf } from "./files";
+import type { components } from "./schema-types";
 import { UsageFold } from "./usage";
 
 type Event = components["schemas"]["Event"];
@@ -52,7 +53,7 @@ export type ThreadInfo = {
   child?: { agent: string; keepOpen: boolean };
 };
 
-/** What `Thread.job` and the `job` of a `STATE_SNAPSHOT` say (docs/api/chat-api.yaml, `ThreadJob`). */
+/** What `Thread.job` and the `job` of a `STATE_SNAPSHOT` say (`orchestrator/schema/chat`, `ThreadJob`). */
 export type Job = components["schemas"]["ThreadJob"];
 
 /** Which UI catalog (ADR 0023), without its contents: `thread.uiCatalog` of the state snapshot. */

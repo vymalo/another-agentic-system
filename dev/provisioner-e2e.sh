@@ -56,6 +56,8 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 platform=${MOCK_PLATFORM_URL:-http://127.0.0.1:${MOCK_PLATFORM_PORT:-8105}}
 platform=${platform%/}
 registry=${MOCK_REGISTRY_URL:-http://127.0.0.1:${MOCK_REGISTRY_PORT:-8084}}
@@ -144,25 +146,24 @@ in_own_agent() {
     jq --arg m "$1" '[.requests[] | .body // "" | select(contains($m))] | length'
 }
 
-sse_events() { sed -n 's/^data: *//p' "$1"; }
 
-# run EMAIL_HEADER_FILE THREAD AGENT TEXT: one AG-UI run; writes $tmp/run.sse, $tmp/run.head; prints the HTTP status
+# run EMAIL_HEADER_FILE THREAD AGENT TEXT: one AG-UI run; writes the frames, or the refusal, to $tmp/run.frames; prints 200, or `refused`
+# (or the HTTP status of an error that is not a refusal, as 503 when the platform is not ready)
 run() {
   input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$4" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
-  curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -D "$tmp/run.head" -w '%{http_code}' -X POST \
-    "$base/agui/agents/$3" -H "$(cat "$1")" -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$input" 2>"$tmp/err" || true
+  rpc_frames_code "$tmp/run.frames" -t "$timeout" -H "$(cat "$1")" runAgent agentId="$3" body:="$input" 2>"$tmp/err"
 }
 
-api() { # api HEADER_FILE METHOD PATH: the body on stdout; non-zero when the status is not 2xx
+api() { # api HEADER_FILE METHOD PATH: the body on stdout; non-zero when the status is not 2xx (a plain route: the export)
   curl --fail-with-body -sS --max-time 60 -X "$2" "$base$3" -H "$(cat "$1")"
 }
 
 settle() { # settle HEADER_FILE THREAD: waits for the thread to stop; prints its state
   deadline=$(( $(date +%s) + timeout ))
   while :; do
-    st=$(api "$1" GET "/api/threads/$2" 2>/dev/null | jq -r '.state // empty' || true)
+    st=$(rpc -H "$(cat "$1")" getThread threadId="$2" 2>/dev/null | jq -r '.state // empty' || true)
     case $st in done | blocked | failed | cancelled) break ;; esac
     if [ "$(date +%s)" -ge "$deadline" ]; then break; fi
     sleep 2
@@ -222,7 +223,7 @@ thread=$(uuid)
 echo "(a) dev's first message, thread $thread"
 marker_a="own-agent-marker-a-$(uuid)"
 code=$(run "$tmp/dev.h" "$thread" "$agent" "hi $marker_a")
-if [ "$code" = 200 ]; then ok "the run was accepted (HTTP 200)"; else bad "POST /agui/agents/$agent answered HTTP ${code:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.sse")"; finish; fi
+if [ "$code" = 200 ]; then ok "the run was accepted (HTTP 200)"; else bad "runAgent $agent answered HTTP ${code:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.frames")"; finish; fi
 state=$(settle "$tmp/dev.h" "$thread")
 case $state in
   blocked | done) ok "the thread ended $state (the coder answered once the agent was ready)" ;;
@@ -297,7 +298,7 @@ thread_b=$(uuid)
 echo "(b) the holder's first message to a suspended agent, thread $thread_b"
 marker_b="own-agent-marker-b-$(uuid)"
 code=$(run "$tmp/holder.h" "$thread_b" "$agent" "hi $marker_b")
-if [ "$code" = 200 ]; then ok "the run was accepted (HTTP 200)"; else bad "POST /agui/agents/$agent as the holder answered HTTP ${code:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.sse")"; finish; fi
+if [ "$code" = 200 ]; then ok "the run was accepted (HTTP 200)"; else bad "runAgent $agent as the holder answered HTTP ${code:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.frames")"; finish; fi
 state=$(settle "$tmp/holder.h" "$thread_b")
 case $state in
   blocked | done) ok "the thread ended $state" ;;
@@ -342,7 +343,8 @@ echo "(c) admin's first message to an agent that is never ready, thread $thread_
 started=$(date +%s)
 code=$(run "$tmp/admin.h" "$thread_c" "$agent" hi)
 elapsed=$(( $(date +%s) - started ))
-if [ "$code" = 503 ]; then ok "the run was refused with 503"; else bad "the run answered HTTP ${code:-none}, want 503: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.sse")"; fi
+# A 503 before a stream opens is the stream's one item now, with no HTTP status of its own: `refused`, or a 503 error when the answer has one.
+if [ "$code" = 503 ] || [ "$code" = refused ]; then ok "the run was refused (503 on the old route)"; else bad "the run answered ${code:-none}, want a refusal: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.frames")"; fi
 low=$(( ready_timeout - 1 ))
 high=$(( ready_timeout + 10 ))
 if [ "$elapsed" -ge "$low" ] && [ "$elapsed" -le "$high" ]; then
@@ -350,19 +352,19 @@ if [ "$elapsed" -ge "$low" ] && [ "$elapsed" -le "$high" ]; then
 else
   bad "it took ${elapsed}s, want between ${low}s and ${high}s"
 fi
-if jq -e --arg d "not ready after ${ready_timeout}s" '.code == "agent_not_ready" and (.detail | contains($d))' "$tmp/run.sse" >/dev/null 2>&1; then
+if [ "$(rpc_error_code "$tmp/run.frames")" = agent_not_ready ] && rpc_error_detail "$tmp/run.frames" | grep -qF "not ready after ${ready_timeout}s"; then
   ok "the problem says agent_not_ready and \"not ready after ${ready_timeout}s\""
 else
-  bad "the problem is not agent_not_ready after ${ready_timeout}s: $(head -c 300 "$tmp/run.sse")"
+  bad "the problem is not agent_not_ready after ${ready_timeout}s: $(head -c 300 "$tmp/run.frames")"
 fi
-if grep -qi '^retry-after:' "$tmp/run.head"; then ok "it carries Retry-After"; else bad "no Retry-After"; fi
+# The old route also carried `Retry-After`; an RPC error has no headers of its own, so that check is gone.
 polls=$(count GET "$admin_path")
 if [ "$(count PUT "$admin_path" If-None-Match '*')" = 1 ] && [ "$polls" -ge 3 ]; then
   ok "the platform saw the create and $polls polls"
 else
   bad "the platform saw $(count PUT "$admin_path" If-None-Match '*') creates and $polls polls of $admin_path (want 1 and at least 3)"
 fi
-if api "$tmp/admin.h" GET "/api/threads/$thread_c" >/dev/null 2>&1; then
+if rpc -H "$(cat "$tmp/admin.h")" getThread threadId="$thread_c" >/dev/null 2>&1; then
   bad "a thread was written for the message that was refused"
 else
   ok "no thread was written for the refused message"

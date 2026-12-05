@@ -1,6 +1,6 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { problemMessage, readerApi } from "@/lib/api/client";
+import { problemMessage, publicApi, readerApi } from "@/lib/api/client";
 import { redirectToSignIn } from "@/lib/api/session";
 import { hadSession, rememberEdgeSession } from "@/lib/api/session-hint";
 import { hasUsableSession } from "@/lib/auth/tokens";
@@ -23,13 +23,12 @@ async function had(): Promise<boolean> {
 
 const HINT: SessionHint = { had, set: (has) => void rememberEdgeSession(has) };
 
-/** `GET /api/shared/{token}` or `/api/public/shared/{token}`, as the status and the body of one answer. */
+/** `getSharedThread` or `getPublicSharedThread`, as the status and the body of one answer. */
 async function get(token: string, route: "signed-in" | "public"): Promise<Reply> {
-  const params = { params: { path: { token } } };
   const { data, error, response } =
     route === "public"
-      ? await readerApi.GET("/api/public/shared/{token}", params)
-      : await readerApi.GET("/api/shared/{token}", params);
+      ? await publicApi.getPublicSharedThread({ token })
+      : await readerApi.getSharedThread({ token });
   return {
     status: response.status,
     ...(data ? { data } : {}),

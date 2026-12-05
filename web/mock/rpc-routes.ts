@@ -1,0 +1,624 @@
+/*
+ * The procedures of the chat API and the HTTP request each stood for before ADR 0125: the verb and path of the handler
+ * (`{name}` is the argument of that name), which arguments are query parameters, which are headers, and whether the argument
+ * `body` is the JSON body. It is the table of the orchestrator's forwarder (`orchestrator/crates/rpc/src/registry.rs`), written
+ * once for the mock and the tests, which serve and call the procedures through it: `routes.test.ts` reads the two together and
+ * fails when they differ, and when a procedure of the schemas has no row.
+ */
+
+export type Schema = "chat" | "public";
+
+export type Route = {
+  readonly schema: Schema;
+  readonly name: string;
+  /** A `@stream` procedure: it answers a sequence of frames. */
+  readonly stream: boolean;
+  readonly verb: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  readonly path: string;
+  readonly query: readonly string[];
+  /** `[argument, header]`. */
+  readonly headers: readonly (readonly [string, string])[];
+  /** The argument `body` is the JSON body. */
+  readonly body: boolean;
+};
+
+export const ROUTES: readonly Route[] = [
+  {
+    schema: "chat",
+    name: "listAgents",
+    stream: false,
+    verb: "GET",
+    path: "/api/agents",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "getRegistry",
+    stream: false,
+    verb: "GET",
+    path: "/api/registry",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "runAgent",
+    stream: true,
+    verb: "POST",
+    path: "/agui/agents/{agentId}",
+    query: [],
+    headers: [["promptUserSignature", "Prompt-User-Signature"]],
+    body: true,
+  },
+  {
+    schema: "chat",
+    name: "connectThread",
+    stream: true,
+    verb: "GET",
+    path: "/agui/threads/{threadId}/connect",
+    query: ["mode"],
+    headers: [["lastEventId", "Last-Event-ID"]],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "connectSharedThread",
+    stream: true,
+    verb: "GET",
+    path: "/agui/shared/{token}/connect",
+    query: ["mode"],
+    headers: [["lastEventId", "Last-Event-ID"]],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "getThreadHistory",
+    stream: false,
+    verb: "GET",
+    path: "/agui/threads/{threadId}/history",
+    query: ["before", "limit", "since", "after"],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "getSharedThreadHistory",
+    stream: false,
+    verb: "GET",
+    path: "/agui/shared/{token}/history",
+    query: ["before", "limit", "since", "after"],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "getAgentCapabilities",
+    stream: false,
+    verb: "GET",
+    path: "/agui/agents/{agentId}/capabilities",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "getMe",
+    stream: false,
+    verb: "GET",
+    path: "/api/me",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "getMyUsage",
+    stream: false,
+    verb: "GET",
+    path: "/api/me/usage",
+    query: ["month"],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "getConfig",
+    stream: false,
+    verb: "GET",
+    path: "/api/config",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "listPrompts",
+    stream: false,
+    verb: "GET",
+    path: "/api/prompts",
+    query: ["scope", "cursor"],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "createPrompt",
+    stream: false,
+    verb: "POST",
+    path: "/api/prompts",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
+    schema: "chat",
+    name: "getPrompt",
+    stream: false,
+    verb: "GET",
+    path: "/api/prompts/{promptId}",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "updatePrompt",
+    stream: false,
+    verb: "PATCH",
+    path: "/api/prompts/{promptId}",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
+    schema: "chat",
+    name: "deletePrompt",
+    stream: false,
+    verb: "DELETE",
+    path: "/api/prompts/{promptId}",
+    query: ["revision"],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "renderPrompt",
+    stream: false,
+    verb: "POST",
+    path: "/api/prompts/{promptId}/render",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
+    schema: "chat",
+    name: "shareThread",
+    stream: false,
+    verb: "PUT",
+    path: "/api/threads/{threadId}/share",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
+    schema: "chat",
+    name: "unshareThread",
+    stream: false,
+    verb: "DELETE",
+    path: "/api/threads/{threadId}/share",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "rotateThreadShare",
+    stream: false,
+    verb: "POST",
+    path: "/api/threads/{threadId}/share/rotate",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "getSharedThread",
+    stream: false,
+    verb: "GET",
+    path: "/api/shared/{token}",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "listTeams",
+    stream: false,
+    verb: "GET",
+    path: "/api/teams",
+    query: ["cursor"],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "createTeam",
+    stream: false,
+    verb: "POST",
+    path: "/api/teams",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
+    schema: "chat",
+    name: "getTeam",
+    stream: false,
+    verb: "GET",
+    path: "/api/teams/{teamId}",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "replaceTeam",
+    stream: false,
+    verb: "PUT",
+    path: "/api/teams/{teamId}",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
+    schema: "chat",
+    name: "deleteTeam",
+    stream: false,
+    verb: "DELETE",
+    path: "/api/teams/{teamId}",
+    query: ["revision"],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "listToolServers",
+    stream: false,
+    verb: "GET",
+    path: "/api/tool-servers",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "listUserToolServers",
+    stream: false,
+    verb: "GET",
+    path: "/api/user-tool-servers",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "createUserToolServer",
+    stream: false,
+    verb: "POST",
+    path: "/api/user-tool-servers",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
+    schema: "chat",
+    name: "updateUserToolServer",
+    stream: false,
+    verb: "PATCH",
+    path: "/api/user-tool-servers/{serverId}",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
+    schema: "chat",
+    name: "deleteUserToolServer",
+    stream: false,
+    verb: "DELETE",
+    path: "/api/user-tool-servers/{serverId}",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "authorizeUserToolServer",
+    stream: false,
+    verb: "POST",
+    path: "/api/user-tool-servers/{serverId}/authorize",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "listThreads",
+    stream: false,
+    verb: "GET",
+    path: "/api/threads",
+    query: ["limit", "before", "branches", "order", "archived"],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "getThread",
+    stream: false,
+    verb: "GET",
+    path: "/api/threads/{threadId}",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "patchThread",
+    stream: false,
+    verb: "PATCH",
+    path: "/api/threads/{threadId}",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
+    schema: "chat",
+    name: "deleteThread",
+    stream: false,
+    verb: "DELETE",
+    path: "/api/threads/{threadId}",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "arrangeThread",
+    stream: false,
+    verb: "PATCH",
+    path: "/api/threads/{threadId}/rail",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
+    schema: "chat",
+    name: "putThreadTools",
+    stream: false,
+    verb: "PUT",
+    path: "/api/threads/{threadId}/tools",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
+    schema: "chat",
+    name: "cancelThread",
+    stream: false,
+    verb: "POST",
+    path: "/api/threads/{threadId}/cancel",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "closeChildSession",
+    stream: false,
+    verb: "POST",
+    path: "/api/threads/{threadId}/session/close",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
+    schema: "chat",
+    name: "startChildSession",
+    stream: false,
+    verb: "POST",
+    path: "/api/threads/{threadId}/sessions",
+    query: [],
+    headers: [["promptUserSignature", "Prompt-User-Signature"]],
+    body: true,
+  },
+  {
+    schema: "chat",
+    name: "forkThread",
+    stream: false,
+    verb: "POST",
+    path: "/api/threads/{threadId}/fork",
+    query: [],
+    headers: [["promptUserSignature", "Prompt-User-Signature"]],
+    body: true,
+  },
+  {
+    schema: "chat",
+    name: "listBranches",
+    stream: false,
+    verb: "GET",
+    path: "/api/threads/{threadId}/branches",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "searchThreads",
+    stream: false,
+    verb: "POST",
+    path: "/api/search/threads",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
+    schema: "public",
+    name: "getPublicAuth",
+    stream: false,
+    verb: "GET",
+    path: "/api/public/auth",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "public",
+    name: "getPublicSharedThread",
+    stream: false,
+    verb: "GET",
+    path: "/api/public/shared/{token}",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "public",
+    name: "getPublicSharedThreadHistory",
+    stream: false,
+    verb: "GET",
+    path: "/agui/public/shared/{token}/history",
+    query: ["before", "limit", "since", "after"],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "public",
+    name: "connectPublicSharedThread",
+    stream: true,
+    verb: "GET",
+    path: "/agui/public/shared/{token}/connect",
+    query: ["mode"],
+    headers: [["lastEventId", "Last-Event-ID"]],
+    body: false,
+  },
+];
+
+export const routeOf = (name: string): Route | undefined => ROUTES.find((r) => r.name === name);
+
+/** `null` and `undefined` members of an object, at any depth, dropped: CrateStack writes an absent optional as `null`. */
+export function withoutNulls(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutNulls);
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value))
+      if (v !== null && v !== undefined) out[k] = withoutNulls(v);
+    return out;
+  }
+  return value;
+}
+
+export type RestCall = {
+  method: string;
+  /** The path, escaped, with no query. */
+  path: string;
+  query: URLSearchParams;
+  headers: Record<string, string>;
+  /** The JSON body, when the procedure has one. */
+  body?: unknown;
+};
+
+type Args = Record<string, unknown>;
+
+/** The HTTP request a procedure call stands for (the table, read forwards). */
+export function restCall(route: Route, args: Args): RestCall {
+  const path = route.path.replace(/\{(\w+)\}/g, (_, name: string) =>
+    encodeURIComponent(String(args[name] ?? "")),
+  );
+  const query = new URLSearchParams();
+  for (const name of route.query) {
+    const v = args[name];
+    if (v !== null && v !== undefined) query.set(name, String(v));
+  }
+  const headers: Record<string, string> = {};
+  for (const [arg, header] of route.headers) {
+    const v = args[arg];
+    if (v !== null && v !== undefined) headers[header] = String(v);
+  }
+  return {
+    method: route.verb,
+    path,
+    query,
+    headers,
+    ...(route.body && args.body !== undefined ? { body: withoutNulls(args.body) } : {}),
+  };
+}
+
+const escaped = (s: string) => s.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
+const MATCHERS = ROUTES.map((route) => ({
+  route,
+  names: [...route.path.matchAll(/\{(\w+)\}/g)].map((m) => m[1] ?? ""),
+  pattern: new RegExp(
+    `^${route.path
+      .split(/\{\w+\}/)
+      .map(escaped)
+      .join("([^/]+)")}$`,
+  ),
+}));
+
+/** The procedure an HTTP request stood for, and its path arguments (the table, read backwards). */
+export function procedureOf(
+  method: string,
+  pathname: string,
+): { route: Route; params: Record<string, string> } | undefined {
+  for (const { route, names, pattern } of MATCHERS) {
+    if (route.verb !== method) continue;
+    const m = pattern.exec(pathname);
+    if (!m) continue;
+    const params: Record<string, string> = {};
+    names.forEach((n, i) => {
+      params[n] = decodeURIComponent(m[i + 1] ?? "");
+    });
+    return { route, params };
+  }
+  return undefined;
+}
+
+const isInt = (route: Route, name: string, v: string) =>
+  (INT_ARGS[route.name] ?? []).includes(name) && /^-?\d+$/.test(v);
+
+/**
+ * The arguments of a procedure for an HTTP request (the table, read backwards): the path values, the query parameters (numbers
+ * where the schema says `Int`), the headers and the JSON body.
+ */
+export function argsOf(
+  route: Route,
+  params: Record<string, string>,
+  query: URLSearchParams,
+  header: (name: string) => string | null,
+  body: unknown,
+): Args {
+  const args: Args = { ...params };
+  for (const name of route.query) {
+    const v = query.get(name);
+    if (v !== null) args[name] = isInt(route, name, v) ? Number(v) : v;
+  }
+  for (const [arg, name] of route.headers) {
+    const v = header(name);
+    if (v !== null) args[arg] = isInt(route, arg, v) ? Number(v) : v;
+  }
+  if (route.body && body !== undefined) args.body = body;
+  return args;
+}
+
+/** The arguments the schemas type `Int?`, by procedure (`routes.test.ts` reads them from the schemas); the others are text. */
+export const INT_ARGS: Readonly<Record<string, readonly string[]>> = {
+  listThreads: ["limit"],
+  getThreadHistory: ["before", "limit", "since", "after"],
+  getSharedThreadHistory: ["before", "limit", "since", "after"],
+  getPublicSharedThreadHistory: ["before", "limit", "since", "after"],
+  connectThread: ["lastEventId"],
+  connectSharedThread: ["lastEventId"],
+  connectPublicSharedThread: ["lastEventId"],
+};

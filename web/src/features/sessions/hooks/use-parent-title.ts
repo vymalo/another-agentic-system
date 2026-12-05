@@ -18,7 +18,7 @@ export function useParentTitle(parent: string | undefined, rows: readonly ApiThr
     if (!need || parent === undefined) return;
     let live = true;
     api
-      .GET("/api/threads/{threadId}", { params: { path: { threadId: parent } } })
+      .getThread({ threadId: parent })
       .then(({ data }) => {
         if (live && data) setFetched({ id: parent, title: data.title });
       })

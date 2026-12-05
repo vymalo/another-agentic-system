@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# System-level test of deleting a thread (ADR 0043): `DELETE /api/threads/{id}` erases the thread, its log, its
+# System-level test of deleting a thread (ADR 0043): `deleteThread` erases the thread, its log, its
 # files and its links, keeps its forks, is refused while the thread works, and is the owner's alone.
 #
 #   dev/delete-e2e.sh
@@ -15,12 +15,12 @@
 # dev/wiremock/coder-share, as dev/artifact-e2e.sh uses it) is the agent of the thread that has files: it makes an SVG,
 # a PNG and a JSON file and shares them, so the orchestrator keeps three files under `threads/<thread>/` of its artifact
 # store (the named volume `orchestrator-artifacts`, ADR 0032). The script speaks AG-UI to start a run, as the web does
-# (docs/api/agui.md), and the resource API for the rest (docs/api/chat-api.yaml): `deleteThread`, `cancelThread`,
+# (docs/api/agui.md), and the resource API for the rest (orchestrator/schema/chat.cstack): `deleteThread`, `cancelThread`,
 # `forkThread`, `shareThread`, `getSharedThread`, `getThread`, `exportThread`, `getArtifact` and `listThreads`.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
 #   * ACTIVE: a thread that works (`chat`, `[mock:slow]`, state `working`) is refused with 409 and `code: thread_active`,
-#     and is untouched (still `working`, still listed); cancelled (`POST /api/threads/{id}/cancel`), it reaches
+#     and is untouched (still `working`, still listed); cancelled (`cancelThread`), it reaches
 #     `cancelled` when the agent reports the stop, and then the same request is 204 and the thread is a 404;
 #   * ANOTHER USER: somebody else's delete of the thread that has files (a user of the mock issuer, and the
 #     administrator) is 404 and changes nothing: the thread still reads, its link still opens, its files are still in the
@@ -71,6 +71,8 @@ other_email=${OTHER_EMAIL:-someone-else@example.com}
 admin_email=${ADMIN_EMAIL:-admin@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$here/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 sign_header=$(OIDC_AZP=dev-signing sh "$here/auth-header.sh" "$email")
 other_header=$(sh "$here/auth-header.sh" "$other_email")
 admin_header=$(sh "$here/auth-header.sh" "$admin_email")
@@ -108,22 +110,22 @@ expect() { # expect DESCRIPTION ACTUAL EXPECTED
   if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: expected '$3', got '$2'"; fi
 }
 
-api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2xx (the resource API, as the user)
+api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2xx (a plain route: the export, as the user)
   curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
 }
 
-call() { # call HEADER METHOD PATH [BODY]: the HTTP status, the body in $tmp/body
-  _h=$1 _m=$2 _p=$3
-  if [ $# -ge 4 ]; then
-    curl -sS --max-time 60 -o "$tmp/body" -w '%{http_code}' -X "$_m" "$base$_p" -H "$_h" \
-      -H 'content-type: application/json' -d "$4"
-  else
-    curl -sS --max-time 60 -o "$tmp/body" -w '%{http_code}' -X "$_m" "$base$_p" -H "$_h"
-  fi
+call() { # call HEADER PROCEDURE [ARGS...]: the HTTP status of the call, the body in $tmp/body
+  _h=$1
+  shift
+  RPC_BODY=$tmp/body rpc_http -H "$_h" "$@"
+}
+
+plain() { # plain HEADER METHOD PATH: the HTTP status of a route that is no procedure (the export, a download), the body in $tmp/body
+  curl -sS --max-time 60 -o "$tmp/body" -w '%{http_code}' -X "$2" "$base$3" -H "$1"
 }
 
 state_of() { # state_of THREAD: the state the API says, or nothing
-  api GET "/api/threads/$1" 2>/dev/null | jq -r '.state // empty' 2>/dev/null || true
+  rpc getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' 2>/dev/null || true
 }
 
 wait_state() { # wait_state THREAD STATE: within TIMEOUT seconds the resource API says STATE
@@ -159,25 +161,24 @@ run_input() { # run_input THREAD TEXT [VERSION DIGEST CATALOG]: the RunAgentInpu
   fi
 }
 
-post_run() { # post_run AGENT INPUT_FILE OUT_FILE: one run, to its end; prints the HTTP status
-  curl -sS -N --max-time "$timeout" -o "$3" -w '%{http_code}' -X POST "$base/agui/agents/$1" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' --data-binary "@$2" 2>"$tmp/err" || true
+post_run() { # post_run AGENT INPUT_FILE OUT_FILE: one run, to its end; prints 200 (the frames are in OUT_FILE), or `refused`
+  rpc_frames_code "$3" -t "$timeout" runAgent agentId="$1" body:=@"$2" 2>"$tmp/err"
 }
 
 # --- the stack -------------------------------------------------------------------------------------------------------------
-agents=$(api GET /api/agents | jq -r '[.[].id] | join(" ")')
+agents=$(rpc listAgents | jq -r '[.[].id] | join(" ")')
 for a in chat coder-share; do
   case " $agents " in
     *" $a "*) ;;
-    *) echo "the agent '$a' is not listed by GET /api/agents: is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+    *) echo "the agent '$a' is not listed by listAgents: is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
   esac
 done
-if [ "$(api GET /api/me | jq -r '[.permissions[].permission] | index("thread.delete") != null')" != true ]; then
-  echo "GET /api/me does not list thread.delete for $email: is dev/orchestrator.yaml the one of ADR 0043 (the roles list it)?" >&2
+if [ "$(rpc getMe | jq -r '[.permissions[].permission] | index("thread.delete") != null')" != true ]; then
+  echo "getMe does not list thread.delete for $email: is dev/orchestrator.yaml the one of ADR 0043 (the roles list it)?" >&2
   exit 2
 fi
-if [ "$(api GET /api/me | jq -r '.sharing // "disabled"')" = disabled ]; then
-  echo "sharing is disabled for $email (GET /api/me): dev/orchestrator.yaml has a \`sharing\` section and the roles hold thread.share" >&2
+if [ "$(rpc getMe | jq -r '.sharing // "disabled"')" = disabled ]; then
+  echo "sharing is disabled for $email (getMe): dev/orchestrator.yaml has a \`sharing\` section and the roles hold thread.share" >&2
   exit 2
 fi
 
@@ -204,18 +205,19 @@ metric() { # metric NAME: the value of a sample of the orchestrator's /metrics (
 echo "== a thread that works is refused, and goes when it has ended"
 slow=$(uuid)
 run_input "$slow" '[mock:slow] Refactor the parser, and take your time.' >"$tmp/slow.json"
-(post_run chat "$tmp/slow.json" "$tmp/slow.sse" >"$tmp/slow.code") &
+(post_run chat "$tmp/slow.json" "$tmp/slow.frames" >"$tmp/slow.code") &
 background="$background $!"
 if wait_state "$slow" working; then ok "the thread works (the agent said so, and the task takes twenty seconds)"; else bad "the thread never reached working (it is '$(state_of "$slow")')"; fi
-expect "DELETE of a thread that works is 409" "$(call "$id_header" DELETE "/api/threads/$slow")" 409
-expect "it says thread_active, a code the web acts on" "$(jq -r .code "$tmp/body")" thread_active
+expect "DELETE of a thread that works is 409" "$(call "$id_header" deleteThread threadId="$slow")" 409
+expect "it says thread_active, a code the web acts on" "$(rpc_error_code "$tmp/body")" thread_active
 expect "the thread is untouched: it still works" "$(state_of "$slow")" working
 expect "and is still listed" \
-  "$(api GET '/api/threads?limit=100' | jq -r --arg id "$slow" '[.[] | select(.id == $id)] | length')" 1
-expect "stopping it is accepted (202)" "$(call "$id_header" POST "/api/threads/$slow/cancel")" 202
+  "$(rpc listThreads limit:=100 | jq -r --arg id "$slow" '[.[] | select(.id == $id)] | length')" 1
+# A success is 200 whatever the route answered: cancelThread was 202, deleteThread 204, forkThread 201.
+expect "stopping it is accepted (200; 202 on the route)" "$(call "$id_header" cancelThread threadId="$slow")" 200
 if wait_state "$slow" cancelled; then ok "the thread is cancelled when the agent reports the stop"; else bad "the thread did not reach cancelled (it is '$(state_of "$slow")')"; fi
-expect "DELETE of the cancelled thread is 204" "$(call "$id_header" DELETE "/api/threads/$slow")" 204
-expect "the thread is a 404 now" "$(call "$id_header" GET "/api/threads/$slow")" 404
+expect "DELETE of the cancelled thread is 200 (204 on the route)" "$(call "$id_header" deleteThread threadId="$slow")" 200
+expect "the thread is a 404 now" "$(call "$id_header" getThread threadId="$slow")" 404
 
 # --- a thread with files, a fork and a link ----------------------------------------------------------------------------------
 echo "== a thread with three files, a fork and a link"
@@ -224,7 +226,7 @@ digest=$(jq -r '.digest' "$catalog_lock")
 thread=$(uuid)
 run_input "$thread" '[mock:share] make me a small chart as an SVG, a picture and a report, and show them to me' \
   "$version" "$digest" "$catalog_file" >"$tmp/share.json"
-expect "the run is accepted" "$(post_run coder-share "$tmp/share.json" "$tmp/share.sse")" 200
+expect "the run is accepted" "$(post_run coder-share "$tmp/share.json" "$tmp/share.frames")" 200
 if wait_state "$thread" "done"; then ok "the thread ends done"; else bad "the thread did not end done (it is '$(state_of "$thread")')"; fi
 api GET "/api/threads/$thread/export" >"$tmp/export.json" || echo '{"events":[]}' >"$tmp/export.json"
 expect "the log's ui_catalog is a ui-catalog/v2 document (protocolVersion \"1.0\")" \
@@ -239,47 +241,48 @@ fork=$(uuid)
 # recorded before the message), so `after: 1` would end the turn before the person's message and copy no file: cut at the
 # last event of the log, where the three files are.
 last_seq=$(jq -r '[.events[].seq] | max // 0' "$tmp/export.json")
-expect "forking the thread is 201" \
-  "$(call "$id_header" POST "/api/threads/$thread/fork" "$(jq -n --arg id "$fork" --argjson after "$last_seq" '{after: $after, id: $id}')")" 201
+expect "forking the thread is 200 (201 on the route)" \
+  "$(call "$id_header" forkThread threadId="$thread" body:="$(jq -n --arg id "$fork" --argjson after "$last_seq" '{after: $after, id: $id}')")" 200
 fork_cut=$(jq -r '.forkedFrom.seq' "$tmp/body")
 expect "the fork copied the files into its own directory" \
   "$(volume_ls "threads/$fork" | grep -Ec '^[0-9a-f]{64}$')" 3
-expect "the fork is nested under its parent" "$(api GET "/api/threads/$fork" | jq -r '.nestedUnder == $p' --arg p "$thread")" true
-expect "sharing the thread is 200" "$(call "$id_header" PUT "/api/threads/$thread/share" '{"visibility":"internal"}')" 200
+expect "the fork is nested under its parent" "$(rpc getThread threadId="$fork" | jq -r '.nestedUnder == $p' --arg p "$thread")" true
+expect "sharing the thread is 200" "$(call "$id_header" shareThread threadId="$thread" body:='{"visibility":"internal"}')" 200
 token=$(jq -r '.url // empty | sub("^.*/s/"; "")' "$tmp/body")
 if [ -n "$token" ]; then ok "the link has a token"; else bad "the share has no link: $(head -c 300 "$tmp/body")"; fi
-expect "another user opens the link: 200" "$(call "$other_header" GET "/api/shared/$token")" 200
+expect "another user opens the link: 200" "$(call "$other_header" getSharedThread token="$token")" 200
 
 echo "== somebody else's delete is a 404 and changes nothing"
-expect "another user's DELETE is 404" "$(call "$other_header" DELETE "/api/threads/$thread")" 404
-expect "the administrator's DELETE is 404" "$(call "$admin_header" DELETE "/api/threads/$thread")" 404
-expect "the thread still reads" "$(call "$id_header" GET "/api/threads/$thread")" 200
-expect "its link still opens" "$(call "$other_header" GET "/api/shared/$token")" 200
+expect "another user's DELETE is 404" "$(call "$other_header" deleteThread threadId="$thread")" 404
+expect "the administrator's DELETE is 404" "$(call "$admin_header" deleteThread threadId="$thread")" 404
+expect "the thread still reads" "$(call "$id_header" getThread threadId="$thread")" 200
+expect "its link still opens" "$(call "$other_header" getSharedThread token="$token")" 200
 expect "its files are still in the volume" "$(volume_ls "threads/$thread" | grep -Ec '^[0-9a-f]{64}$')" 3
 
 echo "== the owner deletes it"
 before=$(metric threads_deleted_total)
-expect "DELETE is 204" "$(call "$id_header" DELETE "/api/threads/$thread")" 204
-expect "no body" "$(wc -c <"$tmp/body" | tr -d ' ')" 0
-expect "the thread is a 404" "$(call "$id_header" GET "/api/threads/$thread")" 404
-expect "and so is its export" "$(call "$id_header" GET "/api/threads/$thread/export")" 404
-expect "the link is a 404 for the user it was shown to" "$(call "$other_header" GET "/api/shared/$token")" 404
-expect "and for the owner" "$(call "$id_header" GET "/api/shared/$token")" 404
+expect "DELETE is 200 (204 on the route)" "$(call "$id_header" deleteThread threadId="$thread")" 200
+# A 204 had no body; a procedure with none answers `{}`.
+expect "no body" "$(jq -c . "$tmp/body")" '{}'
+expect "the thread is a 404" "$(call "$id_header" getThread threadId="$thread")" 404
+expect "and so is its export" "$(plain "$id_header" GET "/api/threads/$thread/export")" 404
+expect "the link is a 404 for the user it was shown to" "$(call "$other_header" getSharedThread token="$token")" 404
+expect "and for the owner" "$(call "$id_header" getSharedThread token="$token")" 404
 expect "the thread's directory is gone from the volume" "$(volume_ls "threads/$thread" | wc -l | tr -d ' ')" 0
-expect "and its file is a 404 through the API" "$(call "$id_header" GET "/api/threads/$thread/artifacts/$first_sha")" 404
-expect "a second DELETE is 404" "$(call "$id_header" DELETE "/api/threads/$thread")" 404
+expect "and its file is a 404 through the API" "$(plain "$id_header" GET "/api/threads/$thread/artifacts/$first_sha")" 404
+expect "a second DELETE is 404" "$(call "$id_header" deleteThread threadId="$thread")" 404
 
 echo "== the fork survives, whole"
-expect "the fork reads (200)" "$(call "$id_header" GET "/api/threads/$fork")" 200
+expect "the fork reads (200)" "$(call "$id_header" getThread threadId="$fork")" 200
 cp "$tmp/body" "$tmp/fork.json"
 expect "it says it was forked from a thread that is gone (no threadId; the kind and the cut stay)" \
-  "$(jq -r '[(.forkedFrom | has("threadId")), .forkedFrom.kind, (.forkedFrom.seq == ($seq | tonumber))] | join(" ")' --arg seq "$fork_cut" "$tmp/fork.json")" "false fork true"
-expect "it is on the list's own level now" "$(jq -r 'has("nestedUnder")' "$tmp/fork.json")" false
+  "$(jq -r '[(.forkedFrom.threadId == null), .forkedFrom.kind, (.forkedFrom.seq == ($seq | tonumber))] | join(" ")' --arg seq "$fork_cut" "$tmp/fork.json")" "true fork true"
+expect "it is on the list's own level now" "$(jq -r '(.nestedUnder != null)' "$tmp/fork.json")" false
 expect "and in the list" \
-  "$(api GET '/api/threads?limit=100&order=rail' | jq -r --arg id "$fork" '[.[] | select(.id == $id)] | length')" 1
+  "$(rpc listThreads limit:=100 order=rail | jq -r --arg id "$fork" '[.[] | select(.id == $id)] | length')" 1
 expect "it has every event it copied" \
   "$(api GET "/api/threads/$fork/export" | jq -r '[.events[] | select(.kind == "artifact")] | length')" 3
-expect "its own copy of the file is served (200)" "$(call "$id_header" GET "/api/threads/$fork/artifacts/$first_sha")" 200
+expect "its own copy of the file is served (200)" "$(plain "$id_header" GET "/api/threads/$fork/artifacts/$first_sha")" 200
 expect "and is the file (the hash is the key)" \
   "$(if command -v sha256sum >/dev/null 2>&1; then sha256sum <"$tmp/body"; else shasum -a 256 <"$tmp/body"; fi | cut -d ' ' -f 1)" "$first_sha"
 expect "the fork's files are still in the volume" "$(volume_ls "threads/$fork" | grep -Ec '^[0-9a-f]{64}$')" 3
@@ -303,12 +306,10 @@ jq -nc --arg thread "$late" --arg run "$(uuid)" --arg msg "$late_msg" --arg text
   threadId: $thread, runId: $run, state: {}, tools: [], context: [],
   messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}' >"$tmp/late.json"
 late_env=$(python3 -I "$here/prompt-envelope.py" chat "$late" "$late_msg" "$late_text" | sed -n 1p)
-expect "the run is accepted" "$(curl -sS -N --max-time "$timeout" -o "$tmp/late.sse" -w '%{http_code}' -X POST "$base/agui/agents/chat" \
-  -H "$sign_header" -H "Prompt-User-Signature: $late_env" -H 'content-type: application/json' -H 'accept: text/event-stream' \
-  --data-binary "@$tmp/late.json" 2>"$tmp/err" || true)" 200
+expect "the run is accepted" "$(rpc_frames_code "$tmp/late.frames" -t "$timeout" -H "$sign_header" runAgent agentId=chat body:=@"$tmp/late.json" promptUserSignature="$late_env" 2>"$tmp/err")" 200
 if wait_state "$late" "done"; then ok "the thread ends done (its title is on its way: the model takes six seconds)"; else bad "the thread did not end done"; fi
 # the title is asked for right after the first reply: delete now, while the model is still thinking
-expect "DELETE is 204" "$(call "$id_header" DELETE "/api/threads/$late")" 204
+expect "DELETE is 200 (204 on the route)" "$(call "$id_header" deleteThread threadId="$late")" 200
 sleep 10
 late_after=$(metric 'late_input_dropped_total{source="dispatcher"}')
 if [ "$late_before" != none ] && [ "$late_after" != none ] && [ "$late_after" -ge $((late_before + 1)) ]; then
@@ -319,9 +320,9 @@ fi
 expect "the orchestrator is ready" "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "$base/readyz" || true)" 200
 again=$(uuid)
 run_input "$again" 'hello again' >"$tmp/again.json"
-expect "a new thread is accepted" "$(post_run chat "$tmp/again.json" "$tmp/again.sse")" 200
+expect "a new thread is accepted" "$(post_run chat "$tmp/again.json" "$tmp/again.frames")" 200
 if wait_state "$again" "done"; then ok "and served to its end"; else bad "the new thread did not end done (it is '$(state_of "$again")')"; fi
-expect "the deleted thread is still a 404" "$(call "$id_header" GET "/api/threads/$late")" 404
+expect "the deleted thread is still a 404" "$(call "$id_header" getThread threadId="$late")" 404
 
 for _pid in $background; do wait "$_pid" 2>/dev/null || true; done
 finish

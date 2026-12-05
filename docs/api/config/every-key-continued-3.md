@@ -84,8 +84,8 @@ GET /api/config
   picks; a client that does not know the key offers no picker and sends the tag of the page it draws, as it always did.
 - It changes only when the process restarts. The web treats a missing key as its default and ignores a key it does not
   know, so the section grows additively; a key is never renamed or retyped in `version: 1`.
-- It is `getConfig` in [`chat-api.yaml`](../chat-api.yaml), served by the resource API of every role that serves routes, and
-  the contract test of the API checks it (200 with exactly `{ "search": …, "ui": … }`, 401 without an identity). A deployment with no
+- It is `getConfig` in [`chat.cstack`](../../../orchestrator/schema/chat.cstack), served by the resource API of every role that serves routes.
+  The contract test of the API checks it (200 with exactly `{ "search": …, "ui": … }`, 401 without an identity). A deployment with no
   `ui` section serves the defaults.
 </content>
 </invoke>

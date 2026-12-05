@@ -1,7 +1,22 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { serverNowSeconds } from "./clock";
 import { authReady, browserAuth, setBrowserAuth } from "./config";
 
+const RealRequest = globalThis.Request;
+beforeEach(() => {
+  // a browser resolves `/public/rpc/...` against the page; the test's Request does it against a made-up origin
+  vi.stubGlobal(
+    "Request",
+    class extends RealRequest {
+      constructor(input: RequestInfo | URL, init?: RequestInit) {
+        super(
+          typeof input === "string" && input.startsWith("/") ? `http://app.test${input}` : input,
+          init,
+        );
+      }
+    },
+  );
+});
 afterEach(() => {
   vi.unstubAllGlobals();
   setBrowserAuth(null);
@@ -27,10 +42,13 @@ describe("which kind of deployment this is", () => {
     expect(b).toBe(a);
     expect(browserAuth()).toBe(a);
     expect(fetch).toHaveBeenCalledTimes(1);
-    const [path, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
-    expect(path).toBe("/api/public/auth");
+    // `getPublicAuth`: a POST to the public procedure's own path (ADR 0125)
+    const [request] = fetch.mock.calls[0] as unknown as [Request];
+    expect(request.method).toBe("POST");
+    expect(new URL(request.url).pathname).toBe("/public/rpc/procedure.getPublicAuth");
     // a public route: no cookie, no token
-    expect(init.credentials).toBe("omit");
+    expect(request.credentials).toBe("omit");
+    expect(request.headers.get("authorization")).toBeNull();
     await authReady();
     expect(fetch).toHaveBeenCalledTimes(1);
   });

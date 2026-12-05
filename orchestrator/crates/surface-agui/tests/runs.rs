@@ -34,7 +34,7 @@ async fn a_new_thread_streams_its_run_and_ends_after_the_terminal_event() {
             .unwrap()
             .starts_with("text/event-stream")
     );
-    assert_eq!(headers["cache-control"], "no-cache, no-transform");
+    assert_eq!(headers["cache-control"], "private, no-store, no-transform");
     assert_eq!(headers["x-accel-buffering"], "no");
     let frames = Stream::new(resp).all().await;
 
@@ -226,7 +226,7 @@ async fn cancelling_a_running_thread_ends_the_run_cancelled() {
     let cancel = h
         .post_empty(&format!("/api/threads/{thread}/cancel"), ALICE)
         .await;
-    assert_eq!(cancel.status, 202);
+    assert_eq!(cancel.status, 200);
 
     let mut rest = Vec::new();
     while let Some(f) = stream.next(T).await {

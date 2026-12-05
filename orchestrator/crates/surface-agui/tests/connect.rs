@@ -468,23 +468,13 @@ async fn refusals_come_before_the_stream_and_reveal_nothing() {
 
     // No identity: 401, fail closed.
     get(&mine, None, None, None).await.problem(401);
-    // A cursor that is not a non-negative integer, a mode that is not `run`, an Accept that
-    // excludes the stream.
+    // A cursor that is not a non-negative integer, a mode that is not `run`.
     for bad in ["-1", "abc", "1.5", "0x10"] {
         get(&mine, Some(ALICE), Some(bad), None).await.problem(400);
     }
     for bad in ["mode=follow", "mode=", "mode=RUN"] {
         get(&mine, Some(ALICE), None, Some(bad)).await.problem(400);
     }
-    let not_acceptable = h
-        .client
-        .get(h.url(&format!("/agui/threads/{mine}/connect")))
-        .header("X-Auth-Request-Email", ALICE)
-        .header("Accept", "application/json")
-        .send()
-        .await
-        .unwrap();
-    resp_of(not_acceptable).await.problem(406);
     // An empty cursor is no cursor.
     assert_eq!(
         get(&mine, Some(ALICE), Some(""), Some("mode=run"))

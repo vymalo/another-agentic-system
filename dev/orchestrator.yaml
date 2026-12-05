@@ -149,7 +149,7 @@ toolServers:
     agents: [chat, adam]
     timeoutSecs: 30
 
-# People's own MCP servers (ADR 0046, docs/api/config.md "userToolServers" and "secrets", docs/api/chat-api.yaml `/api/user-tool-servers`): a person with
+# People's own MCP servers (ADR 0046, docs/api/config.md "userToolServers" and "secrets", orchestrator/schema/chat.cstack `/api/user-tool-servers`): a person with
 # `tools.user.add` (the role `tool-maker` below; no other role holds it) adds an MCP server of their own, with a token, a key or no authentication, and
 # the orchestrator keeps the token or the key sealed (AES-256-GCM, in the orchestrator's Postgres) under the key `USER_SECRETS_KEY`, a dummy of
 # compose.yaml. Plain `http` and a server on the compose network are development's: `allowHttp` is refused in production, and `allow` names the one host

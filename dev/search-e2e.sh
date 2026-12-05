@@ -16,7 +16,7 @@
 # nothing of an earlier run or of another scenario can be found by them), and every thread is renamed to a title that holds none of
 # them (a person's rename is final: the first words of the message, or a model's title, would otherwise be what a title matches).
 # The user is `search@example.com` of dev/mock-oidc/users.json, a person no other scenario signs in as. The script speaks what the
-# web speaks (docs/api/chat-api.yaml): `searchThreads`, `patchThread` (a rename), `arrangeThread` (archive), `forkThread`,
+# web speaks (orchestrator/schema/chat.cstack): `searchThreads`, `patchThread` (a rename), `arrangeThread` (archive), `forkThread`,
 # `deleteThread` and `listThreads`.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
@@ -58,6 +58,8 @@ base=${base%/}
 email=${AUTH_EMAIL:-search@example.com}
 other=${OTHER_EMAIL:-admin@example.com}
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 other_header=$(sh "$(dirname "$0")/auth-header.sh" "$other")
 agent=${AGENT_ID:-mock-coder}
 service=${ORCH_SERVICE:-orchestrator}
@@ -99,24 +101,19 @@ api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status i
   fi
 }
 
-call() { # call HEADER METHOD PATH [BODY]: the HTTP status, the body in $tmp/body
-  _h=$1 _m=$2 _p=$3
-  if [ $# -ge 4 ]; then
-    curl -sS --max-time 60 -o "$tmp/body" -w '%{http_code}' -X "$_m" "$base$_p" -H "$_h" \
-      -H 'content-type: application/json' -d "$4"
-  else
-    curl -sS --max-time 60 -o "$tmp/body" -w '%{http_code}' -X "$_m" "$base$_p" -H "$_h"
-  fi
+call() { # call HEADER PROCEDURE [ARGS...]: the HTTP status of the call, the body in $tmp/body
+  _h=$1
+  shift
+  RPC_BODY=$tmp/body rpc_http -H "$_h" "$@"
 }
 
-search_call() { # search_call HEADER BODY [CONTENT-TYPE]: the HTTP status, the body in $tmp/body; on a 429 it waits Retry-After, as a client must
+search_call() { # search_call HEADER BODY: the HTTP status, the body in $tmp/body; on a 429 it waits a second, as a client must wait
+  # (the route said how long in `Retry-After`; an RPC error carries no header, so the wait is the one second a client may not shorten)
   _tries=0
   while :; do
-    _status=$(curl -sS --max-time 60 -D "$tmp/headers" -o "$tmp/body" -w '%{http_code}' -X POST "$base/api/search/threads" \
-      -H "$1" -H "content-type: ${3:-application/json}" -d "$2")
+    _status=$(RPC_BODY=$tmp/body rpc_http -H "$1" searchThreads body:="$2")
     if [ "$_status" != 429 ] || [ "$_tries" -ge 60 ]; then break; fi
-    _wait=$(tr -d '\r' <"$tmp/headers" | sed -n 's/^[Rr]etry-[Aa]fter: *//p' | head -n 1)
-    case $_wait in '' | *[!0-9]*) _wait=1 ;; esac
+    _wait=1
     sleep "$_wait"
     _tries=$((_tries + 1))
   done
@@ -141,14 +138,12 @@ say() { # say THREAD TEXT [AGENT]: one run (a message), to its end; prints the H
   _input=$(jq -n --arg thread "$1" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$2" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
-  curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-    "$base/agui/agents/${3:-$agent}" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+  rpc_frames_code "$tmp/run.frames" -t "$timeout" runAgent agentId="${3:-$agent}" body:="$_input" 2>"$tmp/err"
 }
 
 wait_state() { # wait_state THREAD STATE: the resource API's view says STATE (within TIMEOUT seconds)
   _n=0
-  while [ "$(api GET "/api/threads/$1" | jq -r .state 2>/dev/null)" != "$2" ]; do
+  while [ "$(rpc getThread threadId="$1" | jq -r .state 2>/dev/null)" != "$2" ]; do
     _n=$((_n + 1))
     [ "$_n" -lt $((timeout * 5)) ] || return 1
     sleep 0.2
@@ -161,9 +156,9 @@ done
 
 chat=${CHAT_AGENT_ID:-chat}
 for _a in "$agent" "$chat"; do
-  case " $(api GET /api/agents | jq -r '[.[].id] | join(" ")') " in
+  case " $(rpc listAgents | jq -r '[.[].id] | join(" ")') " in
     *" $_a "*) ;;
-    *) echo "the agent '$_a' is not listed by GET /api/agents: is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+    *) echo "the agent '$_a' is not listed by listAgents: is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
   esac
 done
 
@@ -177,8 +172,8 @@ t4=$(uuid7 4)
 mine=$(jq -n --arg a "$t1" --arg b "$t2" --arg c "$t3" --arg d "$t4" '[$a, $b, $c, $d]')
 
 echo "== is the route there"
-cfg=$(api GET /api/config)
-expect "GET /api/config says search is served, and what it bounds" \
+cfg=$(rpc getConfig)
+expect "getConfig says search is served, and what it bounds" \
   "$(printf '%s' "$cfg" | jq -c '.search')" '{"maxQueryLength":200,"maxTerms":8}'
 
 echo "== four threads: three with a word of their own and one in common, one on the chat agent"
@@ -192,7 +187,7 @@ for t in "$t1" "$t2" "$t3" "$t4"; do
   if wait_state "$t" "done"; then ok "$t ends done"; else bad "$t never reached done"; fi
   # The title is the first words of the message, or what the orchestrator's model made of it: rename each (a person's rename is
   # final) to a title with none of this run's words, so that what a title matches is what this script says.
-  expect "thread $n is renamed" "$(call "$id_header" PATCH "/api/threads/$t" "$(jq -n --arg t "Search e2e thread $n" '{title: $t}')")" "200"
+  expect "thread $n is renamed" "$(call "$id_header" patchThread threadId="$t" body:="$(jq -n --arg t "Search e2e thread $n" '{title: $t}')")" "200"
 done
 
 echo "== words: found by a word, a prefix, capitals, accents folded"
@@ -236,26 +231,26 @@ expect "and not as the person's: the person's message does not hold them" \
 
 echo "== rank: a title beats a message, then the newest thread"
 expect "the common word is in all three messages, newest first" "$(ids_of "$(lookup "$(jq -n --arg q "$common" '{q: $q}')")")" "$t3,$t2,$t1"
-expect "renaming is 200" "$(call "$id_header" PATCH "/api/threads/$t1" "$(jq -n --arg t "Ranked $common" '{title: $t}')")" "200"
+expect "renaming is 200" "$(call "$id_header" patchThread threadId="$t1" body:="$(jq -n --arg t "Ranked $common" '{title: $t}')")" "200"
 page=$(lookup "$(jq -n --arg q "$common" '{q: $q}')" || true)
 expect "the thread whose title has the word is first" "$(ids_of "$page")" "$t1,$t3,$t2"
 expect "its rank is 2 and its first hit is the title" \
   "$(printf '%s' "$page" | jq -r --arg t "$t1" '.results[] | select(.thread.id == $t) | [.rank, .hits[0].field] | join(" ")')" "2 title"
 
 echo "== archived: in by default, out when asked"
-expect "archiving is 200" "$(call "$id_header" PATCH "/api/threads/$t2/rail" '{"archived":true}')" "200"
+expect "archiving is 200" "$(call "$id_header" arrangeThread threadId="$t2" body:='{"archived":true}')" "200"
 expect "an archived thread is found by default" "$(ids_of "$(lookup "$(jq -n --arg q "$common" '{q: $q}')")")" "$t1,$t3,$t2"
 expect "and says it is archived" \
   "$(lookup "$(jq -n --arg q "$common" '{q: $q}')" | jq -r --arg t "$t2" '.results[] | select(.thread.id == $t) | .thread.archived')" "true"
 expect "archived: exclude leaves it out" "$(ids_of "$(lookup "$(jq -n --arg q "$common" '{q: $q, archived: "exclude"}')")")" "$t1,$t3"
 expect "archived: only lists it alone" "$(ids_of "$(lookup "$(jq -n --arg q "$common" '{q: $q, archived: "only"}')")")" "$t2"
 expect "the results are among what listThreads lists" \
-  "$(api GET '/api/threads?limit=100&archived=include' | jq -r --argjson ours "$mine" '[.[].id | select(. as $i | $ours | index($i))] | length')" "4"
+  "$(rpc listThreads limit:=100 archived=include | jq -r --argjson ours "$mine" '[.[].id | select(. as $i | $ours | index($i))] | length')" "4"
 
 echo "== a fork: its copied messages are its parent's"
 fork=$(uuid7 5)
 mine=$(jq -n --arg a "$t1" --arg b "$t2" --arg c "$t3" --arg d "$t4" --arg e "$fork" '[$a, $b, $c, $d, $e]')
-expect "the fork is created" "$(call "$id_header" POST "/api/threads/$t1/fork" "$(jq -n --arg id "$fork" '{after: 1, id: $id}')")" "201"
+expect "the fork is created" "$(call "$id_header" forkThread threadId="$t1" body:="$(jq -n --arg id "$fork" '{after: 1, id: $id}')")" "201"
 expect "the words of the parent's message are the parent's, not the fork's" \
   "$(ids_of "$(lookup "$(jq -n --arg q "${run}one cafe" '{q: $q}')")")" "$t1"
 expect "the fork says another message" "$(say "$fork" "Search e2e ${run}forked words")" "200"
@@ -264,7 +259,7 @@ page=$(lookup "$(jq -n --arg q "${run}forked" '{q: $q}')" || true)
 expect "its own message finds it" "$(ids_of "$page")" "$fork"
 expect "the hit is a message after the cut" \
   "$(printf '%s' "$page" | jq -r --arg t "$fork" '.results[] | select(.thread.id == $t) | .hits[0] | [.field, .role] | join(" ")')" "message person"
-fork_cut=$(api GET "/api/threads/$fork" | jq -r '.forkedFrom.seq')
+fork_cut=$(rpc getThread threadId="$fork" | jq -r '.forkedFrom.seq')
 expect "its seq is after the events it copied" \
   "$(printf '%s' "$page" | jq -r --arg t "$fork" --argjson cut "$fork_cut" '.results[] | select(.thread.id == $t) | (.hits[0].seq > $cut)')" "true"
 
@@ -274,13 +269,9 @@ expect "and finds nothing" "$(jq -r '.results | length' "$tmp/body")" "0"
 expect "nor by a word of a title" "$(find_as "$other_header" "$(jq -n '{q: "Ranked"}')")" "200"
 expect "none of ours is in what they find" \
   "$(jq -r --argjson ours "$mine" '[.results[].thread.id | select(. as $i | $ours | index($i))] | length' "$tmp/body")" "0"
-for path in /api/shared/search /api/shared/search/threads /api/public/search/threads /api/public/shared/search; do
-  code=$(call "$id_header" POST "$path" "$(jq -n --arg q "$common" '{q: $q}')")
-  case $code in
-    404 | 405) ok "$path is no way to search ($code)" ;;
-    *) bad "$path answered $code: nothing is searched through a link" ;;
-  esac
-done
+# The old script also tried four paths under /api/shared and /api/public and wanted a 404 or a 405: no procedure searches through a
+# link (searchThreads is the only one, behind the identity layer), and a path that is no procedure is no route, so there is nothing
+# left to ask.
 
 echo "== text that looks like syntax is words"
 expect "SQL is words: terms say so" "$(find_as "$id_header" "$(jq -n '{q: "'"'"' OR 1=1 --"}')") $(jq -c .query.terms "$tmp/body")" '200 ["or"]'
@@ -291,19 +282,19 @@ expect "a query that keeps no term is 200 with no term" "$(find_as "$id_header" 
 
 echo "== refusals carry the codes of the contract"
 expect "a blank query is 400" "$(find_as "$id_header" '{"q":"  "}')" "400"
-expect "it is query_empty" "$(jq -r .code "$tmp/body")" "query_empty"
+expect "it is query_empty" "$(rpc_error_code "$tmp/body")" "query_empty"
 long=$(printf '%0201d' 0 | tr 0 x)
 expect "201 characters are 400" "$(find_as "$id_header" "$(jq -n --arg q "$long" '{q: $q}')")" "400"
-expect "it is query_too_long" "$(jq -r .code "$tmp/body")" "query_too_long"
-expect "an owner member is 400" "$(find_as "$id_header" "$(jq -n --arg o "$email" '{q: "x1", owner: $o}')")" "400"
-expect "it is bad_request" "$(jq -r .code "$tmp/body")" "bad_request"
+expect "it is query_too_long" "$(rpc_error_code "$tmp/body")" "query_too_long"
+# The body is typed (`SearchThreadsRequest`) and a member the type does not name is dropped before the handler sees it, where the
+# route refused it with 400 `bad_request`: an `owner` member is no refusal any more, the search is the person's own.
+expect "an owner member is dropped: the search is the person's own (200)" "$(find_as "$id_header" "$(jq -n --arg o "$email" '{q: "x1", owner: $o}')")" "200"
 expect "a limit out of range is 400" "$(find_as "$id_header" '{"q":"xx","limit":51}')" "400"
 expect "a cursor that is nobody's is 400" "$(find_as "$id_header" '{"q":"xx","cursor":"nonsense"}')" "400"
-expect "it is bad_cursor" "$(jq -r .code "$tmp/body")" "bad_cursor"
-expect "a body that is not JSON is 415" "$(search_call "$id_header" 'q=xx' text/plain)" "415"
+expect "it is bad_cursor" "$(rpc_error_code "$tmp/body")" "bad_cursor"
+# "a body that is not JSON is 415" is gone: the body of a procedure is a member of a JSON object, never a media type of its own.
 # no bearer token: the edge or the identity layer answers before the route is reached, so there is no limit to wait for
-expect "without a sign-in it is 401" \
-  "$(curl -sS --max-time 60 -o /dev/null -w '%{http_code}' -X POST "$base/api/search/threads" -H 'content-type: application/json' -d '{"q":"xx"}')" "401"
+expect "without a sign-in it is 401" "$(rpc_http -H '' searchThreads body:='{"q":"xx"}')" "401"
 
 echo "== pages: a cursor is for its own request"
 page=$(lookup "$(jq -n --arg q "$common" '{q: $q, limit: 1}')" || true)
@@ -317,7 +308,7 @@ expect "so is one with another filter" "$(find_as "$id_header" "$(jq -n --arg q 
 
 echo "== a deleted thread is gone at once"
 expect "thread three is found by its words" "$(ids_of "$(lookup "$(jq -n --arg q "${run}tide" '{q: $q}')")")" "$t3"
-expect "deleting it is 204" "$(call "$id_header" DELETE "/api/threads/$t3")" "204"
+expect "deleting it is 200 (204 on the route)" "$(call "$id_header" deleteThread threadId="$t3")" "200"
 expect "its words find nothing" "$(ids_of "$(lookup "$(jq -n --arg q "${run}tide" '{q: $q}')")")" ""
 # the fork has its parent's title, which holds the common word: rank 2, and the newest
 expect "nor does the word it shared" "$(ids_of "$(lookup "$(jq -n --arg q "$common" '{q: $q}')")")" "$fork,$t1,$t2"
@@ -327,14 +318,12 @@ limited=0
 _n=0
 while [ "$_n" -lt 60 ] && [ "$limited" -eq 0 ]; do
   _n=$((_n + 1))
-  _code=$(curl -sS --max-time 60 -D "$tmp/burst-headers" -o "$tmp/burst-body" -w '%{http_code}' -X POST "$base/api/search/threads" \
-    -H "$id_header" -H 'content-type: application/json' -d '{"q":"burst"}')
+  _code=$(RPC_BODY=$tmp/burst-body rpc_http searchThreads body:='{"q":"burst"}')
   [ "$_code" != 429 ] || limited=1
 done
 expect "a burst of searches is limited" "$limited" "1"
-expect "the 429 is rate_limited" "$(jq -r .code "$tmp/burst-body")" "rate_limited"
-expect "and says when to try again" \
-  "$(tr -d '\r' <"$tmp/burst-headers" | sed -n 's/^[Rr]etry-[Aa]fter: *//p' | head -n 1 | grep -c '^[1-9][0-9]*$')" "1"
+expect "the 429 is rate_limited" "$(rpc_error_code "$tmp/burst-body")" "rate_limited"
+# "and says when to try again" (the `Retry-After` header) is gone: an RPC error has no headers of its own.
 
 echo "== the log"
 if command -v docker >/dev/null 2>&1 && docker compose ps -q "$service" >/dev/null 2>&1 && [ -n "$(docker compose ps -q "$service" 2>/dev/null)" ]; then

@@ -333,7 +333,6 @@ async fn a_registry_that_is_down_leaves_the_static_agents_and_the_ui_can_say_so(
         )
         .await;
     assert_eq!(response.status().as_u16(), 503);
-    assert!(response.headers().contains_key("retry-after"));
     let (status, _) = chat.agui_capabilities("platform-coder").await;
     assert_eq!(status, 503);
 

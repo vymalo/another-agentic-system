@@ -11,6 +11,7 @@ import {
   THREAD_URL,
   threadList,
 } from "./helpers";
+import { call } from "./rpc";
 
 /*
  * Forking a chat (ADR 0029, web/DESIGN.md "Fork and branch"): "Fork from here" under a finished
@@ -33,7 +34,7 @@ const threadIdOf = (url: string) => new URL(url).pathname.split("/").pop() as st
 
 /** A thread's resource, as the mock says it. */
 async function resource(page: Page, id: string) {
-  const res = await page.request.get(`/api/threads/${id}`);
+  const res = await call(page.request, "getThread", { threadId: id });
   expect(res.status()).toBe(200);
   return (await res.json()) as {
     lastSeq: number;
@@ -125,7 +126,7 @@ test("while the turn is going on it cannot be forked, and the button says why; o
   // a click does nothing: no request is made
   let requested = false;
   page.on("request", (r) => {
-    if (r.url().endsWith("/fork")) requested = true;
+    if (r.url().endsWith("/rpc/procedure.forkThread")) requested = true;
   });
   await forkButton(page).click({ force: true });
   expect(requested).toBe(false);
@@ -234,7 +235,7 @@ test("a refusal because the turn is not over is shown as a message, and the chat
 }) => {
   await startThread(page, "echo first");
   await expect(badge(page)).toHaveText("Done");
-  await page.route("**/api/threads/*/fork", (route) =>
+  await page.route("**/rpc/procedure.forkThread", (route) =>
     route.fulfill({
       status: 409,
       contentType: "application/problem+json",

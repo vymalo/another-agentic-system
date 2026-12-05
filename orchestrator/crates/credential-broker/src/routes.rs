@@ -1,7 +1,7 @@
 //! The broker's internal run routes (ADR 0084 decisions 1, 2, 5 and 6).
 //!
 //! Four routes, served on the broker's **internal listener only** (the chart and the NetworkPolicy
-//! are ANR-147b; they are not in `docs/api/chat-api.yaml`, and a test here holds that):
+//! are ANR-147b; they are in no schema of `orchestrator/schema`, and a test here holds that):
 //!
 //! | Route | Caller | Answer |
 //! |---|---|---|

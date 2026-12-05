@@ -15,6 +15,8 @@ import { OWN_CATALOG, UI_CATALOG_PROP } from "@/features/chat/lib/a2ui/catalog";
 import { SessionBanner } from "@/features/session/components/session-banner";
 import { resetSessionState, SIGNED_IN_CHANNEL, sessionStatus } from "@/lib/api/session-refresh";
 import { uuidv7 } from "@/lib/uuid";
+import { overRpc } from "../../../../mock/rpc-client";
+import { routeKey } from "../../../../mock/rpc-keys";
 import { createMockServer } from "../../../../mock/server";
 
 /*
@@ -37,6 +39,8 @@ let navigation: { go: (url: string) => void };
 const server = createMockServer({ stepMs: 5, keepaliveMs: 1000 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 /** Every request the app made: `METHOD path?query status`. */
 let calls: string[] = [];
@@ -67,7 +71,7 @@ beforeAll(async () => {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(request ? request.url : String(abs(String(input))));
     const method = request?.method ?? init?.method ?? "GET";
-    const key = `${method} ${url.pathname}`;
+    const key = await routeKey(request, method, url.pathname);
     if (failing && key === failing.key) {
       calls.push(`${key} ${failing.status}`);
       return new Response(
@@ -105,13 +109,13 @@ type Profile = "user" | "admin" | "read-only" | "limited" | "no-access";
 /** Makes the app's requests those of a session that is `profile`; returns its cookie, for the test's own. */
 async function as(profile: Profile): Promise<string> {
   const session = `dom-roles-${++sessions}`;
-  await realFetch(`${base}/__mock/config?me=${profile}&session=${session}`, { method: "POST" });
+  await mockFetch(`${base}/__mock/config?me=${profile}&session=${session}`, { method: "POST" });
   cookie = `mock-registry=${session}`;
   return cookie;
 }
 
 beforeEach(async () => {
-  await realFetch(`${base}/__mock/reset`, { method: "POST" });
+  await mockFetch(`${base}/__mock/reset`, { method: "POST" });
   Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true, writable: true });
   window.localStorage.clear();
   window.sessionStorage.clear();
@@ -143,7 +147,7 @@ async function makeThread(
   { agent = "reviewer", as: who = "", catalog = false } = {},
 ): Promise<string> {
   const threadId = uuidv7();
-  const res = await realFetch(`${base}/agui/agents/${agent}`, {
+  const res = await mockFetch(`${base}/agui/agents/${agent}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -186,7 +190,10 @@ describe("GET /api/me", () => {
     const id = await makeThread("echo once");
     shell(id);
     await waitFor(() => expect(stateBadge().textContent).toBe("Done"));
-    expect(calls.filter((c) => c.startsWith("GET /api/me"))).toEqual(["GET /api/me 200"]);
+    // the answer comes through the procedure's own round trip: wait for it, then count
+    await waitFor(() =>
+      expect(calls.filter((c) => c.startsWith("GET /api/me"))).toEqual(["GET /api/me 200"]),
+    );
   });
 
   it("a person who may do everything sees the page as before roles", async () => {
@@ -203,7 +210,7 @@ describe("GET /api/me", () => {
     // a role that may not write: with `GET /api/me` failing the page does not know, so the box is
     // there, and the server's own words answer a send
     const id = await makeThread("echo viewed");
-    await realFetch(`${base}/__mock/owner?thread=${id}&owner=viewer@example.com`, {
+    await mockFetch(`${base}/__mock/owner?thread=${id}&owner=viewer@example.com`, {
       method: "POST",
     });
     await as("read-only");
@@ -248,7 +255,7 @@ describe("another person's thread", () => {
 describe("a thread the person may read and not change", () => {
   it("a role without thread.write: no box, no write action, the export stays", async () => {
     const id = await makeThread("echo viewed");
-    await realFetch(`${base}/__mock/owner?thread=${id}&owner=viewer@example.com`, {
+    await mockFetch(`${base}/__mock/owner?thread=${id}&owner=viewer@example.com`, {
       method: "POST",
     });
     await as("read-only");
@@ -280,7 +287,7 @@ describe("a thread the person may read and not change", () => {
 
   it("the agent menu does not offer to continue with another agent", async () => {
     const id = await makeThread("echo viewed");
-    await realFetch(`${base}/__mock/owner?thread=${id}&owner=viewer@example.com`, {
+    await mockFetch(`${base}/__mock/owner?thread=${id}&owner=viewer@example.com`, {
       method: "POST",
     });
     await as("read-only");
@@ -296,7 +303,7 @@ describe("a thread the person may read and not change", () => {
 
   it("the card's actions are off, and the card says why", async () => {
     const id = await makeThread("choices now", { catalog: true });
-    await realFetch(`${base}/__mock/owner?thread=${id}&owner=viewer@example.com`, {
+    await mockFetch(`${base}/__mock/owner?thread=${id}&owner=viewer@example.com`, {
       method: "POST",
     });
     await as("read-only");
@@ -315,7 +322,7 @@ describe("a thread the person may read and not change", () => {
 
   it("a thread of an agent the roles may not invoke is read-only too, and says which", async () => {
     const id = await makeThread("echo coder", { agent: "adam" });
-    await realFetch(`${base}/__mock/owner?thread=${id}&owner=limited@example.com`, {
+    await mockFetch(`${base}/__mock/owner?thread=${id}&owner=limited@example.com`, {
       method: "POST",
     });
     await as("limited");
@@ -471,7 +478,7 @@ describe("a 401: the session has expired", () => {
     expect(go).not.toHaveBeenCalled();
 
     // the popup signs the session in (the issuer approves) and its last page says so
-    await realFetch(`${base}/oauth2/start?rd=/signed-in`, {
+    await mockFetch(`${base}/oauth2/start?rd=/signed-in`, {
       headers: { cookie },
       redirect: "manual",
     });

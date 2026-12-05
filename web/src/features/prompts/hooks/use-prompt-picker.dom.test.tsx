@@ -15,7 +15,7 @@ const client = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/api/client", async () => ({
   ...(await vi.importActual<typeof import("@/lib/api/client")>("@/lib/api/client")),
-  api: client,
+  api: (await import("../../../../mock/rpc-legacy-api")).legacyApi(client),
 }));
 
 import { usePromptPicker } from "./use-prompt-picker";
@@ -119,7 +119,8 @@ describe("reading the list", () => {
     await waitFor(() => expect(hook.result.current.state.status).toBe("ready"));
     expect(client.GET).toHaveBeenCalledTimes(3);
     expect(client.GET.mock.calls.map((c) => c[1])).toEqual([
-      { params: { query: {} } },
+      // the first page names no cursor, so it has no parameter at all
+      undefined,
       { params: { query: { cursor: "p-1" } } },
       { params: { query: { cursor: "p-2" } } },
     ]);

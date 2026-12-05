@@ -1,7 +1,11 @@
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { connect, frames } from "./agui-client";
+import { overRpc } from "./rpc-client";
 import { createMockServer } from "./server";
+
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes' words, sent as their procedures. */
+const fetch = overRpc();
 
 /*
  * `POST /__mock/long-thread`: a finished thread of many turns made at once, which the web's specs open to measure

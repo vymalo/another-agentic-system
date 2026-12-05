@@ -49,12 +49,12 @@
 		}
 	}
 
-	# The AG-UI replay and follow of a shared thread (a server-sent event stream: no buffering of the response).
-	@publicAgui {
-		method GET HEAD
-		path /agui/public/shared/*
+	# The public procedures (ADR 0125, `POST /public/rpc/procedure.<name>`): a public link, its history and its stream (no buffering of the response).
+	@publicRpc {
+		method POST
+		path /public/rpc/*
 	}
-	handle @publicAgui {
+	handle @publicRpc {
 		reverse_proxy orchestrator:8080 {
 			header_up -Authorization
 			header_up -X-Auth-Request-Email
@@ -123,10 +123,11 @@
 		}
 	}
 
-	# The AG-UI run route: a streaming POST, so no buffering of the response either. The REQUEST is
-	# buffered (`request_buffers`, here and on /mcp and /webhooks/*): see the note at the end of this file. `forward_auth` sends no
-	# body to oauth2-proxy (its request is a GET), so the body is still there for this proxy.
-	handle /agui/* {
+	# The chat API (ADR 0125): `POST /rpc/procedure.<name>`, behind sign-in. A stream (`runAgent`, the connects) is a streaming POST, so no
+	# buffering of the response either. The REQUEST is buffered (`request_buffers`, here and on /mcp and /webhooks/*): see the note at
+	# the end of this file. `forward_auth` sends no body to oauth2-proxy (its request is a GET), so the body is still there for this proxy.
+	# `/agui/*` is no route of the orchestrator any more (a 404 behind sign-in); it is listed until the web calls `/rpc` alone.
+	handle /rpc/* {
 		# The client's Authorization header is dropped and replaced by the one oauth2-proxy answers with, or the request is refused here.
 		forward_auth oauth2-proxy:4180 {
 			uri /oauth2/auth

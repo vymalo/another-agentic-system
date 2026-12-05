@@ -17,8 +17,8 @@
 # `with_no_suggestions_task_nobody_is_asked_and_no_row_is_written` in crates/app/tests/suggestions.rs rather than
 # here, because it needs a second stack rather than a second message.
 #
-# The script speaks what the web speaks (docs/api/agui.md): one POST /agui/agents/{agentId} per message, the thread
-# from GET /api/threads/{id}, the log from GET /api/threads/{id}/export and a fork from POST /api/threads/{id}/fork.
+# The script speaks what the web speaks (docs/api/agui.md): one runAgent {agentId} per message, the thread
+# from getThread, the log from GET /api/threads/{id}/export and a fork from forkThread.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
 #   * "hi": the thread ends `done`, then one `thread_suggested` appears for that job with three suggestions, each at
@@ -47,6 +47,8 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 auth=${AUTH_EMAIL:-dev@example.com}
 id_header=$(sh "$here/auth-header.sh" "$auth")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 # The orchestrator's own model calls carry the person's signed prompt and make none for a thread whose latest message has none (ADR 0123):
 # the runs are sent as the signing client (`auth.signingClients`), the same person, with the envelope of dev/prompt-envelope.py.
 sign_header=$(OIDC_AZP=dev-signing sh "$here/auth-header.sh" "$auth")
@@ -81,16 +83,14 @@ say() { # say AGENT THREAD TEXT: one run (a message), to its end, signed as the 
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
   _env=$(python3 -I "$here/prompt-envelope.py" "$1" "$2" "$_msg" "$3" | sed -n 1p)
-  curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-    "$base/agui/agents/$1" -H "$sign_header" -H "Prompt-User-Signature: $_env" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+  rpc_frames_code "$tmp/run.frames" -t "$timeout" -H "$sign_header" runAgent agentId="$1" body:="$_input" promptUserSignature="$_env" 2>"$tmp/err"
 }
 
 wait_state() { # wait_state THREAD: the thread's state once it stops moving
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(api GET "/api/threads/$1" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' || true)
     case $_state in done | blocked | failed | cancelled) break ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then break; fi
     sleep 1
@@ -120,8 +120,10 @@ asked() { # asked: what mock-suggestions was asked, one JSON body per line, olde
 card_of() { # card_of THREAD: the vymalo.suggestions card's content from the thread's replay, as JSON, or empty
   # The suggestions come after the job's final answer, so they ride a producer-initiated run of their own rather than
   # the message's run: the replay of the thread is where a screen sees them.
-  curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' \
-    "$base/agui/threads/$1/connect" 2>/dev/null | sed -n 's/^data: *//p' |
+  # The replay of the stream of the thread, ended once it is done (`mode` run): an RPC stream comes back as one array when it has ended,
+  # so a read cut at a time limit, as the SSE read was, would hold nothing (and the live follow of a thread that is not `run` lasts
+  # the stream's lifetime).
+  rpc_events connectThread threadId="$1" mode=run 2>/dev/null |
     jq -sc '[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .activityType == "vymalo.suggestions") | .content] | last // empty' \
     2>/dev/null || true
 }
@@ -133,7 +135,7 @@ if [ "$code" = 200 ]; then ok "journal reset: $model"; else bad "journal reset: 
 a=$(uuid)
 echo "thread $a (hi)"
 code=$(say chat "$a" "hi")
-if [ "$code" != 200 ]; then bad "POST /agui/agents/chat answered HTTP ${code:-none}: $(head -c 300 "$tmp/err")"; finish; fi
+if [ "$code" != 200 ]; then bad "runAgent chat answered HTTP ${code:-none}: $(head -c 300 "$tmp/err")"; finish; fi
 state=$(wait_state "$a")
 if [ "$state" = "done" ]; then ok "hi: the thread ended done (the chat answered)"; else bad "hi: the thread ended '${state:-unknown}', want done"; fi
 
@@ -171,7 +173,7 @@ if printf '%s' "$prompt" | grep -qi 'language'; then ok "hi: the prompt names th
 b=$(uuid)
 echo "thread $b ([mock:suggestions-slow] hi)"
 code=$(say chat "$b" "[mock:suggestions-slow] hi")
-if [ "$code" != 200 ]; then bad "slow: POST /agui/agents/chat answered HTTP ${code:-none}"; finish; fi
+if [ "$code" != 200 ]; then bad "slow: runAgent chat answered HTTP ${code:-none}"; finish; fi
 state=$(wait_state "$b")
 if [ "$state" = "done" ]; then ok "slow: the thread still ended done"; else bad "slow: the thread ended '${state:-unknown}', want done"; fi
 if [ "$(suggestions_of "$b" | wc -l | tr -d ' ')" = 0 ]; then ok "slow: no thread_suggested (the model was too slow)"; else bad "slow: the log holds a thread_suggested although the model timed out"; fi
@@ -179,13 +181,13 @@ errors=$(api GET "/api/threads/$b/export" 2>/dev/null | jq -r '[.events[] | sele
 if [ "$errors" = 0 ]; then ok "slow: and no error in its log"; else bad "slow: the log holds $errors error event(s)"; fi
 
 # --- a fork inherits none --------------------------------------------------------------------------------
-forked=$(api POST "/api/threads/$a/fork" '{"after": 1}' 2>/dev/null | jq -r '.id // empty' 2>/dev/null || true)
+forked=$(rpc forkThread threadId="$a" body:='{"after": 1}' 2>/dev/null | jq -r '.id // empty' 2>/dev/null || true)
 if [ -n "$forked" ]; then
   # A fork copies the parent's log verbatim, the parent's thread_suggested included; what the contract
   # promises is that the fork's OWN jobs ask again, so the count grows by exactly one when its job ends.
   before=$(suggestions_of "$forked" | wc -l | tr -d ' ')
   code=$(say chat "$forked" "hi again")
-  if [ "$code" != 200 ]; then bad "fork: POST /agui/agents/chat answered HTTP ${code:-none}"; finish; fi
+  if [ "$code" != 200 ]; then bad "fork: runAgent chat answered HTTP ${code:-none}"; finish; fi
   state=$(wait_state "$forked")
   if [ "$state" = "done" ]; then ok "fork: its own message ended done"; else bad "fork: ended '${state:-unknown}', want done"; fi
   if wait_suggestions "$forked" "$((before + 1))"; then
@@ -194,7 +196,7 @@ if [ -n "$forked" ]; then
     bad "fork: no thread_suggested of its own within ${timeout}s (had $before)"
   fi
 else
-  bad "fork: POST /api/threads/$a/fork answered no id"
+  bad "fork: forkThread $a answered no id"
 fi
 
 finish

@@ -1,4 +1,4 @@
-import type { components } from "@/lib/api/schema";
+import type { Event as EventType, ThreadExport as ExportType } from "@/lib/api/types";
 import { answerLines, choicesOf, readAnswers, readNote } from "./a2ui/choices";
 import { placeholderOf, SurfaceLog } from "./a2ui/placeholder";
 
@@ -11,8 +11,8 @@ import { placeholderOf, SurfaceLog } from "./a2ui/placeholder";
  * (a heading, an HTML block, an open code fence). The page holds the wording below to the code: `thread-markdown.test.ts` reads it.
  */
 
-type ThreadExport = components["schemas"]["ThreadExport"];
-type Event = components["schemas"]["Event"];
+type ThreadExport = ExportType;
+type Event = EventType;
 type Rec = Record<string, unknown>;
 
 const isRecord = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);

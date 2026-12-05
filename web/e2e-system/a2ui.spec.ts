@@ -30,8 +30,8 @@ test("a surface from the agent is drawn, and its button reaches the agent as an 
   // the agent's question is open (an interrupt): the button answers it, with no message
   const posts: Record<string, unknown>[] = [];
   page.on("request", (r) => {
-    if (r.method() === "POST" && r.url().includes("/agui/agents/")) {
-      posts.push(r.postDataJSON() as Record<string, unknown>);
+    if (r.method() === "POST" && r.url().includes("/rpc/procedure.runAgent")) {
+      posts.push((r.postDataJSON() as { body: Record<string, unknown> }).body);
     }
   });
   await go.click();

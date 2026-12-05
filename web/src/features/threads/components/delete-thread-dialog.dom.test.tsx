@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ApiThread } from "@/lib/api/types";
 import { uuidv7 } from "@/lib/uuid";
+import { overRpc } from "../../../../mock/rpc-client";
+import { routeKey } from "../../../../mock/rpc-keys";
 import { createMockServer } from "../../../../mock/server";
 
 /*
@@ -19,6 +21,8 @@ let DeleteThreadDialog: typeof import("./delete-thread-dialog").DeleteThreadDial
 const server = createMockServer({ stepMs: 5, keepaliveMs: 50 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 let cookie = "";
 /** Every call the dialog made: `METHOD path status`. */
@@ -40,7 +44,7 @@ beforeAll(async () => {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(request ? request.url : String(abs(String(input))));
     const method = request?.method ?? init?.method ?? "GET";
-    const key = `${method} ${url.pathname.replace(/[0-9a-f-]{36}/, ":id")}`;
+    const key = (await routeKey(request, method, url.pathname)).replace(/[0-9a-f-]{36}/, ":id");
     const status = faked[key];
     if (status !== undefined) {
       calls.push(`${key} ${status}`);
@@ -73,7 +77,7 @@ let people = 0;
 async function aPerson(me: "user" | "read-only" = "user") {
   const session = `dialog-${++people}`;
   const user = `dialog${people}@example.com`;
-  await realFetch(`${base}/__mock/config?me=${me}&user=${user}&session=${session}`, {
+  await mockFetch(`${base}/__mock/config?me=${me}&user=${user}&session=${session}`, {
     method: "POST",
   });
   cookie = `mock-registry=${session}`;
@@ -85,13 +89,13 @@ afterEach(async () => {
   calls = [];
   faked = {};
   cookie = "";
-  await realFetch(`${base}/__mock/reset`, { method: "POST" });
+  await mockFetch(`${base}/__mock/reset`, { method: "POST" });
 });
 
 /** A thread of the current person: run to its end, or (`slow`) still working. */
 async function threadOf(text: string, agent = "reviewer"): Promise<ApiThread> {
   const threadId = uuidv7();
-  const res = await realFetch(`${base}/agui/agents/${agent}`, {
+  const res = await mockFetch(`${base}/agui/agents/${agent}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream", cookie },
     body: JSON.stringify({
@@ -115,18 +119,18 @@ async function threadOf(text: string, agent = "reviewer"): Promise<ApiThread> {
   } else {
     await res.text();
   }
-  const got = await realFetch(`${base}/api/threads/${threadId}`, { headers: { cookie } });
+  const got = await mockFetch(`${base}/api/threads/${threadId}`, { headers: { cookie } });
   return (await got.json()) as ApiThread;
 }
 
 const stateOf = async (id: string) =>
   (
     (await (
-      await realFetch(`${base}/api/threads/${id}`, { headers: { cookie } })
+      await mockFetch(`${base}/api/threads/${id}`, { headers: { cookie } })
     ).json()) as ApiThread
   ).state;
 const exists = async (id: string) =>
-  (await realFetch(`${base}/api/threads/${id}`, { headers: { cookie } })).status === 200;
+  (await mockFetch(`${base}/api/threads/${id}`, { headers: { cookie } })).status === 200;
 
 const FAST = { pollMs: 10, giveUpMs: 3000 };
 
@@ -179,7 +183,7 @@ describe("deleting a chat that is not working", () => {
     const { onErased } = open(thread);
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(onErased).toHaveBeenCalledWith(thread.id));
-    expect(calls.filter((c) => c.startsWith("DELETE"))).toEqual(["DELETE /api/threads/:id 204"]);
+    expect(calls.filter((c) => c.startsWith("DELETE"))).toEqual(["DELETE /api/threads/:id 200"]);
     expect(await exists(thread.id)).toBe(false);
   });
 
@@ -197,7 +201,7 @@ describe("deleting a chat that is not working", () => {
   it("treats a 404 as already gone: the list drops it and no error is shown", async () => {
     await aPerson();
     const thread = await threadOf("echo gone");
-    await realFetch(`${base}/api/threads/${thread.id}`, { method: "DELETE", headers: { cookie } });
+    await mockFetch(`${base}/api/threads/${thread.id}`, { method: "DELETE", headers: { cookie } });
     const { onErased } = open(thread);
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(onErased).toHaveBeenCalledWith(thread.id));
@@ -210,7 +214,7 @@ describe("deleting a chat that is not working", () => {
     // a thread the viewer owns: made by the default person and handed over by the test
     cookie = "";
     const made = await threadOf("echo held");
-    await realFetch(`${base}/__mock/owner?thread=${made.id}&owner=dialog${people}@example.com`, {
+    await mockFetch(`${base}/__mock/owner?thread=${made.id}&owner=dialog${people}@example.com`, {
       method: "POST",
     });
     cookie = viewer;
@@ -274,7 +278,7 @@ describe("deleting a chat that works: Stop and delete", () => {
     await screen.findByRole("status");
     await waitFor(() => expect(onErased).toHaveBeenCalledWith(thread.id), { timeout: 5000 });
     const writes = calls.filter((c) => !c.startsWith("GET"));
-    expect(writes).toEqual(["POST /api/threads/:id/cancel 202", "DELETE /api/threads/:id 204"]);
+    expect(writes).toEqual(["POST /api/threads/:id/cancel 200", "DELETE /api/threads/:id 200"]);
     expect(await exists(thread.id)).toBe(false);
   });
 

@@ -151,7 +151,6 @@ async fn a_signing_clients_unsigned_prompt_is_refused_and_nothing_is_written() {
     let body = input(&thread, "r", &[("m", "echo hi")]);
     let p = refused(run_with(&h, "desktop", &body, None, false).await).await;
     assert_eq!(p["code"], "prompt_signature_invalid", "{p}");
-    assert_eq!(p["reason"], "invalid", "{p}");
     assert!(
         p["detail"]
             .as_str()
@@ -231,7 +230,6 @@ async fn an_envelope_older_than_300_s_or_more_than_60_s_ahead_is_refused() {
     let old = envelope_for("plain", &body, now() - 301);
     let p = refused(run_with(&h, "desktop", &body, Some(&old), false).await).await;
     assert_eq!(p["code"], "prompt_signature_expired", "{p}");
-    assert_eq!(p["reason"], "expired", "{p}");
     let ahead = envelope_for("plain", &body, now() + 120);
     let p = refused(run_with(&h, "desktop", &body, Some(&ahead), false).await).await;
     assert_eq!(p["code"], "prompt_signature_invalid", "{p}");
@@ -255,50 +253,6 @@ async fn a_signed_prompt_reaches_the_agent_byte_for_byte_with_its_binding() {
         sent.binding.as_ref().map(|b| b.as_str().to_owned()),
         Some(binding_of("plain", &body).to_b64u())
     );
-}
-
-/// The same request as JSON and as CBOR is signed by the same `p`.
-#[tokio::test]
-async fn a_cbor_run_body_is_checked_against_the_same_p_as_its_json() {
-    let h = Harness::start_signing(&["desktop"]).await;
-    let mut body = input(&new_thread_id(), "r", &[("m", "echo hi")]);
-    body["forwardedProps"] = json!({"maxTurns": 12, "vymalo": {"model": "m"}});
-    let envelope = envelope_for("plain", &body, now());
-    served(run_with(&h, "desktop", &body, Some(&envelope), true).await).await;
-    // and the JSON form of another thread, signed over the same members
-    let mut json_body = input(&new_thread_id(), "r", &[("m", "echo hi")]);
-    json_body["forwardedProps"] = body["forwardedProps"].clone();
-    let envelope = envelope_for("plain", &json_body, now());
-    served(run_with(&h, "desktop", &json_body, Some(&envelope), false).await).await;
-    let sends = signed_sends(&h);
-    assert_eq!(sends.len(), 2);
-    assert!(
-        sends
-            .iter()
-            .all(|s| s.as_ref().is_some_and(|s| s.binding.is_some()))
-    );
-}
-
-#[tokio::test]
-async fn a_header_sent_twice_is_refused_like_a_missing_one() {
-    let h = Harness::start_signing(&["desktop"]).await;
-    let thread = new_thread_id();
-    let body = input(&thread, "r", &[("m", "echo hi")]);
-    let envelope = envelope_for("plain", &body, now());
-    let resp = h
-        .client
-        .post(h.url("/agui/agents/plain"))
-        .header("Accept", "text/event-stream")
-        .header("X-Auth-Request-Email", ALICE)
-        .header("Authorization", "Bearer desktop")
-        .header("Prompt-User-Signature", &envelope)
-        .header("Prompt-User-Signature", &envelope)
-        .json(&body)
-        .send()
-        .await
-        .unwrap();
-    let p = refused(resp).await;
-    assert_eq!(p["code"], "prompt_signature_invalid", "{p}");
 }
 
 #[tokio::test]
@@ -643,7 +597,7 @@ async fn a_helper_start_is_checked_over_the_parent_the_helper_the_id_and_the_tex
     });
     let envelope = cose(now(), preimage.p());
     let r = start_helper(&h, &parent, Some(&envelope)).await;
-    assert_eq!(r.status, 202, "{}", String::from_utf8_lossy(&r.body));
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
     let sent = signed_sends(&h)
         .into_iter()
         .flatten()

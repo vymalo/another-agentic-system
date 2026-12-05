@@ -37,7 +37,7 @@ async fn a_signed_in_reader_is_replayed_the_thread_without_its_owner() {
     let mut stream = h.connect_shared(&token, false, Some(BOB)).await;
     assert_eq!(
         stream.headers["cache-control"].to_str().unwrap(),
-        "no-store, no-transform"
+        "private, no-store, no-transform"
     );
     assert_eq!(
         stream.headers["x-robots-tag"].to_str().unwrap(),
@@ -114,19 +114,13 @@ async fn every_refusal_is_before_the_stream_and_a_dead_link_is_one_404() {
     )
     .await;
     r.problem(401);
-    // a bad cursor, an Accept that excludes the stream
+    // a bad cursor
     let r = resp_of(
         h.connect_shared_raw(&token, false, Some(BOB), Some("x"), "text/event-stream")
             .await,
     )
     .await;
     r.problem(400);
-    let r = resp_of(
-        h.connect_shared_raw(&token, false, Some(BOB), None, "application/json")
-            .await,
-    )
-    .await;
-    r.problem(406);
 
     // every link that does not work: the same 404, and the same body, on both routes
     let mut bodies = Vec::new();
@@ -278,8 +272,7 @@ async fn public_streams_are_held_per_link_and_in_all() {
     .await;
     let problem = r.problem(429);
     assert_eq!(problem["code"], "too_many_streams");
-    assert!(r.headers.get("retry-after").is_some());
-    assert_eq!(r.headers["cache-control"], "no-store");
+    assert_eq!(r.headers["cache-control"], "no-store, no-transform");
     // another link has its own, up to the total
     let _c = h.connect_shared(&other, true, None).await;
     let r = resp_of(

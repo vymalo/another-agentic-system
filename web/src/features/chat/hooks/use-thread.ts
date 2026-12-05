@@ -29,11 +29,7 @@ export function useThreadMeta(threadId: string | null): ThreadMeta {
 
   const fetchThread = useCallback(async () => {
     if (threadId === null) return;
-    const {
-      data,
-      error: err,
-      response,
-    } = await api.GET("/api/threads/{threadId}", { params: { path: { threadId } } });
+    const { data, error: err, response } = await api.getThread({ threadId });
     if (data) {
       setThread(data);
       setError(null);

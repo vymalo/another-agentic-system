@@ -15,6 +15,8 @@ orch-ports = { workspace = true, features = ["testkit"] }
 orch-app.workspace = true
 orch-api.workspace = true
 orch-surface-agui.workspace = true
+# The client of the instance: the calls of the old REST and AG-UI routes, sent as the procedures that replaced them (ADR 0125).
+orch-rpc = { workspace = true, features = ["testing"] }
 # The receiving side of a signed request, for the fake tool server that verifies what the relay sends (ADR 0080).
 orch-signed-request = { workspace = true, features = ["verify"] }
 a2a-lf.workspace = true

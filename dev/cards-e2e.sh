@@ -12,8 +12,8 @@
 #
 #   docker compose --profile app up -d --build --wait
 #
-# The script speaks AG-UI, as the web does (docs/api/agui.md): one POST /agui/agents/researcher per run, the thread's
-# state from GET /api/threads/{id}, its frames from GET /agui/threads/{id}/connect?mode=run, its log from
+# The script speaks AG-UI, as the web does (docs/api/agui.md): one runAgent researcher per run, the thread's
+# state from getThread, its frames from connectThread, mode run, its log from
 # GET /api/threads/{id}/export. The catalog it sends is the one the web ships, read from
 # web/src/features/chat/lib/a2ui/catalog/catalog.json and catalog.lock.json (`forwardedProps["vymalo.uiCatalog"]`).
 # The researcher's model is `mock-researcher` (dev/wiremock/model/mappings/researcher-cards.json): a question that
@@ -24,7 +24,7 @@
 # It prints one ok or FAIL line per check and exits 1 if any failed:
 #   * the screen's catalog is a `ui-catalog/v2` document (its `protocolVersion` is "1.0") and what its lock says (the digest
 #     computed here with jq and sha256sum), the researcher is
-#     listed by GET /api/agents and its card lists A2UI v1.0 (with inline catalogs), ui-catalog/v2 and thread-tools/v1;
+#     listed by listAgents and its card lists A2UI v1.0 (with inline catalogs), ui-catalog/v2 and thread-tools/v1;
 #   * RUN 1, "[mock:cards] what is async rust?" with the catalog (version 9): RUN_FINISHED, the thread `done`; one agent
 #     message that names the three links; exactly one `a2ui-surface`, whose operations all say `"version": "1.0"` and whose
 #     `createSurface` names the screen's catalogId, whose components
@@ -63,6 +63,8 @@ base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 model=${MOCK_MODEL_URL:-http://127.0.0.1:${MOCK_MODEL_PORT:-8094}}
 model=${model%/}
 search=${MOCK_MCP_SEARCH_URL:-http://127.0.0.1:${MOCK_MCP_SEARCH_PORT:-8096}}
@@ -100,10 +102,6 @@ api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2
 }
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
-
-sse_events() { # sse_events FILE: the AG-UI events of a saved SSE response, one JSON per line
-  sed -n 's/^data: *//p' "$1"
-}
 
 sha256_hex() { # the SHA-256 of stdin, as 64 lower-case hex digits
   if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d ' ' -f 1; else shasum -a 256 | cut -d ' ' -f 1; fi
@@ -150,15 +148,15 @@ if [ -z "$expected" ] || [ "$expected" = null ]; then
 fi
 
 # --- the agent and its card -------------------------------------------------------------------------------
-if agents=$(api GET /api/agents 2>"$tmp/err"); then
+if agents=$(rpc listAgents 2>"$tmp/err"); then
   if printf '%s' "$agents" | jq -e 'any(.[]; .id == "researcher")' >/dev/null 2>&1; then
-    ok "GET /api/agents lists researcher"
+    ok "listAgents lists researcher"
   else
-    bad "GET /api/agents does not list researcher (agents: $(printf '%s' "$agents" | jq -c '[.[].id]'))"
+    bad "listAgents does not list researcher (agents: $(printf '%s' "$agents" | jq -c '[.[].id]'))"
     finish
   fi
 else
-  bad "GET /api/agents: $(head -c 300 "$tmp/err") $agents"
+  bad "listAgents: $(head -c 300 "$tmp/err") $agents"
   finish
 fi
 a2ui_uri=https://a2ui.org/a2a-extension/a2ui/v1.0
@@ -199,37 +197,34 @@ n=0
 #   events    the file holding every frame of the thread so far (a JSON array)
 stream() {
   _deadline=$(( $(date +%s) + timeout ))
-  _code=$(curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-    "$base/agui/agents/researcher" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' --data-binary "@$1" 2>"$tmp/err" || true)
+  _code=$(rpc_frames_code "$tmp/run.frames" -t "$timeout" runAgent agentId=researcher body:=@"$1" 2>"$tmp/err")
   if [ "$_code" != 200 ]; then
-    bad "$2: POST /agui/agents/researcher answered HTTP ${_code:-none}: $(head -c 300 "$tmp/err") $(head -c 400 "$tmp/run.sse" 2>/dev/null)"
+    bad "$2: runAgent researcher answered HTTP ${_code:-none}: $(head -c 300 "$tmp/err") $(head -c 400 "$tmp/run.frames" 2>/dev/null)"
     finish
   fi
-  outcome=$(sse_events "$tmp/run.sse" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
+  outcome=$(rpc_events_of "$tmp/run.frames" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
     | if . == null then "" elif .type == "RUN_ERROR" then "error: \(.code // "")" else (.outcome.type // "success") end' 2>/dev/null || true)
   # The words of each assistant message as a client keeps them, the messages joined with a space. Since adam-rs cf6ddbb the
   # answer is shown while it is written (text-stream/v1, docs/api/agui.md, "Live text"): the run stream holds it as several
   # deltas, a live one continuing from its `metadata["vymalo.live"].offset` (UTF-16 code units; the mock's words are ASCII, so
   # they are jq's string positions) and the log's final one completing the same message, so deltas are not joined by a space.
-  said=$(sse_events "$tmp/run.sse" | jq -rs 'reduce .[] as $f ({order: [], text: {}};
+  said=$(rpc_events_of "$tmp/run.frames" | jq -rs 'reduce .[] as $f ({order: [], text: {}};
       if $f.type == "TEXT_MESSAGE_START" and $f.role == "assistant" then
         (if (.text | has($f.messageId)) then . else (.order += [$f.messageId] | .text[$f.messageId] = "") end)
       elif $f.type == "TEXT_MESSAGE_CONTENT" and (.text | has($f.messageId)) then
         .text[$f.messageId] |= ((if $f.metadata["vymalo.live"].offset != null then .[0:$f.metadata["vymalo.live"].offset] else . end) + $f.delta)
       else . end)
     | [.order[] as $id | .text[$id]] | join(" ")' 2>/dev/null || true)
-  messages=$(sse_events "$tmp/run.sse" | jq -rs '[.[] | select(.type == "TEXT_MESSAGE_START" and .role == "assistant")] | length' 2>/dev/null || echo '?')
+  messages=$(rpc_events_of "$tmp/run.frames" | jq -rs '[.[] | select(.type == "TEXT_MESSAGE_START" and .role == "assistant")] | length' 2>/dev/null || echo '?')
   state=
   while :; do
-    state=$(api GET "/api/threads/$thread" 2>/dev/null | jq -r '.state // empty' || true)
+    state=$(rpc getThread threadId="$thread" 2>/dev/null | jq -r '.state // empty' || true)
     case $state in done | blocked | failed | cancelled) break ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then break; fi
     sleep 2
   done
   events=$tmp/events.json
-  curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' \
-    "$base/agui/threads/$thread/connect?mode=run" 2>/dev/null | sed -n 's/^data: *//p' | jq -s '.' > "$events" 2>/dev/null ||
+  rpc_events connectThread threadId="$thread" mode=run 2>/dev/null | jq -s '.' > "$events" 2>/dev/null ||
     echo '[]' > "$events"
   echo "$2: the researcher said: ${said:-<nothing>}"
 }

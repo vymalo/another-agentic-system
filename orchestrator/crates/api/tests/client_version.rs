@@ -17,7 +17,7 @@ use tokio::task::JoinHandle;
 
 struct Server {
     base: String,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     _idp: TestIdp,
     task: JoinHandle<()>,
 }
@@ -63,7 +63,7 @@ async fn serve(min: Option<&str>) -> Server {
     });
     Server {
         base: format!("http://{addr}"),
-        client: reqwest::Client::builder().no_proxy().build().unwrap(),
+        client: orch_rpc::testing::Client::new(),
         _idp: idp,
         task,
     }

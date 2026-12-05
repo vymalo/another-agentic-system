@@ -74,7 +74,7 @@ test("the agent chosen in the menu is the one the first message goes to", async 
   await chooseAgent(page, "Reviewer");
   await page.getByLabel("Message", { exact: true }).fill("Review please");
   const request = page.waitForRequest(
-    (r) => r.method() === "POST" && new URL(r.url()).pathname === "/agui/agents/reviewer",
+    (r) => r.url().endsWith("/rpc/procedure.runAgent") && r.postDataJSON().agentId === "reviewer",
   );
   await page.getByRole("button", { name: "Send" }).click();
   await request;

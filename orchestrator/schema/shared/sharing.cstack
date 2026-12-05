@@ -1,0 +1,54 @@
+// Types the signed-in schema (chat.cstack) and the public one (public.cstack) both use:
+// a shared thread, and what it is made of. Imported by both; it holds no procedure.
+
+enum ShareVisibility {
+  internal
+  public
+}
+
+enum ThreadState {
+  queued
+  working
+  verifying
+  blocked
+  done
+  failed
+  cancelled
+}
+
+enum CheckSource {
+  ci
+  agent_checks
+  verifier
+}
+
+/// The agent a thread or a message talks to, and its release.
+type AgentTarget {
+  agentId String
+  release String?
+}
+
+/// The job ledger's view of a thread under an active gate.
+type ThreadJob {
+  number Int?
+  attempt Int
+  maxAttempts Int
+  gate CheckSource[]
+  sha String?
+}
+
+/// A thread as a reader of its share link sees it. Timestamps are RFC 3339 text.
+type SharedThread {
+  id String
+  title String
+  description String?
+  target AgentTarget
+  agentName String?
+  state ThreadState
+  job ThreadJob?
+  lastSeq Int
+  visibility ShareVisibility
+  isOwner Boolean
+  createdAt String
+  updatedAt String
+}

@@ -12,7 +12,7 @@
 # a Caddyfile that passes /webhooks/* on without an identity. It does not need the `app` profile's
 # coder: only the default services and the orchestrator, edge and web of the profile.
 #
-# What it checks, in one run (a run is one POST /agui/agents/{agentId}, streamed until it ends):
+# What it checks, in one run (a run is one runAgent, streamed until it ends):
 #
 #   1. a report with a wrong signature, and one with a stale timestamp, are 401 (nothing is stored);
 #   2. the job waits: the mock says `red-once`, pushes commit 1111111 and completes, and the thread is
@@ -52,6 +52,10 @@ AGENT_ID=${AGENT_ID:-mock-coder-ci}
 AUTH_EMAIL=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$AUTH_EMAIL")
+export RPC_AUTH="$id_header"
+export RPC_BASE="$BASE_URL"
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 TIMEOUT=${TIMEOUT:-90}
 here=$(cd "$(dirname "$0")" && pwd)
 fail=0
@@ -76,20 +80,16 @@ expect() { # expect DESCRIPTION ACTUAL EXPECTED
   fi
 }
 
-api() { # api PATH: GET on the resource API
-  curl -fsS -H "$id_header" "$BASE_URL$1"
-}
-
 # ci ARGS...: play CI (dev/ci-webhook.sh) against the same base URL; prints its one status line.
 ci() { BASE_URL=$BASE_URL sh "$here/ci-webhook.sh" "$@" | head -n 1; }
 
 # wait_for DESCRIPTION JQ_EXPR EXPECTED: polls the thread until the jq expression over
-# /api/threads/{id} gives EXPECTED, or TIMEOUT passes.
+# getThread gives EXPECTED, or TIMEOUT passes.
 wait_for() {
   n=0
   limit=$((TIMEOUT * 5))
   while :; do
-    got=$(api "/api/threads/$THREAD" 2>/dev/null | jq -r "$2" 2>/dev/null || true)
+    got=$(rpc getThread threadId="$THREAD" 2>/dev/null | jq -r "$2" 2>/dev/null || true)
     [ "$got" != "$3" ] || { echo "ok    $1"; return 0; }
     n=$((n + 1))
     if [ "$n" -ge "$limit" ]; then
@@ -103,11 +103,11 @@ wait_for() {
 }
 
 echo "== the agent is there, gated on ci"
-agents=$(api /api/agents | jq -r --arg id "$AGENT_ID" '[.[].id] | index($id) != null')
-expect "GET /api/agents lists $AGENT_ID" "$agents" "true"
+agents=$(rpc listAgents | jq -r --arg id "$AGENT_ID" '[.[].id] | index($id) != null')
+expect "listAgents lists $AGENT_ID" "$agents" "true"
 
 echo "== this database has not run the script before"
-used=$(api "/api/threads?limit=100" | jq -r --arg agent "$AGENT_ID" --arg a "$FIRST" --arg b "$SECOND" '[.[] | select(.target.agentId == $agent and (.job.sha == $a or .job.sha == $b))] | length' 2>/dev/null || echo 0)
+used=$(rpc listThreads limit:=100 | jq -r --arg agent "$AGENT_ID" --arg a "$FIRST" --arg b "$SECOND" '[.[] | select(.target.agentId == $agent and (.job.sha == $a or .job.sha == $b))] | length' 2>/dev/null || echo 0)
 if [ "${used:-0}" != 0 ] && [ "${CI_E2E_FORCE:-}" != 1 ]; then
   echo "SKIP  a thread of $AGENT_ID in this database already pushed one of the two commits this script reports on, and a commit belongs to the first job that pushed it." >&2
   echo "      Reset the stack to run it again: docker compose --profile app down -v && docker compose --profile app up -d --build --wait" >&2
@@ -127,13 +127,11 @@ input=$(jq -n --arg thread "$THREAD" --arg run "$(uuid)" --arg msg "$(uuid)" '{
   threadId: $thread, runId: $run, state: {}, tools: [], context: [],
   messages: [{id: $msg, role: "user", content: "red-once fix the login"}], forwardedProps: {}}')
 # The run stays open while the job is queued, working or verifying, so it is left running.
-curl -sS -N --max-time $((TIMEOUT * 4)) -o "$tmp/run.sse" -X POST "$BASE_URL/agui/agents/$AGENT_ID" \
-  -H "$id_header" -H 'content-type: application/json' -H 'accept: text/event-stream' \
-  -d "$input" >/dev/null 2>&1 &
+rpc_frames -t $((TIMEOUT * 4)) runAgent agentId="$AGENT_ID" body:="$input" >"$tmp/run.frames" 2>/dev/null &
 run_pid=$!
 wait_for "attempt 1 pushed a commit and the thread is verifying" '[.state, .job.sha[0:7]] | join(" ")' "verifying 1111111" || exit 1
 expect "the gate is ci, attempt 1 of 3" \
-  "$(api "/api/threads/$THREAD" | jq -r '[(.job.gate | join("+")), .job.attempt, .job.maxAttempts] | join(" ")')" "ci 1 3"
+  "$(rpc getThread threadId="$THREAD" | jq -r '[(.job.gate | join("+")), .job.attempt, .job.maxAttempts] | join(" ")')" "ci 1 3"
 
 echo "== a red report sends the agent back"
 # The rework prompt quotes the report's summary as a finding, and the mock chooses its answer by the
@@ -146,12 +144,12 @@ wait_for "attempt 2 pushed commit 2222222 and the thread is verifying again" \
 echo "== a report about the old commit changes nothing"
 expect "the report is accepted" "$(ci --sha "$FIRST" --conclusion success | cut -d' ' -f1-2)" "HTTP 202"
 sleep 2
-expect "the thread is still verifying" "$(api "/api/threads/$THREAD" | jq -r '[.state, .job.attempt] | join(" ")')" "verifying 2"
+expect "the thread is still verifying" "$(rpc getThread threadId="$THREAD" | jq -r '[.state, .job.attempt] | join(" ")')" "verifying 2"
 
 echo "== a check the gate does not name cannot decide, even for the new commit"
 expect "the report is accepted" "$(ci --sha "$SECOND" --name docs --conclusion skipped | cut -d' ' -f1-2)" "HTTP 202"
 sleep 2
-expect "the thread is still verifying" "$(api "/api/threads/$THREAD" | jq -r '[.state, .job.attempt] | join(" ")')" "verifying 2"
+expect "the thread is still verifying" "$(rpc getThread threadId="$THREAD" | jq -r '[.state, .job.attempt] | join(" ")')" "verifying 2"
 
 echo "== a green report for the new commit ends the job"
 # The delivery id is not signed, so it is not what makes a report one report: the same timestamp and
@@ -176,13 +174,12 @@ if kill -0 "$run_pid" 2>/dev/null; then
   fail=1
 else
   run_pid=
-  outcome=$(sed -n 's/^data: *//p' "$tmp/run.sse" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last | if . == null then "none" elif .type == "RUN_ERROR" then "error \(.code)" else "finished \(.outcome.type // "success")" end')
+  outcome=$(rpc_events_of "$tmp/run.frames" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last | if . == null then "none" elif .type == "RUN_ERROR" then "error \(.code)" else "finished \(.outcome.type // "success")" end')
   expect "the run ended RUN_FINISHED (success)" "$outcome" "finished success"
 fi
 
 echo "== the chat shows every report as a card"
-curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' \
-  "$BASE_URL/agui/threads/$THREAD/connect?mode=run" 2>/dev/null | sed -n 's/^data: *//p' | jq -s '.' >"$tmp/events.json" || echo '[]' >"$tmp/events.json"
+rpc_events connectThread threadId="$THREAD" mode=run 2>/dev/null | jq -s '.' >"$tmp/events.json" || echo '[]' >"$tmp/events.json"
 expect "the vymalo.ci cards, in order: red, the old commit's report, the unnamed check, green" \
   "$(jq -r '[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .activityType == "vymalo.ci") | "\(.content.shortSha)=\(.content.conclusion)"] | join(",")' "$tmp/events.json")" \
   "1111111=failure,1111111=success,2222222=skipped,2222222=success"

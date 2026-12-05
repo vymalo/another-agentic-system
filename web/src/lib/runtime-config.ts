@@ -7,7 +7,7 @@
  *   apiOrigin     where the API is, `https://chat.example.com` (the desktop and mobile apps, whose own
  *                 origin is `tauri://localhost`). Absent: the page's own origin.
  *   clientId      the public OAuth client this build signs in as (`another-agentic-desktop`), in place of the
- *                 one `GET /api/public/auth` names (the browser web's). The issuer and the scope stay the
+ *                 one `getPublicAuth` names (the browser web's). The issuer and the scope stay the
  *                 orchestrator's: its tokens are what it verifies.
  *   signIn        `redirect` (the browser: a full-page redirect and back to `/auth/callback`), `loopback`
  *                 (the desktop app: the system browser and a listener on 127.0.0.1, RFC 8252), or
@@ -92,9 +92,14 @@ const pageOrigin = (): string | undefined =>
 /** The origin the API is at: the configured one, else the page's own. */
 export const apiOrigin = (): string | undefined => runtimeConfig().apiOrigin ?? pageOrigin();
 
-/** The API's routes: the resource API and AG-UI. */
+/**
+ * The API's routes: the procedures (`/rpc/procedure.<name>`, and `/public/rpc/procedure.<name>` outside the identity layer,
+ * ADR 0125) and the routes that stay plain HTTP (`/api/...`: the export, the kept files, the attachment upload).
+ */
 export const isApiPath = (pathname: string): boolean =>
-  pathname.startsWith("/api/") || pathname.startsWith("/agui/");
+  pathname.startsWith("/rpc/") ||
+  pathname.startsWith("/public/rpc/") ||
+  pathname.startsWith("/api/");
 
 /** Whether a request the clients made with a path of this page goes to another origin (`atApi`). */
 function elsewhere(request: Request): string | undefined {
@@ -111,7 +116,7 @@ function elsewhere(request: Request): string | undefined {
 }
 
 /**
- * A request the clients made with a path of this page (`/api/...`, `/agui/...`), sent to the API's origin
+ * A request the clients made with a path of this page (`/rpc/...`, `/api/...`), sent to the API's origin
  * when that is another one; any other request as it is. The body is read and sent again (a request whose
  * body is a stream cannot be given a new URL without it), and so are the headers and the signal.
  */
@@ -131,7 +136,7 @@ export async function atApi(request: Request): Promise<Request> {
   });
 }
 
-/** The URL of an API path, at the API's origin (`/api/public/auth`, a file's `href`). */
+/** The URL of an API path, at the API's origin (a file's `href`). */
 export function apiUrl(path: string): string {
   const configured = runtimeConfig().apiOrigin;
   return configured && path.startsWith("/") ? `${configured}${path}` : path;

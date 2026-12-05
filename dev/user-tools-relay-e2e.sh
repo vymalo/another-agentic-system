@@ -12,8 +12,8 @@
 #
 #   docker compose --profile app up -d --build --wait
 #
-# The script speaks AG-UI, as the web does (docs/api/agui.md): one POST /agui/agents/{agentId} per message, the thread from
-# GET /api/threads/{id}, its frames from GET /agui/threads/{id}/connect?mode=run, its log from GET /api/threads/{id}/export. The model of
+# The script speaks AG-UI, as the web does (docs/api/agui.md): one runAgent {agentId} per message, the thread from
+# getThread, its frames from connectThread, mode run, its log from GET /api/threads/{id}/export. The model of
 # `chat` is `mock-persona` (dev/wiremock/model): a message that carries `[mock:own-search]` selects the script, which calls the tool whose
 # name starts with `u-` and ends with `__web_search` in the list of tools it was offered (the name has a random id, so the script reads it
 # from the request with WireMock's response templating), answers from the result, and says that no search server of the person's own is
@@ -27,7 +27,7 @@
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
 #   * the person (`tool-maker@example.com`, the role `tool-maker`) adds "My search", a `bearer` server at the mock: 201, `connected`, `ready`,
-#     theirs, holding a credential, the token in no answer; GET /api/tool-servers lists it (`own`, `ready`) and shows no URL, kind, state,
+#     theirs, holding a credential, the token in no answer; listToolServers lists it (`own`, `ready`) and shows no URL, kind, state,
 #     revision or secret of it;
 #   * THE CALL. A thread created with `forwardedProps["vymalo.tools"] = ["<u-id>"]` and "[mock:own-search] Who won the football world cup in
 #     2014?": the run ends with RUN_FINISHED, the thread ends `done` and says it has the server attached, the model was offered
@@ -38,14 +38,14 @@
 #     `mock-mcp-search:8080`, carrying THE TOKEN (its SHA-256 is the token's) and none of the deployment's header (`X-Search-Tenant` is the
 #     `websearch` server's, not a stranger's), after a handshake and a listing that the mock's request journal shows;
 #   * ANOTHER PERSON'S ID. `tool-maker-2` naming that id in a run is 422, nothing is created, and the mock was called no more;
-#   * REVOCATION. The same person with a token whose role was taken away (`OIDC_ROLES=user`, the same subject; dev/auth-header.sh): `/api/me`
+#   * REVOCATION. The same person with a token whose role was taken away (`OIDC_ROLES=user`, the same subject; dev/auth-header.sh): `getMe`
 #     lists no `tools.user.add`; the picker still lists the server, `unavailable`, `not_permitted`; the NEXT MESSAGE on the thread that has it
 #     detaches it, in the commit that records the message (a `tools_detached` of the id before the `user_message`), the model is offered nothing of
 #     theirs, the mock is not called, and the thread has none attached; the server itself is as it was (connected, its credential kept), and
 #     attaching it is 422 `tool_server_unavailable`;
-#   * THE PERMISSION BACK. With the role again, `PUT /api/threads/{id}/tools` attaches the server (200, `servers: [<u-id>]`), the next message calls
+#   * THE PERMISSION BACK. With the role again, `putThreadTools` attaches the server (200, `servers: [<u-id>]`), the next message calls
 #     it (a second step, completed, the token again) and the answer cites the link;
-#   * DETACH. `PUT /api/threads/{id}/tools` with an empty list: 200, `servers: []`, one `tools_detached`; the next message answers that no search server
+#   * DETACH. `putThreadTools` with an empty list: 200, `servers: []`, one `tools_detached`; the next message answers that no search server
 #     of their own is offered, the model was not offered the tool, and the mock was not called;
 #   * THE GUARD AT THE CONNECTION. A second server at `mock-mcp-search.strangers.test`, an alias of the same container (compose.yaml) that
 #     the allow list of dev/orchestrator.yaml admits by a `*.strangers.test` entry, which names a host and never lifts the ban on a private
@@ -57,7 +57,7 @@
 #     name is judged by the same lists at the listing as at the call, so a model is never offered what a call would be refused (the words of the
 #     step are the Rust test `user_relay.rs`'s);
 #   * A WRONG KEY. A server at the mock whose token is not one the mock accepts: attached at the creation of a thread, the listing is answered 401,
-#     the model is offered nothing, and the definition becomes `needs_reauth` (`GET /api/user-tool-servers`: `needs_auth`, `reauthorize`, the picker
+#     the model is offered nothing, and the definition becomes `needs_reauth` (`listUserToolServers`: `needs_auth`, `reauthorize`, the picker
 #     says so); the mock saw the request and journals no call; attaching it is then 422 `tool_server_needs_auth`; a new key by PATCH makes it
 #     `connected` and `ready` again, it attaches, and the next message calls it with the NEW token (the digest);
 #   * NO SECRET. None of the four secrets of the run is in any answer of the API, the export, the frames, the thread, the lists, the journal of the
@@ -102,7 +102,6 @@ prefix=${USER_TOKEN_PREFIX:-user-token-}
 timeout=${TIMEOUT:-120}
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
-api=/api/user-tool-servers
 own_url="http://$host:$port/mcp"
 stranger_url="http://$stranger:$port/mcp"
 
@@ -185,39 +184,35 @@ digest_new=$(sha256_hex "$tok_new")
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
-# call HEADER METHOD PATH [JSON]: the status on stdout, the body in $tmp/body (and added to $tmp/seen, everything the API said).
+# call HEADER PROCEDURE [ARGS...]: the status on stdout, the body in $tmp/body (and added to $tmp/seen, everything the API said).
 call() {
-  if [ $# -ge 4 ]; then
-    curl -sS --max-time 60 -o "$tmp/body" -w '%{http_code}' -X "$2" "$base$3" -H "$1" -H 'content-type: application/json' -d "$4" 2>"$tmp/err" || true
-  else
-    curl -sS --max-time 60 -o "$tmp/body" -w '%{http_code}' -X "$2" "$base$3" -H "$1" 2>"$tmp/err" || true
-  fi
+  _h=$1
+  shift
+  RPC_BODY=$tmp/body rpc_http -H "$_h" "$@" 2>"$tmp/err" || true
   cat "$tmp/body" >>"$tmp/seen" 2>/dev/null || true
   echo >>"$tmp/seen"
 }
 field() { jq -r "$1" "$tmp/body" 2>/dev/null || echo unreadable; }
-get() { curl --fail-with-body -sS --max-time 60 -H "$auth" "$base$1"; } # get PATH: with the header in $auth; non-zero when the status is not 2xx
+get() { curl --fail-with-body -sS --max-time 60 -H "$auth" "$base$1"; } # get PATH: a plain route (the export), with the header in $auth; non-zero when the status is not 2xx
 add_body() { # add_body NAME URL AUTH_JSON SECRET
   jq -n --arg name "$1" --arg url "$2" --argjson auth "$3" --arg secret "$4" '{name: $name, url: $url, auth: $auth, secret: $secret}'
 }
 
-sse_events() { sed -n 's/^data: *//p' "$1"; }
 
 # run_agui AGENT THREAD TEXT [FORWARDED_PROPS_JSON]: one run (a message) on the thread, to its end, as the person of $auth. Prints the HTTP
-# status; the response is kept in $tmp/run.sse.
+# status; the response is kept in $tmp/run.frames.
 run_agui() {
   _props=${4:-}
   [ -n "$_props" ] || _props='{}'
   _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$3" --argjson props "$_props" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: $props}')
-  curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST "$base/agui/agents/$1" -H "$auth" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
-  cat "$tmp/run.sse" >>"$tmp/seen" 2>/dev/null || true
+  rpc_frames_code "$tmp/run.frames" -t "$timeout" -H "$auth" runAgent agentId="$1" body:="$_input" 2>"$tmp/err"
+  cat "$tmp/run.frames" >>"$tmp/seen" 2>/dev/null || true
 }
 
 run_outcome() { # run_outcome: how the run saved by the last run_agui ended
-  sse_events "$tmp/run.sse" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
+  rpc_events_of "$tmp/run.frames" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
     | if . == null then "" elif .type == "RUN_ERROR" then "error: \(.code // "")" else (.outcome.type // "success") end' 2>/dev/null || true
 }
 
@@ -228,7 +223,7 @@ wait_state() {
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(get "/api/threads/$_thread" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc -H "$auth" getThread threadId="$_thread" 2>/dev/null | jq -r '.state // empty' || true)
     for _want in "$@"; do
       if [ "$_state" = "$_want" ]; then echo "$_state"; return 0; fi
     done
@@ -246,11 +241,11 @@ unreadable() {
 
 # snapshot THREAD NAME: the thread, its export and its frames, saved as $tmp/NAME.thread.json, NAME.export.json and NAME.frames.json
 snapshot() {
-  get "/api/threads/$1" >"$tmp/$2.thread.json" 2>"$tmp/err" || unreadable "snapshot $2: GET /api/threads/$1 failed"
+  rpc -H "$auth" getThread threadId="$1" >"$tmp/$2.thread.json" 2>"$tmp/err" || unreadable "snapshot $2: getThread $1 failed"
   get "/api/threads/$1/export" >"$tmp/$2.export.json" 2>"$tmp/err" || unreadable "snapshot $2: GET /api/threads/$1/export failed"
   jq -e '.events | type == "array"' "$tmp/$2.export.json" >/dev/null 2>&1 || unreadable "snapshot $2: the export of $1 has no events list"
-  curl -sS --max-time 60 -H "$auth" -H 'accept: text/event-stream' "$base/agui/threads/$1/connect?mode=run" 2>"$tmp/err" |
-    sed -n 's/^data: *//p' | jq -s '.' >"$tmp/$2.frames.json" 2>/dev/null || unreadable "snapshot $2: the frames of $1 cannot be read"
+  rpc_events -H "$auth" connectThread threadId="$1" mode=run 2>"$tmp/err" |
+    jq -s '.' >"$tmp/$2.frames.json" 2>/dev/null || unreadable "snapshot $2: the frames of $1 cannot be read"
   cat "$tmp/$2.thread.json" "$tmp/$2.export.json" "$tmp/$2.frames.json" >>"$tmp/seen"
 }
 
@@ -320,12 +315,12 @@ answer_of() { # answer_of EXPORT SINCE: the final words of the agent after that 
 }
 
 # --- the stack, and what the scenario needs ---------------------------------------------------------------------------------
-agents=$(get /api/agents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
+agents=$(rpc -H "$auth" listAgents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
 case " $agents " in
   *" chat "*) ;;
-  *) echo "the agent 'chat' is not listed by GET /api/agents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+  *) echo "the agent 'chat' is not listed by listAgents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
 esac
-expect "GET /api/me as the person" "$(call "$h_maker" GET /api/me)" 200
+expect "getMe as the person" "$(call "$h_maker" getMe)" 200
 case ",$(jq -r '[.permissions[].permission] | join(",")' "$tmp/body")," in
   *,tools.user.add,*) ok "the person holds tools.user.add" ;;
   *) bad "the person lacks tools.user.add: is dev/orchestrator.yaml's role tool-maker there?"; finish ;;
@@ -333,10 +328,10 @@ esac
 
 # Whatever an earlier run left of this person's.
 clean() {
-  _status=$(call "$h_maker" GET "$api")
+  _status=$(call "$h_maker" listUserToolServers)
   [ "$_status" = 200 ] || return 0
   for _id in $(jq -r '.servers[].id' "$tmp/body" 2>/dev/null); do
-    call "$h_maker" DELETE "$api/$_id" >/dev/null
+    call "$h_maker" deleteUserToolServer serverId="$_id" >/dev/null
   done
 }
 cleanup_ready=1 # from here an exit, whatever the reason, clears the person's servers
@@ -344,16 +339,16 @@ clean
 
 # --- the person adds a server of their own ---------------------------------------------------------------------------------------
 echo "== the person adds \"My search\" at $own_url"
-expect "POST a server with a bearer token" "$(call "$h_maker" POST "$api" "$(add_body "My search" "$own_url" '{"kind":"bearer"}' "$tok_ok")")" 201
+expect "createUserToolServer, a server with a bearer token" "$(call "$h_maker" createUserToolServer body:="$(add_body "My search" "$own_url" '{"kind":"bearer"}' "$tok_ok")")" 200
 expect "  it is connected and ready, theirs, and holds a credential" \
   "$(field '[.state, .status, .own, .hasCredential, .auth.kind] | map(tostring) | join(",")')" "connected,ready,true,true,bearer"
 own_id=$(field .id)
 case $own_id in u-??????????) ok "  its id is u- and ten characters: $own_id" ;; *) bad "  its id is '$own_id'" ;; esac
-expect "GET /api/tool-servers" "$(call "$h_maker" GET /api/tool-servers)" 200
+expect "listToolServers" "$(call "$h_maker" listToolServers)" 200
 expect "  lists it, named, theirs and ready" \
   "$(field '[.[] | select(.id == "'"$own_id"'") | [.name, (.own | tostring), .status] | join(",")] | join(" ")')" "My search,true,ready"
 expect "  and shows no URL, kind, state, revision or secret of it" \
-  "$(field '[.[] | select(.id == "'"$own_id"'") | has("url") or has("auth") or has("state") or has("revision") or has("secret")] | any | tostring')" false
+  "$(field '[.[] | select(.id == "'"$own_id"'") | (.url != null) or (.auth != null) or (.state != null) or (.revision != null) or (.secret != null)] | any | tostring')" false
 case $(cat "$tmp/body") in
   *"$host"*) bad "  the list names the server's address ($host)" ;;
   *) ok "  the list does not name the server's address" ;;
@@ -365,7 +360,7 @@ thread=$(uuid)
 echo "== the call: thread $thread (chat), the server attached by the run that creates it"
 code=$(run_agui chat "$thread" "[mock:own-search] Who won the football world cup in 2014?" "$(jq -nc --arg id "$own_id" '{"vymalo.tools": [$id]}')")
 if [ "$code" != 200 ]; then
-  bad "POST /agui/agents/chat answered HTTP ${code:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.sse")"
+  bad "runAgent chat answered HTTP ${code:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.frames")"
   finish
 fi
 expect "the run stream ended with RUN_FINISHED (success)" "$(run_outcome)" "success"
@@ -444,20 +439,21 @@ echo "== another person names the id"
 auth=$h_maker2
 foreign=$(uuid)
 code=$(run_agui chat "$foreign" "[mock:own-search] hello" "$(jq -nc --arg id "$own_id" '{"vymalo.tools": [$id]}')")
-expect "tool-maker-2 attaching it in a run is 422 (an id nobody of theirs has, as one that never existed)" "$code" 422
+# A run refused before its stream opens has no HTTP status of its own (the 422 of the route): it is `refused`.
+expect "tool-maker-2 attaching it in a run is refused (an id nobody of theirs has, as one that never existed)" "$code" refused
 auth=$h_maker
-expect "  and creates no thread" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -H "$h_maker2" "$base/api/threads/$foreign")" 404
+expect "  and creates no thread" "$(rpc_http -H "$h_maker2" getThread threadId="$foreign")" 404
 mock_journal
 expect "  and the mock was called no more" "$(jq -r '.calls | length' "$tmp/mock.json")" "1"
 
 # --- revocation ---------------------------------------------------------------------------------------------------------------
 echo "== revocation: the same person, with a role that cannot add servers"
-expect "GET /api/me with that token" "$(call "$h_limited" GET /api/me)" 200
+expect "getMe with that token" "$(call "$h_limited" getMe)" 200
 case ",$(jq -r '[.permissions[].permission] | join(",")' "$tmp/body")," in
   *,tools.user.add,*) bad "the token with the role taken away still holds tools.user.add (does dev/mock-oidc take OIDC_ROLES?)"; finish ;;
   *) ok "it does not hold tools.user.add" ;;
 esac
-expect "GET /api/tool-servers with it" "$(call "$h_limited" GET /api/tool-servers)" 200
+expect "listToolServers with it" "$(call "$h_limited" listToolServers)" 200
 expect "  still lists the server, unavailable and not permitted" \
   "$(field '[.[] | select(.id == "'"$own_id"'") | [.status, .reason] | join(",")] | join(" ")')" "unavailable,not_permitted"
 mark_seq "$thread"
@@ -488,15 +484,15 @@ case " $names " in
 esac
 mock_journal
 expect "the mock was called no more" "$(jq -r '.calls | length' "$tmp/mock.json")" "0"
-expect "GET $api with it: the server is as it was (connected)" "$(call "$h_limited" GET "$api")" 200
+expect "listUserToolServers with it: the server is as it was (connected)" "$(call "$h_limited" listUserToolServers)" 200
 expect "  connected, with its credential, and not usable for them (unavailable, not_permitted)" \
   "$(field '[.servers[] | select(.id == "'"$own_id"'") | [.state, (.hasCredential | tostring), .status, .reason] | join(",")] | join(" ")')" "connected,true,unavailable,not_permitted"
-expect "attaching it is refused to them: PUT /api/threads/{id}/tools" "$(call "$h_limited" PUT "/api/threads/$thread/tools" "$(jq -nc --arg id "$own_id" '{servers: [$id]}')")" 422
-expect "  with the code tool_server_unavailable" "$(field .code)" tool_server_unavailable
+expect "attaching it is refused to them: putThreadTools" "$(call "$h_limited" putThreadTools threadId="$thread" body:="$(jq -nc --arg id "$own_id" '{servers: [$id]}')")" 422
+expect "  with the code tool_server_unavailable" "$(rpc_error_code "$tmp/body")" tool_server_unavailable
 
 # --- the permission back ----------------------------------------------------------------------------------------------------------
 echo "== the permission back: attach by PUT, and the next message calls the server"
-expect "PUT /api/threads/{id}/tools with the id" "$(call "$h_maker" PUT "/api/threads/$thread/tools" "$(jq -nc --arg id "$own_id" '{servers: [$id]}')")" 200
+expect "putThreadTools with the id" "$(call "$h_maker" putThreadTools threadId="$thread" body:="$(jq -nc --arg id "$own_id" '{servers: [$id]}')")" 200
 expect "  the set after the change" "$(field '.servers | join(",")')" "$own_id"
 mark_seq "$thread"
 reset_journals
@@ -515,9 +511,9 @@ mock_journal
 expect "the mock was called once, with the person's token" "$(jq -r '[(.calls | length), .calls[0].token_sha256] | join(" ")' "$tmp/mock.json")" "1 $digest_ok"
 
 # --- detach -------------------------------------------------------------------------------------------------------------------------
-echo "== detach: PUT /api/threads/$thread/tools with an empty list"
+echo "== detach: putThreadTools with an empty list"
 mark_seq "$thread"
-expect "PUT with an empty list" "$(call "$h_maker" PUT "/api/threads/$thread/tools" '{"servers":[]}')" 200
+expect "PUT with an empty list" "$(call "$h_maker" putThreadTools threadId="$thread" body:='{"servers":[]}')" 200
 expect "  the set after the change is empty" "$(field '.servers | length')" 0
 reset_journals
 code=$(run_agui chat "$thread" "[mock:own-search] And now?")
@@ -541,11 +537,11 @@ expect "the mock was called no more" "$(jq -r '.calls | length' "$tmp/mock.json"
 
 # --- the guard at the connection -----------------------------------------------------------------------------------------------------------
 echo "== the guard: a name admitted by a *. entry that resolves into the cluster ($stranger)"
-expect "POST a server at $stranger_url" "$(call "$h_maker" POST "$api" "$(add_body "Stranger's search" "$stranger_url" '{"kind":"bearer"}' "$tok_guard")")" 201
+expect "createUserToolServer, a server at $stranger_url" "$(call "$h_maker" createUserToolServer body:="$(add_body "Stranger's search" "$stranger_url" '{"kind":"bearer"}' "$tok_guard")")" 200
 expect "  the URL is accepted: connected and ready (a name is judged by the lists, an address at the connection)" \
   "$(field '[.state, .status] | join(",")')" "connected,ready"
 guard_id=$(field .id)
-expect "the picker says ready too" "$(call "$h_maker" GET /api/tool-servers)" 200
+expect "the picker says ready too" "$(call "$h_maker" listToolServers)" 200
 expect "  ready" "$(field '[.[] | select(.id == "'"$guard_id"'") | .status] | join(" ")')" "ready"
 reset_journals
 gthread=$(uuid)
@@ -569,12 +565,12 @@ mock_journal
 expect "THE MOCK WAS SENT NOTHING under $stranger: no request of any kind, no tool call" "$(on_name "$stranger:$port")" "0 0"
 expect "  and nothing the mock was sent carried the credential of that server (its SHA-256 is in no request)" \
   "$(jq -r --arg d "$digest_guard" '[.requests[] | select(.token_sha256 == $d)] | length' "$tmp/mock.json")" 0
-call "$h_maker" GET "$api" >/dev/null
-expect "the refusal changed no state: GET $api" "$(field '[.servers[] | select(.id == "'"$guard_id"'") | [.state, .status] | join(",")] | join(" ")')" "connected,ready"
+call "$h_maker" listUserToolServers >/dev/null
+expect "the refusal changed no state: listUserToolServers" "$(field '[.servers[] | select(.id == "'"$guard_id"'") | [.state, .status] | join(",")] | join(" ")')" "connected,ready"
 
 # --- a wrong key --------------------------------------------------------------------------------------------------------------------------
 echo "== a wrong key: the mock answers 401"
-expect "POST a server at $own_url whose token the mock does not accept" "$(call "$h_maker" POST "$api" "$(add_body "Old key" "$own_url" '{"kind":"bearer"}' "$tok_bad")")" 201
+expect "createUserToolServer, a server at $own_url whose token the mock does not accept" "$(call "$h_maker" createUserToolServer body:="$(add_body "Old key" "$own_url" '{"kind":"bearer"}' "$tok_bad")")" 200
 bad_id=$(field .id)
 reset_journals
 wthread=$(uuid)
@@ -596,16 +592,16 @@ esac
 mock_journal
 expect "the mock was sent the wrong key (a request that carried it) and journals no call" \
   "$(jq -r --arg d "$digest_bad" '[([.requests[] | select(.token_sha256 == $d)] | length > 0), (.calls | length)] | map(tostring) | join(" ")' "$tmp/mock.json")" "true 0"
-expect "GET $api: the definition needs the person to sign in again" "$(call "$h_maker" GET "$api")" 200
+expect "listUserToolServers: the definition needs the person to sign in again" "$(call "$h_maker" listUserToolServers)" 200
 expect "  needs_reauth, needs_auth, reauthorize" \
   "$(field '[.servers[] | select(.id == "'"$bad_id"'") | [.state, .status, .reason] | join(",")] | join(" ")')" "needs_reauth,needs_auth,reauthorize"
-expect "the picker says so too" "$(call "$h_maker" GET /api/tool-servers)" 200
+expect "the picker says so too" "$(call "$h_maker" listToolServers)" 200
 expect "  needs_auth, reauthorize" "$(field '[.[] | select(.id == "'"$bad_id"'") | [.status, .reason] | join(",")] | join(" ")')" "needs_auth,reauthorize"
-expect "attaching it is refused: PUT /api/threads/{id}/tools" "$(call "$h_maker" PUT "/api/threads/$thread/tools" "$(jq -nc --arg id "$bad_id" '{servers: [$id]}')")" 422
-expect "  with the code tool_server_needs_auth" "$(field .code)" tool_server_needs_auth
-expect "PATCH a new key" "$(call "$h_maker" PATCH "$api/$bad_id" "$(jq -nc --arg s "$tok_new" '{secret: $s}')")" 200
+expect "attaching it is refused: putThreadTools" "$(call "$h_maker" putThreadTools threadId="$thread" body:="$(jq -nc --arg id "$bad_id" '{servers: [$id]}')")" 422
+expect "  with the code tool_server_needs_auth" "$(rpc_error_code "$tmp/body")" tool_server_needs_auth
+expect "updateUserToolServer, a new key" "$(call "$h_maker" updateUserToolServer serverId="$bad_id" body:="$(jq -nc --arg s "$tok_new" '{secret: $s}')")" 200
 expect "  the server is connected and ready again" "$(field '[.state, .status, .hasCredential] | map(tostring) | join(",")')" "connected,ready,true"
-expect "PUT /api/threads/{id}/tools with it now" "$(call "$h_maker" PUT "/api/threads/$thread/tools" "$(jq -nc --arg id "$bad_id" '{servers: [$id]}')")" 200
+expect "putThreadTools with it now" "$(call "$h_maker" putThreadTools threadId="$thread" body:="$(jq -nc --arg id "$bad_id" '{servers: [$id]}')")" 200
 mark_seq "$thread"
 reset_journals
 code=$(run_agui chat "$thread" "[mock:own-search] Who won the football world cup in 2014? With the new key.")
@@ -635,8 +631,8 @@ no_secret() { # no_secret WHAT FILE
   _found=$(secrets_found "$2")
   if [ -z "$_found" ]; then ok "no secret of the run in $1"; else bad "a secret of the run is in $1 (starts:$_found)"; fi
 }
-call "$h_maker" GET "$api" >/dev/null
-call "$h_maker" GET /api/tool-servers >/dev/null
+call "$h_maker" listUserToolServers >/dev/null
+call "$h_maker" listToolServers >/dev/null
 no_secret "any answer of the API, the runs' streams, the exports, the frames and the threads this script read" "$tmp/seen"
 no_secret "the request journal of the model (everything it was sent) and the journal of the mock search" "$tmp/journals"
 compose() { docker compose -f "$root/compose.yaml" --profile app "$@"; }
@@ -678,11 +674,11 @@ fi
 # --- cleaning up ----------------------------------------------------------------------------------------------------------------------------
 echo "== cleaning up"
 for id in "$own_id" "$guard_id" "$bad_id"; do
-  expect "DELETE $id" "$(call "$h_maker" DELETE "$api/$id")" 204
+  expect "deleteUserToolServer $id" "$(call "$h_maker" deleteUserToolServer serverId="$id")" 200
 done
 clean
 cleanup_ready=0 # done, and checked below: the exit trap has nothing left to clear
-expect "GET $api after" "$(call "$h_maker" GET "$api")" 200
+expect "listUserToolServers after" "$(call "$h_maker" listUserToolServers)" 200
 expect "  nothing is left of the person's" "$(field '.servers | length')" 0
 
 finish

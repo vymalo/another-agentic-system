@@ -3,14 +3,14 @@
 What the orchestrator says to the outside, one page per contract. The event log is the source of truth;
 every page below is a view of it or of a decision about it ([`../architecture.md`](../architecture.md)).
 
-Start with [`extensions.md`](extensions.md) for the A2A extensions, [`chat-api.yaml`](chat-api.yaml) for the resource API and [`agui.md`](agui.md) for the AG-UI binding; the icons are the legend under "Status icons" below.
+Start with [`extensions.md`](extensions.md) for the A2A extensions, [`chat.cstack`](../../orchestrator/schema/chat.cstack) and [`public.cstack`](../../orchestrator/schema/public.cstack) for the chat API and [`agui.md`](agui.md) for the AG-UI binding. The icons are the legend under "Status icons" below.
 
 ::: in-depth Every contract page: what it is, and its status
 
 | Page | What it is | Status |
 |---|---|---|
 | [`extensions.md`](extensions.md) | **Start here for the extensions:** every A2A extension this system defines in one table (URI, status, who defines and who uses it, what it is for), how they all work, and what a new page holds | Index of the pages below; the status of each is its own |
-| [`chat-api.yaml`](chat-api.yaml) | OpenAPI 3.1: the resource API (agents, threads, export, cancel, health) and the AG-UI operations, in 13 tags (one per operation) with examples for the main bodies | 🧪 experimental · Built |
+| [`chat.cstack`](../../orchestrator/schema/chat.cstack), [`public.cstack`](../../orchestrator/schema/public.cstack) | The chat API as CrateStack schemas ([ADR 0125](../architecture/09-architecture-decisions.md)): 48 procedures, and the Rust client `orch-sdk` generated from them. They replace the OpenAPI document | 🧪 experimental · Built (0.18) |
 | [`agui.md`](agui.md) | The AG-UI 1.0 binding: run, connect and capabilities, the log-to-AG-UI mapping, the `vymalo.*` schemas, A2UI | ✅ built · Built |
 | [`api-catalog.md`](api-catalog.md) | The public API catalogue at `/.well-known/api-catalog` (RFC 9727): a Linkset of the APIs, their documentation and their health endpoint, with no sign-in; the headers, the relations, the optional `catalog` section and the rules that keep an operator path out ([ADR 0117](../architecture/09-architecture-decisions.md)) | ✅ built · Built 2026-12-01; the edge does not route it yet |
 | [`webhooks.md`](webhooks.md) | CI results by webhook: the generic signed shape and the GitHub adapter | 🧪 experimental · Built |
@@ -28,7 +28,7 @@ Start with [`extensions.md`](extensions.md) for the A2A extensions, [`chat-api.y
 | [`message-text-v1.md`](message-text-v1.md) | What the text of an agent's answer may contain and how any client draws it: CommonMark and GFM, raw HTML never rendered, links and images, fenced code with an optional language (unknown ones plain), display math between `$$` lines (single `$` is a price), error and size rules | Contract written 2026-11-14 at the owner's request, from what the web draws; no second client yet |
 | [`thread-search-v1.md`](thread-search-v1.md) | Searching a person's own threads, for any client: what a word is and how it is folded, how a query is read, when a document matches, what is searched, the snippet and its UTF-16 offsets, the order and the refusals, with vectors (`examples/thread-search/`) that the Rust core and the web's mock server both pass ([ADR 0068](../architecture/09-architecture-decisions.md)) | 🧪 experimental · Contract written 2026-11-15; **built** (slice 7a, the orchestrator's `POST /api/search/threads`, and slice 7b, the web's box, 2026-11-15; [ADR 0068](../architecture/09-architecture-decisions.md), proposed); proven on mocks, and `dev/search-e2e.sh` passed in CI's `coder-e2e` job on `main` (run 45959707562, 2026-11-27) against the stack's mock agent `mock-coder`, not the pinned real agent image (*verified 2026-11-27* against `orchestrator/crates/api/src/search.rs`, `dev/search-e2e.sh` and that run) |
 | [`prompts-v1.md`](prompts-v1.md) | A person's prompt library, for any client: saved prompts with `{{variables}}` that are questions of the UI catalog, who sees a shared prompt (a role audience, no administrator exception, the author never named), what an answer is and the exact text a filled prompt becomes, the order of errors, with vectors (`examples/prompts/`) that the Rust core and the web's mock server both pass ([ADR 0070](../architecture/09-architecture-decisions.md)) | ⚠️ partial · Contract proposed 2026-11-15; built in the orchestrator and the mock, no web UI |
-| [`projects-v1.md`](projects-v1.md) | A project, for any client (proposed, nothing built): a workspace's repositories with their default branch and worktree switch, instructions read before the repositories' own, members, an access-tier ceiling and default, a default agent and model servers; a fixed home (cloud or local) and workspace; a chat's project fixed at its first message; what a chat is run with; vectors in `examples/projects/` ([ADR 0093](../architecture/09-architecture-decisions.md)) | 🚧 planned · Proposed 2026-11-24 ([ADR 0093](../architecture/09-architecture-decisions.md)); **nothing is built** (*verified 2026-11-27*: no `projects` route in `chat-api.yaml` and no `projectId` in `orchestrator/` or `web/src`) |
+| [`projects-v1.md`](projects-v1.md) | A project, for any client (proposed, nothing built): a workspace's repositories with their default branch and worktree switch, instructions read before the repositories' own, members, an access-tier ceiling and default, a default agent and model servers; a fixed home (cloud or local) and workspace; a chat's project fixed at its first message; what a chat is run with; vectors in `examples/projects/` ([ADR 0093](../architecture/09-architecture-decisions.md)) | 🚧 planned · Proposed 2026-11-24 ([ADR 0093](../architecture/09-architecture-decisions.md)); **nothing is built** (*verified 2026-11-27*: no `projects` route in `chat.cstack` and no `projectId` in `orchestrator/` or `web/src`) |
 | [`teams-v1.md`](teams-v1.md) | A person's team presets: saved teams of two to eight members, each an agent the person may use, who sees a preset (its owner only), the bounds and the order of errors ([ADR 0074](../architecture/09-architecture-decisions.md)) | ⚠️ partial · Contract written 2026-11-24; built in the orchestrator, no web UI |
 | [`attachments.md`](attachments.md) | A person's file sent from the browser in the same origin: `POST /api/threads/{threadId}/attachments`, raw bytes up to the deployment's `artifacts.maxFileBytes` (10 MiB by default), kept in the artifact store by content hash, read back through the artifact route by the thread's owner alone; the refusals and the client recipe ([ADR 0067](../architecture/09-architecture-decisions.md), slice 12 and its open question 9) | ⚠️ partial · Contract written 2026-11-24; **the route is built** on the recommendation of question 9 (the owner has not answered it); no web control and no message reference yet; the message side's decisions and planned contract are written (2026-11-28); of it only the transport to an agent is built, switched on nowhere |
 | [`notifications-v1.md`](notifications-v1.md) | Push notifications of a person's runs, for any client: the kinds, what a push carries on each channel (never a word of the thread), the device and settings routes, presence on the connect stream, the client recipe ([ADR 0077](../architecture/09-architecture-decisions.md)) | 🚧 planned · Contract proposed 2026-11-19; **nothing is built** |
@@ -53,11 +53,21 @@ The orchestrator reads the extensions of a live card into one closed set, and th
 each listed one under `custom` (see [`agui.md`](agui/reading-a-shared-thread.md#capabilities-document)), so the web can flag an agent that
 lacks one before the person sends a message that needs it.
 
-## CBOR
+## The chat API is CrateStack RPC
 
-Every JSON body of `chat-api.yaml` is also offered as `application/cbor` with the same schema (ADR 0102). Send
-`Content-Type: application/cbor` for a request and `Accept: application/cbor` for an answer; JSON is the default. Errors stay
-`application/problem+json`, and the event streams stay `text/event-stream`.
+Since 0.18 the orchestrator serves the chat API **only** as procedures ([ADR 0125](../architecture/09-architecture-decisions.md)),
+a hard cutover. The REST paths the pages below name are the handlers behind each procedure, not routes.
+
+- `POST /rpc/procedure.<name>` ([`chat.cstack`](../../orchestrator/schema/chat.cstack)) behind the identity layer;
+  `POST /public/rpc/procedure.<name>` ([`public.cstack`](../../orchestrator/schema/public.cstack)), no identity.
+- The arguments are one object. Path and query parameters and the headers `promptUserSignature` and `lastEventId` are members
+  named as before. The old JSON body is the member `body`. CBOR, JSON and compact keys are served.
+- An error is `{code, message}`; the old Problem's `code` leads the message (`thread_active: ...`).
+- `runAgent` and the three connects answer a stream of frames (`application/cbor-seq`, ADR 0118); a refusal before it is its one item.
+- Still plain routes: the probes, `/metrics`, the OAuth callback and client metadata, the export, the file upload, the downloads.
+
+Lost: the other members of a Problem (`at`, `offset`...), the headers of an answer (`Retry-After`), the status of a success
+(a success is `200`).
 
 ## Status icons
 

@@ -687,8 +687,8 @@ async fn the_route_needs_no_identity_and_the_rest_of_the_api_still_does() {
             .unwrap();
         assert_eq!(res.status(), 401, "{path}");
     }
-    let res = rig
-        .client
+    // (the old route is sent as the procedure that replaced it)
+    let res = orch_rpc::testing::Client::new()
         .get(format!("{}/api/agents", rig.base))
         .header("X-Auth-Request-Email", "alice@example.com")
         .send()

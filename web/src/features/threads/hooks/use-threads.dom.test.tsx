@@ -3,6 +3,8 @@ import type { AddressInfo } from "node:net";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { uuidv7 } from "@/lib/uuid";
+import { overRpc } from "../../../../mock/rpc-client";
+import { legacyCall } from "../../../../mock/rpc-keys";
 import { createMockServer } from "../../../../mock/server";
 
 /*
@@ -18,6 +20,8 @@ let useThreads: typeof import("./use-threads").useThreads;
 const server = createMockServer({ stepMs: 5, keepaliveMs: 50 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 /** The mock session the hook's requests carry (the cookie its browser would), so the list is the test's own. */
 let cookie = "";
@@ -40,9 +44,11 @@ beforeAll(async () => {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(request ? request.url : String(abs(String(input))));
     const method = request?.method ?? init?.method ?? "GET";
-    const key = `${method} ${url.pathname}`;
+    const legacy = await legacyCall(request, method, url.pathname);
+    const key = `${legacy.method} ${legacy.path}`;
+    const search = legacy.search || url.search;
     if (failing && key === failing.key) {
-      calls.push(`${key}${url.search} ${failing.status}`);
+      calls.push(`${key}${search} ${failing.status}`);
       const body = JSON.stringify({
         title: "Failure",
         status: failing.status,
@@ -58,7 +64,7 @@ beforeAll(async () => {
     const carried = new RealRequest(abs(input) as RequestInfo, init);
     if (cookie) carried.headers.set("cookie", cookie);
     const res = await realFetch(carried);
-    calls.push(`${key}${url.search} ${res.status}`);
+    calls.push(`${key}${search} ${res.status}`);
     return res;
   }) as typeof fetch;
   ({ useThreads } = await import("./use-threads"));
@@ -75,7 +81,7 @@ let people = 0;
 async function aPerson() {
   const session = `hook-${++people}`;
   const user = `hook${people}@example.com`;
-  await realFetch(`${base}/__mock/config?user=${user}&session=${session}`, { method: "POST" });
+  await mockFetch(`${base}/__mock/config?user=${user}&session=${session}`, { method: "POST" });
   cookie = `mock-registry=${session}`;
 }
 
@@ -85,13 +91,13 @@ afterEach(async () => {
   calls = [];
   failing = undefined;
   cookie = "";
-  await realFetch(`${base}/__mock/reset`, { method: "POST" });
+  await mockFetch(`${base}/__mock/reset`, { method: "POST" });
 });
 
 /** A thread of the current person, run to its end. */
 async function threadOf(text: string): Promise<string> {
   const threadId = uuidv7();
-  const res = await realFetch(`${base}/agui/agents/adam`, {
+  const res = await mockFetch(`${base}/agui/agents/adam`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream", cookie },
     body: JSON.stringify({
@@ -107,15 +113,15 @@ async function threadOf(text: string): Promise<string> {
 
 /** "Fork from here" on the first turn of a thread of the current person. */
 async function forkOf(parent: string): Promise<string> {
-  const exported = await realFetch(`${base}/api/threads/${parent}/export`, { headers: { cookie } });
+  const exported = await mockFetch(`${base}/api/threads/${parent}/export`, { headers: { cookie } });
   const log = (await exported.json()) as { events: { seq: number; kind: string }[] };
   const after = log.events.find((e) => e.kind === "user_message")?.seq ?? 1;
-  const res = await realFetch(`${base}/api/threads/${parent}/fork`, {
+  const res = await mockFetch(`${base}/api/threads/${parent}/fork`, {
     method: "POST",
     headers: { "Content-Type": "application/json", cookie },
     body: JSON.stringify({ after }),
   });
-  expect(res.status).toBe(201);
+  expect(res.status).toBe(200);
   return ((await res.json()) as { id: string }).id;
 }
 
@@ -281,7 +287,7 @@ describe("useThreads", () => {
     const { result } = renderHook(() => useThreads(""));
     await loaded(result);
     expect(ids(result.current.threads)).toEqual([a, kid]);
-    await realFetch(`${base}/api/threads/${a}`, { method: "DELETE", headers: { cookie } });
+    await mockFetch(`${base}/api/threads/${a}`, { method: "DELETE", headers: { cookie } });
     act(() => result.current.forget(a));
     // gone at once, without waiting for the read
     expect(ids(result.current.threads)).not.toContain(a);

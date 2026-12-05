@@ -8,8 +8,9 @@ import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 // server: no rewrites, no headers, no proxy. The headers and the content security policy are the static server's
 // (`Caddyfile`; `scripts/csp-meta.mjs` writes each page's script hashes into it after the build).
 //
-// `next dev` is not an export: it forwards /api/* (the resource API), /agui/* (AG-UI) and, against the mock, /oauth2/* (the
-// edge's routes) to the mock server (MOCK_API_ORIGIN) or a real orchestrator (API_ORIGIN), as the edge does in a deployment.
+// `next dev` is not an export: it forwards /rpc/* and /public/rpc/* (the chat API as CrateStack RPC, ADR 0125), /api/* (the
+// routes that stay plain HTTP: the export, the kept files, the upload) and, against the mock, /oauth2/* (the edge's routes) to
+// the mock server (MOCK_API_ORIGIN) or a real orchestrator (API_ORIGIN), as the edge does in a deployment.
 const apiOrigin = process.env.API_ORIGIN ?? process.env.MOCK_API_ORIGIN;
 const mockEdge = !process.env.API_ORIGIN && !!process.env.MOCK_API_ORIGIN;
 // `pnpm build:session` and `pnpm build:browser` export beside the build the other specs use.
@@ -22,7 +23,11 @@ const clientVersion: string = (
 
 const shared: NextConfig = {
   env: { NEXT_PUBLIC_CLIENT_VERSION: clientVersion },
-  turbopack: { root: path.resolve(".") },
+  // the generated RPC runtime imports `@cratestack/cbor`; the web passes its own codec (src/lib/api/cratestack-cbor.ts)
+  turbopack: {
+    root: path.resolve("."),
+    resolveAlias: { "@cratestack/cbor": "./src/lib/api/cratestack-cbor.ts" },
+  },
   poweredByHeader: false,
   reactStrictMode: true,
   // Next 16.3 dev writes AGENTS.md/CLAUDE.md into the project; agent context lives in the repo root.
@@ -36,7 +41,7 @@ export default function config(phase: string): NextConfig {
       ...shared,
       async rewrites() {
         return apiOrigin
-          ? ["api", "agui", ...(mockEdge ? ["oauth2"] : [])].map((prefix) => ({
+          ? ["rpc", "public/rpc", "api", ...(mockEdge ? ["oauth2"] : [])].map((prefix) => ({
               source: `/${prefix}/:path*`,
               destination: `${apiOrigin}/${prefix}/:path*`,
             }))

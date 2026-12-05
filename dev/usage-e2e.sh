@@ -48,6 +48,8 @@ base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 usage=${MOCK_USAGE_URL:-http://127.0.0.1:${MOCK_USAGE_PORT:-8088}}
 usage=${usage%/}
 coder=${MOCK_CODER_URL:-http://127.0.0.1:${MOCK_AGENT_PORT:-8081}}
@@ -79,13 +81,12 @@ api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
-# run_agui AGENT THREAD TEXT: one run (a message) on a new thread, to its end. Prints the HTTP status; the body is $tmp/run.sse.
+# run_agui AGENT THREAD TEXT: one run (a message) on a new thread, to its end. Prints the HTTP status; the body is $tmp/run.frames.
 run_agui() {
   _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$3" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
-  curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST "$base/agui/agents/$1" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+  rpc_frames_code "$tmp/run.frames" -t "$timeout" runAgent agentId="$1" body:="$_input" 2>"$tmp/err"
 }
 
 # wait_state THREAD: waits (up to TIMEOUT seconds) until the thread stops, and prints the state it ended in (or the last one it saw).
@@ -93,7 +94,7 @@ wait_state() {
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(api GET "/api/threads/$1" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' || true)
     case $_state in done | blocked | failed | cancelled) echo "$_state"; return 0 ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then echo "${_state:-unknown}"; return 0; fi
     sleep 2
@@ -102,8 +103,8 @@ wait_state() {
 
 # frames THREAD FILE: the thread's AG-UI events, replayed from the start, as one JSON array in FILE.
 frames() {
-  curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' "$base/agui/threads/$1/connect?mode=run" 2>/dev/null |
-    sed -n 's/^data: *//p' | jq -s '.' >"$2" 2>/dev/null || echo '[]' >"$2"
+  rpc_events connectThread threadId="$1" mode=run 2>/dev/null |
+    jq -s '.' >"$2" 2>/dev/null || echo '[]' >"$2"
 }
 
 # activations URL TEXT: for each SendStreamingMessage whose text holds TEXT, the A2A-Extensions header and the message's own extensions,
@@ -128,14 +129,14 @@ reset_journal() { # reset_journal URL
 }
 
 # --- the stack ---------------------------------------------------------------------------------------------------------
-agents=$(api GET /api/agents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
+agents=$(rpc listAgents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
 for a in mock-usage mock-coder; do
   case " $agents " in
     *" $a "*) ;;
-    *) echo "the agent '$a' is not listed by GET /api/agents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+    *) echo "the agent '$a' is not listed by listAgents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
   esac
 done
-ok "GET /api/agents lists mock-usage and mock-coder"
+ok "listAgents lists mock-usage and mock-coder"
 reset_journal "$usage"
 reset_journal "$coder"
 nonce=$(uuid)
@@ -144,7 +145,7 @@ nonce=$(uuid)
 echo "== mock-usage: three calls, one under a sub-agent step, and the task's totals"
 thread=$(uuid)
 code=$(run_agui mock-usage "$thread" "summarize the notes ($nonce)")
-expect "POST /agui/agents/mock-usage answers 200" "$code" "200"
+expect "runAgent mock-usage answers 200" "$code" "200"
 expect "the thread of mock-usage ends done" "$(wait_state "$thread")" "done"
 # The stack's title and description models write after the job (each a run of its own in AG-UI, after the job's run): the log
 # is read once they have, so the stream below always has the order CI met. A stack without them goes on after 15 s.
@@ -223,7 +224,7 @@ fi
 echo "== mock-coder: a card without usage/v1"
 plain=$(uuid)
 code=$(run_agui mock-coder "$plain" "add a health endpoint ($nonce)")
-expect "POST /agui/agents/mock-coder answers 200" "$code" "200"
+expect "runAgent mock-coder answers 200" "$code" "200"
 expect "the thread of mock-coder ends done" "$(wait_state "$plain")" "done"
 api GET "/api/threads/$plain/export" >"$tmp/plain.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/plain.export.json"
 expect "its log has no usage" \

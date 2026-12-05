@@ -2,7 +2,7 @@
 
 - **Status:** contract proposed 2026-11-19 by [ADR 0077](../architecture/09-architecture-decisions.md)
   (accepted, the owner's decision: in R1, self-hosted delivery). **Nothing is built.** The names, limits and timings
-  below are the ADR's proposals; slice N3 adds the routes to [`chat-api.yaml`](chat-api.yaml) and this page follows
+  below are the ADR's proposals; slice N3 adds the routes to [`chat.cstack`](../../orchestrator/schema/chat.cstack) and this page follows
   what is built. Epic: [#384](https://github.com/vymalo/another-agentic-system/issues/384).
 
 A push tells a person's device that a thread of theirs waits for them or ended. It never carries what the thread

@@ -266,7 +266,7 @@ async fn only_a_message_is_served_while_a_run_is_open() {
             "name": "go", "surfaceId": "s1", "sourceComponentId": "go", "context": {}}}}}),
     );
     let r = h.refused("plain", Some(ALICE), &action).await;
-    assert!(r.status == 409 || r.status == 422, "{}", r.status);
+    assert!(matches!(r.status, 400 | 409), "{}", r.status);
     // someone else's thread is not there for them, whatever it says
     let bob = send(
         &thread,

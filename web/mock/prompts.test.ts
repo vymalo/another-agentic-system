@@ -25,7 +25,11 @@ import {
   validateAnswers,
   validateSave,
 } from "./prompts";
+import { overRpc } from "./rpc-client";
 import { createMockServer } from "./server";
+
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes' words, sent as their procedures. */
+const fetch = overRpc();
 
 /**
  * The conformance vectors of docs/api/prompts-v1.md, in `docs/api/examples/prompts/`, and the answer blocks of the UI catalog page.
@@ -187,6 +191,12 @@ type Out = { status: number; body: Rec | undefined; headers: Headers };
 type Who = "sharer" | "plain";
 type Driver = {
   name: string;
+  /**
+   * What a procedure keeps of the route's answer (ADR 0125): the status of a success is 200 (it was 201 and 204), and the
+   * problem's members other than its `code` (`at`, `offset`, `question`, `rule`) are not carried. The route function keeps all.
+   */
+  success: (status: number) => number;
+  members: boolean;
   person: (who: Who) => Promise<unknown>;
   call: (
     person: unknown,
@@ -211,6 +221,8 @@ let sessions = 0;
 
 const direct: Driver = {
   name: "the route function",
+  success: (status) => status,
+  members: true,
   person: async (who) => ({ who, shelf: newShelf() as Shelf }),
   call: async (p, r) => {
     const { who, shelf } = p as { who: Who; shelf: Shelf };
@@ -239,6 +251,8 @@ const direct: Driver = {
 
 const http: Driver = {
   name: "HTTP",
+  success: (status) => (status === 201 || status === 204 ? 200 : status),
+  members: false,
   person: async (who) => {
     const session = `prompts-${++sessions}-${who}`;
     const me = who === "sharer" ? "prompt-sharer" : "user";
@@ -268,6 +282,33 @@ const http: Driver = {
 
 const json = (o: unknown): string => JSON.stringify(o);
 
+/**
+ * The vectors that name what a REST body could say and an RPC call cannot (ADR 0125), so the procedures do not keep it and
+ * the HTTP driver leaves them to the route function, which still holds all of them: a member the type does not name (the types
+ * drop it, where the route refused it), the same member twice, `null` where the route told an absent member from a null one, and
+ * a media type other than JSON or CBOR (`application/problem+json`, capitals) or a body that is not JSON, which the procedure's
+ * endpoint refuses before it reads an argument. The shape-before-permission and shape-before-404 orders go with them: a typed
+ * argument that does not fit is refused before the handler, whose own order the route function still shows.
+ */
+const NOT_KEPT_BY_RPC: ReadonlySet<string> = new Set([
+  "a member nobody has",
+  "a null description",
+  "a null audience",
+  "a null note",
+  "null answers",
+  "a member twice",
+  "a member twice inside a variable",
+  "a member twice inside an option",
+  "a member twice inside an answer",
+  "a media type in capitals",
+  "application/problem+json",
+  "a body that is not JSON",
+  "the shape comes before the 404",
+  "the shape is read before the permission",
+]);
+const kept = (driver: Driver, name: string): typeof it =>
+  driver.members || !NOT_KEPT_BY_RPC.has(name) ? it : (it.skip as typeof it);
+
 describe.each([direct, http])("the vectors through $name", (driver) => {
   describe("a whole save (prompts.json)", () => {
     const file = read<{
@@ -281,7 +322,7 @@ describe.each([direct, http])("the vectors through $name", (driver) => {
       expect(file.cases.length).toBeGreaterThan(100);
     });
     for (const c of file.cases) {
-      it(c.name, async () => {
+      kept(driver, c.name)(c.name, async () => {
         const person = await driver.person("sharer");
         const res = await driver.call(person, {
           method: "POST",
@@ -289,12 +330,13 @@ describe.each([direct, http])("the vectors through $name", (driver) => {
           body: json(expand(c.create)),
         });
         if (c.expect === "ok") {
-          expect(res.status, JSON.stringify(res.body)).toBe(201);
+          expect(res.status, JSON.stringify(res.body)).toBe(driver.success(201));
           expect(res.body?.id).toMatch(/^p-[a-z0-9]{12}$/);
           return;
         }
         expect(res.status, JSON.stringify(res.body)).toBe(c.expect.status);
         expect(res.body?.code).toBe(c.expect.code);
+        if (!driver.members) return;
         if (c.expect.at !== undefined) expect(res.body?.at).toBe(c.expect.at);
         else expect(res.body?.at).toBeUndefined();
         if (c.expect.offset !== undefined) expect(res.body?.offset).toBe(c.expect.offset);
@@ -316,14 +358,14 @@ describe.each([direct, http])("the vectors through $name", (driver) => {
       expect(file.cases.length).toBeGreaterThan(70);
     });
     for (const c of file.cases) {
-      it(c.name, async () => {
+      kept(driver, c.name)(c.name, async () => {
         const person = await driver.person("sharer");
         const made = await driver.call(person, {
           method: "POST",
           path: "/api/prompts",
           body: json(expand({ name: "p", title: "T", ...c.prompt })),
         });
-        expect(made.status, JSON.stringify(made.body)).toBe(201);
+        expect(made.status, JSON.stringify(made.body)).toBe(driver.success(201));
         const res = await driver.call(person, {
           method: "POST",
           path: `/api/prompts/${made.body?.id as string}/render`,
@@ -335,11 +377,9 @@ describe.each([direct, http])("the vectors through $name", (driver) => {
           expect(res.body).toEqual({ text: want.text, revision: made.body?.revision });
         } else if ("rule" in want) {
           expect(res.status, JSON.stringify(res.body)).toBe(422);
-          expect(res.body).toMatchObject({
-            code: "invalid_answer",
-            question: want.question,
-            rule: want.rule,
-          });
+          expect(res.body).toMatchObject({ code: "invalid_answer" });
+          if (driver.members)
+            expect(res.body).toMatchObject({ question: want.question, rule: want.rule });
         } else {
           expect(res.status).toBe(422);
           expect(res.body?.code).toBe(want.code);
@@ -383,13 +423,13 @@ describe.each([direct, http])("the vectors through $name", (driver) => {
           path: "/api/prompts",
           body: json(seed),
         });
-        expect(res.status, JSON.stringify(res.body)).toBe(201);
+        expect(res.status, JSON.stringify(res.body)).toBe(driver.success(201));
         ids.push(res.body?.id as string);
         revisions.push(res.body?.revision as string);
       }
     });
     for (const c of file.cases) {
-      it(c.name, async () => {
+      kept(driver, c.name)(c.name, async () => {
         const body = c.body === undefined ? undefined : fill(expand(c.body) as string);
         const res = await driver.call(c.as === "plain" ? plain : sharer, {
           method: c.method,
@@ -397,7 +437,7 @@ describe.each([direct, http])("the vectors through $name", (driver) => {
           ...(c.headers ? { headers: c.headers } : {}),
           ...(body === undefined ? {} : { body }),
         });
-        expect(res.status, JSON.stringify(res.body)).toBe(c.expect.status);
+        expect(res.status, JSON.stringify(res.body)).toBe(driver.success(c.expect.status));
         if (c.expect.code) expect(res.body?.code).toBe(c.expect.code);
         if (c.expect.text) expect(res.body?.text).toBe(c.expect.text);
         if (c.expect.revision) expect(res.body?.revision).toBe(fill(c.expect.revision));

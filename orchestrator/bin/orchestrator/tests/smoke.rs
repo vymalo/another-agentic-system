@@ -235,7 +235,7 @@ fn path_str(p: &Path) -> &str {
     p.to_str().unwrap()
 }
 
-async fn http_status(client: &reqwest::Client, url: &str) -> Option<u16> {
+async fn http_status(client: &orch_rpc::testing::Client, url: &str) -> Option<u16> {
     client
         .get(url)
         .send()
@@ -1467,7 +1467,11 @@ async fn serve_with(
     scratch: &Scratch,
     log_name: &str,
     args: &[&str],
-) -> (std::cell::RefCell<Running>, String, reqwest::Client) {
+) -> (
+    std::cell::RefCell<Running>,
+    String,
+    orch_rpc::testing::Client,
+) {
     let agents = write_agents(scratch, &agents_yaml("https://a.example.com/card"));
     let database_url = database_url_of(db);
     let mut all_args = vec!["--listen-addr", ANY_PORT];
@@ -1483,7 +1487,7 @@ async fn serve_with(
             ("NO_PROXY", "127.0.0.1,localhost"),
         ],
     ));
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = orch_rpc::testing::Client::new();
     let base = format!("http://{}", bound(&run).await);
     eventually("the binary answers /healthz", || async {
         assert!(
@@ -1515,7 +1519,7 @@ const LEGACY_ROUTES: [(&str, &str); 4] = [
 ];
 
 async fn status_of(
-    client: &reqwest::Client,
+    client: &orch_rpc::testing::Client,
     base: &str,
     method: &str,
     path: &str,
@@ -1569,17 +1573,12 @@ async fn by_default_only_the_agui_surface_and_the_resource_api_are_mounted() {
         404,
         "cancel is routed too: it answers about the thread, not the route"
     );
-    // The legacy interaction routes are gone. `POST /api/threads` shares its path with the
-    // thread list, so it is a 405; the others match no route at all.
+    // The legacy interaction routes are gone, and so is `POST /api/threads`: no route at all since the
+    // cutover to `/rpc` (ADR 0125).
     for (method, path) in LEGACY_ROUTES {
-        let want = if (method, path) == ("POST", "/api/threads") {
-            405
-        } else {
-            404
-        };
         assert_eq!(
             status_of(&client, &base, method, path, alice).await,
-            want,
+            404,
             "{method} {path}"
         );
     }
@@ -1621,7 +1620,7 @@ async fn has_table(db: &pgdb::TestDb, table: &str) -> bool {
     found == 1
 }
 
-async fn ready(client: &reqwest::Client, base: &str) {
+async fn ready(client: &orch_rpc::testing::Client, base: &str) {
     eventually("the binary is ready", || async {
         (http_status(client, &format!("{base}/readyz")).await == Some(200)).then_some(())
     })
@@ -1873,7 +1872,7 @@ agents:
             ("NO_PROXY", "127.0.0.1,localhost"),
         ],
     ));
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = orch_rpc::testing::Client::new();
     let base = format!("http://{}", bound(&run).await);
     eventually("the binary is ready", || async {
         assert!(
@@ -1948,7 +1947,11 @@ async fn serve_configured(
     scratch: &Scratch,
     log_name: &str,
     extra: &str,
-) -> (std::cell::RefCell<Running>, String, reqwest::Client) {
+) -> (
+    std::cell::RefCell<Running>,
+    String,
+    orch_rpc::testing::Client,
+) {
     write_agents(scratch, &agents_yaml("https://a.example.com/card"));
     let config = write_config(scratch, &format!("{CONFIG}{extra}"));
     let database_url = database_url_of(db);
@@ -1963,7 +1966,7 @@ async fn serve_configured(
             ("NO_PROXY", "127.0.0.1,localhost"),
         ],
     ));
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = orch_rpc::testing::Client::new();
     let base = format!("http://{}", bound(&run).await);
     eventually("the binary answers /healthz", || async {
         assert!(
@@ -2171,7 +2174,11 @@ async fn with_dpop_and_browser_sign_in_the_binary_takes_bound_tokens_and_says_wh
 
     let key = DpopKey::es256();
     let token = idp.bound_token("orchestrator-web", "alice@example.com", &key);
-    let proof = key.proof("GET", "https://chat.example.com/api/agents", &token);
+    let proof = key.proof(
+        "POST",
+        "https://chat.example.com/rpc/procedure.listAgents",
+        &token,
+    );
     let dpop = |token: &str, proof: &str| {
         client
             .get(format!("{base}/api/agents"))
@@ -2276,7 +2283,11 @@ async fn without_browser_sign_in_the_public_route_is_a_404_and_the_dpop_scheme_i
         .header("Authorization", format!("DPoP {token}"))
         .header(
             "DPoP",
-            key.proof("GET", "https://chat.example.com/api/agents", &token),
+            key.proof(
+                "POST",
+                "https://chat.example.com/rpc/procedure.listAgents",
+                &token,
+            ),
         )
         .send()
         .await
@@ -2378,9 +2389,7 @@ async fn in_jwt_mode_the_roles_of_the_token_decide_what_it_may_do() {
     }
     // Nobody lists another person's or everyone's threads: `owner` is a 400 for all.
     for token in [&admin, &staff] {
-        let (status, problem) = get("/api/threads?owner=*", token).await;
-        assert_eq!(status, 400, "{problem}");
-        assert_eq!(problem["detail"], "owner is not supported (ADR 0039)");
+        // (`?owner=` is no argument of `listThreads`: the procedure never reads it, so there is nothing to refuse)
         assert_eq!(get("/api/threads", token).await.0, 200);
     }
     // A person none of whose roles the file defines, with no default role, is refused everywhere
@@ -2551,7 +2560,7 @@ fn rpc_messages(body: &str) -> Vec<serde_json::Value> {
 }
 
 async fn mcp_call(
-    client: &reqwest::Client,
+    client: &orch_rpc::testing::Client,
     base: &str,
     token: Option<&str>,
     body: &serde_json::Value,
@@ -2610,7 +2619,7 @@ async fn the_thread_tools_endpoint_is_mounted_by_its_name_and_a_minted_token_ope
     })
     .await;
     let base = format!("http://{addr}");
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = orch_rpc::testing::Client::new();
     eventually("the binary answers /healthz", || async {
         assert!(
             run.borrow_mut().exited().is_none(),
@@ -2768,7 +2777,7 @@ async fn an_agent_that_lists_the_extension_calls_the_binary_back_with_the_grant_
     })
     .await;
     let base = format!("http://{addr}");
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = orch_rpc::testing::Client::new();
     eventually("the binary answers /healthz", || async {
         assert!(
             run.borrow_mut().exited().is_none(),
@@ -2892,7 +2901,7 @@ async fn the_binary_relays_an_attached_servers_tool_with_the_configured_bearer()
     })
     .await;
     let base = format!("http://{addr}");
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = orch_rpc::testing::Client::new();
     eventually("the binary answers /healthz", || async {
         assert!(
             run.borrow_mut().exited().is_none(),
@@ -3001,7 +3010,7 @@ async fn mcp_is_mounted_by_its_name_and_a_token_lists_the_tools() {
             ("ORCH_PUBLIC_URL", "https://chat.example.com"),
         ],
     ));
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = orch_rpc::testing::Client::new();
     let base = format!("http://{}", bound(&run).await);
     eventually("the binary answers /healthz", || async {
         assert!(
@@ -3257,7 +3266,7 @@ async fn a_chosen_port_that_is_taken_is_chosen_again() {
         addr, taken_addr,
         "the process that serves is not the one given the taken port"
     );
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = orch_rpc::testing::Client::new();
     eventually("the binary answers /healthz", || async {
         (http_status(&client, &format!("http://{addr}/healthz")).await == Some(200)).then_some(())
     })
@@ -3295,7 +3304,7 @@ async fn serves_a_thread_to_completion_and_exits_cleanly_on_sigterm() {
     ));
 
     let base = format!("http://{}", bound(&run).await);
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = orch_rpc::testing::Client::new();
     eventually("the binary answers /healthz", || async {
         assert!(
             run.borrow_mut().exited().is_none(),
@@ -3382,7 +3391,7 @@ fn database_url_of(db: &pgdb::TestDb) -> String {
 /// the agent list shared with its peers.
 struct Replica {
     run: std::cell::RefCell<Running>,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
 }
 
 impl Replica {
@@ -3421,7 +3430,7 @@ impl Replica {
         env.extend_from_slice(extra);
         Replica {
             run: std::cell::RefCell::new(spawn_with_args(scratch, log_name, args, &env)),
-            client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            client: orch_rpc::testing::Client::new(),
         }
     }
 
@@ -3686,7 +3695,7 @@ async fn sigterm_with_a_running_task_exits_within_the_grace() {
     .await;
     assert_eq!(agent.rpc_count("send_streaming_message"), 1);
     // And it is in control of it: a cancel through the second process reaches the agent.
-    assert_eq!(chat.cancel(&id).await, 202);
+    assert_eq!(chat.cancel(&id).await, 200);
     chat.wait_state(&id, "cancelled").await;
     assert_eq!(agent.cancels().len(), 1);
     let status = second.run.borrow_mut().terminate(Duration::from_secs(20));
@@ -3694,7 +3703,7 @@ async fn sigterm_with_a_running_task_exits_within_the_grace() {
 }
 
 /// `GET url` with the identity header, as a status code.
-async fn status_as_alice(client: &reqwest::Client, url: &str) -> u16 {
+async fn status_as_alice(client: &orch_rpc::testing::Client, url: &str) -> u16 {
     client
         .get(url)
         .header("X-Auth-Request-Email", "alice@example.com")
@@ -3706,7 +3715,7 @@ async fn status_as_alice(client: &reqwest::Client, url: &str) -> u16 {
 }
 
 /// `GET /metrics` (no identity) as `(status, content type, body)`.
-async fn metrics(client: &reqwest::Client, base: &str) -> (u16, String, String) {
+async fn metrics(client: &orch_rpc::testing::Client, base: &str) -> (u16, String, String) {
     let response = client.get(format!("{base}/metrics")).send().await.unwrap();
     let status = response.status().as_u16();
     let content_type = response
@@ -4068,7 +4077,7 @@ async fn a_worker_stopped_with_a_running_task_hands_it_over_at_once() {
     })
     .await;
     assert_eq!(agent.rpc_count("send_streaming_message"), 1);
-    assert_eq!(chat.cancel(&id).await, 202);
+    assert_eq!(chat.cancel(&id).await, 200);
     chat.wait_state(&id, "cancelled").await;
     assert_eq!(agent.cancels().len(), 1);
     for replica in [&second, &cp] {
@@ -4645,7 +4654,7 @@ async fn the_platforms_agents_are_served_with_no_agent_file_and_leave_when_the_r
         ],
     ));
     let base = format!("http://{}", bound(&run).await);
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = orch_rpc::testing::Client::new();
     eventually("the binary answers /readyz", || async {
         assert!(
             run.borrow_mut().exited().is_none(),
@@ -4897,7 +4906,7 @@ async fn a_directory_store_is_made_at_startup_and_a_root_that_cannot_be_used_sto
             ("NO_PROXY", "127.0.0.1,localhost"),
         ],
     ));
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = orch_rpc::testing::Client::new();
     let addr = bound(&run).await;
     eventually("the binary answers /healthz", || async {
         assert!(

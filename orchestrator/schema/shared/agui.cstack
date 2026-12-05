@@ -1,0 +1,50 @@
+// The AG-UI types both schemas use: the frames of a stream and a page of history.
+
+enum ConnectMode {
+  run
+}
+
+enum AguiFrameKind {
+  event
+  cursor
+  keepalive
+}
+
+/// One item of the compact stream of ADR 0118. `[1, id, event]` is an event (`id` is the log's seq
+/// when the frame is a resume point), `[2, seq]` is a cursor (where the log ends), `[6]` is a
+/// keep-alive.
+type AguiFrame {
+  kind AguiFrameKind
+  id Int?
+  seq Int?
+  event Json?
+}
+
+type HistoryFrame {
+  id Int?
+  event Json
+}
+
+type HistoryAnchor {
+  seq Int
+  runId String
+}
+
+/// `usage` and `files` are open objects: the handler builds the carry as JSON.
+type HistoryCarry {
+  turns Int
+  usage Json?
+  files Json?
+}
+
+type HistoryPage {
+  threadId String
+  start Int
+  end Int
+  head Int
+  earlier Boolean
+  projection Int
+  frames HistoryFrame[]
+  anchor HistoryAnchor?
+  carry HistoryCarry?
+}

@@ -11,7 +11,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type http from "node:http";
-import type { components } from "../src/lib/api/schema";
+import type { components } from "./schema-types";
 import type { Step } from "./scripts";
 import type { Tier } from "./tier";
 

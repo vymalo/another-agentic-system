@@ -8,6 +8,7 @@ import {
   startThread,
   THREAD_URL,
 } from "./helpers";
+import { rest } from "./rpc";
 
 /*
  * Regenerate the last answer (ADR 0029, amended 2026-11-14, web/DESIGN.md "Fork and branch"): under the
@@ -64,7 +65,8 @@ test("regenerate makes a second version of the message, and the arrows go back t
   // the request is an edit with the same words and no access tier
   const bodies: Record<string, unknown>[] = [];
   page.on("request", (r) => {
-    if (r.method() === "POST" && r.url().endsWith("/fork")) bodies.push(r.postDataJSON());
+    if (r.method() === "POST" && r.url().endsWith("/rpc/procedure.forkThread"))
+      bodies.push(r.postDataJSON().body);
   });
   await regenerate(page).click();
 
@@ -99,7 +101,7 @@ test("it is not offered while the turn is going on, and says why", async ({ page
   // a click does nothing: no request is made
   let requested = false;
   page.on("request", (r) => {
-    if (r.url().endsWith("/fork")) requested = true;
+    if (r.url().endsWith("/rpc/procedure.forkThread")) requested = true;
   });
   await regenerate(page).click({ force: true });
   expect(requested).toBe(false);
@@ -126,7 +128,7 @@ test("it is not on an earlier turn", async ({ page }) => {
 
 test("it is not offered to a person who may only read", async ({ page, asReadOnly }) => {
   const id = uuidv7();
-  const res = await fetch(`${MOCK_URL}/agui/agents/adam`, {
+  const res = await rest(`${MOCK_URL}/agui/agents/adam`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({
@@ -163,7 +165,7 @@ test("it is not offered on a shared link", async ({ page, context }) => {
   };
   const owner = `mock-registry=${await sessionOf("sharing=public")}`;
   const id = uuidv7();
-  const run = await fetch(`${MOCK_URL}/agui/agents/adam`, {
+  const run = await rest(`${MOCK_URL}/agui/agents/adam`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream", cookie: owner },
     body: JSON.stringify({
@@ -174,7 +176,7 @@ test("it is not offered on a shared link", async ({ page, context }) => {
   });
   expect(run.ok).toBe(true);
   await run.text();
-  const shared = await fetch(`${MOCK_URL}/api/threads/${id}/share`, {
+  const shared = await rest(`${MOCK_URL}/api/threads/${id}/share`, {
     method: "PUT",
     headers: { "Content-Type": "application/json", cookie: owner },
     body: JSON.stringify({ visibility: "internal" }),
@@ -239,7 +241,8 @@ test("it is not offered on a turn that began with a form answer", async ({ page 
 function forks(page: Page) {
   const bodies: Record<string, unknown>[] = [];
   page.on("request", (r) => {
-    if (r.method() === "POST" && r.url().endsWith("/fork")) bodies.push(r.postDataJSON());
+    if (r.method() === "POST" && r.url().endsWith("/rpc/procedure.forkThread"))
+      bodies.push(r.postDataJSON().body);
   });
   return bodies;
 }
@@ -282,7 +285,7 @@ test("a retry of a refused regenerate is the same request", async ({ page }) => 
   await expect(badge(page)).toHaveText("Done");
   const bodies = forks(page);
   let refuse = true;
-  await page.route("**/api/threads/*/fork", async (route) => {
+  await page.route("**/rpc/procedure.forkThread", async (route) => {
     if (!refuse) return route.continue();
     refuse = false;
     return route.fulfill({
@@ -305,7 +308,7 @@ test("a retry of a refused regenerate is the same request", async ({ page }) => 
 test("a refused regenerate says so, and what to do instead", async ({ page }) => {
   await startThread(page, "echo refused");
   await expect(badge(page)).toHaveText("Done");
-  await page.route("**/api/threads/*/fork", (route) =>
+  await page.route("**/rpc/procedure.forkThread", (route) =>
     route.fulfill({
       status: 422,
       contentType: "application/problem+json",
@@ -339,7 +342,8 @@ test("regenerate sends no tier, even when the composer has one", async ({ page, 
   expect(lists.ok).toBe(true);
   const runs: { forwardedProps: Record<string, unknown> }[] = [];
   page.on("request", (r) => {
-    if (r.method() === "POST" && /\/agui\/agents\//.test(r.url())) runs.push(r.postDataJSON());
+    if (r.method() === "POST" && r.url().includes("/rpc/procedure.runAgent"))
+      runs.push(r.postDataJSON().body);
   });
   await page.goto("/");
   await page.getByRole("button", { name: /^Access tier:/ }).click();

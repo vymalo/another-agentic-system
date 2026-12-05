@@ -36,10 +36,10 @@ test("the selected release is sent with the new thread", async ({ page }) => {
   await chooseRelease(page, "staging");
   await page.getByLabel("Message", { exact: true }).fill("Use staging");
   const request = page.waitForRequest(
-    (r) => r.method() === "POST" && new URL(r.url()).pathname === "/agui/agents/adam",
+    (r) => r.url().endsWith("/rpc/procedure.runAgent") && r.postDataJSON().agentId === "adam",
   );
   await page.getByRole("button", { name: "Send" }).click();
-  const body = (await request).postDataJSON();
+  const body = (await request).postDataJSON().body;
   // the release travels in forwardedProps under the extension URI (ADR 0008); the text is the message
   // (and the UI catalog, which every new thread is told about: e2e/catalog.spec.ts, and the tag of the
   // page the message was written on, ADR 0085: every message carries it)
@@ -59,12 +59,12 @@ test("an agent without releases sends no release", async ({ page }) => {
   await chooseAgent(page, "Reviewer");
   await page.getByLabel("Message", { exact: true }).fill("Review please");
   const request = page.waitForRequest(
-    (r) => r.method() === "POST" && new URL(r.url()).pathname === "/agui/agents/reviewer",
+    (r) => r.url().endsWith("/rpc/procedure.runAgent") && r.postDataJSON().agentId === "reviewer",
   );
   await page.getByRole("button", { name: "Send" }).click();
   // no release; the tag of the page the message was written on (ADR 0085) and the UI catalog, which
   // every new thread is told about, are what a new thread's first run carries
-  expect(Object.keys((await request).postDataJSON().forwardedProps)).toEqual([
+  expect(Object.keys((await request).postDataJSON().body.forwardedProps)).toEqual([
     "vymalo.locale",
     "vymalo.uiCatalog",
   ]);

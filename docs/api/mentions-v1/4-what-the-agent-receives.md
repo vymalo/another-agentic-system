@@ -49,9 +49,9 @@ named).
 
 ## 5. In the log and on screen
 
-The `user_message` event carries `mentions` ([`chat-api.yaml`](../chat-api.yaml), `Mention`), each with `tierCap` when a role of the person caps the mentioned agent
-([ADR 0061](../../architecture/09-architecture-decisions.md)): set by the orchestrator when the message is checked, refused as an unknown
-member if a client sends it, and never told to the agent. The ask is sent under the highest tier the asked agent offers within it.
+The `user_message` event carries `mentions` ([`chat.cstack`](../../../orchestrator/schema/chat.cstack), `Mention`), each with `tierCap` when a role of the person caps the mentioned agent
+([ADR 0061](../../architecture/09-architecture-decisions.md)). The orchestrator sets it when the message is checked. A client that sends it is refused as an unknown
+member, and the agent is never told it. The ask is sent under the highest tier the asked agent offers within it.
 
 An asked agent's **form** is not a model's to answer: when the agent *shows an interface* and waits, the ask ends with `form: true`
 (`ask_finished`), its task is cancelled and the agent is not asked again in that job

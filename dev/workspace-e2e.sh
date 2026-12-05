@@ -15,7 +15,7 @@
 #   docker compose --profile app up -d --build --wait
 #
 # The script speaks AG-UI, as the web does (docs/api/agui.md), with one new thread per scenario on the default agent `coder`:
-# POST /agui/agents/adam, the thread's state from GET /api/threads/{id}, its frames from GET /agui/threads/{id}/connect?mode=run,
+# runAgent adam, the thread's state from getThread, its frames from connectThread, mode run,
 # its log from GET /api/threads/{id}/export. The coder's model is `mock-coder`: a task that carries `[mock:create-repo]` or
 # `[mock:second-repo]` selects the script (dev/coder/wiremock/mock-openai/mappings/coder-script.json, vendored from adam-rs).
 # The catalog it sends is the one the web ships (web/src/features/chat/lib/a2ui/catalog/catalog.json and catalog.lock.json: a
@@ -140,26 +140,22 @@ api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
-sse_events() { # sse_events FILE: the AG-UI events of a saved SSE response, one JSON per line
-  sed -n 's/^data: *//p' "$1"
-}
-
 # A stream that ends is not a run that ended: the orchestrator ends every SSE stream after a minute (ADR 0082), and the
 # coder's run (a scratch project, a build, a question) takes minutes, so the client reopens the run from the last `id:`
-# it saw and sees each later event once (dev/sse.sh).
+# it saw and sees each later event once (dev/lib/rpc.sh).
 # shellcheck disable=SC1091
-. "$(dirname "$0")/sse.sh"
+. "$(dirname "$0")/lib/rpc.sh"
 
 # --- the agent -----------------------------------------------------------------------------------------------
-if agents=$(api GET /api/agents 2>"$tmp/err"); then
+if agents=$(rpc listAgents 2>"$tmp/err"); then
   if printf '%s' "$agents" | jq -e 'any(.[]; .id == "adam")' >/dev/null 2>&1; then
-    ok "GET /api/agents lists coder"
+    ok "listAgents lists coder"
   else
-    bad "GET /api/agents does not list coder (agents: $(printf '%s' "$agents" | jq -c '[.[].id]'))"
+    bad "listAgents does not list coder (agents: $(printf '%s' "$agents" | jq -c '[.[].id]'))"
     finish
   fi
 else
-  bad "GET /api/agents: $(head -c 300 "$tmp/err") $agents"
+  bad "listAgents: $(head -c 300 "$tmp/err") $agents"
   finish
 fi
 
@@ -172,11 +168,9 @@ thread=
 #   events    the file holding every frame of the thread so far (a JSON array)
 stream() {
   _deadline=$(( $(date +%s) + timeout ))
-  _code=$(curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-    "$base/agui/agents/adam" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' --data-binary "@$1" 2>"$tmp/err" || true)
+  _code=$(rpc_frames_code "$tmp/run.frames" -t "$timeout" runAgent agentId=adam body:=@"$1" 2>"$tmp/err")
   if [ "$_code" != 200 ]; then
-    bad "$2: POST /agui/agents/adam answered HTTP ${_code:-none}: $(head -c 300 "$tmp/err") $(head -c 400 "$tmp/run.sse" 2>/dev/null)"
+    bad "$2: runAgent adam answered HTTP ${_code:-none}: $(head -c 300 "$tmp/err") $(head -c 400 "$tmp/run.frames" 2>/dev/null)"
     outcome=
     state=
     said=
@@ -184,11 +178,11 @@ stream() {
     events=$tmp/events.json
     return 0
   fi
-  sse_run_to_end "$base" "$thread" "$tmp/run.sse" "$id_header" "$timeout"
-  outcome=$(sse_events "$tmp/run.sse" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
+  rpc_run_to_end "$thread" "$tmp/run.frames" "$timeout"
+  outcome=$(rpc_events_of "$tmp/run.frames" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
     | if . == null then "" elif .type == "RUN_ERROR" then "error: \(.code // "")" else (.outcome.type // "success") end' 2>/dev/null || true)
   # A live delta continues from its offset (UTF-16 code units; the mock's words are ASCII, so jq's string positions), any other delta is appended.
-  said=$(sse_events "$tmp/run.sse" | jq -rs 'reduce .[] as $f ({order: [], text: {}};
+  said=$(rpc_events_of "$tmp/run.frames" | jq -rs 'reduce .[] as $f ({order: [], text: {}};
       if $f.type == "TEXT_MESSAGE_START" and $f.role == "assistant" then
         (if (.text | has($f.messageId)) then . else (.order += [$f.messageId] | .text[$f.messageId] = "") end)
       elif $f.type == "TEXT_MESSAGE_CONTENT" and (.text | has($f.messageId)) then
@@ -197,14 +191,13 @@ stream() {
     | [.order[] as $id | .text[$id]] | join(" ")' 2>/dev/null || true)
   state=
   while :; do
-    state=$(api GET "/api/threads/$thread" 2>/dev/null | jq -r '.state // empty' || true)
+    state=$(rpc getThread threadId="$thread" 2>/dev/null | jq -r '.state // empty' || true)
     case $state in done | blocked | failed | cancelled) break ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then break; fi
     sleep 2
   done
   events=$tmp/events.json
-  curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' \
-    "$base/agui/threads/$thread/connect?mode=run" 2>/dev/null | sed -n 's/^data: *//p' | jq -s '.' > "$events" 2>/dev/null ||
+  rpc_events connectThread threadId="$thread" mode=run 2>/dev/null | jq -s '.' > "$events" 2>/dev/null ||
     echo '[]' > "$events"
   echo "$2: the coder said: ${said:-<nothing>}"
 }
@@ -420,7 +413,7 @@ check_published() {
   fi
   if [ -n "$pr_url" ] && [ -n "$branch" ] && [ "$pr_branch" = "$branch" ]; then ok "$_label: pull_request artifact for the pushed branch: $pr_url"; else bad "$_label: pull_request artifact: url '$pr_url', branch '$pr_branch', want one for '$branch'"; fi
   # The gate: the coder's own checks and CI, both on the pushed commit.
-  _gate=$(api GET "/api/threads/$thread" 2>/dev/null | jq -r '(.job.gate // []) | join("+")' || true)
+  _gate=$(rpc getThread threadId="$thread" 2>/dev/null | jq -r '(.job.gate // []) | join("+")' || true)
   if [ "$_gate" = ci+agent_checks ]; then ok "$_label: the job runs under the gates ci and agent_checks"; else bad "$_label: the job's gate is '${_gate:-none}', want ci+agent_checks"; fi
   _cards=$(jq -r '[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .activityType == "vymalo.check" and .content.source == "agent_checks")
     | "\(.content.status)@\(.content.commit)"] | last // empty' "$events" 2>/dev/null || true)

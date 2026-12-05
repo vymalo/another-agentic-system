@@ -94,8 +94,8 @@ export function useThreadEdit(
     setSaving(true);
     setError(null);
     api
-      .PATCH("/api/threads/{threadId}", {
-        params: { path: { threadId } },
+      .patchThread({
+        threadId,
         body: member === "title" ? { title: next } : { description: next },
       })
       .then(({ data, error: err }) => {

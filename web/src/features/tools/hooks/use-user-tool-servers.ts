@@ -9,7 +9,7 @@ import type {
 import { type Failure, failureOf, type Kind } from "../lib/user-servers";
 
 /*
- * The person's own MCP servers (`/api/user-tool-servers`, ADR 0046; the recipe is in `docs/api/chat-api.yaml`, on
+ * The person's own MCP servers (`listUserToolServers` and its siblings, ADR 0046; the recipe is in `orchestrator/schema/chat/tools.cstack` and `docs/api`, on
  * `listUserToolServers`). The list is read when the page opens and again every time the window regains focus (a
  * sign-in finished in another window changes a server's status where nothing here could see it). A write answers
  * with the server as it is now, which replaces its row; a write that failed, or whose outcome is not known, is
@@ -94,7 +94,7 @@ export function useUserToolServers(): UserToolServersView {
       setState((s) => (s.status === "ready" ? { ...s, readError } : s));
     };
     api
-      .GET("/api/user-tool-servers")
+      .listUserToolServers({})
       .then(({ data, error, response }) => {
         if (data) {
           shown.current = true;
@@ -169,7 +169,7 @@ export function useUserToolServers(): UserToolServersView {
   const add = useCallback<UserToolServersView["add"]>(
     async (body) => {
       try {
-        const { data, error, response } = await api.POST("/api/user-tool-servers", { body });
+        const { data, error, response } = await api.createUserToolServer({ body });
         if (data) {
           put(data);
           return { ok: true, value: data };
@@ -185,8 +185,8 @@ export function useUserToolServers(): UserToolServersView {
   const update = useCallback<UserToolServersView["update"]>(
     async (id, body) => {
       try {
-        const { data, error, response } = await api.PATCH("/api/user-tool-servers/{serverId}", {
-          params: { path: { serverId: id } },
+        const { data, error, response } = await api.updateUserToolServer({
+          serverId: id,
           body,
         });
         if (data) {
@@ -204,9 +204,7 @@ export function useUserToolServers(): UserToolServersView {
   const remove = useCallback<UserToolServersView["remove"]>(
     async (id) => {
       try {
-        const { error, response } = await api.DELETE("/api/user-tool-servers/{serverId}", {
-          params: { path: { serverId: id } },
-        });
+        const { error, response } = await api.deleteUserToolServer({ serverId: id });
         // a second delete is a 404: the server is gone, which is what was asked
         if (response.ok || response.status === 404) {
           settled.current = ++asked.current;
@@ -226,10 +224,7 @@ export function useUserToolServers(): UserToolServersView {
   const authorize = useCallback<UserToolServersView["authorize"]>(
     async (id) => {
       try {
-        const { data, error, response } = await api.POST(
-          "/api/user-tool-servers/{serverId}/authorize",
-          { params: { path: { serverId: id } } },
-        );
+        const { data, error, response } = await api.authorizeUserToolServer({ serverId: id });
         if (data) return { ok: true, value: data };
         return failed(problemOf(error, response.status), response.headers.get("retry-after"));
       } catch {

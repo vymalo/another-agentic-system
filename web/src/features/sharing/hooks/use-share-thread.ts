@@ -70,9 +70,7 @@ export function useShareThread(
   const stop = useCallback(
     () =>
       run(async (id) => {
-        const { error: err, response } = await api.DELETE("/api/threads/{threadId}/share", {
-          params: { path: { threadId: id } },
-        });
+        const { error: err, response } = await api.unshareThread({ threadId: id });
         if (!response.ok) throw new Error(problemMessage(err));
         if (thread) {
           const { share: _gone, ...rest } = thread;
@@ -88,8 +86,8 @@ export function useShareThread(
       if (level === "private") return stop();
       if (thread?.share?.visibility === level) return Promise.resolve(true);
       return run(async (id) => {
-        const { data, error: err } = await api.PUT("/api/threads/{threadId}/share", {
-          params: { path: { threadId: id } },
+        const { data, error: err } = await api.shareThread({
+          threadId: id,
           body: { visibility: level },
         });
         if (!data) throw new Error(problemMessage(err));
@@ -102,9 +100,7 @@ export function useShareThread(
   const newLink = useCallback(
     () =>
       run(async (id) => {
-        const { data, error: err } = await api.POST("/api/threads/{threadId}/share/rotate", {
-          params: { path: { threadId: id } },
-        });
+        const { data, error: err } = await api.rotateThreadShare({ threadId: id });
         if (!data) throw new Error(problemMessage(err));
         applyLink(data);
         setNotice("New link made. The old link no longer works.");

@@ -7,7 +7,7 @@
 //! The bucket is the in-memory double (`MemoryArtifacts::presigning`), whose URL carries the signed
 //! overrides in its query and which plays the browser's `GET` (`download`); a spy over it counts
 //! what the route asked of the store, so "it did not read the file" is a count and not a hope.
-#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs, dead_code)]
 
 use orch_cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -191,11 +191,10 @@ type Stack = PortSet<
 struct Harness {
     base: String,
     /// A client that never follows a redirect: a stray `302` is an assertion, not a hidden second request.
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     app: Arc<App<Stack>>,
     store: MemoryStore,
     bucket: Spy,
-    contract: Value,
     server: JoinHandle<()>,
 }
 
@@ -344,25 +343,12 @@ impl Harness {
         let server = tokio::spawn(async move {
             axum::serve(listener, router).await.unwrap();
         });
-        let contract = serde_norway::from_str(
-            &std::fs::read_to_string(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../../docs/api/chat-api.yaml"
-            ))
-            .unwrap(),
-        )
-        .unwrap();
         Harness {
             base: format!("http://{addr}"),
-            client: reqwest::Client::builder()
-                .no_proxy()
-                .redirect(reqwest::redirect::Policy::none())
-                .build()
-                .unwrap(),
+            client: orch_rpc::testing::Client::without_redirects(),
             app,
             store,
             bucket,
-            contract,
             server,
         }
     }
@@ -484,12 +470,6 @@ impl Harness {
             .to_owned()
     }
 
-    fn documents(&self, path: &str, status: u16) -> bool {
-        self.contract["paths"][path]["get"]["responses"]
-            .get(status.to_string())
-            .is_some()
-    }
-
     fn counts(&self) -> (usize, usize, usize) {
         let c = &self.bucket.counts;
         (
@@ -549,8 +529,6 @@ async fn the_owner_is_sent_to_a_presigned_get_that_carries_the_headers_the_route
     assert_eq!(h.counts(), (0, 1, 1));
     // none of the headers of a streamed file is on a redirect that has no body to carry them
     assert!(!r.has("content-disposition") && !r.has("etag"));
-    // the contract says it
-    assert!(h.documents("/api/threads/{threadId}/artifacts/{sha256}", 302));
 }
 
 #[tokio::test]
@@ -1129,7 +1107,7 @@ async fn a_store_that_cannot_say_what_a_file_is_changes_no_refusal_and_is_the_er
         .send()
         .await
         .unwrap();
-    assert_eq!(r.status(), 204);
+    assert_eq!(r.status(), 200);
     let asked = h.counts();
     for (what, path, bearer) in [
         (
@@ -1198,8 +1176,6 @@ async fn a_reader_of_a_link_is_sent_for_at_most_a_minute_and_the_response_is_nev
             "{what}"
         );
     }
-    assert!(h.documents("/api/shared/{token}/artifacts/{sha256}", 302));
-    assert!(h.documents("/api/public/shared/{token}/artifacts/{sha256}", 302));
 
     // the owner still has the deployment's lifetime on her own route
     let r = h.get(&own(thread, &sha), Some("alice")).await;
@@ -1299,7 +1275,7 @@ async fn a_link_that_does_not_work_is_the_one_404_and_never_a_redirect() {
         .send()
         .await
         .unwrap();
-    assert_eq!(r.status(), 204);
+    assert_eq!(r.status(), 200);
     let r = h
         .get(&format!("/api/shared/{token}/artifacts/{sha}"), Some("bob"))
         .await;

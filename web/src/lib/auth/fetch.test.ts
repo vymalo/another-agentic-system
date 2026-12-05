@@ -72,15 +72,32 @@ describe("a request to the orchestrator in browser mode", () => {
     expect(new Set(api.seen.map((s) => s.proof)).size).toBe(2);
   });
 
-  it("covers the AG-UI routes too, and keeps a POST's body", async () => {
+  it("covers the procedures too (ADR 0125): a proof of POST and the procedure's URL, and a POST's body kept", async () => {
     await signInAs(page, ALICE);
     const api = orchestrator();
     const res = await authenticatedFetch(
-      new Request(URL_OF("/agui/agents/chat"), { method: "POST", body: '{"a":1}' }),
+      new Request(URL_OF("/rpc/procedure.runAgent"), { method: "POST", body: '{"a":1}' }),
       api.send,
     );
     expect(res.status).toBe(200);
     expect(api.seen[0]).toMatchObject({ method: "POST", body: '{"a":1}' });
+    const claims = claimsOfProof(api.seen[0]?.proof ?? "");
+    expect(claims.htm).toBe("POST");
+    expect(claims.htu).toBe(URL_OF("/rpc/procedure.runAgent"));
+  });
+
+  it("sends no token to the public procedures: a reader of a link has none", async () => {
+    await signInAs(page, ALICE);
+    const api = orchestrator();
+    await authenticatedFetch(
+      new Request(URL_OF("/public/rpc/procedure.getPublicSharedThread"), {
+        method: "POST",
+        body: "{}",
+      }),
+      api.send,
+    );
+    expect(api.seen[0]?.token).toBe("");
+    expect(api.seen[0]?.proof).toBe("");
   });
 
   it("is refreshed before it is sent when the token has less than a minute left", async () => {
@@ -110,7 +127,7 @@ describe("a request to the orchestrator in browser mode", () => {
         : undefined,
     );
     const res = await authenticatedFetch(
-      new Request(URL_OF("/agui/agents/chat"), { method: "POST", body: "payload" }),
+      new Request(URL_OF("/rpc/procedure.runAgent"), { method: "POST", body: "payload" }),
       api.send,
     );
     expect(res.status).toBe(200);

@@ -38,7 +38,7 @@ type Stack = PortSet<
 
 struct Rig {
     base: String,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     app: Arc<App<Stack>>,
     agent: ScriptedAgent,
     server: JoinHandle<()>,
@@ -150,7 +150,7 @@ impl Rig {
         });
         Rig {
             base: format!("http://{addr}"),
-            client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            client: orch_rpc::testing::Client::new(),
             app,
             agent,
             server,

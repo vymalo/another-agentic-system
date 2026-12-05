@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Saves one chat thread as a JSON file, to send to a developer: the same file the web's
-# "Export JSON" button downloads (GET /api/threads/{id}/export, docs/api/chat-api.yaml; dev/README.md,
+# "Export JSON" button downloads (GET /api/threads/{id}/export, orchestrator/schema/chat.cstack; dev/README.md,
 # section "Share a chat with a developer").
 #
 #   dev/export-thread.sh 0190a1b2-...                 # writes thread-0190a1b2-....json in the current directory

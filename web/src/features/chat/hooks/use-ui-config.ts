@@ -121,7 +121,7 @@ function load() {
   if (started) return;
   started = true;
   api
-    .GET("/api/config")
+    .getConfig({})
     .then(({ data }) => {
       if (!data) throw new Error("no configuration");
       const shown = data.ui?.showDescriptions;

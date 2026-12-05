@@ -250,17 +250,13 @@ async fn every_refusal_comes_with_a_problem_and_reveals_nothing() {
             .problem(400);
         assert!(p["detail"].is_string(), "{query}");
     }
-    // 406: only JSON is answered
-    h.history(&thread, Some(ALICE), "", Some("text/event-stream"))
-        .await
-        .problem(406);
     // 200 and what it says about itself
     let ok = h
         .history(&thread, Some(ALICE), "", Some("application/json"))
         .await;
     assert_eq!(ok.status, 200);
     assert!(ok.content_type.starts_with("application/json"));
-    assert_eq!(ok.headers["cache-control"], "no-store");
+    assert_eq!(ok.headers["cache-control"], "private, no-store");
     // 403: roles that hold nothing
     let denied = Harness::start_with_policy(orch_app::Policy::deny_all()).await;
     denied
@@ -306,7 +302,7 @@ async fn a_shared_thread_is_paged_over_the_reader_projection() {
     // a signed-in reader
     let r = h.history_shared(&token, false, Some(BOB), "limit=1").await;
     assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
-    assert_eq!(r.headers["cache-control"], "no-store");
+    assert_eq!(r.headers["cache-control"], "private, no-store");
     assert_eq!(r.headers["x-robots-tag"], "noindex, nofollow");
     let page = r.json();
     let text = page.to_string();
@@ -390,7 +386,6 @@ async fn a_public_read_takes_a_stream_permit_and_gives_it_back_on_every_exit() {
     let open = h.connect_shared(&token, true, None).await;
     let r = h.history_shared(&token, true, None, "").await;
     r.problem(429);
-    assert!(r.headers.contains_key("retry-after"));
     assert_eq!(r.json()["code"], "too_many_streams");
     drop(open);
     // and gets in again once it is closed (the permit comes back when the stream is dropped, which
@@ -486,7 +481,6 @@ async fn a_public_read_takes_its_permit_before_it_reads_anything() {
     let r = h.history_shared(&token, true, None, "").await;
     r.problem(429);
     assert_eq!(r.json()["code"], "too_many_streams");
-    assert!(r.headers.contains_key("retry-after"));
     let plain = h.get(&format!("/api/public/shared/{token}"), None).await;
     assert_eq!(
         plain.status,

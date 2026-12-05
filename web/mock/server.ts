@@ -1,9 +1,11 @@
 /**
- * A small stateful mock of the orchestrator for `pnpm dev:mock` and the e2e tests: the REST
- * resource API of docs/api/chat-api.yaml (agents, threads, rename, cancel) and the AG-UI operations
- * (`POST /agui/agents/{agentId}`, `GET /agui/threads/{id}/connect`, capabilities).
+ * A small stateful mock of the orchestrator for `pnpm dev:mock` and the e2e tests. It serves the chat API as CrateStack RPC
+ * (ADR 0125): `POST /rpc/procedure.<name>` and `POST /public/rpc/procedure.<name>`, in JSON or CBOR, the `@stream`
+ * procedures as a sequence of `AguiFrame` items. The handlers below are the routes the API had before (agents, threads, rename,
+ * cancel, the AG-UI run and connect, capabilities), kept as they were and reached only through the forwarder of
+ * `rpc-front.ts`, which reads the orchestrator's own route table (`rpc-routes.ts`); a route asked for as it was is a 404.
  *
- * It is typed from the generated contract types and checked against the contract by
+ * It is typed from the generated contract types and checked against the schemas of the orchestrator by
  * server.contract.test.ts; the AG-UI frames are the orchestrator's (mock/projection.ts, checked
  * against the goldens of docs/api/examples/agui by golden.test.ts). Authentication is not enforced
  * (oauth2-proxy's job in production), but who a session is, is: `GET /api/me`, and the 403s and 404s
@@ -16,10 +18,10 @@ import http from "node:http";
 import { pathToFileURL } from "node:url";
 import { catalogDigest } from "../src/features/chat/lib/a2ui/catalog/digest";
 import { isInterfaceTag } from "../src/features/locale/lib/locale";
-import type { components } from "../src/lib/api/schema";
 import { DEFAULT_LANGUAGES } from "../src/lib/language";
 import { uuidv7 } from "../src/lib/uuid";
 import { COMMANDS_URI, readCommands } from "./commands";
+import { conformArgs } from "./cstack-schema";
 import { FILES, fileHeaders } from "./files";
 import {
   AGENTS,
@@ -67,6 +69,24 @@ import {
   MAX_VARIABLES as PROMPT_MAX_VARIABLES,
   type Shelf,
 } from "./prompts";
+import {
+  CBOR_SEQ_TYPE,
+  decodeBody,
+  encodeValue,
+  errorItem,
+  forwardedRequest,
+  isOldApiPath,
+  PROFILE_HEADER,
+  procedureOfPath,
+  RPC_HEADER,
+  rpcError,
+  SseFrames,
+  stillServed,
+  wantsSequence,
+  wireOf,
+} from "./rpc-front";
+import { routeOf } from "./rpc-routes";
+import type { components } from "./schema-types";
 import { cancelSteps, longThreadTurn, nextMessageId, type Step, scriptFor } from "./scripts";
 import {
   type LogEvent,
@@ -1416,6 +1436,190 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     return true;
   }
 
+  /** The secret that marks a request as one the front forwarded to a handler (`rpc-front.ts`). */
+  const rpcSecret = randomUUID();
+
+  /**
+   * The identity layer of the API: the minimum application version (`server.minClientVersion`), a DPoP-bound token and the
+   * proof of the request in browser mode, or the session of the edge. True when it refused the request (the answer is
+   * written). A procedure's identity is its own request: `POST /rpc/procedure.<name>`.
+   */
+  function refusedByIdentity(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
+    const minClient = registryOf(sessionOf(req)).minClient;
+    if (minClient !== null && !clientIsCurrent(req.headers["x-client-version"], minClient)) {
+      problem(
+        res,
+        426,
+        "Update required",
+        `this deployment serves application version ${minClient} or later`,
+        "client_update_required",
+      );
+      return true;
+    }
+    if (issuer) {
+      // browser mode: a DPoP-bound token and a proof of the right request, as the orchestrator checks them
+      const verified = issuer.verifyApi(req, url);
+      if (!verified.ok) {
+        res.setHeader(
+          "WWW-Authenticate",
+          `DPoP error="${verified.error}", algs="ES256 EdDSA", error_description="${verified.description.replace(/"/g, "'")}"`,
+        );
+        problem(res, 401, "Unauthorized", verified.description);
+        return true;
+      }
+      tokenProfiles.set(req, verified.profile);
+      verifiedProfile.set(req, verified.profile);
+    } else if (!(registryOf(sessionOf(req)).signedIn && !registryOf(sessionOf(req)).stale)) {
+      problem(res, 401, "Unauthorized", "sign in to continue");
+      return true;
+    }
+    return false;
+  }
+  const verifiedProfile = new WeakMap<http.IncomingMessage, string>();
+
+  /** An error as the RPC answer: the status class of the old problem, the code and the words CrateStack keeps. */
+  function rpcFailure(
+    res: http.ServerResponse,
+    wire: "json" | "cbor",
+    status: number,
+    problemBody: unknown,
+  ) {
+    res.writeHead(status, {
+      "Content-Type": wire === "cbor" ? "application/cbor" : "application/json",
+      "Cache-Control": "private, no-store",
+    });
+    res.end(encodeValue(rpcError(status, problemBody), wire));
+  }
+
+  /**
+   * `POST /rpc/procedure.<name>` and `POST /public/rpc/procedure.<name>`: the call is forwarded to the handler of the route it
+   * replaced and the answer becomes the procedure's output (`rpc-front.ts`). A success is always 200; a refusal keeps its
+   * status class with CrateStack's error body; a `@stream` procedure answers a sequence of `AguiFrame` items, and a refusal
+   * before it opens is its one item, an error, in a 200.
+   */
+  async function serveProcedure(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    url: URL,
+    target: { schema: "chat" | "public"; name: string },
+  ) {
+    const wire = wireOf(req.headers.accept);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    if (req.method !== "POST") {
+      return rpcFailure(res, wire, 405, {
+        title: "Method not allowed",
+        detail: "procedures are POSTed",
+      });
+    }
+    const route = routeOf(target.name);
+    if (!route || route.schema !== target.schema) {
+      return rpcFailure(res, wire, 404, { title: "Not found", detail: "no such procedure" });
+    }
+    if (target.schema === "public") issuer?.notePublic(req);
+    else if (refusedByIdentity(req, res, url)) return;
+    const sent = (req.headers["content-type"] ?? "").split(";")[0]?.trim();
+    if (sent && sent !== "application/json" && sent !== "application/cbor") {
+      return rpcFailure(res, wire, 415, {
+        title: "Unsupported Media Type",
+        detail: "JSON or CBOR",
+      });
+    }
+    let args: Record<string, unknown>;
+    try {
+      args = (decodeBody(await readBytes(req), req.headers["content-type"]) ?? {}) as Record<
+        string,
+        unknown
+      >;
+    } catch {
+      return rpcFailure(res, wire, 400, {
+        title: "Bad Request",
+        detail: "the arguments are not readable",
+      });
+    }
+    const port = (server.address() as { port: number } | null)?.port ?? 4010;
+    // the procedure's arguments are the ones it names, typed as the schema types them (an unknown member is dropped)
+    const { options, body } = forwardedRequest(route, conformArgs(route.name, args), {
+      port,
+      secret: rpcSecret,
+      pass: (name) => {
+        const v = req.headers[name];
+        return typeof v === "string" ? v : undefined;
+      },
+      profile: verifiedProfile.get(req),
+    });
+    const inner = http.request(options);
+    const sequence = route.stream && wantsSequence(req.headers.accept);
+    inner.on("error", () => {
+      if (!res.headersSent)
+        rpcFailure(res, wire, 503, {
+          title: "Unavailable",
+          detail: "the handler is not reachable",
+        });
+      else res.end();
+    });
+    // a caller that goes away lets go of the handler (which ends a stream it was following)
+    res.on("close", () => inner.destroy());
+    inner.on("response", (answer) => {
+      const status = answer.statusCode ?? 500;
+      if (!route.stream || status >= 300) {
+        const chunks: Buffer[] = [];
+        answer.on("data", (c: Buffer) => chunks.push(c));
+        answer.on("end", () => {
+          const text = Buffer.concat(chunks).toString("utf8");
+          if (status >= 300) {
+            let refused: unknown;
+            try {
+              refused = text ? JSON.parse(text) : {};
+            } catch {
+              refused = { title: text };
+            }
+            if (route.stream && sequence) {
+              res.writeHead(200, {
+                "Content-Type": CBOR_SEQ_TYPE,
+                "Cache-Control": "private, no-store",
+              });
+              return void res.end(errorItem(rpcError(status, refused)));
+            }
+            return rpcFailure(res, wire, status, refused);
+          }
+          res.writeHead(200, {
+            "Content-Type": wire === "cbor" ? "application/cbor" : "application/json",
+            "Cache-Control": "private, no-store",
+          });
+          res.end(encodeValue(text ? JSON.parse(text) : {}, wire));
+        });
+        return;
+      }
+      const frames = new SseFrames();
+      if (!sequence) {
+        // read to the end and answer one array, which a caller that does not stream (curl) can read
+        const items: unknown[] = [];
+        answer.on("data", (c: Buffer) => items.push(...frames.push(c)));
+        answer.on("end", () => {
+          res.writeHead(200, {
+            "Content-Type": wire === "cbor" ? "application/cbor" : "application/json",
+            "Cache-Control": "private, no-store",
+          });
+          res.end(encodeValue(items, wire));
+        });
+        return;
+      }
+      res.writeHead(200, {
+        "Content-Type": CBOR_SEQ_TYPE,
+        "Cache-Control": "private, no-store, no-transform",
+        "X-Accel-Buffering": "no",
+      });
+      res.flushHeaders();
+      answer.on("data", (c: Buffer) => {
+        for (const frame of frames.push(c)) res.write(encodeValue(frame, "cbor"));
+      });
+      answer.on("end", () => res.end());
+      answer.on("error", () => res.end());
+    });
+    inner.end(body);
+  }
+
   async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const url = new URL(req.url ?? "/", "http://mock");
     const method = req.method ?? "GET";
@@ -1426,7 +1630,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     if (
       typeof origin === "string" &&
       options.corsOrigins?.includes(origin) &&
-      (path.startsWith("/api/") || path.startsWith("/agui/"))
+      (path.startsWith("/api/") || path.startsWith("/rpc/") || path.startsWith("/public/rpc/"))
     ) {
       res.setHeader("Access-Control-Allow-Origin", origin);
       res.setHeader("Vary", "Origin");
@@ -1436,11 +1640,19 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE");
         res.setHeader(
           "Access-Control-Allow-Headers",
-          "authorization, content-type, accept, dpop, last-event-id, x-web-revision, x-client-version",
+          "authorization, content-type, accept, dpop, last-event-id, x-web-revision, x-client-version, cratestack-contract, x-cratestack-schema-sha",
         );
         res.setHeader("Access-Control-Max-Age", "600");
         return void res.writeHead(204).end();
       }
+    }
+    // The chat API is CrateStack RPC (ADR 0125): a procedure is forwarded to the handler of its old route (`rpc-front.ts`), and
+    // that route, asked for as such, no longer exists. A request the front forwarded says so.
+    const forwarded = req.headers[RPC_HEADER] === rpcSecret;
+    const procedure = procedureOfPath(path);
+    if (procedure) return serveProcedure(req, res, url, procedure);
+    if (!forwarded && isOldApiPath(path) && !stillServed(method, path) && path !== CALLBACK_PATH) {
+      return problem(res, 404, "Not found", "this route was removed: the API is served as RPC");
     }
     // the issuer's own routes, in browser mode (mock/issuer.ts)
     if (issuer && (await issuer.handle(req, res, url))) return;
@@ -1901,31 +2113,11 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     }
     if (issuer && publicRoute) issuer.notePublic(req);
     if ((path.startsWith("/api/") || path.startsWith("/agui/")) && !publicRoute) {
-      // the minimum application version (`server.minClientVersion`): a client below it, unreadable or silent is a 426
-      const minClient = registryOf(sessionOf(req)).minClient;
-      if (minClient !== null && !clientIsCurrent(req.headers["x-client-version"], minClient)) {
-        return problem(
-          res,
-          426,
-          "Update required",
-          `this deployment serves application version ${minClient} or later`,
-          "client_update_required",
-        );
-      }
-      if (issuer) {
-        // browser mode: a DPoP-bound token and a proof of the right request, as the orchestrator checks them
-        const verified = issuer.verifyApi(req, url);
-        if (!verified.ok) {
-          res.setHeader(
-            "WWW-Authenticate",
-            `DPoP error="${verified.error}", algs="ES256 EdDSA", error_description="${verified.description.replace(/"/g, "'")}"`,
-          );
-          return problem(res, 401, "Unauthorized", verified.description);
-        }
-        tokenProfiles.set(req, verified.profile);
-      } else if (!(registryOf(sessionOf(req)).signedIn && !registryOf(sessionOf(req)).stale)) {
-        return problem(res, 401, "Unauthorized", "sign in to continue");
-      }
+      if (forwarded) {
+        // the identity layer ran on the procedure's own request (`serveProcedure`)
+        const profile = req.headers[PROFILE_HEADER];
+        if (typeof profile === "string") tokenProfiles.set(req, profile as ProfileName);
+      } else if (refusedByIdentity(req, res, url)) return;
     }
     // a share link, read (ADR 0040): the thread, its files and its stream, for a signed-in reader
     // and, outside the identity layer, for anybody

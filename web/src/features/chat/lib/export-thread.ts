@@ -1,5 +1,6 @@
 import { markdownFilename, threadToMarkdown } from "@/features/chat/lib/thread-markdown";
-import { api, problemMessage } from "@/lib/api/client";
+import { apiFetch, problemMessage } from "@/lib/api/client";
+import type { ThreadExport } from "@/lib/api/types";
 
 export type ThreadExportFile = { blob: Blob; filename: string };
 
@@ -24,19 +25,34 @@ export function webRevision(): string | undefined {
 }
 
 /**
- * `GET /api/threads/{id}/export` through the API client, like every other call of the app: the
+ * `GET /api/threads/{id}/export` (plain HTTP, not a procedure: ADR 0125) with the app's session and DPoP proofs, like every
+ * other call of the app: it asks as `revision` says the web is, and answers the response or throws an `Error` with the
+ * words of the server's refusal.
+ */
+async function getExport(threadId: string): Promise<Response> {
+  const revision = webRevision();
+  const res = await apiFetch(`/api/threads/${encodeURIComponent(threadId)}/export`, {
+    headers: { Accept: "application/json", ...(revision ? { "X-Web-Revision": revision } : {}) },
+  });
+  if (res.ok) return res;
+  let problem: unknown;
+  try {
+    problem = await res.json();
+  } catch {
+    problem = undefined;
+  }
+  throw new Error(problemMessage(problem));
+}
+
+/**
+ * The export through the API client, like every other call of the app: the
  * whole thread (messages, agent statuses, artifacts, check, CI and verifier cards, reworks, the
  * job, and the builds that made it) as one JSON document. Throws an `Error` with a readable message when the server refuses.
  */
 export async function fetchThreadExport(threadId: string): Promise<ThreadExportFile> {
-  const revision = webRevision();
-  const { data, error, response } = await api.GET("/api/threads/{threadId}/export", {
-    params: { path: { threadId }, header: revision ? { "X-Web-Revision": revision } : {} },
-    parseAs: "blob",
-  });
-  if (!data) throw new Error(problemMessage(error));
+  const response = await getExport(threadId);
   return {
-    blob: data,
+    blob: await response.blob(),
     filename: exportFilename(threadId, response.headers.get("content-disposition")),
   };
 }
@@ -65,11 +81,7 @@ export function saveFile({ blob, filename }: ThreadExportFile): void {
  * of docs/api/thread-markdown-v1.md (`threadToMarkdown`, pure): no other request, and nothing in the file the JSON does not hold.
  */
 export async function fetchThreadMarkdown(threadId: string): Promise<ThreadExportFile> {
-  const revision = webRevision();
-  const { data, error } = await api.GET("/api/threads/{threadId}/export", {
-    params: { path: { threadId }, header: revision ? { "X-Web-Revision": revision } : {} },
-  });
-  if (!data) throw new Error(problemMessage(error));
+  const data = (await (await getExport(threadId)).json()) as ThreadExport;
   return {
     blob: new Blob([threadToMarkdown(data)], { type: "text/markdown;charset=utf-8" }),
     filename: markdownFilename(threadId),

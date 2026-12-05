@@ -21,7 +21,7 @@ export type ToolServersView = {
 
 /**
  * `GET /api/tool-servers`, live: read when the chat mounts and again when the picker is opened
- * (`reload`), never cached ("Never cached", chat-api.yaml): a deployment that changed its servers
+ * (`reload`), never cached ("Never cached", the API reference): a deployment that changed its servers
  * shows them without a reload of the page. A read that fails keeps the list on screen. The icons
  * in it are `data:` URIs the screen draws as they are; nothing in the list is ever fetched.
  */
@@ -39,7 +39,7 @@ export function useToolServers(enabled: boolean): ToolServersView {
     let cancelled = false;
     if (!loadedOnce.current) setLoading(true);
     api
-      .GET("/api/tool-servers")
+      .listToolServers({})
       .then(({ data, error: problem, response }) => {
         if (cancelled) return;
         if (data) {

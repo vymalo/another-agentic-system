@@ -61,7 +61,8 @@ function posted(page: Page) {
     forwardedProps: Record<string, unknown>;
   }[] = [];
   page.on("request", (r) => {
-    if (r.method() === "POST" && /\/agui\/agents\//.test(r.url())) bodies.push(r.postDataJSON());
+    if (r.method() === "POST" && r.url().includes("/rpc/procedure.runAgent"))
+      bodies.push(r.postDataJSON().body);
   });
   return bodies;
 }
@@ -324,7 +325,7 @@ test("capabilities that cannot be read when the page opens do not unsay the pick
   await expect(badge(page)).toHaveText("Done");
   // the page cannot read the agent's capabilities when it loads: no chip, but the remembered pick is
   // still the person's, and the orchestrator, which reads the card itself, decides
-  await page.route("**/agui/agents/*/capabilities", (route) =>
+  await page.route("**/rpc/procedure.getAgentCapabilities", (route) =>
     route.fulfill({ status: 503, contentType: "application/problem+json", body: "{}" }),
   );
   const bodies = posted(page);
@@ -344,8 +345,8 @@ test("an edit goes out under the composer's pick, and the new chat keeps the pic
   await session.lists("adam", ALL);
   const forks: Record<string, unknown>[] = [];
   page.on("request", (r) => {
-    if (r.method() === "POST" && /\/api\/threads\/[^/]+\/fork$/.test(r.url())) {
-      forks.push(r.postDataJSON());
+    if (r.method() === "POST" && r.url().endsWith("/rpc/procedure.forkThread")) {
+      forks.push(r.postDataJSON().body);
     }
   });
   await page.goto("/");

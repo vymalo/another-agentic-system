@@ -140,7 +140,7 @@ only when the thread has one, so the goldens of threads without one do not chang
 whether to send its catalog ([section 3](the-plan.md#3-from-the-web-to-the-orchestrator)) and what it does with a surface from a
 newer one. The capabilities document lists the extension under `custom` when the live card lists it
 ([`agui.md`](../agui/reading-a-shared-thread.md#capabilities-document)). The wire changes are in `agui.md` (the run member, the snapshot field,
-the capabilities) and `chat-api.yaml` (the `ui_catalog` event kind and its fields).
+the capabilities) and `chat.cstack` (the `ui_catalog` event kind and its fields).
 
 ## 8. What the web does with a surface
 

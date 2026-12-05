@@ -1,0 +1,135 @@
+//! The chat API as CrateStack RPC (ADR 0125).
+//!
+//! The orchestrator serves the chat API **only** as procedures: `/rpc/...` for
+//! [`chat.cstack`](../../../schema/chat.cstack), behind the identity layer, and `/public/rpc/...`
+//! for [`public.cstack`](../../../schema/public.cstack), behind the public routes' rate limit and
+//! with no identity. The handlers of `orch-api` and `orch-surface-agui` are still the
+//! implementation: each procedure builds the request that handler serves, sends it in process to
+//! the router it is given (see [`forward`]), and turns the answer back into the procedure's output.
+//!
+//! - [`chat_router`] and [`public_router`] take the router in front of the identity layer (or of the
+//!   public routes' limiter, which stays in front of the public handlers) and serve the schema.
+//! - The four `@stream` procedures are real streams: the handler is asked for the compact stream of
+//!   ADR 0118 and its frames leave as they arrive.
+//! - The codecs are CBOR and JSON; the server answers compact field keys to a client that asks.
+//!
+//! What a row of the tables in [`registry`] holds is the whole mapping: the verb and path of the
+//! handler, which arguments are query parameters and headers, and whether there is a body.
+
+mod auth;
+mod error;
+pub mod forward;
+pub mod registry;
+pub mod route;
+
+#[cfg(feature = "testing")]
+pub mod testing;
+
+use axum::Router;
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use axum::http::{HeaderName, HeaderValue};
+use axum::response::Response;
+use cratestack::CodecSet;
+
+pub use auth::{ChatAuth, PRINCIPAL_KEY, PublicAuth, context_of, principal_of};
+pub use forward::{Forwarder, Frame};
+pub use registry::chat_table::{CHAT, ChatProcedures};
+pub use registry::public_table::{PUBLIC, PublicProcedures};
+pub use route::{Route, Verb};
+
+/// The largest request body of `/rpc`: the run route's own, 8 MiB (`orch_surface_agui::MAX_BODY_BYTES`;
+/// a test of `orch-api` holds the two equal).
+pub const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
+
+/// The operations behind the identity layer: every procedure of `schema/chat.cstack`.
+pub mod chat {
+    #![allow(missing_docs, clippy::all)]
+
+    cratestack::include_server_schema!("../../schema/chat.cstack", db = None);
+
+    pub use cratestack_schema::*;
+}
+
+/// The operations with no sign-in: every procedure of `schema/public.cstack`.
+pub mod public {
+    #![allow(missing_docs, clippy::all)]
+
+    cratestack::include_server_schema!("../../schema/public.cstack", db = None);
+
+    pub use cratestack_schema::*;
+}
+
+/// What an answer of the signed-in schema always carries: it is never kept by a cache or indexed
+/// (`Cache-Control: private, no-store`, `X-Robots-Tag: noindex, nofollow`), and a stream is also never
+/// rewritten or buffered by a proxy on its way (`no-transform`, `X-Accel-Buffering: no`).
+async fn no_store(mut response: Response) -> Response {
+    let stream = response
+        .headers()
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with(orch_agui_proto::compact::MEDIA_TYPE));
+    let headers = response.headers_mut();
+    headers.insert(
+        CACHE_CONTROL,
+        HeaderValue::from_static(if stream {
+            "private, no-store, no-transform"
+        } else {
+            "private, no-store"
+        }),
+    );
+    headers.insert(
+        HeaderName::from_static("x-robots-tag"),
+        HeaderValue::from_static("noindex, nofollow"),
+    );
+    if stream {
+        headers.insert(
+            HeaderName::from_static("x-accel-buffering"),
+            HeaderValue::from_static("no"),
+        );
+    }
+    response
+}
+
+/// The router of `schema/chat.cstack`, mounted at `/rpc/...` (nested wherever the caller wants).
+///
+/// `internal` is the router of the handlers **in front of** the identity layer: a procedure sends
+/// it the request a handler serves, with the caller's `Principal` in its extensions. The router this
+/// returns must itself sit **behind** the identity layer, which puts that principal in the call's
+/// extensions; a call without one is refused, so the router fails closed without the layer.
+///
+/// Both CBOR and JSON are served, and compact field keys to a client that offers them. Every answer
+/// is `Cache-Control: private, no-store`.
+pub fn chat_router(internal: Router) -> Router {
+    let db = chat::Cratestack::builder().build();
+    let registry = ChatProcedures::new(Forwarder::new(internal, true));
+    chat::axum::rpc_router(
+        db,
+        registry,
+        (),
+        CodecSet::new(cratestack::CborCodec, cratestack::JsonCodec),
+        ChatAuth,
+        MAX_BODY_BYTES,
+    )
+    .layer(axum::middleware::map_response(no_store))
+}
+
+/// The router of `schema/public.cstack`, mounted at `/rpc/...` (the composition nests it under
+/// `/public`).
+///
+/// `internal` is the router of the public handlers **with their limiter and headers**
+/// (`orch-api`'s `shared::guard`), which the forwarded request passes through with the path the
+/// handler is served at: the limiter keys a link by the token in that path, and puts the permit a
+/// stream holds in the request, so it must see the request and not the call. This router reads no
+/// credential and takes no identity.
+pub fn public_router(internal: Router) -> Router {
+    let db = public::Cratestack::builder().build();
+    let registry = PublicProcedures::new(Forwarder::new(internal, false));
+    public::axum::rpc_router(
+        db,
+        registry,
+        (),
+        CodecSet::new(cratestack::CborCodec, cratestack::JsonCodec),
+        PublicAuth,
+        MAX_BODY_BYTES,
+    )
+}

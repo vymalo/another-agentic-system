@@ -12,6 +12,8 @@ import {
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { uuidv7 } from "@/lib/uuid";
+import { overRpc } from "../../../../mock/rpc-client";
+import { routeKey } from "../../../../mock/rpc-keys";
 import { createMockServer } from "../../../../mock/server";
 
 const push = vi.fn();
@@ -27,6 +29,8 @@ let resetUiConfig: () => void;
 const server = createMockServer({ stepMs: 5, keepaliveMs: 1000 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 /** Every request the app made: `METHOD path status`. */
 let calls: string[] = [];
@@ -60,7 +64,7 @@ beforeAll(async () => {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(request ? request.url : String(abs(String(input))));
     const method = request?.method ?? init?.method ?? "GET";
-    const key = `${method} ${url.pathname}`;
+    const key = await routeKey(request, method, url.pathname);
     if (failing && key === failing.key) {
       calls.push(`${key} ${failing.status}`);
       return new Response(
@@ -87,7 +91,7 @@ afterAll(async () => {
 });
 /** What the mock's `ui.history` says (ADR 0059): `windowed` (its default) opens a thread from its history, `on` replays the log. */
 async function historyMode(mode: "windowed" | "on" | "off") {
-  const res = await realFetch(`${base}/__mock/config?history=${mode}`, { method: "POST" });
+  const res = await mockFetch(`${base}/__mock/config?history=${mode}`, { method: "POST" });
   expect(res.status).toBe(204);
   // the page reads the configuration once: have it read this one
   resetUiConfig();
@@ -117,7 +121,7 @@ const shell = (threadId: string | null) =>
 /** A thread made the way any AG-UI client makes one; the promise ends with the run (or at RUN_STARTED). */
 async function makeThread(text: string, agent = "adam", untilStarted = false): Promise<string> {
   const threadId = uuidv7();
-  const res = await realFetch(`${base}/agui/agents/${agent}`, {
+  const res = await mockFetch(`${base}/agui/agents/${agent}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({
@@ -231,8 +235,8 @@ describe("ChatShell over AG-UI", () => {
     // the fork is a new thread on the reviewer, and the page goes to it
     await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
     const forked = String(push.mock.calls[0]?.[0]).replace("/threads/", "");
-    expect(calls).toContain(`POST /api/threads/${id}/fork 201`);
-    const made = await (await realFetch(`${base}/api/threads/${forked}`)).json();
+    expect(calls).toContain(`POST /api/threads/${id}/fork 200`);
+    const made = await (await mockFetch(`${base}/api/threads/${forked}`)).json();
     expect(made.target.agentId).toBe("reviewer");
     expect(made.forkedFrom).toMatchObject({ threadId: id, kind: "fork" });
   });
@@ -586,7 +590,7 @@ describe("ChatShell over AG-UI", () => {
       expect(screen.getAllByText("Fix the build").length).toBeGreaterThanOrEqual(2),
     );
     // and so does the server
-    const got = await realFetch(`${base}/api/threads/${id}`);
+    const got = await mockFetch(`${base}/api/threads/${id}`);
     expect(((await got.json()) as { title: string }).title).toBe("Fix the build");
     expect(screen.queryByText(/Could not rename/)).toBeNull();
   });
@@ -813,7 +817,7 @@ describe("ChatShell over AG-UI", () => {
   it("a finished thread shows its surface read-only, and the button says why", async () => {
     const id = await makeThread("ui pick one", "reviewer");
     // answer it from outside, as another tab would
-    const res = await realFetch(`${base}/agui/agents/reviewer`, {
+    const res = await mockFetch(`${base}/agui/agents/reviewer`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify({
@@ -866,7 +870,7 @@ describe("ChatShell over AG-UI", () => {
     await waitFor(() => expect(stateBadge().textContent).toBe("Working…"));
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(stateBadge().textContent).toBe("Stopped"));
-    expect(calls).toContain(`POST /api/threads/${id}/cancel 202`);
+    expect(calls).toContain(`POST /api/threads/${id}/cancel 200`);
     await waitFor(() =>
       expect(within(activity()).getAllByText("Stopped").length).toBeGreaterThan(0),
     );

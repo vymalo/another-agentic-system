@@ -41,7 +41,7 @@ export function useMyUsage(month: string): MyUsageState & { reload: () => void }
     };
     setHeld({ asked: month, state: LOADING });
     api
-      .GET("/api/me/usage", { params: { query: { month } } })
+      .getMyUsage({ month })
       .then(({ data, error, response }) => {
         if (data) {
           settle(

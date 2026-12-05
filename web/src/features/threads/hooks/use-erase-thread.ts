@@ -35,12 +35,10 @@ const codeOf = (error: unknown): string | undefined =>
     ? String((error as { code: unknown }).code)
     : undefined;
 
-/** One `DELETE /api/threads/{id}` (ADR 0043), as the dialog needs its answer. */
+/** One `deleteThread` (ADR 0043), as the dialog needs its answer. */
 async function deleteOnce(id: string): Promise<Outcome> {
   try {
-    const { error, response } = await api.DELETE("/api/threads/{threadId}", {
-      params: { path: { threadId: id } },
-    });
+    const { error, response } = await api.deleteThread({ threadId: id });
     if (response.ok) return { kind: "erased" };
     // already erased (another tab, or a second click): the list drops it
     if (response.status === 404) return { kind: "gone" };
@@ -54,12 +52,10 @@ async function deleteOnce(id: string): Promise<Outcome> {
   }
 }
 
-/** Where the thread stands (`GET /api/threads/{id}`): gone (404), its state, or nothing when it could not be read. */
+/** Where the thread stands (`getThread`): gone (404), its state, or nothing when it could not be read. */
 async function readState(id: string): Promise<{ gone: boolean; state?: ThreadState }> {
   try {
-    const { data, response } = await api.GET("/api/threads/{threadId}", {
-      params: { path: { threadId: id } },
-    });
+    const { data, response } = await api.getThread({ threadId: id });
     return { gone: response.status === 404, ...(data ? { state: data.state } : {}) };
   } catch {
     // a read that failed is asked again until the time is up
@@ -126,9 +122,7 @@ export function useEraseThread(
     setState({ phase: "stopping" });
     void (async () => {
       try {
-        const { error, response } = await api.POST("/api/threads/{threadId}/cancel", {
-          params: { path: { threadId: id } },
-        });
+        const { error, response } = await api.cancelThread({ threadId: id });
         if (stale()) return;
         if (response.status === 404) return onErased(id);
         if (response.status === 403) {

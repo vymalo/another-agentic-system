@@ -203,7 +203,7 @@ test("a message is not sent empty, and an edit that is refused says so and keeps
   await expect(sendEdit(page)).toBeDisabled();
   await editor(page).fill("echo kept");
 
-  await page.route("**/api/threads/*/fork", (route) =>
+  await page.route("**/rpc/procedure.forkThread", (route) =>
     route.fulfill({
       status: 503,
       contentType: "application/problem+json",

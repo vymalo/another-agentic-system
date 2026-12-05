@@ -275,7 +275,7 @@ async fn an_asked_agent_may_ask_and_the_third_level_is_refused_and_the_persons_c
     );
 
     // the person cancels: both asks end, both asked agents are told, the thread is cancelled
-    assert_eq!(chat.cancel(&thread).await, 202);
+    assert_eq!(chat.cancel(&thread).await, 200);
     chat.wait_state(&thread, "cancelled").await;
     let frames = sse.collect_frames(WAIT).await;
     let events = chat.events(&thread).await;

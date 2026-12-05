@@ -339,7 +339,7 @@ impl Drop for TestInstance {
 pub struct Chat {
     base: String,
     user: Option<String>,
-    http: reqwest::Client,
+    http: orch_rpc::testing::Client,
     log: Option<Arc<dyn LogTap>>,
 }
 
@@ -349,7 +349,7 @@ impl Chat {
         Chat {
             base: base_url.to_owned(),
             user: Some(user.to_owned()),
-            http: reqwest::Client::builder().no_proxy().build().unwrap(),
+            http: orch_rpc::testing::Client::new(),
             log: None,
         }
     }
@@ -370,7 +370,7 @@ impl Chat {
         }
     }
 
-    fn request(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
+    fn request(&self, method: reqwest::Method, path: &str) -> orch_rpc::testing::RequestBuilder {
         let req = self.http.request(method, format!("{}{path}", self.base));
         match &self.user {
             Some(u) => req.header("X-Auth-Request-Email", u),
@@ -427,7 +427,7 @@ impl Chat {
         self.get("/api/tool-servers").await
     }
 
-    async fn finish(req: reqwest::RequestBuilder) -> (u16, Value) {
+    async fn finish(req: orch_rpc::testing::RequestBuilder) -> (u16, Value) {
         let resp = req.send().await.unwrap();
         let status = resp.status().as_u16();
         let bytes = resp.bytes().await.unwrap();

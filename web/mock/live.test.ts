@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { components } from "../src/lib/api/schema";
 import { LiveOverlay, type LivePiece } from "./live";
 import { type Frame, Projector } from "./projection";
+import type { components } from "./schema-types";
 
 /**
  * The mock's live overlay on the rules of the real one (`orch-agui-projection`, `tests/live.rs`):

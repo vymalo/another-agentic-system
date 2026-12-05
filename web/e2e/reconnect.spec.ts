@@ -13,8 +13,10 @@ test("a dropped connection resumes with Last-Event-ID: nothing is missing, nothi
 }) => {
   const connects: (string | undefined)[] = [];
   page.on("request", (r) => {
-    if (new URL(r.url()).pathname.endsWith("/connect")) {
-      connects.push(r.headers()["last-event-id"]);
+    if (new URL(r.url()).pathname.endsWith("/rpc/procedure.connectThread")) {
+      // the resume point is the argument `lastEventId` (it was the header `Last-Event-ID`)
+      const cursor = r.postDataJSON()?.lastEventId;
+      connects.push(cursor === undefined || cursor === null ? undefined : String(cursor));
     }
   });
   await startThread(page, "talk to me");
@@ -75,8 +77,10 @@ test("a stream that goes silent is reopened from its cursor after two heartbeats
   test.setTimeout(120_000);
   const connects: (string | undefined)[] = [];
   page.on("request", (r) => {
-    if (new URL(r.url()).pathname.endsWith("/connect")) {
-      connects.push(r.headers()["last-event-id"]);
+    if (new URL(r.url()).pathname.endsWith("/rpc/procedure.connectThread")) {
+      // the resume point is the argument `lastEventId` (it was the header `Last-Event-ID`)
+      const cursor = r.postDataJSON()?.lastEventId;
+      connects.push(cursor === undefined || cursor === null ? undefined : String(cursor));
     }
   });
   // a run that waits for the test: the stream is open, and says nothing but its keepalives

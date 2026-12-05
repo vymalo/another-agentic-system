@@ -131,7 +131,7 @@ async fn a_secret_lent_for_a_call_is_in_the_request_to_the_server_and_nowhere_el
         let (status, text) = rig
             .api(reqwest::Method::POST, "/api/user-tool-servers", Some(body))
             .await;
-        assert_eq!(status, 201, "{text}");
+        assert_eq!(status, 200, "{text}");
         own("add", &text);
         ids.push(
             serde_json::from_str::<Value>(&text).unwrap()["id"]

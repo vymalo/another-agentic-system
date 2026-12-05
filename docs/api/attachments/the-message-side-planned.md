@@ -220,5 +220,5 @@ names a file:
   here changes that: an upload the person never sends is bytes with no reference, like an agent's unused upload.
 - **No web control, and no second client.** The composer's attachment control and its previews are not built, and
   the limit on a new thread's first message (decision 3) is not handled.
-- **No `chat-api.yaml` entry.** The route is not in the OpenAPI document yet: adding an operation to it goes through
+- **No `chat.cstack` entry.** The route is not a procedure of the schemas yet. Adding one goes through
   the API epic's process (ADR 0067, rule 2), not through this page.

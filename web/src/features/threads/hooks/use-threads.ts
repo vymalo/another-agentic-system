@@ -81,9 +81,7 @@ const query = (mode: Mode, size: number, before?: string) => ({
 });
 
 async function readPage(mode: Mode, size: number, before?: string): Promise<Page> {
-  const { data, error } = await api.GET("/api/threads", {
-    params: { query: query(mode, size, before) },
-  });
+  const { data, error } = await api.listThreads(query(mode, size, before));
   if (!data) throw error ?? new Error("no list");
   // `limit` counts the threads of the list's own level, so a full page may have more after it
   return { rows: data, hasMore: blocksOf(data).length === size };
@@ -230,8 +228,8 @@ export function useThreads(refreshKey: string, options: { page?: number } = {}):
       const body = arrangementFor(action);
       if (!body) return;
       try {
-        const { error, response } = await api.PATCH("/api/threads/{threadId}/rail", {
-          params: { path: { threadId: thread.id } },
+        const { error, response } = await api.arrangeThread({
+          threadId: thread.id,
           body,
         });
         if (response.ok) setNotice(null);

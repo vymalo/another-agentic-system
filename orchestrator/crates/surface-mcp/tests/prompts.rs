@@ -55,8 +55,7 @@ async fn harness() -> Harness {
 /// Saves a prompt over `/api/prompts` as `who`, and answers its id: the real surface, so that the
 /// store holds exactly what a person's save makes.
 async fn create(h: &Harness, who: &UserId, body: Value) -> String {
-    let resp = h
-        .http
+    let resp = orch_rpc::testing::Client::new()
         .post(format!("{}/api/prompts", h.base))
         .header("X-Auth-Request-Email", who.as_str())
         .header("Content-Type", "application/json")
@@ -66,7 +65,7 @@ async fn create(h: &Harness, who: &UserId, body: Value) -> String {
         .unwrap();
     let status = resp.status();
     let text = resp.text().await.unwrap();
-    assert_eq!(status, 201, "the save was refused: {text}");
+    assert_eq!(status, 200, "the save was refused: {text}");
     let view: Value = serde_json::from_str(&text).unwrap();
     view["id"].as_str().unwrap().to_owned()
 }

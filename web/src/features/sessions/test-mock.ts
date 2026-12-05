@@ -4,6 +4,8 @@
  * cookie, so that the switches of a test reach no other test), and lets a test answer a request itself
  * with a problem body for what the mock cannot be told to do. Only for tests: nothing imports it.
  */
+
+import { routeKey } from "../../../mock/rpc-keys";
 import { calls, type Mock, type Person, startMock } from "../../../mock/sessions-client";
 
 export type Faked = { status: number; body: Record<string, unknown> };
@@ -40,7 +42,10 @@ export async function mockPage(): Promise<MockPage> {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(request ? request.url : String(abs(String(input))));
     const method = request?.method ?? init?.method ?? "GET";
-    const key = `${method} ${url.pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ":id")}`;
+    const key = (await routeKey(request, method, url.pathname)).replace(
+      /[0-9a-f]{8}-[0-9a-f-]{27}/g,
+      ":id",
+    );
     const answer = faked.get(key);
     if (answer) {
       seen.push(`${key} ${answer.status}`);

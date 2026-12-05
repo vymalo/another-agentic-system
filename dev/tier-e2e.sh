@@ -16,7 +16,7 @@
 # plain agent is `mock-coder` (`mock-agent`), whose card does not list the extension.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
-#   * GET /agui/agents/mock-tiered/capabilities has `custom[<uri>] = {tiers, default}`; mock-coder's has no such key; GET /api/me names no
+#   * getAgentCapabilities mock-tiered has `custom[<uri>] = {tiers, default}`; mock-coder's has no such key; getMe names no
 #     `maxTier` for the user (the roles of dev/orchestrator.yaml set no cap);
 #   * a run on mock-tiered naming `plan` is accepted, its thread ends `done`; the log has the tier on the `user_message`, one `agent_status`
 #     with the tier echoed and the agent's words saying it; the AG-UI stream says it in the user message's START metadata
@@ -42,6 +42,8 @@ base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 tiered=${MOCK_TIERED_URL:-http://127.0.0.1:${MOCK_TIERED_PORT:-8089}}
 tiered=${tiered%/}
 coder=${MOCK_CODER_URL:-http://127.0.0.1:${MOCK_AGENT_PORT:-8081}}
@@ -81,8 +83,7 @@ run_agui() {
   _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$3" --argjson props "$_props" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: $props}')
-  curl -sS -N --max-time "$timeout" -o "$tmp/run.out" -w '%{http_code}' -X POST "$base/agui/agents/$1" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+  rpc_frames_code "$tmp/run.out" -t "$timeout" runAgent agentId="$1" body:="$_input" 2>"$tmp/err"
 }
 
 # wait_state THREAD: waits (up to TIMEOUT seconds) until the thread stops, and prints the state it ended in (or the last one it saw).
@@ -90,7 +91,7 @@ wait_state() {
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(api GET "/api/threads/$1" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' || true)
     case $_state in done | blocked | failed | cancelled) echo "$_state"; return 0 ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then echo "${_state:-unknown}"; return 0; fi
     sleep 2
@@ -99,8 +100,8 @@ wait_state() {
 
 # frames THREAD FILE: the thread's AG-UI events, replayed from the start, as one JSON array in FILE.
 frames() {
-  curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' "$base/agui/threads/$1/connect?mode=run" 2>/dev/null |
-    sed -n 's/^data: *//p' | jq -s '.' >"$2" 2>/dev/null || echo '[]' >"$2"
+  rpc_events connectThread threadId="$1" mode=run 2>/dev/null |
+    jq -s '.' >"$2" 2>/dev/null || echo '[]' >"$2"
 }
 
 # sent URL TEXT: for each SendStreamingMessage whose text holds TEXT, `<tier or ->|<activated by the header: yes or no>|<by the message: yes or no>`,
@@ -121,33 +122,33 @@ reset_journal() { # reset_journal URL
 }
 
 # --- the stack ---------------------------------------------------------------------------------------------------------
-agents=$(api GET /api/agents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
+agents=$(rpc listAgents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
 for a in mock-tiered mock-coder; do
   case " $agents " in
     *" $a "*) ;;
-    *) echo "the agent '$a' is not listed by GET /api/agents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+    *) echo "the agent '$a' is not listed by listAgents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
   esac
 done
-ok "GET /api/agents lists mock-tiered and mock-coder"
+ok "listAgents lists mock-tiered and mock-coder"
 reset_journal "$tiered"
 reset_journal "$coder"
 nonce=$(uuid)
 
 # --- what the web reads ------------------------------------------------------------------------------------------------
 echo "== the capabilities and the cap"
-caps() { curl -sS --max-time 30 -H "$id_header" "$base/agui/agents/$1/capabilities"; }
+caps() { rpc getAgentCapabilities agentId="$1"; }
 expect "mock-tiered: custom[access-tier/v1] has the four tiers, lowest first, and the default" \
   "$(caps mock-tiered | jq -cS --arg u "$tier_uri" '.custom[$u]')" '{"default":"auto","tiers":["plan","edits","auto","bypass"]}'
 expect "mock-coder: its card does not list the extension, so the key is not there" \
   "$(caps mock-coder | jq -r --arg u "$tier_uri" '(.custom // {}) | has($u)')" "false"
-expect "GET /api/me: the user's roles set no cap, so no maxTier" \
-  "$(api GET /api/me | jq -r 'has("maxTier")')" "false"
+expect "getMe: the user's roles set no cap, so no maxTier" \
+  "$(rpc getMe | jq -r '(.maxTier != null)')" "false"
 
 # --- a message that names a tier ---------------------------------------------------------------------------------------
 echo "== mock-tiered: plan, then bypass on the next message, then none"
 thread=$(uuid)
 code=$(run_agui mock-tiered "$thread" "fix the test, plan ($nonce)" plan)
-expect "POST /agui/agents/mock-tiered naming plan answers 200" "$code" "200"
+expect "runAgent mock-tiered naming plan answers 200" "$code" "200"
 expect "the thread ends done" "$(wait_state "$thread")" "done"
 api GET "/api/threads/$thread/export" >"$tmp/plan.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/plan.export.json"
 expect "the log: the user_message holds the tier" \
@@ -186,14 +187,14 @@ expect "mock-tiered was sent no tier and no activation for it" \
 echo "== a tier that is refused writes nothing"
 bad_thread=$(uuid)
 code=$(run_agui mock-tiered "$bad_thread" "fix the test ($nonce)" yolo)
-expect "a word that is not a tier is a 400" "$code" "400"
-expect "its detail names the key and the words" "$(jq -r '.detail // ""' "$tmp/run.out")" "vymalo.tier must be one of plan, edits, auto, bypass"
+expect "a word that is not a tier is refused" "$code" "refused"
+expect "its detail names the key and the words" "$(rpc_error_detail "$tmp/run.out")" "vymalo.tier must be one of plan, edits, auto, bypass"
 plain_thread=$(uuid)
 code=$(run_agui mock-coder "$plain_thread" "add a health endpoint ($nonce)" plan)
-expect "a tier for an agent whose card does not list the extension is a 422" "$code" "422"
-expect "its detail says the agent does not take it" "$(jq -r '.detail // ""' "$tmp/run.out")" "this agent does not take the tier 'plan'"
+expect "a tier for an agent whose card does not list the extension is refused" "$code" "refused"
+expect "its detail says the agent does not take it" "$(rpc_error_detail "$tmp/run.out")" "this agent does not take the tier 'plan'"
 for t in "$bad_thread" "$plain_thread"; do
-  expect "no thread was created for $t" "$(curl -s -o /dev/null -w '%{http_code}' -H "$id_header" "$base/api/threads/$t")" "404"
+  expect "no thread was created for $t" "$(rpc_http getThread threadId="$t")" "404"
 done
 expect "mock-agent was sent nothing" "$(sent "$coder" "$nonce" | wc -l | tr -d ' ')" "0"
 

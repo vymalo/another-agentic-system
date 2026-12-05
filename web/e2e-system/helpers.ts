@@ -103,22 +103,28 @@ const label = (f: Frame): string => {
   }
 };
 
-/** The frames a thread's connect stream replays (`?mode=run`), as the web's ThreadAgent reads them. */
+/** One item of a stream procedure (`AguiFrame`, ADR 0125): an event with the resume point that closes its group, a cursor, a keep-alive. */
+type Item = { kind: string; id?: number | null; event?: Frame["event"] | null };
+
+/** The events of the items of a stream, each with its resume point when it has one. */
+const framesOfItems = (items: Item[]): Frame[] =>
+  items.flatMap((item) =>
+    item.kind === "event" && item.event
+      ? [{ ...(item.id == null ? {} : { id: item.id }), event: item.event }]
+      : [],
+  );
+
+/**
+ * The frames a thread's connect stream replays (`mode: "run"`), as the web's ThreadAgent reads them: the procedure asked for JSON
+ * answers the whole sequence as one array, which ends with the replay.
+ */
 export async function framesOf(request: APIRequestContext, id: string): Promise<Frame[]> {
-  const res = await request.get(`/agui/threads/${id}/connect?mode=run`);
+  const res = await request.post("/rpc/procedure.connectThread", {
+    headers: { Accept: "application/json" },
+    data: { threadId: id, mode: "run" },
+  });
   expect(res.status()).toBe(200);
-  const out: Frame[] = [];
-  for (const block of (await res.text()).split("\n\n")) {
-    const lines = block.split("\n").filter((l) => !l.startsWith(":"));
-    const data = lines.filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim());
-    if (data.length === 0) continue;
-    const idLine = lines.find((l) => l.startsWith("id:"));
-    out.push({
-      ...(idLine ? { id: Number(idLine.slice(3).trim()) } : {}),
-      event: JSON.parse(data.join("\n")) as Frame["event"],
-    });
-  }
-  return out;
+  return framesOfItems((await res.json()) as Item[]);
 }
 
 /** The type (and outcome, activity, state) of each frame. */
@@ -135,12 +141,19 @@ export async function createThread(
   text: string,
 ): Promise<string> {
   const id = uuidv7();
-  const res = await request.post(`/agui/agents/${agent}`, {
-    headers: { Accept: "text/event-stream" },
+  const res = await request.post("/rpc/procedure.runAgent", {
+    headers: { Accept: "application/json" },
     data: {
-      threadId: id,
-      runId: crypto.randomUUID(),
-      messages: [{ id: crypto.randomUUID(), role: "user", content: text }],
+      agentId: agent,
+      body: {
+        threadId: id,
+        runId: crypto.randomUUID(),
+        messages: [{ id: crypto.randomUUID(), role: "user", content: text }],
+        state: {},
+        tools: [],
+        context: [],
+        forwardedProps: {},
+      },
     },
   });
   expect(res.status()).toBe(200);

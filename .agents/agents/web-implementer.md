@@ -1,6 +1,6 @@
 ---
 name: web-implementer
-description: "Implements and tests changes in web/ (the Next.js + assistant-ui chat surface): components, the API client generated from docs/api/chat-api.yaml, the mock server, Vitest and Playwright specs, screenshots. Use for any web change."
+description: "Implements and tests changes in web/ (the Next.js + assistant-ui chat surface): components, the API client generated from orchestrator/schema/chat.cstack, the mock server, Vitest and Playwright specs, screenshots. Use for any web change."
 mode: all
 skills:
   - frontend-ui-engineering
@@ -22,7 +22,7 @@ These are the commands of `.github/workflows/web.yml`.
 
 ## Rules
 
-- The API contract is `docs/api/chat-api.yaml`. A change to it goes together with the orchestrator, coordinated through the lead; never change only the generated types.
+- The API contract is `orchestrator/schema/chat.cstack`. A change to it goes together with the orchestrator, coordinated through the lead; never change only the generated types.
 - Screenshots come only from `pnpm screens`, into `web/e2e/__screens__/`. Docs link those files; never copy or rename them by hand, because `tools/docs-check` fails on a broken link.
 - The UI catalog lives under `web/src/features/chat/lib/a2ui/catalog/`. The orchestrator workflow and its e2e suite read it. Run `pnpm catalog:lock` when it changes. For the extensions the UI renders, see `adam-a2a-extensions`.
 - When AG-UI goldens change, run `node tools/agui-conformance/check.mjs`.

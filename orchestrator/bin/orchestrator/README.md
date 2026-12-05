@@ -105,28 +105,6 @@ The owner-key move itself (ANR-1524, ANR-1517 / ANR-Q181): every relation with a
 | `75` | nothing moved: some owners have no `sub` (the report is printed), decide them or pass `--allow-unmapped` |
 | `78` | the configuration (no file, a database URL that does not resolve) |
 
-## The command `openapi`
-
-```text
-orchestrator openapi --out <file>
-```
-
-The binary's sixth command (ANR-1120, slice 1 of ANR-870): it writes the **OpenAPI document generated from the axum handlers** that carry `#[utoipa::path]` — the six thread operations of `listThreads`, `getThread`, `patchThread`, `deleteThread`, `forkThread` and `exportThread`, with the tags, summaries and operation ids of `docs/api/chat-api.yaml` — and the wire types they take and answer ([`orch_api::openapi`](../../crates/api/README.md)). **Every other route is still the hand-written YAML's**; this slice annotates the thread routes and leaves the cutover to slice 4. A route that is not annotated yet is simply absent from the file: the command writes what is annotated, and nothing else.
-
-**No configuration is read.** There is no database, no agents file, no key and no log line: the document is a function of the compiled handlers alone, so the command runs wherever the binary does and writes nothing but the file. `--out` is required and overwritten when it exists. The file is pretty-printed JSON, one object with `openapi`, `info`, `paths`, `components` and `tags`, and ends with a newline.
-
-```sh
-orchestrator openapi --out openapi.json
-```
-
-`crates/api/tests/openapi_drift.rs` is the drift test: the generated document's thread operations must equal the committed `docs/api/chat-api.yaml`'s, compared as normalised JSON. Its module comment says exactly what is normalised (path-level parameters hoisted, shared `$ref`s resolved, descriptions and examples dropped, `format` dropped, body schemas compared by reference name, property names and required set) and why. There is no `UPDATE_*` regeneration: the committed artifact is the hand-written YAML, which this slice does not generate, so a drift is fixed on the annotated side or in both.
-
-| Exit | Meaning |
-|---|---|
-| `0` | the document was written |
-| `1` | the file could not be written (the error says which) |
-| `2` | a usage error (clap): `--out` missing, an unknown flag, a flag of the service, `--print-config` |
-
 ## See also
 
 [`orch-app`](../../crates/app/README.md),

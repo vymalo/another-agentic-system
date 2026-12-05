@@ -1,0 +1,130 @@
+part of "../chat.cstack"
+
+// MCP servers: the ones the deployment offers and the ones a person adds.
+
+enum ToolServerStatus {
+  ready
+  needs_auth
+  unavailable
+}
+
+enum ToolServerReason {
+  not_connected
+  reauthorize
+  disconnected
+  not_permitted
+  egress_refused
+  broker_down
+}
+
+enum ToolAuthKind {
+  none
+  bearer
+  api_key
+  oauth2
+}
+
+enum UserToolState {
+  added
+  connected
+  needs_reauth
+  revoked
+}
+
+/// `agents` is a list of agent ids, absent when the server is for every agent. `own` is only ever
+/// true.
+type ToolServer {
+  id String
+  name String
+  description String?
+  icon String?
+  agents Json?
+  own Boolean?
+  status ToolServerStatus?
+  reason ToolServerReason?
+}
+
+/// `scopes` is a list of text, absent when there are none.
+type UserToolAuth {
+  kind ToolAuthKind
+  header String?
+  scopes Json?
+  clientId String?
+}
+
+/// `own` is always true. `revision` is a decimal string.
+type UserToolServer {
+  id String
+  name String
+  own Boolean
+  status ToolServerStatus
+  reason ToolServerReason?
+  url String
+  auth UserToolAuth
+  state UserToolState
+  hasCredential Boolean
+  last4 String?
+  revision String
+}
+
+enum UserToolServersErrorCode {
+  unreadable
+}
+
+type UserToolServersError {
+  code UserToolServersErrorCode
+  detail String
+}
+
+type UserToolServers {
+  servers UserToolServer[]
+  limit Int
+  kinds ToolAuthKind[]
+  error UserToolServersError?
+}
+
+type UserToolAuthorization {
+  authorizeUrl String
+  issuer String
+  expiresAt String
+}
+
+/// `secret` is write-only: the token or key of the server, in no response.
+type CreateUserToolServerRequest {
+  name String
+  url String
+  auth UserToolAuth
+  secret String?
+}
+
+type UpdateUserToolServerRequest {
+  name String?
+  url String?
+  auth UserToolAuth?
+  secret String?
+  revision String?
+}
+
+// GET /api/tool-servers (a JSON array on the REST side: a list answer here)
+procedure listToolServers(): ToolServer[]
+  @allow(auth() != null)
+
+// GET /api/user-tool-servers
+procedure listUserToolServers(): UserToolServers
+  @allow(auth() != null)
+
+// POST /api/user-tool-servers (201)
+mutation procedure createUserToolServer(body: CreateUserToolServerRequest): UserToolServer
+  @allow(auth() != null)
+
+// PATCH /api/user-tool-servers/{serverId}
+mutation procedure updateUserToolServer(serverId: String, body: UpdateUserToolServerRequest): UserToolServer
+  @allow(auth() != null)
+
+// DELETE /api/user-tool-servers/{serverId} (204)
+mutation procedure deleteUserToolServer(serverId: String): NoContent
+  @allow(auth() != null)
+
+// POST /api/user-tool-servers/{serverId}/authorize (no body)
+mutation procedure authorizeUserToolServer(serverId: String): UserToolAuthorization
+  @allow(auth() != null)

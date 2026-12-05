@@ -4,7 +4,7 @@ This page is part of [Searching a person's own threads (v1)](../thread-search-v1
 
 ## Client recipe
 
-The recipe is in the description of [`searchThreads`](../chat-api.yaml) too:
+The recipe is in the description of [`searchThreads`](../../../orchestrator/schema/chat.cstack) too:
 
 1. If `GET /api/config` has no `search`, offer no box.
 2. Debounce about 250 ms, cancel the request in flight when the text changes, and drop an answer that is not for the latest text.

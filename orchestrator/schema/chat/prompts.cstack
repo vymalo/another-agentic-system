@@ -1,0 +1,101 @@
+part of "../chat.cstack"
+
+// A person's prompt library: save, share, list and render prompts.
+
+enum PromptScope {
+  all
+  mine
+  shared
+}
+
+/// `variables` are the catalog's Choices questions, kept as JSON. `audience` is a list of role
+/// names, absent when the prompt is not shared. `revision` is a decimal string.
+type Prompt {
+  id String
+  name String
+  title String
+  description String
+  body String
+  variables Json[]
+  own Boolean
+  audience Json?
+  revision String
+  updatedAt String
+}
+
+type PromptSummary {
+  id String
+  name String
+  title String
+  description String
+  variableCount Int
+  own Boolean
+  audience Json?
+  revision String
+  updatedAt String
+}
+
+type PromptList {
+  limit Int
+  held Int
+  items PromptSummary[]
+  nextCursor String?
+}
+
+/// `variables` is a list of Choices questions and `audience` a list of role names, both absent
+/// when not given.
+type CreatePromptRequest {
+  name String
+  title String
+  description String?
+  body String
+  variables Json?
+  audience Json?
+}
+
+type UpdatePromptRequest {
+  revision String
+  name String?
+  title String?
+  description String?
+  body String?
+  variables Json?
+  audience Json?
+}
+
+/// `answers` is the catalog's Choices answer, one entry per variable in order. `note` is always
+/// refused (422); it is here because the REST body names it.
+type RenderPromptRequest {
+  revision String?
+  answers Json?
+  note Json?
+}
+
+type RenderedPrompt {
+  text String
+  revision String
+}
+
+// GET /api/prompts
+procedure listPrompts(scope: PromptScope?, cursor: String?): PromptList
+  @allow(auth() != null)
+
+// POST /api/prompts (201)
+mutation procedure createPrompt(body: CreatePromptRequest): Prompt
+  @allow(auth() != null)
+
+// GET /api/prompts/{promptId}
+procedure getPrompt(promptId: String): Prompt
+  @allow(auth() != null)
+
+// PATCH /api/prompts/{promptId}
+mutation procedure updatePrompt(promptId: String, body: UpdatePromptRequest): Prompt
+  @allow(auth() != null)
+
+// DELETE /api/prompts/{promptId} (204)
+mutation procedure deletePrompt(promptId: String, revision: String?): NoContent
+  @allow(auth() != null)
+
+// POST /api/prompts/{promptId}/render (a read: nothing is written)
+procedure renderPrompt(promptId: String, body: RenderPromptRequest): RenderedPrompt
+  @allow(auth() != null)

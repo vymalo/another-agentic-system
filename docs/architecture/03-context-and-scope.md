@@ -14,7 +14,7 @@ flowchart LR
   accTitle: Context: another-agentic-system, its users and the systems it talks to
   you((You)) -- browser --> edge[Edge proxy<br/>oauth2-proxy]
   edge -- UI --> cp[Web chat surface<br/>Next.js + assistant-ui]
-  edge -- "/api/*, /agui/*" --> orch[Orchestrator<br/>stateless Rust replicas]
+  edge -- "/rpc/*, /public/rpc/*, probes, downloads" --> orch[Orchestrator<br/>stateless Rust replicas]
   orch <--> db[(Postgres / CNPG<br/>chat · threads · outbox)]
   orch -- A2A --> agents[Agents — any A2A host<br/>another-agentic-platform · kagent · …]
   agents -- push branch --> git[(git → PR)]
@@ -44,8 +44,12 @@ protocol:
 ::: in-depth The mounted surfaces, and the event origin and reply (design)
 
 The chat's user-facing protocol is **AG-UI 1.0**, a pure projection of the event log
-([ADR 0012](09-architecture-decisions.md), binding in [`api/agui.md`](../api/agui.md)). A small REST resource API sits
-beside it: agents, threads, cancel and health, always mounted. Each inbound surface (AG-UI, later
+([ADR 0012](09-architecture-decisions.md), binding in [`api/agui.md`](../api/agui.md)). Since 0.18 the whole chat API is
+served as **CrateStack RPC** ([ADR 0125](09-architecture-decisions.md)): `/rpc/procedure.<name>` behind the identity layer
+(`schema/chat.cstack`). `/public/rpc/procedure.<name>` is behind the public routes' rate limit, with no identity
+(`schema/public.cstack`). Both speak CBOR or JSON, with compact keys for a client that offers them. The four AG-UI streams (`runAgent`
+and the three connects) are `application/cbor-seq` streams of frames. What stays a plain route is what is not a call. That is
+the probes and metrics, the OAuth callback, the client metadata, the thread export and the file downloads. Each inbound surface (AG-UI, later
 A2A) is an adapter crate behind a Cargo feature, and which ones are mounted is configuration
 (`ORCH_SURFACES`, default `agui`). **Built:**
 

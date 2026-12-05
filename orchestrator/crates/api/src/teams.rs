@@ -17,9 +17,8 @@
 use axum::Extension;
 use axum::Json;
 use axum::extract::{Path, Request, State};
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
-use axum::http::{HeaderValue, StatusCode, Uri};
-use axum::middleware::Next;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use orch_core::{
     DEFAULT_MAX_HANDOFFS, DEFAULT_PUSH_TOKENS, MAX_CHARTER_BYTES, MAX_HANDOFFS_CEILING,
@@ -73,20 +72,6 @@ impl Default for TeamsCapability {
 
 fn bad_request(detail: &str) -> ApiError {
     Problem::bad_request(detail).with_code("bad_request").into()
-}
-
-/// Every answer under `/api/teams`, problems included, is never kept by a cache. It is the outermost
-/// layer of the router, so the identity layer's 401 and the fallbacks' 404 and 405 carry it too.
-pub(crate) async fn no_store_for_teams(request: Request, next: Next) -> Response {
-    let path = request.uri().path();
-    let ours = path == "/api/teams" || path.starts_with("/api/teams/");
-    let mut response = next.run(request).await;
-    if ours {
-        response
-            .headers_mut()
-            .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    }
-    response
 }
 
 fn parse_id(text: &str) -> ApiResult<TeamPresetId> {

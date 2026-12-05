@@ -10,6 +10,7 @@ import {
   startThread,
   threadList,
 } from "./helpers";
+import { rest } from "./rpc";
 
 /*
  * A thread's description (ADR 0035): the model writes it when a job ends and it arrives on the open
@@ -169,8 +170,7 @@ test("a person writes the description with the keyboard, and an empty one clears
 test("a refused description says why, keeps the field and what was typed", async ({ page }) => {
   await startThread(page, "echo hello");
   await expect(badge(page)).toHaveText("Done");
-  await page.route("**/api/threads/*", async (route) => {
-    if (route.request().method() !== "PATCH") return route.fallback();
+  await page.route("**/rpc/procedure.patchThread", async (route) => {
     return route.fulfill({
       status: 503,
       contentType: "application/problem+json",
@@ -202,7 +202,7 @@ test("with ui.showDescriptions off the description is nowhere: no line, no card,
   await expect
     .poll(async () => {
       const id = /\/threads\/([0-9a-f-]{36})$/.exec(page.url())?.[1];
-      const got = (await (await fetch(`${MOCK_URL}/api/threads/${id}`)).json()) as {
+      const got = (await (await rest(`${MOCK_URL}/api/threads/${id}`)).json()) as {
         description?: string;
       };
       return got.description ?? "";

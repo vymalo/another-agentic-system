@@ -18,9 +18,9 @@
 # what the person wants and where it stands." and `recompute.minNewMessages: 2`. The agent is the `chat` of dev/agents,
 # which answers every first message.
 #
-# The script speaks what the web speaks (docs/api/agui.md): one POST /agui/agents/{agentId} per message, the thread from
-# GET /api/threads/{id} and the list the sidebar shows from GET /api/threads, and a description is written with
-# PATCH /api/threads/{id} (docs/api/chat-api.yaml, `patchThread`).
+# The script speaks what the web speaks (docs/api/agui.md): one runAgent {agentId} per message, the thread from
+# getThread and the list the sidebar shows from listThreads, and a description is written with
+# patchThread (orchestrator/schema/chat.cstack, `patchThread`).
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
 #   * "hi": the thread ends `done`, then its description becomes "Mock thread description." (the sidebar's list says so
@@ -36,7 +36,7 @@
 #   * a person's description ("My own description"): PATCH answers the thread with it, the log has a `thread_described` of
 #     the person (`source: user`), a fork of the thread has it from the start (the `thread_forked` event says so), and the
 #     next message in the thread does not ask the model again; an empty one clears it, and that is final too;
-#   * GET /api/config says `ui.showDescriptions: true` (the section holds other settings too, `ui.history` of ADR 0059);
+#   * getConfig says `ui.showDescriptions: true` (the section holds other settings too, `ui.history` of ADR 0059);
 #   * `mock-model` matched every request.
 # Exit status 0 when every check passed.
 #
@@ -56,6 +56,8 @@ base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 here=$(cd "$(dirname "$0")" && pwd)
 # The orchestrator's own model calls carry the person's signed prompt and make none for a thread whose latest message has none (ADR 0123):
 # the runs are sent as the signing client (`auth.signingClients`), the same person, with the envelope of dev/prompt-envelope.py.
@@ -91,16 +93,14 @@ say() { # say AGENT THREAD TEXT: one run (a message), to its end, signed as the 
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
   _env=$(python3 -I "$here/prompt-envelope.py" "$1" "$2" "$_msg" "$3" | sed -n 1p)
-  curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-    "$base/agui/agents/$1" -H "$sign_header" -H "Prompt-User-Signature: $_env" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+  rpc_frames_code "$tmp/run.frames" -t "$timeout" -H "$sign_header" runAgent agentId="$1" body:="$_input" promptUserSignature="$_env" 2>"$tmp/err"
 }
 
 wait_state() { # wait_state THREAD: the thread's state once it stops moving (done, blocked, failed, cancelled)
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(api GET "/api/threads/$1" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' || true)
     case $_state in done | blocked | failed | cancelled) break ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then break; fi
     sleep 1
@@ -108,7 +108,7 @@ wait_state() { # wait_state THREAD: the thread's state once it stops moving (don
   echo "$_state"
 }
 
-description_of() { api GET "/api/threads/$1" 2>/dev/null | jq -r '.description // empty' || true; }
+description_of() { rpc getThread threadId="$1" 2>/dev/null | jq -r '.description // empty' || true; }
 
 wait_description() { # wait_description THREAD WANT: succeeds once the thread has the description WANT, within the timeout
   _deadline=$(( $(date +%s) + timeout ))
@@ -139,8 +139,8 @@ wait_asked() { # wait_asked MARKER N: succeeds once the model was asked about MA
   done
 }
 
-sidebar_description() { # sidebar_description THREAD: the description the thread list (GET /api/threads) shows
-  api GET /api/threads 2>/dev/null | jq -r --arg id "$1" '.[] | select(.id == $id) | .description // empty' || true
+sidebar_description() { # sidebar_description THREAD: the description the thread list (listThreads) shows
+  rpc listThreads 2>/dev/null | jq -r --arg id "$1" '.[] | select(.id == $id) | .description // empty' || true
 }
 
 events_of() { api GET "/api/threads/$1/export" 2>/dev/null | jq -c '.events' || echo '[]'; }
@@ -155,21 +155,21 @@ code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X POST "$model/__ad
 if [ "$code" = 200 ]; then ok "scenarios reset: $model"; else bad "scenarios reset: $model answered HTTP $code"; finish; fi
 
 # --- the public configuration ---------------------------------------------------------------------------------------
-if cfg=$(api GET /api/config 2>"$tmp/err"); then
+if cfg=$(rpc getConfig 2>"$tmp/err"); then
   if printf '%s' "$cfg" | jq -e '.ui.showDescriptions == true' >/dev/null; then
-    ok "GET /api/config says ui.showDescriptions: true"
+    ok "getConfig says ui.showDescriptions: true"
   else
-    bad "GET /api/config answered $cfg"
+    bad "getConfig answered $cfg"
   fi
 else
-  bad "GET /api/config failed: $(head -c 300 "$tmp/err") $cfg"
+  bad "getConfig failed: $(head -c 300 "$tmp/err") $cfg"
 fi
 
 # --- a thread is described by the model when its job ends -----------------------------------------------------------
 a=$(uuid)
 echo "thread $a (hi)"
 code=$(say chat "$a" "hi")
-if [ "$code" != 200 ]; then bad "POST /agui/agents/chat answered HTTP ${code:-none}: $(head -c 300 "$tmp/err")"; finish; fi
+if [ "$code" != 200 ]; then bad "runAgent chat answered HTTP ${code:-none}: $(head -c 300 "$tmp/err")"; finish; fi
 state=$(wait_state "$a")
 if [ "$state" = "done" ]; then ok "hi: the thread ended done (the chat answered)"; else bad "hi: the thread ended '${state:-unknown}', want done"; fi
 if wait_description "$a" "Mock thread description."; then
@@ -183,8 +183,7 @@ else
   bad "hi: the thread list says \"$(sidebar_description "$a")\""
 fi
 events=$tmp/events.json
-curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' \
-  "$base/agui/threads/$a/connect?mode=run" 2>/dev/null | sed -n 's/^data: *//p' | jq -s '.' > "$events" 2>/dev/null ||
+rpc_events connectThread threadId="$a" mode=run 2>/dev/null | jq -s '.' > "$events" 2>/dev/null ||
   echo '[]' > "$events"
 last=$(jq -r '[.[] | select(.type == "STATE_SNAPSHOT") | .snapshot.thread.description] | last // empty' "$events" 2>/dev/null || true)
 if [ "$last" = "Mock thread description." ]; then
@@ -234,7 +233,7 @@ if [ "$titled" = '["Mock thread title"]' ]; then ok "hi: the title task works be
 b=$(uuid)
 echo "thread $b ([mock:undescribed] hi)"
 code=$(say chat "$b" "[mock:undescribed] hi")
-if [ "$code" != 200 ]; then bad "POST /agui/agents/chat answered HTTP ${code:-none}"; finish; fi
+if [ "$code" != 200 ]; then bad "runAgent chat answered HTTP ${code:-none}"; finish; fi
 state=$(wait_state "$b")
 if [ "$state" = "done" ]; then ok "undescribed: the thread ended done"; else bad "undescribed: the thread ended '${state:-unknown}', want done"; fi
 if wait_asked 'mock:undescribed' 1; then ok "undescribed: the model was asked, and said NONE"; else bad "undescribed: the model was never asked"; fi
@@ -249,7 +248,7 @@ fi
 c=$(uuid)
 echo "thread $c ([mock:description-error] hi)"
 code=$(say chat "$c" "[mock:description-error] hi")
-if [ "$code" != 200 ]; then bad "POST /agui/agents/chat answered HTTP ${code:-none}"; finish; fi
+if [ "$code" != 200 ]; then bad "runAgent chat answered HTTP ${code:-none}"; finish; fi
 state=$(wait_state "$c")
 if [ "$state" = "done" ]; then ok "description-error: the thread ended done"; else bad "description-error: the thread ended '${state:-unknown}', want done"; fi
 wait_asked 'mock:description-error' 3 || true
@@ -263,7 +262,7 @@ if [ "$errors" = 0 ]; then ok "description-error: nothing failed in the thread's
 # --- the next job asks again, and shows the description so far ----------------------------------------------------------
 before=$(asked)
 code=$(say chat "$a" "and one more thing")
-if [ "$code" != 200 ]; then bad "POST /agui/agents/chat answered HTTP ${code:-none}"; finish; fi
+if [ "$code" != 200 ]; then bad "runAgent chat answered HTTP ${code:-none}"; finish; fi
 state=$(wait_state "$a")
 if [ "$state" = "done" ]; then ok "next job: the thread ended done again"; else bad "next job: the thread ended '${state:-unknown}', want done"; fi
 deadline=$(( $(date +%s) + timeout ))
@@ -278,7 +277,7 @@ esac
 
 # --- a person's description is final, a fork has it -----------------------------------------------------------------------
 mine="My own description"
-if written=$(api PATCH "/api/threads/$a" "$(jq -n --arg d "$mine" '{description: $d}')" 2>"$tmp/err"); then
+if written=$(rpc patchThread threadId="$a" body:="$(jq -n --arg d "$mine" '{description: $d}')" 2>"$tmp/err"); then
   if [ "$(printf '%s' "$written" | jq -r .description)" = "$mine" ]; then
     ok "write: PATCH answered the thread with the person's description"
   else
@@ -293,12 +292,12 @@ if [ "$by_user" = "{\"description\":\"$mine\",\"source\":\"user\",\"by\":\"$emai
 else
   bad "write: the log's last thread_described is $by_user"
 fi
-if bad_patch=$(api PATCH "/api/threads/$a" '{"description":"two\nlines"}' 2>/dev/null); then
+if bad_patch=$(rpc patchThread threadId="$a" body:='{"description":"two\nlines"}' 2>/dev/null); then
   bad "write: a description with a line break was accepted: $bad_patch"
 else
   ok "write: a description with a line break is refused (400)"
 fi
-if fork=$(api POST "/api/threads/$a/fork" '{"after":1}' 2>"$tmp/err"); then
+if fork=$(rpc forkThread threadId="$a" body:='{"after":1}' 2>"$tmp/err"); then
   fid=$(printf '%s' "$fork" | jq -r '.id')
   if [ "$(printf '%s' "$fork" | jq -r '.description // empty')" = "$mine" ] && [ "$(description_of "$fid")" = "$mine" ]; then
     ok "fork: the fork has its parent's description from the start"
@@ -312,7 +311,7 @@ else
 fi
 before=$(asked)
 code=$(say chat "$a" "and a last thing")
-if [ "$code" != 200 ]; then bad "POST /agui/agents/chat answered HTTP ${code:-none}"; finish; fi
+if [ "$code" != 200 ]; then bad "runAgent chat answered HTTP ${code:-none}"; finish; fi
 state=$(wait_state "$a")
 if [ "$state" = "done" ]; then ok "final: the next message was answered (done)"; else bad "final: the thread ended '${state:-unknown}'"; fi
 sleep 4
@@ -321,8 +320,9 @@ if [ "$after" = "$before" ]; then ok "final: the model was not asked again ($aft
 if [ "$(description_of "$a")" = "$mine" ]; then ok "final: the person's description stays"; else bad "final: the description is \"$(description_of "$a")\""; fi
 
 # an empty description clears it, and that is final too
-if cleared=$(api PATCH "/api/threads/$a" '{"description":""}' 2>"$tmp/err"); then
-  if [ "$(printf '%s' "$cleared" | jq -r 'has("description")')" = false ]; then
+if cleared=$(rpc patchThread threadId="$a" body:='{"description":""}' 2>"$tmp/err"); then
+  # An absent description is `null` in an answer of RPC (a member the type names is always there), so "no description" is null, not a missing member.
+  if [ "$(printf '%s' "$cleared" | jq -r '.description == null')" = true ]; then
     ok "clear: PATCH answered the thread with no description"
   else
     bad "clear: PATCH answered $cleared"
@@ -331,7 +331,7 @@ else
   bad "clear: PATCH failed: $(head -c 300 "$tmp/err") $cleared"
 fi
 code=$(say chat "$a" "one more after clearing")
-if [ "$code" != 200 ]; then bad "POST /agui/agents/chat answered HTTP ${code:-none}"; finish; fi
+if [ "$code" != 200 ]; then bad "runAgent chat answered HTTP ${code:-none}"; finish; fi
 state=$(wait_state "$a")
 if [ "$state" = "done" ]; then ok "clear: the next message was answered (done)"; else bad "clear: the thread ended '${state:-unknown}'"; fi
 sleep 4

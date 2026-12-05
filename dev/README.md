@@ -52,7 +52,7 @@ pushed branches (`-v` matters: see [Troubleshooting](https://github.com/vymalo/a
 | What | URL | Notes |
 |---|---|---|
 | The chat UI | http://127.0.0.1:8080 | The coder is preselected. You are signed in as `dev@example.com` without typing anything: a real oauth2-proxy sends the browser to a mock issuer that approves it ([Sign in](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/dev/README.md#sign-in-a-mock-issuer-and-oauth2-proxy); as an administrator: `http://127.0.0.1:8099/login-as?user=admin@example.com` first) |
-| The API | http://127.0.0.1:8080/api/agents, `/api/threads`, `/api/me` | The resource API; it wants `Authorization: Bearer <token>` (`dev/auth-header.sh` prints a header line with one). The AG-UI run route is `POST /agui/agents/{agentId}` (what the web and the scripts speak) |
+| The API | `POST http://127.0.0.1:8080/rpc/procedure.<name>`, for example `procedure.listAgents`, `procedure.listThreads`, `procedure.getMe` | The chat API is CrateStack RPC since 0.18 ([`orchestrator/schema`](../orchestrator/schema)); it wants `Authorization: Bearer <token>` (`dev/auth-header.sh` prints a header line with one). A run is the stream procedure `runAgent`; the procedures with no sign-in are under `/public/rpc/`. The scripts call them with [`lib/rpc.sh`](lib/rpc.sh) (`rpc listAgents`, `rpc getThread threadId="$id"`); its header lists the functions |
 | The mock issuer | http://127.0.0.1:8099 | `/.well-known/openid-configuration`, `/authorize`, `/token`, `/jwks`, `/login-as?user=`, and, for the browser web's public client (ADR 0054), `/revoke` and `/logout`; the users and their roles are [`mock-oidc/users.json`](mock-oidc/users.json) |
 | MCP | http://127.0.0.1:8080/mcp | Bearer token `dev-mcp-token-0123456789abcdef0123456789` (static, not a token of the issuer: it does not go through oauth2-proxy); see [Connect Claude Code](#connect-claude-code-over-mcp) |
 | Webhooks | `POST http://127.0.0.1:8080/webhooks/github` and `/webhooks/ci` | Signed with the dummy secret `dev-webhook-secret-0123456789abcdef0123`, no identity. `mock-ci` posts here on its own; [`ci-webhook.sh`](ci-webhook.sh) plays a CI by hand |
@@ -72,12 +72,11 @@ dev/export-thread.sh <thread-id>              # writes thread-<thread-id>.json h
 dev/export-thread.sh <thread-id> chat.json    # or name the file ("-" writes it to stdout)
 ```
 
-The file is `GET /api/threads/{id}/export` ([`docs/api/chat-api.yaml`](../docs/api/chat-api.yaml), operation `exportThread`): a
-versioned document (`format` `another-agentic-system/thread-export`, `version` 1) with the thread, its **full job** (the gate, the
-attempt, the pushed commit, what each check said), the agent binding and **every event of the log in order**: your messages, every agent
-status and artifact, the check, CI and verifier results, each rework and the state changes. Everything the chat and its panel draw is drawn from that log.
-**Read it before you send it.** It holds what you and the agents wrote in the thread, and your e-mail address as the author of your
-messages; it never holds a credential of the orchestrator (no bearer token, webhook secret or database URL is ever written to the log), but a
+The file is `GET /api/threads/{id}/export` (a plain route, no procedure of [`orchestrator/schema/chat.cstack`](../orchestrator/schema/chat.cstack)).
+It is a versioned document (`format` `another-agentic-system/thread-export`, `version` 1). It holds the thread and its **full job**
+(the gate, the attempt, the pushed commit, what each check said). It holds the agent binding too, and **every event of the log in order**.
+Those events are your messages, every agent status and artifact, the check, CI and verifier results, each rework and the state changes. Everything the chat and its panel draw is drawn from that log.
+**Read it before you send it.** It holds what you and the agents wrote in the thread, and your e-mail address as the author of your messages. It never holds a credential of the orchestrator. No bearer token, webhook secret or database URL is ever written to the log. But a
 person can paste anything into a chat. Only the owner of a thread can export it (another identity gets a 404, as when reading it).
 `coder-e2e.sh` and `verify-e2e.sh` export the thread they drive and check what is in the file.
 

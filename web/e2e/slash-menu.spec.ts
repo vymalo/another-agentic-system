@@ -7,6 +7,7 @@ import {
   MOCK_URL,
   THREAD_URL,
 } from "./helpers";
+import { rest } from "./rpc";
 
 /*
  * The one `/` menu of the message box (ADR 0067 slice P3): the agent's own commands (ADR 0079,
@@ -49,12 +50,12 @@ const test = base.extend<{ session: Session }>({
     await use({
       lists: (agent, params) => hook("commands", { agent, params }),
       prompt: async (body) => {
-        const res = await fetch(`${MOCK_URL}/api/prompts`, {
+        const res = await rest(`${MOCK_URL}/api/prompts`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Cookie: `mock-registry=${name}` },
           body: JSON.stringify(body),
         });
-        expect(res.status, await res.clone().text()).toBe(201);
+        expect(res.status, await res.clone().text()).toBe(200); // a procedure answers 200 for a create, it was 201
         return (await res.json()) as { id: string; revision: string; name: string };
       },
     });
@@ -73,8 +74,8 @@ const promptRows = (page: Page) => promptsGroup(page).getByRole("option");
 function posted(page: Page) {
   const bodies: { messages: { content: string }[] }[] = [];
   page.on("request", (r) => {
-    if (r.method() === "POST" && /\/agui\/agents\//.test(r.url())) {
-      bodies.push(r.postDataJSON() as (typeof bodies)[number]);
+    if (r.method() === "POST" && r.url().includes("/rpc/procedure.runAgent")) {
+      bodies.push((r.postDataJSON() as { body: (typeof bodies)[number] }).body);
     }
   });
   return bodies;

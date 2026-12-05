@@ -14,6 +14,7 @@ import {
   startThread,
   THREAD_URL,
 } from "./helpers";
+import { call } from "./rpc";
 
 /*
  * `pnpm screens e2e/sessions-screens.spec.ts`: the screens of subagents (child-sessions/v1, web/README.md
@@ -58,10 +59,11 @@ async function showSubagents(page: Page) {
 /** Starts a subagent of the open thread through the API; its start line comes to the chat. */
 async function start(page: Page, description: string, text: string, keepOpen: boolean) {
   const parent = page.url().split("/").pop() ?? "";
-  const res = await page.request.post(`/api/threads/${parent}/sessions`, {
-    data: { id: uuidv7(), agent: "planner", description, text, keepOpen },
+  const res = await call(page.request, "startChildSession", {
+    threadId: parent,
+    body: { id: uuidv7(), agent: "planner", description, text, keepOpen },
   });
-  expect(res.status()).toBe(202);
+  expect(res.status()).toBe(200); // the start answers 200 over RPC, it was 202
 }
 
 /** A parent that has a subagent of its own and the page of that subagent; `hold` keeps its round working. */

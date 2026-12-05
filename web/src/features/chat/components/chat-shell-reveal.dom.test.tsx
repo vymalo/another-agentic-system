@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { overRpc } from "../../../../mock/rpc-client";
 import { createMockServer } from "../../../../mock/server";
 
 /*
@@ -19,6 +20,8 @@ let ChatShell: typeof import("./chat-shell").ChatShell;
 const server = createMockServer({ stepMs: 5, keepaliveMs: 1000 });
 let base = "";
 const realFetch = globalThis.fetch;
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes\' words, sent as their procedures. */
+const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 
 /** Where the viewport was told to go, and whether the transcript was still held back when it was. */
@@ -84,7 +87,7 @@ const shell = (threadId: string) =>
   );
 
 async function longThread(turns: number): Promise<string> {
-  const res = await realFetch(`${base}/__mock/long-thread?turns=${turns}`, { method: "POST" });
+  const res = await mockFetch(`${base}/__mock/long-thread?turns=${turns}`, { method: "POST" });
   return ((await res.json()) as { threadId: string }).threadId;
 }
 

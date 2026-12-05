@@ -15,7 +15,7 @@
 // Environment (all optional):
 //   EDGE_URL        http://edge:8080        where the API is reached (the compose `edge`)
 //   PUBLIC_ORIGIN   the origin of EDGE_URL  the origin of every proof's `htu`: one of `auth.dpop.publicOrigins` (dev/orchestrator.browser-auth.yaml)
-//   OIDC_ISSUER     (from GET /api/public/auth)  the issuer, when ISSUER_ONLY is set
+//   OIDC_ISSUER     (from the procedure getPublicAuth)  the issuer, when ISSUER_ONLY is set
 //   OIDC_REACH      (none)                  the address to reach the issuer's endpoints at, in place of the origins discovery names
 //   USER_EMAIL      dev@example.com         the person who signs in; OTHER_EMAIL (someone-else@example.com) is another person
 //   AGENT_ID        mock-coder              the agent of the AG-UI run (a WireMock agent: it answers at once)
@@ -174,6 +174,7 @@ export function client({ edge, origin, issuer, reach, clientId, redirectUri, sco
 // ---------------------------------------------------------------------------------------------------------------------------------
 
 const uuid = () => webcrypto.randomUUID();
+const rpcHeaders = { "content-type": "application/json", accept: "application/json" };
 
 async function main() {
   const edge = (process.env.EDGE_URL ?? "http://edge:8080").replace(/\/+$/, "");
@@ -196,22 +197,30 @@ async function main() {
   // --- 1. the issuer the web signs in at: the orchestrator says it, with no sign-in -------------------------------------------------
   let config = { issuer: process.env.OIDC_ISSUER ?? "http://mock-oidc:8080", clientId: "dev-web", scope: "openid email profile offline_access" };
   if (!issuerOnly) {
-    const told = await call("GET", `${edge}/api/public/auth`);
-    expect("GET /api/public/auth answers 200 with no sign-in", told.status === 200 && told.json, brief(told));
+    // The chat API is CrateStack RPC (ADR 0125): every call is a POST of a JSON object to /rpc/procedure.<name>, and the procedures that ask for
+    // no sign-in are under /public/rpc/ (public.cstack).
+    const told = await call("POST", `${edge}/public/rpc/procedure.getPublicAuth`, { headers: rpcHeaders, body: "{}" });
+    expect("the procedure getPublicAuth answers 200 with no sign-in", told.status === 200 && told.json, brief(told));
     config = told.json ?? config;
     expect("... {issuer, clientId, scope}: the issuer is an http(s) URL, the client is the public client, the scope asks for offline_access",
       /^https?:\/\//.test(config.issuer ?? "") && typeof config.clientId === "string" && config.clientId !== "" && String(config.scope).split(" ").includes("offline_access") && String(config.scope).split(" ").includes("openid"),
       JSON.stringify(config));
     expect("... and nothing else (no secret, no endpoint of the orchestrator)", Object.keys(config).sort().join(",") === "clientId,issuer,scope", Object.keys(config).join(","));
-    const hostile = await call("GET", `${edge}/api/public/auth`, { headers: { authorization: "Bearer not-a-token", "x-auth-request-email": "admin@example.com" } });
+    const hostile = await call("POST", `${edge}/public/rpc/procedure.getPublicAuth`, { headers: { ...rpcHeaders, authorization: "Bearer not-a-token", "x-auth-request-email": "admin@example.com" }, body: "{}" });
     expect("... the same with a bogus Authorization and an identity header (the edge strips both: it does not matter who asks)", hostile.status === 200 && hostile.json?.issuer === config.issuer, brief(hostile));
-    const post = await call("POST", `${edge}/api/public/auth`, { headers: { "content-type": "application/json" }, body: "{}" });
-    expect("... POST is not part of the public route (it falls to the sign-in: 401)", post.status === 401 || post.status === 405 || post.status === 404, brief(post));
+    const get = await call("GET", `${edge}/public/rpc/procedure.getPublicAuth`);
+    expect("... a GET is not part of the public route (it falls to the sign-in or to no route: 401, 404 or 405)", get.status === 401 || get.status === 405 || get.status === 404, brief(get));
   }
 
   const redirectUri = process.env.REDIRECT_URI ?? `${origin}/auth/callback`;
   const web = client({ edge, origin, issuer: config.issuer, reach: process.env.OIDC_REACH, clientId: config.clientId, redirectUri, scope: config.scope });
   const doc = await web.endpoints();
+  /** A procedure of the chat API through the edge, with `Authorization: DPoP` and a proof of POST /rpc/procedure.<name> for `session`. */
+  const rpc = (name, session, args = {}, options = {}) =>
+    web.api("POST", `/rpc/procedure.${name}`, session, { body: JSON.stringify(args), ...options, headers: { ...rpcHeaders, ...(options.headers ?? {}) } });
+  /** The same with no DPoP: the Authorization given (a Bearer token) or none. */
+  const rpcPlain = (name, authorization) =>
+    call("POST", `${edge}/rpc/procedure.${name}`, { headers: { ...rpcHeaders, ...(authorization ? { authorization } : {}) }, body: "{}" });
   expect("discovery names the issuer and its public-client endpoints (revocation, end_session, DPoP with ES256)",
     doc.issuer === config.issuer && doc.revocation_endpoint && doc.end_session_endpoint && (doc.dpop_signing_alg_values_supported ?? []).includes("ES256") &&
       (doc.grant_types_supported ?? []).includes("refresh_token") && (doc.code_challenge_methods_supported ?? []).includes("S256"),
@@ -247,47 +256,47 @@ async function main() {
 
   // --- 3. the API through the edge, DPoP ----------------------------------------------------------------------------------------------
   if (!issuerOnly) {
-    const me = await web.api("GET", "/api/me", session);
-    expect("GET /api/me through the edge with Authorization: DPoP and a proof is 200 and the person's", me.status === 200 && me.json?.user === email, brief(me));
+    const me = await rpc("getMe", session);
+    expect("getMe through the edge with Authorization: DPoP and a proof is 200 and the person's", me.status === 200 && me.json?.user === email, brief(me));
     expect("... with roles and permissions (the orchestrator resolved the token's roles)", Array.isArray(me.json?.roles) && me.json.roles.length > 0 && Array.isArray(me.json?.permissions) && me.json.permissions.length > 0, JSON.stringify(me.json));
-    const smuggled = await web.api("GET", "/api/me", session, { headers: { "x-auth-request-email": "admin@example.com" } });
+    const smuggled = await rpc("getMe", session, {}, { headers: { "x-auth-request-email": "admin@example.com" } });
     expect("an identity header sent beside a DPoP request changes nothing (the edge removes it, the orchestrator reads none)", smuggled.status === 200 && smuggled.json?.user === email, brief(smuggled));
-    const query = await web.api("GET", "/api/agents?x=1", session);
+    const query = await rpc("listAgents?x=1", session);
     expect("a query string is not part of htu: the proof of the path alone is good", query.status === 200, brief(query));
 
     // the token as a Bearer: a bound token without its proof is no credential (RFC 9449 section 7.1)
-    const asBearer = await call("GET", `${edge}/api/me`, { headers: { authorization: `Bearer ${t.access_token}` } });
+    const asBearer = await rpcPlain("getMe", `Bearer ${t.access_token}`);
     expect("the same token sent as Bearer is 401", asBearer.status === 401, brief(asBearer));
-    const asBearerProof = await web.api("GET", "/api/me", session, { scheme: "Bearer" });
+    const asBearerProof = await rpc("getMe", session, {}, { scheme: "Bearer" });
     expect("... with its proof beside it too", asBearerProof.status === 401, brief(asBearerProof));
-    const noProof = await web.api("GET", "/api/me", session, { proof: null });
+    const noProof = await rpc("getMe", session, {}, { proof: null });
     expect("Authorization: DPoP with no DPoP header is 401", noProof.status === 401, brief(noProof));
     expect("... and says DPoP in WWW-Authenticate", /^DPoP /i.test(challenge(noProof)), challenge(noProof));
 
     // a proof is good once, for one request
-    const proof = await makeProof(session.key, { method: "GET", url: `${origin}/api/me`, accessToken: t.access_token });
-    const first = await web.api("GET", "/api/me", session, { proof });
-    const replay = await web.api("GET", "/api/me", session, { proof });
+    const proof = await makeProof(session.key, { method: "POST", url: `${origin}/rpc/procedure.getMe`, accessToken: t.access_token });
+    const first = await rpc("getMe", session, {}, { proof });
+    const replay = await rpc("getMe", session, {}, { proof });
     expect("a proof is good once: the first use is 200 and the replay is 401", first.status === 200 && replay.status === 401, `${first.status} then ${replay.status}`);
     expect("... the refusal says invalid_dpop_proof", /invalid_dpop_proof/.test(challenge(replay)), challenge(replay));
-    const wrongHtu = await web.api("GET", "/api/me", session, { htu: `${origin}/api/agents` });
+    const wrongHtu = await rpc("getMe", session, {}, { htu: `${origin}/rpc/procedure.listAgents` });
     expect("a proof for another path (htu) is 401", wrongHtu.status === 401 && /invalid_dpop_proof/.test(challenge(wrongHtu)), `${brief(wrongHtu)} ${challenge(wrongHtu)}`);
-    const wrongOrigin = await web.api("GET", "/api/me", session, { htu: "https://elsewhere.example.org/api/me" });
+    const wrongOrigin = await rpc("getMe", session, {}, { htu: "https://elsewhere.example.org/rpc/procedure.getMe" });
     expect("a proof for another origin is 401", wrongOrigin.status === 401, brief(wrongOrigin));
-    const wrongMethod = await web.api("GET", "/api/me", session, { claims: { htm: "POST" } });
+    const wrongMethod = await rpc("getMe", session, {}, { claims: { htm: "GET" } });
     expect("a proof for another method (htm) is 401", wrongMethod.status === 401, brief(wrongMethod));
-    const stale = await web.api("GET", "/api/me", session, { claims: { iat: Math.floor(Date.now() / 1000) - 300 } });
+    const stale = await rpc("getMe", session, {}, { claims: { iat: Math.floor(Date.now() / 1000) - 300 } });
     expect("a proof from five minutes ago (iat) is 401", stale.status === 401, brief(stale));
-    const early = await web.api("GET", "/api/me", session, { claims: { iat: Math.floor(Date.now() / 1000) + 120 } });
+    const early = await rpc("getMe", session, {}, { claims: { iat: Math.floor(Date.now() / 1000) + 120 } });
     expect("a proof from two minutes ahead (iat) is 401", early.status === 401, brief(early));
-    const wrongAth = await web.api("GET", "/api/me", session, { claims: { ath: b64url(createHash("sha256").update("another token").digest()) } });
+    const wrongAth = await rpc("getMe", session, {}, { claims: { ath: b64url(createHash("sha256").update("another token").digest()) } });
     expect("a proof whose ath hashes another token is 401", wrongAth.status === 401, brief(wrongAth));
     const thief = await newKey();
-    const stolen = await web.api("GET", "/api/me", session, { key: thief });
+    const stolen = await rpc("getMe", session, {}, { key: thief });
     expect("the token with a proof of ANOTHER key (a stolen token) is 401", stolen.status === 401, brief(stolen));
-    const noTyp = await web.api("GET", "/api/me", session, { header: { typ: "JWT" } });
+    const noTyp = await rpc("getMe", session, {}, { header: { typ: "JWT" } });
     expect("a proof whose typ is not dpop+jwt is 401", noTyp.status === 401, brief(noTyp));
-    const hs = await web.api("GET", "/api/me", session, { header: { alg: "HS256" } });
+    const hs = await rpc("getMe", session, {}, { header: { alg: "HS256" } });
     expect("a proof whose alg is not an asymmetric one the orchestrator allows is 401", hs.status === 401, brief(hs));
     const unbound = await call("POST", web.toReach(`${config.issuer}/token`), {
       headers: { ...FORM, authorization: `Basic ${Buffer.from("dev-chat:dev-client-secret").toString("base64")}` },
@@ -295,9 +304,9 @@ async function main() {
     });
     const plain = unbound.json?.access_token;
     if (plain) {
-      const dpopWithPlain = await web.api("GET", "/api/me", session, { accessToken: plain });
+      const dpopWithPlain = await rpc("getMe", session, {}, { accessToken: plain });
       expect("a token with no cnf sent as DPoP is 401 (a DPoP request needs a bound token)", dpopWithPlain.status === 401, brief(dpopWithPlain));
-      const plainBearer = await call("GET", `${edge}/api/me`, { headers: { authorization: `Bearer ${plain}` } });
+      const plainBearer = await rpcPlain("getMe", `Bearer ${plain}`);
       expect("... and as Bearer it is the cookie-less script of before: 200 (nothing changed for a token with no cnf)", plainBearer.status === 200 && plainBearer.json?.user === email, brief(plainBearer));
     } else {
       bad(`no client_credentials token to compare with: ${brief(unbound)}`);
@@ -307,24 +316,26 @@ async function main() {
     const stranger = await web.login(other);
     const thread = uuid();
     const input = JSON.stringify({ threadId: thread, runId: uuid(), state: {}, tools: [], context: [], messages: [{ id: uuid(), role: "user", content: "hello over DPoP" }], forwardedProps: {} });
-    const run = await web.api("POST", `/agui/agents/${agent}`, session, { body: input, headers: { "content-type": "application/json", accept: "text/event-stream" } });
-    expect(`POST /agui/agents/${agent} with DPoP is 200, an event stream that starts a run`, run.status === 200 && /RUN_STARTED/.test(run.text), brief(run));
+    // A stream procedure asked for application/json answers its frames as one array once the stream has ended.
+    const run = await rpc("runAgent", session, { agentId: agent, body: JSON.parse(input) });
+    expect(`runAgent ${agent} with DPoP is 200, frames that start a run`, run.status === 200 && /RUN_STARTED/.test(run.text), brief(run));
     let state = "";
     for (let n = 0; n < timeout * 2; n += 1) {
-      const got = await web.api("GET", `/api/threads/${thread}`, session);
+      const got = await rpc("getThread", session, { threadId: thread });
       state = got.json?.state ?? "";
       if (["done", "blocked", "failed", "cancelled"].includes(state)) break;
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
     expect("the thread is the person's and ends done", state === "done", state || "no state");
-    const connect = await web.api("GET", `/agui/threads/${thread}/connect?mode=run`, session, { headers: { accept: "text/event-stream" } });
-    expect("GET /agui/threads/{id}/connect with DPoP is 200, an event stream (the proof's htu has no query)", connect.status === 200 && /^text\/event-stream/.test(connect.headers.get("content-type") ?? "") && /RUN_STARTED/.test(connect.text), brief(connect));
-    const intruder = await web.api("GET", `/api/threads/${thread}`, stranger);
+    const connect = await rpc("connectThread", session, { threadId: thread, mode: "run" });
+    expect("connectThread with DPoP is 200, the frames of the thread", connect.status === 200 && /^application\/json/.test(connect.headers.get("content-type") ?? "") && /RUN_STARTED/.test(connect.text), brief(connect));
+    const intruder = await rpc("getThread", stranger, { threadId: thread });
     expect("another person's DPoP token does not read that thread (404)", intruder.status === 404, brief(intruder));
-    const intruderStream = await web.api("GET", `/agui/threads/${thread}/connect?mode=run`, stranger, { headers: { accept: "text/event-stream" } });
-    expect("... nor follow it (404)", intruderStream.status === 404, brief(intruderStream));
-    const meOther = await web.api("GET", "/api/me", stranger);
-    expect("... and /api/me of that person says so", meOther.status === 200 && meOther.json?.user === other, brief(meOther));
+    const intruderStream = await rpc("connectThread", stranger, { threadId: thread, mode: "run" });
+    // A refusal before a stream opens is the stream's one item (a 200), or an error with the status of the old route: either way no frame of the thread.
+    expect("... nor follow it (a refusal, 404 or an error item, and no frame of the thread)", intruderStream.status === 404 || (intruderStream.status === 200 && !/RUN_STARTED/.test(intruderStream.text)), brief(intruderStream));
+    const meOther = await rpc("getMe", stranger);
+    expect("... and getMe of that person says so", meOther.status === 200 && meOther.json?.user === other, brief(meOther));
   }
 
   // --- 5. the refresh token is used once ------------------------------------------------------------------------------------------
@@ -335,7 +346,7 @@ async function main() {
   expect("refresh with the key gives new tokens (a new access token, a new refresh token, still DPoP)", refreshed.status === 200 && r.access_token && r.access_token !== ring.tokens.access_token && r.refresh_token && r.refresh_token !== rt1 && r.token_type === "DPoP", brief(refreshed));
   expect("... the new access token is bound to the same key", claimsOf(r.access_token ?? "..").cnf?.jkt === ring.key.jkt);
   if (!issuerOnly && r.access_token) {
-    const after = await web.api("GET", "/api/me", { key: ring.key, tokens: r });
+    const after = await rpc("getMe", { key: ring.key, tokens: r });
     expect("... and it is good at the API", after.status === 200 && after.json?.user === email, brief(after));
   }
   const reuse = await web.refresh(rt1, { key: ring.key });

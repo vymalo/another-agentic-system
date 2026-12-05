@@ -1,4 +1,4 @@
-// Load test of the dev stack: many signed-in people, each run an AG-UI POST held open as a stream, ramped in steps against the
+// Load test of the dev stack: many signed-in people, each run an AG-UI `runAgent` call held open until its stream ends, ramped in steps against the
 // WireMock agents and the scripted `mock-model`. Node standard library only (Node 22: fetch, streams). Mocks only, no secret:
 // tokens come from the mock issuer through dev/auth-header.sh. See dev/README.md "Load test".
 import { execFile } from "node:child_process";
@@ -49,7 +49,11 @@ async function authFor(email) {
   return v;
 }
 
-// ---- one run: POST /agui/agents/{agent}, read the SSE stream to its terminal event -------------------------------
+// ---- one run: the procedure runAgent (POST /rpc/procedure.runAgent), its frames read once the stream has ended -------------------
+// The orchestrator serves the chat API as CrateStack RPC (ADR 0125). A stream procedure asked for `application/json` answers ONE
+// buffered array of frames when the stream has ended, so a run is an HTTP request held open until its terminal event, as the SSE
+// POST was, but the time to the first event can no longer be seen: it is the time to the whole answer, and `post` and `first` are
+// the same number here. The refusal of a run (an item of the array that is no frame, or an error status) is an error of the run.
 const stats = { started: 0, finished: 0, errors: 0, errorKinds: {}, active: 0, openStreams: 0, post: [], first: [], dur: [] };
 let window = null; // per step
 const err = (k) => { stats.errors++; stats.errorKinds[k] = (stats.errorKinds[k] || 0) + 1; if (window) window.errors++; };
@@ -62,28 +66,25 @@ async function oneRun(i) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), cfg.runTimeout * 1000);
   try {
-    const body = JSON.stringify({ threadId: randomUUID(), runId: randomUUID(), state: {}, tools: [], context: [],
-      messages: [{ id: randomUUID(), role: "user", content: cfg.message }], forwardedProps: {} });
-    const res = await fetch(`${cfg.base}/agui/agents/${cfg.agent}`, { method: "POST", signal: ctl.signal, body,
-      headers: { authorization: (await authFor(email)).replace(/^Authorization: /, ""), "content-type": "application/json", accept: "text/event-stream" } });
-    const tHead = performance.now();
-    if (res.status !== 200) { err(`http_${res.status}`); await res.body?.cancel(); return; }
-    stats.post.push(tHead - t0); if (window) window.post.push(tHead - t0);
+    const body = JSON.stringify({ agentId: cfg.agent, body: { threadId: randomUUID(), runId: randomUUID(), state: {}, tools: [], context: [],
+      messages: [{ id: randomUUID(), role: "user", content: cfg.message }], forwardedProps: {} } });
     stats.openStreams++;
-    let first = false, terminal = null, buf = "";
+    let res, frames;
     try {
-      const dec = new TextDecoder();
-      for await (const chunk of res.body) {
-        buf += dec.decode(chunk, { stream: true });
-        let nl;
-        while ((nl = buf.indexOf("\n")) >= 0) {
-          const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
-          if (!line.startsWith("data:")) continue;
-          if (!first) { first = true; const d = performance.now() - t0; stats.first.push(d); if (window) window.first.push(d); }
-          try { const ev = JSON.parse(line.slice(5)); if (ev.type === "RUN_FINISHED") terminal = "ok"; else if (ev.type === "RUN_ERROR") terminal = "run_error"; } catch { /* a partial frame */ }
-        }
-      }
+      res = await fetch(`${cfg.base}/rpc/procedure.runAgent`, { method: "POST", signal: ctl.signal, body,
+        headers: { authorization: (await authFor(email)).replace(/^Authorization: /, ""), "content-type": "application/json", accept: "application/json" } });
+      if (res.status !== 200) { err(`http_${res.status}`); await res.body?.cancel(); return; }
+      frames = JSON.parse(await res.text());
     } finally { stats.openStreams--; }
+    const tDone = performance.now() - t0;
+    stats.post.push(tDone); if (window) window.post.push(tDone);
+    stats.first.push(tDone); if (window) window.first.push(tDone);
+    if (!Array.isArray(frames) || frames.some((f) => !f || typeof f.kind !== "string")) { err("refused"); return; }
+    let terminal = null;
+    for (const f of frames) {
+      const ev = f.kind === "event" ? f.event : null;
+      if (ev && ev.type === "RUN_FINISHED") terminal = "ok"; else if (ev && ev.type === "RUN_ERROR") terminal = "run_error";
+    }
     if (terminal === "ok") { stats.finished++; const d = performance.now() - t0; stats.dur.push(d); if (window) window.finished++; }
     else err(terminal || "no_terminal_event");
   } catch (e) {

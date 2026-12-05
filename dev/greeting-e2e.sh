@@ -9,9 +9,9 @@
 #   docker compose --profile app up -d --build --wait
 #
 # The script speaks AG-UI, as the UI does (docs/api/agui.md): it runs a thread for the default agent (the
-# first entry of dev/agents.yaml) with one POST /agui/agents/{agentId} whose message is `hi`, waits for the
+# first entry of dev/agents.yaml) with one runAgent {agentId} whose message is `hi`, waits for the
 # thread to stop, and reads the agent's words from the thread's frames
-# (GET /agui/threads/{id}/connect?mode=run). The coder asks the person what to do, so the thread ends
+# (connectThread, mode run). The coder asks the person what to do, so the thread ends
 # `blocked` (an A2A `input_required`), and its question is the greeting.
 #
 # The model is the `mock-coder` script (dev/coder/wiremock/mock-openai, see dev/coder/UPSTREAM). Its
@@ -21,7 +21,7 @@
 # that folder (dev/coder/agent, see AGENT_DIR) and expects them back.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
-#   * the default agent of GET /api/agents is `adam`;
+#   * the default agent of listAgents is `adam`;
 #   * the run stream ends with RUN_FINISHED whose outcome is an interrupt (the agent waits for the person),
 #     and the thread ends `blocked`, not `failed` and not `done`;
 #   * the agent's words say "I'm <name>" and the one-sentence summary, and ask what it can help with (since adam-rs
@@ -58,6 +58,8 @@ base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 openai=${MOCK_OPENAI_URL:-http://127.0.0.1:${MOCK_OPENAI_PORT:-8091}}
 openai=${openai%/}
 coder_url=${CODER_URL:-http://127.0.0.1:${CODER_PORT:-8090}}
@@ -84,10 +86,6 @@ api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
-sse_events() { # sse_events FILE: the AG-UI events of a saved SSE response, one JSON per line
-  sed -n 's/^data: *//p' "$1"
-}
-
 # --- the persona the folder gives -------------------------------------------------------------------
 # `display_name: <name>` under `vars` in the frontmatter, and the line `In one sentence: <summary>.` that opens
 # the body. The mock ends the summary at its first period, so it must not hold one (dev/coder/agent upstream).
@@ -105,16 +103,16 @@ fi
 echo "persona of $agent_dir: $name, \"$summary\""
 
 # --- the default agent -------------------------------------------------------------------------------
-if agents=$(api GET /api/agents 2>"$tmp/err"); then
+if agents=$(rpc listAgents 2>"$tmp/err"); then
   agent_id=$(printf '%s' "$agents" | jq -r '.[0].id // empty')
   if [ "$agent_id" = adam ]; then
-    ok "the default agent (first of /api/agents) is adam"
+    ok "the default agent (first of listAgents) is adam"
   else
     bad "the default agent is '${agent_id:-none}', want adam (agents: $(printf '%s' "$agents" | jq -c '[.[].id]'))"
     finish
   fi
 else
-  bad "GET /api/agents: $(head -c 300 "$tmp/err") $agents"
+  bad "listAgents: $(head -c 300 "$tmp/err") $agents"
   finish
 fi
 
@@ -128,15 +126,13 @@ input=$(jq -n --arg thread "$thread" --arg run "$(uuid)" --arg msg "$(uuid)" --a
   messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
 echo "thread $thread"
 deadline=$(( $(date +%s) + timeout ))
-code=$(curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-  "$base/agui/agents/$agent_id" -H "$id_header" \
-  -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$input" 2>"$tmp/err" || true)
+code=$(rpc_frames_code "$tmp/run.frames" -t "$timeout" runAgent agentId="$agent_id" body:="$input" 2>"$tmp/err")
 if [ "$code" != 200 ]; then
-  bad "POST /agui/agents/$agent_id answered HTTP ${code:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.sse")"
+  bad "runAgent $agent_id answered HTTP ${code:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.frames")"
   finish
 fi
 # The terminal event of the run: an agent that waits for the person closes it as an interrupt.
-outcome=$(sse_events "$tmp/run.sse" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
+outcome=$(rpc_events_of "$tmp/run.frames" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
   | if . == null then "" elif .type == "RUN_ERROR" then "error: \(.code // "")" else (.outcome.type // "success") end' 2>/dev/null || true)
 if [ "$outcome" = interrupt ]; then
   ok "the run stream ended with RUN_FINISHED (interrupt): the agent waits for the person"
@@ -147,14 +143,13 @@ fi
 # `blocked` ends the wait: nothing here answers the agent.
 state=
 while :; do
-  state=$(api GET "/api/threads/$thread" 2>/dev/null | jq -r '.state // empty' || true)
+  state=$(rpc getThread threadId="$thread" 2>/dev/null | jq -r '.state // empty' || true)
   case $state in done | blocked | failed | cancelled) break ;; esac
   if [ "$(date +%s)" -ge "$deadline" ]; then break; fi
   sleep 2
 done
 events=$tmp/events.json
-curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' \
-  "$base/agui/threads/$thread/connect?mode=run" 2>/dev/null | sed -n 's/^data: *//p' | jq -s '.' > "$events" 2>/dev/null ||
+rpc_events connectThread threadId="$thread" mode=run 2>/dev/null | jq -s '.' > "$events" 2>/dev/null ||
   echo '[]' > "$events"
 if [ "$state" = blocked ]; then
   ok "the thread ended blocked (the agent asked the person something)"

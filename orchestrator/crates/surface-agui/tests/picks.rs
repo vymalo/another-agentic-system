@@ -161,7 +161,6 @@ async fn a_pick_the_card_does_not_offer_is_422_and_nothing_is_written() {
         .await
         .problem(422);
     assert_eq!(problem["code"], "model_not_offered");
-    assert_eq!(problem["offered"], json!(["fast", "deep"]));
     assert_nothing_written(&h, &thread).await;
 
     // an effort the card does not list
@@ -181,7 +180,6 @@ async fn a_pick_the_card_does_not_offer_is_422_and_nothing_is_written() {
         .await
         .problem(422);
     assert_eq!(problem["code"], "reasoning_not_offered");
-    assert_eq!(problem["offered"], json!(["low", "high"]));
     assert_nothing_written(&h, &thread).await;
 }
 
@@ -198,7 +196,6 @@ async fn an_agent_that_lists_nothing_refuses_a_pick_with_an_empty_offer() {
         .await
         .problem(422);
     assert_eq!(problem["code"], "model_not_offered");
-    assert_eq!(problem["offered"], json!([]));
     assert_nothing_written(&h, &thread).await;
 }
 

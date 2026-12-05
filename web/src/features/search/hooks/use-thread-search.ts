@@ -144,15 +144,17 @@ export function useThreadSearch(): ThreadSearch {
         exhausted: false,
       }));
       try {
-        const { data, response } = await api.POST("/api/search/threads", {
-          body: {
-            q: clip(query, maxQueryLength),
-            limit: PAGE,
-            archived: "include",
-            ...(appending ? { cursor } : {}),
+        const { data, response } = await api.searchThreads(
+          {
+            body: {
+              q: clip(query, maxQueryLength),
+              limit: PAGE,
+              archived: "include",
+              ...(appending ? { cursor } : {}),
+            },
           },
-          signal: ctl.signal,
-        });
+          { signal: ctl.signal },
+        );
         if (!latest.current.is(n)) return;
         if (data !== undefined) {
           const answer = readAnswer(data);

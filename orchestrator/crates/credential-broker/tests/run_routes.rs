@@ -617,15 +617,34 @@ async fn an_agent_may_not_bind_or_unbind_and_a_bad_body_is_refused() {
 }
 
 #[tokio::test]
-async fn the_routes_are_not_in_the_public_api_document() {
-    let document = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/api/chat-api.yaml"),
-    )
-    .expect("the public API document");
-    assert!(
-        !document.contains("internal/runs"),
-        "the run routes belong to the internal listener only (ADR 0084 decision 5)"
-    );
+async fn the_routes_are_not_in_the_public_api_schemas() {
+    // the public API is the CrateStack schemas (ADR 0125)
+    let schema = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schema");
+    let mut seen = 0;
+    for entry in walk(&schema) {
+        let text = std::fs::read_to_string(&entry).expect("a schema file");
+        seen += 1;
+        assert!(
+            !text.contains("internal/runs"),
+            "{}: the run routes belong to the internal listener only (ADR 0084 decision 5)",
+            entry.display()
+        );
+    }
+    assert!(seen >= 10, "the schemas were read: {seen} files");
+}
+
+/// Every `.cstack` file under `dir`.
+fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir).expect("a schema directory") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            found.extend(walk(&path));
+        } else if path.extension().is_some_and(|ext| ext == "cstack") {
+            found.push(path);
+        }
+    }
+    found
 }
 
 #[test]

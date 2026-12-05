@@ -4,7 +4,7 @@ node_modules
 .next-browser
 out
 out-*
-src/lib/api/schema.d.ts
+src/lib/api/generated
 test-results
 playwright-report
 playwright-report-session

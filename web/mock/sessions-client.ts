@@ -1,7 +1,11 @@
 /** What the mock's tests of child sessions share: a server, the calls a person makes, and the log of a thread. */
 import type { AddressInfo } from "node:net";
-import type { components } from "../src/lib/api/schema";
+import { overRpc } from "./rpc-client";
+import type { components } from "./schema-types";
 import { createMockServer } from "./server";
+
+/** The mock serves the API as RPC (ADR 0125): the calls below are the routes' words, sent as their procedures. */
+const fetch = overRpc();
 
 export type Thread = components["schemas"]["Thread"];
 export type LogEvent = components["schemas"]["Event"];
@@ -116,7 +120,7 @@ export function calls(mock: Mock, who: Person) {
   ): Promise<{ child: string; session: string; request: string }> => {
     const request = newRequest();
     const res = await start(parent, { id: request, ...body });
-    if (res.status !== 202) throw new Error(`start: ${res.status} ${await res.text()}`);
+    if (res.status !== 200) throw new Error(`start: ${res.status} ${await res.text()}`);
     await until(
       async () =>
         (await of(parent, "child_session_start_ended")).some((e) => e.data.request === request),

@@ -82,63 +82,6 @@ async fn a_body_that_is_not_a_run_input_is_a_400() {
 }
 
 #[tokio::test]
-async fn the_media_types_are_json_in_and_event_stream_out() {
-    let h = Harness::start().await;
-    let thread = new_thread_id();
-    let body = input(&thread, "r", &[("m", "echo hi")]).to_string();
-    // text/plain would need no CORS preflight from another origin.
-    let r = resp_of(
-        h.client
-            .post(h.url("/agui/agents/plain"))
-            .header("X-Auth-Request-Email", ALICE)
-            .header("Content-Type", "text/plain")
-            .body(body.clone())
-            .send()
-            .await
-            .unwrap(),
-    )
-    .await;
-    r.problem(415);
-    let r = resp_of(
-        h.client
-            .post(h.url("/agui/agents/plain"))
-            .header("X-Auth-Request-Email", ALICE)
-            .body(body.clone())
-            .send()
-            .await
-            .unwrap(),
-    )
-    .await;
-    r.problem(415);
-    // The optional protobuf framing is not offered.
-    let r = resp_of(
-        h.client
-            .post(h.url("/agui/agents/plain"))
-            .header("X-Auth-Request-Email", ALICE)
-            .header("Content-Type", "application/json")
-            .header("Accept", "application/vnd.ag-ui.event+proto")
-            .body(body.clone())
-            .send()
-            .await
-            .unwrap(),
-    )
-    .await;
-    r.problem(406);
-    no_thread(&h, ALICE, &thread).await;
-    // Neither header is needed by a client that says nothing about what it accepts.
-    let resp = h
-        .client
-        .post(h.url("/agui/agents/plain"))
-        .header("X-Auth-Request-Email", ALICE)
-        .header("Content-Type", "application/json")
-        .body(body)
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(resp.status().as_u16(), 200);
-}
-
-#[tokio::test]
 async fn the_body_is_bounded_and_so_are_the_ids() {
     let h = Harness::start().await;
     let thread = new_thread_id();

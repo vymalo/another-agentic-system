@@ -5,7 +5,7 @@
   [ADR 0068](../architecture/09-architecture-decisions.md). It describes what the orchestrator does and what the web's mock
   server does, and the web's search box (slice 7b, 2026-11-15) draws it from this page and the mock. It is *unverified* against a real
   orchestrator and by a client other than the web.
-- **What it covers:** the one route, [`searchThreads`](chat-api.yaml) (`POST /api/search/threads`), and the rules a server follows so that
+- **What it covers:** the one route, [`searchThreads`](../../orchestrator/schema/chat.cstack) (`POST /api/search/threads`), and the rules a server follows so that
   **every server and every client agree on the same threads, the same snippets, the same offsets and the same order**: what a word is,
   how a word is folded, how a query is read, when a document matches, how the snippet is cut and how the hits are ranked. Nothing here
   depends on a database's text search or a ranking function: [`orch_core::search`](../../orchestrator/crates/core/src/search.rs) (Rust) and
@@ -19,7 +19,7 @@
 
 A person searches **their own threads and nobody else's** ([ADR 0039](../architecture/09-architecture-decisions.md)): the
 route needs `thread.read`, which every role has for its own threads, and no role reads more. What it finds is always a subset of what
-[`listThreads`](chat-api.yaml) lists for the same `archived` and `branches`. The server enforces this; a client only offers the box.
+[`listThreads`](../../orchestrator/schema/chat.cstack) lists for the same `archived` and `branches`. The server enforces this; a client only offers the box.
 
 ## Constants
 

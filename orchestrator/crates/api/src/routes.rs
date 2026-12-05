@@ -17,9 +17,6 @@ use serde::{Deserialize, Serialize};
 use crate::ApiState;
 use crate::check_prompt_signature;
 use crate::extract::{ApiJson, ApiQuery};
-use crate::openapi::{
-    ForkRequest as ForkRequestSchema, Problem as ProblemSchema, Thread, ThreadExport, ThreadPatch,
-};
 use crate::problem::{ApiError, Problem};
 use crate::{Received, prompt_user_signature};
 
@@ -141,42 +138,6 @@ pub(crate) struct ListThreadsQuery {
     owner: Option<String>,
 }
 
-#[utoipa::path(
-    get,
-    path = "/api/threads",
-    tag = "Threads",
-    operation_id = "listThreads",
-    summary = "List the caller's threads, newest first or in their own order",
-    params(crate::openapi::ListThreadsParams),
-    responses(
-        (
-            status = 200,
-            description = "Threads",
-            content(
-                (Vec<Thread> = "application/json"),
-                (Vec<Thread> = "application/cbor"),
-            ),
-        ),
-        (
-            status = 400,
-            description = "`limit` out of range, `before` not a thread id, `branches` not `include`, `order` not `recent` or `rail`, `archived` not `exclude`, `only` or `include`, or an `owner` parameter (not supported: ADR 0039)",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 401,
-            description = "Unauthenticated",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 403,
-            description = "No role of the caller holds `thread.read`, or their roles grant nothing",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-    ),
-)]
 pub(crate) async fn list_threads<P: Ports>(
     State(state): State<ApiState<P>>,
     Extension(principal): Extension<Principal>,
@@ -265,39 +226,6 @@ pub(crate) fn thread_json<P: Ports>(
     value
 }
 
-#[utoipa::path(
-    get,
-    path = "/api/threads/{threadId}",
-    tag = "Threads",
-    operation_id = "getThread",
-    summary = "One thread",
-    params(("threadId" = String, Path)),
-    responses(
-        (
-            status = 200,
-            description = "Thread",
-            content((Thread = "application/json"), (Thread = "application/cbor")),
-        ),
-        (
-            status = 401,
-            description = "Unauthenticated",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 403,
-            description = "No role of the caller holds `thread.read`, or their roles grant nothing",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 404,
-            description = "The thread does not exist, its id is not a UUID, or it is not the caller's",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-    ),
-)]
 pub(crate) async fn get_thread<P: Ports>(
     State(state): State<ApiState<P>>,
     Extension(principal): Extension<Principal>,
@@ -518,50 +446,6 @@ pub(crate) async fn arrange_thread<P: Ports>(
 /// the thread, or an edit of it, is `queued`, `working` or `verifying` or has a running ask (stop it,
 /// wait for it to end, then delete it); 503 `Retry-After` when the thread kept changing under the
 /// delete.
-#[utoipa::path(
-    delete,
-    path = "/api/threads/{threadId}",
-    tag = "Threads",
-    operation_id = "deleteThread",
-    summary = "Delete a thread, and erase it",
-    params(("threadId" = String, Path)),
-    responses(
-        (
-            status = 204,
-            description = "The thread, and its edits, are deleted: their log is gone, their links are 404, their files are erased or on their way",
-        ),
-        (
-            status = 401,
-            description = "Unauthenticated",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 403,
-            description = "No role of the caller holds `thread.delete`, or their roles grant nothing",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 404,
-            description = "The thread does not exist, was deleted already, its id is not a UUID, or it is not the caller's",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 409,
-            description = "`code: thread_active`: the thread, or an edit of it, is `queued`, `working` or `verifying`, or has a running ask",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 503,
-            description = "The thread kept changing under the delete, or storage is unavailable",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-    ),
-)]
 pub(crate) async fn delete_thread<P: Ports>(
     State(state): State<ApiState<P>>,
     Extension(principal): Extension<Principal>,
@@ -583,63 +467,6 @@ pub(crate) async fn delete_thread<P: Ports>(
 /// that thinks it can change more learns it cannot. Both are checked before either is written, so
 /// a 400 changes nothing. (It is read as a map, not as a struct, because a struct also reads from
 /// a JSON array.)
-#[utoipa::path(
-    patch,
-    path = "/api/threads/{threadId}",
-    tag = "Threads",
-    operation_id = "patchThread",
-    summary = "Rename a thread, write its description, or set its default model and reasoning effort",
-    params(("threadId" = String, Path)),
-    request_body(
-        content(
-            (ThreadPatch = "application/json"),
-            (ThreadPatch = "application/cbor"),
-        ),
-    ),
-    responses(
-        (
-            status = 200,
-            description = "The thread, with what was changed",
-            content((Thread = "application/json"), (Thread = "application/cbor")),
-        ),
-        (
-            status = 400,
-            description = "The body is not an object with at least one of `title`, `description`, `model` and `reasoningEffort`, has an unknown member, or a value that cannot be used",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 401,
-            description = "Unauthenticated",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 403,
-            description = "No role of the caller holds `thread.write`, or their roles grant nothing",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 404,
-            description = "The thread does not exist, its id is not a UUID, or it is not the caller's",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 422,
-            description = "`code: model_not_offered` or `code: reasoning_not_offered`: the agent's live card does not offer the default",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 503,
-            description = "The agent's live card cannot be read to check the default",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-    ),
-)]
 pub(crate) async fn patch_thread<P: Ports>(
     State(state): State<ApiState<P>>,
     Extension(principal): Extension<Principal>,
@@ -1056,51 +883,6 @@ pub(crate) async fn close_child_session<P: Ports>(
 /// The thread as one downloadable JSON document (see [`crate::export`]). Authorised exactly like
 /// reading the thread: the same identity layer, the same `thread.read`, the same 404 for a thread
 /// the caller may not read or that does not exist.
-#[utoipa::path(
-    get,
-    path = "/api/threads/{threadId}/export",
-    tag = "Threads",
-    operation_id = "exportThread",
-    summary = "The whole thread as one JSON file, to share with a developer",
-    params(
-        ("threadId" = String, Path),
-        (
-            "X-Web-Revision" = Option<String>,
-            Header,
-            max_length = 64,
-            pattern = "^[A-Za-z0-9._+-]{1,64}$",
-        ),
-    ),
-    responses(
-        (
-            status = 200,
-            description = "The thread export",
-            headers(
-                ("Content-Disposition" = String, description = "`attachment; filename=\"thread-<id>.json\"`"),
-                ("Cache-Control" = String, description = "`no-store`"),
-            ),
-            content((ThreadExport = "application/json"), (ThreadExport = "application/cbor")),
-        ),
-        (
-            status = 401,
-            description = "Unauthenticated",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 403,
-            description = "No role of the caller holds `thread.read`, or their roles grant nothing",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 404,
-            description = "The thread does not exist, its id is not a UUID, or it is not the caller's",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-    ),
-)]
 pub(crate) async fn export_thread<P: Ports>(
     State(state): State<ApiState<P>>,
     Extension(principal): Extension<Principal>,
@@ -1291,94 +1073,6 @@ impl ForkBody {
 ///
 /// The body is read as an object first, so that an array or a member this API does not know is
 /// refused, not skipped.
-#[utoipa::path(
-    post,
-    path = "/api/threads/{threadId}/fork",
-    tag = "Threads",
-    operation_id = "forkThread",
-    summary = "Fork a thread from a point, or branch it by editing a message",
-    params(
-        (
-            "Prompt-User-Signature" = Option<String>, Header, max_length = 16384,
-            description = "The person's prompt envelope for the message the fork writes (with `text`), an attached `COSE_Sign1` as base64url (ADR 0120). The only carrier: the body has no member for it."
-        ),
-        ("threadId" = String, Path)
-    ),
-    request_body(
-        content(
-            (ForkRequestSchema = "application/json"),
-            (ForkRequestSchema = "application/cbor"),
-        ),
-    ),
-    responses(
-        (
-            status = 201,
-            description = "The fork",
-            headers(("Location" = String, description = "`/api/threads/<id>`")),
-            content((Thread = "application/json"), (Thread = "application/cbor")),
-        ),
-        (
-            status = 200,
-            description = "The fork this request's `id` named, made by an earlier request",
-            headers(("Location" = String, description = "`/api/threads/<id>`")),
-            content((Thread = "application/json"), (Thread = "application/cbor")),
-        ),
-        (
-            status = 400,
-            description = "The body is not a `ForkRequest`: both or neither of `after` and `replace`, `messageId` without `text`, an unknown member, a text or target that cannot be used",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 401,
-            description = "Unauthenticated",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 403,
-            description = "No role of theirs holds `thread.write`, or their roles do not name the target agent; or a signing client's fork with `text` carries no valid `Prompt-User-Signature` header (its `p` is recomputed from the request)",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 404,
-            description = "The thread is missing, its id is not a UUID, or the caller may not read it",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 409,
-            description = "`code: turn_open`: the turn to copy is still going on; or `id` is another thread's, or the conversation has 256 branches already",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 422,
-            description = "`code: child_thread`: a helper session's thread is never forked; `after` or `replace` is not an event of the thread, or `replace` is not a message of a person; a tier or a model the card does not offer",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 500,
-            description = "`code: agent_blocked`: the person's own agent is blocked for a reason that waiting cannot clear; otherwise an internal error",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 502,
-            description = "The target agent could not be reached to validate the release",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-        (
-            status = 503,
-            description = "`code: agent_not_ready`, storage is unavailable, or the agent's live card cannot be read",
-            body = ProblemSchema,
-            content_type = "application/problem+json",
-        ),
-    ),
-)]
 pub(crate) async fn fork_thread<P: Ports>(
     State(state): State<ApiState<P>>,
     Extension(principal): Extension<Principal>,

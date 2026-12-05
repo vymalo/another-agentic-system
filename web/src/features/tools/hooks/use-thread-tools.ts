@@ -63,8 +63,8 @@ export function useThreadTools({
       setBusy(true);
       setError(null);
       try {
-        const { data, error: problem } = await api.PUT("/api/threads/{threadId}/tools", {
-          params: { path: { threadId } },
+        const { data, error: problem } = await api.putThreadTools({
+          threadId,
           body: { servers: wanted },
         });
         if (!data) {

@@ -45,7 +45,7 @@ export function useAgentCapabilities(agentId: string | null): AgentCapabilities 
     if (agentId === null) return;
     let cancelled = false;
     api
-      .GET("/agui/agents/{agentId}/capabilities", { params: { path: { agentId } } })
+      .getAgentCapabilities({ agentId })
       .then(({ data }) => {
         if (cancelled) return;
         setRead(data ? { agentId, custom: data.custom ?? {} } : { agentId, custom: null });

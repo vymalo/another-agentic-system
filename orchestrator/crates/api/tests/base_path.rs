@@ -20,7 +20,7 @@ const ORIGIN: &str = "https://host.example.test";
 
 struct Server {
     base: String,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     task: JoinHandle<()>,
 }
 
@@ -125,7 +125,7 @@ async fn serve(base_path: Option<&str>) -> Server {
     });
     Server {
         base: format!("http://{addr}"),
-        client: reqwest::Client::builder().no_proxy().build().unwrap(),
+        client: orch_rpc::testing::Client::new().with_base_path(&prefix),
         task,
     }
 }

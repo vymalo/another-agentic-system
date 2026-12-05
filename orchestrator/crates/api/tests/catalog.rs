@@ -62,7 +62,7 @@ fn refusals(spec: &CatalogSpec) -> Vec<String> {
 
 struct Server {
     base: String,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     idp: TestIdp,
     task: JoinHandle<()>,
 }
@@ -119,7 +119,7 @@ async fn serve(catalog: Option<Catalog>) -> Server {
     });
     Server {
         base: format!("http://{addr}"),
-        client: reqwest::Client::builder().no_proxy().build().unwrap(),
+        client: orch_rpc::testing::Client::new(),
         idp,
         task,
     }

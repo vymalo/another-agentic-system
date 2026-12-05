@@ -1,0 +1,45 @@
+[package]
+name = "orch-rpc"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The chat API as CrateStack RPC (ADR 0125): the server side of the schemas in orchestrator/schema. Each procedure forwards, in process, to the handlers of the HTTP edge."
+readme = "README.md"
+
+[features]
+default = []
+# `testing`: a client with the shape of `reqwest::Client` that sends the calls the REST API used to
+# take (`GET /api/threads`) as the procedure calls that replaced them, and answers as the REST API
+# did. For the tests of the crates that serve or drive the API; never enabled in a build.
+testing = ["dep:reqwest", "dep:ciborium"]
+
+[dependencies]
+# The server facade of CrateStack for a schema with no database (`db = None`): the macro, the axum
+# router of the RPC transport and the codecs. Named `cratestack` because the generated code calls it
+# by that path; the workspace's `cratestack` is the client half the SDK uses, so it is named here.
+cratestack = { package = "cratestack-api", version = "=0.23.0" }
+orch-ports.workspace = true
+orch-agui-proto = { workspace = true, features = ["compact"] }
+axum.workspace = true
+tower.workspace = true
+http.workspace = true
+bytes.workspace = true
+futures.workspace = true
+percent-encoding.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+reqwest = { workspace = true, features = ["stream"], optional = true }
+ciborium = { workspace = true, optional = true }
+
+[dev-dependencies]
+ciborium.workspace = true
+orch-agui-proto = { workspace = true, features = ["compact"] }
+orch-core.workspace = true
+orch-ports.workspace = true
+tokio = { workspace = true, features = ["time", "test-util", "macros", "rt-multi-thread", "sync"] }
+
+[lints]
+workspace = true

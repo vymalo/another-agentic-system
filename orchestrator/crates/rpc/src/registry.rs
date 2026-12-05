@@ -1,0 +1,186 @@
+//! The procedures of both schemas, from one table each.
+//!
+//! A row says how a procedure is served by the handlers behind it ([`Route`]); the macro writes the
+//! method of the generated `ProcedureRegistry` trait for it, so what is written by hand is the
+//! tables and the generic functions of [`Forwarder`](crate::forward::Forwarder).
+//!
+//! `unary` is a procedure with one answer (a list is a JSON array, which is the `Vec` the trait asks
+//! for); `stream` is one of the `@stream` procedures, which yield frames as the handler's stream
+//! produces them.
+
+use cratestack::futures::{Stream, StreamExt};
+use cratestack::{CratestackContext, CratestackError};
+
+use crate::forward::{Forwarder, Frame};
+use crate::route::{Route, Verb};
+
+macro_rules! method {
+    (unary, $schema:ident, $method:ident, $route:expr) => {
+        async fn $method(
+            &self,
+            _db: &crate::$schema::Cratestack,
+            ctx: &CratestackContext,
+            args: crate::$schema::procedures::$method::Args,
+            _authorized: crate::$schema::procedures::$method::Authorized,
+        ) -> Result<crate::$schema::procedures::$method::Output, CratestackError> {
+            const ROUTE: Route = $route;
+            self.forwarder.unary(&ROUTE, ctx, &args).await
+        }
+    };
+    (stream, $schema:ident, $method:ident, $route:expr) => {
+        fn $method(
+            &self,
+            _db: &crate::$schema::Cratestack,
+            ctx: &CratestackContext,
+            args: crate::$schema::procedures::$method::Args,
+            _authorized: crate::$schema::procedures::$method::Authorized,
+        ) -> impl Stream<Item = Result<crate::$schema::procedures::$method::Item, CratestackError>>
+        + Send {
+            const ROUTE: Route = $route;
+            self.forwarder
+                .frames(&ROUTE, ctx, &args)
+                .map(|frame| frame.map(frame_of))
+        }
+    };
+}
+
+/// Writes a registry for `$schema` (a module that holds the generated schema), the table of its
+/// routes, and the conversion of a [`Frame`] to the schema's `AguiFrame`.
+macro_rules! procedures {
+    (
+        $registry:ident, $table:ident, $schema:ident;
+        $( $kind:ident $method:ident = $name:literal $verb:ident $path:literal
+           query [$($query:literal),*] headers [$($arg:literal => $header:literal),*] body $body:literal; )*
+    ) => {
+        /// The routes of the schema, one per procedure, in the order of the table.
+        pub const $table: &[Route] = &[
+            $( Route {
+                name: $name,
+                verb: Verb::$verb,
+                path: $path,
+                query: &[$($query),*],
+                headers: &[$(($arg, $header)),*],
+                body: $body,
+                stream: procedures!(@is_stream $kind),
+            } ),*
+        ];
+
+        /// The `ProcedureRegistry` of the schema: every procedure forwards to the handlers.
+        #[derive(Clone)]
+        pub struct $registry {
+            forwarder: Forwarder,
+        }
+
+        impl $registry {
+            /// A registry that forwards to `forwarder`.
+            #[must_use]
+            pub fn new(forwarder: Forwarder) -> Self {
+                $registry { forwarder }
+            }
+        }
+
+        #[allow(dead_code)]
+        fn frame_of(frame: Frame) -> crate::$schema::AguiFrame {
+            match frame {
+                Frame::Event { id, event } => crate::$schema::AguiFrame {
+                    kind: crate::$schema::AguiFrameKind::event,
+                    id,
+                    seq: None,
+                    event: Some(cratestack::Json(crate::forward::json_value(event))),
+                },
+                Frame::Cursor(seq) => crate::$schema::AguiFrame {
+                    kind: crate::$schema::AguiFrameKind::cursor,
+                    id: None,
+                    seq: Some(seq),
+                    event: None,
+                },
+                Frame::Keepalive => crate::$schema::AguiFrame {
+                    kind: crate::$schema::AguiFrameKind::keepalive,
+                    id: None,
+                    seq: None,
+                    event: None,
+                },
+            }
+        }
+
+        impl crate::$schema::procedures::ProcedureRegistry for $registry {
+            $( method!($kind, $schema, $method, Route {
+                name: $name,
+                verb: Verb::$verb,
+                path: $path,
+                query: &[$($query),*],
+                headers: &[$(($arg, $header)),*],
+                body: $body,
+                stream: procedures!(@is_stream $kind),
+            }); )*
+        }
+    };
+    (@is_stream unary) => { false };
+    (@is_stream stream) => { true };
+}
+
+/// The routes of `chat.cstack`: behind the identity layer.
+pub mod chat_table {
+    use super::*;
+
+    procedures! {
+        ChatProcedures, CHAT, chat;
+        unary list_agents = "listAgents" Get "/api/agents" query [] headers [] body false;
+        unary get_registry = "getRegistry" Get "/api/registry" query [] headers [] body false;
+        stream run_agent = "runAgent" Post "/agui/agents/{agentId}" query [] headers ["promptUserSignature" => "Prompt-User-Signature"] body true;
+        stream connect_thread = "connectThread" Get "/agui/threads/{threadId}/connect" query ["mode"] headers ["lastEventId" => "Last-Event-ID"] body false;
+        stream connect_shared_thread = "connectSharedThread" Get "/agui/shared/{token}/connect" query ["mode"] headers ["lastEventId" => "Last-Event-ID"] body false;
+        unary get_thread_history = "getThreadHistory" Get "/agui/threads/{threadId}/history" query ["before", "limit", "since", "after"] headers [] body false;
+        unary get_shared_thread_history = "getSharedThreadHistory" Get "/agui/shared/{token}/history" query ["before", "limit", "since", "after"] headers [] body false;
+        unary get_agent_capabilities = "getAgentCapabilities" Get "/agui/agents/{agentId}/capabilities" query [] headers [] body false;
+        unary get_me = "getMe" Get "/api/me" query [] headers [] body false;
+        unary get_my_usage = "getMyUsage" Get "/api/me/usage" query ["month"] headers [] body false;
+        unary get_config = "getConfig" Get "/api/config" query [] headers [] body false;
+        unary list_prompts = "listPrompts" Get "/api/prompts" query ["scope", "cursor"] headers [] body false;
+        unary create_prompt = "createPrompt" Post "/api/prompts" query [] headers [] body true;
+        unary get_prompt = "getPrompt" Get "/api/prompts/{promptId}" query [] headers [] body false;
+        unary update_prompt = "updatePrompt" Patch "/api/prompts/{promptId}" query [] headers [] body true;
+        unary delete_prompt = "deletePrompt" Delete "/api/prompts/{promptId}" query ["revision"] headers [] body false;
+        unary render_prompt = "renderPrompt" Post "/api/prompts/{promptId}/render" query [] headers [] body true;
+        unary share_thread = "shareThread" Put "/api/threads/{threadId}/share" query [] headers [] body true;
+        unary unshare_thread = "unshareThread" Delete "/api/threads/{threadId}/share" query [] headers [] body false;
+        unary rotate_thread_share = "rotateThreadShare" Post "/api/threads/{threadId}/share/rotate" query [] headers [] body false;
+        unary get_shared_thread = "getSharedThread" Get "/api/shared/{token}" query [] headers [] body false;
+        unary list_teams = "listTeams" Get "/api/teams" query ["cursor"] headers [] body false;
+        unary create_team = "createTeam" Post "/api/teams" query [] headers [] body true;
+        unary get_team = "getTeam" Get "/api/teams/{teamId}" query [] headers [] body false;
+        unary replace_team = "replaceTeam" Put "/api/teams/{teamId}" query [] headers [] body true;
+        unary delete_team = "deleteTeam" Delete "/api/teams/{teamId}" query ["revision"] headers [] body false;
+        unary list_tool_servers = "listToolServers" Get "/api/tool-servers" query [] headers [] body false;
+        unary list_user_tool_servers = "listUserToolServers" Get "/api/user-tool-servers" query [] headers [] body false;
+        unary create_user_tool_server = "createUserToolServer" Post "/api/user-tool-servers" query [] headers [] body true;
+        unary update_user_tool_server = "updateUserToolServer" Patch "/api/user-tool-servers/{serverId}" query [] headers [] body true;
+        unary delete_user_tool_server = "deleteUserToolServer" Delete "/api/user-tool-servers/{serverId}" query [] headers [] body false;
+        unary authorize_user_tool_server = "authorizeUserToolServer" Post "/api/user-tool-servers/{serverId}/authorize" query [] headers [] body false;
+        unary list_threads = "listThreads" Get "/api/threads" query ["limit", "before", "branches", "order", "archived"] headers [] body false;
+        unary get_thread = "getThread" Get "/api/threads/{threadId}" query [] headers [] body false;
+        unary patch_thread = "patchThread" Patch "/api/threads/{threadId}" query [] headers [] body true;
+        unary delete_thread = "deleteThread" Delete "/api/threads/{threadId}" query [] headers [] body false;
+        unary arrange_thread = "arrangeThread" Patch "/api/threads/{threadId}/rail" query [] headers [] body true;
+        unary put_thread_tools = "putThreadTools" Put "/api/threads/{threadId}/tools" query [] headers [] body true;
+        unary cancel_thread = "cancelThread" Post "/api/threads/{threadId}/cancel" query [] headers [] body false;
+        unary close_child_session = "closeChildSession" Post "/api/threads/{threadId}/session/close" query [] headers [] body true;
+        unary start_child_session = "startChildSession" Post "/api/threads/{threadId}/sessions" query [] headers ["promptUserSignature" => "Prompt-User-Signature"] body true;
+        unary fork_thread = "forkThread" Post "/api/threads/{threadId}/fork" query [] headers ["promptUserSignature" => "Prompt-User-Signature"] body true;
+        unary list_branches = "listBranches" Get "/api/threads/{threadId}/branches" query [] headers [] body false;
+        unary search_threads = "searchThreads" Post "/api/search/threads" query [] headers [] body true;
+    }
+}
+
+/// The routes of `public.cstack`: no identity.
+pub mod public_table {
+    use super::*;
+
+    procedures! {
+        PublicProcedures, PUBLIC, public;
+        unary get_public_auth = "getPublicAuth" Get "/api/public/auth" query [] headers [] body false;
+        unary get_public_shared_thread = "getPublicSharedThread" Get "/api/public/shared/{token}" query [] headers [] body false;
+        unary get_public_shared_thread_history = "getPublicSharedThreadHistory" Get "/agui/public/shared/{token}/history" query ["before", "limit", "since", "after"] headers [] body false;
+        stream connect_public_shared_thread = "connectPublicSharedThread" Get "/agui/public/shared/{token}/connect" query ["mode"] headers ["lastEventId" => "Last-Event-ID"] body false;
+    }
+}

@@ -40,7 +40,10 @@ pub(crate) fn harden(mut response: Response) -> Response {
         .headers()
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.starts_with("text/event-stream"));
+        .is_some_and(|v| {
+            v.starts_with("text/event-stream")
+                || v.starts_with(orch_agui_proto::compact::MEDIA_TYPE)
+        });
     let headers = response.headers_mut();
     headers.insert(
         header::CACHE_CONTROL,

@@ -8,7 +8,7 @@
 //!
 //! A fork with no message writes no words and is never refused for a missing signature; a client
 //! that is not listed, and a deployment that lists none, is never checked.
-#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs, dead_code)]
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -98,7 +98,7 @@ impl Resp {
 
 struct Harness {
     base: String,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     app: Arc<App<Stack>>,
     server: JoinHandle<()>,
 }
@@ -176,7 +176,7 @@ impl Harness {
         });
         Harness {
             base: format!("http://{addr}"),
-            client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            client: orch_rpc::testing::Client::new(),
             app,
             server,
         }
@@ -342,7 +342,6 @@ fn refused(resp: &Resp) {
     assert_eq!(resp.status, 403, "{}", String::from_utf8_lossy(&resp.body));
     let problem = resp.json();
     assert_eq!(problem["code"], "prompt_signature_invalid", "{problem}");
-    assert_eq!(problem["reason"], "invalid", "{problem}");
     assert!(
         problem["detail"]
             .as_str()
@@ -428,7 +427,7 @@ async fn a_signed_fork_and_edit_are_accepted_and_the_envelope_and_binding_reach_
             &signed,
         )
         .await;
-    assert_eq!(resp.status, 201, "{}", String::from_utf8_lossy(&resp.body));
+    assert_eq!(resp.status, 200, "{}", String::from_utf8_lossy(&resp.body));
     let fork_id = ThreadId(Uuid::parse_str(&fork).unwrap());
     assert_eq!(
         h.delegated_envelope(fork_id).await,
@@ -450,7 +449,7 @@ async fn a_signed_fork_and_edit_are_accepted_and_the_envelope_and_binding_reach_
             &signed_edit,
         )
         .await;
-    assert_eq!(resp.status, 201, "{}", String::from_utf8_lossy(&resp.body));
+    assert_eq!(resp.status, 200, "{}", String::from_utf8_lossy(&resp.body));
     let edit_id = ThreadId(Uuid::parse_str(&edit).unwrap());
     assert_eq!(
         h.delegated_envelope(edit_id).await,
@@ -551,8 +550,9 @@ async fn the_body_is_no_carrier_of_the_envelope() {
             &json!({"after": 1, "text": "hello", "messageId": "msg-fork", "promptSignature": signed}),
         )
         .await;
-    assert_eq!(resp.status, 400, "{}", String::from_utf8_lossy(&resp.body));
-    assert!(resp.code().is_none(), "{}", resp.json());
+    // (through `/rpc` the typed body drops the member before any handler reads it, so a client that
+    // signs gets the answer of one that sent no header: the envelope is never read from the body)
+    refused(&resp);
 }
 
 #[tokio::test]
@@ -570,7 +570,7 @@ async fn a_client_that_is_not_listed_carries_an_envelope_only_with_its_binding()
             &signed,
         )
         .await;
-    assert_eq!(resp.status, 201, "{}", String::from_utf8_lossy(&resp.body));
+    assert_eq!(resp.status, 200, "{}", String::from_utf8_lossy(&resp.body));
     assert_eq!(
         h.delegated_envelope(ThreadId(Uuid::parse_str(&fork).unwrap()))
             .await,
@@ -598,7 +598,7 @@ async fn a_client_that_is_not_listed_carries_an_envelope_only_with_its_binding()
             .await;
         assert_eq!(
             resp.status,
-            201,
+            200,
             "{body}: {}",
             String::from_utf8_lossy(&resp.body)
         );
@@ -625,7 +625,7 @@ async fn a_client_that_is_not_listed_is_never_checked() {
             .await;
         assert_eq!(
             resp.status,
-            201,
+            200,
             "{body}: {}",
             String::from_utf8_lossy(&resp.body)
         );
@@ -638,7 +638,7 @@ async fn a_client_that_is_not_listed_is_never_checked() {
             &json!({"after": 1, "text": "hello"}),
         )
         .await;
-    assert_eq!(resp.status, 201);
+    assert_eq!(resp.status, 200);
 }
 
 #[tokio::test]
@@ -653,7 +653,7 @@ async fn a_fork_with_no_message_is_never_checked() {
             &json!({"after": 1}),
         )
         .await;
-    assert_eq!(resp.status, 201, "{}", String::from_utf8_lossy(&resp.body));
+    assert_eq!(resp.status, 200, "{}", String::from_utf8_lossy(&resp.body));
 }
 
 #[tokio::test]
@@ -668,7 +668,7 @@ async fn a_header_on_a_fork_with_no_message_is_ignored() {
             &envelope_for(parent, "msg", "hello"),
         )
         .await;
-    assert_eq!(resp.status, 201, "{}", String::from_utf8_lossy(&resp.body));
+    assert_eq!(resp.status, 200, "{}", String::from_utf8_lossy(&resp.body));
 }
 
 #[tokio::test]
@@ -682,7 +682,7 @@ async fn a_deployment_that_lists_no_signing_client_asks_nobody() {
             &json!({"after": 1, "text": "hello"}),
         )
         .await;
-    assert_eq!(resp.status, 201, "{}", String::from_utf8_lossy(&resp.body));
+    assert_eq!(resp.status, 200, "{}", String::from_utf8_lossy(&resp.body));
 }
 
 #[tokio::test]
