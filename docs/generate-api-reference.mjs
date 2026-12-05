@@ -144,7 +144,7 @@ contract: they hold every type, and this page lists the procedures only. The orc
   \`body\`. A header the call reads (\`Prompt-User-Signature\`, \`Last-Event-ID\`) is an optional argument, written
   \`promptUserSignature\` and \`lastEventId\`. \`?\` marks an optional argument.
 - **Results.** The result is the body of the answer. A procedure with no body answers \`NoContent\`, which is \`{}\`. A list is an array.
-- **Kinds.** A *query* reads, a *mutation* changes state, a *stream* answers a sequence of \`AguiFrame\` items (the compact stream of
+- **Kinds.** A *query* reads and a *mutation* changes state. A *stream* answers a sequence of \`AguiFrame\` items (the compact stream of
   [ADR 0118](../architecture/09-architecture-decisions.md)) and ends when the stream does.
 - **Times** are RFC 3339 text.
 - **Errors.** A refusal is an error of the status class the handler answered; the [\`orch-rpc\` README](../../orchestrator/crates/rpc/README.md)

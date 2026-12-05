@@ -1467,7 +1467,11 @@ async fn serve_with(
     scratch: &Scratch,
     log_name: &str,
     args: &[&str],
-) -> (std::cell::RefCell<Running>, String, orch_rpc::testing::Client) {
+) -> (
+    std::cell::RefCell<Running>,
+    String,
+    orch_rpc::testing::Client,
+) {
     let agents = write_agents(scratch, &agents_yaml("https://a.example.com/card"));
     let database_url = database_url_of(db);
     let mut all_args = vec!["--listen-addr", ANY_PORT];
@@ -1943,7 +1947,11 @@ async fn serve_configured(
     scratch: &Scratch,
     log_name: &str,
     extra: &str,
-) -> (std::cell::RefCell<Running>, String, orch_rpc::testing::Client) {
+) -> (
+    std::cell::RefCell<Running>,
+    String,
+    orch_rpc::testing::Client,
+) {
     write_agents(scratch, &agents_yaml("https://a.example.com/card"));
     let config = write_config(scratch, &format!("{CONFIG}{extra}"));
     let database_url = database_url_of(db);
@@ -2166,7 +2174,11 @@ async fn with_dpop_and_browser_sign_in_the_binary_takes_bound_tokens_and_says_wh
 
     let key = DpopKey::es256();
     let token = idp.bound_token("orchestrator-web", "alice@example.com", &key);
-    let proof = key.proof("POST", "https://chat.example.com/rpc/procedure.listAgents", &token);
+    let proof = key.proof(
+        "POST",
+        "https://chat.example.com/rpc/procedure.listAgents",
+        &token,
+    );
     let dpop = |token: &str, proof: &str| {
         client
             .get(format!("{base}/api/agents"))
@@ -2271,7 +2283,11 @@ async fn without_browser_sign_in_the_public_route_is_a_404_and_the_dpop_scheme_i
         .header("Authorization", format!("DPoP {token}"))
         .header(
             "DPoP",
-            key.proof("POST", "https://chat.example.com/rpc/procedure.listAgents", &token),
+            key.proof(
+                "POST",
+                "https://chat.example.com/rpc/procedure.listAgents",
+                &token,
+            ),
         )
         .send()
         .await
