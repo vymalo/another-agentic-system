@@ -25,7 +25,7 @@ use a2a_client::{ServiceParams, Transport};
 use adam_a2a::rpc::client::schema::{self, procedures};
 use adam_a2a::rpc::convert;
 use adam_a2a::signed::{SigningTransport, client};
-use cratestack::client_rust::ClientError;
+use cratestack::client_rust::RpcClientError as ClientError;
 use futures::stream::BoxStream;
 use orch_leaf::Signing;
 use orch_ports::{PersonStamp, SendRequest};
@@ -79,11 +79,17 @@ impl CompactTransport {
         if !base.ends_with('/') {
             base.push('/');
         }
-        let base = base
-            .parse()
-            .map_err(|_| A2AError::new(error_code::INVALID_REQUEST, "the agent's address is not a URL"))?;
+        let base = base.parse().map_err(|_| {
+            A2AError::new(
+                error_code::INVALID_REQUEST,
+                "the agent's address is not a URL",
+            )
+        })?;
         Ok(CompactTransport {
-            client: client(base, SigningTransport::new(Arc::clone(signing.holder()), http)),
+            client: client(
+                base,
+                SigningTransport::new(Arc::clone(signing.holder()), http),
+            ),
             person,
             envelope,
         })
@@ -149,9 +155,8 @@ fn unmapped(e: convert::ConvertError) -> A2AError {
 /// of a transport failure. `method` is the A2A method that was called.
 fn refused(method: &str, e: ClientError) -> A2AError {
     match e {
-        ClientError::Remote {
-            status, message, ..
-        } => {
+        ClientError::Remote(remote) => {
+            let (status, message) = (remote.status, remote.body.message);
             let code = match status.as_u16() {
                 404 => error_code::TASK_NOT_FOUND,
                 409 if method == "CancelTask" => error_code::TASK_NOT_CANCELABLE,
@@ -162,7 +167,11 @@ fn refused(method: &str, e: ClientError) -> A2AError {
                 401 | 403 | 408 | 429 | 500..=599 => {
                     return A2AError::new(
                         error_code::INTERNAL_ERROR,
-                        format!("HTTP {} {}", status.as_u16(), status.canonical_reason().unwrap_or("")),
+                        format!(
+                            "HTTP {} {}",
+                            status.as_u16(),
+                            status.canonical_reason().unwrap_or("")
+                        ),
                     );
                 }
                 _ => error_code::INTERNAL_ERROR,

@@ -180,7 +180,11 @@ async fn a_url_on_the_list_is_fetched_and_arrives_like_a_raw_part() {
     // a poll of the finished task gives the same file under the same key
     let task = envs[0].task_id.clone();
     let snap = c
-        .get_task(&TaskHandle { endpoint: ep, task_id: task, person: None })
+        .get_task(&TaskHandle {
+            endpoint: ep,
+            task_id: task,
+            person: None,
+        })
         .await
         .unwrap();
     let polled = snap

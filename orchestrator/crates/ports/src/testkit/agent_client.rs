@@ -183,7 +183,11 @@ fn request(
 }
 
 fn handle(ep: &AgentEndpoint, task_id: &str) -> TaskHandle {
-    TaskHandle { endpoint: ep.clone(), task_id: task_id.to_owned(), person: None }
+    TaskHandle {
+        endpoint: ep.clone(),
+        task_id: task_id.to_owned(),
+        person: None,
+    }
 }
 
 /// The task state an envelope implies.

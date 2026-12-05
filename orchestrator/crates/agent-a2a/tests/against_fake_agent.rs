@@ -77,7 +77,11 @@ fn statuses(envs: &[AgentEnvelope]) -> Vec<AgentTaskState> {
 }
 
 fn handle(ep: &AgentEndpoint, task_id: &str) -> TaskHandle {
-    TaskHandle { endpoint: ep.clone(), task_id: task_id.to_owned(), person: None }
+    TaskHandle {
+        endpoint: ep.clone(),
+        task_id: task_id.to_owned(),
+        person: None,
+    }
 }
 
 // ------------------------------------------------------------------- cards
@@ -858,7 +862,11 @@ async fn wrong_or_missing_token_is_an_error_not_a_hang() {
 async fn a_local_endpoint_is_unsupported_on_every_operation() {
     let client = client();
     let ep = AgentEndpoint::local(orch_core::AgentId::new("helper"), "echo");
-    let task = TaskHandle { endpoint: ep.clone(), task_id: "t1".to_owned(), person: None };
+    let task = TaskHandle {
+        endpoint: ep.clone(),
+        task_id: "t1".to_owned(),
+        person: None,
+    };
     let is_unsupported = |e: AgentError| {
         assert!(matches!(e, AgentError::Unsupported(_)), "{e:?}");
         assert_eq!(e.class(), ErrorClass::Unsupported);

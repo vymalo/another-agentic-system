@@ -881,6 +881,7 @@ mod tests {
                 envelope: envelope.to_owned().into(),
                 binding: Some("binding-as-sent".to_owned().into()),
             }),
+            person: None,
         };
         let text = format!("{request:?}");
         for value in [envelope, "binding-as-sent"] {
@@ -925,6 +926,7 @@ mod tests {
             locale: None,
             pick: None,
             signed_prompt: None,
+            person: None,
         };
         let text = format!("{request:?}");
         assert!(!text.contains("holiday-photo"), "{text}");

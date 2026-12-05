@@ -1,8 +1,8 @@
 //! [`ByTransport`]: one [`AgentClient`] made of two, chosen by the endpoint's transport.
 
 use crate::{
-    AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentStream, AgentTransport, PersonStamp,
-    SendRequest, TaskHandle, TaskSnapshot,
+    AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentStream, AgentTransport,
+    PersonStamp, SendRequest, TaskHandle, TaskSnapshot,
 };
 
 /// Which of the two clients an endpoint belongs to. The only place that reads
@@ -127,7 +127,11 @@ mod tests {
     }
 
     fn handle(ep: &AgentEndpoint, task: &str) -> TaskHandle {
-        TaskHandle { endpoint: ep.clone(), task_id: task.to_owned(), person: None }
+        TaskHandle {
+            endpoint: ep.clone(),
+            task_id: task.to_owned(),
+            person: None,
+        }
     }
 
     fn agents_of(calls: &[Call]) -> Vec<String> {

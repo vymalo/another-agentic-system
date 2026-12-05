@@ -791,7 +791,7 @@ pub struct Args {
     )]
     pub database_direct_url: Option<String>,
 
-    /// YAML list of `{id, name, transport?, cardUrl?, tokenEnv?, agent?, gate?}`: the agents of
+    /// YAML list of `{id, name, transport?, cardUrl?, wire?, tokenEnv?, agent?, gate?}`: the agents of
     /// this deployment, listed first. Required unless AGENT_REGISTRY_URL is set, and then it may
     /// be unset or list no agent.
     #[arg(long, env = "AGENTS_FILE", value_name = "PATH")]
@@ -3631,10 +3631,12 @@ fn a2a_endpoint(
             }
         },
     };
-    Ok(AgentEndpoint::a2a(AgentId::new(spec.id.clone()), card_url, bearer).on_wire(match wire {
-        WireKind::Compact => orch_ports::Wire::Compact,
-        WireKind::A2a => orch_ports::Wire::A2a,
-    }))
+    Ok(
+        AgentEndpoint::a2a(AgentId::new(spec.id.clone()), card_url, bearer).on_wire(match wire {
+            WireKind::Compact => orch_ports::Wire::Compact,
+            WireKind::A2a => orch_ports::Wire::A2a,
+        }),
+    )
 }
 
 /// `transport: local`: the kind of agent, and nothing that belongs to a remote one. The keys of
@@ -3693,6 +3695,7 @@ mod tests {
 - id: coder
   name: Coder
   cardUrl: https://coder.example.com/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: CODER_A2A_TOKEN
 - id: plain
   name: Plain
@@ -4352,6 +4355,45 @@ mod tests {
     }
 
     #[test]
+    fn an_agent_is_on_the_compact_wire_unless_it_says_a2a_and_a_compact_agent_takes_no_bearer() {
+        let wire_of = |yaml: &str| match &parsed_agents(yaml).unwrap().entries[0].endpoint.transport
+        {
+            AgentTransport::A2a { wire, .. } => *wire,
+            AgentTransport::Local { .. } => panic!("an a2a agent"),
+        };
+        assert_eq!(
+            wire_of("- {id: a, name: A, cardUrl: 'https://a.example.com/card'}\n"),
+            orch_ports::Wire::Compact,
+            "ours, the default"
+        );
+        assert_eq!(
+            wire_of("- {id: a, name: A, wire: compact, cardUrl: 'https://a.example.com/card'}\n"),
+            orch_ports::Wire::Compact
+        );
+        assert_eq!(
+            wire_of("- {id: a, name: A, wire: a2a, cardUrl: 'https://a.example.com/card'}\n"),
+            orch_ports::Wire::A2a
+        );
+        // a bearer belongs to the standard wire: next to the compact one it is refused, never ignored
+        let refused = parsed_agents(
+            "- {id: a, name: A, cardUrl: 'https://a.example.com/card', tokenEnv: T}\n",
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            refused.contains("tokenEnv applies to wire: a2a only"),
+            "{refused}"
+        );
+        // an unknown wire is a parse error, not a default
+        assert!(
+            parsed_agents(
+                "- {id: a, name: A, wire: smoke, cardUrl: 'https://a.example.com/card'}\n"
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
     fn a_token_is_trimmed_because_secret_files_end_with_a_newline() {
         let mut env = base();
         env.retain(|(k, _)| *k != "CODER_A2A_TOKEN");
@@ -4668,7 +4710,11 @@ mod tests {
             unknown.contains("unknown local agent") && unknown.contains("echo"),
             "{unknown}"
         );
-        for extra in ["  cardUrl: https://h.example.com/card\n", "  tokenEnv: T\n"] {
+        for extra in [
+            "  cardUrl: https://h.example.com/card\n",
+            "  tokenEnv: T\n",
+            "  wire: a2a\n",
+        ] {
             let reason = reason_of(&format!("{head}  agent: echo\n{extra}"));
             assert!(reason.contains("transport a2a only"), "{reason}");
         }
@@ -5574,6 +5620,7 @@ mod tests {
 - id: coder
   name: Coder
   cardUrl: https://coder.example.com/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: CODER_A2A_TOKEN
   gate: {gate}
 - id: plain
@@ -5620,6 +5667,7 @@ mod tests {
 - id: coder
   name: Coder
   cardUrl: https://coder.example.com/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: CODER_A2A_TOKEN
 - id: plain
   name: Plain

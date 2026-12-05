@@ -105,7 +105,7 @@ impl support::Process for Running {
 fn config(scratch: &Scratch, server: &str, auth: &str) -> PathBuf {
     let agents = scratch.write(
         "agents.yaml",
-        "- id: fake\n  name: Fake agent\n  cardUrl: http://127.0.0.1:9/card\n  tokenEnv: AGENT_TOKEN\n",
+        "- id: fake\n  name: Fake agent\n  cardUrl: http://127.0.0.1:9/card\n  wire: a2a\n  tokenEnv: AGENT_TOKEN\n",
     );
     scratch.write(
         "config.yaml",

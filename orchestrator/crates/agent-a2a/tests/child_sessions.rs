@@ -229,7 +229,11 @@ async fn a_resubscribe_a_get_and_a_cancel_activate_it_when_the_card_lists_it() {
     // a task that runs until it is cancelled, so that it can be read and subscribed to
     let mut first = client.send_stream(request(&ep, "slow work")).await.unwrap();
     let task = first.next().await.unwrap().unwrap().task_id;
-    let handle = TaskHandle { endpoint: ep.clone(), task_id: task, person: None };
+    let handle = TaskHandle {
+        endpoint: ep.clone(),
+        task_id: task,
+        person: None,
+    };
     drop(client.resubscribe(&handle).await.unwrap());
     client.get_task(&handle).await.unwrap();
     let subscribed = fake.subscription_extensions();
@@ -263,7 +267,11 @@ async fn a_cancel_of_a_card_that_lists_it_badly_activates_nothing() {
     let client = client();
     let mut first = client.send_stream(request(&ep, "slow work")).await.unwrap();
     let task = first.next().await.unwrap().unwrap().task_id;
-    let handle = TaskHandle { endpoint: ep, task_id: task, person: None };
+    let handle = TaskHandle {
+        endpoint: ep,
+        task_id: task,
+        person: None,
+    };
     client.cancel(&handle).await.unwrap();
     assert!(!lists(fake.rpc_extensions("cancel_task").last().unwrap()));
 }
@@ -665,7 +673,11 @@ async fn news_nobody_asked_for_is_dropped_on_every_road() {
         );
         assert!(envs.iter().any(is_completed));
         // a read of the task, which the agent still tells the sessions on
-        let handle = TaskHandle { endpoint: ep.clone(), task_id: envs[0].task_id.clone(), person: None };
+        let handle = TaskHandle {
+            endpoint: ep.clone(),
+            task_id: envs[0].task_id.clone(),
+            person: None,
+        };
         let polled = client.get_task(&handle).await.unwrap();
         assert!(
             polled.envelopes.iter().all(|e| news(e).is_none()
@@ -676,7 +688,11 @@ async fn news_nobody_asked_for_is_dropped_on_every_road() {
         let mut slow = client.send_stream(request(&ep, "slow work")).await.unwrap();
         let slow = slow.next().await.unwrap().unwrap().task_id;
         let canceled = client
-            .cancel(&TaskHandle { endpoint: ep.clone(), task_id: slow, person: None })
+            .cancel(&TaskHandle {
+                endpoint: ep.clone(),
+                task_id: slow,
+                person: None,
+            })
             .await
             .unwrap();
         assert!(
@@ -755,6 +771,7 @@ async fn a_cancel_of_a_round_needs_the_activation_and_stops_the_round() {
     let handle = TaskHandle {
         endpoint: ep.clone(),
         task_id: format!("{}-s1", parent[0].task_id),
+        person: None,
     };
     // withdrawn: the agent refuses, the round is untouched
     fake.set_child_sessions(None);
@@ -791,6 +808,7 @@ async fn a_close_that_waits_is_said_by_the_round_and_a_session_that_is_not_kept_
     let handle = TaskHandle {
         endpoint: ep.clone(),
         task_id: format!("{}-s1", parent[0].task_id),
+        person: None,
     };
     let round = client.get_task(&handle).await.unwrap();
     let Some(SessionNews::OfRound(report)) = round.envelopes.first().and_then(news) else {
@@ -844,7 +862,11 @@ async fn a_round_says_its_own_session_and_is_followed_to_its_end() {
     )
     .await;
     let session = format!("{}-s1", parent[0].task_id);
-    let handle = TaskHandle { endpoint: ep.clone(), task_id: session.clone(), person: None };
+    let handle = TaskHandle {
+        endpoint: ep.clone(),
+        task_id: session.clone(),
+        person: None,
+    };
     let stream = client.resubscribe(&handle).await.unwrap();
     fake.release_gate();
     let envs = drain(stream).await;
@@ -907,6 +929,7 @@ async fn a_round_of_a_card_that_no_longer_lists_it_is_refused() {
     let handle = TaskHandle {
         endpoint: ep,
         task_id: format!("{}-s1", parent[0].task_id),
+        person: None,
     };
     fake.set_child_sessions(None);
     let Err(refused) = client.resubscribe(&handle).await else {

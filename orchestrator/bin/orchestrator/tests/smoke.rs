@@ -163,7 +163,7 @@ fn write_agents(scratch: &Scratch, yaml: &str) -> PathBuf {
 
 fn agents_yaml(card_url: &str) -> String {
     format!(
-        "- id: fake\n  name: Fake agent\n  cardUrl: {card_url}\n  tokenEnv: SMOKE_AGENT_TOKEN\n"
+        "- id: fake\n  name: Fake agent\n  cardUrl: {card_url}\n  wire: a2a\n  tokenEnv: SMOKE_AGENT_TOKEN\n"
     )
 }
 
@@ -4191,8 +4191,8 @@ async fn a_verifier_gate_runs_through_the_real_binary() {
     let agents = write_agents(
         &scratch,
         &format!(
-            "- id: fake\n  name: Fake agent\n  cardUrl: {}\n  tokenEnv: SMOKE_AGENT_TOKEN\n\
-             - id: reviewer\n  name: Reviewer\n  cardUrl: {}\n  tokenEnv: SMOKE_AGENT_TOKEN\n  \
+            "- id: fake\n  name: Fake agent\n  cardUrl: {}\n  wire: a2a\n  tokenEnv: SMOKE_AGENT_TOKEN\n\
+             - id: reviewer\n  name: Reviewer\n  cardUrl: {}\n  wire: a2a\n  tokenEnv: SMOKE_AGENT_TOKEN\n  \
              gate: {{require: []}}\n",
             worker.card_url(),
             reviewer.card_url()

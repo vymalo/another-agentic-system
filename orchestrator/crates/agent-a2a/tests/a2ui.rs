@@ -384,7 +384,11 @@ async fn a_polled_task_carries_the_surface_under_the_stream_keys() {
     let ep = fake.endpoint("ui", None);
     let c = client();
     let live = drain(c.send_stream(text(&ep, "ui pick", None)).await.unwrap()).await;
-    let handle = TaskHandle { endpoint: ep.clone(), task_id: live[0].task_id.clone(), person: None };
+    let handle = TaskHandle {
+        endpoint: ep.clone(),
+        task_id: live[0].task_id.clone(),
+        person: None,
+    };
     let snapshot = c.get_task(&handle).await.unwrap();
     let live_ui = live
         .iter()

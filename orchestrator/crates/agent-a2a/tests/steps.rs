@@ -261,7 +261,11 @@ async fn a_resubscribe_asks_for_steps_again_when_the_card_lists_the_extension() 
     // a task that runs until it is cancelled, so that it can be subscribed to
     let mut first = client.send_stream(request(&ep, "slow work")).await.unwrap();
     let task = first.next().await.unwrap().unwrap().task_id;
-    let handle = TaskHandle { endpoint: ep.clone(), task_id: task.clone(), person: None };
+    let handle = TaskHandle {
+        endpoint: ep.clone(),
+        task_id: task.clone(),
+        person: None,
+    };
     let again = client.resubscribe(&handle).await.unwrap();
     drop(again);
     assert_eq!(
@@ -296,7 +300,11 @@ async fn a_polled_task_whose_status_is_a_question_has_no_step() {
     .await;
     let task = envs[0].task_id.clone();
     let snap = client
-        .get_task(&TaskHandle { endpoint: ep, task_id: task, person: None })
+        .get_task(&TaskHandle {
+            endpoint: ep,
+            task_id: task,
+            person: None,
+        })
         .await
         .unwrap();
     assert_eq!(snap.state, AgentTaskState::InputRequired);

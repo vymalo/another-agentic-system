@@ -24,9 +24,8 @@ use orch_ports::{
     ArtifactStore, BindingUpdate, ByteStream, Clock, Commit, CommitOutcome, ForkOrigin, IdGen,
     InboxFinal, InboxId, InboxLease, InboxPayload, Lease, NewEvent, NewInbox, NewOutbox,
     NewThreadRecord, NewTimer, OutboxFinal, OutboxPayload, OutboxStats, PersonStamp, Ports,
-    RedirectUri,
-    RegistryEntry, SharingChange, SourceStatus, StoreError, TIMER_SOURCE, ThreadListing,
-    ThreadStore, Topic, Wakeup,
+    RedirectUri, RegistryEntry, SharingChange, SourceStatus, StoreError, TIMER_SOURCE,
+    ThreadListing, ThreadStore, Topic, Wakeup,
 };
 use tokio::time::Instant;
 
@@ -566,9 +565,7 @@ pub fn person_stamp_of(thread: &orch_core::ThreadRecord) -> PersonStamp {
         device: client
             .and_then(|c| c.device.as_ref())
             .map(|d| d.as_str().to_owned()),
-        kind: client
-            .and_then(|c| c.kind)
-            .map(|k| k.as_str().to_owned()),
+        kind: client.and_then(|c| c.kind).map(|k| k.as_str().to_owned()),
     }
 }
 

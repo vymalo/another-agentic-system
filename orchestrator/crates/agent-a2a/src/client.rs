@@ -411,14 +411,9 @@ impl A2aAgentClient {
             .find(|i| i.protocol_binding.as_str() == TRANSPORT_PROTOCOL_JSONRPC)
             .or_else(|| card.supported_interfaces.first())
             .ok_or_else(|| AgentError::protocol("the agent card names no interface"))?;
-        let transport = CompactTransport::new(
-            &interface.url,
-            signing,
-            http,
-            person.clone(),
-            who.envelope,
-        )
-        .map_err(classify)?;
+        let transport =
+            CompactTransport::new(&interface.url, signing, http, person.clone(), who.envelope)
+                .map_err(classify)?;
         let mut client = A2AClient::new(Box::new(transport) as Box<dyn Transport>);
         if !activate.is_empty() {
             client = client.with_interceptors(vec![Arc::new(ActivateExtensions(activate))]);

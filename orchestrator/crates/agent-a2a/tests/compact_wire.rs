@@ -109,10 +109,19 @@ async fn procedure(
 ) -> Response {
     let procedure = name.strip_prefix("procedure.").unwrap_or(&name).to_owned();
     let Some(seen) = verified(&agent, &headers, &procedure, &body) else {
-        return (StatusCode::UNAUTHORIZED, "not a signed call under the leaf's key").into_response();
+        return (
+            StatusCode::UNAUTHORIZED,
+            "not a signed call under the leaf's key",
+        )
+            .into_response();
     };
     agent.seen.with(|all| all.push(seen));
-    let mut answer = encode_answer_head(&AnswerConfig::named(Kind::Bytes));
+    let kind = if procedure == "sendStreamingMessage" {
+        Kind::Events
+    } else {
+        Kind::Bytes
+    };
+    let mut answer = encode_answer_head(&AnswerConfig::named(kind));
     match procedure.as_str() {
         "sendStreamingMessage" => {
             answer.extend(item(&json!({"task": {
@@ -241,7 +250,11 @@ async fn a_call_to_an_agent_of_ours_is_signed_and_carries_the_stamp() {
             states.push(*state);
         }
     }
-    assert_eq!(states.last(), Some(&AgentTaskState::Completed), "{states:?}");
+    assert_eq!(
+        states.last(),
+        Some(&AgentTaskState::Completed),
+        "{states:?}"
+    );
 
     let seen = agent.seen.get();
     assert_eq!(seen.len(), 1, "{seen:?}");
@@ -261,9 +274,15 @@ async fn a_call_to_an_agent_of_ours_is_signed_and_carries_the_stamp() {
     );
     assert_eq!(args["thread"], json!(person().thread.to_string()));
     let iat = args["iat"].as_i64().unwrap();
-    assert!((jiff::Timestamp::now().as_second() - iat).abs() < 10, "{iat}");
+    assert!(
+        (jiff::Timestamp::now().as_second() - iat).abs() < 10,
+        "{iat}"
+    );
     // the person's own signed prompt, byte for byte
-    assert_eq!(args["envelope"], json!({"user": ENVELOPE, "binding": BINDING}));
+    assert_eq!(
+        args["envelope"],
+        json!({"user": ENVELOPE, "binding": BINDING})
+    );
     assert_eq!(args["message"]["parts"][0]["text"], "hello");
 }
 
@@ -328,7 +347,10 @@ async fn an_agent_on_wire_a2a_still_speaks_standard_a2a() {
     let ep = fake.endpoint("fake", None);
     assert!(matches!(
         ep.transport,
-        orch_ports::AgentTransport::A2a { wire: Wire::A2a, .. }
+        orch_ports::AgentTransport::A2a {
+            wire: Wire::A2a,
+            ..
+        }
     ));
     // even with a leaf, and with no person: the standard wire needs neither
     let mut stream = client(Some(signing))

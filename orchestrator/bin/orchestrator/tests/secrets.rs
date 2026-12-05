@@ -377,7 +377,7 @@ fn the_service_reads_the_section_and_prints_references_and_no_key() {
     let config = config(&scratch, "k2", true);
     scratch.write(
         "agents.yaml",
-        "- { id: a, name: A, cardUrl: 'https://a.example.com/c', tokenEnv: A_TOKEN }\n",
+        "- { id: a, name: A, cardUrl: 'https://a.example.com/c', wire: a2a, tokenEnv: A_TOKEN }\n",
     );
     // the whole file wants an agents file and a thread-tools key: give them
     let config_text = fs::read_to_string(&config).unwrap();

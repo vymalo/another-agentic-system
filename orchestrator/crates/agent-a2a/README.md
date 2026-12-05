@@ -22,7 +22,17 @@ The pure mapping from A2A values to envelopes and idempotency keys lives in
 (HTTP, streaming, resubscribe, errors, release channels, the thread-tools grant). It depends on
 [`orch-thread-token`](../thread-token/README.md) to mint the token; nothing else of the orchestrator's surfaces.
 
-The person's signed prompt (`prompt-statement/v1`): when the live card lists the URI and the message carries a `SignedPrompt`, the client writes `{user, binding}` into the message's metadata and activates the URI. Both members or no entry: a prompt with no binding is not sent. It signs nothing and needs no configuration. `tests/prompt_signature.rs` holds it.
+The person's signed prompt (`prompt-statement/v1`): when the live card lists the URI and the message carries a `SignedPrompt`, the client writes `{user, binding}` into the message's metadata and activates the URI. Both members or no entry: a prompt with no binding is not sent. On `wire: a2a` the client signs nothing and needs no configuration. `tests/prompt_signature.rs` holds it.
+
+## The compact signed wire (`wire: compact`, ADR 0126)
+
+An endpoint is on one of two wires (`AgentTransport::A2a { wire }`). `wire: a2a` is everything above: standard A2A with an optional bearer, for an agent that is not ours.
+
+`wire: compact` is the default and is for our own agents. `CompactTransport` (`src/compact.rs`) is an `a2a_client::Transport` over the generated client of adam-rs's `a2a.cstack`. Each A2A method is the procedure of the same name, on `POST <agent>/rpc/procedure.<name>`. The orchestrator's own leaf signs the call (`A2aConfig::signing`, see [`orch-leaf`](../leaf/README.md)). The stream mapper, the extensions and the error classes are the ones the standard wire uses.
+
+Every input carries `caller` (`sub`, `device` and `kind` of the edge's stamp), `thread` and `iat` (now). The person's signed prompt is the `envelope` (`user` and `binding`, byte for byte), so the `prompt-statement/v1` metadata is not written. The extensions a call activates are the input's `extensions`. No bearer is sent.
+
+The call comes from `SendRequest::person` and `TaskHandle::person` (`PersonStamp`). A call with no person, or with no leaf, is `AgentError::NotSent` and nothing reaches the agent. The agent card is still read with a plain `GET`. `tests/compact_wire.rs` runs a test agent that checks the signature with `adam_cose_stream` under the leaf's key and reads the stamp.
 
 ## Features and environment
 
