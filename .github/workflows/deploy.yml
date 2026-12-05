@@ -301,7 +301,7 @@ jobs:
           helm template another-agentic-system deploy/chart --namespace another-agentic-system \
             -f deploy/chart/examples/netcup.values.yaml \
             --set chat.enabled=false --set 'agents[0].id=coder' --set 'agents[0].name=Coder' \
-            --set 'agents[0].cardUrl=http://coder.another-agentic-system.svc:8080/c' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN' \
+            --set 'agents[0].cardUrl=http://coder.another-agentic-system.svc:8080/c' --set 'agents[0].wire=a2a' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN' \
             --set externalSecrets.enabled=false --set networkPolicy.enabled=false \
             > "$RUNNER_TEMP/rendered-minimal.yaml"
           helm template another-agentic-system deploy/chart --namespace another-agentic-system \
