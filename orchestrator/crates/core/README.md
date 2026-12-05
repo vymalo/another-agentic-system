@@ -38,12 +38,14 @@ usage events (`client_kind`). `usage_change`, `UsageRow` and `UsageMonthTotals::
 so an older log or ledger reads as none and nothing migrates. A struct literal outside this workspace needs the new member:
 `edge: None`, `client_kind: None`, `client: None` or `clients: Vec::new()`.
 
-**Schedules (issue #414, additive).** `schedule` holds the pure rules of a person's schedules: `Timetable` (a five-field
-cron expression in UTC or an IANA zone, or one `at` instant), `Timetable::next_due(after)`, `due(timetable, armed, now)`
-and `until(due, now)`, `ScheduleSpec`, `Schedule`, `ScheduleId` (`s-` and 12 base-36 characters), the closed
-`ScheduleSource` (`orchestrator` today) and `ScheduleRefusal` (each with a `code()` and the request field it is `at()`).
-Nothing reads a clock: every function takes the instant. A firing that comes late fires once and arms the first due
-time after `now`, so missed slots are not replayed. It adds no dependency (the cron parser is ours, with property tests).
+**Schedules (issue #414, additive).** `schedule` holds the pure rules of a person's schedules. `Timetable` is a
+five-field cron expression in UTC or an IANA zone, or one `at` instant. `Timetable::next_due(after)`, `due` and `until`
+take the instant, so nothing reads a clock.
+
+`ScheduleSource` is closed (`orchestrator` today). `ScheduleRefusal` has a `code()` and the request field it is `at()`.
+A firing that comes late fires once and arms the first due time after `now`: missed slots are not replayed. The cron
+parser is ours, with property tests, so no dependency is added.
+`Origin::Schedule` marks a `user_message` that a schedule sent.
 
 ## The full description
 

@@ -21,6 +21,8 @@ machine routes (thread tools for agents, the agents' listener), `/metrics` and t
 Layers: the identity layer wraps `/rpc` and the routes that stay, and `client_version::require_minimum` is outside it. CrateStack negotiates CBOR, JSON and compact keys itself, so `cbor::negotiate` stays only on the plain routes. The public side is `/public/rpc`. Its forwarded requests pass through `shared::guard` with the path of the handler. The limiter keys a link by the token in that path, and puts the stream permit in the request. So a call is charged once. Every answer at `/rpc/...` is
 `Cache-Control: private, no-store`.
 
+`/api/schedules` (`schedules.rs`): a person's schedules, four routes, every answer `private, no-store`, no word of a prompt logged. See `docs/api/schedules-v1.md`.
+
 ## Where it sits
 
 The always-mounted part of the HTTP interface between the chat UI and the
