@@ -102,6 +102,8 @@ prefix=${USER_TOKEN_PREFIX:-user-token-}
 timeout=${TIMEOUT:-120}
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
+# shellcheck disable=SC1091
+. "$here/lib/rpc.sh"
 own_url="http://$host:$port/mcp"
 stranger_url="http://$stranger:$port/mcp"
 

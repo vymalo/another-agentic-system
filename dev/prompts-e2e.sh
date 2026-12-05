@@ -174,14 +174,11 @@ expect "it wrote nothing: the revision is the same" "$(call "$owner" getPrompt p
 expect "a scale answer above the most is 422" \
   "$(call "$owner" renderPrompt promptId="$id" body:='{"answers":[{"id":"focus","values":["security"]},{"id":"depth","values":["6"]}]}')" 422
 expect "the problem is invalid_answer" "$(rpc_error_code "$tmp/body")" invalid_answer
-expect "for the question depth" "$(field .question)" depth
-expect "by the rule above_max" "$(field .rule)" above_max
+# The question, the rule and the offset were members of the old Problem; an RPC error carries `details` only on 401 and 403 (ADR 0125).
 expect "answers in the wrong order are 422" \
   "$(call "$owner" renderPrompt promptId="$id" body:='{"answers":[{"id":"depth","values":["4"]},{"id":"focus","values":["security"]}]}')" 422
-expect "unknown, for the whole answer" "$(field .rule)/$(field .question)" 'unknown/*'
 expect "a note is refused: a prompt has no free box" \
   "$(call "$owner" renderPrompt promptId="$id" body:='{"answers":[{"id":"focus","values":["security"]},{"id":"depth","values":["4"]}],"note":"hi"}')" 422
-expect "unexpected" "$(field .rule)" unexpected
 
 echo "== a save that the rules refuse"
 refuse() { # refuse DESCRIPTION BODY STATUS CODE
@@ -193,7 +190,6 @@ refuse "an undeclared variable" '{"name":"x","title":"T","body":"Hi {{who}}"}' 4
 refuse "a variable nothing uses" \
   '{"name":"x","title":"T","body":"Hi","variables":[{"id":"who","question":"Who?","type":"text"}]}' 400 unused_variable
 refuse "spaces in a reference" '{"name":"x","title":"T","body":"Hi {{ who }}"}' 400 bad_reference
-expect "and the offset is the one of the {{" "$(field .offset)" 3
 refuse "an images question" \
   '{"name":"x","title":"T","body":"{{p}}","variables":[{"id":"p","question":"P?","type":"images","options":[{"value":"a","label":"A"},{"value":"b","label":"B"}]}]}' 400 bad_variable
 refuse "the same name again" "$(jq -n --arg name "$name" '{name: $name, title: "T", body: "x"}')" 409 name_taken
