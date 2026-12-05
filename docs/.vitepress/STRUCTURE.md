@@ -22,7 +22,7 @@ site to another. The other repositories copy this file and never diverge.
 **Guides** has four groups: **Deploy**, **Operate**, **Use** and **Extend**. A guide is a how-to for a task. Nothing under
 Get started or Guides is a plan, a check or a draft: those go to Overview, in **Plans and checks**.
 
-**Reference** has the groups **API** (the OpenAPI document rendered, and the other contracts a client calls),
+**Reference** has the groups **API** (the chat API's procedures, and the other contracts a client calls),
 **Extensions** (the extension contracts), **Configuration** (the configuration file, environment variables and what a
 deployment must honour) and **Errors**. A repository adds **CRDs**, **CLI** and **Rust API** when it has them.
 

@@ -18,9 +18,8 @@ name: Orchestrator
 #
 # Which of those jobs run is decided by one cheap first job, `changes` (card ANR-1682): it diffs the range once
 # (tools/ci/changes.sh, whose rules are tested by tools/ci/changes-test.sh) and turns an area on per path. `store-floor`,
-# `embed`, `pooler` and the pull request's `image` are gated on `rust` — any path under orchestrator/, the API contract and
-# the documents it is tested against (docs/api/chat-api.yaml, docs/api/config.md, docs/api/config.schema.json,
-# docs/api/examples/**), the AG-UI schema, and web/src/features/chat/lib/a2ui/catalog/** (crates/core/src/prompt/tests.rs
+# `embed`, `pooler` and the pull request's `image` are gated on `rust` — any path under orchestrator/ (the schemas included), the
+# documents it is tested against (docs/api/config.md, docs/api/config.schema.json, docs/api/examples/**), the AG-UI schema, and web/src/features/chat/lib/a2ui/catalog/** (crates/core/src/prompt/tests.rs
 # include_str!s its catalog.json). `check` is NOT gated: every path this workflow triggers on is an input of it — the
 # workspace, the configuration the two `--check` steps read, the contract, the catalog, the three tools scripts — so a
 # gate there would always be true.
@@ -37,7 +36,6 @@ on:
   pull_request:
     paths:
       - "orchestrator/**"
-      - "docs/api/chat-api.yaml"
       - "docs/api/examples/**"
       # the e2e suite reads the web's UI catalog (crates/e2e/tests/ui_catalog.rs)
       - "web/src/features/chat/lib/a2ui/catalog/**"
@@ -58,7 +56,6 @@ on:
     branches: [main]
     paths:
       - "orchestrator/**"
-      - "docs/api/chat-api.yaml"
       - "docs/api/examples/**"
       # the e2e suite reads the web's UI catalog (crates/e2e/tests/ui_catalog.rs)
       - "web/src/features/chat/lib/a2ui/catalog/**"

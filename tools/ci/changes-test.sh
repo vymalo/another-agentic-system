@@ -16,7 +16,7 @@ set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 script=$here/changes.sh
-areas="rust web contract agui deploy keycloak dev compose"
+areas="rust web agui deploy keycloak dev compose"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT INT TERM
@@ -101,7 +101,7 @@ echoed() { # echoed <text>: the decision is in the log, not only in the output f
 
 one_per_area() {
   n=$(wc -l < "$outputs" | tr -d ' ')
-  if [ "$n" = 8 ]; then ok "$name: 8 output lines"; else bad "$name: $n output lines, wanted 8"; fi
+  if [ "$n" = 7 ]; then ok "$name: 7 output lines"; else bad "$name: $n output lines, wanted 7"; fi
 }
 
 # --- one shape of change per repository ------------------------------------------------------------------------------
@@ -124,7 +124,7 @@ head=$(commit_file orchestrator/crates/core/src/lib.rs "// a crate")
 run_changes pull_request "$base" "$head"
 exits_clean
 is rust true
-for a in web contract agui deploy keycloak dev compose; do is "$a" false; done
+for a in web agui deploy keycloak dev compose; do is "$a" false; done
 
 name="web-only"
 repo_new web-only
@@ -133,16 +133,15 @@ head=$(commit_file web/src/app.tsx "// a component")
 run_changes pull_request "$base" "$head"
 exits_clean
 is web true
-for a in rust contract agui deploy keycloak dev compose; do is "$a" false; done
+for a in rust agui deploy keycloak dev compose; do is "$a" false; done
 
-# The API contract is never "docs": the orchestrator's contract tests read it, and the web generates its client from it.
-name="contract-only"
-repo_new contract-only
+# The API contract (the CrateStack schemas) is never "docs": the orchestrator is built from it, and the web generates its client from it.
+name="schema-only"
+repo_new schema-only
 base=$(git -C "$repo" rev-parse HEAD)
-head=$(commit_file docs/api/chat-api.yaml "openapi: 3.1.0")
+head=$(commit_file orchestrator/schema/chat.cstack "transport rpc")
 run_changes pull_request "$base" "$head"
 exits_clean
-is contract true
 is rust true
 is web true
 for a in agui deploy keycloak dev compose; do is "$a" false; done
@@ -156,7 +155,7 @@ exits_clean
 is agui true
 is rust true
 is web true
-for a in contract deploy keycloak dev compose; do is "$a" false; done
+for a in deploy keycloak dev compose; do is "$a" false; done
 
 # The configuration document the orchestrator's own tests read, and the web's build reads too.
 name="config-schema-only"
@@ -167,7 +166,7 @@ run_changes pull_request "$base" "$head"
 exits_clean
 is rust true
 is web true
-for a in contract agui deploy keycloak dev compose; do is "$a" false; done
+for a in agui deploy keycloak dev compose; do is "$a" false; done
 
 # The AG-UI schema lives under orchestrator/, so it is a Rust change too: the web image copies it, and the orchestrator's
 # own tests read it. Both areas, on purpose.
@@ -180,7 +179,7 @@ exits_clean
 is agui true
 is rust true
 is web true
-for a in contract deploy keycloak dev compose; do is "$a" false; done
+for a in deploy keycloak dev compose; do is "$a" false; done
 
 # The web's UI catalog is compiled into the orchestrator (crates/core/src/prompt/tests.rs include_str!s its catalog.json),
 # so a catalog-only change is a Rust change as well as a web one.
@@ -192,7 +191,7 @@ run_changes pull_request "$base" "$head"
 exits_clean
 is rust true
 is web true
-for a in contract agui deploy keycloak dev compose; do is "$a" false; done
+for a in agui deploy keycloak dev compose; do is "$a" false; done
 
 name="deploy-only"
 repo_new deploy-only
@@ -202,7 +201,7 @@ run_changes pull_request "$base" "$head"
 exits_clean
 is deploy true
 is keycloak false
-for a in rust web contract agui dev compose; do is "$a" false; done
+for a in rust web agui dev compose; do is "$a" false; done
 
 # deploy/keycloak/** is inside deploy/**, so both are on: deploy's `scripts` job shellchecks and JSON-checks the exports,
 # and `keycloak-import` imports them.
@@ -214,7 +213,7 @@ run_changes pull_request "$base" "$head"
 exits_clean
 is keycloak true
 is deploy true
-for a in rust web contract agui dev compose; do is "$a" false; done
+for a in rust web agui dev compose; do is "$a" false; done
 
 name="dev-only"
 repo_new dev-only
@@ -223,7 +222,7 @@ head=$(commit_file dev/README.md "the stack")
 run_changes pull_request "$base" "$head"
 exits_clean
 is dev true
-for a in rust web contract agui deploy keycloak compose; do is "$a" false; done
+for a in rust web agui deploy keycloak compose; do is "$a" false; done
 
 name="compose-only"
 repo_new compose-only
@@ -232,7 +231,7 @@ head=$(commit_file compose.yaml "services: {}")
 run_changes pull_request "$base" "$head"
 exits_clean
 is compose true
-for a in rust web contract agui deploy keycloak dev; do is "$a" false; done
+for a in rust web agui deploy keycloak dev; do is "$a" false; done
 
 # A path orchestrator.yml triggers on (its `check` job runs the script) that is under no area: only `check` runs, which is
 # the whole saving of that workflow — store-floor (8), embed (2), pooler (25) and image (9) runner-minutes.
@@ -254,7 +253,7 @@ head=$(commit_file dev/orchestrator.yaml "server: {}")
 run_changes pull_request "$base" "$head"
 exits_clean
 is dev true
-for a in rust web contract agui deploy keycloak compose; do is "$a" false; done
+for a in rust web agui deploy keycloak compose; do is "$a" false; done
 
 # --- the rules themselves: everything on -----------------------------------------------------------------------------
 
@@ -336,14 +335,14 @@ warns
 name="behind-main"
 repo_new behind-main
 root=$(git -C "$repo" rev-parse HEAD)
-base=$(commit_file docs/api/chat-api.yaml "openapi: 3.1.0")
+base=$(commit_file orchestrator/schema/chat.cstack "transport rpc")
 git -C "$repo" checkout -q -b topic "$root"
 head=$(commit_file web/src/app.tsx "// a component")
 run_changes pull_request "$base" "$head"
 exits_clean
 is web true
-is contract false
-for a in rust agui deploy keycloak dev compose; do is "$a" false; done
+is rust false
+for a in agui deploy keycloak dev compose; do is "$a" false; done
 
 # --no-renames: a file that leaves an area and enters another sets both, because the old side matters as much as the new.
 name="rename-across-areas"
@@ -357,7 +356,7 @@ run_changes pull_request "$base" "$head"
 exits_clean
 is rust true
 is web true
-for a in contract agui deploy keycloak dev compose; do is "$a" false; done
+for a in agui deploy keycloak dev compose; do is "$a" false; done
 
 # --- the verdict -----------------------------------------------------------------------------------------------------
 

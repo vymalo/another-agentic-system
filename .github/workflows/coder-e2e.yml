@@ -91,7 +91,6 @@ on:
       - "dev/**"
       - "orchestrator/**"
       - "web/**"
-      - "docs/api/chat-api.yaml"
       - ".github/workflows/coder-e2e.yml"
   push:
     branches: [main]
@@ -102,7 +101,6 @@ on:
       - "dev/**"
       - "orchestrator/**"
       - "web/**"
-      - "docs/api/chat-api.yaml"
       - ".github/workflows/coder-e2e.yml"
   workflow_dispatch:
 

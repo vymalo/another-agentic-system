@@ -35,7 +35,7 @@ jobs:
         run: npm --prefix docs run check:links
       - name: The in-depth block's rule
         run: npm --prefix docs run test:in-depth
-      - name: Every operation of the chat API has a page
+      - name: The chat API reference matches the schemas
         run: npm --prefix docs run check:api
       - uses: actions/upload-pages-artifact@v4
         with:

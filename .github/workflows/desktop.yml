@@ -7,10 +7,10 @@ name: Desktop
 
 on:
   pull_request:
-    paths: ["apps/tauri/**", "web/**", "docs/api/chat-api.yaml", ".github/workflows/desktop.yml"]
+    paths: ["apps/tauri/**", "web/**", "orchestrator/schema/**", ".github/workflows/desktop.yml"]
   push:
     branches: [main]
-    paths: ["apps/tauri/**", "web/**", "docs/api/chat-api.yaml", ".github/workflows/desktop.yml"]
+    paths: ["apps/tauri/**", "web/**", "orchestrator/schema/**", ".github/workflows/desktop.yml"]
 
 permissions:
   contents: read

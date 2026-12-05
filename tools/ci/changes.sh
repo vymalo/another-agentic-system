@@ -35,14 +35,13 @@
 #   ----      ----------------------------------------------------------------------   ------------------------------------------
 #   rust      orchestrator/** (the workspace, its lockfile, its toolchain file,          orchestrator.yml: store-floor, embed,
 #             deny.toml, the Dockerfile and the whole build context), the API           pooler, image (pull requests)
-#             contract and the documents it is tested against (docs/api/chat-api.yaml,
-#             docs/api/config.md, docs/api/config.schema.json, docs/api/examples/**),
-#             the AG-UI schema, and web/src/features/chat/lib/a2ui/catalog/**
+#             documents it is tested against (docs/api/config.md,
+#             docs/api/config.schema.json, docs/api/examples/**), the AG-UI
+#             schema, and web/src/features/chat/lib/a2ui/catalog/**
 #   web       web/** (the chat surface, its lockfile, its Dockerfile and its build      nothing today: every path web.yml
 #             context), the API contract and the documents the web is generated or     triggers on is an input of every one
-#             tested from (docs/api/chat-api.yaml, docs/api/examples/**,               of its jobs, so a gate there would
+#             tested from (orchestrator/schema/**, docs/api/examples/**,               of its jobs, so a gate there would
 #             docs/api/config.md, docs/api/config.schema.json), the AG-UI schema        always be true
-#   contract  docs/api/chat-api.yaml, tools/api-breaking-check/**                      docs.yml: api-breaking
 #   agui      docs/api/examples/**, tools/agui-conformance/**,                          docs.yml: agui-goldens
 #             orchestrator/crates/agui-proto/schema/**
 #   deploy    deploy/**                                                                deploy.yml: scripts, files-host
@@ -73,7 +72,6 @@ reason=""
 
 rust=0
 web=0
-contract=0
 agui=0
 deploy=0
 keycloak=0
@@ -130,8 +128,8 @@ if [ "$all" -eq 0 ]; then
           all_on "a change to the web's shared configuration ($path)" ;;
         # The API contract and the documents both sides are generated, compiled or tested from. Never "docs": the
         # orchestrator's contract and configuration tests read them, and the web's client is generated from the contract.
-        docs/api/chat-api.yaml)
-          contract=1; rust=1; web=1 ;;
+        orchestrator/schema/*)
+          rust=1; web=1 ;;
         docs/api/examples/*)
           agui=1; rust=1; web=1 ;;
         docs/api/config.md | docs/api/config.schema.json)
@@ -147,8 +145,6 @@ if [ "$all" -eq 0 ]; then
           rust=1 ;;
         web/*)
           web=1 ;;
-        tools/api-breaking-check/*)
-          contract=1 ;;
         tools/agui-conformance/*)
           agui=1 ;;
         deploy/keycloak/*)
@@ -167,7 +163,7 @@ if [ "$all" -eq 0 ]; then
 fi
 
 if [ "$all" -eq 1 ]; then
-  rust=1 web=1 contract=1 agui=1 deploy=1 keycloak=1 dev=1 compose=1
+  rust=1 web=1 agui=1 deploy=1 keycloak=1 dev=1 compose=1
   # A warning, not a failure: a range this script cannot read is not the pull request's fault, and refusing to run the
   # jobs it could not judge is the safe side of the trade.
   echo "::warning::every area is on: $reason"
@@ -190,7 +186,6 @@ emit() { # emit <area> <0|1>
 
 emit rust "$rust"
 emit web "$web"
-emit contract "$contract"
 emit agui "$agui"
 emit deploy "$deploy"
 emit keycloak "$keycloak"

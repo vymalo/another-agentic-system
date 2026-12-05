@@ -122,36 +122,18 @@ before the checks pass.
 
 ## The contract
 
-[`chat.cstack`](../../orchestrator/schema/chat.cstack) (OpenAPI 3.1.0) describes these routes as `runAgent`, `connectThread`
-and `getAgentCapabilities`, beside the resource API.
+[`chat.cstack`](../../orchestrator/schema/chat.cstack) describes these routes as the procedures `runAgent`, `connectThread` and
+`getAgentCapabilities`, beside the resource API; [the chat API reference](reference.md) lists them all. A client calls
+`POST /rpc/procedure.<name>` ([ADR 0124](../architecture/09-architecture-decisions.md)); the `/agui/*` routes themselves are gone.
 
-- **Schemas by reference.** `AgUiRunAgentInput`, `AgUiEvent` and `AgUiAgentCapabilities` are
-  `$ref`s to `$defs/RunAgentInput`, `$defs/Event` and `$defs/AgentCapabilities` of the vendored
-  schema, `orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json`, by relative file path. The
-  schema is not copied. *Verified 2026-09-29* against the
-  [OpenAPI 3.1.0 specification](https://spec.openapis.org/oas/v3.1.0.html) (section 4.4: the Schema
-  Object is a superset of JSON Schema 2020-12; section 4.7: relative references resolve against the
-  document's URI), and by generating the web types from it with openapi-typescript 7.13.0.
-- **Streams.** OpenAPI 3.1 cannot say what one server-sent message holds: `itemSchema` arrived in
-  [3.2](https://spec.openapis.org/oas/v3.2.0.html) (*verified 2026-09-29*). The `text/event-stream`
-  media type is `type: string`, and the item is `x-itemSchema` (`AgUiSseFrame`: `data` is one
-  `AgUiEvent` as JSON text, `id` the resume `seq`), which a move to 3.2 renames.
-- **Problems.** Every status in the table of each route above is documented with the `Problem`
-  response, and only those: `orch-surface-agui`'s `tests/contract.rs` drives each operation over
-  HTTP and fails when the statuses documented and the statuses answered differ, and validates every
-  body and every frame against the contract's schemas (through the reference to the vendored one).
-  One status is documented and not driven: a store that fails to read a thread, the 503 of
-  `connectThread` (the in-memory store fails commits and creates only).
-- **Removed operations.** `createThread`, `postMessage`, `listEvents` and `streamEvents` were
-  `deprecated: true`, and answered with `Deprecation: @1790640000` (RFC 9745, an sf-date; *verified
-  2026-09-29* against [RFC 9745](https://www.rfc-editor.org/rfc/rfc9745) section 2.1), from
-  2026-09-29 until they were removed on 2026-09-30 (no `Sunset` and no `Link` were ever sent). The
-  contract has none of them now, nor the `Deprecation` header component or the `NewThread` and
-  `NewMessage` schemas. Its `Event` schemas remain: no operation returns an `Event`, but they describe
-  the log this document projects, and `orch-api`'s `tests/contract.rs` validates real events and the
-  goldens against them.
-- **The web.** `pnpm gen:api` types the operations, and `src/lib/api/contract.typecheck.ts` holds
-  deliberate mismatches for them.
+- **The run input stays JSON.** `runAgent` takes the AG-UI `RunAgentInput` as its argument `body`, typed `Json`: its messages are a
+  union the schema language cannot say. The vendored schema, `orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json`, is
+  not copied into the contract.
+- **Streams.** `runAgent`, `connectThread` and `connectSharedThread` are streams of `AguiFrame`, the compact items of
+  [ADR 0118](../architecture/09-architecture-decisions.md): `[1, id, event]` is an event (`id` is the resume `seq`), `[2, seq]` is
+  a cursor and `[6]` is a keep-alive. A refusal before the first frame is the stream's one item, an error.
+- **Removed operations.** `createThread`, `postMessage`, `listEvents` and `streamEvents` were deprecated on 2026-09-29 and removed
+  on 2026-09-30. No operation returns the log's own `Event`; the log is what this document projects.
 
 ## More of this page
 

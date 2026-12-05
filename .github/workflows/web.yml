@@ -6,7 +6,7 @@ name: Web
 # ADR 0041). See web/README.md.
 #
 # No job here is gated on which areas changed (ANR-1682), and that is the finding rather than an omission: every path
-# this workflow triggers on — web/**, docs/api/chat-api.yaml, the AG-UI schema, docs/api/examples/** — is an input of
+# this workflow triggers on — web/**, orchestrator/schema/**, the AG-UI schema, docs/api/examples/** — is an input of
 # every one of its jobs. The unit tests, the Playwright suites and the screenshots all read the golden streams through
 # web/mock (web/mock/scripts.ts, and web/e2e/screens.spec.ts through web/e2e/helpers.ts), the client is generated from the
 # contract by `pnpm gen:api`, and the image copies the contract and the schema. A `changes` job would compute areas no
@@ -21,10 +21,10 @@ name: Web
 
 on:
   pull_request:
-    paths: ["web/**", "docs/api/chat-api.yaml", "orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json", "docs/api/examples/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "orchestrator/schema/**", "orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json", "docs/api/examples/**", ".github/workflows/web.yml"]
   push:
     branches: [main]
-    paths: ["web/**", "docs/api/chat-api.yaml", "orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json", "docs/api/examples/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "orchestrator/schema/**", "orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json", "docs/api/examples/**", ".github/workflows/web.yml"]
 
 permissions:
   contents: read

@@ -1,0 +1,175 @@
+// Writes docs/api/reference.md, the chat API's procedure table, from the CrateStack schemas in orchestrator/schema.
+// The names, the kinds, the arguments and the results are read from the schemas; the one-line descriptions are below, and a
+// procedure with no description (or a description with no procedure) fails the run, so the page cannot go stale.
+//
+//   node generate-api-reference.mjs           write the page
+//   node generate-api-reference.mjs --check   fail when the page on disk is not what the schemas give (the docs build runs this)
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const schemas = resolve(here, "../orchestrator/schema");
+const page = resolve(here, "api/reference.md");
+
+// What each procedure does, in one sentence. The schemas hold no descriptions of their own.
+const WHAT = {
+  getMe: "Reads the signed-in person: identity, roles, permissions and agents.",
+  getMyUsage: "Reads the person's usage for a month.",
+  getConfig: "Reads the deployment's configuration that a client needs.",
+  listAgents: "Lists the agents the person may target.",
+  getRegistry: "Reads the state of the agent registry's sources.",
+  listToolServers: "Lists the tool servers the deployment offers.",
+  listUserToolServers: "Lists the person's own tool servers.",
+  createUserToolServer: "Adds a tool server of the person's own.",
+  updateUserToolServer: "Changes one of the person's tool servers.",
+  deleteUserToolServer: "Removes one of the person's tool servers.",
+  authorizeUserToolServer: "Returns the URL where the person signs in to one of their tool servers.",
+  listTeams: "Lists the person's saved teams.",
+  createTeam: "Saves a new team.",
+  getTeam: "Reads one team.",
+  replaceTeam: "Replaces a team with a new version of it.",
+  deleteTeam: "Deletes a team.",
+  listPrompts: "Lists the prompts in the person's library.",
+  createPrompt: "Saves a new prompt.",
+  getPrompt: "Reads one prompt.",
+  updatePrompt: "Changes a prompt.",
+  deletePrompt: "Deletes a prompt.",
+  renderPrompt: "Fills in a prompt's variables and returns its text. It reads: nothing is written.",
+  listThreads: "Lists the person's threads.",
+  getThread: "Reads one thread.",
+  patchThread: "Changes a thread's title, description, model or reasoning effort.",
+  deleteThread: "Deletes a thread.",
+  arrangeThread: "Pins, archives or moves a thread in the list.",
+  putThreadTools: "Sets the tool servers a thread uses.",
+  cancelThread: "Cancels the thread's running work.",
+  closeChildSession: "Closes a helper session started from a thread.",
+  startChildSession: "Starts a helper session from a thread.",
+  forkThread: "Makes a new thread from a point of an existing one.",
+  listBranches: "Lists the forks of a thread.",
+  searchThreads: "Searches the person's threads. It reads: nothing is written.",
+  shareThread: "Sets who may read a thread through its link.",
+  unshareThread: "Stops sharing a thread.",
+  rotateThreadShare: "Gives a shared thread a new link, which ends the old one.",
+  getSharedThread: "Reads a thread that was shared with the signed-in person.",
+  runAgent: "Runs an agent on a message and streams the frames of the run.",
+  connectThread: "Follows a thread live and streams its frames, from a point if given.",
+  connectSharedThread: "Follows a shared thread live and streams its frames.",
+  getThreadHistory: "Reads a page of a thread's history.",
+  getSharedThreadHistory: "Reads a page of a shared thread's history.",
+  getAgentCapabilities: "Reads what an agent can do.",
+  getPublicAuth: "Reads where a browser signs in: issuer, client id and scope.",
+  getPublicSharedThread: "Reads a thread shared with a public link.",
+  getPublicSharedThreadHistory: "Reads a page of the history of a thread shared with a public link.",
+  connectPublicSharedThread: "Follows a thread shared with a public link and streams its frames.",
+};
+
+// The title and the lead-in of each file's table, by the file's name.
+const GROUPS = {
+  "chat/me.cstack": ["The person", "Who is signed in, their usage and the public configuration."],
+  "chat/agents.cstack": ["Agents", "The agents a person may target."],
+  "chat/tools.cstack": ["Tool servers", "The deployment's tool servers and the person's own."],
+  "chat/teams.cstack": ["Teams", "A person's saved teams."],
+  "chat/prompts.cstack": ["Prompts", "A person's prompt library."],
+  "chat/threads.cstack": ["Threads", "Threads and what a person does to them, and the search over them."],
+  "chat/sharing.cstack": ["Sharing", "Sharing a thread by a link that can be revoked, and reading a thread shared with you."],
+  "chat/agui.cstack": ["AG-UI", "Running an agent and following a thread live, its history, and an agent's capabilities."],
+  "public.cstack": ["Without sign-in", "Called at `/public/rpc/procedure.<name>`, with no identity."],
+};
+
+function procedures(file) {
+  const lines = readFileSync(resolve(schemas, file), "utf8").split("\n");
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^(mutation )?procedure (\w+)\((.*)\): (.+?)\s*$/);
+    if (!m) continue;
+    const stream = lines.slice(i + 1, i + 4).some((l) => /^\s+@stream\b/.test(l));
+    const args = m[3].trim() === "" ? [] : m[3].split(",").map((a) => a.trim().replace(/^(\w+): (.+)$/, "$1: $2"));
+    out.push({ name: m[2], kind: stream ? "stream" : m[1] ? "mutation" : "query", args, result: m[4] });
+  }
+  return out;
+}
+
+function files() {
+  const parts = [...readFileSync(resolve(schemas, "chat.cstack"), "utf8").matchAll(/^part "([^"]+)"/gm)].map((m) => m[1]);
+  return [...parts, "public.cstack"];
+}
+
+const cell = (s) => s.replace(/\|/g, "\\|");
+const argText = (a) => {
+  const [name, type] = a.split(": ");
+  return type.endsWith("?") ? `\`${name}?\`: \`${type.slice(0, -1)}\`` : `\`${name}\`: \`${type}\``;
+};
+const resultText = (p) =>
+  p.result === "NoContent" ? "`NoContent` (`{}`)" : p.kind === "stream" ? `stream of \`${p.result.replace(/\[\]$/, "")}\`` : `\`${p.result}\``;
+
+const all = [];
+let body = "";
+for (const file of files()) {
+  const group = GROUPS[file];
+  if (!group) throw new Error(`no title for ${file}: add it to GROUPS in generate-api-reference.mjs`);
+  const list = procedures(file);
+  all.push(...list);
+  body += `## ${group[0]}\n\n${group[1]} Schema: [\`${file}\`](../../orchestrator/schema/${file}).\n\n| Procedure | Kind | What it does | Arguments | Result |\n|---|---|---|---|---|\n`;
+  for (const p of list) {
+    if (!WHAT[p.name]) throw new Error(`no description for ${p.name}: add it to WHAT in generate-api-reference.mjs`);
+    body += `| \`${p.name}\` | ${p.kind} | ${cell(WHAT[p.name])} | ${p.args.length ? p.args.map(argText).join(", ") : "none"} | ${resultText(p)} |\n`;
+  }
+  body += "\n";
+}
+const extra = Object.keys(WHAT).filter((n) => !all.some((p) => p.name === n));
+if (extra.length) throw new Error(`description with no procedure: ${extra.join(", ")}`);
+
+const text = `---
+title: Chat API reference
+---
+
+# Chat API reference
+
+<!-- Generated by docs/generate-api-reference.mjs from orchestrator/schema. Do not edit: change the schemas, then run \`node docs/generate-api-reference.mjs\`. -->
+
+The chat API is ${all.length} CrateStack procedures ([ADR 0124](../architecture/09-architecture-decisions.md)). The schemas
+[\`chat.cstack\`](../../orchestrator/schema/chat.cstack) and [\`public.cstack\`](../../orchestrator/schema/public.cstack) are the
+contract: they hold every type, and this page lists the procedures only. The orchestrator serves them
+([\`orch-rpc\`](../../orchestrator/crates/rpc/README.md)), and the Rust client [\`orch-sdk\`](../../orchestrator/crates/sdk/README.md) is generated from them.
+
+## How a call works
+
+| | Signed in | No sign-in |
+|---|---|---|
+| Call | \`POST /rpc/procedure.<name>\` | \`POST /public/rpc/procedure.<name>\` |
+| Schema | [\`chat.cstack\`](../../orchestrator/schema/chat.cstack) | [\`public.cstack\`](../../orchestrator/schema/public.cstack) |
+
+- **Arguments.** A path value is an argument of the same name. A query value is an optional argument. A request body is one argument,
+  \`body\`. A header the call reads (\`Prompt-User-Signature\`, \`Last-Event-ID\`) is an optional argument, written
+  \`promptUserSignature\` and \`lastEventId\`. \`?\` marks an optional argument.
+- **Results.** The result is the body of the answer. A procedure with no body answers \`NoContent\`, which is \`{}\`. A list is an array.
+- **Kinds.** A *query* reads, a *mutation* changes state, a *stream* answers a sequence of \`AguiFrame\` items (the compact stream of
+  [ADR 0118](../architecture/09-architecture-decisions.md)) and ends when the stream does.
+- **Times** are RFC 3339 text.
+- **Errors.** A refusal is an error of the status class the handler answered; the [\`orch-rpc\` README](../../orchestrator/crates/rpc/README.md)
+  has the mapping.
+
+These routes stay plain HTTP and are not procedures: \`/healthz\`, \`/readyz\`, the OAuth callback and client metadata,
+\`GET /api/threads/{threadId}/export\`, the three artifact downloads and \`POST /api/threads/{threadId}/attachments\`
+([\`attachments.md\`](attachments.md)).
+
+${body.trimEnd()}
+`;
+
+if (process.argv.includes("--check")) {
+  let current = "";
+  try {
+    current = readFileSync(page, "utf8");
+  } catch {
+    // missing: reported below
+  }
+  if (current !== text) {
+    console.error("docs/api/reference.md is not what orchestrator/schema gives: run `node docs/generate-api-reference.mjs` and commit the result");
+    process.exit(1);
+  }
+  console.log(`docs/api/reference.md matches the schemas (${all.length} procedures)`);
+} else {
+  writeFileSync(page, text);
+  console.log(`wrote docs/api/reference.md (${all.length} procedures)`);
+}

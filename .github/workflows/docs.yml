@@ -13,14 +13,11 @@ name: Docs
 # reference client, @ag-ui/client 1.0.0 (tools/agui-conformance). That is a behavioural check the
 # Rust schema tests cannot make: ordering, balanced runs, and what a standard client ends up holding.
 #
-# A pull request must not break a client of docs/api/chat-api.yaml: tools/api-breaking-check compares it
-# with the base branch (a deliberate break needs a `!` in the title).
-#
 # Which jobs run (card ANR-1682): `check` is unconditional and stays so — it is 27 s, and it walks every Markdown file,
 # every crate README's existence, the screen stills and every tracked file (`tools/check-private-names.sh`), so it reads
 # the whole repository. `agui-goldens` is gated on `agui` (docs/api/examples/**, tools/agui-conformance/**, the AG-UI
-# schema) and `api-breaking` on `contract` (docs/api/chat-api.yaml, tools/api-breaking-check/**). A pull request that
-# changes only docs prose therefore runs `check` and nothing else — that is the whole saving of this workflow. The rules
+# schema). A pull request that changes only docs prose therefore runs `check` and nothing else — that is the whole saving of
+# this workflow. The rules
 # are tools/ci/changes.sh, and their test (tools/ci/changes-test.sh) runs here, in `check`, because it needs no Rust and no
 # Node dependencies and this job already is the repository-tooling check.
 #
@@ -47,7 +44,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       agui: ${{ steps.decide.outputs.agui }}
-      contract: ${{ steps.decide.outputs.contract }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -135,32 +131,6 @@ jobs:
       - name: Read every golden through the reference client
         run: node tools/agui-conformance/check.mjs
 
-  # Gated on `contract`: it compares docs/api/chat-api.yaml with the base branch, and runs its own tests.
-  api-breaking:
-    name: API breaking changes
-    needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.contract == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - name: Install the pinned YAML parser
-        run: npm --prefix tools/api-breaking-check ci --no-fund --no-audit
-      - name: Test the checker's rules
-        run: npm --prefix tools/api-breaking-check test
-      - name: Compare docs/api/chat-api.yaml with the base branch
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          allow=""
-          if printf '%s' "$TITLE" | grep -Eq '^[a-z]+(\([^)]*\))?!:'; then allow="--allow"; fi
-          node tools/api-breaking-check/check.mjs --base "$BASE" $allow
-
   # What a required check should name once this repository has branch protection (it has none today, so this is
   # future-proofing and not a repair). GitHub reports a job an `if:` skipped as `skipped`, and a required check that is
   # skipped never reports the success protection waits for. This job always runs, needs every job above, and fails only
@@ -168,7 +138,7 @@ jobs:
   gate:
     name: gate
     if: always()
-    needs: [changes, check, agui-goldens, api-breaking]
+    needs: [changes, check, agui-goldens]
     runs-on: ubuntu-latest
     steps:
       - name: Fail when a needed job failed
