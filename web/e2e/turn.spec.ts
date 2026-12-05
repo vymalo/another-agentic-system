@@ -141,7 +141,9 @@ test("a suggestion puts its words in the box, and sends nothing", async ({ page 
   await page.goto("/");
   const requests: string[] = [];
   page.on("request", (r) => {
-    if (r.method() === "POST") requests.push(r.url());
+    // every call is a POST to /rpc: what a suggestion must not send is the run
+    if (r.method() === "POST" && r.url().includes("/rpc/procedure.runAgent"))
+      requests.push(r.url());
   });
   await page.getByRole("button", { name: "Write tests for the payment module" }).click();
   await expect(page.getByLabel("Message", { exact: true })).toHaveValue(

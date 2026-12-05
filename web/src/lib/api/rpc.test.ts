@@ -170,6 +170,41 @@ describe("a call", () => {
     });
   });
 
+  it("reads the other members of the problem from the details, as members", () => {
+    expect(
+      problemOfBody(
+        {
+          code: "invalid_argument",
+          message: "undeclared_variable: a blank is not a question",
+          details: { at: "body", offset: 6, question: "Who?", rule: "declared", limit: 50 },
+        },
+        422,
+      ),
+    ).toEqual({
+      status: 422,
+      code: "undeclared_variable",
+      detail: "a blank is not a question",
+      rpcCode: "invalid_argument",
+      at: "body",
+      offset: 6,
+      question: "Who?",
+      rule: "declared",
+      limit: 50,
+      details: { at: "body", offset: 6, question: "Who?", rule: "declared", limit: 50 },
+    });
+    // a member of details never replaces the status or the words
+    expect(
+      problemOfBody(
+        {
+          code: "conflict",
+          message: "stale: old",
+          details: { status: 1, detail: "x", code: "stale" },
+        },
+        409,
+      ),
+    ).toMatchObject({ status: 409, code: "stale", detail: "old" });
+  });
+
   it("reads what the edge answers in the old problem's JSON: its code, its words, its headers", async () => {
     const { calls } = chatClient(
       async () =>
