@@ -44,7 +44,7 @@ stateDiagram-v2
   `closed`, says "Closing..." while `closing`, and offers Stop & send only when `keepOpen`.
 - **The person's messages in a child** (the start's prompt, later rounds, steers) are the ordinary text frames of the child's stream.
 - **`PROJECTION_VERSION` stays 2.** No released log has these kinds and no frame of an existing event changes. `STATE_SNAPSHOT.thread` does not say that a thread is a child
-  (`childOf`); the web reads `childOf` from `GET /api/threads/{id}`, as `chat-api.yaml` gives it.
+  (`childOf`); the web reads `childOf` from `GET /api/threads/{id}`, as `chat.cstack` gives it.
 
 ## Token usage
 
@@ -115,7 +115,7 @@ events on and keeps the run's usage (`tools/agui-conformance/expected/usage.json
 
 A thread is created with the first words of its first message as its title, and a person can rename it at any
 time, in any state of the thread, finished ones included (`PATCH /api/threads/{threadId}`, `patchThread` in the
-[contract](../chat-api.yaml)). The rename is one commit: the `thread_titled{title, source: "user"}` event and the
+[contract](../../../orchestrator/schema/chat.cstack)). The rename is one commit: the `thread_titled{title, source: "user"}` event and the
 thread's new title, so a listing that says the title has the event in the log. AG-UI says it as a
 `STATE_SNAPSHOT`, because the title is a member of `snapshot.thread`, and has no frame of its own:
 
@@ -145,7 +145,7 @@ connects after a rename of a finished thread reads).
 
 *Built 2026-10-02 ([ADR 0035](../../architecture/09-architecture-decisions.md)).* A thread has no description until the orchestrator's own
 model writes one when a job ends or pauses for the person, or a person writes one (`PATCH /api/threads/{threadId}` with
-`description`, `patchThread` in the [contract](../chat-api.yaml)); a person can also clear it with an empty one. Every change is one
+`description`, `patchThread` in the [contract](../../../orchestrator/schema/chat.cstack)); a person can also clear it with an empty one. Every change is one
 commit: the `thread_described{description, source}` event and the thread's stored description, so a listing that says the
 description has the event in the log. AG-UI says it exactly as it says a [title](#titles), because the description is a member of
 `snapshot.thread` and has no frame of its own:

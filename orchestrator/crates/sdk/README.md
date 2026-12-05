@@ -36,6 +36,8 @@ text of every file.
 
 - **Signing in.** Attach a request authorizer to the `CratestackClient` before you build the client
   (`with_request_authorizer`). `public::client::Client` needs none.
+- **Where.** The server ([`orch-rpc`](../rpc/README.md)) serves `chat` at `<origin>/rpc/...` and `public` at
+  `<origin>/public/rpc/...`, so the base URL of a `public` client is `<origin>/public`.
 - **Compact keys.** `Client::with_compact_keys(runtime)` instead of `Client::new(runtime)` turns on compact field keys
   (smaller payloads). The schemas carry no switch for it: it is a choice of the caller.
 - **Another transport.** A host that sends through its own transport (the embedded app, a test) can do so once
@@ -50,7 +52,7 @@ The convention is the same for every operation, so a forwarder can turn the argu
 - a **query parameter** is an optional argument with its OpenAPI name (`limit`, `cursor`, `before`);
 - the **JSON body** is one argument, `body`;
 - a **header** the operation reads is an optional argument: `promptUserSignature` is `Prompt-User-Signature` (the person's
-  prompt envelope, a `COSE_Sign1` as base64url, of `runAgent` and `forkThread`) and `lastEventId` is `Last-Event-ID`.
+  prompt envelope, a `COSE_Sign1` as base64url, of `runAgent`, `forkThread` and `startChildSession`) and `lastEventId` is `Last-Event-ID`.
 
 The output is the 2xx body. An operation that answers no body (a 202 or a 204) answers `NoContent`, which is `{}`.
 
@@ -79,7 +81,7 @@ The generated types read and write the JSON of the REST API with these exception
 `cargo test -p orch-sdk`:
 
 - `tests/schema.rs`: the procedures of both schemas are exactly the 48 operations of the list in the test, the four streams
-  are the four AG-UI operations, every operation of `docs/api/chat-api.yaml` is a procedure or one of the eight plain routes,
+  are the four AG-UI operations, the server's route tables (`orch_rpc::CHAT`, `orch_rpc::PUBLIC`) name exactly these procedures, and the four streams are the ones it asks for as `application/cbor-seq`,
   and a client (also with compact keys) is built against `http://localhost:1` without sending anything.
 - `tests/wire.rs`: the examples of the chat API read into the generated types and write back unchanged, and the points above
   are pinned.

@@ -190,7 +190,7 @@ async fn unknown_and_oversized_actions_never_reach_the_agent(backend: Backend) {
     elsewhere["surfaceId"] = json!("elsewhere");
     let mut big = go();
     big["context"] = json!({"k": "v".repeat(20_000)});
-    for (user_action, status) in [(elsewhere, 422), (big, 413)] {
+    for (user_action, status) in [(elsewhere, 400), (big, 400)] {
         let resp = chat
             .agui_post("plain", &action_input(&thread, "run-x", user_action))
             .await;
@@ -312,7 +312,7 @@ async fn a_deleted_surface_cannot_be_acted_on(backend: Backend) {
         .agui_post("plain", &action_input(&thread, "run-2", a))
         .await;
     assert!(
-        matches!(resp.status().as_u16(), 409 | 422),
+        matches!(resp.status().as_u16(), 409 | 400),
         "{}",
         resp.status()
     );

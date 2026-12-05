@@ -18,7 +18,7 @@
 #   prompts-outsider@example.com   `user`: no `prompts.share`, and not in the audience
 #   admin@example.com              `admin`: reads no prompt that is not its own (ADR 0039)
 # The names carry a letters-only run id, and the script deletes every prompt of the three first people before it starts and when it ends
-# (the library is the person's own: a rerun on the same database starts clean). It speaks what the web speaks (docs/api/chat-api.yaml):
+# (the library is the person's own: a rerun on the same database starts clean). It speaks what the web speaks (orchestrator/schema/chat.cstack):
 # `getConfig`, `listPrompts`, `createPrompt`, `getPrompt`, `updatePrompt`, `deletePrompt` and `renderPrompt`.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:

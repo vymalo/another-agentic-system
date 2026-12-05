@@ -27,7 +27,10 @@
 //!
 //! [`include_client_schema!`]: cratestack::include_client_schema
 
-pub use cratestack::client_rust::{CborCodec, ClientConfig, CratestackClient};
+pub use cratestack::client_rust::{
+    AuthorizationRequest, CborCodec, ClientConfig, ClientError, CratestackClient, JsonCodec,
+    RequestAuthorizer,
+};
 pub use url::Url;
 
 /// The signed-in operations: every procedure of `schema/chat.cstack`.

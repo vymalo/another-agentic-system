@@ -474,7 +474,6 @@ async fn a_registry_that_cannot_say_is_503_retryable_and_nothing_is_written() {
         )
         .await;
     assert_eq!(r.status, 503, "{}", String::from_utf8_lossy(&r.body));
-    assert!(r.headers.contains_key("retry-after"));
     assert_nothing_written(&h, &thread).await;
 
     // and it is retryable: once the registry answers, the same run goes through

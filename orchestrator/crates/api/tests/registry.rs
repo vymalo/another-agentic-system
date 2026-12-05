@@ -31,7 +31,7 @@ const ALICE: &str = "alice@example.com";
 
 struct Api {
     base: String,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     registry: MemoryRegistry,
     server: JoinHandle<()>,
 }
@@ -79,7 +79,7 @@ async fn start() -> Api {
     });
     Api {
         base,
-        client: reqwest::Client::builder().no_proxy().build().unwrap(),
+        client: orch_rpc::testing::Client::new(),
         registry,
         server,
     }
@@ -188,7 +188,7 @@ async fn the_list_is_read_live_and_a_registry_that_is_down_lists_none_of_its_age
 async fn the_registry_status_says_which_source_could_not_be_read_and_why() {
     let api = start().await;
     let (status, cache_control) = api.registry_status().await;
-    assert_eq!(cache_control, "no-store");
+    assert_eq!(cache_control, "private, no-store");
     assert_eq!(
         status,
         json!({"sources": [

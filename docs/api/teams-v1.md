@@ -1,7 +1,7 @@
 # A person's team presets (v1)
 
 - **Status:** contract written 2026-11-24 for [ADR 0074](../architecture/09-architecture-decisions.md) (decision 13), slice T3c. It describes what the
-  orchestrator does. *Verified 2026-11-24*: the Rust API tests `teams.rs` (every answer is validated against [`chat-api.yaml`](chat-api.yaml)) pass on the
+  orchestrator does. *Verified 2026-11-24*: the Rust API tests `teams.rs` (every answer is validated against [`chat.cstack`](../../orchestrator/schema/chat.cstack)) pass on the
   in-memory stack. *Unverified*: a client other than those tests, and the Postgres store behind the API in a deployed stack.
 - **What it covers:** the five routes `listTeams`, `createTeam`, `getTeam`, `replaceTeam` and `deleteTeam` (`/api/teams`) and `teams` in `getConfig`. A
   team that a preset starts, and the thread's own members routes, are not here (slice T3d).
@@ -27,7 +27,7 @@ The page size of `listTeams` is its own `limit` (50).
 
 ## A preset
 
-`TeamInput` ([`chat-api.yaml`](chat-api.yaml)): `name` (`^[a-z0-9][a-z0-9-]{0,31}$`, unique for the caller), `title` (1 to 120 characters, no controls or
+`TeamInput` ([`chat.cstack`](../../orchestrator/schema/chat.cstack)): `name` (`^[a-z0-9][a-z0-9-]{0,31}$`, unique for the caller), `title` (1 to 120 characters, no controls or
 edge spaces), `lead` (the **name** of a member: two members may be the same agent, so an agent id would not say who leads), `members`, `charter`,
 `maxHandoffs`, `handoffApproval` (`"ask"`, `"auto"` or `{"after": {"seconds": 5..600}}`; default `"ask"`), `checkpoints` (`after`: member names;
 `beforePullRequest`), `pushTokens` and `summary`. **Zero is not "the default"**: `maxHandoffs: 0` is `bad_max_handoffs`. A member is `name` (as a team's

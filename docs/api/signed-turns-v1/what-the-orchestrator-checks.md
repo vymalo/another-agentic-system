@@ -84,7 +84,7 @@ history as text (which the agent reads as a person's words), and a refusal is lo
 - The A2A client reads the card entry (the closed set of extensions gains one member), activates the URI, reads `metadata[URI]`
   and runs the checks above in a pure function (no I/O, the key set passed in).
 - Each store adapter gains a member for a thread's rows (beside the log); the refusal is a tracing line and a counter, not an event; `agent_message` gains the closed `signed` member and the step-mark map.
-- `docs/api/chat-api.yaml`, additive only: the export gains a rows member and its keys; the message and step gain `vymalo.signed`. No frame carries rows.
+- `orchestrator/schema/chat.cstack`, additive only: the export gains a rows member and its keys; the message and step gain `vymalo.signed`. No frame carries rows.
 - The fork path sends the rows when the agent lists the URI and falls back to text on `-32602`.
 - adam-rs: its slice T4 (the card entry, the message member, the continuation from rows). Until then nothing here runs.
 

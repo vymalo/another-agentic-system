@@ -72,19 +72,6 @@ const STREAMS: [&str; 4] = [
     "connectPublicSharedThread",
 ];
 
-/// The operations of `docs/api/chat-api.yaml` that stay plain routes (ADR 0124): probes, the OAuth
-/// callback and metadata, the export and the three artifact downloads.
-const PLAIN_ROUTES: [&str; 8] = [
-    "getHealth",
-    "getReady",
-    "finishUserToolAuthorization",
-    "getOAuthClientMetadata",
-    "exportThread",
-    "getArtifact",
-    "getSharedArtifact",
-    "getPublicSharedArtifact",
-];
-
 /// One procedure as the `.cstack` text declares it.
 #[derive(Debug)]
 struct Declared {
@@ -161,18 +148,38 @@ fn no_operation_is_in_both_schemas() {
     assert!(names(&CHAT).is_disjoint(&names(&PUBLIC)));
 }
 
+/// The server forwards each procedure to a handler (ADR 0124): its tables say which, and name the same
+/// procedures as the schemas, so a procedure cannot be added to a schema and left unserved, or served
+/// with no schema.
 #[test]
-fn every_operation_of_the_yaml_is_a_procedure_or_a_plain_route() {
-    let yaml = include_str!("../../../../docs/api/chat-api.yaml");
-    let in_yaml: BTreeSet<String> = yaml
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("operationId: "))
-        .map(|id| id.trim().to_owned())
+fn the_server_serves_exactly_the_procedures_of_the_schemas() {
+    let routes = |table: &[orch_rpc::Route]| -> Vec<String> {
+        table.iter().map(|route| route.name.to_owned()).collect()
+    };
+    let chat_routes = routes(orch_rpc::CHAT);
+    assert_eq!(chat_routes.len(), CHAT.len(), "a procedure is served twice");
+    assert_eq!(
+        chat_routes.into_iter().collect::<BTreeSet<_>>(),
+        names(&CHAT)
+    );
+    let public_routes = routes(orch_rpc::PUBLIC);
+    assert_eq!(public_routes.len(), PUBLIC.len());
+    assert_eq!(
+        public_routes.into_iter().collect::<BTreeSet<_>>(),
+        names(&PUBLIC)
+    );
+}
+
+/// The four streams of the schemas are the four routes the server asks for as `application/cbor-seq`.
+#[test]
+fn the_streams_of_the_schemas_are_the_streams_of_the_server() {
+    let served: BTreeSet<String> = orch_rpc::CHAT
+        .iter()
+        .chain(orch_rpc::PUBLIC)
+        .filter(|route| route.stream)
+        .map(|route| route.name.to_owned())
         .collect();
-    let mut expected = names(&CHAT);
-    expected.extend(names(&PUBLIC));
-    expected.extend(names(&PLAIN_ROUTES));
-    assert_eq!(in_yaml, expected);
+    assert_eq!(served, names(&STREAMS));
 }
 
 #[test]

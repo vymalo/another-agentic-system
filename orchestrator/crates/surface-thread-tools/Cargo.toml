@@ -29,6 +29,7 @@ tokio-util.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+orch-rpc = { workspace = true, features = ["testing"] }
 orch-ports = { workspace = true, features = ["testkit"] }
 orch-auth-header.workspace = true
 orch-credential-broker.workspace = true

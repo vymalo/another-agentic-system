@@ -16,7 +16,7 @@
 # nothing of an earlier run or of another scenario can be found by them), and every thread is renamed to a title that holds none of
 # them (a person's rename is final: the first words of the message, or a model's title, would otherwise be what a title matches).
 # The user is `search@example.com` of dev/mock-oidc/users.json, a person no other scenario signs in as. The script speaks what the
-# web speaks (docs/api/chat-api.yaml): `searchThreads`, `patchThread` (a rename), `arrangeThread` (archive), `forkThread`,
+# web speaks (orchestrator/schema/chat.cstack): `searchThreads`, `patchThread` (a rename), `arrangeThread` (archive), `forkThread`,
 # `deleteThread` and `listThreads`.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:

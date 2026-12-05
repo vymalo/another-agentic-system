@@ -15,7 +15,7 @@
 # dev/wiremock/coder-share, as dev/artifact-e2e.sh uses it) is the agent of the thread that has files: it makes an SVG,
 # a PNG and a JSON file and shares them, so the orchestrator keeps three files under `threads/<thread>/` of its artifact
 # store (the named volume `orchestrator-artifacts`, ADR 0032). The script speaks AG-UI to start a run, as the web does
-# (docs/api/agui.md), and the resource API for the rest (docs/api/chat-api.yaml): `deleteThread`, `cancelThread`,
+# (docs/api/agui.md), and the resource API for the rest (orchestrator/schema/chat.cstack): `deleteThread`, `cancelThread`,
 # `forkThread`, `shareThread`, `getSharedThread`, `getThread`, `exportThread`, `getArtifact` and `listThreads`.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:

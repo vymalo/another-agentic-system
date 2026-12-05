@@ -12,7 +12,7 @@
 #
 # The agent is `mock-coder` of dev/agents.yaml: the WireMock A2A mock (dev/wiremock/agent), which answers every
 # message with a pull request and `completed`. What it says does not matter here: the threads are only there to be
-# arranged. The script speaks what the web speaks (docs/api/chat-api.yaml): `listThreads` with `order=rail` and
+# arranged. The script speaks what the web speaks (orchestrator/schema/chat.cstack): `listThreads` with `order=rail` and
 # `archived`, `arrangeThread` (`PATCH /api/threads/{id}/rail`), `forkThread` for a thread to nest, and the thread, its
 # export and the shared view.
 #

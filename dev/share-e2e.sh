@@ -12,7 +12,7 @@
 #
 # The thread is one of `researcher` ("Who won the football world cup in 2014?", dev/agents-e2e.sh): it ends `done` with a tool step, `Web
 # search`, that has an input (the query) and an output (the mock's links), which is what a public reader must not be given. The script
-# speaks AG-UI to start the run, as the web does (docs/api/agui.md), and the resource API for the rest (docs/api/chat-api.yaml):
+# speaks AG-UI to start the run, as the web does (docs/api/agui.md), and the resource API for the rest (orchestrator/schema/chat.cstack):
 # `shareThread`, `rotateThreadShare`, `unshareThread`, `getThread`, `exportThread`, `forkThread`, `getSharedThread`,
 # `getPublicSharedThread`, `connectSharedThread`, `connectPublicSharedThread`. Everything goes through the edge (`dev/Caddyfile`, a real
 # oauth2-proxy), and the anonymous requests carry no credential at all.

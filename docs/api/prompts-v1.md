@@ -8,7 +8,7 @@
   sharing control (Share, Change sharing, Stop sharing, and the dialog that names the roles; built 2026-11-18, proven on the mock only). *Verified 2026-11-15*: the
   Postgres store's tests (the conformance suite and its own) ran on PostgreSQL 16.15 locally, and the Rust API and the mock pass the same vectors; the
   scenario `dev/prompts-e2e.sh` on the whole stack is the pull request's CI run. *Unverified*: a client other than the web's mock.
-- **What it covers:** the six routes [`listPrompts`](chat-api.yaml), `createPrompt`, `getPrompt`, `updatePrompt`, `deletePrompt` and `renderPrompt`
+- **What it covers:** the six routes [`listPrompts`](../../orchestrator/schema/chat.cstack), `createPrompt`, `getPrompt`, `updatePrompt`, `deletePrompt` and `renderPrompt`
   (`/api/prompts`), and the rules a server follows so that **every server and every client agree on what a prompt is, which prompts a person sees, and the
   exact text a filled prompt becomes**: what a reference is, what a variable is, what an answer is, how the text is built, and in which order errors win.
   The same library is served as **MCP prompts** by the orchestrator's MCP server (`prompts/list`, `prompts/get`, [below](prompts-v1/the-routes-in-short.md#the-same-library-as-mcp-prompts)).

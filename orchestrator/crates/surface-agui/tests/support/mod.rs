@@ -118,10 +118,27 @@ impl Resp {
     }
 
     /// The problem, asserting it is one with this status.
+    ///
+    /// A refusal that comes before a stream (a run or a connect) is, through `/rpc`, the one error item
+    /// of the stream: CrateStack 0.22 answers a stream before its first item, so the item names a code
+    /// (`invalid_argument`, `not_found`, `conflict`...) and no HTTP status. The harness reports the
+    /// code's status, so a 422 (and a 413) is read as the 400 of `invalid_argument` and a 502 as the 500
+    /// of `internal`; every other status is the REST one.
     pub fn problem(&self, status: u16) -> Value {
+        let status_of_code = match status {
+            413 | 422 => 400,
+            502 => 500,
+            other => other,
+        };
+        // a body over the limit is the router's own 413, which no procedure answers
+        let status_of_code = if self.status == status {
+            status
+        } else {
+            status_of_code
+        };
         assert_eq!(
             self.status,
-            status,
+            status_of_code,
             "{}",
             String::from_utf8_lossy(&self.body)
         );
@@ -131,7 +148,7 @@ impl Resp {
             self.content_type
         );
         let p = self.json();
-        assert_eq!(p["status"], status);
+        assert_eq!(p["status"], status_of_code);
         assert!(p["detail"].is_string(), "{p}");
         p
     }
@@ -280,7 +297,7 @@ pub fn kinds(frames: &[Frame]) -> Vec<&str> {
 
 pub struct Harness {
     pub base: String,
-    pub client: reqwest::Client,
+    pub client: orch_rpc::testing::Client,
     pub agent: ScriptedAgent,
     pub store: MemoryStore,
     /// The registry behind the static agents: empty until a test lists an agent in it, and
@@ -516,7 +533,7 @@ impl Harness {
         });
         Harness {
             base: format!("http://{addr}"),
-            client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            client: orch_rpc::testing::Client::new(),
             agent,
             store,
             registry,

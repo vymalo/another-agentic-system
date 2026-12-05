@@ -71,7 +71,7 @@ records it.
 
 ## API gaps found
 
-None is fixed by this page. The gaps of [`chat-api.yaml`](../chat-api.yaml) that the contract needs are listed in
+None is fixed by this page. The gaps of [`chat.cstack`](../../../orchestrator/schema/chat.cstack) that the contract needs are listed in
 [ADR 0093, Consequences](../../architecture/09-architecture-decisions.md): the five routes; the
 `projects` key of `getConfig`; `vymalo.project` and `projectId`; the `project` filter of the chat list; the codes of the table above; and a
 per-chat pick of a model server.

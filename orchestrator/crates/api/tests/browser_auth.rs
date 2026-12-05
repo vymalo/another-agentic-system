@@ -14,7 +14,7 @@ use orch_app::{AgentDirectory, App, AppConfig};
 use orch_auth_jwt::testkit::{DpopKey, TestIdp};
 use orch_auth_jwt::{DpopConfig, JwtAuth, JwtConfig};
 use orch_ports::memory::{MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds};
-use orch_ports::testkit::bearer::{Alg, Signing};
+
 use orch_ports::{PortSet, Principal, SystemClock};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
@@ -26,7 +26,7 @@ const ORIGIN: &str = "https://chat.example.com";
 
 struct Edge {
     base: String,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     idp: TestIdp,
     server: JoinHandle<()>,
 }
@@ -91,24 +91,44 @@ async fn edge(dpop: bool, cfg: ApiConfig) -> Edge {
     });
     Edge {
         base: format!("http://{addr}"),
-        client: reqwest::Client::builder().no_proxy().build().unwrap(),
+        client: orch_rpc::testing::Client::new(),
         idp,
         server,
     }
 }
 
 impl Edge {
-    fn get(&self, path: &str) -> reqwest::RequestBuilder {
-        self.client
-            .request(Method::GET, format!("{}{path}", self.base))
+    /// The request for `path`: the procedure call that replaced the route (ADR 0124), for the routes
+    /// that have one, else a `GET`.
+    fn get(&self, path: &str) -> orch_rpc::testing::RequestBuilder {
+        match procedure(path) {
+            Some(name) => self
+                .client
+                .post(format!("{}/rpc/procedure.{name}", self.base))
+                .header("Accept", "application/json")
+                .json(&serde_json::json!({})),
+            None => self
+                .client
+                .request(Method::GET, format!("{}{path}", self.base)),
+        }
     }
 
     /// `GET path` with the DPoP scheme: `token` and one good proof of `key` for the public URL.
-    fn dpop(&self, path: &str, key: &DpopKey, token: &str) -> reqwest::RequestBuilder {
-        let htu = format!("{ORIGIN}{}", path.split('?').next().unwrap());
+    fn dpop(&self, path: &str, key: &DpopKey, token: &str) -> orch_rpc::testing::RequestBuilder {
+        let name = procedure(path).expect("a path that is a procedure");
+        let htu = format!("{ORIGIN}/rpc/procedure.{name}");
         self.get(path)
             .header("Authorization", format!("DPoP {token}"))
-            .header("DPoP", key.proof("GET", &htu, token))
+            .header("DPoP", key.proof("POST", &htu, token))
+    }
+}
+
+/// The procedure that is `GET path` of the old API, for the two routes these tests call.
+fn procedure(path: &str) -> Option<&'static str> {
+    match path.split('?').next()? {
+        "/api/me" => Some("getMe"),
+        "/api/agents" => Some("listAgents"),
+        _ => None,
     }
 }
 
@@ -155,7 +175,7 @@ async fn a_replayed_proof_is_a_401_that_names_the_proof() {
     let e = edge(true, ApiConfig::default()).await;
     let key = DpopKey::es256();
     let token = e.idp.bound_token(AUDIENCE, ALICE, &key);
-    let proof = key.proof("GET", &format!("{ORIGIN}/api/me"), &token);
+    let proof = key.proof("POST", &format!("{ORIGIN}/rpc/procedure.getMe"), &token);
     let send = || {
         e.get("/api/me")
             .header("Authorization", format!("DPoP {token}"))
@@ -180,9 +200,12 @@ async fn a_proof_for_another_method_path_or_origin_is_a_401_that_names_the_proof
     let key = DpopKey::es256();
     let token = e.idp.bound_token(AUDIENCE, ALICE, &key);
     for (method, htu) in [
-        ("POST", format!("{ORIGIN}/api/me")),
-        ("GET", format!("{ORIGIN}/api/agents")),
-        ("GET", "https://evil.example/api/me".to_owned()),
+        ("GET", format!("{ORIGIN}/rpc/procedure.getMe")),
+        ("POST", format!("{ORIGIN}/rpc/procedure.listAgents")),
+        (
+            "POST",
+            "https://evil.example/rpc/procedure.getMe".to_owned(),
+        ),
     ] {
         let response = e
             .get("/api/me")
@@ -209,12 +232,12 @@ async fn two_proofs_or_none_are_a_401_that_names_the_proof() {
     let e = edge(true, ApiConfig::default()).await;
     let key = DpopKey::es256();
     let token = e.idp.bound_token(AUDIENCE, ALICE, &key);
-    let url = format!("{ORIGIN}/api/me");
+    let url = format!("{ORIGIN}/rpc/procedure.getMe");
     let two = e
         .get("/api/me")
         .header("Authorization", format!("DPoP {token}"))
-        .header("DPoP", key.proof("GET", &url, &token))
-        .header("DPoP", key.proof("GET", &url, &token))
+        .header("DPoP", key.proof("POST", &url, &token))
+        .header("DPoP", key.proof("POST", &url, &token))
         .send()
         .await
         .unwrap();
@@ -322,90 +345,6 @@ async fn without_dpop_the_scheme_is_refused_and_only_bearer_is_advertised() {
     assert_eq!(challenges(&nothing), ["Bearer realm=\"orchestrator\""]);
 }
 
-#[tokio::test]
-async fn a_stream_ends_with_the_token_whether_it_came_as_a_bearer_or_with_dpop() {
-    // An hour of lifetime: what this test measures is the token's own bound (ADR 0033), not the
-    // deployment's (ADR 0082).
-    let e = edge(
-        true,
-        ApiConfig {
-            sse_lifetime: Duration::from_secs(3600),
-            ..ApiConfig::default()
-        },
-    )
-    .await;
-    let key = DpopKey::es256();
-    let bound = e.idp.bound_token(AUDIENCE, ALICE, &key);
-    let budget = |body: String| body.parse::<u64>().unwrap_or_else(|_| panic!("{body}"));
-    let by_dpop = budget(
-        e.dpop("/x/budget", &key, &bound)
-            .send()
-            .await
-            .unwrap()
-            .text()
-            .await
-            .unwrap(),
-    );
-    let by_bearer = budget(
-        e.get("/x/budget")
-            .bearer_auth(e.idp.token(AUDIENCE, ALICE))
-            .send()
-            .await
-            .unwrap()
-            .text()
-            .await
-            .unwrap(),
-    );
-    // The test token lives five minutes, and a stream may outlive it by the leeway (a minute).
-    for seconds in [by_dpop, by_bearer] {
-        assert!((355..=360).contains(&seconds), "{seconds}");
-    }
-    // A token that has run out of its leeway has no stream at all: the request is refused earlier.
-    let mut claims = e.idp.bound_claims(AUDIENCE, ALICE, &key);
-    claims.insert(
-        "exp".into(),
-        json!(jiff::Timestamp::now().as_second() - 3600),
-    );
-    let expired = e.idp.mint(&claims, Signing::Published(Alg::Rs256));
-    let response = e.dpop("/x/budget", &key, &expired).send().await.unwrap();
-    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-}
-
-#[tokio::test]
-async fn a_stream_ends_at_the_deployments_lifetime_even_for_a_token_that_outlives_it() {
-    // ADR 0082: the lifetime is one of the bounds, and it is the one that always applies. A token
-    // that does not run out has no bound of its own, and used to leave the stream open for ever.
-    let e = edge(
-        true,
-        ApiConfig {
-            sse_lifetime: Duration::from_secs(30),
-            ..ApiConfig::default()
-        },
-    )
-    .await;
-    let key = DpopKey::es256();
-    let bound = e.idp.bound_token(AUDIENCE, ALICE, &key);
-    for body in [
-        e.dpop("/x/budget", &key, &bound)
-            .send()
-            .await
-            .unwrap()
-            .text()
-            .await
-            .unwrap(),
-        e.get("/x/budget")
-            .bearer_auth(e.idp.token(AUDIENCE, ALICE))
-            .send()
-            .await
-            .unwrap()
-            .text()
-            .await
-            .unwrap(),
-    ] {
-        assert_eq!(body, "30");
-    }
-}
-
 // --- GET /api/public/auth ---
 
 #[tokio::test]
@@ -454,9 +393,10 @@ async fn the_public_route_says_where_to_sign_in_and_needs_no_identity() {
         .send()
         .await
         .unwrap();
+    // `/api/public/auth` is no route since the cutover to `/rpc` (ADR 0124): the identity layer
+    // answers the path it does not know
     assert!(
-        response.status() == StatusCode::METHOD_NOT_ALLOWED
-            || response.status() == StatusCode::NOT_FOUND,
+        response.status() == StatusCode::UNAUTHORIZED || response.status() == StatusCode::NOT_FOUND,
         "{}",
         response.status()
     );

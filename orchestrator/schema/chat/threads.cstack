@@ -258,8 +258,9 @@ mutation procedure cancelThread(threadId: String): NoContent
 mutation procedure closeChildSession(threadId: String, body: ChildSessionClose): ChildSessionCloseAccepted
   @allow(auth() != null)
 
-// POST /api/threads/{threadId}/sessions (202)
-mutation procedure startChildSession(threadId: String, body: ChildSessionStart): ChildSessionStartAccepted
+// POST /api/threads/{threadId}/sessions (202). promptUserSignature is the Prompt-User-Signature header,
+// as for forkThread: a signing client's start of a helper carries the person's envelope (ADR 0087).
+mutation procedure startChildSession(threadId: String, body: ChildSessionStart, promptUserSignature: String?): ChildSessionStartAccepted
   @allow(auth() != null)
 
 // POST /api/threads/{threadId}/fork (201, or 200 for a fork made already). promptUserSignature is the

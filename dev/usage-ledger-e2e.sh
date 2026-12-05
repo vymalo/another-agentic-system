@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# System-level test of the usage ledger of the people (ADR 0065, docs/api/chat-api.yaml `getMyUsage`): what a person's agents spent in a
+# System-level test of the usage ledger of the people (ADR 0065, orchestrator/schema/chat.cstack `getMyUsage`): what a person's agents spent in a
 # UTC month is counted per task, priced with the table of dev/orchestrator.yaml when it is read, and outlives the threads that made it.
 #
 #   dev/usage-ledger-e2e.sh

@@ -161,7 +161,7 @@ async fn a_catalog_that_breaks_a_rule_is_refused_before_anything_is_written(back
         &[("m-1", "echo hi")],
         json!({"forwardedProps": {"vymalo.uiCatalog": big}}),
     );
-    assert_eq!(chat.agui_post("plain", &body).await.status().as_u16(), 413);
+    assert_eq!(chat.agui_post("plain", &body).await.status().as_u16(), 400);
 
     // no thread, and the agent was never asked
     assert_eq!(chat.get(&format!("/api/threads/{thread}")).await.0, 404);

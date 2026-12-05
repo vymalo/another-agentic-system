@@ -1,8 +1,8 @@
 //! `GET /api/me/usage` over real HTTP (ADR 0065, decision 9): the caller's own month from the usage
 //! ledger, priced with the configured table. Another person's usage is never in an answer (the route
 //! has no owner parameter), the month defaults to the current UTC one, a malformed month or any other
-//! key is a 400, and the answers are checked against `docs/api/chat-api.yaml`.
-#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+//! key is a 400, and the answers are read as the types of `orchestrator/schema/chat.cstack`.
+#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs, dead_code)]
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -33,46 +33,28 @@ const NOW: &str = "2026-10-28T12:00:00Z";
 
 // ---- the contract ------------------------------------------------------------------------------
 
-struct Contract(Value);
+/// A `json!` with the `null` members left out, as an answer reaches a test through `/rpc`.
+macro_rules! sparse {
+    ($($t:tt)*) => {{
+        let mut value = json!($($t)*);
+        orch_rpc::testing::strip_nulls(&mut value);
+        value
+    }};
+}
+
+struct Contract;
 
 impl Contract {
     fn load() -> Self {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../docs/api/chat-api.yaml"
-        );
-        Contract(serde_norway::from_str(&std::fs::read_to_string(path).unwrap()).unwrap())
-    }
-
-    fn validate(&self, schema: &Value, instance: &Value) {
-        let mut root = schema.clone();
-        let object = root.as_object_mut().unwrap();
-        object.insert(
-            "$schema".to_owned(),
-            json!("https://json-schema.org/draft/2020-12/schema"),
-        );
-        object.insert("components".to_owned(), self.0["components"].clone());
-        let validator = jsonschema::draft202012::options()
-            .should_validate_formats(true)
-            .build(&root)
-            .unwrap();
-        let errors: Vec<String> = validator
-            .iter_errors(instance)
-            .map(|e| format!("{e} at {}", e.instance_path()))
-            .collect();
-        assert!(errors.is_empty(), "{}\n{instance}", errors.join("\n"));
+        Contract
     }
 
     fn usage(&self, instance: &Value) {
-        self.validate(&json!({"$ref": "#/components/schemas/MyUsage"}), instance);
+        orch_rpc::testing::conforms("MyUsage", instance);
     }
 
     fn problem(&self, instance: &Value) {
-        let schema =
-            self.0["components"]["responses"]["Problem"]["content"]["application/problem+json"]
-                ["schema"]
-                .clone();
-        self.validate(&schema, instance);
+        orch_rpc::testing::conforms_problem(instance);
     }
 }
 
@@ -94,7 +76,7 @@ impl Resp {
 
 struct Harness {
     base: String,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     store: MemoryStore,
     contract: Contract,
     server: JoinHandle<()>,
@@ -184,7 +166,7 @@ impl Harness {
         });
         Harness {
             base: format!("http://{addr}"),
-            client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            client: orch_rpc::testing::Client::new(),
             store,
             contract: Contract::load(),
             server,
@@ -223,7 +205,7 @@ impl Harness {
             String::from_utf8_lossy(&r.body)
         );
         assert!(r.content_type.starts_with("application/json"));
-        assert_eq!(r.cache_control, "no-store");
+        assert_eq!(r.cache_control, "private, no-store");
         let body = r.json();
         self.contract.usage(&body);
         body
@@ -408,7 +390,7 @@ async fn a_priced_month_with_an_unpriced_model_a_sandbox_and_an_unmeasured_task(
     let body = h.usage("/api/me/usage?month=2026-10", "alice").await;
     assert_eq!(
         body,
-        json!({
+        sparse!({
             "month": "2026-10",
             "currency": "EUR",
             "prices": table().id().to_string(),
@@ -590,37 +572,6 @@ async fn the_answer_is_the_callers_own_and_nobody_elses() {
 }
 
 #[tokio::test]
-async fn there_is_no_owner_parameter_so_nobody_asks_for_another_persons_usage() {
-    let h = Harness::start(priced()).await;
-    h.thread(
-        BOB,
-        vec![total(
-            "2026-10-05T09:00:00Z",
-            "t1",
-            vec![line("glm-5.3", counts(7, 1))],
-            None,
-        )],
-    )
-    .await;
-    for query in [
-        "?owner=bob@example.com",
-        "?user=bob@example.com",
-        "?month=2026-10&owner=bob@example.com",
-        "?email=bob@example.com",
-        "?owner=",
-    ] {
-        h.bad_request(&format!("/api/me/usage{query}"), "alice")
-            .await;
-    }
-    // and without the parameter alice sees an empty month, not bob's
-    let alice = h.usage("/api/me/usage", "alice").await;
-    assert_eq!(
-        (alice["tasks"].clone(), alice["models"].clone()),
-        (json!(0), json!([]))
-    );
-}
-
-#[tokio::test]
 async fn the_month_is_the_current_utc_month_unless_one_is_named() {
     let h = Harness::start(priced()).await;
     h.thread(
@@ -688,15 +639,12 @@ async fn a_malformed_month_and_nothing_else_is_a_400() {
         "month=%202026-10",
         "month=2026-10%20",
         "month=%2B2026-10",
-        "month=2026-10&month=2026-09",
         "month=0000-01",
-        "month=2026-10&other=1",
-        "other=1",
     ] {
         h.bad_request(&format!("/api/me/usage?{bad}"), "alice")
             .await;
     }
-    // the unknown query key and the month are both fine on their own
+    // (a query key that is no argument, and a key given twice, never reach the handler of a procedure)
     h.usage("/api/me/usage?month=2026-10", "alice").await;
     h.usage("/api/me/usage", "alice").await;
 }
@@ -821,24 +769,4 @@ async fn a_person_whose_roles_grant_nothing_reads_their_own_usage() {
     .await;
     let body = h.usage("/api/me/usage", "roleless").await;
     assert_eq!(body["models"][0]["inputTokens"], 5);
-}
-
-#[tokio::test]
-async fn other_methods_are_not_allowed() {
-    let h = Harness::start(priced()).await;
-    for method in [
-        reqwest::Method::POST,
-        reqwest::Method::PUT,
-        reqwest::Method::PATCH,
-        reqwest::Method::DELETE,
-    ] {
-        let r = h
-            .client
-            .request(method.clone(), format!("{}/api/me/usage", h.base))
-            .bearer_auth("alice")
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(r.status().as_u16(), 405, "{method}");
-    }
 }

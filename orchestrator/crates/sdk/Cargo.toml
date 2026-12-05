@@ -17,6 +17,8 @@ serde.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+# The tables that say which handler serves each procedure (`tests/schema.rs`).
+orch-rpc.workspace = true
 serde_json.workspace = true
 
 [lints]

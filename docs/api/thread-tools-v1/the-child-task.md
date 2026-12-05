@@ -12,7 +12,7 @@ This page is part of [A2A extension: thread tools (v1)](../thread-tools-v1.md).
 - **Events.** `ask_started {ask, agent, by, depth, text (at most 16 KiB, untrusted), stepId: "ask-<n>", parentStepId?}`,
   attributed to the asking agent; `ask_finished {ask, state, text?, question?, artifacts?, error?}`, attributed to the
   asked agent (the system for `timed_out`, a cancel or a delivery failure). Their schemas are in
-  [`chat-api.yaml`](../chat-api.yaml). *As built:* **what the asked agent says and does is not copied into the thread**: its
+  [`chat.cstack`](../../../orchestrator/schema/chat.cstack). *As built:* **what the asked agent says and does is not copied into the thread**: its
   messages, steps and artifacts are read by the dispatcher for its answer and nowhere else (no `AskUpdate`). What it does
   **through this endpoint** is seen, because the orchestrator sees each call: a relayed tool call of an asked agent is an
   `agent_step` under `ask-<n>` (path `["ask-<n>"]`, id `tool-<callId>`, attributed to the asked agent, whatever

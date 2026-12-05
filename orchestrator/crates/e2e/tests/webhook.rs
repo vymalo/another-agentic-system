@@ -92,7 +92,7 @@ struct Rig<S: ThreadStore, W: Wakeup> {
     worker: Arc<InboxWorker<Ports<S, W>>>,
     clock: FixedClock,
     base: String,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     /// Keeps the Postgres schema's owner alive for the length of the test.
     _db: Option<pgdb::TestDb>,
 }
@@ -173,7 +173,7 @@ async fn rig<S: ThreadStore, W: Wakeup>(
         worker,
         clock,
         base,
-        client: reqwest::Client::builder().no_proxy().build().unwrap(),
+        client: orch_rpc::testing::Client::new(),
         _db: db,
     }
 }

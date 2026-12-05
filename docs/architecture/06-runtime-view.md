@@ -23,7 +23,7 @@ sequenceDiagram
   participant V as Verifier (CI via webhook, or a verifier agent)
   participant R as Reviewers (A2A agents)
   U->>CP: start job "…" (target agent, optional release)
-  CP->>O: POST /agui/agents/{agentId}, RunAgentInput (through the edge)
+  CP->>O: POST /rpc/procedure.runAgent, RunAgentInput (through the edge)
   O->>DB: thread + first event + outbox row, one txn
   DB-->>O: NOTIFY → dispatcher claims it
   O->>P: A2A task: plan

@@ -53,7 +53,7 @@ async fn cancel_and_polling_authenticate_too(backend: Backend) {
     let chat = world.chat(&orch);
     let id = chat.create_thread("plain", "slow secure", None).await;
     chat.wait_state(&id, "working").await;
-    assert_eq!(chat.cancel(&id).await, 202);
+    assert_eq!(chat.cancel(&id).await, 200);
     chat.wait_state(&id, "cancelled").await;
     assert_eq!(world.plain.unauthorized_requests(), 0);
     assert_eq!(world.plain.cancels().len(), 1);

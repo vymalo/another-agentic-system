@@ -49,7 +49,7 @@ named).
 
 ## 5. In the log and on screen
 
-The `user_message` event carries `mentions` ([`chat-api.yaml`](../chat-api.yaml), `Mention`), each with `tierCap` when a role of the person caps the mentioned agent
+The `user_message` event carries `mentions` ([`chat.cstack`](../../../orchestrator/schema/chat.cstack), `Mention`), each with `tierCap` when a role of the person caps the mentioned agent
 ([ADR 0061](../../architecture/09-architecture-decisions.md)): set by the orchestrator when the message is checked, refused as an unknown
 member if a client sends it, and never told to the agent. The ask is sent under the highest tier the asked agent offers within it.
 

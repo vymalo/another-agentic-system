@@ -45,10 +45,11 @@ flowchart TB
     app["<b>orch-app</b><br/>App: transition + commit loop, event_stream, thread_feed, receive<br/>authz: roles to permissions, enforced on every read and act, always over the person's own threads (ADR 0039)<br/>Dispatcher: durable outbox worker, live relay<br/>InboxWorker: timers and stored reports"]
   end
   subgraph G_EDGE["HTTP edge"]
-    api["<b>orch-api</b><br/>identity, RFC 9457 problems, resource API,<br/>health, SurfaceRoutes"]
+    api["<b>orch-api</b><br/>identity, RFC 9457 problems, the handlers of the<br/>resource API, health, SurfaceRoutes; mounts /rpc"]
+    rpc["<b>orch-rpc</b><br/>the chat API as CrateStack RPC (ADR 0124):<br/>/rpc and /public/rpc, each procedure forwards in<br/>process to a handler; the four AG-UI streams stream"]
   end
   subgraph G_SURF["Interaction surfaces: mounted by ORCH_SURFACES"]
-    surfagui["<b>orch-surface-agui</b><br/>POST /agui/agents/{agentId}<br/>GET /agui/threads/{id}/connect<br/>GET /agui/agents/{id}/capabilities"]
+    surfagui["<b>orch-surface-agui</b><br/>handlers of runAgent, connectThread,<br/>getAgentCapabilities, history;<br/>served as procedures by orch-rpc"]
     surfwh["<b>orch-surface-webhook</b><br/>POST /webhooks/ci, /webhooks/github<br/>machine routes, HMAC guard"]
     surfmcp["<b>orch-surface-mcp</b><br/>/mcp, streamable HTTP, stateless<br/>machine route, bearer tokens"]
     surftt["<b>orch-surface-thread-tools</b><br/>/thread-tools/{id}/mcp, streamable HTTP, stateless<br/>machine route, HMAC token, get_ui_catalog, turn_output,<br/>ask_agent (AskTools), the relay of attached MCP servers' tools,<br/>the thread owner's own among them (ADR 0046)"]
@@ -97,6 +98,9 @@ flowchart TB
   a2amap --> ports
   app --> ports
   api --> app
+  api --> rpc
+  rpc --> ports
+  rpc --> proto
   api --> ports
   api --> svgclean
   proj --> proto

@@ -135,7 +135,7 @@ async fn an_unreachable_card_makes_a_release_unselectable_but_plain_runs_still_w
         .try_create_thread("coder", "echo x", Some("staging"))
         .await;
     assert_eq!(
-        status, 502,
+        status, 500,
         "release cannot be validated without the card: the agent's failure, not the caller's"
     );
 }

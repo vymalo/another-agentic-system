@@ -25,8 +25,8 @@ of a call, the error table: `RelayTools`, behind the binary's feature `tool-rela
   `tools_detached` ([ADR 0004](../../architecture/09-architecture-decisions.md)) and carries the set from job to job.
   An unknown server, one not allowed for the agent, or more than 16 is a **422**. *Built (2026-10-02):* a person attaches
   when the thread is created (`forwardedProps["vymalo.tools"]`, [`agui.md`](../agui/suggestions.md#attaching-mcp-servers)) and afterwards
-  with [`PUT /api/threads/{threadId}/tools`](../chat-api.yaml) (`putThreadTools`); the picker reads
-  [`GET /api/tool-servers`](../chat-api.yaml) (`listToolServers`): id, name, description, icon and the agents it is for, never
+  with [`PUT /api/threads/{threadId}/tools`](../../../orchestrator/schema/chat.cstack) (`putThreadTools`); the picker reads
+  [`GET /api/tool-servers`](../../../orchestrator/schema/chat.cstack) (`listToolServers`): id, name, description, icon and the agents it is for, never
   a URL or a credential. A thread that is not the caller's is a 404, whatever their roles
   ([ADR 0039](../../architecture/09-architecture-decisions.md)); a role without `thread.write` gets a 403 `forbidden`. A server a deployment stops listing stays attached to the threads that have
   it, is not told to the agent and can be detached.

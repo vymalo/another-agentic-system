@@ -1,6 +1,12 @@
 //! The HTTP edge of the orchestrator over [`orch_app::App`]: authentication through the
-//! `Authenticator` port, RFC 9457 problems, the resource API (agents, thread list and details, export, cancel, fork, branches) and health, in
-//! `docs/api/chat-api.yaml`.
+//! `Authenticator` port, RFC 9457 problems, the handlers of the resource API (agents, thread list and details, export, cancel,
+//! fork, branches) and health.
+//!
+//! The chat API is served only as CrateStack procedures (ADR 0124): [`router_with_surfaces`] builds the handlers into an
+//! internal router that `orch_rpc` forwards each procedure to, and mounts `/rpc` (behind the identity layer) and `/public/rpc`
+//! (behind the public routes' rate limit). The routes that stay plain are the probes, the OAuth callback, the client metadata
+//! document, the thread export, the upload of a person's file and the three artifact downloads. The schemas are in
+//! `orchestrator/schema`.
 //!
 //! Interaction surfaces (AG-UI, MCP) are separate crates. Each builds [`SurfaceRoutes`], and
 //! [`router_with_surfaces`] mounts them behind the same identity layer, so a surface cannot forget
@@ -32,7 +38,6 @@ mod host;
 pub mod limiter;
 mod metrics;
 mod oauth;
-pub mod openapi;
 mod problem;
 mod prompt_signature;
 mod prompts;
@@ -155,8 +160,8 @@ pub struct ApiConfig {
     /// `server.basePath`: the path every route is served under but `/healthz`, `/readyz` and
     /// `/metrics`, so that several services can share one host behind an edge. `None` or `/` (the
     /// default): the routes are at the root, as they always were. `/chat` serves
-    /// `/chat/api/...`, `/chat/agui/...`, every surface's routes, the public routes, the OAuth
-    /// callback, the client metadata document and the API catalogue under `/chat`, and nothing at
+    /// `/chat/rpc/...`, `/chat/public/rpc/...`, the routes that stay plain (the export, the file upload, the downloads), the
+    /// OAuth callback, the client metadata document and the API catalogue under `/chat`, and nothing at
     /// the old paths (a `404`): a hard cutover. The links the API hands out (`Location`, a kept
     /// file's address) carry it. [`ApiConfig::check`] refuses a path the router cannot nest.
     pub base_path: Option<String>,
@@ -362,6 +367,32 @@ impl SurfaceRoutes {
     }
 }
 
+/// `Cache-Control: private, no-store` on every answer at `/rpc/...`, however it was made: a person's
+/// prompts, teams, threads and settings are never kept by a cache (ADR 0070, ADR 0124). The path is the
+/// route's own, inside the base path. `/public/rpc/...` says `no-store` through the public routes' headers.
+async fn no_store_for_rpc(
+    request: Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let rpc = request.uri().path().starts_with("/rpc/");
+    let mut response = next.run(request).await;
+    if rpc {
+        // the answers of the procedures say so themselves (a stream adds `no-transform`); the ones
+        // that never reached one (the identity layer's 401, the minimum version's 426) say it here
+        let headers = response.headers_mut();
+        if !headers.contains_key(axum::http::header::CACHE_CONTROL) {
+            headers.insert(
+                axum::http::header::CACHE_CONTROL,
+                axum::http::HeaderValue::from_static("private, no-store"),
+            );
+        }
+        headers
+            .entry(axum::http::HeaderName::from_static("x-robots-tag"))
+            .or_insert(axum::http::HeaderValue::from_static("noindex, nofollow"));
+    }
+    response
+}
+
 /// `GET /healthz`, `GET /readyz` and `GET /metrics`, bound to `state` and without any layer (no
 /// identity, no timeout): the one definition shared by [`router_with_surfaces`] and
 /// [`health_router`].
@@ -481,10 +512,6 @@ pub fn router_with_surfaces<P: Ports>(
             put(routes::put_thread_tools::<P>),
         )
         .route(
-            "/api/threads/{thread_id}/export",
-            get(routes::export_thread::<P>),
-        )
-        .route(
             "/api/threads/{thread_id}/cancel",
             post(routes::cancel_thread::<P>),
         )
@@ -503,14 +530,6 @@ pub fn router_with_surfaces<P: Ports>(
         .route(
             "/api/threads/{thread_id}/branches",
             get(routes::list_branches::<P>),
-        )
-        .route(
-            "/api/threads/{thread_id}/artifacts/{sha256}",
-            get(artifacts::get_artifact::<P>),
-        )
-        .route(
-            "/api/threads/{thread_id}/attachments",
-            post(attachments::upload_attachment::<P>),
         )
         // Sharing by a revocable link (ADR 0040): the owner's routes, then what a signed-in reader
         // of a shared thread asks.
@@ -581,13 +600,45 @@ pub fn router_with_surfaces<P: Ports>(
             // refusals included.
             Router::new()
                 .route("/api/shared/{token}", get(shared::get_shared::<P>))
+                .with_state(state.clone())
+                .layer(axum::middleware::map_response(shared::harden_response)),
+        );
+    let timeout = TimeoutLayer::with_status_code(
+        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+        cfg.request_timeout,
+    );
+    // The routes that stay plain HTTP (ADR 0124): a file or a download is not an RPC answer. The
+    // export, the files of a thread and of a thread shared with a signed-in reader, and the upload
+    // of a person's file (raw bytes, which no procedure can carry). Same layers as before: the
+    // request timeout, then the guard of a person whose roles grant nothing.
+    let kept = Router::new()
+        .route(
+            "/api/threads/{thread_id}/export",
+            get(routes::export_thread::<P>),
+        )
+        .route(
+            "/api/threads/{thread_id}/artifacts/{sha256}",
+            get(artifacts::get_artifact::<P>),
+        )
+        .route(
+            "/api/threads/{thread_id}/attachments",
+            post(attachments::upload_attachment::<P>),
+        )
+        .with_state(state.clone())
+        .merge(
+            Router::new()
                 .route(
                     "/api/shared/{token}/artifacts/{sha256}",
                     get(shared::get_shared_artifact::<P>),
                 )
                 .with_state(state.clone())
                 .layer(axum::middleware::map_response(shared::harden_response)),
-        );
+        )
+        .layer(timeout)
+        .layer(from_fn_with_state(
+            Arc::clone(&identity_app),
+            auth::require_access::<P>,
+        ));
     let mut plain = resource;
     let mut streaming = Router::new();
     let mut machine = Router::new();
@@ -598,10 +649,6 @@ pub fn router_with_surfaces<P: Ports>(
         machine = machine.merge(surface.machine);
         surface_public = surface_public.merge(surface.public);
     }
-    let timeout = TimeoutLayer::with_status_code(
-        axum::http::StatusCode::SERVICE_UNAVAILABLE,
-        cfg.request_timeout,
-    );
     let plain = plain.layer(timeout);
     // A person whose roles grant nothing is refused by every route but `/api/me` (ADR 0033), which
     // tells them so. The guard wraps what the resource API and the surfaces route, not `/api/me`.
@@ -623,16 +670,17 @@ pub fn router_with_surfaces<P: Ports>(
     let oauth_limiter = limiter.clone();
     let catalog_limiter = limiter.clone();
     let browser_auth = cfg.browser_auth.map(Arc::new);
-    let public = Router::new()
+    // What a procedure of the public schema forwards to (ADR 0124): the handlers behind the limiter,
+    // which keys a link by the token in the path of the request it is given, and which puts the
+    // permit of a stream in that request. The forwarded request has the handler's own path, so it
+    // is the one the limiter counts; the call itself is not charged a second time.
+    let public_guard = from_fn_with_state(limiter, shared::guard);
+    let public_internal = Router::new()
         .route(
             "/api/public/shared/{token}",
             get(shared::get_public_shared::<P>),
         )
-        .route(
-            "/api/public/shared/{token}/artifacts/{sha256}",
-            get(shared::get_public_shared_artifact::<P>),
-        )
-        .with_state(state_for_public)
+        .with_state(state_for_public.clone())
         .merge(
             Router::new()
                 .route(public_auth::PATH, get(public_auth::get))
@@ -640,7 +688,23 @@ pub fn router_with_surfaces<P: Ports>(
         )
         .layer(timeout)
         .merge(surface_public)
-        .layer(from_fn_with_state(limiter, shared::guard));
+        .layer(public_guard.clone());
+    // The one public route that stays plain HTTP: a file of a public thread.
+    let public_kept = Router::new()
+        .route(
+            "/api/public/shared/{token}/artifacts/{sha256}",
+            get(shared::get_public_shared_artifact::<P>),
+        )
+        .with_state(state_for_public)
+        .layer(timeout)
+        .layer(public_guard);
+    // `/public/rpc/...`: outside the identity layer, so no identity can ride along. Every answer says
+    // it is never kept or indexed, the CrateStack ones included.
+    let public = public_kept.nest(
+        "/public",
+        orch_rpc::public_router(public_internal)
+            .layer(axum::middleware::map_response(shared::harden_response)),
+    );
     // The two public routes of an OAuth authorization (ADR 0046, slice 4c): the callback the person's
     // browser comes back to, which carries no session and finds the person by its `state` alone, and
     // the Client ID Metadata Document the authorization server fetches. Outside the identity layer, the
@@ -677,9 +741,14 @@ pub fn router_with_surfaces<P: Ports>(
     let catalog_public = cfg
         .catalog
         .map(|catalog| catalog::router(catalog, catalog_limiter));
-    // The identity layer wraps every non-health path, unknown ones included.
-    let api = guarded
-        .merge(me)
+    // The handlers a procedure forwards to: in front of the identity layer, so that the principal a
+    // call carries is the one these handlers read (ADR 0124). Never served on their own.
+    let internal = guarded.merge(me);
+    // The identity layer wraps every non-health path, unknown ones included: the procedures at
+    // `/rpc/...` (CrateStack negotiates CBOR, JSON and compact keys itself), and the routes that
+    // stay plain HTTP, which keep the JSON/CBOR negotiation of ADR 0102.
+    let api = orch_rpc::chat_router(internal)
+        .merge(kept.layer(axum::middleware::from_fn(cbor::negotiate)))
         .fallback(routes::not_found)
         .method_not_allowed_fallback(routes::method_not_allowed)
         .layer(from_fn_with_state(
@@ -689,8 +758,6 @@ pub fn router_with_surfaces<P: Ports>(
     // A deployment that sets a minimum refuses an older application before anything else of the
     // resource API runs (identity included); the health, public, OAuth and machine routes are not
     // the application's and are not asked.
-    // JSON stays the default; `application/cbor` is the second media type of the same bodies.
-    let api = api.layer(axum::middleware::from_fn(cbor::negotiate));
     let api = match cfg.min_client_version {
         Some(min) => api.layer(from_fn_with_state(min, client_version::require_minimum)),
         None => api,
@@ -704,13 +771,12 @@ pub fn router_with_surfaces<P: Ports>(
     if let Some(catalog) = catalog_public {
         business = business.merge(catalog);
     }
-    // A person's prompts are never kept by a cache, whatever answers: the identity layer's 401, the
-    // guard's `no_access`, a timeout, a 404 or a 405 included (ADR 0070). Outside every other layer
-    // of the routes, and inside the base path, so they read the route's own path.
+    // Nothing a procedure answers is kept by a cache, whatever answers: the identity layer's 401, the
+    // minimum version's 426, a 404 or a 405 included (ADR 0070, ADR 0124). Outside every other layer
+    // of the routes, and inside the base path, so it reads the route's own path.
     let business = business
         .merge(api)
-        .layer(axum::middleware::from_fn(prompts::no_store_for_prompts))
-        .layer(axum::middleware::from_fn(teams::no_store_for_teams));
+        .layer(axum::middleware::from_fn(no_store_for_rpc));
     // `server.basePath`: every route but the probes and the metrics is under it, and nothing is at
     // the old paths (a hard cutover): a path outside both is the plain 404 problem, before identity.
     // At the root the routes are merged beside the probes, exactly as they always were.

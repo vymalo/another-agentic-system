@@ -203,7 +203,7 @@ async fn a_tier_the_card_does_not_honour_is_refused_before_anything_is_written(b
     let thread = Uuid::now_v7().to_string();
     assert_eq!(
         run(&chat, "coder", &thread, "run-1", "echo hi", Some("plan")).await,
-        422
+        400
     );
     assert_eq!(chat.get(&format!("/api/threads/{thread}")).await.0, 404);
     // an agent that lists some tiers but not this one
@@ -221,7 +221,7 @@ async fn a_tier_the_card_does_not_honour_is_refused_before_anything_is_written(b
             Some("bypass")
         )
         .await,
-        422
+        400
     );
     assert_eq!(chat.get(&format!("/api/threads/{thread}")).await.0, 404);
     // a word that is not a tier
@@ -404,7 +404,7 @@ async fn a_capped_role_that_names_no_tier_reaches_the_agent_under_its_cap_not_th
             Some("bypass")
         )
         .await,
-        422
+        400
     );
     assert_eq!(chat.events(&thread).await.len(), before);
 }
@@ -461,7 +461,7 @@ async fn a_capped_role_and_an_agent_that_lists_no_tier_log_the_cap_and_the_agent
     let before = chat.events(&thread).await.len();
     assert_eq!(
         run(&chat, "plain", &thread, "run-3", "tiered go", None).await,
-        422
+        400
     );
     assert_eq!(chat.events(&thread).await.len(), before);
 }

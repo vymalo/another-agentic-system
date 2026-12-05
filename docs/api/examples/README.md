@@ -2,7 +2,7 @@
 
 What the real orchestrator emits, one file per scripted agent behaviour. They pin the *meaning*
 of the events (kinds, `agent_status` spellings, failure shape, message finality), which
-[`chat-api.yaml`](../chat-api.yaml) cannot: `EventData` is an untyped bag there. (No operation returns
+[`chat.cstack`](../../../orchestrator/schema/chat.cstack) cannot: `EventData` is an untyped bag there. (No operation returns
 these events any more: the legacy `listEvents` and `streamEvents` were removed on 2026-09-30. They are
 the log itself, which the AG-UI streams below project.)
 

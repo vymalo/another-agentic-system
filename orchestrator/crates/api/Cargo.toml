@@ -14,11 +14,12 @@ orch-core.workspace = true
 orch-app.workspace = true
 orch-ports.workspace = true
 orch-prompt-envelope.workspace = true
+orch-rpc.workspace = true
+orch-agui-proto = { workspace = true, features = ["compact"] }
 orch-svg-clean.workspace = true
 futures.workspace = true
 tokio = { workspace = true, features = ["time"] }
 axum.workspace = true
-utoipa.workspace = true
 tower.workspace = true
 tower-http.workspace = true
 serde.workspace = true
@@ -32,15 +33,18 @@ url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-# The axum binding of utoipa (ANR-1120): the test in `src/openapi.rs` mounts the annotated
-# handlers on an `OpenApiRouter` and asserts it collects the document's operations.
-utoipa-axum.workspace = true
+# The client of the tests: the calls of the old REST routes, sent as the procedures that replaced them.
+orch-rpc = { workspace = true, features = ["testing"] }
 orch-ports = { workspace = true, features = ["testkit"] }
 # The AG-UI surface and the chat conformance kit over the HTTP home (`tests/chat_kit.rs`,
 # ANR-758); `orch-testsupport` cannot be a dev-dependency here, since it depends on this crate.
 orch-surface-agui.workspace = true
 orch-chat-kit.workspace = true
-orch-agui-proto.workspace = true
+orch-log-filter.workspace = true
+# The generated client, against the real router over a loopback listener (`tests/sdk_parity.rs`).
+orch-sdk.workspace = true
+async-trait.workspace = true
+orch-agui-proto = { workspace = true, features = ["compact"] }
 orch-auth-header.workspace = true
 orch-auth-jwt = { workspace = true, features = ["testkit"] }
 orch-artifacts-fs.workspace = true

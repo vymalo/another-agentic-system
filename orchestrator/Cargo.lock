@@ -676,6 +676,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "async-stream"
+version = "0.3.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b5a71a6f37880a80d1d7f19efd781e4b5de42c88f0722cc13bcb6cc2cfe8476"
+dependencies = [
+ "async-stream-impl",
+ "futures-core",
+ "pin-project-lite",
+]
+
+[[package]]
+name = "async-stream-impl"
+version = "0.3.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c7c24de15d275a1ecfd47a380fb4d5ec9bfe0933f309ed5e705b775596a3574d"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "async-trait"
 version = "0.1.92"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -741,6 +763,7 @@ checksum = "31b698c5f9a010f6573133b09e0de5408834d0c82f8d7475a89fc1867a71cd90"
 dependencies = [
  "axum-core",
  "axum-macros",
+ "base64 0.22.1",
  "bytes",
  "form_urlencoded",
  "futures-util",
@@ -759,8 +782,10 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "serde_urlencoded",
+ "sha1",
  "sync_wrapper",
  "tokio",
+ "tokio-tungstenite",
  "tower",
  "tower-layer",
  "tower-service",
@@ -1168,6 +1193,59 @@ dependencies = [
 ]
 
 [[package]]
+name = "cratestack-api"
+version = "0.22.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "914b43c6dbe96aac7239ccaa0cdb869f34c6b374b66303fe4f0482c703c824fd"
+dependencies = [
+ "async-stream",
+ "cratestack-axum",
+ "cratestack-client-rust",
+ "cratestack-core 0.22.0",
+ "cratestack-macros",
+ "cratestack-mcp",
+ "cratestack-parser",
+ "cratestack-policy",
+ "cratestack-sql",
+ "cratestack-websocket",
+ "futures-util",
+ "regex",
+ "serde",
+ "serde_json",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "cratestack-axum"
+version = "0.22.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce08429e655dbed14abd34e331ad64e30723787daa4375c88e5d8d39ba14858a"
+dependencies = [
+ "async-trait",
+ "axum",
+ "bytes",
+ "cratestack-codec-cbor",
+ "cratestack-codec-json",
+ "cratestack-core 0.22.0",
+ "cratestack-exec",
+ "cratestack-sql",
+ "erased-serde",
+ "futures-util",
+ "http",
+ "ipnet",
+ "minicbor",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tokio",
+ "tower",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "cratestack-client"
 version = "0.22.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1306,6 +1384,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "cratestack-exec"
+version = "0.22.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3fb6e42dc64f8ed1eebf8ed656290acd39e970b511c595e4c37780479260eecb"
+dependencies = [
+ "cratestack-core 0.22.0",
+ "uuid",
+]
+
+[[package]]
 name = "cratestack-macros"
 version = "0.22.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1318,6 +1406,30 @@ dependencies = [
  "quote",
  "serde_json",
  "syn 3.0.6",
+]
+
+[[package]]
+name = "cratestack-mcp"
+version = "0.22.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ca002e5ca46e8fc479d23b184dca535c70561a7d8c6b0f5d6144060a7a32ac0"
+dependencies = [
+ "axum",
+ "bytes",
+ "cratestack-core 0.22.0",
+ "cratestack-exec",
+ "http",
+ "http-body",
+ "http-body-util",
+ "rmcp",
+ "serde",
+ "serde_json",
+ "serde_path_to_error",
+ "serde_urlencoded",
+ "sha2 0.11.0",
+ "tokio",
+ "tower",
+ "tracing",
 ]
 
 [[package]]
@@ -1355,6 +1467,24 @@ dependencies = [
  "serde",
  "serde_json",
  "uuid",
+]
+
+[[package]]
+name = "cratestack-websocket"
+version = "0.22.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "facd5996c5d4181e0d48ff960eb8f272702d2f00111f06d97676d43390613af3"
+dependencies = [
+ "axum",
+ "cratestack-codec-cbor",
+ "cratestack-codec-json",
+ "cratestack-core 0.22.0",
+ "futures-util",
+ "http",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -1765,6 +1895,17 @@ name = "equivalent"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f"
+
+[[package]]
+name = "erased-serde"
+version = "0.4.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e59b668157f32d3459d4bd634861a06ffa2503a461ca5f0916b9f0252605e66"
+dependencies = [
+ "serde",
+ "serde_core",
+ "typeid",
+]
 
 [[package]]
 name = "errno"
@@ -3253,6 +3394,7 @@ dependencies = [
 name = "orch-api"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "base64 0.22.1",
  "bytes",
@@ -3269,8 +3411,11 @@ dependencies = [
  "orch-chat-kit",
  "orch-core",
  "orch-credential-broker",
+ "orch-log-filter",
  "orch-ports",
  "orch-prompt-envelope",
+ "orch-rpc",
+ "orch-sdk",
  "orch-surface-agui",
  "orch-svg-clean",
  "reqwest",
@@ -3288,8 +3433,6 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
- "utoipa",
- "utoipa-axum",
  "uuid",
 ]
 
@@ -3375,6 +3518,7 @@ dependencies = [
  "orch-auth-header",
  "orch-core",
  "orch-ports",
+ "orch-rpc",
  "reqwest",
  "serde_json",
  "tokio",
@@ -3509,6 +3653,7 @@ dependencies = [
  "orch-core",
  "orch-ports",
  "orch-registry-platform",
+ "orch-rpc",
  "orch-store-postgres",
  "orch-surface-mcp",
  "orch-surface-thread-tools",
@@ -3726,10 +3871,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "orch-rpc"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "ciborium",
+ "cratestack-api",
+ "futures",
+ "http",
+ "orch-agui-proto",
+ "orch-core",
+ "orch-ports",
+ "percent-encoding",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tower",
+ "tracing",
+]
+
+[[package]]
 name = "orch-sdk"
 version = "0.1.0"
 dependencies = [
  "cratestack-client",
+ "orch-rpc",
  "serde",
  "serde_json",
  "url",
@@ -3859,6 +4027,7 @@ dependencies = [
  "orch-core",
  "orch-ports",
  "orch-prompt-envelope",
+ "orch-rpc",
  "reqwest",
  "secrecy",
  "serde",
@@ -3918,6 +4087,7 @@ dependencies = [
  "orch-credential-broker",
  "orch-log-filter",
  "orch-ports",
+ "orch-rpc",
  "orch-signed-request",
  "orch-surface-agui",
  "orch-testsupport",
@@ -3987,6 +4157,7 @@ dependencies = [
  "orch-cell",
  "orch-core",
  "orch-ports",
+ "orch-rpc",
  "orch-signed-request",
  "orch-surface-agui",
  "reqwest",
@@ -4905,21 +5076,22 @@ dependencies = [
 
 [[package]]
 name = "rmcp"
-version = "3.9.0"
+version = "3.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d24a7e92f4bcaa36b97fa93c4fa7ca8f3e669eced949345b3462dba333c7f909"
+checksum = "cd5a841e76c67fd1268613d8117baaf6b021019b07bc152b2dca77865865fc2d"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
  "bytes",
- "chrono",
  "futures",
  "http",
  "http-body",
  "http-body-util",
  "indexmap",
+ "jiff 1.1.0",
  "libc",
  "pastey",
+ "percent-encoding",
  "pin-project-lite",
  "rand 0.10.3",
  "reqwest",
@@ -4934,6 +5106,8 @@ dependencies = [
  "tokio-util",
  "tower-service",
  "tracing",
+ "unicode-general-category",
+ "unicode-normalization",
  "uuid",
 ]
 
@@ -5130,7 +5304,6 @@ version = "1.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "687274d293b6cdc6e73e0fee520bf2049650090d7164f87672d212a3c530cf4a"
 dependencies = [
- "chrono",
  "dyn-clone",
  "ref-cast",
  "schemars_derive",
@@ -5327,6 +5500,17 @@ dependencies = [
  "base64 0.22.1",
  "indexmap",
  "ref-cast",
+]
+
+[[package]]
+name = "sha1"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.2.17",
+ "digest 0.10.7",
 ]
 
 [[package]]
@@ -5811,6 +5995,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tokio-tungstenite"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f72a05e828585856dacd553fba484c242c46e391fb0e58917c942ee9202915c"
+dependencies = [
+ "futures-util",
+ "log",
+ "tokio",
+ "tungstenite",
+]
+
+[[package]]
 name = "tokio-util"
 version = "0.7.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6045,10 +6241,32 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
+name = "tungstenite"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c01152af293afb9c7c2a57e4b559c5620b421f6d133261c60dd2d0cdb38e6b8"
+dependencies = [
+ "bytes",
+ "data-encoding",
+ "http",
+ "httparse",
+ "log",
+ "rand 0.9.5",
+ "sha1",
+ "thiserror",
+]
+
+[[package]]
 name = "typed-path"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ce898823d8cd0f028662d2f349694b1af0a5cc9be83f1d213a00d3147445e1e"
+
+[[package]]
+name = "typeid"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc7d623258602320d5c55d1bc22793b57daff0ec7efc270ea7d55ce1d5f5471c"
 
 [[package]]
 name = "typenum"
@@ -6178,19 +6396,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "utoipa-axum"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "865319162dc3d0032e1e40ed11bd49d5b78e8ef576740589fd6823e2e9977423"
-dependencies = [
- "axum",
- "pastey",
- "tower-layer",
- "tower-service",
- "utoipa",
-]
-
-[[package]]
 name = "utoipa-gen"
 version = "6.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6199,7 +6404,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.6",
- "uuid",
 ]
 
 [[package]]

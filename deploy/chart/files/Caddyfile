@@ -110,6 +110,25 @@ With it off none of this is in the file (the render is the one of a chart that h
 		}
 	}
 
+{{- if or (include "agentic.sharing.public" .) (include "agentic.browser" .) }}
+
+	# The public procedures (ADR 0124, `/public/rpc/procedure.<name>`, `public.cstack`): where a browser signs in (`auth.browser`) and a public
+	# link with its history and stream. A POST with no sign-in: the identity is dropped, the orchestrator limits the rate per link and in all
+	# and answers the one 404 for what does not work. Streams are not buffered; the request is, as for the run route.
+	@publicRpc {
+		method POST
+		path /public/rpc/*
+	}
+	handle @publicRpc {
+		reverse_proxy {{ include "agentic.component" (dict "root" . "component" "orchestrator") }}:8080 {
+			header_up -Authorization
+			header_up -X-Auth-Request-Email
+			flush_interval -1
+			request_buffers 8MiB
+		}
+	}
+{{- end }}
+
 {{- if include "agentic.sharing.public" . }}
 
 	# Public link (ADR 0040): the shared conversation's data. `GET /api/public/shared/{token}` and its files; the orchestrator answers the one
@@ -182,7 +201,7 @@ With it off none of this is in the file (the render is the one of a chart that h
 		}
 	}
 	@dpopAgui {
-		path /agui/*
+		path /agui/* /rpc/*
 		header Authorization "DPoP *"
 	}
 	handle @dpopAgui {
@@ -201,7 +220,7 @@ With it off none of this is in the file (the render is the one of a chart that h
 	# only (the call itself is a DPoP request, routed above). Nothing reaches a handler: a preflight is answered by the CORS layer.
 	@preflight {
 		method OPTIONS
-		path /api/* /agui/*
+		path /api/* /agui/* /rpc/* /public/rpc/*
 		header Origin *
 		header Access-Control-Request-Method *
 	}
@@ -229,7 +248,9 @@ With it off none of this is in the file (the render is the one of a chart that h
 	# The AG-UI run route: a streaming POST, so no buffering of the response either. The REQUEST is buffered
 	# (`request_buffers`): see the note at the end of this file. `forward_auth` sends no body to oauth2-proxy
 	# (its request is a GET), so the body is still there for this proxy.
-	handle /agui/* {
+	# The chat API (ADR 0124) is `POST /rpc/procedure.<name>`, the same kind of call for a stream as for the run route above;
+	# `/agui/*` is no route of the orchestrator any more, and is listed until the web calls `/rpc` alone.
+	handle /agui/* /rpc/* {
 		forward_auth {{ include "agentic.component" (dict "root" . "component" "oauth2-proxy") }}:4180 {
 			uri /oauth2/auth
 			copy_headers Authorization

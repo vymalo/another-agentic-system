@@ -130,7 +130,7 @@ its look, and a directive that names one is ignored.
 [`vymalo.artifact`](../agui/reasoning.md#typed-artifacts) of a file an agent shared, which the artifact store kept:
 [ADR 0032](../../architecture/09-architecture-decisions.md), decision 11). It is **never a URL**: the
 schema has no property that could carry one, and the web fetches nothing but its own route for the thread's files
-(`GET /api/threads/{threadId}/artifacts/{sha256}`, [`getArtifact`](../chat-api.yaml)). `alt` is required, because the
+(`GET /api/threads/{threadId}/artifacts/{sha256}`, [`getArtifact`](../../../orchestrator/schema/chat.cstack)). `alt` is required, because the
 person who cannot see the picture hears it. This replaces, for this catalog, the rule of
 [ADR 0013](../../architecture/09-architecture-decisions.md) that an image is a placeholder that is never fetched (the basic
 catalog's `Image`, which names a URL, stays a placeholder).

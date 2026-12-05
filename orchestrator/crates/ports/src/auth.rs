@@ -25,6 +25,7 @@ use std::fmt;
 use std::future::Future;
 
 use orch_core::{BoxError, Classify, ErrorClass, Timestamp, UserId};
+use serde::{Deserialize, Serialize};
 
 /// What a request carried that may say who is calling. Each part is `None` when the request had
 /// none, and `Some("")` when it had one that is empty or cannot be read as text, so that a
@@ -142,7 +143,8 @@ impl fmt::Debug for DpopCredentials<'_> {
 
 /// A role of a person: a name the identity provider gives (a group, a realm role), which the
 /// orchestrator's configuration maps to permissions (ADR 0033, `auth.roles`). Compared exactly.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct Role(String);
 
 impl Role {
@@ -164,7 +166,10 @@ impl fmt::Display for Role {
 }
 
 /// Who is calling, as an authenticator established it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// It serializes, with its field names, so that the RPC edge can carry it from the identity layer to
+/// the procedure that runs a handler in process (ADR 0124).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Principal {
     /// The key of everything the person owns (`threads.owner`): the e-mail, trimmed and lower-cased
     /// (`auth.jwt.userClaim` names the claim; ADR 0033).
@@ -442,6 +447,29 @@ impl<B: Authenticator, H: Authenticator> Authenticator for ByCredential<B, H> {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_principal_survives_json_with_its_field_names() {
+        let mut principal = Principal::of(UserId::new("Ada@Example.org"));
+        principal.email = Some("ada@example.org".to_owned());
+        principal.name = Some("Ada".to_owned());
+        principal.roles = [Role::new("admin"), Role::new("staff")].into();
+        principal.expires_at = Some("2026-12-05T10:00:00Z".parse().unwrap());
+        principal.client_id = Some(String::new());
+        principal.subject = Some("sub-1".to_owned());
+        principal.edge_client = Some(orch_core::EdgeClient::from_stamp(Some("web"), None));
+        let json = serde_json::to_value(&principal).unwrap();
+        assert_eq!(json["user"], "ada@example.org");
+        assert_eq!(json["roles"], serde_json::json!(["admin", "staff"]));
+        assert_eq!(json["expires_at"], "2026-12-05T10:00:00Z");
+        assert_eq!(json["client_id"], "");
+        let back: Principal = serde_json::from_value(json).unwrap();
+        assert_eq!(back, principal);
+        // the smallest principal too
+        let bare = Principal::of(UserId::new("bob@example.org"));
+        let back: Principal = serde_json::from_str(&serde_json::to_string(&bare).unwrap()).unwrap();
+        assert_eq!(back, bare);
+    }
 
     #[test]
     fn every_error_has_the_class_that_says_what_to_do() {

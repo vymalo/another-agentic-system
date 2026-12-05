@@ -62,7 +62,6 @@ async fn a_registry_that_cannot_say_is_a_503_and_the_static_agents_still_run() {
             r.status, 503,
             "{agent}: not a 404 while the registry is down"
         );
-        assert!(r.headers.contains_key("retry-after"), "{agent}");
         assert_eq!(
             r.problem(503)["detail"],
             "the agent registry is unreachable",
@@ -72,7 +71,6 @@ async fn a_registry_that_cannot_say_is_a_503_and_the_static_agents_still_run() {
             .get(&format!("/agui/agents/{agent}/capabilities"), Some(ALICE))
             .await;
         assert_eq!(r.status, 503, "{agent}");
-        assert!(r.headers.contains_key("retry-after"), "{agent}");
     }
 
     // The deployment's own agents do not depend on the registry.

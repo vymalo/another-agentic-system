@@ -15,7 +15,7 @@
 # what is checked is what the orchestrator SENT it, which is read from WireMock's own request journal
 # (GET /__admin/requests of `mock-agent`).
 #
-# The script speaks what the web speaks (docs/api/agui.md, docs/api/chat-api.yaml): one POST
+# The script speaks what the web speaks (docs/api/agui.md, orchestrator/schema/chat.cstack): one POST
 # /agui/agents/{agentId} per message, the thread from GET /api/threads/{id}, and the fork from the run that creates
 # it (`forwardedProps["vymalo.fork"] = {from, after}`, "fork from here"), also from POST /api/threads/{id}/fork
 # (`forkThread`: `{after: <seq>, text}` for scripts, and `{after: <seq>}`, the fork with no message, kept).

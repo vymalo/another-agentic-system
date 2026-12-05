@@ -72,7 +72,7 @@ dev/export-thread.sh <thread-id>              # writes thread-<thread-id>.json h
 dev/export-thread.sh <thread-id> chat.json    # or name the file ("-" writes it to stdout)
 ```
 
-The file is `GET /api/threads/{id}/export` ([`docs/api/chat-api.yaml`](../docs/api/chat-api.yaml), operation `exportThread`): a
+The file is `GET /api/threads/{id}/export` ([`orchestrator/schema/chat.cstack`](../orchestrator/schema/chat.cstack), operation `exportThread`): a
 versioned document (`format` `another-agentic-system/thread-export`, `version` 1) with the thread, its **full job** (the gate, the
 attempt, the pushed commit, what each check said), the agent binding and **every event of the log in order**: your messages, every agent
 status and artifact, the check, CI and verifier results, each rework and the state changes. Everything the chat and its panel draw is drawn from that log.

@@ -133,15 +133,14 @@ async fn the_legacy_interaction_routes_are_gone(backend: Backend) {
         )
         .await;
     assert_eq!((status, &body["detail"]), (404, &json!("no such route")));
-    // `POST /api/threads` shares its path with the served `GET /api/threads`: the router can only
-    // say the method is not allowed.
+    // `POST /api/threads` is no route since the cutover to `/rpc` (ADR 0124).
     let (status, _) = chat
         .post(
             "/api/threads",
             Some(json!({"target": {"agentId": "plain"}, "text": "hi"})),
         )
         .await;
-    assert_eq!(status, 405);
+    assert_eq!(status, 404);
     // Nothing was created or sent by any of it, and the resource API is where it was.
     assert_eq!(shape(&chat.events(&id).await), FIVE);
     let (status, threads) = chat.get("/api/threads").await;

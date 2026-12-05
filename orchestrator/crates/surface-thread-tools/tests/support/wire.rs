@@ -55,7 +55,7 @@ pub type WireStack = PortSet<
 
 pub struct WireRig {
     pub base: String,
-    pub http: reqwest::Client,
+    pub http: orch_rpc::testing::Client,
     pub app: Arc<App<WireStack>>,
     pub ids: SeqIds,
     pub servers: MemoryUserToolServers,
@@ -191,7 +191,7 @@ impl WireRig {
         });
         WireRig {
             base: format!("http://{addr}"),
-            http: reqwest::Client::builder().no_proxy().build().unwrap(),
+            http: orch_rpc::testing::Client::new(),
             app,
             ids,
             servers,
@@ -229,7 +229,7 @@ impl WireRig {
         let (status, text) = self
             .api(reqwest::Method::POST, "/api/user-tool-servers", Some(body))
             .await;
-        assert_eq!(status, 201, "{text}");
+        assert_eq!(status, 200, "{text}");
         serde_json::from_str::<Value>(&text).unwrap()["id"]
             .as_str()
             .unwrap()

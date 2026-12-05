@@ -52,7 +52,7 @@ async fn serve() -> (String, tokio::task::JoinHandle<()>) {
     (format!("http://{addr}"), task)
 }
 
-fn stamped(req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+fn stamped(req: orch_rpc::testing::RequestBuilder) -> orch_rpc::testing::RequestBuilder {
     req.header("x-edge-verified", "1")
         .header("x-edge-sub", "someone-else")
         .header("x-account-id", "someone-else")
@@ -64,7 +64,7 @@ fn stamped(req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
 #[tokio::test]
 async fn only_the_machine_routes_are_served_and_their_guard_alone_decides() {
     let (base, task) = serve().await;
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = orch_rpc::testing::Client::new();
     let route = format!("{base}/thread-tools/0190aaaa-0000-7000-8000-000000000123/mcp");
 
     // the surface's own guard: with its key the route answers, and no identity layer ran

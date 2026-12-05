@@ -6,7 +6,7 @@ This page is part of [AG-UI binding](../agui.md).
 
 *Built 2026-10-01 ([ADR 0029](../../architecture/09-architecture-decisions.md)).* A fork is a new thread whose log is a
 copy of its parent's events up to a cut, then a `thread_forked` event, then its own life
-(`POST /api/threads/{threadId}/fork`, `forkThread` in the [contract](../chat-api.yaml)). Nothing new is needed to read the
+(`POST /api/threads/{threadId}/fork`, `forkThread` in the [contract](../../../orchestrator/schema/chat.cstack)). Nothing new is needed to read the
 copy: it is a log, and the projection folds it like any other. What a viewer of a fork reads is therefore **the
 parent's frames up to the cut, with the parent's ids and resume points, then the marker**:
 
@@ -56,7 +56,7 @@ stateDiagram-v2
   replacing message in the same commit: the frames above, then the new run (`user_message`, `job_started`, the agent's
   events) with `jobNumber` and `forkedFrom` in every snapshot.
 - **Regenerate the last answer** is an edit of the person's message that began the newest turn with its own words and no
-  `tier`; the recipe, and when a client should not offer it, is in `forkThread` of the [contract](../chat-api.yaml).
+  `tier`; the recipe, and when a client should not offer it, is in `forkThread` of the [contract](../../../orchestrator/schema/chat.cstack).
 
 ### A fork made with its first message
 

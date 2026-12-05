@@ -63,7 +63,7 @@ stateDiagram-v2
 | **A failure** | A `HEAD` that cannot be answered or a signing that fails is a 5xx problem (`503` with `Retry-After` for a store that is unavailable, `500` for a fault of the deployment), logged, and **never the bytes by another road**: a fallback to the stream would hide a broken redirect. A file the store no longer holds is the same 404. |
 | **What the bucket does not add** | `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox` and the CORS headers are not on a presigned answer (*verified 2026-10-14* for RustFS): the chart's files-host proxy adds `nosniff`, the policy and `no-referrer` (step 6c) to every answer it gives, its own 413 and 502 included (not to the 400 and the `OPTIONS *` that Go's HTTP server answers before Caddy sees the request), and the CORS headers for the origins of `rustfs.ingress.corsOrigins` alone. |
 
-The answers are in [`chat-api.yaml`](../chat-api.yaml) (`getArtifact`, `getSharedArtifact`, `getPublicSharedArtifact`: `302`, `500`, `503`). The web's generated client is not changed by it: `openapi-fetch` types only the 2xx responses as data.
+The answers are in [`chat.cstack`](../../../orchestrator/schema/chat.cstack) (`getArtifact`, `getSharedArtifact`, `getPublicSharedArtifact`: `302`, `500`, `503`). The web's generated client is not changed by it: `openapi-fetch` types only the 2xx responses as data.
 
 ## Conformance
 

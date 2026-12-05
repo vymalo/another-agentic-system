@@ -39,7 +39,7 @@ type Stack<X> = PortSet<
 
 struct Harness<X: ArtifactStore> {
     base: String,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     app: Arc<App<Stack<X>>>,
     store: X,
     server: JoinHandle<()>,
@@ -92,7 +92,7 @@ impl<X: ArtifactStore + Clone> Harness<X> {
         });
         Harness {
             base: format!("http://{addr}"),
-            client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            client: orch_rpc::testing::Client::new(),
             app,
             store,
             server,

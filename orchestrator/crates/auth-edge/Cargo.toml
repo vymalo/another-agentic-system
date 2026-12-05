@@ -15,6 +15,7 @@ orch-ports.workspace = true
 [dev-dependencies]
 orch-ports = { workspace = true, features = ["testkit"] }
 orch-api.workspace = true
+orch-rpc = { workspace = true, features = ["testing"] }
 orch-app.workspace = true
 orch-auth-header.workspace = true
 axum.workspace = true

@@ -274,7 +274,7 @@ async fn the_persons_stop_cancels_the_asked_agents_task(backend: Backend) {
     .await;
     assert!(world.coder.cancels().is_empty());
 
-    assert_eq!(chat.cancel(&thread).await, 202);
+    assert_eq!(chat.cancel(&thread).await, 200);
 
     let reply = waiting.await.unwrap();
     assert!(reply.is_error, "{reply:?}");

@@ -5,7 +5,7 @@
   two reviews (one of them a second implementation, from this page alone, that wrote the same bytes). It describes what the web writes;
   no other client of ours exists yet, so it is *unverified* by a second client of ours.
 - **What it covers:** how one thread becomes one `.md` file, so that a second client (the Flutter app) given the same thread writes the
-  **same file**. The input is the document [`exportThread`](chat-api.yaml) answers (`ThreadExport`, the same data as Export JSON) and
+  **same file**. The input is the document [`exportThread`](../../orchestrator/schema/chat.cstack) answers (`ThreadExport`, the same data as Export JSON) and
   nothing else: no second request, no clock, no stream state.
 - **Conformance vectors:** [`examples/thread-markdown/`](examples/thread-markdown/): each `<name>.export.json` is an input and `<name>.md`
   the file a client MUST write from it, byte for byte. Some are threads the mock orchestrator plays, the rest are written for one rule each

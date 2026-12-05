@@ -1,6 +1,6 @@
 # api-breaking-check
 
-Fails a pull request that breaks a client of [`docs/api/chat-api.yaml`](../../docs/api/chat-api.yaml). It
+Failed a pull request that broke a client of the OpenAPI document `chat-api.yaml`, which ADR 0124 removed (the chat API is the CrateStack schemas in `orchestrator/schema` now); the check goes with the web's move to the generated client. It
 compares the file with the one on the base branch and lists, one per line, what a client would notice.
 It is oasdiff's idea in the few rules this contract needs; it is not oasdiff.
 

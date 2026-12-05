@@ -377,7 +377,7 @@ async fn a_thread_can_be_cancelled_while_blocked() {
         .create_thread("mock-coder", "ask first", None)
         .await;
     rig.chat.wait_state(&id, "blocked").await;
-    assert_eq!(rig.chat.cancel(&id).await, 202);
+    assert_eq!(rig.chat.cancel(&id).await, 200);
     rig.chat.wait_state(&id, "cancelled").await;
 }
 
@@ -1004,7 +1004,7 @@ async fn the_sessions_mock_takes_a_persons_start_and_close_and_refuses_as_adam_d
             )),
         )
         .await;
-    assert_eq!(status, 202, "{body}");
+    assert_eq!(status, 200, "{body}");
     let after = eventually_events(&rig, &id, |e| {
         e.iter().any(|x| x["kind"] == "child_session_start_ended")
     })
@@ -1041,7 +1041,7 @@ async fn the_sessions_mock_takes_a_persons_start_and_close_and_refuses_as_adam_d
             )),
         )
         .await;
-    assert_eq!(status, 202, "{body}");
+    assert_eq!(status, 200, "{body}");
     let after = eventually_events(&rig, &id, |e| {
         e.iter()
             .filter(|x| x["kind"] == "child_session_start_ended")
@@ -1068,7 +1068,7 @@ async fn the_sessions_mock_takes_a_persons_start_and_close_and_refuses_as_adam_d
             Some(serde_json::json!({})),
         )
         .await;
-    assert_eq!(status, 202, "{body}");
+    assert_eq!(status, 200, "{body}");
     for _ in 0..200 {
         if rig.chat.thread(&child).await["childOf"]["state"] == "closed" {
             return;

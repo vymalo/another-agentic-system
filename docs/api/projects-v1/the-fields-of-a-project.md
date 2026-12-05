@@ -139,5 +139,5 @@ A thread has **no project, or one, fixed at its first message** (the owner's row
 | the thread read back | `projectId` (read only, absent for a chat with no project) |
 | the chat list | filtered by `project=<id>` |
 
-The last two are **gaps of `chat-api.yaml`** and the first is a new member of `forwardedProps`; none is added by this page (see
+The last two are **gaps of `chat.cstack`** and the first is a new member of `forwardedProps`; none is added by this page (see
 [ADR 0093](../../architecture/09-architecture-decisions.md), the API epic's process).

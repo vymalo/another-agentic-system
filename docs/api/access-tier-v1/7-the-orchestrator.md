@@ -79,7 +79,7 @@ those has none ([`config.md`](../config/roles-and-permissions.md#roles-and-permi
 neither lifts nor sets it. `maxTier` on a role that holds no `agent.invoke` is refused at startup, as `scope` and `agents` are: it
 would do nothing. A value outside the four is exit 78, naming the key. It is not a permission: it is a ceiling, so it is
 not in the `permissions` list. `GET /api/me` gains `maxTier`, a hint for the screen and never a check, over the roles that let the
-person invoke any agent and absent when there is no cap ([`chat-api.yaml`](../chat-api.yaml)); for a person whose roles differ by agent it
+person invoke any agent and absent when there is no cap ([`chat.cstack`](../../../orchestrator/schema/chat.cstack)); for a person whose roles differ by agent it
 can be higher than their cap for one agent, so **the web does not draw its chip from it**: the capabilities document of the selected
 agent carries the cap **for that agent** beside its offer, `custom[<uri>] = {tiers, default, maxTier?}` (`maxTier` is the highest tier
 the person asking may use of this agent, absent when no role of theirs caps it), and the orchestrator decides. It checks the cap each time it writes a message
@@ -135,6 +135,6 @@ GitHub's own branch protection and the App's granted permissions still apply at 
 | Place | Change |
 |---|---|
 | Orchestrator | the closed `AccessTier` enum, the checks of [section 7](#7-the-orchestrator), the `tier` of `user_message` and of `agent_status`, the adapter that activates the extension, the dispatcher's second read of the card, `maxTier` on a role |
-| [`chat-api.yaml`](../chat-api.yaml), [`agui.md`](../agui.md), [`config.md`](../config.md), [`config.schema.json`](../config.schema.json) | the event member, the inbound row and the projected metadata, `custom[<uri>]` with its params, `Me.maxTier`, `auth.roles.<role>.maxTier` |
+| [`chat.cstack`](../../../orchestrator/schema/chat.cstack), [`agui.md`](../agui.md), [`config.md`](../config.md), [`config.schema.json`](../config.schema.json) | the event member, the inbound row and the projected metadata, `custom[<uri>]` with its params, `Me.maxTier`, `auth.roles.<role>.maxTier` |
 | Web | the chip, `Me.maxTier`, the tier on a message |
 | adam-rs | [ADR 0061](../../architecture/09-architecture-decisions.md) |

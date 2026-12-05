@@ -129,7 +129,7 @@ async fn serve(min_client_version: Option<&str>) -> Option<Server> {
 /// The HTTP home: one server, the caller's token, and the version the client states.
 struct HttpHome {
     server: Server,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     client_version: Option<String>,
 }
 
@@ -137,14 +137,14 @@ async fn make(setup: Setup) -> Option<HttpHome> {
     let server = serve(setup.min_client_version).await?;
     Some(HttpHome {
         server,
-        client: reqwest::Client::builder().no_proxy().build().ok()?,
+        client: orch_rpc::testing::Client::new(),
         client_version: setup.client_version.map(str::to_owned),
     })
 }
 
 impl HttpHome {
     /// A request to the home, with the bearer and the version the client states.
-    fn request(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
+    fn request(&self, method: reqwest::Method, path: &str) -> orch_rpc::testing::RequestBuilder {
         let request = self
             .client
             .request(method, format!("{}{path}", self.server.base))
@@ -158,7 +158,7 @@ impl HttpHome {
     /// Sends a request and turns a refusal into the kit's error.
     async fn answer(
         &self,
-        request: reqwest::RequestBuilder,
+        request: orch_rpc::testing::RequestBuilder,
     ) -> Result<reqwest::Response, HomeError> {
         let response = request
             .send()

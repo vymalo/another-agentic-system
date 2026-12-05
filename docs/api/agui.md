@@ -4,7 +4,7 @@ How the orchestrator speaks [AG-UI 1.0](https://docs.ag-ui.com/spec/1.0/index.md
 ([ADR 0012](../architecture/09-architecture-decisions.md)), and how generative UI travels
 ([ADR 0013](../architecture/09-architecture-decisions.md)). The event log is the only source of truth:
 every frame below is a function of the log. The resource API (agents, threads, cancel, health)
-stays in [`chat-api.yaml`](chat-api.yaml).
+stays in [`chat.cstack`](../../orchestrator/schema/chat.cstack).
 
 > Status: **built** (2026-09-29); the legacy chat API was removed on 2026-09-30. Built: the wire types
 > (`orch-agui-proto`), both directions of the mapping below as pure code (`orch-agui-projection`), tested against the vendored schema
@@ -13,7 +13,7 @@ stays in [`chat-api.yaml`](chat-api.yaml).
 > (`GET /agui/threads/{threadId}/connect`, see [Connect binding](agui/connect-binding.md#connect-binding)) and the
 > **capabilities document** (`GET /agui/agents/{agentId}/capabilities`, see
 > [Capabilities document](agui/reading-a-shared-thread.md#capabilities-document)), all tested end to end, the connect stream also
-> with a replica killed under it. The three routes are operations of [`chat-api.yaml`](chat-api.yaml)
+> with a replica killed under it. The three routes are operations of [`chat.cstack`](../../orchestrator/schema/chat.cstack)
 > ([The contract](#the-contract)); the four legacy operations it used to deprecate are gone. The **web runs on it** (2026-09-29): `@assistant-ui/react-ag-ui` over a `ThreadAgent`
 > that follows the connect stream and sends runs to the run route, see
 > [`web/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#the-chat-layer). **A2UI is relayed by the orchestrator**
@@ -122,7 +122,7 @@ before the checks pass.
 
 ## The contract
 
-[`chat-api.yaml`](chat-api.yaml) (OpenAPI 3.1.0) describes these routes as `runAgent`, `connectThread`
+[`chat.cstack`](../../orchestrator/schema/chat.cstack) (OpenAPI 3.1.0) describes these routes as `runAgent`, `connectThread`
 and `getAgentCapabilities`, beside the resource API.
 
 - **Schemas by reference.** `AgUiRunAgentInput`, `AgUiEvent` and `AgUiAgentCapabilities` are

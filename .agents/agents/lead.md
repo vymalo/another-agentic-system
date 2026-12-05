@@ -27,7 +27,7 @@ You are the lead. You plan and delegate; the implementer agents write the change
 | `docs/`, ADRs, crate READMEs, `CLAUDE.md` | `docs-writer` |
 | a fact about a library, protocol or product that is not yet marked verified | `researcher` |
 
-A change that crosses areas is split by area, with the contract between them (for example `docs/api/chat-api.yaml`) written down in each brief.
+A change that crosses areas is split by area, with the contract between them (for example `orchestrator/schema/chat.cstack`) written down in each brief.
 
 ## Delegating
 

@@ -58,7 +58,8 @@ async fn nothing_a_prompt_holds_is_in_any_log_line() {
     let captured = Captured::default();
     tracing::subscriber::set_global_default(
         tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::TRACE)
+            // the filter the service runs with at `trace` (its libraries that log what they see are off)
+            .with_env_filter(orch_log_filter::env_filter(Some("trace")))
             .with_writer(captured.clone())
             .with_ansi(false)
             .finish(),
@@ -137,7 +138,7 @@ async fn nothing_a_prompt_holds_is_in_any_log_line() {
     let server = tokio::spawn(async move {
         axum::serve(listener, router).await.unwrap();
     });
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = orch_rpc::testing::Client::new();
     let send = |token: &'static str, method: &'static str, path: String, body: Option<Value>| {
         let client = client.clone();
         let base = base.clone();
@@ -165,7 +166,7 @@ async fn nothing_a_prompt_holds_is_in_any_log_line() {
         "audience": ["zqrolezq"],
     });
     let (status, text) = send("alice", "POST", "/api/prompts".into(), Some(saved)).await;
-    assert_eq!(status, 201, "{text}");
+    assert_eq!(status, 200, "{text}");
     let id = serde_json::from_str::<Value>(&text).unwrap()["id"]
         .as_str()
         .unwrap()

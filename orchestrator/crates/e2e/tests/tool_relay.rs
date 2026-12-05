@@ -443,7 +443,7 @@ async fn every_row_of_the_error_table_happens_through_the_real_client(backend: B
     assert!(!log.contains("a-rotated-away-bearer-0000") && !log.contains(BEARER));
 
     // the call that ends the thread's task: over, with no step
-    assert_eq!(chat.cancel(&thread).await, 202);
+    assert_eq!(chat.cancel(&thread).await, 200);
     chat.wait_state(&thread, "cancelled").await;
     let before = steps(&chat.events(&thread).await).len();
     let (is_error, text) = call(&client, "good__echo", json!({}), json!({}))
@@ -535,7 +535,7 @@ async fn a_retried_call_id_is_the_same_step_and_a_dropped_call_ends_canceled(bac
         .rfind(|s| s["id"] == "tool-run-1:call-2")
         .unwrap();
     assert_eq!(end["state"], "canceled");
-    assert_eq!(chat.cancel(&thread).await, 202);
+    assert_eq!(chat.cancel(&thread).await, 200);
     chat.wait_state(&thread, "cancelled").await;
 }
 

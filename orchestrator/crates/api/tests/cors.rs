@@ -22,7 +22,7 @@ const APP: &str = "tauri://localhost";
 
 struct Server {
     base: String,
-    client: reqwest::Client,
+    client: orch_rpc::testing::Client,
     idp: TestIdp,
     task: JoinHandle<()>,
 }
@@ -75,14 +75,14 @@ async fn serve(origins: &[&str]) -> Server {
     });
     Server {
         base: format!("http://{addr}"),
-        client: reqwest::Client::builder().no_proxy().build().unwrap(),
+        client: orch_rpc::testing::Client::new(),
         idp,
         task,
     }
 }
 
 impl Server {
-    fn request(&self, method: Method, path: &str) -> reqwest::RequestBuilder {
+    fn request(&self, method: Method, path: &str) -> orch_rpc::testing::RequestBuilder {
         self.client.request(method, format!("{}{path}", self.base))
     }
 
@@ -187,7 +187,10 @@ async fn a_dpop_call_from_the_app_is_answered_and_its_headers_can_be_read() {
         .request(Method::GET, "/api/me")
         .header("Origin", APP)
         .header("Authorization", format!("DPoP {token}"))
-        .header("DPoP", key.proof("GET", &format!("{API}/api/me"), &token))
+        .header(
+            "DPoP",
+            key.proof("POST", &format!("{API}/rpc/procedure.getMe"), &token),
+        )
         .send()
         .await
         .unwrap();

@@ -572,7 +572,7 @@ async fn a_message_during_a_verification_abandons_it(backend: Backend) {
     );
 
     // Cancelling ends the second verification the same way.
-    assert_eq!(chat.cancel(&thread).await, 202);
+    assert_eq!(chat.cancel(&thread).await, 200);
     chat.wait_state(&thread, "cancelled").await;
     eventually("the second verification is told to stop", || async {
         (reviewer.cancels().len() == 2).then_some(())

@@ -1,6 +1,6 @@
 //! The generated types read and write the JSON the REST API speaks (ADR 0124).
 //!
-//! The samples in `tests/samples` are the examples of `docs/api/chat-api.yaml` (the usage one with
+//! The samples in `tests/samples` are the examples of the REST API's former OpenAPI document (`docs/api/chat-api.yaml`, removed by ADR 0124) (the usage one with
 //! `clients`, which the schema and the handler require and the YAML's example leaves out). A type is right
 //! when a sample read into it and written back is the sample again, with the members that are
 //! `null` left out (the generated types write an absent optional member as `null`, which the REST

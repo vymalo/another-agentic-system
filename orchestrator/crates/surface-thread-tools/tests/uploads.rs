@@ -406,7 +406,7 @@ async fn an_agent_that_is_not_the_threads_gets_nothing() {
     .await;
     let thread = rig.thread().await;
     let claims = claims(thread, "coder");
-    let http = reqwest::Client::builder().no_proxy().build().unwrap();
+    let http = orch_rpc::testing::Client::new();
     let response = http
         .post(rig.url(thread))
         .bearer_auth(token(&keys(), &claims))

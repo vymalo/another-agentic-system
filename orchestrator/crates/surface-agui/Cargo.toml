@@ -23,6 +23,8 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+# The client of the tests: the calls of the old AG-UI routes, sent as the procedures that replaced them.
+orch-rpc = { workspace = true, features = ["testing"] }
 orch-cell.workspace = true
 orch-prompt-envelope.workspace = true
 orch-ports = { workspace = true, features = ["testkit"] }

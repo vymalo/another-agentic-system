@@ -11,7 +11,7 @@
 #   * GET /api/me, for each of the four users: the user, the roles that count, what they grant and the agents they are about
 #     (dev: user; admin: user plus `admin`, which is operational and content-free, so thread.read, thread.write and artifact.read are
 #     `own` for it as for everyone (ADR 0039), and thread.share and thread.delete, which take no scope, are listed for every user (ADR 0040, ADR 0043); chat-only: the agent `chat` alone; guest: no role in the token, so the default role,
-#     user), in the shape of docs/api/chat-api.yaml (`Me`);
+#     user), in the shape of orchestrator/schema/chat.cstack (`Me`);
 #   * a token for another audience (the issuer signs it, oauth2-proxy and the orchestrator refuse it), no token, a bad token and
 #     only the old identity header are all 401;
 #   * a user sees only their own threads (GET /api/threads), and so does the administrator; asking for another's or everyone's

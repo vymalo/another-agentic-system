@@ -133,7 +133,7 @@ That route is unchanged ([ADR 0032](../architecture/09-architecture-decisions.md
 `artifact.read` over the thread, which the thread's owner holds and nobody else does. Another person gets the same
 `404` as for a file that does not exist — **uploading does not widen who can read it**. The `?download=1` form, the
 inline types and the safety headers are in [`uploads-v1.md`](uploads-v1/downloads-a1.md#downloads-a1) and
-[`chat-api.yaml`](chat-api.yaml). Deleting the thread erases its prefix, this upload included (ADR 0043). The key is
+[`chat.cstack`](../../orchestrator/schema/chat.cstack). Deleting the thread erases its prefix, this upload included (ADR 0043). The key is
 per thread and content: one thread can never read another's file by its hash.
 
 ## Client recipe

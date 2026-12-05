@@ -17,7 +17,7 @@
 #
 # The script speaks what the web speaks (docs/api/agui.md): one POST /agui/agents/{agentId} per message, the
 # thread from GET /api/threads/{id} and the list the sidebar shows from GET /api/threads, and a rename is
-# PATCH /api/threads/{id} (docs/api/chat-api.yaml, `patchThread`).
+# PATCH /api/threads/{id} (orchestrator/schema/chat.cstack, `patchThread`).
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
 #   * "hi": the thread ends `done`, then its title becomes "Mock thread title" (the sidebar's list says so too),

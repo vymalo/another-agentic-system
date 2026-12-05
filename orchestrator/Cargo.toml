@@ -59,6 +59,7 @@ orch-prompt-envelope = { path = "crates/prompt-envelope" }
 orch-agui-proto = { path = "crates/agui-proto" }
 orch-agui-projection = { path = "crates/agui-projection" }
 orch-sdk = { path = "crates/sdk" }
+orch-rpc = { path = "crates/rpc" }
 # The adam-rs crates (ADR 0015), all pinned to one full commit sha, never a branch or a tag; a PR
 # bumps them together. `adam-host` is the process plumbing every adam-rs host shares (the `Role`
 # enum and the role-aware `Host` supervisor). The others are for `orch-agent-adam` only, behind the
@@ -100,11 +101,6 @@ percent-encoding = "2"
 # The SVG sanitizer (ADR 0032, `orch-svg-clean`): the XML reader `object_store` already brings.
 quick-xml = { version = "0.41", default-features = false }
 axum = "0.8.9"
-# The OpenAPI document generated from the axum handlers (ANR-1120, slice 1 of ANR-870): `utoipa`
-# 6.0.0 (MSRV 1.88, OpenAPI 3.2) and its axum binding, whose 0.3.0 depends on axum ^0.8.4. The
-# `uuid` and `jiff_0_2` features teach the derives the id and timestamp types of the contract.
-utoipa = { version = "6.0.0", features = ["macros", "uuid", "jiff_0_2"] }
-utoipa-axum = "0.3.0"
 tower = "0.5.3"
 # The connector layer and the response bounds of the MCP client of the servers people name (`orch-tools-mcp`): the
 # crates reqwest and rmcp already bring, named here so that the client can implement their traits.

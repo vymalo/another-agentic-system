@@ -46,6 +46,10 @@ pub fn layer(origins: &[String]) -> Option<CorsLayer> {
                 ACCEPT,
                 HeaderName::from_static("dpop"),
                 HeaderName::from_static("last-event-id"),
+                // what a CrateStack client sends (ADR 0124): the compact-keys contract it offers, and
+                // the digest of the schema it was generated from
+                HeaderName::from_static("cratestack-contract"),
+                HeaderName::from_static("x-cratestack-schema-sha"),
                 HeaderName::from_static("x-web-revision"),
                 HeaderName::from_static(crate::client_version::HEADER),
             ])

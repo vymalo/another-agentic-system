@@ -170,7 +170,7 @@ async fn a_follow_up_is_told_its_own_mentions_and_a_refused_run_writes_nothing(b
         json!({"forwardedProps": {"vymalo.mentions": ghost}}),
     );
     let refused = chat.agui_post("plain", &body).await;
-    assert_eq!(refused.status().as_u16(), 422);
+    assert_eq!(refused.status().as_u16(), 400);
     assert_eq!(chat.events(&thread).await.len(), before);
     assert_eq!(world.plain.executions().len(), 1);
 

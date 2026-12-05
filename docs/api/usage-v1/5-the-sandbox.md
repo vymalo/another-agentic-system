@@ -92,7 +92,7 @@ The orchestrator's own model calls (thread titles, descriptions) are not reporte
 in the UTC month of the latest event that changed it, which outlives the thread. A total replaces the task's counts and its `sandbox`
 whole (the rule of section 4, never added to the calls or to an earlier total), and a call adds only while the task has no total. A
 person reads their month, **priced with the table of the deployment** (`usage.prices`, [`config.md`](../config/sharing.md#usage)), at
-`GET /api/me/usage?month=YYYY-MM` ([`getMyUsage`](../chat-api.yaml)): the tokens per provider and model, the sandbox time per shape with the
+`GET /api/me/usage?month=YYYY-MM` ([`getMyUsage`](../../../orchestrator/schema/chat.cstack)): the tokens per provider and model, the sandbox time per shape with the
 price of each line, and a total that says whether it is complete. A `sandbox` that was **not measured** (section 5: `local`,
 `devcontainer`) is never priced and makes the total incomplete: not measured is not zero. Prices are not in the ledger and not in this
 contract: they are the deployment's, applied when the month is read.

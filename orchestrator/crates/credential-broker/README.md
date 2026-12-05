@@ -96,7 +96,7 @@ It holds one for the operator's meter (`with_meter`) and one per agent.
 The deployment's configuration gives them, and they are compared by SHA-256 digest.
 The meter's token reads an account and nothing else. The injector's token reads a lease and does nothing else: binding or unbinding with it is `403 not_allowed`, as it is for an agent.
 S9 replaces it with a TokenReview of the service-account token, or mTLS (ADR 0084 decision 5). The routes do not change.
-There is **no entry in `docs/api/chat-api.yaml`**.
+There is **no entry in the schemas of `orchestrator/schema`** (the chat API, ADR 0124).
 `tests/run_routes.rs` holds that, the README's table, the wrong-caller and cross-run refusals, the deleted and expired cases, the lease bound, the conflict and the door's refusals.
 
 **The binary serves them** (card ANR-578): when the configuration's `server.internal` is set and the

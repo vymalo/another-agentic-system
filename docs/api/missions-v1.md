@@ -6,7 +6,7 @@ a verifier that did not write them. This page is the contract for any client; th
 
 - **Status:** **proposed (2026-11-24).** Nothing is built (epic [#342](https://github.com/vymalo/another-agentic-system/issues/342), slice 2). Names and numbers
   may change by a dated note until slice 3 builds the routes.
-- **Auth:** the same bearer and roles as the chat API ([`chat-api.yaml`](chat-api.yaml)). A mission belongs to its owner: another person, an administrator
+- **Auth:** the same bearer and roles as the chat API ([`chat.cstack`](../../orchestrator/schema/chat.cstack)). A mission belongs to its owner: another person, an administrator
   included, gets **404** on every route, and `?owner=` is **400** (as for threads, ADR 0039). `missions.enabled` off answers **404** on the whole group.
 
 ## The object
@@ -118,5 +118,5 @@ A client draws the mission from the log or from the AG-UI custom event `vymalo.m
 
 ## Errors
 
-Problem details as in [`chat-api.yaml`](chat-api.yaml), with a `code`: `invalid_transition`, `plan_stale`, `plan_invalid` (with the `field`), `mission_limit`, `mission_depth`,
+Problem details as in [`chat.cstack`](../../orchestrator/schema/chat.cstack), with a `code`: `invalid_transition`, `plan_stale`, `plan_invalid` (with the `field`), `mission_limit`, `mission_depth`,
 `mission_not_forkable`, `limit_exceeded` (the limit's name and value), `agent_not_allowed`. No error holds the goal, a brief or a token.

@@ -78,7 +78,7 @@ async fn a_stopped_thread_takes_the_next_message_too(backend: Backend) {
     let chat = world.chat(&orch);
     let id = chat.seed_thread("plain", "slow work", None).await;
     chat.wait_state(&id, "working").await;
-    assert_eq!(chat.cancel(&id).await, 202);
+    assert_eq!(chat.cancel(&id).await, 200);
     chat.wait_state(&id, "cancelled").await;
     chat.seed_message(&id, "echo go on").await;
     chat.wait_state(&id, "done").await;
@@ -115,7 +115,7 @@ async fn the_agent_of_a_fork_is_told_the_conversation_it_continues(backend: Back
             Some(json!({"replace": second["seq"], "text": "recall please"})),
         )
         .await;
-    assert_eq!(status, 201, "{forked}");
+    assert_eq!(status, 200, "{forked}");
     let fork = forked["id"].as_str().unwrap().to_owned();
     wait_for_dones(&chat, &fork, 2).await;
 

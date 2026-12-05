@@ -28,9 +28,8 @@ use axum::Extension;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, Request, State};
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
-use axum::http::{HeaderValue, StatusCode, Uri};
-use axum::middleware::Next;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use orch_app::{EditPrompt, RenderPrompt};
 use orch_core::prompt::{
@@ -83,21 +82,6 @@ fn bad_request(detail: &str) -> ApiError {
 
 fn bad_id() -> ApiError {
     bad_request("the prompt id is `p-` and 12 lowercase letters or digits")
-}
-
-/// Every answer under `/api/prompts`, problems included, is never kept by a cache. It is the outermost
-/// layer of the router, so the answers of the layers inside (the identity layer's 401, the guard's
-/// `no_access`, the timeout's 503, the fallbacks' 404 and 405) carry it too.
-pub(crate) async fn no_store_for_prompts(request: Request, next: Next) -> Response {
-    let path = request.uri().path();
-    let ours = path == "/api/prompts" || path.starts_with("/api/prompts/");
-    let mut response = next.run(request).await;
-    if ours {
-        response
-            .headers_mut()
-            .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    }
-    response
 }
 
 /// A JSON value that refuses an object with a member twice, at any depth. `serde_json::Value` keeps
