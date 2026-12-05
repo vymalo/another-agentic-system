@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { components } from "@/lib/api/schema";
+import type { components } from "../../../../mock/schema-types";
 import { SurfaceLog, surfacePlaceholders } from "./a2ui/placeholder";
 import {
   codeSpan,

@@ -215,7 +215,7 @@ test("moves between months by keyboard", async ({ page, answers }) => {
 test("a read that fails is said in words and can be tried again", async ({ page, answers }) => {
   await answers({ "*": COMPLETE });
   let fail = true;
-  await page.route("**/api/me/usage*", (route) =>
+  await page.route("**/rpc/procedure.getMyUsage", (route) =>
     fail
       ? route.fulfill({
           status: 503,

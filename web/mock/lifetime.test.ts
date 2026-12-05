@@ -1,7 +1,11 @@
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { connect, frames, postRun } from "./agui-client";
+import { overRpc } from "./rpc-client";
 import { createMockServer } from "./server";
+
+/** The mock serves the API as RPC (ADR 0124): the calls below are the routes' words, sent as their procedures. */
+const fetch = overRpc();
 
 /**
  * The mock's stream lifetime (ADR 0082, decision 1): a followed stream ends on its own terms after the

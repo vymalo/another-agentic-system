@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
-# Build context is the REPOSITORY ROOT (the API types are generated from docs/api/chat-api.yaml, which
-# references the vendored AG-UI JSON Schema by file):
+# Build context is the REPOSITORY ROOT (the API client is generated from the CrateStack schemas in
+# orchestrator/schema, ADR 0124):
 #   docker build -f web/Dockerfile -t web .
 FROM node:24-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm \
@@ -17,12 +17,11 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 
 FROM base AS build
 WORKDIR /app
-COPY docs/api/chat-api.yaml docs/api/chat-api.yaml
-COPY orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json
+COPY orchestrator/schema/ orchestrator/schema/
 COPY web/ web/
 COPY --from=deps /app/web/node_modules web/node_modules
 WORKDIR /app/web
-# Runs gen:api (types from ../docs/api/chat-api.yaml), then `next build`, a static export to out/ (ADR 0047), then
+# Runs gen:api (the clients from ../orchestrator/schema/*.cstack, by `cratestack generate-typescript`), then `next build`, a static export to out/ (ADR 0047), then
 # scripts/csp-meta.ts, which writes each page's script hashes into it (the content security policy's meta half).
 # NEXT_PUBLIC_SIGN_IN_PATH is the edge's sign-in path (oauth2-proxy: /oauth2/start); Next inlines it
 # at build time, so it is a build argument. Empty (the default): a 401 is an error line, not a redirect.
@@ -44,8 +43,7 @@ ENV CI=true \
 RUN apt-get update && apt-get install -y --no-install-recommends imagemagick \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY docs/api/chat-api.yaml docs/api/chat-api.yaml
-COPY orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json
+COPY orchestrator/schema/ orchestrator/schema/
 COPY web/ web/
 COPY --from=deps /app/web/node_modules web/node_modules
 WORKDIR /app/web

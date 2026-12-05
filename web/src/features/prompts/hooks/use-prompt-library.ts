@@ -19,7 +19,7 @@ import { sortPrompts } from "../lib/library";
 import { problemOf, readAllPrompts, readPrompt } from "../lib/read";
 
 /*
- * The person's prompt library (`/api/prompts`, ADR 0070; the recipe is in `docs/api/chat-api.yaml`, on `listPrompts`). The list is
+ * The person's prompt library (`listPrompts` and its siblings, ADR 0070; the recipe is in `orchestrator/schema/chat/prompts.cstack`). The list is
  * read page by page until the server has no more, when the page opens and again every time the window regains focus (a prompt
  * changed in another tab or by another client shows here). A write answers with the prompt as it is now, which replaces its row;
  * a write that failed, or whose outcome is not known, is followed by a read. Nothing is kept on the device: the library is the
@@ -169,7 +169,7 @@ export function usePromptLibrary(config: Limits): PromptLibraryView {
   const create = useCallback<PromptLibraryView["create"]>(
     async (body, values) => {
       try {
-        const { data, error, response } = await api.POST("/api/prompts", {
+        const { data, error, response } = await api.createPrompt({
           body: body as never,
         });
         if (data) {
@@ -187,8 +187,8 @@ export function usePromptLibrary(config: Limits): PromptLibraryView {
   const update = useCallback<PromptLibraryView["update"]>(
     async (id, body, values) => {
       try {
-        const { data, error, response } = await api.PATCH("/api/prompts/{promptId}", {
-          params: { path: { promptId: id } },
+        const { data, error, response } = await api.updatePrompt({
+          promptId: id,
           body: body as never,
         });
         if (data) {
@@ -207,9 +207,7 @@ export function usePromptLibrary(config: Limits): PromptLibraryView {
     async (id, revision) => {
       let problem: Problem;
       try {
-        const { error, response } = await api.DELETE("/api/prompts/{promptId}", {
-          params: { path: { promptId: id }, query: { revision } },
-        });
+        const { error, response } = await api.deletePrompt({ promptId: id, revision });
         problem = problemOf(error, response.status);
         // a second delete is a 404: the prompt is gone, which is what was asked
         if (response.ok || response.status === 404) {

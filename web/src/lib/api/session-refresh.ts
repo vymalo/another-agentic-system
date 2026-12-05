@@ -28,7 +28,7 @@ export { SIGNED_IN_CHANNEL };
  * The state is one per page. `lib/api/client.ts` and the connect stream's client wrap their `fetch`
  * in `withSessionRefresh`; the shared page's reader client does not (ADR 0040).
  *
- * Two kinds of deployment, told by `GET /api/public/auth` (ADR 0054). With an edge (above) the
+ * Two kinds of deployment, told by `getPublicAuth` (ADR 0054). With an edge (above) the
  * session is oauth2-proxy's cookie and a "ping" asks the edge. In **browser mode** the web holds its
  * own tokens (`lib/auth`): a ping is a token refresh (`getAccessToken`: the refresh token is spent
  * once, in a Web Lock, only when the access token has under a minute left or the orchestrator

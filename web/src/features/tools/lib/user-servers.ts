@@ -9,7 +9,7 @@ import type {
 /*
  * The person's own MCP servers (ADR 0046) as questions a screen asks, and the words it says them in. Nothing here
  * is a check: the orchestrator enforces every request, so this offers what it would accept and says what it refused
- * from the status and the `code` of its answer (`docs/api/chat-api.yaml`, the recipe of `listUserToolServers`), never
+ * from the status and the `code` of its answer (`orchestrator/schema/chat/tools.cstack`, the recipe of `listUserToolServers`), never
  * from a message it guessed. A secret is only ever an argument of the two builders below: it is in no state.
  */
 

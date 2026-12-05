@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { type Call, type Handler, legacyFetch } from "../../../../../mock/rpc-legacy";
 
 /**
  * Test support: the AG-UI goldens of docs/api/examples/agui as frames and as a fake `fetch` that
- * plays the orchestrator's `connect` and run routes. Not part of the app bundle.
+ * plays the orchestrator's `connect` and run procedures. Not part of the app bundle.
  */
 export const GOLDEN_DIR = path.resolve(
   import.meta.dirname,
@@ -79,28 +80,12 @@ export const problem = (status: number, title: string, detail?: string, code?: s
     },
   );
 
-export type Call = { method: string; path: string; lastEventId?: string; body?: unknown };
+export type { Call } from "../../../../../mock/rpc-legacy";
 
-/** A `fetch` for the routes ThreadAgent uses; `handler` answers each call. */
-export function fakeFetch(
-  handler: (call: Call, request: Request) => Response | Promise<Response>,
-): { fetch: typeof fetch; calls: Call[] } {
-  const calls: Call[] = [];
-  const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const request =
-      input instanceof Request ? input : new Request(new URL(String(input), "http://x"), init);
-    const url = new URL(request.url);
-    const text = request.method === "POST" ? await request.clone().text() : "";
-    const call: Call = {
-      method: request.method,
-      path: url.pathname,
-      ...(request.headers.get("last-event-id") !== null
-        ? { lastEventId: request.headers.get("last-event-id") as string }
-        : {}),
-      ...(text ? { body: JSON.parse(text) as unknown } : {}),
-    };
-    calls.push(call);
-    return handler(call, request);
-  };
-  return { fetch: impl as typeof fetch, calls };
+/**
+ * A `fetch` for the routes ThreadAgent uses; `handler` answers each call in the words of the routes the procedures replaced
+ * (ADR 0124): an SSE body for a stream, a problem for a refusal (`mock/rpc-legacy.ts` turns them into the procedures' answers).
+ */
+export function fakeFetch(handler: Handler): { fetch: typeof fetch; calls: Call[] } {
+  return legacyFetch(handler);
 }

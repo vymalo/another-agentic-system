@@ -255,7 +255,7 @@ test.describe("the Theme button where there is no account menu", () => {
     page,
   }) => {
     // the mock is an edge deployment: the page is told it is a browser-mode one, whose issuer is never reached here
-    await page.route("**/api/public/auth", (route) =>
+    await page.route("**/public/rpc/procedure.getPublicAuth", (route) =>
       route.fulfill({
         json: {
           issuer: "https://auth.example.com/realms/acme",

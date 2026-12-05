@@ -9,6 +9,7 @@ import {
   type Person,
   threadList,
 } from "./helpers";
+import { rest } from "./rpc";
 
 /*
  * Searching a person's own threads (ADR 0068, web/DESIGN.md "Search"), on the mock, which is the second implementation of
@@ -171,7 +172,7 @@ test("with no `search` in the configuration there is no box and the shortcut doe
   page,
 }, info) => {
   await aPerson(page, info);
-  await page.route("**/api/config", async (route) => {
+  await page.route("**/rpc/procedure.getConfig", async (route) => {
     const res = await route.fetch();
     const body = (await res.json()) as Record<string, unknown>;
     delete body.search;
@@ -231,7 +232,7 @@ test("an archived thread is found and marked as archived", async ({ page }, info
   const person = await aPerson(page, info);
   const w = word(info);
   const { a } = await twoThreads(person, w);
-  const res = await fetch(`${MOCK_URL}/api/threads/${a}/rail`, {
+  const res = await rest(`${MOCK_URL}/api/threads/${a}/rail`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", Cookie: person.cookie },
     body: JSON.stringify({ archived: true }),
@@ -248,7 +249,7 @@ test("an error says so with Retry, and Retry searches again", async ({ page }, i
   const w = word(info);
   await makeThread(person, `talk ${w}`);
   let failing = true;
-  await page.route("**/api/search/threads", async (route) => {
+  await page.route("**/rpc/procedure.searchThreads", async (route) => {
     if (!failing) return route.continue();
     await route.fulfill({
       status: 500,
@@ -273,7 +274,7 @@ test("a busy server (503) is told, and a rate limit (429) waits its Retry-After 
   const w = word(info);
   await makeThread(person, `talk ${w}`);
   let answer: "busy" | "limited" | "pass" = "busy";
-  await page.route("**/api/search/threads", async (route) => {
+  await page.route("**/rpc/procedure.searchThreads", async (route) => {
     if (answer === "pass") return route.continue();
     if (answer === "limited") answer = "pass";
     await route.fulfill({
@@ -303,7 +304,7 @@ test("the words are in the body of a POST and nowhere else: not the URL, not the
   await makeThread(person, `talk ${w}`);
   const seen: { url: string; method: string; body: unknown }[] = [];
   page.on("request", (request) => {
-    if (request.url().includes("/api/search/")) {
+    if (request.url().endsWith("/rpc/procedure.searchThreads")) {
       seen.push({ url: request.url(), method: request.method(), body: request.postDataJSON() });
     }
   });
@@ -316,7 +317,7 @@ test("the words are in the body of a POST and nowhere else: not the URL, not the
     expect(request.url).not.toContain(w);
     expect(new URL(request.url).search).toBe("");
   }
-  expect(seen.at(-1)?.body).toMatchObject({ q: w });
+  expect(seen.at(-1)?.body).toMatchObject({ body: { q: w } }); // the JSON body is the argument `body`
   const stored = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
   expect(stored).not.toContain(w);
   // the box is not a form that a browser keeps or submits

@@ -1,7 +1,11 @@
 /** What the mock's tests of child sessions share: a server, the calls a person makes, and the log of a thread. */
 import type { AddressInfo } from "node:net";
-import type { components } from "../src/lib/api/schema";
+import { overRpc } from "./rpc-client";
+import type { components } from "./schema-types";
 import { createMockServer } from "./server";
+
+/** The mock serves the API as RPC (ADR 0124): the calls below are the routes' words, sent as their procedures. */
+const fetch = overRpc();
 
 export type Thread = components["schemas"]["Thread"];
 export type LogEvent = components["schemas"]["Event"];

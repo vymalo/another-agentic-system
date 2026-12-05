@@ -134,8 +134,8 @@ export function usePromptPicker({
   const render = useCallback<PromptPicker["render"]>(
     async (id, revision, answers, spec, maxRenderedBytes) => {
       try {
-        const { data, error, response } = await api.POST("/api/prompts/{promptId}/render", {
-          params: { path: { promptId: id } },
+        const { data, error, response } = await api.renderPrompt({
+          promptId: id,
           body: { revision, answers },
         });
         if (data) return { ok: true, text: data.text, revision: data.revision };

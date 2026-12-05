@@ -17,8 +17,8 @@ type Action = {
 function runPosts(page: Page): Action[] {
   const bodies: Action[] = [];
   page.on("request", (r) => {
-    if (r.method() === "POST" && r.url().includes("/agui/agents/")) {
-      bodies.push(r.postDataJSON() as Action);
+    if (r.method() === "POST" && r.url().includes("/rpc/procedure.runAgent")) {
+      bodies.push((r.postDataJSON() as { body: Action }).body);
     }
   });
   return bodies;

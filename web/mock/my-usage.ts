@@ -8,7 +8,7 @@
  * answer, as the orchestrator's is for a month its ledger holds nothing for. The mock prices nothing: a test writes
  * the amounts it wants drawn.
  */
-import type { components } from "../src/lib/api/schema";
+import type { components } from "./schema-types";
 
 export type MyUsage = components["schemas"]["MyUsage"];
 

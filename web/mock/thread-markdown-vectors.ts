@@ -1,4 +1,4 @@
-import type { components } from "../src/lib/api/schema";
+import type { components } from "./schema-types";
 import { GOLDEN_AT, GOLDEN_ID } from "./thread-markdown-golden";
 
 type ThreadExport = components["schemas"]["ThreadExport"];

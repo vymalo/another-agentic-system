@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { call } from "../e2e/rpc";
 import {
   agentMenuItem,
   allCalls,
@@ -86,9 +87,9 @@ test("another agent continues the conversation: its first message carries it", a
   await expect(divider(page)).toContainText("continued with plain");
   const fork = threadId(page);
   expect(fork).not.toBe(parent);
-  expect((await (await page.request.get(`/api/threads/${fork}`)).json()).target.agentId).toBe(
-    "plain",
-  );
+  expect(
+    (await (await call(page.request, "getThread", { threadId: fork })).json()).target.agentId,
+  ).toBe("plain");
 
   await page.getByLabel("Message").fill("recall please");
   await page.getByRole("button", { name: "Send" }).click();

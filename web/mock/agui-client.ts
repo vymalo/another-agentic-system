@@ -1,5 +1,10 @@
 /** A minimal AG-UI client for the mock's tests: the run POST and the connect GET, as frames. */
-import { readSse } from "../src/features/chat/lib/agui/sse";
+
+import { overRpc } from "./rpc-client";
+import { readSse } from "./sse";
+
+/** The mock serves the API as RPC (ADR 0124): the calls below are the routes' words, sent as their procedures. */
+const fetch = overRpc();
 
 export type Frame = { id?: number; event: Record<string, unknown> };
 

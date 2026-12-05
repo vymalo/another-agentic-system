@@ -129,7 +129,7 @@ export type StreamTimes = {
   chunks: number;
 };
 
-/** The pages of history the open read (`GET /agui/threads/{id}/history`), from the protocol's network events. */
+/** The pages of history the open read (`getThreadHistory`), from the protocol's network events. */
 export type HistoryTimes = {
   requests: number;
   /** The last bytes of the last page, in milliseconds since the navigation started. */
@@ -265,12 +265,13 @@ export async function measureOpen(
   const pages = new Set<string>();
   const pageBytes: { ts: number; bytes: number }[] = [];
   cdp.on("Network.requestWillBeSent", (e) => {
-    if (e.request.url.includes(`/agui/threads/${threadId}/connect`) && !connectId) {
+    // a procedure's arguments are in its body, not in its URL: the page opens one thread, so its connect is the one
+    if (e.request.url.endsWith("/rpc/procedure.connectThread") && !connectId) {
       connectId = e.requestId;
       connectTs = e.timestamp;
       anchor ??= { wall: e.wallTime, ts: e.timestamp };
     }
-    if (e.request.url.includes(`/agui/threads/${threadId}/history`)) {
+    if (e.request.url.endsWith("/rpc/procedure.getThreadHistory")) {
       pages.add(e.requestId);
       anchor ??= { wall: e.wallTime, ts: e.timestamp };
     }

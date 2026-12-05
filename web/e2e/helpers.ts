@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { uuidv7 } from "../src/lib/uuid";
+import { rest } from "./rpc";
 
 /** The app under test: the production build `pnpm test:e2e` starts. */
 // nosemgrep: opt.opengrep-rules.typescript.react.security.react-insecure-request -- loopback test server, never leaves the runner
@@ -247,7 +248,7 @@ export async function makeThread(
   running = text.startsWith("slow"),
 ): Promise<string> {
   const id = uuidv7();
-  const res = await fetch(`${MOCK_URL}/agui/agents/${agent}`, {
+  const res = await rest(`${MOCK_URL}/agui/agents/${agent}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -282,20 +283,20 @@ export async function makeThread(
  * A fork has its parent's title; `title` renames it, so that the two rows can be told apart.
  */
 export async function forkThread(person: Person, parent: string, title?: string): Promise<string> {
-  const log = await fetch(`${MOCK_URL}/api/threads/${parent}/export`, {
+  const log = await rest(`${MOCK_URL}/api/threads/${parent}/export`, {
     headers: { Cookie: person.cookie },
   });
   const events = ((await log.json()) as { events: { seq: number; kind: string }[] }).events;
   const after = events.find((e) => e.kind === "user_message")?.seq ?? 1;
-  const res = await fetch(`${MOCK_URL}/api/threads/${parent}/fork`, {
+  const res = await rest(`${MOCK_URL}/api/threads/${parent}/fork`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: person.cookie },
     body: JSON.stringify({ after }),
   });
-  expect(res.status).toBe(201);
+  expect(res.status).toBe(200);
   const id = ((await res.json()) as { id: string }).id;
   if (title) {
-    const renamed = await fetch(`${MOCK_URL}/api/threads/${id}`, {
+    const renamed = await rest(`${MOCK_URL}/api/threads/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Cookie: person.cookie },
       body: JSON.stringify({ title }),

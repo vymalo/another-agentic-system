@@ -1,4 +1,3 @@
-import type { components } from "../src/lib/api/schema";
 import {
   CHART,
   CLIP,
@@ -12,6 +11,7 @@ import {
   TONE,
 } from "./files";
 import { receive, refusalText } from "./receiver";
+import type { components } from "./schema-types";
 import { helpersScript, type SessionAction } from "./sessions";
 
 type ThreadState = components["schemas"]["ThreadState"];

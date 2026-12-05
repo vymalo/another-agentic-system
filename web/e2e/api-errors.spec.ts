@@ -22,19 +22,25 @@ async function failNext(
 }
 
 test("a failed agent list shows the problem and Retry loads it", async ({ page }) => {
-  await failNext(page, "**/api/agents", "GET", 500, "the agent directory is down");
+  await failNext(page, "**/rpc/procedure.listAgents", "POST", 500, "the agent directory is down");
   await page.goto("/");
   const alert = errorLine(page);
   await expect(alert).toContainText("Could not load agents: the agent directory is down");
 
-  await page.unroute("**/api/agents");
+  await page.unroute("**/rpc/procedure.listAgents");
   await alert.getByRole("button", { name: "Retry" }).click();
   await expect(agentPicker(page)).toBeVisible();
   await expect(errorLine(page)).toHaveCount(0);
 });
 
 test("a rejected new thread shows the problem and keeps the text", async ({ page }) => {
-  await failNext(page, "**/agui/agents/*", "POST", 400, "text must be 1 to 100000 characters");
+  await failNext(
+    page,
+    "**/rpc/procedure.runAgent",
+    "POST",
+    400,
+    "text must be 1 to 100000 characters",
+  );
   await page.goto("/");
   await expect(agentPicker(page)).toBeVisible();
   await page.getByLabel("Message", { exact: true }).fill("keep me");
@@ -49,7 +55,7 @@ test("a failing follow-up shows the problem and keeps the text", async ({ page }
   await startThread(page, "ask pick a branch");
   await expect(badge(page)).toHaveText("Your turn");
 
-  await failNext(page, "**/agui/agents/*", "POST", 503, "the store is unavailable");
+  await failNext(page, "**/rpc/procedure.runAgent", "POST", 503, "the store is unavailable");
   await page.getByLabel("Message", { exact: true }).fill("main");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(errorLine(page)).toContainText("the store is unavailable");
@@ -65,7 +71,7 @@ test("an answer the orchestrator refuses with 409 shows its reason and keeps the
 
   await failNext(
     page,
-    "**/agui/agents/*",
+    "**/rpc/procedure.runAgent",
     "POST",
     409,
     "a run is already open on this thread; wait for it to finish",

@@ -1,16 +1,29 @@
-import { apiUrl, runtimeReady } from "@/lib/runtime-config";
+import { publicClient } from "@/lib/api/rpc";
+import { atApi, runtimeReady } from "@/lib/runtime-config";
 import { observeDate } from "./clock";
 import type { BrowserAuthConfig } from "./types";
 
 /*
  * Which kind of deployment this is, asked once per page load before the first API call (ADR 0054,
- * decision 7): `GET /api/public/auth` answers `{issuer, clientId, scope}` when the orchestrator has
+ * decision 7): `getPublicAuth` (`POST /public/rpc/procedure.getPublicAuth`) answers `{issuer, clientId, scope}` when the orchestrator has
  * the web sign in itself (browser mode), and 404 when it does not (edge mode: the cookie of
  * oauth2-proxy, as before). A network error is edge mode too. It is asked at the API's origin, which the
  * runtime configuration names when the page is not served by the API's edge (the desktop app).
  */
 
-export const AUTH_CONFIG_PATH = "/api/public/auth";
+export const AUTH_CONFIG_PATH = "/public/rpc/procedure.getPublicAuth";
+
+/**
+ * The question goes out as it is, with no token and nothing stored (it is what decides whether there is a token to send, so
+ * it cannot wait for the signed fetch), to the API's origin.
+ */
+const asker = publicClient(async (request) => {
+  const res = await globalThis.fetch(
+    await atApi(new Request(request, { cache: "no-store", credentials: "omit" })),
+  );
+  observeDate(res.headers.get("Date"));
+  return res;
+});
 
 let known: BrowserAuthConfig | null | undefined;
 let asking: Promise<BrowserAuthConfig | null> | undefined;
@@ -51,17 +64,8 @@ function settle(next: BrowserAuthConfig | null) {
 async function load(): Promise<BrowserAuthConfig | null> {
   try {
     const runtime = await runtimeReady();
-    const res = await globalThis.fetch(apiUrl(AUTH_CONFIG_PATH), {
-      cache: "no-store",
-      credentials: "omit",
-      headers: { Accept: "application/json" },
-    });
-    observeDate(res.headers.get("Date"));
-    if (res.status !== 200) {
-      void res.body?.cancel();
-      return settle(null);
-    }
-    return settle(parse(await res.json(), runtime.clientId));
+    const { data } = await asker.calls.getPublicAuth({});
+    return settle(data ? parse(data, runtime.clientId) : null);
   } catch {
     return settle(null);
   }

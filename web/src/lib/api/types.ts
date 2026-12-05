@@ -1,64 +1,154 @@
-import type { components } from "./schema";
+import type * as M from "./generated/chat/src/models";
+import type { JsonValue } from "./generated/chat/src/runtime";
+import type { Actor, ChoicesQuestion, Mention } from "./log-types";
 
-export type ApiThread = components["schemas"]["Thread"];
-export type ApiBranches = components["schemas"]["Branches"];
+type JsonLike = string | number | boolean | null | JsonLike[] | { [key: string]: JsonLike };
+
+/**
+ * What the schema leaves free-form (`Json`, which the generated types say is any JSON value) and the app reads as a
+ * shape, by the member's name: no other member of the schema has the name with another meaning.
+ */
+interface JsonMembers {
+  languages: string[];
+  channels: Record<string, string>;
+  revisions: string[];
+  models: { id: string; label: string }[];
+  efforts: M.ReasoningEffort[];
+  aliases: string[];
+  tags: string[];
+  agents: string[];
+  scopes: string[];
+  tools: string[];
+  variables: ChoicesQuestion[];
+  audience: string[];
+  answers: { id?: string; values?: unknown[]; other?: string; text?: string }[];
+  note: unknown;
+  place: "top" | { before: string } | { after: string };
+  metadata: Record<string, unknown>;
+  subagents: { name: string; description?: string }[];
+  custom: Record<string, unknown>;
+  event: Record<string, unknown>;
+  usage: unknown;
+  files: unknown;
+  after: unknown;
+  handoffApproval: unknown;
+}
+
+/** A member the schema types as free-form JSON: any JSON value, or a list of them. */
+type IsJson<V> = [NonNullable<V>] extends [JsonValue]
+  ? [JsonValue[]] extends [NonNullable<V>]
+    ? true
+    : false
+  : false;
+
+type Member<K, V> =
+  IsJson<V> extends true
+    ? K extends keyof JsonMembers
+      ? JsonMembers[K]
+      : JsonValue
+    : Absent<NonNullable<V>>;
+
+/**
+ * The members whose `null` is an answer, not an absent value: the usage's `currency` and `prices` and a line's `price` are
+ * `null` when the deployment prices nothing (`ApiMyUsage`). `rpc.ts` leaves them, and the type says `T | null`.
+ */
+export const NULLABLE_MEMBERS: ReadonlySet<string> = new Set(["currency", "prices", "price"]);
+type Nullable = "currency" | "prices" | "price";
+
+/**
+ * The type of an answer as the app reads it: an optional member is `x?: T`, never `T | null` (CrateStack writes an absent
+ * optional as `null`, which `rpc.ts` takes out), and a free-form `Json` member has the shape the app reads it as.
+ */
+export type Absent<T> = T extends readonly (infer U)[]
+  ? Absent<U>[]
+  : T extends object
+    ? T extends JsonLike
+      ? T
+      : {
+          [K in keyof T as K extends Nullable
+            ? K
+            : undefined extends T[K]
+              ? never
+              : K]-?: K extends Nullable ? NonNullable<T[K]> | null : Member<K, T[K]>;
+        } & {
+          [K in keyof T as K extends Nullable
+            ? never
+            : undefined extends T[K]
+              ? K
+              : never]?: Member<K, T[K]>;
+        }
+    : T;
+
+export type {
+  Actor,
+  ArtifactFile,
+  Event,
+  EventData,
+  EventKind,
+  Mention,
+  ThreadExport,
+} from "./log-types";
+
+export type ApiThread = Absent<M.Thread>;
+export type ApiBranches = Absent<M.Branches>;
 export type ApiBranchPoint = ApiBranches["points"][number];
-export type ApiAgent = components["schemas"]["Agent"];
-export type ApiMention = components["schemas"]["Mention"];
-export type ApiMe = components["schemas"]["Me"];
-export type ApiPermission = components["schemas"]["Permission"];
+export type ApiAgent = Absent<M.Agent>;
+export type ApiMention = Mention;
+export type ApiMe = Absent<M.Me>;
+export type ApiPermission = Absent<M.Permission>;
 /** What the caller used in a UTC month, priced (`getMyUsage`, ADR 0065); every amount is a string, never a number. */
-export type ApiMyUsage = components["schemas"]["MyUsage"];
-export type ApiUsageModelLine = components["schemas"]["UsageModelLine"];
-export type ApiUsageSandboxLine = components["schemas"]["UsageSandboxLine"];
+export type ApiMyUsage = Absent<M.MyUsage>;
+export type ApiUsageModelLine = Absent<M.UsageModelLine>;
+export type ApiUsageSandboxLine = Absent<M.UsageSandboxLine>;
 /** How the person's own list shows a thread (`arrangeThread`, ADR 0042): pin, archive, eject or place it. */
-export type ApiArrangement = components["schemas"]["ThreadArrangement"];
+export type ApiArrangement = Absent<M.ThreadArrangement>;
 /** A subagent (a helper session of an agent, ADR 0072): what a person starts it with, closes it with, and what a child thread says of itself. */
-export type ApiChildSessionStart = components["schemas"]["ChildSessionStart"];
-export type ApiChildSessionStartAccepted = components["schemas"]["ChildSessionStartAccepted"];
-export type ApiChildSessionClose = components["schemas"]["ChildSessionClose"];
-export type ApiChildSessionCloseAccepted = components["schemas"]["ChildSessionCloseAccepted"];
+export type ApiChildSessionStart = Absent<M.ChildSessionStart>;
+export type ApiChildSessionStartAccepted = Absent<M.ChildSessionStartAccepted>;
+export type ApiChildSessionClose = Absent<M.ChildSessionClose>;
+export type ApiChildSessionCloseAccepted = Absent<M.ChildSessionCloseAccepted>;
 export type ApiChildOf = NonNullable<ApiThread["childOf"]>;
-export type ApiToolServer = components["schemas"]["ToolServer"];
+export type ApiToolServer = Absent<M.ToolServer>;
 /** One of the person's own MCP servers, as `listUserToolServers` shows it (ADR 0046): no secret, only `hasCredential`. */
-export type ApiUserToolServer = components["schemas"]["UserToolServer"];
-export type ApiUserToolServers = components["schemas"]["UserToolServers"];
-export type ApiUserToolAuth = components["schemas"]["UserToolAuth"];
-export type ApiUserToolAuthorization = components["schemas"]["UserToolAuthorization"];
-export type ApiCreateUserToolServer = components["schemas"]["CreateUserToolServerRequest"];
-export type ApiUpdateUserToolServer = components["schemas"]["UpdateUserToolServerRequest"];
+export type ApiUserToolServer = Absent<M.UserToolServer>;
+export type ApiUserToolServers = Absent<M.UserToolServers>;
+export type ApiUserToolAuth = Absent<M.UserToolAuth>;
+export type ApiUserToolAuthorization = Absent<M.UserToolAuthorization>;
+export type ApiCreateUserToolServer = Absent<M.CreateUserToolServerRequest>;
+export type ApiUpdateUserToolServer = Absent<M.UpdateUserToolServerRequest>;
 /** What a person's own server is to them now (`status`), and why it is not `ready` (`reason`). */
-export type ApiUserToolStatus = components["schemas"]["UserToolServerStatus"];
-export type ApiUserToolReason = components["schemas"]["UserToolServerReason"];
+export type ApiUserToolStatus = M.ToolServerStatus;
+export type ApiUserToolReason = M.ToolServerReason;
 /** A person's prompt library (ADR 0070, docs/api/prompts-v1.md): a prompt, its summary and the list of summaries. */
-export type ApiPrompt = components["schemas"]["Prompt"];
-export type ApiPromptSummary = components["schemas"]["PromptSummary"];
-export type ApiPromptList = components["schemas"]["PromptList"];
+export type ApiPrompt = Absent<M.Prompt>;
+export type ApiPromptSummary = Absent<M.PromptSummary>;
+export type ApiPromptList = Absent<M.PromptList>;
 /** A question of the UI catalog's `Choices`, as a prompt's variable. */
-export type ApiChoicesQuestion = components["schemas"]["ChoicesQuestion"];
+export type ApiChoicesQuestion = ChoicesQuestion;
 /** The generated type of `variables` is `Record<string, never>[]`, which no question fits: the questions are written here. */
-export type ApiCreatePrompt = Omit<components["schemas"]["CreatePromptRequest"], "variables"> & {
+export type ApiCreatePrompt = Omit<Absent<M.CreatePromptRequest>, "variables"> & {
   variables?: ApiChoicesQuestion[];
 };
-export type ApiUpdatePrompt = Omit<components["schemas"]["UpdatePromptRequest"], "variables"> & {
+export type ApiUpdatePrompt = Omit<Absent<M.UpdatePromptRequest>, "variables"> & {
   variables?: ApiChoicesQuestion[];
 };
 /** `searchThreads` (ADR 0068, docs/api/thread-search-v1.md): a person's own threads found by their words. */
-export type ApiThreadSearchPage = components["schemas"]["ThreadSearchPage"];
-export type ApiThreadHit = components["schemas"]["ThreadHit"];
-export type ApiSearchHit = components["schemas"]["SearchHit"];
-export type ApiSearchSnippet = components["schemas"]["SearchSnippet"];
-export type ApiActor = components["schemas"]["Actor"];
+export type ApiThreadSearchPage = Absent<M.ThreadSearchPage>;
+export type ApiThreadHit = Absent<M.ThreadHit>;
+export type ApiSearchHit = Absent<M.SearchHit>;
+export type ApiSearchSnippet = Absent<M.SearchSnippet>;
+export type ApiActor = Actor;
 /** The share a thread has (`share` of `getThread` and of the list's items): who, and what is served now. */
-export type ApiShare = components["schemas"]["ThreadShare"];
+export type ApiShare = Absent<M.ThreadShare>;
 /** What the owner is told after sharing, widening, narrowing or making a new link. */
-export type ApiShareLink = components["schemas"]["ThreadShareLink"];
+export type ApiShareLink = Absent<M.ThreadShareLink>;
 /** A shared thread as a reader is given it: no owner, no tools, no share (ADR 0040). */
-export type ApiSharedThread = components["schemas"]["SharedThread"];
+export type ApiSharedThread = Absent<M.SharedThread>;
 /** What a deployment lets a person share their threads as: the cap, or `disabled`. */
 export type Sharing = NonNullable<ApiMe["sharing"]>;
 export type ApiReleases = NonNullable<ApiAgent["releases"]>;
-export type ThreadState = components["schemas"]["ThreadState"];
+export type ApiHistoryPage = Absent<M.HistoryPage>;
+export type ThreadState = M.ThreadState;
 
 export const THREAD_STATES = [
   "queued",

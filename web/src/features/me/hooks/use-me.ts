@@ -46,7 +46,7 @@ function load() {
   if (started) return;
   started = true;
   api
-    .GET("/api/me")
+    .getMe({})
     .then(({ data }) => {
       if (!isMe(data)) throw new Error("no identity");
       set({ status: "ready", me: data });

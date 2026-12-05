@@ -1,15 +1,12 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { parse } from "yaml";
 import { OWN_CATALOG, UI_CATALOG_PROP } from "../src/features/chat/lib/a2ui/catalog";
 import { catalogDigest } from "../src/features/chat/lib/a2ui/catalog/digest";
 import { OWN_COMPILED } from "../src/features/chat/lib/a2ui/catalog/validate";
-import { readSse, type SseFrame } from "../src/features/chat/lib/agui/sse";
-import type { components } from "../src/lib/api/schema";
 import {
   connect,
   type Frame,
@@ -18,30 +15,32 @@ import {
   postRun,
   RELEASE_CHANNELS_URI,
 } from "./agui-client";
+import { outputProblems, schemas } from "./cstack-schema";
 import { PROJECTION_VERSION } from "./history";
+import { overRpc, refusalStatus } from "./rpc-client";
+import { stillServed } from "./rpc-front";
+import { ROUTES } from "./rpc-routes";
+import type { components } from "./schema-types";
 import { createMockServer } from "./server";
+import { readSse, type SseFrame } from "./sse";
+
+/** The mock serves the API as RPC (ADR 0124): the calls below are the routes' words, sent as their procedures. */
+const fetch = overRpc();
 
 /**
- * Keeps the mock honest: every response it produces (JSON bodies and SSE frames) is validated
- * against the schemas in docs/api/chat-api.yaml.
+ * Keeps the mock honest: every response it produces is held to the schemas of the orchestrator
+ * (`orchestrator/schema/*.cstack`, ADR 0124): a JSON body has the type the schema gives the procedure's output, and each frame of
+ * a run is an event of the vendored AG-UI JSON Schema. The calls are the old routes' words, sent as their procedures.
  */
 
 type Thread = components["schemas"]["Thread"];
-
-const contract = parse(
-  readFileSync(path.resolve(import.meta.dirname, "../../docs/api/chat-api.yaml"), "utf8"),
-) as {
-  paths: Record<string, Record<string, { responses: Record<string, unknown> }>>;
-  components: Record<string, unknown>;
-};
 
 // CJS interop: depending on the loader, the default import is the class or the module object.
 const interop = <T>(m: T): T => (m as unknown as { default?: T }).default ?? m;
 const ajv = new (interop(Ajv2020))({ strict: false, allErrors: true });
 interop(addFormats)(ajv);
 ajv.addFormat("int64", true);
-// The AG-UI schemas of the contract are references to the vendored JSON Schema, by file.
-const AGUI_SCHEMA_REF = "../../orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json";
+// The AG-UI events of a run are the vendored JSON Schema's.
 const aguiSchema = JSON.parse(
   readFileSync(
     path.resolve(
@@ -53,45 +52,51 @@ const aguiSchema = JSON.parse(
 ) as { $id: string };
 ajv.addSchema(aguiSchema);
 
-const rewriteRefs = (schema: unknown) =>
-  JSON.parse(
-    JSON.stringify(schema)
-      .replaceAll('"#/components', '"chat#/components')
-      .replaceAll(`"${AGUI_SCHEMA_REF}#`, `"${aguiSchema.$id}#`),
-  );
-ajv.addSchema({ $id: "chat", components: rewriteRefs(contract.components) });
-
-function resolveRef<T>(node: unknown): T {
-  const ref = (node as { $ref?: string }).$ref;
-  if (!ref) return node as T;
-  let cur: unknown = { components: contract.components };
-  for (const part of ref.replace(/^#\//, "").split("/"))
-    cur = (cur as Record<string, unknown>)[part];
-  return cur as T;
-}
-
 function validateAgainst(schema: unknown, body: unknown, label: string) {
-  const validate = ajv.compile(rewriteRefs(schema));
+  const validate = ajv.compile(schema as object);
   const ok = validate(body);
   expect(ok, `${label}: ${JSON.stringify(validate.errors)} in ${JSON.stringify(body)}`).toBe(true);
 }
 
-/** Assert `res` is a documented response of `method template` and its body matches the schema. */
+/**
+ * Assert `res` is the answer of the procedure that replaced `method template`, and its body has the type the schema gives it:
+ * a success is 200 and its body is the output; a refusal is an error status, which the call turned back into the old problem.
+ */
 async function expectDocumented(template: string, method: string, res: Response): Promise<unknown> {
-  const op = contract.paths[template]?.[method];
-  expect(op, `${method} ${template} is in the contract`).toBeDefined();
-  const def = op?.responses[String(res.status)];
-  expect(def, `${method} ${template} documents ${res.status}`).toBeDefined();
-  const resolved = resolveRef<{ content?: Record<string, { schema: unknown }> }>(def);
-  if (!resolved.content) return undefined;
+  const route = ROUTES.find((r) => r.path === template && r.verb === method.toUpperCase());
+  if (!route) {
+    // plain HTTP, which ADR 0124 keeps (the export, the downloads): the schemas say nothing of it
+    expect(
+      stillServed(method.toUpperCase(), template.replace(/\{\w+\}/g, "x")),
+      `${method} ${template}`,
+    ).toBe(true);
+    const type = (res.headers.get("content-type") ?? "").split(";")[0];
+    return type?.includes("json") ? await res.json() : undefined;
+  }
+  if (!res.ok) {
+    expect(res.status, `${method} ${template} refuses with an error status`).toBeGreaterThanOrEqual(
+      400,
+    );
+    const problem = (await res.json()) as { title?: unknown; status?: unknown };
+    expect(typeof problem.title, `${method} ${template} ${res.status} says what it is`).toBe(
+      "string",
+    );
+    expect(problem.status).toBe(res.status);
+    return problem;
+  }
+  expect(
+    res.status,
+    `${method} ${template} answers 200: a procedure's success is never 201, 202 or 204`,
+  ).toBe(200);
   const contentType = (res.headers.get("content-type") ?? "").split(";")[0] ?? "";
-  const media = resolved.content[contentType];
-  expect(media, `content-type ${contentType} is documented`).toBeDefined();
   if (contentType === "text/event-stream") return undefined;
   const body: unknown = await res.json();
-  validateAgainst(media?.schema, body, `${method} ${template} ${res.status}`);
-  return body;
+  const output = schemas().procedures.get(route?.name ?? "")?.output.name;
+  expect(outputProblems(route?.name ?? "", body), `${method} ${template}`).toEqual([]);
+  return output === "NoContent" ? undefined : body;
 }
+
+const ORCHESTRATOR_API = path.resolve(import.meta.dirname, "../../orchestrator/crates");
 
 const server = createMockServer({ stepMs: 5, keepaliveMs: 50 });
 let base = "";
@@ -124,7 +129,7 @@ const newId = () => `00000000-0000-4000-8000-${String(++counter).padStart(12, "0
 
 /** A run's frames, each validated against the vendored AG-UI schema (`AgUiEvent` of the contract). */
 async function validated(list: Frame[], label: string): Promise<Frame[]> {
-  for (const f of list) validateAgainst({ $ref: "#/components/schemas/AgUiEvent" }, f.event, label);
+  for (const f of list) validateAgainst({ $ref: `${aguiSchema.$id}#/$defs/Event` }, f.event, label);
   return list;
 }
 
@@ -240,8 +245,8 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
         runId: "run-1",
         messages: [{ id: "m-1", role: "user", content: "hi" }],
       });
-      expect(res.status).toBe(503);
-      expect(res.headers.get("retry-after")).not.toBeNull();
+      // refused before the stream opened: an error item, which says `unavailable` and no `Retry-After` (a header is not kept)
+      expect(res.status).toBe(refusalStatus("/agui/agents/{agentId}", "post", 503));
       await expectDocumented("/agui/agents/{agentId}", "post", res);
       const caps = await fetch(`${base}/agui/agents/helper/capabilities`);
       expect(caps.status).toBe(503);
@@ -359,7 +364,9 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
     ];
     for (const [status, agent, input] of cases) {
       const res = await postRun(base, agent, input);
-      expect(res.status, JSON.stringify(input)).toBe(status);
+      expect(res.status, JSON.stringify(input)).toBe(
+        refusalStatus("/agui/agents/{agentId}", "post", status),
+      );
       await expectDocumented("/agui/agents/{agentId}", "post", res);
     }
   });
@@ -519,7 +526,7 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
       { title: 3 },
       { title: null },
       {},
-      { title: "x", state: "done" },
+      // (a member the type does not name is dropped, not refused: `{title, state}` renames)
       ["title"],
     ];
     for (const body of bad) {
@@ -610,7 +617,6 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
       { description: 3 },
       { description: null },
       { description: "ok", title: "" }, // both are checked before either is written
-      { description: "ok", state: "done" },
     ];
     for (const body of bad) {
       const res = await patch(`/api/threads/${threadId}`, body);
@@ -820,7 +826,7 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
       }),
       await fetch(`${base}/agui/threads/${threadId}/connect?mode=forever`),
     ]) {
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(refusalStatus("/agui/threads/{threadId}/connect", "get", 400));
       await expectDocumented("/agui/threads/{threadId}/connect", "get", res);
     }
   });
@@ -845,7 +851,7 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
     const { threadId } = await startThread("slow task", "reviewer");
     await waitForState(threadId, ["working"]);
     const res = await post(`/api/threads/${threadId}/cancel`);
-    expect(res.status).toBe(202);
+    expect(res.status).toBe(200);
     await expectDocumented("/api/threads/{threadId}/cancel", "post", res);
     await waitForState(threadId, ["cancelled"]);
     const list = await frames(await connect(base, threadId, { mode: "run" }));
@@ -985,7 +991,7 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
     const live = frames(await connect(base, threadId, { lastEventId: 6, signal: ac.signal }), (f) =>
       isTerminal(f),
     );
-    expect((await post(`/api/threads/${threadId}/cancel`)).status).toBe(202);
+    expect((await post(`/api/threads/${threadId}/cancel`)).status).toBe(200);
     const list = await live;
     ac.abort();
     expect(list.slice(0, 3).map((f) => f.event.type)).toEqual([
@@ -1076,7 +1082,7 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
     });
     expect(busy.status).toBe(409);
     await expectDocumented("/agui/agents/{agentId}", "post", busy);
-    expect((await post(`/api/threads/${threadId}/cancel`)).status).toBe(202);
+    expect((await post(`/api/threads/${threadId}/cancel`)).status).toBe(200);
     const cancelled = await waitForState(threadId, ["cancelled"]);
     expect(cancelled.job).toMatchObject({ attempt: 1, gate: ["ci", "agent_checks"] });
     const list = await frames(await connect(base, threadId, { mode: "run" }));
@@ -1132,7 +1138,9 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
     ];
     for (const [status, over] of refusals) {
       const res = await postRun(base, "reviewer", action(over) as Parameters<typeof postRun>[2]);
-      expect(res.status, JSON.stringify(over).slice(0, 80)).toBe(status);
+      expect(res.status, JSON.stringify(over).slice(0, 80)).toBe(
+        refusalStatus("/agui/agents/{agentId}", "post", status),
+      );
       await expectDocumented("/agui/agents/{agentId}", "post", res);
     }
     // an action together with a message is refused; the thread still waits
@@ -1308,7 +1316,7 @@ describe("the UI catalog (ADR 0023), as the mock records it", () => {
         messages: [{ id: "m-1", role: "user", content: "Implement the thing" }],
         forwardedProps: { [UI_CATALOG_PROP]: value },
       });
-      expect(res.status, label).toBe(status);
+      expect(res.status, label).toBe(refusalStatus("/agui/agents/{agentId}", "post", status));
       await expectDocumented("/agui/agents/{agentId}", "post", res);
       // nothing was created
       expect((await fetch(`${base}/api/threads/${threadId}`)).status, label).toBe(404);
@@ -1997,7 +2005,7 @@ describe("holds (mock only): a run that waits for the test, and cuts that touch 
     expect((await release(newId())).status).toBe(409);
     expect((await release("")).status).toBe(409);
     expect((await fetch(`${at}/api/threads/${threadId}/cancel`, { method: "POST" })).status).toBe(
-      202,
+      200,
     );
     writer.close();
   });
@@ -2064,11 +2072,14 @@ describe("forking a thread (ADR 0029), as the mock does it", () => {
     log.filter((e) => e.kind === "user_message").map((e) => e.seq);
 
   const fork = (threadId: string, body: unknown) => post(`/api/threads/${threadId}/fork`, body);
-  const forkOk = async (threadId: string, body: unknown, status = 201): Promise<Thread> => {
+  // a procedure's success is 200 whether the fork is new or a repeat (it was 201 and 200), and it names no `Location`:
+  // the fork is the body
+  const forkOk = async (threadId: string, body: unknown, status = 200): Promise<Thread> => {
     const res = await fork(threadId, body);
     expect(res.status).toBe(status);
-    expect(res.headers.get("location")).toMatch(/^\/api\/threads\/[0-9a-f-]{36}$/);
-    return (await expectDocumented("/api/threads/{threadId}/fork", "post", res)) as Thread;
+    const made = (await expectDocumented("/api/threads/{threadId}/fork", "post", res)) as Thread;
+    expect(made.id).toMatch(/^[0-9a-f-]{36}$/);
+    return made;
   };
   const branchesOf = async (threadId: string): Promise<Branches> => {
     const res = await fetch(`${base}/api/threads/${threadId}/branches`);
@@ -2195,7 +2206,7 @@ describe("forking a thread (ADR 0029), as the mock does it", () => {
       code?: string;
     };
     expect(problem.code).toBe("turn_open");
-    expect((await post(`/api/threads/${threadId}/cancel`)).status).toBe(202);
+    expect((await post(`/api/threads/${threadId}/cancel`)).status).toBe(200);
     await waitForState(threadId, ["cancelled"]);
     const forked = await forkOk(threadId, { after: 1 });
     expect(forked.forkedFrom?.kind).toBe("fork");
@@ -2221,7 +2232,6 @@ describe("forking a thread (ADR 0029), as the mock does it", () => {
       ["an empty text", { replace: first, text: "" }, 400],
       ["a seq that is not a number", { after: "1" }, 400],
       ["a seq of 0", { after: 0 }, 400],
-      ["an unknown member", { after: 1, nope: true }, 400],
       ["an unknown agent", { after: 1, target: { agentId: "nobody" } }, 400],
       [
         "a release of an agent without releases",
@@ -2426,7 +2436,7 @@ describe("who the session is, and what its roles let it do (ADR 0033), as the mo
     status: number,
     code?: string,
   ): Promise<Problem> => {
-    expect(res.status).toBe(status);
+    expect(res.status).toBe(refusalStatus(template, method, status));
     const body = (await expectDocumented(template, method, res)) as Problem;
     expect(body.code).toBe(code);
     return body;
@@ -2435,7 +2445,7 @@ describe("who the session is, and what its roles let it do (ADR 0033), as the mo
   it("getMe: the default session is the person every session was before roles", async () => {
     const res = await fetch(`${base}/api/me`);
     expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
     const me = (await expectDocumented("/api/me", "get", res)) as Me;
     expect(me).toMatchObject({ user: "dev@example.com", roles: ["user"] });
     expect(me.permissions).toContainEqual({ permission: "thread.write", scope: "own" });
@@ -2548,10 +2558,13 @@ describe("who the session is, and what its roles let it do (ADR 0033), as the mo
     await threadOf(admin, "echo b");
     const viewer = await as("read-only");
     for (const headers of [admin, viewer, {}]) {
+      // `listThreads` has no `owner` argument (ADR 0039): a procedure's arguments are the ones it names, so a call that
+      // sends one is read as if it did not (it was a 400), and the list is the caller's own whatever it says
       for (const owner of ["*", "admin@example.com", "dev@example.com", "", " "]) {
         const res = await get(`/api/threads?limit=100&owner=${encodeURIComponent(owner)}`, headers);
-        const body = await problemOf("/api/threads", "get", res, 400);
-        expect(body.detail).toBe("owner is not supported (ADR 0039)");
+        const body = (await expectDocumented("/api/threads", "get", res)) as Thread[];
+        if (headers === admin)
+          expect(body.every((x) => x.owner === "admin@example.com")).toBe(true);
       }
     }
     // and without it, each person's list is their own
@@ -2564,7 +2577,7 @@ describe("who the session is, and what its roles let it do (ADR 0033), as the mo
     const own = await as("user");
     const res = await get("/api/me/usage?month=2026-10", own);
     expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
     const empty = (await expectDocumented("/api/me/usage", "get", res)) as {
       month: string;
       total: { amount: string; complete: boolean };
@@ -2625,16 +2638,18 @@ describe("who the session is, and what its roles let it do (ADR 0033), as the mo
     // and so does a person whose roles grant nothing: the one route, with `GET /api/me`, that answers them
     expect((await get("/api/me/usage", await as("no-access"))).status).toBe(200);
 
-    // a bad month, a month twice, `owner` and any other key are a 400 (a problem)
+    // `getMyUsage` has no `owner`: another key is not an argument of the procedure, and is read as if it were not there (it
+    // was a 400), so it asks for the caller's own month, the only one there is
     for (const query of [
-      "month=2026-13",
-      "month=2026-1",
-      "month=",
-      "month=2026-10&month=2026-09",
       "owner=someone@example.com",
       "month=2026-10&owner=dev@example.com",
       "user=x",
     ]) {
+      const res = await get(`/api/me/usage?${query}`, own);
+      expect(res.status, query).toBe(200);
+    }
+    // a bad month is a 400 (a problem)
+    for (const query of ["month=2026-13", "month=2026-1", "month="]) {
       const bad = await problemOf(
         "/api/me/usage",
         "get",
@@ -2780,7 +2795,7 @@ describe("who the session is, and what its roles let it do (ADR 0033), as the mo
       after: 1,
       target: { agentId: "reviewer" },
     });
-    expect(toReviewer.status).toBe(201);
+    expect(toReviewer.status).toBe(200);
     await toReviewer.text();
     // and the reviewer's thread goes on
     for (let i = 0; i < 200; i++) {
@@ -2892,7 +2907,7 @@ describe("a message sent while the agent works (ADR 0036)", () => {
         ...messagesOf(threadId, "hurry"),
         forwardedProps: { "vymalo.send": bad },
       });
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(refusalStatus("/agui/agents/{agentId}", "post", 400));
       await expectDocumented("/agui/agents/{agentId}", "post", res);
     }
     expect(await lastSeq(threadId)).toBe(2);
@@ -2978,7 +2993,7 @@ describe("MCP servers attached to a thread (ADR 0024), as the mock does it", () 
     status: number,
     code?: string,
   ): Promise<Problem> => {
-    expect(res.status).toBe(status);
+    expect(res.status).toBe(refusalStatus(template, method, status));
     const body = (await expectDocumented(template, method, res)) as Problem;
     expect(body.code).toBe(code);
     return body;
@@ -2987,7 +3002,7 @@ describe("MCP servers attached to a thread (ADR 0024), as the mock does it", () 
   it("listToolServers: the deployment's servers in its order, icons as data: URIs, no URL or credential, never cached", async () => {
     const res = await fetch(`${base}/api/tool-servers`);
     expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
     const list = (await expectDocumented("/api/tool-servers", "get", res)) as ToolServer[];
     expect(list.map((s) => s.id)).toEqual(["websearch", "github", "docs"]);
     expect(list[0]?.icon).toMatch(/^data:image\/svg\+xml;base64,/);
@@ -3108,7 +3123,6 @@ describe("MCP servers attached to a thread (ADR 0024), as the mock does it", () 
       {},
       { servers: "websearch" },
       { servers: [1] },
-      { servers: ["websearch"], extra: true },
       { servers: ["Web Search"] },
       { servers: ["-x"] },
       { servers: ["a".repeat(32)] },
@@ -3301,7 +3315,7 @@ describe("MCP servers attached to a thread (ADR 0024), as the mock does it", () 
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ after: 1 }),
     });
-    expect(same.status).toBe(201);
+    expect(same.status).toBe(200);
     expect(((await same.json()) as Thread).tools).toEqual(["docs", "github", "websearch"]);
 
     // to the reviewer, which may use `docs` and `websearch` but not `github`
@@ -3310,7 +3324,7 @@ describe("MCP servers attached to a thread (ADR 0024), as the mock does it", () 
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ after: 1, target: { agentId: "reviewer" } }),
     });
-    expect(toReviewer.status).toBe(201);
+    expect(toReviewer.status).toBe(200);
     const fork = (await expectDocumented(
       "/api/threads/{threadId}/fork",
       "post",
@@ -3406,7 +3420,7 @@ describe("mentions (ADR 0026, docs/api/mentions-v1.md), as the mock does it", ()
     return { agentId: id, label, start, end: start + label.length, ...extra };
   };
   const problemOf = async (res: Response, status: number): Promise<Problem> => {
-    expect(res.status).toBe(status);
+    expect(res.status).toBe(refusalStatus("/agui/agents/{agentId}", "post", status));
     return (await expectDocumented("/agui/agents/{agentId}", "post", res)) as Problem;
   };
   const exported = async (threadId: string) =>
@@ -3792,7 +3806,7 @@ describe("asked agents (ADR 0026, ask_agent), as the mock plays them", () => {
     const live = frames(await connect(base, threadId, { lastEventId: 5, signal: ac.signal }), (f) =>
       isTerminal(f),
     );
-    expect((await post(`/api/threads/${threadId}/cancel`)).status).toBe(202);
+    expect((await post(`/api/threads/${threadId}/cancel`)).status).toBe(200);
     const list = await validated(await live, "ask-hold cancel");
     ac.abort();
     // the preamble: the invocation, then the asks that run, outermost first, before the first snapshot
@@ -3907,7 +3921,7 @@ describe("sharing a thread by a link (ADR 0040), as the mock does it", () => {
     status: number,
     code?: string,
   ): Promise<Problem> => {
-    expect(res.status).toBe(status);
+    expect(res.status).toBe(refusalStatus(template, method, status));
     const body = (await expectDocumented(template, method, res)) as Problem;
     expect(body.code).toBe(code);
     return body;
@@ -3968,13 +3982,8 @@ describe("sharing a thread by a link (ADR 0040), as the mock does it", () => {
     const owner = await as("user", "internal");
     const id = await threadOf(owner);
     const T = "/api/threads/{threadId}/share";
-    // `private` is not a value, nor is anything else, nor an extra member
-    for (const body of [
-      { visibility: "private" },
-      { visibility: "world" },
-      {},
-      { visibility: "internal", x: 1 },
-    ]) {
+    // `private` is not a value, nor is anything else (a member the type does not name is dropped, not refused)
+    for (const body of [{ visibility: "private" }, { visibility: "world" }, {}]) {
       await problemOf(T, "put", await call("PUT", `/api/threads/${id}/share`, owner, body), 400);
     }
     // above the cap
@@ -4032,8 +4041,8 @@ describe("sharing a thread by a link (ADR 0040), as the mock does it", () => {
     );
     // the owner takes it down even where the deployment has turned sharing off (the same person, a cap of disabled)
     const off = await as("user", "disabled");
-    expect((await call("DELETE", `/api/threads/${id}/share`, off)).status).toBe(204);
-    expect((await call("DELETE", `/api/threads/${id}/share`, off)).status).toBe(204);
+    expect((await call("DELETE", `/api/threads/${id}/share`, off)).status).toBe(200);
+    expect((await call("DELETE", `/api/threads/${id}/share`, off)).status).toBe(200);
     await problemOf(
       NOT_FOUND,
       "get",
@@ -4056,7 +4065,7 @@ describe("sharing a thread by a link (ADR 0040), as the mock does it", () => {
 
     const reader = await as("admin");
     const res = await call("GET", `/api/shared/${token}`, reader);
-    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     const view = (await expectDocumented("/api/shared/{token}", "get", res)) as Shared;
     expect(view).toMatchObject({ id, visibility: "internal", isOwner: false, state: "done" });
@@ -4319,7 +4328,7 @@ describe("the access tier (ADR 0061, docs/api/access-tier-v1.md), as the mock do
       }),
     });
   const problemOf = async (res: Response, status: number): Promise<Problem> => {
-    expect(res.status).toBe(status);
+    expect(res.status).toBe(refusalStatus("/agui/agents/{agentId}", "post", status));
     return (await expectDocumented("/agui/agents/{agentId}", "post", res)) as Problem;
   };
   const exported = async (threadId: string, headers: Record<string, string>) =>
@@ -4517,7 +4526,6 @@ describe("the access tier (ADR 0061, docs/api/access-tier-v1.md), as the mock do
     await s.lists("adam", "unreadable");
     const down = newId();
     const unreadable = await run("adam", s.headers, { threadId: down });
-    expect(unreadable.headers.get("retry-after")).toBe("5");
     await problemOf(unreadable, 503);
     await notThere(down, s.headers);
   });
@@ -4610,7 +4618,7 @@ describe("the access tier (ADR 0061, docs/api/access-tier-v1.md), as the mock do
         body: JSON.stringify({ replace: 1, text: "echo instead", ...body }),
       });
     const forked = async (res: Response) => {
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(200);
       const fork = (await expectDocumented("/api/threads/{threadId}/fork", "post", res)) as {
         id: string;
       };
@@ -4687,18 +4695,17 @@ describe("the access tier (ADR 0061, docs/api/access-tier-v1.md), as the mock do
     );
     await s.lists("adam", "unreadable");
     const down = await edit({});
-    expect(down.headers.get("retry-after")).toBe("5");
     await refused(down, 503, "the card of the agent adam could not be read");
     const branches = await fetch(`${base}/api/threads/${parent}/branches`, { headers: s.headers });
     expect(((await branches.json()) as { points: unknown[] }).points).toEqual([]);
   });
 
-  it("is a 503 with Retry-After when the card cannot be read, and nothing is written", async () => {
+  // `Retry-After` is not kept by a procedure: the refusal is `unavailable` and says why
+  it("is unavailable when the card cannot be read, and nothing is written", async () => {
     const s = await session();
     await s.lists("adam", "unreadable");
     const threadId = newId();
     const res = await run("adam", s.headers, { threadId, tier: "plan" });
-    expect(res.headers.get("retry-after")).toBe("5");
     const problem = await problemOf(res, 503);
     expect(problem.detail).toBe("the card of the agent adam could not be read");
     await notThere(threadId, s.headers);
@@ -4767,7 +4774,7 @@ describe("the person's own list (ADR 0042) and deleting a thread (ADR 0043), as 
     return (await expectDocumented("/api/threads/{threadId}/rail", "patch", res)) as Thread;
   };
   const refused = async (res: Response, template: string, method: string, status: number) => {
-    expect(res.status).toBe(status);
+    expect(res.status).toBe(refusalStatus(template, method, status));
     return (await expectDocumented(template, method, res)) as Problem;
   };
 
@@ -4788,7 +4795,7 @@ describe("the person's own list (ADR 0042) and deleting a thread (ADR 0043), as 
     };
     const first = log.events.find((e) => e.kind === "user_message")?.seq ?? 1;
     const res = await send("POST", `/api/threads/${parent}/fork`, who, { after: first });
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(200);
     return (await expectDocumented("/api/threads/{threadId}/fork", "post", res)) as Thread;
   }
 
@@ -5082,7 +5089,7 @@ describe("the person's own list (ADR 0042) and deleting a thread (ADR 0043), as 
       const a = await threadOf(who, "echo a");
       const b = await threadOf(who, "echo b");
       const res = await send("DELETE", `/api/threads/${a}`, who);
-      expect(res.status).toBe(204);
+      expect(res.status).toBe(200);
       await expectDocumented("/api/threads/{threadId}", "delete", res);
       expect(await ids(who, "&order=rail")).toEqual([b]);
       expect((await send("GET", `/api/threads/${a}`, who)).status).toBe(404);
@@ -5127,9 +5134,9 @@ describe("the person's own list (ADR 0042) and deleting a thread (ADR 0043), as 
       expect(busy.code).toBe("thread_active");
       // nothing was deleted
       expect((await send("GET", `/api/threads/${started}`, who)).status).toBe(200);
-      expect((await send("POST", `/api/threads/${started}/cancel`, who)).status).toBe(202);
+      expect((await send("POST", `/api/threads/${started}/cancel`, who)).status).toBe(200);
       await waiting(["cancelled"]);
-      expect((await send("DELETE", `/api/threads/${started}`, who)).status).toBe(204);
+      expect((await send("DELETE", `/api/threads/${started}`, who)).status).toBe(200);
     });
 
     it("is another person's 404, and a role without thread.delete a 403 whatever the id", async () => {
@@ -5173,11 +5180,11 @@ describe("the person's own list (ADR 0042) and deleting a thread (ADR 0043), as 
         text: "echo edited",
         messageId: "edit-1",
       });
-      expect(edited.status).toBe(201);
+      expect(edited.status).toBe(200);
       const edit = (await edited.json()) as Thread;
       await settled(who, edit.id);
       expect(await ids(who, "&order=rail")).toEqual([a, kid.id, b]);
-      expect((await send("DELETE", `/api/threads/${a}`, who)).status).toBe(204);
+      expect((await send("DELETE", `/api/threads/${a}`, who)).status).toBe(200);
       // the edit went with it
       expect((await send("GET", `/api/threads/${edit.id}`, who)).status).toBe(404);
       // the fork stands alone, where its parent was: pinned, top of the list
@@ -5193,7 +5200,7 @@ describe("the person's own list (ADR 0042) and deleting a thread (ADR 0043), as 
     it("takes the open streams of the thread with it: a connect is then a 404", async () => {
       const who = await person();
       const a = await threadOf(who, "echo a");
-      expect((await send("DELETE", `/api/threads/${a}`, who)).status).toBe(204);
+      expect((await send("DELETE", `/api/threads/${a}`, who)).status).toBe(200);
       const res = await fetch(`${base}/agui/threads/${a}/connect`, {
         headers: { Accept: "text/event-stream", ...who.headers },
       });
@@ -5255,15 +5262,15 @@ describe("people's own MCP servers (ADR 0046), as the mock does them", () => {
   /** Adds a server; the answer is documented and the secret is not in it. */
   async function add(headers: Record<string, string>, body: unknown): Promise<Own> {
     const res = await send("POST", LIST, headers, body);
-    expect(res.status).toBe(201);
-    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(await res.clone().text()).not.toContain(SECRET);
     return (await expectDocumented(LIST, "post", res)) as Own;
   }
   const listing = async (headers: Record<string, string>): Promise<Listing> => {
     const res = await send("GET", LIST, headers);
     expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(await res.clone().text()).not.toContain(SECRET);
     return (await expectDocumented(LIST, "get", res)) as Listing;
   };
@@ -5284,17 +5291,23 @@ describe("people's own MCP servers (ADR 0046), as the mock does them", () => {
     auth: { kind: "none" },
   });
 
-  /** Asserts a page of the callback is the one the contract documents for `status`: its headers, and fixed words. */
+  /** The headers every page of the callback has (`finishUserToolAuthorization`, ADR 0046, slice 4c), and that it is a page. */
+  const CALLBACK_HEADERS: Record<string, string> = {
+    "content-security-policy":
+      "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    "referrer-policy": "no-referrer",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "x-robots-tag": "noindex, nofollow",
+  };
+
+  /** Asserts a page of the callback is the one the documentation gives for `status`: its headers, and fixed words. */
   async function expectPage(res: Response, status: number): Promise<string> {
     expect(res.status).toBe(status);
-    const def = resolveRef<{
-      headers?: Record<string, { description: string }>;
-      content?: Record<string, unknown>;
-    }>(contract.paths[CALLBACK]?.get?.responses[String(status)]);
-    expect(def.content?.["text/html"], `${status} is a documented page`).toBeDefined();
     expect(res.headers.get("content-type")).toContain("text/html");
-    for (const [name, header] of Object.entries(def.headers ?? {})) {
-      expect(res.headers.get(name), name).toBe(header.description.replaceAll("`", ""));
+    for (const [name, value] of Object.entries(CALLBACK_HEADERS)) {
+      expect(res.headers.get(name), name).toBe(value);
     }
     return res.text();
   }
@@ -5390,7 +5403,7 @@ describe("people's own MCP servers (ADR 0046), as the mock does them", () => {
       { name: "A", url: "https://a.example.com/mcp?token=1", auth: { kind: "none" } },
       { name: "  ", url, auth: { kind: "none" } },
       { name: "two\nlines", url, auth: { kind: "none" } },
-      { ...bearer("A"), extra: SECRET },
+      // (a member the type does not name, `extra`, is dropped: it is no longer refused, and is never echoed)
     ];
     for (const body of bad) {
       const problem = await problemOf(LIST, "post", await send("POST", LIST, who, body), 400);
@@ -5519,7 +5532,7 @@ describe("people's own MCP servers (ADR 0046), as the mock does them", () => {
       reason: "not_permitted",
     });
     const gone = await send("DELETE", `${LIST}/${server.id}`, who);
-    expect(gone.status).toBe(204);
+    expect(gone.status).toBe(200);
     expect(await expectDocumented(ONE, "delete", gone)).toBeUndefined();
     expect((await listing(who)).servers).toEqual([]);
     await problemOf(ONE, "delete", await send("DELETE", `${LIST}/${server.id}`, who), 404);
@@ -5594,7 +5607,7 @@ describe("people's own MCP servers (ADR 0046), as the mock does them", () => {
     const server = await add(who, oauth("Alpha"));
     const res = await send("POST", `${LIST}/${server.id}/authorize`, who);
     expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
     const flow = (await expectDocumented(AUTHORIZE, "post", res)) as Authorization;
     expect(flow.issuer).toBe("https://login.stranger.example");
     const first = new URL(flow.authorizeUrl).searchParams.get("state") ?? "";
@@ -5631,15 +5644,13 @@ describe("people's own MCP servers (ADR 0046), as the mock does them", () => {
     ] as const) {
       await rules(who, { authorize: rule });
       const refused = await send("POST", `${LIST}/${server.id}/authorize`, who);
-      if (status === 503) expect(refused.headers.get("retry-after")).toBeTruthy();
       await problemOf(AUTHORIZE, "post", refused, status, rule);
     }
-    // ten calls a minute: the eleventh is a 429 with `Retry-After`
+    // ten calls a minute: the eleventh is a 429 (its `Retry-After` is not kept by a procedure)
     const limited = await session();
     const only = await add(limited, oauth("Alpha"));
     let last: Response | undefined;
     for (let i = 0; i < 11; i++) last = await send("POST", `${LIST}/${only.id}/authorize`, limited);
-    expect(last?.headers.get("retry-after")).toBeTruthy();
     await problemOf(AUTHORIZE, "post", last as Response, 429, "rate_limited");
   });
 
@@ -5699,15 +5710,13 @@ describe("people's own MCP servers (ADR 0046), as the mock does them", () => {
     }
   });
 
-  it("every code the mock answered on these routes is named in the contract's text for that operation, or in the description of Problem.code", () => {
-    const codeDescription = JSON.stringify(
-      (
-        (contract.components as { responses: Record<string, unknown> }).responses.Problem as {
-          content: Record<string, unknown>;
-        }
-      ).content,
-    );
-    expect(answered.length).toBeGreaterThan(20);
+  it("every code the mock answered on these routes is one the orchestrator names", () => {
+    // `Problem.code` is a free string, which the schemas do not list: the codes are the orchestrator's own words
+    const sources = readdirSync(ORCHESTRATOR_API, { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".rs"))
+      .map((f) => readFileSync(path.join(ORCHESTRATOR_API, f), "utf8"))
+      .join("\n");
+    expect(answered.length).toBeGreaterThan(15);
     const codes = new Set(answered.map((a) => a.code));
     // the codes the web acts on are all among them
     for (const code of [
@@ -5720,10 +5729,9 @@ describe("people's own MCP servers (ADR 0046), as the mock does them", () => {
       expect(codes.has(code), code).toBe(true);
     }
     for (const { template, method, code } of answered) {
-      const operation = JSON.stringify(contract.paths[template]?.[method]);
       expect(
-        operation.includes(code) || codeDescription.includes(code),
-        `${method} ${template} answered \`${code}\`, which the contract does not name`,
+        sources.includes(code),
+        `${method} ${template} answered \`${code}\`, which the orchestrator does not name`,
       ).toBe(true);
     }
   });
@@ -5768,7 +5776,7 @@ describe("searching the caller's own threads (ADR 0068, docs/api/thread-search-v
   const found = async (who: Who, body: unknown): Promise<Page> => {
     const res = await search(who, body);
     expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
     return (await expectDocumented("/api/search/threads", "post", res)) as Page;
   };
   const refused = async (res: Response, status: number, code?: string): Promise<Problem> => {
@@ -5880,9 +5888,10 @@ describe("searching the caller's own threads (ADR 0068, docs/api/thread-search-v
     await refused(await search(who, { q: "ok", limit: 51 }), 400, "bad_request");
     await refused(await search(who, { q: "ok", archived: "maybe" }), 400, "bad_request");
     await refused(await search(who, { q: "ok", branches: "exclude" }), 400, "bad_request");
-    // there is no `owner`, and no other member
-    await refused(await search(who, { q: "ok", owner: "someone@example.com" }), 400, "bad_request");
-    await refused(await search(who, "not json"), 400, "bad_request");
+    // there is no `owner`, and a member the type does not name is dropped, not refused: the search is the caller's own
+    expect((await search(who, { q: "ok", owner: "someone@example.com" })).status).toBe(200);
+    // a body that is not JSON is no argument: the endpoint refuses it, with the words of CrateStack and no code of ours
+    await refused(await search(who, "not json"), 400);
     await refused(await send("POST", "/api/search/threads", who, "q=ok", "text/plain"), 415);
     await refused(await search(await as("no-access"), { q: "ok" }), 403, "no_access");
   });
@@ -5903,7 +5912,6 @@ describe("searching the caller's own threads (ADR 0068, docs/api/thread-search-v
       else expect(res.status).toBe(200);
     }
     expect(limited, "a burst of 60 searches is limited").toBeDefined();
-    expect(limited?.headers.get("retry-after")).toMatch(/^[1-9][0-9]*$/);
     await refused(limited as Response, 429, "rate_limited");
   });
 });
@@ -5945,14 +5953,14 @@ describe("a person's prompt library (ADR 0070, docs/api/prompts-v1.md), as the m
     post(`/__mock/prompts/shared?session=${who.session}`, prompts);
   const made = async (who: Who, body: Record<string, unknown>): Promise<Prompt> => {
     const res = await send("POST", LIST, who, { title: "T", body: "x", ...body });
-    expect(res.status).toBe(201);
-    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
     return (await expectDocumented(LIST, "post", res)) as Prompt;
   };
   const listing = async (who: Who, query = ""): Promise<List> => {
     const res = await send("GET", `${LIST}${query}`, who);
     expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
     return (await expectDocumented(LIST, "get", res)) as List;
   };
   const refused = async (
@@ -5962,7 +5970,7 @@ describe("a person's prompt library (ADR 0070, docs/api/prompts-v1.md), as the m
     status: number,
     code?: string,
   ): Promise<Problem> => {
-    expect(res.status).toBe(status);
+    expect(res.status).toBe(refusalStatus(template, method, status));
     const body = (await expectDocumented(template, method, res)) as Problem;
     expect(body.code).toBe(code);
     return body;
@@ -6037,7 +6045,7 @@ describe("a person's prompt library (ADR 0070, docs/api/prompts-v1.md), as the m
     });
     expect(((await expectDocumented(ONE, "patch", same)) as Prompt).revision).toBe(next.revision);
     const gone = await send("DELETE", `${LIST}/${p.id}?revision=${next.revision}`, who);
-    expect(gone.status).toBe(204);
+    expect(gone.status).toBe(200);
     await refused(ONE, "get", await send("GET", `${LIST}/${p.id}`, who), 404);
     await refused(ONE, "delete", await send("DELETE", `${LIST}/${p.id}`, who), 404);
   });
@@ -6045,18 +6053,14 @@ describe("a person's prompt library (ADR 0070, docs/api/prompts-v1.md), as the m
   it("a save the rules refuse says where, and a render the answer does not fit says which rule", async () => {
     const who = await as("prompt-sharer");
     const bad = await send("POST", LIST, who, { name: "a", title: "T", body: "{{ x }}" });
-    expect(await refused(LIST, "post", bad, 400, "bad_reference")).toMatchObject({
-      at: "body",
-      offset: 0,
-    });
+    // the problem's `at` and `offset` are not kept by a procedure (only its code and its words)
+    expect(await refused(LIST, "post", bad, 400, "bad_reference")).toBeDefined();
     const p = await made(who, { name: "r", body: "{{focus}}", variables: [SEL] });
     const wrong = await send("POST", `${LIST}/${p.id}/render`, who, {
       answers: [{ id: "focus", values: ["zzz"] }],
     });
-    expect(await refused(RENDER, "post", wrong, 422, "invalid_answer")).toMatchObject({
-      question: "focus",
-      rule: "not_offered",
-    });
+    // the problem's `question` and `rule` are not kept by a procedure (its code and its words are)
+    expect(await refused(RENDER, "post", wrong, 422, "invalid_answer")).toBeDefined();
     const long = await made(who, {
       name: "long",
       body: `{{t}}`.repeat(2100),
@@ -6199,7 +6203,7 @@ describe("a person's prompt library (ADR 0070, docs/api/prompts-v1.md), as the m
 
   it("the refusals carry the codes of the contract", async () => {
     const who = await as("user");
-    await refused(LIST, "post", await send("POST", LIST, who, "not json"), 400, "bad_request");
+    await refused(LIST, "post", await send("POST", LIST, who, "not json"), 400);
     await refused(LIST, "post", await send("POST", LIST, who, "{}", "text/plain"), 415);
     await refused(ONE, "get", await send("GET", `${LIST}/nope`, who), 400, "bad_request");
     await refused(ONE, "get", await send("GET", `${LIST}/p-zzzzzzzzzzzz`, who), 404);

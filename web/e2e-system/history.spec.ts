@@ -13,11 +13,12 @@ test("a finished thread opened by URL renders once from its history and nothing 
   const open = new Set<Request>();
   let started = 0;
   let pages = 0;
-  const isRead = (r: Request) => /\/(connect|history)$/.test(new URL(r.url()).pathname);
+  const isRead = (r: Request) =>
+    /\/rpc\/procedure\.(connectThread|getThreadHistory)$/.test(new URL(r.url()).pathname);
   page.on("request", (r) => {
     if (!isRead(r)) return;
     started++;
-    if (new URL(r.url()).pathname.endsWith("/history")) pages++;
+    if (new URL(r.url()).pathname.endsWith("/rpc/procedure.getThreadHistory")) pages++;
     open.add(r);
   });
   page.on("requestfinished", (r) => void open.delete(r));
@@ -36,7 +37,7 @@ test("a finished thread opened by URL renders once from its history and nothing 
 
   // a finished thread opens from its history (ADR 0059), and nothing that reads it is left open afterwards
   expect(pages).toBeGreaterThanOrEqual(1);
-  await expect.poll(() => open.size, { message: "open /history and /connect requests" }).toBe(0);
+  await expect.poll(() => open.size, { message: "open history and connect requests" }).toBe(0);
   const total = started;
   // a window focus refetches the thread list; it must not read the finished thread again
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));

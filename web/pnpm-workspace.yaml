@@ -1,6 +1,7 @@
 onlyBuiltDependencies:
   - esbuild
   - sharp
+  - '@cratestack/cli'
 overrides:
   "@ag-ui/client": 1.0.0
 patchedDependencies:

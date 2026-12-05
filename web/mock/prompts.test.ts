@@ -25,7 +25,11 @@ import {
   validateAnswers,
   validateSave,
 } from "./prompts";
+import { overRpc } from "./rpc-client";
 import { createMockServer } from "./server";
+
+/** The mock serves the API as RPC (ADR 0124): the calls below are the routes' words, sent as their procedures. */
+const fetch = overRpc();
 
 /**
  * The conformance vectors of docs/api/prompts-v1.md, in `docs/api/examples/prompts/`, and the answer blocks of the UI catalog page.

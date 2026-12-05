@@ -25,7 +25,7 @@ const plain: Send = (request) => globalThis.fetch(request);
 
 /** The routes outside identity (ADR 0040): a reader of a public link has no token to send. */
 export const isPublicRoute = (pathname: string): boolean =>
-  pathname.startsWith("/api/public/") || pathname.startsWith("/agui/public/");
+  pathname.startsWith("/public/rpc/") || pathname.startsWith("/api/public/");
 
 /** A request to the API's own routes at the API's origin (the page's, or the configured one): the only ones that carry a token. */
 function targetsApi(request: Request): boolean {
@@ -47,7 +47,7 @@ export function dpopErrorOf(res: Response): string | undefined {
   return /\berror="?([a-z_]+)"?/i.exec(header)?.[1];
 }
 
-/** A 401 made here, when there is no token to send: what the orchestrator would have said. */
+/** A 401 made here, when there is no token to send: what the orchestrator's identity layer would have said. */
 export function unauthorized(): Response {
   return new Response(
     JSON.stringify({

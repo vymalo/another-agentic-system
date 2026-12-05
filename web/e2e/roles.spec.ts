@@ -14,6 +14,7 @@ import {
   openThreadList,
   threadList,
 } from "./helpers";
+import { rest } from "./rpc";
 
 /*
  * Who the person is and what their roles let them do (ADR 0033, ADR 0039: nobody reads another
@@ -45,7 +46,7 @@ const test = base.extend<{ as: (profile: Profile) => Promise<void> }>({
  */
 async function threadOfDev(title: string, owner?: string): Promise<string> {
   const id = uuidv7();
-  const res = await fetch(`${MOCK_URL}/agui/agents/adam`, {
+  const res = await rest(`${MOCK_URL}/agui/agents/adam`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({

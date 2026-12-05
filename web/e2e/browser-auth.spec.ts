@@ -107,7 +107,7 @@ function apiCalls(page: Page) {
   const calls: Array<{ path: string; authorization?: string; dpop?: string; status?: number }> = [];
   page.on("requestfinished", async (r) => {
     const { pathname } = new URL(r.url());
-    if (!pathname.startsWith("/api/") && !pathname.startsWith("/agui/")) return;
+    if (!pathname.startsWith("/rpc/") && !pathname.startsWith("/public/rpc/")) return;
     const headers = await r.allHeaders();
     const status = (await r.response())?.status();
     calls.push({
@@ -156,7 +156,7 @@ test.describe("signing in", () => {
     expect(query.get("redirect_uri")).toBe(`${ORIGIN}/auth/callback`);
 
     // every call to the orchestrator carried the token and a proof, and the mock checked them
-    const withoutAuth = calls.filter((c) => c.path !== "/api/public/auth");
+    const withoutAuth = calls.filter((c) => c.path !== "/public/rpc/procedure.getPublicAuth");
     expect(withoutAuth.length).toBeGreaterThan(0);
     for (const call of withoutAuth) {
       expect(call.authorization, call.path).toMatch(/^DPoP /);
@@ -212,7 +212,7 @@ test.describe("a token that runs out", () => {
     await windowComesBack(page);
     await expect.poll(async () => (await stats(session)).refreshGrants).toBe(1);
     await expect
-      .poll(() => calls.filter((c) => c.path === "/api/threads").length)
+      .poll(() => calls.filter((c) => c.path === "/rpc/procedure.listThreads").length)
       .toBeGreaterThan(0);
     expect(calls.filter((c) => c.status === 401)).toEqual([]);
     await expect(notice(page)).toHaveCount(0);
@@ -252,7 +252,7 @@ test.describe("a refresh token that is refused", () => {
       "this page",
     );
     await expect
-      .poll(() => calls.some((c) => c.path === "/api/threads" && c.status === 200))
+      .poll(() => calls.some((c) => c.path === "/rpc/procedure.listThreads" && c.status === 200))
       .toBe(true);
     expect((await stats(session)).authorizations).toBe(2);
   });
@@ -417,7 +417,7 @@ test.describe("a public share link", () => {
     expect(seen.filter((r) => r.authorization || r.dpop)).toEqual([]);
     expect(seen.some((r) => r.url.startsWith(`${ISSUER}/oidc/`))).toBe(false);
     expect(
-      seen.filter((r) => new URL(r.url).pathname.startsWith("/api/shared/")),
+      seen.filter((r) => /^\/rpc\/procedure\.\w*Shared\w*$/.test(new URL(r.url).pathname)),
       "the signed-in route is not even tried without a stored session",
     ).toEqual([]);
     expect(

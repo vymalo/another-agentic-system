@@ -29,9 +29,7 @@ export function useBranches(threadId: string | null, refreshKey = ""): Branches 
   const refresh = useCallback(async () => {
     if (threadId === null) return;
     try {
-      const { data } = await api.GET("/api/threads/{threadId}/branches", {
-        params: { path: { threadId } },
-      });
+      const { data } = await api.listBranches({ threadId });
       if (data) {
         setRead({ threadId, root: data.root, points: new Map(data.points.map((p) => [p.seq, p])) });
       }

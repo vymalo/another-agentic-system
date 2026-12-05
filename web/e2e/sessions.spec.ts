@@ -15,6 +15,7 @@ import {
   startThread,
   THREAD_URL,
 } from "./helpers";
+import { call } from "./rpc";
 
 /*
  * Subagents in the parent's chat (child-sessions/v1, ADR 0072, web/README.md "Subagents"), against the
@@ -72,10 +73,11 @@ test("a start a person asked for is one muted line, which turns into a link to t
   await startThread(page, "hello");
   await expect(page.getByRole("status", { name: /^Thread state:/ })).toContainText("Done");
   const parent = THREAD_URL.exec(page.url()) ? (page.url().split("/").pop() ?? "") : "";
-  const answered = await page.request.post(`/api/threads/${parent}/sessions`, {
-    data: { id: uuidv7(), agent: "planner", description: "Plan the docs", text: "Go." },
+  const answered = await call(page.request, "startChildSession", {
+    threadId: parent,
+    body: { id: uuidv7(), agent: "planner", description: "Plan the docs", text: "Go." },
   });
-  expect(answered.status()).toBe(202);
+  expect(answered.status()).toBe(200); // the start answers 200 over RPC, it was 202
 
   const line = conversation(page).locator('[data-slot="start-line"]');
   await expect(line).toHaveCount(1);
@@ -254,10 +256,11 @@ async function inChild(page: Page, keepOpen: boolean, text: string): Promise<str
   await startThread(page, "hello");
   await expect(badge(page)).toContainText("Done");
   const parent = page.url().split("/").pop() ?? "";
-  const started = await page.request.post(`/api/threads/${parent}/sessions`, {
-    data: { id: uuidv7(), agent: "planner", description: "Plan the docs", text, keepOpen },
+  const started = await call(page.request, "startChildSession", {
+    threadId: parent,
+    body: { id: uuidv7(), agent: "planner", description: "Plan the docs", text, keepOpen },
   });
-  expect(started.status()).toBe(202);
+  expect(started.status()).toBe(200); // the start answers 200 over RPC, it was 202
   await hideActivity(page);
   await conversation(page)
     .locator('[data-slot="start-line"]')

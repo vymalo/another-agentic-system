@@ -162,7 +162,7 @@ jobs:
         if: always()
         run: docker compose --profile app down -v
 
-  # Gated on `dev`: every script it shellchecks (dev/*.sh, dev/coder, dev/mock-ci, dev/smee, dev/kagent) and every server
+  # Gated on `dev`: every script it shellchecks (dev/*.sh, dev/lib, dev/coder, dev/mock-ci, dev/smee, dev/kagent) and every server
   # it tests (dev/mock-mcp-search, dev/mock-oidc, dev/browser-auth, dev/searxng-mcp) lives there. A change to compose.yaml
   # or to the orchestrator crates does not need it.
   scripts:
@@ -172,7 +172,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Shellcheck the dev scripts
-        run: shellcheck dev/*.sh dev/coder/*.sh dev/mock-ci/*.sh dev/smee/*.sh dev/kagent/*.sh
+        run: shellcheck dev/*.sh dev/lib/*.sh dev/coder/*.sh dev/mock-ci/*.sh dev/smee/*.sh dev/kagent/*.sh
       - uses: actions/setup-node@v7
         with:
           node-version: 24

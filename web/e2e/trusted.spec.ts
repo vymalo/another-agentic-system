@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { aPerson, badge, conversation, expectNoHorizontalScroll, MOCK_URL } from "./helpers";
+import { rest } from "./rpc";
 
 /**
  * A trusted component (ADR 0083, `docs/api/trusted-components-v1.md`) against the mock's `trusted` story: an agent asks
@@ -27,12 +28,13 @@ function watch(page: Page) {
   const writes: Sent[] = [];
   page.on("request", (request) => {
     if (request.method() !== "POST") return;
-    if (request.url().includes("/agui/agents/")) {
-      runs.push(request.postDataJSON() as Run);
+    if (request.url().includes("/rpc/procedure.runAgent")) {
+      runs.push((request.postDataJSON() as { body: Run }).body);
       return;
     }
-    if (request.url().includes("/api/user-tool-servers")) {
-      writes.push({ path: new URL(request.url()).pathname, body: request.postDataJSON() });
+    // every call is a POST now: a write is a procedure that changes the person's servers, not a read of them
+    if (/\/rpc\/procedure\.(create|update|delete|authorize)UserToolServer$/.test(request.url())) {
+      writes.push({ path: new URL(request.url()).pathname, body: request.postDataJSON().body });
     }
   });
   return { runs, writes, actions: () => runs.filter((r) => r.forwardedProps?.a2uiAction) };
@@ -79,7 +81,7 @@ test("the agent asks for a key, the client draws the form, and only a receipt re
 
   // the card called the API itself, with the person's own credentials
   await expect.poll(() => seen.writes.length).toBe(1);
-  expect(seen.writes[0]?.path).toBe("/api/user-tool-servers");
+  expect(seen.writes[0]?.path).toBe("/rpc/procedure.createUserToolServer");
   expect(seen.writes[0]?.body).toEqual({
     name: "My search",
     url: ADDRESS,
@@ -104,7 +106,7 @@ test("the agent asks for a key, the client draws the form, and only a receipt re
   expect(JSON.stringify(action)).not.toContain(SECRET);
 
   // the mock kept the server (so the POST reached the route), and the key is nowhere else
-  const listed = await fetch(`${MOCK_URL}/api/user-tool-servers`, {
+  const listed = await rest(`${MOCK_URL}/api/user-tool-servers`, {
     headers: { cookie: person.cookie },
   });
   expect(listed.status).toBe(200);

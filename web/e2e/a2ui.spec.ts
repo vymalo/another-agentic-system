@@ -14,8 +14,11 @@ test.describe("A2UI surfaces", () => {
   test("a surface is drawn, and only a click on its button sends the action", async ({ page }) => {
     const posts: { url: string; body: Record<string, unknown> }[] = [];
     page.on("request", (r) => {
-      if (r.method() === "POST" && r.url().includes("/agui/agents/")) {
-        posts.push({ url: r.url(), body: r.postDataJSON() as Record<string, unknown> });
+      if (r.method() === "POST" && r.url().includes("/rpc/procedure.runAgent")) {
+        posts.push({
+          url: r.url(),
+          body: (r.postDataJSON() as { body: Record<string, unknown> }).body,
+        });
       }
     });
     await startThread(page, "ui pick one", "Reviewer");

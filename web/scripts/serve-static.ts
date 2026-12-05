@@ -1,6 +1,7 @@
 /*
  * The web image's server (`Caddyfile`) for the e2e and the system tests, where there is no Caddy: the static export, the same
- * rewrites, headers and content security policy, and, like the edge of a deployment, `/api/*`, `/agui/*` (and with `--edge`
+ * rewrites, headers and content security policy, and, like the edge of a deployment, `/rpc/*` and `/public/rpc/*` (the chat API as CrateStack RPC, ADR 0124) and `/api/*` (the routes that
+ * stay plain HTTP) (and with `--edge`
  * the edge's own `/oauth2/*`) forwarded to the API on the same origin. `src/lib/static-server.test.ts` holds it and the
  * `Caddyfile` to the same routes and headers.
  *
@@ -102,8 +103,9 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://static.invalid");
   const { pathname } = url;
   const proxied =
+    pathname.startsWith("/rpc/") ||
+    pathname.startsWith("/public/rpc/") ||
     pathname.startsWith("/api/") ||
-    pathname.startsWith("/agui/") ||
     (edge && pathname.startsWith("/oauth2/"));
   if (api && proxied) return forward(req, res, api);
   if (req.method !== "GET" && req.method !== "HEAD") {

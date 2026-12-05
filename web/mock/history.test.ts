@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { components } from "../src/lib/api/schema";
 import { CarryLog } from "./carry";
 import {
   DEFAULT_LIMITS,
@@ -13,7 +12,12 @@ import {
   type Window,
 } from "./history";
 import { Projector } from "./projection";
+import { overRpc } from "./rpc-client";
+import type { components } from "./schema-types";
 import { createMockServer } from "./server";
+
+/** The mock serves the API as RPC (ADR 0124): the calls below are the routes' words, sent as their procedures. */
+const fetch = overRpc();
 
 /**
  * The mock's fold of a thread's history (docs/api/history.md) against the real one: the page boundaries that

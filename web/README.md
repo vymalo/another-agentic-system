@@ -67,12 +67,13 @@ producer-initiated run of its own that holds it and closes at once; a run that h
 ```sh
 pnpm install
 pnpm dev:mock      # mock contract server on :4010 + the app on :3000
-pnpm dev           # the app only; put something that serves /api/* in front of it
+pnpm dev           # the app only; put something that serves /rpc/*, /public/rpc/* and /api/* in front of it (the API is CrateStack RPC, below)
 pnpm check         # Biome (lint + format), CI mode
-pnpm typecheck     # generated types + tsc
-pnpm test          # vitest: SSE reader, ThreadAgent, the goldens through the runtime, the app in jsdom, the mock
+pnpm gen:api       # the API clients, generated from ../orchestrator/schema/*.cstack into src/lib/api/generated (gitignored; dev, build, typecheck and test run it first)
+pnpm typecheck     # the generated clients + tsc
+pnpm test          # vitest: the RPC client and its streams, ThreadAgent, the goldens through the runtime, the app in jsdom, the mock
 pnpm build         # the static export to out/, then each page's script hashes (Static export)
-pnpm start         # out/ on :3000 with the image's headers and rewrites (scripts/serve-static.ts); `start:e2e` also forwards /api, /agui, /oauth2 to the mock
+pnpm start         # out/ on :3000 with the image's headers and rewrites (scripts/serve-static.ts); `start:e2e` also forwards /rpc, /public/rpc, /api, /oauth2 to the mock
 pnpm test:e2e      # Playwright + axe + Lighthouse (>= 95 accessibility) against the mock orchestrator
 pnpm test:e2e:session  # Playwright on a build with the edge's sign-in built in: the session refresh and the sign-in popup (Signing in again)
 pnpm test:e2e:browser  # Playwright on a build and a mock that is the issuer (MOCK_BROWSER_AUTH=1): the web's own tokens, DPoP, files as blobs, the policy (Signing in itself)
@@ -85,12 +86,36 @@ pnpm brand:icons   # regenerate the icons from public/brand/panda.svg (Playwrigh
 Playwright uses the browser Playwright pins (`@playwright/test` is pinned exactly; CI runs
 `playwright install --with-deps chromium`).
 
+## The API: CrateStack RPC
+
+The orchestrator serves the chat API only as CrateStack RPC ([ADR 0124](../docs/architecture/09-architecture-decisions.md)):
+`POST /rpc/procedure.<name>` behind the identity layer and `POST /public/rpc/procedure.<name>` without it, described by
+`../orchestrator/schema/chat.cstack` and `public.cstack`. Nothing of the clients is committed. `pnpm gen:api` runs
+`cratestack generate-typescript` (`@cratestack/cli`, pinned in `package.json`) on each schema into `src/lib/api/generated/`, and
+`dev`, `build`, `typecheck` and `test` run it first.
+
+- **Calls** (`src/lib/api/rpc.ts`, `client.ts`): `api.getThread({ threadId })` answers `{ data, error, response }`, as the hooks
+  have always read it. A refusal is an `ApiProblem` (`status`, the old `code`, `detail`); a success is always 200. What the
+  RPC error does not carry is gone: the members of the old problem other than `code` (`at`, `offset`, `question`, `rule`,
+  `limit`, ...) and the headers of a handler's answer (`Retry-After`, `Location`, `ETag`). CrateStack writes an absent optional as
+  `null`; the app reads it as absent (`absent()`), except the few members whose `null` is an answer (`NULLABLE_MEMBERS`).
+- **Streams** (`apiFrames`): `runAgent` and the connects answer a sequence of CBOR items (`AguiFrame`: an event with the `id` that
+  closes its group, a cursor, a keep-alive), read one at a time as the bytes arrive (`application/cbor-seq`). The request is JSON,
+  the items are CBOR (`stream-codec.ts`, pure JavaScript: the browser build of `@cratestack/cbor` is WebAssembly, which the page's
+  content security policy does not allow). A refusal before the stream opens is its one item, an `RpcRefusal` here.
+  `ThreadAgent` feeds `frame.event` to the same AG-UI handling as before and resumes with `lastEventId` = the `id` of the last group.
+- **Auth**: the requests go through the same authenticated `fetch`; the DPoP proof binds `POST` and `/rpc/procedure.<name>`.
+- **Still plain HTTP**: `GET /api/threads/{id}/export`, the artifact downloads, `POST /api/threads/{id}/attachments`.
+- **The mock** (`mock/`) serves the procedures through the same route table as the orchestrator's forwarder
+  (`mock/rpc-routes.ts`, held to `registry.rs` and to the schemas by `mock/routes.test.ts`), and its tests are held to the schemas
+  (`mock/cstack-schema.ts`).
+
 ## System tests
 
 `pnpm test:e2e:system` runs the UI in Chromium against the **real orchestrator** (no mock of the
 API): the `orchestrator` binary on Postgres, two scripted A2A agents from `orch-fake-agent`
 (a test-only binary of the orchestrator workspace), and the production build of this app with
-`/api/*` and `/agui/*` rewritten to the orchestrator. Identity plays oauth2-proxy: the browser
+`/rpc/*`, `/public/rpc/*` and `/api/*` rewritten to the orchestrator. Identity plays oauth2-proxy: the browser
 context sends `X-Auth-Request-Email` and the orchestrator runs without `AUTH_DEV_USER`.
 
 ```sh
@@ -105,7 +130,7 @@ pnpm test:e2e:system
 
 | Port | What |
 |---|---|
-| 3100 | the app (`pnpm build:system`, then `scripts/serve-static.ts`, which forwards `/api` and `/agui` to the orchestrator) |
+| 3100 | the app (`pnpm build:system`, then `scripts/serve-static.ts`, which forwards `/rpc`, `/public/rpc` and `/api` to the orchestrator) |
 | 8080 | the orchestrator |
 | 4020 | fake-agent control: `POST /__control/{coder,plain}/release-gate`, `GET /__control/{coder,plain}/calls` |
 | 4021, 4022 | the `coder` (with release channels) and `plain` fake agents (`gated` is `plain` again, under the verification gate) |

@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 /**
  * The web that holds its own tokens (ADR 0054, web/README.md "Signing in again"), in a real browser
  * against the mock playing the issuer: `e2e/browser-auth.spec.ts`. It needs its own build and its own
- * mock: the mock answers `/api/public/auth` (browser mode) and wants DPoP on every API request
+ * mock: the mock answers `getPublicAuth` (browser mode) and wants DPoP on every API request
  * only when started with `MOCK_BROWSER_AUTH=1`, and the policy of the app names the issuer's origin
  * (`WEB_CSP_CONNECT_SRC`, read when the server starts). The build also carries the edge's sign-in
  * path (`NEXT_PUBLIC_SIGN_IN_PATH`), as the deployed image does, to show that browser mode wins. The

@@ -15,7 +15,7 @@ export type StartDraft = {
 export type StartResult = { ok: true } | Refused;
 
 /**
- * `POST /api/threads/{id}/sessions` (`startChildSession`): the answer is 202, with the outcome to come
+ * `startChildSession`: the answer is an acceptance, with the outcome to come
  * as events (`child_session_start_ended`); a refusal is decided before anything is written. The request's
  * `id` is the caller's, so that a repeat (after a refusal or a lost answer) is the same request.
  */
@@ -25,8 +25,8 @@ export function useStartSession(threadId: string) {
     async (request: string, draft: StartDraft, tier: Tier | undefined): Promise<StartResult> => {
       setBusy(true);
       try {
-        const { error, response } = await api.POST("/api/threads/{threadId}/sessions", {
-          params: { path: { threadId } },
+        const { error, response } = await api.startChildSession({
+          threadId,
           body: {
             id: request,
             agent: draft.agent,
@@ -36,7 +36,8 @@ export function useStartSession(threadId: string) {
             ...(tier ? { tier } : {}),
           },
         });
-        return response.status === 202 ? { ok: true } : refusedBy(error, response.status);
+        // accepted is a 200 like every success of a procedure (it was a 202)
+        return response.ok ? { ok: true } : refusedBy(error, response.status);
       } catch (e) {
         return unreached(e);
       } finally {

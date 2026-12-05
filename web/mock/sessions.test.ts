@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { connect, frames } from "./agui-client";
+import { overRpc } from "./rpc-client";
 import {
   CHILD_SESSIONS_URI,
   checkDescription,
@@ -8,6 +9,9 @@ import {
   readOffer,
 } from "./sessions";
 import { calls, type Mock, newId, newRequest, run, startMock } from "./sessions-client";
+
+/** The mock serves the API as RPC (ADR 0124): the calls below are the routes' words, sent as their procedures. */
+const fetch = overRpc();
 
 /*
  * The mock's child sessions (ADR 0072, #332): the offer on the capabilities document, the child threads,

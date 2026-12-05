@@ -13,7 +13,7 @@
  * what the person's browser is sent to, and it sends the browser on to the callback as the real one would.
  */
 import { randomBytes } from "node:crypto";
-import type { components } from "../src/lib/api/schema";
+import type { components } from "./schema-types";
 
 export type UserToolServer = components["schemas"]["UserToolServer"];
 type ToolServer = components["schemas"]["ToolServer"];

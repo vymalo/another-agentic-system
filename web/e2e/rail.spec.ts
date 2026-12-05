@@ -17,6 +17,7 @@ import {
   sectionTitles,
   threadList,
 } from "./helpers";
+import { call } from "./rpc";
 
 /*
  * The person's own list (ADR 0042, web/DESIGN.md "Layout"): Pinned, Chats and Archived in the order the
@@ -70,11 +71,9 @@ test("Pin moves a row to the top of Pinned and it stays there after a reload; Un
   const [a, b, c] = titles;
   await listOpen(page);
 
-  const request = page.waitForRequest(
-    (r) => r.method() === "PATCH" && /\/api\/threads\/[^/]+\/rail$/.test(r.url()),
-  );
+  const request = page.waitForRequest((r) => r.url().endsWith("/rpc/procedure.arrangeThread"));
   await chooseRowAction(page, a, "Pin");
-  expect((await request).postDataJSON()).toEqual({ pinned: true });
+  expect((await request).postDataJSON().body).toEqual({ pinned: true });
   await expect.poll(() => sectionTitles(page, "Pinned")).toEqual([a]);
   await expect.poll(() => sectionTitles(page, "Chats")).toEqual([c, b]);
   // the menu of a pinned row says Unpin, and focus is back on its button
@@ -113,7 +112,9 @@ test("Archive moves a row to Archived, which is closed until it is opened; Unarc
   const toggle = threadList(page).getByRole("button", { name: "Archived" });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(rowMenuButton(page, b)).toHaveCount(0);
-  const reads = page.waitForRequest((r) => /\/api\/threads\?.*archived=only/.test(r.url()));
+  const reads = page.waitForRequest(
+    (r) => r.url().endsWith("/rpc/procedure.listThreads") && r.postDataJSON().archived === "only",
+  );
   await toggle.click();
   await reads;
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -239,8 +240,8 @@ test("a list that changed under the person (the chat is gone) is read again and 
   const [a, b, c] = titles;
   await listOpen(page);
   // another tab deleted "bravo"; this page still has its row
-  const res = await page.request.delete(`/api/threads/${ids[1]}`);
-  expect(res.status()).toBe(204);
+  const res = await call(page.request, "deleteThread", { threadId: ids[1] });
+  expect(res.status()).toBe(200); // a delete answers `{}` over RPC, it was 204
   await chooseRowAction(page, b, "Pin");
   await expect.poll(() => rowTitles(page)).toEqual([c, a]);
   await expect(page.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(0);

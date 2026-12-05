@@ -5,8 +5,9 @@
  * docs/api/examples through the mock and requires the frames of `agui/<name>.agui.json`, so this
  * cannot drift from the real one unnoticed.
  */
-import type { components } from "../src/lib/api/schema";
+
 import { previewOf } from "./files";
+import type { components } from "./schema-types";
 import { UsageFold } from "./usage";
 
 type Event = components["schemas"]["Event"];

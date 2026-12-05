@@ -11,7 +11,11 @@ import { navigation } from "../src/lib/auth/navigation";
 import { completeSignIn, startSignIn } from "../src/lib/auth/sign-in";
 import { signOut } from "../src/lib/auth/sign-out";
 import { getAccessToken, sessionId } from "../src/lib/auth/tokens";
+import { overRpc } from "./rpc-client";
 import { createMockServer } from "./server";
+
+/** The mock serves the API as RPC (ADR 0124): the calls below are the routes' words, sent as their procedures. */
+const fetch = overRpc();
 
 /*
  * The web's auth module against the mock's issuer and its DPoP check, over real HTTP: what the

@@ -19,8 +19,8 @@ type Run = { messages: unknown[]; resume?: unknown; forwardedProps: Record<strin
 function runPosts(page: Page): Run[] {
   const bodies: Run[] = [];
   page.on("request", (r) => {
-    if (r.method() === "POST" && r.url().includes("/agui/agents/")) {
-      bodies.push(r.postDataJSON() as Run);
+    if (r.method() === "POST" && r.url().includes("/rpc/procedure.runAgent")) {
+      bodies.push((r.postDataJSON() as { body: Run }).body);
     }
   });
   return bodies;

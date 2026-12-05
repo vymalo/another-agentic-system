@@ -1,6 +1,5 @@
 import { AbstractAgent, type BaseEvent, EventType, type RunAgentInput } from "@ag-ui/client";
 import { MessageNotSentError } from "@assistant-ui/react";
-import createClient from "openapi-fetch";
 import { Observable, ReplaySubject, type Subscription } from "rxjs";
 import {
   OWN_CATALOG,
@@ -32,10 +31,11 @@ import {
 import { type ShareSource, sharedFileHref } from "@/features/sharing/lib/sharing";
 import type { SentTiers } from "@/features/tier/lib/sent";
 import { parseTier, TIER_KEY, TIER_PROP, type Tier } from "@/features/tier/lib/tier";
-import { problemCode, problemMessage } from "@/lib/api/client";
-import type { components, paths } from "@/lib/api/schema";
+import { problemMessage } from "@/lib/api/client";
+import type { JsonValue } from "@/lib/api/generated/chat/src/runtime";
+import { chatClient, type Frame, publicClient, RpcRefusal } from "@/lib/api/rpc";
 import { withSessionRefresh } from "@/lib/api/session-refresh";
-import type { ApiActor, ApiMention, ThreadState } from "@/lib/api/types";
+import type { ApiActor, ApiHistoryPage, ApiMention, ThreadState } from "@/lib/api/types";
 import { authenticatedFetch } from "@/lib/auth/fetch";
 import { atApi } from "@/lib/runtime-config";
 import { uuidv7 } from "@/lib/uuid";
@@ -50,7 +50,6 @@ import {
   pending,
   resolveGroup,
 } from "./live-drafts";
-import { readSse } from "./sse";
 import {
   A2UI_SURFACE,
   ACTIVITY,
@@ -80,16 +79,21 @@ import {
  *
  * `@assistant-ui/react-ag-ui` drives an `AbstractAgent`: it calls `run(input)` for a run it starts
  * and applies the events that come back. This agent serves those calls from ONE long-lived
- * connect stream per open thread (`GET /agui/threads/{id}/connect`, our extension), so a run the
+ * connect stream per open thread (`connectThread`, our extension), so a run the
  * user starts, a run another tab started and a run that was already open when the page loaded all
- * reach the runtime the same way, and a dropped connection resumes with `Last-Event-ID`.
+ * reach the runtime the same way, and a dropped connection resumes with `lastEventId`.
  *
- * - `run(input)` is `POST /agui/agents/{agentId}`, read until `RUN_STARTED` (the run was accepted),
- *   then released. The events of that run are the connect stream's, routed here by `runId`.
- * - The connect stream is read in groups. A frame with an `id:` closes a group (the orchestrator
- *   writes `id:` on the last frame of every log event, with no text message open); only whole
+ * The API is CrateStack RPC (ADR 0124): a stream is a `@stream` procedure that answers a sequence of
+ * `AguiFrame` items (`lib/api/rpc.ts`), read one at a time as they arrive. An `event` frame carries the
+ * AG-UI event (`frame.event`) that is handled here as the SSE `data:` was; a `cursor` and a `keepalive`
+ * only say the stream is alive.
+ *
+ * - `run(input)` is `runAgent`, read until `RUN_STARTED` (the run was accepted), then released. The
+ *   events of that run are the connect stream's, routed here by `runId`.
+ * - The connect stream is read in groups. A frame with an `id` closes a group (the orchestrator
+ *   writes `id` on the last frame of every log event, with no text message open); only whole
  *   groups are handed on, so a cut connection never leaves half of a message in the runtime, and
- *   the reconnect (`Last-Event-ID` = the last group) replays exactly what was not delivered.
+ *   the reconnect (`lastEventId` = the last group) replays exactly what was not delivered.
  *   Groups at or below the last delivered `seq` are dropped, whatever the server sends.
  * - A run nobody here asked for (replay of an earlier run, another tab, a webhook) becomes an
  *   `ExternalRun`. `live-runs.ts` hands each one to the runtime, in order, through `adopt()`.
@@ -121,12 +125,12 @@ import {
  * - Where a message or a turn is in the log (ADR 0029: forking and editing name events by `seq`):
  *   `seqOfUser(messageId)` is the `seq` of the event a person's message came in, and
  *   `endOfRun(runId)` the `seq` of the last event delivered for a run, which is "an event of the
- *   turn" for `POST /api/threads/{id}/fork {after}`. They are read from the groups as they are
+ *   turn" for `forkThread {after}`. They are read from the groups as they are
  *   delivered, so they hold for the replay, a live run and a reconnect alike. A message this page sent
  *   is in the log under the id its draft minted (ADR 0082, C4), not under the one the runtime gave the
  *   message it draws, so `seqOfUser` resolves the runtime's id through that binding.
  * - A shared thread (ADR 0040, `source`): a reader follows it by its link's token, the same stream
- *   over `GET /agui/shared/{token}/connect` (signed in) or `GET /agui/public/shared/{token}/connect`
+ *   over `connectSharedThread` (signed in) or `connectPublicSharedThread`
  *   (anybody). It sends nothing, and the files its artifacts name are read by the shared route of
  *   the link (`/api/shared/{token}/artifacts/{sha256}`), not by the owner's: the `href` of an
  *   artifact is rewritten from its hash, here, so the rest of the app reads a file the way it always did.
@@ -274,7 +278,7 @@ export type EarlierRead = {
 };
 
 /** A page of history as the contract says it (`HistoryPage`). */
-type HistoryPageBody = components["schemas"]["HistoryPage"];
+type HistoryPageBody = ApiHistoryPage;
 
 const metaOf = (page: HistoryPageBody): PageMeta => ({
   start: page.start,
@@ -461,7 +465,8 @@ const isUserText = (e: Ev, open: Set<string>): boolean => {
 };
 
 export class ThreadAgent extends AbstractAgent {
-  private readonly client;
+  private readonly rpc;
+  private readonly publicRpc;
   private readonly options: ThreadAgentOptions;
   private snapshot: ThreadSnapshot = {
     connection: "idle",
@@ -546,10 +551,9 @@ export class ThreadAgent extends AbstractAgent {
     // the person to sign in again, and goes on (a public reader has no session to expire: the
     // public route never answers 401, and it carries no token and opens no IndexedDB)
     const signed = (request: Request) => authenticatedFetch(request, fetchImpl);
-    this.client = createClient<paths>({
-      baseUrl: options.baseUrl ?? "",
-      fetch: options.source?.audience === "public" ? send : withSessionRefresh(signed),
-    });
+    const baseUrl = options.baseUrl ?? "";
+    this.rpc = chatClient(withSessionRefresh(signed), baseUrl);
+    this.publicRpc = publicClient(send, baseUrl);
   }
 
   // ---- the observable state (useSyncExternalStore) ------------------------------------------
@@ -637,27 +641,32 @@ export class ThreadAgent extends AbstractAgent {
     while (!signal.aborted) {
       this.patch({ connection: opened ? "reconnecting" : "connecting" });
       try {
-        const { data, response, error } = await this.openStream(this.snapshot.lastSeq, signal);
-        if (response.status === 404) {
+        // The connect stream is the one that is followed for as long as the page is open, so it is the
+        // one that can die without closing (ADR 0082, C3): two heartbeats missed and the reader lets go,
+        // and this loop reopens from the last `id` as it does when the stream ends. A run's own response
+        // is not watched: it is left at `RUN_STARTED`, and a watchdog there could turn a slow accept into
+        // a second send.
+        const frames = this.openStream(this.snapshot.lastSeq, signal, () => {
+          opened = true;
+          attempt = 0;
+          this.patch({ connection: "open", error: null });
+        });
+        for await (const frame of frames) this.onFrame(frame);
+      } catch (e) {
+        if (e instanceof RpcRefusal && e.problem.status === 404) {
           this.patch({ notFound: true, connection: "idle" });
           return;
         }
-        if (!data) throw new Error(problemMessage(error));
-        opened = true;
-        attempt = 0;
-        this.patch({ connection: "open", error: null });
-        // The connect stream is the one that is followed for as long as the page is open, so it is the
-        // one that can die without closing (ADR 0082, C3): two heartbeats missed and the reader lets go,
-        // and this loop reopens from the last `id:` as it does when the stream ends. A run's own response
-        // is not watched: it is left at `RUN_STARTED`, and a watchdog there could turn a slow accept into
-        // a second send.
-        for await (const frame of readSse(data, signal, { silenceMs: SILENCE_MS })) {
-          this.onFrame(frame.data, frame.id);
-        }
-      } catch (e) {
         // a group that could not be made whole is a reconnect, not a failure to report
         if (!signal.aborted && !(e instanceof Resync)) {
-          this.patch({ error: e instanceof Error ? e.message : String(e) });
+          this.patch({
+            error:
+              e instanceof RpcRefusal
+                ? e.problem.detail
+                : e instanceof Error
+                  ? e.message
+                  : String(e),
+          });
         }
       }
       // A cut connection: what was read after the last `id:` is discarded (the server sends it
@@ -671,38 +680,39 @@ export class ThreadAgent extends AbstractAgent {
     }
   }
 
-  /** One connect request, from `cursor` on: the owner's route, or the reader's by the link's token. */
-  private openStream(cursor: number, signal: AbortSignal) {
-    const header = cursor > 0 ? { "Last-Event-ID": String(cursor) } : {};
-    const rest = {
-      parseAs: "stream",
-      headers: { Accept: "text/event-stream" },
-      signal,
-    } as const;
+  /**
+   * One connect request, from `cursor` on (`lastEventId`, the resume point): the owner's procedure, or the reader's by the
+   * link's token. The frames come as they are read; `onOpen` is called when the stream's answer begins.
+   */
+  private openStream(
+    cursor: number,
+    signal: AbortSignal,
+    onOpen: () => void,
+  ): AsyncGenerator<Frame> {
+    const options = { signal, onOpen, silenceMs: SILENCE_MS };
+    const resume = cursor > 0 ? { lastEventId: cursor } : {};
     const source = this.options.source;
     if (!source) {
-      return this.client.GET("/agui/threads/{threadId}/connect", {
-        params: { path: { threadId: this.threadId }, header },
-        ...rest,
-      });
+      return this.rpc.frames("connectThread", { threadId: this.threadId, ...resume }, options);
     }
-    const params = { path: { token: source.token }, header };
+    const args = { token: source.token, ...resume };
     return source.audience === "public"
-      ? this.client.GET("/agui/public/shared/{token}/connect", { params, ...rest })
-      : this.client.GET("/agui/shared/{token}/connect", { params, ...rest });
+      ? this.publicRpc.frames("connectPublicSharedThread", args, options)
+      : this.rpc.frames("connectSharedThread", args, options);
   }
 
-  private onFrame(data: string, id: string | undefined) {
-    let event: Ev;
-    try {
-      const parsed: unknown = JSON.parse(data);
-      if (!isRecord(parsed) || typeof parsed.type !== "string") throw new Error("no type");
-      event = parsed as Ev;
-    } catch {
+  /**
+   * One item of a stream: an AG-UI event (with the `id` that closes its group, when it has one), or a cursor or a keep-alive,
+   * which only say the stream is alive (the silence window is measured on every item).
+   */
+  private onFrame(frame: Frame) {
+    if (frame.kind !== "event") return;
+    const event = frame.event;
+    if (!isRecord(event) || typeof event.type !== "string") {
       console.warn("Dropping an unparseable AG-UI frame");
       return;
     }
-    this.acceptFrame(event, id);
+    this.acceptFrame(event as Ev, frame.id == null ? undefined : String(frame.id));
   }
 
   /** One frame of the stream, or of a page of history, with the `id:` it came with. */
@@ -1305,7 +1315,8 @@ export class ThreadAgent extends AbstractAgent {
   /** What the page knows of the pages held once `page` is the oldest of them. */
   private viewOf(page: HistoryPageBody, earlier: boolean): HistoryView {
     const source = this.options.source;
-    const files = page.carry?.files;
+    const carried = page.carry?.files;
+    const files = Array.isArray(carried) ? (carried as Record<string, unknown>[]) : undefined;
     return {
       enabled: true,
       earlier,
@@ -1385,24 +1396,20 @@ export class ThreadAgent extends AbstractAgent {
       ...(ask.before !== undefined ? { before: ask.before } : {}),
       ...(ask.since !== undefined ? { since: ask.since } : {}),
     };
-    const rest = { headers: { Accept: "application/json" }, signal } as const;
     const source = this.options.source;
     const { data, error } = !source
-      ? await this.client.GET("/agui/threads/{threadId}/history", {
-          params: { path: { threadId: this.threadId }, query },
-          ...rest,
-        })
+      ? await this.rpc.calls.getThreadHistory({ threadId: this.threadId, ...query }, { signal })
       : source.audience === "public"
-        ? await this.client.GET("/agui/public/shared/{token}/history", {
-            params: { path: { token: source.token }, query },
-            ...rest,
-          })
-        : await this.client.GET("/agui/shared/{token}/history", {
-            params: { path: { token: source.token }, query },
-            ...rest,
-          });
+        ? await this.publicRpc.calls.getPublicSharedThreadHistory(
+            { token: source.token, ...query },
+            { signal },
+          )
+        : await this.rpc.calls.getSharedThreadHistory(
+            { token: source.token, ...query },
+            { signal },
+          );
     if (!data) throw new Error(problemMessage(error));
-    return data as HistoryPageBody;
+    return data;
   }
 
   /**
@@ -1627,64 +1634,68 @@ export class ThreadAgent extends AbstractAgent {
       }
     };
     try {
-      const { data, error, response } = await this.client.POST("/agui/agents/{agentId}", {
-        params: { path: { agentId } },
-        body: {
-          threadId: this.threadId,
-          runId: input.runId,
-          messages,
-          state: {},
-          tools: [],
-          context: [],
-          forwardedProps: {
-            ...(action
-              ? { a2uiAction: { userAction: action } }
-              : release
-                ? { [RELEASE_CHANNELS_URI]: { release } }
-                : {}),
-            // the servers of a new chat ride the run that creates it; an action carries nothing else
-            ...(tools?.length && !action ? { [TOOLS_PROP]: [...tools] } : {}),
-            // how a message sent while a run is open is delivered (ADR 0036); no member otherwise
-            ...(send ? { [SEND_PROP]: send } : {}),
-            // who the message mentions (ADR 0026), in UTF-16 code units of its text; no member when nobody
-            ...(mentions.length > 0 ? { [MENTIONS_PROP]: mentions } : {}),
-            // how much the agent may do on its own for this message (ADR 0061); no member when the person picked none
-            ...(sentTier ? { [TIER_PROP]: sentTier } : {}),
-            // the model and the effort of this message (ADR 0086); no member for an axis left alone
-            ...sentPick,
-            // the language of the page this message was written on (ADR 0085); no member when the page names no tag
-            ...sentLocale,
-            ...this.catalogProps(),
-          },
-          ...(resume && !action ? { resume } : {}),
+      const frames = this.rpc.frames(
+        "runAgent",
+        {
+          agentId,
+          body: {
+            threadId: this.threadId,
+            runId: input.runId,
+            messages,
+            state: {},
+            tools: [],
+            context: [],
+            forwardedProps: {
+              ...(action
+                ? { a2uiAction: { userAction: action } }
+                : release
+                  ? { [RELEASE_CHANNELS_URI]: { release } }
+                  : {}),
+              // the servers of a new chat ride the run that creates it; an action carries nothing else
+              ...(tools?.length && !action ? { [TOOLS_PROP]: [...tools] } : {}),
+              // how a message sent while a run is open is delivered (ADR 0036); no member otherwise
+              ...(send ? { [SEND_PROP]: send } : {}),
+              // who the message mentions (ADR 0026), in UTF-16 code units of its text; no member when nobody
+              ...(mentions.length > 0 ? { [MENTIONS_PROP]: mentions } : {}),
+              // how much the agent may do on its own for this message (ADR 0061); no member when the person picked none
+              ...(sentTier ? { [TIER_PROP]: sentTier } : {}),
+              // the model and the effort of this message (ADR 0086); no member for an axis left alone
+              ...sentPick,
+              // the language of the page this message was written on (ADR 0085); no member when the page names no tag
+              ...sentLocale,
+              ...this.catalogProps(),
+            },
+            ...(resume && !action ? { resume } : {}),
+          } as JsonValue,
         },
-        parseAs: "stream",
-        headers: { Accept: "text/event-stream" },
-        signal,
-      });
-      if (!data) {
-        throw new SendError(problemMessage(error), response.status, !!action, problemCode(error));
-      }
-      for await (const frame of readSse(data, signal)) {
-        let event: Ev;
-        try {
-          event = JSON.parse(frame.data) as Ev;
-        } catch {
-          continue;
+        { signal },
+      );
+      // The run's answer is read until `RUN_STARTED` and then let go of: the events of the run are the connect stream's. A
+      // refusal (a conflict, a closed session, a refused message) is the stream's one item, an error, thrown at the first read.
+      try {
+        for await (const frame of frames) {
+          const event = frame.kind === "event" ? frame.event : undefined;
+          if (!isRecord(event)) continue;
+          if (event.type === EventType.RUN_STARTED) {
+            this.options.mentions?.accepted();
+            // the words are the log's now: typed again, they are a new message and not a resend (ADR 0082, C4)
+            if (text !== undefined) this.draftIds.accepted(text);
+            return event as Ev;
+          }
+          if (event.type === EventType.RUN_ERROR) {
+            throw new SendError(
+              str(event.message) ?? "The run failed to start.",
+              undefined,
+              !!action,
+            );
+          }
         }
-        if (event.type === EventType.RUN_STARTED) {
-          this.options.mentions?.accepted();
-          // the words are the log's now: typed again, they are a new message and not a resend (ADR 0082, C4)
-          if (text !== undefined) this.draftIds.accepted(text);
-          return event;
+      } catch (e) {
+        if (e instanceof RpcRefusal) {
+          const { detail, status, code } = e.problem;
+          throw new SendError(detail, status, !!action, code);
         }
-        if (event.type === EventType.RUN_ERROR) {
-          throw new SendError(
-            str(event.message) ?? "The run failed to start.",
-            undefined,
-            !!action,
-          );
-        }
+        throw e;
       }
       throw new SendError("The stream ended before the run started.", undefined, !!action);
     } catch (e) {
@@ -1698,11 +1709,9 @@ export class ThreadAgent extends AbstractAgent {
     this.posting?.abort();
   }
 
-  /** `POST /api/threads/{id}/cancel`; the outcome arrives as `RUN_FINISHED{cancelled}`. */
+  /** `cancelThread`; the outcome arrives as `RUN_FINISHED{cancelled}`. */
   async cancel(): Promise<void> {
-    const { error, response } = await this.client.POST("/api/threads/{threadId}/cancel", {
-      params: { path: { threadId: this.threadId } },
-    });
+    const { error, response } = await this.rpc.calls.cancelThread({ threadId: this.threadId });
     if (!response.ok) throw new SendError(problemMessage(error), response.status);
   }
 }

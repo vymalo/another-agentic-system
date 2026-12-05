@@ -18,8 +18,8 @@ type Action = {
 function runPosts(page: Page): Action[] {
   const bodies: Action[] = [];
   page.on("request", (r) => {
-    if (r.method() === "POST" && r.url().includes("/agui/agents/")) {
-      bodies.push(r.postDataJSON() as Action);
+    if (r.method() === "POST" && r.url().includes("/rpc/procedure.runAgent")) {
+      bodies.push((r.postDataJSON() as { body: Action }).body);
     }
   });
   return bodies;
@@ -320,11 +320,13 @@ test.describe("the five kinds of question (catalog version 7)", () => {
     page,
   }) => {
     // a hand-made request: the page would not send it, so it is changed on its way out
-    await page.route("**/agui/agents/**", async (route) => {
-      const body =
+    await page.route("**/rpc/procedure.runAgent", async (route) => {
+      // the run's input is the argument `body` of the procedure
+      const call =
         route.request().method() === "POST"
-          ? (route.request().postDataJSON() as Action | null)
+          ? (route.request().postDataJSON() as { body: Action } | null)
           : null;
+      const body = call?.body;
       const action = body?.forwardedProps?.a2uiAction?.userAction;
       const context = action?.context as
         | { answers: { id: string; values: string[] }[] }
@@ -332,7 +334,7 @@ test.describe("the five kinds of question (catalog version 7)", () => {
       const first = context?.answers.find((a) => a.id === "budget");
       if (action?.surfaceId === "s1" && first) {
         first.values = ["1500"];
-        await route.continue({ postData: JSON.stringify(body) });
+        await route.continue({ postData: JSON.stringify(call) });
       } else {
         await route.continue();
       }

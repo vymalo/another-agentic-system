@@ -1,4 +1,4 @@
-/** What `GET /api/public/auth` says: the issuer the web signs in at (ADR 0054, decision 7). */
+/** What `getPublicAuth` says: the issuer the web signs in at (ADR 0054, decision 7). */
 export type BrowserAuthConfig = {
   issuer: string;
   clientId: string;

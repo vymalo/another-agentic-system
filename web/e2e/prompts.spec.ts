@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import { animationsDone, errorLine, expectNoHorizontalScroll, MOCK_URL } from "./helpers";
+import { rest } from "./rpc";
 
 /*
  * "My prompts" (ADR 0070, web/DESIGN.md "My prompts"), against the mock's prompt library, which holds the contract's own rules
@@ -38,7 +39,7 @@ const test = base.extend<{ mine: Mine }>({
       expect(res.ok, await res.clone().text()).toBe(true);
     };
     const call: Mine["call"] = (method, path, body) =>
-      fetch(`${MOCK_URL}${path}`, {
+      rest(`${MOCK_URL}${path}`, {
         method,
         headers: { "Content-Type": "application/json", Cookie: `mock-registry=${session}` },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -47,7 +48,8 @@ const test = base.extend<{ mine: Mine }>({
       call,
       seed: async (body) => {
         const res = await call("POST", "/api/prompts", body);
-        expect(res.status, await res.clone().text()).toBe(201);
+        // a procedure answers 200 for a create, it was 201
+        expect(res.status, await res.clone().text()).toBe(200);
         return (await res.json()) as { id: string; revision: string; name: string };
       },
       share: (prompts) => hook("/__mock/prompts/shared", prompts),
@@ -160,7 +162,7 @@ test("a prompt is created with two questions and listed by name; its words are i
   ]);
 
   // the words travel in one request body: not in an address, not in what the browser stores
-  expect(sentIn).toEqual(["POST /api/prompts"]);
+  expect(sentIn).toEqual(["POST /rpc/procedure.createPrompt"]);
   expect(addresses.filter((a) => a.includes(SENTINEL))).toEqual([]);
   const stores = await page.evaluate(() => [
     ...Object.entries(localStorage),
@@ -265,7 +267,8 @@ test("an edit renames a prompt and changes its text; only what changed is sent, 
   const made = await mine.seed(review());
   const patches: { revision: string; [k: string]: unknown }[] = [];
   page.on("request", (request) => {
-    if (request.method() === "PATCH") patches.push(request.postDataJSON());
+    if (request.url().endsWith("/rpc/procedure.updatePrompt"))
+      patches.push(request.postDataJSON().body);
   });
   await page.goto("/prompts");
   await rowOf(page, "Review a change")
@@ -450,7 +453,8 @@ test("a scale and a rank, which the editor cannot edit, are shown as kept and su
 
   const patches: Record<string, unknown>[] = [];
   page.on("request", (request) => {
-    if (request.method() === "PATCH") patches.push(request.postDataJSON());
+    if (request.url().endsWith("/rpc/procedure.updatePrompt"))
+      patches.push(request.postDataJSON().body);
   });
   await page.getByLabel("Title").fill("Mixed, renamed");
   await page.getByRole("button", { name: "Save changes" }).click();
@@ -486,9 +490,9 @@ test("delete asks first, sends the revision, and a stale delete is told in words
 }) => {
   const one = await mine.seed({ name: "one", title: "One", body: "x" });
   const two = await mine.seed({ name: "two", title: "Two", body: "y" });
-  const deletes: string[] = [];
+  const deletes: Record<string, unknown>[] = [];
   page.on("request", (request) => {
-    if (request.method() === "DELETE") deletes.push(request.url());
+    if (request.url().endsWith("/rpc/procedure.deletePrompt")) deletes.push(request.postDataJSON());
   });
   await page.goto("/prompts");
   await rowOf(page, "One").getByRole("button", { name: "Delete “One”" }).click();
@@ -511,7 +515,7 @@ test("delete asks first, sends the revision, and a stale delete is told in words
   await expect(page.getByRole("alertdialog")).toContainText(
     "It was changed since you opened this page",
   );
-  expect(deletes.at(-1)).toContain(`/api/prompts/${two.id}?revision=${two.revision}`);
+  expect(deletes.at(-1)).toMatchObject({ promptId: two.id, revision: two.revision });
   // the list was read again: the row is what the other tab made it, and the dialog is still there to decide again
   await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
   await expect(rowOf(page, "Two, renamed")).toBeVisible();
@@ -520,7 +524,7 @@ test("delete asks first, sends the revision, and a stale delete is told in words
   await rowOf(page, "One").getByRole("button", { name: "Delete “One”" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(rowOf(page, "One")).toHaveCount(0);
-  expect(deletes.at(-1)).toContain(`/api/prompts/${one.id}?revision=${one.revision}`);
+  expect(deletes.at(-1)).toMatchObject({ promptId: one.id, revision: one.revision });
 });
 
 test("a prompt is shared with everyone and with roles; the row says who can read it, and only the audience is sent", async ({
@@ -531,7 +535,8 @@ test("a prompt is shared with everyone and with roles; the row says who can read
   const made = await mine.seed(review());
   const patches: Record<string, unknown>[] = [];
   page.on("request", (request) => {
-    if (request.method() === "PATCH") patches.push(request.postDataJSON());
+    if (request.url().endsWith("/rpc/procedure.updatePrompt"))
+      patches.push(request.postDataJSON().body);
   });
   await page.goto("/prompts");
   const row = rowOf(page, "Review a change");
@@ -733,7 +738,7 @@ test("at the limit New prompt goes away with the reason, and too_many_prompts fr
   mine,
 }) => {
   test.setTimeout(120_000);
-  const config = (await (await fetch(`${MOCK_URL}/api/config`)).json()) as {
+  const config = (await (await rest(`${MOCK_URL}/api/config`)).json()) as {
     prompts: { limit: number };
   };
   const limit = config.prompts.limit;
@@ -768,8 +773,8 @@ test("a 503 on the first read offers Try again; on a later read the list stays w
 }) => {
   await mine.seed({ name: "kept", title: "Kept", body: "x" });
   let down = true;
-  await page.route(/\/api\/prompts(\?.*)?$/, (route) =>
-    down && route.request().method() === "GET"
+  await page.route("**/rpc/procedure.listPrompts", (route) =>
+    down
       ? route.fulfill({
           status: 503,
           contentType: "application/problem+json",
@@ -819,9 +824,10 @@ test("without prompts in the configuration there is no menu item and the page sa
 
   const asked: string[] = [];
   page.on("request", (request) => {
-    if (new URL(request.url()).pathname.startsWith("/api/prompts")) asked.push(request.url());
+    if (/\/rpc\/procedure\.\w*Prompt\w*$/.test(new URL(request.url()).pathname))
+      asked.push(request.url());
   });
-  await page.route("**/api/config", async (route) => {
+  await page.route("**/rpc/procedure.getConfig", async (route) => {
     const res = await route.fetch();
     const body = (await res.json()) as Record<string, unknown>;
     delete body.prompts;

@@ -12,9 +12,10 @@ import {
   unquoted,
   WORDS,
 } from "../src/features/chat/lib/thread-markdown";
-import type { components } from "../src/lib/api/schema";
 import { postRun } from "./agui-client";
 import { readContract } from "./contract-page";
+import { overRpc } from "./rpc-client";
+import type { components } from "./schema-types";
 import { createMockServer } from "./server";
 import {
   GOLDEN_AT,
@@ -24,6 +25,9 @@ import {
   updateGolden,
 } from "./thread-markdown-golden";
 import { HAND } from "./thread-markdown-vectors";
+
+/** The mock serves the API as RPC (ADR 0124): the calls below are the routes' words, sent as their procedures. */
+const fetch = overRpc();
 
 /**
  * The conformance vectors of docs/api/thread-markdown-v1.md, in `docs/api/examples/thread-markdown/`: each `<name>.export.json`

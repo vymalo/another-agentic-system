@@ -86,8 +86,8 @@ export function useFork(parentId: string | null): Forker {
       const id = attempt.current?.key === key ? attempt.current.id : uuidv7();
       attempt.current = { key, id };
       try {
-        const { data, error: problem } = await api.POST("/api/threads/{threadId}/fork", {
-          params: { path: { threadId: parentId } },
+        const { data, error: problem } = await api.forkThread({
+          threadId: parentId,
           body: bodyOf(request, id),
         });
         if (!data) {

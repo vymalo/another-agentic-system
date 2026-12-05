@@ -53,9 +53,9 @@ export function useAgents(enabled: boolean): AgentsView {
     if (!loadedOnce.current) setLoading(true);
     lastRead.current = Date.now();
     Promise.all([
-      api.GET("/api/agents"),
+      api.listAgents({}),
       // the registry's state is a hint: failing to get it must not take the list with it
-      api.GET("/api/registry").catch(() => undefined),
+      api.getRegistry({}).catch(() => undefined),
     ])
       .then(([list, status]) => {
         if (cancelled) return;

@@ -4,7 +4,7 @@
   "files": {
     "includes": [
       "**",
-      "!src/lib/api/schema.d.ts",
+      "!src/lib/api/generated",
       "!.next",
       "!.next-session",
       "!.next-browser",

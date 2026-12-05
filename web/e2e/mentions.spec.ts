@@ -71,7 +71,8 @@ function posted(page: Page) {
     forwardedProps: Record<string, unknown>;
   }[] = [];
   page.on("request", (r) => {
-    if (r.method() === "POST" && /\/agui\/agents\//.test(r.url())) bodies.push(r.postDataJSON());
+    if (r.method() === "POST" && r.url().includes("/rpc/procedure.runAgent"))
+      bodies.push(r.postDataJSON().body);
   });
   return bodies;
 }
@@ -203,7 +204,7 @@ test("the warning follows the addressed agent's card: it will not be told, it ca
 });
 
 test("a card that cannot be read is 'could not check', never 'can'", async ({ page }) => {
-  await page.route("**/agui/agents/reviewer/capabilities", (route) =>
+  await page.route("**/rpc/procedure.getAgentCapabilities", (route) =>
     route.fulfill({ status: 500, contentType: "application/problem+json", body: "{}" }),
   );
   await finished(page, "Reviewer");

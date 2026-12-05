@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { call } from "../e2e/rpc";
 import { badge, callsFor, conversation, resetDb, startThread, threadId } from "./helpers";
 
 /*
@@ -6,7 +7,7 @@ import { badge, callsFor, conversation, resetDb, startThread, threadId } from ".
  * agents: the edit is a new thread that copies the log before the message and holds the new words,
  * its agent is told the conversation up to there (the history of the fork) and then the new
  * message, in a context of its own, and the two versions are siblings of one message in
- * `GET /api/threads/{id}/branches`. The thread list leaves the edit out unless it is asked for.
+ * `listBranches`. The thread list leaves the edit out unless it is asked for.
  */
 
 test.beforeEach(resetDb);
@@ -67,14 +68,14 @@ test("an edit is a new thread whose agent is told the conversation up to the mes
 
   // the server says the two threads are the versions of one message, the original first
   const branches = (await (
-    await page.request.get(`/api/threads/${edit}/branches`)
+    await call(page.request, "listBranches", { threadId: edit })
   ).json()) as Branches;
   expect(branches.root).toBe(parent);
   expect(branches.points).toHaveLength(1);
   expect(branches.points[0]?.index).toBe(1);
   expect(branches.points[0]?.siblings.map((s) => s.threadId)).toEqual([parent, edit]);
   const original = (await (
-    await page.request.get(`/api/threads/${parent}/branches`)
+    await call(page.request, "listBranches", { threadId: parent })
   ).json()) as Branches;
   expect(original.points[0]?.index).toBe(0);
 
@@ -89,11 +90,11 @@ test("an edit is a new thread whose agent is told the conversation up to the mes
   await expect(picker(message(page, "echo second"))).toContainText("1/2");
 
   // the thread list shows the conversation once; the edit is there when the list is asked for edits
-  const listed = (await (await page.request.get("/api/threads")).json()) as ListedThread[];
+  const listed = (await (await call(page.request, "listThreads")).json()) as ListedThread[];
   expect(listed.map((t) => t.id)).toContain(parent);
   expect(listed.map((t) => t.id)).not.toContain(edit);
   const all = (await (
-    await page.request.get("/api/threads?branches=include")
+    await call(page.request, "listThreads", { branches: "include" })
   ).json()) as ListedThread[];
   expect(all.find((t) => t.id === edit)?.forkedFrom?.kind).toBe("edit");
 });

@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { components } from "../src/lib/api/schema";
+import type { components } from "./schema-types";
 
 type ThreadExport = components["schemas"]["ThreadExport"];
 

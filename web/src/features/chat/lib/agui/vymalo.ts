@@ -394,7 +394,7 @@ export type AskContent = WithActor<{
  */
 export type SuggestionsContent = WithActor<{ job: number; suggestions: string[] }>;
 
-/** `job` of a `STATE_SNAPSHOT` and of `Thread` (chat-api.yaml, `ThreadJob`): only under a gate. */
+/** `job` of a `STATE_SNAPSHOT` and of `Thread` (`orchestrator/schema/chat`, `ThreadJob`): only under a gate. */
 export type JobView = {
   /** Which job of the thread this is; present from job 2 (ADR 0020), absent means job 1. */
   number?: number;

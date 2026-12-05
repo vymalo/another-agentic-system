@@ -5,7 +5,7 @@ import { ORCH, ORCH_SCRIPT, orchestratorEnv, WEB } from "./e2e-system/env";
 /**
  * The chat surface against the REAL orchestrator: the `orchestrator` binary on Postgres, the
  * scripted fake agents of `orch-fake-agent`, and the production build of the app whose
- * `/api/*` rewrite points at the orchestrator. Nothing here is a mock of the contract.
+ * `/rpc/*` and `/api/*` rewrites point at the orchestrator. Nothing here is a mock of the contract.
  *
  * Identity plays oauth2-proxy: every request of the browser context carries
  * `X-Auth-Request-Email`, and `AUTH_DEV_USER` is unset on the orchestrator.
