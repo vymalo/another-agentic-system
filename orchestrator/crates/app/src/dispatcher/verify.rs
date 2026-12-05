@@ -204,6 +204,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             let handle = TaskHandle {
                 endpoint: endpoint.clone(),
                 task_id,
+                person: self.app.person_stamp(row.thread_id).await?,
             };
             if let Err(e) = self.app.ports().agents().cancel(&handle).await {
                 tracing::debug!(id = %row.id, error = %report(&e), "the verifier did not cancel");
@@ -273,6 +274,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             locale: None,
             pick: None,
             signed_prompt,
+            person: self.app.person_stamp(v.thread).await?,
         };
         self.app.record_agent_build(v.thread, &v.endpoint).await;
         match self.app.ports().agents().send_stream(request).await {
@@ -302,7 +304,13 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// Looks for the task an earlier claim may have started for this row's message.
     async fn find_sent(&self, v: &Verification) -> Result<Option<String>, AgentError> {
         // The message named no context, so it is looked for by its id alone.
-        self.find_by_message(&v.endpoint, None, &v.row).await
+        let person = self
+            .app
+            .person_stamp(v.thread)
+            .await
+            .map_err(|e| AgentError::unreachable(format!("the person cannot be read: {e}")))?;
+        self.find_by_message(&v.endpoint, person.as_ref(), None, &v.row)
+            .await
     }
 
     /// Reads the verifier's stream until its task ends its turn. With `mark_first`, the first
@@ -376,6 +384,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         let handle = TaskHandle {
             endpoint: v.endpoint.clone(),
             task_id,
+            person: self.app.person_stamp(v.thread).await?,
         };
         match self.app.ports().agents().resubscribe(&handle).await {
             Ok(stream) => match self.verifier_stream(v, stream, false, answer).await? {
@@ -484,6 +493,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     let handle = TaskHandle {
                         endpoint: v.endpoint.clone(),
                         task_id,
+                        person: self.app.person_stamp(v.thread).await?,
                     };
                     if let Err(e) = self.app.ports().agents().cancel(&handle).await {
                         tracing::debug!(id = %v.row.id, error = %report(&e), "the verifier did not cancel");

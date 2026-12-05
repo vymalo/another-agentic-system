@@ -17,6 +17,7 @@ agents:
   - id: mock-coder
     name: Mock coder
     cardUrl: "http://mock-agent:8080/.well-known/agent-card.json"
+    wire: a2a
     tokenEnv: CODER_A2A_TOKEN
 externalSecrets:
   enabled: false

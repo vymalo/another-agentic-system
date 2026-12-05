@@ -431,10 +431,13 @@ async fn a_signed_fork_and_edit_are_accepted_and_the_envelope_and_binding_reach_
     let fork_id = ThreadId(Uuid::parse_str(&fork).unwrap());
     assert_eq!(
         h.delegated_envelope(fork_id).await,
-        Some(Some(SignedPrompt::new(
-            signed.clone(),
-            binding_of(parent, "msg-fork", "hello").to_b64u()
-        ))),
+        Some(Some(
+            SignedPrompt::new(
+                signed.clone(),
+                binding_of(parent, "msg-fork", "hello").to_b64u()
+            )
+            .with_message(Value::String("hello".to_owned()), None)
+        )),
         "the envelope and its binding did not reach the delegation"
     );
 
@@ -453,10 +456,13 @@ async fn a_signed_fork_and_edit_are_accepted_and_the_envelope_and_binding_reach_
     let edit_id = ThreadId(Uuid::parse_str(&edit).unwrap());
     assert_eq!(
         h.delegated_envelope(edit_id).await,
-        Some(Some(SignedPrompt::new(
-            signed_edit.clone(),
-            binding_of(parent, "msg-edit", "hello again").to_b64u()
-        ))),
+        Some(Some(
+            SignedPrompt::new(
+                signed_edit.clone(),
+                binding_of(parent, "msg-edit", "hello again").to_b64u()
+            )
+            .with_message(Value::String("hello again".to_owned()), None)
+        )),
         "an edit's envelope and binding did not reach the delegation"
     );
 
@@ -574,10 +580,10 @@ async fn a_client_that_is_not_listed_carries_an_envelope_only_with_its_binding()
     assert_eq!(
         h.delegated_envelope(ThreadId(Uuid::parse_str(&fork).unwrap()))
             .await,
-        Some(Some(SignedPrompt::new(
-            signed,
-            binding_of(parent, "msg-web", "hello").to_b64u()
-        )))
+        Some(Some(
+            SignedPrompt::new(signed, binding_of(parent, "msg-web", "hello").to_b64u())
+                .with_message(Value::String("hello".to_owned()), None)
+        ))
     );
     // an envelope that does not cover the request, or has no message id to bind, is dropped: the
     // fork is made and the agent is sent no envelope, never one without its binding

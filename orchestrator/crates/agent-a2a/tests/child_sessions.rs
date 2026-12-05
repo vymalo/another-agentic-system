@@ -69,6 +69,7 @@ fn request(ep: &AgentEndpoint, text: &str) -> SendRequest {
         locale: None,
         pick: None,
         signed_prompt: None,
+        person: None,
     }
 }
 
@@ -231,6 +232,7 @@ async fn a_resubscribe_a_get_and_a_cancel_activate_it_when_the_card_lists_it() {
     let handle = TaskHandle {
         endpoint: ep.clone(),
         task_id: task,
+        person: None,
     };
     drop(client.resubscribe(&handle).await.unwrap());
     client.get_task(&handle).await.unwrap();
@@ -268,6 +270,7 @@ async fn a_cancel_of_a_card_that_lists_it_badly_activates_nothing() {
     let handle = TaskHandle {
         endpoint: ep,
         task_id: task,
+        person: None,
     };
     client.cancel(&handle).await.unwrap();
     assert!(!lists(fake.rpc_extensions("cancel_task").last().unwrap()));
@@ -673,6 +676,7 @@ async fn news_nobody_asked_for_is_dropped_on_every_road() {
         let handle = TaskHandle {
             endpoint: ep.clone(),
             task_id: envs[0].task_id.clone(),
+            person: None,
         };
         let polled = client.get_task(&handle).await.unwrap();
         assert!(
@@ -687,6 +691,7 @@ async fn news_nobody_asked_for_is_dropped_on_every_road() {
             .cancel(&TaskHandle {
                 endpoint: ep.clone(),
                 task_id: slow,
+                person: None,
             })
             .await
             .unwrap();
@@ -726,7 +731,7 @@ async fn a_list_of_a_child_context_is_activated_like_a_get() {
     let child = format!("ctx-1/s/{session}");
     assert_eq!(
         client
-            .find_task_by_message(&ep, Some(&child), "m-x")
+            .find_task_by_message(&ep, None, Some(&child), "m-x")
             .await
             .unwrap(),
         None
@@ -736,7 +741,7 @@ async fn a_list_of_a_child_context_is_activated_like_a_get() {
     // the card withdrew it: the agent refuses a child context, and so the adapter says it
     fake.set_child_sessions(None);
     let refused = client
-        .find_task_by_message(&ep, Some(&child), "m-x")
+        .find_task_by_message(&ep, None, Some(&child), "m-x")
         .await
         .unwrap_err();
     assert!(matches!(refused, AgentError::Rejected(_)), "{refused:?}");
@@ -744,7 +749,7 @@ async fn a_list_of_a_child_context_is_activated_like_a_get() {
     // a parent context is listed with or without it
     assert_eq!(
         client
-            .find_task_by_message(&ep, Some("ctx-1"), "m-x")
+            .find_task_by_message(&ep, None, Some("ctx-1"), "m-x")
             .await
             .unwrap(),
         None
@@ -766,6 +771,7 @@ async fn a_cancel_of_a_round_needs_the_activation_and_stops_the_round() {
     let handle = TaskHandle {
         endpoint: ep.clone(),
         task_id: format!("{}-s1", parent[0].task_id),
+        person: None,
     };
     // withdrawn: the agent refuses, the round is untouched
     fake.set_child_sessions(None);
@@ -802,6 +808,7 @@ async fn a_close_that_waits_is_said_by_the_round_and_a_session_that_is_not_kept_
     let handle = TaskHandle {
         endpoint: ep.clone(),
         task_id: format!("{}-s1", parent[0].task_id),
+        person: None,
     };
     let round = client.get_task(&handle).await.unwrap();
     let Some(SessionNews::OfRound(report)) = round.envelopes.first().and_then(news) else {
@@ -858,6 +865,7 @@ async fn a_round_says_its_own_session_and_is_followed_to_its_end() {
     let handle = TaskHandle {
         endpoint: ep.clone(),
         task_id: session.clone(),
+        person: None,
     };
     let stream = client.resubscribe(&handle).await.unwrap();
     fake.release_gate();
@@ -921,6 +929,7 @@ async fn a_round_of_a_card_that_no_longer_lists_it_is_refused() {
     let handle = TaskHandle {
         endpoint: ep,
         task_id: format!("{}-s1", parent[0].task_id),
+        person: None,
     };
     fake.set_child_sessions(None);
     let Err(refused) = client.resubscribe(&handle).await else {

@@ -10,20 +10,24 @@
 - id: mock-coder
   name: Mock coder
   cardUrl: http://127.0.0.1:8081/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
 - id: mock-coder-gated
   name: Mock coder (gated)
   cardUrl: http://127.0.0.1:8081/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
   gate:
     require: [agent-checks]
 - id: verifier
   name: Mock verifier
   cardUrl: http://127.0.0.1:8083/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
 - id: mock-coder-verified
   name: Mock coder (verified)
   cardUrl: http://127.0.0.1:8081/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
   gate:
     require: [verifier]
@@ -31,4 +35,5 @@
 - id: mock-coder-releases
   name: Mock coder (releases)
   cardUrl: http://127.0.0.1:8082/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN

@@ -269,7 +269,7 @@ The agents of the orchestrator's agents file, as a YAML list: `agents`, and with
 {{- range .Values.agents -}}{{- if eq (toString .id) "browser" -}}{{- $listed = true -}}{{- end -}}{{- end -}}
 {{- if not $listed -}}
 {{- $card := printf "http://%s:8080/.well-known/agent-card.json" (include "agentic.svcHost" (dict "root" . "component" "browser")) -}}
-{{- $agents = append $agents (dict "id" "browser" "name" "Browser" "cardUrl" $card "tokenEnv" .Values.browser.tokenEnv) -}}
+{{- $agents = append $agents (dict "id" "browser" "name" "Browser" "cardUrl" $card "wire" "a2a" "tokenEnv" .Values.browser.tokenEnv) -}}
 {{- end -}}
 {{- end -}}
 {{- toYaml $agents -}}

@@ -55,6 +55,7 @@ fn request(ep: &AgentEndpoint, text: &str) -> SendRequest {
         locale: None,
         pick: None,
         signed_prompt: None,
+        person: None,
     }
 }
 
@@ -254,6 +255,7 @@ async fn a_resubscribe_asks_again_when_the_card_lists_the_extension() {
     let handle = TaskHandle {
         endpoint: ep.clone(),
         task_id: task,
+        person: None,
     };
     let again = client.resubscribe(&handle).await.unwrap();
     drop(again);
@@ -363,6 +365,7 @@ async fn a_poll_gets_the_stated_text_under_the_key_of_the_stream_and_no_chunk() 
         .get_task(&TaskHandle {
             endpoint: ep,
             task_id: task.clone(),
+            person: None,
         })
         .await
         .unwrap();
