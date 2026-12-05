@@ -1,8 +1,8 @@
 # orch-leaf
 
-The orchestrator's own signing leaf ([ADR 0126](../../../docs/architecture/09-architecture-decisions.md), adam-rs ADR 0110): a
-certificate of kind `orchestrator` for a key that the process makes in memory, and the signing of the calls it makes in its own name.
-It is a thin layer over the public `adam-leaf` and `adam-cose-stream` crates, so that the orchestrator's crates share one holder.
+The orchestrator's own signing leaf ([ADR 0126](../../../docs/architecture/09-architecture-decisions.md), adam-rs ADR 0110). It is a
+certificate of kind `orchestrator` for a key that the process makes in memory. The crate also signs the calls the process makes in its own
+name. It is a thin layer over the public `adam-leaf` and `adam-cose-stream` crates, so the orchestrator's crates share one holder.
 
 | Item | What |
 |---|---|
@@ -15,19 +15,23 @@ It is a thin layer over the public `adam-leaf` and `adam-cose-stream` crates, so
 
 ## The key
 
-The key is made in memory by `adam-leaf` (Ed25519), never written to a file or to the environment, and has no accessor for its private
-half. A log line names the `kid`, never a key, a token or a body. The `files` source is for tests and for operators with their own
-tooling: it reads a key from a file, so a deployment uses `issuer`.
+`adam-leaf` makes the key (Ed25519) in memory. It never writes the key to a file or to the environment, and it has no accessor for the
+private half. A log line names the `kid`, never a key, a token or a body. The `files` source is for tests and for operators with their
+own tooling. It reads a key from a file, so a deployment uses `issuer`.
 
 ## Where it sits
 
-Depends on `adam-leaf` and `adam-cose-stream` (git dependencies on `vaam-apps/adam-stream`, pinned by full commit sha beside the adam-rs crates),
-`base64`, `url`, `thiserror`, `tokio` and `tracing`; on no other crate of the workspace. Used by
-[`orch-model-openai`](../model-openai/README.md), which signs each utility model call with it, and by the binary.
+The crate depends on `adam-leaf` and `adam-cose-stream`, git dependencies on `vaam-apps/adam-stream`. They are pinned by full commit
+sha beside the adam-rs crates. It also uses `base64`, `url`, `thiserror`, `tokio` and `tracing`, and no other crate of the workspace.
+[`orch-model-openai`](../model-openai/README.md) uses it to sign each utility model call, and so does the binary.
 
 ## Tests
 
-`cargo test -p orch-leaf`: a call signed as a single message and as a stream verifies with `adam_cose_stream` under the leaf's key, and
-fails under another key, path or method; each call has a fresh nonce; `exp` never passes the leaf's end; a missing or ended leaf is not ready
-and signs nothing; and after a start from memory no private key is in the environment or on disk. The feature `testkit` has `TestLeaf`
-(a key and a certificate written by hand, for the `files` source) and an in-memory source, for the tests of the crates that sign.
+`cargo test -p orch-leaf` covers these points.
+
+- A call signed as a single message and as a stream verifies with `adam_cose_stream` under the leaf's key. It fails under another key, path or method.
+- Each call has a fresh nonce, and `exp` never passes the leaf's end.
+- A missing or ended leaf is not ready and signs nothing.
+- After a start from memory, no private key is in the environment or on disk.
+
+The feature `testkit` has `TestLeaf`, a key and a certificate written by hand for the `files` source. It also has an in-memory source. They serve the tests of the crates that sign.
