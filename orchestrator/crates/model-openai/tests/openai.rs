@@ -361,6 +361,8 @@ async fn a_request_with_no_envelope_or_no_binding_is_not_sent() {
     half.signed_prompt = Some(orch_core::SignedPrompt {
         envelope: SECRET.to_owned().into(),
         binding: None,
+        content: None,
+        forwarded_props: None,
     });
     for ask in [none, half] {
         let err = m.complete(&ask).await.unwrap_err();

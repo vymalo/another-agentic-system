@@ -33,4 +33,4 @@ For agents. The page for people is [schedules](../../../docs/api/schedules-v1.md
 | Reserved page path | `/schedules` in `RESERVED_PATHS` (`api/src/oauth.rs`) and `CLIENT_METADATA_RESERVED_PATHS` (`config/src/rules.rs`) | `the_reserved_paths_cover_what_the_edges_and_the_web_serve` (`bin/orchestrator/src/config/file.rs`) |
 | Screens | `web/e2e/__screens__/*-schedules-*.png` (`pnpm screens`) | `tools/docs-check` reads the embeds |
 
-**Gap, open:** the AG-UI projection (`agui-projection/src/vocab.rs`, `user_message_metadata`) does not write the message's `origin`. The web reads `vymalo.origin` (`ORIGIN_KEY` in `features/chat/lib/agui/vymalo.ts`) and the mock writes it, so the badge is built and tested on the mock only. The orchestrator side is one `metadata.insert` there plus a golden; until then the key name is the web's proposal.
+The AG-UI projection writes the message's origin: `user_message_metadata` in `agui-projection/src/vocab.rs` sets `vymalo.origin` (`ORIGIN_KEY`) when it is not the chat. Held by `a_scheduled_user_message_shows_its_origin_in_its_start_metadata` (`tests/projection.rs`).

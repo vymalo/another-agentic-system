@@ -38,6 +38,7 @@ fn request(endpoint: &AgentEndpoint, context: &str, text: &str) -> SendRequest {
         locale: None,
         pick: None,
         signed_prompt: None,
+        person: None,
     }
 }
 
@@ -93,7 +94,8 @@ async fn the_local_and_the_remote_path_give_the_same_envelopes() {
         AgentId::new("echo"),
         format!("{base}/.well-known/agent-card.json"),
         Some("parity-token".to_owned()),
-    );
+    )
+    .on_wire(orch_ports::Wire::A2a);
     let a = drain(&local, request(&local_ep, "ctx-local", "hello parity")).await;
     let b = drain(&remote, request(&remote_ep, "ctx-remote", "hello parity")).await;
 

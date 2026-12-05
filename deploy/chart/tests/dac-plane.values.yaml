@@ -10,12 +10,14 @@ agents:
   - id: coder
     name: Adam
     cardUrl: "http://coder.{{ .Release.Namespace }}.svc:8080/.well-known/agent-card.json"
+    wire: a2a
     tokenEnv: CODER_A2A_TOKEN
     gate:
       require: [agent-checks]
   - id: chat
     name: Chat
     cardUrl: "http://{{ include \"agentic.fullname\" . }}-chat.{{ .Release.Namespace }}.svc:8080/.well-known/agent-card.json"
+    wire: a2a
     tokenEnv: CHAT_A2A_TOKEN
 orchestrator:
   dacPlaneProvisioner:

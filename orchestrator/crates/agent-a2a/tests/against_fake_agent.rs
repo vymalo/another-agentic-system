@@ -29,7 +29,7 @@ async fn agent() -> FakeAgent {
 
 /// `ep` moved to another card URL (no bearer).
 fn at(ep: &AgentEndpoint, card_url: impl Into<String>) -> AgentEndpoint {
-    AgentEndpoint::a2a(ep.id.clone(), card_url, None)
+    AgentEndpoint::a2a(ep.id.clone(), card_url, None).on_wire(orch_ports::Wire::A2a)
 }
 
 fn request(ep: &AgentEndpoint, text: &str) -> SendRequest {
@@ -52,6 +52,7 @@ fn request(ep: &AgentEndpoint, text: &str) -> SendRequest {
         locale: None,
         pick: None,
         signed_prompt: None,
+        person: None,
     }
 }
 
@@ -79,6 +80,7 @@ fn handle(ep: &AgentEndpoint, task_id: &str) -> TaskHandle {
     TaskHandle {
         endpoint: ep.clone(),
         task_id: task_id.to_owned(),
+        person: None,
     }
 }
 
@@ -693,19 +695,19 @@ async fn find_task_by_message_uses_list_tasks() {
     let task = envs[0].task_id.clone();
 
     assert_eq!(
-        c.find_task_by_message(&ep, Some("ctx-1"), "msg-echo-find")
+        c.find_task_by_message(&ep, None, Some("ctx-1"), "msg-echo-find")
             .await
             .unwrap(),
         Some(task)
     );
     assert_eq!(
-        c.find_task_by_message(&ep, Some("ctx-1"), "unknown")
+        c.find_task_by_message(&ep, None, Some("ctx-1"), "unknown")
             .await
             .unwrap(),
         None
     );
     assert_eq!(
-        c.find_task_by_message(&ep, Some("other-ctx"), "msg-echo-find")
+        c.find_task_by_message(&ep, None, Some("other-ctx"), "msg-echo-find")
             .await
             .unwrap(),
         None
@@ -863,6 +865,7 @@ async fn a_local_endpoint_is_unsupported_on_every_operation() {
     let task = TaskHandle {
         endpoint: ep.clone(),
         task_id: "t1".to_owned(),
+        person: None,
     };
     let is_unsupported = |e: AgentError| {
         assert!(matches!(e, AgentError::Unsupported(_)), "{e:?}");
@@ -875,7 +878,7 @@ async fn a_local_endpoint_is_unsupported_on_every_operation() {
     is_unsupported(client.cancel(&task).await.unwrap_err());
     is_unsupported(
         client
-            .find_task_by_message(&ep, Some("ctx-1"), "m1")
+            .find_task_by_message(&ep, None, Some("ctx-1"), "m1")
             .await
             .unwrap_err(),
     );

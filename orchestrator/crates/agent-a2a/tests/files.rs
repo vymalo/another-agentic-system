@@ -49,6 +49,7 @@ fn request(ep: &AgentEndpoint, text: &str) -> SendRequest {
         locale: None,
         pick: None,
         signed_prompt: None,
+        person: None,
     }
 }
 
@@ -182,6 +183,7 @@ async fn a_url_on_the_list_is_fetched_and_arrives_like_a_raw_part() {
         .get_task(&TaskHandle {
             endpoint: ep,
             task_id: task,
+            person: None,
         })
         .await
         .unwrap();

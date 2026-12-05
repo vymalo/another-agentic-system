@@ -1034,6 +1034,11 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if hasKey $ids $a.id -}}{{- fail (printf "agents: the id %q is listed twice" $a.id) -}}{{- end -}}
 {{- $_ := set $ids $a.id true -}}
 {{- if not (tpl (toString ($a.cardUrl | default "")) $) -}}{{- fail (printf "agents[%d] (%s): cardUrl is required" $i $a.id) -}}{{- end -}}
+{{- /* The wire of each agent (ADR 0126): `compact` (the default) needs the orchestrator's leaf and takes no bearer. */ -}}
+{{- $wire := toString ($a.wire | default "compact") -}}
+{{- if not (has $wire (list "compact" "a2a")) -}}{{- fail (printf "agents[%d] (%s): wire must be compact or a2a, got %q" $i $a.id $wire) -}}{{- end -}}
+{{- if and (eq $wire "compact") $a.tokenEnv -}}{{- fail (printf "agents[%d] (%s): tokenEnv applies to wire: a2a only: a compact agent is called with the orchestrator's own signature and takes no bearer" $i $a.id) -}}{{- end -}}
+{{- if and (eq $wire "compact") (not $.Values.orchestrator.leaf.enabled) -}}{{- fail (printf "agents[%d] (%s): wire compact needs orchestrator.leaf.enabled: the orchestrator signs each call with its own leaf (set wire: a2a for an agent that is not ours)" $i $a.id) -}}{{- end -}}
 {{- if $a.tokenEnv -}}
 {{- if not (hasKey $.Values.externalSecrets.agentTokens $a.tokenEnv) -}}
 {{- fail (printf "agents[%d] (%s): tokenEnv %s has no property in externalSecrets.agentTokens" $i $a.id $a.tokenEnv) -}}

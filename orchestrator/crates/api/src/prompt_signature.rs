@@ -69,10 +69,15 @@ pub fn check_prompt_signature(
                      {MAX_BINDING_LEN} bytes"
                 )));
             }
-            Ok(Some(SignedPrompt::new(
-                checked.envelope.to_owned(),
-                binding_of(&checked.binding),
-            )))
+            let signed =
+                SignedPrompt::new(checked.envelope.to_owned(), binding_of(&checked.binding));
+            // what the envelope covers goes with it, verbatim: the agent recomputes `p` from it (ADR 0126)
+            Ok(Some(match intake.received {
+                Some(received) => {
+                    signed.with_message(received.content.clone(), received.forwarded_props.cloned())
+                }
+                None => signed,
+            }))
         }
         // a client that is not listed is never refused: its envelope is dropped, and an absent one
         // is no envelope

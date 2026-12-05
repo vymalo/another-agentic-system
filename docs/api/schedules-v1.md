@@ -84,6 +84,6 @@ The web's **My schedules** page (in the account menu) lists a person's schedules
 
 *A refusal under its field, from the web's mock server.*
 
-The thread labels a message that a schedule sent with a small **Scheduled** badge. The web reads `metadata["vymalo.origin"] = "schedule"` on the message's `TEXT_MESSAGE_START`. *Unverified*: the orchestrator's AG-UI projection does not write that member yet, so no real message is labelled until it does; the mock writes it.
+The thread labels a message that a schedule sent with a small **Scheduled** badge. The web reads `metadata["vymalo.origin"] = "schedule"` on the message's `TEXT_MESSAGE_START`. The orchestrator's AG-UI projection writes that member for a message a schedule fired, and for an MCP client's (`mcp`); the chat's have none.
 
 For agents: [schedules](../../.agents/docs/api/schedules-v1.md).

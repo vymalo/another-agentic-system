@@ -97,6 +97,15 @@ price of each line, and a total that says whether it is complete. A `sandbox` th
 `devcontainer`) is never priced and makes the total incomplete: not measured is not zero. Prices are not in the ledger and not in this
 contract: they are the deployment's, applied when the month is read.
 
+## Verified and unverified (2026-12-05, `urgency`)
+
+- *Verified 2026-12-05* by reading adam-rs at `677692c1`. The sources are `crates/adam-a2a-runtime/src/usage.rs` (`urgency_report` and its
+  three tests), `crates/adam-model/src/urgency.rs` (the `as_str` of `Urgency`, `Mechanism` and `Downgrade`) and `docs/reference/extensions.md`
+  (the Usage row). The member and its words are those of section 3. An interactive call has no member, and the card does not change.
+- *Verified 2026-12-05* by a test (`a_report_with_an_urgency_member_is_read_and_the_member_is_ignored` in `orchestrator/crates/a2a-mapping`):
+  a report with the member reads as the same report without it.
+- *Unverified*: a real agent run that serves a deferred or bulk call, end to end through this stack (no mock sends the member).
+
 ## Verified and unverified (2026-10-27, `sandbox`)
 
 - *Verified 2026-10-27* by reading adam-rs at `55bbe9f` (`docs/decisions/0043-sandbox-time-as-usage.md`,

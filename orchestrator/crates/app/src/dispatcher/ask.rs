@@ -563,11 +563,13 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 return self.cancel_later(row, report(&e)).await;
             }
         };
+        let person = self.app.person_stamp(row.thread_id).await?;
         let task_id = match recorded {
             Some(task_id) => task_id,
             None => match self
                 .find_by_message(
                     &endpoint,
+                    person.as_ref(),
                     row_context(row.thread_id, agent, &row.payload).as_deref(),
                     row,
                 )
@@ -578,7 +580,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 Err(e) => return self.cancel_later(row, report(&e)).await,
             },
         };
-        let handle = TaskHandle { endpoint, task_id };
+        let handle = TaskHandle {
+            endpoint,
+            task_id,
+            person,
+        };
         match self.app.ports().agents().cancel(&handle).await {
             Ok(_) | Err(AgentError::NotCancelable(_) | AgentError::TaskNotFound(_)) => {}
             Err(e) if e.is_retryable() => return self.cancel_later(row, report(&e)).await,
@@ -621,8 +627,9 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         // Only "there is no such task" lets the message go out again: a lookup that failed does
         // not know, and asking twice is worse than waiting.
         if a.row.attempts > 1 {
+            let person = self.app.person_stamp(a.thread).await?;
             match self
-                .find_by_message(&a.endpoint, a.context.as_deref(), &a.row)
+                .find_by_message(&a.endpoint, person.as_ref(), a.context.as_deref(), &a.row)
                 .await
             {
                 Ok(Some(task_id)) => {
@@ -700,6 +707,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             locale: None,
             pick: None,
             signed_prompt,
+            person: self.app.person_stamp(a.thread).await?,
         };
         self.app
             .record_agent_build(a.row.thread_id, &a.endpoint)
@@ -915,6 +923,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         let handle = TaskHandle {
             endpoint: a.endpoint.clone(),
             task_id,
+            person: self.app.person_stamp(a.thread).await?,
         };
         match self.app.ports().agents().resubscribe(&handle).await {
             Ok(stream) => match self.ask_stream(a, stream, false, false, answer).await? {
@@ -1052,6 +1061,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         let handle = TaskHandle {
             endpoint: a.endpoint.clone(),
             task_id,
+            person: self.app.person_stamp(a.thread).await.ok().flatten(),
         };
         match self.app.ports().agents().cancel(&handle).await {
             Ok(_) | Err(AgentError::NotCancelable(_) | AgentError::TaskNotFound(_)) => {}

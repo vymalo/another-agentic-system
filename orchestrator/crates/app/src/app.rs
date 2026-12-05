@@ -23,9 +23,9 @@ use orch_ports::{
     AgentRegistry, AgentTransport, Arrangement, ArtifactError, ArtifactKey, ArtifactMeta,
     ArtifactStore, BindingUpdate, ByteStream, Clock, Commit, CommitOutcome, ForkOrigin, IdGen,
     InboxFinal, InboxId, InboxLease, InboxPayload, Lease, NewEvent, NewInbox, NewOutbox,
-    NewThreadRecord, NewTimer, OutboxFinal, OutboxPayload, OutboxStats, Ports, RedirectUri,
-    RegistryEntry, SharingChange, SourceStatus, StoreError, TIMER_SOURCE, ThreadListing,
-    ThreadStore, Topic, Wakeup,
+    NewThreadRecord, NewTimer, OutboxFinal, OutboxPayload, OutboxStats, PersonStamp, Ports,
+    RedirectUri, RegistryEntry, SharingChange, SourceStatus, StoreError, TIMER_SOURCE,
+    ThreadListing, ThreadStore, Topic, Wakeup,
 };
 use tokio::time::Instant;
 
@@ -550,6 +550,23 @@ pub enum ApplyOutcome {
     /// row: another worker owns the delegation now, and nothing was written. The caller stops
     /// working on the row.
     Fenced,
+}
+
+/// The person `thread` belongs to, as the orchestrator stamps them on a call to an agent of its own (ADR 0126).
+pub fn person_stamp_of(thread: &orch_core::ThreadRecord) -> PersonStamp {
+    let client = thread
+        .job
+        .edge_client
+        .as_ref()
+        .or(thread.job.thread_edge_client.as_ref());
+    PersonStamp {
+        thread: thread.id,
+        sub: thread.owner.as_str().to_owned(),
+        device: client
+            .and_then(|c| c.device.as_ref())
+            .map(|d| d.as_str().to_owned()),
+        kind: client.and_then(|c| c.kind).map(|k| k.as_str().to_owned()),
+    }
 }
 
 /// Whether the process's own leaf is valid now (ADR 0126): the readiness check of a process that holds one.
@@ -2598,6 +2615,24 @@ impl<P: Ports> App<P> {
             .await?
             .and_then(|thread| thread.job.signed_prompt)
             .filter(|signed| signed.binding.is_some()))
+    }
+
+    /// The person a call about thread `id` is made for, as the orchestrator vouches for them to an agent
+    /// of its own (ADR 0126): the thread, its owner, and the kind and device the edge stamped on the
+    /// request that started the work (the job's, else the conversation's). `None` for a thread that
+    /// does not exist. Read at every call and never remembered. No user check: the dispatcher reads it
+    /// for a thread it works.
+    ///
+    /// # Errors
+    ///
+    /// [`AppError::Store`] when the store fails.
+    pub async fn person_stamp(&self, id: ThreadId) -> Result<Option<PersonStamp>, AppError> {
+        Ok(self
+            .ports
+            .store()
+            .get_thread(None, id)
+            .await?
+            .map(|thread| person_stamp_of(&thread)))
     }
 
     /// What the person said in thread `id`, as an **asked** agent is told it (ADR 0026, amended

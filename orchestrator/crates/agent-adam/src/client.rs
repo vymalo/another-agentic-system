@@ -321,6 +321,7 @@ impl AgentClient for LocalAgentClient {
     async fn find_task_by_message(
         &self,
         ep: &AgentEndpoint,
+        _person: Option<&orch_ports::PersonStamp>,
         context_id: Option<&str>,
         message_id: &str,
     ) -> Result<Option<String>, AgentError> {
