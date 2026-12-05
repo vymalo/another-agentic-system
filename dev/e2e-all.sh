@@ -162,6 +162,11 @@
 #                     (the administrator) finds none of it; text that looks like SQL is
 #                     words; the refusals carry their codes; a deleted thread is gone at
 #                     once; no word of a query is in the orchestrator's log
+#   schedules         a person's schedules (issue #414): `createSchedule` with `at`     schedules-e2e.sh
+#                     a few seconds ahead fires once in a new thread (origin
+#                     `schedule`, the agent replies), a cron one stays armed; the
+#                     refusals are 422 with a code and the field; another person sees
+#                     and deletes nothing
 #   prompts           a person's prompt library (ADR 0070): `createPrompt` saves a      prompts-e2e.sh
 #                     prompt with variables that are questions of the UI catalog (a
 #                     select and a scale), lists summaries without bodies, renders the
@@ -313,7 +318,7 @@ base=${base%/}
 . "$here/lib/rpc.sh"
 export BASE_URL="$base"
 
-all="greeting agents choices cards tools steer reasoning mentions browser usage usage-ledger tier tier-real pick pick-real commands locale locale-real child-sessions title description suggestions fork rail search prompts prompt-envelope delete share sub registry rbac user-tools user-tools-relay windows coder workspace artifact verify verifier mcp ci folder"
+all="greeting agents choices cards tools steer reasoning mentions browser usage usage-ledger tier tier-real pick pick-real commands locale locale-real child-sessions title description suggestions fork rail search prompts prompt-envelope schedules delete share sub registry rbac user-tools user-tools-relay windows coder workspace artifact verify verifier mcp ci folder"
 # shellcheck disable=SC2086 # the list is words on purpose
 [ "$#" -gt 0 ] || set -- $all
 for s in "$@"; do
@@ -578,6 +583,7 @@ for s in "$@"; do
     rail) run rail sh "$here/rail-e2e.sh" ;;
     search) run search sh "$here/search-e2e.sh" ;;
     prompts) run prompts sh "$here/prompts-e2e.sh" ;;
+    schedules) run schedules sh "$here/schedules-e2e.sh" ;;
     prompt-envelope) run prompt-envelope sh "$here/prompt-envelope-e2e.sh" ;;
     delete) run delete sh "$here/delete-e2e.sh" ;;
     share) run share sh "$here/share-e2e.sh" ;;

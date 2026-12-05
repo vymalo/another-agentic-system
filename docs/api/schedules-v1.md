@@ -44,7 +44,7 @@ A firing is at most once. If the message is refused (the person's allowance is s
 | Route | Answer |
 |---|---|
 | `GET /api/schedules?agent=` | 200 `{limit, held, items}`, ordered by `id`; `agent` keeps one agent's |
-| `POST /api/schedules` | 201 with the schedule |
+| `POST /api/schedules` | 201 with the schedule (200 as the procedure `createSchedule`) |
 | `GET /api/schedules/{id}` | 200 |
 | `DELETE /api/schedules/{id}` | 204 |
 

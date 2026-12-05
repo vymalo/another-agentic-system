@@ -43,6 +43,7 @@ mod prompt_signature;
 mod prompts;
 mod public_auth;
 mod routes;
+mod schedules;
 mod search;
 mod shared;
 pub mod sse;
@@ -558,6 +559,20 @@ pub fn router_with_surfaces<P: Ports>(
                         .delete(prompts::delete::<P>),
                 )
                 .route("/api/prompts/{id}/render", post(prompts::render::<P>))
+                .with_state(state.clone()),
+        )
+        .merge(
+            // A person's schedules (issue #414): always on, never kept by a cache, and the body of
+            // none of them is ever logged.
+            Router::new()
+                .route(
+                    "/api/schedules",
+                    get(schedules::list::<P>).post(schedules::create::<P>),
+                )
+                .route(
+                    "/api/schedules/{id}",
+                    get(schedules::get::<P>).delete(schedules::delete::<P>),
+                )
                 .with_state(state.clone()),
         )
         .merge(

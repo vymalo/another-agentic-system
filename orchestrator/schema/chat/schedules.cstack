@@ -1,0 +1,54 @@
+part of "../chat.cstack"
+
+// A person's schedules: send a prompt to an agent at chosen times, in one thread of the person's.
+
+/// `kind` is `cron` (with `cron` and `zone`, which defaults to `UTC`) or `at` (with `at`, an RFC 3339
+/// instant in the future).
+type ScheduleTimetable {
+  kind String
+  cron String?
+  zone String?
+  at String?
+}
+
+/// `source` is `orchestrator` (an `agent` value is reserved). `nextDue` is absent once the schedule
+/// is spent, `threadId` until its first firing.
+type Schedule {
+  id String
+  source String
+  agent String
+  prompt String
+  timetable ScheduleTimetable
+  createdAt String
+  nextDue String?
+  lastFired String?
+  threadId String?
+}
+
+type ScheduleList {
+  limit Int
+  held Int
+  items Schedule[]
+}
+
+type CreateScheduleRequest {
+  agent String
+  prompt String
+  timetable ScheduleTimetable
+}
+
+// GET /api/schedules
+procedure listSchedules(agent: String?): ScheduleList
+  @allow(auth() != null)
+
+// POST /api/schedules (201)
+mutation procedure createSchedule(body: CreateScheduleRequest): Schedule
+  @allow(auth() != null)
+
+// GET /api/schedules/{scheduleId}
+procedure getSchedule(scheduleId: String): Schedule
+  @allow(auth() != null)
+
+// DELETE /api/schedules/{scheduleId} (204)
+mutation procedure deleteSchedule(scheduleId: String): NoContent
+  @allow(auth() != null)
