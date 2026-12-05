@@ -49,6 +49,8 @@ fn thread(seen: Value) -> Value {
         "id": "t1", "owner": "ada@example.org", "title": "t", "target": {"agentId": "plain"},
         "state": "queued", "createdAt": "2026-12-05T00:00:00Z", "updatedAt": "2026-12-05T00:00:00Z",
         "lastSeq": 0, "tools": seen,
+        // what `patchThread` adds to the answer: the thread's default pick (ADR 0086)
+        "model": "deep", "reasoningEffort": "low",
     })
 }
 
@@ -65,6 +67,12 @@ fn problem(status: StatusCode, code: Option<&str>) -> Response {
     });
     if let Some(code) = code {
         body["code"] = code.into();
+    }
+    if code == Some("invalid_answer") {
+        // the extension members of the prompt library's problems (ADR 0070)
+        body["question"] = "depth".into();
+        body["rule"] = "above_max".into();
+        body["offset"] = 3.into();
     }
     let mut response = (status, axum::Json(body)).into_response();
     response.headers_mut().insert(
@@ -232,6 +240,36 @@ async fn every_status_of_a_handler_is_the_status_of_the_error_and_its_code_leads
     // a refusal keeps the code where a client can read it without parsing the message
     let (_, body, _) = call(&router, "getPrompt", &json!({"promptId": "forbidden"})).await;
     assert_eq!(body["details"]["code"], "no_access");
+}
+
+#[tokio::test]
+async fn the_other_members_of_a_problem_are_the_details_of_the_error() {
+    let router = signed_in(internal());
+    let (status, body, _) = call(&router, "getPrompt", &json!({"promptId": "invalid"})).await;
+    assert_eq!(status.as_u16(), 422, "{body}");
+    assert_eq!(body["message"], "invalid_answer: it did not work", "{body}");
+    assert_eq!(
+        body["details"],
+        json!({"question": "depth", "rule": "above_max", "offset": 3}),
+        "{body}"
+    );
+    // a problem with no member of its own has no details
+    let (_, body, _) = call(&router, "getPrompt", &json!({"promptId": "busy"})).await;
+    assert!(body.get("details").is_none(), "{body}");
+}
+
+#[tokio::test]
+async fn the_answer_of_a_thread_carries_its_default_pick() {
+    let router = signed_in(internal());
+    let (status, body, _) = call(
+        &router,
+        "patchThread",
+        &json!({"threadId": "t1", "body": {"model": "deep"}}),
+    )
+    .await;
+    assert_eq!(status.as_u16(), 200, "{body}");
+    assert_eq!(body["model"], "deep", "{body}");
+    assert_eq!(body["reasoningEffort"], "low", "{body}");
 }
 
 #[tokio::test]

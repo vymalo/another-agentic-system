@@ -221,7 +221,7 @@ expect "mock-model was asked with the chat's own model, mock-persona" \
 echo "== the thread's default reaches the model, and the log"
 code=$(RPC_BODY=$tmp/patch.out rpc_http patchThread threadId="$thread" body:='{"model":"mock-persona-one"}')
 expect "patchThread naming mock-persona-one answers 200" "$code" "200"
-# The old answer of the PATCH added `model` to the thread; patchThread answers a Thread, which has no such member. The steps below read the default from what reaches the model.
+expect "the thread's default is what the PATCH named" "$(jq -r '.model // "-"' "$tmp/patch.out")" "mock-persona-one"
 
 code=$(run_agui chat "$thread" "and now with the thread's default ($nonce)")
 expect "a second message that names no pick answers 200" "$code" "200"
@@ -271,7 +271,7 @@ expect "the log: the message's pick is the level it named" "$(picks "$high_threa
 echo "== the thread's default reasoning level reaches the model, and the log"
 code=$(RPC_BODY=$tmp/patch-effort.out rpc_http patchThread threadId="$high_thread" body:='{"reasoningEffort":"low"}')
 expect "patchThread naming low answers 200" "$code" "200"
-# Likewise `reasoningEffort`: the steps below read the level from what reaches the model.
+expect "the thread's default level is what the PATCH named" "$(jq -r '.reasoningEffort // "-"' "$tmp/patch-effort.out")" "low"
 
 low_nonce=$(uuid)
 code=$(run_agui chat "$high_thread" "and now the thread's level ($low_nonce)")

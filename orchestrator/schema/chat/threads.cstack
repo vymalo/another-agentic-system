@@ -81,7 +81,9 @@ type ForkedFrom {
 }
 
 /// `tools` is a list of tool server ids, absent when there are none. `pinned` and `archived` are
-/// present only when true. Timestamps are RFC 3339 text.
+/// present only when true. Timestamps are RFC 3339 text. `model` and `reasoningEffort` are the thread's
+/// default pick (ADR 0086), in the words the request used; only the answer of a `patchThread` that
+/// names one carries them, as the REST answer did.
 type Thread {
   id String
   owner String
@@ -101,6 +103,8 @@ type Thread {
   clientKind ClientKind?
   childOf ChildOf?
   forkedFrom ForkedFrom?
+  model String?
+  reasoningEffort ReasoningEffort?
 }
 
 /// In the REST body `model` and `reasoningEffort` may be null, which clears the thread's default;

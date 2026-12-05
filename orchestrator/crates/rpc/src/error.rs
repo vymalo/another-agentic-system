@@ -1,15 +1,13 @@
 //! A Problem (RFC 9457) of the REST edge, as the error of a procedure.
 //!
-//! CrateStack's error carries a status class and a public message; of a Problem's own members only
-//! `code` is kept, in front of the message as `<code>: <detail>`, so a client still switches on
-//! `thread_active` or `prompt_signature_invalid` (the text before the first `: `, when it is made of
-//! lower-case letters, digits and `_`). A refusal of 401 or 403 also keeps the code in `details`.
-//! The other members of a Problem (`offered`, `at`, `limit`, ...) cannot ride: only a 401 or a 403
-//! can carry `details` in CrateStack 0.22.
+//! CrateStack's error carries a status class and a public message. A Problem's `code` leads the
+//! message as `<code>: <detail>`, so a client still switches on `thread_active` or
+//! `prompt_signature_invalid` (the text before the first `: `, when it is made of lower-case
+//! letters, digits and `_`). The other members of a Problem (`offered`, `at`, `offset`, `question`,
+//! `rule`, `limit`, ...) are the `details` of the error, on every transport (CrateStack 0.23.1:
+//! `CratestackError::with_details`). A refusal of 401 or 403 also keeps the code in `details`.
 
-use std::collections::BTreeMap;
-
-use cratestack::{AuthRefusal, CratestackError, Value};
+use cratestack::CratestackError;
 use http::StatusCode;
 
 /// A 400 for something wrong in the call itself.
@@ -22,14 +20,42 @@ pub(crate) fn internal(detail: impl Into<String>) -> CratestackError {
     CratestackError::Internal(detail.into())
 }
 
-/// The `code` and the `detail` of a Problem body, when it is one.
-fn problem_parts(body: &[u8]) -> (Option<String>, Option<String>, Option<String>) {
-    let Ok(serde_json::Value::Object(object)) = serde_json::from_slice::<serde_json::Value>(body)
+/// What a Problem body says: its `code`, `detail` and `title`, and its extension members (every
+/// other member), which name positions, ids, counts and codes, never a word of a prompt or a
+/// credential (`orch-api`'s `ProblemExt`).
+struct Parts {
+    code: Option<String>,
+    detail: Option<String>,
+    title: Option<String>,
+    extras: serde_json::Map<String, serde_json::Value>,
+}
+
+fn problem_parts(body: &[u8]) -> Parts {
+    let Ok(serde_json::Value::Object(mut object)) =
+        serde_json::from_slice::<serde_json::Value>(body)
     else {
-        return (None, None, None);
+        return Parts {
+            code: None,
+            detail: None,
+            title: None,
+            extras: serde_json::Map::new(),
+        };
     };
-    let text = |key: &str| object.get(key).and_then(|v| v.as_str()).map(str::to_owned);
-    (text("code"), text("detail"), text("title"))
+    let mut text = |key: &str| {
+        object
+            .remove(key)
+            .and_then(|v| v.as_str().map(str::to_owned))
+    };
+    let (code, detail, title) = (text("code"), text("detail"), text("title"));
+    for standard in ["type", "status", "instance"] {
+        object.remove(standard);
+    }
+    Parts {
+        code,
+        detail,
+        title,
+        extras: object,
+    }
 }
 
 /// The message of an error: `<code>: <detail>` for a Problem that has a code, else its detail.
@@ -47,26 +73,26 @@ fn message(code: Option<&str>, detail: &str) -> String {
 /// too many requests; 503 and 504 unavailable; anything else a 4xx a client sent is a bad request
 /// and a 5xx is internal.
 pub(crate) fn from_answer(status: StatusCode, body: &[u8]) -> CratestackError {
-    let (code, detail, title) = problem_parts(body);
+    let Parts {
+        code,
+        detail,
+        title,
+        mut extras,
+    } = problem_parts(body);
     let detail = detail
         .or(title)
         .unwrap_or_else(|| status.canonical_reason().unwrap_or("error").to_owned());
     let text = message(code.as_deref(), &detail);
-    match status.as_u16() {
+    let error = match status.as_u16() {
         401 | 403 => {
-            let refusal = if status == StatusCode::UNAUTHORIZED {
-                AuthRefusal::unauthenticated(text)
+            if let Some(code) = &code {
+                extras.insert("code".to_owned(), code.clone().into());
+            }
+            if status == StatusCode::UNAUTHORIZED {
+                CratestackError::Unauthorized(text)
             } else {
-                AuthRefusal::forbidden(text)
-            };
-            let refusal = match code {
-                Some(code) => refusal.with_details(Value::Map(BTreeMap::from([(
-                    "code".to_owned(),
-                    Value::String(code),
-                )]))),
-                None => refusal,
-            };
-            refusal.into_error()
+                CratestackError::Forbidden(text)
+            }
         }
         404 => CratestackError::NotFound(text),
         406 => CratestackError::NotAcceptable(text),
@@ -84,6 +110,11 @@ pub(crate) fn from_answer(status: StatusCode, body: &[u8]) -> CratestackError {
             );
             internal(text)
         }
+    };
+    if extras.is_empty() {
+        error
+    } else {
+        error.with_details(serde_json::Value::Object(extras))
     }
 }
 
@@ -91,6 +122,7 @@ pub(crate) fn from_answer(status: StatusCode, body: &[u8]) -> CratestackError {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    use cratestack::Value;
 
     fn problem(status: u16, code: Option<&str>) -> Vec<u8> {
         let mut body = serde_json::json!({
@@ -167,6 +199,25 @@ mod tests {
             details.get("code"),
             Some(&Value::String("prompt_signature_invalid".to_owned()))
         );
+    }
+
+    #[test]
+    fn the_other_members_of_a_problem_are_the_details_of_every_error() {
+        let body = serde_json::to_vec(&serde_json::json!({
+            "type": "about:blank", "title": "x", "status": 422, "detail": "refused",
+            "code": "invalid_answer", "question": "depth", "rule": "above_max", "offset": 3
+        }))
+        .unwrap();
+        let error = from_answer(StatusCode::UNPROCESSABLE_ENTITY, &body);
+        assert_eq!(error.status_code(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(error.public_message(), "invalid_answer: refused");
+        assert_eq!(
+            error.public_details(),
+            Some(&serde_json::json!({"question": "depth", "rule": "above_max", "offset": 3}))
+        );
+        // a problem with no extension member has no details
+        let error = from_answer(StatusCode::CONFLICT, &problem(409, Some("thread_active")));
+        assert_eq!(error.public_details(), None);
     }
 
     #[test]
