@@ -825,7 +825,7 @@
     },
     "Endpoint": {
       "additionalProperties": false,
-      "description": "An OpenAI-compatible Responses endpoint (ADR 0005, ADR 0123). It has no key and no bearer: a call carries the person's signed prompt, and in a deployment the base URL is the orchestrator's own signer, which adds the workload signature.",
+      "description": "An OpenAI-compatible Responses endpoint (ADR 0005, ADR 0123, ADR 0126). It has no key and no bearer: a call carries the person's signed prompt, and the orchestrator signs it in process with its own leaf (`leaf`). The base URL is the model gateway, never a signing proxy.",
       "properties": {
         "baseUrl": {
           "$ref": "#/$defs/UrlRef",

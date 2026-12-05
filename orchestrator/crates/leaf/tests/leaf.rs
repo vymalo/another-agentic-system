@@ -7,9 +7,7 @@ use std::time::Duration;
 
 use adam_cose_stream::{Expect, Incoming, StreamBody, Verified};
 use orch_leaf::testkit::{TestLeaf, in_memory_signing, private_key_header};
-use orch_leaf::{
-    CALL_TTL, LeafConfig, MESSAGE_MAX, SignError, Signing, sign_call,
-};
+use orch_leaf::{CALL_TTL, LeafConfig, MESSAGE_MAX, SignError, Signing, sign_call};
 
 const MEDIA: &str = "application/vnd.another.cose+cbor-seq; v=1";
 const URL: &str = "http://gateway.test/openai/v1/responses?ignored=1";

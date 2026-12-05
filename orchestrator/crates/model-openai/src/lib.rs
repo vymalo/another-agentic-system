@@ -361,14 +361,21 @@ impl Endpoint {
                 "the process holds no leaf: the call is not sent unsigned",
             ));
         };
-        let call = sign_call(signing, CALL_TTL, "POST", &self.url, "application/json", &json)
-            .await
-            .map_err(|e| match e {
-                SignError::NoLeaf(_) => ModelError::unreachable(
-                    "the process holds no valid leaf: the call is not sent unsigned",
-                ),
-                other => ModelError::Rejected(other.to_string()),
-            })?;
+        let call = sign_call(
+            signing,
+            CALL_TTL,
+            "POST",
+            &self.url,
+            "application/json",
+            &json,
+        )
+        .await
+        .map_err(|e| match e {
+            SignError::NoLeaf(_) => ModelError::unreachable(
+                "the process holds no valid leaf: the call is not sent unsigned",
+            ),
+            other => ModelError::Rejected(other.to_string()),
+        })?;
         let mut post = self
             .http
             .post(&self.url)

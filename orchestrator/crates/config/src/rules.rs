@@ -860,49 +860,30 @@ impl Checker<'_> {
     /// belongs to another source is never ignored.
     fn leaf(&mut self, cfg: &Config) {
         let leaf = &cfg.leaf;
-        let blank = |v: &Option<String>| v.as_deref().is_none_or(|v| v.trim().is_empty());
-        let named = |name: &str, set: bool| (name.to_owned(), set);
-        let (own, foreign): (Vec<(String, bool)>, Vec<(String, bool)>) = match leaf.source {
-            LeafSourceKind::None => (
-                vec![],
-                vec![
-                    named("issuerUrl", !blank(&leaf.issuer_url)),
-                    named("issuerAudience", !blank(&leaf.issuer_audience)),
-                    named("tokenPath", !blank(&leaf.token_path)),
-                    named("chainFile", !blank(&leaf.chain_file)),
-                    named("keyFile", !blank(&leaf.key_file)),
-                ],
-            ),
-            LeafSourceKind::Issuer => (
-                vec![named("issuerUrl", blank(&leaf.issuer_url))],
-                vec![
-                    named("chainFile", !blank(&leaf.chain_file)),
-                    named("keyFile", !blank(&leaf.key_file)),
-                ],
-            ),
-            LeafSourceKind::Files => (
-                vec![
-                    named("chainFile", blank(&leaf.chain_file)),
-                    named("keyFile", blank(&leaf.key_file)),
-                ],
-                vec![
-                    named("issuerUrl", !blank(&leaf.issuer_url)),
-                    named("issuerAudience", !blank(&leaf.issuer_audience)),
-                    named("tokenPath", !blank(&leaf.token_path)),
-                ],
-            ),
-        };
+        let set = |v: &Option<String>| v.as_deref().is_some_and(|v| !v.trim().is_empty());
         let source = leaf.source.as_str();
-        for (key, missing) in own {
-            if missing {
-                self.invalid(
-                    format!("leaf.{key}"),
-                    format!("required with leaf.source {source}"),
-                );
-            }
-        }
-        for (key, set) in foreign {
-            if set {
+        // `(key, set)` for every key of the section, and which sources take it.
+        let keys = [
+            ("issuerUrl", set(&leaf.issuer_url), LeafSourceKind::Issuer),
+            (
+                "issuerAudience",
+                set(&leaf.issuer_audience),
+                LeafSourceKind::Issuer,
+            ),
+            ("tokenPath", set(&leaf.token_path), LeafSourceKind::Issuer),
+            ("chainFile", set(&leaf.chain_file), LeafSourceKind::Files),
+            ("keyFile", set(&leaf.key_file), LeafSourceKind::Files),
+        ];
+        for (key, is_set, takes) in keys {
+            if takes == leaf.source {
+                // issuerAudience and tokenPath have defaults; the others are required with their source
+                if !is_set && !matches!(key, "issuerAudience" | "tokenPath") {
+                    self.invalid(
+                        format!("leaf.{key}"),
+                        format!("required with leaf.source {source}"),
+                    );
+                }
+            } else if is_set {
                 self.invalid(
                     format!("leaf.{key}"),
                     format!("does not fit leaf.source {source}: remove it or change the source"),

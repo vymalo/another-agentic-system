@@ -88,8 +88,7 @@ fn unsign(headers: &HeaderMap, path: &str, body: &[u8]) -> Option<(Wire, Vec<u8>
         stream.finish().ok()?;
         return Some((Wire::Stream, chunks.concat()));
     }
-    let Verified::Message(message) = Incoming::parse(body).ok()?.verify(&key, &expect).ok()?
-    else {
+    let Verified::Message(message) = Incoming::parse(body).ok()?.verify(&key, &expect).ok()? else {
         return None;
     };
     (message.content_type == "application/json").then_some((Wire::Message, message.body))
@@ -124,7 +123,9 @@ fn gateway_error(code: &str) -> Value {
 
 async fn responses(State(stub): State<Arc<Stub>>, headers: HeaderMap, body: Bytes) -> Response {
     stub.hits.fetch_add(1, Ordering::SeqCst);
-    let path = stub.paths.with(|paths| paths.first().cloned().unwrap_or_default());
+    let path = stub
+        .paths
+        .with(|paths| paths.first().cloned().unwrap_or_default());
     let unsigned = unsign(&headers, &path, &body);
     stub.wire
         .with(|state| *state = unsigned.as_ref().map(|(wire, _)| wire.clone()));
@@ -518,7 +519,8 @@ fn a_base_url_that_is_not_http_is_refused_when_the_adapter_is_built() {
         "http://",
         "example.com",
     ] {
-        let err = OpenAiChat::new([("small".to_owned(), OpenAiConfig::new(bad))], signing()).unwrap_err();
+        let err =
+            OpenAiChat::new([("small".to_owned(), OpenAiConfig::new(bad))], signing()).unwrap_err();
         assert!(
             matches!(&err, BuildError::BadBaseUrl { endpoint } if endpoint == "small"),
             "{bad:?}: {err:?}"
@@ -555,13 +557,16 @@ async fn each_request_goes_to_the_endpoint_it_names_with_that_endpoints_timeout(
     small_stub
         .mode
         .with(|state| *state = Mode::Answer("From the small endpoint".to_owned()));
-    let chat = OpenAiChat::new([
-        ("default".to_owned(), OpenAiConfig::new(&default_base)),
-        (
-            "small".to_owned(),
-            OpenAiConfig::new(&small_base).with_timeout(Duration::from_millis(300)),
-        ),
-    ], signing())
+    let chat = OpenAiChat::new(
+        [
+            ("default".to_owned(), OpenAiConfig::new(&default_base)),
+            (
+                "small".to_owned(),
+                OpenAiConfig::new(&small_base).with_timeout(Duration::from_millis(300)),
+            ),
+        ],
+        signing(),
+    )
     .unwrap();
     assert_eq!(
         chat.endpoint_names().collect::<Vec<_>>(),
@@ -604,7 +609,11 @@ async fn each_request_goes_to_the_endpoint_it_names_with_that_endpoints_timeout(
 #[tokio::test]
 async fn a_name_the_model_does_not_hold_is_not_configured_and_nothing_is_sent() {
     let (stub, base) = serve("/v1").await;
-    let chat = OpenAiChat::new([("default".to_owned(), OpenAiConfig::new(&base))], signing()).unwrap();
+    let chat = OpenAiChat::new(
+        [("default".to_owned(), OpenAiConfig::new(&base))],
+        signing(),
+    )
+    .unwrap();
     for name in ["small", "", "Default", "default "] {
         let err = chat
             .complete(&ChatRequest {

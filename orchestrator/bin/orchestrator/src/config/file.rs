@@ -1698,7 +1698,13 @@ fn project(
 /// one is the process's own working directory's, as `server.agentListener.tls`'s are). The rules have checked that each
 /// source has what it needs.
 fn leaf_of(leaf: &orch_config::Leaf) -> orch_leaf::LeafConfig {
-    let text = |value: &Option<String>| value.as_deref().map(str::trim).unwrap_or_default().to_owned();
+    let text = |value: &Option<String>| {
+        value
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or_default()
+            .to_owned()
+    };
     match leaf.source {
         orch_config::LeafSourceKind::None => orch_leaf::LeafConfig::None,
         orch_config::LeafSourceKind::Issuer => orch_leaf::LeafConfig::Issuer {
@@ -4161,10 +4167,15 @@ provisioner:
 
         let files = load_file_only(
             &pairs,
-            &format!("{file}leaf: {{ source: files, chainFile: /l/chain.pem, keyFile: /l/key.pem }}\n"),
+            &format!(
+                "{file}leaf: {{ source: files, chainFile: /l/chain.pem, keyFile: /l/key.pem }}\n"
+            ),
         )
         .unwrap();
-        assert!(matches!(files.config.leaf, orch_leaf::LeafConfig::Files { .. }));
+        assert!(matches!(
+            files.config.leaf,
+            orch_leaf::LeafConfig::Files { .. }
+        ));
 
         let bad = lines(load_file_only(
             &pairs,
