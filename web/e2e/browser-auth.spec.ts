@@ -107,7 +107,8 @@ function apiCalls(page: Page) {
   const calls: Array<{ path: string; authorization?: string; dpop?: string; status?: number }> = [];
   page.on("requestfinished", async (r) => {
     const { pathname } = new URL(r.url());
-    if (!pathname.startsWith("/rpc/") && !pathname.startsWith("/public/rpc/")) return;
+    // the procedures, and the routes that are no procedure (a kept file is `GET /api/threads/{id}/artifacts/{sha}`)
+    if (!/^\/(public\/rpc|rpc|api)\//.test(pathname)) return;
     const headers = await r.allHeaders();
     const status = (await r.response())?.status();
     calls.push({
