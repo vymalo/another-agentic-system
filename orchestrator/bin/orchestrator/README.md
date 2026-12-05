@@ -38,17 +38,17 @@ Running it, the container image, configuration and shutdown are documented in
 
 ## The model endpoint
 
-`models.endpoints.default.baseUrl` is the model gateway (up to `/openai/v1`). The binary holds no model key:
-setting `ORCH_MODEL_API_KEY`, or naming `apiKey` in the file, is refused at startup (ADR 0123). Each utility call is signed in
-process with the orchestrator's own leaf (`leaf`, ADR 0126): with no leaf source, no call is made and the process says so at start.
-The run-lease broker's credentials are `NoCredentials`, so its model-lease route lends none.
+`models.endpoints.default.baseUrl` is the model gateway (up to `/openai/v1`). The binary holds no model key. Setting
+`ORCH_MODEL_API_KEY`, or naming `apiKey` in the file, stops startup (ADR 0123). The orchestrator signs each utility call in process
+with its own leaf (`leaf`, ADR 0126). With no leaf source it makes no call and says so at start. The run-lease broker's credentials are
+`NoCredentials`, so its model-lease route lends none.
 
 ## The orchestrator's own leaf
 
-`leaf.source` is `none` (the default), `issuer` or `files` ([the reference](../../../docs/api/config/agents.md#leaf)). `main` makes the
-process undumpable first (`PR_SET_DUMPABLE` 0 on Linux: no core file, no reader of its memory), then `orch-leaf` asks the source
-for a leaf of kind `orchestrator` and renews it at two thirds of its life with a new key. The key is made in memory and never
-written. With a source, `/readyz` is 503 until the first leaf arrives and after the last one ended.
+`leaf.source` is `none` (the default), `issuer` or `files` ([the reference](../../../docs/api/config/agents.md#leaf)). `main` first
+makes the process undumpable (`PR_SET_DUMPABLE` 0 on Linux). Then `orch-leaf` asks the source for a leaf of kind `orchestrator`. It
+renews the leaf at two thirds of its life, with a new key. The key stays in memory. With a source, `/readyz` is 503 until the first
+leaf arrives and after the last one ended.
 
 ## The agents' listener
 

@@ -36,14 +36,14 @@ with the same member names as an agent entry's `gate` in the agents file, plus t
 
 ### `leaf`
 
-The orchestrator's own signing leaf ([ADR 0126](../../architecture/09-architecture-decisions.md), adam-rs ADR 0110): a certificate of
-kind `orchestrator` for a key that the process makes in memory at start and renews at two thirds of each leaf's life, with a new key
-each time. The key is never written to a file or to the environment, and nothing logs it. The process is also made undumpable at start
+The orchestrator's own signing leaf ([ADR 0126](../../architecture/09-architecture-decisions.md), adam-rs ADR 0110) is a certificate of
+kind `orchestrator`. The process makes the key in memory at start and renews it at two thirds of each leaf's life, with a new key each
+time. It never writes the key to a file or to the environment, and nothing logs it. The process also becomes undumpable at start
 (`PR_SET_DUMPABLE` 0 on Linux). **Absent is `none`**: nothing is signed and readiness depends on no leaf.
 
-With a source, `GET /readyz` is `503` until the first leaf arrives and after the last one ended, and `/healthz` is unchanged. The leaf
-signs each utility model call (`tasks`) on the compact signed wire. A task with no leaf sends nothing, and the process logs a warning at start.
-A key of another source is a startup error (exit 78), never ignored. There is no variable.
+With a source, `GET /readyz` is `503` until the first leaf arrives and after the last one ended. `/healthz` does not change. The leaf
+signs each utility model call (`tasks`) on the compact signed wire. A task with no leaf sends nothing, and the process logs a warning at
+start. A key of another source is a startup error (exit 78), never ignored. There is no variable.
 
 | Key | Type, default | When |
 |---|---|---|
@@ -53,9 +53,9 @@ A key of another source is a startup error (exit 78), never ignored. There is no
 | `leaf.tokenPath` | `issuer`, `/var/run/secrets/another/issuer/token` | where the kubelet projects the token; read at every request because the kubelet rotates it |
 | `leaf.chainFile`, `leaf.keyFile` | `files`, both required | a PEM chain with the leaf first, and the leaf's PKCS#8 key |
 
-In the Helm chart, `orchestrator.leaf.enabled` writes `leaf.source: issuer`, projects the token (600 seconds, audience
-`orchestrator.leaf.audience`) at the default `tokenPath`, and runs the pods as their own service account
-(`orchestrator.serviceAccount`). The identity provider's allow-list names `<namespace>/<service account>` ([chart README](../../../deploy/chart/README.md)).
+In the Helm chart, `orchestrator.leaf.enabled` writes `leaf.source: issuer`. It projects the token (600 seconds, audience
+`orchestrator.leaf.audience`) at the default `tokenPath`. The pods run as their own service account (`orchestrator.serviceAccount`). The
+identity provider's allow-list names `<namespace>/<service account>` ([chart page](../../../deploy/chart/leaf.md)).
 
 ### `steps`, `asks`, `models`, `tasks`, `ui`
 
