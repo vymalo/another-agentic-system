@@ -40,6 +40,8 @@ root=$(cd "$here/.." && pwd)
 
 base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 timeout=${TIMEOUT:-120}
 
 fail=0
@@ -87,24 +89,14 @@ expect() { # expect DESCRIPTION ACTUAL EXPECTED
   if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: expected '$3', got '$2'"; fi
 }
 
-api() { # api HEADER METHOD PATH [BODY]: the body on stdout, non-zero when the status is not 2xx
-  _h=$1 _m=$2 _p=$3
-  if [ $# -ge 4 ]; then
-    curl --fail-with-body -sS --max-time 60 -X "$_m" "$base$_p" -H "$_h" \
-      -H 'content-type: application/json' -d "$4"
-  else
-    curl --fail-with-body -sS --max-time 60 -X "$_m" "$base$_p" -H "$_h"
-  fi
+api() { # api HEADER METHOD PATH: the body on stdout, non-zero when the status is not 2xx (a plain route: the export)
+  curl --fail-with-body -sS --max-time 60 -X "$2" "$base$3" -H "$1"
 }
 
-call() { # call HEADER METHOD PATH [BODY]: the HTTP status; the body in $tmp/body
-  _h=$1 _m=$2 _p=$3
-  if [ $# -ge 4 ]; then
-    curl -sS --max-time 60 -o "$tmp/body" -w '%{http_code}' -X "$_m" "$base$_p" -H "$_h" \
-      -H 'content-type: application/json' -d "$4"
-  else
-    curl -sS --max-time 60 -o "$tmp/body" -w '%{http_code}' -X "$_m" "$base$_p" -H "$_h"
-  fi
+call() { # call HEADER PROCEDURE [ARGS...]: the HTTP status of the call; the body in $tmp/body
+  _h=$1
+  shift
+  RPC_BODY=$tmp/body rpc_http -H "$_h" "$@"
 }
 
 field() { jq -r "$1" "$tmp/body" 2>/dev/null || echo unreadable; }
@@ -113,9 +105,7 @@ say() { # say AGENT THREAD TEXT: one run (a message), to its end
   _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$3" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
-  curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-    "$base/agui/agents/$1" -H "$4" -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" \
-    2>"$tmp/err" || true
+  rpc_frames_code "$tmp/run.frames" -t "$timeout" -H "$4" runAgent agentId="$1" body:="$_input" 2>"$tmp/err"
 }
 
 wait_state() { # wait_state THREAD [HEADER]: the thread's state once it stops moving
@@ -123,7 +113,7 @@ wait_state() { # wait_state THREAD [HEADER]: the thread's state once it stops mo
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(api "$_h" GET "/api/threads/$1" 2>/dev/null | jq -r '.state // empty' 2>/dev/null || true)
+    _state=$(rpc -H "$_h" getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' 2>/dev/null || true)
     case $_state in done | blocked | failed | cancelled) break ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then break; fi
     sleep 1
@@ -144,16 +134,16 @@ h_tool=$(sh "$here/auth-header.sh" tool-maker@example.com)
 # --- the person's data, under the e-mail claim ---------------------------------------------------------------
 dev_thread=$(uuid)
 code=$(say chat "$dev_thread" "hi" "$h_dev")
-expect "dev: POST /agui/agents/chat answers 200" "$code" "200"
+expect "dev: runAgent chat answers 200" "$code" "200"
 expect "dev: the thread ends done" "$(wait_state "$dev_thread" "$h_dev")" "done"
-dev_title=$(api "$h_dev" GET "/api/threads/$dev_thread" 2>/dev/null | jq -r '.title // empty' 2>/dev/null || true)
+dev_title=$(rpc -H "$h_dev" getThread threadId="$dev_thread" 2>/dev/null | jq -r '.title // empty' 2>/dev/null || true)
 dev_messages=$(api "$h_dev" GET "/api/threads/$dev_thread/export" 2>/dev/null | jq -r '[.events[] | select(.kind == "agent_message") | .data.text] | join("\n")' 2>/dev/null || true)
 # shellcheck disable=SC2015
 [ -n "$dev_title" ] && ok "dev: the thread has a title" || bad "dev: the thread has no title"
 
 other_thread=$(uuid)
 code=$(say chat "$other_thread" "hi" "$h_other")
-expect "someone-else: POST /agui/agents/chat answers 200" "$code" "200"
+expect "someone-else: runAgent chat answers 200" "$code" "200"
 expect "someone-else: the thread ends done" "$(wait_state "$other_thread" "$h_other")" "done"
 
 prompt=$(jq -n --arg name "owner-move-$(uuid | cut -c1-8)" '{
@@ -163,7 +153,8 @@ prompt=$(jq -n --arg name "owner-move-$(uuid | cut -c1-8)" '{
     {id: "focus", question: "Focus?", type: "select", options: [{value: "security", label: "Security"}, {value: "speed", label: "Speed"}]},
     {id: "depth", question: "Depth?", type: "scale", to: 5}
   ]}')
-expect "prompts: POST /api/prompts answers 201" "$(call "$h_prompts" POST /api/prompts "$prompt")" "201"
+# A success is 200 whatever the route answered (createPrompt and createUserToolServer were 201).
+expect "prompts: createPrompt answers 200 (201 on the route)" "$(call "$h_prompts" createPrompt body:="$prompt")" "200"
 prompt_id=$(field .id)
 case "$prompt_id" in
   p-*) ok "prompts: the prompt is created" ;;
@@ -171,14 +162,14 @@ case "$prompt_id" in
 esac
 
 server=$(jq -n '{name: "Owner move", url: "http://mock-mcp-search:8080/mcp", auth: {kind: "none"}}')
-expect "tool-maker: POST /api/user-tool-servers answers 201" "$(call "$h_tool" POST /api/user-tool-servers "$server")" "201"
+expect "tool-maker: createUserToolServer answers 200 (201 on the route)" "$(call "$h_tool" createUserToolServer body:="$server")" "200"
 server_id=$(field .id)
 case "$server_id" in
   u-*) ok "tool-maker: the server is created" ;;
   *) bad "tool-maker: no server id (the answer was: $(head -c 200 "$tmp/body"))" ;;
 esac
 
-expect "dev: GET /api/me/usage answers 200" "$(call "$h_dev" GET /api/me/usage)" "200"
+expect "dev: getMyUsage answers 200" "$(call "$h_dev" getMyUsage)" "200"
 tasks_before=$(field .tasks)
 # shellcheck disable=SC2015
 [ -n "$tasks_before" ] && ok "dev: the usage ledger counts $tasks_before task(s) before the move" || bad "dev: no usage before the move"
@@ -238,10 +229,10 @@ restart_needed=1
 compose_sub up -d --no-build --no-deps --wait --wait-timeout 180 orchestrator >/dev/null 2>"$tmp/err" &&
   ok "the orchestrator restarted with auth.jwt.userClaim: sub" || bad "the orchestrator did not restart: $(tail -3 "$tmp/err")"
 
-expect "dev: GET /api/me answers 200 under the sub" "$(call "$h_dev" GET /api/me)" "200"
+expect "dev: getMe answers 200 under the sub" "$(call "$h_dev" getMe)" "200"
 expect "dev: the principal is the sub" "$(field .user)" "$(subject_of dev@example.com)"
 
-expect "dev: GET /api/threads answers 200" "$(call "$h_dev" GET /api/threads)" "200"
+expect "dev: listThreads answers 200" "$(call "$h_dev" listThreads)" "200"
 ids=$(jq -r '[.[].id] | join(" ")' "$tmp/body" 2>/dev/null || true)
 case " $ids " in
   *" $dev_thread "*) ok "dev: the thread is still theirs" ;;
@@ -251,11 +242,11 @@ case " $ids " in
   *" $other_thread "*) bad "dev: someone-else's thread is in dev's list" ;;
   *) ok "dev: someone-else's thread is not in dev's list" ;;
 esac
-expect "dev: the title is unchanged" "$(api "$h_dev" GET "/api/threads/$dev_thread" 2>/dev/null | jq -r '.title // empty')" "$dev_title"
+expect "dev: the title is unchanged" "$(rpc -H "$h_dev" getThread threadId="$dev_thread" 2>/dev/null | jq -r '.title // empty')" "$dev_title"
 expect "dev: the messages are unchanged" \
   "$(api "$h_dev" GET "/api/threads/$dev_thread/export" 2>/dev/null | jq -r '[.events[] | select(.kind == "agent_message") | .data.text] | join("\n")')" "$dev_messages"
 
-expect "someone-else: GET /api/threads answers 200" "$(call "$h_other" GET /api/threads)" "200"
+expect "someone-else: listThreads answers 200" "$(call "$h_other" listThreads)" "200"
 ids=$(jq -r '[.[].id] | join(" ")' "$tmp/body" 2>/dev/null || true)
 case " $ids " in
   *" $other_thread "*) ok "someone-else: the thread is still theirs" ;;
@@ -266,15 +257,15 @@ case " $ids " in
   *) ok "someone-else: dev's thread is not in their list" ;;
 esac
 
-expect "prompts: GET /api/prompts?scope=mine answers 200" "$(call "$h_prompts" GET '/api/prompts?scope=mine')" "200"
+expect "prompts: listPrompts scope=mine answers 200" "$(call "$h_prompts" listPrompts scope=mine)" "200"
 expect "prompts: the prompt is still theirs" \
   "$(jq -r --arg id "$prompt_id" '[.items[] | select(.id == $id)] | length' "$tmp/body" 2>/dev/null)" "1"
 
-expect "tool-maker: GET /api/user-tool-servers answers 200" "$(call "$h_tool" GET /api/user-tool-servers)" "200"
+expect "tool-maker: listUserToolServers answers 200" "$(call "$h_tool" listUserToolServers)" "200"
 expect "tool-maker: the server is still theirs" \
   "$(jq -r --arg id "$server_id" '[.servers[] | select(.id == $id)] | length' "$tmp/body" 2>/dev/null)" "1"
 
-expect "dev: GET /api/me/usage answers 200 under the sub" "$(call "$h_dev" GET /api/me/usage)" "200"
+expect "dev: getMyUsage answers 200 under the sub" "$(call "$h_dev" getMyUsage)" "200"
 expect "dev: the usage ledger counts the same tasks" "$(field .tasks)" "$tasks_before"
 
 finish

@@ -1,6 +1,6 @@
 # AGENTS_FILE of the compose `orchestrator` service (format: orchestrator/agents.example.yaml).
 #
-# The FIRST entry is the default agent: GET /api/agents keeps this order and the chat UI preselects
+# The FIRST entry is the default agent: listAgents keeps this order and the chat UI preselects
 # the first (ADR 0014). That is Adam (the coder: ADR 0049), then `chat`, `researcher` and `browser`, agents that are only a folder each
 # (dev/agents/, served by adam-agent: dev/README.md, "Several agents" and "Add a fourth agent by writing a folder");
 # the WireMock mocks below are the scripted stand-ins to try the other thread endings (dev/README.md). The

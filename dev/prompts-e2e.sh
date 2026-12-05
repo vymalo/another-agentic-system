@@ -22,7 +22,7 @@
 # `getConfig`, `listPrompts`, `createPrompt`, `getPrompt`, `updatePrompt`, `deletePrompt` and `renderPrompt`.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
-#   * CONFIG: `GET /api/config` says `prompts` with the limit 100;
+#   * CONFIG: `getConfig` says `prompts` with the limit 100;
 #   * SAVE: `review`, a prompt with a select and a scale, is created (201, an id `p-` and 12 characters, a revision, `own: true`); the
 #     list has it as a summary (`variableCount: 2`, no `body`, no `variables`) and `getPrompt` has the whole;
 #   * RENDER: `{focus: security, depth: 4}` gives exactly `Review this PR for Security at depth 4.` (the option's label, not its value),
@@ -65,6 +65,8 @@ set -eu
 
 base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 owner_email=${OWNER_EMAIL:-prompts@example.com}
 team_email=${TEAM_EMAIL:-prompts-team@example.com}
 outsider_email=${OUTSIDER_EMAIL:-prompts-outsider@example.com}
@@ -85,21 +87,17 @@ bad() { echo "FAIL $1"; fail=1; }
 
 tmp=$(mktemp -d)
 
-call() { # call HEADER METHOD PATH [BODY [CONTENT-TYPE]]: the HTTP status; the body in $tmp/body
-  _h=$1 _m=$2 _p=$3
-  if [ $# -ge 4 ]; then
-    curl -sS --max-time 60 -o "$tmp/body" -w '%{http_code}' -X "$_m" "$base$_p" -H "$_h" \
-      -H "content-type: ${5:-application/json}" -d "$4"
-  else
-    curl -sS --max-time 60 -o "$tmp/body" -w '%{http_code}' -X "$_m" "$base$_p" -H "$_h"
-  fi
+call() { # call HEADER PROCEDURE [ARGS...]: the HTTP status of the call; the body in $tmp/body
+  _h=$1
+  shift
+  RPC_BODY=$tmp/body rpc_http -H "$_h" "$@"
 }
 
 purge() { # purge HEADER: delete every prompt the person owns (ignores a stack that is down: the trap runs this too)
-  _status=$(call "$1" GET '/api/prompts?scope=mine' 2>/dev/null) || return 0
+  _status=$(call "$1" listPrompts scope=mine 2>/dev/null) || return 0
   [ "$_status" = 200 ] || return 0
   for _id in $(jq -r '.items[].id' "$tmp/body"); do
-    call "$1" DELETE "/api/prompts/$_id" >/dev/null 2>&1 || true
+    call "$1" deletePrompt promptId="$_id" >/dev/null 2>&1 || true
   done
 }
 
@@ -140,7 +138,7 @@ purge "$outsider"
 purge "$dev"
 
 echo "== config"
-expect "GET /api/config is 200" "$(call "$owner" GET /api/config)" 200
+expect "getConfig is 200" "$(call "$owner" getConfig)" 200
 expect "it says prompts, with the limit" "$(field .prompts.limit)" 100
 
 echo "== save"
@@ -151,44 +149,45 @@ review=$(jq -n --arg name "$name" '{
     {id: "focus", question: "Focus?", type: "select", options: [{value: "security", label: "Security"}, {value: "speed", label: "Speed"}]},
     {id: "depth", question: "Depth?", type: "scale", to: 5}
   ]}')
-expect "create is 201" "$(call "$owner" POST /api/prompts "$review")" 201
+# A success is 200 whatever the route answered (createPrompt was 201, deletePrompt 204).
+expect "create is 200 (201 on the route)" "$(call "$owner" createPrompt body:="$review")" 200
 id=$(field .id)
 rev1=$(field .revision)
 expect "the id is p- and 12 characters" "$(printf '%s' "$id" | grep -c '^p-[a-z0-9]\{12\}$')" 1
 expect "the caller owns it" "$(bool_field .own)" true
-expect "the list is 200" "$(call "$owner" GET '/api/prompts?scope=mine')" 200
+expect "the list is 200" "$(call "$owner" listPrompts scope=mine)" 200
 expect "the list has it as a summary with two variables" \
   "$(jq -r --arg id "$id" '.items[] | select(.id == $id) | .variableCount' "$tmp/body")" 2
 expect "a summary has no body" \
-  "$(jq -r --arg id "$id" '.items[] | select(.id == $id) | has("body") or has("variables")' "$tmp/body")" false
+  "$(jq -r --arg id "$id" '.items[] | select(.id == $id) | (.body != null) or (.variables != null)' "$tmp/body")" false
 expect "the list says how many the caller holds" "$(field .held)" 1
-expect "getPrompt is 200" "$(call "$owner" GET "/api/prompts/$id")" 200
+expect "getPrompt is 200" "$(call "$owner" getPrompt promptId="$id")" 200
 expect "and has the body" "$(field .body)" "Review this PR for {{focus}} at depth {{depth}}."
 expect "and the two variables" "$(jq -r '.variables | length' "$tmp/body")" 2
 
 echo "== render"
 answers=$(jq -n --arg rev "$rev1" '{revision: $rev, answers: [{id: "focus", values: ["security"]}, {id: "depth", values: ["4"]}]}')
-expect "render is 200" "$(call "$owner" POST "/api/prompts/$id/render" "$answers")" 200
+expect "render is 200" "$(call "$owner" renderPrompt promptId="$id" body:="$answers")" 200
 expect "it is the label, not the value" "$(field .text)" "Review this PR for Security at depth 4."
 expect "and says the revision it used" "$(field .revision)" "$rev1"
-expect "it wrote nothing: the revision is the same" "$(call "$owner" GET "/api/prompts/$id" >/dev/null; field .revision)" "$rev1"
+expect "it wrote nothing: the revision is the same" "$(call "$owner" getPrompt promptId="$id" >/dev/null; field .revision)" "$rev1"
 expect "a scale answer above the most is 422" \
-  "$(call "$owner" POST "/api/prompts/$id/render" '{"answers":[{"id":"focus","values":["security"]},{"id":"depth","values":["6"]}]}')" 422
-expect "the problem is invalid_answer" "$(field .code)" invalid_answer
+  "$(call "$owner" renderPrompt promptId="$id" body:='{"answers":[{"id":"focus","values":["security"]},{"id":"depth","values":["6"]}]}')" 422
+expect "the problem is invalid_answer" "$(rpc_error_code "$tmp/body")" invalid_answer
 expect "for the question depth" "$(field .question)" depth
 expect "by the rule above_max" "$(field .rule)" above_max
 expect "answers in the wrong order are 422" \
-  "$(call "$owner" POST "/api/prompts/$id/render" '{"answers":[{"id":"depth","values":["4"]},{"id":"focus","values":["security"]}]}')" 422
+  "$(call "$owner" renderPrompt promptId="$id" body:='{"answers":[{"id":"depth","values":["4"]},{"id":"focus","values":["security"]}]}')" 422
 expect "unknown, for the whole answer" "$(field .rule)/$(field .question)" 'unknown/*'
 expect "a note is refused: a prompt has no free box" \
-  "$(call "$owner" POST "/api/prompts/$id/render" '{"answers":[{"id":"focus","values":["security"]},{"id":"depth","values":["4"]}],"note":"hi"}')" 422
+  "$(call "$owner" renderPrompt promptId="$id" body:='{"answers":[{"id":"focus","values":["security"]},{"id":"depth","values":["4"]}],"note":"hi"}')" 422
 expect "unexpected" "$(field .rule)" unexpected
 
 echo "== a save that the rules refuse"
 refuse() { # refuse DESCRIPTION BODY STATUS CODE
-  _s=$(call "$owner" POST /api/prompts "$2")
+  _s=$(call "$owner" createPrompt body:="$2")
   expect "$1: status" "$_s" "$3"
-  expect "$1: code" "$(field .code)" "$4"
+  expect "$1: code" "$(rpc_error_code "$tmp/body")" "$4"
 }
 refuse "an undeclared variable" '{"name":"x","title":"T","body":"Hi {{who}}"}' 400 undeclared_variable
 refuse "a variable nothing uses" \
@@ -199,75 +198,75 @@ refuse "an images question" \
   '{"name":"x","title":"T","body":"{{p}}","variables":[{"id":"p","question":"P?","type":"images","options":[{"value":"a","label":"A"},{"value":"b","label":"B"}]}]}' 400 bad_variable
 refuse "the same name again" "$(jq -n --arg name "$name" '{name: $name, title: "T", body: "x"}')" 409 name_taken
 refuse "a body that is not JSON" 'not json' 400 bad_request
-expect "a media type that is not JSON is 415" "$(call "$owner" POST /api/prompts '{"name":"x","title":"T","body":"x"}' text/plain)" 415
+# "a media type that is not JSON is 415" is gone: the body of a procedure is a member of a JSON object, never a media type of its own.
 
 echo "== revisions"
 edit=$(jq -n --arg rev "$rev1" '{revision: $rev, title: "Review a change"}')
-expect "an edit that names the revision it read is 200" "$(call "$owner" PATCH "/api/prompts/$id" "$edit")" 200
+expect "an edit that names the revision it read is 200" "$(call "$owner" updatePrompt promptId="$id" body:="$edit")" 200
 rev2=$(field .revision)
 expect "and has a new revision" "$([ "$rev2" != "$rev1" ] && echo yes || echo no)" yes
 expect "and the new title" "$(field .title)" "Review a change"
-expect "the same edit with the old revision is 409" "$(call "$owner" PATCH "/api/prompts/$id" "$edit")" 409
-expect "stale_revision" "$(field .code)" stale_revision
+expect "the same edit with the old revision is 409" "$(call "$owner" updatePrompt promptId="$id" body:="$edit")" 409
+expect "stale_revision" "$(rpc_error_code "$tmp/body")" stale_revision
 
 echo "== sharing"
 share=$(jq -n --arg rev "$rev2" '{revision: $rev, audience: ["prompt-team"]}')
-expect "the owner shares with prompt-team: 200" "$(call "$owner" PATCH "/api/prompts/$id" "$share")" 200
+expect "the owner shares with prompt-team: 200" "$(call "$owner" updatePrompt promptId="$id" body:="$share")" 200
 rev3=$(field .revision)
 expect "the owner sees the audience" "$(jq -r '.audience | join(",")' "$tmp/body")" prompt-team
 : >"$tmp/team-bodies"
-team_call() { # team_call METHOD PATH [BODY]: as the team person; every body is kept to be searched for the owner's e-mail
-  if [ $# -ge 3 ]; then _c=$(call "$team" "$1" "$2" "$3"); else _c=$(call "$team" "$1" "$2"); fi
+team_call() { # team_call PROCEDURE [ARGS...]: as the team person; every body is kept to be searched for the owner's e-mail
+  _c=$(call "$team" "$@")
   cat "$tmp/body" >>"$tmp/team-bodies"
   printf '%s' "$_c"
 }
-expect "the team lists shared prompts: 200" "$(team_call GET '/api/prompts?scope=shared')" 200
+expect "the team lists shared prompts: 200" "$(team_call listPrompts scope=shared)" 200
 expect "it is there" "$(jq -r --arg id "$id" '[.items[] | select(.id == $id)] | length' "$tmp/body")" 1
 expect "as not their own" "$(jq -r --arg id "$id" '.items[] | select(.id == $id) | .own' "$tmp/body")" false
-expect "with no audience" "$(jq -r --arg id "$id" '.items[] | select(.id == $id) | has("audience")' "$tmp/body")" false
-expect "the team reads it: 200" "$(team_call GET "/api/prompts/$id")" 200
+expect "with no audience" "$(jq -r --arg id "$id" '.items[] | select(.id == $id) | (.audience != null)' "$tmp/body")" false
+expect "the team reads it: 200" "$(team_call getPrompt promptId="$id")" 200
 expect "not as theirs" "$(bool_field .own)" false
-expect "with no audience" "$(jq -r 'has("audience")' "$tmp/body")" false
+expect "with no audience" "$(jq -r '(.audience != null)' "$tmp/body")" false
 answers3=$(jq -n --arg rev "$rev3" '{revision: $rev, answers: [{id: "focus", values: ["security"]}, {id: "depth", values: ["4"]}]}')
-expect "the team renders it: 200" "$(team_call POST "/api/prompts/$id/render" "$answers3")" 200
+expect "the team renders it: 200" "$(team_call renderPrompt promptId="$id" body:="$answers3")" 200
 expect "to the same text" "$(field .text)" "Review this PR for Security at depth 4."
 theirs=$(jq -n --arg rev "$rev3" '{revision: $rev, title: "Mine now"}')
-expect "an edit by the team is 404" "$(team_call PATCH "/api/prompts/$id" "$theirs")" 404
-expect "a delete by the team is 404" "$(team_call DELETE "/api/prompts/$id")" 404
+expect "an edit by the team is 404" "$(team_call updatePrompt promptId="$id" body:="$theirs")" 404
+expect "a delete by the team is 404" "$(team_call deletePrompt promptId="$id")" 404
 expect "no answer the team got holds the owner's e-mail" "$(grep -c -F "$owner_email" "$tmp/team-bodies" || true)" 0
 
 echo "== nobody else"
 for who in outsider admin; do
   case $who in outsider) h=$outsider ;; *) h=$admin ;; esac
-  expect "$who: the shared list is 200" "$(call "$h" GET '/api/prompts?scope=shared')" 200
+  expect "$who: the shared list is 200" "$(call "$h" listPrompts scope=shared)" 200
   expect "$who: it is not there" "$(jq -r --arg id "$id" '[.items[] | select(.id == $id)] | length' "$tmp/body")" 0
-  expect "$who: a read is 404" "$(call "$h" GET "/api/prompts/$id")" 404
-  expect "$who: a render is 404" "$(call "$h" POST "/api/prompts/$id/render" "$answers3")" 404
+  expect "$who: a read is 404" "$(call "$h" getPrompt promptId="$id")" 404
+  expect "$who: a render is 404" "$(call "$h" renderPrompt promptId="$id" body:="$answers3")" 404
 done
 
 echo "== the permission"
-expect "without prompts.share a private prompt is 201" \
-  "$(call "$outsider" POST /api/prompts "{\"name\":\"mine-$run\",\"title\":\"Mine\",\"body\":\"x\"}")" 201
+expect "without prompts.share a private prompt is 200 (201 on the route)" \
+  "$(call "$outsider" createPrompt body:="{\"name\":\"mine-$run\",\"title\":\"Mine\",\"body\":\"x\"}")" 200
 mine=$(field .id)
 mine_rev=$(field .revision)
 expect "one shared with everybody is 403" \
-  "$(call "$outsider" POST /api/prompts "{\"name\":\"all-$run\",\"title\":\"All\",\"body\":\"x\",\"audience\":[\"*\"]}")" 403
-expect "forbidden" "$(field .code)" forbidden
+  "$(call "$outsider" createPrompt body:="{\"name\":\"all-$run\",\"title\":\"All\",\"body\":\"x\",\"audience\":[\"*\"]}")" 403
+expect "forbidden" "$(rpc_error_code "$tmp/body")" forbidden
 add=$(jq -n --arg rev "$mine_rev" '{revision: $rev, audience: ["*"]}')
-expect "an edit that adds an audience is 403" "$(call "$outsider" PATCH "/api/prompts/$mine" "$add")" 403
+expect "an edit that adds an audience is 403" "$(call "$outsider" updatePrompt promptId="$mine" body:="$add")" 403
 # the owner shares it with everybody: the outsider lists it, then it is withdrawn
 everybody=$(jq -n --arg rev "$rev3" '{revision: $rev, audience: ["*"]}')
-expect "the owner shares with everybody: 200" "$(call "$owner" PATCH "/api/prompts/$id" "$everybody")" 200
+expect "the owner shares with everybody: 200" "$(call "$owner" updatePrompt promptId="$id" body:="$everybody")" 200
 rev4=$(field .revision)
-expect "the outsider lists it" "$(call "$outsider" GET '/api/prompts?scope=shared')" 200
+expect "the outsider lists it" "$(call "$outsider" listPrompts scope=shared)" 200
 expect "it is there" "$(jq -r --arg id "$id" '[.items[] | select(.id == $id)] | length' "$tmp/body")" 1
 echo "== mcp"
 # The same library over the orchestrator's MCP server (/mcp, docs/api/prompts-v1.md "The same library as MCP prompts"): the bearer token of
 # dev/mcp-tokens.yaml is the person `dev@example.com`, who holds neither `prompts.share` nor the role `prompt-team`. At this point `$id` is
 # shared with everybody (`*`), so that person sees it; the owner's private prompt and the one shared with `prompt-team` are not theirs to see.
-priv_id=$(call "$owner" POST /api/prompts "{\"name\":\"private-$run\",\"title\":\"Private\",\"body\":\"private$sentinel\"}" >/dev/null; field .id)
-call "$owner" POST /api/prompts "{\"name\":\"team-$run\",\"title\":\"Team\",\"body\":\"team$sentinel\",\"audience\":[\"prompt-team\"]}" >/dev/null
-call "$dev" POST /api/prompts "{\"name\":\"devown-$run\",\"title\":\"Dev own\",\"body\":\"devown$sentinel\"}" >/dev/null
+priv_id=$(call "$owner" createPrompt body:="{\"name\":\"private-$run\",\"title\":\"Private\",\"body\":\"private$sentinel\"}" >/dev/null; field .id)
+call "$owner" createPrompt body:="{\"name\":\"team-$run\",\"title\":\"Team\",\"body\":\"team$sentinel\",\"audience\":[\"prompt-team\"]}" >/dev/null
+call "$dev" createPrompt body:="{\"name\":\"devown-$run\",\"title\":\"Dev own\",\"body\":\"devown$sentinel\"}" >/dev/null
 mcp_n=0
 mcp_post() { # mcp_post TOKEN BODY: one JSON-RPC POST to /mcp; the status is printed, the message that answers is in $tmp/mcp
   curl -sS --max-time 60 -o "$tmp/mcp-raw" -w '%{http_code}' -X POST "$base/mcp" \
@@ -298,16 +297,16 @@ expect "the owner's private prompt is NOT listed" \
 expect "the prompt shared with prompt-team is NOT listed" \
   "$(jq -r --arg n "team-$run" '[.result.prompts[] | select(.name == $n)] | length' "$tmp/mcp-list")" 0
 # what the API lists for the same person: the two lists name the same prompts
-call "$dev" GET '/api/prompts?scope=all' >/dev/null
+call "$dev" listPrompts scope=all >/dev/null
 expect "the list is the one of listPrompts?scope=all" \
   "$(jq -r '[.items[].name] | sort | join(",")' "$tmp/body")" "$(jq -r '[.result.prompts[].name] | sort | join(",")' "$tmp/mcp-list")"
 expect "prompts/get is 200" "$(mcp_rpc prompts/get "$(jq -cn --arg n "$name" '{name: $n, arguments: {focus: "security", depth: "4"}}')")" 200
 expect "one message, role user" "$(mcp_field '.result.messages | map(.role) | join(",")')" user
 mcp_text=$(mcp_field '.result.messages[0].content.text')
-call "$dev" GET "/api/prompts/$id" >/dev/null
+call "$dev" getPrompt promptId="$id" >/dev/null
 dev_rev=$(field .revision)
-call "$dev" POST "/api/prompts/$id/render" "{\"revision\":\"$dev_rev\",\"answers\":[{\"id\":\"focus\",\"values\":[\"security\"]},{\"id\":\"depth\",\"values\":[\"4\"]}]}" >/dev/null
-expect "its text is what POST /api/prompts/{id}/render answers" "$mcp_text" "$(field .text)"
+call "$dev" renderPrompt promptId="$id" body:="{\"revision\":\"$dev_rev\",\"answers\":[{\"id\":\"focus\",\"values\":[\"security\"]},{\"id\":\"depth\",\"values\":[\"4\"]}]}" >/dev/null
+expect "its text is what renderPrompt answers" "$mcp_text" "$(field .text)"
 expect "and the label, not the value" "$mcp_text" "Review this PR for Security at depth 4."
 expect "the owner's private prompt is an unknown prompt for prompts/get" \
   "$(mcp_rpc prompts/get "$(jq -cn --arg n "private-$run" '{name: $n}')")" 200
@@ -319,32 +318,32 @@ expect "an answer the rules refuse is a protocol error" \
 expect "no token, no prompts: 401" "$(mcp_post "" '{"jsonrpc":"2.0","id":99,"method":"prompts/list"}')" 401
 
 withdraw=$(jq -n --arg rev "$rev4" '{revision: $rev, audience: []}')
-expect "unsharing: 200" "$(call "$owner" PATCH "/api/prompts/$id" "$withdraw")" 200
+expect "unsharing: 200" "$(call "$owner" updatePrompt promptId="$id" body:="$withdraw")" 200
 rev5=$(field .revision)
-expect "the team does not see it at once" "$(call "$team" GET "/api/prompts/$id")" 404
-expect "nor does the outsider" "$(call "$outsider" GET "/api/prompts/$id")" 404
+expect "the team does not see it at once" "$(call "$team" getPrompt promptId="$id")" 404
+expect "nor does the outsider" "$(call "$outsider" getPrompt promptId="$id")" 404
 
 echo "== the limit"
-call "$outsider" GET '/api/prompts?scope=mine' >/dev/null
+call "$outsider" listPrompts scope=mine >/dev/null
 held=$(field .held)
 need=$((100 - held))
 i=0
 while [ "$i" -lt "$need" ]; do
-  call "$outsider" POST /api/prompts "{\"name\":\"fill-$run-$i\",\"title\":\"Fill\",\"body\":\"x\"}" >/dev/null
+  call "$outsider" createPrompt body:="{\"name\":\"fill-$run-$i\",\"title\":\"Fill\",\"body\":\"x\"}" >/dev/null
   i=$((i + 1))
 done
-call "$outsider" GET '/api/prompts?scope=mine' >/dev/null
+call "$outsider" listPrompts scope=mine >/dev/null
 expect "the person holds 100" "$(field .held)" 100
-expect "the 101st is 409" "$(call "$outsider" POST /api/prompts "{\"name\":\"one-more-$run\",\"title\":\"One\",\"body\":\"x\"}")" 409
-expect "too_many_prompts" "$(field .code)" too_many_prompts
-expect "and the list still says 100" "$(call "$outsider" GET '/api/prompts?scope=mine' >/dev/null; field .held)" 100
+expect "the 101st is 409" "$(call "$outsider" createPrompt body:="{\"name\":\"one-more-$run\",\"title\":\"One\",\"body\":\"x\"}")" 409
+expect "too_many_prompts" "$(rpc_error_code "$tmp/body")" too_many_prompts
+expect "and the list still says 100" "$(call "$outsider" listPrompts scope=mine >/dev/null; field .held)" 100
 
 echo "== delete"
-expect "a delete with a stale revision is 409" "$(call "$owner" DELETE "/api/prompts/$id?revision=$rev1")" 409
-expect "stale_revision" "$(field .code)" stale_revision
-expect "a delete with the current revision is 204" "$(call "$owner" DELETE "/api/prompts/$id?revision=$rev5")" 204
-expect "the second is 404" "$(call "$owner" DELETE "/api/prompts/$id")" 404
-expect "a read is 404" "$(call "$owner" GET "/api/prompts/$id")" 404
+expect "a delete with a stale revision is 409" "$(call "$owner" deletePrompt promptId="$id" revision="$rev1")" 409
+expect "stale_revision" "$(rpc_error_code "$tmp/body")" stale_revision
+expect "a delete with the current revision is 200 (204 on the route)" "$(call "$owner" deletePrompt promptId="$id" revision="$rev5")" 200
+expect "the second is 404" "$(call "$owner" deletePrompt promptId="$id")" 404
+expect "a read is 404" "$(call "$owner" getPrompt promptId="$id")" 404
 
 echo "== the log"
 # a prompt whose every word is made up for this run: the log must hold none of it
@@ -354,11 +353,11 @@ sentinel_prompt=$(jq -n --arg s "$sentinel" '{
   variables: [{id: "x", question: "X?", type: "text"}],
   audience: [("role" + $s)]
 }')
-expect "a prompt of made-up words is 201" "$(call "$owner" POST /api/prompts "$sentinel_prompt")" 201
+expect "a prompt of made-up words is 200 (201 on the route)" "$(call "$owner" createPrompt body:="$sentinel_prompt")" 200
 log_id=$(field .id)
 expect "its render is 200" \
-  "$(call "$owner" POST "/api/prompts/$log_id/render" "{\"answers\":[{\"id\":\"x\",\"values\":[],\"text\":\"answer$sentinel\"}]}")" 200
-call "$owner" DELETE "/api/prompts/$log_id" >/dev/null
+  "$(call "$owner" renderPrompt promptId="$log_id" body:="{\"answers\":[{\"id\":\"x\",\"values\":[],\"text\":\"answer$sentinel\"}]}")" 200
+call "$owner" deletePrompt promptId="$log_id" >/dev/null
 if command -v docker >/dev/null 2>&1 && [ -n "$(docker compose ps -q "$service" 2>/dev/null)" ]; then
   docker compose logs --no-color "$service" >"$tmp/log" 2>&1 || true
   if [ -s "$tmp/log" ]; then

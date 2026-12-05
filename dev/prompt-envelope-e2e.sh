@@ -44,6 +44,8 @@ set -eu
 base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck disable=SC1091
+. "$here/lib/rpc.sh"
 email=prompt-envelope@example.com
 agent="mock-coder"
 ext="https://agents.vymalo.com/a2a/extensions/prompt-statement/v1"
@@ -112,8 +114,8 @@ entry_of() {
   printf '%s' "$_all" | jq -c --arg ext "$ext" '.params.message.metadata[$ext] // "none"'
 }
 
-# run_agui HEADER THREAD MSG TEXT ENVELOPE [METADATA-CARRIER]: one run (one message) to its end, or its refusal. Prints the HTTP
-# status; the stream, or the problem, is $tmp/run.out. An empty ENVELOPE sends no `Prompt-User-Signature`; a sixth word `metadata`
+# run_agui HEADER THREAD MSG TEXT ENVELOPE [METADATA-CARRIER]: one run (one message) to its end, or its refusal. Prints `200`, or
+# `refused` (a run refused before its stream opens has no HTTP status of its own); the frames, or the refusal, are $tmp/run.out. An empty ENVELOPE sends no `Prompt-User-Signature`; a sixth word `metadata`
 # sends it the way the old carrier did, in the message's metadata.
 run_agui() {
   _message=$(jq -n --arg id "$3" --arg text "$4" '{id: $id, role: "user", content: $text}')
@@ -124,23 +126,19 @@ run_agui() {
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [$message], forwardedProps: {}}')
   if [ -n "$5" ] && [ "${6:-}" != metadata ]; then
-    curl -sS -N --max-time "$timeout" -o "$tmp/run.out" -w '%{http_code}' -X POST "$base/agui/agents/$agent" -H "$1" \
-      -H "Prompt-User-Signature: $5" -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+    rpc_frames_code "$tmp/run.out" -t "$timeout" -H "$1" runAgent agentId="$agent" body:="$_input" promptUserSignature="$5" 2>"$tmp/err"
   else
-    curl -sS -N --max-time "$timeout" -o "$tmp/run.out" -w '%{http_code}' -X POST "$base/agui/agents/$agent" -H "$1" \
-      -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+    rpc_frames_code "$tmp/run.out" -t "$timeout" -H "$1" runAgent agentId="$agent" body:="$_input" 2>"$tmp/err"
   fi
 }
 
-problem() { jq -r "$1 // empty" "$tmp/run.out" 2>/dev/null || true; }
-status_of() { curl -sS --max-time 60 -o /dev/null -w '%{http_code}' -H "$1" "$base$2"; }
 get() { curl --fail-with-body -sS --max-time 60 -H "$1" "$base$2"; }
 
 wait_state() { # wait_state THREAD HEADER: waits for the thread to stop and prints the state it ended in
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(get "$2" "/api/threads/$1" 2>/dev/null | jq -r '.state // empty' 2>/dev/null || true)
+    _state=$(rpc -H "$2" getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' 2>/dev/null || true)
     case $_state in done | blocked | failed | cancelled) echo "$_state"; return 0 ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then echo "${_state:-unknown}"; return 0; fi
     sleep 2
@@ -148,8 +146,8 @@ wait_state() { # wait_state THREAD HEADER: waits for the thread to stop and prin
 }
 
 frames() { # frames THREAD HEADER FILE: the thread's AG-UI events, replayed from the start, as one JSON array in FILE
-  curl -sS --max-time 60 -H "$2" -H 'accept: text/event-stream' "$base/agui/threads/$1/connect?mode=run" 2>/dev/null |
-    sed -n 's/^data: *//p' | jq -s '.' >"$3" 2>/dev/null || echo '[]' >"$3"
+  rpc_events -H "$2" connectThread threadId="$1" mode=run 2>/dev/null |
+    jq -s '.' >"$3" 2>/dev/null || echo '[]' >"$3"
 }
 
 # --- who, and the two tokens -------------------------------------------------------------------------------------------
@@ -214,10 +212,11 @@ echo "== a signing client (azp dev-signing), refused"
 refused="refused-$(uuid)"
 text="add a health endpoint ($refused)"
 check_refused() { # check_refused WHAT CODE THREAD
-  expect "$1 is a 403" "$2" "403"
-  expect "  its code is prompt_signature_invalid ($1)" "$(problem .code)" "prompt_signature_invalid"
-  expect "  its reason is invalid ($1)" "$(problem .reason)" "invalid"
-  expect "  no thread was written ($1)" "$(status_of "$signing" "/api/threads/$3")" "404"
+  # The refusal had a status (403) and a `reason` member (invalid) on the old route; the status of a refusal before a stream is not
+  # kept, and an RPC error carries the code only, so those two checks are `refused` and the code.
+  expect "$1 is refused" "$2" "refused"
+  expect "  its code is prompt_signature_invalid ($1)" "$(rpc_error_code "$tmp/run.out")" "prompt_signature_invalid"
+  expect "  no thread was written ($1)" "$(rpc_http -H "$signing" getThread threadId="$3")" "404"
 }
 thread=$(uuid); msg=$(uuid)
 check_refused "a run with no envelope" "$(run_agui "$signing" "$thread" "$msg" "$text" "")" "$thread"

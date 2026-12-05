@@ -26,7 +26,7 @@
 #                     output; the search is sent the configured bearer and header and
 #                     no secret is in the export, the frames or the model's requests;
 #                     after a detach the chat answers "No web search attached";
-#                     GET /api/tool-servers lists the server with its icon; a plain
+#                     listToolServers lists the server with its icon; a plain
 #                     agent's capabilities have no thread-tools key
 #   steer             a message sent while an agent works (the chat on a model that   steer-e2e.sh
 #                     calls a tool, then takes 20 s): Send is read by the running task, whose next model
@@ -68,7 +68,7 @@
 #                     counted once in the difference of a month (one task, the
 #                     helper's tokens once; this part runs on every run); then
 #                     two threads of mock-usage, each run to its end, by a user no other scenario
-#                     uses; GET /api/me/usage answers tasks 2, per model the sum of the
+#                     uses; getMyUsage answers tasks 2, per model the sum of the
 #                     two tasks' totals priced by the table of orchestrator.yaml
 #                     (glm-5.3 priced by hand, glm-5.3-mini unpriced: price null,
 #                     complete false, named), the sandbox priced and a total that is the
@@ -91,7 +91,7 @@
 #                     next request, and allowed at edits; the coder's echo of the tier is logged
 #                     on its status; bypass, above the cap, is a 422 and writes nothing
 #   pick              the model and the reasoning effort of a message (ADR 0086): mock-pick (a WireMock agent that lists model-pick/v1 and
-#                     reasoning/v1) is read from GET /api/agents; a message that names an alias and a level is logged with it and sent with
+#                     reasoning/v1) is read from listAgents; a message that names an alias and a level is logged with it and sent with
 #                     both extensions activated and each member in its metadata; each message names its own and one that names none carries
 #                     no member; an alias or level the card does not offer, and a model for mock-coder, are typed 422s carrying `offered`
 #                     before anything is written
@@ -99,7 +99,7 @@
 #                     (ADR 0086): the chat's card lists model-pick/v1 with the two aliases
 #                     of dev/model-profiles.json (MODEL_ALIASES_FILE) and reasoning/v1
 #                     with the levels and the default that same file declares; GET
-#                     /api/agents carries both; a message naming none is answered by the
+#                     listAgents carries both; a message naming none is answered by the
 #                     chat's own model, the thread's default is answered by its alias, a
 #                     message's pick wins over the thread's, and an alias the card does not
 #                     offer is a 422 with the offered list and nothing sent; a run at `high`
@@ -113,7 +113,7 @@
 #                     line, and a tag for the researcher (whose card lists nothing) changes nothing;
 #                     the run body is the web's own (web/scripts/run-forwarded-props.mjs), which puts an
 #                     interface tag under vymalo.locale and refuses one it would not send, and
-#                     GET /api/config carries ui.languages, the list the web's picker offers (ANR-957)
+#                     getConfig carries ui.languages, the list the web's picker offers (ANR-957)
 #   commands          commands/v1 on the REAL coder (ADR 0079): the capabilities            commands-e2e.sh
 #                     of adam list the folder's three commands, chat lists none, the
 #                     coder's first model request holds `/explain acme/app` expanded,
@@ -131,7 +131,7 @@
 #                     under the parent, whose log is its round (read by task, nothing
 #                     sent for it); the parent's log says it opened, then reported and
 #                     closed, once each; the child's tokens are logged `counted: false`
-#                     and GET /api/me/usage counts the parent's totals (the helper's
+#                     and getMyUsage counts the parent's totals (the helper's
 #                     tokens in them) once; the AG-UI stream has the subagent `planner`
 #                     and the vymalo.session card; the agent was asked with the
 #                     extension activated on every call, and for nothing for the child
@@ -142,7 +142,7 @@
 #                     model at its own endpoint (guidance from the configuration, the
 #                     core's form, data clause and language line around it); NONE or a
 #                     failing model leaves none; a person's description (or clearing it)
-#                     is final and a fork has it; GET /api/config
+#                     is final and a fork has it; getConfig
 #   fork              a finished thread is forked through the API; the first message  fork-e2e.sh
 #                     of the fork reaches the agent with the conversation it continues
 #                     in front of it (read from the mock agent's request journal),
@@ -154,7 +154,7 @@
 #                     its parent and ejected on request; none of it is in the log, and
 #                     another person's request is a 404
 #   search            a person searches their own threads (ADR 0068): `POST              search-e2e.sh
-#                     /api/search/threads` finds a thread by a word of its title, its
+#                     searchThreads` finds a thread by a word of its title, its
 #                     description or a message, by a prefix, with accents folded and the
 #                     agent's final answer included; every term in one document; a
 #                     title ranks first; archived threads are in by default and out when
@@ -162,7 +162,7 @@
 #                     (the administrator) finds none of it; text that looks like SQL is
 #                     words; the refusals carry their codes; a deleted thread is gone at
 #                     once; no word of a query is in the orchestrator's log
-#   prompts           a person's prompt library (ADR 0070): `/api/prompts` saves a      prompts-e2e.sh
+#   prompts           a person's prompt library (ADR 0070): `createPrompt` saves a      prompts-e2e.sh
 #                     prompt with variables that are questions of the UI catalog (a
 #                     select and a scale), lists summaries without bodies, renders the
 #                     text on the server from the answers (the option's label, nothing
@@ -213,7 +213,7 @@
 #                     role value and admin are listed different agents, and a hidden one
 #                     is answered as one that does not exist (ADR 0045)
 #   rbac              who may do what: the mock issuer signs four users in behind     rbac-e2e.sh
-#                     oauth2-proxy, /api/me says what each one's roles grant, a user
+#                     oauth2-proxy, getMe says what each one's roles grant, a user
 #                     sees only their own threads, an administrator too: nobody lists
 #                     (?owner= is 400) or reads another's thread (404, ADR 0039), a token for
 #                     another audience is 401, `chat-only` is refused the coder (403)
@@ -250,7 +250,7 @@
 #                     opens a window, looks at it and closes it through the tools the
 #                     orchestrator serves on the thread's endpoint, on the FAKE adapter
 #                     (a build with the Cargo feature `window-fake`, which the stack's
-#                     compose file and CI build): GET /api/config says `windows` with
+#                     compose file and CI build): getConfig says `windows` with
 #                     the adapter `fake`, the model was offered the four tools, the
 #                     result of window_open names a window and a frame handed over by
 #                     reference, window_look and window_close name that same window, and
@@ -309,6 +309,8 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
+# shellcheck disable=SC1091
+. "$here/lib/rpc.sh"
 export BASE_URL="$base"
 
 all="greeting agents choices cards tools steer reasoning mentions browser usage usage-ledger tier tier-real pick pick-real commands locale locale-real child-sessions title description suggestions fork rail search prompts prompt-envelope delete share sub registry rbac user-tools user-tools-relay windows coder workspace artifact verify verifier mcp ci folder"
@@ -341,163 +343,163 @@ if ! id_header=$(sh "$here/auth-header.sh" "${AUTH_EMAIL:-dev@example.com}"); th
   echo "no token from the mock issuer: is the stack up with the mock-oidc service (docker compose --profile app up -d --build --wait)? See dev/README.md, \"Sign in\"." >&2
   exit 2
 fi
-agents=$(curl -fsS --max-time 30 -H "$id_header" "$base/api/agents" 2>/dev/null | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
+agents=$(rpc -t 30 listAgents 2>/dev/null | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
 echo "stack: $base, agents: ${agents:-none}"
 for s in "$@"; do
   case $s in
     greeting | choices | coder | workspace | folder)
       case " $agents " in
         *" adam "*) ;;
-        *) echo "scenario $s needs the agent 'adam', which GET /api/agents does not list: is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+        *) echo "scenario $s needs the agent 'adam', which listAgents does not list: is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
       esac ;;
     rbac)
       for a in adam chat researcher; do
         case " $agents " in
           *" $a "*) ;;
-          *) echo "scenario rbac needs the agents adam, chat and researcher; GET /api/agents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml, and the roles of dev/orchestrator.yaml?" >&2; exit 2 ;;
+          *) echo "scenario rbac needs the agents adam, chat and researcher; listAgents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml, and the roles of dev/orchestrator.yaml?" >&2; exit 2 ;;
         esac
       done ;;
     fork | rail)
       case " $agents " in
         *" mock-coder "*) ;;
-        *) echo "scenario $s needs the agent 'mock-coder', which GET /api/agents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+        *) echo "scenario $s needs the agent 'mock-coder', which listAgents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
       esac ;;
     search)
       for a in mock-coder chat; do
         case " $agents " in
           *" $a "*) ;;
-          *) echo "scenario search needs the agents mock-coder and chat; GET /api/agents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+          *) echo "scenario search needs the agents mock-coder and chat; listAgents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
         esac
       done ;;
     artifact | delete)
       for a in coder-share chat; do
         case " $agents " in
           *" $a "*) ;;
-          *) echo "scenario $s needs the agents coder-share and chat; GET /api/agents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+          *) echo "scenario $s needs the agents coder-share and chat; listAgents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
         esac
       done ;;
     steer)
       case " $agents " in
         *" chat "*) ;;
-        *) echo "scenario steer needs the agent 'chat', which GET /api/agents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+        *) echo "scenario steer needs the agent 'chat', which listAgents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
       esac ;;
     reasoning)
       case " $agents " in
         *" chat "*) ;;
-        *) echo "scenario reasoning needs the agent 'chat', which GET /api/agents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+        *) echo "scenario reasoning needs the agent 'chat', which listAgents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
       esac ;;
     windows)
       case " $agents " in
         *" chat "*) ;;
-        *) echo "scenario windows needs the agent 'chat', which GET /api/agents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+        *) echo "scenario windows needs the agent 'chat', which listAgents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
       esac ;;
     user-tools-relay)
       case " $agents " in
         *" chat "*) ;;
-        *) echo "scenario user-tools-relay needs the agent 'chat', which GET /api/agents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+        *) echo "scenario user-tools-relay needs the agent 'chat', which listAgents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
       esac ;;
     mentions)
       for a in chat mock-researcher mock-browser mock-coder; do
         case " $agents " in
           *" $a "*) ;;
-          *) echo "scenario mentions needs the agents chat, mock-researcher, mock-browser and mock-coder; GET /api/agents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+          *) echo "scenario mentions needs the agents chat, mock-researcher, mock-browser and mock-coder; listAgents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
         esac
       done ;;
     browser)
       for a in chat browser; do
         case " $agents " in
           *" $a "*) ;;
-          *) echo "scenario browser needs the agents chat and browser; GET /api/agents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+          *) echo "scenario browser needs the agents chat and browser; listAgents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
         esac
       done ;;
     usage-ledger)
       for a in mock-usage mock-sessions; do
         case " $agents " in
           *" $a "*) ;;
-          *) echo "scenario usage-ledger needs the agents mock-usage and mock-sessions; GET /api/agents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+          *) echo "scenario usage-ledger needs the agents mock-usage and mock-sessions; listAgents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
         esac
       done ;;
     usage)
       for a in mock-usage mock-coder; do
         case " $agents " in
           *" $a "*) ;;
-          *) echo "scenario usage needs the agents mock-usage and mock-coder; GET /api/agents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+          *) echo "scenario usage needs the agents mock-usage and mock-coder; listAgents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
         esac
       done ;;
     tier)
       for a in mock-tiered mock-coder; do
         case " $agents " in
           *" $a "*) ;;
-          *) echo "scenario tier needs the agents mock-tiered and mock-coder; GET /api/agents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+          *) echo "scenario tier needs the agents mock-tiered and mock-coder; listAgents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
         esac
       done ;;
     tier-real)
       case " $agents " in
         *" coder-share "*) ;;
-        *) echo "scenario tier-real needs the agent 'coder-share', which GET /api/agents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+        *) echo "scenario tier-real needs the agent 'coder-share', which listAgents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
       esac ;;
     pick)
       for a in mock-pick mock-coder; do
         case " $agents " in
           *" $a "*) ;;
-          *) echo "scenario pick needs the agents mock-pick and mock-coder; GET /api/agents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+          *) echo "scenario pick needs the agents mock-pick and mock-coder; listAgents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
         esac
       done ;;
     pick-real)
       for a in chat researcher; do
         case " $agents " in
           *" $a "*) ;;
-          *) echo "scenario pick-real needs the agents chat and researcher; GET /api/agents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+          *) echo "scenario pick-real needs the agents chat and researcher; listAgents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
         esac
       done ;;
     commands)
       for a in adam chat; do
         case " $agents " in
           *" $a "*) ;;
-          *) echo "scenario commands needs the agents adam and chat; GET /api/agents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+          *) echo "scenario commands needs the agents adam and chat; listAgents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
         esac
       done ;;
     locale-real)
       for a in chat researcher; do
         case " $agents " in
           *" $a "*) ;;
-          *) echo "scenario locale-real needs the agents chat and researcher; GET /api/agents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+          *) echo "scenario locale-real needs the agents chat and researcher; listAgents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
         esac
       done ;;
     locale)
       for a in mock-locale mock-coder; do
         case " $agents " in
           *" $a "*) ;;
-          *) echo "scenario locale needs the agents mock-locale and mock-coder; GET /api/agents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+          *) echo "scenario locale needs the agents mock-locale and mock-coder; listAgents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
         esac
       done ;;
     child-sessions)
       case " $agents " in
         *" mock-sessions "*) ;;
-        *) echo "scenario child-sessions needs the agent 'mock-sessions', which GET /api/agents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+        *) echo "scenario child-sessions needs the agent 'mock-sessions', which listAgents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
       esac ;;
     tools)
       for a in chat mock-coder; do
         case " $agents " in
           *" $a "*) ;;
-          *) echo "scenario tools needs the agents chat and mock-coder; GET /api/agents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+          *) echo "scenario tools needs the agents chat and mock-coder; listAgents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
         esac
       done ;;
     prompt-envelope)
       case " $agents " in
         *" mock-coder "*) ;;
-        *) echo "scenario prompt-envelope needs the agent 'mock-coder', which GET /api/agents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+        *) echo "scenario prompt-envelope needs the agent 'mock-coder', which listAgents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
       esac ;;
     cards | share)
       case " $agents " in
         *" researcher "*) ;;
-        *) echo "scenario $s needs the agent 'researcher', which GET /api/agents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+        *) echo "scenario $s needs the agent 'researcher', which listAgents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
       esac ;;
     agents)
       for a in adam chat researcher; do
         case " $agents " in
           *" $a "*) ;;
-          *) echo "scenario agents needs the agents adam, chat and researcher; GET /api/agents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+          *) echo "scenario agents needs the agents adam, chat and researcher; listAgents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
         esac
       done ;;
   esac

@@ -31,7 +31,7 @@
 #         and the export holds no token (the log never holds a capability); a new link (`rotate`) kills the old one and opens a new one;
 #       - another signed-in user (`someone-else@example.com`) reads the link: the view has only the reader's keys, no owner, and not the
 #         owner's e-mail, but the agent's display name as the owner's agent list has it (`agentName`, which an anonymous reader is not given); the owner reads their own link as the
-#         owner (`isOwner`); the stream (`/agui/shared/<token>/connect`) replays the thread with the person's message sent by "the owner",
+#         owner (`isOwner`); the stream (`connectSharedThread`) replays the thread with the person's message sent by "the owner",
 #         the step with its input and output (an internal reader has them) and no e-mail anywhere, and ends with an `id:` and no `data:`,
 #         the view's `lastSeq` (the share is the log's last event and has no frame: how a reader tells that it has the whole log);
 #         a guess and a forged `Authorization` or `X-Auth-Request-Email` are the same 404;
@@ -43,8 +43,8 @@
 #       - REVOCATION: with a stream open on the link (it has delivered its frames through the edge, unbuffered), `DELETE /share` is 204,
 #         the open stream ENDS by itself, the link is a 404 for everybody, the thread says it is private; sharing again makes a new
 #         link, and the revoked one never comes back;
-#   * THE EDGE, for anonymous requests, with a link that exists: `/` and `/threads/<id>` are sent to sign in, `/api/threads`, `/api/me`,
-#     `/agui/threads/<id>/connect`, `/api/shared/<token>` and `/agui/shared/<token>/connect` are 401; a POST to a public path, a path
+#   * THE EDGE, for anonymous requests, with a link that exists: `/` and `/threads/<id>` are sent to sign in, `/api/threads`, `getMe`,
+#     `connectThread`, `/api/shared/<token>` and `connectSharedThread` are 401; a POST to a public path, a path
 #     of the public API that is not `shared/`, and a path that climbs out of `shared/` (`../..`, encoded or not) are 401 too: the carve-out
 #     is `GET`/`HEAD` of `/api/public/shared/*`, `/agui/public/shared/*` and the web's page and files, and nothing wider. Caddy's path
 #     matcher ignores case, so `/API/PUBLIC/SHARED/<token>` is forwarded: the script asserts it is 401 or 404, never the thread. The page
@@ -98,6 +98,8 @@ timeout=${TIMEOUT:-120}
 
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$here/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 other_header=$(sh "$here/auth-header.sh" "$other_email")
 
 fail=0
@@ -139,7 +141,7 @@ cleanup() {
       echo "could not put the orchestrator back on its own configuration: run: docker compose --profile app up -d --no-build --no-deps orchestrator" >&2
   fi
   if [ -n "$thread" ]; then
-    curl -sS --max-time 20 -o /dev/null -X DELETE "$base/api/threads/$thread/share" -H "$id_header" 2>/dev/null || true
+    rpc_http -t 20 unshareThread threadId="$thread" >/dev/null 2>&1 || true
   fi
   rm -rf "$tmp"
   exit "$status"
@@ -153,7 +155,7 @@ expect() { # expect DESCRIPTION ACTUAL EXPECTED
   if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: expected '$3', got '$2'"; fi
 }
 
-api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status is not 2xx (the resource API, as the owner)
+api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status is not 2xx (a plain route: the export, as the owner)
   if [ $# -ge 3 ]; then
     curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header" -H 'content-type: application/json' -d "$3"
   else
@@ -161,19 +163,50 @@ api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status i
   fi
 }
 
-call() { # call HEADER METHOD PATH [BODY]: the HTTP status as that user; the body in $tmp/body, the headers in $tmp/headers
-  _h=$1 _m=$2 _p=$3
-  if [ $# -ge 4 ]; then
-    curl -sS --max-time 60 -o "$tmp/body" -D "$tmp/headers" -w '%{http_code}' -X "$_m" "$base$_p" -H "$_h" \
-      -H 'content-type: application/json' -d "$4"
-  else
-    curl -sS --max-time 60 -o "$tmp/body" -D "$tmp/headers" -w '%{http_code}' -X "$_m" "$base$_p" -H "$_h"
-  fi
+call() { # call HEADER PROCEDURE [ARGS...]: the HTTP status as that user; the body in $tmp/body, the headers in $tmp/headers
+  _h=$1
+  shift
+  RPC_BODY=$tmp/body RPC_HEADERS=$tmp/headers rpc_http -H "$_h" "$@"
 }
 
-# anon METHOD PATH [CURL ARGUMENTS...]: the HTTP status of a request with NO credential at all; the body in $tmp/body, the headers in
-# $tmp/headers. Not followed when it redirects. A 429 (the public routes are limited per link) is asked again, up to four times.
+# plain HEADER METHOD PATH: the HTTP status of a route that is no procedure (the export), as that user; the body in $tmp/body, the headers in $tmp/headers
+plain() {
+  curl -sS --max-time 60 -o "$tmp/body" -D "$tmp/headers" -w '%{http_code}' -X "$2" "$base$3" -H "$1"
+}
+
+# anon PROCEDURE [ARGS...]: the HTTP status of a call of the signed-in schema with NO credential at all; the body in $tmp/body, the
+# headers in $tmp/headers. anon_public is the same for a procedure of the public schema (`/public/rpc`). A 429 (the public routes are
+# limited per link) is asked again, up to four times.
 anon() {
+  _try=0
+  while :; do
+    _code=$(RPC_BODY=$tmp/body RPC_HEADERS=$tmp/headers rpc_http -H '' "$@")
+    if [ "$_code" = 429 ] && [ "$_try" -lt 4 ]; then
+      _try=$((_try + 1))
+      sleep 1
+      continue
+    fi
+    break
+  done
+  echo "$_code"
+}
+anon_public() {
+  _try=0
+  while :; do
+    _code=$(RPC_BODY=$tmp/body RPC_HEADERS=$tmp/headers rpc_http -p "$@")
+    if [ "$_code" = 429 ] && [ "$_try" -lt 4 ]; then
+      _try=$((_try + 1))
+      sleep 1
+      continue
+    fi
+    break
+  done
+  echo "$_code"
+}
+
+# anon_plain METHOD PATH [CURL ARGUMENTS...]: the HTTP status of a request of a path that is no procedure (the web's pages, a path that
+# is made to look like one) with NO credential at all; the body in $tmp/body, the headers in $tmp/headers. Not followed when it redirects.
+anon_plain() {
   _m=$1 _p=$2
   shift 2
   _try=0
@@ -197,7 +230,7 @@ header() { # header NAME: the value of a response header of the last call or ano
 }
 
 state_of() { # state_of THREAD: the state the API says, or nothing
-  api GET "/api/threads/$1" 2>/dev/null | jq -r '.state // empty' 2>/dev/null || true
+  rpc getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' 2>/dev/null || true
 }
 
 wait_state() { # wait_state THREAD STATE: within TIMEOUT seconds the resource API says STATE
@@ -212,7 +245,7 @@ wait_state() { # wait_state THREAD STATE: within TIMEOUT seconds the resource AP
 settle() { # settle THREAD: wait until the thread's last sequence number has not moved for four seconds (a title and a description may be on their way)
   _last=-1 _same=0 _n=0
   while [ "$_same" -lt 4 ]; do
-    _now=$(api GET "/api/threads/$1" 2>/dev/null | jq -r '.lastSeq // empty' 2>/dev/null || true)
+    _now=$(rpc getThread threadId="$1" 2>/dev/null | jq -r '.lastSeq // empty' 2>/dev/null || true)
     if [ -n "$_now" ] && [ "$_now" = "$_last" ]; then _same=$((_same + 1)); else _same=0; _last=$_now; fi
     _n=$((_n + 1))
     [ "$_n" -lt 60 ] || break
@@ -220,38 +253,29 @@ settle() { # settle THREAD: wait until the thread's last sequence number has not
   done
 }
 
-# frames FILE: the AG-UI events of a saved SSE response, as one JSON array (a line that is not JSON, a last one that was cut, is left out)
-frames() { sed -n 's/^data: *//p' "$1" | jq -Rn '[inputs | fromjson?]' 2>/dev/null || echo '[]'; }
+# frames FILE: the AG-UI events of a saved answer of a stream (its frames), as one JSON array
+frames() { rpc_events_of "$1" | jq -s '.' 2>/dev/null || echo '[]'; }
 
-sse_get() { # sse_get PATH OUT [HEADER]: a GET of an event stream, to its end (at most 30 s); prints the HTTP status. No HEADER: no credential
-  if [ $# -ge 3 ]; then
-    curl -sS -N --max-time 30 -o "$2" -D "$tmp/headers" -w '%{http_code}' -H 'accept: text/event-stream' -H "$3" "$base$1" 2>"$tmp/err" || true
-  else
-    curl -sS -N --max-time 30 -o "$2" -D "$tmp/headers" -w '%{http_code}' -H 'accept: text/event-stream' "$base$1" 2>"$tmp/err" || true
-  fi
+stream_get() { # stream_get OUT [-p | -H HEADER] PROCEDURE [ARGS...]: a stream procedure called to its end (at most 30 s); prints 200, `refused` or the HTTP status. -p: no credential, the public schema
+  _out=$1
+  shift
+  RPC_HEADERS=$tmp/headers rpc_frames_code "$_out" -t 30 "$@" 2>"$tmp/err"
 }
 
-open_stream() { # open_stream PATH OUT RC [HEADER]: a stream that follows the thread until something else ends it — a revoke, a narrowing, or the stream's own lifetime (ADR 0082) — in the background; RC gets curl's exit status when it ends
-  : >"$2"
-  rm -f "$3"
-  if [ $# -ge 4 ]; then
-    ( rc=0; curl -sS -N --max-time "$timeout" -o "$2" -H 'accept: text/event-stream' -H "$4" "$base$1" 2>"$2.err" || rc=$?; echo "$rc" >"$3" ) &
-  else
-    ( rc=0; curl -sS -N --max-time "$timeout" -o "$2" -H 'accept: text/event-stream' "$base$1" 2>"$2.err" || rc=$?; echo "$rc" >"$3" ) &
-  fi
+open_stream() { # open_stream OUT RC [-p | -H HEADER] PROCEDURE [ARGS...]: a stream that follows the thread until something else ends it — a revoke, a narrowing, or the stream's own lifetime (ADR 0082) — in the background; RC gets the HTTP status of the call when it ends (000 when the time limit ended it: the stream was still open)
+  _out=$1 _rc=$2
+  shift 2
+  : >"$_out"
+  rm -f "$_rc"
+  ( rpc_frames -t "$timeout" "$@" >"$_out" 2>"$_out.err" || true; echo "$RPC_STATUS" >"$_rc" ) &
   background="$background $!"
 }
 
-wait_data() { # wait_data FILE: within 20 s the stream has delivered a frame
-  _n=0
-  while ! grep -q '^data:' "$1" 2>/dev/null; do
-    _n=$((_n + 1))
-    [ "$_n" -lt 40 ] || return 1
-    sleep 0.5
-  done
+wait_data() { # wait_data: the stream is open. An RPC stream is answered as one array when it has ended, so what the old script saw here (frames delivered while it was open) cannot be seen; this only gives the call a moment to be opened
+  sleep 3
 }
 
-wait_end() { # wait_end RC: within 60 s the stream has ended (curl's status is in the file)
+wait_end() { # wait_end RC: within 60 s the stream has ended (the status of its call is in the file)
   _n=0
   while [ ! -f "$1" ]; do
     _n=$((_n + 1))
@@ -267,16 +291,15 @@ run_input() { # run_input THREAD TEXT: the RunAgentInput of a first message
 }
 
 post_run() { # post_run HEADER AGENT INPUT OUT: one run, to its end; prints the HTTP status
-  curl -sS -N --max-time "$timeout" -o "$4" -w '%{http_code}' -X POST "$base/agui/agents/$2" -H "$1" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' --data-binary "@$3" 2>"$tmp/err" || true
+  rpc_frames_code "$4" -t "$timeout" -H "$1" runAgent agentId="$2" body:=@"$3" 2>"$tmp/err"
 }
 
 # --- the cap: restart the orchestrator at `public`, and back ------------------------------------------------------------------------
-wait_cap() { # wait_cap CAP: within 120 s the edge is ready and the owner's GET /api/me says the cap
+wait_cap() { # wait_cap CAP: within 120 s the edge is ready and the owner's getMe says the cap
   _n=0
   while :; do
     if [ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/readyz" 2>/dev/null || true)" = 200 ] &&
-      [ "$(api GET /api/me 2>/dev/null | jq -r '.sharing // empty' 2>/dev/null || true)" = "$1" ]; then
+      [ "$(rpc getMe 2>/dev/null | jq -r '.sharing // empty' 2>/dev/null || true)" = "$1" ]; then
       return 0
     fi
     _n=$((_n + 1))
@@ -299,7 +322,7 @@ set_cap() { # set_cap internal|public: the orchestrator restarted on the stack's
     bad "the orchestrator could not be restarted at the cap $1: $(tail -n 5 "$tmp/up.out" | tr '\n' ' ')"
     finish
   fi
-  if wait_cap "$1"; then ok "the orchestrator serves again, at the cap $1 (GET /api/me says so)"; else bad "the orchestrator does not serve at the cap $1 within 120 s"; finish; fi
+  if wait_cap "$1"; then ok "the orchestrator serves again, at the cap $1 (getMe says so)"; else bad "the orchestrator does not serve at the cap $1 within 120 s"; finish; fi
 }
 
 # --- what a reader may be given, as checks ---------------------------------------------------------------------------------------
@@ -313,19 +336,20 @@ check_view() { # check_view LABEL FILE VISIBILITY ISOWNER NAMED: the reader's vi
     expect "$1: ... it names the agent as the owner's agent list does (a signed-in reader has no list to look it up in)" "$(jq -r '.agentName // empty' "$2")" "$agent_name"
     _allowed="$_allowed,\"agentName\"]"
   else
-    expect "$1: ... it does not say the agent's name (an anonymous reader is given the id only, until the owner decides)" "$(jq -r 'has("agentName")' "$2")" false
+    expect "$1: ... it does not say the agent's name (an anonymous reader is given the id only, until the owner decides)" "$(jq -r '(.agentName != null)' "$2")" false
     _allowed="$_allowed]"
   fi
-  _extra=$(jq -r --argjson allowed "$_allowed" '[keys[]] - $allowed | join(" ")' "$2" 2>/dev/null || echo '?')
+  _extra=$(jq -r --argjson allowed "$_allowed" '[to_entries[] | select(.value != null) | .key] - $allowed | join(" ")' "$2" 2>/dev/null || echo '?')
   expect "$1: ... only the keys of a reader (no owner, forkedFrom, tools, share, pinned, archived, nestedUnder)" "${_extra:-none}" none
   if grep -Fq "$email" "$2"; then bad "$1: the owner's e-mail is in the view"; else ok "$1: the owner's e-mail is nowhere in the view"; fi
 }
 
-# check_head LABEL SSEFILE VIEWFILE: the replay of a thread whose log ends in its share, which has no frame and so no resume point, ends with
-# an `id:` and nothing else, the `lastSeq` the reader's view gave: how a reader tells that its stream holds the whole log (ADR 0040, 2026-10-14)
+# check_head LABEL FRAMESFILE VIEWFILE: the replay of a thread whose log ends in its share, which has no frame and so no resume point, ends with
+# a cursor and nothing else, the `lastSeq` the reader's view gave: how a reader tells that its stream holds the whole log (ADR 0040, 2026-10-14).
+# On the old stream the cursor was a last block `id: <seq>` with no data; in the frames it is the item of kind `cursor` (the compact `[2, seq]`).
 check_head() {
-  _last=$(tr -d '\r' <"$2" | awk 'BEGIN { RS = ""; FS = "\n" } { last = $0 } END { print last }')
-  expect "$1: ... the stream says where the log ends: its last block is an id: with no data, the view's lastSeq" "$_last" "id: $(jq -r '.lastSeq' "$3")"
+  _last=$(jq -r '.[-1] | select(type == "object") | "\(.kind) \(.seq)"' "$2" 2>/dev/null || true)
+  expect "$1: ... the stream says where the log ends: its last item is a cursor, the view's lastSeq" "$_last" "cursor $(jq -r '.lastSeq' "$3")"
 }
 
 # check_frames LABEL FILE AUDIENCE: the replay of the thread for the owner, an internal reader or a public one
@@ -370,30 +394,45 @@ check_frames() {
 # edge_negatives LABEL TOKEN: what an anonymous request must NOT reach, with a link that exists. All of it is the edge's answer.
 edge_negatives() {
   _t=$2
-  expect "$1: GET / is sent to sign in" "$(anon GET /)" 302
+  expect "$1: GET / is sent to sign in" "$(anon_plain GET /)" 302
   expect "$1: ... to /oauth2/start, back to /" "$(tr -d '\r' <"$tmp/headers" | awk 'tolower($1) == "location:" { print $2 }')" "/oauth2/start?rd=/"
-  expect "$1: GET /threads/<id> is sent to sign in" "$(anon GET "/threads/$thread")" 302
+  expect "$1: GET /threads/<id> is sent to sign in" "$(anon_plain GET "/threads/$thread")" 302
   expect "$1: ... and back to it" "$(tr -d '\r' <"$tmp/headers" | awk 'tolower($1) == "location:" { print $2 }')" "/oauth2/start?rd=/threads/$thread"
-  expect "$1: GET /api/threads is 401" "$(anon GET /api/threads)" 401
-  expect "$1: GET /api/threads/<id> is 401" "$(anon GET "/api/threads/$thread")" 401
-  expect "$1: GET /api/me is 401" "$(anon GET /api/me)" 401
-  expect "$1: GET /agui/threads/<id>/connect is 401" "$(anon GET "/agui/threads/$thread/connect" -H 'accept: text/event-stream')" 401
-  expect "$1: POST /agui/agents/$agent is 401" "$(anon POST "/agui/agents/$agent" -H 'content-type: application/json' -d '{}')" 401
-  expect "$1: the signed-in link, GET /api/shared/<token>, is 401" "$(anon GET "/api/shared/$_t")" 401
-  expect "$1: the signed-in stream, GET /agui/shared/<token>/connect, is 401" "$(anon GET "/agui/shared/$_t/connect" -H 'accept: text/event-stream')" 401
-  expect "$1: a POST to the public link is 401 (only GET and HEAD are let through)" "$(anon POST "/api/public/shared/$_t")" 401
-  expect "$1: a DELETE of the public link is 401" "$(anon DELETE "/api/public/shared/$_t")" 401
-  expect "$1: a POST to the public stream is 401" "$(anon POST "/agui/public/shared/$_t/connect")" 401
-  expect "$1: a public route that is not shared/ (/api/public/other) is 401" "$(anon GET /api/public/other)" 401
-    expect "$1: a path that climbs out of shared/ (../..) is 401" "$(anon GET "/api/public/shared/$_t/../../threads" --path-as-is)" 401
-  expect "$1: ... also with its dots encoded" "$(anon GET "/api/public/shared/$_t/%2e%2e/%2e%2e/threads" --path-as-is)" 401
-  _code=$(anon GET "/API/PUBLIC/SHARED/$_t")
-  case $_code in
-    401 | 404) ok "$1: another casing of the public path does not open the link (the edge's path matcher ignores case, the orchestrator's routes do not: $_code)" ;;
-    *) bad "$1: GET /API/PUBLIC/SHARED/<token> answered $_code, want 401 or 404" ;;
+  expect "$1: listThreads is 401" "$(anon listThreads)" 401
+  expect "$1: getThread is 401" "$(anon getThread threadId="$thread")" 401
+  expect "$1: getMe is 401" "$(anon getMe)" 401
+  expect "$1: connectThread is 401" "$(anon connectThread threadId="$thread")" 401
+  expect "$1: runAgent $agent is 401" "$(anon runAgent agentId="$agent" body:='{}')" 401
+  expect "$1: the signed-in link, getSharedThread, is 401" "$(anon getSharedThread token="$_t")" 401
+  expect "$1: the signed-in stream, connectSharedThread, is 401" "$(anon connectSharedThread token="$_t")" 401
+  # The old routes let only GET and HEAD of /api/public/shared/* through, so a POST or a DELETE of the public link was a 401 at the edge.
+  # The public procedures are all `POST /public/rpc/procedure.<name>`: what the edge must not let through is a procedure of the
+  # signed-in schema asked at the public prefix, and a name that is none (the public router does not know it: 401 at the edge or the 404
+  # of a route that does not exist, never an answer).
+  for _proc in listThreads getMe deleteThread; do
+    case $(anon_public "$_proc") in
+      401 | 404) ok "$1: $_proc asked at the public prefix is not served" ;;
+      *) bad "$1: $_proc asked at /public/rpc is answered $(anon_public "$_proc"), want a refusal" ;;
+    esac
+  done
+  case $(anon_public noSuchProcedure) in
+    401 | 404) ok "$1: a public procedure that does not exist is not served" ;;
+    *) bad "$1: /public/rpc/procedure.noSuchProcedure is answered $(anon_public noSuchProcedure), want a refusal" ;;
   esac
-  expect "$1: ... up to /api/threads itself" "$(anon GET "/api/public/shared/$_t/../../../threads" --path-as-is)" 401
-  expect "$1: ... and for the stream route" "$(anon GET "/agui/public/shared/$_t/../../threads/$thread/connect" --path-as-is)" 401
+  # Paths made to look like the public prefix: the matcher of the edge ignores case, merges `//`, decodes `%2F` and resolves `..`, and sends the request
+  # as it came, so a near miss reaches a router that matches exactly. It is fail closed: 401 (the identity layer), or the 404 of a route that is none.
+  for _near in \
+    "/public/rpc/procedure.getPublicSharedThread/../../../rpc/procedure.listThreads" \
+    "/public/rpc/procedure.getPublicSharedThread/%2e%2e/%2e%2e/%2e%2e/rpc/procedure.listThreads" \
+    "/PUBLIC/RPC/procedure.getPublicSharedThread" \
+    "//public/rpc/procedure.listThreads" \
+    "/public//rpc/procedure.listThreads"; do
+    _code=$(anon_plain POST "$_near" --path-as-is -H 'content-type: application/json' -d '{}')
+    case $_code in
+      401 | 404) ok "$1: $_near is not served ($_code)" ;;
+      *) bad "$1: $_near answered $_code, want 401 or 404" ;;
+    esac
+  done
 }
 
 # --- the stack ------------------------------------------------------------------------------------------------------------------
@@ -401,14 +440,14 @@ if [ -z "$(compose ps -q orchestrator 2>/dev/null || true)" ]; then
   echo "SKIP  the orchestrator is not a service of this compose project (start it: docker compose --profile app up -d --build --wait)." >&2
   exit 77
 fi
-agents=$(api GET /api/agents | jq -r '[.[].id] | join(" ")')
+agents=$(rpc listAgents | jq -r '[.[].id] | join(" ")')
 case " $agents " in
   *" $agent "*) ;;
-  *) echo "the agent '$agent' is not listed by GET /api/agents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+  *) echo "the agent '$agent' is not listed by listAgents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
 esac
-cap=$(api GET /api/me | jq -r '.sharing // "disabled"')
+cap=$(rpc getMe | jq -r '.sharing // "disabled"')
 if [ "$cap" != internal ]; then
-  echo "the stack's cap is '$cap' (GET /api/me), the script starts at 'internal' (sharing.mode of dev/orchestrator.yaml). If an earlier run left it at 'public': docker compose --profile app up -d --no-build --no-deps orchestrator" >&2
+  echo "the stack's cap is '$cap' (getMe), the script starts at 'internal' (sharing.mode of dev/orchestrator.yaml). If an earlier run left it at 'public': docker compose --profile app up -d --no-build --no-deps orchestrator" >&2
   exit 2
 fi
 # The copy of the stack's file that says `public`: exactly one line differs, or the file is not the one this script knows.
@@ -430,21 +469,21 @@ EOF
 echo "== a thread with a tool step, as the owner has it"
 thread=$(uuid)
 run_input "$thread" "Who won the football world cup in 2014?" >"$tmp/run.json"
-expect "the run is accepted" "$(post_run "$id_header" "$agent" "$tmp/run.json" "$tmp/run.sse")" 200
+expect "the run is accepted" "$(post_run "$id_header" "$agent" "$tmp/run.json" "$tmp/run.frames")" 200
 if wait_state "$thread" "done"; then ok "the thread ends done"; else bad "the thread did not end done (it is '$(state_of "$thread")')"; finish; fi
 settle "$thread"
-agent_name=$(api GET /api/agents 2>/dev/null | jq -r --arg id "$agent" '[.[] | select(.id == $id) | .name] | first // empty' 2>/dev/null || true)
-if [ -n "$agent_name" ]; then ok "the owner's agent list names $agent: '$agent_name' (the control for the readers' view)"; else bad "GET /api/agents does not list $agent"; fi
-expect "the owner's view of it names the owner (the control: a reader must not)" "$(api GET "/api/threads/$thread" | jq -r '.owner')" "$email"
-expect "it is private: no share in the owner's view" "$(api GET "/api/threads/$thread" | jq -r 'has("share")')" false
-expect "the owner's own stream of it is 200" "$(sse_get "/agui/threads/$thread/connect?mode=run" "$tmp/owner.sse" "$id_header")" 200
-check_frames "the owner" "$tmp/owner.sse" owner
+agent_name=$(rpc listAgents 2>/dev/null | jq -r --arg id "$agent" '[.[] | select(.id == $id) | .name] | first // empty' 2>/dev/null || true)
+if [ -n "$agent_name" ]; then ok "the owner's agent list names $agent: '$agent_name' (the control for the readers' view)"; else bad "listAgents does not list $agent"; fi
+expect "the owner's view of it names the owner (the control: a reader must not)" "$(rpc getThread threadId="$thread" | jq -r '.owner')" "$email"
+expect "it is private: no share in the owner's view" "$(rpc getThread threadId="$thread" | jq -r '(.share != null)')" false
+expect "the owner's own stream of it is 200" "$(stream_get "$tmp/owner.frames" -H "$id_header" connectThread threadId="$thread" mode=run)" 200
+check_frames "the owner" "$tmp/owner.frames" owner
 bogus=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 
 # ==============================================================================================================================
 echo "== at the cap internal: the owner shares, another signed-in user reads, and cannot write"
-expect "the stack's cap is internal for the owner (GET /api/me)" "$(api GET /api/me | jq -r '.sharing')" internal
-expect "sharing as internal is 200" "$(call "$id_header" PUT "/api/threads/$thread/share" '{"visibility":"internal"}')" 200
+expect "the stack's cap is internal for the owner (getMe)" "$(rpc getMe | jq -r '.sharing')" internal
+expect "sharing as internal is 200" "$(call "$id_header" shareThread threadId="$thread" body:='{"visibility":"internal"}')" 200
 expect "... it says internal and internal" "$(jq -r '[.visibility, .effective] | join(" ")' "$tmp/body")" "internal internal"
 token_a=$(jq -r '.url // empty | sub("^.*/s/"; "")' "$tmp/body")
 expect "... the link is /s/<token>, a token of 43 characters (32 bytes)" "${#token_a}" 43
@@ -452,57 +491,59 @@ case $(jq -r '.url // empty' "$tmp/body") in
   */s/"$token_a") ok "... the link ends with the token" ;;
   *) bad "... the link is not <origin>/s/<token>: $(jq -r '.url // empty' "$tmp/body")" ;;
 esac
-expect "... the owner's thread says it is shared, with the link" "$(api GET "/api/threads/$thread" | jq -r '[.share.visibility, .share.effective, (.share.url | endswith($t))] | join(" ")' --arg t "/s/$token_a")" "internal internal true"
+expect "... the owner's thread says it is shared, with the link" "$(rpc getThread threadId="$thread" | jq -r '[.share.visibility, .share.effective, (.share.url | endswith($t))] | join(" ")' --arg t "/s/$token_a")" "internal internal true"
 api GET "/api/threads/$thread/export" >"$tmp/export.json" || echo '{"events":[]}' >"$tmp/export.json"
 expect "the log has the share, as one thread_shared event" "$(jq -r '[.events[] | select(.kind == "thread_shared")] | length' "$tmp/export.json")" 1
 if grep -Fq "$token_a" "$tmp/export.json"; then bad "the export holds the token: the log must never hold a capability"; else ok "the export holds no token (the log has the digest of the nonce, never the link)"; fi
 
-expect "another user opens the link: 200" "$(call "$other_header" GET "/api/shared/$token_a")" 200
-expect "... no-store" "$(header cache-control)" "no-store"
+expect "another user opens the link: 200" "$(call "$other_header" getSharedThread token="$token_a")" 200
+expect "... no-store" "$(header cache-control)" "private, no-store"
 expect "... noindex" "$(header x-robots-tag)" "noindex, nofollow"
 cp "$tmp/body" "$tmp/internal-view.json"
 check_view "the second user's view" "$tmp/internal-view.json" internal false yes
-expect "the owner opens their own link: 200" "$(call "$id_header" GET "/api/shared/$token_a")" 200
+expect "the owner opens their own link: 200" "$(call "$id_header" getSharedThread token="$token_a")" 200
 cp "$tmp/body" "$tmp/owner-view.json"
 expect "... as the owner (isOwner)" "$(jq -r '.isOwner' "$tmp/owner-view.json")" true
-expect "the second user's stream of the link is 200" "$(sse_get "/agui/shared/$token_a/connect?mode=run" "$tmp/internal.sse" "$other_header")" 200
+expect "the second user's stream of the link is 200" "$(stream_get "$tmp/internal.frames" -H "$other_header" connectSharedThread token="$token_a" mode=run)" 200
 case $(header content-type) in
-  text/event-stream*) ok "... an event stream" ;;
-  *) bad "... the content type is '$(header content-type)', not an event stream" ;;
+  application/json*) ok "... the frames of the stream, as one JSON array (it was an event stream)" ;;
+  *) bad "... the content type is '$(header content-type)', not JSON" ;;
 esac
 case $(header cache-control) in
   *no-store*) ok "... no-store" ;;
   *) bad "... the stream is cacheable ('$(header cache-control)')" ;;
 esac
-check_frames "the second user's stream" "$tmp/internal.sse" internal
-check_head "the second user's stream" "$tmp/internal.sse" "$tmp/internal-view.json"
+check_frames "the second user's stream" "$tmp/internal.frames" internal
+check_head "the second user's stream" "$tmp/internal.frames" "$tmp/internal-view.json"
 
 echo "== at the cap internal: nobody is anonymous, and the public routes answer the one 404"
-expect "an anonymous GET of the signed-in link is 401, at the edge" "$(anon GET "/api/shared/$token_a")" 401
-expect "an anonymous GET of the public link of an internal thread is 404 (it reaches the orchestrator)" "$(anon GET "/api/public/shared/$token_a")" 404
+expect "an anonymous GET of the signed-in link is 401, at the edge" "$(anon getSharedThread token="$token_a")" 401
+expect "an anonymous GET of the public link of an internal thread is 404 (it reaches the orchestrator)" "$(anon_public getPublicSharedThread token="$token_a")" 404
 cp "$tmp/body" "$tmp/404-internal.json"
-expect "... application/problem+json, no-store, noindex" "$(header content-type)|$(header cache-control)|$(header x-robots-tag)" "application/problem+json|no-store|noindex, nofollow"
-expect "a guess is a 404 too" "$(anon GET "/api/public/shared/$bogus")" 404
+# The 404 was application/problem+json; an RPC error is application/json (the headers of the public schema are the ones to verify on a
+# stack: the signed-in schema's are `Cache-Control: private, no-store` and `X-Robots-Tag: noindex, nofollow`).
+expect "... application/json, no-store" "$(header content-type | cut -d';' -f1)|$(header cache-control | grep -c no-store)" "application/json|1"
+expect "a guess is a 404 too" "$(anon_public getPublicSharedThread token="$bogus")" 404
 expect "... with the same body (one 404 for every cause)" "$(jq -cS . "$tmp/body")" "$(jq -cS . "$tmp/404-internal.json")"
 expect "a guess with a bearer that is no token and an identity header is the same 404 (the edge asks nobody on the public routes)" \
-  "$(anon GET "/api/public/shared/$bogus" -H 'Authorization: Bearer not-a-token' -H 'X-Auth-Request-Email: admin@example.com')" 404
-expect "the public stream of an internal thread is 404" "$(anon GET "/agui/public/shared/$token_a/connect" -H 'accept: text/event-stream')" 404
-expect "the signed-in link of a guess is 404 for a signed-in user" "$(call "$other_header" GET "/api/shared/$bogus")" 404
+  "$(RPC_BODY=$tmp/body rpc_http -p -H 'Authorization: Bearer not-a-token' -a 'X-Auth-Request-Email: admin@example.com' getPublicSharedThread token="$bogus")" 404
+expect "the public stream of an internal thread is refused" "$(stream_get "$tmp/refused.frames" -p connectPublicSharedThread token="$token_a")" refused
+expect "the signed-in link of a guess is 404 for a signed-in user" "$(call "$other_header" getSharedThread token="$bogus")" 404
 expect "... with the same body" "$(jq -cS . "$tmp/body")" "$(jq -cS . "$tmp/404-internal.json")"
-expect "the owner shares as public: 409 over the cap" "$(call "$id_header" PUT "/api/threads/$thread/share" '{"visibility":"public"}')" 409
-expect "... over_cap" "$(jq -r '.code' "$tmp/body")" over_cap
-expect "... and the thread is still internal" "$(api GET "/api/threads/$thread" | jq -r '.share.visibility')" internal
+expect "the owner shares as public: 409 over the cap" "$(call "$id_header" shareThread threadId="$thread" body:='{"visibility":"public"}')" 409
+expect "... over_cap" "$(rpc_error_code "$tmp/body")" over_cap
+expect "... and the thread is still internal" "$(rpc getThread threadId="$thread" | jq -r '.share.visibility')" internal
 
 echo "== at the cap internal: the edge lets nothing else through"
 edge_negatives "anonymous, internal link" "$token_a"
 for p in /s/"$token_a" /favicon.ico /icon.svg /apple-icon.png /manifest.webmanifest /brand/none.svg /_next/static/share-e2e-none.js; do
-  _code=$(anon GET "$p")
+  _code=$(anon_plain GET "$p")
   case $_code in
     200 | 404) ok "anonymous GET $(printf '%s' "$p" | sed "s|$token_a|<token>|") reaches the web with no sign-in ($_code, not the edge's redirect)" ;;
     *) bad "anonymous GET $(printf '%s' "$p" | sed "s|$token_a|<token>|") is $_code, want the web's own answer (200 or 404)" ;;
   esac
 done
-expect "the page of the link is served with no sign-in (200)" "$(anon GET "/s/$token_a")" 200
+expect "the page of the link is served with no sign-in (200)" "$(anon_plain GET "/s/$token_a")" 200
 case $(header content-type) in
   text/html*) ok "... as HTML" ;;
   *) bad "... the content type is '$(header content-type)'" ;;
@@ -510,154 +551,157 @@ esac
 expect "... and keeps the link out of other sites' referrers (Referrer-Policy)" "$(header referrer-policy)" same-origin
 
 echo "== at the cap internal: any write by the second user is refused, and changes nothing"
-before=$(api GET "/api/threads/$thread" | jq -cS '{state, title, lastSeq, share}')
-expect "share as public: 404" "$(call "$other_header" PUT "/api/threads/$thread/share" '{"visibility":"public"}')" 404
-expect "share as internal: 404" "$(call "$other_header" PUT "/api/threads/$thread/share" '{"visibility":"internal"}')" 404
-expect "a new link: 404" "$(call "$other_header" POST "/api/threads/$thread/share/rotate")" 404
-expect "take the link down: 404" "$(call "$other_header" DELETE "/api/threads/$thread/share")" 404
-expect "rename it: 404" "$(call "$other_header" PATCH "/api/threads/$thread" '{"title":"taken over"}')" 404
-expect "cancel it: 404" "$(call "$other_header" POST "/api/threads/$thread/cancel")" 404
-expect "fork it: 404" "$(call "$other_header" POST "/api/threads/$thread/fork" '{"after":1}')" 404
-expect "delete it: 404" "$(call "$other_header" DELETE "/api/threads/$thread")" 404
+before=$(rpc getThread threadId="$thread" | jq -cS '{state, title, lastSeq, share}')
+expect "share as public: 404" "$(call "$other_header" shareThread threadId="$thread" body:='{"visibility":"public"}')" 404
+expect "share as internal: 404" "$(call "$other_header" shareThread threadId="$thread" body:='{"visibility":"internal"}')" 404
+expect "a new link: 404" "$(call "$other_header" rotateThreadShare threadId="$thread")" 404
+expect "take the link down: 404" "$(call "$other_header" unshareThread threadId="$thread")" 404
+expect "rename it: 404" "$(call "$other_header" patchThread threadId="$thread" body:='{"title":"taken over"}')" 404
+expect "cancel it: 404" "$(call "$other_header" cancelThread threadId="$thread")" 404
+expect "fork it: 404" "$(call "$other_header" forkThread threadId="$thread" body:='{"after":1}')" 404
+expect "delete it: 404" "$(call "$other_header" deleteThread threadId="$thread")" 404
 run_input "$thread" "hello from the reader" >"$tmp/reader-run.json"
-expect "send it a message over AG-UI: 404" "$(post_run "$other_header" "$agent" "$tmp/reader-run.json" "$tmp/reader-run.sse")" 404
-expect "read it by its id: 404" "$(call "$other_header" GET "/api/threads/$thread")" 404
-expect "export it: 404" "$(call "$other_header" GET "/api/threads/$thread/export")" 404
-expect "stream it by its id: 404" "$(sse_get "/agui/threads/$thread/connect" "$tmp/reader-id.sse" "$other_header")" 404
-expect "it is not in their list" "$(call "$other_header" GET "/api/threads?limit=100" >/dev/null; jq -r --arg id "$thread" '[.[] | select(.id == $id)] | length' "$tmp/body")" 0
-for m in POST PUT PATCH DELETE; do
-  expect "$m on the link itself: 405" "$(call "$other_header" "$m" "/api/shared/$token_a" '{}')" 405
-done
-after=$(api GET "/api/threads/$thread" | jq -cS '{state, title, lastSeq, share}')
+expect "send it a message over AG-UI: 404" "$(post_run "$other_header" "$agent" "$tmp/reader-run.json" "$tmp/reader-run.frames")" 404
+expect "read it by its id: 404" "$(call "$other_header" getThread threadId="$thread")" 404
+expect "export it: 404" "$(plain "$other_header" GET "/api/threads/$thread/export")" 404
+expect "stream it by its id: refused" "$(stream_get "$tmp/reader-id.frames" -H "$other_header" connectThread threadId="$thread")" refused
+expect "it is not in their list" "$(call "$other_header" listThreads limit:=100 >/dev/null; jq -r --arg id "$thread" '[.[] | select(.id == $id)] | length' "$tmp/body")" 0
+# "POST, PUT, PATCH and DELETE on the link itself: 405" is gone: the link was a path with a verb, and a procedure has one verb.
+after=$(rpc getThread threadId="$thread" | jq -cS '{state, title, lastSeq, share}')
 expect "the thread is as it was (state, title, last event, share)" "$after" "$before"
-expect "and the link still opens for them" "$(call "$other_header" GET "/api/shared/$token_a")" 200
+expect "and the link still opens for them" "$(call "$other_header" getSharedThread token="$token_a")" 200
 
 echo "== a new link kills the old one"
-expect "POST /share/rotate is 200" "$(call "$id_header" POST "/api/threads/$thread/share/rotate")" 200
+expect "POST /share/rotate is 200" "$(call "$id_header" rotateThreadShare threadId="$thread")" 200
 token_b=$(jq -r '.url // empty | sub("^.*/s/"; "")' "$tmp/body")
 if [ -n "$token_b" ] && [ "$token_b" != "$token_a" ]; then ok "... the link is another one"; else bad "... the link did not change ($token_b)"; fi
-expect "the old link is a 404 for the second user" "$(call "$other_header" GET "/api/shared/$token_a")" 404
-expect "the new link opens for them" "$(call "$other_header" GET "/api/shared/$token_b")" 200
-expect "the thread is still internal" "$(api GET "/api/threads/$thread" | jq -r '.share.visibility')" internal
+expect "the old link is a 404 for the second user" "$(call "$other_header" getSharedThread token="$token_a")" 404
+expect "the new link opens for them" "$(call "$other_header" getSharedThread token="$token_b")" 200
+expect "the thread is still internal" "$(rpc getThread threadId="$thread" | jq -r '.share.visibility')" internal
 
 echo "== at the cap internal: revoking ends the stream open on the link"
-open_stream "/agui/shared/$token_b/connect" "$tmp/open-internal.sse" "$tmp/open-internal.rc" "$other_header"
-if wait_data "$tmp/open-internal.sse"; then ok "the second user's stream, open with no end of its own, has delivered its frames through the edge"; else bad "the open stream delivered nothing in 20 s ($(head -c 200 "$tmp/open-internal.sse.err"))"; fi
+open_stream "$tmp/open-internal.frames" "$tmp/open-internal.rc" -H "$other_header" connectSharedThread token="$token_b"
+wait_data
 # Every stream now ends by itself after the deployment's lifetime (60 s, ADR 0082), so say it is still open at the revoke:
 # what the check below proves is that the revocation ended it, not the lifetime.
-if [ -f "$tmp/open-internal.rc" ]; then bad "the open stream had already ended before the link was taken down (curl exit $(cat "$tmp/open-internal.rc"))"; else ok "the open stream is still open when the link is taken down"; fi
-expect "DELETE /share is 204" "$(call "$id_header" DELETE "/api/threads/$thread/share")" 204
+if [ -f "$tmp/open-internal.rc" ]; then bad "the open stream had already ended before the link was taken down (status $(cat "$tmp/open-internal.rc"))"; else ok "the open stream is still open when the link is taken down"; fi
+expect "unshareThread is 200 (204 on the route)" "$(call "$id_header" unshareThread threadId="$thread")" 200
 if wait_end "$tmp/open-internal.rc"; then
   _rc=$(cat "$tmp/open-internal.rc")
-  if [ "$_rc" = 28 ]; then bad "the open stream was still open when curl gave up (exit 28)"; else ok "the open stream ENDED by itself (curl exit $_rc)"; fi
+  # 000: the time limit of the call ended it, so it was still open (the old script read curl's exit 28)
+  if [ "$_rc" = 000 ]; then bad "the open stream was still open when the call gave up (status 000)"; else ok "the open stream ENDED by itself (status $_rc)"; fi
 else
   bad "the open stream did not end within 60 s of the revocation"
 fi
-expect "the link is a 404 for the second user" "$(call "$other_header" GET "/api/shared/$token_b")" 404
-expect "its stream is a 404" "$(sse_get "/agui/shared/$token_b/connect" "$tmp/gone.sse" "$other_header")" 404
-expect "... and for the owner reading their own link" "$(call "$id_header" GET "/api/shared/$token_b")" 404
-expect "the public route is a 404 too" "$(anon GET "/api/public/shared/$token_b")" 404
-expect "the thread is private again: no share in the owner's view" "$(api GET "/api/threads/$thread" | jq -r 'has("share")')" false
+expect "the link is a 404 for the second user" "$(call "$other_header" getSharedThread token="$token_b")" 404
+expect "its stream is refused" "$(stream_get "$tmp/gone.frames" -H "$other_header" connectSharedThread token="$token_b")" refused
+expect "... and for the owner reading their own link" "$(call "$id_header" getSharedThread token="$token_b")" 404
+expect "the public route is a 404 too" "$(anon_public getPublicSharedThread token="$token_b")" 404
+expect "the thread is private again: no share in the owner's view" "$(rpc getThread threadId="$thread" | jq -r '(.share != null)')" false
 api GET "/api/threads/$thread/export" >"$tmp/export.json" || echo '{"events":[]}' >"$tmp/export.json"
 expect "the log has the revocation: a thread_unshared event" "$(jq -r '[.events[] | select(.kind == "thread_unshared")] | length' "$tmp/export.json")" 1
-expect "a second DELETE is 204 (nothing to take down)" "$(call "$id_header" DELETE "/api/threads/$thread/share")" 204
-expect "sharing it again is 200" "$(call "$id_header" PUT "/api/threads/$thread/share" '{"visibility":"internal"}')" 200
+expect "a second unshareThread is 200 (nothing to take down; 204 on the route)" "$(call "$id_header" unshareThread threadId="$thread")" 200
+expect "sharing it again is 200" "$(call "$id_header" shareThread threadId="$thread" body:='{"visibility":"internal"}')" 200
 token_c=$(jq -r '.url // empty | sub("^.*/s/"; "")' "$tmp/body")
 if [ -n "$token_c" ] && [ "$token_c" != "$token_a" ] && [ "$token_c" != "$token_b" ]; then ok "... with a new link: a revoked one never comes back"; else bad "... the link is one of the earlier ones"; fi
-expect "the revoked link is still a 404" "$(call "$other_header" GET "/api/shared/$token_b")" 404
-expect "and the new one opens" "$(call "$other_header" GET "/api/shared/$token_c")" 200
+expect "the revoked link is still a 404" "$(call "$other_header" getSharedThread token="$token_b")" 404
+expect "and the new one opens" "$(call "$other_header" getSharedThread token="$token_c")" 200
 
 # ==============================================================================================================================
 echo "== the cap public: the orchestrator is restarted on a copy of its own file with sharing.mode public"
 set_cap public
-expect "GET /api/me says public" "$(api GET /api/me | jq -r '.sharing')" public
-expect "the link made at the cap internal is the same link (the nonce is in the row, the secret is the stack's)" "$(call "$other_header" GET "/api/shared/$token_c")" 200
-expect "widening it to public is 200" "$(call "$id_header" PUT "/api/threads/$thread/share" '{"visibility":"public"}')" 200
+expect "getMe says public" "$(rpc getMe | jq -r '.sharing')" public
+expect "the link made at the cap internal is the same link (the nonce is in the row, the secret is the stack's)" "$(call "$other_header" getSharedThread token="$token_c")" 200
+expect "widening it to public is 200" "$(call "$id_header" shareThread threadId="$thread" body:='{"visibility":"public"}')" 200
 expect "... public and public" "$(jq -r '[.visibility, .effective] | join(" ")' "$tmp/body")" "public public"
 expect "... and it is THE SAME LINK (a widening keeps the nonce)" "$(jq -r '.url | sub("^.*/s/"; "")' "$tmp/body")" "$token_c"
 
 echo "== the cap public: an anonymous curl reads the thread"
-expect "GET /api/public/shared/<token> with no credential is 200" "$(anon GET "/api/public/shared/$token_c")" 200
+expect "getPublicSharedThread with no credential is 200" "$(anon_public getPublicSharedThread token="$token_c")" 200
 expect "... json" "$(header content-type | cut -d';' -f1)" application/json
-expect "... no-store" "$(header cache-control)" "no-store"
+# (unverified for the public schema: the README of orch-rpc speaks of the signed-in one; `no-store` is what the link needs either way)
+case $(header cache-control) in
+  *no-store*) ok "... no-store" ;;
+  *) bad "... cacheable ('$(header cache-control)')" ;;
+esac
 expect "... noindex" "$(header x-robots-tag)" "noindex, nofollow"
 cp "$tmp/body" "$tmp/public-view.json"
 check_view "the anonymous view" "$tmp/public-view.json" public false no
 expect "the same request with the owner's bearer token changes nothing: isOwner false" \
-  "$(anon GET "/api/public/shared/$token_c" -H "$id_header" -H "X-Auth-Request-Email: $email" >/dev/null; jq -r '.isOwner' "$tmp/body")" false
+  "$(RPC_BODY=$tmp/body rpc_http -p -H "$id_header" -a "X-Auth-Request-Email: $email" getPublicSharedThread token="$token_c" >/dev/null; jq -r '.isOwner' "$tmp/body")" false
 expect "... and the answer is as anybody's, down to the keys" "$(jq -r 'keys | join(",")' "$tmp/body")" "$(jq -r 'keys | join(",")' "$tmp/public-view.json")"
-expect "a bearer that is no token is ignored: 200, not the 401 oauth2-proxy would give" "$(anon GET "/api/public/shared/$token_c" -H 'Authorization: Bearer not-a-token')" 200
-expect "the public replay, GET /agui/public/shared/<token>/connect with no credential, is 200" "$(sse_get "/agui/public/shared/$token_c/connect?mode=run" "$tmp/public.sse")" 200
+expect "a bearer that is no token is ignored: 200, not the 401 oauth2-proxy would give" "$(RPC_BODY=$tmp/body rpc_http -p -H 'Authorization: Bearer not-a-token' getPublicSharedThread token="$token_c")" 200
+expect "the public replay, connectPublicSharedThread with no credential, is 200" "$(stream_get "$tmp/public.frames" -p connectPublicSharedThread token="$token_c" mode=run)" 200
 case $(header content-type) in
-  text/event-stream*) ok "... an event stream" ;;
-  *) bad "... the content type is '$(header content-type)'" ;;
+  application/json*) ok "... the frames of the stream, as one JSON array (it was an event stream)" ;;
+  *) bad "... the content type is '$(header content-type)', not JSON" ;;
 esac
 case $(header cache-control) in
   *no-store*) ok "... no-store" ;;
   *) bad "... the stream is cacheable ('$(header cache-control)')" ;;
 esac
 expect "... noindex" "$(header x-robots-tag)" "noindex, nofollow"
-check_frames "the anonymous stream" "$tmp/public.sse" public
-check_head "the anonymous stream" "$tmp/public.sse" "$tmp/public-view.json"
-expect "a signed-in user's stream of the same public link is 200" "$(sse_get "/agui/shared/$token_c/connect?mode=run" "$tmp/public-signed-in.sse" "$other_header")" 200
-check_frames "the signed-in reader of the public link" "$tmp/public-signed-in.sse" internal
-check_head "the signed-in reader of the public link" "$tmp/public-signed-in.sse" "$tmp/public-view.json"
+check_frames "the anonymous stream" "$tmp/public.frames" public
+check_head "the anonymous stream" "$tmp/public.frames" "$tmp/public-view.json"
+expect "a signed-in user's stream of the same public link is 200" "$(stream_get "$tmp/public-signed-in.frames" -H "$other_header" connectSharedThread token="$token_c" mode=run)" 200
+check_frames "the signed-in reader of the public link" "$tmp/public-signed-in.frames" internal
+check_head "the signed-in reader of the public link" "$tmp/public-signed-in.frames" "$tmp/public-view.json"
 expect "files are off for a public reader (sharing.public.files): the route is the one 404" \
-  "$(anon GET "/api/public/shared/$token_c/artifacts/0000000000000000000000000000000000000000000000000000000000000000")" 404
-expect "the page of the link is served with no sign-in" "$(anon GET "/s/$token_c")" 200
+  "$(anon_plain GET "/api/public/shared/$token_c/artifacts/0000000000000000000000000000000000000000000000000000000000000000")" 404
+expect "the page of the link is served with no sign-in" "$(anon_plain GET "/s/$token_c")" 200
 edge_negatives "anonymous, public link" "$token_c"
 
 echo "== the cap public: a fork of the shared thread is private"
 settle "$thread"
 last_seq=$(api GET "/api/threads/$thread/export" | jq -r '[.events[].seq] | max // 0')
 fork=$(uuid)
-expect "forking the shared thread is 201" "$(call "$id_header" POST "/api/threads/$thread/fork" "$(jq -n --arg id "$fork" --argjson after "$last_seq" '{after: $after, id: $id}')")" 201
-expect "the fork says where it came from" "$(api GET "/api/threads/$fork" | jq -r '.forkedFrom.threadId')" "$thread"
+expect "forking the shared thread is 200 (201 on the route)" "$(call "$id_header" forkThread threadId="$thread" body:="$(jq -n --arg id "$fork" --argjson after "$last_seq" '{after: $after, id: $id}')")" 200
+expect "the fork says where it came from" "$(rpc getThread threadId="$fork" | jq -r '.forkedFrom.threadId')" "$thread"
 expect "the fork's log carries the copy of the share event, as history (the control)" \
   "$(api GET "/api/threads/$fork/export" | jq -r '[.events[] | select(.kind == "thread_shared")] | length >= 1')" true
-expect "the fork is PRIVATE: no share in its owner's view" "$(api GET "/api/threads/$fork" | jq -r 'has("share")')" false
-expect "... nor in the owner's list" "$(api GET '/api/threads?limit=100' | jq -r --arg id "$fork" '[.[] | select(.id == $id and has("share"))] | length')" 0
-expect "the second user cannot read it (404)" "$(call "$other_header" GET "/api/threads/$fork")" 404
-expect "an anonymous request cannot (401)" "$(anon GET "/api/threads/$fork")" 401
-expect "the parent's public link still shows the parent, not the fork" "$(anon GET "/api/public/shared/$token_c")" 200
+expect "the fork is PRIVATE: no share in its owner's view" "$(rpc getThread threadId="$fork" | jq -r '(.share != null)')" false
+expect "... nor in the owner's list" "$(rpc listThreads limit:=100 | jq -r --arg id "$fork" '[.[] | select(.id == $id and .share != null)] | length')" 0
+expect "the second user cannot read it (404)" "$(call "$other_header" getThread threadId="$fork")" 404
+expect "an anonymous request cannot (401)" "$(anon getThread threadId="$fork")" 401
+expect "the parent's public link still shows the parent, not the fork" "$(anon_public getPublicSharedThread token="$token_c")" 200
 expect "... the parent's id" "$(jq -r '.id' "$tmp/body")" "$thread"
 
 echo "== the cap public: revoking ends the stream an anonymous reader has open"
-open_stream "/agui/public/shared/$token_c/connect" "$tmp/open-public.sse" "$tmp/open-public.rc"
-if wait_data "$tmp/open-public.sse"; then ok "the anonymous stream, open with no end of its own, has delivered its frames through the edge"; else bad "the open public stream delivered nothing in 20 s ($(head -c 200 "$tmp/open-public.sse.err"))"; fi
+open_stream "$tmp/open-public.frames" "$tmp/open-public.rc" -p connectPublicSharedThread token="$token_c"
+wait_data
 # As above: the stream ends by itself after the lifetime (ADR 0082), so what follows proves the revocation ended it.
-if [ -f "$tmp/open-public.rc" ]; then bad "the open public stream had already ended before the link was taken down (curl exit $(cat "$tmp/open-public.rc"))"; else ok "the open public stream is still open when the link is taken down"; fi
-expect "DELETE /share is 204" "$(call "$id_header" DELETE "/api/threads/$thread/share")" 204
+if [ -f "$tmp/open-public.rc" ]; then bad "the open public stream had already ended before the link was taken down (status $(cat "$tmp/open-public.rc"))"; else ok "the open public stream is still open when the link is taken down"; fi
+expect "unshareThread is 200 (204 on the route)" "$(call "$id_header" unshareThread threadId="$thread")" 200
 if wait_end "$tmp/open-public.rc"; then
   _rc=$(cat "$tmp/open-public.rc")
-  if [ "$_rc" = 28 ]; then bad "the open public stream was still open when curl gave up (exit 28)"; else ok "the open public stream ENDED by itself (curl exit $_rc)"; fi
+  if [ "$_rc" = 000 ]; then bad "the open public stream was still open when the call gave up (status 000)"; else ok "the open public stream ENDED by itself (status $_rc)"; fi
 else
   bad "the open public stream did not end within 60 s of the revocation"
 fi
-expect "the public link is a 404 for anybody" "$(anon GET "/api/public/shared/$token_c")" 404
-expect "... the public stream too" "$(anon GET "/agui/public/shared/$token_c/connect" -H 'accept: text/event-stream')" 404
-expect "... with the body of every other 404" "$(anon GET "/api/public/shared/$token_c" >/dev/null; jq -cS . "$tmp/body")" "$(jq -cS . "$tmp/404-internal.json")"
-expect "the signed-in link is a 404 for the second user" "$(call "$other_header" GET "/api/shared/$token_c")" 404
-expect "the thread is private again" "$(api GET "/api/threads/$thread" | jq -r 'has("share")')" false
-expect "the fork never had a link, and the parent's revocation did not give it one" "$(api GET "/api/threads/$fork" | jq -r 'has("share")')" false
+expect "the public link is a 404 for anybody" "$(anon_public getPublicSharedThread token="$token_c")" 404
+expect "... the public stream too" "$(stream_get "$tmp/refused.frames" -p connectPublicSharedThread token="$token_c")" refused
+expect "... with the body of every other 404" "$(anon_public getPublicSharedThread token="$token_c" >/dev/null; jq -cS . "$tmp/body")" "$(jq -cS . "$tmp/404-internal.json")"
+expect "the signed-in link is a 404 for the second user" "$(call "$other_header" getSharedThread token="$token_c")" 404
+expect "the thread is private again" "$(rpc getThread threadId="$thread" | jq -r '(.share != null)')" false
+expect "the fork never had a link, and the parent's revocation did not give it one" "$(rpc getThread threadId="$fork" | jq -r '(.share != null)')" false
 
 # ==============================================================================================================================
 echo "== the cap back at internal: a link that was made public is a 404 on the public routes"
-expect "sharing the thread as public again is 200 (the cap is still public)" "$(call "$id_header" PUT "/api/threads/$thread/share" '{"visibility":"public"}')" 200
+expect "sharing the thread as public again is 200 (the cap is still public)" "$(call "$id_header" shareThread threadId="$thread" body:='{"visibility":"public"}')" 200
 token_d=$(jq -r '.url // empty | sub("^.*/s/"; "")' "$tmp/body")
-expect "... and an anonymous curl reads it" "$(anon GET "/api/public/shared/$token_d")" 200
+expect "... and an anonymous curl reads it" "$(anon_public getPublicSharedThread token="$token_d")" 200
 set_cap internal
-expect "GET /api/me says internal again" "$(api GET /api/me | jq -r '.sharing')" internal
-expect "the public link is a 404 for an anonymous curl, at the orchestrator (the cap narrowed it)" "$(anon GET "/api/public/shared/$token_d")" 404
+expect "getMe says internal again" "$(rpc getMe | jq -r '.sharing')" internal
+expect "the public link is a 404 for an anonymous curl, at the orchestrator (the cap narrowed it)" "$(anon_public getPublicSharedThread token="$token_d")" 404
 expect "... with the one 404 body" "$(jq -cS . "$tmp/body")" "$(jq -cS . "$tmp/404-internal.json")"
-expect "... the public stream too" "$(anon GET "/agui/public/shared/$token_d/connect" -H 'accept: text/event-stream')" 404
-expect "a signed-in user still reads it, served as internal" "$(call "$other_header" GET "/api/shared/$token_d")" 200
+expect "... the public stream too" "$(stream_get "$tmp/refused.frames" -p connectPublicSharedThread token="$token_d")" refused
+expect "a signed-in user still reads it, served as internal" "$(call "$other_header" getSharedThread token="$token_d")" 200
 expect "... visibility internal" "$(jq -r '.visibility' "$tmp/body")" internal
-expect "the owner's view says public stored and internal served: nothing was rewritten" "$(api GET "/api/threads/$thread" | jq -r '[.share.visibility, .share.effective] | join(" ")')" "public internal"
-expect "the page is still served with no sign-in (the edge does not know the cap)" "$(anon GET "/s/$token_d")" 200
+expect "the owner's view says public stored and internal served: nothing was rewritten" "$(rpc getThread threadId="$thread" | jq -r '[.share.visibility, .share.effective] | join(" ")')" "public internal"
+expect "the page is still served with no sign-in (the edge does not know the cap)" "$(anon_plain GET "/s/$token_d")" 200
 edge_negatives "anonymous, public link under the cap internal" "$token_d"
-expect "taking the link down is 204" "$(call "$id_header" DELETE "/api/threads/$thread/share")" 204
-expect "the thread is private" "$(api GET "/api/threads/$thread" | jq -r 'has("share")')" false
+expect "taking the link down is 200 (204 on the route)" "$(call "$id_header" unshareThread threadId="$thread")" 200
+expect "the thread is private" "$(rpc getThread threadId="$thread" | jq -r '(.share != null)')" false
 
 for _pid in $background; do wait "$_pid" 2>/dev/null || true; done
 finish

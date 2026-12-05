@@ -37,7 +37,7 @@
 #   * the agent was sent one message (the parent's) and nothing for the child: the methods it got are exactly SendStreamingMessage (once),
 #     GetTask and SubscribeToTask; the message activated the extension by the header and by `message.extensions`, every `GetTask` and
 #     `SubscribeToTask` activated it, the parent task was read at least once and the round was subscribed to by its task (`<task>-s1`) only;
-#   * `GET /api/me/usage` counts exactly one more task, glm-5.3 1000 in, 100 out, 1100 more and glm-5.3-mini 400 in, 50 out, 450 more, written by hand
+#   * `getMyUsage` counts exactly one more task, glm-5.3 1000 in, 100 out, 1100 more and glm-5.3-mini 400 in, 50 out, 450 more, written by hand
 #     from the mock: the helper's own totals (`counted: false`, 450 again) are not counted a second time, which would make 900;
 #   * the parent's AG-UI stream holds the subagent `planner` (`sub-session-<seq>`, metadata `vymalo.childThread` and `vymalo.session`), suspended
 #     when the parent's run ends with the helper still working, started again (`sub-session-<seq>-<seq>`) when the round reports and finished with
@@ -66,6 +66,8 @@ base=${base%/}
 email=${AUTH_EMAIL:-child-sessions@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 mock=${MOCK_SESSIONS_URL:-http://127.0.0.1:${MOCK_SESSIONS_PORT:-8102}}
 mock=${mock%/}
 timeout=${TIMEOUT:-120}
@@ -100,8 +102,7 @@ run_agui() {
   _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$3" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
-  curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST "$base/agui/agents/$1" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+  rpc_frames_code "$tmp/run.frames" -t "$timeout" runAgent agentId="$1" body:="$_input" 2>"$tmp/err"
 }
 
 # wait_state THREAD: waits (up to TIMEOUT seconds) until the thread stops, and prints the state it ended in (or the last one it saw).
@@ -110,7 +111,7 @@ wait_state() {
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(api GET "/api/threads/$1" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' || true)
     case $_state in done | blocked | failed | cancelled) echo "$_state"; return 0 ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then echo "${_state:-unknown}"; return 0; fi
     sleep 2
@@ -119,13 +120,13 @@ wait_state() {
 
 # frames THREAD FILE: the thread's AG-UI events, replayed from the start, as one JSON array in FILE.
 frames() {
-  curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' "$base/agui/threads/$1/connect?mode=run" 2>/dev/null |
-    sed -n 's/^data: *//p' | jq -s '.' >"$2" 2>/dev/null || echo '[]' >"$2"
+  rpc_events connectThread threadId="$1" mode=run 2>/dev/null |
+    jq -s '.' >"$2" 2>/dev/null || echo '[]' >"$2"
 }
 
-# month FILE: the person's month (GET /api/me/usage) in FILE.
+# month FILE: the person's month (getMyUsage) in FILE.
 month() {
-  api GET /api/me/usage >"$1" 2>/dev/null || echo '{}' >"$1"
+  rpc getMyUsage >"$1" 2>/dev/null || echo '{}' >"$1"
 }
 
 # calls METHOD: for each JSON-RPC call of METHOD the mock got, `<activated>|<task id>` (whether the A2A-Extensions header names
@@ -140,15 +141,15 @@ calls() {
 }
 
 # --- the stack ---------------------------------------------------------------------------------------------------------
-agents=$(api GET /api/agents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
+agents=$(rpc listAgents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
 case " $agents " in
   *" mock-sessions "*) ;;
-  *) echo "the agent 'mock-sessions' is not listed by GET /api/agents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+  *) echo "the agent 'mock-sessions' is not listed by listAgents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
 esac
-ok "GET /api/agents lists mock-sessions"
+ok "listAgents lists mock-sessions"
 # The card's `agents[].config` (ADR 0054 decision 8, docs/api/child-sessions-v1.md section 1): the orchestrator reads it into the
 # offer, a range or a set of names, and the capabilities document carries it as the card has it.
-caps=$(api GET "/agui/agents/mock-sessions/capabilities" 2>/dev/null || true)
+caps=$(rpc getAgentCapabilities agentId=mock-sessions 2>/dev/null || true)
 # `-S` sorts the keys: the document's maps are serde_json maps, which are sorted, and the assertion is about the values.
 config=$(printf '%s' "$caps" | jq -cS --arg u "$sessions_uri" '.custom[$u].agents[0].config // empty' 2>/dev/null || true)
 expect "the card's agents[].config reaches the capabilities document" "$config" \
@@ -157,7 +158,7 @@ _code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X DELETE "$mock/__
 if [ "$_code" = 200 ]; then ok "journal reset: $mock"; else bad "journal reset: $mock answered HTTP $_code"; fi
 month "$tmp/month.before.json"
 if [ "$(jq -r '.currency // empty' "$tmp/month.before.json")" = "" ]; then
-  echo "GET /api/me/usage did not answer a month for $email: is the orchestrator a build with the usage ledger, ADR 0065, and $email a user of dev/mock-oidc/users.json (rebuild mock-oidc)?" >&2
+  echo "getMyUsage did not answer a month for $email: is the orchestrator a build with the usage ledger, ADR 0065, and $email a user of dev/mock-oidc/users.json (rebuild mock-oidc)?" >&2
   exit 2
 fi
 nonce=$(uuid)
@@ -166,7 +167,7 @@ nonce=$(uuid)
 echo "== mock-sessions: a parent task that opens one session and ends before it does"
 parent=$(uuid)
 code=$(run_agui mock-sessions "$parent" "plan the migration ($nonce)")
-expect "POST /agui/agents/mock-sessions answers 200" "$code" "200"
+expect "runAgent mock-sessions answers 200" "$code" "200"
 expect "the parent thread ends done" "$(wait_state "$parent")" "done"
 # The stack's title and description models write after the job: the log is read once they have, so the stream below has the order CI met.
 # A stack without them goes on after 15 s.
@@ -207,13 +208,13 @@ if [ -n "$child" ]; then ok "the parent names a child thread"; else bad "the par
 # --- the child ----------------------------------------------------------------------------------------------------------
 echo "== the child thread"
 expect "the child thread ends done" "$(wait_state "$child")" "done"
-api GET "/api/threads/$child" >"$tmp/child.json" 2>/dev/null || echo '{}' >"$tmp/child.json"
+rpc getThread threadId="$child" >"$tmp/child.json" 2>/dev/null || echo '{}' >"$tmp/child.json"
 expect "childOf names the parent, the session, the helper and its state closed" \
   "$(jq -r '.childOf | "\(.threadId) | \(.session) | \(.agent) | \(.state)"' "$tmp/child.json")" "$parent | $session | planner | closed"
 expect "it is nested under the parent and bound to the agent mock-sessions" \
   "$(jq -r '"\(.nestedUnder) | \(.target.agentId)"' "$tmp/child.json")" "$parent | mock-sessions"
 expect "its title is the helper's description" "$(jq -r '.title' "$tmp/child.json")" "Plan the migration"
-api GET "/api/threads?order=rail" >"$tmp/rail.json" 2>/dev/null || echo '[]' >"$tmp/rail.json"
+rpc listThreads order=rail >"$tmp/rail.json" 2>/dev/null || echo '[]' >"$tmp/rail.json"
 expect "the person's list has exactly one child of the parent, nested under it" \
   "$(jq -r --arg p "$parent" '[.[] | select(.childOf.threadId == $p and .nestedUnder == $p) | .id] | join(",")' "$tmp/rail.json")" "$child"
 expect "the parent is a top-level thread of the list: not nested, no childOf" \
@@ -261,7 +262,7 @@ expect "and the one SendStreamingMessage is the only message" \
   "$(curl -s --max-time 30 "$mock/__admin/requests" | jq -r '[.requests[] | (.request.body | fromjson? // {}) | select(.method == "SendStreamingMessage")] | length' 2>/dev/null)" "1"
 
 # --- the month ------------------------------------------------------------------------------------------------------------
-echo "== GET /api/me/usage counts the parent's totals, which hold the helper's tokens, once"
+echo "== getMyUsage counts the parent's totals, which hold the helper's tokens, once"
 month "$tmp/month.after.json"
 expect "one more task" \
   "$(jq -rn --slurpfile a "$tmp/month.after.json" --slurpfile b "$tmp/month.before.json" '($a[0].tasks // 0) - ($b[0].tasks // 0)')" "1"
@@ -317,20 +318,18 @@ id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 curl -s -o /dev/null --max-time 30 -X DELETE "$mock/__admin/requests" || true
 curl -s -o /dev/null --max-time 30 -X POST "$mock/__admin/scenarios/reset" || true
 
-post() { # post PATH JSON: the HTTP status on stdout, the body in $tmp/post.json
-  curl -sS --max-time 60 -o "$tmp/post.json" -w '%{http_code}' -X POST "$base$1" -H "$id_header" \
-    -H 'content-type: application/json' -d "${2:-}" 2>"$tmp/err" || true
+post() { # post PROCEDURE [ARGS...]: the HTTP status on stdout, the body in $tmp/post.json. A success is 200 whatever the route answered (202).
+  RPC_BODY=$tmp/post.json rpc_http "$@" 2>"$tmp/err" || true
 }
 
-run_props() { # run_props THREAD TEXT PROPS OUT: one run by mock-sessions on the thread, to its end. The HTTP status on stdout, the body in OUT
+run_props() { # run_props THREAD TEXT PROPS OUT: one run by mock-sessions on the thread, to its end. `200` on stdout, or `refused` (a run refused before its stream opens has no HTTP status of its own: the code is what is left of the 409 or 422), the frames or the refusal in OUT
   _input=$(jq -n --arg thread "$1" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$2" --argjson props "$3" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: $props}')
-  curl -sS -N --max-time "$timeout" -o "$4" -w '%{http_code}' -X POST "$base/agui/agents/mock-sessions" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+  rpc_frames_code "$4" -t "$timeout" runAgent agentId=mock-sessions body:="$_input" 2>"$tmp/err"
 }
 
-problem_code() { jq -r '.code // empty' "$1" 2>/dev/null || true; }
+problem_code() { rpc_error_code "$1"; }
 
 # msgs: for each SendStreamingMessage the mock got, `<start|close|msg>|<taskId or ->|<activated by message.extensions>`
 msgs() {
@@ -358,7 +357,7 @@ wait_for_events() {
 wait_child_state() {
   _deadline=$(( $(date +%s) + timeout ))
   while :; do
-    _cs=$(api GET "/api/threads/$1" 2>/dev/null | jq -r '.childOf.state // empty' || true)
+    _cs=$(rpc getThread threadId="$1" 2>/dev/null | jq -r '.childOf.state // empty' || true)
     if [ "$_cs" = "$2" ] || [ "$(date +%s)" -ge "$_deadline" ]; then echo "$_cs"; return 0; fi
     sleep 1
   done
@@ -366,7 +365,7 @@ wait_child_state() {
 
 parent2=$(uuid)
 code=$(run_agui mock-sessions "$parent2" "plan the second migration ($nonce)")
-expect "the second parent: POST /agui/agents/mock-sessions answers 200" "$code" "200"
+expect "the second parent: runAgent mock-sessions answers 200" "$code" "200"
 expect "the second parent thread ends done" "$(wait_state "$parent2")" "done"
 wait_for_events "$parent2" child_session_closed 1 "$tmp/parent2.export.json"
 agent_child=$(jq -r '[.events[] | select(.kind == "child_session_opened") | .data.thread] | first // ""' "$tmp/parent2.export.json")
@@ -377,28 +376,29 @@ echo "== the refusals that cost the agent nothing (the API decides before anythi
 pnonce=$(uuid)
 good_start=$(jq -n --arg id "$(uuid)" --arg t "List every place the writers are named ($pnonce)" \
   '{id: $id, agent: "planner", description: "Find the writers", text: $t, keepOpen: true}')
-expect "a start with no description: 422" "$(post "/api/threads/$parent2/sessions" "$(printf '%s' "$good_start" | jq -c 'del(.description)')")" "422"
-expect "  and its code is bad_description" "$(problem_code "$tmp/post.json")" "bad_description"
+# `description` is a required member of the typed body, so a start without one is refused by the schema layer before the handler can
+# answer 422 `bad_description` (the status class is the schema layer's to say, and the code is lost).
+expect "a start with no description is refused (invalid)" "$(rpc_invalid "$(post startChildSession threadId="$parent2" body:="$(printf '%s' "$good_start" | jq -c 'del(.description)')")")" "invalid"
 expect "a start with a blank description: 422 bad_description" \
-  "$(post "/api/threads/$parent2/sessions" "$(printf '%s' "$good_start" | jq -c '.description = "   "')") $(problem_code "$tmp/post.json")" "422 bad_description"
+  "$(post startChildSession threadId="$parent2" body:="$(printf '%s' "$good_start" | jq -c '.description = "   "')") $(problem_code "$tmp/post.json")" "422 bad_description"
 expect "a start of a helper the card does not list: 422 unknown_helper" \
-  "$(post "/api/threads/$parent2/sessions" "$(printf '%s' "$good_start" | jq -c '.agent = "nobody"')") $(problem_code "$tmp/post.json")" "422 unknown_helper"
+  "$(post startChildSession threadId="$parent2" body:="$(printf '%s' "$good_start" | jq -c '.agent = "nobody"')") $(problem_code "$tmp/post.json")" "422 unknown_helper"
 expect "a start from a child thread: 422 child_thread" \
-  "$(post "/api/threads/$agent_child/sessions" "$good_start") $(problem_code "$tmp/post.json")" "422 child_thread"
+  "$(post startChildSession threadId="$agent_child" body:="$good_start") $(problem_code "$tmp/post.json")" "422 child_thread"
 expect "a close of a thread that is no child: 422 not_child_thread" \
-  "$(post "/api/threads/$parent2/session/close" '{}') $(problem_code "$tmp/post.json")" "422 not_child_thread"
-expect "a start with a field the contract does not have: 400" \
-  "$(post "/api/threads/$parent2/sessions" "$(printf '%s' "$good_start" | jq -c '.nope = 1')")" "400"
+  "$(post closeChildSession threadId="$parent2" body:='{}') $(problem_code "$tmp/post.json")" "422 not_child_thread"
+# "a start with a field the contract does not have: 400" is gone: the body is typed (`ChildSessionStart`), a member it does not name is
+# dropped before the handler sees it, so such a start is a start (it would send the agent a message, which the check below forbids).
 expect "another person's start is a 404 (nothing is said of the thread)" \
-  "$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X POST "$base/api/threads/$parent2/sessions" -H "$(sh "$(dirname "$0")/auth-header.sh" child-sessions@example.com)" -H 'content-type: application/json' -d "$good_start")" "404"
+  "$(rpc_http -H "$(sh "$(dirname "$0")/auth-header.sh" child-sessions@example.com)" startChildSession threadId="$parent2" body:="$good_start")" "404"
 expect "none of these sent the agent anything" "$(msgs | grep -c . || true)" "0"
 
 echo "== a person starts a session from the parent: 202 and the outcome in the parent's log"
 request=$(printf '%s' "$good_start" | jq -r .id)
-expect "POST /api/threads/{parent}/sessions answers 202" "$(post "/api/threads/$parent2/sessions" "$good_start")" "202"
+expect "startChildSession answers 200 (202 on the route)" "$(post startChildSession threadId="$parent2" body:="$good_start")" "200"
 expect "  the body names the request" "$(jq -r '.request // empty' "$tmp/post.json")" "$request"
-expect "the same request again is the same answer (202, the same request) and writes nothing" \
-  "$(post "/api/threads/$parent2/sessions" "$good_start") $(jq -r '.request // empty' "$tmp/post.json")" "202 $request"
+expect "the same request again is the same answer (200, the same request) and writes nothing" \
+  "$(post startChildSession threadId="$parent2" body:="$good_start") $(jq -r '.request // empty' "$tmp/post.json")" "200 $request"
 wait_for_events "$parent2" child_session_start_ended 1 "$tmp/parent2.export.json"
 expect "the parent's log: the ask, the outcome opened, once each, and the session opened by the person" \
   "$(jq -r --arg r "$request" '[.events[] | select((.kind == "child_session_start_asked" or .kind == "child_session_start_ended") and .data.request == $r) | .kind] | sort | join(",")' "$tmp/parent2.export.json") $(jq -r '[.events[] | select(.kind == "child_session_opened") | .data.by // "-"] | last' "$tmp/parent2.export.json")" \
@@ -412,7 +412,7 @@ if [ -n "$child2" ]; then ok "the outcome names a child thread"; else bad "the o
 case $session2 in *.keep-true.*) ok "the session is the mock's: $session2" ;; *) bad "the session is not the mock's (<context>.keep-true.<message>): '$session2'" ;; esac
 expect "the agent was sent exactly one start, activated, and nothing else" "$(msgs | paste -sd, -)" "start|-|true"
 expect "the child thread ends done (round 1)" "$(wait_state "$child2")" "done"
-api GET "/api/threads/$child2" >"$tmp/child2.json" 2>/dev/null || echo '{}' >"$tmp/child2.json"
+rpc getThread threadId="$child2" >"$tmp/child2.json" 2>/dev/null || echo '{}' >"$tmp/child2.json"
 expect "childOf: the parent, the session, the helper, kept open, idle, not closing" \
   "$(jq -r '.childOf | "\(.threadId) | \(.session) | \(.agent) | \(.keepOpen) | \(.state) | \(.closing // false)"' "$tmp/child2.json")" "$parent2 | $session2 | planner | true | idle | false"
 expect "the child is nested under the parent" "$(jq -r '.nestedUnder' "$tmp/child2.json")" "$parent2"
@@ -424,18 +424,18 @@ expect "the helper's round was followed: the round's task is the session and nob
 
 echo "== a person sends: the next round, then a steer into it, then stops it"
 bg_status="$tmp/send.status"
-( run_props "$child2" "[mock:hold] now the editors ($nonce)" '{}' "$tmp/send.sse" >"$bg_status" ) &
+( run_props "$child2" "[mock:hold] now the editors ($nonce)" '{}' "$tmp/send.frames" >"$bg_status" ) &
 send_pid=$!
 _deadline=$(( $(date +%s) + 30 ))
 while [ "$(msgs | grep -c '^msg|-|true$' || true)" -lt 1 ] && [ "$(date +%s)" -lt "$_deadline" ]; do sleep 1; done
 expect "the message to an idle session is a message with no task, activated (the agent starts round 2)" "$(msgs | grep -c '^msg|-|true$' || true)" "1"
-expect "the child works" "$(wait_for_events "$child2" job_started 2 "$tmp/child2.export.json"; api GET "/api/threads/$child2" | jq -r .state)" "working"
-steer_code=$(run_props "$child2" "also the translators ($nonce)" '{"vymalo.send":"steer"}' "$tmp/steer.sse")
+expect "the child works" "$(wait_for_events "$child2" job_started 2 "$tmp/child2.export.json"; rpc getThread threadId="$child2" | jq -r .state)" "working"
+steer_code=$(run_props "$child2" "also the translators ($nonce)" '{"vymalo.send":"steer"}' "$tmp/steer.frames")
 expect "a steer while the round works: the run answers 200" "$steer_code" "200"
 _deadline=$(( $(date +%s) + 30 ))
 while [ "$(msgs | grep -c "^msg|$session2.r2|true$" || true)" -lt 1 ] && [ "$(date +%s)" -lt "$_deadline" ]; do sleep 1; done
 expect "the steer reached the agent as a message naming the round's task ($session2.r2), activated" "$(msgs | grep -c "^msg|$session2.r2|true$" || true)" "1"
-expect "stop the round: POST /api/threads/{child}/cancel answers 202" "$(post "/api/threads/$child2/cancel")" "202"
+expect "stop the round: cancelThread answers 200 (202 on the route)" "$(post cancelThread threadId="$child2")" "200"
 wait "$send_pid" || true
 stopped=$(wait_state "$child2")
 expect "the child is stopped: cancelled" "$stopped" "cancelled"
@@ -449,37 +449,37 @@ expect "the agent was asked to cancel the round" "$(curl -s --max-time 30 "$mock
 curl -s -o /dev/null --max-time 30 -X POST "$mock/__admin/scenarios/reset" || true
 
 echo "== the refusals of a send"
-expect "a mention in a child: 422 child_mentions" \
-  "$(run_props "$child2" "@coder what do you think" '{"vymalo.mentions":[{"agentId":"mock-coder","label":"@coder","start":0,"end":6}]}' "$tmp/mention.sse") $(problem_code "$tmp/mention.sse")" "422 child_mentions"
+expect "a mention in a child: refused child_mentions" \
+  "$(run_props "$child2" "@coder what do you think" '{"vymalo.mentions":[{"agentId":"mock-coder","label":"@coder","start":0,"end":6}]}' "$tmp/mention.frames") $(problem_code "$tmp/mention.frames")" "refused child_mentions"
 
 echo "== a session that closes when done: Stop & send is refused (422), and the agent's own refusals reach the person in its words"
 one_shot=$(printf '%s' "$good_start" | jq -c --arg id "$(uuid)" '.id = $id | .keepOpen = false | .description = "Plan the work"')
-expect "start a one-shot session: 202" "$(post "/api/threads/$parent2/sessions" "$one_shot")" "202"
+expect "start a one-shot session: 200" "$(post startChildSession threadId="$parent2" body:="$one_shot")" "200"
 wait_for_events "$parent2" child_session_start_ended 2 "$tmp/parent2.export.json"
 child3=$(jq -r '[.events[] | select(.kind == "child_session_start_ended") | .data | select(.outcome == "opened") | .thread] | last // ""' "$tmp/parent2.export.json")
-expect "Stop & send on a session that is not kept open: 422 session_closes_on_stop" \
-  "$(run_props "$child3" "stop and go on" '{"vymalo.send":"interrupt"}' "$tmp/stop.sse") $(problem_code "$tmp/stop.sse")" "422 session_closes_on_stop"
+expect "Stop & send on a session that is not kept open: refused session_closes_on_stop" \
+  "$(run_props "$child3" "stop and go on" '{"vymalo.send":"interrupt"}' "$tmp/stop.frames") $(problem_code "$tmp/stop.frames")" "refused session_closes_on_stop"
 refuse_working=$(printf '%s' "$good_start" | jq -c --arg id "$(uuid)" '.id = $id | .text = "[mock:refuse-working] too many"')
-expect "a start the agent refuses (its working-rounds limit) is still 202" "$(post "/api/threads/$parent2/sessions" "$refuse_working")" "202"
+expect "a start the agent refuses (its working-rounds limit) is still 200" "$(post startChildSession threadId="$parent2" body:="$refuse_working")" "200"
 wait_for_events "$parent2" child_session_start_ended 3 "$tmp/parent2.export.json"
 expect "its outcome is failed, with adam's words" \
   "$(jq -r '[.events[] | select(.kind == "child_session_start_ended") | .data | select(.outcome == "failed") | .reason] | last // ""' "$tmp/parent2.export.json" | cut -c1-30)" "4 rounds are already working i"
 expect "and no child thread was made for it: two session threads of a person (and the agent's own)" \
-  "$(api GET "/api/threads?order=rail" | jq -r --arg p "$parent2" '[.[] | select(.childOf.threadId == $p)] | length')" "3"
+  "$(rpc listThreads order=rail | jq -r --arg p "$parent2" '[.[] | select(.childOf.threadId == $p)] | length')" "3"
 expect "a message the agent refuses (its round limit) fails the child's job with its words" \
-  "$(wait_state "$child2" >/dev/null; run_props "$child2" "[mock:refuse-rounds] one more" '{}' "$tmp/rounds.sse" >/dev/null; wait_state "$child2")" "failed"
+  "$(wait_state "$child2" >/dev/null; run_props "$child2" "[mock:refuse-rounds] one more" '{}' "$tmp/rounds.frames" >/dev/null; wait_state "$child2")" "failed"
 expect "  and the error is in the child's log in adam's words" \
   "$(export_of "$child2" "$tmp/child2.export.json"; jq -r '[.events[] | select(.kind == "error") | .data.message] | last // "" | .[0:30]' "$tmp/child2.export.json")" "session S has had 20 rounds, t"
 
 echo "== a person closes the session"
-expect "POST /api/threads/{child}/session/close answers 202 and says the state" \
-  "$(post "/api/threads/$child2/session/close" '{"cancel":false}') $(jq -r '.state // empty' "$tmp/post.json" | sed 's/^closing$/closed-or-closing/; s/^closed$/closed-or-closing/')" "202 closed-or-closing"
+expect "closeChildSession answers 200 (202 on the route) and says the state" \
+  "$(post closeChildSession threadId="$child2" body:='{"cancel":false}') $(jq -r '.state // empty' "$tmp/post.json" | sed 's/^closing$/closed-or-closing/; s/^closed$/closed-or-closing/')" "200 closed-or-closing"
 expect "the session ends closed" "$(wait_child_state "$child2" closed)" "closed"
 expect "the close reached the agent once, in a message to the child context, activated" "$(msgs | grep -c '^close|-|true$' || true)" "1"
 expect "closing it again is 202 and writes nothing: the agent got no second close" \
-  "$(post "/api/threads/$child2/session/close" '{}') $(msgs | grep -c '^close|' || true)" "202 1"
-expect "a message to the closed session: 409 session_closed" \
-  "$(run_props "$child2" "anything" '{}' "$tmp/closed.sse") $(problem_code "$tmp/closed.sse")" "409 session_closed"
+  "$(post closeChildSession threadId="$child2" body:='{}') $(msgs | grep -c '^close|' || true)" "200 1"
+expect "a message to the closed session: refused session_closed" \
+  "$(run_props "$child2" "anything" '{}' "$tmp/closed.frames") $(problem_code "$tmp/closed.frames")" "refused session_closed"
 export_of "$child2" "$tmp/child2.export.json"
 expect "the child's log has the close asked by the person and the state closed, once each" \
   "$(jq -r '[.events[] | select(.kind == "child_session_close_asked" or (.kind == "child_session_state" and .data.state == "closed")) | .kind] | join(",")' "$tmp/child2.export.json")" \

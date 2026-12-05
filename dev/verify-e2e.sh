@@ -7,7 +7,7 @@
 #   dev/verify-e2e.sh                     # against the compose `edge` (http://127.0.0.1:8080)
 #   BASE_URL=http://127.0.0.1:8080 AGENT_ID=mock-coder-gated dev/verify-e2e.sh
 #
-# What it checks, one run each (a run is one POST /agui/agents/{agentId}, streamed until it ends):
+# What it checks, one run each (a run is one runAgent, streamed until it ends):
 #
 #   1. `red-once`: the agent's own checks fail, the orchestrator sends the agent back with the
 #      findings (a new A2A task in the same context), the second attempt passes. One run, two
@@ -38,10 +38,14 @@
 set -eu
 
 BASE_URL=${BASE_URL:-http://127.0.0.1:8080}
+export RPC_BASE=$BASE_URL
 AGENT_ID=${AGENT_ID:-mock-coder-gated}
 AUTH_EMAIL=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$AUTH_EMAIL")
+export RPC_AUTH=$id_header
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 TIMEOUT=${TIMEOUT:-90}
 fail=0
 
@@ -76,15 +80,12 @@ run_input() {
 # writes the AG-UI events of the response, an array, to $tmp/events.json.
 run() {
   THREAD=$(uuid)
-  code=$(curl -sS -N --max-time "$TIMEOUT" -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-    "$BASE_URL/agui/agents/$AGENT_ID" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' \
-    -d "$(run_input "$THREAD" "$1" "${2:-}")" || true)
+  code=$(rpc_frames_code "$tmp/run.frames" -t "$TIMEOUT" runAgent agentId="$AGENT_ID" body:="$(run_input "$THREAD" "$1" "${2:-}")" 2>/dev/null)
   if [ "$code" != 200 ]; then
-    echo "FAIL  POST /agui/agents/$AGENT_ID answered HTTP ${code:-none}: $(head -c 400 "$tmp/run.sse" 2>/dev/null)" >&2
+    echo "FAIL  runAgent $AGENT_ID answered HTTP ${code:-none}: $(head -c 400 "$tmp/run.frames" 2>/dev/null)" >&2
     exit 1
   fi
-  sed -n 's/^data: *//p' "$tmp/run.sse" | jq -s '.' >"$tmp/events.json"
+  rpc_events_of "$tmp/run.frames" | jq -s '.' >"$tmp/events.json"
 }
 
 # ev JQ: a jq expression over the events of the last run, as raw text.
@@ -92,7 +93,7 @@ ev() { jq -r "$1" "$tmp/events.json"; }
 
 wait_state() { # wait_state THREAD STATE: the resource API's view catches up with the stream
   n=0
-  while [ "$(api "/api/threads/$1" | jq -r .state)" != "$2" ]; do
+  while [ "$(rpc getThread threadId="$1" | jq -r .state)" != "$2" ]; do
     n=$((n + 1))
     [ "$n" -lt 100 ] || { echo "FAIL  thread $1 never reached $2" >&2; fail=1; return; }
     sleep 0.2
@@ -117,7 +118,7 @@ expect "the job at the end: done, attempt 2 of 3, the gate, the second commit" \
   "done 2 3 agent_checks 2222222"
 wait_state "$THREAD" "done"
 expect "the thread of the resource API: done, and the job with it" \
-  "$(api "/api/threads/$THREAD" | jq -r '[.state, .job.attempt, .job.maxAttempts, (.job.gate | join("+"))] | join(" ")')" "done 2 3 agent_checks"
+  "$(rpc getThread threadId="$THREAD" | jq -r '[.state, .job.attempt, .job.maxAttempts, (.job.gate | join("+"))] | join(" ")')" "done 2 3 agent_checks"
 expect "its export (dev/export-thread.sh): the whole job, the commit that passed, and a log with the rework in it" \
   "$(api "/api/threads/$THREAD/export" | jq -r '[.format, .version, .job.attempt, .job.pushed.commit[0:7], (.events | length > 0), ([.events[] | select(.kind == "rework")] | length)] | join(" ")')" \
   "another-agentic-system/thread-export 1 2 2222222 true 1"
@@ -133,7 +134,7 @@ expect "the last state: failed at attempt 3 of 3" \
   "$(ev '[.[] | select(.type == "STATE_SNAPSHOT")][-1] | [.snapshot.thread.state, .snapshot.job.attempt, .snapshot.job.maxAttempts] | join(" ")')" "failed 3 3"
 wait_state "$THREAD" failed
 expect "the thread of the resource API: failed, at attempt 3" \
-  "$(api "/api/threads/$THREAD" | jq -r '[.state, .job.attempt] | join(" ")')" "failed 3"
+  "$(rpc getThread threadId="$THREAD" | jq -r '[.state, .job.attempt] | join(" ")')" "failed 3"
 
 echo "== an answer: nothing pushed, so nothing verified"
 # The default script of the mock reports a pull request artifact and no `branch`, and no `checks`: the gate
@@ -149,7 +150,7 @@ expect "the job at the end: done at attempt 1 of 3, the gate in force, no commit
   "done 1 3 agent_checks none"
 wait_state "$THREAD" "done"
 expect "the thread of the resource API: done at attempt 1" \
-  "$(api "/api/threads/$THREAD" | jq -r '[.state, .job.attempt] | join(" ")')" "done 1"
+  "$(rpc getThread threadId="$THREAD" | jq -r '[.state, .job.attempt] | join(" ")')" "done 1"
 expect "its export: no check_result, no rework and no error in the log" \
   "$(api "/api/threads/$THREAD/export" | jq -r '[.events[] | select(.kind == "check_result" or .kind == "rework" or .kind == "error")] | length')" "0"
 
@@ -161,14 +162,15 @@ expect "it fails after two attempts" \
 echo "== a run may not weaken the gate"
 refused() { # refused DESCRIPTION GATE_JSON EXPECTED_DETAIL_FRAGMENT
   thread=$(uuid)
-  code=$(curl -sS -o "$tmp/problem.json" -w '%{http_code}' -X POST "$BASE_URL/agui/agents/$AGENT_ID" \
-    -H "$id_header" -H 'content-type: application/json' -H 'accept: text/event-stream' \
-    -d "$(run_input "$thread" 'red-once please' "$2")")
-  expect "$1: 400" "$code" "400"
-  expect "$1: the problem says why" \
-    "$(jq -r --arg f "$3" '.detail | contains($f)' "$tmp/problem.json" 2>/dev/null || echo unreadable)" "true"
+  # The old route answered 400 with a Problem whose `detail` says why. A run refused before its stream opens has no status of its own
+  # now (the refusal is the stream's one item, or a 400 error): the check is that it was refused, and the message, which is
+  # `<code>: <detail>`, says why.
+  code=$(rpc_frames_code "$tmp/problem.json" -t "$TIMEOUT" runAgent agentId="$AGENT_ID" body:="$(run_input "$thread" 'red-once please' "$2")" 2>/dev/null)
+  expect "$1: refused" "$code" "refused"
+  expect "$1: the message says why" \
+    "$(rpc_error_message "$tmp/problem.json" | jq -Rr --arg f "$3" 'contains($f)' 2>/dev/null || echo unreadable)" "true"
   expect "$1: no thread was created" \
-    "$(curl -s -o /dev/null -w '%{http_code}' -H "$id_header" "$BASE_URL/api/threads/$thread")" "404"
+    "$(rpc_http getThread threadId="$thread")" "404"
 }
 refused "removing the source" '{"require": []}' "may add sources"
 refused "more attempts than the cap" '{"maxAttempts": 99}' "maxAttempts"

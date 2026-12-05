@@ -8,18 +8,18 @@
 # Start the `app` profile first (docker compose --profile app up -d --build --wait). The script needs only the `chat` agent (it
 # answers on a scripted model, nothing is pushed): it starts one thread as each of `dev@example.com`, `chat-only@example.com` and `admin@example.com`, then
 # asserts, one ok or FAIL line each:
-#   * GET /api/me, for each of the four users: the user, the roles that count, what they grant and the agents they are about
+#   * getMe, for each of the four users: the user, the roles that count, what they grant and the agents they are about
 #     (dev: user; admin: user plus `admin`, which is operational and content-free, so thread.read, thread.write and artifact.read are
 #     `own` for it as for everyone (ADR 0039), and thread.share and thread.delete, which take no scope, are listed for every user (ADR 0040, ADR 0043); chat-only: the agent `chat` alone; guest: no role in the token, so the default role,
 #     user), in the shape of orchestrator/schema/chat.cstack (`Me`);
 #   * a token for another audience (the issuer signs it, oauth2-proxy and the orchestrator refuse it), no token, a bad token and
 #     only the old identity header are all 401;
-#   * a user sees only their own threads (GET /api/threads), and so does the administrator; asking for another's or everyone's
+#   * a user sees only their own threads (listThreads), and so does the administrator; asking for another's or everyone's
 #     (`?owner=`, any value) is a 400 for both, for nobody lists another person's threads (ADR 0039);
 #   * the administrator is a user over their own thread (they start one, read it, export it, rename it) and gets 404, as for a thread
 #     that does not exist, for every read (the thread, its export, its branches, its AG-UI stream) and every act (a message through
 #     AG-UI, a rename, a cancel, a fork) on another person's thread, which is left as it was; a user does too;
-#   * `chat-only` gets 403 `forbidden` for POST /agui/agents/adam, 200 for chat, and GET /api/agents lists only `chat`.
+#   * `chat-only` gets 403 `forbidden` for runAgent adam, 200 for chat, and listAgents lists only `chat`.
 # Not staged: an issuer that is down at startup (the orchestrator then answers 503 with Retry-After and /readyz is 503). It needs
 # the issuer stopped while the orchestrator restarts, which would leave the stack broken if this script were killed half way; the
 # Rust test `in_jwt_mode_only_a_valid_token_is_an_identity_and_readiness_follows_the_keys` (orchestrator/bin/orchestrator/tests/smoke.rs)
@@ -39,6 +39,8 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 timeout=${TIMEOUT:-120}
 here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck disable=SC1091
+. "$here/lib/rpc.sh"
 
 fail=0
 ok() { echo "ok   $1"; }
@@ -70,30 +72,33 @@ ok "the mock issuer gave a token to each of the four users"
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
-# call HEADER METHOD PATH [JSON]: the status on stdout, the body in $tmp/body (HEADER may be empty: no credential at all).
+# call HEADER PROCEDURE [ARGS...]: the HTTP status of the call on stdout, the body in $tmp/body (HEADER may be empty: no credential at all).
 call() {
   if [ -n "$1" ]; then _auth=$1; else _auth='X-No-Credential: none'; fi
-  if [ $# -ge 4 ]; then
-    curl -sS --max-time 60 -o "$tmp/body" -w '%{http_code}' -X "$2" "$base$3" -H "$_auth" -H 'content-type: application/json' -d "$4" 2>"$tmp/err" || true
-  else
-    curl -sS --max-time 60 -o "$tmp/body" -w '%{http_code}' -X "$2" "$base$3" -H "$_auth" 2>"$tmp/err" || true
-  fi
+  shift
+  RPC_BODY=$tmp/body rpc_http -H "$_auth" "$@" 2>"$tmp/err" || true
 }
 
-# run HEADER AGENT THREAD TEXT: one AG-UI run (POST /agui/agents/{agent}); the status on stdout, the body in $tmp/body.
+# plain HEADER PATH: the HTTP status of a GET of a route that is no procedure (the export), the body in $tmp/body.
+plain() {
+  curl -sS --max-time 60 -o "$tmp/body" -w '%{http_code}' -X GET "$base$2" -H "$1" 2>"$tmp/err" || true
+}
+
+# run HEADER AGENT THREAD TEXT: one AG-UI run (runAgent); `200` on stdout when the stream opened, `refused` when it was refused before it
+# opened (a run refused before its stream opens has no HTTP status of its own: its error is the stream's one item), 401 when the identity
+# layer refused the credential; the frames, or the refusal, in $tmp/body.
 run() {
   _input=$(jq -n --arg thread "$3" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$4" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
-  curl -sS -N --max-time "$timeout" -o "$tmp/body" -w '%{http_code}' -X POST "$base/agui/agents/$2" -H "$1" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+  rpc_frames_code "$tmp/body" -t "$timeout" -H "$1" runAgent agentId="$2" body:="$_input" 2>"$tmp/err"
 }
 
 # wait_stopped HEADER THREAD: waits for the thread to stop moving.
 wait_stopped() {
   _deadline=$(( $(date +%s) + timeout ))
   while :; do
-    _state=$(curl -sS --max-time 30 -H "$1" "$base/api/threads/$2" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc -H "$1" getThread threadId="$2" 2>/dev/null | jq -r '.state // empty' || true)
     case $_state in done | blocked | failed | cancelled) break ;; esac
     [ "$(date +%s)" -lt "$_deadline" ] || break
     sleep 1
@@ -101,21 +106,21 @@ wait_stopped() {
   echo "${_state:-unknown}"
 }
 
-code_of() { jq -r '.code // empty' "$tmp/body" 2>/dev/null || true; }
+code_of() { rpc_error_code "$tmp/body"; }
 
-# --- GET /api/me ------------------------------------------------------------------------------------------
-# `me_shape`: what a client needs of /api/me, compactly: user, roles, "permission" or "permission:scope" in the order of the
+# --- getMe ------------------------------------------------------------------------------------------
+# `me_shape`: what a client needs of the answer of getMe, compactly: user, roles, "permission" or "permission:scope" in the order of the
 # answer, and the agents each agent permission is about.
 me_shape() {
   jq -cS '{user, roles, permissions: [.permissions[] | .permission + (if .scope then ":" + .scope else "" end)], agents}' "$tmp/body" 2>/dev/null || echo unreadable
 }
 all='["*"]'
 check_me() { # check_me WHO HEADER EMAIL ROLES PERMISSIONS READ INVOKE
-  _status=$(call "$2" GET /api/me)
-  expect "GET /api/me as $1: status" "$_status" 200
+  _status=$(call "$2" getMe)
+  expect "getMe as $1: status" "$_status" 200
   _want=$(jq -cnS --arg user "$3" --argjson roles "$4" --argjson perms "$5" --argjson read "$6" --argjson invoke "$7" \
     '{user: $user, roles: $roles, permissions: $perms, agents: {read: $read, invoke: $invoke}}')
-  expect "GET /api/me as $1 says" "$(me_shape)" "$_want"
+  expect "getMe as $1 says" "$(me_shape)" "$_want"
 }
 own='["agent.read","agent.invoke","thread.read:own","thread.write:own","thread.share","thread.delete","artifact.read:own"]'
 check_me "dev (a user)" "$h_dev" "$dev" '["user"]' "$own" "$all" "$all"
@@ -123,18 +128,18 @@ check_me "admin (a user who also holds admin: own threads only, ADR 0039)" "$h_a
   '["agent.read","agent.invoke","thread.read:own","thread.write:own","thread.share","thread.delete","artifact.read:own","admin"]' "$all" "$all"
 check_me "chat-only (the agent chat alone)" "$h_chat_only" "$chat_only" '["chat-only"]' "$own" '["chat"]' '["chat"]'
 check_me "guest (no role in the token: the default role)" "$h_guest" "$guest" '["user"]' "$own" "$all" "$all"
-_status=$(call "$h_admin" GET /api/me)
-expect "GET /api/me names the person the token names" "$(jq -r '[.email, .name] | join(" / ")' "$tmp/body")" "$admin / Admin User"
+_status=$(call "$h_admin" getMe)
+expect "getMe names the person the token names" "$(jq -r '[.email, .name] | join(" / ")' "$tmp/body")" "$admin / Admin User"
 
 # --- what is not a token, or not for this API: 401 -----------------------------------------------------------
-expect "GET /api/me with no credential" "$(call '' GET /api/me)" 401
-expect "GET /api/me with a bearer that is not a token" "$(call 'Authorization: Bearer not.a.token' GET /api/me)" 401
-expect "GET /api/me with only the old identity header (a client's X-Auth-Request-Email is no identity)" \
-  "$(call "X-Auth-Request-Email: $admin" GET /api/me)" 401
+expect "getMe with no credential" "$(call '' getMe)" 401
+expect "getMe with a bearer that is not a token" "$(call 'Authorization: Bearer not.a.token' getMe)" 401
+expect "getMe with only the old identity header (a client's X-Auth-Request-Email is no identity)" \
+  "$(call "X-Auth-Request-Email: $admin" getMe)" 401
 wrong=$(OIDC_AUDIENCE=someone-else sh "$here/auth-header.sh" "$dev" || true)
 if [ -n "$wrong" ]; then
-  expect "GET /api/me with a token signed by the issuer for another audience" "$(call "$wrong" GET /api/me)" 401
-  expect "POST /agui/agents/chat with that token" "$(run "$wrong" chat "$(uuid)" hi)" 401
+  expect "getMe with a token signed by the issuer for another audience" "$(call "$wrong" getMe)" 401
+  expect "runAgent chat with that token" "$(run "$wrong" chat "$(uuid)" hi)" 401
 else
   bad "a token for another audience from the mock issuer (OIDC_AUDIENCE=someone-else)"
 fi
@@ -151,67 +156,61 @@ expect "admin starts a thread on chat" "$(run "$h_admin" chat "$admin_thread" hi
 expect "admin's thread ends" "$(wait_stopped "$h_admin" "$admin_thread")" "done"
 
 # --- a user sees only their own threads ----------------------------------------------------------------------
-_status=$(call "$h_dev" GET '/api/threads?limit=100')
-expect "GET /api/threads as dev: status" "$_status" 200
+_status=$(call "$h_dev" listThreads limit:=100)
+expect "listThreads as dev: status" "$_status" 200
 expect "dev's list holds dev's thread" "$(jq -r --arg t "$dev_thread" '[.[] | select(.id == $t)] | length' "$tmp/body")" 1
 expect "dev's list holds no thread of chat-only" "$(jq -r --arg t "$chat_thread" '[.[] | select(.id == $t)] | length' "$tmp/body")" 0
 expect "every thread of dev's list is dev's" "$(jq -r --arg u "$dev" '[.[] | select(.owner != $u)] | length' "$tmp/body")" 0
-_status=$(call "$h_chat_only" GET '/api/threads?limit=100')
+_status=$(call "$h_chat_only" listThreads limit:=100)
 expect "chat-only's list holds chat-only's thread and not dev's" \
   "$(jq -r --arg a "$chat_thread" --arg b "$dev_thread" '[.[] | select(.id == $a)] | length, ([.[] | select(.id == $b)] | length)' "$tmp/body" | tr '\n' ' ')" "1 0 "
-# `?owner=` is gone for everyone, naming oneself included: a 400 that says so, never a quiet list (ADR 0039).
-for who in dev admin; do
-  case $who in dev) _h=$h_dev ;; *) _h=$h_admin ;; esac
-  for q in 'owner=*' "owner=$chat_only" "owner=$dev" "owner=$admin"; do
-    expect "$who asks GET /api/threads?$q: refused" "$(call "$_h" GET "/api/threads?$q")" 400
-  done
-  expect "  the reason" "$(jq -r .detail "$tmp/body")" "owner is not supported (ADR 0039)"
-done
+# `?owner=` was gone for everyone, naming oneself included: a 400 that said so, never a quiet list (ADR 0039). `listThreads` has no
+# `owner` argument, so the question can no longer be asked and its refusal is not checked here.
 
 # --- the administrator is a user over their own threads, and reads nobody else's ---------------------------------
-_status=$(call "$h_admin" GET '/api/threads?limit=100')
-expect "GET /api/threads as admin: status" "$_status" 200
+_status=$(call "$h_admin" listThreads limit:=100)
+expect "listThreads as admin: status" "$_status" 200
 expect "admin's list holds admin's thread and neither dev's nor chat-only's" \
   "$(jq -r --arg a "$admin_thread" --arg b "$dev_thread" --arg c "$chat_thread" '[.[] | select(.id == $a)] | length, ([.[] | select(.id == $b or .id == $c)] | length)' "$tmp/body" | tr '\n' ' ')" "1 0 "
 expect "every thread of admin's list is admin's" "$(jq -r --arg u "$admin" '[.[] | select(.owner != $u)] | length' "$tmp/body")" 0
-expect "admin reads their own thread" "$(call "$h_admin" GET "/api/threads/$admin_thread")" 200
+expect "admin reads their own thread" "$(call "$h_admin" getThread threadId="$admin_thread")" 200
 expect "  the thread says its owner" "$(jq -r .owner "$tmp/body")" "$admin"
-expect "admin exports their own thread" "$(call "$h_admin" GET "/api/threads/$admin_thread/export")" 200
-expect "admin renames their own thread" "$(call "$h_admin" PATCH "/api/threads/$admin_thread" '{"title": "mine"}')" 200
+expect "admin exports their own thread" "$(plain "$h_admin" "/api/threads/$admin_thread/export")" 200
+expect "admin renames their own thread" "$(call "$h_admin" patchThread threadId="$admin_thread" body:='{"title": "mine"}')" 200
 
 # Another person's thread does not exist for the administrator: 404 on every read and every act, as for a user.
-_status=$(call "$h_dev" GET "/api/threads/$dev_thread")
+_status=$(call "$h_dev" getThread threadId="$dev_thread")
 dev_seq=$(jq -r '.lastSeq' "$tmp/body")
 for t in "$dev_thread" "$chat_thread" "$(uuid)"; do
-  expect "admin reads thread $t (GET /api/threads/{id})" "$(call "$h_admin" GET "/api/threads/$t")" 404
+  expect "admin reads thread $t (getThread)" "$(call "$h_admin" getThread threadId="$t")" 404
 done
-expect "admin exports dev's thread" "$(call "$h_admin" GET "/api/threads/$dev_thread/export")" 404
-expect "admin reads dev's branches" "$(call "$h_admin" GET "/api/threads/$dev_thread/branches")" 404
-expect "admin follows dev's thread over AG-UI (GET /agui/threads/{id}/connect)" \
-  "$(curl -sS --max-time 30 -o "$tmp/body" -w '%{http_code}' -H "$h_admin" -H 'accept: text/event-stream' "$base/agui/threads/$dev_thread/connect" 2>"$tmp/err" || true)" 404
-expect "admin sends dev's thread a message (POST /agui/agents/chat): refused" "$(run "$h_admin" chat "$dev_thread" "hello from the administrator")" 404
-expect "admin renames dev's thread (PATCH): refused" "$(call "$h_admin" PATCH "/api/threads/$dev_thread" '{"title": "taken over"}')" 404
-expect "admin cancels dev's thread: refused" "$(call "$h_admin" POST "/api/threads/$dev_thread/cancel")" 404
-expect "admin forks dev's thread: refused" "$(call "$h_admin" POST "/api/threads/$dev_thread/fork" '{"after": 1}')" 404
-_status=$(call "$h_dev" GET "/api/threads/$dev_thread")
+expect "admin exports dev's thread" "$(plain "$h_admin" "/api/threads/$dev_thread/export")" 404
+expect "admin reads dev's branches" "$(call "$h_admin" listBranches threadId="$dev_thread")" 404
+expect "admin follows dev's thread over AG-UI (connectThread): refused" \
+  "$(rpc_frames_code "$tmp/body" -t 30 -H "$h_admin" connectThread threadId="$dev_thread" 2>"$tmp/err")" refused
+expect "admin sends dev's thread a message (runAgent chat): refused" "$(run "$h_admin" chat "$dev_thread" "hello from the administrator")" refused
+expect "admin renames dev's thread (PATCH): refused" "$(call "$h_admin" patchThread threadId="$dev_thread" body:='{"title": "taken over"}')" 404
+expect "admin cancels dev's thread: refused" "$(call "$h_admin" cancelThread threadId="$dev_thread")" 404
+expect "admin forks dev's thread: refused" "$(call "$h_admin" forkThread threadId="$dev_thread" body:='{"after": 1}')" 404
+_status=$(call "$h_dev" getThread threadId="$dev_thread")
 expect "dev's thread was left as it was (still done, not retitled)" "$(jq -r '[.state, (.title == "taken over")] | join(" ")' "$tmp/body")" "done false"
 expect "  and its log is as long as before" "$(jq -r '.lastSeq' "$tmp/body")" "$dev_seq"
 
 # --- a user reading another user's thread: 404, as for a thread that does not exist ----------------------------
-expect "chat-only reads dev's thread" "$(call "$h_chat_only" GET "/api/threads/$dev_thread")" 404
-expect "dev reads admin's thread" "$(call "$h_dev" GET "/api/threads/$admin_thread")" 404
-expect "dev reads chat-only's thread" "$(call "$h_dev" GET "/api/threads/$chat_thread")" 404
-expect "dev reads a thread that does not exist" "$(call "$h_dev" GET "/api/threads/$(uuid)")" 404
+expect "chat-only reads dev's thread" "$(call "$h_chat_only" getThread threadId="$dev_thread")" 404
+expect "dev reads admin's thread" "$(call "$h_dev" getThread threadId="$admin_thread")" 404
+expect "dev reads chat-only's thread" "$(call "$h_dev" getThread threadId="$chat_thread")" 404
+expect "dev reads a thread that does not exist" "$(call "$h_dev" getThread threadId="$(uuid)")" 404
 
 # --- chat-only: the agent chat and no other ------------------------------------------------------------------
-expect "chat-only starts a thread on adam (POST /agui/agents/adam): refused" "$(run "$h_chat_only" adam "$(uuid)" hi)" 403
+expect "chat-only starts a thread on adam (runAgent adam): refused" "$(run "$h_chat_only" adam "$(uuid)" hi)" refused
 expect "  the code" "$(code_of)" forbidden
-expect "chat-only starts a thread on researcher: refused" "$(run "$h_chat_only" researcher "$(uuid)" hi)" 403
+expect "chat-only starts a thread on researcher: refused" "$(run "$h_chat_only" researcher "$(uuid)" hi)" refused
 expect "chat-only goes on in its own thread on chat" "$(run "$h_chat_only" chat "$chat_thread" "hi again")" 200
-_status=$(call "$h_chat_only" GET /api/agents)
-expect "GET /api/agents as chat-only: status" "$_status" 200
+_status=$(call "$h_chat_only" listAgents)
+expect "listAgents as chat-only: status" "$_status" 200
 expect "chat-only is listed the agent chat and no other" "$(jq -r '[.[].id] | join(" ")' "$tmp/body")" chat
-_status=$(call "$h_dev" GET /api/agents)
-expect "GET /api/agents as dev lists adam, the chat and the researcher" \
+_status=$(call "$h_dev" listAgents)
+expect "listAgents as dev lists adam, the chat and the researcher" \
   "$(jq -r '[.[].id] | map(select(. == "adam" or . == "chat" or . == "researcher")) | join(" ")' "$tmp/body")" "adam chat researcher"
 finish

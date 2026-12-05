@@ -23,7 +23,7 @@
 # `plan`, `edits`, `auto` (default `auto`) and `bypass`, opt-in, is not there.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
-#   * GET /api/agents lists coder-share; GET /agui/agents/coder-share/capabilities has `custom[<uri>] = {tiers: [plan, edits, auto],
+#   * listAgents lists coder-share; getAgentCapabilities coder-share has `custom[<uri>] = {tiers: [plan, edits, auto],
 #     default: auto}`;
 #   * a run naming `plan` answers 200 and its thread ends `done`; the log has the tier on the `user_message` and one `agent_status` that
 #     the coder echoed `plan` on; the model's first request was not offered `write_file`, and its last one, after the two calls, carries
@@ -47,6 +47,8 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 openai=${MOCK_OPENAI_URL:-http://127.0.0.1:${MOCK_OPENAI_PORT:-8091}}
 openai=${openai%/}
 timeout=${TIMEOUT:-120}
@@ -82,8 +84,7 @@ run_agui() {
   _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$3" --argjson props "$_props" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: $props}')
-  curl -sS -N --max-time "$timeout" -o "$tmp/run.out" -w '%{http_code}' -X POST "$base/agui/agents/$1" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+  rpc_frames_code "$tmp/run.out" -t "$timeout" runAgent agentId="$1" body:="$_input" 2>"$tmp/err"
 }
 
 # wait_state THREAD: waits (up to TIMEOUT seconds) until the thread stops, and prints the state it ended in (or the last one it saw).
@@ -91,7 +92,7 @@ wait_state() {
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(api GET "/api/threads/$1" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' || true)
     case $_state in done | blocked | failed | cancelled) echo "$_state"; return 0 ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then echo "${_state:-unknown}"; return 0; fi
     sleep 2
@@ -116,10 +117,10 @@ tool_results() {
 }
 
 # --- the stack ---------------------------------------------------------------------------------------------------------
-agents=$(api GET /api/agents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
+agents=$(rpc listAgents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
 case " $agents " in
-  *" coder-share "*) ok "GET /api/agents lists coder-share" ;;
-  *) echo "the agent 'coder-share' is not listed by GET /api/agents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+  *" coder-share "*) ok "listAgents lists coder-share" ;;
+  *) echo "the agent 'coder-share' is not listed by listAgents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
 esac
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X DELETE "$openai/__admin/requests" || true)
 expect "the coder's model journal was emptied" "$code" "200"
@@ -127,7 +128,7 @@ expect "the coder's model journal was emptied" "$code" "200"
 # --- what the coder's card says ----------------------------------------------------------------------------------------
 echo "== the capabilities: the tiers up to the coder's cap"
 expect "coder-share: custom[access-tier/v1] lists plan, edits and auto (no MAX_ACCESS_TIER: the cap is auto, bypass is opt-in), default auto" \
-  "$(curl -sS --max-time 30 -H "$id_header" "$base/agui/agents/coder-share/capabilities" | jq -cS --arg u "$tier_uri" '.custom[$u]')" \
+  "$(rpc getAgentCapabilities agentId=coder-share | jq -cS --arg u "$tier_uri" '.custom[$u]')" \
   '{"default":"auto","tiers":["plan","edits","auto"]}'
 
 # --- a message at plan: the coder refuses the write ----------------------------------------------------------------------
@@ -135,7 +136,7 @@ echo "== plan: the same two calls, refused"
 plan_nonce=$(uuid)
 plan_thread=$(uuid)
 code=$(run_agui coder-share "$plan_thread" "[mock:tier] write note.txt ($plan_nonce)" plan)
-expect "POST /agui/agents/coder-share naming plan answers 200" "$code" "200"
+expect "runAgent coder-share naming plan answers 200" "$code" "200"
 expect "the thread ends done" "$(wait_state "$plan_thread")" "done"
 api GET "/api/threads/$plan_thread/export" >"$tmp/plan.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/plan.export.json"
 expect "the log: the user_message holds the tier" \
@@ -164,7 +165,7 @@ echo "== edits: the same two calls, allowed"
 edits_nonce=$(uuid)
 edits_thread=$(uuid)
 code=$(run_agui coder-share "$edits_thread" "[mock:tier] write note.txt ($edits_nonce)" edits)
-expect "POST /agui/agents/coder-share naming edits answers 200" "$code" "200"
+expect "runAgent coder-share naming edits answers 200" "$code" "200"
 expect "the thread ends done" "$(wait_state "$edits_thread")" "done"
 api GET "/api/threads/$edits_thread/export" >"$tmp/edits.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/edits.export.json"
 expect "the log: the user_message holds the tier" \
@@ -192,9 +193,9 @@ echo "== bypass: above the cap, refused before anything is written"
 over_nonce=$(uuid)
 over_thread=$(uuid)
 code=$(run_agui coder-share "$over_thread" "[mock:tier] write note.txt ($over_nonce)" bypass)
-expect "a tier above the coder's cap is a 422" "$code" "422"
-expect "its detail says the agent does not take it" "$(jq -r '.detail // ""' "$tmp/run.out")" "this agent does not take the tier 'bypass'"
-expect "no thread was created" "$(curl -s -o /dev/null -w '%{http_code}' -H "$id_header" "$base/api/threads/$over_thread")" "404"
+expect "a tier above the coder's cap is refused" "$code" "refused"
+expect "its detail says the agent does not take it" "$(rpc_error_detail "$tmp/run.out")" "this agent does not take the tier 'bypass'"
+expect "no thread was created" "$(rpc_http getThread threadId="$over_thread")" "404"
 # A side observation: the 422 and the 404 above are the proof; this only says the model was not reached either.
 expect "(side observation) the coder's model saw no request for it" "$(requests_of "$over_nonce" | wc -l | tr -d ' ')" "0"
 

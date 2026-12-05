@@ -26,7 +26,7 @@
 #       - 1.x only, `finding: hitl`: a request that makes the runtime call `ask_user` pauses the task as `input-required` with the question as the status
 #         message's text, with no extension activated; what its metadata holds, and what a plain-text answer on the paused task does, are recorded;
 #   * THE ORCHESTRATOR, over AG-UI, as the web speaks it:
-#       - GET /api/agents lists `kagent`, and its card was read (a description);
+#       - listAgents lists `kagent`, and its card was read (a description);
 #       - MESSAGE 1, which names NO contextId (ADR 0055: kagent 1.x refuses a context it did not assign, 0.10 accepts it; the first message names none for both): the run stream starts (RUN_STARTED) and ends RUN_FINISHED
 #         (success), the thread ends `done`, the agent's message is the mock's "kagent says hello", and the thread's binding adopted kagent's context (the
 #         export's `binding.contextId` is kagent's, not the thread id);
@@ -115,15 +115,11 @@ api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
-sse_events() { # sse_events FILE: the AG-UI events of a saved SSE response, as a JSON array
-  sed -n 's/^data: *//p' "$1" | jq -s '.' 2>/dev/null || echo '[]'
-}
-
 # A stream that ends is not a run that ended: the orchestrator ends every SSE stream after a minute (ADR 0082), and a
 # kagent run (an agent on a kind cluster, which can pause for the person) outlives that, so the client reopens the run
-# from the last `id:` it saw and sees each later event once (dev/sse.sh).
+# from the last `id:` it saw and sees each later event once (dev/lib/rpc.sh).
 # shellcheck disable=SC1091
-. "$(dirname "$0")/sse.sh"
+. "$(dirname "$0")/lib/rpc.sh"
 
 # --- what is up ------------------------------------------------------------------------------------------
 ready=
@@ -150,8 +146,8 @@ fi
 # ===================================================================================================
 echo "== kagent, directly: what the other side does"
 
-# rpc METHOD PARAMS [BEARER]: one JSON-RPC call to the agent's endpoint, the body in $tmp/rpc.json, the HTTP status on stdout.
-rpc() {
+# a2a_rpc METHOD PARAMS [BEARER]: one JSON-RPC call to the agent's endpoint, the body in $tmp/rpc.json, the HTTP status on stdout.
+a2a_rpc() {
   _auth=
   [ -z "${3:-}" ] || _auth="Authorization: Bearer $3"
   jq -n --arg m "$1" --argjson p "$2" '{jsonrpc: "2.0", id: "kagent-e2e", method: $m, params: $p}' |
@@ -190,7 +186,7 @@ esac
 echo "the card: name '$(jq -r '.name // ""' "$tmp/card.json")', versions $(jq -c '[.supportedInterfaces[].protocolVersion]' "$tmp/card.json"), extensions $(jq -c '[.capabilities.extensions[]?.uri]' "$tmp/card.json")"
 
 # --- a conversation kagent starts itself -------------------------------------------------------------------
-code=$(rpc SendMessage "$(message 'Say hello (direct probe)')")
+code=$(a2a_rpc SendMessage "$(message 'Say hello (direct probe)')")
 direct=$(task_of "$tmp/rpc.json")
 finding "auth: a SendMessage with no bearer answers HTTP $code"
 if [ "$code" = 401 ] || [ "$code" = 403 ]; then
@@ -209,7 +205,7 @@ if [ -n "$ctx1" ]; then ok "kagent assigned a contextId: $ctx1"; else bad "the t
 
 # --- a contextId the caller made up (the orchestrator's thread id) ------------------------------------------
 mine=$(uuid)
-code=$(rpc SendMessage "$(message 'Say hello (own context)' "$mine")")
+code=$(a2a_rpc SendMessage "$(message 'Say hello (own context)' "$mine")")
 err=$(jq -r 'if .error then "error \(.error.code): \(.error.message)" else empty end' "$tmp/rpc.json" 2>/dev/null || true)
 theirs=$(task_of "$tmp/rpc.json" | jq -r '.contextId // empty')
 if [ -n "$err" ]; then
@@ -221,7 +217,7 @@ else
 fi
 
 # --- the control experiment: kagent continues the context it assigned -------------------------------------------
-code=$(rpc SendMessage "$(message 'And once more (direct probe)' "$ctx1")")
+code=$(a2a_rpc SendMessage "$(message 'And once more (direct probe)' "$ctx1")")
 direct2=$(task_of "$tmp/rpc.json")
 expect "SendMessage in the context kagent assigned: completed" "$(completed "$(state_of "$direct2")")" "completed"
 case $(text_of "$direct2") in
@@ -234,7 +230,7 @@ expect "the same contextId" "$(printf '%s' "$direct2" | jq -r '.contextId // emp
 if [ "$variant" = 1.x ]; then
   # No A2A-Extensions header, like the orchestrator's calls. The pause is `input-required` with a status message; the docs say its TEXT is the
   # question whether or not the extension is active, and its metadata (the structured request) belongs to the extension.
-  code=$(rpc SendMessage "$(message "[mock:ask] Which database should we use for storage? (direct probe)")")
+  code=$(a2a_rpc SendMessage "$(message "[mock:ask] Which database should we use for storage? (direct probe)")")
   paused=$(task_of "$tmp/rpc.json")
   case $(state_of "$paused") in
     *input*required*) ok "a request that makes the runtime call ask_user pauses the task as input-required" ;;
@@ -249,7 +245,7 @@ if [ "$variant" = 1.x ]; then
   pctx=$(printf '%s' "$paused" | jq -r '.contextId // empty')
   if [ -n "$ptask" ] && [ -n "$pctx" ]; then
     # What the orchestrator does when the person answers: words, on the same task and context.
-    code=$(rpc SendMessage "$(message 'PostgreSQL (direct probe)' "$pctx" "$ptask")")
+    code=$(a2a_rpc SendMessage "$(message 'PostgreSQL (direct probe)' "$pctx" "$ptask")")
     resumed=$(task_of "$tmp/rpc.json")
     err=$(jq -r 'if .error then "error \(.error.code): \(.error.message)" else empty end' "$tmp/rpc.json" 2>/dev/null || true)
     after=${err:-"task state $(state_of "$resumed")"}
@@ -261,20 +257,20 @@ curl -s -o /dev/null --max-time 30 -X DELETE "$model/__admin/requests" || true
 
 # ===================================================================================================
 echo "== the orchestrator lists the agent"
-if agents=$(api GET /api/agents 2>"$tmp/err"); then
+if agents=$(rpc listAgents 2>"$tmp/err"); then
   ids=$(printf '%s' "$agents" | jq -r '[.[].id] | join(" ")')
   case " $ids " in
-    *" kagent "*) ok "GET /api/agents lists kagent (all: $ids)" ;;
-    *) bad "GET /api/agents does not list kagent (it lists: $ids)"; finish ;;
+    *" kagent "*) ok "listAgents lists kagent (all: $ids)" ;;
+    *) bad "listAgents does not list kagent (it lists: $ids)"; finish ;;
   esac
   description=$(printf '%s' "$agents" | jq -r '.[] | select(.id == "kagent") | .description // empty')
   if [ -n "$description" ]; then
     ok "the card was read by the orchestrator: \"$description\""
   else
-    bad "kagent has no description in GET /api/agents: its card could not be read by the orchestrator (is kagent-control-plane:30083 reachable from its container: docker network kind?)"
+    bad "kagent has no description in listAgents: its card could not be read by the orchestrator (is kagent-control-plane:30083 reachable from its container: docker network kind?)"
   fi
 else
-  bad "GET /api/agents: $(head -c 300 "$tmp/err") $agents"
+  bad "listAgents: $(head -c 300 "$tmp/err") $agents"
   finish
 fi
 
@@ -283,10 +279,9 @@ run_message() {
   _input=$(jq -n --arg thread "$1" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$2" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
-  _code=$(curl -sS -N --max-time "$timeout" -o "$3" -w '%{http_code}' -X POST "$base/agui/agents/kagent" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$3.err" || true)
+  _code=$(rpc_frames_code "$3" -t "$timeout" runAgent agentId=kagent body:="$_input" 2>"$3.err")
   if [ "$_code" = 200 ]; then
-    sse_run_to_end "$base" "$1" "$3" "$id_header" "$timeout"
+    rpc_run_to_end "$1" "$3" "$timeout"
   fi
   echo "$_code"
 }
@@ -299,7 +294,7 @@ outcome_of() { # outcome_of EVENTS_JSON_FILE: how the run ended (success, interr
 wait_state() { # wait_state THREAD: waits until the thread has ended a job, and prints its state
   _deadline=$(( $(date +%s) + timeout ))
   while :; do
-    _state=$(api GET "/api/threads/$1" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' || true)
     case $_state in done | blocked | failed | cancelled) break ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then break; fi
     sleep 2
@@ -308,8 +303,7 @@ wait_state() { # wait_state THREAD: waits until the thread has ended a job, and 
 }
 
 replay() { # replay THREAD OUT: the thread's frames from the log (a JSON array)
-  curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' \
-    "$base/agui/threads/$1/connect?mode=run" 2>/dev/null | sed -n 's/^data: *//p' | jq -s '.' > "$2" 2>/dev/null || echo '[]' > "$2"
+  rpc_events connectThread threadId="$1" mode=run 2>/dev/null | jq -s '.' > "$2" 2>/dev/null || echo '[]' > "$2"
 }
 
 said_of() { # said_of EVENTS_JSON_FILE: the words of every assistant message, joined
@@ -330,12 +324,12 @@ marker="kagent-e2e-$(uuid | cut -c1-8)"
 echo "== message 1: kagent answers through the orchestrator"
 thread=$(uuid)
 echo "thread $thread (kagent), marker $marker"
-code=$(run_message "$thread" "Say hello ($marker)" "$tmp/run1.sse")
+code=$(run_message "$thread" "Say hello ($marker)" "$tmp/run1.frames")
 if [ "$code" != 200 ]; then
-  bad "POST /agui/agents/kagent answered HTTP ${code:-none}: $(head -c 300 "$tmp/run1.sse.err") $(head -c 300 "$tmp/run1.sse")"
+  bad "runAgent kagent answered HTTP ${code:-none}: $(head -c 300 "$tmp/run1.frames.err") $(head -c 300 "$tmp/run1.frames")"
   finish
 fi
-sse_events "$tmp/run1.sse" > "$tmp/run1.json"
+rpc_events_of "$tmp/run1.frames" > "$tmp/run1.json"
 state=$(wait_state "$thread")
 replay "$thread" "$tmp/events1.json"
 said=$(said_of "$tmp/events1.json")
@@ -372,14 +366,14 @@ fi
 note "the stream's frame types: $(jq -r '[.[].type] | unique | join(" ")' "$tmp/events1.json")"
 steps=$(jq -r '[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .activityType == "vymalo.step")] | length' "$tmp/events1.json")
 note "steps in the thread: $steps (steps/v1 is an adam extension: kagent's card lists none, so its tool calls, if it made any, are not steps)"
-caps=$(api GET /agui/agents/kagent/capabilities 2>/dev/null || echo '{}')
+caps=$(rpc getAgentCapabilities agentId=kagent 2>/dev/null || echo '{}')
 note "what the orchestrator says kagent can do beyond plain A2A (capabilities.custom): $(printf '%s' "$caps" | jq -c '(.custom // {}) | keys')"
 
 # ===================================================================================================
 echo "== message 2 in the same thread: kagent continues its conversation"
-code=$(run_message "$thread" "And once more ($marker)" "$tmp/run2.sse")
-if [ "$code" != 200 ]; then bad "the second POST answered HTTP ${code:-none}: $(head -c 300 "$tmp/run2.sse.err") $(head -c 300 "$tmp/run2.sse")"; fi
-sse_events "$tmp/run2.sse" > "$tmp/run2.json"
+code=$(run_message "$thread" "And once more ($marker)" "$tmp/run2.frames")
+if [ "$code" != 200 ]; then bad "the second POST answered HTTP ${code:-none}: $(head -c 300 "$tmp/run2.frames.err") $(head -c 300 "$tmp/run2.frames")"; fi
+rpc_events_of "$tmp/run2.frames" > "$tmp/run2.json"
 state=$(wait_state "$thread")
 replay "$thread" "$tmp/events2.json"
 said=$(said_of "$tmp/events2.json")
@@ -393,7 +387,7 @@ esac
 
 # kagent's own view: the tasks of this thread, by the marker the two messages carry, in how many contexts.
 # `historyLength`: a task of a list has no history unless it is asked for, and the marker is in the message the person sent.
-code=$(rpc ListTasks '{"historyLength": 50, "pageSize": 100}')
+code=$(a2a_rpc ListTasks '{"historyLength": 50, "pageSize": 100}')
 tasks=$(jq -c --arg m "$marker" '[((.result.tasks // .result // []) | if type == "array" then . else [] end)[]
   | select(tostring | contains($m))]' "$tmp/rpc.json" 2>/dev/null || echo '[]')
 kctx=$(printf '%s' "$tasks" | jq -r '[.[].contextId] | first // empty')
@@ -431,9 +425,9 @@ if [ "$variant" = 1.x ]; then
   echo "== human in the loop: a paused task"
   hthread=$(uuid)
   echo "thread $hthread (kagent)"
-  code=$(run_message "$hthread" "[mock:ask] Which database should we use for storage? ($marker)" "$tmp/run3.sse")
-  if [ "$code" != 200 ]; then bad "the HITL POST answered HTTP ${code:-none}: $(head -c 300 "$tmp/run3.sse.err") $(head -c 300 "$tmp/run3.sse")"; fi
-  sse_events "$tmp/run3.sse" > "$tmp/run3.json"
+  code=$(run_message "$hthread" "[mock:ask] Which database should we use for storage? ($marker)" "$tmp/run3.frames")
+  if [ "$code" != 200 ]; then bad "the HITL POST answered HTTP ${code:-none}: $(head -c 300 "$tmp/run3.frames.err") $(head -c 300 "$tmp/run3.frames")"; fi
+  rpc_events_of "$tmp/run3.frames" > "$tmp/run3.json"
   state=$(wait_state "$hthread")
   replay "$hthread" "$tmp/events3.json"
   said=$(said_of "$tmp/events3.json")
@@ -450,8 +444,8 @@ if [ "$variant" = 1.x ]; then
   esac
   if [ "$state" = blocked ]; then
     # What the person's reply does: in words, on the same task, which kagent's adapter wants as a structured `ask_user_response`.
-    code=$(run_message "$hthread" "PostgreSQL ($marker)" "$tmp/run4.sse")
-    sse_events "$tmp/run4.sse" > "$tmp/run4.json"
+    code=$(run_message "$hthread" "PostgreSQL ($marker)" "$tmp/run4.frames")
+    rpc_events_of "$tmp/run4.frames" > "$tmp/run4.json"
     state2=$(wait_state "$hthread")
     replay "$hthread" "$tmp/events4.json"
     said2=$(said_of "$tmp/events4.json")

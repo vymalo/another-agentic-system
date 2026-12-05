@@ -8,7 +8,7 @@
 # The `orchestrator` service must be the control plane (ORCHESTRATOR_ROLE=control-plane, see
 # compose.yaml): as `all` it would deliver the task itself, and there would be no worker to kill.
 #
-# The script speaks AG-UI, as the UI does (docs/api/agui.md): one POST /agui/agents/{agentId} runs
+# The script speaks AG-UI, as the UI does (docs/api/agui.md): one runAgent {agentId} runs
 # the thread (its response streams while the task runs, so the script reads it from the background),
 # the thread state comes from the resource API, and the events are the thread's AG-UI frames. The
 # legacy chat API routes were removed on 2026-09-30. It prints one ok or FAIL line per check; it
@@ -19,7 +19,7 @@
 #   * that worker is killed (`docker compose kill -s SIGKILL`) mid-task, and the thread still ends
 #     `done` on the other worker: it takes the row over when the 5 s lease lapses;
 #   * the delegate row was claimed twice (attempts = 2) and ended `delivered`;
-#   * the thread's frames (GET /agui/threads/{id}/connect?mode=run) hold exactly one run of the agent that
+#   * the thread's frames (connectThread, mode run) hold exactly one run of the agent that
 #     ends RUN_FINISHED (success) and no RUN_ERROR: the task finished once, not once per worker. A run that
 #     holds nothing but a state snapshot is not the agent's: the title the orchestrator's model writes after
 #     the reply (ADR 0005, `thread_titled`) is one, a run of its own after the agent's, and may or may not be
@@ -50,6 +50,8 @@ base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 agent_id=${AGENT_ID:-mock-coder}
 timeout=${TIMEOUT:-120}
 export COMPOSE_PROFILES="${COMPOSE_PROFILES:-app,split}"
@@ -97,7 +99,7 @@ sql() { # sql QUERY: one unaligned, tuples-only result on stdout
 }
 
 thread_state() { # thread_state ID
-  api GET "/api/threads/$1" 2>/dev/null | jq -r '.state // empty' || true
+  rpc getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' || true
 }
 
 # --- every process serves /metrics ----------------------------------------------------------------
@@ -137,9 +139,7 @@ esac
 input=$(jq -n --arg thread "$thread" --arg run "$(uuid)" --arg msg "$(uuid)" '{
   threadId: $thread, runId: $run, state: {}, tools: [], context: [],
   messages: [{id: $msg, role: "user", content: "a slow task for the split roles"}], forwardedProps: {}}')
-curl -sS -N --max-time $(( timeout * 3 )) -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-  "$base/agui/agents/$agent_id" -H "$id_header" \
-  -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$input" \
+rpc_frames_code "$tmp/run.frames" -t $(( timeout * 3 )) runAgent agentId="$agent_id" body:="$input" \
   > "$tmp/run.code" 2>"$tmp/err" &
 run_pid=$!
 
@@ -154,7 +154,7 @@ done
 if [ "$state" = working ]; then
   ok "the thread is working"
 else
-  bad "the thread is '${state:-unknown}', want working (a worker must be delivering; done already means the task was not slow; run answered HTTP $(cat "$tmp/run.code" 2>/dev/null || true): $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.sse" 2>/dev/null))"
+  bad "the thread is '${state:-unknown}', want working (a worker must be delivering; done already means the task was not slow; run answered HTTP $(cat "$tmp/run.code" 2>/dev/null || true): $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.frames" 2>/dev/null))"
   finish
 fi
 
@@ -190,8 +190,7 @@ while :; do
 done
 # The thread's AG-UI frames as one JSON array: the viewer replay, which closes after the run.
 events=$tmp/events.json
-curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' \
-  "$base/agui/threads/$thread/connect?mode=run" 2>/dev/null | sed -n 's/^data: *//p' | jq -s '.' > "$events" 2>/dev/null ||
+rpc_events connectThread threadId="$thread" mode=run 2>/dev/null | jq -s '.' > "$events" 2>/dev/null ||
   echo '[]' > "$events"
 if [ "$state" = "done" ]; then
   ok "the thread ended done after $owner died"
@@ -274,14 +273,12 @@ echo "thread $stream_thread (live text)"
 input=$(jq -n --arg thread "$stream_thread" --arg run "$(uuid)" --arg msg "$(uuid)" '{
   threadId: $thread, runId: $run, state: {}, tools: [], context: [],
   messages: [{id: $msg, role: "user", content: "stream a reply across the processes"}], forwardedProps: {}}')
-curl -sS -N --max-time $(( timeout * 2 )) -o "$tmp/stream-run.sse" -X POST \
-  "$base/agui/agents/$agent_id" -H "$id_header" \
-  -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$input" \
-  >/dev/null 2>"$tmp/err" &
+rpc_frames -t $(( timeout * 2 )) runAgent agentId="$agent_id" body:="$input" \
+  >"$tmp/stream-run.frames" 2>"$tmp/err" &
 run_pid=$!
 # The viewer connects as soon as the thread exists, which is before the reply starts (the mock dribbles it).
 deadline=$(( $(date +%s) + 30 ))
-until api GET "/api/threads/$stream_thread" >/dev/null 2>&1; do
+until rpc getThread threadId="$stream_thread" >/dev/null 2>&1; do
   if [ "$(date +%s)" -ge "$deadline" ]; then break; fi
   sleep 0.2
 done
@@ -289,14 +286,12 @@ done
 # about 2 s into the reply: it is told the text so far by the sender's refresh, then the log's message.
 (
   sleep 2
-  curl -sS --max-time "$timeout" -H "$id_header" -H 'accept: text/event-stream' \
-    -H 'Last-Event-ID: 2' "$base/agui/threads/$stream_thread/connect?mode=run" 2>/dev/null |
-    sed -n 's/^data: *//p' | jq -s '.' > "$tmp/late.json" 2>/dev/null || echo '[]' > "$tmp/late.json"
+  rpc_events -t "$timeout" connectThread threadId="$stream_thread" mode=run lastEventId:=2 2>/dev/null |
+    jq -s '.' > "$tmp/late.json" 2>/dev/null || echo '[]' > "$tmp/late.json"
 ) &
 late_pid=$!
 live=$tmp/live.json
-curl -sS --max-time "$timeout" -H "$id_header" -H 'accept: text/event-stream' \
-  "$base/agui/threads/$stream_thread/connect?mode=run" 2>/dev/null | sed -n 's/^data: *//p' | jq -s '.' > "$live" 2>/dev/null ||
+rpc_events -t "$timeout" connectThread threadId="$stream_thread" mode=run 2>/dev/null | jq -s '.' > "$live" 2>/dev/null ||
   echo '[]' > "$live"
 reply=$(jq -r '[.[] | select(.type == "TEXT_MESSAGE_START" and .metadata["vymalo.live"] != null) | .messageId] | first // empty' "$live")
 if [ -n "$reply" ]; then
@@ -348,8 +343,7 @@ else
   bad "cannot export the thread: $(head -c 300 "$tmp/err")"
 fi
 replay=$tmp/replay.json
-curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' \
-  "$base/agui/threads/$stream_thread/connect?mode=run" 2>/dev/null | sed -n 's/^data: *//p' | jq -s '.' > "$replay" 2>/dev/null ||
+rpc_events connectThread threadId="$stream_thread" mode=run 2>/dev/null | jq -s '.' > "$replay" 2>/dev/null ||
   echo '[]' > "$replay"
 replay_live=$(jq -r '[.[] | select(.metadata["vymalo.live"] != null)] | length' "$replay" 2>/dev/null || echo '?')
 replay_starts=$(jq -r --arg id "$reply" '[.[] | select(.type == "TEXT_MESSAGE_START" and .messageId == $id)] | length' "$replay" 2>/dev/null || echo '?')

@@ -9,14 +9,13 @@
 #
 #   docker compose --profile app up -d --build --wait
 #
-# The script speaks AG-UI, as the UI does (docs/api/agui.md): one POST /agui/agents/{agentId} per thread, the
-# thread's state from GET /api/threads/{id}, and the agent's words from the thread's frames
-# (GET /agui/threads/{id}/connect?mode=run). The models are scripts on WireMock (dev/wiremock/model, the
+# The script speaks AG-UI, as the UI does (docs/api/agui.md), as CrateStack RPC (dev/lib/rpc.sh): one `runAgent` per thread, the
+# thread's state from `getThread`, and the agent's words from the thread's frames (`connectThread`, mode run). The models are scripts on WireMock (dev/wiremock/model, the
 # `mock-model` service): `mock-persona` greets from the first two lines of the agent's instructions, and
 # `mock-researcher` calls `search__web_search` and names the first link of what comes back.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
-#   * GET /api/agents lists `adam chat researcher` first, in that order, and the card of each of the two new
+#   * listAgents lists `adam chat researcher` first, in that order, and the card of each of the two new
 #     agents was read (the orchestrator gives its description);
 #   * CHAT, "hi": the thread ends `done` (a chat answers, it does not wait), the run stream ends with RUN_FINISHED,
 #     the words say "I'm <name>" and the one-sentence summary of dev/agents/chat/agent, and do not ask for a
@@ -64,6 +63,8 @@ base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 model=${MOCK_MODEL_URL:-http://127.0.0.1:${MOCK_MODEL_PORT:-8094}}
 model=${model%/}
 search=${MOCK_MCP_SEARCH_URL:-http://127.0.0.1:${MOCK_MCP_SEARCH_PORT:-8096}}
@@ -87,15 +88,11 @@ finish() {
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2xx (the resource API)
+api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2xx (a plain route: the export)
   curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
 }
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
-
-sse_events() { # sse_events FILE: the AG-UI events of a saved SSE response, one JSON per line
-  sed -n 's/^data: *//p' "$1"
-}
 
 # persona DIR: sets name and summary from an agent folder: `display_name: <name>` under `vars` in the
 # frontmatter, and the line `In one sentence: <summary>.` that opens the body. The mock ends the summary at its
@@ -129,25 +126,21 @@ say() {
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
   echo "thread $_thread ($_agent): $2"
   _deadline=$(( $(date +%s) + timeout ))
-  _code=$(curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-    "$base/agui/agents/$_agent" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true)
-  if [ "$_code" != 200 ]; then
-    bad "POST /agui/agents/$_agent answered HTTP ${_code:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.sse")"
+  if ! rpc_frames -t "$timeout" runAgent agentId="$_agent" body:="$_input" >"$tmp/run.json" 2>"$tmp/err"; then
+    bad "runAgent $_agent answered HTTP ${RPC_STATUS:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.json")"
     finish
   fi
-  outcome=$(sse_events "$tmp/run.sse" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
+  outcome=$(rpc_events_of "$tmp/run.json" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
     | if . == null then "" elif .type == "RUN_ERROR" then "error: \(.code // "")" else (.outcome.type // "success") end' 2>/dev/null || true)
   state=
   while :; do
-    state=$(api GET "/api/threads/$_thread" 2>/dev/null | jq -r '.state // empty' || true)
+    state=$(rpc getThread threadId="$_thread" 2>/dev/null | jq -r '.state // empty' || true)
     case $state in done | blocked | failed | cancelled) break ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then break; fi
     sleep 2
   done
   events=$tmp/events-$_agent.json
-  curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' \
-    "$base/agui/threads/$_thread/connect?mode=run" 2>/dev/null | sed -n 's/^data: *//p' | jq -s '.' > "$events" 2>/dev/null ||
+  rpc_events connectThread threadId="$_thread" mode=run 2>/dev/null | jq -s '.' > "$events" 2>/dev/null ||
     echo '[]' > "$events"
   # The words of every assistant message of the thread, in order.
   said=$(jq -r '[.[] | select(.type == "TEXT_MESSAGE_START" and .role == "assistant") | .messageId] as $ids
@@ -169,12 +162,12 @@ requests() {
 }
 
 # --- the agents ------------------------------------------------------------------------------------
-if agents=$(api GET /api/agents 2>"$tmp/err"); then
+if agents=$(rpc listAgents 2>"$tmp/err"); then
   ids=$(printf '%s' "$agents" | jq -r '[.[].id] | .[0:3] | join(" ")')
   if [ "$ids" = "adam chat researcher" ]; then
-    ok "GET /api/agents starts with adam chat researcher (Adam, the coder, is the default)"
+    ok "listAgents starts with adam chat researcher (Adam, the coder, is the default)"
   else
-    bad "GET /api/agents starts with '$ids', want 'adam chat researcher' (all: $(printf '%s' "$agents" | jq -c '[.[].id]'))"
+    bad "listAgents starts with '$ids', want 'adam chat researcher' (all: $(printf '%s' "$agents" | jq -c '[.[].id]'))"
     finish
   fi
   for a in chat researcher; do
@@ -182,11 +175,11 @@ if agents=$(api GET /api/agents 2>"$tmp/err"); then
     if [ -n "$description" ]; then
       ok "$a's card was read: \"$description\""
     else
-      bad "$a has no description in GET /api/agents: its card could not be read (is the $a service healthy? docker compose --profile app logs $a)"
+      bad "$a has no description in listAgents: its card could not be read (is the $a service healthy? docker compose --profile app logs $a)"
     fi
   done
 else
-  bad "GET /api/agents: $(head -c 300 "$tmp/err") $agents"
+  bad "listAgents: $(head -c 300 "$tmp/err") $agents"
   finish
 fi
 
@@ -423,20 +416,21 @@ case $said in
   *) bad "chat, plan session: the answer does not say the session stays open" ;;
 esac
 
-# post PATH JSON: the HTTP status on stdout, the body in $tmp/post.json (the resource API).
+# post PROCEDURE ARGS...: the HTTP status on stdout, the body in $tmp/post.json. A success is 200 whatever the old route answered
+# (the close was a 202).
 post() {
-  curl -sS --max-time 60 -o "$tmp/post.json" -w '%{http_code}' -X POST "$base$1" -H "$id_header" \
-    -H 'content-type: application/json' -d "${2:-}" 2>"$tmp/err" || true
+  RPC_BODY=$tmp/post.json rpc_http "$@"
 }
-problem_code() { jq -r '.code // empty' "$1" 2>/dev/null || true; }
+problem_code() { rpc_error_code "$1"; }
 
-# run_props THREAD TEXT PROPS OUT: one run of the chat (the child thread's agent) on the thread, to its end. The HTTP status on stdout, the body in OUT.
+# run_props THREAD TEXT PROPS OUT: one run of the chat (the child thread's agent) on the thread, to its end. `200` on stdout when the
+# stream opened, `refused` when it did not (a stream refused before it opens has no HTTP status of its own: the error is its one item,
+# so the 409 of the old route is the code now); the frames, or the refusal, in OUT.
 run_props() {
   _input=$(jq -n --arg thread "$1" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$2" --argjson props "$3" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: $props}')
-  curl -sS -N --max-time "$timeout" -o "$4" -w '%{http_code}' -X POST "$base/agui/agents/chat" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+  if rpc_frames -t "$timeout" runAgent agentId=chat body:="$_input" >"$4" 2>"$tmp/err"; then echo 200; else echo refused; fi
 }
 
 # export_of THREAD FILE: the thread's log in FILE.
@@ -458,7 +452,7 @@ wait_state() {
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(api GET "/api/threads/$1" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' || true)
     case $_state in done | blocked | failed | cancelled) echo "$_state"; return 0 ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then echo "${_state:-unknown}"; return 0; fi
     sleep 1
@@ -469,7 +463,7 @@ wait_state() {
 wait_child_state() {
   _deadline=$(( $(date +%s) + timeout ))
   while :; do
-    _cs=$(api GET "/api/threads/$1" 2>/dev/null | jq -r '.childOf.state // empty' || true)
+    _cs=$(rpc getThread threadId="$1" 2>/dev/null | jq -r '.childOf.state // empty' || true)
     if [ "$_cs" = "$2" ] || [ "$(date +%s)" -ge "$_deadline" ]; then echo "$_cs"; return 0; fi
     sleep 1
   done
@@ -477,14 +471,13 @@ wait_child_state() {
 
 # frames THREAD FILE: the thread's AG-UI events, replayed from the start, as one JSON array in FILE.
 frames() {
-  curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' "$base/agui/threads/$1/connect?mode=run" 2>/dev/null |
-    sed -n 's/^data: *//p' | jq -s '.' >"$2" 2>/dev/null || echo '[]' >"$2"
+  rpc_events connectThread threadId="$1" mode=run 2>/dev/null | jq -s '.' >"$2" 2>/dev/null || echo '[]' >"$2"
 }
 
 # rail_children: how many threads of the person's list are children of the parent (`childOf.threadId`); the list is shared with every
 # other thread of the person, so ask for a page large enough for it (dev/rail-e2e.sh, dev/delete-e2e.sh).
 rail_children() {
-  api GET "/api/threads?order=rail&limit=100" 2>/dev/null | jq -r --arg p "$ps_parent" '[.[] | select(.childOf.threadId == $p)] | length' 2>/dev/null || echo "?"
+  rpc listThreads order=rail limit:=100 2>/dev/null | jq -r --arg p "$ps_parent" '[.[] | select(.childOf.threadId == $p)] | length' 2>/dev/null || echo "?"
 }
 
 wait_for_events "$ps_parent" child_session_reported 1 "$tmp/ps-parent.export.json"
@@ -515,7 +508,7 @@ expect "chat, plan session: the person's list has exactly one child of the paren
 
 # --- the person sends the kept-open session a second round, then closes it ------------------------------------------------
 expect "chat, plan session: the person's message to the child thread (round 2) answers 200" \
-  "$(run_props "$ps_child" "Book the venue. [mock:plan-session-r2]" '{}' "$tmp/ps-round2.sse")" "200"
+  "$(run_props "$ps_child" "Book the venue. [mock:plan-session-r2]" '{}' "$tmp/ps-round2.json")" "200"
 # Round 2 first: the child is `done` as soon as round 1 ends, so the state alone would pass before the person's round exists.
 wait_for_events "$ps_child" job_started 2 "$tmp/ps-child.export.json"
 expect "chat, plan session: the child thread ends done again (round 2 ended)" "$(wait_state "$ps_child")" "done"
@@ -535,18 +528,18 @@ expect "chat, plan session: the parent's log holds the report of round 2 too, on
   "1:done,2:done"
 expect "chat, plan session: the person's list still has exactly one child of the parent, not one per round" "$(rail_children)" "1"
 
-expect "chat, plan session: POST /api/threads/{child}/session/close answers 202" \
-  "$(post "/api/threads/$ps_child/session/close" '{"cancel":false}')" "202"
+expect "chat, plan session: closeChildSession answers 200 (the route answered 202)" \
+  "$(post closeChildSession threadId="$ps_child" body:='{"cancel":false}')" "200"
 expect "chat, plan session: the session ends closed" "$(wait_child_state "$ps_child" closed)" "closed"
-expect "chat, plan session: a message to the closed session is refused 409 session_closed" \
-  "$(run_props "$ps_child" "Anything else?" '{}' "$tmp/ps-closed.sse") $(problem_code "$tmp/ps-closed.sse")" "409 session_closed"
+expect "chat, plan session: a message to the closed session is refused, session_closed" \
+  "$(run_props "$ps_child" "Anything else?" '{}' "$tmp/ps-closed.json") $(problem_code "$tmp/ps-closed.json")" "refused session_closed"
 # The child's state and the parent's event are two commits, the child's first: wait for the event (this writes the export) rather than
 # reading it once, or the assertion races the second commit.
 wait_for_events "$ps_parent" child_session_closed 1 "$tmp/ps-parent.export.json"
 expect "chat, plan session: the parent's log holds child_session_closed once, naming that child thread and session" \
   "$(jq -r --arg c "$ps_child" --arg s "$ps_session" '[.events[] | select(.kind == "child_session_closed" and .data.thread == $c and .data.session == $s)] | length' "$tmp/ps-parent.export.json")" \
   "1"
-api GET "/api/threads/$ps_child" >"$tmp/ps-child.json" 2>/dev/null || echo '{}' >"$tmp/ps-child.json"
+rpc getThread threadId="$ps_child" >"$tmp/ps-child.json" 2>/dev/null || echo '{}' >"$tmp/ps-child.json"
 expect "chat, plan session: childOf says the helper planner, kept open, closed, nested under the parent" \
   "$(jq -r '.childOf | "\(.agent) \(.keepOpen) \(.state)"' "$tmp/ps-child.json") $(jq -r '.nestedUnder' "$tmp/ps-child.json")" \
   "planner true closed $ps_parent"

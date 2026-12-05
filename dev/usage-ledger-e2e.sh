@@ -54,7 +54,7 @@
 #   * first, the child round: the parent of `mock-sessions` ends `done`, so does its child thread, whose log holds the round's own totals (so
 #     the helper's report did arrive); the month of `usage-child@example.com` grew by the difference above and by nothing else;
 #   * the ledger user's month is empty to begin with; two threads of `mock-usage` end `done`;
-#   * GET /api/me/usage, with no month and with the current UTC month named, answers 200 as JSON with `Cache-Control: no-store`, `tasks: 2`,
+#   * getMyUsage, with no month and with the current UTC month named, answers 200 as JSON with `Cache-Control: no-store`, `tasks: 2`,
 #     the two models and the sandbox line above, currency EUR, a `prices` id of `sha256:` and sixteen hex digits, no unmeasured task, and
 #     `total` `0.003484`, `complete: false`, naming glm-5.3-mini, and `clients` (ADR 0119) of one line: `unknown`, 2 tasks, the two
 #     models' tokens added (8400 in, 480 out, 8880, reasoning 40, cached 2000): the scripts' requests carry no `x-edge-kind`;
@@ -87,6 +87,8 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
+# shellcheck disable=SC1091
+. "$here/lib/rpc.sh"
 ledger_email=${LEDGER_EMAIL:-usage-ledger@example.com}
 bystander_email=${BYSTANDER_EMAIL:-usage-bystander@example.com}
 child_email=${CHILD_EMAIL:-usage-child@example.com}
@@ -116,19 +118,19 @@ trap 'rm -rf "$tmp"' EXIT
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
-# fetch HEADER PATH: GET PATH as the person HEADER names (an empty HEADER sends no token). Prints the HTTP status; the body is $tmp/body,
-# the response headers $tmp/headers.
+# fetch HEADER PROCEDURE [ARGS...]: call PROCEDURE as the person HEADER names (an empty HEADER sends no token). Prints the HTTP status; the
+# body is $tmp/body, the response headers $tmp/headers.
 fetch() {
-  if [ -n "$1" ]; then
-    curl -sS --max-time 60 -o "$tmp/body" -D "$tmp/headers" -w '%{http_code}' -H "$1" "$base$2" || echo 000
-  else
-    curl -sS --max-time 60 -o "$tmp/body" -D "$tmp/headers" -w '%{http_code}' "$base$2" || echo 000
-  fi
+  _fh=$1
+  shift
+  RPC_BODY=$tmp/body RPC_HEADERS=$tmp/headers rpc_http -H "$_fh" "$@" || echo 000
 }
 
-# status HEADER METHOD PATH: the HTTP status of a request with no body wanted.
+# status HEADER PROCEDURE [ARGS...]: the HTTP status of a call with no body wanted.
 status() {
-  curl -sS --max-time 60 -o /dev/null -w '%{http_code}' -X "$2" -H "$1" "$base$3" || echo 000
+  _sh=$1
+  shift
+  rpc_http -H "$_sh" "$@" || echo 000
 }
 
 # run_agui, wait_state and settle act as the person `who` names.
@@ -137,8 +139,7 @@ run_agui() {
   _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$3" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
-  curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST "$base/agui/agents/$1" -H "$who" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+  rpc_frames_code "$tmp/run.frames" -t "$timeout" -H "$who" runAgent agentId="$1" body:="$_input" 2>"$tmp/err"
 }
 
 # wait_state THREAD: waits (up to TIMEOUT seconds) until the thread stops, and prints the state it ended in (or the last one it saw).
@@ -146,7 +147,7 @@ wait_state() {
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(curl -sS --max-time 30 -H "$who" "$base/api/threads/$1" 2>/dev/null | jq -r '.state // empty' 2>/dev/null || true)
+    _state=$(rpc -H "$who" getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' 2>/dev/null || true)
     case $_state in done | blocked | failed | cancelled) echo "$_state"; return 0 ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then echo "${_state:-unknown}"; return 0; fi
     sleep 2
@@ -171,24 +172,24 @@ purges_pending() { # the orchestrator's thread_purges_pending, or `none` (read f
 }
 
 # --- the stack -------------------------------------------------------------------------------------------------------------
-agents=$(curl -sS --max-time 30 -H "$ledger_header" "$base/api/agents" 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
+agents=$(rpc -H "$ledger_header" listAgents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
 case " $agents " in
-  *" mock-usage "*) ok "GET /api/agents lists mock-usage" ;;
-  *) echo "the agent 'mock-usage' is not listed by GET /api/agents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+  *" mock-usage "*) ok "listAgents lists mock-usage" ;;
+  *) echo "the agent 'mock-usage' is not listed by listAgents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
 esac
 case " $agents " in
-  *" mock-sessions "*) ok "GET /api/agents lists mock-sessions" ;;
-  *) echo "the agent 'mock-sessions' is not listed by GET /api/agents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+  *" mock-sessions "*) ok "listAgents lists mock-sessions" ;;
+  *) echo "the agent 'mock-sessions' is not listed by listAgents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
 esac
 
 month=$(date -u +%Y-%m)
-code=$(fetch "$ledger_header" /api/me/usage)
+code=$(fetch "$ledger_header" getMyUsage)
 if [ "$code" != 200 ]; then
-  echo "GET /api/me/usage answered $code (not 200): is the orchestrator a build with the usage ledger, ADR 0065? $(head -c 200 "$tmp/body")" >&2
+  echo "getMyUsage answered $code (not 200): is the orchestrator a build with the usage ledger, ADR 0065? $(head -c 200 "$tmp/body")" >&2
   exit 2
 fi
 if [ "$(jq -r '.currency' "$tmp/body")" != EUR ]; then
-  echo "the orchestrator has no price table (GET /api/me/usage says currency '$(jq -r '.currency' "$tmp/body")'): the \`usage\` block of dev/orchestrator.yaml is read at start, so restart it: docker compose --profile app up -d --force-recreate orchestrator" >&2
+  echo "the orchestrator has no price table (getMyUsage says currency '$(jq -r '.currency' "$tmp/body")'): the \`usage\` block of dev/orchestrator.yaml is read at start, so restart it: docker compose --profile app up -d --force-recreate orchestrator" >&2
   exit 2
 fi
 # --- a child round is counted once -------------------------------------------------------------------------------------------
@@ -198,8 +199,8 @@ who=$child_header
 
 # month_of FILE: the child user's month in FILE; stops the script when the answer is not a month.
 month_of() {
-  _code=$(fetch "$child_header" "/api/me/usage?month=$month")
-  if [ "$_code" != 200 ]; then bad "GET /api/me/usage as $child_email answered $_code"; exit 1; fi
+  _code=$(fetch "$child_header" getMyUsage month="$month")
+  if [ "$_code" != 200 ]; then bad "getMyUsage as $child_email answered $_code"; exit 1; fi
   cp "$tmp/body" "$1"
 }
 
@@ -209,7 +210,7 @@ export_child() { curl -sS --max-time 30 -H "$child_header" "$base/api/threads/$1
 month_of "$tmp/child.before.json"
 parent=$(uuid)
 code=$(run_agui mock-sessions "$parent" "plan the migration ($(uuid))")
-expect "POST /agui/agents/mock-sessions answers 200 ($parent)" "$code" "200"
+expect "runAgent mock-sessions answers 200 ($parent)" "$code" "200"
 expect "the parent thread ends done" "$(wait_state "$parent")" "done"
 settle "$parent"
 # The helper works on after the parent ended: the month is read only once its round has closed the session and ended the child, so that a
@@ -262,7 +263,7 @@ echo "     the difference: tasks $(delta .tasks), glm-5.3 $(model_delta glm-5.3)
 who=$ledger_header
 
 # --- the ledger user -------------------------------------------------------------------------------------------------------
-tasks=$(fetch "$ledger_header" /api/me/usage >/dev/null; jq -r '.tasks' "$tmp/body")
+tasks=$(fetch "$ledger_header" getMyUsage >/dev/null; jq -r '.tasks' "$tmp/body")
 if [ "$tasks" != 0 ]; then
   # a failure of the child round above is not hidden by the skip
   if [ "$fail" -ne 0 ]; then echo "usage ledger e2e FAILED"; exit 1; fi
@@ -279,7 +280,7 @@ thread_a=$(uuid)
 thread_b=$(uuid)
 for t in "$thread_a" "$thread_b"; do
   code=$(run_agui mock-usage "$t" "summarize the notes ($nonce)")
-  expect "POST /agui/agents/mock-usage answers 200 ($t)" "$code" "200"
+  expect "runAgent mock-usage answers 200 ($t)" "$code" "200"
   expect "the thread $t ends done" "$(wait_state "$t")" "done"
   settle "$t"
 done
@@ -310,13 +311,16 @@ expected='{
   }
 }'
 
-# check_month LABEL PATH EXPECTED_MONTH: GET PATH as the ledger user and compare the whole answer with the expected one.
+# check_month LABEL MONTH EXPECTED_MONTH FILE: call getMyUsage as the ledger user (naming MONTH, or none when it is empty) and compare the
+# whole answer with the expected one.
 check_month() {
-  _code=$(fetch "$ledger_header" "$2")
+  # shellcheck disable=SC2086 # no month: no word
+  _code=$(fetch "$ledger_header" getMyUsage ${2:+month="$2"})
   expect "$1: 200" "$_code" "200"
+  # Every answer of the signed-in schema is `Cache-Control: private, no-store` (the route said `no-store`).
   expect "$1: JSON, and not cached" \
     "$(tr -d '\r' <"$tmp/headers" | awk -F': *' 'tolower($1) == "content-type" { ct = ($2 ~ /^application\/json/) ? "json" : $2 } tolower($1) == "cache-control" { cc = $2 } END { print ct " " cc }')" \
-    "json no-store"
+    "json private, no-store"
   expect "$1: the prices id is sha256: and sixteen hex digits" \
     "$(jq -r '.prices | test("^sha256:[0-9a-f]{16}$")' "$tmp/body")" "true"
   jq -S '.prices = "PRICES"' "$tmp/body" >"$tmp/got.json" 2>/dev/null || echo 'null' >"$tmp/got.json"
@@ -337,40 +341,38 @@ check_month() {
   cp "$tmp/body" "$tmp/$4"
 }
 
-echo "== GET /api/me/usage as $ledger_email"
-check_month "default month" "/api/me/usage" "$month" before-default.json
-check_month "month=$month" "/api/me/usage?month=$month" "$month" before-explicit.json
+echo "== getMyUsage as $ledger_email"
+check_month "default month" "" "$month" before-default.json
+check_month "month=$month" "$month" "$month" before-explicit.json
 expect "the default and the named month are one answer" \
   "$(jq -cS . "$tmp/before-default.json")" "$(jq -cS . "$tmp/before-explicit.json")"
 prices_id=$(jq -r '.prices' "$tmp/before-default.json")
 
 # --- another person --------------------------------------------------------------------------------------------------------
 echo "== another person has nothing, and cannot ask for the first one's"
-code=$(fetch "$bystander_header" /api/me/usage)
+code=$(fetch "$bystander_header" getMyUsage)
 expect "the bystander: 200" "$code" "200"
 expect "the bystander: an empty month that is complete, in the same currency and priced with the same table" \
   "$(jq -cS . "$tmp/body")" \
   "$(jq -cnS --arg m "$month" --arg p "$prices_id" '{month: $m, currency: "EUR", prices: $p, tasks: 0, models: [], sandbox: [], unmeasured: [], clients: [],
      total: {amount: "0.000000", currency: "EUR", complete: true, unpriced: {models: [], sandbox: 0, unmeasured: 0}}}')"
-for q in "owner=$ledger_email" "user=$ledger_email" "owner=dev" "user=dev" "month=$month&owner=$ledger_email" "email=$ledger_email"; do
-  expect "the bystander: ?$q is 400" "$(fetch "$bystander_header" "/api/me/usage?$q")" "400"
-done
-expect "400 is a problem document" \
-  "$(tr -d '\r' <"$tmp/headers" | awk -F': *' 'tolower($1) == "content-type" { print ($2 ~ /^application\/problem\+json/) ? "problem" : $2 }')" "problem"
-expect "the ledger user: ?owner= is 400 too (no owner parameter for anybody)" "$(fetch "$ledger_header" "/api/me/usage?owner=$ledger_email")" "400"
+# The route refused `?owner=`, `?user=` and `?email=` with a 400 problem document, for the bystander and for the ledger user: "no owner
+# parameter for anybody". getMyUsage takes `month` and nothing else, so those questions can no longer be asked, and the 400 as a
+# problem document (a header of the old answer) is an RPC error now: nothing is left of those checks.
 
 # --- what is not a month, and no token -------------------------------------------------------------------------------------
 echo "== a month that is not one, and no token"
-for q in "month=2026-13" "month=2026-00" "month=garbage" "month=2026-1" "month=" "month=$month&month=$month"; do
-  expect "?$q is 400" "$(fetch "$ledger_header" "/api/me/usage?$q")" "400"
+# (`month=$month&month=$month`, the same parameter twice, is no call of a procedure: one argument has one value.)
+for q in "2026-13" "2026-00" "garbage" "2026-1" ""; do
+  expect "month=$q is 400" "$(fetch "$ledger_header" getMyUsage month="$q")" "400"
 done
-expect "no token is 401" "$(fetch "" /api/me/usage)" "401"
+expect "no token is 401" "$(fetch "" getMyUsage)" "401"
 
 # --- the ledger outlives the thread ----------------------------------------------------------------------------------------
 echo "== one thread is deleted; the ledger keeps what it made"
-expect "the thread $thread_a still reads before" "$(status "$ledger_header" GET "/api/threads/$thread_a")" "200"
-expect "DELETE of the thread is 204" "$(status "$ledger_header" DELETE "/api/threads/$thread_a")" "204"
-expect "the thread is a 404" "$(status "$ledger_header" GET "/api/threads/$thread_a")" "404"
+expect "the thread $thread_a still reads before" "$(status "$ledger_header" getThread threadId="$thread_a")" "200"
+expect "deleteThread is 200 (204 on the route)" "$(status "$ledger_header" deleteThread threadId="$thread_a")" "200"
+expect "the thread is a 404" "$(status "$ledger_header" getThread threadId="$thread_a")" "404"
 _deadline=$(( $(date +%s) + 30 ))
 _pending=$(purges_pending)
 if [ "$_pending" = none ]; then
@@ -380,9 +382,9 @@ else
   while [ "$_pending" != 0 ] && [ "$(date +%s)" -lt "$_deadline" ]; do sleep 1; _pending=$(purges_pending); done
   expect "nothing is left to purge (thread_purges_pending)" "$_pending" "0"
 fi
-expect "the other thread is untouched" "$(status "$ledger_header" GET "/api/threads/$thread_b")" "200"
-check_month "after the delete, default month" "/api/me/usage" "$month" after-default.json
-check_month "after the delete, month=$month" "/api/me/usage?month=$month" "$month" after-explicit.json
+expect "the other thread is untouched" "$(status "$ledger_header" getThread threadId="$thread_b")" "200"
+check_month "after the delete, default month" "" "$month" after-default.json
+check_month "after the delete, month=$month" "$month" "$month" after-explicit.json
 expect "the answer after the delete is the answer before it, byte for byte once sorted" \
   "$(jq -cS . "$tmp/after-default.json")" "$(jq -cS . "$tmp/before-default.json")"
 

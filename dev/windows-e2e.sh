@@ -7,12 +7,12 @@
 #
 # Start the `app` profile first (the coder image is about 2.9 GB, linux/amd64 only; `chat` runs from the same image, with `adam-agent` and a folder).
 # The orchestrator must be built with the Cargo feature `window-fake` (the compose file does it: `build.args.ORCH_FEATURES` of the orchestrator, and
-# the coder-e2e workflow's build-args); an orchestrator without it serves no window tools and `GET /api/config` has no `windows`, which this script
+# the coder-e2e workflow's build-args); an orchestrator without it serves no window tools and `getConfig` has no `windows`, which this script
 # says and stops on (a SKIP, exit 77, on a machine; a FAILURE when CI or GITHUB_ACTIONS is set, or REQUIRE_WINDOWS=1):
 #
 #   docker compose --profile app up -d --build --wait
 #
-# The script speaks AG-UI, as the web does (docs/api/agui.md): one POST /agui/agents/{agentId} per message, the thread from GET /api/threads/{id}, its
+# The script speaks AG-UI, as the web does (docs/api/agui.md): one runAgent {agentId} per message, the thread from getThread, its
 # log from GET /api/threads/{id}/export. The model of `chat` is `mock-persona` (dev/wiremock/model): a message that carries `[mock:window]` selects the
 # script, which, once `window_open` is among the tools it was offered, calls `window_open` on `http://93.184.216.34/` (a public address; the fake
 # adapter judges it as a real one must), then `window_look` on the window the open result names, then `window_close` on the same window (the id is read
@@ -20,7 +20,7 @@
 # is not among the tools.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
-#   * `GET /api/config` says `windows: {adapters: ["fake"]}` (the capability of the process, ADR 0092 decision 8), and the capabilities of `chat` list
+#   * `getConfig` says `windows: {adapters: ["fake"]}` (the capability of the process, ADR 0092 decision 8), and the capabilities of `chat` list
 #     thread-tools/v1;
 #   * the run ends with RUN_FINISHED, the thread ends `done` and the answer is the script's: "I opened a window, looked at it and closed it.";
 #   * the model was offered the four tools, `window_open`, `window_look`, `window_act` and `window_close`, beside the built-ins, and was asked four
@@ -46,6 +46,8 @@ base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 model=${MOCK_MODEL_URL:-http://127.0.0.1:${MOCK_MODEL_PORT:-8094}}
 model=${model%/}
 timeout=${TIMEOUT:-120}
@@ -78,21 +80,16 @@ api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status i
 
 uuid() { cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }
 
-sse_events() { # sse_events FILE: the AG-UI events of a saved SSE response, one JSON per line
-  sed -n 's/^data: *//p' "$1"
-}
-
 # run_agui AGENT THREAD TEXT: one run (a message) on the thread, to its end. Prints the HTTP status.
 run_agui() {
   _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$3" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
-  curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST "$base/agui/agents/$1" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+  rpc_frames_code "$tmp/run.frames" -t "$timeout" runAgent agentId="$1" body:="$_input" 2>"$tmp/err"
 }
 
 run_outcome() { # run_outcome: how the run saved by the last run_agui ended
-  sse_events "$tmp/run.sse" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
+  rpc_events_of "$tmp/run.frames" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
     | if . == null then "" elif .type == "RUN_ERROR" then "error: \(.code // "")" else (.outcome.type // "success") end' 2>/dev/null || true
 }
 
@@ -104,7 +101,7 @@ wait_state() {
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(api GET "/api/threads/$_thread" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc getThread threadId="$_thread" 2>/dev/null | jq -r '.state // empty' || true)
     for _want in "$@"; do
       if [ "$_state" = "$_want" ]; then echo "$_state"; return 0; fi
     done
@@ -122,20 +119,20 @@ requests() {
 }
 
 # --- the stack, and what it offers ----------------------------------------------------------------------
-agents=$(api GET /api/agents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
+agents=$(rpc listAgents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
 case " $agents " in
   *" chat "*) ;;
-  *) echo "the agent 'chat' is not listed by GET /api/agents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+  *) echo "the agent 'chat' is not listed by listAgents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
 esac
 
-echo "== GET /api/config"
-if ! api GET /api/config >"$tmp/config.json" 2>"$tmp/err"; then
-  bad "GET /api/config: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/config.json")"
+echo "== getConfig"
+if ! rpc getConfig >"$tmp/config.json" 2>"$tmp/err"; then
+  bad "getConfig: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/config.json")"
   finish
 fi
 adapters=$(jq -c '.windows.adapters // empty' "$tmp/config.json")
 if [ -z "$adapters" ]; then
-  why="GET /api/config has no \`windows\`: this orchestrator was not built with the Cargo feature window-fake (ORCH_FEATURES=window-fake, see the header)"
+  why="getConfig has no \`windows\`: this orchestrator was not built with the Cargo feature window-fake (ORCH_FEATURES=window-fake, see the header)"
   # A skipped scenario is not a passing one: in CI, or with REQUIRE_WINDOWS=1, the missing feature is a failure.
   if [ -n "${CI:-}${GITHUB_ACTIONS:-}" ] || [ "${REQUIRE_WINDOWS:-}" = 1 ]; then
     echo "FAIL $why" >&2
@@ -145,7 +142,7 @@ if [ -z "$adapters" ]; then
   exit 77
 fi
 expect "the deployment says it serves windows, on the fake adapter" "$adapters" '["fake"]'
-chat_caps=$(api GET /agui/agents/chat/capabilities 2>/dev/null || echo '{}')
+chat_caps=$(rpc getAgentCapabilities agentId=chat 2>/dev/null || echo '{}')
 expect "the capabilities of chat list thread-tools/v1 (the agent is given the endpoint the tools are on)" \
   "$(printf '%s' "$chat_caps" | jq -r --arg u "$tools_uri" '(.custom // {}) | has($u)')" "true"
 
@@ -158,7 +155,7 @@ thread=$(uuid)
 echo "== a run on thread $thread (chat): open a window, look at it, close it"
 code=$(run_agui chat "$thread" "[mock:window] Open a page, look at it and close it.")
 if [ "$code" != 200 ]; then
-  bad "POST /agui/agents/chat answered HTTP ${code:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.sse")"
+  bad "runAgent chat answered HTTP ${code:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.frames")"
   finish
 fi
 expect "the run stream ended with RUN_FINISHED (success)" "$(run_outcome)" "success"

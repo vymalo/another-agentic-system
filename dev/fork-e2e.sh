@@ -16,8 +16,8 @@
 # (GET /__admin/requests of `mock-agent`).
 #
 # The script speaks what the web speaks (docs/api/agui.md, orchestrator/schema/chat.cstack): one POST
-# /agui/agents/{agentId} per message, the thread from GET /api/threads/{id}, and the fork from the run that creates
-# it (`forwardedProps["vymalo.fork"] = {from, after}`, "fork from here"), also from POST /api/threads/{id}/fork
+# /agui/agents/{agentId} per message, the thread from getThread, and the fork from the run that creates
+# it (`forwardedProps["vymalo.fork"] = {from, after}`, "fork from here"), also from forkThread
 # (`forkThread`: `{after: <seq>, text}` for scripts, and `{after: <seq>}`, the fork with no message, kept).
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
@@ -64,6 +64,8 @@ base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 agent=${AGENT_ID:-mock-coder}
 mock=${MOCK_AGENT_URL:-http://127.0.0.1:${MOCK_AGENT_PORT:-8081}}
 mock=${mock%/}
@@ -101,26 +103,20 @@ run_agui() { # run_agui THREAD RUN MESSAGE TEXT FORWARDED_PROPS [AGENT]: one run
   _input=$(jq -n --arg thread "$1" --arg run "$2" --arg msg "$3" --arg text "$4" --argjson props "$5" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: $props}')
-  curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-    "$base/agui/agents/${6:-$agent}" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+  rpc_frames_code "$tmp/run.frames" -t "$timeout" runAgent agentId="${6:-$agent}" body:="$_input" 2>"$tmp/err"
 }
 
 say() { # say THREAD TEXT: one run (a message), to its end; prints the HTTP status
   run_agui "$1" "$(uuid)" "$(uuid)" "$2" '{}'
 }
 
-status_of() { # status_of PATH: the HTTP status of a GET of the resource API
-  curl -sS --max-time 60 -o /dev/null -w '%{http_code}' "$base$1" -H "$id_header"
-}
-
 first_frame() { # the first event of the last run's response: its type and run id
-  sed -n 's/^data: //p' "$tmp/run.sse" | head -n 1 | jq -r '[.type, .runId] | join(" ")'
+  rpc_events_of "$tmp/run.frames" | head -n 1 | jq -r '[.type, .runId] | join(" ")'
 }
 
 wait_state() { # wait_state THREAD STATE: the resource API's view says STATE (within TIMEOUT seconds)
   _n=0
-  while [ "$(api GET "/api/threads/$1" | jq -r .state 2>/dev/null)" != "$2" ]; do
+  while [ "$(rpc getThread threadId="$1" | jq -r .state 2>/dev/null)" != "$2" ]; do
     _n=$((_n + 1))
     [ "$_n" -lt $((timeout * 5)) ] || return 1
     sleep 0.2
@@ -147,9 +143,9 @@ for tool in curl jq; do
   command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required and was not found" >&2; exit 2; }
 done
 
-case " $(api GET /api/agents | jq -r '[.[].id] | join(" ")') " in
+case " $(rpc listAgents | jq -r '[.[].id] | join(" ")') " in
   *" $agent "*) ;;
-  *) echo "the agent '$agent' is not listed by GET /api/agents: is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+  *) echo "the agent '$agent' is not listed by listAgents: is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
 esac
 
 marker="Fork e2e parent $(uuid | cut -c1-8)"
@@ -168,12 +164,12 @@ expect "the first message is accepted" "$code" "200"
 if wait_state "$parent" "done"; then ok "the parent ends done"; else bad "the parent never reached done"; fi
 
 echo "== fork it from the end of the turn: nothing exists until the first message is sent"
-expect "the fork's id names no thread before the send" "$(status_of "/api/threads/$fork")" "404"
+expect "the fork's id names no thread before the send" "$(rpc_http getThread threadId="$fork")" "404"
 code=$(run_agui "$fork" "$fork_run" "$fork_message" "now continue in the fork" "$fork_props")
 expect "the message that creates the fork is accepted" "$code" "200"
 expect "the response is the run of that message, from its start" "$(first_frame)" "RUN_STARTED $fork_run"
 if wait_state "$fork" "done"; then ok "the fork ends done"; else bad "the fork never reached done"; fi
-api GET "/api/threads/$fork" >"$tmp/fork.json" || true
+rpc getThread threadId="$fork" >"$tmp/fork.json" || true
 expect "it is a new thread that says where it came from" \
   "$(jq -r '[(.id == $id), .forkedFrom.threadId == $p, .forkedFrom.kind] | join(" ")' --arg id "$fork" --arg p "$parent" "$tmp/fork.json")" "true true fork"
 api GET "/api/threads/$fork/export" >"$tmp/fork-export.json" || true
@@ -187,36 +183,36 @@ expect "and is the same run, from its start" "$(first_frame)" "RUN_STARTED $fork
 api GET "/api/threads/$fork/export" >"$tmp/fork-export.json" || true
 expect "it wrote no second message" "$(messages_of)" "2"
 code=$(run_agui "$parent" "$(uuid)" "$(uuid)" "again" "$fork_props")
-expect "a run that makes another thread's id a fork is a conflict" "$code" "409"
+# A run refused before its stream opens has no HTTP status now (the refusal is the stream's one item): the 409 and the 404 below are
+# `refused`, and the code of the old Problem leads the message.
+expect "a run that makes another thread's id a fork is a conflict" "$code" "refused"
 code=$(run_agui "$(uuid)" "$(uuid)" "$(uuid)" "nobody" "$(jq -n --arg from "$(uuid)" '{"vymalo.fork": {from: $from, after: 1}}')")
-expect "a parent that does not exist is a 404" "$code" "404"
+expect "a parent that does not exist is refused" "$code" "refused"
 code=$(say "$fork" "and once more")
 expect "the second message of the fork is accepted" "$code" "200"
 if wait_state "$fork" "done"; then ok "the fork ends done again"; else bad "the fork never reached done the second time"; fi
 
-echo "== the same through REST: after and text"
-code=$(curl -sS --max-time 60 -o "$tmp/rest.json" -w '%{http_code}' -X POST "$base/api/threads/$parent/fork" \
-  -H "$id_header" -H 'content-type: application/json' \
-  -d "$(jq -n --arg id "$rest_fork" '{after: 1, id: $id, text: "now continue by REST", messageId: "m-rest-fork"}')")
-expect "the fork is created with its message" "$code" "201"
+echo "== the same through forkThread: after and text"
+code=$(RPC_BODY=$tmp/rest.json rpc_http forkThread threadId="$parent" body:="$(jq -n --arg id "$rest_fork" '{after: 1, id: $id, text: "now continue by REST", messageId: "m-rest-fork"}')")
+# The route answered 201: a success of a procedure is 200.
+expect "the fork is created with its message" "$code" "200"
 expect "it is queued at once, a fork of the parent" \
   "$(jq -r '[(.id == $id), .state, .forkedFrom.threadId == $p, .forkedFrom.kind] | join(" ")' --arg id "$rest_fork" --arg p "$parent" "$tmp/rest.json")" "true queued true fork"
 if wait_state "$rest_fork" "done"; then ok "it ends done"; else bad "the REST fork never reached done"; fi
 
 echo "== the fork continued by another agent"
-case " $(api GET /api/agents | jq -r '[.[].id] | join(" ")') " in
+case " $(rpc listAgents | jq -r '[.[].id] | join(" ")') " in
   *" $other "*) ;;
-  *) echo "the agent '$other' is not listed by GET /api/agents (OTHER_AGENT_ID)" >&2; exit 2 ;;
+  *) echo "the agent '$other' is not listed by listAgents (OTHER_AGENT_ID)" >&2; exit 2 ;;
 esac
 code=$(run_agui "$other_fork" "$(uuid)" "$(uuid)" "now continue with the other agent" "$fork_props" "$other")
 expect "the message that makes the fork for the other agent is accepted" "$code" "200"
 if wait_state "$other_fork" "done"; then ok "the fork for the other agent ends done"; else bad "the fork for the other agent never reached done"; fi
 
 echo "== the fork with no message is kept"
-code=$(curl -sS --max-time 60 -o "$tmp/bare.json" -w '%{http_code}' -X POST "$base/api/threads/$parent/fork" \
-  -H "$id_header" -H 'content-type: application/json' \
-  -d "$(jq -n --arg id "$bare_fork" '{after: 1, id: $id}')")
-expect "the fork is created" "$code" "201"
+code=$(RPC_BODY=$tmp/bare.json rpc_http forkThread threadId="$parent" body:="$(jq -n --arg id "$bare_fork" '{after: 1, id: $id}')")
+# The route answered 201: a success of a procedure is 200.
+expect "the fork is created" "$code" "200"
 expect "it is a new thread, a finished job" "$(jq -r '[(.id == $id), .state] | join(" ")' --arg id "$bare_fork" "$tmp/bare.json")" "true done"
 
 echo "== what the mock agent was sent"

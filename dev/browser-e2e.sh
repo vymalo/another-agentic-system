@@ -16,7 +16,7 @@
 #   docker compose --profile app up -d --build --wait
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
-#   * GET /api/agents lists `chat` and `browser`; the capabilities of chat list mentions/v1 and thread-tools/v1, and the browser's card is read
+#   * listAgents lists `chat` and `browser`; the capabilities of chat list mentions/v1 and thread-tools/v1, and the browser's card is read
 #     (its name, Browser);
 #   * the person's message to the chat mentions @browser (the reference as sent is in the log) and asks to see the page (`[mock:shot]`): the run
 #     ends with RUN_FINISHED (success) and the thread `done`;
@@ -89,29 +89,27 @@ api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
-sse_events() { sed -n 's/^data: *//p' "$1"; }
 
 # A stream that ends is not a run that ended: the orchestrator ends every SSE stream after a minute (ADR 0082), and a
 # browser run (a real adam-agent beside obscura) outlives that, so the client reopens the run from the last `id:` it saw
-# and sees each later event once (dev/sse.sh).
+# and sees each later event once (dev/lib/rpc.sh).
 # shellcheck disable=SC1091
-. "$here/sse.sh"
+. "$here/lib/rpc.sh"
 
-# run_agui AGENT THREAD TEXT FORWARDED_PROPS_JSON: one run (a message) on the thread, to its end. Prints the HTTP status; the body is $tmp/run.sse.
+# run_agui AGENT THREAD TEXT FORWARDED_PROPS_JSON: one run (a message) on the thread, to its end. Prints the HTTP status; the body is $tmp/run.frames.
 run_agui() {
   _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$3" --argjson props "$4" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: $props}')
-  _code=$(curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST "$base/agui/agents/$1" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true)
+  _code=$(rpc_frames_code "$tmp/run.frames" -t "$timeout" runAgent agentId="$1" body:="$_input" 2>"$tmp/err")
   if [ "$_code" = 200 ]; then
-    sse_run_to_end "$base" "$2" "$tmp/run.sse" "$id_header" "$timeout"
+    rpc_run_to_end "$2" "$tmp/run.frames" "$timeout"
   fi
   echo "$_code"
 }
 
 run_outcome() { # run_outcome FILE: how the run saved in FILE ended
-  sse_events "$1" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
+  rpc_events_of "$1" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
     | if . == null then "" elif .type == "RUN_ERROR" then "error: \(.code // "")" else (.outcome.type // "success") end' 2>/dev/null || true
 }
 
@@ -121,7 +119,7 @@ wait_state() { # wait_state THREAD STATE...: the state the thread ended in (or t
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(api GET "/api/threads/$_thread" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc getThread threadId="$_thread" 2>/dev/null | jq -r '.state // empty' || true)
     for _want in "$@"; do
       if [ "$_state" = "$_want" ]; then echo "$_state"; return 0; fi
     done
@@ -137,18 +135,18 @@ model_requests() { # model_requests NAME: the bodies of the chat completions the
 }
 
 # --- the stack, and the agents the scenario needs -------------------------------------------------------------------
-agents=$(api GET /api/agents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
+agents=$(rpc listAgents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
 for a in chat browser; do
   case " $agents " in
     *" $a "*) ;;
-    *) echo "the agent '$a' is not listed by GET /api/agents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+    *) echo "the agent '$a' is not listed by listAgents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
   esac
 done
-ok "GET /api/agents lists chat and browser"
+ok "listAgents lists chat and browser"
 expect "the capabilities of chat list mentions/v1 and thread-tools/v1 (the person may mention the browser, ask_agent can reach the chat)" \
-  "$(api GET /agui/agents/chat/capabilities 2>/dev/null | jq -r --arg m "$mentions_uri" --arg t "$tools_uri" '(.custom // {}) | [has($m), has($t)] | join(" ")')" "true true"
+  "$(rpc getAgentCapabilities agentId=chat 2>/dev/null | jq -r --arg m "$mentions_uri" --arg t "$tools_uri" '(.custom // {}) | [has($m), has($t)] | join(" ")')" "true true"
 expect "the browser's card is read: its name is Browser" \
-  "$(api GET /agui/agents/browser/capabilities 2>/dev/null | jq -r '.identity.name // "none"')" "Browser"
+  "$(rpc getAgentCapabilities agentId=browser 2>/dev/null | jq -r '.identity.name // "none"')" "Browser"
 
 code_reset=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X DELETE "$model/__admin/requests" || true)
 expect "the journal of mock-model is emptied" "$code_reset" "200"
@@ -161,14 +159,14 @@ mentions=$(jq -cn --argjson start "${#before}" '[{agentId: "browser", label: "@b
 echo "== thread $thread (chat), mentioning @browser"
 code_run=$(run_agui chat "$thread" "$text" "$(jq -cn --argjson m "$mentions" '{"vymalo.mentions": $m}')")
 if [ "$code_run" != 200 ]; then
-  bad "POST /agui/agents/chat answered HTTP ${code_run:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.sse")"
+  bad "runAgent chat answered HTTP ${code_run:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.frames")"
   finish
 fi
-cp "$tmp/run.sse" "$tmp/main.run.sse"
-expect "the run stream ended with RUN_FINISHED (success)" "$(run_outcome "$tmp/main.run.sse")" "success"
+cp "$tmp/run.frames" "$tmp/main.run.frames"
+expect "the run stream ended with RUN_FINISHED (success)" "$(run_outcome "$tmp/main.run.frames")" "success"
 expect "the thread ended done" "$(wait_state "$thread" "done" blocked)" "done"
 api GET "/api/threads/$thread/export" >"$tmp/export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/export.json"
-sse_events "$tmp/main.run.sse" | jq -s '.' >"$tmp/live.json" 2>/dev/null || echo '[]' >"$tmp/live.json"
+rpc_events_of "$tmp/main.run.frames" | jq -s '.' >"$tmp/live.json" 2>/dev/null || echo '[]' >"$tmp/live.json"
 
 echo "== the log of the thread (the export)"
 expect "the user_message holds the mention as sent" \
@@ -256,7 +254,7 @@ direct=$(uuid)
 echo "== thread $direct (browser), asked directly for a screenshot"
 code_run=$(run_agui browser "$direct" "[mock:shot] Open $page and show me what it looks like." '{}')
 if [ "$code_run" = 200 ]; then
-  expect "the run stream ended with RUN_FINISHED (success)" "$(run_outcome "$tmp/run.sse")" "success"
+  expect "the run stream ended with RUN_FINISHED (success)" "$(run_outcome "$tmp/run.frames")" "success"
   expect "the thread ended done" "$(wait_state "$direct" "done" blocked)" "done"
   api GET "/api/threads/$direct/export" >"$tmp/direct.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/direct.json"
   files=$(jq -c '[.events[] | select(.kind == "artifact" and .data.file != null)]' "$tmp/direct.json")
@@ -277,7 +275,7 @@ if [ "$code_run" = 200 ]; then
     *) bad "the browser's answer does not show '](${shot_name:-none})': ${said:-<nothing>}" ;;
   esac
 else
-  bad "POST /agui/agents/browser answered HTTP ${code_run:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.sse")"
+  bad "runAgent browser answered HTTP ${code_run:-none}: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run.frames")"
 fi
 
 echo "== obscura's bearer"

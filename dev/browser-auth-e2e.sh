@@ -15,18 +15,18 @@
 # in .github/workflows/coder-e2e.yml. dev/README.md, "Tokens in the browser", is the guide.
 #
 # What it asserts (each is an ok or FAIL line of the flow; the flow's header says the rest):
-#   * the issuer: `GET /api/public/auth` through the edge, with no sign-in (and with a bogus Authorization and an identity header, which the
+#   * the issuer: `getPublicAuth` through the edge, with no sign-in (and with a bogus Authorization and an identity header, which the
 #     edge strips), is `{issuer, clientId, scope}` and nothing else; the issuer's discovery names revocation, end_session and DPoP with ES256;
 #   * the sign-in: authorize with PKCE as a person named by login_hint (without PKCE it is refused), the code redeemed WITH a DPoP proof
 #     (without one, with another htu or a wrong verifier it is refused); the access token is bound to the key (`cnf.jkt`), is the person's
 #     and lasts minutes; the ID token has the nonce; the scope has offline_access;
-#   * DPoP through the edge: `GET /api/me` with `Authorization: DPoP` and a proof is 200 and the person's, an identity header beside it
+#   * DPoP through the edge: `getMe` with `Authorization: DPoP` and a proof is 200 and the person's, an identity header beside it
 #     changes nothing; the same token as Bearer is 401 (with and without its proof beside it); no proof is 401; a replayed proof, a proof for another
 #     path, origin or method, an old one, one from the future, another token's `ath`, another key's (a stolen token), a `typ` that is not
 #     dpop+jwt and an `alg` that is not asymmetric are all 401, and the refusal names DPoP; a token with no `cnf` sent as DPoP is 401 while the same
 #     one as Bearer is the script of before (200);
-#   * AG-UI through the edge: a run with DPoP (`POST /agui/agents/mock-coder`) is a 200 event stream, the thread is the person's and ends done,
-#     `GET /agui/threads/{id}/connect` with DPoP follows it, and another person's DPoP token gets 404 for both;
+#   * AG-UI through the edge: a run with DPoP (`runAgent mock-coder`) is a 200 whose frames start the run, the thread is the person's and ends done,
+#     connectThread with DPoP follows it, and another person's DPoP token gets a 404 and a refusal;
 #   * the refresh token is used once: a refresh with the key gives new tokens (bound to the same key, good at the API); the OLD token used
 #     again is invalid_grant and the NEW one is dead too (the whole session is revoked); a refresh with another key, or with no proof, is
 #     invalid_grant and uses nothing up; revocation (RFC 7009) needs a proof of the key, and a revoked token cannot refresh; end_session redirects.
@@ -53,6 +53,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 cd "$here/.."
 base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
+# shellcheck disable=SC1091
+. "$here/lib/rpc.sh"
 
 fail=0
 ok() { echo "ok   $1"; }
@@ -81,10 +83,10 @@ or point BASE_URL (or EDGE_PORT) at the edge you started. See dev/README.md, "To
 EOF
   exit 2
 fi
-code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$base/api/public/auth" || true)
+code=$(rpc_http -p -t 20 getPublicAuth || true)
 if [ "$code" != 200 ]; then
   cat >&2 <<EOF
-GET $base/api/public/auth answered HTTP ${code:-none}, not 200: this stack is not running the override, or its orchestrator has no
+getPublicAuth ($base/public/rpc/procedure.getPublicAuth) answered HTTP ${code:-none}, not 200: this stack is not running the override, or its orchestrator has no
 \`auth.browser\` (an image from before ADR 0054 refuses the configuration: look at \`docker compose logs orchestrator\`). Start it with
 
   docker compose -f compose.yaml -f dev/compose.browser-auth.yaml --profile app up -d --build --wait

@@ -23,14 +23,14 @@
 # by the sha256 of the files); then the answer. The three files are dev/wiremock/coder-share/files/, the one source of the bytes
 # (the script embeds them, and check-agent-mocks.sh asserts it does).
 #
-# The script speaks AG-UI, as the web does (docs/api/agui.md): one POST /agui/agents/coder-share per run, the thread's state from
-# GET /api/threads/{id}, its frames from GET /agui/threads/{id}/connect?mode=run, its log from GET /api/threads/{id}/export. The
+# The script speaks AG-UI, as the web does (docs/api/agui.md): one runAgent coder-share per run, the thread's state from
+# getThread, its frames from connectThread, mode run, its log from GET /api/threads/{id}/export. The
 # catalog it sends is the one the web ships (version 9, a `ui-catalog/v2` document; `Image` has been in it since version 4), read from
 # web/src/features/chat/lib/a2ui/catalog/catalog.json and catalog.lock.json (`forwardedProps["vymalo.uiCatalog"]`).
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
 #   * the shipped catalog is a `ui-catalog/v2` document (its `protocolVersion` is "1.0") and has an `Image`, and `coder-share` is
-#     listed by GET /api/agents;
+#     listed by listAgents;
 #   * the run ends RUN_FINISHED (success) and the thread `done` (no gate, no pull request), with no `error` in its log;
 #   * KEPT: the thread has exactly three file artifacts, `Chart`, `Square` and `Report`, in that order, in the AG-UI frames
 #     (`vymalo.artifact`) and in the log (`artifact`). Each frame says `kind: "file"`, `href` equal to
@@ -109,15 +109,11 @@ api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
-sse_events() { # sse_events FILE: the AG-UI events of a saved SSE response, one JSON per line
-  sed -n 's/^data: *//p' "$1"
-}
-
 # A stream that ends is not a run that ended: the orchestrator ends every SSE stream after a minute (ADR 0082), and a
 # coder run that makes three files and shares them takes minutes, so the client reopens the run from the last `id:` it
-# saw and sees each later event once (dev/sse.sh).
+# saw and sees each later event once (dev/lib/rpc.sh).
 # shellcheck disable=SC1091
-. "$(dirname "$0")/sse.sh"
+. "$(dirname "$0")/lib/rpc.sh"
 
 sha256_hex() { # the SHA-256 of stdin, as 64 lower-case hex digits
   if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d ' ' -f 1; else shasum -a 256 | cut -d ' ' -f 1; fi
@@ -152,17 +148,17 @@ else
 fi
 
 # --- the agent -------------------------------------------------------------------------------------------------------------
-if agents=$(api GET /api/agents 2>"$tmp/err"); then
+if agents=$(rpc listAgents 2>"$tmp/err"); then
   for a in coder-share chat; do
     if printf '%s' "$agents" | jq -e --arg a "$a" 'any(.[]; .id == $a)' >/dev/null 2>&1; then
-      ok "GET /api/agents lists $a"
+      ok "listAgents lists $a"
     else
-      bad "GET /api/agents does not list $a (agents: $(printf '%s' "$agents" | jq -c '[.[].id]')): is this the app profile of compose.yaml, with dev/agents.yaml?"
+      bad "listAgents does not list $a (agents: $(printf '%s' "$agents" | jq -c '[.[].id]')): is this the app profile of compose.yaml, with dev/agents.yaml?"
       finish
     fi
   done
 else
-  bad "GET /api/agents: $(head -c 300 "$tmp/err") $agents"
+  bad "listAgents: $(head -c 300 "$tmp/err") $agents"
   finish
 fi
 
@@ -180,18 +176,16 @@ n=0
 #   events    the file holding every frame of the thread so far (a JSON array)
 stream() {
   _deadline=$(( $(date +%s) + timeout ))
-  _code=$(curl -sS -N --max-time "$timeout" -o "$tmp/run.sse" -w '%{http_code}' -X POST \
-    "$base/agui/agents/$3" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' --data-binary "@$1" 2>"$tmp/err" || true)
+  _code=$(rpc_frames_code "$tmp/run.frames" -t "$timeout" runAgent agentId="$3" body:=@"$1" 2>"$tmp/err")
   if [ "$_code" != 200 ]; then
-    bad "$2: POST /agui/agents/$3 answered HTTP ${_code:-none}: $(head -c 300 "$tmp/err") $(head -c 400 "$tmp/run.sse" 2>/dev/null)"
+    bad "$2: runAgent $3 answered HTTP ${_code:-none}: $(head -c 300 "$tmp/err") $(head -c 400 "$tmp/run.frames" 2>/dev/null)"
     finish
   fi
-  sse_run_to_end "$base" "$thread" "$tmp/run.sse" "$id_header" "$timeout"
-  outcome=$(sse_events "$tmp/run.sse" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
+  rpc_run_to_end "$thread" "$tmp/run.frames" "$timeout"
+  outcome=$(rpc_events_of "$tmp/run.frames" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
     | if . == null then "" elif .type == "RUN_ERROR" then "error: \(.code // "")" else (.outcome.type // "success") end' 2>/dev/null || true)
   # The words of each assistant message as a client keeps them (live deltas continue from their offset: docs/api/agui.md, "Live text").
-  said=$(sse_events "$tmp/run.sse" | jq -rs 'reduce .[] as $f ({order: [], text: {}};
+  said=$(rpc_events_of "$tmp/run.frames" | jq -rs 'reduce .[] as $f ({order: [], text: {}};
       if $f.type == "TEXT_MESSAGE_START" and $f.role == "assistant" then
         (if (.text | has($f.messageId)) then . else (.order += [$f.messageId] | .text[$f.messageId] = "") end)
       elif $f.type == "TEXT_MESSAGE_CONTENT" and (.text | has($f.messageId)) then
@@ -200,14 +194,13 @@ stream() {
     | [.order[] as $id | .text[$id]] | join(" ")' 2>/dev/null || true)
   state=
   while :; do
-    state=$(api GET "/api/threads/$thread" 2>/dev/null | jq -r '.state // empty' || true)
+    state=$(rpc getThread threadId="$thread" 2>/dev/null | jq -r '.state // empty' || true)
     case $state in done | blocked | failed | cancelled) break ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then break; fi
     sleep 2
   done
   events=$tmp/events.json
-  curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' \
-    "$base/agui/threads/$thread/connect?mode=run" 2>/dev/null | sed -n 's/^data: *//p' | jq -s '.' > "$events" 2>/dev/null ||
+  rpc_events connectThread threadId="$thread" mode=run 2>/dev/null | jq -s '.' > "$events" 2>/dev/null ||
     echo '[]' > "$events"
   echo "$2: the agent said: ${said:-<nothing>}"
 }

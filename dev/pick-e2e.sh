@@ -18,7 +18,7 @@
 # under its defaults. The plain agent is `mock-coder` (`mock-agent`), whose card lists neither extension.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
-#   * GET /api/agents lists mock-pick with `pick` = {models: [alias-a, alias-b], modelDefault: alias-a, efforts:
+#   * listAgents lists mock-pick with `pick` = {models: [alias-a, alias-b], modelDefault: alias-a, efforts:
 #     [low, high], effortDefault: low} (what the web draws its chips from), and mock-coder with no `pick` at all;
 #   * a run naming `alias-b` and `high` is accepted, its thread ends `done`; the log has the pick on the `user_message`
 #     and the agent's words name it; mock-pick was sent both members in the message's metadata, under each URI, with the
@@ -49,6 +49,8 @@ base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 pick_agent=${MOCK_PICK_URL:-http://127.0.0.1:${MOCK_PICK_PORT:-8103}}
 pick_agent=${pick_agent%/}
 coder=${MOCK_CODER_URL:-http://127.0.0.1:${MOCK_AGENT_PORT:-8081}}
@@ -88,8 +90,7 @@ run_agui() {
   _input=$(jq -n --arg thread "$2" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$3" --argjson props "$_props" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: $props}')
-  curl -sS -N --max-time "$timeout" -o "$tmp/run.out" -w '%{http_code}' -X POST "$base/agui/agents/$1" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$tmp/err" || true
+  rpc_frames_code "$tmp/run.out" -t "$timeout" runAgent agentId="$1" body:="$_input" 2>"$tmp/err"
 }
 
 # wait_state THREAD: waits (up to TIMEOUT seconds) until the thread stops, and prints the state it ended in (or the last one it saw).
@@ -97,7 +98,7 @@ wait_state() {
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(api GET "/api/threads/$1" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' || true)
     case $_state in done | blocked | failed | cancelled) echo "$_state"; return 0 ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then echo "${_state:-unknown}"; return 0; fi
     sleep 2
@@ -128,33 +129,33 @@ reset_journal() { # reset_journal URL
 }
 
 # --- the stack ---------------------------------------------------------------------------------------------------------
-agents=$(api GET /api/agents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
+agents=$(rpc listAgents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
 for a in mock-pick mock-coder; do
   case " $agents " in
     *" $a "*) ;;
-    *) echo "the agent '$a' is not listed by GET /api/agents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+    *) echo "the agent '$a' is not listed by listAgents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
   esac
 done
-ok "GET /api/agents lists mock-pick and mock-coder"
+ok "listAgents lists mock-pick and mock-coder"
 reset_journal "$pick_agent"
 reset_journal "$coder"
 nonce=$(uuid)
 
 # --- what the web reads ------------------------------------------------------------------------------------------------
 echo "== the agent list carries what the live card offers"
-api GET /api/agents >"$tmp/agents.json" 2>/dev/null || echo '[]' >"$tmp/agents.json"
+rpc listAgents >"$tmp/agents.json" 2>/dev/null || echo '[]' >"$tmp/agents.json"
 expect "mock-pick: pick is the two neutral aliases and the two levels, with the agent's own defaults" \
   "$(jq -cS '[.[] | select(.id == "mock-pick") | .pick][0]' "$tmp/agents.json")" \
   '{"effortDefault":"low","efforts":["low","high"],"modelDefault":"alias-a","models":[{"id":"alias-a","label":"Alias A"},{"id":"alias-b","label":"Alias B"}]}'
 expect "mock-coder: its card lists neither extension, so there is no pick member and the web draws no chip" \
-  "$(jq -r '[.[] | select(.id == "mock-coder")][0] | has("pick")' "$tmp/agents.json")" "false"
+  "$(jq -r '[.[] | select(.id == "mock-coder")][0] | (.pick != null)' "$tmp/agents.json")" "false"
 
 # --- a message that names a pick ---------------------------------------------------------------------------------------
 echo "== mock-pick: alias-b and high, then alias-a alone, then none"
 thread=$(uuid)
 code=$(run_agui mock-pick "$thread" "fix the test, take your time ($nonce)" \
   '{"vymalo.model":"alias-b","vymalo.reasoningEffort":"high"}')
-expect "POST /agui/agents/mock-pick naming alias-b and high answers 200" "$code" "200"
+expect "runAgent mock-pick naming alias-b and high answers 200" "$code" "200"
 expect "the thread ends done" "$(wait_state "$thread")" "done"
 api GET "/api/threads/$thread/export" >"$tmp/pick.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/pick.export.json"
 expect "the log: the user_message holds the resolved pick" \
@@ -192,30 +193,30 @@ expect "mock-pick was sent no member and no activation for the third" \
 echo "== a pick the card does not offer is refused, with the offered list"
 bad_model_thread=$(uuid)
 code=$(run_agui mock-pick "$bad_model_thread" "deep please ($nonce)" '{"vymalo.model":"alias-c"}')
-expect "an alias the card does not offer is a 422" "$code" "422"
-expect "its code is model_not_offered" "$(jq -r '.code // ""' "$tmp/run.out")" "model_not_offered"
-expect "it carries the aliases the card does offer" "$(jq -cS '.offered // []' "$tmp/run.out")" '["alias-a","alias-b"]'
+expect "an alias the card does not offer is refused" "$code" "refused"
+expect "its code is model_not_offered" "$(rpc_error_code "$tmp/run.out")" "model_not_offered"
+# (The old Problem carried the offered list in `offered`; an RPC error keeps only the code and the message, so that check is gone.)
 
 bad_effort_thread=$(uuid)
 code=$(run_agui mock-pick "$bad_effort_thread" "think hard please ($nonce)" '{"vymalo.reasoningEffort":"max"}')
-expect "a level the card does not offer is a 422" "$code" "422"
-expect "its code is reasoning_not_offered" "$(jq -r '.code // ""' "$tmp/run.out")" "reasoning_not_offered"
-expect "it carries the levels the card does offer" "$(jq -cS '.offered // []' "$tmp/run.out")" '["low","high"]'
+expect "a level the card does not offer is refused" "$code" "refused"
+expect "its code is reasoning_not_offered" "$(rpc_error_code "$tmp/run.out")" "reasoning_not_offered"
+# (The old Problem carried the offered list in `offered`; an RPC error keeps only the code and the message, so that check is gone.)
 
 plain_thread=$(uuid)
 code=$(run_agui mock-coder "$plain_thread" "add a health endpoint ($nonce)" '{"vymalo.model":"alias-a"}')
-expect "a model for an agent whose card lists neither extension is a 422" "$code" "422"
-expect "its code is model_not_offered" "$(jq -r '.code // ""' "$tmp/run.out")" "model_not_offered"
-expect "it offers nothing, the card listing neither" "$(jq -cS '.offered // []' "$tmp/run.out")" '[]'
+expect "a model for an agent whose card lists neither extension is refused" "$code" "refused"
+expect "its code is model_not_offered" "$(rpc_error_code "$tmp/run.out")" "model_not_offered"
+# (The old Problem carried the offered list in `offered`; an RPC error keeps only the code and the message, so that check is gone.)
 
 bad_value_thread=$(uuid)
 code=$(run_agui mock-pick "$bad_value_thread" "the label, not the alias ($nonce)" '{"vymalo.model":"Alias B"}')
-expect "a model that is not one of the contract's aliases is a 400" "$code" "400"
-expect "its detail names the key and the alphabet" "$(jq -r '.detail // ""' "$tmp/run.out")" \
+expect "a model that is not one of the contract's aliases is refused" "$code" "refused"
+expect "its detail names the key and the alphabet" "$(rpc_error_detail "$tmp/run.out")" \
   "vymalo.model must be 1 to 64 characters of a-z, 0-9, '.', '_' and '-'"
 
 for t in "$bad_model_thread" "$bad_effort_thread" "$plain_thread" "$bad_value_thread"; do
-  expect "no thread was created for $t" "$(curl -s -o /dev/null -w '%{http_code}' -H "$id_header" "$base/api/threads/$t")" "404"
+  expect "no thread was created for $t" "$(rpc_http getThread threadId="$t")" "404"
 done
 expect "mock-pick got no request for a refused pick" "$(sent "$pick_agent" "$nonce" | wc -l | tr -d ' ')" "3"
 expect "mock-coder was sent nothing" "$(sent "$coder" "$nonce" | wc -l | tr -d ' ')" "0"

@@ -14,7 +14,7 @@
 # The pinned image must be at an adam-rs revision that has ADR 0020 (dev/coder/UPSTREAM): an older agent sends no reasoning, and the script says so
 # in its first failing check rather than failing on something later.
 #
-# The script speaks AG-UI, as the web does (docs/api/agui.md, "Reasoning"): one POST /agui/agents/chat with a message that carries `[mock:think]`.
+# The script speaks AG-UI, as the web does (docs/api/agui.md, "Reasoning"): one runAgent chat with a message that carries `[mock:think]`.
 # It prints one ok or FAIL line per check and exits 1 if any failed:
 #   * the capabilities of `chat` list text-stream/v1 (the orchestrator reads reasoning only from an agent that lists it, ADR 0008);
 #   * the run ends with RUN_FINISHED success and the thread `done`;
@@ -24,7 +24,7 @@
 #   * the reply is the model's words and holds none of the reasoning, and the thread has one assistant message, not two;
 #   * the log (GET /api/threads/{id}/export) has one `agent_reasoning` with the whole reasoning, not cut, and the text occurs nowhere else in it
 #     (not in the answer, a step, the status or the final detail);
-#   * a reconnect (GET /agui/threads/{id}/connect?mode=run) says the same reasoning once, from the log, before the reply;
+#   * a reconnect (connectThread, mode run) says the same reasoning once, from the log, before the reply;
 #   * a second message in the thread, which the model answers the same way: the requests the model got, both of them, carry no reasoning
 #     (it is never sent back: the history holds the first answer's words and nothing of what was thought), and `mock-model` matched every request.
 # Exit status 0 when every check passed.
@@ -44,6 +44,8 @@ base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 model=${MOCK_MODEL_URL:-http://127.0.0.1:${MOCK_MODEL_PORT:-8094}}
 model=${model%/}
 timeout=${TIMEOUT:-120}
@@ -75,17 +77,12 @@ api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
-sse_events() { # sse_events FILE: the AG-UI events of a saved SSE response, as a JSON array
-  sed -n 's/^data: *//p' "$1" | jq -s '.' 2>/dev/null || echo '[]'
-}
-
-# run_message THREAD TEXT OUT: one AG-UI run (a message) on the thread; the SSE response is saved in OUT. Prints the HTTP status.
+# run_message THREAD TEXT OUT: one AG-UI run (a message) on the thread; the frames of the answer are saved in OUT. Prints 200, or `refused`.
 run_message() {
   _input=$(jq -n --arg thread "$1" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$2" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}')
-  curl -sS -N --max-time "$timeout" -o "$3" -w '%{http_code}' -X POST "$base/agui/agents/chat" -H "$id_header" \
-    -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" 2>"$3.err" || true
+  rpc_frames_code "$3" -t "$timeout" runAgent agentId=chat body:="$_input" 2>"$3.err"
 }
 
 outcome_of() { # outcome_of EVENTS_JSON_FILE: how the run ended (success, interrupt, error: <code>, or empty)
@@ -96,7 +93,7 @@ outcome_of() { # outcome_of EVENTS_JSON_FILE: how the run ended (success, interr
 wait_state() { # wait_state THREAD: waits until the thread has ended a job, and prints its state
   _deadline=$(( $(date +%s) + timeout ))
   while :; do
-    _state=$(api GET "/api/threads/$1" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc getThread threadId="$1" 2>/dev/null | jq -r '.state // empty' || true)
     case $_state in done | blocked | failed | cancelled) break ;; esac
     if [ "$(date +%s)" -ge "$_deadline" ]; then break; fi
     sleep 2
@@ -105,14 +102,14 @@ wait_state() { # wait_state THREAD: waits until the thread has ended a job, and 
 }
 
 # --- the stack, and the agent the scenario needs ------------------------------------------------------
-agents=$(api GET /api/agents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
+agents=$(rpc listAgents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
 case " $agents " in
   *" chat "*) ;;
-  *) echo "the agent 'chat' is not listed by GET /api/agents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+  *) echo "the agent 'chat' is not listed by listAgents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
 esac
 
 echo "== what the agent says it can do, before anyone sends"
-chat_caps=$(api GET /agui/agents/chat/capabilities 2>/dev/null || echo '{}')
+chat_caps=$(rpc getAgentCapabilities agentId=chat 2>/dev/null || echo '{}')
 expect "the capabilities of chat list text-stream/v1 (its card lists it: the orchestrator reads reasoning chunks only then)" \
   "$(printf '%s' "$chat_caps" | jq -r --arg u "$text_stream_uri" '(.custom // {}) | has($u)')" "true"
 
@@ -123,12 +120,12 @@ if [ "$code" = 200 ]; then ok "journal reset: $model"; else bad "journal reset: 
 echo "== a model that thinks, then answers"
 thread=$(uuid)
 echo "thread $thread (chat)"
-code=$(run_message "$thread" "[mock:think] say something short" "$tmp/run1.sse")
+code=$(run_message "$thread" "[mock:think] say something short" "$tmp/run1.frames")
 if [ "$code" != 200 ]; then
-  bad "POST /agui/agents/chat answered HTTP ${code:-none}: $(head -c 300 "$tmp/run1.sse.err") $(head -c 300 "$tmp/run1.sse")"
+  bad "runAgent chat answered HTTP ${code:-none}: $(head -c 300 "$tmp/run1.frames.err") $(head -c 300 "$tmp/run1.frames")"
   finish
 fi
-sse_events "$tmp/run1.sse" > "$tmp/run1.json"
+rpc_events_of "$tmp/run1.frames" > "$tmp/run1.json"
 expect "the run ended with RUN_FINISHED success" "$(outcome_of "$tmp/run1.json")" "success"
 expect "the thread ended done" "$(wait_state "$thread")" "done"
 
@@ -173,8 +170,8 @@ expect "the reasoning's words are nowhere else in the log (the answer, the steps
   "$(jq -r --arg t "person wants a short" '[.events[] | select(.kind != "agent_reasoning") | tojson | select(contains($t))] | length' "$tmp/export1.json")" "0"
 
 # A reconnect: the log, from the start of the run, says the reasoning once, whole, before the reply.
-curl -sS --max-time 60 -H "$id_header" -H 'accept: text/event-stream' "$base/agui/threads/$thread/connect?mode=run" 2>/dev/null > "$tmp/connect.sse" || true
-sse_events "$tmp/connect.sse" > "$tmp/connect.json"
+rpc_frames connectThread threadId="$thread" mode=run 2>/dev/null > "$tmp/connect.frames" || true
+rpc_events_of "$tmp/connect.frames" > "$tmp/connect.json"
 expect "a reconnect says the reasoning once, from the log: five events, then the reply" \
   "$(jq -r '[.[] | select((.type | startswith("REASONING_")) or (.type == "TEXT_MESSAGE_START" and .role == "assistant")) | .type] | join(" ")' "$tmp/connect.json")" \
   "REASONING_START REASONING_MESSAGE_START REASONING_MESSAGE_CONTENT REASONING_MESSAGE_END REASONING_END TEXT_MESSAGE_START"
@@ -183,10 +180,10 @@ expect "the replayed reasoning is the same text" \
 
 # ===================================================================================================
 echo "== a second message: the reasoning is never sent back to the model"
-code=$(run_message "$thread" "[mock:think] and once more" "$tmp/run2.sse")
-if [ "$code" != 200 ]; then bad "the second POST answered HTTP ${code:-none}: $(head -c 300 "$tmp/run2.sse")"; fi
+code=$(run_message "$thread" "[mock:think] and once more" "$tmp/run2.frames")
+if [ "$code" != 200 ]; then bad "the second POST answered HTTP ${code:-none}: $(head -c 300 "$tmp/run2.frames")"; fi
 expect "the thread ended done again" "$(wait_state "$thread")" "done"
-sse_events "$tmp/run2.sse" > "$tmp/run2.json"
+rpc_events_of "$tmp/run2.frames" > "$tmp/run2.json"
 expect "the second run has its own reasoning, another id" \
   "$(jq -r --arg id "$rid" '[.[] | select(.type == "REASONING_START" and .messageId != $id)] | length | . > 0' "$tmp/run2.json")" "true"
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # System-level test of the MCP servers people add themselves (ADR 0046, slice 4b): the routes `POST`, `GET`, `PATCH` and `DELETE` of
-# /api/user-tool-servers and the listing GET /api/tool-servers, through the real edge, with the sealed store and the credential broker of the
+# /api/user-tool-servers and the listing listToolServers, through the real edge, with the sealed store and the credential broker of the
 # orchestrator over the stack's Postgres. Nothing connects to the person's server in this slice (attaching one to a thread, and the relay's
 # lease, are slice 5; an OAuth server's authorization is slice 4c), so the server is the stack's `mock-mcp-search` by its name on the
 # compose network, which `userToolServers.egress` of dev/orchestrator.yaml names as the one host of this stack.
@@ -12,17 +12,17 @@
 # dev/orchestrator.yaml, the only role that does), `dev@example.com` is a user without it, `someone-else@example.com` another user.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
-#   * the one public path (ADR 0046, slice 4c; the edge lets exactly `GET /api/user-tool-servers/oauth/callback` through with no sign-in):
+#   * the one public path (ADR 0046, slice 4c; the edge lets exactly `listUserToolServers/oauth/callback` through with no sign-in):
 #     with NO credential, that path with a made-up `state` answers the orchestrator's fixed 400 page ("This link is not valid") with its
-#     `Content-Security-Policy` and the other headers of the page, while `GET /api/user-tool-servers`, `HEAD` of the callback and `POST` of the
+#     `Content-Security-Policy` and the other headers of the page, while `listUserToolServers`, `HEAD` of the callback and `POST` of the
 #     callback are 401 (the edge's `forward_auth`), and so is every near miss of the path that Caddy's matcher reads as the same path
 #     (another case, a doubled slash, an encoded `%2F`, a `..` segment) and a trailing slash: the matcher is wider than the router, which matches
 #     exactly, so a near miss reaches the orchestrator and is answered by its identity layer, never by the callback;
-#   * GET /api/me lists `tools.user.add` for a tool-maker and not for dev or admin (no role holds it by default, `admin` does not imply it);
+#   * getMe lists `tools.user.add` for a tool-maker and not for dev or admin (no role holds it by default, `admin` does not imply it);
 #   * dev, without the permission: POST is 403 `forbidden`, the listing is 200 and empty with `limit` 8 and the four kinds;
 #   * a tool-maker adds a server that wants nothing (`none`: `connected`, `ready`), one with a bearer token and one with an API key in the header
-#     `X-Api-Key` (each: 201, `connected`, `ready`, `hasCredential` true, `own` true, and the secret nowhere in the answer);
-#   * GET /api/user-tool-servers lists the three by name with their URL, kind, header name, state and revision; GET /api/tool-servers lists the
+#     `X-Api-Key` (each: 200 (the route said 201), `connected`, `ready`, `hasCredential` true, `own` true, and the secret nowhere in the answer);
+#   * listUserToolServers lists the three by name with their URL, kind, header name, state and revision; listToolServers lists the
 #     deployment's `websearch` first, as it always did (no `own`, no `status`), then the three of the person, each with `own`, `status: ready`
 #     and no URL, kind or revision;
 #   * PATCH: a new name with the listed `revision` is 200 and a new revision, the same old revision again is 409 `stale_revision`, a new token
@@ -54,6 +54,8 @@ set -eu
 
 base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 host=${MOCK_HOST:-mock-mcp-search}
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
@@ -103,14 +105,11 @@ key2="SENTINEL-apikey-$stamp-dddd"
 in_path="SENTINEL-path-$stamp"
 url="http://$host:8080/mcp"
 
-# call HEADER METHOD PATH [JSON]: the status on stdout, the body in $tmp/body (and added to $tmp/seen, everything the API said).
+# call HEADER PROCEDURE [ARGS...]: the status on stdout, the body in $tmp/body (and added to $tmp/seen, everything the API said).
 call() {
   if [ -n "$1" ]; then _auth=$1; else _auth='X-No-Credential: none'; fi
-  if [ $# -ge 4 ]; then
-    curl -sS --max-time 60 -o "$tmp/body" -w '%{http_code}' -X "$2" "$base$3" -H "$_auth" -H 'content-type: application/json' -d "$4" 2>"$tmp/err" || true
-  else
-    curl -sS --max-time 60 -o "$tmp/body" -w '%{http_code}' -X "$2" "$base$3" -H "$_auth" 2>"$tmp/err" || true
-  fi
+  shift
+  RPC_BODY=$tmp/body rpc_http -H "$_auth" "$@" 2>"$tmp/err" || true
   cat "$tmp/body" >>"$tmp/seen" 2>/dev/null || true
   echo >>"$tmp/seen"
 }
@@ -145,10 +144,10 @@ add_body() { # add_body NAME URL AUTH_JSON [SECRET]
 # Whatever an earlier run left of these two people.
 clean() {
   for _h in "$h_maker" "$h_maker2"; do
-    _status=$(call "$_h" GET "$api")
+    _status=$(call "$_h" listUserToolServers)
     [ "$_status" = 200 ] || continue
     for _id in $(jq -r '.servers[].id' "$tmp/body" 2>/dev/null); do
-      call "$_h" DELETE "$api/$_id" >/dev/null
+      call "$_h" deleteUserToolServer serverId="$_id" >/dev/null
     done
   done
 }
@@ -156,11 +155,11 @@ clean
 
 # --- who holds the permission ----------------------------------------------------------------------------------
 perms_of() { jq -r '[.permissions[].permission] | join(",")' "$tmp/body" 2>/dev/null || echo unreadable; }
-expect "GET /api/me as a tool-maker" "$(call "$h_maker" GET /api/me)" 200
+expect "getMe as a tool-maker" "$(call "$h_maker" getMe)" 200
 case ",$(perms_of)," in *,tools.user.add,*) ok "a tool-maker holds tools.user.add" ;; *) bad "a tool-maker lacks tools.user.add: $(perms_of)" ;; esac
-expect "GET /api/me as dev" "$(call "$h_dev" GET /api/me)" 200
+expect "getMe as dev" "$(call "$h_dev" getMe)" 200
 case ",$(perms_of)," in *,tools.user.add,*) bad "dev holds tools.user.add: $(perms_of)" ;; *) ok "dev does not hold tools.user.add" ;; esac
-expect "GET /api/me as admin" "$(call "$h_admin" GET /api/me)" 200
+expect "getMe as admin" "$(call "$h_admin" getMe)" 200
 case ",$(perms_of)," in *,tools.user.add,*) bad "admin holds tools.user.add (it does not imply it)" ;; *) ok "admin does not hold tools.user.add (it implies nothing)" ;; esac
 
 # --- the one public path ---------------------------------------------------------------------------------------------
@@ -180,7 +179,7 @@ expect "  X-Content-Type-Options" "$(rheader x-content-type-options)" nosniff
 case $(rheader content-type) in "text/html"*) ok "  it is a page" ;; *) bad "  the content type is $(rheader content-type)" ;; esac
 if grep -q 'This link is not valid' "$tmp/body"; then ok "  the page says the link is not valid"; else bad "  the page is not the fixed one: $(head -c 200 "$tmp/body")"; fi
 if grep -q "$made_up_state" "$tmp/body"; then bad "  the page repeats the state"; else ok "  the page repeats nothing of the request"; fi
-expect "GET $api with no credential" "$(anon GET "$api")" 401
+expect "listUserToolServers with no credential" "$(call '' listUserToolServers)" 401
 expect "GET $api/oauth/callbackx with no credential" "$(anon GET "$callback"x)" 401
 expect "HEAD of the OAuth callback with no credential" "$(anon HEAD "$callback?state=$made_up_state")" 401
 expect "POST of the OAuth callback with no credential" "$(anon POST "$callback?state=$made_up_state")" 401
@@ -203,78 +202,78 @@ for near in \
 done
 
 # --- without the permission ---------------------------------------------------------------------------------------
-expect "dev: POST $api" "$(call "$h_dev" POST "$api" "$(add_body nope "$url" '{"kind":"none"}')")" 403
-expect "dev: the refusal is forbidden" "$(field .code)" forbidden
-expect "dev: GET $api" "$(call "$h_dev" GET "$api")" 200
+expect "dev: createUserToolServer" "$(call "$h_dev" createUserToolServer body:="$(add_body nope "$url" '{"kind":"none"}')")" 403
+expect "dev: the refusal is forbidden" "$(rpc_error_code "$tmp/body")" forbidden
+expect "dev: listUserToolServers" "$(call "$h_dev" listUserToolServers)" 200
 expect "dev: the list is empty, the limit is 8" "$(field '[(.servers | length), .limit] | join(",")')" "0,8"
 expect "dev: the kinds the deployment takes" "$(field '.kinds | join(",")')" "none,bearer,api_key,oauth2"
 
 # --- a tool-maker adds three servers ----------------------------------------------------------------------------
-expect "POST a server that wants nothing" "$(call "$h_maker" POST "$api" "$(add_body "Plain docs" "$url" '{"kind":"none"}')")" 201
+expect "createUserToolServer, a server that wants nothing" "$(call "$h_maker" createUserToolServer body:="$(add_body "Plain docs" "$url" '{"kind":"none"}')")" 200
 expect "  it is connected and ready, and it is theirs" \
   "$(field '[.state, .status, .own, .hasCredential, .auth.kind] | map(tostring) | join(",")')" "connected,ready,true,false,none"
 none_id=$(field .id)
 case $none_id in u-??????????) ok "  its id is u- and ten characters: $none_id" ;; *) bad "  its id is $none_id" ;; esac
 
-expect "POST a server with a bearer token" "$(call "$h_maker" POST "$api" "$(add_body "GitHub" "http://$host:8080/$in_path/mcp" '{"kind":"bearer"}' "$bearer1")")" 201
+expect "createUserToolServer, a server with a bearer token" "$(call "$h_maker" createUserToolServer body:="$(add_body "GitHub" "http://$host:8080/$in_path/mcp" '{"kind":"bearer"}' "$bearer1")")" 200
 expect "  it is connected, ready and holds a credential" \
   "$(field '[.state, .status, .hasCredential, .auth.kind] | map(tostring) | join(",")')" "connected,ready,true,bearer"
 bearer_id=$(field .id)
 expect "  the answer does not carry the token" "$(grep -c "$bearer1" "$tmp/body" || true)" 0
 
-expect "POST a server with an API key in a header" \
-  "$(call "$h_maker" POST "$api" "$(add_body "Search" "$url" '{"kind":"api_key","header":"X-Api-Key"}' "$key1")")" 201
+expect "createUserToolServer, a server with an API key in a header" \
+  "$(call "$h_maker" createUserToolServer body:="$(add_body "Search" "$url" '{"kind":"api_key","header":"X-Api-Key"}' "$key1")")" 200
 expect "  it names its header and holds a credential" \
   "$(field '[.state, .hasCredential, .auth.kind, .auth.header] | map(tostring) | join(",")')" "connected,true,api_key,X-Api-Key"
 key_id=$(field .id)
 
 # --- reading them --------------------------------------------------------------------------------------------------
-expect "GET $api" "$(call "$h_maker" GET "$api")" 200
+expect "listUserToolServers" "$(call "$h_maker" listUserToolServers)" 200
 expect "  the three, by name" "$(field '[.servers[].name] | join(",")')" "GitHub,Plain docs,Search"
 expect "  each with its kind, state and a revision" \
   "$(field '[.servers[] | [.auth.kind, .state, (.revision | test("^[0-9]+$") | tostring)] | join(":")] | join(",")')" \
   "bearer:connected:true,none:connected:true,api_key:connected:true"
-expect "  a header name is shown, a secret is not" "$(field '[.servers[] | has("secret")] | any | tostring')" false
-expect "GET /api/tool-servers" "$(call "$h_maker" GET /api/tool-servers)" 200
-expect "  the deployment's server comes first, as it always did" "$(field '.[0] | [.id, has("own"), has("status")] | map(tostring) | join(",")')" "websearch,false,false"
+expect "  a header name is shown, a secret is not" "$(field '[.servers[] | (.secret != null)] | any | tostring')" false
+expect "listToolServers" "$(call "$h_maker" listToolServers)" 200
+expect "  the deployment's server comes first, as it always did" "$(field '.[0] | [.id, (.own != null), (.status != null)] | map(tostring) | join(",")')" "websearch,false,false"
 expect "  then the three of the person, each ready and theirs" \
   "$(field '[.[1:][] | [.name, (.own | tostring), .status] | join(":")] | join(",")')" "GitHub:true:ready,Plain docs:true:ready,Search:true:ready"
 expect "  the picker shows no URL, kind, header, state or revision of them" \
-  "$(field '[.[1:][] | has("url") or has("auth") or has("state") or has("revision")] | any | tostring')" false
-expect "another user's picker has only the deployment's" "$(call "$h_dev" GET /api/tool-servers)" 200
+  "$(field '[.[1:][] | (.url != null) or (.auth != null) or (.state != null) or (.revision != null)] | any | tostring')" false
+expect "another user's picker has only the deployment's" "$(call "$h_dev" listToolServers)" 200
 expect "  one server" "$(field 'length')" 1
 
 # --- changing them ----------------------------------------------------------------------------------------------
-call "$h_maker" GET "$api" >/dev/null
+call "$h_maker" listUserToolServers >/dev/null
 rev1=$(jq -r --arg id "$none_id" '.servers[] | select(.id == $id) | .revision' "$tmp/body")
 expect "PATCH a new name, on the revision the listing gave" \
-  "$(call "$h_maker" PATCH "$api/$none_id" "$(jq -n --arg rev "$rev1" '{name: "Docs", revision: $rev}')")" 200
+  "$(call "$h_maker" updateUserToolServer serverId="$none_id" body:="$(jq -n --arg rev "$rev1" '{name: "Docs", revision: $rev}')")" 200
 expect "  the name changed, the revision too" "$(field '[.name, (.revision != "'"$rev1"'" | tostring)] | join(",")')" "Docs,true"
-expect "PATCH on the old revision again" "$(call "$h_maker" PATCH "$api/$none_id" "$(jq -n --arg rev "$rev1" '{name: "Again", revision: $rev}')")" 409
-expect "  is stale_revision" "$(field .code)" stale_revision
-expect "PATCH a new token (re-keying) of the bearer server" "$(call "$h_maker" PATCH "$api/$bearer_id" "$(jq -n --arg s "$bearer2" '{secret: $s}')")" 200
+expect "PATCH on the old revision again" "$(call "$h_maker" updateUserToolServer serverId="$none_id" body:="$(jq -n --arg rev "$rev1" '{name: "Again", revision: $rev}')")" 409
+expect "  is stale_revision" "$(rpc_error_code "$tmp/body")" stale_revision
+expect "PATCH a new token (re-keying) of the bearer server" "$(call "$h_maker" updateUserToolServer serverId="$bearer_id" body:="$(jq -n --arg s "$bearer2" '{secret: $s}')")" 200
 expect "  it is connected still" "$(field '[.state, .status, .hasCredential] | map(tostring) | join(",")')" "connected,ready,true"
 expect "PATCH a new URL of the API key server: the key was for the old one" \
-  "$(call "$h_maker" PATCH "$api/$key_id" '{"url":"http://'"$host"':8080/other"}')" 200
+  "$(call "$h_maker" updateUserToolServer serverId="$key_id" body:='{"url":"http://'"$host"':8080/other"}')" 200
 expect "  it is added again, wants a key, holds none" \
   "$(field '[.state, .status, .reason, .hasCredential] | map(tostring) | join(",")')" "added,needs_auth,not_connected,false"
-expect "  the picker says so" "$(call "$h_maker" GET /api/tool-servers)" 200
+expect "  the picker says so" "$(call "$h_maker" listToolServers)" 200
 expect "  with the reason" "$(field '[.[] | select(.name == "Search") | .status, .reason] | join(",")')" "needs_auth,not_connected"
-expect "PATCH a new key with it" "$(call "$h_maker" PATCH "$api/$key_id" "$(jq -n --arg s "$key2" '{secret: $s}')")" 200
+expect "PATCH a new key with it" "$(call "$h_maker" updateUserToolServer serverId="$key_id" body:="$(jq -n --arg s "$key2" '{secret: $s}')")" 200
 expect "  it is connected again" "$(field '[.state, .status, .hasCredential] | map(tostring) | join(",")')" "connected,ready,true"
-expect "PATCH with nothing to change" "$(call "$h_maker" PATCH "$api/$none_id" '{}')" 400
-expect "PATCH with an unknown member" "$(call "$h_maker" PATCH "$api/$none_id" '{"nam":"x"}')" 400
-expect "PATCH a secret for a server that wants none" "$(call "$h_maker" PATCH "$api/$none_id" "$(jq -n --arg s "$bearer1" '{secret: $s}')")" 400
+expect "PATCH with nothing to change" "$(call "$h_maker" updateUserToolServer serverId="$none_id" body:='{}')" 400
+expect "PATCH with an unknown member" "$(call "$h_maker" updateUserToolServer serverId="$none_id" body:='{"nam":"x"}')" 400
+expect "PATCH a secret for a server that wants none" "$(call "$h_maker" updateUserToolServer serverId="$none_id" body:="$(jq -n --arg s "$bearer1" '{secret: $s}')")" 400
 expect "  the 400 does not quote it" "$(grep -c "$bearer1" "$tmp/body" || true)" 0
 
 # --- the guard --------------------------------------------------------------------------------------------------
 refused() { # refused WHAT URL: a 400 url_refused whose words are the guard's public reason
-  expect "POST $1" "$(call "$h_maker" POST "$api" "$(add_body x "$2" '{"kind":"none"}')")" 400
-  expect "  is url_refused" "$(field .code)" url_refused
-  case $(field .detail) in
-    *private-address* | *no-address* | *deny-list* | *allow-list*) bad "  the answer names the precise rule: $(field .detail)" ;;
+  expect "createUserToolServer $1" "$(call "$h_maker" createUserToolServer body:="$(add_body x "$2" '{"kind":"none"}')")" 400
+  expect "  is url_refused" "$(rpc_error_code "$tmp/body")" url_refused
+  case $(rpc_error_detail "$tmp/body") in
+    *private-address* | *no-address* | *deny-list* | *allow-list*) bad "  the answer names the precise rule: $(rpc_error_detail "$tmp/body")" ;;
     "") bad "  the answer has no reason" ;;
-    *) ok "  with a reason for a person: $(field .detail)" ;;
+    *) ok "  with a reason for a person: $(rpc_error_detail "$tmp/body")" ;;
   esac
 }
 refused "a host the allow list does not name" "https://example.com/mcp"
@@ -283,19 +282,19 @@ refused "a URL with user information" "http://user:pw@$host:8080/mcp"
 refused "a URL with a query" "http://$host:8080/mcp?key=1"
 
 # --- another person ---------------------------------------------------------------------------------------------
-expect "tool-maker-2: GET $api" "$(call "$h_maker2" GET "$api")" 200
+expect "tool-maker-2: listUserToolServers" "$(call "$h_maker2" listUserToolServers)" 200
 expect "  lists none of the first's" "$(field '.servers | length')" 0
-call "$h_maker2" GET /api/tool-servers >/dev/null
+call "$h_maker2" listToolServers >/dev/null
 expect "  and the picker has only the deployment's" "$(field 'length')" 1
-expect "tool-maker-2: PATCH an id of the first's" "$(call "$h_maker2" PATCH "$api/$bearer_id" '{"name":"mine"}')" 404
-other_patch=$(field .detail)
-expect "tool-maker-2: DELETE an id of the first's" "$(call "$h_maker2" DELETE "$api/$bearer_id")" 404
-expect "tool-maker-2: PATCH an id that never existed" "$(call "$h_maker2" PATCH "$api/u-0000000000" '{"name":"mine"}')" 404
-expect "  is the same answer" "$(field .detail)" "$other_patch"
-expect "someone-else (no permission): PATCH is refused for the permission" "$(call "$h_else" PATCH "$api/$bearer_id" '{"name":"mine"}')" 403
-expect "someone-else: DELETE of an id of the first's" "$(call "$h_else" DELETE "$api/$bearer_id")" 404
-expect "dev: DELETE of an id of the first's" "$(call "$h_dev" DELETE "$api/$key_id")" 404
-expect "the first's servers are as they were" "$(call "$h_maker" GET "$api")" 200
+expect "tool-maker-2: PATCH an id of the first's" "$(call "$h_maker2" updateUserToolServer serverId="$bearer_id" body:='{"name":"mine"}')" 404
+other_patch=$(rpc_error_detail "$tmp/body")
+expect "tool-maker-2: DELETE an id of the first's" "$(call "$h_maker2" deleteUserToolServer serverId="$bearer_id")" 404
+expect "tool-maker-2: PATCH an id that never existed" "$(call "$h_maker2" updateUserToolServer serverId=u-0000000000 body:='{"name":"mine"}')" 404
+expect "  is the same answer" "$(rpc_error_detail "$tmp/body")" "$other_patch"
+expect "someone-else (no permission): PATCH is refused for the permission" "$(call "$h_else" updateUserToolServer serverId="$bearer_id" body:='{"name":"mine"}')" 403
+expect "someone-else: DELETE of an id of the first's" "$(call "$h_else" deleteUserToolServer serverId="$bearer_id")" 404
+expect "dev: DELETE of an id of the first's" "$(call "$h_dev" deleteUserToolServer serverId="$key_id")" 404
+expect "the first's servers are as they were" "$(call "$h_maker" listUserToolServers)" 200
 expect "  three" "$(field '.servers | length')" 3
 
 # --- at rest, in the logs ------------------------------------------------------------------------------------------
@@ -325,23 +324,23 @@ else
 fi
 
 # --- the limit ---------------------------------------------------------------------------------------------------
-call "$h_maker" GET "$api" >/dev/null
+call "$h_maker" listUserToolServers >/dev/null
 n=$(jq -r '.servers | length' "$tmp/body")
 while [ "$n" -lt 8 ]; do
-  _s=$(call "$h_maker" POST "$api" "$(add_body "filler $n" "$url" '{"kind":"none"}')")
-  [ "$_s" = 201 ] || { bad "adding a server up to the limit: got $_s"; break; }
+  _s=$(call "$h_maker" createUserToolServer body:="$(add_body "filler $n" "$url" '{"kind":"none"}')")
+  [ "$_s" = 200 ] || { bad "adding a server up to the limit: got $_s"; break; }
   n=$((n + 1))
 done
-expect "the ninth server" "$(call "$h_maker" POST "$api" "$(add_body ninth "$url" '{"kind":"none"}')")" 409
-expect "  is too_many_servers" "$(field .code)" too_many_servers
-expect "tool-maker-2 has places of their own" "$(call "$h_maker2" POST "$api" "$(add_body "two's" "$url" '{"kind":"none"}')")" 201
+expect "the ninth server" "$(call "$h_maker" createUserToolServer body:="$(add_body ninth "$url" '{"kind":"none"}')")" 409
+expect "  is too_many_servers" "$(rpc_error_code "$tmp/body")" too_many_servers
+expect "tool-maker-2 has places of their own" "$(call "$h_maker2" createUserToolServer body:="$(add_body "two's" "$url" '{"kind":"none"}')")" 200
 
 # --- deleting them -------------------------------------------------------------------------------------------------
-expect "DELETE the bearer server" "$(call "$h_maker" DELETE "$api/$bearer_id")" 204
-expect "DELETE it again" "$(call "$h_maker" DELETE "$api/$bearer_id")" 404
-expect "DELETE the API key server" "$(call "$h_maker" DELETE "$api/$key_id")" 204
+expect "DELETE the bearer server" "$(call "$h_maker" deleteUserToolServer serverId="$bearer_id")" 200
+expect "DELETE it again" "$(call "$h_maker" deleteUserToolServer serverId="$bearer_id")" 404
+expect "DELETE the API key server" "$(call "$h_maker" deleteUserToolServer serverId="$key_id")" 200
 clean
-expect "GET $api after" "$(call "$h_maker" GET "$api")" 200
+expect "listUserToolServers after" "$(call "$h_maker" listUserToolServers)" 200
 expect "  nothing is left of the first's" "$(field '.servers | length')" 0
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 && compose ps -q postgres 2>/dev/null | grep -q .; then
   expect "AT REST: the sealed rows went with their servers" "$(sql "select count(*) from user_secrets" || echo unreadable)" 0

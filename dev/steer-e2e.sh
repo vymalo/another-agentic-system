@@ -22,7 +22,7 @@
 #
 #   docker compose --profile app up -d --build --wait
 #
-# The script speaks AG-UI, as the web does (docs/api/agui.md, "Sending while an agent works"): one POST /agui/agents/{agentId} per message,
+# The script speaks AG-UI, as the web does (docs/api/agui.md, "Sending while an agent works"): one runAgent {agentId} per message,
 # and a message sent while a run is open is a second run that carries one new message and `forwardedProps["vymalo.send"]`: `"steer"` (Send) or
 # `"interrupt"` (Stop & send). The thread's log is read from GET /api/threads/{id}/export, and the model's requests from the request journal
 # of `mock-model` (WireMock), the way dev/tools-e2e.sh reads them.
@@ -61,6 +61,8 @@ base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 model=${MOCK_MODEL_URL:-http://127.0.0.1:${MOCK_MODEL_PORT:-8094}}
 model=${model%/}
 timeout=${TIMEOUT:-120}
@@ -106,14 +108,13 @@ start_run() {
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: $props}')
   (
-    curl -sS -N --max-time "$timeout" -o "$1" -w '%{http_code}' -X POST "$base/agui/agents/$2" -H "$id_header" \
-      -H 'content-type: application/json' -H 'accept: text/event-stream' -d "$_input" >"$1.code" 2>"$1.err" || true
+    rpc_frames_code "$1" -t "$timeout" runAgent agentId="$2" body:="$_input" >"$1.code" 2>"$1.err"
   ) &
   run_pid=$!
 }
 
 run_outcome() { # run_outcome OUT: how the run saved in OUT ended (success, interrupt, error: <code>, or empty)
-  sed -n 's/^data: *//p' "$1" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
+  rpc_events_of "$1" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
     | if . == null then "" elif .type == "RUN_ERROR" then "error: \(.code // "")" else (.outcome.type // "success") end' 2>/dev/null || true
 }
 
@@ -138,7 +139,7 @@ wait_state() {
   _deadline=$(( $(date +%s) + timeout ))
   _state=
   while :; do
-    _state=$(api GET "/api/threads/$_thread" 2>/dev/null | jq -r '.state // empty' || true)
+    _state=$(rpc getThread threadId="$_thread" 2>/dev/null | jq -r '.state // empty' || true)
     for _want in "$@"; do
       if [ "$_state" = "$_want" ]; then echo "$_state"; return 0; fi
     done
@@ -177,14 +178,14 @@ working_seen() {
 }
 
 # --- the stack, and the agent the scenario needs ------------------------------------------------------
-agents=$(api GET /api/agents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
+agents=$(rpc listAgents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
 case " $agents " in
   *" chat "*) ;;
-  *) echo "the agent 'chat' is not listed by GET /api/agents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+  *) echo "the agent 'chat' is not listed by listAgents (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
 esac
 
 echo "== what the agent says it can do, before anyone sends"
-chat_caps=$(api GET /agui/agents/chat/capabilities 2>/dev/null || echo '{}')
+chat_caps=$(rpc getAgentCapabilities agentId=chat 2>/dev/null || echo '{}')
 expect "the capabilities of chat list steer/v1 (its card lists it: a message to its running task is read by it)" \
   "$(printf '%s' "$chat_caps" | jq -r --arg u "$steer_uri" '(.custom // {}) | has($u)')" "true"
 
@@ -193,24 +194,24 @@ echo "== STEER: a message sent while the task works is read by the running task"
 reset_journal
 thread=$(uuid)
 echo "thread $thread (chat)"
-start_run "$tmp/steer1.sse" chat "$thread" "$slow_text"
+start_run "$tmp/steer1.frames" chat "$thread" "$slow_text"
 run1=$run_pid
-if waitfor 60 slow_seen; then ok "the tool step is done and the slow model call is in flight (the mock got the slow request)"; else bad "the model mock never got the slow request (the one that follows the tool step): $(why_not "$tmp/steer1.sse")"; fi
+if waitfor 60 slow_seen; then ok "the tool step is done and the slow model call is in flight (the mock got the slow request)"; else bad "the model mock never got the slow request (the one that follows the tool step): $(why_not "$tmp/steer1.frames")"; fi
 if waitfor 60 working_seen "$thread"; then ok "the log says the task works (the words before the tool call)"; else bad "the log never said the task works"; fi
 
-start_run "$tmp/steer2.sse" chat "$thread" "$steer_text" '{"vymalo.send":"steer"}'
+start_run "$tmp/steer2.frames" chat "$thread" "$steer_text" '{"vymalo.send":"steer"}'
 run2=$run_pid
 if waitfor 30 export_has "$thread" 'any(.events[]; .kind == "user_message" and .data.delivery == "steer")'; then
   ok "the second message is in the log with delivery: steer"
 else
-  bad "the second run did not log a message with delivery: steer: $(why_not "$tmp/steer2.sse")"
+  bad "the second run did not log a message with delivery: steer: $(why_not "$tmp/steer2.frames")"
 fi
 state=$(wait_state "$thread" "done")
 expect "the thread ends done" "$state" "done"
 wait "$run1" || true
 wait "$run2" || true
-expect "the run that was open ends with RUN_FINISHED success (a message ends the run, not the thread)" "$(run_outcome "$tmp/steer1.sse")" "success"
-expect "the run of the steered message ends with RUN_FINISHED success" "$(run_outcome "$tmp/steer2.sse")" "success"
+expect "the run that was open ends with RUN_FINISHED success (a message ends the run, not the thread)" "$(run_outcome "$tmp/steer1.frames")" "success"
+expect "the run of the steered message ends with RUN_FINISHED success" "$(run_outcome "$tmp/steer2.frames")" "success"
 
 api GET "/api/threads/$thread/export" >"$tmp/steer.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/steer.export.json"
 expect "the steered message is the person's words, as sent" \
@@ -243,17 +244,17 @@ echo "== STOP & SEND: the task is cancelled in seconds and the next one starts f
 reset_journal
 thread=$(uuid)
 echo "thread $thread (chat)"
-start_run "$tmp/stop1.sse" chat "$thread" "$slow_text"
+start_run "$tmp/stop1.frames" chat "$thread" "$slow_text"
 run1=$run_pid
-if waitfor 60 slow_seen; then ok "the tool step is done and the slow model call is in flight (the mock got the slow request)"; else bad "the model mock never got the slow request (the one that follows the tool step): $(why_not "$tmp/stop1.sse")"; fi
+if waitfor 60 slow_seen; then ok "the tool step is done and the slow model call is in flight (the mock got the slow request)"; else bad "the model mock never got the slow request (the one that follows the tool step): $(why_not "$tmp/stop1.frames")"; fi
 if waitfor 60 working_seen "$thread"; then ok "the log says the task works (the words before the tool call)"; else bad "the log never said the task works"; fi
 
-start_run "$tmp/stop2.sse" chat "$thread" "$next_text" '{"vymalo.send":"interrupt"}'
+start_run "$tmp/stop2.frames" chat "$thread" "$next_text" '{"vymalo.send":"interrupt"}'
 run2=$run_pid
 if waitfor 30 export_has "$thread" 'any(.events[]; .kind == "user_message" and .data.delivery == "interrupt")'; then
   ok "the second message is in the log with delivery: interrupt"
 else
-  bad "the second run did not log a message with delivery: interrupt: $(why_not "$tmp/stop2.sse")"
+  bad "the second run did not log a message with delivery: interrupt: $(why_not "$tmp/stop2.frames")"
 fi
 # The 20 s model call is in flight; a stop that works ends the task long before it would have.
 if waitfor 25 export_has "$thread" 'any(.events[]; .kind == "agent_status" and .data.status == "canceled")'; then
@@ -265,8 +266,8 @@ state=$(wait_state "$thread" "done")
 expect "the thread ends done (job 2 ran to its end)" "$state" "done"
 wait "$run1" || true
 wait "$run2" || true
-expect "the run that was open ends with RUN_FINISHED success" "$(run_outcome "$tmp/stop1.sse")" "success"
-expect "the run of the message ends with RUN_FINISHED success" "$(run_outcome "$tmp/stop2.sse")" "success"
+expect "the run that was open ends with RUN_FINISHED success" "$(run_outcome "$tmp/stop1.frames")" "success"
+expect "the run of the message ends with RUN_FINISHED success" "$(run_outcome "$tmp/stop2.frames")" "success"
 
 api GET "/api/threads/$thread/export" >"$tmp/stop.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/stop.export.json"
 # The events carry the orchestrator's own clock (`at`), so the time is the stop's, not the poll's.
