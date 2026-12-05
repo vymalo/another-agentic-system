@@ -12,6 +12,9 @@ use orch_core::{
     UiVersion,
 };
 
+use crate::agent_schedules::{
+    AgentScheduleError, ScheduleAnswer, ScheduleCall, ScheduledFiring,
+};
 use crate::artifacts::{
     ArtifactError, ArtifactKey, ArtifactStore, PresignedGet, ResponseOverrides,
 };
@@ -736,6 +739,31 @@ pub trait AgentClient: Send + Sync + 'static {
         context_id: Option<&str>,
         message_id: &str,
     ) -> impl Future<Output = Result<Option<String>, AgentError>> + Send;
+
+    /// One operation of `schedules/v1` (`docs/api/schedules-v1.md`, `source: "agent"`). The adapter
+    /// reads the live card for this call and answers [`AgentScheduleError::NotOffered`], sending
+    /// nothing, when it does not list the extension (ADR 0008). **Not required**: the default is
+    /// `NotOffered`, so an adapter whose agents keep no schedules adds nothing.
+    fn schedule_call(
+        &self,
+        ep: &AgentEndpoint,
+        call: ScheduleCall,
+    ) -> impl Future<Output = Result<ScheduleAnswer, AgentScheduleError>> + Send {
+        let _ = (ep, call);
+        async { Err(AgentScheduleError::NotOffered) }
+    }
+
+    /// The tasks the agent started for the caller's schedules (contexts `schedule/<id>@<due>`) that
+    /// were last updated at or after `since`, newest page first, **bounded** (a few pages). Same
+    /// live-card rule and default as [`schedule_call`](Self::schedule_call).
+    fn scheduled_firings(
+        &self,
+        ep: &AgentEndpoint,
+        since: Timestamp,
+    ) -> impl Future<Output = Result<Vec<ScheduledFiring>, AgentScheduleError>> + Send {
+        let _ = (ep, since);
+        async { Err(AgentScheduleError::NotOffered) }
+    }
 }
 
 #[cfg(test)]

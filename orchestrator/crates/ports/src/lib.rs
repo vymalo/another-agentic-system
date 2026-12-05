@@ -63,6 +63,7 @@
 
 mod account_erase;
 mod agent;
+mod agent_schedules;
 mod artifacts;
 mod auth;
 mod bundle;
@@ -158,6 +159,10 @@ pub use registry::{
     RegistryError, STATIC_SOURCE, SourceStatus,
 };
 pub use route::ByTransport;
+pub use agent_schedules::{
+    AgentScheduleError, AgentScheduleRecord, AgentWhen, MAX_FIRING_ANSWER_BYTES, ScheduleAnswer,
+    ScheduleCall, ScheduledFiring,
+};
 pub use schedules::{ScheduleStore, ScheduleStoreError};
 pub use search::{
     MatchedMessage, SearchBackfill, SearchPosition, SearchRank, SearchRequest, SearchRow,

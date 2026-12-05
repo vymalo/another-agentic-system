@@ -44,6 +44,11 @@ pub const USAGE_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/usag
 /// the thread tools give (ADR 0058; the contract is `docs/api/uploads-v1.md`).
 pub const UPLOADS_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/uploads/v1";
 
+/// The URI of `schedules/v1`: a caller creates, lists and deletes schedules the agent keeps, and
+/// each firing is an ordinary task of the caller's in the context `schedule/<id>@<due>`
+/// (adam-rs; the orchestrator's use of it is `docs/api/schedules-v1.md`, `source: "agent"`).
+pub const SCHEDULES_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/schedules/v1";
+
 /// The URI of `prompt-statement/v1`: the orchestrator's statement and the person's envelope on a
 /// message (ADR 0087, the cloud path; adam-rs ADR 0077). **Not a [`KnownExtension`]**: the shared
 /// prompt-signature contract proposes it, so the A2A client gates on this exact URI read from the
@@ -74,11 +79,13 @@ pub enum KnownExtension {
     Usage,
     /// `uploads/v1` ([`UPLOADS_EXTENSION`]).
     Uploads,
+    /// `schedules/v1` ([`SCHEDULES_EXTENSION`]).
+    Schedules,
 }
 
 impl KnownExtension {
     /// Every extension, in the order of the declaration.
-    pub const ALL: [KnownExtension; 8] = [
+    pub const ALL: [KnownExtension; 9] = [
         KnownExtension::ThreadTools,
         KnownExtension::UiCatalog,
         KnownExtension::Steps,
@@ -87,6 +94,7 @@ impl KnownExtension {
         KnownExtension::Steer,
         KnownExtension::Usage,
         KnownExtension::Uploads,
+        KnownExtension::Schedules,
     ];
 
     /// The extension's URI, as a card lists it and as a message activates it.
@@ -100,6 +108,7 @@ impl KnownExtension {
             KnownExtension::Steer => STEER_EXTENSION,
             KnownExtension::Usage => USAGE_EXTENSION,
             KnownExtension::Uploads => UPLOADS_EXTENSION,
+            KnownExtension::Schedules => SCHEDULES_EXTENSION,
         }
     }
 

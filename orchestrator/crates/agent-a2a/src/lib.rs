@@ -109,6 +109,7 @@ mod mentions;
 mod pick;
 mod prompt_statement;
 mod releases;
+mod schedules;
 mod thread_tools;
 mod trusted;
 mod uploads;

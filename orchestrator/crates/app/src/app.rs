@@ -348,6 +348,11 @@ pub struct Inbound {
     /// The surface the input came in through, recorded on the `user_message` event (ADR 0019).
     /// The default is the chat, `agui`.
     pub origin: Origin,
+    /// Makes the thread **from a firing the agent ran already** ([`Input::ScheduleFired`], an
+    /// agent's schedule, `schedules/v1`): the thread is created `done` with the prompt and the
+    /// answer in its log and no job. Only the schedule worker sets it. `None`: the first message
+    /// of the request starts a job, as always.
+    pub agent_firing: Option<Input>,
     /// The UI catalog the screen sent with the run that creates the thread (AG-UI
     /// `forwardedProps["vymalo.uiCatalog"]`, ADR 0023), already read by a surface
     /// ([`UiCatalogData::from_json`]); it is checked again here. Recorded first in the thread's
@@ -787,7 +792,23 @@ impl<P: Ports> App<P> {
 
     /// The names an agent answers to: its id and its aliases (ADR 0049). The agent the deployment
     /// calls `coder` may be configured as `adam` with the alias `coder`: any of them says the kind.
-    fn agent_names(&self, agent: &AgentId) -> Vec<AgentId> {
+    /// Whether the deployment gives each person an agent of their own for `agent` (provisioning),
+    /// which the registry's entry for it is not: what such an agent keeps is the person's, and
+    /// cannot be reached through the registry's endpoint.
+    pub(crate) fn provisioned_per_person(&self, agent: &AgentId) -> bool {
+        let names = self.agent_names(agent);
+        self.cfg
+            .provisioning
+            .as_ref()
+            .is_some_and(|p| p.kind_of(&names).is_some())
+            || self
+                .cfg
+                .private_provisioning
+                .as_ref()
+                .is_some_and(|p| p.backend.kind_of(&names).is_some())
+    }
+
+    pub(crate) fn agent_names(&self, agent: &AgentId) -> Vec<AgentId> {
         let mut names = vec![agent.clone()];
         names.extend(self.agents.aliases_of(agent));
         names
@@ -983,7 +1004,7 @@ impl<P: Ports> App<P> {
 
     /// The live card of an agent; `None` when it cannot be read in time (fail closed,
     /// ADR 0008: nothing the card would have said is assumed).
-    async fn live_card(&self, endpoint: &AgentEndpoint) -> Option<AgentCardInfo> {
+    pub(crate) async fn live_card(&self, endpoint: &AgentEndpoint) -> Option<AgentCardInfo> {
         let card = tokio::time::timeout(
             self.cfg.card_timeout,
             self.ports.agents().read_card(endpoint),
@@ -1450,9 +1471,10 @@ impl<P: Ports> App<P> {
         let route = self.ensure_own_agent(user, &req.target.agent_id).await?;
         // the wait may have taken seconds: the message is stamped when it is written, after it
         let now = self.ports.clock().now();
-        let (mut next, mut cmds) = start_thread(
-            gate,
-            &Input::UserMessage {
+        // a firing the agent ran already is told, not delegated (an agent's schedule)
+        let first = match inbound.agent_firing.take() {
+            Some(fired) => fired,
+            None => Input::UserMessage {
                 user: user.clone(),
                 text: req.text.clone(),
                 message_id: inbound.message_id,
@@ -1470,7 +1492,8 @@ impl<P: Ports> App<P> {
                 // from the requester alone: only the edge authenticator sets it
                 edge: who.edge_client().cloned(),
             },
-        )?;
+        };
+        let (mut next, mut cmds) = start_thread(gate, &first)?;
         // the route is recorded with the thread: where every message of it is sent from now on
         next.job.route = route;
         // The servers are attached in the commit that holds the first message, after it, so that
@@ -2971,6 +2994,8 @@ impl<P: Ports> App<P> {
             | Input::CloseSession { .. }
             | Input::SessionCloseFailed { .. }
             | Input::RoundSent { .. }
+            // an agent's firing is told by the schedule worker, from the agent's own task
+            | Input::ScheduleFired { .. }
             | Input::TimerFired(_) => {
                 return Err(AppError::Invalid(
                     "this input cannot be submitted by a user".to_owned(),

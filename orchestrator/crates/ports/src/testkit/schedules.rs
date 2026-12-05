@@ -40,6 +40,7 @@ fn schedule(owner: &UserId, agent: &str, next: Option<Timestamp>) -> Schedule {
         next_due: next,
         last_fired: None,
         thread: None,
+        remote: None,
         roles: vec!["admin".to_owned(), "user".to_owned()],
     }
 }
@@ -309,6 +310,40 @@ pub async fn a_deleted_schedule_is_not_claimed<S: ScheduleStore>(store: S) {
                 .iter()
                 .all(|d| d.id != s.id)
         );
+    })
+    .await;
+}
+
+pub async fn an_agent_schedule_keeps_its_remote_id_and_is_never_due<S: ScheduleStore>(store: S) {
+    within(async {
+        let me = owner();
+        let kept = Schedule {
+            source: ScheduleSource::Agent,
+            remote: Some("r-7".to_owned()),
+            next_due: None,
+            ..schedule(&me, "chat", None)
+        };
+        store.insert_schedule(&kept).await.unwrap();
+        let own = schedule(&me, "chat", Some(at(10)));
+        store.insert_schedule(&own).await.unwrap();
+        assert_eq!(
+            store.get_schedule(&me, &kept.id).await.unwrap(),
+            Some(kept.clone())
+        );
+        let listed = store.agent_schedules(1000).await.unwrap();
+        assert!(listed.contains(&kept));
+        assert!(listed.iter().all(|s| s.source == ScheduleSource::Agent));
+        assert!(
+            store
+                .due_schedules(at(1_000_000), 1000)
+                .await
+                .unwrap()
+                .iter()
+                .all(|d| d.id != kept.id)
+        );
+        // the thread binds as for any schedule
+        let thread = ThreadId(Uuid::now_v7());
+        assert!(store.bind_schedule_thread(&kept.id, thread).await.unwrap());
     })
     .await;
 }

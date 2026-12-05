@@ -13,7 +13,8 @@ use tokio::sync::Notify;
 
 use crate::testkit::agent_client::ReceivedFile;
 use crate::{
-    AgentCardInfo, AgentClient, AgentEndpoint, AgentEnvelope, AgentError, AgentStream,
+    AgentCardInfo, AgentClient, AgentScheduleError, AgentScheduleRecord, ScheduleAnswer,
+    ScheduleCall, ScheduledFiring, AgentEndpoint, AgentEnvelope, AgentError, AgentStream,
     AttachmentLinks, IdemKey, MentionInfo, SendContent, SendRequest, TaskHandle, TaskSnapshot,
     UiSupport,
 };
@@ -74,6 +75,18 @@ pub enum Call {
     },
     /// `read_card`.
     ReadCard {
+        /// Agent.
+        agent: AgentId,
+    },
+    /// `schedule_call` that reached the agent (the card listed `schedules/v1`).
+    Schedule {
+        /// Agent.
+        agent: AgentId,
+        /// What was asked.
+        call: ScheduleCall,
+    },
+    /// `scheduled_firings` that reached the agent.
+    Firings {
         /// Agent.
         agent: AgentId,
     },
@@ -219,6 +232,21 @@ struct State {
     /// How the report a person's start or close is answered with is wrong
     /// ([`ScriptedAgent::fault_session_answers`]).
     answer_fault: Option<AnswerFault>,
+    /// The schedules each agent keeps (`schedules/v1`): the caller is one, as the scripted agent
+    /// knows one.
+    kept: HashMap<AgentId, KeptSchedules>,
+}
+
+/// The agent's side of `schedules/v1`, in memory.
+#[derive(Default)]
+struct KeptSchedules {
+    rows: Vec<(String, crate::AgentWhen, String)>,
+    next: u32,
+    /// The most schedules it keeps; `None`: no cap.
+    cap: Option<usize>,
+    /// Refuses the next `create` as `invalid params` with this text.
+    refuse_next: Option<String>,
+    firings: Vec<crate::ScheduledFiring>,
 }
 
 /// How a scripted agent gets the session report of the round it makes for a person's start or
@@ -434,6 +462,58 @@ impl ScriptedAgent {
                 .entry(AgentId::new(agent))
                 .or_insert_with(default_card);
             card.extensions = extensions.iter().copied().collect();
+        })
+    }
+
+    /// Makes `agent` keep schedules (`schedules/v1`): its card lists the extension, and
+    /// [`schedule_call`](AgentClient::schedule_call) is answered as an agent that keeps them does,
+    /// with the id `r-<n>` for the n-th schedule made. `cap` is the most it keeps for the caller.
+    pub fn keep_schedules(&self, agent: &str, cap: Option<usize>) {
+        self.shared.state.with(|st| {
+            let id = AgentId::new(agent);
+            st.cards
+                .entry(id.clone())
+                .or_insert_with(default_card)
+                .extensions
+                .insert(KnownExtension::Schedules);
+            st.kept.entry(id).or_default().cap = cap;
+        })
+    }
+
+    /// The agent's `create` is refused as `invalid params` with `reason`, once.
+    pub fn refuse_next_schedule(&self, agent: &str, reason: &str) {
+        self.shared.state.with(|st| {
+            st.kept.entry(AgentId::new(agent)).or_default().refuse_next = Some(reason.to_owned());
+        })
+    }
+
+    /// The ids of the schedules the agent keeps, in the order they were made.
+    pub fn kept_schedule_ids(&self, agent: &str) -> Vec<String> {
+        self.shared.state.with(|st| {
+            st.kept
+                .get(&AgentId::new(agent))
+                .map(|k| k.rows.iter().map(|(id, _, _)| id.clone()).collect())
+                .unwrap_or_default()
+        })
+    }
+
+    /// The prompt of the schedule `id` the agent keeps.
+    pub fn kept_schedule_prompt(&self, agent: &str, id: &str) -> Option<String> {
+        self.shared.state.with(|st| {
+            st.kept
+                .get(&AgentId::new(agent))?
+                .rows
+                .iter()
+                .find(|(i, _, _)| i == id)
+                .map(|(_, _, prompt)| prompt.clone())
+        })
+    }
+
+    /// The tasks `agent` has for the caller's schedules, as [`scheduled_firings`](AgentClient::scheduled_firings)
+    /// returns them.
+    pub fn set_firings(&self, agent: &str, firings: Vec<ScheduledFiring>) {
+        self.shared.state.with(|st| {
+            st.kept.entry(AgentId::new(agent)).or_default().firings = firings;
         })
     }
 
@@ -2233,6 +2313,91 @@ impl AgentClient for ScriptedAgent {
                         && t.message_ids.iter().any(|m| m == message_id)
                 })
                 .map(|(id, _)| id.clone()))
+        })
+    }
+
+    async fn schedule_call(
+        &self,
+        ep: &AgentEndpoint,
+        call: ScheduleCall,
+    ) -> Result<ScheduleAnswer, AgentScheduleError> {
+        self.shared.state.with(|st| {
+            if st.cards_down.contains(&ep.id) || st.unreachable.contains(&ep.id) {
+                return Err(AgentScheduleError::Agent(AgentError::unreachable(
+                    "card unreachable",
+                )));
+            }
+            let listed = st
+                .cards
+                .get(&ep.id)
+                .is_some_and(|c| c.extensions.contains(&KnownExtension::Schedules));
+            if !listed {
+                return Err(AgentScheduleError::NotOffered);
+            }
+            st.calls.push(Call::Schedule {
+                agent: ep.id.clone(),
+                call: call.clone(),
+            });
+            let kept = st.kept.entry(ep.id.clone()).or_default();
+            let record = |id: &str| AgentScheduleRecord {
+                id: id.to_owned(),
+                next: None,
+                last_fired: None,
+            };
+            match call {
+                ScheduleCall::Create { when, prompt } => {
+                    if let Some(reason) = kept.refuse_next.take() {
+                        return Err(AgentScheduleError::Refused(reason));
+                    }
+                    if kept.cap.is_some_and(|cap| kept.rows.len() >= cap) {
+                        return Err(AgentScheduleError::AtCap("at the cap".to_owned()));
+                    }
+                    kept.next += 1;
+                    let id = format!("r-{}", kept.next);
+                    kept.rows.push((id.clone(), when, prompt));
+                    Ok(ScheduleAnswer::Created(record(&id)))
+                }
+                ScheduleCall::List => Ok(ScheduleAnswer::Listed(
+                    kept.rows.iter().map(|(id, _, _)| record(id)).collect(),
+                )),
+                ScheduleCall::Delete { id } => {
+                    let before = kept.rows.len();
+                    kept.rows.retain(|(i, _, _)| *i != id);
+                    if kept.rows.len() == before {
+                        return Err(AgentScheduleError::Refused("no such schedule".to_owned()));
+                    }
+                    Ok(ScheduleAnswer::Deleted(id))
+                }
+            }
+        })
+    }
+
+    async fn scheduled_firings(
+        &self,
+        ep: &AgentEndpoint,
+        _since: orch_core::Timestamp,
+    ) -> Result<Vec<ScheduledFiring>, AgentScheduleError> {
+        self.shared.state.with(|st| {
+            if st.cards_down.contains(&ep.id) || st.unreachable.contains(&ep.id) {
+                return Err(AgentScheduleError::Agent(AgentError::unreachable(
+                    "card unreachable",
+                )));
+            }
+            let listed = st
+                .cards
+                .get(&ep.id)
+                .is_some_and(|c| c.extensions.contains(&KnownExtension::Schedules));
+            if !listed {
+                return Err(AgentScheduleError::NotOffered);
+            }
+            st.calls.push(Call::Firings {
+                agent: ep.id.clone(),
+            });
+            Ok(st
+                .kept
+                .get(&ep.id)
+                .map(|k| k.firings.clone())
+                .unwrap_or_default())
         })
     }
 }

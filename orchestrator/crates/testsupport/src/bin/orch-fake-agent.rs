@@ -129,6 +129,7 @@ fn extensions() -> Vec<KnownExtension> {
             "steer" => KnownExtension::Steer,
             "usage" => KnownExtension::Usage,
             "uploads" => KnownExtension::Uploads,
+            "schedules" => KnownExtension::Schedules,
             other => panic!("FAKE_AGENT_EXTENSIONS: unknown extension '{other}'"),
         })
         .collect()

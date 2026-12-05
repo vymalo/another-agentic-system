@@ -640,6 +640,23 @@ pub enum Input {
         /// The round's A2A task.
         task_id: String,
     },
+    /// A schedule the **agent** keeps fired and its task ended (`schedules/v1`, `source: "agent"`):
+    /// the log records the person's prompt (origin [`Origin::Schedule`]) and the agent's answer,
+    /// and **starts no job**: the agent ran it already. Moves no state of an existing thread; a
+    /// thread this makes (through [`start_thread`]) is `done`, so the person's next message is the
+    /// next job. A machine input: the application applies it, a user cannot submit it.
+    ScheduleFired {
+        /// The schedule's owner.
+        user: UserId,
+        /// The prompt the schedule was made with.
+        prompt: String,
+        /// What the agent's task answered; empty when it ended without words.
+        answer: String,
+        /// The agent's task, the id of the message that holds the answer.
+        task_id: String,
+        /// The agent that ran it, for the actor of the answer.
+        agent: AgentId,
+    },
 }
 
 impl Input {
@@ -686,6 +703,7 @@ impl Input {
             Input::CloseSession { .. } => "close session",
             Input::SessionCloseFailed { .. } => "session close failed",
             Input::RoundSent { .. } => "round sent",
+            Input::ScheduleFired { .. } => "schedule fired",
         }
     }
 }
@@ -1696,6 +1714,19 @@ pub fn start_thread(
                 cmds,
             ))
         }
+        // an imported firing makes a thread that is `done`: nothing runs, and the next message of
+        // the person is the next job
+        Input::ScheduleFired { .. } => {
+            let (_, mut cmds) = transition(&Snapshot::queued(gate.clone()), input)?;
+            cmds.push(entered(ThreadState::Done));
+            Ok((
+                Snapshot {
+                    state: ThreadState::Done,
+                    job: Job::with_gate(gate),
+                },
+                cmds,
+            ))
+        }
         other => transition(&Snapshot::queued(gate), other),
     }
 }
@@ -2406,6 +2437,24 @@ fn decide(
             state,
             child_sessions::round_sent(state, job, session, *number)?,
         )),
+        Input::ScheduleFired {
+            user,
+            prompt,
+            answer,
+            task_id,
+            agent,
+        } => {
+            let mut said = UserMessageData::new(prompt.clone());
+            said.origin = Origin::Schedule;
+            let mut cmds = vec![append(Actor::user(user), EventBody::UserMessage(said))];
+            if !answer.trim().is_empty() {
+                cmds.push(append(
+                    Actor::agent(agent, None),
+                    EventBody::AgentMessage(AgentMessageData::plain(task_id.clone(), answer.clone())),
+                ));
+            }
+            Ok((state, cmds))
+        }
         Input::Rename { user, title } => {
             job.title.written_by(TitledBy::User);
             Ok((

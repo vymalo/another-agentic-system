@@ -425,7 +425,8 @@ fn carrying(mut input: Input, catalog: &mut Option<UiCatalogData>) -> Input {
         | Input::SessionStartEnded { .. }
         | Input::CloseSession { .. }
         | Input::SessionCloseFailed { .. }
-        | Input::RoundSent { .. } => {}
+        | Input::RoundSent { .. }
+        | Input::ScheduleFired { .. } => {}
     }
     input
 }
@@ -517,7 +518,8 @@ fn key_of(thread: ThreadId, input: &Input) -> Option<String> {
         | Input::SessionStartEnded { .. }
         | Input::CloseSession { .. }
         | Input::SessionCloseFailed { .. }
-        | Input::RoundSent { .. } => None,
+        | Input::RoundSent { .. }
+        | Input::ScheduleFired { .. } => None,
     }
 }
 
@@ -854,6 +856,7 @@ async fn attempt<P: Ports>(
                 // The credential's token subject: the statement's `sub`, never the e-mail
                 // (ANR-1429). `None` for a credential that names none, and then no statement.
                 subject: principal.subject.clone(),
+                agent_firing: None,
             };
             match app
                 .create_thread_as(principal, thread, new, inbound)
