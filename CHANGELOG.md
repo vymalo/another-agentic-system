@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.1](https://github.com/vymalo/another-agentic-system/compare/v0.17.0...v0.17.1) (2026-12-05)
+
+
+### Build System
+
+* **deps:** allow the BlueOak-1.0.0 licence ([#821](https://github.com/vymalo/another-agentic-system/issues/821)) ([d215a6f](https://github.com/vymalo/another-agentic-system/commit/d215a6fe9cd2df1bad1f98b026b98aaad1e0363b))
+
 ## [0.17.0](https://github.com/vymalo/another-agentic-system/compare/v0.16.0...v0.17.0) (2026-12-04)
 
 
