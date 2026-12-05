@@ -1569,6 +1569,8 @@ export class Projector {
     mentions?: unknown[],
     /** The access tier a user message named (ADR 0061): `vymalo.tier` of the START's metadata. */
     tier?: string,
+    /** How a user message came to be, when it was not typed (issue #414): `vymalo.origin` of the START's metadata. */
+    origin?: string,
   ): Ev[] {
     const attr = sub ? { subagentRunId: sub } : {};
     return [
@@ -1587,6 +1589,7 @@ export class Projector {
           ...(delivery ? { "vymalo.delivery": delivery } : {}),
           ...(mentions?.length ? { "vymalo.mentions": mentions } : {}),
           ...(tier ? { "vymalo.tier": tier } : {}),
+          ...(origin === "schedule" ? { "vymalo.origin": origin } : {}),
         },
       },
       { type: "TEXT_MESSAGE_CONTENT", messageId, delta: text, ...attr },
@@ -1811,6 +1814,7 @@ export class Projector {
               delivery,
               mentions,
               str(e.data.tier),
+              str(e.data.origin),
             ),
           );
         }

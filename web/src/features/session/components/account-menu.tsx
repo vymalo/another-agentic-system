@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  CalendarClockIcon,
   ChartNoAxesColumnIcon,
   ChevronsUpDownIcon,
   LogOutIcon,
@@ -35,6 +36,7 @@ export const SIGN_OUT_LABEL = "Sign out";
 export const USAGE_LABEL = "Usage";
 export const TOOL_SERVERS_LABEL = "My tool servers";
 export const PROMPTS_LABEL = "My prompts";
+export const SCHEDULES_LABEL = "My schedules";
 export const LANGUAGE_LABEL = "Language";
 
 /** Whether this deployment has a sign-in to end; it is known once the page has asked (`useBrowserAuth`). */
@@ -81,7 +83,7 @@ export function LanguageRadioGroup() {
 
 /**
  * The person at the foot of the sidebar: who they are (`GET /api/me`) and a menu with **Usage** (the page of what they used this month, ADR 0065),
- * **My tool servers** (the MCP servers they add for themselves, ADR 0046; only for a person whose roles hold `tools.user.add`, as `GET /api/me`
+ * **My schedules** (what the orchestrator sends for them, and when), **My tool servers** (the MCP servers they add for themselves, ADR 0046; only for a person whose roles hold `tools.user.add`, as `GET /api/me`
  * says; the page answers for itself when it is opened by its address without it) and **Sign out**. In
  * browser mode it revokes the refresh token, deletes this browser's key and session and ends the
  * issuer's session (ADR 0054, decision 11); with an edge it goes to oauth2-proxy's sign-out. The **Theme** group
@@ -171,6 +173,13 @@ export function AccountMenu() {
               </Link>
             </DropdownMenuItem>
           ) : null}
+          {/* no permission gates the page: a deployment without schedules answers it in words (a 404 of the list) */}
+          <DropdownMenuItem asChild>
+            <Link href="/schedules" className="text-foreground no-underline">
+              <CalendarClockIcon aria-hidden="true" />
+              {SCHEDULES_LABEL}
+            </Link>
+          </DropdownMenuItem>
           {person && holds(person, "tools.user.add") ? (
             <DropdownMenuItem asChild>
               <Link href="/tools" className="text-foreground no-underline">
