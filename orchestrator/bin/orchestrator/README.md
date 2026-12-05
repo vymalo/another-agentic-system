@@ -51,10 +51,10 @@ The log line `the agents' listener serves the thread tools` carries its `addr`. 
 in an edge mode with the thread tools and no such listener exits 78. So does a file with `auth.edge`. Against a database,
 the thread tools answer on the agents' port and are a `404` on the API's.
 
-With `server.agentListener.tls` (`certFile`, `keyFile`) the agents' port speaks TLS: `src/tls.rs` reads the PEM files before the
-port is bound (a file it cannot use is exit 78 naming the key), handshakes each connection in a task of its own with a
-10-second limit, and offers `http/1.1`. No client certificate is asked for. Its tests build a CA and a leaf with `rcgen` and
-call the listener with `reqwest`; the log line of the listener carries `tls=true`.
+With `server.agentListener.tls` (`certFile`, `keyFile`) the agents' port speaks TLS. `src/tls.rs` reads the PEM files before it binds the port,
+and a file it cannot use exits 78 and names the key. It runs each handshake in its own task with a 10-second limit and offers
+`http/1.1`. It asks for no client certificate. Its tests build a CA and a leaf with `rcgen` and call the listener with `reqwest`.
+The start line of the listener carries `tls=true`.
 
 ## The command `owners report`
 
