@@ -13,10 +13,10 @@
   [ADR 0035](../architecture/09-architecture-decisions.md).
 - **Served by:** the orchestrator (a surface). **Used by:** agents whose card lists the extension (adam-rs needs a client side: a model provider whose base URL and key come from the message).
 
-> **Note, 2026-12-05: the person's pick is built elsewhere.** Choosing the model, or the reasoning effort, for a thread
-> or a message is done by [`model-pick/v1`](model-pick-v1.md) and adam's `reasoning/v1`, both built in the orchestrator
-> and the web and served by adam-rs (*verified 2026-12-05* against the adam-rs revision this repository pins,
-> `crates/adam-a2a/src/extensions.rs`). Where this page says the relay "serves the model the person picked", or the
+> **Note, 2026-12-05: the person's pick is built elsewhere.** Two extensions let a person choose the model, or the
+> reasoning effort, for a thread or a message: [`model-pick/v1`](model-pick-v1.md) and adam's `reasoning/v1`. The
+> orchestrator and the web build both, and adam-rs serves them (*verified 2026-12-05* against the adam-rs revision this
+> repository pins, `crates/adam-a2a/src/extensions.rs`). Where this page says the relay "serves the model the person picked", or the
 > web shows a model chip because of it, read that as already covered by those extensions. What stays proposed here is the
 > relay itself: an endpoint per thread for an agent that does not sign its calls. The relay does not replace the pick.
 
