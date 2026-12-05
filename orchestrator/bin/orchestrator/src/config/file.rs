@@ -5693,7 +5693,8 @@ secrets:
             // the parse found what it should have (a parser that finds nothing proves nothing)
             for expected in [
                 "/api",
-                "/agui",
+                "/rpc",
+                "/public",
                 "/mcp",
                 "/oauth2",
                 "/webhooks",

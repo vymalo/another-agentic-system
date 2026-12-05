@@ -167,7 +167,10 @@ describe("the message box follows the session", () => {
     expect(screen.getByText(/Closing… this subagent takes no more messages/)).toBeTruthy();
     expect(screen.getByLabelText("Message")).toBeTruthy();
 
-    // still offered, because it was asked with cancel: false; the dialog has only the stronger way
+    // still offered, because it was asked with cancel: false; the dialog has only the stronger way.
+    // The first dialog has to be gone first: while it unmounts, the page behind it is hidden from the
+    // accessibility tree, and the answer of a procedure can reach the banner before that is over.
+    await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
     fireEvent.click(within(banner()).getByRole("button", { name: "Close planner" }));
     expect(
       within(dialog()).queryByRole("button", { name: "Close when this round ends" }),
