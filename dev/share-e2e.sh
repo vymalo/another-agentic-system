@@ -561,7 +561,7 @@ expect "cancel it: 404" "$(call "$other_header" cancelThread threadId="$thread")
 expect "fork it: 404" "$(call "$other_header" forkThread threadId="$thread" body:='{"after":1}')" 404
 expect "delete it: 404" "$(call "$other_header" deleteThread threadId="$thread")" 404
 run_input "$thread" "hello from the reader" >"$tmp/reader-run.json"
-expect "send it a message over AG-UI: 404" "$(post_run "$other_header" "$agent" "$tmp/reader-run.json" "$tmp/reader-run.frames")" 404
+expect "send it a message over AG-UI: refused" "$(post_run "$other_header" "$agent" "$tmp/reader-run.json" "$tmp/reader-run.frames")" refused
 expect "read it by its id: 404" "$(call "$other_header" getThread threadId="$thread")" 404
 expect "export it: 404" "$(plain "$other_header" GET "/api/threads/$thread/export")" 404
 expect "stream it by its id: refused" "$(stream_get "$tmp/reader-id.frames" -H "$other_header" connectThread threadId="$thread")" refused

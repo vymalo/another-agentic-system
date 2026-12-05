@@ -392,7 +392,7 @@ check "holder: the capabilities of platform-restricted are a 200" \
   "$(status_as "$holder_header" "$tmp/holder.cap" getAgentCapabilities agentId=platform-restricted)" "200"
 holder_thread=$(uuid)
 echo "thread $holder_thread (platform-restricted, as the holder): hi from the holder"
-status=$(status_as "$holder_header" runAgent platform-restricted "$tmp/holder.run" "$(agui_input "$holder_thread" "hi from the holder")")
+status=$(run_as "$holder_header" "$tmp/holder.run" platform-restricted "$(agui_input "$holder_thread" "hi from the holder")")
 check "holder: a run on platform-restricted is accepted" "$status" "200"
 if [ "$status" = 200 ]; then
   check "holder: the thread on platform-restricted is delegated and ends done" "$(wait_state_as "$holder_header" "$holder_thread")" "done"
@@ -408,7 +408,7 @@ for agent in platform-restricted platform-admins platform-malformed; do
 done
 admin_thread=$(uuid)
 echo "thread $admin_thread (platform-admins, as the administrator): hi from the administrator"
-status=$(status_as "$admin_header" runAgent platform-admins "$tmp/admin.run" "$(agui_input "$admin_thread" "hi from the administrator")")
+status=$(run_as "$admin_header" "$tmp/admin.run" platform-admins "$(agui_input "$admin_thread" "hi from the administrator")")
 check "admin: a run on platform-admins, which has no audience, is accepted" "$status" "200"
 if [ "$status" = 200 ]; then
   check "admin: the thread on platform-admins is delegated and ends done" "$(wait_state_as "$admin_header" "$admin_thread")" "done"

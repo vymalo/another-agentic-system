@@ -159,9 +159,10 @@ EOF_RPC_EXTRA
   RPC_STATUS=$(printf '%s' "$_rr_args" | curl "$@" 2>"$_rr_file.err" || true)
   [ -n "$RPC_STATUS" ] || RPC_STATUS=000
   # A procedure writes an absent optional member as `null`; the old routes left it out, and a script reads it so (a member that is
-  # there, or not, is what its jq tests). A success of body or http mode is therefore given without its null members.
-  case $_rr_mode:$RPC_STATUS in
-    body:2?? | http:2??)
+  # there, or not, is what its jq tests). A success of body or http mode is therefore given without its null members, unless RPC_KEEP_NULLS
+  # is set (a script that tests a `null` on purpose, as the price of a model with none).
+  case ${RPC_KEEP_NULLS:+keep}:$_rr_mode:$RPC_STATUS in
+    :body:2?? | :http:2??)
       if jq -c 'walk(if type == "object" then with_entries(select(.value != null)) else . end)' "$_rr_file" >"$_rr_file.sparse" 2>/dev/null; then
         mv "$_rr_file.sparse" "$_rr_file"
       else

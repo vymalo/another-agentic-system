@@ -123,7 +123,7 @@ uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7
 fetch() {
   _fh=$1
   shift
-  RPC_BODY=$tmp/body RPC_HEADERS=$tmp/headers rpc_http -H "$_fh" "$@" || echo 000
+  RPC_KEEP_NULLS=1 RPC_BODY=$tmp/body RPC_HEADERS=$tmp/headers rpc_http -H "$_fh" "$@" || echo 000
 }
 
 # status HEADER PROCEDURE [ARGS...]: the HTTP status of a call with no body wanted.
@@ -323,7 +323,8 @@ check_month() {
     "json private, no-store"
   expect "$1: the prices id is sha256: and sixteen hex digits" \
     "$(jq -r '.prices | test("^sha256:[0-9a-f]{16}$")' "$tmp/body")" "true"
-  jq -S '.prices = "PRICES"' "$tmp/body" >"$tmp/got.json" 2>/dev/null || echo 'null' >"$tmp/got.json"
+  # The answer writes every absent optional as `null`; the expected one keeps only the `null` that means something, a model with no price.
+  jq -S '.prices = "PRICES" | walk(if type == "object" then with_entries(select(.value != null or .key == "price")) else . end)' "$tmp/body" >"$tmp/got.json" 2>/dev/null || echo 'null' >"$tmp/got.json"
   printf '%s' "$expected" | jq -S --arg m "$3" '.month = $m' >"$tmp/want.json"
   if cmp -s "$tmp/got.json" "$tmp/want.json"; then
     ok "$1: the whole answer is the expected one (per model the sum of the two totals, priced, the sandbox priced, the total incomplete)"

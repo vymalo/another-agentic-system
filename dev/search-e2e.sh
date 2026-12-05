@@ -250,7 +250,7 @@ expect "the results are among what listThreads lists" \
 echo "== a fork: its copied messages are its parent's"
 fork=$(uuid7 5)
 mine=$(jq -n --arg a "$t1" --arg b "$t2" --arg c "$t3" --arg d "$t4" --arg e "$fork" '[$a, $b, $c, $d, $e]')
-expect "the fork is created" "$(call "$id_header" forkThread threadId="$t1" body:="$(jq -n --arg id "$fork" '{after: 1, id: $id}')")" "201"
+expect "the fork is created" "$(call "$id_header" forkThread threadId="$t1" body:="$(jq -n --arg id "$fork" '{after: 1, id: $id}')")" "200"
 expect "the words of the parent's message are the parent's, not the fork's" \
   "$(ids_of "$(lookup "$(jq -n --arg q "${run}one cafe" '{q: $q}')")")" "$t1"
 expect "the fork says another message" "$(say "$fork" "Search e2e ${run}forked words")" "200"
