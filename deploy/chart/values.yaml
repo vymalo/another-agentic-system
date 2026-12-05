@@ -278,6 +278,15 @@ orchestrator:
     enabled: false
     # The port, not 8080 (the API) and not `internal.port`. No base path: no edge routes it.
     port: 8082
+    # TLS on the agents' port (`server.agentListener.tls`). An agent refuses plain `http` to any address that is not its own
+    # machine (adam-rs: "plain http to a host that is not this machine sends every request in the clear"), so agents in other
+    # pods need `https`. `secretName` names a Secret of type kubernetes.io/tls in the release's namespace (cert-manager's
+    # `secretName`, for a Certificate whose dnsNames hold the Service's names: `<fullname>-orchestrator`, with the namespace,
+    # `.svc` and `.svc.cluster.local`). It is mounted at /run/secrets/agent-tls and read once at start, so a renewed certificate
+    # takes a restart (`podAnnotations`, or a reloader). With it the agents' thread-tools URL is `https`. The agents must trust the
+    # issuer: that is the agents' side, not this chart's. Empty: plain `http` (no `tls` key is rendered).
+    tls:
+      secretName: ""
   # The platform's agent registry (`agents.registry`, docs/api/config.md; the binary's CompositeRegistry: the agents file's agents first,
   # then the registry's). OFF with an empty `url`: nothing of it is rendered and the configuration has no `registry` key. `url` is the
   # registry service, http or https, with no credential in it; `tokenProperty` is the property of the AWS secret (`externalSecrets.key`)

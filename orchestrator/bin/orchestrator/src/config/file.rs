@@ -37,8 +37,8 @@ use secrecy::SecretString;
 use serde_json::{Map, Value};
 
 use super::{
-    Args, Config, ConfigError, EndpointSettings, InternalSettings, LogFormat, ModelsSettings,
-    Resolved, Surface, flag, number, parse_surfaces,
+    AgentTlsFiles, Args, Config, ConfigError, EndpointSettings, InternalSettings, LogFormat,
+    ModelsSettings, Resolved, Surface, flag, number, parse_surfaces,
 };
 use crate::artifacts::{ArtifactSettings, S3Settings, StoreSettings, UploadLimits};
 use crate::user_tools::UserToolsSettings;
@@ -1675,6 +1675,16 @@ fn project(
         internal: internal_settings(valid)?,
         // The agents' listener (ADR 0122), only when the file has the section.
         agent_listen: agent_listen_of(valid)?,
+        agent_tls: valid
+            .config
+            .server
+            .agent_listener
+            .as_ref()
+            .and_then(|section| section.tls.as_ref())
+            .map(|tls| AgentTlsFiles {
+                cert_file: tls.cert_file.trim().into(),
+                key_file: tls.key_file.trim().into(),
+            }),
         #[cfg(feature = "surface-webhook")]
         webhook_generic: webhook_values(&s.webhook_generic, "WEBHOOK_GENERIC_SECRETS"),
         #[cfg(feature = "surface-webhook")]

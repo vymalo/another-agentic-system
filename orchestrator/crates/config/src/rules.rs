@@ -881,6 +881,16 @@ impl Checker<'_> {
                  so it would silently do nothing",
             );
         }
+        if let Some(tls) = &section.tls {
+            for (key, path) in [("certFile", &tls.cert_file), ("keyFile", &tls.key_file)] {
+                if path.trim().is_empty() {
+                    self.invalid(
+                        format!("server.agentListener.tls.{key}"),
+                        "an empty path: name the PEM file the listener reads at start",
+                    );
+                }
+            }
+        }
         let Ok(addr) = section.listen.parse::<SocketAddr>() else {
             self.invalid(
                 "server.agentListener.listen",

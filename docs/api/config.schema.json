@@ -1554,8 +1554,31 @@
           "default": "0.0.0.0:8082",
           "description": "The socket address to listen on (default `0.0.0.0:8082`). It must differ from `server.listen` and `server.internal.listen`: one process cannot bind two listeners on one address.",
           "type": "string"
+        },
+        "tls": {
+          "$ref": "#/$defs/ServerAgentTls",
+          "description": "Serve the thread tools over TLS: a PEM certificate chain and its private key, read once at start (a renewed certificate takes a restart). Absent: plain `http`, which an agent refuses at an address that is not its own machine, so a deployment whose agents run in other pods sets this and gives `threadTools.url` an `https` address."
         }
       },
+      "type": "object"
+    },
+    "ServerAgentTls": {
+      "additionalProperties": false,
+      "description": "`server.agentListener.tls`: the certificate the agents' listener presents. No client certificate is asked for: the agents authenticate with the grant's token, as before.",
+      "properties": {
+        "certFile": {
+          "description": "The path of the PEM file with the certificate chain, the server's own certificate first.",
+          "type": "string"
+        },
+        "keyFile": {
+          "description": "The path of the PEM file with the private key (PKCS#8, PKCS#1 or SEC1).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "certFile",
+        "keyFile"
+      ],
       "type": "object"
     },
     "ServerCors": {

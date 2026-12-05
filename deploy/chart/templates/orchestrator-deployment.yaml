@@ -186,6 +186,11 @@ spec:
               mountPath: /run/secrets/dac-plane-ca
               readOnly: true
             {{- end }}
+            {{- if include "agentic.agentListener.tlsSecret" . }}
+            - name: agent-tls
+              mountPath: /run/secrets/agent-tls
+              readOnly: true
+            {{- end }}
             {{- if not (include "agentic.artifactsS3" .) }}
             - name: artifacts
               mountPath: /var/lib/orchestrator/artifacts
@@ -276,6 +281,17 @@ spec:
               - key: {{ .key | quote }}
                 path: token
         {{- end }}
+        {{- end }}
+        {{- if include "agentic.agentListener.tlsSecret" . }}
+        - name: agent-tls
+          secret:
+            secretName: {{ include "agentic.agentListener.tlsSecret" . | quote }}
+            defaultMode: 0440
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
         {{- end }}
         {{- if and (include "agentic.dacPlane" .) .Values.orchestrator.dacPlaneProvisioner.ca.existingSecret }}
         {{- with .Values.orchestrator.dacPlaneProvisioner.ca }}

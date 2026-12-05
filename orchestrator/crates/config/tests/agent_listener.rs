@@ -167,3 +167,42 @@ fn a_process_with_no_authenticator_binds_it_to_the_loopback_only() {
         .is_ok()
     );
 }
+
+#[test]
+fn the_listener_may_serve_tls_from_a_certificate_and_a_key() {
+    let server =
+        "  agentListener:\n    tls: { certFile: /etc/tls/tls.crt, keyFile: /etc/tls/tls.key }";
+    let valid = load(&text(server, EDGE), &env()).unwrap();
+    let tls = valid
+        .config
+        .server
+        .agent_listener
+        .unwrap()
+        .tls
+        .expect("the section is read");
+    assert_eq!(tls.cert_file, "/etc/tls/tls.crt");
+    assert_eq!(tls.key_file, "/etc/tls/tls.key");
+}
+
+#[test]
+fn tls_needs_both_files_and_names_no_other_key() {
+    for server in [
+        "  agentListener:\n    tls: { certFile: /etc/tls/tls.crt }",
+        "  agentListener:\n    tls: { keyFile: /etc/tls/tls.key }",
+        "  agentListener:\n    tls: { certFile: /a, keyFile: /b, clientCa: /c }",
+    ] {
+        assert!(load(&text(server, EDGE), &env()).is_err(), "{server}");
+    }
+}
+
+#[test]
+fn an_empty_tls_path_names_its_key() {
+    let server = "  agentListener:\n    tls: { certFile: '', keyFile: /etc/tls/tls.key }";
+    let errors = lines(load(&text(server, EDGE), &env()));
+    assert!(
+        errors
+            .iter()
+            .any(|l| l.starts_with("server.agentListener.tls.certFile: an empty path")),
+        "{errors:?}"
+    );
+}
