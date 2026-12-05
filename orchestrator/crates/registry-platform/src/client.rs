@@ -54,6 +54,9 @@ pub struct PlatformConfig {
     pub max_age: Duration,
     /// Whether to honour `HTTP(S)_PROXY` from the environment, as the A2A client does.
     pub use_system_proxy: bool,
+    /// The wire every listed agent is called on (ADR 0126). `None`: standard A2A when `agent_token` is set
+    /// (a bearer is a standard-wire credential), else the compact signed wire of our own agents.
+    pub wire: Option<orch_ports::Wire>,
 }
 
 impl PlatformConfig {
@@ -67,6 +70,7 @@ impl PlatformConfig {
             timeout: Duration::from_secs(3),
             max_age: Duration::from_secs(60),
             use_system_proxy: true,
+            wire: None,
         }
     }
 
@@ -95,6 +99,13 @@ impl PlatformConfig {
     #[must_use]
     pub fn with_max_age(mut self, max_age: Duration) -> Self {
         self.max_age = max_age;
+        self
+    }
+
+    /// Calls every listed agent on `wire`, whatever the token says.
+    #[must_use]
+    pub fn with_wire(mut self, wire: orch_ports::Wire) -> Self {
+        self.wire = Some(wire);
         self
     }
 
@@ -204,6 +215,8 @@ struct Inner {
     url: Url,
     authorization: Option<HeaderValue>,
     agent_token: Option<String>,
+    /// The wire the listed agents are called on (ADR 0126).
+    wire: orch_ports::Wire,
     max_age: Duration,
     state: Mutex<State>,
     /// Bumped by every fetch that finishes, so a reader that waited for the lock knows that a
@@ -305,6 +318,11 @@ impl PlatformRegistry {
                 http,
                 url,
                 authorization,
+                wire: cfg.wire.unwrap_or(if agent_token.is_some() {
+                    orch_ports::Wire::A2a
+                } else {
+                    orch_ports::Wire::Compact
+                }),
                 agent_token,
                 max_age: cfg.max_age,
                 state: Mutex::new(State::default()),
@@ -499,11 +517,14 @@ impl Inner {
         let agents = items
             .into_iter()
             .map(|item| RegistryEntry {
+                // A bearer means standard A2A (`wire: a2a`); with none the agent is ours, on the compact signed
+                // wire (ADR 0126), which takes no bearer.
                 endpoint: AgentEndpoint::a2a(
                     AgentId::new(item.service),
                     item.href,
                     self.agent_token.clone(),
-                ),
+                )
+                .on_wire(self.wire),
                 name: item.title,
                 tags: item.tags,
                 origin: AgentSource::Registry,

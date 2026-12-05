@@ -2,7 +2,7 @@
 
 use crate::{
     AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentStream, AgentTransport,
-    SendRequest, TaskHandle, TaskSnapshot,
+    PersonStamp, SendRequest, TaskHandle, TaskSnapshot,
 };
 
 /// Which of the two clients an endpoint belongs to. The only place that reads
@@ -74,18 +74,19 @@ impl<A: AgentClient, L: AgentClient> AgentClient for ByTransport<A, L> {
     async fn find_task_by_message(
         &self,
         ep: &AgentEndpoint,
+        person: Option<&PersonStamp>,
         context_id: Option<&str>,
         message_id: &str,
     ) -> Result<Option<String>, AgentError> {
         match route(ep) {
             Route::A2a => {
                 self.a2a
-                    .find_task_by_message(ep, context_id, message_id)
+                    .find_task_by_message(ep, person, context_id, message_id)
                     .await
             }
             Route::Local => {
                 self.local
-                    .find_task_by_message(ep, context_id, message_id)
+                    .find_task_by_message(ep, person, context_id, message_id)
                     .await
             }
         }
@@ -121,6 +122,7 @@ mod tests {
             locale: None,
             pick: None,
             signed_prompt: None,
+            person: None,
         }
     }
 
@@ -128,6 +130,7 @@ mod tests {
         TaskHandle {
             endpoint: ep.clone(),
             task_id: task.to_owned(),
+            person: None,
         }
     }
 
@@ -163,7 +166,7 @@ mod tests {
                 .unwrap()
                 .unwrap();
             assert!(matches!(first.key, IdemKey::Turn(_) | IdemKey::Task(_)));
-            both.find_task_by_message(ep, Some("ctx"), message)
+            both.find_task_by_message(ep, None, Some("ctx"), message)
                 .await
                 .unwrap();
             let task = handle(ep, &first.task_id);

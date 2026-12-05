@@ -86,7 +86,7 @@ impl fmt::Debug for PromptBinding {
 ///
 /// It is not conversation content: no event, frame, step or export holds it. `Debug` shows lengths
 /// and never a value.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SignedPrompt {
     /// The `COSE_Sign1` as base64url, byte for byte.
     pub envelope: PromptSignature,
@@ -96,6 +96,34 @@ pub struct SignedPrompt {
     /// not forwarded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub binding: Option<PromptBinding>,
+    /// The `content` of the AG-UI message the envelope covers, exactly as the person's request carried it
+    /// (a string or an array of parts). The agent recomputes `p` from it, so it goes with the envelope on
+    /// the compact wire (ADR 0126). `None` for a row written before the orchestrator kept it: such a
+    /// prompt is not forwarded on that wire.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<serde_json::Value>,
+    /// The run's `forwardedProps` as the request carried them, `None` when it had none.
+    #[serde(
+        default,
+        rename = "forwardedProps",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub forwarded_props: Option<serde_json::Value>,
+}
+
+impl fmt::Debug for SignedPrompt {
+    /// Lengths and presence, never a value: the envelope and the person's own words stay out of a log line.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SignedPrompt")
+            .field("envelope", &self.envelope)
+            .field("binding", &self.binding)
+            .field("content", &self.content.as_ref().map(|_| "<present>"))
+            .field(
+                "forwarded_props",
+                &self.forwarded_props.as_ref().map(|_| "<present>"),
+            )
+            .finish()
+    }
 }
 
 impl SignedPrompt {
@@ -104,6 +132,21 @@ impl SignedPrompt {
         Self {
             envelope: envelope.into(),
             binding: Some(binding.into()),
+            content: None,
+            forwarded_props: None,
         }
+    }
+
+    /// The same, with the message the envelope covers: its `content` and the run's `forwardedProps`, as the
+    /// request carried them (ADR 0126).
+    #[must_use]
+    pub fn with_message(
+        mut self,
+        content: serde_json::Value,
+        forwarded_props: Option<serde_json::Value>,
+    ) -> Self {
+        self.content = Some(content);
+        self.forwarded_props = forwarded_props.filter(|props| !props.is_null());
+        self
     }
 }

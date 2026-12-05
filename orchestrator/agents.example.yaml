@@ -13,7 +13,10 @@
 #   transport optional: how the orchestrator reaches the agent, `a2a` (the default when the key
 #             is absent) or `local` (hosted in the orchestrator's own process, see below).
 #   cardUrl   a2a only, required: the agent's A2A agent card (https, or http inside the cluster)
-#   tokenEnv  a2a only, optional: the NAME of an environment variable holding the bearer token.
+#   wire      a2a only, optional (ADR 0126): `compact` (the default) calls an agent of ours on the compact signed wire, signed with the
+#             orchestrator's own leaf (`leaf` of the configuration), every call carrying the person's stamp; it takes no bearer. `a2a` is
+#             standard A2A, for an agent that is not ours, with an optional bearer.
+#   tokenEnv  a2a only, `wire: a2a` only, optional: the NAME of an environment variable holding the bearer token.
 #             The variable must be set and non-empty, or the orchestrator refuses to start.
 #   agent     local only, required: the kind of in-process agent (`echo`). A local agent has no
 #             card and no token: `cardUrl` and `tokenEnv` next to `transport: local` are errors.
@@ -37,6 +40,7 @@
   name: Adam
   aliases: [coder]
   cardUrl: https://coder.example.com/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: CODER_A2A_TOKEN
   # gate:
   #   require: [agent-checks, ci]
@@ -51,6 +55,7 @@
 # - id: builder
 #   name: Builder
 #   cardUrl: https://builder.example.com/.well-known/agent-card.json
+#   wire: a2a
 #   tokenEnv: BUILDER_A2A_TOKEN
 #   gate:
 #     require: [verifier]
@@ -58,6 +63,7 @@
 # - id: reviewer
 #   name: Reviewer
 #   cardUrl: https://reviewer.example.com/.well-known/agent-card.json
+#   wire: a2a
 #   tokenEnv: REVIEWER_A2A_TOKEN
 
 # An agent hosted in-process (ADR 0015). It needs a build with the Cargo feature `agent-local`

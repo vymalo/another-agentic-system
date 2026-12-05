@@ -15,4 +15,5 @@
 - id: kagent
   name: kagent
   cardUrl: http://kagent010-control-plane:30083/api/a2a/kagent/hello/.well-known/agent-card.json
+  wire: a2a
   tokenEnv: KAGENT_A2A_TOKEN

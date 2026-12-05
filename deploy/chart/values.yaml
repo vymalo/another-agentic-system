@@ -666,6 +666,10 @@ agents:
   - id: coder
     name: Adam
     cardUrl: "http://coder.{{ .Release.Namespace }}.svc:8080/.well-known/agent-card.json"
+    # `wire` (ADR 0126): `compact` (the default) calls an agent of ours on the compact signed wire with the orchestrator's own
+    # leaf (`orchestrator.leaf.enabled`), every call carrying the person's stamp, and takes no `tokenEnv`; `a2a` is standard A2A with
+    # a bearer, for an agent that is not ours or does not serve the compact wire yet. These two stay on `a2a` until their image does.
+    wire: a2a
     tokenEnv: CODER_A2A_TOKEN
     # The gate verifies only pushed work (ADR 0018, status note of 2026-10-04): a pull request is held to its own
     # checks, a chat that pushes nothing (a question, a demo, a chart shown in the thread) is an answer and ends done.
@@ -674,6 +678,7 @@ agents:
   - id: chat
     name: Chat
     cardUrl: "http://{{ include \"agentic.fullname\" . }}-chat.{{ .Release.Namespace }}.svc:8080/.well-known/agent-card.json"
+    wire: a2a
     tokenEnv: CHAT_A2A_TOKEN
 
 # The chat agent: adam-agent over a folder, rendered by this chart from files/chat/ (instructions.md and subagents/, copies of

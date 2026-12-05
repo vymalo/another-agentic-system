@@ -44,6 +44,7 @@ fn request(ep: &AgentEndpoint, text: &str) -> SendRequest {
         locale: None,
         pick: None,
         signed_prompt: None,
+        person: None,
     }
 }
 
@@ -113,6 +114,7 @@ async fn an_unnamed_text_artifact_is_the_answer_said_once_and_the_poll_says_it_u
         .get_task(&TaskHandle {
             endpoint: ep.clone(),
             task_id: task,
+            person: None,
         })
         .await
         .unwrap();

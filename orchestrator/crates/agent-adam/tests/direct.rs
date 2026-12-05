@@ -88,6 +88,7 @@ fn echo_request() -> SendRequest {
         locale: None,
         pick: None,
         signed_prompt: None,
+        person: None,
     }
 }
 

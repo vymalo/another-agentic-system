@@ -1761,6 +1761,7 @@ async fn sent_and_forgotten(
             locale: None,
             pick: None,
             signed_prompt: None,
+            person: None,
         },
     )
     .await

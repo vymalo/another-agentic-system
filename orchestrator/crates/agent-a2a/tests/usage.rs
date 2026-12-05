@@ -52,6 +52,7 @@ fn request(ep: &AgentEndpoint, text: &str) -> SendRequest {
         locale: None,
         pick: None,
         signed_prompt: None,
+        person: None,
     }
 }
 
@@ -279,6 +280,7 @@ async fn a_resubscribe_activates_it_when_the_card_lists_it() {
     let handle = TaskHandle {
         endpoint: ep.clone(),
         task_id: task,
+        person: None,
     };
     let again = client.resubscribe(&handle).await.unwrap();
     drop(again);

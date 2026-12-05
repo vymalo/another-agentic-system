@@ -281,7 +281,7 @@ for bad in 'orchestrator.languages[0]=en_CM' 'orchestrator.languages[0]=françai
   check "a language value $bad is refused" fails renders --set "$bad"
 done
 check "a language named twice, case-insensitively, is refused" fails renders --set 'orchestrator.languages[0]=en-GB' --set 'orchestrator.languages[1]=EN-gb'
-render --set chat.enabled=false --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN'
+render --set chat.enabled=false --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c' --set 'agents[0].wire=a2a' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN'
 check "without the chat agent: no chat Deployment, database or ExternalSecret" lacks 'another-agentic-chat'
 check "without the chat agent the other four pods remain" count '^kind: Deployment$' 4
 render --set externalSecrets.enabled=false
@@ -290,7 +290,7 @@ render --set networkPolicy.enabled=false
 check "NetworkPolicies can be turned off" lacks '^kind: NetworkPolicy$'
 render --set networkPolicy.ingressControllerNamespace=kube-system
 check "the edge can be limited to the ingress controller's namespace" dhas NetworkPolicy another-agentic-edge 'kubernetes.io/metadata.name: kube-system'
-render --set model.baseUrl= --set chat.enabled=false --set 'orchestrator.tasks.title.model=' --set 'orchestrator.tasks.description.model=' --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN'
+render --set model.baseUrl= --set chat.enabled=false --set 'orchestrator.tasks.title.model=' --set 'orchestrator.tasks.description.model=' --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c' --set 'agents[0].wire=a2a' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN'
 config_of config.yaml "$cfg"
 check "with no model there is no model key mounted and no model-api-key" lacks 'model-api-key|model_api_key'
 check "with no task model the configuration has no tasks" cfg_lacks '^tasks:'
@@ -352,7 +352,7 @@ check "address on: every image is ours by commit or a tag with a digest" images_
 check "address on: the property is a value (a rename is a values change)" sh -c "
   helm template x '$chart' -n a -f '$base' --set model.baseUrl= --set model.baseUrlFromSecret=true --set externalSecrets.properties.modelBaseUrl=other_url | grep -Ec 'property: other_url\$' | grep -qx 1"
 check "address on with the chat agent off: nothing reads it (the orchestrator does not)" sh -c "
-  helm template x '$chart' -n a -f '$base' --set model.baseUrl= --set model.baseUrlFromSecret=true --set chat.enabled=false --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN' | grep -Ec 'property: model_base_url\$' | grep -qx 0"
+  helm template x '$chart' -n a -f '$base' --set model.baseUrl= --set model.baseUrlFromSecret=true --set chat.enabled=false --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c' --set 'agents[0].wire=a2a' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN' | grep -Ec 'property: model_base_url\$' | grep -qx 0"
 check "address on, ExternalSecrets off: none is rendered, the Deployments still name their Secrets" sh -c "
   helm template x '$chart' -n a -f '$base' --set model.baseUrl= --set model.baseUrlFromSecret=true --set externalSecrets.enabled=false > '$sec' &&
   ! grep -Eq '^kind: ExternalSecret\$' '$sec' && ! grep -Eq 'key: model-base-url\$' '$sec' && grep -Eq 'key: MODEL_BASE_URL\$' '$sec'"
@@ -672,7 +672,7 @@ check "db, coder on: still no literal password and no Secret object" sh -c "! gr
 check "db, coder on: still one Cluster object (three databases, one cluster)" nkind Cluster 1
 render -f "$chart/tests/coder-db.values.yaml" --set sharedDatabase.coder.secretName=coder-pg --set externalSecrets.properties.coderDbPassword=other_pw
 check "db, coder on: the Secret's name and the AWS property are values" dhas ExternalSecret coder-pg 'property: other_pw$'
-render -f "$chart/tests/coder-db.values.yaml" --set chat.enabled=false --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN'
+render -f "$chart/tests/coder-db.values.yaml" --set chat.enabled=false --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c' --set 'agents[0].wire=a2a' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN'
 check "db, coder on and the chat agent off: only the coder's role and database remain" sh -c "
   [ \"\$(grep -Ec '^kind: Database\$' '$out')\" -eq 1 ] && ! grep -Eq 'name: agent\$|db-agent' '$out' && grep -Eq '^      - name: coder\$' '$out'"
 render --set externalSecrets.enabled=false -f "$chart/tests/coder-db.values.yaml"
@@ -749,7 +749,7 @@ render --set externalSecrets.enabled=false -f "$chart/tests/coders.values.yaml"
 check "coders, two, ExternalSecrets off: the roles and databases remain, the Secrets are the deployment's own" sh -c "
   [ \"\$(grep -Ec '^kind: Database\$' '$out')\" -eq 3 ] && ! grep -Eq '^kind: ExternalSecret\$' '$out' && grep -Eq '^          name: coder-vymalo-db-uri\$' '$out' &&
   grep -Eq '^          name: coder-stephane-db-uri\$' '$out'"
-render -f "$chart/tests/coders.values.yaml" --set chat.enabled=false --set-json 'agents=[{"id":"coder-vymalo","name":"V","cardUrl":"http://coder-vymalo.x.svc:8080/c","tokenEnv":"CODER_VYMALO_A2A_TOKEN"}]'
+render -f "$chart/tests/coders.values.yaml" --set chat.enabled=false --set-json 'agents=[{"id":"coder-vymalo","name":"V","cardUrl":"http://coder-vymalo.x.svc:8080/c","wire":"a2a","tokenEnv":"CODER_VYMALO_A2A_TOKEN"}]'
 check "coders, two, no chat agent: the coders' roles and databases remain, the agent's go" sh -c "
   [ \"\$(grep -Ec '^kind: Database\$' '$out')\" -eq 2 ] && ! grep -Eq 'name: agent\$|db-agent' '$out' && grep -Eq '^      - name: codervymalo\$' '$out'"
 render
@@ -1011,7 +1011,7 @@ refused "the chat agent with no AWS property for its database password" --set ex
 refused "the coder's database with no AWS property for its password" --set sharedDatabase.coder.enabled=true --set externalSecrets.properties.coderDbPassword=
 refused "sharedDatabase.coder.enabled as a string" --set-string sharedDatabase.coder.enabled=false
 refused "a coder Secret name that is not a Secret name" --set sharedDatabase.coder.enabled=true --set sharedDatabase.coder.secretName=Coder_DB
-check "no chat agent: its database password's property is not asked for" renders --set chat.enabled=false --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN' --set externalSecrets.properties.agentDbPassword=
+check "no chat agent: its database password's property is not asked for" renders --set chat.enabled=false --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c' --set 'agents[0].wire=a2a' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN' --set externalSecrets.properties.agentDbPassword=
 
 # ---- oauth2-proxy's sessions in Redis (README.md, "Sessions in Redis"): cookie by default, redis by values -------------------------
 redis_values="$chart/tests/redis.values.yaml"
@@ -1278,7 +1278,7 @@ check "browser agent on: the agent and the orchestrator read the browser's beare
 check "browser agent on: the orchestrator has the bearer variable" dhas Deployment another-agentic-orchestrator '- name: BROWSER_A2A_TOKEN$'
 config_of agents.yaml "$cfg"
 check "browser agent on: the agents file lists it last, as Browser, by its Service's card" sh -c "
-  [ \"\$(grep -Ec '^  id: ' '$cfg')\" -eq 3 ] && tail -n 4 '$cfg' | grep -Eq '^  id: browser\$' && grep -Eq '^  name: Browser\$' '$cfg' &&
+  [ \"\$(grep -Ec '^  id: ' '$cfg')\" -eq 3 ] && tail -n 5 '$cfg' | grep -Eq '^  id: browser\$' && grep -Eq '^  name: Browser\$' '$cfg' &&
   grep -Eq 'cardUrl: http://another-agentic-browser\.another-agentic-system\.svc:8080/\.well-known/agent-card\.json\$' '$cfg' && grep -Eq 'tokenEnv: BROWSER_A2A_TOKEN\$' '$cfg'"
 doc NetworkPolicy another-agentic-browser > "$sec"
 check "browser agent on: its policy covers ingress and egress" sec_all '^    - Ingress$' '^    - Egress$'
@@ -1332,11 +1332,11 @@ render -f "$br_values" --set 'browser.allowFrom[0].podSelector.matchLabels.app\.
 check "browser agent on: who else may call it is a value (the coder's pods)" dhas NetworkPolicy another-agentic-browser 'app.kubernetes.io/name: coder$'
 render -f "$br_values" --set 'browser.extraEgress[0].ports[0].port=4000' --set 'browser.extraEgress[0].to[0].namespaceSelector.matchLabels.kubernetes\.io/metadata\.name=ai'
 check "browser agent on: more egress is a value (a model gateway in the cluster)" dhas NetworkPolicy another-agentic-browser 'kubernetes.io/metadata.name: ai$'
-render -f "$br_values" --set chat.enabled=false --set-json 'agents=[{"id":"coder","name":"Adam","cardUrl":"http://c/","tokenEnv":"CODER_A2A_TOKEN"}]'
+render -f "$br_values" --set chat.enabled=false --set-json 'agents=[{"id":"coder","name":"Adam","cardUrl":"http://c/","wire":"a2a","tokenEnv":"CODER_A2A_TOKEN"}]'
 check "browser agent on, chat off: the database agent and its role are still there, for the browser" sh -c "
   grep -Eq '^  name: another-agentic-db-agent\$' '$out' && grep -Eq '^      - name: agent\$' '$out' && ! grep -Eq '^  name: another-agentic-chat\$' '$out'"
 check "browser agent on, chat off: the policy lets in no chat" dlacks NetworkPolicy another-agentic-browser 'component: chat$'
-render -f "$br_values" --set-json 'agents=[{"id":"coder","name":"Adam","cardUrl":"http://c/","tokenEnv":"CODER_A2A_TOKEN"},{"id":"chat","name":"Chat","cardUrl":"http://c2/","tokenEnv":"CHAT_A2A_TOKEN"},{"id":"browser","name":"Web","cardUrl":"http://b/","tokenEnv":"BROWSER_A2A_TOKEN"}]'
+render -f "$br_values" --set-json 'agents=[{"id":"coder","name":"Adam","cardUrl":"http://c/","wire":"a2a","tokenEnv":"CODER_A2A_TOKEN"},{"id":"chat","name":"Chat","cardUrl":"http://c2/","wire":"a2a","tokenEnv":"CHAT_A2A_TOKEN"},{"id":"browser","name":"Web","cardUrl":"http://b/","wire":"a2a","tokenEnv":"BROWSER_A2A_TOKEN"}]'
 config_of agents.yaml "$cfg"
 check "browser agent on, already in agents: listed once, as written" sh -c "[ \"\$(grep -Ec '^  id: browser\$' '$cfg')\" -eq 1 ] && grep -Eq '^  name: Web\$' '$cfg'"
 # A port of its own for the sidecar reaches the folder's mcp.json, the sidecar's arguments and the readiness probe.
@@ -1365,7 +1365,7 @@ rm -f "$out.browser-agent-off"
 refused "browser.enabled as a string (the string false would be on)" --set-string browser.enabled=false
 refused "the browser agent with two replicas (a run steps on any worker: another pod's browser)" -f "$br_values" --set browser.replicas=2
 refused "the browser agent with no model endpoint" -f "$br_values" --set model.baseUrl=
-refused "the browser agent with no model name" -f "$br_values" --set chat.model= --set chat.enabled=false --set-json 'agents=[{"id":"coder","name":"Adam","cardUrl":"http://c/","tokenEnv":"CODER_A2A_TOKEN"}]'
+refused "the browser agent with no model name" -f "$br_values" --set chat.model= --set chat.enabled=false --set-json 'agents=[{"id":"coder","name":"Adam","cardUrl":"http://c/","wire":"a2a","tokenEnv":"CODER_A2A_TOKEN"}]'
 refused "the browser agent with no AWS property for the sidecar's bearer" -f "$br_values" --set externalSecrets.properties.obscuraMcpToken=
 refused "the browser agent with no property for its own bearer" -f "$br_values" --set externalSecrets.agentTokens.BROWSER_A2A_TOKEN=
 refused "obscura without a digest" -f "$br_values" --set browser.obscura.image.digest=
@@ -1384,7 +1384,7 @@ refused_saying() {
 refused "browser.chatSubagent as a string" -f "$br_values" --set-string browser.chatSubagent=false
 refused_saying "the chat's browser sub-agent with the browser off (it would call no Service)" "browser.chatSubagent needs browser.enabled" --set browser.chatSubagent=true
 refused_saying "the chat's browser sub-agent with the chat off (nobody would call it)" "browser.chatSubagent needs chat.enabled" \
-  -f "$br_values" --set browser.chatSubagent=true --set chat.enabled=false --set-json 'agents=[{"id":"coder","name":"Adam","cardUrl":"http://c/","tokenEnv":"CODER_A2A_TOKEN"}]'
+  -f "$br_values" --set browser.chatSubagent=true --set chat.enabled=false --set-json 'agents=[{"id":"coder","name":"Adam","cardUrl":"http://c/","wire":"a2a","tokenEnv":"CODER_A2A_TOKEN"}]'
 refused_saying "the chat's browser sub-agent with no property for the browser's bearer (the chat would stop, exit 78)" "browser.chatSubagent needs the browser's bearer" \
   -f "$br_values" --set browser.chatSubagent=true --set externalSecrets.agentTokens.BROWSER_A2A_TOKEN=
 check "the chat's browser sub-agent renders with the browser, the chat and the bearer" renders -f "$br_values" --set browser.chatSubagent=true
@@ -2399,11 +2399,11 @@ check "agents: the coder is shown as Adam, under its id coder and with no aliase
   grep -Eq '^  id: coder\$' '$cfg' && grep -Eq '^  name: Adam\$' '$cfg' && ! grep -Eq 'aliases' '$cfg'"
 check "agents: its card, its token variable and its Service keep the name coder" sh -c "
   grep -Eq 'cardUrl: http://coder\.another-agentic-system\.svc:8080/' '$cfg' && grep -Eq 'tokenEnv: CODER_A2A_TOKEN' '$cfg'"
-refused "an alias that is the agent's own id" --set-json 'agents=[{"id":"chat","name":"Chat","aliases":["chat"],"cardUrl":"http://c/","tokenEnv":"CHAT_A2A_TOKEN"}]'
-refused "an alias that is another agent's id" --set-json 'agents=[{"id":"chat","name":"Chat","aliases":["adam"],"cardUrl":"http://c/","tokenEnv":"CHAT_A2A_TOKEN"},{"id":"adam","name":"Adam","cardUrl":"http://a/","tokenEnv":"CODER_A2A_TOKEN"}]'
-refused "an alias that two agents share" --set-json 'agents=[{"id":"chat","name":"Chat","aliases":["x"],"cardUrl":"http://c/","tokenEnv":"CHAT_A2A_TOKEN"},{"id":"adam","name":"Adam","aliases":["x"],"cardUrl":"http://a/","tokenEnv":"CODER_A2A_TOKEN"}]'
+refused "an alias that is the agent's own id" --set-json 'agents=[{"id":"chat","name":"Chat","aliases":["chat"],"cardUrl":"http://c/","wire":"a2a","tokenEnv":"CHAT_A2A_TOKEN"}]'
+refused "an alias that is another agent's id" --set-json 'agents=[{"id":"chat","name":"Chat","aliases":["adam"],"cardUrl":"http://c/","wire":"a2a","tokenEnv":"CHAT_A2A_TOKEN"},{"id":"adam","name":"Adam","cardUrl":"http://a/","wire":"a2a","tokenEnv":"CODER_A2A_TOKEN"}]'
+refused "an alias that two agents share" --set-json 'agents=[{"id":"chat","name":"Chat","aliases":["x"],"cardUrl":"http://c/","wire":"a2a","tokenEnv":"CHAT_A2A_TOKEN"},{"id":"adam","name":"Adam","aliases":["x"],"cardUrl":"http://a/","wire":"a2a","tokenEnv":"CODER_A2A_TOKEN"}]'
 check "agents: a tool server may name an agent by its alias" renders -f "$ws_values" \
-  --set-json 'agents=[{"id":"adam","name":"Adam","aliases":["coder"],"cardUrl":"http://a/","tokenEnv":"CODER_A2A_TOKEN"},{"id":"chat","name":"Chat","cardUrl":"http://c/","tokenEnv":"CHAT_A2A_TOKEN"}]'
+  --set-json 'agents=[{"id":"adam","name":"Adam","aliases":["coder"],"cardUrl":"http://a/","wire":"a2a","tokenEnv":"CODER_A2A_TOKEN"},{"id":"chat","name":"Chat","cardUrl":"http://c/","wire":"a2a","tokenEnv":"CHAT_A2A_TOKEN"}]'
 
 # ---- A limit per client address at the Ingress (issue #284): `ingress.rateLimit`, off by default ---------------------------------------------------
 # Off: not a trace of it, and the Ingress is what it was (the deployer's annotations as written). On: a Traefik `RateLimit` middleware with the numbers, and
@@ -2965,6 +2965,15 @@ refused_says "orchestrator.serviceAccount.name must be a DNS-1123 name" "an orch
 refused_says "orchestrator.leaf.enabled is false" "utility model calls with no leaf to sign them" --set orchestrator.leaf.enabled=false --set orchestrator.leaf.issuerUrl=
 refused_says "a signing proxy beside the pod" "a signing proxy for utility calls (a loopback address)" --set orchestrator.tasks.baseUrl=http://127.0.0.1:8090/openai/v1
 refused_says "a signing proxy beside the pod" "a signing proxy for utility calls (localhost)" --set orchestrator.tasks.baseUrl=http://localhost:8090/openai/v1
+# ---- The wire of each agent (ADR 0126) -------------------------------------------------------------------------------------------
+render
+check "agents: the chart's own agents are on wire a2a, with their bearer, until their image serves the compact wire" sh -c "awk '/^  agents.yaml:/{a=1} a' '$out' | grep -Eq '^ *wire: a2a\$'"
+agent_json() { printf '%s' "agents=[{\"id\":\"coder\",\"name\":\"Coder\",\"cardUrl\":\"http://c/\",$1}]"; }
+refused_says "wire must be compact or a2a" "an agent on an unknown wire" --set-json "$(agent_json '"wire":"smoke"')"
+refused_says "tokenEnv applies to wire: a2a only" "a compact agent with a bearer" --set-json "$(agent_json '"wire":"compact","tokenEnv":"CODER_A2A_TOKEN"')"
+refused_says "tokenEnv applies to wire: a2a only" "an agent with a bearer and no wire (compact is the default)" --set-json "$(agent_json '"tokenEnv":"CODER_A2A_TOKEN"')"
+refused_says "wire compact needs orchestrator.leaf.enabled" "a compact agent with no leaf" --set-json "$(agent_json '"wire":"compact"')" --set orchestrator.leaf.enabled=false --set 'orchestrator.tasks.baseUrl=' --set 'orchestrator.tasks.title.model=' --set 'orchestrator.tasks.description.model=' --set chat.enabled=false
+check "a compact agent with the leaf on and no bearer renders" renders --set-json "$(agent_json '"wire":"compact"')" --set chat.enabled=false
 # ---- A person's own coder on dac-plane (ADR 0124): off by default, on by values; needs an image built with ORCH_FEATURES=provisioner-dac-plane ----
 dac_values="$chart/tests/dac-plane.values.yaml"
 dacp_values="$chart/tests/dac-plane-property.values.yaml"

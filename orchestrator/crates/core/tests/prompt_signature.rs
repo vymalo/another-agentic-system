@@ -533,3 +533,30 @@ fn the_job_keeps_the_latest_messages_prompt_and_an_unsigned_message_clears_it() 
     let (third, _) = step(&second, &plain_message("three", None));
     assert_eq!(latest(&third), None, "an unsigned message clears it");
 }
+
+/// The message an envelope covers rides with it (ADR 0126): stored and read back as it came, left out of a row
+/// that has none, and never shown by `Debug`.
+#[test]
+fn the_message_an_envelope_covers_is_kept_verbatim_and_never_shown() {
+    let content = serde_json::json!([{"type": "text", "text": "a very private sentence"}]);
+    let props = serde_json::json!({"mode": "plan"});
+    let signed = SignedPrompt::new(ENVELOPE.to_owned(), "binding".to_owned())
+        .with_message(content.clone(), Some(props.clone()));
+    let stored = serde_json::to_value(&signed).unwrap();
+    assert_eq!(stored["content"], content);
+    assert_eq!(stored["forwardedProps"], props);
+    let back: SignedPrompt = serde_json::from_value(stored).unwrap();
+    assert_eq!(back, signed);
+    let shown = format!("{signed:?}");
+    assert!(
+        !shown.contains("private sentence") && !shown.contains("plan") && !shown.contains(ENVELOPE),
+        "{shown}"
+    );
+    // a `null` forwardedProps is none; a row from before the orchestrator kept the message still reads
+    let nulled = SignedPrompt::new(ENVELOPE.to_owned(), "b".to_owned())
+        .with_message(content, Some(serde_json::Value::Null));
+    assert_eq!(nulled.forwarded_props, None);
+    let old: SignedPrompt =
+        serde_json::from_value(serde_json::json!({"envelope": ENVELOPE, "binding": "b"})).unwrap();
+    assert_eq!((old.content, old.forwarded_props), (None, None));
+}

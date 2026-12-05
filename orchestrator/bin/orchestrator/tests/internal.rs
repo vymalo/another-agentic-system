@@ -126,7 +126,7 @@ fn config(scratch: &Scratch) -> PathBuf {
     let agents = scratch.write(
         "agents.yaml",
         &format!(
-            "- id: {AGENT}\n  name: Fake agent\n  cardUrl: http://127.0.0.1:9/card\n  tokenEnv: SMOKE_AGENT_TOKEN\n"
+            "- id: {AGENT}\n  name: Fake agent\n  cardUrl: http://127.0.0.1:9/card\n  wire: a2a\n  tokenEnv: SMOKE_AGENT_TOKEN\n"
         ),
     );
     scratch.write(

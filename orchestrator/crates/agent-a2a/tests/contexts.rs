@@ -41,6 +41,7 @@ fn request(ep: &AgentEndpoint, message: &str, context: Option<&str>) -> SendRequ
         locale: None,
         pick: None,
         signed_prompt: None,
+        person: None,
     }
 }
 
@@ -156,11 +157,15 @@ async fn a_message_sent_with_no_context_is_found_by_its_id() {
     let envs = drain(c.send_stream(request(&ep, "m-lost", None)).await.unwrap()).await;
     let task = envs[0].task_id.clone();
     assert_eq!(
-        c.find_task_by_message(&ep, None, "m-lost").await.unwrap(),
+        c.find_task_by_message(&ep, None, None, "m-lost")
+            .await
+            .unwrap(),
         Some(task)
     );
     assert_eq!(
-        c.find_task_by_message(&ep, None, "m-never").await.unwrap(),
+        c.find_task_by_message(&ep, None, None, "m-never")
+            .await
+            .unwrap(),
         None
     );
 }
