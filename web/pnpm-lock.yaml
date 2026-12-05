@@ -144,8 +144,8 @@ importers:
         specifier: 2.5.14
         version: 2.5.14
       '@cratestack/cli':
-        specifier: 0.22.0
-        version: 0.22.0
+        specifier: 0.23.0
+        version: 0.23.0
       '@playwright/test':
         specifier: 1.56.1
         version: 1.56.1
@@ -552,8 +552,8 @@ packages:
   '@chevrotain/utils@13.2.0':
     resolution: {integrity: sha512-SzKYY68rseOrb9KILVzPsl6SjkQtdWw01SRGB5aCVI5kFcHltQsOYV3JB0Ffst72DgkvHCyDQ0NLwxtmCCf97Q==}
 
-  '@cratestack/cli@0.22.0':
-    resolution: {integrity: sha512-p95o5u4685df6otej7bWud7Rc3QWDjpMIGG4xnSoebJJa5mlwuq1FJBUDpeNM2VsRuGgwjl+qlzQzME6y756vQ==}
+  '@cratestack/cli@0.23.0':
+    resolution: {integrity: sha512-OodG3rB+j7eGRt69Lk8xFYQ8dfLaYT/hgAwjM3fXPV6S7bHwXNakfDfW9TN3cEoxhf+O1I2j7+GNwDSjUiY48w==}
     engines: {node: '>=24'}
     cpu: [x64, arm64]
     os: [darwin, linux, win32]
@@ -5494,7 +5494,7 @@ snapshots:
 
   '@chevrotain/utils@13.2.0': {}
 
-  '@cratestack/cli@0.22.0': {}
+  '@cratestack/cli@0.23.0': {}
 
   '@csstools/color-helpers@6.1.2': {}
 

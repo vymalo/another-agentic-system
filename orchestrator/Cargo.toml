@@ -170,7 +170,7 @@ base64 = "0.22"
 cratestack-cose = "0.17.2"
 # The client facade of CrateStack: `include_client_schema!` and the generated client runtime, with no server framework
 # (ADR 0124). Pinned exactly: the generated client and the schema language move together.
-cratestack = { package = "cratestack-client", version = "=0.22.0" }
+cratestack = { package = "cratestack-client", version = "=0.23.0" }
 # Ed25519 for the signed requests to a tool server (`orch-signed-request`, ADR 0080): already in the tree as rustls'
 # crypto provider, so the crate adds no new library.
 aws-lc-rs = "1.18"

@@ -18,7 +18,7 @@
 //!   the Problem is the `<code>:` that leads the message, and its other members are gone.
 //! - A stream is asked for as `application/cbor-seq` and answered as the SSE the AG-UI route used to
 //!   send, so the readers of the tests stay as they are. An error that comes before the first
-//!   frame (CrateStack 0.22 cannot answer a stream with a status) is answered as the failure above,
+//!   frame (CrateStack 0.23 cannot answer a stream with a status) is answered as the failure above,
 //!   with the status of its RPC code (`invalid_argument` is a 400, `failed_precondition` a 412).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

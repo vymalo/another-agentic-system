@@ -12,7 +12,7 @@ chat API **only** this way since 0.18, a hard cutover.
 ## Where it sits
 
 It depends on [`orch-ports`](../ports/README.md) (the `Principal` it carries) and [`orch-agui-proto`](../agui-proto/README.md)
-(the compact stream it decodes), and on CrateStack's server facade `cratestack-api` 0.22.0 (`db = None`: no database). It does
+(the compact stream it decodes), and on CrateStack's server facade `cratestack-api` 0.23.0 (`db = None`: no database). It does
 **not** depend on [`orch-api`](../api/README.md): `orch-api` depends on it, builds the router of its handlers and hands it in as an
 `axum::Router`.
 
@@ -37,10 +37,10 @@ the JSON body. A `macro_rules!` writes the 48 methods of the generated `Procedur
 - **The answer.** A 2xx JSON body is the output (`{}` for a 202 or a 204, a JSON array for a list). A non-2xx Problem is the
   error of the same status class: 400 and 413 `BadRequest`, 401 and 403 refusals, 404, 406, 409, 412 (and 426), 415, 422
   `Validation`, 429, 503 and 504, a 5xx `Internal`. The Problem's `code` leads the message as `<code>: <detail>`, and is in
-  `details.code` of a 401 or a 403. CrateStack 0.22 carries nothing else of a Problem on an error that is not a 401 or a 403.
+  `details.code` of a 401 or a 403. CrateStack 0.23 carries nothing else of a Problem on an error that is not a 401 or a 403.
 - **The streams.** `runAgent` and the three connects ask the handler for `application/cbor-seq` (ADR 0118, `agui/1`),
   decode its body incrementally (`orch_agui_proto::compact::Decoder`) and yield each item as it arrives: `[1, id, event]` is
-  `AguiFrame{kind: event}`, `[2, seq]` is `{kind: cursor}`, `[6]` is `{kind: keepalive}`. CrateStack 0.22 answers a stream before
+  `AguiFrame{kind: event}`, `[2, seq]` is `{kind: cursor}`, `[6]` is `{kind: keepalive}`. CrateStack 0.23 answers a stream before
   its first item, so a refusal from the handler (a 404, a 409, a 422) is the stream's one item, an error with the code and the
   message, and the HTTP status is 200.
 - **Headers.** Every answer of the signed-in schema is `Cache-Control: private, no-store` (a stream adds `no-transform`, and

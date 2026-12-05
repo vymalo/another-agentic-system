@@ -7,7 +7,7 @@ proposed). There is no hand-written call in this crate. `publish = false`, like 
 
 ## Where it sits
 
-A leaf. It depends on `cratestack-client` 0.22.0 (the client half of CrateStack: the macro, the generated runtime, no
+A leaf. It depends on `cratestack-client` 0.23.0 (the client half of CrateStack: the macro, the generated runtime, no
 server framework) and on no other crate of the workspace. Nothing in the workspace depends on it yet.
 
 | Module | Schema | Holds |

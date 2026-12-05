@@ -467,7 +467,7 @@ async fn a_frame_is_read_whatever_the_chunks_it_arrives_in() {
 
 #[tokio::test]
 async fn a_refusal_before_the_stream_opens_is_the_one_item_of_the_stream() {
-    // CrateStack 0.22 answers a stream with 200 before its first item, so the refusal is the error
+    // CrateStack 0.23 answers a stream with 200 before its first item, so the refusal is the error
     // item the stream ends with (the tag 48900 of its sentinel), carrying the code and the message
     let internal = Router::new().route(
         "/agui/threads/{id}/connect",
