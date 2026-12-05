@@ -3489,6 +3489,17 @@ refused_says "networkPolicy.agentCallers[0].matchLabels must name at least one l
 refused_says "networkPolicy.agentCallers[0].podSelector is not a setting" "agentCallers: a raw peer of before" --set 'networkPolicy.agentCallers[0].podSelector.matchLabels.app=x' --set 'networkPolicy.agentCallers[0].matchLabels.app=x'
 refused_says "networkPolicy.agentCallers[0].namespace must be a Kubernetes namespace name" "agentCallers: a namespace that is not one" --set 'networkPolicy.agentCallers[0].namespace=Not_A_Namespace' --set 'networkPolicy.agentCallers[0].matchLabels.app=x'
 
+render --set orchestrator.agentListener.enabled=true --set orchestrator.agentListener.tls.secretName=agent-listener-tls
+config_of config.yaml "$cfg"
+check "agents' listener with tls: the config names the certificate and the key" cfg_all '^    tls:$' '^      certFile: /run/secrets/agent-tls/tls\.crt$' '^      keyFile: /run/secrets/agent-tls/tls\.key$'
+check "agents' listener with tls: the agents are told https, at the agents' port" cfg_has '^  url: "https://another-agentic-orchestrator\.another-agentic-system\.svc:8082"$'
+check "agents' listener with tls: the pod mounts the Secret read-only" out_all 'secretName: "agent-listener-tls"' '^              mountPath: /run/secrets/agent-tls$'
+render --set orchestrator.agentListener.enabled=true
+config_of config.yaml "$cfg"
+check "agents' listener without tls: no tls key, no mount, http as before" sh -c "! grep -Eq '^    tls:$' \"$cfg\" && ! grep -Eq 'agent-tls' \"$out\" && grep -Eq '^  url: \"http://another-agentic-orchestrator' \"$cfg\""
+refused_says "orchestrator.agentListener.tls.secretName needs orchestrator.agentListener.enabled: true" "agents' listener: a certificate with no listener" --set orchestrator.agentListener.tls.secretName=agent-listener-tls
+refused_says "orchestrator.agentListener.tls.secretName must be a text" "agents' listener: a certificate name that is not text" --set orchestrator.agentListener.enabled=true --set-json 'orchestrator.agentListener.tls.secretName=5'
+
 rm -f "$out.objects"
 
 # ---- The shipped values.yaml --------------------------------------------------------------------------------------------

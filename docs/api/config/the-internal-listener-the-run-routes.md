@@ -79,6 +79,23 @@ here reads one.
 
 - **Required** with `auth.mode` `edge` or `jwt_or_edge` while the `thread-tools` surface is mounted (exit 78 naming
   `server.agentListener`). Refused without that surface: it would serve nothing.
+- **TLS (`server.agentListener.tls`, built 2026-12-05).** An agent refuses plain `http` to an address that is not its own
+  machine (adam-rs, `McpPolicy`), so agents in other pods need `https`. Give the listener a certificate and its key, and the
+  agents an `https` URL they trust the issuer of:
+
+  ```yaml [orchestrator.yaml]
+  server:
+    agentListener:
+      tls: { certFile: /run/secrets/agent-tls/tls.crt, keyFile: /run/secrets/agent-tls/tls.key }
+  threadTools:
+    url: https://orchestrator.platform.svc:8082
+    allowedHosts: ["orchestrator.platform.svc:8082"]
+  ```
+
+  The files are read once, before the port is bound: a file that cannot be used is exit 78 naming the key. The
+  listener asks for no client certificate; the agents still prove themselves with the thread token. A renewed certificate takes a restart.
+  The chart's `orchestrator.agentListener.tls.secretName` mounts a `kubernetes.io/tls` Secret and writes both keys and the
+  `https` URL.
 - **No base path.** `server.basePath` is for routes an edge shares a host for. No edge routes this port, so it serves at
   the root.
 - Only a process that serves routes (`all`, `control-plane`) binds it; a worker that shares the file opens nothing.

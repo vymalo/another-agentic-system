@@ -42,6 +42,12 @@ data:
       # The agents' listener: the thread tools on the Deployment's `agents` port, and on nothing else.
       agentListener:
         listen: {{ printf "0.0.0.0:%d" (int .Values.orchestrator.agentListener.port) | quote }}
+      {{- if include "agentic.agentListener.tlsSecret" . }}
+        # The thread tools over https: the certificate of `orchestrator.agentListener.tls.secretName`, read at start.
+        tls:
+          certFile: /run/secrets/agent-tls/tls.crt
+          keyFile: /run/secrets/agent-tls/tls.key
+      {{- end }}
       {{- end }}
       {{- /* Only with an origin (ADR 0047): the default render has no `cors` key, which the pinned image may not know. */}}
       {{- with .Values.orchestrator.cors.allowedOrigins }}
@@ -281,7 +287,7 @@ data:
              port, under `basePath` like every route there. */}}
       {{- if include "agentic.agentListener" . }}
       {{- $agentPort := int .Values.orchestrator.agentListener.port }}
-      url: {{ printf "http://%s:%d" $self $agentPort | quote }}
+      url: {{ printf "%s://%s:%d" (ternary "https" "http" (not (empty (include "agentic.agentListener.tlsSecret" .))) ) $self $agentPort | quote }}
       secret: { file: /run/secrets/orchestrator/thread-tools-secret }
       allowedHosts:
         - {{ printf "%s:%d" $self $agentPort | quote }}

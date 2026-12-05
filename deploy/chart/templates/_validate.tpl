@@ -730,6 +730,16 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if not (kindIs "bool" $agentListener.enabled) -}}
 {{- fail (printf "orchestrator.agentListener.enabled must be true or false, got %v" $agentListener.enabled) -}}
 {{- end -}}
+{{- $agentTls := $agentListener.tls | default dict -}}
+{{- if not (kindIs "map" $agentTls) -}}
+{{- fail (printf "orchestrator.agentListener.tls must be a map with secretName, got %s" (kindOf $agentTls)) -}}
+{{- end -}}
+{{- if and (hasKey $agentTls "secretName") (not (kindIs "string" $agentTls.secretName)) -}}
+{{- fail (printf "orchestrator.agentListener.tls.secretName must be a text, got %v" $agentTls.secretName) -}}
+{{- end -}}
+{{- if and $agentTls.secretName (not (include "agentic.agentListener" .)) -}}
+{{- fail "orchestrator.agentListener.tls.secretName needs orchestrator.agentListener.enabled: true: the certificate is the agents' listener's, and without that listener nothing would present it" -}}
+{{- end -}}
 {{- if include "agentic.agentListener" . -}}
 {{- $agentPort := $agentListener.port -}}
 {{- if not (and (or (kindIs "int" $agentPort) (kindIs "int64" $agentPort) (kindIs "float64" $agentPort)) (eq (float64 $agentPort) (float64 (int $agentPort))) (ge (int $agentPort) 1) (le (int $agentPort) 65535)) -}}

@@ -324,6 +324,16 @@ impl fmt::Debug for McpSettings {
     }
 }
 
+/// The files of the certificate the agents' listener presents (`server.agentListener.tls`, ADR 0122).
+/// Paths only: `tls::acceptor` reads them at start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentTlsFiles {
+    /// The PEM file with the certificate chain, the server's own certificate first.
+    pub cert_file: String,
+    /// The PEM file with the private key.
+    pub key_file: String,
+}
+
 /// The internal listener of the credential broker's run routes (ADR 0084 decision 5): its own
 /// address, the orchestrator's own bearer token (the bind and the unbind) and one per agent (the
 /// lease). Its `Debug` shows the address and the agent ids, never a token.
@@ -1526,6 +1536,10 @@ pub struct Config {
     /// and nothing else. `None` without the section, and then the thread tools are served on
     /// `listen_addr` with everything else.
     pub agent_listen: Option<SocketAddr>,
+    /// `server.agentListener.tls` (ADR 0122): the files of the certificate the agents' listener
+    /// presents. `None`: plain `http`. Only the paths are held here; the listener reads the files
+    /// at start, so a missing or unreadable one stops the process before it serves.
+    pub agent_tls: Option<AgentTlsFiles>,
     /// `dispatcher.order` (ADR 0066): which due rows a claim takes first. `Fair` from the
     /// environment alone (the key has no variable).
     pub dispatcher_order: orch_ports::ClaimOrder,
@@ -1584,6 +1598,7 @@ impl fmt::Debug for Config {
             .field("history", &self.history)
             .field("internal", &self.internal)
             .field("agent_listen", &self.agent_listen)
+            .field("agent_tls", &self.agent_tls)
             .field("dispatcher_order", &self.dispatcher_order)
             .field("run_binding", &self.run_binding)
             .field("tool_servers", &self.tool_servers)
@@ -2133,6 +2148,7 @@ impl Config {
             history: resolved.history,
             internal: resolved.internal,
             agent_listen: resolved.agent_listen,
+            agent_tls: resolved.agent_tls,
             dispatcher_order: resolved.dispatcher_order,
             run_binding,
         })
@@ -3225,6 +3241,8 @@ struct Resolved {
     internal: Option<InternalSettings>,
     /// `server.agentListener.listen` (ADR 0122).
     agent_listen: Option<SocketAddr>,
+    /// `server.agentListener.tls`.
+    agent_tls: Option<AgentTlsFiles>,
     /// `dispatcher.order` (ADR 0066).
     dispatcher_order: orch_ports::ClaimOrder,
     /// `toolServers`, the public part of each server.

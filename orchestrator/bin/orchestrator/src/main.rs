@@ -20,6 +20,7 @@ mod provisioner_dac_plane;
 mod run_bindings;
 mod search;
 mod secrets;
+mod tls;
 mod usage;
 mod user_tools;
 

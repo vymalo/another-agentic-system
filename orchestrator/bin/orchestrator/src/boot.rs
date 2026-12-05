@@ -746,7 +746,7 @@ async fn run_routes(
 async fn agent_routes(
     cfg: &Config,
     app: &Arc<App<Stack>>,
-) -> anyhow::Result<Option<(TcpListener, Router)>> {
+) -> anyhow::Result<Option<(AgentListener, Router)>> {
     let Some(addr) = cfg.agent_listen else {
         return Ok(None);
     };
@@ -763,11 +763,27 @@ async fn agent_routes(
         api.sse_lifetime,
         cfg,
     )?;
-    let listener = TcpListener::bind(addr)
+    // The certificate is read before the port is bound: a file that cannot be used stops the
+    // process here, naming the key, and not at the first agent's call.
+    let acceptor = cfg
+        .agent_tls
+        .as_ref()
+        .map(crate::tls::acceptor)
+        .transpose()
+        .map_err(|e| ConfigError::Document(vec![e.to_string()]))?;
+    let tcp = TcpListener::bind(addr)
         .await
         .map_err(|source| Fatal::Listen { addr, source })?;
+    let bound = tcp.local_addr().context("agents' listener address")?;
+    let listener = match acceptor {
+        Some(acceptor) => AgentListener::Tls(
+            crate::tls::TlsListener::new(tcp, acceptor).context("agents' TLS listener")?,
+        ),
+        None => AgentListener::Plain(tcp),
+    };
     tracing::info!(
-        addr = %listener.local_addr().context("agents' listener address")?,
+        addr = %bound,
+        tls = matches!(listener, AgentListener::Tls(_)),
         "the agents' listener serves the thread tools, and server.listen does not (ADR 0122)"
     );
     Ok(Some((listener, orch_api::agent_router(vec![routes]))))
@@ -995,6 +1011,27 @@ fn control_plane_router(
     ))
 }
 
+/// The agents' listener: plain, or with TLS (`server.agentListener.tls`).
+enum AgentListener {
+    Plain(TcpListener),
+    Tls(crate::tls::TlsListener),
+}
+
+/// Serves `router` on the agents' listener until `stop` is cancelled, then drains its connections.
+async fn serve_agents(
+    listener: AgentListener,
+    router: Router,
+    stop: CancellationToken,
+) -> Result<(), BoxError> {
+    match listener {
+        AgentListener::Plain(tcp) => serve(tcp, router, stop).await,
+        AgentListener::Tls(tls) => axum::serve(tls, router)
+            .with_graceful_shutdown(stop.cancelled_owned())
+            .await
+            .map_err(|e| Box::new(e) as BoxError),
+    }
+}
+
 /// Serves `router` on `listener` until `stop` is cancelled, then drains its connections.
 async fn serve(
     listener: TcpListener,
@@ -1170,7 +1207,7 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
     let host = match agent_routes {
         Some((listener, router)) => host
             .control_plane("the agents' listener", move |stop| async move {
-                serve(listener, router, stop).await
+                serve_agents(listener, router, stop).await
             }),
         None => host,
     };

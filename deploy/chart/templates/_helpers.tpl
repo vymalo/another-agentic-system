@@ -402,6 +402,8 @@ reference to what the orchestrator's ExternalSecret mounts, never a value.
 {{/* "true" or nothing: whether the agents' listener is on (`orchestrator.agentListener.enabled`, ADR 0122): the thread tools on a port of
      their own, which the agents' pods alone reach and which reads no stamp. */}}
 {{- define "agentic.agentListener" -}}{{- if eq (toString .Values.orchestrator.agentListener.enabled) "true" -}}true{{- end -}}{{- end -}}
+{{/* The Secret (kubernetes.io/tls) of the agents' listener's certificate, or nothing (`orchestrator.agentListener.tls.secretName`): the thread tools over https. */}}
+{{- define "agentic.agentListener.tlsSecret" -}}{{- if and (include "agentic.agentListener" .) .Values.orchestrator.agentListener.tls.secretName -}}{{ .Values.orchestrator.agentListener.tls.secretName }}{{- end -}}{{- end -}}
 {{/* The peers of the orchestrator's NetworkPolicy that are agents (ADR 0122), as list items: this chart's chat and browser agents, and
      `networkPolicy.agentCallers`. Rendered on the agents' port with `orchestrator.agentListener` on, on the API port otherwise; empty
      when there is none, and then the caller renders no rule (a rule with no peer would admit every source). */}}

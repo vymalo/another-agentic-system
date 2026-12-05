@@ -82,7 +82,8 @@ off: `web.enabled: false` and `edge.enabled: false`. Then
 - the orchestrator's NetworkPolicy admits `networkPolicy.bff` — a namespace and the labels of the BFF's pods. It also
   admits each entry of `networkPolicy.callers`, the same shape under any name. The render needs one of the two. It admits the chat
   agent and `networkPolicy.agentCallers` only if their own values say so, and on the agents' port when
-  `orchestrator.agentListener` is on (ADR 0122);
+  `orchestrator.agentListener` is on (ADR 0122). `orchestrator.agentListener.tls.secretName` names a `kubernetes.io/tls` Secret that the
+  agents' port presents (`server.agentListener.tls`, mounted at `/run/secrets/agent-tls`), and the agents are then given an `https` URL;
 - `auth` is the BFF's own token: `userClaim: sub`, `audiences: [orchestrator]` (the audience the deployment's identity provider issues for this API),
   and `rolesClaim` as before (`agentic_roles`). The person is the token's subject; the token rules are those of
   [ADR 0033](../../docs/architecture/09-architecture-decisions.md), amended 2026-11-24 for this case;

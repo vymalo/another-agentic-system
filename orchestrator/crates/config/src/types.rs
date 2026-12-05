@@ -620,6 +620,23 @@ pub struct ServerAgentListener {
     /// address.
     #[serde(default = "default_agent_listen")]
     pub listen: String,
+    /// Serve the thread tools over TLS: a PEM certificate chain and its private key, read once at
+    /// start (a renewed certificate takes a restart). Absent: plain `http`, which an agent refuses
+    /// at an address that is not its own machine, so a deployment whose agents run in other pods
+    /// sets this and gives `threadTools.url` an `https` address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tls: Option<ServerAgentTls>,
+}
+
+/// `server.agentListener.tls`: the certificate the agents' listener presents. No client
+/// certificate is asked for: the agents authenticate with the grant's token, as before.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ServerAgentTls {
+    /// The path of the PEM file with the certificate chain, the server's own certificate first.
+    pub cert_file: String,
+    /// The path of the PEM file with the private key (PKCS#8, PKCS#1 or SEC1).
+    pub key_file: String,
 }
 
 /// The internal listener the run routes are served on (ADR 0084 decision 5): its own address, the
