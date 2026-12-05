@@ -197,7 +197,9 @@ expect "and the offset is the one of the {{" "$(field .details.offset)" 3
 refuse "an images question" \
   '{"name":"x","title":"T","body":"{{p}}","variables":[{"id":"p","question":"P?","type":"images","options":[{"value":"a","label":"A"},{"value":"b","label":"B"}]}]}' 400 bad_variable
 refuse "the same name again" "$(jq -n --arg name "$name" '{name: $name, title: "T", body: "x"}')" 409 name_taken
-refuse "a body that is not JSON" 'not json' 400 bad_request
+# A body that is not JSON cannot go through the helper, which builds the arguments with jq: it is posted as it is.
+expect "a body that is not JSON: status" \
+  "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 -X POST "$base/rpc/procedure.createPrompt" -H "$owner" -H 'content-type: application/json' --data 'not json')" 400
 # "a media type that is not JSON is 415" is gone: the body of a procedure is a member of a JSON object, never a media type of its own.
 
 echo "== revisions"
