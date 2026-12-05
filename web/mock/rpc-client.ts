@@ -9,24 +9,23 @@ import { argsOf, procedureOf, ROUTES } from "./rpc-routes";
  * refusal, SSE for a stream). What is not a procedure (the export, a download, the mock's own routes) is sent as it is.
  *
  * What a procedure does not keep shows as it is: a success is 200 (it was 201, 202 or 204), and a problem has a `code`, a
- * `detail` and a `status`, and none of the other members.
+ * `detail` and a `status`, and its other members are the `details` of the error.
  */
 
 const SEQUENCE = "application/cbor-seq";
 const ERROR_TAG = [0xd9, 0xbf, 0x04];
 
-type RpcError = { code?: string; message?: string; details?: { code?: string } };
+type RpcError = { code?: string; message?: string; details?: Record<string, unknown> };
 
 /** The old problem an RPC error says: `<code>: <detail>` leads the message, and 401 and 403 carry the code in `details`. */
 export function problemOf(status: number, error: RpcError): Record<string, unknown> {
   const message = typeof error.message === "string" ? error.message : "";
   const lead = /^([a-z][a-z0-9_]*): ([\s\S]*)$/.exec(message);
-  const code = error.details?.code ?? lead?.[1];
-  const detail =
-    lead && (error.details?.code === undefined || error.details.code === lead[1])
-      ? lead[2]
-      : message;
-  return { title: error.code ?? "error", status, detail, ...(code ? { code } : {}) };
+  const inDetails = typeof error.details?.code === "string" ? error.details.code : undefined;
+  const code = inDetails ?? lead?.[1];
+  const detail = lead && (inDetails === undefined || inDetails === lead[1]) ? lead[2] : message;
+  const { code: _code, ...extras } = error.details ?? {};
+  return { ...extras, title: error.code ?? "error", status, detail, ...(code ? { code } : {}) };
 }
 
 /** The status a CrateStack code stands for (an item of a stream carries no status of its own). */

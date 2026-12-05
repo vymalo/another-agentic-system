@@ -209,7 +209,10 @@ async function main() {
     const hostile = await call("POST", `${edge}/public/rpc/procedure.getPublicAuth`, { headers: { ...rpcHeaders, authorization: "Bearer not-a-token", "x-auth-request-email": "admin@example.com" }, body: "{}" });
     expect("... the same with a bogus Authorization and an identity header (the edge strips both: it does not matter who asks)", hostile.status === 200 && hostile.json?.issuer === config.issuer, brief(hostile));
     const get = await call("GET", `${edge}/public/rpc/procedure.getPublicAuth`);
-    expect("... a GET is not part of the public route (it falls to the sign-in or to no route: 401, 404 or 405)", get.status === 401 || get.status === 405 || get.status === 404, brief(get));
+    // /public/rpc/* is POST only at the edge: a GET falls to the catch-all, which is behind sign-in (a browser is sent to /oauth2/start, a 302 that
+    // serves nothing), or to no route. Never a 200.
+    const signIn = get.status === 302 && String(get.headers.get("location") ?? "").startsWith("/oauth2/start");
+    expect("... a GET is not part of the public route (it falls to the sign-in or to no route: a redirect to /oauth2/start, 401, 404 or 405)", signIn || get.status === 401 || get.status === 405 || get.status === 404, brief(get) + ` location=${get.headers.get("location") ?? ""}`);
   }
 
   const redirectUri = process.env.REDIRECT_URI ?? `${origin}/auth/callback`;

@@ -3300,7 +3300,11 @@ export function createMockServer(options: MockOptions = {}): http.Server {
               turns: limit ?? Math.min(config?.pageTurns ?? 20, limits.maxTurns),
             };
     const calls = historyCalls.get(thread.id) ?? [];
-    calls.push(url.search.replace(/^\?/, ""));
+    // in the order the page's arguments are named (the forwarder writes them in the schema's order, `before` first)
+    const asked = ["limit", "before", "since", "after"].flatMap((name) =>
+      url.searchParams.has(name) ? [`${name}=${url.searchParams.get(name)}`] : [],
+    );
+    calls.push(asked.join("&"));
     historyCalls.set(thread.id, calls);
     const answer = () => {
       const failing = historyFails.get(thread.id);

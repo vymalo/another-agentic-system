@@ -13,8 +13,8 @@ import { type Absent, NULLABLE_MEMBERS } from "./types";
  * - A call answers `{ data, error, response }`, the shape the app's hooks have always read (`Outcome`): an RPC error is an
  *   `ApiProblem` in `error` and its HTTP status in `response.status`, and a call that could not be made at all (the
  *   network, a malformed answer) throws. A success is always `200` and says no more: the status of a success carries
- *   nothing (it was `201`, `202` or `204`), a refusal carries what CrateStack keeps of a problem (its `code` and
- *   `detail`), not the members the old problem had (`at`, `offset`, `question`, `rule`, `limit`, ...), and no header.
+ *   nothing (it was `201`, `202` or `204`), a refusal carries the `code` and `detail` of a problem and its other members
+ *   (`at`, `offset`, `question`, `rule`, `limit`, ...) as `details`, which `problemOfBody` reads back as members, and no header.
  * - CrateStack writes an optional member that is absent as `null`. The app reads it as absent, as it always did, so
  *   `absent()` takes the `null` members of every typed object out of an answer; a free-form JSON member is left whole,
  *   and so are the few members whose `null` is an answer (`NULLABLE_MEMBERS`).
@@ -38,6 +38,19 @@ export type ApiProblem = {
   /** CrateStack's own code (`not_found`, `conflict`, ...). */
   rpcCode: string;
   details?: unknown;
+  /** The other members of the old problem, which the error carries as `details` (CrateStack 0.23.1): where the fault is. */
+  at?: string;
+  offset?: number;
+  question?: string;
+  rule?: string;
+  offered?: unknown;
+  limit?: number;
+  inUse?: number;
+  max?: number;
+  reason?: string;
+  minClientVersion?: string;
+  /** Any other member of `details`, as sent. */
+  [member: string]: unknown;
 };
 
 export type Outcome<T> =
@@ -65,6 +78,9 @@ const STATUS_OF: Readonly<Record<string, number>> = {
   deadline_exceeded: 504,
   internal: 500,
 };
+
+/** The members of a problem that an RPC error does not carry as details. */
+const EDGE_MEMBERS: ReadonlySet<string> = new Set(["type", "title", "status", "detail", "code"]);
 
 /** The code CrateStack uses for an answer's status, for a problem the edge wrote (see `asRpcError`). */
 function rpcCodeOf(status: number): string {
@@ -95,7 +111,12 @@ export function problemOfBody(
   const code = inDetails ?? lead?.[1];
   const detail =
     lead && (inDetails === undefined || inDetails === lead[1]) ? lead[2] : body.message;
+  // the members of the old problem other than its code are the members of `details`: read them back as members
+  const extras = isRecord(body.details)
+    ? Object.fromEntries(Object.entries(body.details).filter(([member]) => member !== "code"))
+    : {};
   return {
+    ...extras,
     status,
     ...(code ? { code } : {}),
     detail: detail ?? body.message,
@@ -203,6 +224,12 @@ async function asRpcError(res: Response, codec: chatApi.CratestackRpcCodec): Pro
       : typeof problem.title === "string"
         ? problem.title
         : `status ${res.status}`;
+  // the other members of the problem (`at`, `offset`, ...) are the details, with its code
+  const details: Record<string, unknown> = {};
+  for (const [member, value] of Object.entries(problem)) {
+    if (!EDGE_MEMBERS.has(member)) details[member] = value;
+  }
+  if (code) details.code = code;
   const headers = new Headers(res.headers);
   headers.set("content-type", codec.contentType);
   headers.delete("content-length");
@@ -210,7 +237,7 @@ async function asRpcError(res: Response, codec: chatApi.CratestackRpcCodec): Pro
     codec.encode({
       code: rpcCodeOf(res.status),
       message: code ? `${code}: ${words}` : words,
-      ...(code ? { details: { code } } : {}),
+      ...(Object.keys(details).length > 0 ? { details } : {}),
     }),
     { status: res.status, statusText: res.statusText, headers },
   );

@@ -56,11 +56,15 @@ const CODES: Readonly<Record<number, string>> = {
   504: "deadline_exceeded",
 };
 
-export type RpcErrorBody = { code: string; message: string; details?: { code: string } };
+export type RpcErrorBody = { code: string; message: string; details?: Record<string, unknown> };
+
+/** The members of a problem that an RPC error does not carry as details. */
+const PROBLEM_MEMBERS = new Set(["type", "title", "status", "detail", "code"]);
 
 /**
  * What CrateStack keeps of an old problem: its `code` leads the message (`<code>: <detail>`), and is in `details.code` of a
- * 401 and a 403. The other members of the problem (`at`, `offset`, `question`, `rule`, `limit`, ...) and its headers are gone.
+ * 401 and a 403. The other members of the problem (`at`, `offset`, `question`, `rule`, `limit`, ...) are the `details` of
+ * every error (CrateStack 0.23.1, `orch-rpc`). Its headers are gone.
  */
 export function rpcError(status: number, problem: unknown): RpcErrorBody {
   const p = (typeof problem === "object" && problem !== null ? problem : {}) as Record<
@@ -74,10 +78,15 @@ export function rpcError(status: number, problem: unknown): RpcErrorBody {
         ? p.title
         : `status ${status}`;
   const code = typeof p.code === "string" && p.code !== "" ? p.code : undefined;
+  const details: Record<string, unknown> = {};
+  for (const [member, value] of Object.entries(p)) {
+    if (!PROBLEM_MEMBERS.has(member)) details[member] = value;
+  }
+  if (code && (status === 401 || status === 403)) details.code = code;
   return {
     code: CODES[status] ?? (status >= 500 ? "internal" : "failed_precondition"),
     message: code ? `${code}: ${words}` : words,
-    ...(code && (status === 401 || status === 403) ? { details: { code } } : {}),
+    ...(Object.keys(details).length > 0 ? { details } : {}),
   };
 }
 
