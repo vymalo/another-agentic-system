@@ -47,7 +47,7 @@ shorter than 32 bytes, a key of `agents` that is not an agent id, and two caller
 orchestrator's first, so one caller would answer as another).
 
 **What is not here:** today's caller authentication is one static token per caller (`SharedTokens`), not a TokenReview of the
-service-account token or mTLS; the model keys are the deployment's configuration, not a vault; and the routes are absent from
+service-account token or mTLS. The model keys are the deployment's configuration, not a vault. The routes are absent from
 `orchestrator/schema/chat.cstack` on purpose. S9 brings the injector's own identity scheme, and the deployment of the vault. The chart's
 `orchestrator.internal` values are what turn the section on ([`deploy/chart/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-run-routes-adr-0084-cards-anr-378-and-anr-578)).
 

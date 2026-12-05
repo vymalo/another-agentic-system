@@ -27,9 +27,9 @@ The page size of `listTeams` is its own `limit` (50).
 
 ## A preset
 
-`TeamInput` ([`chat.cstack`](../../orchestrator/schema/chat.cstack)): `name` (`^[a-z0-9][a-z0-9-]{0,31}$`, unique for the caller), `title` (1 to 120 characters, no controls or
-edge spaces), `lead` (the **name** of a member: two members may be the same agent, so an agent id would not say who leads), `members`, `charter`,
-`maxHandoffs`, `handoffApproval` (`"ask"`, `"auto"` or `{"after": {"seconds": 5..600}}`; default `"ask"`), `checkpoints` (`after`: member names;
+`TeamInput` ([`chat.cstack`](../../orchestrator/schema/chat.cstack)) has these members. `name` (`^[a-z0-9][a-z0-9-]{0,31}$`, unique for the caller). `title` (1 to 120 characters, no controls or
+edge spaces). `lead` (the **name** of a member: two members may be the same agent, so an agent id would not say who leads). Then `members`, `charter`,
+`maxHandoffs`, `handoffApproval` (`"ask"`, `"auto"` or `{"after": {"seconds": 5..600}}`, default `"ask"`). Then `checkpoints` (`after`: member names;
 `beforePullRequest`), `pushTokens` and `summary`. **Zero is not "the default"**: `maxHandoffs: 0` is `bad_max_handoffs`. A member is `name` (as a team's
 member name), `target` (`agentId`, optional `release`), `role` (at most 280 characters) and `history` (`agent-keeps`, the default, or
 `orchestrator-sends`). A preset read back is the input, `id` (`t-` and 12 of `a-z0-9`), `revision` and `updatedAt`.

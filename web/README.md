@@ -88,34 +88,22 @@ Playwright uses the browser Playwright pins (`@playwright/test` is pinned exactl
 
 ## The API: CrateStack RPC
 
-The orchestrator serves the chat API only as CrateStack RPC ([ADR 0125](../docs/architecture/09-architecture-decisions.md)):
-`POST /rpc/procedure.<name>` behind the identity layer and `POST /public/rpc/procedure.<name>` without it, described by
-`../orchestrator/schema/chat.cstack` and `public.cstack`. Nothing of the clients is committed. `pnpm gen:api` runs
+The orchestrator serves the chat API only as CrateStack RPC ([ADR 0125](../docs/architecture/09-architecture-decisions.md)). That is `POST /rpc/procedure.<name>` behind the identity layer and `POST /public/rpc/procedure.<name>` without it. `../orchestrator/schema/chat.cstack` and `public.cstack` describe them. Nothing of the clients is committed. `pnpm gen:api` runs
 `cratestack generate-typescript` (`@cratestack/cli`, pinned in `package.json`) on each schema into `src/lib/api/generated/`, and
 `dev`, `build`, `typecheck` and `test` run it first.
 
 - **Calls** (`src/lib/api/rpc.ts`, `client.ts`): `api.getThread({ threadId })` answers `{ data, error, response }`, as the hooks
-  have always read it. A refusal is an `ApiProblem` (`status`, the old `code`, `detail`); a success is always 200. What the
-  RPC error does not carry is gone: the members of the old problem other than `code` (`at`, `offset`, `question`, `rule`,
-  `limit`, ...) and the headers of a handler's answer (`Retry-After`, `Location`, `ETag`). CrateStack writes an absent optional as
+  have always read it. A refusal is an `ApiProblem` (`status`, the old `code`, `detail`); a success is always 200. What the RPC error does not carry is gone. That is the members of the old problem other than `code` (`at`, `offset`, `question`, `rule`, `limit`, ...). It is also the headers of a handler's answer (`Retry-After`, `Location`, `ETag`). CrateStack writes an absent optional as
   `null`; the app reads it as absent (`absent()`), except the few members whose `null` is an answer (`NULLABLE_MEMBERS`).
-- **Streams** (`apiFrames`): `runAgent` and the connects answer a sequence of CBOR items (`AguiFrame`: an event with the `id` that
-  closes its group, a cursor, a keep-alive), read one at a time as the bytes arrive (`application/cbor-seq`). The request is JSON,
-  the items are CBOR (`stream-codec.ts`, pure JavaScript: the browser build of `@cratestack/cbor` is WebAssembly, which the page's
-  content security policy does not allow). A refusal before the stream opens is its one item, an `RpcRefusal` here.
+- **Streams** (`apiFrames`): `runAgent` and the connects answer a sequence of CBOR items. Each item is an `AguiFrame`: an event with the `id` that closes its group, a cursor, or a keep-alive. They are read one at a time as the bytes arrive (`application/cbor-seq`). The request is JSON and the items are CBOR. `stream-codec.ts` is pure JavaScript, because the browser build of `@cratestack/cbor` is WebAssembly, which the page's content security policy does not allow. A refusal before the stream opens is its one item, an `RpcRefusal` here.
   `ThreadAgent` feeds `frame.event` to the same AG-UI handling as before and resumes with `lastEventId` = the `id` of the last group.
 - **Auth**: the requests go through the same authenticated `fetch`; the DPoP proof binds `POST` and `/rpc/procedure.<name>`.
 - **Still plain HTTP**: `GET /api/threads/{id}/export`, the artifact downloads, `POST /api/threads/{id}/attachments`.
-- **The mock** (`mock/`) serves the procedures through the same route table as the orchestrator's forwarder
-  (`mock/rpc-routes.ts`, held to `registry.rs` and to the schemas by `mock/routes.test.ts`), and its tests are held to the schemas
-  (`mock/cstack-schema.ts`).
+- **The mock** (`mock/`) serves the procedures through the same route table as the orchestrator's forwarder. `mock/rpc-routes.ts` is held to `registry.rs` and to the schemas by `mock/routes.test.ts`. Its tests are held to the schemas too (`mock/cstack-schema.ts`).
 
 ## System tests
 
-`pnpm test:e2e:system` runs the UI in Chromium against the **real orchestrator** (no mock of the
-API): the `orchestrator` binary on Postgres, two scripted A2A agents from `orch-fake-agent`
-(a test-only binary of the orchestrator workspace), and the production build of this app with
-`/rpc/*`, `/public/rpc/*` and `/api/*` rewritten to the orchestrator. Identity plays oauth2-proxy: the browser
+`pnpm test:e2e:system` runs the UI in Chromium against the **real orchestrator**, with no mock of the API. It uses the `orchestrator` binary on Postgres, and two scripted A2A agents from `orch-fake-agent` (a test-only binary of the orchestrator workspace). It uses the production build of this app, with `/rpc/*`, `/public/rpc/*` and `/api/*` rewritten to the orchestrator. Identity plays oauth2-proxy: the browser
 context sends `X-Auth-Request-Email` and the orchestrator runs without `AUTH_DEV_USER`.
 
 ```sh

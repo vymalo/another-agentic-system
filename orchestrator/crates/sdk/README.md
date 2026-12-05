@@ -1,14 +1,10 @@
 # orch-sdk
 
-The Rust client of the orchestrator's chat API. It is generated, not written: a CrateStack schema in
-[`orchestrator/schema`](../../schema) says what an operation takes and answers, and `include_client_schema!` turns it
-into types and a typed client at compile time ([ADR 0125](../../../docs/architecture/09-architecture-decisions.md),
-proposed). There is no hand-written call in this crate. `publish = false`, like the rest of the workspace.
+The Rust client of the orchestrator's chat API. It is generated, not written. A CrateStack schema in [`orchestrator/schema`](../../schema) says what an operation takes and answers. `include_client_schema!` turns it into types and a typed client at compile time ([ADR 0125](../../../docs/architecture/09-architecture-decisions.md), proposed). There is no hand-written call in this crate. `publish = false`, like the rest of the workspace.
 
 ## Where it sits
 
-A leaf. It depends on `cratestack-client` 0.23.0 (the client half of CrateStack: the macro, the generated runtime, no
-server framework) and on no other crate of the workspace. Nothing in the workspace depends on it yet.
+A leaf. It depends on `cratestack-client` 0.23.0, the client half of CrateStack (the macro and the generated runtime, no server framework). It depends on no other crate of the workspace. Nothing in the workspace depends on it yet.
 
 | Module | Schema | Holds |
 |---|---|---|
@@ -51,16 +47,14 @@ The convention is the same for every operation, so a forwarder can turn the argu
 - a **path parameter** is an argument with its OpenAPI name (`threadId`, `token`, `agentId`);
 - a **query parameter** is an optional argument with its OpenAPI name (`limit`, `cursor`, `before`);
 - the **JSON body** is one argument, `body`;
-- a **header** the operation reads is an optional argument: `promptUserSignature` is `Prompt-User-Signature` (the person's
-  prompt envelope, a `COSE_Sign1` as base64url, of `runAgent`, `forkThread` and `startChildSession`) and `lastEventId` is `Last-Event-ID`.
+- a **header** the operation reads is an optional argument. `promptUserSignature` is `Prompt-User-Signature`: the person's prompt envelope, a `COSE_Sign1` as base64url, of `runAgent`, `forkThread` and `startChildSession`. `lastEventId` is `Last-Event-ID`.
 
 The output is the 2xx body. An operation that answers no body (a 202 or a 204) answers `NoContent`, which is `{}`.
 
 ## The streams
 
 `runAgent`, `connectThread`, `connectSharedThread` and `connectPublicSharedThread` return a stream of `AguiFrame`:
-`{ kind, id?, seq?, event? }`. It mirrors the compact stream of ADR 0118: `kind: event` carries an AG-UI `event` and, for a
-resume point, its `id`; `kind: cursor` carries the `seq` where the log ends; `kind: keepalive` carries nothing. The
+`{ kind, id?, seq?, event? }`. It mirrors the compact stream of ADR 0118. `kind: event` carries an AG-UI `event` and, for a resume point, its `id`. `kind: cursor` carries the `seq` where the log ends. `kind: keepalive` carries nothing. The
 three list operations (`listAgents`, `listToolServers`, `listThreads`) also return a list, as the REST API does.
 
 ## What a schema cannot say
@@ -80,8 +74,6 @@ The generated types read and write the JSON of the REST API with these exception
 
 `cargo test -p orch-sdk`:
 
-- `tests/schema.rs`: the procedures of both schemas are exactly the 48 operations of the list in the test, the four streams
-  are the four AG-UI operations, the server's route tables (`orch_rpc::CHAT`, `orch_rpc::PUBLIC`) name exactly these procedures, and the four streams are the ones it asks for as `application/cbor-seq`,
-  and a client (also with compact keys) is built against `http://localhost:1` without sending anything.
+- `tests/schema.rs`: the procedures of both schemas are exactly the 48 operations of the list in the test. The four streams are the four AG-UI operations. The server's route tables (`orch_rpc::CHAT`, `orch_rpc::PUBLIC`) name exactly these procedures, and ask for the four streams as `application/cbor-seq`. A client (also with compact keys) is built against `http://localhost:1` without sending anything.
 - `tests/wire.rs`: the examples of the chat API read into the generated types and write back unchanged, and the points above
   are pinned.

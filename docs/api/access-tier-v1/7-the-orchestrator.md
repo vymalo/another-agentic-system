@@ -74,17 +74,11 @@ auth:
 ```
 
 `auth.roles.<role>.maxTier` is one of the four. Absent: no cap, so the built-in `user` and `admin` can pick any tier the agent
-honours. The cap of a person for an agent is the highest cap of **the roles that let them invoke that agent**, and none when one of
-those has none ([`config.md`](../config/roles-and-permissions.md#roles-and-permissions) unions roles the same way): a role that cannot invoke the agent
+honours. The cap of a person for an agent is the highest cap of **the roles that let them invoke that agent**. It is none when one of
+those has none ([`config.md`](../config/roles-and-permissions.md#roles-and-permissions) unions roles the same way). A role that cannot invoke the agent
 neither lifts nor sets it. `maxTier` on a role that holds no `agent.invoke` is refused at startup, as `scope` and `agents` are: it
 would do nothing. A value outside the four is exit 78, naming the key. It is not a permission: it is a ceiling, so it is
-not in the `permissions` list. `GET /api/me` gains `maxTier`, a hint for the screen and never a check, over the roles that let the
-person invoke any agent and absent when there is no cap ([`chat.cstack`](../../../orchestrator/schema/chat.cstack)); for a person whose roles differ by agent it
-can be higher than their cap for one agent, so **the web does not draw its chip from it**: the capabilities document of the selected
-agent carries the cap **for that agent** beside its offer, `custom[<uri>] = {tiers, default, maxTier?}` (`maxTier` is the highest tier
-the person asking may use of this agent, absent when no role of theirs caps it), and the orchestrator decides. It checks the cap each time it writes a message
-([section 6](5-the-agent-s-duties.md#6-the-orchestrators-own-messages-and-sub-agents)); it keeps no default cap: a role without `maxTier` has none
-(settled 2026-10-11 on the owner's direction, awaiting their confirmation).
+not in the `permissions` list. `GET /api/me` gains `maxTier`, a hint for the screen and never a check. It is over the roles that let the person invoke any agent, and absent when there is no cap ([`chat.cstack`](../../../orchestrator/schema/chat.cstack)). A person's roles may differ by agent. Then it can be higher than their cap for one agent, so **the web does not draw its chip from it**. The capabilities document of the selected agent carries the cap **for that agent** beside its offer. That is `custom[<uri>] = {tiers, default, maxTier?}`. `maxTier` is the highest tier the person asking may use of this agent. It is absent when no role of theirs caps it. The orchestrator decides. It checks the cap each time it writes a message ([section 6](5-the-agent-s-duties.md#6-the-orchestrators-own-messages-and-sub-agents)). It keeps no default cap: a role without `maxTier` has none (settled 2026-10-11 on the owner's direction, awaiting their confirmation).
 
 **The web** draws a chip beside the tools picker in the composer's toolbar, and only when the selected agent's capabilities
 document has `custom[<uri>]`. Hidden otherwise: no disabled control, no placeholder, no fake setting. Its rules:

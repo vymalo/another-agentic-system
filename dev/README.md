@@ -72,12 +72,11 @@ dev/export-thread.sh <thread-id>              # writes thread-<thread-id>.json h
 dev/export-thread.sh <thread-id> chat.json    # or name the file ("-" writes it to stdout)
 ```
 
-The file is `GET /api/threads/{id}/export` (a plain route, no procedure of [`orchestrator/schema/chat.cstack`](../orchestrator/schema/chat.cstack)): a
-versioned document (`format` `another-agentic-system/thread-export`, `version` 1) with the thread, its **full job** (the gate, the
-attempt, the pushed commit, what each check said), the agent binding and **every event of the log in order**: your messages, every agent
-status and artifact, the check, CI and verifier results, each rework and the state changes. Everything the chat and its panel draw is drawn from that log.
-**Read it before you send it.** It holds what you and the agents wrote in the thread, and your e-mail address as the author of your
-messages; it never holds a credential of the orchestrator (no bearer token, webhook secret or database URL is ever written to the log), but a
+The file is `GET /api/threads/{id}/export` (a plain route, no procedure of [`orchestrator/schema/chat.cstack`](../orchestrator/schema/chat.cstack)).
+It is a versioned document (`format` `another-agentic-system/thread-export`, `version` 1). It holds the thread and its **full job**
+(the gate, the attempt, the pushed commit, what each check said). It holds the agent binding too, and **every event of the log in order**.
+Those events are your messages, every agent status and artifact, the check, CI and verifier results, each rework and the state changes. Everything the chat and its panel draw is drawn from that log.
+**Read it before you send it.** It holds what you and the agents wrote in the thread, and your e-mail address as the author of your messages. It never holds a credential of the orchestrator. No bearer token, webhook secret or database URL is ever written to the log. But a
 person can paste anything into a chat. Only the owner of a thread can export it (another identity gets a 404, as when reading it).
 `coder-e2e.sh` and `verify-e2e.sh` export the thread they drive and check what is in the file.
 

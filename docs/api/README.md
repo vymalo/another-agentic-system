@@ -3,7 +3,7 @@
 What the orchestrator says to the outside, one page per contract. The event log is the source of truth;
 every page below is a view of it or of a decision about it ([`../architecture.md`](../architecture.md)).
 
-Start with [`extensions.md`](extensions.md) for the A2A extensions, [`chat.cstack`](../../orchestrator/schema/chat.cstack) and [`public.cstack`](../../orchestrator/schema/public.cstack) for the chat API and [`agui.md`](agui.md) for the AG-UI binding; the icons are the legend under "Status icons" below.
+Start with [`extensions.md`](extensions.md) for the A2A extensions, [`chat.cstack`](../../orchestrator/schema/chat.cstack) and [`public.cstack`](../../orchestrator/schema/public.cstack) for the chat API and [`agui.md`](agui.md) for the AG-UI binding. The icons are the legend under "Status icons" below.
 
 ::: in-depth Every contract page: what it is, and its status
 
@@ -56,12 +56,12 @@ lacks one before the person sends a message that needs it.
 ## The chat API is CrateStack RPC
 
 Since 0.18 the orchestrator serves the chat API **only** as procedures ([ADR 0125](../architecture/09-architecture-decisions.md)),
-a hard cutover: the REST paths the pages below name are the handlers behind each procedure, not routes.
+a hard cutover. The REST paths the pages below name are the handlers behind each procedure, not routes.
 
 - `POST /rpc/procedure.<name>` ([`chat.cstack`](../../orchestrator/schema/chat.cstack)) behind the identity layer;
   `POST /public/rpc/procedure.<name>` ([`public.cstack`](../../orchestrator/schema/public.cstack)), no identity.
-- The arguments are one object: path and query parameters and the headers `promptUserSignature` and `lastEventId` are members
-  named as before, the old JSON body is the member `body`. CBOR, JSON and compact keys are served.
+- The arguments are one object. Path and query parameters and the headers `promptUserSignature` and `lastEventId` are members
+  named as before. The old JSON body is the member `body`. CBOR, JSON and compact keys are served.
 - An error is `{code, message}`; the old Problem's `code` leads the message (`thread_active: ...`).
 - `runAgent` and the three connects answer a stream of frames (`application/cbor-seq`, ADR 0118); a refusal before it is its one item.
 - Still plain routes: the probes, `/metrics`, the OAuth callback and client metadata, the export, the file upload, the downloads.

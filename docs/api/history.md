@@ -1,8 +1,8 @@
 # Thread history pages
 
-- **Status:** **built** (2026-10-09, [ADR 0059](../architecture/09-architecture-decisions.md) option C, after the full replay seeded off screen missed its gate): the three operations are in [`chat.cstack`](../../orchestrator/schema/chat.cstack)
-  (`getThreadHistory`, `getSharedThreadHistory`, `getPublicSharedThreadHistory`) with the schemas the orchestrator's contract tests and the web's generated types follow, and this page keeps the **rules**.
-  The `carry` of the readouts that cover the whole thread (token totals, kept files, the number of the turns before the page) is served too (rule 9).
+- **Status:** **built** (2026-10-09, [ADR 0059](../architecture/09-architecture-decisions.md) option C, after the full replay seeded off screen missed its gate). The three operations are in [`chat.cstack`](../../orchestrator/schema/chat.cstack)
+  (`getThreadHistory`, `getSharedThreadHistory`, `getPublicSharedThreadHistory`) with the schemas the orchestrator's contract tests and the web's generated types follow. This page keeps the **rules**.
+  The `carry` is served too (rule 9). It holds the readouts that cover the whole thread: token totals, kept files, the number of the turns before the page.
 - **Defined by:** the orchestrator (`orchestrator/crates/agui-projection/src/history.rs` is the fold, `orchestrator/crates/surface-agui/src/history.rs` the routes). **Used by:** the web (the browser, the desktop and mobile apps).
 - **Not an A2A extension.** It is a second, finite read of the AG-UI projection that [`agui.md`](agui/connect-binding.md#connect-binding) describes, for a client that
   wants the end of a long thread first, or the settled runs after a point it holds.

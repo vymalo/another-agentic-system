@@ -18,52 +18,36 @@ It depends on [`orch-ports`](../ports/README.md) (the `Principal` it carries) an
 
 ## How a procedure runs
 
-`chat_router(internal)` and `public_router(internal)` build the CrateStack routers (CBOR and JSON codecs; compact field keys
-are served to a client that offers them). Each procedure is a **forwarder**: it turns its arguments back into the request a
-handler of the HTTP edge serves, sends it with `tower::ServiceExt::oneshot` to `internal`, and turns the answer back into the
-output. One table per schema (`CHAT`, `PUBLIC`, in `src/registry.rs`) is the whole mapping, a row per procedure: the verb and
-path of the handler (`{placeholders}` are arguments of that name), which optional arguments are query parameters, which are
-headers (`promptUserSignature` is `Prompt-User-Signature`, `lastEventId` is `Last-Event-ID`), and whether the argument `body` is
-the JSON body. A `macro_rules!` writes the 48 methods of the generated `ProcedureRegistry` from it.
+`chat_router(internal)` and `public_router(internal)` build the CrateStack routers. They speak CBOR and JSON, and serve compact field keys to a client that offers them.
 
-- **The request.** Path values are escaped as one segment. The query holds the arguments that are not `null`. The body is
-  `args.body` with every `null` object member dropped, at any depth (CrateStack writes an absent optional as `null`, which
-  several REST bodies refuse). It is sent as `application/json`.
-- **The caller.** [`ChatAuth`] reads the `Principal` the identity layer put in the request's extensions and carries it in the
-  `CratestackContext` (the one claim `id` the schema's `auth Caller` names, for `@allow(auth() != null)`, and the whole
-  principal as JSON in the extension `orch.principal`). The forwarder puts it back in the extensions of the request to
-  `internal`, which is the router **in front of** the identity layer. A call with no principal is `Unauthorized`.
-  [`PublicAuth`] is nobody.
-- **The answer.** A 2xx JSON body is the output (`{}` for a 202 or a 204, a JSON array for a list). A non-2xx Problem is the
-  error of the same status class: 400 and 413 `BadRequest`, 401 and 403 refusals, 404, 406, 409, 412 (and 426), 415, 422
-  `Validation`, 429, 503 and 504, a 5xx `Internal`. The Problem's `code` leads the message as `<code>: <detail>`, and is in
-  `details.code` of a 401 or a 403. CrateStack 0.23 carries nothing else of a Problem on an error that is not a 401 or a 403.
-- **The streams.** `runAgent` and the three connects ask the handler for `application/cbor-seq` (ADR 0118, `agui/1`),
-  decode its body incrementally (`orch_agui_proto::compact::Decoder`) and yield each item as it arrives: `[1, id, event]` is
-  `AguiFrame{kind: event}`, `[2, seq]` is `{kind: cursor}`, `[6]` is `{kind: keepalive}`. CrateStack 0.23 answers a stream before
-  its first item, so a refusal from the handler (a 404, a 409, a 422) is the stream's one item, an error with the code and the
-  message, and the HTTP status is 200.
-- **Headers.** Every answer of the signed-in schema is `Cache-Control: private, no-store` (a stream adds `no-transform`, and
-  `X-Accel-Buffering: no`) and `X-Robots-Tag: noindex, nofollow`.
+Each procedure is a **forwarder**. It turns its arguments back into the request that a handler of the HTTP edge serves. It sends that request to `internal` with `tower::ServiceExt::oneshot`. It turns the answer back into the output.
+
+One table per schema (`CHAT`, `PUBLIC`, in `src/registry.rs`) is the whole mapping, with a row per procedure. A row gives the verb and path of the handler, where `{placeholders}` are arguments of that name. It says which optional arguments are query parameters. It says which are headers: `promptUserSignature` is `Prompt-User-Signature` and `lastEventId` is `Last-Event-ID`. It says whether the argument `body` is the JSON body. A `macro_rules!` writes the 48 methods of the generated `ProcedureRegistry` from it.
+
+- **The request.** Path values are escaped as one segment. The query holds the arguments that are not `null`. The body is `args.body` with every `null` object member dropped, at any depth. CrateStack writes an absent optional as `null`, and several REST bodies refuse it. The body is sent as `application/json`.
+- **The caller.** `ChatAuth` reads the `Principal` that the identity layer put in the request's extensions. It carries it in the `CratestackContext`. The one claim `id`, which the schema's `auth Caller` names, is what `@allow(auth() != null)` tests. The whole principal is JSON in the extension `orch.principal`. The forwarder puts it back in the extensions of the request to `internal`, which is the router **in front of** the identity layer. A call with no principal is `Unauthorized`. `PublicAuth` is nobody.
+- **The answer.** A 2xx JSON body is the output: `{}` for a 202 or a 204, and a JSON array for a list. A non-2xx Problem is the error of the same status class. 400 and 413 are `BadRequest`, and 401 and 403 are refusals. 404, 406, 409, 412 (and 426), 415, 422 (`Validation`), 429, 503 and 504 have their own. A 5xx is `Internal`. The Problem's `code` leads the message as `<code>: <detail>`, and is in `details.code` of a 401 or a 403. CrateStack carries nothing else of a Problem on an error that is not a 401 or a 403.
+- **The streams.** `runAgent` and the three connects ask the handler for `application/cbor-seq` (ADR 0118, `agui/1`). They decode its body incrementally (`orch_agui_proto::compact::Decoder`) and yield each item as it arrives. `[1, id, event]` is `AguiFrame{kind: event}`, `[2, seq]` is `{kind: cursor}` and `[6]` is `{kind: keepalive}`. CrateStack answers a stream before its first item. A refusal from the handler (a 404, a 409, a 422) is therefore the stream's one item. That item is an error with the code and the message. The HTTP status is 200.
+- **Headers.** Every answer of the signed-in schema is `Cache-Control: private, no-store` and `X-Robots-Tag: noindex, nofollow`. A stream adds `no-transform` and `X-Accel-Buffering: no`.
 
 ## What the old route had that a procedure does not
 
-The members of a Problem other than `code` (`at`, `offset`, `question`, `rule`, `offered`, `limit`, `inUse`, `max`, `reason`,
-`minClientVersion`), the headers of an answer (`Retry-After`, `Location`, `ETag`), the status of a success (`201`, `202` and `204`
-are `200`), an HTTP status for a refusal before a stream, a body member the type does not name (the types drop it, where the REST
-body refused it), a body that carries the same member twice, and the difference between an absent member and `null`.
+- The members of a Problem other than `code`: `at`, `offset`, `question`, `rule`, `offered`, `limit`, `inUse`, `max`, `reason` and `minClientVersion`.
+- The headers of an answer: `Retry-After`, `Location` and `ETag`.
+- The status of a success. `201`, `202` and `204` are `200`.
+- An HTTP status for a refusal before a stream.
+- A refusal of a body member that the type does not name. The types drop it, where the REST body refused it.
+- The detection of a body that carries the same member twice.
+- The difference between an absent member and `null`.
 
 ## The `testing` feature
 
-`orch_rpc::testing::Client` has the shape of `reqwest::Client` and sends the calls of the old REST and AG-UI routes as the
-procedure calls that replaced them, reading the table of this crate the other way round; it answers as the old route did
-(a success is `200` with an absent member left out, an error a Problem, a stream the SSE the AG-UI route sent). The tests of
-`orch-api` and `orch-surface-agui` use it, so they keep their words and prove their behaviour through `/rpc`. A path that is no
-procedure's (the export, a download, a path that was removed) is sent as it is. Never enabled in a build.
+`orch_rpc::testing::Client` has the shape of `reqwest::Client`. It sends the calls of the old REST and AG-UI routes as the procedure calls that replaced them. It reads the table of this crate the other way round. It answers as the old route did. A success is `200` with an absent member left out. An error is a Problem. A stream is the SSE that the AG-UI route sent.
+
+The tests of `orch-api` and `orch-surface-agui` use it, so they keep their words and prove their behaviour through `/rpc`. A path that is no procedure's (the export, a download, a path that was removed) is sent as it is. The feature is never enabled in a build.
 
 ## Tests
 
-`cargo test -p orch-rpc`: `tests/forward.rs` drives the routers with a fake handler behind them (the arguments become the path,
-the query, the headers and the body; each status maps; a stream shows its first frame before the body ends and reads a frame
-cut into single bytes; a refusal before a stream; a call with no identity is refused; JSON and CBOR answer the same value), and
-the unit tests of the route and error mapping. The generated client against the real router is `orch-api`'s `tests/sdk_parity.rs`.
+`cargo test -p orch-rpc` runs `tests/forward.rs`. It drives the routers with a fake handler behind them. The arguments become the path, the query, the headers and the body. Each status maps. A stream shows its first frame before the body ends, and reads a frame cut into single bytes. A refusal before a stream is checked. A call with no identity is refused. JSON and CBOR answer the same value. The unit tests of the route and error mapping run too.
+
+The generated client against the real router is `orch-api`'s `tests/sdk_parity.rs`.

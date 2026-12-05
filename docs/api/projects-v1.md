@@ -1,8 +1,8 @@
 # Projects (v1)
 
 - **Status:** **proposed 2026-11-24**, the contract of [ADR 0093](../architecture/09-architecture-decisions.md). **Nothing is built:** no server, no
-  store, no mock and no client serves a project today (*verified 2026-11-24*: no `projects` route in [`chat.cstack`](../../orchestrator/schema/chat.cstack), no `projectId` on
-  a thread, no `projects` key in `getConfig`). Every name, constant and code below is **proposed** unless a row says it is the owner's. The owner's
+  store, no mock and no client serves a project today. *Verified 2026-11-24*: no `projects` route in [`chat.cstack`](../../orchestrator/schema/chat.cstack), no `projectId` on
+  a thread, no `projects` key in `getConfig`. Every name, constant and code below is **proposed** unless a row says it is the owner's. The owner's
   answers of 2026-11-21 that this page follows are cited by row in the ADR.
 - **What it covers:** what a **project** is (a workspace's repositories, with the instructions, members, tier defaults, default agent and model servers
   a chat of the project starts from), the routes that would serve it (`listProjects`, `createProject`, `getProject`, `updateProject`,
