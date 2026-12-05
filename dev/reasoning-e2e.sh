@@ -125,7 +125,7 @@ if [ "$code" != 200 ]; then
   bad "runAgent chat answered HTTP ${code:-none}: $(head -c 300 "$tmp/run1.frames.err") $(head -c 300 "$tmp/run1.frames")"
   finish
 fi
-rpc_events_of "$tmp/run1.frames" > "$tmp/run1.json"
+rpc_events_of "$tmp/run1.frames" | jq -s '.' > "$tmp/run1.json"
 expect "the run ended with RUN_FINISHED success" "$(outcome_of "$tmp/run1.json")" "success"
 expect "the thread ended done" "$(wait_state "$thread")" "done"
 
@@ -171,7 +171,7 @@ expect "the reasoning's words are nowhere else in the log (the answer, the steps
 
 # A reconnect: the log, from the start of the run, says the reasoning once, whole, before the reply.
 rpc_frames connectThread threadId="$thread" mode=run 2>/dev/null > "$tmp/connect.frames" || true
-rpc_events_of "$tmp/connect.frames" > "$tmp/connect.json"
+rpc_events_of "$tmp/connect.frames" | jq -s '.' > "$tmp/connect.json"
 expect "a reconnect says the reasoning once, from the log: five events, then the reply" \
   "$(jq -r '[.[] | select((.type | startswith("REASONING_")) or (.type == "TEXT_MESSAGE_START" and .role == "assistant")) | .type] | join(" ")' "$tmp/connect.json")" \
   "REASONING_START REASONING_MESSAGE_START REASONING_MESSAGE_CONTENT REASONING_MESSAGE_END REASONING_END TEXT_MESSAGE_START"
@@ -183,7 +183,7 @@ echo "== a second message: the reasoning is never sent back to the model"
 code=$(run_message "$thread" "[mock:think] and once more" "$tmp/run2.frames")
 if [ "$code" != 200 ]; then bad "the second POST answered HTTP ${code:-none}: $(head -c 300 "$tmp/run2.frames")"; fi
 expect "the thread ended done again" "$(wait_state "$thread")" "done"
-rpc_events_of "$tmp/run2.frames" > "$tmp/run2.json"
+rpc_events_of "$tmp/run2.frames" | jq -s '.' > "$tmp/run2.json"
 expect "the second run has its own reasoning, another id" \
   "$(jq -r --arg id "$rid" '[.[] | select(.type == "REASONING_START" and .messageId != $id)] | length | . > 0' "$tmp/run2.json")" "true"
 

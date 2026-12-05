@@ -329,7 +329,7 @@ if [ "$code" != 200 ]; then
   bad "runAgent kagent answered HTTP ${code:-none}: $(head -c 300 "$tmp/run1.frames.err") $(head -c 300 "$tmp/run1.frames")"
   finish
 fi
-rpc_events_of "$tmp/run1.frames" > "$tmp/run1.json"
+rpc_events_of "$tmp/run1.frames" | jq -s '.' > "$tmp/run1.json"
 state=$(wait_state "$thread")
 replay "$thread" "$tmp/events1.json"
 said=$(said_of "$tmp/events1.json")
@@ -373,7 +373,7 @@ note "what the orchestrator says kagent can do beyond plain A2A (capabilities.cu
 echo "== message 2 in the same thread: kagent continues its conversation"
 code=$(run_message "$thread" "And once more ($marker)" "$tmp/run2.frames")
 if [ "$code" != 200 ]; then bad "the second POST answered HTTP ${code:-none}: $(head -c 300 "$tmp/run2.frames.err") $(head -c 300 "$tmp/run2.frames")"; fi
-rpc_events_of "$tmp/run2.frames" > "$tmp/run2.json"
+rpc_events_of "$tmp/run2.frames" | jq -s '.' > "$tmp/run2.json"
 state=$(wait_state "$thread")
 replay "$thread" "$tmp/events2.json"
 said=$(said_of "$tmp/events2.json")
@@ -427,7 +427,7 @@ if [ "$variant" = 1.x ]; then
   echo "thread $hthread (kagent)"
   code=$(run_message "$hthread" "[mock:ask] Which database should we use for storage? ($marker)" "$tmp/run3.frames")
   if [ "$code" != 200 ]; then bad "the HITL POST answered HTTP ${code:-none}: $(head -c 300 "$tmp/run3.frames.err") $(head -c 300 "$tmp/run3.frames")"; fi
-  rpc_events_of "$tmp/run3.frames" > "$tmp/run3.json"
+  rpc_events_of "$tmp/run3.frames" | jq -s '.' > "$tmp/run3.json"
   state=$(wait_state "$hthread")
   replay "$hthread" "$tmp/events3.json"
   said=$(said_of "$tmp/events3.json")
@@ -445,7 +445,7 @@ if [ "$variant" = 1.x ]; then
   if [ "$state" = blocked ]; then
     # What the person's reply does: in words, on the same task, which kagent's adapter wants as a structured `ask_user_response`.
     code=$(run_message "$hthread" "PostgreSQL ($marker)" "$tmp/run4.frames")
-    rpc_events_of "$tmp/run4.frames" > "$tmp/run4.json"
+    rpc_events_of "$tmp/run4.frames" | jq -s '.' > "$tmp/run4.json"
     state2=$(wait_state "$hthread")
     replay "$hthread" "$tmp/events4.json"
     said2=$(said_of "$tmp/events4.json")
