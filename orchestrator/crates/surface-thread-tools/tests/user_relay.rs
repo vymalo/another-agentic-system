@@ -683,7 +683,15 @@ impl Rig {
             .with_provider(relay);
         let stop = CancellationToken::new();
         tokio::spawn(
-            Dispatcher::new(Arc::clone(&app), dispatcher_config(), "user-relay").run(stop.clone()),
+            // an owner of its own: two rigs over one store (`start_with`) are two processes, and a dispatcher
+            // takes back the rows its own name holds, so one that shared the name would take the other's
+            // task and fail it on an agent that never heard of it
+            Dispatcher::new(
+                Arc::clone(&app),
+                dispatcher_config(),
+                format!("user-relay-{}", uuid::Uuid::now_v7().simple()),
+            )
+            .run(stop.clone()),
         );
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
