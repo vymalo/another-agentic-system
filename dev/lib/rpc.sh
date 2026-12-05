@@ -27,7 +27,7 @@
 # body answers `{}`; an error is `{code, message, details?}`, its status keeps the class of the old one, and the old Problem's `code`
 # leads the message as `<code>: <detail>`):
 #
-#   rpc [OPTIONS] PROC [ARGS]          the body on stdout; status 1 and "rpc: ..." on stderr when the status is not 2xx (the body,
+#   rpc [OPTIONS] PROC [ARGS]          the body on stdout, without its `null` members (an absent optional is `null` in an answer); status 1 and "rpc: ..." on stderr when the status is not 2xx (the body,
 #                                      an error, is still on stdout, as `curl --fail-with-body` does)
 #   rpc_public PROC [ARGS]             the same for the procedures of public.cstack (`/public/rpc`), sent with no identity
 #   rpc_http [OPTIONS] PROC [ARGS]     the HTTP status on stdout, always; the body in the file RPC_BODY names (nowhere when unset), the
@@ -158,6 +158,17 @@ EOF_RPC_EXTRA
   fi
   RPC_STATUS=$(printf '%s' "$_rr_args" | curl "$@" 2>"$_rr_file.err" || true)
   [ -n "$RPC_STATUS" ] || RPC_STATUS=000
+  # A procedure writes an absent optional member as `null`; the old routes left it out, and a script reads it so (a member that is
+  # there, or not, is what its jq tests). A success of body or http mode is therefore given without its null members.
+  case $_rr_mode:$RPC_STATUS in
+    body:2?? | http:2??)
+      if jq -c 'walk(if type == "object" then with_entries(select(.value != null)) else . end)' "$_rr_file" >"$_rr_file.sparse" 2>/dev/null; then
+        mv "$_rr_file.sparse" "$_rr_file"
+      else
+        rm -f "$_rr_file.sparse"
+      fi
+      ;;
+  esac
   _rr_rc=0
   case $_rr_mode in
     http)
