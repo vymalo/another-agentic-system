@@ -114,7 +114,7 @@ After a model call completes (the provider answered, with or without usage), the
 | `contextWindow` | no | The model's context window in tokens, as the deployment configured it. Absent when not configured: the screen then shows totals, not how full. |
 | `urgency` | no | Present only when the call asked for more than the stream (a deferred or bulk call). An object, below. An interactive call has no member. |
 
-The `urgency` member (adam-rs ADR 0098, *verified 2026-12-05* in adam-rs `677692c1`: `docs/reference/extensions.md`, the Usage row; `crates/adam-a2a-runtime/src/usage.rs`, `urgency_report` and its tests) is `{"asked", "mechanism", "note"?}`. Every word is the lower-case, snake_case word of the agent's own type, so a value added later is spelled the same way: read it as text and do not reject one you do not know.
+The `urgency` member (adam-rs ADR 0098, *verified 2026-12-05* in adam-rs `677692c1`: `docs/reference/extensions.md`, the Usage row; `crates/adam-a2a-runtime/src/usage.rs`, `urgency_report` and its tests) is `{"asked", "mechanism", "note"?}`. Every word is the lower-case, snake_case word of the agent's own type. A value added later follows the same rule, so read each word as text and do not reject one you do not know.
 
 | Member | Required | Values |
 |---|---|---|
@@ -126,7 +126,7 @@ The `urgency` member (adam-rs ADR 0098, *verified 2026-12-05* in adam-rs `677692
 "urgency": {"asked": "bulk", "mechanism": "background", "note": {"served": "deferred", "cause": "ceiling"}}
 ```
 
-The orchestrator reads the report and **ignores `urgency`**: it is neither logged, projected nor counted, and a report that carries it is valid (a test in `orchestrator/crates/a2a-mapping`). Showing a call's urgency, or its cost by mechanism, is a later change.
+The orchestrator reads the report and **ignores `urgency`**. It does not log, project or count the member. A report that carries it is valid (a test in `orchestrator/crates/a2a-mapping`). Showing a call's urgency, or its cost by mechanism, is a later change.
 
 Every count is an integer from 0 to 9007199254740991: a JSON number with no fractional part, `41250.0` included (A2A
 metadata is a protobuf `Struct`, so an SDK hands every number back as a double). A report with a missing required member,

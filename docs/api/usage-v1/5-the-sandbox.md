@@ -99,9 +99,9 @@ contract: they are the deployment's, applied when the month is read.
 
 ## Verified and unverified (2026-12-05, `urgency`)
 
-- *Verified 2026-12-05* by reading adam-rs at `677692c1` (`crates/adam-a2a-runtime/src/usage.rs`, `urgency_report` and its three tests;
-  `crates/adam-model/src/urgency.rs`, the `as_str` of `Urgency`, `Mechanism` and `Downgrade`; `docs/reference/extensions.md`, the Usage row): the member
-  and its words are those of section 3; an interactive call has no member; the card does not change.
+- *Verified 2026-12-05* by reading adam-rs at `677692c1`. The sources are `crates/adam-a2a-runtime/src/usage.rs` (`urgency_report` and its
+  three tests), `crates/adam-model/src/urgency.rs` (the `as_str` of `Urgency`, `Mechanism` and `Downgrade`) and `docs/reference/extensions.md`
+  (the Usage row). The member and its words are those of section 3. An interactive call has no member, and the card does not change.
 - *Verified 2026-12-05* by a test (`a_report_with_an_urgency_member_is_read_and_the_member_is_ignored` in `orchestrator/crates/a2a-mapping`):
   a report with the member reads as the same report without it.
 - *Unverified*: a real agent run that serves a deferred or bulk call, end to end through this stack (no mock sends the member).
