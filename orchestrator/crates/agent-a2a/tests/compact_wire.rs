@@ -285,7 +285,13 @@ async fn a_call_to_an_agent_of_ours_is_signed_and_carries_the_stamp() {
     // the person's own signed prompt, byte for byte
     assert_eq!(
         args["envelope"],
-        json!({"user": ENVELOPE, "binding": BINDING})
+        json!({
+            "user": ENVELOPE,
+            "binding": BINDING,
+            "content": [{"type": "text", "text": "hello"}],
+            "forwardedProps": {"mode": "plan"},
+        }),
+        "the envelope and what it covers, verbatim"
     );
     assert_eq!(args["message"]["parts"][0]["text"], "hello");
 }
