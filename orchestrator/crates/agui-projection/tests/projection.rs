@@ -202,6 +202,37 @@ fn a_user_message_that_mentions_agents_shows_them_in_its_start_metadata() {
     );
 }
 
+/// Issue #414: a message a schedule fired says so on its `TEXT_MESSAGE_START`
+/// (`metadata["vymalo.origin"]`), so the web can label it after a reload. A message from the chat
+/// has no such member, and the frames are the ones it always had.
+#[test]
+fn a_scheduled_user_message_shows_its_origin_in_its_start_metadata() {
+    let start_of = |event: &Event| {
+        let frames = support::flatten(&project(std::slice::from_ref(event)));
+        let start = frames
+            .iter()
+            .find(|f| matches!(f.event, orch_agui_proto::Event::TextMessageStart(_)))
+            .expect("a message start");
+        serde_json::to_value(&start.event).unwrap()
+    };
+    let fired = ev(
+        1,
+        alice(),
+        EventBody::UserMessage(UserMessageData {
+            origin: orch_core::Origin::Schedule,
+            ..UserMessageData::new("summarise the night")
+        }),
+    );
+    let start = start_of(&fired);
+    assert_eq!(start["metadata"]["vymalo.origin"], "schedule");
+    assert_eq!(
+        start["metadata"]["vymalo.actor"]["name"],
+        "alice@example.com"
+    );
+    let chat = start_of(&user(1, "plain words"));
+    assert!(chat["metadata"].get("vymalo.origin").is_none(), "{chat}");
+}
+
 /// ADR 0061: the access tier a person picked is on the `TEXT_MESSAGE_START` of their message, as
 /// `metadata["vymalo.tier"]`, so a reload and another tab show it. A message that named none has no
 /// such member, and the frames are the ones it always had.
