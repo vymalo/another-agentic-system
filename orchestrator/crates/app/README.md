@@ -35,7 +35,7 @@ No Cargo features. The crate reads no environment variables; the binary maps
 `INBOX_PARKED_TTL_SECS` and `INBOX_MAX_ATTEMPTS` onto `InboxConfig` (see
 [`orchestrator`](../../bin/orchestrator/README.md)).
 
-**Schedules (issue #414).** `App::create_schedule`, `list_schedules`, `get_schedule`, `delete_schedule` serve the routes; `ScheduleWorker` (started by the binary) reads what is due and calls `App::fire_due_schedules`, which claims each schedule and calls `App::fire_into_thread`, the one place a firing becomes a message (origin `Origin::Schedule`; the first firing makes the thread). The refusals are `AppError::Schedule` (a 422 with a code) and `AppError::TooManySchedules`. `docs/api/schedules-v1.md` is the contract.
+**Schedules (issue #414).** `App::create_schedule`, `list_schedules`, `get_schedule` and `delete_schedule` serve the routes. `ScheduleWorker` (started by the binary) calls `App::fire_due_schedules`, which claims each due schedule and calls `App::fire_into_thread`. That is the one place a firing becomes a message, with origin `Origin::Schedule`. The first firing makes the thread. The refusals are `AppError::Schedule` (a 422 with a code) and `AppError::TooManySchedules`. `docs/api/schedules-v1.md` is the contract.
 
 ## See also
 

@@ -1,10 +1,10 @@
 # A person's schedules (v1)
 
-- **Status:** built in the orchestrator (issue #414), no web screen yet. *Verified 2026-12-05*: the application tests `schedules.rs` and the store testkit pass on the in-memory stack, and the Postgres adapter passes the same testkit on Postgres 16. *Unverified*: a deployed stack, and the end-to-end scenario `dev/schedules-e2e.sh`, which only CI runs.
+- **Status:** built in the orchestrator (issue #414), no web screen yet. *Verified 2026-12-05*: the application tests `schedules.rs` and the store testkit pass in memory. The Postgres adapter passes the same testkit on Postgres 16. *Unverified*: a deployed stack, and the end-to-end scenario `dev/schedules-e2e.sh`, which only CI runs.
 - **What it covers:** the four routes `listSchedules`, `createSchedule`, `getSchedule` and `deleteSchedule` (`/api/schedules`).
 - **Words:** MUST, SHOULD and MAY are used as in RFC 2119.
 
-A schedule sends a prompt to an agent at the times a person chose, in one thread of theirs. It works with any A2A agent and needs nothing from the agent: the orchestrator sends a plain A2A message, as it does for a person who types.
+A schedule sends a prompt to an agent at the times a person chose, in one thread of theirs. It works with any A2A agent and needs nothing from it. The orchestrator sends a plain A2A message, as it does for a person who types.
 
 A schedule is **its owner's alone**. Nobody lists, reads or deletes another person's, and `admin` has no way in. A schedule that is not the caller's is a 404, the answer for an id that never existed.
 
