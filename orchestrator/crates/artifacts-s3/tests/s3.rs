@@ -85,6 +85,43 @@ mod against_a_server {
     orch_ports::artifact_store_conformance!(make);
 }
 
+mod person_files_against_the_stub {
+    use super::*;
+    use orch_artifacts_s3::S3PersonFiles;
+
+    async fn make() -> Option<S3PersonFiles> {
+        let stub = Stub::start().await;
+        Some(S3PersonFiles::new(config(&stub)).unwrap())
+    }
+
+    orch_ports::person_files_conformance!(make);
+}
+
+mod person_files_against_a_server {
+    use super::*;
+    use orch_artifacts_s3::S3PersonFiles;
+
+    async fn make() -> Option<S3PersonFiles> {
+        let Ok(url) = std::env::var("ORCH_TEST_S3_URL") else {
+            eprintln!("skipped: no S3-compatible server (ORCH_TEST_S3_URL unset)");
+            return None;
+        };
+        let var =
+            |name: &str, default: &str| std::env::var(name).unwrap_or_else(|_| default.to_owned());
+        let config = S3Config::new(var("ORCH_TEST_S3_BUCKET", "orch-test"))
+            .with_region(var("ORCH_TEST_S3_REGION", "us-east-1"))
+            .with_endpoint(url)
+            .with_prefix(format!("orch-test/{}", uuid::Uuid::now_v7()))
+            .with_credentials(
+                SecretString::from(var("ORCH_TEST_S3_ACCESS_KEY", "minioadmin")),
+                SecretString::from(var("ORCH_TEST_S3_SECRET_KEY", "minioadmin")),
+            );
+        Some(S3PersonFiles::new(config).unwrap())
+    }
+
+    orch_ports::person_files_conformance!(make);
+}
+
 /// An agent's `PUT`: the URL, every header the answer lists, the bytes. The bucket's answer is
 /// `Ok` for a success and the status for anything else.
 fn upload_over_http() -> Uploader {
@@ -2205,5 +2242,137 @@ mod migrating_a_directory {
                 );
             the_whole_migration(S3Artifacts::new(config).unwrap()).await;
         }
+    }
+}
+
+mod person_files {
+    use super::*;
+    use orch_artifacts_s3::S3PersonFiles;
+    use orch_ports::{AccountSegment, FileId, PersonFileKey, PersonFiles};
+
+    fn sample(account: &str, bytes: &[u8]) -> (PersonFileKey, ArtifactMeta, Bytes) {
+        let meta = ArtifactMeta::of("image/png", Some("é dot.png".to_owned()), bytes);
+        let thread = ThreadId(uuid::Uuid::from_u128(77));
+        let key = PersonFileKey::new(
+            AccountSegment::of(account),
+            FileId::new(thread, meta.sha256),
+        );
+        (key, meta, Bytes::copy_from_slice(bytes))
+    }
+
+    #[tokio::test]
+    async fn a_file_is_one_object_under_the_prefix_files_account_thread_hash() {
+        let stub = Stub::start().await;
+        let store = S3PersonFiles::new(config(&stub).with_prefix("prod/")).unwrap();
+        let (key, meta, bytes) = sample("alice", b"png bytes");
+        store.put(&key, bytes.clone(), &meta).await.unwrap();
+
+        assert_eq!(stub.keys(), [format!("prod/{key}")]);
+        assert_eq!(stub.keys()[0].split('/').nth(1), Some("files"));
+        let put = stub
+            .seen()
+            .into_iter()
+            .find(|s| s.method == axum::http::Method::PUT)
+            .unwrap();
+        let header = |name: &str| {
+            put.headers
+                .get(name)
+                .map(|v| v.to_str().unwrap().to_owned())
+        };
+        assert_eq!(header("content-type").as_deref(), Some("image/png"));
+        assert_eq!(header("x-amz-meta-sha256"), Some(key.id().sha256_hex()));
+        assert!(header("x-amz-meta-filename").unwrap().is_ascii());
+        // the raw account id is nowhere in what was asked
+        assert!(!format!("{:?}", stub.seen()).contains("alice"));
+
+        let (got, body) = store.get(&key, 1_000).await.unwrap().unwrap();
+        assert_eq!(got, meta);
+        assert_eq!(body, bytes);
+        assert_eq!(store.head(&key).await.unwrap(), Some(meta));
+    }
+
+    #[tokio::test]
+    async fn another_accounts_id_reads_nothing() {
+        let stub = Stub::start().await;
+        let store = S3PersonFiles::new(config(&stub)).unwrap();
+        let (key, meta, bytes) = sample("alice", b"private");
+        store.put(&key, bytes, &meta).await.unwrap();
+        let theirs = PersonFileKey::new(AccountSegment::of("mallory"), *key.id());
+        assert!(store.get(&theirs, 1_000).await.unwrap().is_none());
+        assert!(store.head(&theirs).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn an_object_that_no_longer_hashes_to_its_key_is_corrupt_and_not_returned() {
+        let stub = Stub::start().await;
+        let store = S3PersonFiles::new(config(&stub)).unwrap();
+        let (key, meta, _) = sample("alice", b"genuine");
+        stub.insert(
+            &key.to_string(),
+            b"swapped",
+            &[
+                ("content-type", "image/png"),
+                ("x-amz-meta-sha256", &key.id().sha256_hex()),
+            ],
+        );
+        let err = store.get(&key, 1_000).await.unwrap_err();
+        assert_eq!(err.class(), ErrorClass::Corrupt, "{err}");
+        // an object that says it is another file's
+        stub.insert(
+            &key.to_string(),
+            b"genuine",
+            &[
+                ("content-type", "image/png"),
+                ("x-amz-meta-sha256", &"0".repeat(64)),
+            ],
+        );
+        let err = store.get(&key, 1_000).await.unwrap_err();
+        assert!(err.is_another_hash(), "{err}");
+        let _ = meta;
+    }
+
+    #[tokio::test]
+    async fn a_file_over_max_is_refused_and_a_dead_server_is_transient() {
+        let stub = Stub::start().await;
+        let store = S3PersonFiles::new(config(&stub)).unwrap();
+        let (key, meta, bytes) = sample("alice", b"0123456789");
+        store.put(&key, bytes, &meta).await.unwrap();
+        let err = store.get(&key, 9).await.unwrap_err();
+        assert_eq!(err.class(), ErrorClass::Invalid, "{err}");
+
+        stub.set_mode(Mode::Fail(axum::http::StatusCode::SERVICE_UNAVAILABLE));
+        let err = store.get(&key, 100).await.unwrap_err();
+        assert_eq!(err.class(), ErrorClass::Transient, "{err}");
+        stub.set_mode(Mode::Fail(axum::http::StatusCode::FORBIDDEN));
+        let err = store.head(&key).await.unwrap_err();
+        assert_eq!(err.class(), ErrorClass::Unauthenticated, "{err}");
+    }
+
+    #[tokio::test]
+    async fn deleting_a_thread_or_an_account_lists_one_prefix_and_leaves_the_artifacts() {
+        let stub = Stub::start().await;
+        let artifacts = S3Artifacts::new(config(&stub)).unwrap();
+        let store = S3PersonFiles::of(artifacts.clone());
+        let (key, meta, bytes) = sample("alice", b"shared hash");
+        store.put(&key, bytes.clone(), &meta).await.unwrap();
+        let artifact = ArtifactKey::new(key.thread(), meta.sha256);
+        artifacts.put(&artifact, bytes, &meta).await.unwrap();
+
+        assert_eq!(
+            store
+                .delete_thread(key.account(), key.thread())
+                .await
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            stub.keys(),
+            [format!(
+                "threads/{}/{}",
+                key.thread(),
+                key.id().sha256_hex()
+            )]
+        );
+        assert_eq!(store.delete_account(key.account()).await.unwrap(), 0);
     }
 }

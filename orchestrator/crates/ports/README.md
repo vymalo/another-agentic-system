@@ -47,7 +47,7 @@ by `PersonFileKey`: `files/<hex(sha256(account id))>/<thread>/<sha256>`, built f
 (`file-<thread>-<sha256>`, which names no account). Errors are `ArtifactError`. `NoPersonFiles` refuses every call
 (`NotConfigured`), `MemoryPersonFiles` is the in-memory store, and `person_files_conformance!` is the testkit; the account
 segment and id have shared test vectors with the model gateway. It is **not yet** in the `Ports` bundle: the first caller adds it.
-The directory and S3 adapters are `orch-artifacts-fs` and `orch-artifacts-s3`, in a later change.
+The directory and S3 adapters are `FsPersonFiles` in `orch-artifacts-fs` and `S3PersonFiles` in `orch-artifacts-s3`.
 
 ## See also
 
