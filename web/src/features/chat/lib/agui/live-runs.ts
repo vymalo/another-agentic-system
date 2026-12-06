@@ -43,6 +43,8 @@ export const userMessage = (m: ExternalUserMessage, startRun: boolean): CreateAp
       ...(m.mentions ? { mentions: m.mentions } : {}),
       // the access tier it was sent under (ADR 0061): the bubble draws a badge
       ...(m.tier ? { tier: m.tier } : {}),
+      // a schedule of the person's fired it (issue #414): the bubble says so
+      ...(m.origin ? { origin: m.origin } : {}),
     },
   },
 });

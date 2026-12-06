@@ -86,6 +86,13 @@ import {
   wireOf,
 } from "./rpc-front";
 import { routeOf } from "./rpc-routes";
+import {
+  addSchedule,
+  fireSchedule,
+  handleSchedules,
+  newShelf as newScheduleShelf,
+  type Shelf as ScheduleShelf,
+} from "./schedules";
 import type { components } from "./schema-types";
 import { cancelSteps, longThreadTurn, nextMessageId, type Step, scriptFor } from "./scripts";
 import {
@@ -496,6 +503,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     userTools: UserTools;
     /** The person's prompt library, and the shared prompts "of somebody else" a test puts beside it (ADR 0070; `prompts.ts`). */
     prompts: Shelf;
+    /** The person's schedules (issue #414; `schedules.ts`, `POST /__mock/schedules`). */
+    schedules: ScheduleShelf;
     /** The deployment's cap on sharing (`sharing.mode`, ADR 0040); what `/api/me` says is the cap for a role that may share. */
     sharing: Sharing;
     /** The lowest client version this deployment serves (`server.minClientVersion`); `null`: none, and the header is never read. */
@@ -535,6 +544,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         myUsage: {},
         userTools: newUserTools(),
         prompts: newShelf(),
+        schedules: newScheduleShelf(),
         sharing: "internal",
         minClient: null,
         signedIn: true,
@@ -2070,6 +2080,70 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       if (refusal) return problem(res, 400, "Bad Request", refusal);
       return void res.writeHead(204).end();
     }
+    // The session's schedules (issue #414), as a test sets them: `{ enabled?: false, items?: [{ agent, prompt, timetable, id?,
+    // createdAt?, nextDue?, lastFired?, threadId? }] }`. Nothing fires by itself: `POST /__mock/schedules/fire?id=<schedule>`
+    // is a firing (the first one makes the thread, whose message has `origin: "schedule"`), and answers `{ threadId }`.
+    if (path === "/__mock/schedules" && method === "POST") {
+      const shelf = registryOf(
+        url.searchParams.has("session") ? session : sessionOf(req),
+      ).schedules;
+      const body = (await readJson(req).catch(() => undefined)) as
+        | { enabled?: boolean; items?: unknown[] }
+        | undefined;
+      if (!body || typeof body !== "object")
+        return problem(res, 400, "Bad Request", "the body is a JSON object");
+      if (body.enabled === false) shelf.enabled = false;
+      for (const item of body.items ?? []) {
+        if (!addSchedule(shelf, item, new Date())) {
+          return problem(res, 400, "Bad Request", "an item is `{agent, prompt, timetable}`");
+        }
+      }
+      return void res.writeHead(204).end();
+    }
+    if (path === "/__mock/schedules/fire" && method === "POST") {
+      const shelf = registryOf(sessionOf(req)).schedules;
+      const schedule = shelf.items.find((x) => x.id === url.searchParams.get("id"));
+      if (!schedule) return problem(res, 404, "Not Found");
+      const now = new Date();
+      let threadId = schedule.threadId;
+      if (!threadId) {
+        const owner = meOf(req).user;
+        const created: Thread = {
+          id: uuidv7(now.getTime()),
+          owner,
+          title: schedule.prompt.slice(0, 60),
+          target: { agentId: schedule.agent },
+          state: "done",
+          createdAt: now.toISOString(),
+          updatedAt: now.toISOString(),
+          lastSeq: 0,
+        };
+        addThread(created);
+        events.set(created.id, []);
+        threadId = created.id;
+      }
+      const thread = threads.get(threadId);
+      if (!thread) return problem(res, 404, "Not Found", "the schedule's thread is gone");
+      append(
+        thread.id,
+        "user_message",
+        { type: "user", name: thread.owner },
+        {
+          text: schedule.prompt,
+          messageId: `sched-${now.getTime()}`,
+          runId: `sched-run-${now.getTime()}`,
+          origin: "schedule",
+        },
+      );
+      append(thread.id, "agent_message", agentActor(thread), {
+        messageId: nextMessageId(),
+        final: true,
+        text: "Done: this is the answer to the scheduled prompt.",
+      });
+      setState(thread, "done");
+      fireSchedule(shelf, schedule.id, thread.id, now);
+      return sendJson(res, 200, { threadId: thread.id });
+    }
     if (path === "/__mock/user-tools" && method === "POST") {
       const refusal = configureUserTools(
         registryOf(url.searchParams.has("session") ? session : sessionOf(req)).userTools,
@@ -2220,6 +2294,32 @@ export function createMockServer(options: MockOptions = {}): http.Server {
           rest: path.slice("/api/prompts".length),
           search: url.searchParams,
           contentType: req.headers["content-type"],
+          body,
+        },
+        new Date(),
+      );
+      if (answered) return reply(res, answered);
+    }
+    // A person's schedules (issue #414): `thread.write` and `agent.invoke` to make one, nothing to read or delete (`schedules.ts`).
+    if (path === "/api/schedules" || path.startsWith("/api/schedules/")) {
+      const me = meOf(req);
+      const raw = await readBytes(req);
+      let body: unknown;
+      try {
+        body = raw.length === 0 ? undefined : JSON.parse(raw.toString("utf8"));
+      } catch {
+        body = undefined;
+      }
+      const answered = handleSchedules(
+        registryOf(sessionOf(req)).schedules,
+        {
+          agents: holds(me, "agent.invoke") ? listedAgents(req).map((a) => a.id) : [],
+          canWrite: holds(me, "thread.write"),
+        },
+        {
+          method,
+          rest: path.slice("/api/schedules".length),
+          search: url.searchParams,
           body,
         },
         new Date(),

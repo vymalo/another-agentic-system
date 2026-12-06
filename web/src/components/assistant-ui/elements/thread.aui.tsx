@@ -56,6 +56,7 @@ import {
   useMentionsAny,
   useMessageMentions,
 } from "@/features/mentions/components/mentioned-text";
+import { OriginBadge } from "@/features/schedules/components/origin-badge";
 import { StartLine } from "@/features/sessions/components/start-line";
 import { isHomeCard } from "@/features/sessions/lib/words";
 import { MessageBranches } from "@/features/threads/components/branch-picker";
@@ -442,6 +443,7 @@ export const UserMessage: FC = () => {
           </div>
         </WithTime>
       )}
+      {editing ? null : <OriginBadge />}
       {editing ? null : <MessageTierBadge />}
       {editing ? null : <DeliveryNote />}
       {editing ? null : (
