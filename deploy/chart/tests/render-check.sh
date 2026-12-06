@@ -2511,6 +2511,7 @@ check "rate limit: the units ms, s, m and h are accepted" rl_units
 # run: this reads the names, it does not parse PromQL.
 al_values="$chart/tests/alerts.values.yaml"
 metrics_rs="$repo/orchestrator/crates/api/src/metrics.rs"
+agent_metrics_rs="$repo/orchestrator/crates/ports/src/agent_metrics.rs"
 # al_exprs: the lines of every `expr: |-` block of the PrometheusRule in the last render.
 al_exprs() {
   doc PrometheusRule | awk '
@@ -2520,11 +2521,17 @@ al_exprs() {
 # al_names: the metric names those expressions read, sorted. What is not a metric name is removed first: label matchers, grouping labels, numbers; then the
 # PromQL words the rules use. Any other word is taken for a metric name, so a new function must be added here (the check fails until it is).
 al_names() {
-  al_exprs | sed -E 's/\{[^}]*\}//g; s/(by|without|on|ignoring) *\([^)]*\)//g; s/(^|[^a-zA-Z0-9_:.])[0-9]+(\.[0-9]+)?/\1/g' |
-    grep -Eo '[a-zA-Z_:][a-zA-Z0-9_:]*' | grep -Evx 'sum|max|min|avg|and|or|unless' | LC_ALL=C sort -u
+  al_exprs | sed -E 's/\{[^}]*\}//g; s/(by|without|on|ignoring) *\([^)]*\)//g; s/\[[0-9]+[smhd]\]//g; s/(^|[^a-zA-Z0-9_:.])[0-9]+(\.[0-9]+)?/\1/g' |
+    grep -Eo '[a-zA-Z_:][a-zA-Z0-9_:]*' | grep -Evx 'sum|max|min|avg|and|or|unless|histogram_quantile|rate' | LC_ALL=C sort -u
 }
 al_names_are() { [ "$(al_names | tr '\n' ' ')" = "$1 " ]; }
-al_emits() { sed '/^#\[cfg(test)\]/,$d' "$metrics_rs" | grep -Eq "# TYPE $1 (gauge|counter)"; }
+al_emits() {
+  case "$1" in
+    # a histogram's series: `<name>_bucket` is emitted by the `# TYPE <name> histogram` of the ports crate
+    *_bucket) sed '/^#\[cfg(test)\]/,$d' "$agent_metrics_rs" | grep -Eq "# TYPE ${1%_bucket} histogram" ;;
+    *) sed '/^#\[cfg(test)\]/,$d' "$metrics_rs" | grep -Eq "# TYPE $1 (gauge|counter)" ;;
+  esac
+}
 # al_all_emitted: there is at least one name, and each but the cluster's is emitted; the ones that are not are said.
 al_all_emitted() {
   names=$(al_names); [ -n "$names" ] || return 1
@@ -2566,8 +2573,8 @@ al_threshold_check() { # al_threshold_check <description> <selector> <threshold>
 }
 al_alerts() { doc PrometheusRule | sed -n 's/^ *- alert: //p' | tr '\n' ' '; }
 al_alerts_are() { [ "$(al_alerts)" = "$1 " ]; }
-al_base_alerts='AgenticDispatcherSlotsNearLimit AgenticOutboxOldestDueTooOld AgenticDbPoolNearSize'
-al_ours='dispatcher_slots_configured dispatcher_slots_in_use orch_outbox_oldest_due_age_seconds'
+al_base_alerts='AgenticDispatcherSlotsNearLimit AgenticOutboxOldestDueTooOld AgenticDbPoolNearSize AgenticHopAddedTooHigh'
+al_ours='dispatcher_slots_configured dispatcher_slots_in_use orch_hop_added_seconds_bucket orch_outbox_oldest_due_age_seconds'
 
 render
 check "alerts off (default): no PrometheusRule and no resource of the Prometheus Operator" lacks '(^kind: PrometheusRule$|monitoring\.coreos\.com)'
@@ -2576,29 +2583,31 @@ check "values.yaml: the alert rules are off by default" sh -c "grep -A1 '^alerts
 render --set alerts.enabled=true
 check "alerts on: one PrometheusRule, monitoring.coreos.com/v1" sh -c "
   [ \"\$(grep -Ec '^kind: PrometheusRule\$' '$out')\" -eq 1 ] && grep -Eq '^apiVersion: monitoring\.coreos\.com/v1\$' '$out'"
-check "alerts on: the three rules, and no quota rule without its own switch" al_alerts_are "$al_base_alerts"
+check "alerts on: the four rules, and no quota rule without its own switch" al_alerts_are "$al_base_alerts"
 check "alerts on: no kube_resourcequota without its own switch" dlacks PrometheusRule another-agentic-alerts 'kube_resourcequota'
-check "alerts on: the rules read these five metrics and no other word" al_names_are "db_pool_connections db_pool_max_connections $al_ours"
+check "alerts on: the rules read these six metrics and no other word" al_names_are "db_pool_connections db_pool_max_connections $al_ours"
 al_check_names "alerts on: every metric a rule reads is emitted by metrics.rs"
 check "alerts on: the label value in_use is one metrics.rs writes" al_in_use_emitted
-check "alerts on: every rule is held for a while (a for clause each)" count '^          for: "[0-9]+[smh]"$' 3
+check "alerts on: every rule is held for a while (a for clause each)" count '^          for: "[0-9]+[smh]"$' 4
 check "alerts on with no other value: the documented starting points (0.9 for 10m, 60 s for 5m, 0.9 for 10m)" sh -c "
   [ \"\$(grep -Ec '^              >= 0\.9\$' '$out')\" -eq 2 ] && grep -Eq '^              > 60\$' '$out' &&
-  [ \"\$(grep -Ec '^          for: \"10m\"\$' '$out')\" -eq 2 ] && grep -Eq '^          for: \"5m\"\$' '$out'"
+  [ \"\$(grep -Ec '^          for: \"10m\"\$' '$out')\" -eq 2 ] && grep -Eq '^          for: \"5m\"\$' '$out' &&
+  grep -Eq '^          for: \"15m\"\$' '$out' && grep -Eq '^              > 0\.05\$' '$out'"
 check "alerts on: this process's gauges are summed, the outbox's (read from the store) is max, never sum" out_all 'sum by \(namespace\) \(dispatcher_slots_in_use\)' 'max by \(namespace\) \(orch_outbox_oldest_due_age_seconds\)'
 # shellcheck disable=SC2016 # the dollar is Prometheus's, not the shell's
 check "alerts on: Prometheus's own templating survives Helm" dhas PrometheusRule another-agentic-alerts '\{\{ \$labels\.namespace \}\}'
 
 render -f "$al_values"
 check "alerts on, values set: the four rules" al_alerts_are "$al_base_alerts AgenticRunPodQuotaNearLimit"
-check "alerts on, quota on: the one name that is not ours is kube_resourcequota" al_names_are "db_pool_connections db_pool_max_connections dispatcher_slots_configured dispatcher_slots_in_use kube_resourcequota orch_outbox_oldest_due_age_seconds"
+check "alerts on, quota on: the one name that is not ours is kube_resourcequota" al_names_are "db_pool_connections db_pool_max_connections dispatcher_slots_configured dispatcher_slots_in_use kube_resourcequota orch_hop_added_seconds_bucket orch_outbox_oldest_due_age_seconds"
 al_check_names "alerts on, quota on: every other metric a rule reads is emitted by metrics.rs"
 al_threshold_check "alerts on, values set: the slots' threshold" 'sum by [(]namespace[)] [(]dispatcher_slots_configured[)] > 0' '>= 0[.]75' AgenticDispatcherSlotsNearLimit
 al_threshold_check "alerts on, values set: the outbox's seconds" 'max by [(]namespace[)] [(]orch_outbox_oldest_due_age_seconds[)]' '> 123' AgenticOutboxOldestDueTooOld
 al_threshold_check "alerts on, values set: the pool's threshold" 'sum by [(]namespace, pool[)] [(]db_pool_max_connections[)] > 0' '>= 0[.]85' AgenticDbPoolNearSize
+al_threshold_check "alerts on, values set: the hop's seconds" 'orch_hop_added_seconds_bucket' '> 0[.]07' AgenticHopAddedTooHigh
 check "alerts on, values set: the quota's threshold, namespace and resource" out_all '>= 0\.7$' 'namespace="run-pods", resource="requests\.cpu", type="used"' 'namespace="run-pods", resource="requests\.cpu", type="hard"'
 check "alerts on, values set: each for is its rule's" sh -c "
-  [ \"\$(sed -n 's/^          for: //p' '$out' | tr '\n' ' ')\" = '\"7m\" \"3m\" \"11m\" \"13m\" ' ]"
+  [ \"\$(sed -n 's/^          for: //p' '$out' | tr '\n' ' ')\" = '\"7m\" \"3m\" \"11m\" \"9m\" \"13m\" ' ]"
 check "alerts on: the deployer's selector label is on the object, beside the chart's" sh -c "grep -Eq '^    release: monitoring\$' '$out' && grep -Eq '^    app\.kubernetes\.io/component: alerts\$' '$out'"
 check "alerts on: the chart adds no scrape object" lacks '^kind: (ServiceMonitor|PodMonitor)$'
 
@@ -2606,6 +2615,8 @@ refused "alerts: enabled a string" --set-string alerts.enabled=true
 for bad in 0 -0.5 1.01 90 '"0.9"' null; do
   refused "alerts: a slots threshold of $bad" --set alerts.enabled=true --set-json "alerts.dispatcherSlots.threshold=$bad"
 done
+refused_says 'alerts.hopEvent.seconds' "alerts: a hop threshold of 0 (always firing)" --set alerts.enabled=true --set alerts.hopEvent.seconds=0
+refused_says 'alerts.hopEvent.seconds' "alerts: a hop threshold of 50 seconds (never fires)" --set alerts.enabled=true --set alerts.hopEvent.seconds=50
 refused_says 'alerts.dbPool.threshold' "alerts: a pool threshold of 90 (a percentage never fires)" --set alerts.enabled=true --set alerts.dbPool.threshold=90
 refused_says 'alerts.runPodQuota.threshold' "alerts: a quota threshold of 0 (always firing)" --set alerts.enabled=true --set alerts.runPodQuota.threshold=0
 for bad in 0 -1 1.5 86401 '"60"'; do

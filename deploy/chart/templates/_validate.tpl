@@ -1752,7 +1752,11 @@ proxy compares each with the request's Origin header, exactly, and a `*` there w
 {{- include "agentic.checkRatio" (dict "name" "alerts.dbPool.threshold" "value" $a.dbPool.threshold) -}}
 {{- include "agentic.checkRatio" (dict "name" "alerts.runPodQuota.threshold" "value" $a.runPodQuota.threshold) -}}
 {{- include "agentic.checkWhole" (dict "name" "alerts.outboxAge.seconds" "value" $a.outboxAge.seconds "min" 1 "max" 86400) -}}
-{{- range $name := list "dispatcherSlots" "outboxAge" "dbPool" "runPodQuota" -}}
+{{- $hop := $a.hopEvent.seconds -}}
+{{- if or (not (or (kindIs "float64" $hop) (kindIs "int64" $hop))) (le (float64 $hop) 0.0) (gt (float64 $hop) 10.0) -}}
+{{- fail (printf "alerts.hopEvent.seconds must be a number above 0 and at most 10, got %v" $hop) -}}
+{{- end -}}
+{{- range $name := list "dispatcherSlots" "outboxAge" "dbPool" "hopEvent" "runPodQuota" -}}
 {{- $for := (get $a $name).for -}}
 {{- if or (not (kindIs "string" $for)) (not (regexMatch "^[0-9]+(s|m|h)$" $for)) (regexMatch "^0+[a-z]$" $for) -}}
 {{- fail (printf "alerts.%s.for must be a whole number above zero and a unit (s, m or h), for example 5m, got %v" $name $for) -}}

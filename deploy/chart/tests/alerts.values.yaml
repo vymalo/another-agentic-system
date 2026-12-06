@@ -13,6 +13,9 @@ alerts:
   dbPool:
     threshold: 0.85
     for: 11m
+  hopEvent:
+    seconds: 0.07
+    for: 9m
   runPodQuota:
     enabled: true
     namespace: run-pods

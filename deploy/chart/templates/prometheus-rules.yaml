@@ -53,6 +53,18 @@ spec:
           annotations:
             summary: "The database pool is near its size"
             description: {{ "{{ $value | humanizePercentage }} of the connections of pool {{ $labels.pool }} in namespace {{ $labels.namespace }} are in use." | quote }}
+        # ADR 0127: the orchestrator's own time per event, never the agent's (`orch_hop_added_seconds` leaves the agent's wait out). This process's
+        # series, summed over the replicas by bucket.
+        - alert: AgenticHopAddedTooHigh
+          expr: |-
+            histogram_quantile(0.99, sum by (namespace, le) (rate(orch_hop_added_seconds_bucket{phase="event"}[5m])))
+              > {{ $a.hopEvent.seconds }}
+          for: {{ $a.hopEvent.for | quote }}
+          labels:
+            severity: warning
+          annotations:
+            summary: "The orchestrator adds too much time to each event"
+            description: {{ "The 99th percentile of the time the orchestrator holds an event in namespace {{ $labels.namespace }} is {{ $value }} seconds. Scale out first (ADR 0127); the question of direct access opens when this holds at the daily peak for 7 days." | quote }}
         {{- if $a.runPodQuota.enabled }}
         # NOT a metric of the orchestrator: `kube_resourcequota` is the cluster's, as kube-state-metrics names it (unverified here).
         # `max by` drops the `type` label, so that the two sides match, and counts a quota once however many exporters report it.
