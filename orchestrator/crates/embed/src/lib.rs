@@ -50,7 +50,7 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 use futures::stream::{BoxStream, StreamExt};
-use orch_agui_projection::{Audience, ChildMeta, Frame, Projector, ThreadMeta};
+use orch_agui_projection::{Audience, ChildMeta, Frame, LiveOverlay, Projector, ThreadMeta};
 use orch_agui_proto as agui;
 pub use orch_app::PersonFile;
 use orch_app::{
@@ -59,8 +59,8 @@ use orch_app::{
 };
 use orch_core::client_version::ClientVersion;
 use orch_core::{
-    AgentId, AgentTarget, Event, EventKind, Input, MessagePart, Origin, TaskKind, ThreadId,
-    ThreadRecord, UserId,
+    AgentId, AgentTarget, Event, EventKind, Input, MessagePart, ModelPick, Origin, TaskKind,
+    ThreadId, ThreadRecord, UserId,
 };
 use orch_ports::{
     AgentClient, ArtifactMeta, ArtifactStore, ChatModel, IdGen, NoArtifacts, NoModel,
@@ -375,11 +375,33 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts, F: Person
         text: impl Into<String>,
         parts: Vec<MessagePart>,
     ) -> Result<ThreadRecord, EmbedError> {
+        self.create_thread_with_pick(thread, agent, text, parts, None)
+            .await
+    }
+
+    /// [`create_thread_with_parts`](Self::create_thread_with_parts) with the model and the
+    /// reasoning effort the person picked for the first message (ADR 0086). The pick is checked
+    /// against the agent's live card before anything is written: one the card does not offer is
+    /// [`AppError::PickNotOffered`] (`model_not_offered`, `reasoning_not_offered`), and an agent whose
+    /// card cannot be read is [`AppError::CardUnavailable`]. It is carried on the delegation, never
+    /// dropped.
+    ///
+    /// # Errors
+    /// As [`create_thread_with_parts`](Self::create_thread_with_parts), and the checks above.
+    pub async fn create_thread_with_pick(
+        &self,
+        thread: ThreadId,
+        agent: &AgentId,
+        text: impl Into<String>,
+        parts: Vec<MessagePart>,
+        pick: Option<ModelPick>,
+    ) -> Result<ThreadRecord, EmbedError> {
         self.gate()?;
         self.admit()?;
         let request = new_thread(agent, text.into());
         let inbound = Inbound {
             parts,
+            pick: pick.and_then(ModelPick::into_option),
             ..Inbound::default()
         };
         match self
@@ -420,7 +442,7 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts, F: Person
     ) -> Result<Event, EmbedError> {
         self.gate()?;
         self.admit()?;
-        self.send(thread, None, text.into(), parts).await
+        self.send(thread, None, text.into(), parts, None).await
     }
 
     /// [`post_message`](Self::post_message) under the client's own message id: the application
@@ -453,7 +475,34 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts, F: Person
             return Ok(logged);
         }
         self.admit()?;
-        self.send(thread, Some(client_message_id), text.into(), parts)
+        self.send(thread, Some(client_message_id), text.into(), parts, None)
+            .await
+    }
+
+    /// A message with the model and the reasoning effort the person picked for it (ADR 0086), under
+    /// the client's own message id when it gives one (a retry with the same id is the message
+    /// already logged). The pick is checked against the agent's live card before anything is
+    /// written, as [`create_thread_with_pick`](Self::create_thread_with_pick) checks it.
+    ///
+    /// # Errors
+    /// As [`post_message_with_id_and_parts`](Self::post_message_with_id_and_parts), and the checks of
+    /// the pick.
+    pub async fn post_message_with_pick(
+        &self,
+        thread: ThreadId,
+        client_message_id: Option<&str>,
+        text: impl Into<String>,
+        parts: Vec<MessagePart>,
+        pick: Option<ModelPick>,
+    ) -> Result<Event, EmbedError> {
+        self.gate()?;
+        if let Some(id) = client_message_id
+            && let Some(logged) = self.logged_message(thread, id).await?
+        {
+            return Ok(logged);
+        }
+        self.admit()?;
+        self.send(thread, client_message_id, text.into(), parts, pick)
             .await
     }
 
@@ -464,6 +513,7 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts, F: Person
         client_message_id: Option<&str>,
         text: String,
         parts: Vec<MessagePart>,
+        pick: Option<ModelPick>,
     ) -> Result<Event, EmbedError> {
         let input = Input::UserMessage {
             parts,
@@ -477,7 +527,7 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts, F: Person
             tier: None,
             tier_cap: None,
             locale: None,
-            pick: None,
+            pick: pick.and_then(ModelPick::into_option),
             // The device path (ADR 0087): an embedded orchestrator runs in the app that holds the
             // prompt key, so there is no cloud path to attest and no envelope to carry.
             signed_prompt: None,
@@ -602,6 +652,7 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts, F: Person
     ///
     /// This is the same fold `orch-surface-agui` writes over an SSE response; live text that is
     /// not in the log (ADR 0027) is not mixed in, so a caller sees every frame once it is committed.
+    /// [`stream_agui_live`](Self::stream_agui_live) mixes it in.
     pub async fn stream_agui(
         &self,
         thread: ThreadId,
@@ -624,13 +675,58 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts, F: Person
         thread: ThreadId,
         after: i64,
     ) -> Result<BoxStream<'static, Frame>, EmbedError> {
+        self.frames(thread, after, false).await
+    }
+
+    /// [`stream_agui`](Self::stream_agui) with the agent's live text and reasoning mixed in (ADR
+    /// 0027, ADR 0044): the words of a reply and the reasoning before it while the agent writes them,
+    /// as `orch-surface-agui` streams them to a browser (`LiveOverlay`). A live frame carries no
+    /// `resume_id` and is never a point to resume from; the log's final message continues it, so the
+    /// whole words arrive once. Pieces are lost when a reader is slow, and the log is the truth.
+    pub async fn stream_agui_live(
+        &self,
+        thread: ThreadId,
+    ) -> Result<BoxStream<'static, Frame>, EmbedError> {
+        self.frames(thread, 0, true).await
+    }
+
+    /// [`stream_agui_live`](Self::stream_agui_live) from a sequence number, as
+    /// [`stream_agui_from`](Self::stream_agui_from) resumes.
+    pub async fn stream_agui_live_from(
+        &self,
+        thread: ThreadId,
+        after: i64,
+    ) -> Result<BoxStream<'static, Frame>, EmbedError> {
+        self.frames(thread, after, true).await
+    }
+
+    /// The fold of the thread's feed, with the live text when `live`.
+    async fn frames(
+        &self,
+        thread: ThreadId,
+        after: i64,
+        live: bool,
+    ) -> Result<BoxStream<'static, Frame>, EmbedError> {
         self.gate()?;
         let record = self.read_thread(thread).await?;
         let projector = Projector::new(meta_of(&record));
+        // Live text is handed to the overlay only once the log is folded up to what it held now: a
+        // piece that came during the replay would be attributed to an old invocation.
+        let held = if live {
+            self.events(thread)
+                .await?
+                .last()
+                .map_or(0, |event| event.seq)
+        } else {
+            0
+        };
         let feed = self.app.thread_feed(&self.person, thread, 0).await?;
         let state = AguiState {
             feed,
             projector,
+            overlay: live.then(LiveOverlay::new),
+            held,
+            folded: 0,
             pending: VecDeque::new(),
             done: false,
             after,
@@ -650,18 +746,37 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts, F: Person
                 }
                 match state.feed.next().await? {
                     FeedItem::Event(event) => {
+                        state.folded = event.seq;
                         let frames = state.projector.apply(&event, Audience::Viewer);
-                        if state.writing {
-                            state.pending.extend(frames);
+                        let frames = if state.writing {
+                            frames
                         } else if event.seq > state.after {
                             state.writing = true;
-                            state.pending.extend(state.projector.resume_preamble());
-                            state.pending.extend(frames);
+                            let mut all = state.projector.resume_preamble();
+                            all.extend(frames);
+                            all
+                        } else {
+                            Vec::new()
+                        };
+                        let frames = match state.overlay.as_mut() {
+                            Some(overlay) if state.writing => {
+                                overlay.logged(&state.projector, frames)
+                            }
+                            _ => frames,
+                        };
+                        state.pending.extend(frames);
+                    }
+                    // The log is the truth; live text is a latency optimisation, said beside the
+                    // projection only to a reader that asked for it (ADR 0027).
+                    FeedItem::Live(piece) => {
+                        if state.writing
+                            && state.folded >= state.held
+                            && let Some(overlay) = state.overlay.as_mut()
+                        {
+                            let said = overlay.live(&state.projector, &piece);
+                            state.pending.extend(said);
                         }
                     }
-                    // The log is the truth; live text is a latency optimisation an embedded
-                    // application reads from the events it is given (ADR 0027).
-                    FeedItem::Live(_) => {}
                 }
             }
         })
@@ -721,6 +836,12 @@ fn new_thread(agent: &AgentId, text: String) -> NewThread {
 struct AguiState {
     feed: BoxStream<'static, FeedItem>,
     projector: Projector,
+    /// The live words beside the projection, for a reader that asked for them.
+    overlay: Option<LiveOverlay>,
+    /// The log's last sequence number when the stream opened: live text waits until it is folded.
+    held: i64,
+    /// The sequence number of the last event folded.
+    folded: i64,
     pending: VecDeque<Frame>,
     done: bool,
     after: i64,

@@ -32,6 +32,7 @@ orch-chat-kit.workspace = true
 # application links (ADR 0076 decision 5), with a scripted model and a host tool.
 orch-agent-adam = { workspace = true, features = ["embedded"] }
 async-trait.workspace = true
+tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "process", "io-util"] }
 
 [lints]
