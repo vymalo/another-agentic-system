@@ -1,7 +1,8 @@
 # Questions (v1), part 2: answers, checks and helpers
 
 This page is part of [A2A extension: questions (v1)](../questions-v1.md). It holds the answer, the checks and their
-codes, the orchestrator's side, the agent's tool and the helpers on an option.
+codes, and the orchestrator's side. It also holds the agent's tool, the helpers on an option and agents that run in
+process.
 
 ## 6. The answer
 
@@ -13,7 +14,7 @@ The client answers a set **once**, with all its questions. There are three outco
 {
   "askId": "ask-7f3a",
   "answers": [
-    { "id": "venue", "choices": ["ilomba"] },
+    { "id": "venue", "choices": ["ilomba"], "description": "Half the team asked for the beach." },
     { "id": "activities", "choices": ["beach", "falls"], "other": "Football on the beach" },
     { "id": "day", "value": "2026-11-20" },
     { "id": "budget", "value": "45000" },
@@ -51,6 +52,7 @@ agent may offer them again in its next set.
 | `value` | `text`, `number`, `date` | A string, as the kind says. |
 | `files` | `file` | File ids of this thread. |
 | `skipped` | a question that is not required | `true`, and no other member but `id`. |
+| `description` | every entry but a skipped one | Optional. The person's own note on why they answered so: plain text, 1 to 2,000 characters. It is not the answer: a `text` question's answer is `value`. |
 | `explored` | `single`, `multiple` | Optional. The child sessions the person started from this question's spikes. The agent may read their reports. |
 
 An answered set has one entry for each question. A missing optional question counts as skipped. `skipped` at the top
@@ -84,6 +86,7 @@ and writes nothing. The codes are a closed list:
 | `too_many` | more choices than `max`, or a `single` with two |
 | `not_offered` | a choice that is not an option of its question, or a member the kind does not take |
 | `text_too_long` | Other, or a `text` value, over its limit |
+| `description_too_long` | an entry's `description` over 2,000 characters |
 | `not_a_number` | a `number` value that is not a decimal string |
 | `below_min` | a number or a day before `min` |
 | `above_max` | a number or a day after `max` |
@@ -108,6 +111,10 @@ and writes nothing. The codes are a closed list:
 | `getAgentCapabilities` | It lists the limits under `custom["vymalo.questions"]` when the live card lists the extension. |
 
 The chat API's schemas carry the set and the answer as JSON, so they do not change shape.
+
+The `responseSchema` of an interrupt is generated from the set by `adam-questions`. Each entry's schema takes the
+question's `prompt` as its `title` and the question's `description` as its `description`. It declares the optional
+`description` member of an entry, the person's note, with its 2,000-character limit.
 
 ## 9. Explore: a helper on an option
 
@@ -148,6 +155,31 @@ An adam-rs agent's model asks through one tool, `questions`, with the arguments 
 are the set of section 3 without `v` and `askId`, which the agent adds. The tool checks the set with `adam-questions` and returns a
 check's error to the model to fix, before anything pauses. It replaces adam's older ask tool, its `Choices` form and its
 plain-text fallback, in one hard cutover: no agent keeps the older tool.
+
+## 11. In-process agents
+
+adam can run inside the app instead of behind A2A. On the desktop the orchestrator embeds adam's engine through the
+`embedded` feature of `orch-agent-adam` ([#889](https://github.com/vymalo/another-agentic-system/pull/889)). A phone
+runs adam later, the same way. There is no A2A hop, so the set and the answer pass as **typed values** of the crate
+`adam-questions`, never as data parts. Everything else stays the same:
+
+- The same checks, from the same crate, with the same codes.
+- The same events in the thread's log: `questions_asked` and `questions_answered`.
+- The same interrupt to the app: the set in `metadata["vymalo.questions"]` and the same `responseSchema`.
+
+So the stepper on the desktop and the phone is the cloud's stepper, drawn from the same values.
+
+The embedded adapter MUST:
+
+1. map the engine's "needs input" that carries a question set to `questions_asked`, and the interrupt;
+2. hand the checked answer, as the crate's typed value, to the paused run, and record `questions_answered`;
+3. start an explore helper as a child run on the same engine, under the tier section 9 gives its mode.
+
+The phone's local loop has no orchestrator. It reads the same types from the engine and keeps the same rules: the same
+checks, the same three outcomes and the same explore modes.
+
+**Order of the work.** The pull request that teaches the `embedded` adapter question sets comes right after the
+orchestrator's, before the web and the app.
 
 ## Open points
 

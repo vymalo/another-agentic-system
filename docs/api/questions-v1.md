@@ -37,6 +37,7 @@ unchanged.
 | **option** | A proposed answer of a `single` or `multiple` question. |
 | **Other** | The free-form answer beside the options. It is always offered. |
 | **explore** | A helper attached to an option, which previews it, digs into it, or runs after it is chosen ([part 2](questions-v1/2-answers-and-helpers.md#9-explore-a-helper-on-an-option)). |
+| **description** | An optional explanation, under one name everywhere: on a question (why it is asked), on an option (what it means), and on an answer entry (the person's note on why they answered so). |
 | **skip** | A question left unanswered. Only a question that is not required can be skipped. |
 | **Not now** | The person skips the whole set. The run goes on without the answers. |
 
@@ -140,7 +141,7 @@ The agent pauses with the task state `input-required`. Its status message holds 
       "options": [{ "id": "beach", "label": "Beach clean-up" }, { "id": "falls", "label": "Pirogue trip to the falls" }] },
     { "id": "day", "kind": "date", "prompt": "Which day?", "min": "2026-11-16", "max": "2026-11-27" },
     { "id": "budget", "kind": "number", "prompt": "Budget per person", "min": "20000", "max": "150000", "step": "5000", "unit": "XAF",
-      "help": "Travel is not included." },
+      "description": "Travel is not included." },
     { "id": "notes", "kind": "text", "prompt": "Anything I should know?", "required": false, "multiline": true },
     { "id": "guests", "kind": "file", "prompt": "The guest list", "required": false, "mediaTypes": ["text/csv", "image/*"], "maxFiles": 4 }
   ]
@@ -164,7 +165,7 @@ The agent pauses with the task state `input-required`. Its status message holds 
 | `id` | 1 to 64 characters of letters, digits and `- _ . :`. |
 | `kind` | One of the six kinds below. The list is closed: a client that meets another kind refuses the set. |
 | `prompt` | Plain text, 1 to 200 characters, one line. |
-| `help` | Optional. Markdown, at most 2 KiB, shown under the prompt. |
+| `description` | Optional. Markdown, at most 2 KiB, shown under the prompt: why the agent asks, or what the answer changes. |
 | `required` | Optional, `true` by default. A required question cannot be skipped. |
 | the kind's members | Below. A member another kind defines refuses the set. |
 
@@ -212,12 +213,13 @@ the thread ([`files.md`](files.md)), never from a link in the set.
 | Options of a `single` or `multiple` question | 2 to 20 |
 | `title` | 80 characters |
 | `prompt` | 200 characters, plain text |
-| `intro`, `help` | 2 KiB each, Markdown |
+| `intro`, a question's `description` | 2 KiB each, Markdown |
 | Option `label` | 120 characters |
 | Option `description` | 300 characters |
 | Attachments | 4 an option, 16 a set |
 | `explore` | 1 an option, 3 a set; `brief` 2 KiB |
 | Other, and a `text` answer | 2,000 characters |
+| An answer entry's `description` (the person's note) | 2,000 characters, plain text |
 | Files of a `file` answer | 1 to 4 (`maxFiles`) |
 | A set, as JSON | 64 KiB |
 | An answer, as JSON | 16 KiB |
@@ -227,5 +229,5 @@ agent whose live card lists the extension, so a client can check a draft before 
 
 ## 5. The rest of the contract
 
-[Part 2](questions-v1/2-answers-and-helpers.md) holds the answer, the checks and their codes, the orchestrator's events
-and its 422, the agent's tool `questions`, and the three explore modes.
+[Part 2](questions-v1/2-answers-and-helpers.md) holds the answer, the checks and their codes, and the orchestrator's events
+and its 422. It also holds the agent's tool `questions`, the three explore modes, and agents that run in process.
