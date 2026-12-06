@@ -286,6 +286,8 @@ jobs:
         env:
           GITHUB_AUTH: app
         run: |
+          # Keep what the containers the next `up` recreates have said so far (tools/ci/compose-diag.sh; printed by "Logs and journals").
+          sh tools/ci/compose-diag.sh snapshot before-github-app
           docker compose -f compose.yaml -f dev/compose.github-app.yaml up -d --no-build --wait --wait-timeout 300 coder
           # The App has no pinned installation (GITHUB_APP_OWNERS): the first run after the coder started also asserts the installation
           # lookup, which the coder then keeps.
@@ -307,6 +309,8 @@ jobs:
         env:
           COMPOSE_FILES: -f compose.yaml -f dev/compose.browser-auth.yaml
         run: |
+          # Keep what the containers the next `up` recreates have said so far (tools/ci/compose-diag.sh; printed by "Logs and journals").
+          sh tools/ci/compose-diag.sh snapshot before-browser-auth
           # shellcheck disable=SC2086
           docker compose $COMPOSE_FILES up -d --no-build --wait --wait-timeout 300 orchestrator edge mock-oidc
           dev/browser-auth-e2e.sh
@@ -321,6 +325,8 @@ jobs:
         env:
           COMPOSE_FILES: -f compose.yaml -f dev/compose.provisioner.yaml
         run: |
+          # Keep what the containers the next `up` recreates have said so far (tools/ci/compose-diag.sh; printed by "Logs and journals").
+          sh tools/ci/compose-diag.sh snapshot before-provisioner
           # shellcheck disable=SC2086
           docker compose $COMPOSE_FILES up -d --no-build --wait --wait-timeout 300 orchestrator edge mock-oidc mock-platform mock-own-agent mock-registry
           dev/provisioner-e2e.sh
@@ -336,6 +342,8 @@ jobs:
         env:
           COMPOSE_FILES: -f compose.yaml -f dev/compose.chat-browser.yaml
         run: |
+          # Keep what the containers the next `up` recreates have said so far (tools/ci/compose-diag.sh; printed by "Logs and journals").
+          sh tools/ci/compose-diag.sh snapshot before-chat-browser
           # shellcheck disable=SC2086
           docker compose $COMPOSE_FILES up -d --no-build --wait --wait-timeout 300 orchestrator edge mock-oidc chat
           dev/chat-browser-e2e.sh
@@ -346,6 +354,8 @@ jobs:
           COMPOSE_PROFILES: app,split
           ORCHESTRATOR_ROLE: control-plane
         run: |
+          # Keep what the containers the next `up` recreates have said so far (tools/ci/compose-diag.sh; printed by "Logs and journals").
+          sh tools/ci/compose-diag.sh snapshot before-split
           docker compose up -d --no-build --wait --wait-timeout 300
           dev/split-e2e.sh
           # a file kept by a worker and served by the control plane: they must see the same directory (the volume orchestrator-artifacts)
@@ -357,7 +367,11 @@ jobs:
           COMPOSE_PROFILES: app,split
         run: |
           docker compose ps --all || true
-          docker compose logs --no-color || true
+          # The healthcheck's own record of each container that has one (the edge's too): status, FailingStreak and the last five probe outputs.
+          sh tools/ci/compose-diag.sh health || true
+          # The logs of the containers a later step recreated, saved just before that step's `up`: the logs below are only of the containers that exist now.
+          sh tools/ci/compose-diag.sh print || true
+          docker compose logs --no-color --timestamps || true
           for m in 8091 8092 8083 8094 8085 8081 8086 8087; do
             echo "== journal of the mock on port $m"
             curl -s "http://127.0.0.1:$m/__admin/requests" | jq -c '.requests[] | {method: .request.method, url: .request.url, status: .response.status, body: (.request.body // "" | .[0:300])}' || true
