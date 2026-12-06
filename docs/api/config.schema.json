@@ -1599,6 +1599,10 @@
         "tls": {
           "$ref": "#/$defs/ServerAgentTls",
           "description": "Serve the thread tools over TLS: a PEM certificate chain and its private key, read once at start (a renewed certificate takes a restart). Absent: plain `http`, which an agent refuses at an address that is not its own machine, so a deployment whose agents run in other pods sets this and gives `threadTools.url` an `https` address."
+        },
+        "verify": {
+          "$ref": "#/$defs/ServerAgentVerify",
+          "description": "Check each agent's signature on the thread tools (ADR 0126, decision 3): every call must carry a `Request-Signature` made by a leaf of kind `agent`, checked against the identity provider's sealed records in its Redis. The per-thread token stays the capability. Absent: the token alone, as before. Needs the agents to sign (adam-rs W5): turn it on only when they do."
         }
       },
       "type": "object"
@@ -1619,6 +1623,66 @@
       "required": [
         "certFile",
         "keyFile"
+      ],
+      "type": "object"
+    },
+    "ServerAgentVerify": {
+      "additionalProperties": false,
+      "description": "`server.agentListener.verify` (ADR 0126, decision 3): where an agent's signature is checked against.",
+      "properties": {
+        "audience": {
+          "description": "The audience an agent's signature must name: the listener's origin as the agents are told it (for example `https://aas-orchestrator.aas-orchestrator.svc:8082`).",
+          "type": "string"
+        },
+        "idpKeys": {
+          "description": "The identity provider's Ed25519 public keys that seal the records, 1 to 4, each 32 bytes in base64url (no padding). The first is the current one; a second is the old key while the provider rotates.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "recordsPrefix": {
+          "default": "edge:",
+          "description": "The prefix of the identity provider's records and deny lists (default `edge:`, the edge's).",
+          "type": "string"
+        },
+        "redis": {
+          "$ref": "#/$defs/ServerAgentVerifyRedis",
+          "description": "The identity provider's Redis, the one the edge reads: the sealed records and the deny lists are read here, and this process's own replay claims and counters are written under `replayPrefix`."
+        },
+        "replayPrefix": {
+          "default": "orchestrator:",
+          "description": "The prefix of this process's replay claims and counters (default `orchestrator:`). Give the Redis user of this process write access to it and read access to `recordsPrefix` only.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "redis",
+        "idpKeys",
+        "audience"
+      ],
+      "type": "object"
+    },
+    "ServerAgentVerifyRedis": {
+      "additionalProperties": false,
+      "description": "`server.agentListener.verify.redis`: the identity provider's Redis.",
+      "properties": {
+        "caFile": {
+          "description": "The path of a PEM file with the CA a `rediss://` server's certificate is checked against, beside the default roots. Absent: the default roots.",
+          "type": "string"
+        },
+        "cluster": {
+          "default": false,
+          "description": "The URL is a seed node of a Redis cluster (default false).",
+          "type": "boolean"
+        },
+        "url": {
+          "$ref": "#/$defs/SecretRef",
+          "description": "The URL, `redis://` or `rediss://`, with the user and password: a reference, never a value."
+        }
+      },
+      "required": [
+        "url"
       ],
       "type": "object"
     },

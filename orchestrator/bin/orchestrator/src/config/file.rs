@@ -37,8 +37,8 @@ use secrecy::SecretString;
 use serde_json::{Map, Value};
 
 use super::{
-    AgentTlsFiles, Args, Config, ConfigError, EndpointSettings, InternalSettings, LogFormat,
-    ModelsSettings, Resolved, Surface, flag, number, parse_surfaces,
+    AgentTlsFiles, AgentVerifySettings, Args, Config, ConfigError, EndpointSettings,
+    InternalSettings, LogFormat, ModelsSettings, Resolved, Surface, flag, number, parse_surfaces,
 };
 use crate::artifacts::{ArtifactSettings, S3Settings, StoreSettings, UploadLimits};
 use crate::user_tools::UserToolsSettings;
@@ -1686,6 +1686,7 @@ fn project(
                 cert_file: tls.cert_file.trim().into(),
                 key_file: tls.key_file.trim().into(),
             }),
+        agent_verify: agent_verify_of(valid)?,
         #[cfg(feature = "surface-webhook")]
         webhook_generic: webhook_values(&s.webhook_generic, "WEBHOOK_GENERIC_SECRETS"),
         #[cfg(feature = "surface-webhook")]
@@ -1845,6 +1846,56 @@ fn internal_settings(valid: &Validated) -> Result<Option<InternalSettings>, Conf
             .internal_injector_token
             .as_ref()
             .map(|secret| SecretString::from(secret.expose().to_owned())),
+    }))
+}
+
+/// The check of an agent's signature (`server.agentListener.verify`, ADR 0126): the Redis URL as the secrets pass read it and the keys
+/// decoded. `None` without the section. The rules checked the shapes; a bad one here is a bug the document error names.
+///
+/// # Errors
+/// A configuration error (exit 78) naming the key, never a value.
+fn agent_verify_of(valid: &Validated) -> Result<Option<AgentVerifySettings>, ConfigError> {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let Some(section) = valid
+        .config
+        .server
+        .agent_listener
+        .as_ref()
+        .and_then(|section| section.verify.as_ref())
+    else {
+        return Ok(None);
+    };
+    let url = valid
+        .secrets
+        .agent_verify_redis_url
+        .as_ref()
+        .ok_or_else(|| {
+            ConfigError::Document(vec![
+                "server.agentListener.verify.redis.url: required".to_owned(),
+            ])
+        })?;
+    let mut idp_keys = Vec::new();
+    for (i, key) in section.idp_keys.iter().enumerate() {
+        let bytes = URL_SAFE_NO_PAD
+            .decode(key)
+            .ok()
+            .filter(|b| b.len() == 32)
+            .ok_or_else(|| {
+                ConfigError::Document(vec![format!(
+                    "server.agentListener.verify.idpKeys[{i}]: not an Ed25519 public key in base64url"
+                )])
+            })?;
+        idp_keys.push(bytes);
+    }
+    Ok(Some(AgentVerifySettings {
+        redis_url: SecretString::from(url.expose().to_owned()),
+        cluster: section.redis.cluster,
+        ca_file: section.redis.ca_file.as_ref().map(|p| p.trim().to_owned()),
+        idp_keys,
+        audience: section.audience.trim().to_owned(),
+        records_prefix: section.records_prefix.clone(),
+        replay_prefix: section.replay_prefix.clone(),
     }))
 }
 

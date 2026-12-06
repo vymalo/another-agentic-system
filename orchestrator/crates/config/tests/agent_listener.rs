@@ -206,3 +206,98 @@ fn an_empty_tls_path_names_its_key() {
         "{errors:?}"
     );
 }
+
+const KEY: &str = "KGqrXh_xrtPcJ_3nBd_TIJ9WeHGZ_E2yK9yi6A5SKLc";
+
+fn verify(extra: &str) -> String {
+    text(
+        &format!(
+            "  agentListener:\n    verify:\n      redis: {{ url: {{ env: VERIFY_REDIS_URL }}{extra} }}\n      idpKeys: ['{KEY}']\n      audience: https://orchestrator.example:8082\n"
+        ),
+        "",
+    )
+}
+
+fn verify_env() -> Fake {
+    env().env("VERIFY_REDIS_URL", "rediss://:pw@redis.example:6379")
+}
+
+#[test]
+fn the_check_of_the_agents_signature_is_off_without_the_section_and_reads_its_secret_with_it() {
+    let valid = load(&text("  agentListener: {}", ""), &env()).unwrap();
+    assert!(valid.secrets.agent_verify_redis_url.is_none());
+    let valid = load(&verify(""), &verify_env()).unwrap();
+    let section = valid.config.server.agent_listener.as_ref().unwrap();
+    let check = section.verify.as_ref().unwrap();
+    assert_eq!(check.records_prefix, "edge:");
+    assert_eq!(check.replay_prefix, "orchestrator:");
+    assert!(!check.redis.cluster);
+    assert_eq!(
+        valid
+            .secrets
+            .agent_verify_redis_url
+            .as_ref()
+            .unwrap()
+            .expose(),
+        "rediss://:pw@redis.example:6379"
+    );
+    // the URL, which holds a password, is never in a Debug
+    assert!(!format!("{valid:?}").contains("pw@redis"));
+}
+
+#[test]
+fn the_check_refuses_what_cannot_work() {
+    let cases = [
+        (
+            verify(", cluster: true, caFile: ''"),
+            "server.agentListener.verify.redis.caFile: an empty path",
+        ),
+        (
+            verify("").replace(KEY, "short"),
+            "server.agentListener.verify.idpKeys[0]: an Ed25519 public key is 32 bytes in base64url",
+        ),
+        (
+            verify("").replace(
+                "idpKeys: ['KGqrXh_xrtPcJ_3nBd_TIJ9WeHGZ_E2yK9yi6A5SKLc']",
+                "idpKeys: []",
+            ),
+            "server.agentListener.verify.idpKeys: 1 to 4 keys",
+        ),
+        (
+            verify("").replace(
+                "audience: https://orchestrator.example:8082",
+                "audience: ''",
+            ),
+            "server.agentListener.verify.audience: empty",
+        ),
+        (
+            verify("").replace("redis: {", "recordsPrefix: 'a b'\n      redis: {"),
+            "server.agentListener.verify.recordsPrefix: a key prefix with no space",
+        ),
+    ];
+    for (file, want) in cases {
+        let errors = lines(load(&file, &verify_env()));
+        assert!(
+            errors.iter().any(|l| l.starts_with(want)),
+            "{want}: {errors:?}"
+        );
+    }
+    // a URL of another scheme, and one that is not set
+    let errors = lines(load(
+        &verify(""),
+        &env().env("VERIFY_REDIS_URL", "http://redis.example"),
+    ));
+    assert!(
+        errors.iter().any(|l| l.starts_with(
+            "server.agentListener.verify.redis.url: not a `redis://` or `rediss://` URL"
+        )),
+        "{errors:?}"
+    );
+    let errors = lines(load(&verify(""), &env()));
+    assert!(
+        errors
+            .iter()
+            .any(|l| l.starts_with("server.agentListener.verify.redis.url")),
+        "{errors:?}"
+    );
+}
