@@ -43,6 +43,7 @@ mod prompt_signature;
 mod prompts;
 mod public_auth;
 mod routes;
+mod rpc_metrics;
 mod schedules;
 mod search;
 mod shared;
@@ -271,6 +272,8 @@ fn is_base_path(raw: &str) -> bool {
 
 pub(crate) struct ApiState<P: Ports> {
     pub(crate) app: Arc<App<P>>,
+    /// The durations of the procedures (ADR 0127), for `/metrics`.
+    pub(crate) rpc: Arc<rpc_metrics::RpcMetrics>,
     /// The brake on starting an OAuth authorization (per person, in this process).
     pub(crate) authorize: Arc<AuthorizeLimiter>,
     /// The brake on searching (per person, in this process).
@@ -288,6 +291,7 @@ impl<P: Ports> Clone for ApiState<P> {
     fn clone(&self) -> Self {
         ApiState {
             app: Arc::clone(&self.app),
+            rpc: Arc::clone(&self.rpc),
             authorize: Arc::clone(&self.authorize),
             search: Arc::clone(&self.search),
             search_slots: Arc::clone(&self.search_slots),
@@ -426,6 +430,7 @@ pub fn health_router<P: Ports>(app: Arc<App<P>>) -> Router {
     edge_layers(
         health_routes(ApiState {
             app,
+            rpc: Arc::default(),
             authorize: Arc::new(AuthorizeLimiter::new(AuthorizeLimits::default())),
             search: Arc::new(AuthorizeLimiter::new(AuthorizeLimits::default())),
             search_slots: Arc::new(tokio::sync::Semaphore::new(search::MAX_CONCURRENT_SEARCHES)),
@@ -480,6 +485,7 @@ pub fn router_with_surfaces<P: Ports>(
 ) -> Router {
     let state = ApiState {
         app,
+        rpc: Arc::default(),
         authorize: Arc::new(AuthorizeLimiter::new(cfg.authorize_limits)),
         search: Arc::new(AuthorizeLimiter::new(cfg.search_limits)),
         search_slots: Arc::new(tokio::sync::Semaphore::new(search::MAX_CONCURRENT_SEARCHES)),
@@ -791,7 +797,12 @@ pub fn router_with_surfaces<P: Ports>(
     // of the routes, and inside the base path, so it reads the route's own path.
     let business = business
         .merge(api)
-        .layer(axum::middleware::from_fn(no_store_for_rpc));
+        .layer(axum::middleware::from_fn(no_store_for_rpc))
+        // Outermost of the routes: the time of a procedure is the whole of what the person waits for (ADR 0127).
+        .layer(from_fn_with_state(
+            Arc::clone(&state.rpc),
+            rpc_metrics::time_rpc,
+        ));
     // `server.basePath`: every route but the probes and the metrics is under it, and nothing is at
     // the old paths (a hard cutover): a path outside both is the plain 404 problem, before identity.
     // At the root the routes are merged beside the probes, exactly as they always were.

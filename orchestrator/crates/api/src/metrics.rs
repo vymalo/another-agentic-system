@@ -286,6 +286,7 @@ pub(crate) async fn serve<P: Ports>(State(state): State<ApiState<P>>) -> Respons
             text.push_str(&render_history(&state.app.history_stats()));
             text.push_str(&render_load(&state.app.load_stats()));
             text.push_str(&render_pools(&state.app.pool_readings()));
+            text.push_str(&state.rpc.render());
             let mut response = text.into_response();
             response
                 .headers_mut()
