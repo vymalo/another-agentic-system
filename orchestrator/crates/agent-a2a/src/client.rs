@@ -47,6 +47,7 @@ use crate::extensions::{build_from_card, extensions_from_card};
 use crate::files::{Fetcher, FileFetch};
 use crate::locale::{locale_from_card, locale_metadata};
 use crate::mentions::mentions_metadata;
+use crate::parts::message_parts;
 use crate::pick::{pick_from_card, pick_metadata};
 use crate::prompt_statement;
 use crate::releases::{RELEASE_CHANNELS_URI, releases_from_card};
@@ -1034,6 +1035,7 @@ impl AgentClient for A2aAgentClient {
             releases: releases_from_card(&card),
             ui: ui_from_card(&card),
             extensions: extensions_from_card(&card),
+            input_modes: card.default_input_modes.clone(),
             access_tier: access_tier_from_card(&card),
             commands: commands_from_card(&card),
             child_sessions: child_sessions_from_card(&card),
@@ -1045,12 +1047,10 @@ impl AgentClient for A2aAgentClient {
     }
 
     async fn send_stream(&self, req: SendRequest) -> Result<AgentStream, AgentError> {
-        // A data part or a person's file is never dropped (ADR 0128). This adapter does not map
-        // them yet, so it sends nothing, for a steer as for any message, and reads no card.
-        if !req.data.is_empty() || !req.files.is_empty() {
-            return Err(AgentError::Unsupported(
-                "this adapter does not carry data parts or file ids".to_owned(),
-            ));
+        // A part is never dropped (ADR 0128): the compact wire carries none, so it is refused
+        // before any card is read.
+        if wire_of(&req.endpoint) == Wire::Compact {
+            message_parts(&req, &[], &BTreeSet::new(), true)?;
         }
         let card = self.fetch_card(&req.endpoint).await?;
         if req.release.is_some() && releases_from_card(&card).is_none() {
@@ -1134,10 +1134,15 @@ impl AgentClient for A2aAgentClient {
         };
         let mut message = user_message(&req, ui.as_ref(), catalog, riders, &reporting);
         let mut activate = extensions_of(&req, ui.as_ref(), catalog, riders, &reporting);
+        // The data parts and the person's files by id, for a message or a steer, only to a card
+        // that takes them; the card was read for this very call (ADR 0008). Checked before any
+        // link is signed, so a refused message has cost nothing.
+        let parts = message_parts(&req, &card.default_input_modes, &known, false)?;
         // The links of the message's files, signed as late as they can be, after every check that
         // can refuse the message. All of them or nothing is sent.
         let files = attachment_parts(&req, self.cfg.attachment_links.as_deref()).await?;
         message.parts.extend(files);
+        message.parts.extend(parts);
         // The person's signed prompt (ADR 0087): forwarded as it is, for this message only, and
         // only when the live card lists the exact URI. No signer is needed: the orchestrator signs
         // nothing.

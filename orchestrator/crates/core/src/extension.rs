@@ -14,7 +14,7 @@
 //! The release-channels extension, A2UI, `access-tier/v1` and `child-sessions/v1` are not here:
 //! each has its own reading of the card (the releases a card offers; the A2UI versions it speaks;
 //! the tiers it honours; the helpers it runs as sessions), because each carries parameters the
-//! orchestrator uses. These eight carry none on the card; `uploads/v1` carries its limits in the
+//! orchestrator uses. These nine carry none on the card; `uploads/v1` carries its limits in the
 //! message (`docs/api/uploads-v1.md`).
 
 use std::fmt;
@@ -43,6 +43,10 @@ pub const USAGE_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/usag
 /// The URI of `uploads/v1`: large files that go straight to the artifact store by a presigned URL
 /// the thread tools give (ADR 0058; the contract is `docs/api/uploads-v1.md`).
 pub const UPLOADS_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/uploads/v1";
+
+/// The URI of `file-refs/v1`: a person's files named by id in the message's data parts, never by
+/// link and never by bytes (ADR 0128, amended; the contract is `docs/api/file-refs-v1.md`).
+pub const FILE_REFS_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/file-refs/v1";
 
 /// The URI of `schedules/v1`: a caller creates, lists and deletes schedules the agent keeps, and
 /// each firing is an ordinary task of the caller's in the context `schedule/<id>@<due>`
@@ -81,11 +85,13 @@ pub enum KnownExtension {
     Uploads,
     /// `schedules/v1` ([`SCHEDULES_EXTENSION`]).
     Schedules,
+    /// `file-refs/v1` ([`FILE_REFS_EXTENSION`]).
+    FileRefs,
 }
 
 impl KnownExtension {
     /// Every extension, in the order of the declaration.
-    pub const ALL: [KnownExtension; 9] = [
+    pub const ALL: [KnownExtension; 10] = [
         KnownExtension::ThreadTools,
         KnownExtension::UiCatalog,
         KnownExtension::Steps,
@@ -95,6 +101,7 @@ impl KnownExtension {
         KnownExtension::Usage,
         KnownExtension::Uploads,
         KnownExtension::Schedules,
+        KnownExtension::FileRefs,
     ];
 
     /// The extension's URI, as a card lists it and as a message activates it.
@@ -109,6 +116,7 @@ impl KnownExtension {
             KnownExtension::Usage => USAGE_EXTENSION,
             KnownExtension::Uploads => UPLOADS_EXTENSION,
             KnownExtension::Schedules => SCHEDULES_EXTENSION,
+            KnownExtension::FileRefs => FILE_REFS_EXTENSION,
         }
     }
 
@@ -151,6 +159,10 @@ mod tests {
                 "{uri}"
             );
         }
+        assert_eq!(
+            KnownExtension::FileRefs.uri(),
+            "https://agents.vymalo.com/a2a/extensions/file-refs/v1"
+        );
         // the catalog's contract broke at the A2UI v1.0 cutover: it is the one v2 (ADR 0075)
         assert_eq!(
             KnownExtension::UiCatalog.uri(),

@@ -51,6 +51,8 @@ so an older log or ledger reads as none and nothing migrates. A struct literal o
 
 **Schedules (issue #414, additive).** `schedule` holds the pure rules of a person's schedules. `Timetable` is a
 
+**File refs.** `KnownExtension::FileRefs` (`FILE_REFS_EXTENSION`, `file-refs/v1`): a card that lists it takes a person's files by id. `KnownExtension::ALL` now holds ten.
+
 **Agent-kept schedules.** `ScheduleSource::Agent`, `Schedule::remote`, `KnownExtension::Schedules` (`SCHEDULES_EXTENSION`), two `ScheduleRefusal` values and `Input::ScheduleFired` (a closed enum: new in every `match` on `Input`). It appends the person's prompt and the agent's answer. It starts no job.
 five-field cron expression in UTC or an IANA zone, or one `at` instant. `Timetable::next_due(after)`, `due` and `until`
 take the instant, so nothing reads a clock.

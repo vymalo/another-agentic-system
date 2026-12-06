@@ -38,8 +38,9 @@ yet. A payload literal outside this workspace needs `parts: Vec::new()`. The sto
 parts) and `files: Vec<SendFile>` (a person's files, by `FileId`: no bytes, no link). Only a text message carries them. An
 adapter delivers every one, or sends nothing and answers `Unsupported`. A struct literal outside this workspace needs
 `data: Vec::new(), files: Vec::new()`. The conformance case `parts_are_carried_or_refused_never_dropped` pins this
-(`AgentFixture::carries_parts`, `received_parts`). `ScriptedAgent` carries them (`parts_received`). `orch-agent-a2a` and
-`orch-agent-adam` refuse them until a later change maps them.
+(`AgentFixture::carries_parts`, `received_parts`). `ScriptedAgent` carries them (`parts_received`). `orch-agent-a2a` carries them to a card that lists the type and, for a file,
+`file-refs/v1`; `orch-agent-adam` refuses them until a later change maps them. `AgentCardInfo` gains `input_modes` (the card's
+`defaultInputModes`; a literal needs `input_modes: Vec::new()`), `accepts_input` and the function `lists_media_type`.
 
 `PersonFiles` is the new port for the files a person attaches. It is apart from `ArtifactStore`, which keeps an agent's files.
 Its calls are `put`, `head`, `get` (with a `max`), `delete`, `copy` to another thread, `delete_thread` and `delete_account`.

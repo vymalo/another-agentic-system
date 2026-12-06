@@ -145,6 +145,7 @@ fn extensions() -> Vec<KnownExtension> {
             "usage" => KnownExtension::Usage,
             "uploads" => KnownExtension::Uploads,
             "schedules" => KnownExtension::Schedules,
+            "file-refs" => KnownExtension::FileRefs,
             other => panic!("FAKE_AGENT_EXTENSIONS: unknown extension '{other}'"),
         })
         .collect()
