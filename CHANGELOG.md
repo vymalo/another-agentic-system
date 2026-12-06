@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.21.0](https://github.com/vymalo/another-agentic-system/compare/v0.20.0...v0.21.0) (2026-12-06)
+
+
+### Features
+
+* **agent-verify:** the check of an agent's Request-Signature for the agents' listener ([#850](https://github.com/vymalo/another-agentic-system/issues/850)) ([45e983d](https://github.com/vymalo/another-agentic-system/commit/45e983dd9b11886b9842fb2ffe0f786da9e961e2))
+* **chart:** render server.agentListener.verify, off by default ([#852](https://github.com/vymalo/another-agentic-system/issues/852)) ([5508825](https://github.com/vymalo/another-agentic-system/commit/55088251ac82fd6c88365f99f1afe6e953a14997))
+* **config:** server.agentListener.verify, the check of an agent's signature on the thread tools ([#851](https://github.com/vymalo/another-agentic-system/issues/851)) ([524efcb](https://github.com/vymalo/another-agentic-system/commit/524efcb320953f1e52be61cc5385955833a9dac2))
+* **schedules:** a schedule kept by the agent through schedules/v1 ([#844](https://github.com/vymalo/another-agentic-system/issues/844)) ([2cb5696](https://github.com/vymalo/another-agentic-system/commit/2cb56964c44917e8bedc59dfdc80f27a34b277ef))
+
+
+### Bug Fixes
+
+* **dev:** schedules-e2e sends the body of createSchedule as JSON ([#847](https://github.com/vymalo/another-agentic-system/issues/847)) ([06271f1](https://github.com/vymalo/another-agentic-system/commit/06271f1128290031ace53944c46d0aa07243b40d))
+* **store-postgres:** list migration 0048_schedules_agent_source ([#849](https://github.com/vymalo/another-agentic-system/issues/849)) ([dbaf83f](https://github.com/vymalo/another-agentic-system/commit/dbaf83fe8a8662b6736c0724a6a98b6027e2c513))
+
+
+### Chores
+
+* **deploy:** bump web to sha-2cb5696 ([50fde3c](https://github.com/vymalo/another-agentic-system/commit/50fde3c045b87d4d88088a30cdcc8407238fc0ff))
+
 ## [0.20.0](https://github.com/vymalo/another-agentic-system/compare/v0.19.0...v0.20.0) (2026-12-06)
 
 
