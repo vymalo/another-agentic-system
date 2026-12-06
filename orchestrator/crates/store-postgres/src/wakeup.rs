@@ -192,7 +192,10 @@ impl Wakeup for PgWakeup {
         BroadcastStream::new(self.shared.tx.subscribe())
             .map(|item| match item {
                 Ok(topic) => topic,
-                Err(BroadcastStreamRecvError::Lagged(_)) => Topic::Resync,
+                Err(BroadcastStreamRecvError::Lagged(skipped)) => {
+                    orch_ports::AgentMetrics::global().note_lagged(skipped);
+                    Topic::Resync
+                }
             })
             .boxed()
     }
@@ -220,7 +223,12 @@ impl Wakeup for PgWakeup {
     fn subscribe_live(&self) -> BoxStream<'static, LiveText> {
         // A lagging subscriber loses pieces without a word: the sender repeats the text so far.
         BroadcastStream::new(self.shared.live.subscribe())
-            .filter_map(|item| std::future::ready(item.ok()))
+            .filter_map(|item| {
+                if let Err(BroadcastStreamRecvError::Lagged(skipped)) = &item {
+                    orch_ports::AgentMetrics::global().note_lagged(*skipped);
+                }
+                std::future::ready(item.ok())
+            })
             .boxed()
     }
 }

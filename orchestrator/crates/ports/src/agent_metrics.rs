@@ -78,6 +78,7 @@ pub struct AgentMetrics {
     hop_first_byte: Histogram,
     hop_event: Histogram,
     streams_open: AtomicI64,
+    lagged: AtomicU64,
 }
 
 /// The process's series.
@@ -124,6 +125,12 @@ impl AgentMetrics {
         self.hop_event.observe(seconds);
     }
 
+    /// Count `skipped` events a subscriber of the wakeup channel lost because it fell behind the broadcast (its queue was full): the
+    /// stream resynchronises from the store, so nothing is lost for the person, but a queue that overflows is a stream that is too slow.
+    pub fn note_lagged(&self, skipped: u64) {
+        self.lagged.fetch_add(skipped, Ordering::Relaxed);
+    }
+
     /// The agent streams in flight.
     pub fn streams_open(&self) -> i64 {
         self.streams_open.load(Ordering::Relaxed)
@@ -153,6 +160,12 @@ impl AgentMetrics {
             .render(&mut out, "orch_hop_added_seconds", "phase=\"first_byte\"");
         self.hop_event
             .render(&mut out, "orch_hop_added_seconds", "phase=\"event\"");
+        out.push_str(&format!(
+            "# HELP orch_stream_lagged_events_total Wakeup events a stream's queue overflowed and dropped (the stream resynchronises from the store).\n\
+             # TYPE orch_stream_lagged_events_total counter\n\
+             orch_stream_lagged_events_total {}\n",
+            self.lagged.load(Ordering::Relaxed)
+        ));
         out.push_str(&format!(
             "# HELP orch_agent_streams_open Streams from agents in flight in this process.\n\
              # TYPE orch_agent_streams_open gauge\n\
