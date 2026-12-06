@@ -159,6 +159,8 @@ These routes stay plain HTTP and are not procedures: \`/healthz\`, \`/readyz\`, 
 \`GET /api/threads/{threadId}/export\`, the three artifact downloads and \`POST /api/threads/{threadId}/attachments\`
 ([\`attachments.md\`](attachments.md)).
 
+A person's own files are plain HTTP too: \`/api/files/\` ([\`files.md\`](files.md)).
+
 ${body.trimEnd()}
 `;
 
