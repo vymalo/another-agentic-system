@@ -439,6 +439,11 @@ fn send_attempts(row: &OutboxItem) -> u32 {
 impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// Processes one `ask` row. See the module documentation.
     pub(super) async fn ask(&self, row: OutboxItem) -> Done {
+        Box::pin(self.ask_body(row)).await
+    }
+
+    /// The body of [`Self::ask`], boxed by it (see [`Self::process`]).
+    async fn ask_body(&self, row: OutboxItem) -> Done {
         let OutboxPayload::Ask {
             job,
             ask,

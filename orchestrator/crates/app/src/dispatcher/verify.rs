@@ -126,6 +126,11 @@ fn wanted(thread: &ThreadRecord, attempt: u32, verification: u32) -> bool {
 impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// Processes one `verify` row. See the module documentation.
     pub(super) async fn verify(&self, row: OutboxItem) -> Done {
+        Box::pin(self.verify_body(row)).await
+    }
+
+    /// The body of [`Self::verify`], boxed by it (see [`Self::process`]).
+    async fn verify_body(&self, row: OutboxItem) -> Done {
         let OutboxPayload::Verify {
             attempt,
             verification,

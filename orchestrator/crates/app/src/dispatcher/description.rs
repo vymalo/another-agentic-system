@@ -45,6 +45,11 @@ const TAIL_EVENTS: i64 = 512;
 impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// Processes one `description` row. See the module documentation.
     pub(super) async fn description(&self, row: OutboxItem) -> Done {
+        Box::pin(self.description_body(row)).await
+    }
+
+    /// The body of [`Self::description`], boxed by it (see [`Self::process`]).
+    async fn description_body(&self, row: OutboxItem) -> Done {
         let OutboxPayload::Description { job } = row.payload.clone() else {
             return self
                 .finish(
