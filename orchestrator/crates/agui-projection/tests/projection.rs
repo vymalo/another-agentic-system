@@ -45,6 +45,7 @@ fn user_ids(seq: i64, text: &str, message_id: &str, run_id: &str) -> Event {
         seq,
         alice(),
         EventBody::UserMessage(UserMessageData {
+            parts: Vec::new(),
             client_kind: None,
             tier_cap: None,
             text: text.to_owned(),

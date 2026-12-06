@@ -347,6 +347,7 @@ pub(crate) fn conclude(
                 }),
             ));
             cmds.push(Command::Delegate {
+                parts: Vec::new(),
                 text: rework_prompt(job.attempt, max, job.task.as_deref(), &failed),
                 // the author still works on the same screen
                 catalog: job.catalog.redelivery(),

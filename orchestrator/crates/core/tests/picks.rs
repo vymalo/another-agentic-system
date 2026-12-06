@@ -30,6 +30,7 @@ fn fast() -> ModelPick {
 
 fn said(text: &str, pick: Option<ModelPick>) -> Input {
     Input::UserMessage {
+        parts: Vec::new(),
         edge: None,
         user: user(),
         text: text.into(),

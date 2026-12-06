@@ -79,6 +79,7 @@ fn delegate(id: Uuid) -> NewOutbox {
     NewOutbox {
         id: OutboxId(id),
         payload: OutboxPayload::Delegate {
+            parts: Vec::new(),
             text: "go".into(),
             release: None,
             new_job: false,

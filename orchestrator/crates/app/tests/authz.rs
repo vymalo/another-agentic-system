@@ -239,6 +239,7 @@ async fn an_administrator_reads_and_changes_only_their_own_threads() {
                 &root,
                 thread,
                 Input::UserMessage {
+                    parts: Vec::new(),
                     edge: None,
                     tier_cap: None,
                     locale: None,
@@ -625,6 +626,7 @@ async fn agents_are_listed_described_and_invoked_by_the_roles_that_name_them() {
                 &chat,
                 on_coder.id,
                 Input::UserMessage {
+                    parts: Vec::new(),
                     edge: None,
                     tier_cap: None,
                     locale: None,

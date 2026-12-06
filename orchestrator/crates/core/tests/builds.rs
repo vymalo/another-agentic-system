@@ -62,6 +62,7 @@ fn the_conversation_keeps_its_builds_into_the_next_job_and_records_the_job_it_wa
     let (two, _) = transition(
         &first,
         &Input::UserMessage {
+            parts: Vec::new(),
             edge: None,
             tier_cap: None,
             locale: None,

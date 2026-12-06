@@ -79,6 +79,7 @@ fn idle_known() -> KnownThread {
 
 fn um(text: &str, message_id: Option<&str>, run_id: &str) -> Input {
     Input::UserMessage {
+        parts: Vec::new(),
         edge: None,
         tier_cap: None,
         locale: None,
@@ -1207,6 +1208,7 @@ fn an_answer_is_idempotent_across_the_log_the_projection_and_the_view() {
             1,
             Actor::user(&alice()),
             EventBody::UserMessage(UserMessageData {
+                parts: Vec::new(),
                 client_kind: None,
                 tier_cap: None,
                 text: "go".into(),
@@ -1271,6 +1273,7 @@ fn an_answer_is_idempotent_across_the_log_the_projection_and_the_view() {
         4,
         Actor::user(&alice()),
         EventBody::UserMessage(UserMessageData {
+            parts: Vec::new(),
             client_kind: None,
             tier_cap: None,
             text: text.clone(),

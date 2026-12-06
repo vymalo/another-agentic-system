@@ -358,6 +358,7 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts> Embedded<
     ) -> Result<Event, EmbedError> {
         self.gate()?;
         let input = Input::UserMessage {
+            parts: Vec::new(),
             edge: None,
             user: self.person.clone(),
             text: text.into(),

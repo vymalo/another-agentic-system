@@ -912,6 +912,7 @@ fn a_new_job_starts_a_ledger_of_its_own_and_an_old_deadline_is_stale_in_it() {
     let (next, _) = step(
         &done,
         &Input::UserMessage {
+            parts: Vec::new(),
             edge: None,
             tier_cap: None,
             locale: None,
@@ -955,6 +956,7 @@ fn what_an_earlier_jobs_ask_reports_is_not_the_later_jobs_ask() {
     let (next, _) = step(
         &done,
         &Input::UserMessage {
+            parts: Vec::new(),
             edge: None,
             tier_cap: None,
             locale: None,
@@ -1569,7 +1571,7 @@ fn arb_input() -> impl Strategy<Value = Input> {
                     card_url: None,
                 })
                 .collect();
-            Input::UserMessage {
+            Input::UserMessage { parts: Vec::new(),
                 edge: None,
                 tier_cap: None,
                 locale: None,
@@ -1656,7 +1658,7 @@ proptest! {
         mentions in prop::collection::vec(prop::sample::select(AGENTS.to_vec()), 1..4),
         inputs in prop::collection::vec(arb_input(), 0..80),
     ) {
-        let first = Input::UserMessage {
+        let first = Input::UserMessage { parts: Vec::new(),
             edge: None,
             tier_cap: None,
             locale: None,

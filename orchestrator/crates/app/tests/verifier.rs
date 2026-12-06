@@ -111,6 +111,7 @@ async fn verifying_signed(
             &alice(),
             t.id,
             Input::UserMessage {
+                parts: Vec::new(),
                 edge: None,
                 tier_cap: None,
                 locale: None,

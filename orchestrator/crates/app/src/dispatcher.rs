@@ -1127,6 +1127,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             subject,
         ) = match row.payload.clone() {
             OutboxPayload::Delegate {
+                parts: _,
                 text,
                 release,
                 new_job,

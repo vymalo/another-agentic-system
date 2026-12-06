@@ -36,6 +36,7 @@ use crate::gate::{
 use crate::ids::{AgentId, ThreadId, UserId};
 use crate::locale::LocaleHint;
 use crate::mention::{MAX_MENTIONS, Mention, utf16_len};
+use crate::parts::MessagePart;
 use crate::pick::ModelPick;
 use crate::prompt_signature::SignedPrompt;
 use crate::reasoning::{AgentReasoningData, bound_reasoning};
@@ -76,6 +77,12 @@ pub enum Input {
         /// for a message that mentions none. Recorded on the `user_message` as sent, and added
         /// to the job's set of mentioned agents ([`Job::mentioned`]).
         mentions: Vec<Mention>,
+        /// The typed parts the person sent beside the text (ADR 0128): data and file references,
+        /// already checked by the caller ([`check_parts`](crate::check_parts), and that each file
+        /// is in the store). Recorded on the `user_message` as sent and carried by its delegation
+        /// or steer. Empty for a message that has none. A message that has some is refused while a
+        /// stop is pending ([`TransitionError::PartsWhileStopping`]): the held text carries none.
+        parts: Vec<MessagePart>,
         /// The access tier the person picked for this message (ADR 0061, `access-tier/v1`),
         /// already checked by the caller (`orch_app::tier`): its shape, the person's cap and the
         /// live card. Recorded on the `user_message` as sent, and sent with the message to an
@@ -733,6 +740,10 @@ pub enum Command {
         /// only when its live card lists `mentions/v1`. Empty for a rework, which is the core's
         /// own words and not the person's.
         mentions: Vec<Mention>,
+        /// The typed parts of the message (ADR 0128), as the `user_message` records them. Empty
+        /// for a rework, which is the core's own words and not the person's, and for a held
+        /// Stop & send message.
+        parts: Vec<MessagePart>,
         /// The access tier of the message (ADR 0061): the dispatcher reads the card again when it
         /// sends and sends the message under it only if the card still honours it, else the job
         /// fails. A rework carries the tier of the job ([`Job::tier`]): it continues the person's
@@ -781,6 +792,9 @@ pub enum Command {
         catalog: Option<UiDelivery>,
         /// The agents `text` mentions, as for [`Command::Delegate`].
         mentions: Vec<Mention>,
+        /// The typed parts of the message, as for [`Command::Delegate`]; the delegation this steer
+        /// may become keeps them.
+        parts: Vec<MessagePart>,
         /// The access tier of the message, as for [`Command::Delegate`]; the delegation this
         /// steer may become keeps it.
         tier: Option<AccessTier>,
@@ -1027,6 +1041,13 @@ pub enum TransitionError {
         "a message is already waiting for the job to stop, and a signed message is never joined to another; send this one again once the held message is no longer waiting"
     )]
     StopPending,
+    /// A message with parts while the job is being stopped (ADR 0036, ADR 0128): the text held for
+    /// the next job is the words of the messages joined, and has nowhere to hold a part. Nothing
+    /// was written; the person sends it again once the job has stopped.
+    #[error(
+        "a message with files or data cannot be sent while the job is stopping; send it again once it has stopped"
+    )]
+    PartsWhileStopping,
     /// An ask (`ask_agent`, ADR 0026) was refused: the reason is worded for the agent that asked,
     /// which is told it as the tool's error. Nothing was written.
     #[error("ask refused: {0}")]
@@ -1056,7 +1077,8 @@ impl Classify for TransitionError {
         match self {
             TransitionError::Finished { .. }
             | TransitionError::InvalidInState { .. }
-            | TransitionError::StopPending => ErrorClass::Rejected,
+            | TransitionError::StopPending
+            | TransitionError::PartsWhileStopping => ErrorClass::Rejected,
             TransitionError::TextTooLong { .. }
             | TransitionError::SessionClosesOnStop
             | TransitionError::ChildMentions
@@ -1183,6 +1205,7 @@ struct Said<'a> {
     origin: Origin,
     catalog: &'a Option<UiCatalogData>,
     mentions: &'a [Mention],
+    parts: &'a [MessagePart],
     tier: Option<AccessTier>,
     tier_cap: Option<AccessTier>,
     locale: Option<LocaleHint>,
@@ -1211,6 +1234,7 @@ fn user_message_event(said: &Said<'_>, delivery: Option<Delivery>) -> Command {
             origin: said.origin,
             delivery,
             mentions: said.mentions.to_vec(),
+            parts: said.parts.to_vec(),
             tier: said.tier,
             tier_cap: said.tier_cap,
             locale: said.locale.clone(),
@@ -1237,6 +1261,7 @@ fn user_message(job: &mut Job, said: &Said<'_>) -> Vec<Command> {
         text: said.text.to_owned(),
         catalog: delivery,
         mentions: said.mentions.to_vec(),
+        parts: said.parts.to_vec(),
         tier: said.tier,
         tier_cap: said.tier_cap,
         locale: said.locale.clone(),
@@ -1264,6 +1289,7 @@ fn steered_message(job: &mut Job, said: &Said<'_>) -> Vec<Command> {
         text: said.text.to_owned(),
         catalog: delivery,
         mentions: said.mentions.to_vec(),
+        parts: said.parts.to_vec(),
         tier: said.tier,
         tier_cap: said.tier_cap,
         locale: said.locale.clone(),
@@ -1286,6 +1312,10 @@ fn stopping_message(job: &mut Job, said: &Said<'_>) -> Result<Vec<Command>, Tran
         && (job.after_stop_signed_prompt.is_some() || said.signed_prompt.is_some())
     {
         return Err(TransitionError::StopPending);
+    }
+    // the held text is joined from words only: parts would be written to the log and then lost
+    if !said.parts.is_empty() {
+        return Err(TransitionError::PartsWhileStopping);
     }
     // Joined behind what is held, the message's mentions stand `in front` code units further on
     // (the held text and the blank line); the ones past the cap are not carried.
@@ -1368,6 +1398,7 @@ fn start_after_stop(job: &mut Job) -> Vec<Command> {
         job_started(job),
         Command::DropQueued { job: abandoned },
         Command::Delegate {
+            parts: Vec::new(),
             text,
             catalog: job.catalog.redelivery(),
             mentions,
@@ -1416,6 +1447,7 @@ fn redelegate(
     job.signed_prompt = signed_prompt.cloned();
     job.note_mentions(mentions);
     Command::Delegate {
+        parts: Vec::new(),
         text: text.to_owned(),
         catalog: job.catalog.redelivery(),
         mentions: mentions.to_vec(),
@@ -1666,6 +1698,7 @@ pub fn start_thread(
             client,
             subject,
             edge,
+            ..
         }
         | Input::StopAndSend {
             user,
@@ -1692,6 +1725,7 @@ pub fn start_thread(
                 origin: *origin,
                 catalog,
                 mentions,
+                parts: parts_of(input),
                 tier: *tier,
                 tier_cap: *tier_cap,
                 locale: locale.clone(),
@@ -1728,6 +1762,15 @@ pub fn start_thread(
             ))
         }
         other => transition(&Snapshot::queued(gate), other),
+    }
+}
+
+/// The parts of a message, when the input is one with parts: only [`Input::UserMessage`] carries
+/// any (a Stop & send holds its text for the next job, which has none to hold).
+fn parts_of(input: &Input) -> &[MessagePart] {
+    match input {
+        Input::UserMessage { parts, .. } => parts,
+        _ => &[],
     }
 }
 
@@ -1808,6 +1851,7 @@ fn decide(
             client,
             subject,
             edge,
+            ..
         } => {
             let said = Said {
                 user,
@@ -1817,6 +1861,7 @@ fn decide(
                 origin: *origin,
                 catalog,
                 mentions,
+                parts: parts_of(input),
                 tier: *tier,
                 tier_cap: *tier_cap,
                 locale: locale.clone(),
@@ -1853,6 +1898,7 @@ fn decide(
                 origin: *origin,
                 catalog,
                 mentions,
+                parts: parts_of(input),
                 tier: *tier,
                 tier_cap: *tier_cap,
                 locale: locale.clone(),
@@ -2141,6 +2187,7 @@ fn decide(
                             false,
                         ),
                         Command::Steer {
+                            parts: Vec::new(),
                             text,
                             catalog: job.catalog.redelivery(),
                             mentions,
@@ -3353,6 +3400,7 @@ mod tests {
             },
             TransitionError::TextTooLong { max: 1 },
             TransitionError::StopPending,
+            TransitionError::PartsWhileStopping,
             TransitionError::AskRefused(AskRefusal::TaskOver),
             TransitionError::AskRefused(AskRefusal::EmptyText),
             TransitionError::ChildSessionRefused(SessionRefusal::LedgerFull),
@@ -3369,7 +3417,8 @@ mod tests {
             let expected = match e {
                 TransitionError::Finished { .. }
                 | TransitionError::InvalidInState { .. }
-                | TransitionError::StopPending => ErrorClass::Rejected,
+                | TransitionError::StopPending
+                | TransitionError::PartsWhileStopping => ErrorClass::Rejected,
                 TransitionError::TextTooLong { .. }
                 | TransitionError::SessionClosesOnStop
                 | TransitionError::ChildMentions

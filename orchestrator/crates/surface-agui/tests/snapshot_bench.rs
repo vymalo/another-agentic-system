@@ -73,6 +73,7 @@ fn turn(i: i64) -> Vec<NewEvent> {
         event(
             user,
             EventBody::UserMessage(UserMessageData {
+                parts: Vec::new(),
                 client_kind: None,
                 tier_cap: None,
                 text: format!("turn {i}"),

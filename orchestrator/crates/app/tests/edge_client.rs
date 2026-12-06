@@ -173,6 +173,7 @@ async fn a_request_that_did_not_come_through_the_edge_has_no_client_whatever_the
 
     // a surface's input that names a client is overwritten by the requester's, which is none
     let forged = Input::UserMessage {
+        parts: Vec::new(),
         user: alice(),
         text: "again".to_owned(),
         message_id: None,

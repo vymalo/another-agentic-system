@@ -23,6 +23,7 @@ fn tag(text: &str) -> LocaleHint {
 
 fn said(text: &str, locale: Option<&str>) -> Input {
     Input::UserMessage {
+        parts: Vec::new(),
         edge: None,
         user: user(),
         text: text.into(),

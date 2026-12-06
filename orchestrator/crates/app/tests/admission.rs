@@ -36,6 +36,7 @@ fn app_with_admission(w: &World, runs_at_once: u32, wait: Duration) -> Arc<TestA
 
 fn message(user: &UserId, text: &str, id: &str) -> Input {
     Input::UserMessage {
+        parts: Vec::new(),
         edge: None,
         user: user.clone(),
         text: text.to_owned(),

@@ -29,6 +29,7 @@ mod memory;
 mod mention;
 mod mission;
 mod notify;
+mod parts;
 mod pick;
 mod pricing;
 pub mod prompt;
@@ -144,6 +145,10 @@ pub use mission::{
 pub use notify::{
     Notify, NotifyClass, NotifyIntent, NotifyKind, NotifyTtl, ThreadRole,
     collapse as collapse_notifications, fold as fold_notifications,
+};
+pub use parts::{
+    MAX_DATA_BYTES, MAX_DATA_PART_BYTES, MAX_FILE_BYTES, MAX_FILE_PARTS, MAX_FILENAME_BYTES,
+    MAX_INLINE_BYTES, MAX_PARTS, MessagePart, PartsRefusal, check_parts,
 };
 pub use pick::{
     AgentModelChoice, AgentPick, EffortOffer, Listing, MAX_MODEL_ID_LEN, MODEL_PICK_EXTENSION,

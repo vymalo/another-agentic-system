@@ -339,6 +339,7 @@ impl Harness {
             .apply(
                 thread,
                 Input::UserMessage {
+                    parts: Vec::new(),
                     edge: None,
                     tier_cap: None,
                     locale: None,
@@ -379,6 +380,7 @@ impl Harness {
                 &alice,
                 thread,
                 Input::UserMessage {
+                    parts: Vec::new(),
                     edge: None,
                     tier_cap: None,
                     locale: None,

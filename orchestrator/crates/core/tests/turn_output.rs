@@ -50,6 +50,7 @@ fn message(id: &str, text: &str, purpose: Option<MessagePurpose>) -> Input {
 
 fn user_says(text: &str) -> Input {
     Input::UserMessage {
+        parts: Vec::new(),
         edge: None,
         tier_cap: None,
         locale: None,

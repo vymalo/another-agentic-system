@@ -29,6 +29,11 @@ in the composition root, not through runtime plugins. Depends on
 
 **Agent-kept schedules (additive).** `ScheduleStore::agent_schedules` (default `Unsupported`) lists the rows of `ScheduleSource::Agent`; `Schedule` has a new field `remote` (breaking for code that builds a `Schedule`). `AgentClient` has two methods with defaults, `schedule_call` and `scheduled_firings`, that answer `AgentScheduleError::NotOffered` unless an adapter implements them; `ByTransport` forwards both. The in-memory `ScriptedAgent` plays an agent that keeps schedules (`keep_schedules`, `set_firings`). The store testkit has a new case, `an_agent_schedule_keeps_its_remote_id_and_is_never_due`.
 
+**Message parts on the outbox (ADR 0128, additive).** `OutboxPayload::Delegate` and `::Steer` take `parts: Vec<orch_core::MessagePart>`
+(`serde(default)`, omitted when empty, so an older row reads as none); `steer_as_delegate` keeps them. No adapter reads them
+yet. A payload literal outside this workspace needs `parts: Vec::new()`. The store testkit has a new case,
+`outbox_rows_keep_their_parts`, and `event_data_roundtrip` holds an event with parts and one without.
+
 ## See also
 
 [`orch-core`](../core/README.md), [`orch-app`](../app/README.md),

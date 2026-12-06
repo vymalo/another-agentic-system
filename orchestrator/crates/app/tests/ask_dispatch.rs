@@ -928,6 +928,7 @@ async fn an_ask_carries_what_the_person_said_in_the_whole_thread_and_nothing_of_
         &alice(),
         t.id,
         Input::UserMessage {
+            parts: Vec::new(),
             edge: None,
             user: alice(),
             text: TEXT_2.to_owned(),

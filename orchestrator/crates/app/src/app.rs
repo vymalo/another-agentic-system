@@ -1492,6 +1492,7 @@ impl<P: Ports> App<P> {
         let first = match inbound.agent_firing.take() {
             Some(fired) => fired,
             None => Input::UserMessage {
+                parts: Vec::new(),
                 user: user.clone(),
                 text: req.text.clone(),
                 message_id: inbound.message_id,
@@ -2831,6 +2832,7 @@ impl<P: Ports> App<P> {
         key: &str,
     ) -> Result<(), AppError> {
         let input = Input::UserMessage {
+            parts: Vec::new(),
             user: who.user().clone(),
             text,
             message_id: None,
@@ -2903,6 +2905,7 @@ impl<P: Ports> App<P> {
             }
         } else {
             Input::UserMessage {
+                parts: Vec::new(),
                 user,
                 text,
                 message_id: None,
@@ -3553,6 +3556,7 @@ impl<P: Ports> App<P> {
                     text,
                     catalog,
                     mentions,
+                    parts,
                     tier,
                     tier_cap,
                     locale,
@@ -3568,6 +3572,7 @@ impl<P: Ports> App<P> {
                         new_job,
                         ui_catalog: catalog,
                         mentions,
+                        parts,
                         tier,
                         tier_cap,
                         locale,
@@ -3594,6 +3599,7 @@ impl<P: Ports> App<P> {
                     text,
                     catalog,
                     mentions,
+                    parts,
                     tier,
                     tier_cap,
                     locale,
@@ -3608,6 +3614,7 @@ impl<P: Ports> App<P> {
                         release: target.release.clone(),
                         ui_catalog: catalog,
                         mentions,
+                        parts,
                         tier,
                         tier_cap,
                         locale,

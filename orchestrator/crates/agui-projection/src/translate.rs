@@ -644,6 +644,7 @@ pub fn translate_with_warnings(
     let inputs = match (answer, new_user, cancelled) {
         (Some(_), Some(_), _) => return Err(InputError::AmbiguousAnswer),
         (Some(text), None, _) => vec![Input::UserMessage {
+            parts: Vec::new(),
             edge: None,
             tier_cap: None,
             locale: None,
@@ -684,6 +685,7 @@ pub fn translate_with_warnings(
             }]
         }
         (None, Some((id, text)), _) => vec![Input::UserMessage {
+            parts: Vec::new(),
             edge: None,
             tier_cap: None,
             locale: None,

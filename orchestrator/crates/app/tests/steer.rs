@@ -503,6 +503,7 @@ async fn mention_coder(app: &TestApp, id: ThreadId) {
             &alice(),
             id,
             Input::UserMessage {
+                parts: Vec::new(),
                 edge: None,
                 tier_cap: None,
                 locale: None,

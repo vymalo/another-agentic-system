@@ -37,6 +37,7 @@ fn catalog(version: u32, tag: &str) -> UiCatalogData {
 
 fn message(text: &str, catalog: Option<&UiCatalogData>) -> Input {
     Input::UserMessage {
+        parts: Vec::new(),
         edge: None,
         tier_cap: None,
         locale: None,

@@ -26,6 +26,7 @@ fn agent() -> AgentId {
 }
 fn um(text: &str) -> Input {
     Input::UserMessage {
+        parts: Vec::new(),
         edge: None,
         tier_cap: None,
         locale: None,
@@ -119,6 +120,7 @@ fn row1_user_message_in_queued_or_working() {
         assert_eq!(
             cmds[1],
             Command::Steer {
+                parts: Vec::new(),
                 tier_cap: None,
                 locale: None,
                 pick: None,
@@ -137,6 +139,7 @@ fn row1_user_message_in_queued_or_working() {
 #[test]
 fn row1b_a_surface_names_the_message_and_the_run_and_the_log_records_both() {
     let input = Input::UserMessage {
+        parts: Vec::new(),
         edge: None,
         tier_cap: None,
         locale: None,
@@ -159,6 +162,7 @@ fn row1b_a_surface_names_the_message_and_the_run_and_the_log_records_both() {
             Command::Append(d) => assert_eq!(
                 d.body,
                 EventBody::UserMessage(UserMessageData {
+                    parts: Vec::new(),
                     client_kind: None,
                     tier_cap: None,
                     locale: None,
@@ -182,6 +186,7 @@ fn row1b_a_surface_names_the_message_and_the_run_and_the_log_records_both() {
             cmds[1],
             if matches!(s, Queued | Working) {
                 Command::Steer {
+                    parts: Vec::new(),
                     tier_cap: None,
                     locale: None,
                     pick: None,
@@ -195,6 +200,7 @@ fn row1b_a_surface_names_the_message_and_the_run_and_the_log_records_both() {
                 }
             } else {
                 Command::Delegate {
+                    parts: Vec::new(),
                     tier_cap: None,
                     locale: None,
                     pick: None,
@@ -214,6 +220,7 @@ fn row1b_a_surface_names_the_message_and_the_run_and_the_log_records_both() {
 #[test]
 fn row1c_the_origin_of_a_message_is_recorded_in_the_log() {
     let input = Input::UserMessage {
+        parts: Vec::new(),
         edge: None,
         tier_cap: None,
         locale: None,
@@ -253,6 +260,7 @@ fn row2_user_message_in_blocked_requeues() {
     assert_eq!(
         cmds[1],
         Command::Delegate {
+            parts: Vec::new(),
             tier_cap: None,
             locale: None,
             pick: None,
@@ -294,6 +302,7 @@ fn row3_user_message_in_terminal_starts_the_next_job() {
         assert_eq!(
             cmds[2],
             Command::Delegate {
+                parts: Vec::new(),
                 tier_cap: None,
                 locale: None,
                 pick: None,
@@ -601,6 +610,7 @@ fn row3c_redelivery_starts_the_next_job_unless_the_person_stopped() {
         assert_eq!(
             cmds[1],
             Command::Delegate {
+                parts: Vec::new(),
                 tier_cap: None,
                 locale: None,
                 pick: None,
@@ -653,6 +663,7 @@ fn row3c_redelivery_starts_the_next_job_unless_the_person_stopped() {
             (
                 expected,
                 vec![Command::Delegate {
+                    parts: Vec::new(),
                     tier_cap: None,
                     locale: None,
                     pick: None,
@@ -1557,6 +1568,7 @@ fn catalog(version: u32, tag: &str) -> UiCatalogData {
 }
 fn um_with(text: &str, catalog: &UiCatalogData) -> Input {
     Input::UserMessage {
+        parts: Vec::new(),
         edge: None,
         tier_cap: None,
         locale: None,

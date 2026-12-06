@@ -20,6 +20,7 @@ fn client(kind: &str, device: &str) -> Option<EdgeClient> {
 
 fn said(text: &str, edge: Option<EdgeClient>) -> Input {
     Input::UserMessage {
+        parts: Vec::new(),
         user: user(),
         text: text.into(),
         message_id: None,
@@ -40,6 +41,7 @@ fn said(text: &str, edge: Option<EdgeClient>) -> Input {
 
 fn stop(text: &str, edge: Option<EdgeClient>) -> Input {
     let Input::UserMessage {
+        parts: _,
         user,
         text,
         message_id,

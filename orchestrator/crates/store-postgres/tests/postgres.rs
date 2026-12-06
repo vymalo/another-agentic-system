@@ -82,6 +82,7 @@ fn delegate() -> NewOutbox {
     NewOutbox {
         id: OutboxId(Uuid::now_v7()),
         payload: OutboxPayload::Delegate {
+            parts: Vec::new(),
             tier_cap: None,
             locale: None,
             pick: None,
@@ -2860,6 +2861,7 @@ async fn migration_0013_upgrades_a_database_that_holds_an_outbox() {
     assert_eq!(
         new.payload,
         OutboxPayload::Steer {
+            parts: Vec::new(),
             tier_cap: None,
             locale: None,
             pick: None,
@@ -2884,6 +2886,7 @@ async fn migration_0013_upgrades_a_database_that_holds_an_outbox() {
     assert_eq!(
         back.payload,
         OutboxPayload::Delegate {
+            parts: Vec::new(),
             tier_cap: None,
             locale: None,
             pick: None,
