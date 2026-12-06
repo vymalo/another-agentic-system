@@ -1,7 +1,7 @@
 # A person's files by id (v1)
 
 - **Status:** ⚠️ partial · The orchestrator's A2A adapter sends the parts, tested against the in-process fake agent (2026-12-06). No agent lists the extension yet, and nothing in the application sends a part yet.
-- **What it covers:** how a message gives an agent the data parts and the files of a person, on a new message and on a steer.
+- **What it covers:** the data parts and the files of a person's message, on a new message and on a steer.
 - **Decided in:** [ADR 0128](../architecture/09-architecture-decisions.md), amended.
 - **Words:** MUST, SHOULD and MAY are used as in RFC 2119.
 
@@ -27,7 +27,7 @@ The orchestrator reads the card for every message and remembers nothing ([ADR 00
 | a data part | its media type in `defaultInputModes` |
 | a file | its media type in `defaultInputModes`, **and** `file-refs/v1` |
 
-A type is listed when `defaultInputModes` holds the type, its `type/*` or `*/*`. Case and parameters after a `;` do not count.
+`defaultInputModes` lists a type when it holds the type, its `type/*` or `*/*`. Case and parameters after a `;` do not count.
 
 ## The message
 
@@ -52,7 +52,7 @@ A **steer** carries the same parts as a new message does. The agent's card is re
 
 ## Refusals
 
-A message is sent whole or not at all. One part that the card does not take refuses the message with `unsupported`, and nothing is sent. This holds when:
+The orchestrator sends a message whole or not at all. One part that the card does not take refuses the message with `unsupported`. Nothing goes out. This holds when:
 
 - the card does not list the type of a data part or of a file;
 - a file goes to a card that does not list `file-refs/v1`;

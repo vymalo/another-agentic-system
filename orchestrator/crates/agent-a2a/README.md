@@ -49,8 +49,8 @@ A message carries the `data` parts and the `files` of a `SendRequest`, and so do
 the text, the files, then the data. The adapter reads no file.
 
 The live card decides, for every message (ADR 0008). Each part's type must be in `defaultInputModes` (the type, `type/*` or
-`*/*`), and a file needs the card to list `file-refs/v1` too. Else the whole message is refused with `AgentError::Unsupported`
-(class `unsupported`) and nothing is sent. The same refusal holds for a message that is not text and for the compact wire.
+`*/*`), and a file needs the card to list `file-refs/v1` too. Else the adapter refuses the whole message with `AgentError::Unsupported`
+(class `unsupported`) and sends nothing. It refuses a message that is not text, and the compact wire, the same way.
 `FILE_REF_MEDIA_TYPE` names the type. Logs carry counts only. The contract is `docs/api/file-refs-v1.md`.
 
 Tests: `tests/parts.rs`, against the in-process fake agent (`FakeAgentOptions::input_modes` sets the card's input modes).
