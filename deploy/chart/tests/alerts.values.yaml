@@ -16,6 +16,9 @@ alerts:
   hopEvent:
     seconds: 0.07
     for: 9m
+  hopFirstByte:
+    seconds: 0.3
+    for: 8m
   runPodQuota:
     enabled: true
     namespace: run-pods

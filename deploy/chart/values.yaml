@@ -1122,6 +1122,11 @@ alerts:
   hopEvent:
     seconds: 0.05
     for: 15m
+  # The orchestrator's time before it calls the agent (ADR 0127): the 99th percentile of `orch_hop_added_seconds{phase="first_byte"}` over 5 minutes,
+  # above `seconds` (above 0, at most 10), held for `for`.
+  hopFirstByte:
+    seconds: 0.25
+    for: 15m
   # The run pods' ResourceQuota (the coder chart's, not this one's). NOT a metric of the orchestrator: it needs an exporter of `kube_resourcequota`
   # (kube-state-metrics; unverified here), so it has a switch of its own. `namespace` is where the run pods' quota is, required when on (without it
   # the rule would watch every quota of the cluster). `resource` is the quota's resource name as the exporter labels it (`pods`, `requests.cpu`,

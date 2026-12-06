@@ -65,6 +65,16 @@ spec:
           annotations:
             summary: "The orchestrator adds too much time to each event"
             description: {{ "The 99th percentile of the time the orchestrator holds an event in namespace {{ $labels.namespace }} is {{ $value }} seconds. Scale out first (ADR 0127); the question of direct access opens when this holds at the daily peak for 7 days." | quote }}
+        - alert: AgenticHopFirstByteTooHigh
+          expr: |-
+            histogram_quantile(0.99, sum by (namespace, le) (rate(orch_hop_added_seconds_bucket{phase="first_byte"}[5m])))
+              > {{ $a.hopFirstByte.seconds }}
+          for: {{ $a.hopFirstByte.for | quote }}
+          labels:
+            severity: warning
+          annotations:
+            summary: "The orchestrator takes too long before it calls an agent"
+            description: {{ "The 99th percentile of the time before an agent is called in namespace {{ $labels.namespace }} is {{ $value }} seconds (from the request's row being made to the call going out). Scale out first (ADR 0127)." | quote }}
         {{- if $a.runPodQuota.enabled }}
         # NOT a metric of the orchestrator: `kube_resourcequota` is the cluster's, as kube-state-metrics names it (unverified here).
         # `max by` drops the `type` label, so that the two sides match, and counts a quota once however many exporters report it.
