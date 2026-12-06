@@ -1576,8 +1576,8 @@ pub struct Config {
     /// `server.basePath` as the routes use it: empty for the root (`/`, the default), else the path
     /// every route but the probes and the metrics is served under (`/chat`).
     pub route_prefix: String,
-    /// `chat.parts` (ADR 0128): whether a run may carry the typed parts of a message. Off by
-    /// default: a run that names a part is then refused, and an agent's input modes are listed
+    /// `chat.parts` (ADR 0128): whether a run may carry the typed parts of a message. On by
+    /// default; set to `false`, a run that names a part is refused, and an agent's input modes are listed
     /// either way.
     pub chat_parts: bool,
     /// `catalog` (ADR 0117): the API catalogue the file writes, or `None` for the default (the resource API at
