@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.23.0](https://github.com/vymalo/another-agentic-system/compare/v0.22.0...v0.23.0) (2026-12-06)
+
+
+### Features
+
+* **artifacts:** PersonFiles adapters over a directory and an S3 bucket ([#874](https://github.com/vymalo/another-agentic-system/issues/874)) ([b482dce](https://github.com/vymalo/another-agentic-system/commit/b482dcec4198d76f93d206f09c24915aadcde59f))
+* **core:** carry typed message parts in the log (S1 of the message-parts plan) ([#871](https://github.com/vymalo/another-agentic-system/issues/871)) ([8713d3a](https://github.com/vymalo/another-agentic-system/commit/8713d3a574fefc6dddfdf1bcd758b78ea8fb433e))
+* **orchestrator:** A2A adapter sends data parts and file ids ([#875](https://github.com/vymalo/another-agentic-system/issues/875)) ([9ea3ae6](https://github.com/vymalo/another-agentic-system/commit/9ea3ae6ecf68bf36db1ea85ef5c95e709f58973e))
+* **ports:** data and file ids on the send request, and the PersonFiles port ([#873](https://github.com/vymalo/another-agentic-system/issues/873)) ([a8a0fcc](https://github.com/vymalo/another-agentic-system/commit/a8a0fcce4036812328f77da071a40b6e71c7ff66))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-b482dce ([6c54491](https://github.com/vymalo/another-agentic-system/commit/6c54491ac851c4ef18d1b8b13addb681b87959a2))
+
 ## [0.22.0](https://github.com/vymalo/another-agentic-system/compare/v0.21.1...v0.22.0) (2026-12-06)
 
 
