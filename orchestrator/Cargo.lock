@@ -4017,6 +4017,7 @@ dependencies = [
 name = "orch-embed"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "futures",
  "orch-agent-adam",
  "orch-agui-projection",
