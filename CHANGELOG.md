@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.22.0](https://github.com/vymalo/another-agentic-system/compare/v0.21.1...v0.22.0) (2026-12-06)
+
+
+### Features
+
+* **api:** orch_agent_call_duration_seconds, orch_hop_added_seconds and orch_agent_streams_open (ADR 0127, part 2) ([#864](https://github.com/vymalo/another-agentic-system/issues/864)) ([c2521dd](https://github.com/vymalo/another-agentic-system/commit/c2521dd873c9379d0f82b44d48242e9a281d0ad6))
+* **api:** orch_rpc_duration_seconds, how long each procedure takes (ADR 0127, part 1) ([#863](https://github.com/vymalo/another-agentic-system/issues/863)) ([d56687f](https://github.com/vymalo/another-agentic-system/commit/d56687f0370a9ec2f019b9c31a9ff46d714ab247))
+* **api:** orch_stream_lagged_events_total, the events a stream's queue overflowed (ADR 0127) ([#868](https://github.com/vymalo/another-agentic-system/issues/868)) ([fd5c33f](https://github.com/vymalo/another-agentic-system/commit/fd5c33fa06969b4b366a83a996e386ff464b923d))
+* **app:** orch_hop_added_seconds{phase=first_byte}, the orchestrator's time before it calls the agent (ADR 0127) ([#866](https://github.com/vymalo/another-agentic-system/issues/866)) ([fd18c0e](https://github.com/vymalo/another-agentic-system/commit/fd18c0ef6d16372c67d48d72602fdbcfaa510308))
+* **chart:** an alert on the orchestrator's own time per event (ADR 0127) ([#865](https://github.com/vymalo/another-agentic-system/issues/865)) ([de67c6b](https://github.com/vymalo/another-agentic-system/commit/de67c6b85c172fea8db4ecd26bace0f1d1b08a0a))
+* **chart:** an alert on the orchestrator's time before it calls an agent (ADR 0127) ([#867](https://github.com/vymalo/another-agentic-system/issues/867)) ([f178275](https://github.com/vymalo/another-agentic-system/commit/f178275e43a85a8be042ec4a6b3f87579f5270ed))
+* **chart:** the orchestrator dashboard as code (ADR 0127) ([#870](https://github.com/vymalo/another-agentic-system/issues/870)) ([2013a61](https://github.com/vymalo/another-agentic-system/commit/2013a61a8f1d291f68244679d9477280ce8eca9d))
+* **chart:** the saturation alerts at the ADR's 80 percent, and an alert on CPU throttling (ADR 0127) ([#869](https://github.com/vymalo/another-agentic-system/issues/869)) ([c15a690](https://github.com/vymalo/another-agentic-system/commit/c15a690f577cd6f7b15684cb2b41c3a657349916))
+* **usage:** carry the gateway's billing id on a model call's usage ([#858](https://github.com/vymalo/another-agentic-system/issues/858)) ([4f3168b](https://github.com/vymalo/another-agentic-system/commit/4f3168bcc1de30d05730225a1efcd854dd2da48a))
+
+
+### Tests
+
+* **orchestrator:** the parity test serves the standard A2A bindings, which adam no longer serves unless asked ([#862](https://github.com/vymalo/another-agentic-system/issues/862)) ([bb8c345](https://github.com/vymalo/another-agentic-system/commit/bb8c345864c27d66be101f81edaaf5f7be56c205))
+
+
+### Chores
+
+* **deploy:** bump web to sha-4f3168b ([db5d6c5](https://github.com/vymalo/another-agentic-system/commit/db5d6c5f6d40ffc3880afcfde57c5aedb8cfdcc8))
+* **orchestrator:** bump adam-rs to f3bcfc7, which reports billingId in the usage call report ([#861](https://github.com/vymalo/another-agentic-system/issues/861)) ([c177f39](https://github.com/vymalo/another-agentic-system/commit/c177f3904a646e05541bd6057d6e6c762da98d25))
+
 ## [0.21.1](https://github.com/vymalo/another-agentic-system/compare/v0.21.0...v0.21.1) (2026-12-06)
 
 
