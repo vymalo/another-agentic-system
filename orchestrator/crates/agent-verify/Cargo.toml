@@ -1,0 +1,22 @@
+[package]
+name = "orch-agent-verify"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The check of an agent's signature on the agents' listener (ADR 0126, decision 3): a Request-Signature of a leaf of kind `agent`, verified against the identity provider's sealed records. A layer for the router; the stores behind it are the caller's."
+readme = "README.md"
+
+[dependencies]
+adam-request-verify.workspace = true
+axum.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+ring = "0.17.14"
+tokio = { workspace = true, features = ["macros", "rt"] }
+tower.workspace = true
+
+[lints]
+workspace = true

@@ -61,6 +61,7 @@ orch-agui-projection = { path = "crates/agui-projection" }
 orch-sdk = { path = "crates/sdk" }
 orch-rpc = { path = "crates/rpc" }
 orch-leaf = { path = "crates/leaf" }
+orch-agent-verify = { path = "crates/agent-verify" }
 # The adam-rs crates (ADR 0015), all pinned to one full commit sha, never a branch or a tag; a PR
 # bumps them together. `adam-host` is the process plumbing every adam-rs host shares (the `Role`
 # enum and the role-aware `Host` supervisor). The others are for `orch-agent-adam` only, behind the

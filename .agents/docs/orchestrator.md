@@ -46,6 +46,7 @@ flowchart TB
     app["<b>orch-app</b><br/>App: transition + commit loop, event_stream, thread_feed, receive<br/>authz: roles to permissions, enforced on every read and act, always over the person's own threads (ADR 0039)<br/>Dispatcher: durable outbox worker, live relay<br/>InboxWorker: timers and stored reports"]
   end
   subgraph G_EDGE["HTTP edge"]
+    agentverify["<b>orch-agent-verify</b><br/>the check of an agent's Request-Signature on the agents' listener (ADR 0126): a layer, kind agent only"]
     api["<b>orch-api</b><br/>identity, RFC 9457 problems, the handlers of the<br/>resource API, health, SurfaceRoutes; mounts /rpc"]
     rpc["<b>orch-rpc</b><br/>the chat API as CrateStack RPC (ADR 0125):<br/>/rpc and /public/rpc, each procedure forwards in<br/>process to a handler; the four AG-UI streams stream"]
   end

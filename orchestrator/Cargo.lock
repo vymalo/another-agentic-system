@@ -3631,6 +3631,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "orch-agent-verify"
+version = "0.1.0"
+dependencies = [
+ "adam-request-verify",
+ "axum",
+ "ring",
+ "tokio",
+ "tower",
+ "tracing",
+]
+
+[[package]]
 name = "orch-agui-projection"
 version = "0.1.0"
 dependencies = [
