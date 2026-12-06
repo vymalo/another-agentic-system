@@ -150,6 +150,11 @@ async fn procedure(
 }
 
 async fn serve(key: Key) -> (Arc<Agent>, AgentEndpoint) {
+    serve_with(key, true).await
+}
+
+/// The agent; `interfaces: false` is adam-rs with its standard bindings off: a card that names no interface.
+async fn serve_with(key: Key, interfaces: bool) -> (Arc<Agent>, AgentEndpoint) {
     let agent = Arc::new(Agent {
         key,
         seen: Cell::new(Vec::new()),
@@ -166,11 +171,14 @@ async fn serve(key: Key) -> (Arc<Agent>, AgentEndpoint) {
             get(move || {
                 let base = card.base.get();
                 async move {
+                    let listed = if interfaces {
+                        json!([{"url": base, "protocolBinding": "JSONRPC", "protocolVersion": "1.0"}])
+                    } else {
+                        json!([])
+                    };
                     axum::Json(json!({
                         "name": "in-house", "description": "an agent of ours", "version": "1.0.0",
-                        "supportedInterfaces": [{
-                            "url": base, "protocolBinding": "JSONRPC", "protocolVersion": "1.0"
-                        }],
+                        "supportedInterfaces": listed,
                         "capabilities": {"streaming": true},
                         "defaultInputModes": ["text/plain"], "defaultOutputModes": ["text/plain"],
                         "skills": []
@@ -294,6 +302,27 @@ async fn a_call_to_an_agent_of_ours_is_signed_and_carries_the_stamp() {
         "the envelope and what it covers, verbatim"
     );
     assert_eq!(args["message"]["parts"][0]["text"], "hello");
+}
+
+#[tokio::test]
+async fn a_card_that_names_no_interface_is_answered_where_it_was_read() {
+    // adam-rs lists no `supportedInterfaces` with its standard bindings off (the default): the compact client then calls the address
+    // the card was fetched from, and the call is signed and stamped as ever.
+    let (signing, key) = installed_signing();
+    let (agent, ep) = serve_with(key, false).await;
+    let client = client(Some(signing));
+    let mut stream = client
+        .send_stream(request(&ep, Some(person())))
+        .await
+        .unwrap();
+    let mut last = None;
+    while let Some(env) = stream.next().await {
+        if let Some(AgentUpdate::Status { state, .. }) = &env.unwrap().update {
+            last = Some(*state);
+        }
+    }
+    assert_eq!(last, Some(AgentTaskState::Completed));
+    assert!(!agent.seen.get().is_empty());
 }
 
 #[tokio::test]
