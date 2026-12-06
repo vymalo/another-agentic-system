@@ -1377,15 +1377,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         };
         // The message's data and files (ADR 0128), as the row holds them: only the words of a
         // message carry any, and every one goes or the send fails (an adapter never drops one).
-        let (data, files) = match &row.payload {
-            OutboxPayload::Delegate { parts, .. } => {
-                match parts::send_parts(row.thread_id, parts) {
-                    Ok(sent) => sent,
-                    Err(e) => return self.send_failed(&row, e).await,
-                }
-            }
-            _ => (Vec::new(), Vec::new()),
-        };
+        // Kept out of this frame, which a restart's recovery runs under (see `process`).
+        let (data, files) = parts::row_parts(&row)?;
         let req = SendRequest {
             endpoint: ctx.endpoint.clone(),
             message_id: row.id.to_string(),

@@ -7,13 +7,14 @@
 //! checked it was the person's own ([`App::check_message_parts`](crate::App)).
 
 use orch_core::{MessagePart, ThreadId};
-use orch_ports::{AgentError, FileId, SendData, SendFile};
+use orch_ports::{AgentError, FileId, OutboxItem, OutboxPayload, SendData, SendFile, StoreError};
 
 /// The data parts and the files of `parts`, each in the order of the message.
 ///
 /// # Errors
 /// [`AgentError::Rejected`] for a file whose hash is not an id: the application checks every hash
 /// before it writes a message, so this is a log written by something else, and no send can mend it.
+#[inline(never)]
 pub(super) fn send_parts(
     thread: ThreadId,
     parts: &[MessagePart],
@@ -48,4 +49,18 @@ pub(super) fn send_parts(
         }
     }
     Ok((data, files))
+}
+
+/// The data and files of a delegation's row: none for any other payload.
+///
+/// # Errors
+/// [`StoreError::Corrupt`] for a file part whose hash is not an id: the application checks every
+/// hash before it writes a message, so the row is not one it wrote, and no retry can mend it.
+#[inline(never)]
+pub(super) fn row_parts(row: &OutboxItem) -> Result<(Vec<SendData>, Vec<SendFile>), StoreError> {
+    match &row.payload {
+        OutboxPayload::Delegate { parts, .. } => send_parts(row.thread_id, parts)
+            .map_err(|_| StoreError::corrupt("a delegation names a file that is not an id")),
+        _ => Ok((Vec::new(), Vec::new())),
+    }
 }
