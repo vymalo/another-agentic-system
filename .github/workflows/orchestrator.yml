@@ -254,6 +254,10 @@ jobs:
       ORCH_TEST_OPENBAO_URL: http://127.0.0.1:8200
       ORCH_TEST_OPENBAO_TOKEN: ci-dev-only-token
       ORCH_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/orch_test
+      # A test thread has 2 MiB of stack, and the debug build of the e2e Postgres variants ran past it ("has overflowed its stack" in
+      # tests/mcp.rs on 2cb56964 and dbaf83fe, which made `orchestrator.yml` red on main and so left a release without images).
+      # 8 MiB for the test threads: the same tests, with room. The release build is not a test and is unchanged.
+      RUST_MIN_STACK: "8388608"
       ORCH_TEST_S3_URL: http://127.0.0.1:9000
       ORCH_TEST_S3_BUCKET: orch-test
       ORCH_TEST_S3_ACCESS_KEY: ci-access-key
@@ -350,6 +354,10 @@ jobs:
           --health-retries 10
     env:
       ORCH_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/orch_test
+      # A test thread has 2 MiB of stack, and the debug build of the e2e Postgres variants ran past it ("has overflowed its stack" in
+      # tests/mcp.rs on 2cb56964 and dbaf83fe, which made `orchestrator.yml` red on main and so left a release without images).
+      # 8 MiB for the test threads: the same tests, with room. The release build is not a test and is unchanged.
+      RUST_MIN_STACK: "8388608"
       CARGO_TERM_COLOR: always
     defaults:
       run:
@@ -425,6 +433,10 @@ jobs:
       # What the tests are told: queries go through PgBouncer, and the database itself is for what a transaction-mode
       # pooler cannot carry. Each test gets a database of its own (a pooler cannot carry a search_path).
       ORCH_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:6432/orch_test
+      # A test thread has 2 MiB of stack, and the debug build of the e2e Postgres variants ran past it ("has overflowed its stack" in
+      # tests/mcp.rs on 2cb56964 and dbaf83fe, which made `orchestrator.yml` red on main and so left a release without images).
+      # 8 MiB for the test threads: the same tests, with room. The release build is not a test and is unchanged.
+      RUST_MIN_STACK: "8388608"
       ORCH_TEST_DIRECT_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/orch_test
       # Maintained image of PgBouncer 1.26.1 (docker.io/edoburu/pgbouncer, *verified 2026-10-28* on Docker Hub: pushed
       # 2026-10-19, the tag's manifest list is this digest). The setting that matters is max_prepared_statements, PgBouncer 1.21.
