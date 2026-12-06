@@ -6,10 +6,10 @@ The `AgentClient` an application links (feature `embedded`, ADR 0076 decision 5)
 ## `EngineAgentClient`
 
 An application that embeds the orchestrator ([`orch-embed`](../embed/README.md)) hosts its agent with adam's engine
-(`adam-engine`, adam-rs ADR 0047) and hands the dispatcher this client. The engine is the application's: it builds
-it with its store (adam's SQLite store, re-exported as `orch_agent_adam::adam_store_sqlite`), its model client, its
-turn keys, its hooks and its tools, starts it, and shuts it down after the orchestrator. `adam_engine` is re-exported
-too, so the application names the same crates this one is built on.
+(`adam-engine`, adam-rs ADR 0047) and hands the dispatcher this client. The engine is the application's. The
+application builds it with its store, its model client, its turn keys, its hooks and its tools. It starts the engine,
+and shuts it down after the orchestrator. The store is adam's SQLite store, re-exported as `orch_agent_adam::adam_store_sqlite`.
+This crate re-exports `adam_engine` too, so the application names the same crates.
 
 ```rust
 use orch_agent_adam::{EngineAgentClient, HostToolSpec, host_tools};
@@ -46,17 +46,17 @@ let embed = Embedded::open("orch.sqlite", person, directory, client).await?;
 
 How it maps the port onto the engine:
 
-* **`send_stream`** sends into the conversation (`Engine::send`; the request's `context_id`, `None` for a thread's
-  first message): the engine starts or continues a run, or answers the run that waits. The message carries its text
-  (a fork's history in front, ADR 0029), its data parts and file ids (`SayPart`, ADR 0128), the picked model
-  (`Say::with_model`, checked against the card first) and the signer's statement. Then it follows the run's events
-  (`Engine::events`) until the run ends or waits. A message sent again under its id reaches the run it started, so
-  `find_task_by_message` answers `None`.
-* **A steer** (`SendRequest.steer`, the card lists `steer/v1`) is `Engine::steer` of the named task, answered with
-  one envelope, the run's state: the dispatcher reads it as taken while the run works. A run that has ended refuses
-  it (`Rejected`), and the dispatcher sends the message after the turn.
-* **The envelopes** are keyed as [`orch-a2a-mapping`](../a2a-mapping/README.md) keys an A2A agent's, so a thread's
-  log reads the same whichever way its agent was reached:
+* **`send_stream`** sends into the conversation with `Engine::send`. The conversation is the request's
+  `context_id`, `None` for a thread's first message. The engine starts or continues a run, or answers the run that
+  waits. The message carries its text, with a fork's history in front (ADR 0029). It also carries its data parts and
+  file ids (`SayPart`, ADR 0128), the picked model (`Say::with_model`) and the signer's statement. Then the client
+  follows the run's events (`Engine::events`) until the run ends or waits. A message sent again under its id reaches
+  the run it started, so `find_task_by_message` answers `None`.
+* **A steer** (`SendRequest.steer`) is `Engine::steer` of the named task. The card lists `steer/v1`. The answer is
+  one envelope, the run's state, and the dispatcher reads it as taken while the run works. A run that has ended
+  refuses it (`Rejected`), and the dispatcher sends the message after the turn.
+* **The envelopes** have the keys [`orch-a2a-mapping`](../a2a-mapping/README.md) gives an A2A agent's. A thread's
+  log reads the same whichever way the orchestrator reaches its agent:
 
 | The engine says | Envelope | Key |
 |---|---|---|
@@ -68,18 +68,19 @@ How it maps the port onto the engine:
 | the reasoning `R` whole, when its stream ends | `Reasoning`, bounded by `MAX_REASONING_BYTES` (`truncated` when cut, given up or a piece was lost) | `Task("a2a:<run>:reasoning:R")` |
 | a step | `Step`, ids `<run>/<step id>` | `Turn("<run>:step:<step id>:<state>")` |
 
-* **Approvals.** A run that awaits a hook's approval (`RunState::AwaitingApproval`) is `input_required`, its words
-  the hook's question; the person's next message is the answer (`Engine::send` delivers it to the waiting run), and
-  only a clear yes runs the call (adam's rule).
+* **Approvals.** A run that awaits a hook's approval (`RunState::AwaitingApproval`) is `input_required`. Its words
+  are the hook's question. The person's next message is the answer: `Engine::send` delivers it to the waiting run.
+  Only a clear yes runs the call (adam's rule).
 * **`resubscribe`** follows a run that has not ended; **`get_task`** and **`cancel`** answer the run's state as a
   snapshot (a run that has ended is `NotCancelable`).
-* **Refused, never dropped**: a file by link (`attachments`), an access tier, a release, a UI action, a child
-  session, a reasoning effort, a model the card does not list. A failed run's words (the engine's `error`) are not
-  passed on; an engine error is mapped by its class, with fixed words; a shut-down engine is `Unreachable`.
+* **Refused, never dropped**: a file by link (`attachments`), an access tier, a release, a UI action. Also a child
+  session, a reasoning effort and a model the card does not list. The client never passes on a failed run's words
+  (the engine's `error`). It maps an engine error by its class, with fixed words. A shut-down engine is
+  `Unreachable`.
 * **Not carried yet**: `usage/v1` reports, artifacts (files and A2UI surfaces), the resource report.
-* **Live only.** Steps, live text and reasoning are the engine's live events. A run that moves on while no stream
-  follows it (the application restarted, the dispatcher not yet re-attached) has its state and its answer read back
-  (`get_task`), not those events: the engine offers no history of a run's steps.
+* **Live only.** Steps, live text and reasoning are the engine's live events. A run can move on while no stream
+  follows it: the application restarted, and the dispatcher has not re-attached yet. Then `get_task` reads back its
+  state and its answer, not those events. The engine offers no history of a run's steps.
 * **Reasoning needs the model client to ask for it.** With `adam-model-responses`, the application builds its client
   `with_reasoning_summary(Some(ReasoningSummary::Auto))`; without it the provider sends no summary and no
   `ReasoningDelta` comes. The client sends the setting on every request, whatever the model (*unverified* whether a

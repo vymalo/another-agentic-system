@@ -117,15 +117,17 @@ cargo run -p orch-embed --example run_thread --locked
 ```
 
 `examples/kill_resume.rs` is the durability proof (ADR 0076, sys#382 E4b). It runs itself in three
-processes. The first opens the application as one would be built: the orchestrator on `orch.sqlite`,
-adam's engine on `agent.sqlite` with a scripted model and a host tool `step` (300 ms a call), and
-`orch-agent-adam`'s `EngineAgentClient` between them. It creates a thread whose run calls `step` five
-times and is killed with SIGKILL once the log holds the second step. The second opens the same files,
-waits for the thread to be `Done`, and asserts that the log holds the run's answer and that its steps
-are in order, once each, the first two among them. The engine resumes the run at once, and it usually
-ends before the dispatcher re-attaches: the dispatcher reads the ended run's answer, and the steps
-taken meanwhile, live events no stream followed, are not in the log (the engine offers no history of a
-run's steps). It takes about 30 s: the dispatcher's job lease is 30 s. `KILL_RESUME_DISABLED=1` shuts the
+processes. The first opens the application: the orchestrator on `orch.sqlite`, adam's engine on
+`agent.sqlite`, and `orch-agent-adam`'s `EngineAgentClient` between them. The engine has a scripted
+model and a host tool `step` (300 ms a call). The first process creates a thread whose run calls
+`step` five times. The parent kills it with SIGKILL once the log holds the second step. The second
+process opens the same files and waits for the thread to be `Done`. It asserts that the log holds the
+run's answer, and that its steps are in order, once each, the first two among them.
+
+The engine resumes the run at once, and the run usually ends before the dispatcher re-attaches. The
+dispatcher then reads the ended run's answer. The steps the run took meanwhile were live events, and
+no stream followed them, so the log does not hold them. The engine offers no history of a run's steps. The
+example takes about 30 s: the dispatcher's job lease is 30 s. `KILL_RESUME_DISABLED=1` shuts the
 second process's engine down at once, so nothing resumes and the example fails.
 
 ```sh

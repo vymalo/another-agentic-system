@@ -99,16 +99,17 @@ The crate reads no environment variable (adam-rs's `PgNotify` would read `NOTIFY
   password; in a child process with `PGPASSWORD` set, a URL with no password is refused as `Invalid` (the notifier's
   listener would not get it), naming the password and never its value, and a URL that names one is taken.
 * `tests/engine.rs` (`embedded`; no database, no network): an `EngineAgentClient` over an engine on adam's SQLite store
-  and adam's scripted model (`adam_model::MockModel`). The card lists the profiles' models and `steer/v1`; a
-  message's reasoning and answer give the live and whole envelopes under the A2A mapping's keys, the picked model
-  reaches the model, and a poll says the same end; a host tool waits for the person's approval, runs after the next
-  message's yes with the root run id, and its step is reported; the run follower is told the run and the thread; a
-  waiting run is cancelled and a steer into it is then refused; an effort, an unknown model and a release are refused
-  and nothing reaches the model.
-* `tests/parity.rs` (`server`): one echo run through the in-process client and through the A2A HTTP adapter against
-  the same runtime (in memory) served by `adam-a2a`, with equal envelopes (task, context and message ids named by
-  place).
-* Unit tests in `src/`: the pieces of a stream build its text (an overlap trimmed, a gap lost), the echo agent and its starter agree, the error class table, and a store's or a worker's
+  and adam's scripted model (`adam_model::MockModel`). The card lists the profiles' models and `steer/v1`. A
+  message's reasoning and answer give the live and whole envelopes under the A2A mapping's keys. The picked model
+  reaches the model, and a poll says the same end. A host tool waits for the person's approval, then runs after the
+  next message's yes, with the root run id; the client reports its step. The run follower hears the run and the
+  thread. A cancel ends a waiting run, and a steer into it then fails. An effort, an unknown model and a release
+  fail, and nothing reaches the model.
+* `tests/parity.rs` (`server`): one echo run through the in-process client, and one through the A2A HTTP adapter.
+  Both reach the same in-memory runtime, which `adam-a2a` serves. The envelopes are equal, with the task, context
+  and message ids named by place.
+* Unit tests in `src/`: the pieces of a stream build its text (an overlap trimmed, a gap lost).
+  The echo agent and its starter agree, the error class table, and a store's or a worker's
   driver error kept as words with its class.
 * `tests/chat_first_request.rs` (no database, no network): the `chat` folder of `dev/agents/chat/agent` is loaded with
   adam-rs's own folder loader, assembled with the screen's tools and a scripted model, and its **first model
