@@ -8,12 +8,19 @@
 # A later step may recreate a container and its log goes with it, and `docker compose logs` reads only the
 # containers that exist at the end. A snapshot taken before that step keeps what the old container said.
 # Snapshots go to $COMPOSE_DIAG_DIR (default: $RUNNER_TEMP/compose-diag, else /tmp/compose-diag).
+# A step's $COMPOSE_FILES (its -f overlays), when set, is passed to every `docker compose` call, so the
+# services only an overlay defines are read too.
 dir=${COMPOSE_DIAG_DIR:-${RUNNER_TEMP:-/tmp}/compose-diag}
 cmd=${1:-}
 
+dc() {
+  # shellcheck disable=SC2086 # $COMPOSE_FILES is a list of -f words, split on purpose
+  docker compose ${COMPOSE_FILES:-} "$@"
+}
+
 health() {
   # Name, state and the health block (status, FailingStreak and the last five probe outputs), when there is one.
-  for id in $(docker compose ps --all -q 2>/dev/null); do
+  for id in $(dc ps --all -q 2>/dev/null); do
     h=$(docker inspect --format '{{json .State.Health}}' "$id" 2>/dev/null) || continue
     [ -n "$h" ] && [ "$h" != "null" ] || continue
     n=$(docker inspect --format '{{.Name}} ({{.State.Status}})' "$id" 2>/dev/null)
@@ -28,10 +35,10 @@ case "$cmd" in
     mkdir -p "$dir" 2>/dev/null || exit 0
     {
       echo "# snapshot '$label' at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-      docker compose ps --all 2>&1
+      dc ps --all 2>&1
       health 2>&1
       echo "== logs"
-      docker compose logs --no-color --timestamps 2>&1
+      dc logs --no-color --timestamps 2>&1
     } >"$dir/$label.log" 2>&1 || true
     ;;
   health)

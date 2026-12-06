@@ -309,9 +309,9 @@ jobs:
         env:
           COMPOSE_FILES: -f compose.yaml -f dev/compose.browser-auth.yaml
         run: |
-          # shellcheck disable=SC2086
           # Keep what the containers the next `up` recreates have said so far (tools/ci/compose-diag.sh; printed by "Logs and journals").
           sh tools/ci/compose-diag.sh snapshot before-browser-auth
+          # shellcheck disable=SC2086
           docker compose $COMPOSE_FILES up -d --no-build --wait --wait-timeout 300 orchestrator edge mock-oidc
           dev/browser-auth-e2e.sh
       - name: A person's own agent (the stack with dev/compose.provisioner.yaml; dev/provisioner-e2e.sh, ANR-806)
@@ -325,9 +325,9 @@ jobs:
         env:
           COMPOSE_FILES: -f compose.yaml -f dev/compose.provisioner.yaml
         run: |
-          # shellcheck disable=SC2086
           # Keep what the containers the next `up` recreates have said so far (tools/ci/compose-diag.sh; printed by "Logs and journals").
           sh tools/ci/compose-diag.sh snapshot before-provisioner
+          # shellcheck disable=SC2086
           docker compose $COMPOSE_FILES up -d --no-build --wait --wait-timeout 300 orchestrator edge mock-oidc mock-platform mock-own-agent mock-registry
           dev/provisioner-e2e.sh
       - name: The chat's browser sub-agent (the stack with dev/compose.chat-browser.yaml; dev/chat-browser-e2e.sh, ADR 0057)
@@ -342,9 +342,9 @@ jobs:
         env:
           COMPOSE_FILES: -f compose.yaml -f dev/compose.chat-browser.yaml
         run: |
-          # shellcheck disable=SC2086
           # Keep what the containers the next `up` recreates have said so far (tools/ci/compose-diag.sh; printed by "Logs and journals").
           sh tools/ci/compose-diag.sh snapshot before-chat-browser
+          # shellcheck disable=SC2086
           docker compose $COMPOSE_FILES up -d --no-build --wait --wait-timeout 300 orchestrator edge mock-oidc chat
           dev/chat-browser-e2e.sh
       - name: Split roles (a control plane and two workers; the worker that holds a task is killed; a file a worker keeps is served by the control plane)

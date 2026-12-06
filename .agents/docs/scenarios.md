@@ -14,10 +14,10 @@ dev/e2e-all.sh verify mcp      # only these
 
 CI runs them in `coder-e2e.yml` (`kagent-e2e.yml` for the two kagent jobs).
 
-When a `coder-e2e.yml` step fails, its "Logs and journals" step prints each container's health record (the last five probe
-outputs and the failing streak), the logs saved by `tools/ci/compose-diag.sh` just before each later step recreated
-containers, and then the current logs. Read the saved logs first when a container is "unhealthy": the container that failed
-may already be gone. The helper never fails a job.
+When a `coder-e2e.yml` step fails, its "Logs and journals" step prints three things. First, each container's health record:
+the last five probe outputs and the failing streak. Then the logs that `tools/ci/compose-diag.sh` saved before each later
+step recreated containers. Last, the current logs. Read the saved logs first when a container is "unhealthy": the container
+that failed may already be gone. The helper never fails a job.
 
 A scenario that needs docker
 reads the artifact volume or the orchestrator's log with `docker compose`; one that needs a kind cluster says so.
