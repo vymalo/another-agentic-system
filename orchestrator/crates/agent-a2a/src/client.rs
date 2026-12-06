@@ -200,6 +200,27 @@ struct Who<'a> {
     envelope: Option<PersonEnvelope>,
 }
 
+/// The address an agent answers at, read from where its card was fetched: the card's URL without its document (`agent-card.json`)
+/// and without `.well-known`. `None` when it is not a URL.
+fn agent_base(card_url: &str) -> Option<String> {
+    let mut url = reqwest::Url::parse(card_url).ok()?;
+    let mut segments: Vec<String> = url
+        .path_segments()?
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect();
+    if segments.last().is_some_and(|s| s.ends_with(".json")) {
+        segments.pop();
+    }
+    if segments.last().is_some_and(|s| s == ".well-known") {
+        segments.pop();
+    }
+    url.set_path(&segments.join("/"));
+    url.set_query(None);
+    url.set_fragment(None);
+    Some(url.to_string())
+}
+
 fn rpc_pin(ep: &AgentEndpoint) -> Option<&str> {
     match &ep.transport {
         AgentTransport::A2a { rpc_pin, .. } => rpc_pin.as_deref(),
@@ -406,16 +427,20 @@ impl A2aAgentClient {
         } else {
             self.rpc_http.clone()
         };
-        // the agent's own address: the interface its card names for JSON-RPC, else its first
-        let interface = card
+        // the agent's own address: the interface its card names for JSON-RPC, else its first; a card that names none (adam-rs lists
+        // none with the standard bindings off, which is its default) is answered at the address the card was read from
+        let base = match card
             .supported_interfaces
             .iter()
             .find(|i| i.protocol_binding.as_str() == TRANSPORT_PROTOCOL_JSONRPC)
             .or_else(|| card.supported_interfaces.first())
-            .ok_or_else(|| AgentError::protocol("the agent card names no interface"))?;
-        let transport =
-            CompactTransport::new(&interface.url, signing, http, person.clone(), who.envelope)
-                .map_err(classify)?;
+        {
+            Some(interface) => interface.url.clone(),
+            None => agent_base(&Self::card_url(ep)?)
+                .ok_or_else(|| AgentError::protocol("the agent card names no interface"))?,
+        };
+        let transport = CompactTransport::new(&base, signing, http, person.clone(), who.envelope)
+            .map_err(classify)?;
         let mut client = A2AClient::new(Box::new(transport) as Box<dyn Transport>);
         if !activate.is_empty() {
             client = client.with_interceptors(vec![Arc::new(ActivateExtensions(activate))]);
@@ -1466,5 +1491,28 @@ mod tests {
         assert!(!unoffered(&item, Some(&offer)));
         // the card did not list the extension, or listed none this build draws: never drawn
         assert!(unoffered(&item, None));
+    }
+}
+
+#[cfg(test)]
+mod agent_base_tests {
+    use super::agent_base;
+
+    #[test]
+    fn the_agents_address_is_where_its_card_was_read() {
+        for (card, want) in [
+            (
+                "http://chat.another-agents.svc:8080/.well-known/agent-card.json",
+                "http://chat.another-agents.svc:8080/",
+            ),
+            (
+                "https://a.example/team/.well-known/agent-card.json",
+                "https://a.example/team",
+            ),
+            ("https://a.example/card.json", "https://a.example/"),
+        ] {
+            assert_eq!(agent_base(card).as_deref(), Some(want), "{card}");
+        }
+        assert_eq!(agent_base("not a url"), None);
     }
 }
