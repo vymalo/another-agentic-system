@@ -3872,7 +3872,7 @@ impl<P: Ports> App<P> {
             lease,
             ..Claim::default()
         };
-        self.apply_fenced(thread, input, key, binding, claim).await
+        Box::pin(self.apply_fenced(thread, input, key, binding, claim)).await
     }
 
     /// [`apply`](Self::apply) of an input that **starts or continues a job for `who`**, a message or
@@ -3938,8 +3938,7 @@ impl<P: Ports> App<P> {
             finishes: Some(finish),
             ..Claim::default()
         };
-        self.apply_fenced(thread, input, Some(key), None, claim)
-            .await
+        Box::pin(self.apply_fenced(thread, input, Some(key), None, claim)).await
     }
 
     /// Applies an input the inbox delivered (a timer, a CI report) under the worker's claim on
@@ -3976,9 +3975,9 @@ impl<P: Ports> App<P> {
         if !self.cfg.record_step_io {
             drop_step_io(&mut input);
         }
-        self.commit_loop(thread, key, binding, claim, |_| {
+        Box::pin(self.commit_loop(thread, key, binding, claim, |_| {
             Ok(Some(Cow::Borrowed(&input)))
-        })
+        }))
         .await
     }
 

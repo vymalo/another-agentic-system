@@ -636,6 +636,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
 
     /// Finishes the row. A `false` means the lease was lost: someone else owns it now.
     async fn finish(&self, row: &OutboxItem, outcome: OutboxFinal) -> Done {
+        Box::pin(self.finish_body(row, outcome)).await
+    }
+
+    /// The body of [`Self::finish`], boxed by it (see [`Self::process`]).
+    async fn finish_body(&self, row: &OutboxItem, outcome: OutboxFinal) -> Done {
         if !self
             .store()
             .complete_outbox(&self.lease(row), outcome, self.now())
@@ -853,6 +858,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// Applies an input under the row's lease, treating a late/replayed update for a finished
     /// thread as a no-op. A lost lease is [`DispatchError::Fenced`].
     async fn apply_quiet(&self, row: &OutboxItem, input: Input, key: String) -> Done {
+        Box::pin(self.apply_quiet_body(row, input, key)).await
+    }
+
+    /// The body of [`Self::apply_quiet`], boxed by it (see [`Self::process`]).
+    async fn apply_quiet_body(&self, row: &OutboxItem, input: Input, key: String) -> Done {
         let lease = self.lease(row);
         match self
             .app
@@ -872,6 +882,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     // ---------------------------------------------------------------- delegate
 
     async fn load(&self, row: &OutboxItem) -> Result<Option<Loaded>, DispatchError> {
+        Box::pin(self.load_body(row)).await
+    }
+
+    /// The body of [`Self::load`], boxed by it (see [`Self::process`]).
+    async fn load_body(&self, row: &OutboxItem) -> Result<Option<Loaded>, DispatchError> {
         let Some(mut thread) = self.store().get_thread(None, row.thread_id).await? else {
             self.finish(row, OutboxFinal::Skipped).await?;
             return Ok(None);
@@ -1115,6 +1130,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     }
 
     async fn delegate(&self, row: OutboxItem) -> Done {
+        Box::pin(self.delegate_body(row)).await
+    }
+
+    /// The body of [`Self::delegate`], boxed by it (see [`Self::process`]).
+    async fn delegate_body(&self, row: OutboxItem) -> Done {
         let (
             content,
             release,
@@ -1497,6 +1517,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// the thread already holds as over, is skipped. A task of another context than the child's is
     /// refused, counted, and fails the follow (fail closed).
     async fn observe(&self, row: OutboxItem) -> Done {
+        Box::pin(self.observe_body(row)).await
+    }
+
+    /// The body of [`Self::observe`], boxed by it (see [`Self::process`]).
+    async fn observe_body(&self, row: OutboxItem) -> Done {
         let OutboxPayload::Observe {
             session,
             round,
@@ -1662,6 +1687,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// The task of this row ended its turn: a round of a child session tells the parent before the
     /// row ends, and then the row is delivered.
     async fn delivered(&self, ctx: &Ctx) -> Done {
+        Box::pin(self.delivered_body(ctx)).await
+    }
+
+    /// The body of [`Self::delivered`], boxed by it (see [`Self::process`]).
+    async fn delivered_body(&self, ctx: &Ctx) -> Done {
         if matches!(ctx.row.payload, OutboxPayload::Observe { .. }) {
             self.app.report_round_over(ctx.thread).await?;
         }
@@ -1731,6 +1761,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// message reaches the agent after the turn, as before (and is redelivered by ADR 0020's rule
     /// if the job has ended by then). An agent that cannot be reached is retried first.
     async fn steer(&self, row: OutboxItem) -> Done {
+        Box::pin(self.steer_body(row)).await
+    }
+
+    /// The body of [`Self::steer`], boxed by it (see [`Self::process`]).
+    async fn steer_body(&self, row: OutboxItem) -> Done {
         let OutboxPayload::Steer {
             text,
             parts,
@@ -1933,6 +1968,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
 
     /// Resumes a task whose message was already sent: resubscribe, else poll `get_task`.
     async fn follow_task(&self, ctx: &Ctx, task_id: String) -> Done {
+        Box::pin(self.follow_task_body(ctx, task_id)).await
+    }
+
+    /// The body of [`Self::follow_task`], boxed by it (see [`Self::process`]).
+    async fn follow_task_body(&self, ctx: &Ctx, task_id: String) -> Done {
         let handle = TaskHandle {
             endpoint: ctx.endpoint.clone(),
             task_id,
@@ -1953,6 +1993,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
 
     /// Polls `get_task` with backoff until the task ends its turn.
     async fn poll_task(&self, ctx: &Ctx, handle: &TaskHandle) -> Done {
+        Box::pin(self.poll_task_body(ctx, handle)).await
+    }
+
+    /// The body of [`Self::poll_task`], boxed by it (see [`Self::process`]).
+    async fn poll_task_body(&self, ctx: &Ctx, handle: &TaskHandle) -> Done {
         let mut delay = self.cfg.poll_min;
         let mut failures = 0u32;
         loop {
@@ -2134,6 +2179,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     }
 
     async fn apply_envelope(&self, ctx: &Ctx, env: &AgentEnvelope) -> Done {
+        Box::pin(self.apply_envelope_body(ctx, env)).await
+    }
+
+    /// The body of [`Self::apply_envelope`], boxed by it (see [`Self::process`]).
+    async fn apply_envelope_body(&self, ctx: &Ctx, env: &AgentEnvelope) -> Done {
         if let Some(expected) = &ctx.expected_context
             && &env.context_id != expected
         {
@@ -2317,6 +2367,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// Applies a polled snapshot; if it lacks a status envelope for its own state, one is
     /// synthesised so the thread never misses the end of the turn.
     async fn apply_snapshot(&self, ctx: &Ctx, snap: &TaskSnapshot) -> Done {
+        Box::pin(self.apply_snapshot_body(ctx, snap)).await
+    }
+
+    /// The body of [`Self::apply_snapshot`], boxed by it (see [`Self::process`]).
+    async fn apply_snapshot_body(&self, ctx: &Ctx, snap: &TaskSnapshot) -> Done {
         for env in &snap.envelopes {
             self.apply_envelope(ctx, env).await?;
         }
@@ -2370,6 +2425,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     }
 
     async fn cancel(&self, row: OutboxItem) -> Done {
+        Box::pin(self.cancel_body(row)).await
+    }
+
+    /// The body of [`Self::cancel`], boxed by it (see [`Self::process`]).
+    async fn cancel_body(&self, row: OutboxItem) -> Done {
         let Some(Loaded {
             ctx,
             state,

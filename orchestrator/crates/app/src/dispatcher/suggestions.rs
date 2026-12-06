@@ -43,6 +43,11 @@ const TAIL_EVENTS: u32 = 512;
 impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// Processes one `suggestions` row. See the module documentation.
     pub(super) async fn suggestions(&self, row: OutboxItem) -> Done {
+        Box::pin(self.suggestions_body(row)).await
+    }
+
+    /// The body of [`Self::suggestions`], boxed by it (see [`Self::process`]).
+    async fn suggestions_body(&self, row: OutboxItem) -> Done {
         let OutboxPayload::Suggestions { job } = row.payload.clone() else {
             return self
                 .finish(

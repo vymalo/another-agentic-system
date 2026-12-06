@@ -136,6 +136,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// A resend after a crash is safe: the agent derives the session from the message id, so it
     /// finds the one it made.
     pub(super) async fn start_session(&self, row: OutboxItem) -> Done {
+        Box::pin(self.start_session_body(row)).await
+    }
+
+    /// The body of [`Self::start_session`], boxed by it (see [`Self::process`]).
+    async fn start_session_body(&self, row: OutboxItem) -> Done {
         let OutboxPayload::SessionStart {
             request,
             agent,
@@ -261,6 +266,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// with its end), which this thread follows without showing: it is told as sent, then its
     /// session is read. A refusal ends the ask with the agent's words in the child's log.
     pub(super) async fn close_session(&self, row: OutboxItem) -> Done {
+        Box::pin(self.close_session_body(row)).await
+    }
+
+    /// The body of [`Self::close_session`], boxed by it (see [`Self::process`]).
+    async fn close_session_body(&self, row: OutboxItem) -> Done {
         let OutboxPayload::SessionClose { cancel } = row.payload.clone() else {
             return self
                 .finish(

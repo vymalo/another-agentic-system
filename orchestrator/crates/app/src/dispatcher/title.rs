@@ -51,6 +51,11 @@ const TITLE_EVENTS: u32 = 128;
 impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// Processes one `title` row. See the module documentation.
     pub(super) async fn title(&self, row: OutboxItem) -> Done {
+        Box::pin(self.title_body(row)).await
+    }
+
+    /// The body of [`Self::title`], boxed by it (see [`Self::process`]).
+    async fn title_body(&self, row: OutboxItem) -> Done {
         let OutboxPayload::Title { ask } = row.payload.clone() else {
             return self
                 .finish(
