@@ -102,6 +102,19 @@ export const parseDelivery = (value: unknown): SendMode | undefined =>
   value === "steer" || value === "interrupt" ? value : undefined;
 
 /**
+ * `metadata["vymalo.origin"]` of a user message's `START`: `schedule` when one of the person's schedules fired the
+ * message (issue #414: the log's `user_message` has `origin: "schedule"`). The orchestrator's AG-UI projection does
+ * not write this member yet; until it does, no message is labelled. Anything else is no origin: the web asks for
+ * the label of one word and draws nothing for a word it does not know.
+ */
+export const ORIGIN_KEY = "vymalo.origin";
+
+export type MessageOrigin = "schedule";
+
+export const parseOrigin = (value: unknown): MessageOrigin | undefined =>
+  value === "schedule" ? "schedule" : undefined;
+
+/**
  * `forwardedProps["vymalo.mentions"]` of a run that carries a message (ADR 0026,
  * docs/api/agui.md "Mentions"): the agents the message mentions, `[{agentId, label, start, end,
  * cardUrl?}]`, offsets in UTF-16 code units. Checked by the orchestrator before anything is written

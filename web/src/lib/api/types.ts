@@ -132,6 +132,11 @@ export type ApiCreatePrompt = Omit<Absent<M.CreatePromptRequest>, "variables"> &
 export type ApiUpdatePrompt = Omit<Absent<M.UpdatePromptRequest>, "variables"> & {
   variables?: ApiChoicesQuestion[];
 };
+/** A person's schedules (issue #414, docs/api/schedules-v1.md): a prompt sent to an agent at chosen times. */
+export type ApiSchedule = Absent<M.Schedule>;
+export type ApiScheduleList = Absent<M.ScheduleList>;
+export type ApiScheduleTimetable = Absent<M.ScheduleTimetable>;
+export type ApiCreateSchedule = Absent<M.CreateScheduleRequest>;
 /** `searchThreads` (ADR 0068, docs/api/thread-search-v1.md): a person's own threads found by their words. */
 export type ApiThreadSearchPage = Absent<M.ThreadSearchPage>;
 export type ApiThreadHit = Absent<M.ThreadHit>;

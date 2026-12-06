@@ -161,6 +161,12 @@ pub const MENTIONS_KEY: &str = "vymalo.mentions";
 /// field existed.
 pub const TIER_KEY: &str = "vymalo.tier";
 
+/// Metadata key of the surface a user message came in through (`Origin`, ADR 0019): `"mcp"` or
+/// `"schedule"` (the person's schedule fired it, issue #414), on the `TEXT_MESSAGE_START` of a user
+/// message whose origin is not the chat. Absent for the chat (`agui`, the default) and in every log
+/// written before the field existed.
+pub const ORIGIN_KEY: &str = "vymalo.origin";
+
 /// `SUBAGENT_ERROR.code` of a sub-agent step that ended `failed`.
 pub const CODE_STEP_FAILED: &str = "step_failed";
 /// `SUBAGENT_ERROR.code` of an asked agent that ended `failed` or `rejected`.
@@ -199,7 +205,8 @@ pub(crate) fn actor_metadata(actor: &Actor) -> Metadata {
 
 /// The metadata of a user message's `TEXT_MESSAGE_START`: who sent it, how it reached the agent
 /// when the log says (`vymalo.delivery`), the agents it mentions (`vymalo.mentions`) when it
-/// does, and the access tier it named (`vymalo.tier`) when it named one: no member when it did not.
+/// does, the access tier it named (`vymalo.tier`) when it named one, and its origin (`vymalo.origin`) when
+/// it is not the chat: no member when it did not.
 pub(crate) fn user_message_metadata(
     actor: &Actor,
     message: &UserMessageData,
@@ -219,6 +226,9 @@ pub(crate) fn user_message_metadata(
     }
     if let Some(tier) = message.tier {
         metadata.insert(TIER_KEY.to_owned(), Value::from(tier.as_str()));
+    }
+    if !message.origin.is_default() {
+        metadata.insert(ORIGIN_KEY.to_owned(), Value::from(message.origin.as_str()));
     }
     metadata
 }

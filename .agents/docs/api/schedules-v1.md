@@ -22,3 +22,15 @@ For agents. The page for people is [schedules](../../../docs/api/schedules-v1.md
 ## The agent-side seam
 
 `ScheduleSource` is a closed enum with one value, `Orchestrator`. The planned `schedules/v1` extension adds `Agent`: the compiler then points at every place that decides what to do with a schedule. A firing that arrives from an agent as a task calls `App::fire_into_thread`.
+
+## The web screen
+
+| Piece | Where | Held by |
+|---|---|---|
+| Page `/schedules` | `web/src/app/schedules/page.tsx`, `web/src/features/schedules/` | `*.dom.test.tsx` beside it, `web/e2e/schedules.spec.ts` |
+| Refusal to field | `failureOf` in `features/schedules/lib/schedules.ts` (`at` of the 422 to the form field) | `schedules.test.ts`, the page's `it.each` |
+| Mock | `web/mock/schedules.ts`, `POST /__mock/schedules`, `POST /__mock/schedules/fire?id=` | `web/mock/schedules.test.ts` |
+| Reserved page path | `/schedules` in `RESERVED_PATHS` (`api/src/oauth.rs`) and `CLIENT_METADATA_RESERVED_PATHS` (`config/src/rules.rs`) | `the_reserved_paths_cover_what_the_edges_and_the_web_serve` (`bin/orchestrator/src/config/file.rs`) |
+| Screens | `web/e2e/__screens__/*-schedules-*.png` (`pnpm screens`) | `tools/docs-check` reads the embeds |
+
+The AG-UI projection writes the message's origin: `user_message_metadata` in `agui-projection/src/vocab.rs` sets `vymalo.origin` (`ORIGIN_KEY`) when it is not the chat. Held by `a_scheduled_user_message_shows_its_origin_in_its_start_metadata` (`tests/projection.rs`).

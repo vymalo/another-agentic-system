@@ -28,6 +28,8 @@ type Schemas = {
   Prompt: Absent<M.Prompt>;
   PromptList: Absent<M.PromptList>;
   PromptSummary: Absent<M.PromptSummary>;
+  Schedule: Absent<M.Schedule>;
+  ScheduleList: Absent<M.ScheduleList>;
   SharedThread: Absent<M.SharedThread>;
   Thread: Absent<M.Thread>;
   ThreadExport: ThreadExport;

@@ -59,10 +59,13 @@ import {
   type JobView,
   MENTIONS_KEY,
   MENTIONS_PROP,
+  type MessageOrigin,
+  ORIGIN_KEY,
   PURPOSE_KEY,
   PURPOSE_PART,
   parseDelivery,
   parseJob,
+  parseOrigin,
   parsePurpose,
   parseToolIds,
   parseUiCatalog,
@@ -156,6 +159,8 @@ export type ExternalUserMessage = {
   mentions?: ApiMention[];
   /** `metadata["vymalo.tier"]`: the access tier the message was sent under, as the log kept it (ADR 0061). */
   tier?: Tier;
+  /** `metadata["vymalo.origin"]`: a schedule of the person's fired the message (issue #414). */
+  origin?: MessageOrigin;
 };
 
 /** A run that started without this consumer's `run()`. */
@@ -921,6 +926,8 @@ export class ThreadAgent extends AbstractAgent {
       const mentions = parseMentions(isRecord(e.metadata) ? e.metadata[MENTIONS_KEY] : undefined);
       // the access tier it was sent under (ADR 0061)
       const tier = parseTier(isRecord(e.metadata) ? e.metadata[TIER_KEY] : undefined);
+      // one of the person's schedules fired it (issue #414)
+      const origin = parseOrigin(isRecord(e.metadata) ? e.metadata[ORIGIN_KEY] : undefined);
       const at = parseWhen(isRecord(e.metadata) ? e.metadata[WHEN_KEY] : undefined);
       this.userSeqs.set(id, this.groupSeq);
       this.userTexts.set(id, {
@@ -932,6 +939,7 @@ export class ThreadAgent extends AbstractAgent {
         ...(delivery ? { delivery } : {}),
         ...(mentions.length > 0 ? { mentions } : {}),
         ...(tier ? { tier } : {}),
+        ...(origin ? { origin } : {}),
       });
     } else if (e.type === EventType.TEXT_MESSAGE_CONTENT) {
       const m = this.userTexts.get(id);
