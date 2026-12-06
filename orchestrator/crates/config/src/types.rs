@@ -630,6 +630,57 @@ pub struct ServerAgentListener {
     /// sets this and gives `threadTools.url` an `https` address.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tls: Option<ServerAgentTls>,
+    /// Check each agent's signature on the thread tools (ADR 0126, decision 3): every call must carry a
+    /// `Request-Signature` made by a leaf of kind `agent`, checked against the identity provider's sealed
+    /// records in its Redis. The per-thread token stays the capability. Absent: the token alone, as before. Needs the
+    /// agents to sign (adam-rs W5): turn it on only when they do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verify: Option<ServerAgentVerify>,
+}
+
+/// `server.agentListener.verify` (ADR 0126, decision 3): where an agent's signature is checked against.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ServerAgentVerify {
+    /// The identity provider's Redis, the one the edge reads: the sealed records and the deny lists are read here, and
+    /// this process's own replay claims and counters are written under `replayPrefix`.
+    pub redis: ServerAgentVerifyRedis,
+    /// The identity provider's Ed25519 public keys that seal the records, 1 to 4, each 32 bytes in base64url (no
+    /// padding). The first is the current one; a second is the old key while the provider rotates.
+    pub idp_keys: Vec<String>,
+    /// The audience an agent's signature must name: the listener's origin as the agents are told it (for example
+    /// `https://aas-orchestrator.aas-orchestrator.svc:8082`).
+    pub audience: String,
+    /// The prefix of the identity provider's records and deny lists (default `edge:`, the edge's).
+    #[serde(default = "default_verify_records_prefix")]
+    pub records_prefix: String,
+    /// The prefix of this process's replay claims and counters (default `orchestrator:`). Give the Redis user of this
+    /// process write access to it and read access to `recordsPrefix` only.
+    #[serde(default = "default_verify_replay_prefix")]
+    pub replay_prefix: String,
+}
+
+/// `server.agentListener.verify.redis`: the identity provider's Redis.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ServerAgentVerifyRedis {
+    /// The URL, `redis://` or `rediss://`, with the user and password: a reference, never a value.
+    pub url: SecretRef,
+    /// The URL is a seed node of a Redis cluster (default false).
+    #[serde(default)]
+    pub cluster: bool,
+    /// The path of a PEM file with the CA a `rediss://` server's certificate is checked against, beside the default
+    /// roots. Absent: the default roots.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ca_file: Option<String>,
+}
+
+fn default_verify_records_prefix() -> String {
+    "edge:".to_owned()
+}
+
+fn default_verify_replay_prefix() -> String {
+    "orchestrator:".to_owned()
 }
 
 /// `server.agentListener.tls`: the certificate the agents' listener presents. No client

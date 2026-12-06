@@ -103,10 +103,10 @@ fn the_only_url_that_may_be_a_reference_is_a_model_endpoints_base_url() {
 /// string of the database, with ADR 0080, the key a tool server's requests are signed with, and,
 /// with ADR 0084, the run routes' own tokens (the orchestrator's and one per agent), with ADR 0046
 /// the token of the OpenBao secret store, with ADR 0108 the token of the operator's meter, with
-/// ADR 0084 (amended 2026-11-30) the injector's token, less the model endpoints' key, which ADR 0123 removed. A twenty-second, or a string where one of these is,
+/// ADR 0084 (amended 2026-11-30) the injector's token, less the model endpoints' key, which ADR 0123 removed, and, with ADR 0126, the URL of the identity provider's Redis that the agents' signatures are checked against (it holds a password). A twenty-third, or a string where one of these is,
 /// would be a change of the contract, so it fails here first.
 #[test]
-fn the_secrets_are_the_twenty_one_the_contract_names() {
+fn the_secrets_are_the_twenty_two_the_contract_names() {
     assert_eq!(
         secret_fields(&orch_config::schema()),
         [
@@ -116,6 +116,7 @@ fn the_secrets_are_the_twenty_one_the_contract_names() {
             "Database.url",
             "Registry.agentToken",
             "Registry.token",
+            "ServerAgentVerifyRedis.url",
             "ServerInternal.agents",
             "ServerInternal.injector",
             "ServerInternal.meter",

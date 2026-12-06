@@ -193,6 +193,16 @@ fn the_trusted_peers_of_before_stop_the_process() {
     );
 }
 
+#[test]
+fn a_bad_key_of_the_signature_check_stops_the_process_naming_it() {
+    // The URL's variable is unset too: the secrets pass names both, and the process opens no connection.
+    refused(
+        "  agentListener:\n    listen: 127.0.0.1:0\n    verify:\n      redis: { url: { env: VERIFY_REDIS_URL } }\n      idpKeys: [short]\n      audience: https://orchestrator.example:8082",
+        "",
+        "server.agentListener.verify.idpKeys[0]",
+    );
+}
+
 /// A started binary: its API address, its agents' address and the client.
 struct Started {
     _run: RefCell<Running>,

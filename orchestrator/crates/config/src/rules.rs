@@ -23,7 +23,8 @@ use crate::types::{
     AuthScopes, Config, Database, Environment, LeafSourceKind, LogFormat, MAX_PRESIGN_TTL_SECS,
     MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS,
     OAUTH_CALLBACK_PATH, Prompt, Provisioner, ProvisionerCredentials, SecretRef, SecretStoreKind,
-    SharingMode, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets, UserToolServers,
+    ServerAgentVerify, SharingMode, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets,
+    UserToolServers,
 };
 
 /// The tokens of the run routes: the orchestrator's own, each agent's, the meter's, the injector's.
@@ -90,6 +91,8 @@ pub struct Secrets {
     /// keeps it in a secret store does not want it printed: `Debug` shows the reference. An
     /// endpoint whose URL is written in the file has no entry; use [`Validated::model_base_url`].
     pub model_base_urls: BTreeMap<String, Secret>,
+    /// `server.agentListener.verify.redis.url`: the identity provider's Redis, with its credentials (ADR 0126). `None` without the section.
+    pub agent_verify_redis_url: Option<Secret>,
     /// `server.internal.token`: the orchestrator's own bearer token on the run routes (ADR 0084).
     pub internal_token: Option<Secret>,
     /// `server.internal.agents`: each agent's bearer token on the run routes, by agent id.
@@ -944,6 +947,9 @@ impl Checker<'_> {
                 }
             }
         }
+        if let Some(verify) = &section.verify {
+            self.agent_verify(verify);
+        }
         let Ok(addr) = section.listen.parse::<SocketAddr>() else {
             self.invalid(
                 "server.agentListener.listen",
@@ -971,6 +977,59 @@ impl Checker<'_> {
             self.invalid(
                 "server.agentListener.listen",
                 "is server.internal.listen: one process cannot serve two listeners on one address",
+            );
+        }
+    }
+
+    /// `server.agentListener.verify` (ADR 0126, decision 3): the seal keys, the audience, the prefixes and the CA file. The Redis URL is
+    /// read, and checked as a `redis` or `rediss` URL, by the secrets pass.
+    fn agent_verify(&mut self, verify: &ServerAgentVerify) {
+        let keys = &verify.idp_keys;
+        if keys.is_empty() || keys.len() > 4 {
+            self.invalid(
+                "server.agentListener.verify.idpKeys",
+                "1 to 4 keys: the identity provider's seal key, and its old one while it rotates",
+            );
+        }
+        for (i, key) in keys.iter().enumerate() {
+            // 32 bytes in base64url without padding are 43 characters.
+            let fits = key.len() == 43
+                && key
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+            if !fits {
+                self.invalid(
+                    format!("server.agentListener.verify.idpKeys[{i}]"),
+                    "an Ed25519 public key is 32 bytes in base64url without padding (43 characters)",
+                );
+            }
+        }
+        if verify.audience.trim().is_empty() {
+            self.invalid(
+                "server.agentListener.verify.audience",
+                "empty: name the audience the agents sign for, the listener's origin as they are told it",
+            );
+        }
+        for (key, prefix) in [
+            ("recordsPrefix", &verify.records_prefix),
+            ("replayPrefix", &verify.replay_prefix),
+        ] {
+            if prefix.trim().is_empty() || prefix.contains(char::is_whitespace) {
+                self.invalid(
+                    format!("server.agentListener.verify.{key}"),
+                    "a key prefix with no space, like `edge:`",
+                );
+            }
+        }
+        if verify
+            .redis
+            .ca_file
+            .as_deref()
+            .is_some_and(|p| p.trim().is_empty())
+        {
+            self.invalid(
+                "server.agentListener.verify.redis.caFile",
+                "an empty path: name the PEM file or leave the key out",
             );
         }
     }
@@ -2069,6 +2128,22 @@ impl Checker<'_> {
                 }
             }
         }
+        let agent_verify_redis_url = cfg
+            .server
+            .agent_listener
+            .as_ref()
+            .and_then(|section| section.verify.as_ref())
+            .and_then(|verify| {
+                let at = "server.agentListener.verify.redis.url";
+                let url = self.resolve(&verify.redis.url, at, true)?;
+                // never the value in the message: it holds the password
+                if url.expose().starts_with("redis://") || url.expose().starts_with("rediss://") {
+                    Some(url)
+                } else {
+                    self.invalid(at, "not a `redis://` or `rediss://` URL");
+                    None
+                }
+            });
         let (internal_token, internal_agent_tokens, internal_meter_token, internal_injector_token) =
             self.internal_tokens(cfg);
         let webhook_generic = match &cfg.webhooks.generic {
@@ -2178,6 +2253,7 @@ impl Checker<'_> {
             s3_access_key_id,
             s3_secret_access_key,
             model_base_urls,
+            agent_verify_redis_url,
             internal_token,
             internal_agent_tokens,
             internal_meter_token,

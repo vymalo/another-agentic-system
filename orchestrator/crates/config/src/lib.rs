@@ -67,12 +67,13 @@ pub use types::{
     MAX_USAGE_PRICED_MODELS, MAX_USAGE_RETENTION_MONTHS, MAX_USER_SECRET_KEYS,
     MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS, Mcp, Models, OAUTH_CALLBACK_PATH, PoolValues,
     Prompt, ProvisionedKind, Provisioner, ProvisionerCredentials, Recompute, Registry, Role,
-    SecretRef, SecretStoreKind, Server, ServerAgentListener, ServerAgentTls, ServerInternal,
-    Sharing, SharingMode, SharingPublic, SharingRateLimit, SplitScope, Steps, SuggestionsTask,
-    Surface, Tasks, ThreadTools, TitleTask, ToolServer, ToolServerProtocol, ToolServerSigning, Ui,
-    UrlRef, Usage, UsageModelPrice, UsagePrices, UsageSandboxPrice, UserSecretKey, UserSecrets,
-    UserSecretsOpenbao, UserSecretsPg, UserToolServers, UserToolServersEgress,
-    UserToolServersOauth, WebhookGeneric, WebhookGithub, Webhooks,
+    SecretRef, SecretStoreKind, Server, ServerAgentListener, ServerAgentTls, ServerAgentVerify,
+    ServerAgentVerifyRedis, ServerInternal, Sharing, SharingMode, SharingPublic, SharingRateLimit,
+    SplitScope, Steps, SuggestionsTask, Surface, Tasks, ThreadTools, TitleTask, ToolServer,
+    ToolServerProtocol, ToolServerSigning, Ui, UrlRef, Usage, UsageModelPrice, UsagePrices,
+    UsageSandboxPrice, UserSecretKey, UserSecrets, UserSecretsOpenbao, UserSecretsPg,
+    UserToolServers, UserToolServersEgress, UserToolServersOauth, WebhookGeneric, WebhookGithub,
+    Webhooks,
 };
 
 /// The version of the file's format this build reads.

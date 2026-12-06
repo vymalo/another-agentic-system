@@ -338,6 +338,37 @@ pub struct AgentTlsFiles {
     pub key_file: String,
 }
 
+/// Where an agent's signature on the agents' listener is checked against (`server.agentListener.verify`, ADR 0126, decision 3). The
+/// URL holds a password: `Debug` shows neither it nor the keys.
+pub struct AgentVerifySettings {
+    /// The identity provider's Redis, `redis://` or `rediss://`, with its credentials.
+    pub redis_url: SecretString,
+    /// The URL is a seed node of a Redis cluster.
+    pub cluster: bool,
+    /// The PEM file of the CA the server's certificate is checked against, beside the default roots.
+    pub ca_file: Option<String>,
+    /// The identity provider's seal public keys, 32 bytes each, the current one first.
+    pub idp_keys: Vec<Vec<u8>>,
+    /// The audience an agent's signature must name.
+    pub audience: String,
+    /// The prefix of the identity provider's records and deny lists.
+    pub records_prefix: String,
+    /// The prefix of this process's replay claims and counters.
+    pub replay_prefix: String,
+}
+
+impl std::fmt::Debug for AgentVerifySettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AgentVerifySettings")
+            .field("cluster", &self.cluster)
+            .field("keys", &self.idp_keys.len())
+            .field("audience", &self.audience)
+            .field("records_prefix", &self.records_prefix)
+            .field("replay_prefix", &self.replay_prefix)
+            .finish_non_exhaustive()
+    }
+}
+
 /// The internal listener of the credential broker's run routes (ADR 0084 decision 5): its own
 /// address, the orchestrator's own bearer token (the bind and the unbind) and one per agent (the
 /// lease). Its `Debug` shows the address and the agent ids, never a token.
@@ -1564,6 +1595,8 @@ pub struct Config {
     /// presents. `None`: plain `http`. Only the paths are held here; the listener reads the files
     /// at start, so a missing or unreadable one stops the process before it serves.
     pub agent_tls: Option<AgentTlsFiles>,
+    /// `server.agentListener.verify` (ADR 0126): the check of an agent's signature on the thread tools. `None`: the token alone.
+    pub agent_verify: Option<AgentVerifySettings>,
     /// `dispatcher.order` (ADR 0066): which due rows a claim takes first. `Fair` from the
     /// environment alone (the key has no variable).
     pub dispatcher_order: orch_ports::ClaimOrder,
@@ -1624,6 +1657,7 @@ impl fmt::Debug for Config {
             .field("internal", &self.internal)
             .field("agent_listen", &self.agent_listen)
             .field("agent_tls", &self.agent_tls)
+            .field("agent_verify", &self.agent_verify)
             .field("dispatcher_order", &self.dispatcher_order)
             .field("run_binding", &self.run_binding)
             .field("tool_servers", &self.tool_servers)
@@ -2175,6 +2209,7 @@ impl Config {
             internal: resolved.internal,
             agent_listen: resolved.agent_listen,
             agent_tls: resolved.agent_tls,
+            agent_verify: resolved.agent_verify,
             dispatcher_order: resolved.dispatcher_order,
             run_binding,
         })
@@ -3271,6 +3306,8 @@ struct Resolved {
     agent_listen: Option<SocketAddr>,
     /// `server.agentListener.tls`.
     agent_tls: Option<AgentTlsFiles>,
+    /// `server.agentListener.verify`.
+    agent_verify: Option<AgentVerifySettings>,
     /// `dispatcher.order` (ADR 0066).
     dispatcher_order: orch_ports::ClaimOrder,
     /// `toolServers`, the public part of each server.

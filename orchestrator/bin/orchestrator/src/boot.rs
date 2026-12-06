@@ -803,7 +803,83 @@ async fn agent_routes(
         tls = matches!(listener, AgentListener::Tls(_)),
         "the agents' listener serves the thread tools, and server.listen does not (ADR 0122)"
     );
-    Ok(Some((listener, orch_api::agent_router(vec![routes]))))
+    let router = orch_api::agent_router(vec![routes]);
+    let router = match &cfg.agent_verify {
+        Some(settings) => {
+            let check = agent_verify(settings).await?;
+            tracing::info!(
+                audience = %settings.audience,
+                "the agents' listener checks each agent's signature (ADR 0126); the thread token stays the capability"
+            );
+            router.layer(axum::middleware::from_fn_with_state(
+                check,
+                orch_agent_verify::require_agent_signature,
+            ))
+        }
+        None => router,
+    };
+    Ok(Some((listener, router)))
+}
+
+/// The check of an agent's signature (`server.agentListener.verify`): the identity provider's Redis, connected once, and the
+/// verifier over it. A Redis that cannot be reached, or a CA file that cannot be read, stops the process here, naming the key, and
+/// not at the first agent's call.
+async fn agent_verify(
+    settings: &crate::config::AgentVerifySettings,
+) -> anyhow::Result<orch_agent_verify::AgentVerify> {
+    use adam_request_verify::cose::Key;
+    use adam_request_verify::ports::SystemClock;
+    use adam_request_verify::redis_store::RedisStore;
+    use adam_request_verify::verify::{Limits, Verifier};
+    let ca = settings
+        .ca_file
+        .as_ref()
+        .map(|path| {
+            std::fs::read(path).map_err(|e| {
+                ConfigError::Document(vec![format!(
+                    "server.agentListener.verify.redis.caFile: cannot read {path}: {e}"
+                )])
+            })
+        })
+        .transpose()?;
+    let store = RedisStore::connect(
+        settings.redis_url.expose_secret(),
+        &settings.records_prefix,
+        std::time::Duration::from_secs(2),
+        ca,
+        settings.cluster,
+    )
+    .await
+    .map_err(|_| {
+        ConfigError::Document(vec![
+            "server.agentListener.verify.redis.url: cannot connect to the identity provider's Redis".to_owned(),
+        ])
+    })?
+    .with_replay_prefix(&settings.replay_prefix);
+    let store = std::sync::Arc::new(store);
+    let key = |public: &Vec<u8>| Key {
+        ed25519: true,
+        public: public.clone(),
+    };
+    let mut keys = settings.idp_keys.iter();
+    let first = keys.next().map(key).ok_or_else(|| {
+        ConfigError::Document(vec![
+            "server.agentListener.verify.idpKeys: at least one key".to_owned(),
+        ])
+    })?;
+    let verifier = Verifier::new(
+        store.clone(),
+        store.clone(),
+        store,
+        std::sync::Arc::new(SystemClock),
+        first,
+        Limits::default(),
+    )
+    .with_extra_seal_keys(keys.map(key).collect());
+    Ok(orch_agent_verify::AgentVerify::new(
+        verifier,
+        settings.audience.as_str(),
+    ))
 }
 
 /// Who may call the run routes: the orchestrator, each agent, when the deployment runs the
