@@ -62,7 +62,7 @@ The same test asserts that the `ui` section reaches no secret reference.
 ## The `chat` section
 
 `Chat` is the optional `chat` section (ADR 0128, [`config.md`](../../../docs/api/config/agents.md)). `chat.parts` is `true` by
-default: a run that names the parts of a message is refused with `parts_unavailable` only when a deployment sets it to `false`. `tests/config.rs` holds the default and the
+default. Set to `false`, it refuses a run that names the parts of a message, with `parts_unavailable`. `tests/config.rs` holds the default and the
 closed shape.
 
 ## The `catalog` section
