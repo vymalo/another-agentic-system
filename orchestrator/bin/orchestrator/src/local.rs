@@ -36,7 +36,7 @@ mod enabled {
     use crate::config::{Config, LocalAgentKind};
 
     /// What the dispatcher calls: each endpoint goes to the client of its transport.
-    pub type Agents = ByTransport<A2aAgentClient, LocalAgentClient>;
+    pub type Agents = orch_ports::MeteredAgentClient<ByTransport<A2aAgentClient, LocalAgentClient>>;
 
     /// How often an idle local worker, and every open subscription, looks at the journal.
     const POLL_INTERVAL: Duration = Duration::from_millis(250);
@@ -122,10 +122,10 @@ mod enabled {
 
     /// Routes each endpoint to the client of its transport.
     pub fn compose(a2a: A2aAgentClient, local: Option<&Local>) -> Agents {
-        ByTransport {
+        orch_ports::MeteredAgentClient::new(ByTransport {
             a2a,
             local: local.map(|l| l.agents.client()).unwrap_or_default(),
-        }
+        })
     }
 
     /// Whether `cause` is a failure of the local agents that a restart may cure (the database is
@@ -157,7 +157,7 @@ mod disabled {
     use orch_agent_a2a::A2aAgentClient;
 
     /// Without local agents the dispatcher calls the A2A client alone.
-    pub type Agents = A2aAgentClient;
+    pub type Agents = orch_ports::MeteredAgentClient<A2aAgentClient>;
 
     /// Local agents are not in this build: the configuration refuses `transport: local`, so no
     /// value of this type exists.
@@ -186,7 +186,7 @@ mod disabled {
 
     /// Without local agents there is only the A2A client.
     pub fn compose(a2a: A2aAgentClient, _local: Option<&Local>) -> Agents {
-        a2a
+        orch_ports::MeteredAgentClient::new(a2a)
     }
 
     /// No local failure exists in this build.
