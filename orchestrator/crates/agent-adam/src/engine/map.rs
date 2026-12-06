@@ -7,6 +7,7 @@
 //! |---|---|---|
 //! | the run was started by this send | `task_state: submitted`, no update | `Turn("<run>:status:submitted")` |
 //! | a status (read from the store), a snapshot, the end | `Status` | `Turn("<run>:status:<state>")` |
+//! | the first piece or step, while the store still says `submitted` | `Status`, working | `Turn("<run>:status:working")` |
 //! | a piece of the reply `S` at byte `o` | `live: Reply`, no update | `Turn("<run>:live:S:o")` |
 //! | the reply `S` whole, once its last piece came and none was lost | `Message`, working text, or the answer when it is the run's output or question | `Task("a2a:msg:S")` |
 //! | a piece of the reasoning `R` at byte `o` | `live: Reasoning`, no update | `Turn("<run>:live:R:o")` |
@@ -91,6 +92,9 @@ struct Follow {
     /// answer when the run ends with it.
     words: Option<Collected>,
     reasoning: Vec<Collected>,
+    /// Whether this stream said the run works: the engine's run stays `submitted` in the store until
+    /// its first commit, while the model already writes.
+    working: bool,
     /// Held while the stream lives (the host's [`RunFollower`](super::RunFollower)).
     _guard: Option<Box<dyn Send>>,
 }
@@ -275,7 +279,32 @@ impl Follow {
             }
             self.ended = true;
         }
+        if info.state == RunState::Working {
+            self.working = true;
+        }
         self.push(status(info));
+    }
+
+    /// The run works: a piece or a step is the sign, as an A2A agent's `working` status comes before
+    /// its words. Said once per stream; the orchestrator opens the agent's invocation on it, so the
+    /// live pieces after it have a place on the screen.
+    fn works(&mut self) {
+        if self.working {
+            return;
+        }
+        self.working = true;
+        let mut env = envelope(
+            &self.run,
+            &self.conversation,
+            IdemKey::Turn(format!("{}:status:working", self.run)),
+        );
+        env.task_state = Some(AgentTaskState::Working);
+        env.update = Some(AgentUpdate::Status {
+            state: AgentTaskState::Working,
+            detail: None,
+            tier: None,
+        });
+        self.push(env);
     }
 
     /// Reads the run from the store: what a status, an approval or a lag says to read.
@@ -299,6 +328,7 @@ impl Follow {
         abandoned: bool,
         kind: LiveKind,
     ) {
+        self.works();
         let end = if abandoned {
             LiveEnd::Abandoned
         } else if last {
@@ -408,6 +438,7 @@ impl Follow {
             EngineEvent::Live(RunEvent::Step(event)) => {
                 // Work after the words: they were working text.
                 self.flush_words();
+                self.works();
                 let env = step(&self.run, &self.conversation, event);
                 self.push(env);
             }
@@ -457,6 +488,7 @@ pub(crate) fn follow(
         reply: None,
         words: None,
         reasoning: Vec::new(),
+        working: false,
         _guard: guard,
     };
     futures::stream::unfold(state, |mut st| async move {

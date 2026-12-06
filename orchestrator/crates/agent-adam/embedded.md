@@ -62,6 +62,7 @@ How it maps the port onto the engine:
 |---|---|---|
 | the run was started by this send | `task_state: submitted` | `Turn("<run>:status:submitted")` |
 | a status (read from the store), a snapshot, the end | `Status` | `Turn("<run>:status:<state>")` |
+| the first piece or step, while the store still says `submitted` | `Status`, working | `Turn("<run>:status:working")` |
 | a piece of the reply `S` at byte `o` | `live` (`LiveKind::Reply`) | `Turn("<run>:live:S:o")` |
 | the reply `S` whole, once its last piece came and none was lost | `Message`: the answer when it is the run's output or question, working text when more work followed | `Task("a2a:msg:S")` |
 | a piece of the reasoning `R` (`RunEvent::ReasoningDelta`) | `live` (`LiveKind::Reasoning`) | `Turn("<run>:live:R:o")` |

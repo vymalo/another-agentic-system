@@ -176,6 +176,15 @@ async fn reasoning_and_the_answer_reach_the_envelopes_of_a_remote_agent_and_the_
     assert_eq!(envelopes[0].task_state, Some(AgentTaskState::Submitted));
     assert!(envelopes.iter().all(|e| e.task_id == run));
 
+    // the run says it works before its first piece, as an A2A agent does
+    let first_live = envelopes.iter().position(|e| e.live.is_some()).unwrap();
+    assert!(
+        envelopes[..first_live]
+            .iter()
+            .any(|e| e.task_state == Some(AgentTaskState::Working)),
+        "{envelopes:#?}"
+    );
+
     // reasoning: live pieces, then the whole, keyed as the A2A mapping keys it
     let live_reasoning: Vec<_> = envelopes
         .iter()
