@@ -59,6 +59,10 @@ use orch_ports::{
 use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use secrecy::{ExposeSecret as _, SecretString};
 
+mod person_files;
+
+pub use person_files::S3PersonFiles;
+
 /// The default of [`S3Config::with_region`]: what S3-compatible servers that have no regions expect.
 pub const DEFAULT_REGION: &str = "us-east-1";
 
@@ -335,6 +339,61 @@ fn map_error(error: object_store::Error, doing: &str) -> ArtifactError {
     }
 }
 
+/// The meta an object is kept with: its content type, the hash and the file name in its user
+/// metadata, and its size. The hash is the key's; an object that names another one is
+/// [`ArtifactError::another_hash`].
+fn meta_of_object(
+    attributes: &Attributes,
+    size: u64,
+    sha256: &[u8; 32],
+    sha256_hex: &str,
+) -> Result<ArtifactMeta, ArtifactError> {
+    let corrupt = |what: &str| ArtifactError::Corrupt(what.to_owned());
+    let media_type = match attributes.get(&Attribute::ContentType) {
+        Some(value) => value.as_ref().to_owned(),
+        None => return Err(corrupt("the object has no content type")),
+    };
+    let metadata = |name: &'static str| {
+        attributes
+            .get(&Attribute::Metadata(name.into()))
+            .map(|v| v.as_ref().to_owned())
+    };
+    if metadata(META_SHA256).is_some_and(|hash| hash != sha256_hex) {
+        return Err(ArtifactError::another_hash());
+    }
+    let filename = match metadata(META_FILENAME) {
+        Some(encoded) => Some(
+            percent_decode_str(&encoded)
+                .decode_utf8()
+                .map_err(|_| corrupt("the object's file name is not text"))?
+                .into_owned(),
+        ),
+        None => None,
+    };
+    Ok(ArtifactMeta {
+        media_type,
+        size,
+        sha256: *sha256,
+        filename,
+    })
+}
+
+/// The attributes an object is put with: the type, the hash and, percent-encoded, the file name.
+fn attributes_of(meta: &ArtifactMeta, sha256_hex: String) -> Attributes {
+    let mut attributes = Attributes::new();
+    attributes.insert(Attribute::ContentType, meta.media_type.clone().into());
+    attributes.insert(Attribute::Metadata(META_SHA256.into()), sha256_hex.into());
+    if let Some(name) = &meta.filename {
+        attributes.insert(
+            Attribute::Metadata(META_FILENAME.into()),
+            utf8_percent_encode(name, NON_ALPHANUMERIC)
+                .to_string()
+                .into(),
+        );
+    }
+    attributes
+}
+
 impl ArtifactStore for S3Artifacts {
     async fn put(
         &self,
@@ -343,20 +402,7 @@ impl ArtifactStore for S3Artifacts {
         meta: &ArtifactMeta,
     ) -> Result<(), ArtifactError> {
         meta.check(key, &bytes)?;
-        let mut attributes = Attributes::new();
-        attributes.insert(Attribute::ContentType, meta.media_type.clone().into());
-        attributes.insert(
-            Attribute::Metadata(META_SHA256.into()),
-            key.sha256_hex().into(),
-        );
-        if let Some(name) = &meta.filename {
-            attributes.insert(
-                Attribute::Metadata(META_FILENAME.into()),
-                utf8_percent_encode(name, NON_ALPHANUMERIC)
-                    .to_string()
-                    .into(),
-            );
-        }
+        let attributes = attributes_of(meta, key.sha256_hex());
         let options = PutOptions {
             attributes,
             ..PutOptions::default()
@@ -377,35 +423,12 @@ impl ArtifactStore for S3Artifacts {
             Err(object_store::Error::NotFound { .. }) => return Ok(None),
             Err(e) => return Err(map_error(e, "read")),
         };
-        let corrupt = |what: &str| ArtifactError::Corrupt(what.to_owned());
-        let media_type = match found.attributes.get(&Attribute::ContentType) {
-            Some(value) => value.as_ref().to_owned(),
-            None => return Err(corrupt("the object has no content type")),
-        };
-        let metadata = |name: &'static str| {
-            found
-                .attributes
-                .get(&Attribute::Metadata(name.into()))
-                .map(|v| v.as_ref().to_owned())
-        };
-        if metadata(META_SHA256).is_some_and(|hash| hash != key.sha256_hex()) {
-            return Err(ArtifactError::another_hash());
-        }
-        let filename = match metadata(META_FILENAME) {
-            Some(encoded) => Some(
-                percent_decode_str(&encoded)
-                    .decode_utf8()
-                    .map_err(|_| corrupt("the object's file name is not text"))?
-                    .into_owned(),
-            ),
-            None => None,
-        };
-        let meta = ArtifactMeta {
-            media_type,
-            size: found.meta.size,
-            sha256: *key.sha256(),
-            filename,
-        };
+        let meta = meta_of_object(
+            &found.attributes,
+            found.meta.size,
+            key.sha256(),
+            &key.sha256_hex(),
+        )?;
         let pieces = found
             .into_stream()
             .map(|piece| piece.map_err(|e| map_error(e, "read")));

@@ -49,8 +49,7 @@ It is built from an `AccountSegment` and a `FileId` (`file-<thread>-<sha256>`, w
 
 `NoPersonFiles` refuses every call (`NotConfigured`). `MemoryPersonFiles` is the in-memory store. `person_files_conformance!`
 is the testkit. The account segment and the id have test vectors that the model gateway shares. The port is **not yet** in
-the `Ports` bundle: the first caller adds it. The directory and S3 adapters are `orch-artifacts-fs` and `orch-artifacts-s3`,
-in a later change.
+the `Ports` bundle: the first caller adds it. The directory and S3 adapters are `FsPersonFiles` in `orch-artifacts-fs` and `S3PersonFiles` in `orch-artifacts-s3`.
 
 ## See also
 

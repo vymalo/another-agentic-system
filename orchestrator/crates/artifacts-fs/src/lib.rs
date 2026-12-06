@@ -36,6 +36,9 @@
 //! [`orch-artifacts-s3`]: ../../artifacts-s3/README.md
 
 mod migrate;
+mod person_files;
+
+pub use person_files::FsPersonFiles;
 
 pub use migrate::{
     Failure, FailureKind, Ignored, IgnoredWhy, MAX_CONSECUTIVE_TARGET_FAILURES, Options, Outcome,
@@ -141,6 +144,11 @@ impl Sidecar {
             sha256: key.sha256_hex(),
             filename: meta.filename.clone(),
         }
+    }
+
+    fn from_slice(text: &[u8]) -> Result<Self, ArtifactError> {
+        serde_json::from_slice(text)
+            .map_err(|_| ArtifactError::Corrupt("the meta file cannot be read".into()))
     }
 
     fn into_meta(self, key: &ArtifactKey) -> Result<ArtifactMeta, ArtifactError> {
