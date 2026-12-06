@@ -1576,6 +1576,10 @@ pub struct Config {
     /// `server.basePath` as the routes use it: empty for the root (`/`, the default), else the path
     /// every route but the probes and the metrics is served under (`/chat`).
     pub route_prefix: String,
+    /// `chat.parts` (ADR 0128): whether a run may carry the typed parts of a message. Off by
+    /// default: a run that names a part is then refused, and an agent's input modes are listed
+    /// either way.
+    pub chat_parts: bool,
     /// `catalog` (ADR 0117): the API catalogue the file writes, or `None` for the default (the resource API at
     /// `/api`, at the origin of `server.publicOrigin` or of the address the process listens on).
     pub catalog: Option<orch_config::Catalog>,
@@ -1652,6 +1656,7 @@ impl fmt::Debug for Config {
             .field("min_client_version", &self.min_client_version)
             .field("public_origin", &self.public_origin)
             .field("route_prefix", &self.route_prefix)
+            .field("chat_parts", &self.chat_parts)
             .field("catalog", &self.catalog)
             .field("history", &self.history)
             .field("internal", &self.internal)
@@ -2204,6 +2209,7 @@ impl Config {
             min_client_version: resolved.min_client_version,
             public_origin: resolved.public_origin,
             route_prefix: resolved.route_prefix,
+            chat_parts: resolved.chat_parts,
             catalog: resolved.catalog,
             history: resolved.history,
             internal: resolved.internal,
@@ -3296,6 +3302,8 @@ struct Resolved {
     public_origin: Option<String>,
     /// `server.basePath`, as a prefix: empty for the root.
     route_prefix: String,
+    /// `chat.parts`.
+    chat_parts: bool,
     /// `catalog` (ADR 0117).
     catalog: Option<orch_config::Catalog>,
     /// `server.history`.

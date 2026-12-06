@@ -393,6 +393,9 @@ pub(crate) fn problem_for(err: &AppError) -> (Problem, Option<u64>) {
             AttachmentRefusal::Empty
             | AttachmentRefusal::BadMediaType
             | AttachmentRefusal::BadFilename => (StatusCode::BAD_REQUEST, None),
+            // a deployment that has not switched parts on: the same for every request until it
+            // does, so not a thing to retry
+            AttachmentRefusal::PartsOff => (StatusCode::UNPROCESSABLE_ENTITY, None),
             AttachmentRefusal::NoStore => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 Some(RETRY_AFTER_UNAVAILABLE),
@@ -657,6 +660,18 @@ mod tests {
         r.headers()
             .get(header::RETRY_AFTER)
             .map(|v| v.to_str().unwrap())
+    }
+
+    #[test]
+    fn a_deployment_that_keeps_parts_off_refuses_them_422_with_its_code_and_no_retry() {
+        let (problem, retry) =
+            problem_for(&AppError::Attachment(orch_app::AttachmentRefusal::PartsOff));
+        assert_eq!(problem.status, 422);
+        assert_eq!(problem.code.as_deref(), Some("parts_unavailable"));
+        assert_eq!(
+            retry, None,
+            "the same run is refused until the setting changes"
+        );
     }
 
     #[test]

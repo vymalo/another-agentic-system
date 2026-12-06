@@ -724,6 +724,7 @@ fn agent_info_card_url_is_optional_and_absent_when_none() {
         source: AgentSource::Static,
         tags: Vec::new(),
         pick: None,
+        input_modes: None,
     };
     assert_eq!(
         serde_json::to_value(&info).unwrap(),
@@ -757,6 +758,7 @@ fn agent_info_says_where_it_is_listed_from_and_carries_the_registry_tags() {
         source: AgentSource::Registry,
         tags: vec!["coding".into(), "git".into()],
         pick: None,
+        input_modes: None,
     };
     let wire = serde_json::to_value(&info).unwrap();
     assert_eq!(
@@ -1407,4 +1409,40 @@ fn agent_pick_lists_the_models_and_levels_the_card_offers() {
     let wire = serde_json::to_value(&model_only).expect("JSON");
     assert!(wire.get("efforts").is_none(), "{wire}");
     assert!(wire.get("effortDefault").is_none(), "{wire}");
+}
+
+#[test]
+fn agent_info_lists_its_input_modes_only_when_it_has_them() {
+    let mut info = AgentInfo {
+        id: AgentId::new("coder"),
+        name: "Coder".into(),
+        aliases: Vec::new(),
+        description: None,
+        card_url: None,
+        releases: None,
+        source: AgentSource::Static,
+        tags: Vec::new(),
+        pick: None,
+        input_modes: Some(vec!["text/plain".into(), "image/*".into()]),
+    };
+    let wire = serde_json::to_value(&info).unwrap();
+    assert_eq!(
+        wire,
+        json!({"id": "coder", "name": "Coder", "source": "static",
+               "inputModes": ["text/plain", "image/*"]})
+    );
+    assert_eq!(serde_json::from_value::<AgentInfo>(wire).unwrap(), info);
+    // an agent that takes no file lists no member, and an empty list is a list that says none
+    info.input_modes = None;
+    assert!(
+        serde_json::to_value(&info)
+            .unwrap()
+            .get("inputModes")
+            .is_none()
+    );
+    info.input_modes = Some(Vec::new());
+    assert_eq!(
+        serde_json::to_value(&info).unwrap()["inputModes"],
+        json!([])
+    );
 }

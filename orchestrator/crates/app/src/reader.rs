@@ -145,9 +145,16 @@ pub fn inert(event: &Event) -> Event {
 pub fn reader_event(event: &Event, rules: &ReaderRules) -> Event {
     let public = rules.audience == ReaderAudience::Public;
     let body = match &event.body {
-        // What is said: kept, by "the owner" for a person.
-        EventBody::UserMessage(_)
-        | EventBody::AgentMessage(_)
+        // What a person said: kept, by "the owner", with its words and not its parts. A file of
+        // the owner's is the owner's alone (ADR 0128, decision 8), and so is the data they handed
+        // over beside the words.
+        EventBody::UserMessage(message) => {
+            let mut message = message.clone();
+            message.parts.clear();
+            EventBody::UserMessage(message)
+        }
+        // What is said: kept.
+        EventBody::AgentMessage(_)
         | EventBody::AgentStatus(_)
         | EventBody::ThreadState(_)
         | EventBody::Error(_)
@@ -637,6 +644,35 @@ mod tests {
             }
             // an artifact that is no file is a link, whoever reads
             assert_eq!(kept(&plain), Some(false));
+        }
+    }
+
+    #[test]
+    fn a_reader_is_shown_the_words_of_a_message_and_none_of_its_parts() {
+        let mut message = UserMessageData::new("look at this");
+        message.parts = vec![
+            orch_core::MessagePart::Data {
+                media_type: "application/json".into(),
+                data: json!({"pages": [1]}),
+            },
+            orch_core::MessagePart::File {
+                sha256: "a".repeat(64),
+                size: 3,
+                media_type: "image/png".into(),
+                filename: Some("private.png".into()),
+            },
+        ];
+        let sent = ev(1, owner(), EventBody::UserMessage(message));
+        for rules in [
+            ReaderRules::internal(),
+            ReaderRules::public(false, false),
+            ReaderRules::public(true, true),
+        ] {
+            let EventBody::UserMessage(seen) = reader_event(&sent, &rules).body else {
+                panic!("a message stays a message");
+            };
+            assert_eq!(seen.text, "look at this", "{rules:?}");
+            assert!(seen.parts.is_empty(), "{rules:?}");
         }
     }
 

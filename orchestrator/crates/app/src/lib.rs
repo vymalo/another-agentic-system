@@ -13,6 +13,7 @@ mod gate_config;
 mod inbox;
 pub mod locale;
 pub mod mentions;
+pub mod parts;
 pub mod pick;
 mod prompts;
 mod provisioning;
@@ -65,6 +66,7 @@ pub use inbox::{
 };
 pub use locale::THREAD_LOCALE_KEY;
 pub use mentions::THREAD_MENTIONS_KEY;
+pub use parts::{PartRequest, THREAD_PARTS_KEY};
 pub use pick::{THREAD_MODEL_KEY, THREAD_REASONING_KEY};
 pub use prompts::{EditPrompt, PromptRefusal, RenderPrompt, RenderedPrompt};
 pub use provisioning::{OUTER_SLACK, PrivateProvisioning, Provisioning};

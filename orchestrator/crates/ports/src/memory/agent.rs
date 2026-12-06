@@ -486,6 +486,18 @@ impl ScriptedAgent {
         })
     }
 
+    /// Makes `agent`'s card list these `defaultInputModes`, as the card wrote them (an empty list
+    /// lists none). Takes effect on the next read: nothing is cached.
+    pub fn set_input_modes(&self, agent: &str, modes: &[&str]) {
+        self.shared.state.with(|st| {
+            let card = st
+                .cards
+                .entry(AgentId::new(agent))
+                .or_insert_with(default_card);
+            card.input_modes = modes.iter().map(|mode| (*mode).to_owned()).collect();
+        })
+    }
+
     /// Makes `agent` keep schedules (`schedules/v1`): its card lists the extension, and
     /// [`schedule_call`](AgentClient::schedule_call) is answered as an agent that keeps them does,
     /// with the id `r-<n>` for the n-th schedule made. `cap` is the most it keeps for the caller.

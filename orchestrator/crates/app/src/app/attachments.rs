@@ -41,6 +41,11 @@ pub enum AttachmentRefusal {
     /// This deployment has no artifact store.
     #[error("this deployment keeps no files")]
     NoStore,
+    /// The run names parts (`vymalo.parts`, ADR 0128) and the deployment has not switched them on
+    /// (`chat.parts`). Nothing is written. The client reads the agent's capabilities for
+    /// `vymalo.partLimits`, which this deployment does not give, before it sends a part.
+    #[error("this deployment does not take the parts of a message")]
+    PartsOff,
 }
 
 impl AttachmentRefusal {
@@ -52,6 +57,7 @@ impl AttachmentRefusal {
             AttachmentRefusal::BadMediaType => "bad_media_type",
             AttachmentRefusal::BadFilename => "bad_filename",
             AttachmentRefusal::NoStore => "attachments_unavailable",
+            AttachmentRefusal::PartsOff => "parts_unavailable",
         }
     }
 }

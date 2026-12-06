@@ -31,6 +31,17 @@ orchestrator: no `orch-app`, no store, no HTTP. The AG-UI surface ([`orch-surfac
 - **Resume points** are the sequence numbers of whole log events, and never fall inside a text
   message of the log. A live message is not in the log: it holds no resume point back and has none.
 
+## Parts of a message
+
+A user message that has parts shows them in `metadata["vymalo.parts"]` of its `TEXT_MESSAGE_START` (`PARTS_KEY`). A data
+part is shown as sent. A file is `{kind, fileId, size, mediaType, filename?}`, `fileId` being `file-<thread>-<sha256>`. A message
+with none has no member. A reader of a shared thread gets an event without parts, so sees none.
+
+`CardFacts` gains `input_modes` (`Some` only for a card that lists `file-refs/v1`) and `parts` (the deployment takes them).
+The capabilities document then has `custom["vymalo.inputModes"]` and `custom["vymalo.partLimits"]` (`INPUT_MODES_KEY`,
+`PART_LIMITS_KEY`; the limits are the core's constants). A `CardFacts` literal needs both new fields. `tests/projection.rs`
+and `tests/capabilities.rs` hold it.
+
 ## Features and environment
 
 None, and no environment variables.

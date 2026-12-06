@@ -26,6 +26,18 @@ Cargo feature of the binary ([`orchestrator`](../../bin/orchestrator/README.md),
 
 Intake of a signing client's run reads the `Prompt-User-Signature` header and checks it with [`orch-prompt-envelope`](../prompt-envelope/README.md): `p` recomputed from the request as it arrived (JSON or CBOR), the `iat` window, `403 prompt_signature_invalid` or `prompt_signature_expired`. The binding is recomputed for every client that sends an envelope, listed or not: an envelope that is not the request's, or whose binding cannot be computed, is refused from a listed client and dropped from any other, so the agent is never sent an envelope without its binding. A binding over 1 KiB (an unknown `resume` interrupt id can make one) is a `400` before anything is written. `tests/prompt_signature.rs` holds it.
 
+## The parts of a message
+
+A run may carry `forwardedProps["vymalo.parts"]`: data and the ids of files the person uploaded
+([`message-parts-v1.md`](../../../docs/api/message-parts-v1.md), ADR 0128). The surface parses it
+(`orch_app::parts`) and reads each file through `App::message_parts`. It gives the result to the first message of the
+run: `Inbound.parts` for a new thread, `Input::UserMessage.parts` for a thread that exists. The setting is
+`Intake.parts` (`chat.parts` of the file, off by default). While it is off a run that names a part is `422
+parts_unavailable`; one that names none is unaffected. A run that makes a fork, or whose message stops the run before it,
+is refused: those hold words only. A retry of a message the log holds attaches and reads no part. The capabilities
+document lists `vymalo.inputModes` for an agent that lists `file-refs/v1`, and `vymalo.partLimits` once parts are on.
+`tests/parts.rs` holds it.
+
 ## Features and environment
 
 No Cargo features, no environment variables.

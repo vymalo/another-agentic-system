@@ -4,7 +4,7 @@ sidebarTitle: "Person files (v1)"
 
 # Person files (v1): upload, read and delete a person's files
 
-- **Status:** ⚠️ partial · The routes exist. No message names a file yet: a later change takes file ids in a message.
+- **Status:** ⚠️ partial · The routes exist. A message names a file by id on the run route ([`message-parts-v1.md`](message-parts-v1.md)), behind `chat.parts`, which is off by default.
 - **Decided in:** [ADR 0128](../architecture/09-architecture-decisions.md), amended. The first form of a person's
   upload, [`attachments.md`](attachments.md), stays as it is and nothing in this wave uses it.
 - **Used by:** a chat client that attaches a file to a message. It uploads first, then names the file by id.

@@ -1151,14 +1151,22 @@ impl<P: Ports> App<P> {
             )
         });
         let lookups = entries.map(|entry| async move {
-            let (description, releases, pick) = match self.live_card(&entry.endpoint).await {
-                Some(card) => (
-                    card.description,
-                    card.releases,
-                    orch_core::AgentPick::of(&card.pick),
-                ),
-                None => (None, None, None),
-            };
+            let (description, releases, pick, input_modes) =
+                match self.live_card(&entry.endpoint).await {
+                    Some(card) => {
+                        // the types a person may attach, only to an agent that takes files by id
+                        let input_modes = card
+                            .offers(orch_core::KnownExtension::FileRefs)
+                            .then(|| card.input_modes.clone());
+                        (
+                            card.description,
+                            card.releases,
+                            orch_core::AgentPick::of(&card.pick),
+                            input_modes,
+                        )
+                    }
+                    None => (None, None, None, None),
+                };
             // Only an A2A agent has a card URL; the contract's `cardUrl` is optional for that.
             let card_url = match &entry.endpoint.transport {
                 AgentTransport::A2a { card_url, .. } => Some(card_url.clone()),
@@ -1174,6 +1182,7 @@ impl<P: Ports> App<P> {
                 source: entry.origin,
                 tags: entry.tags,
                 pick,
+                input_modes,
             }
         });
         // `buffered` keeps the registry's order, which is the display order.

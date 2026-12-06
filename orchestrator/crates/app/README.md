@@ -55,9 +55,18 @@ text. The answer says nothing of what exists. A file that is the sender's but no
 `AppError::Invalid`. A deployment with no store refuses a file (`AppError::Attachment`) and still takes data. The key is built
 from `UserId::as_str()` (trimmed, lower-cased), as the file routes build it.
 
+A surface names parts and does not build them. `parts::parse` reads `forwardedProps["vymalo.parts"]` into `PartRequest`s
+(`THREAD_PARTS_KEY`; a data part, or a file by its id, and no other member; `AppError::Invalid` for any other shape).
+`App::message_parts(who, thread, &[PartRequest])` turns them into `MessagePart`s. A data part stays as sent. A file is read
+from the sender's own file of that id: its size, type and name come from the store, never from the request. An id of another thread,
+another account or no file is the same `AppError::Unprocessable` as above. `AttachmentRefusal::PartsOff` (code
+`parts_unavailable`, class `Unsupported`, `422`) is what a surface answers while the deployment keeps parts off
+(`chat.parts`). `list_agents` gives `AgentInfo.input_modes`: the card's types, only for a card that lists `file-refs/v1`.
+`reader_event` leaves the parts out of a message a reader of a shared thread sees.
+
 The dispatcher turns the parts of a delegation or a steer into `SendRequest.data` and `.files` (`SendFile.file_id` is
 `file-<thread>-<sha256>`), in order, none dropped. `Input::Redeliver` carries them, so a redelivered or adopted message keeps
-them. The tests are in `tests/message_parts.rs`.
+them. The tests are in `tests/message_parts.rs` and, for the reader, in `src/reader.rs`.
 
 A purge row holds a thread and no account. So the purge sweep cannot retry the person's files of a thread whose inline purge
 failed. The tests are in `tests/person_files.rs`.

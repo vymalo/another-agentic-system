@@ -384,7 +384,7 @@ impl Classify for AppError {
             AppError::Schedule(_) => ErrorClass::Invalid,
             AppError::TooManySchedules { .. } => ErrorClass::Rejected,
             AppError::Attachment(refusal) => match refusal {
-                AttachmentRefusal::NoStore => ErrorClass::Unsupported,
+                AttachmentRefusal::NoStore | AttachmentRefusal::PartsOff => ErrorClass::Unsupported,
                 AttachmentRefusal::TooLarge { .. }
                 | AttachmentRefusal::Empty
                 | AttachmentRefusal::BadMediaType
@@ -641,7 +641,9 @@ mod tests {
                 AppError::Schedule(_) => ErrorClass::Invalid,
                 AppError::TooManySchedules { .. } => ErrorClass::Rejected,
                 AppError::Attachment(refusal) => match refusal {
-                    AttachmentRefusal::NoStore => ErrorClass::Unsupported,
+                    AttachmentRefusal::NoStore | AttachmentRefusal::PartsOff => {
+                        ErrorClass::Unsupported
+                    }
                     _ => ErrorClass::Invalid,
                 },
                 AppError::Fork(inner) => inner.class(),

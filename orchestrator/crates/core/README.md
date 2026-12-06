@@ -18,6 +18,10 @@ protocols are closed enums). The JSON shapes match
 `Job::signed_prompt` keeps the one of the thread's latest message (each message replaces it, an unsigned one with nothing)
 for the sends the orchestrator starts itself; the thread export leaves it out.
 
+**An agent's input modes (ADR 0128, additive).** `AgentInfo.input_modes` is `Some(types)` only when the live card lists
+`file-refs/v1` (`inputModes` on the wire, left out otherwise). A struct literal outside this workspace needs
+`input_modes: None`.
+
 **Message parts (ADR 0128, additive).** `MessagePart` is a closed enum: `Data { media_type, data }` and
 `File { sha256, size, media_type, filename? }` (`kind`-tagged, camelCase). `check_parts(&[MessagePart])` is pure. It holds
 the owner's limits: `MAX_PARTS` 16, `MAX_FILE_PARTS` 10, `MAX_DATA_PART_BYTES` 8 KiB and `MAX_DATA_BYTES` 32 KiB.
