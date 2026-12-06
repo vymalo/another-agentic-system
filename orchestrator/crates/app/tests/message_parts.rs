@@ -513,3 +513,74 @@ async fn a_message_redelivered_as_the_next_job_keeps_its_parts() {
         FileId::new(id, orch_ports::ArtifactMeta::of("x/y", None, NOTE).sha256)
     );
 }
+
+/// A process that dies mid-thread and is replaced, with or without parts on the message. The
+/// recovery of a debug build runs deep, so the scenario runs on a thread whose stack is a little
+/// under the 2 MiB of a runtime worker: a frame that grows by tens of KiB (as the one that put
+/// the parts check inline did) overflows here, as the restarted orchestrator did in the system
+/// e2e.
+async fn crash_and_adopt(with_parts: bool) {
+    let w = World::new();
+    let app = app_over(&w, MemoryPersonFiles::new());
+    let alice_p = person("alice@example.com");
+    let id = fresh_id(if with_parts { 10 } else { 11 });
+    let parts = if with_parts {
+        let kept = app
+            .store_person_file(&alice_p, id, Some("n.txt"), Some("text/plain"), NOTE)
+            .await
+            .unwrap();
+        vec![pages(), part_of(&kept)]
+    } else {
+        Vec::new()
+    };
+    let mut new = plain();
+    new.text = "gate crash".to_owned();
+    app.create_thread_as(
+        &alice_p,
+        id,
+        new,
+        Inbound {
+            parts,
+            ..Inbound::default()
+        },
+    )
+    .await
+    .unwrap();
+    let first = run(&app);
+    wait_state_on(&app, id, ThreadState::Working).await;
+    // the process dies: no lease is released
+    first.1.abort();
+    let app2 = app_over(&w, MemoryPersonFiles::new());
+    let second = run(&app2);
+    w.agent.release_gate();
+    wait_state_on(&app2, id, ThreadState::Done).await;
+    stop(second).await;
+    let sends = sent(&w);
+    assert_eq!(sends.len(), 1, "the message reached the agent once");
+    assert_eq!(sends[0].2.len(), usize::from(with_parts));
+}
+
+fn on_a_small_stack(with_parts: bool) {
+    std::thread::Builder::new()
+        .stack_size(1664 * 1024)
+        .spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(crash_and_adopt(with_parts));
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn a_replaced_process_adopts_a_message_without_parts_in_a_small_stack() {
+    on_a_small_stack(false);
+}
+
+#[test]
+fn a_replaced_process_adopts_a_message_with_parts_in_a_small_stack() {
+    on_a_small_stack(true);
+}

@@ -1450,7 +1450,9 @@ impl<P: Ports> App<P> {
         check_catalog(inbound.ui_catalog.as_ref())?;
         // the parts are held to the limits and to the person's own files before anything is written
         // (ADR 0128); the thread is the one this request makes, so its files are those put under its id
-        self.check_message_parts(user, id, &inbound.parts).await?;
+        if !inbound.parts.is_empty() {
+            Box::pin(self.check_message_parts(user, id, &inbound.parts)).await?;
+        }
         if let Some(title) = &req.title
             && title.chars().count() > MAX_TITLE_CHARS
         {
@@ -3073,8 +3075,10 @@ impl<P: Ports> App<P> {
         }
         // The parts of a message are held to the limits and to the sender's own files before
         // anything is written (ADR 0128). Only a message carries any; a Stop & send holds words.
-        if let Input::UserMessage { parts, .. } = &input {
-            self.check_message_parts(who.user(), id, parts).await?;
+        if let Input::UserMessage { parts, .. } = &input
+            && !parts.is_empty()
+        {
+            Box::pin(self.check_message_parts(who.user(), id, parts)).await?;
         }
         // The mentions of a message are checked against its text, the registry and the person's
         // roles before the message is written (ADR 0026), and written under the canonical id of
