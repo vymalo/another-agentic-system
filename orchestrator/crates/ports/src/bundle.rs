@@ -3,8 +3,8 @@ use std::fmt;
 use crate::{
     AgentClient, AgentRegistry, ArtifactStore, Authenticator, ChatModel, Clock, CredentialBroker,
     EgressPolicy, FixedRegistry, IdGen, KeepsCredentials, NoArtifacts, NoBroker,
-    NoPendingAuthorizations, NoUserToolServers, PendingAuthorizations, RefuseAll, ThreadStore,
-    UserToolServerStore, Wakeup,
+    NoPendingAuthorizations, NoPersonFiles, NoUserToolServers, PendingAuthorizations, PersonFiles,
+    RefuseAll, ThreadStore, UserToolServerStore, Wakeup,
 };
 
 /// A static-dispatch bundle of every port (ADR 0009: composition happens at build time).
@@ -31,6 +31,9 @@ pub trait Ports: Send + Sync + 'static {
     /// The ports of people's own MCP servers, held together (`NoUserTools` in a deployment where
     /// they are off, ADR 0046).
     type UserTools: UserToolPorts;
+    /// The files a person attaches to messages (`NoPersonFiles` in a deployment without a store,
+    /// ADR 0128).
+    type Files: PersonFiles;
 
     /// The store.
     fn store(&self) -> &Self::Store;
@@ -52,6 +55,8 @@ pub trait Ports: Send + Sync + 'static {
     fn artifacts(&self) -> &Self::Artifacts;
     /// The ports of people's own MCP servers.
     fn user_tools(&self) -> &Self::UserTools;
+    /// The person's files.
+    fn files(&self) -> &Self::Files;
 }
 
 /// What a deployment has made of people's own MCP servers (ADR 0046): a closed enum, so a mode
@@ -276,7 +281,7 @@ where
 }
 
 /// The plain struct implementation of [`Ports`]. The registry type defaults to the static list,
-/// the authenticator to [`RefuseAll`] (which lets nobody in), the artifact store to none and
+/// the authenticator to [`RefuseAll`] (which lets nobody in), the artifact store and the person's files to none and
 /// people's own MCP servers to off, so a `PortSet<S, W, A, C, I, M>` that never heard of
 /// registries, authentication, files or those servers still names a complete bundle.
 #[derive(Clone)]
@@ -291,6 +296,7 @@ pub struct PortSet<
     U = RefuseAll,
     X = NoArtifacts,
     T = NoUserTools,
+    F = NoPersonFiles,
 > {
     /// The store.
     pub store: S,
@@ -312,6 +318,8 @@ pub struct PortSet<
     pub artifacts: X,
     /// The ports of people's own MCP servers.
     pub user_tools: T,
+    /// The files a person attaches to messages.
+    pub files: F,
 }
 
 impl<
@@ -325,7 +333,8 @@ impl<
     U: fmt::Debug,
     X: fmt::Debug,
     T: fmt::Debug,
-> fmt::Debug for PortSet<S, W, A, C, I, M, R, U, X, T>
+    F: fmt::Debug,
+> fmt::Debug for PortSet<S, W, A, C, I, M, R, U, X, T, F>
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PortSet")
@@ -339,11 +348,12 @@ impl<
             .field("registry", &self.registry)
             .field("artifacts", &self.artifacts)
             .field("user_tools", &self.user_tools)
+            .field("files", &self.files)
             .finish()
     }
 }
 
-impl<S, W, A, C, I, M, R, U, X, T> Ports for PortSet<S, W, A, C, I, M, R, U, X, T>
+impl<S, W, A, C, I, M, R, U, X, T, F> Ports for PortSet<S, W, A, C, I, M, R, U, X, T, F>
 where
     S: ThreadStore,
     W: Wakeup,
@@ -355,6 +365,7 @@ where
     U: Authenticator,
     X: ArtifactStore,
     T: UserToolPorts,
+    F: PersonFiles,
 {
     type Store = S;
     type Wakeup = W;
@@ -366,6 +377,7 @@ where
     type Registry = R;
     type Artifacts = X;
     type UserTools = T;
+    type Files = F;
 
     fn store(&self) -> &S {
         &self.store
@@ -396,5 +408,8 @@ where
     }
     fn user_tools(&self) -> &T {
         &self.user_tools
+    }
+    fn files(&self) -> &F {
+        &self.files
     }
 }

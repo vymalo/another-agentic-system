@@ -721,6 +721,7 @@ fn gated_app(w: &World) -> Arc<TestApp> {
                 auth: orch_ports::RefuseAll,
                 registry: directory_with_reviewer().fixed_registry(),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             directory_with_reviewer(),
             AppConfig {

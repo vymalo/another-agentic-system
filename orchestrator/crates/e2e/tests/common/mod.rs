@@ -696,6 +696,7 @@ impl World {
                     auth: orch_auth_header::HeaderAuth::new(),
                     registry: self.directory().fixed_registry(),
                     user_tools: orch_ports::NoUserTools::off(),
+                    files: orch_ports::NoPersonFiles,
                 },
                 self.directory(),
                 AppConfig {

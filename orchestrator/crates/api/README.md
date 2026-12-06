@@ -18,6 +18,12 @@ Since 0.18 the chat API is served **only** as CrateStack procedures ([ADR 0125](
 `POST /api/threads/{threadId}/attachments` (the upload of a person's file, raw bytes) also stays: no procedure can carry it. The
 machine routes (thread tools for agents, the agents' listener), `/metrics` and the API catalogue are as they were.
 
+The routes of a person's own files (ADR 0128, amended) also stay plain HTTP. They take and answer raw bytes:
+`POST /api/files/{threadId}`, `GET /api/files/{threadId}/{sha256}`, `DELETE /api/files/{threadId}/{sha256}` and
+`DELETE /api/files/{threadId}`. They live in `src/files.rs`, and the contract is
+[`docs/api/files.md`](../../../docs/api/files.md). Each calls `orch-app`, which decides the permission, the owner, the size and
+the type. The tests are in `tests/files.rs`.
+
 Layers: the identity layer wraps `/rpc` and the routes that stay, and `client_version::require_minimum` is outside it. CrateStack negotiates CBOR, JSON and compact keys itself, so `cbor::negotiate` stays only on the plain routes. The public side is `/public/rpc`. Its forwarded requests pass through `shared::guard` with the path of the handler. The limiter keys a link by the token in that path, and puts the stream permit in the request. So a call is charged once. Every answer at `/rpc/...` is
 `Cache-Control: private, no-store`.
 

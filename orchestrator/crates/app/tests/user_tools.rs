@@ -474,6 +474,7 @@ fn app_over(bundle: Bundle) -> App<Stack> {
             registry: AgentDirectory::new(Vec::new()).fixed_registry(),
             artifacts: NoArtifacts,
             user_tools: bundle,
+            files: orch_ports::NoPersonFiles,
         },
         AgentDirectory::new(Vec::new()),
         AppConfig {

@@ -148,6 +148,7 @@ impl WireRig {
                     registry: directory().fixed_registry(),
                     artifacts: NoArtifacts,
                     user_tools: bundle,
+                    files: orch_ports::NoPersonFiles,
                 },
                 directory(),
                 AppConfig {

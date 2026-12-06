@@ -27,6 +27,25 @@ A thread's title, description and suggestions are asked of the model with the si
 (`App::post_message` and `stop_and_send` take it as a trailing `Option<SignedPrompt>`). A thread with none makes no call
 (one debug line, no value); an expired prompt is skipped silently and a refused one logs one warning (ADR 0123).
 
+## A person's files
+
+`App::store_person_file`, `read_person_file`, `delete_person_file` and `delete_person_files` serve `/api/files/...` (ADR 0128,
+amended) over the `PersonFiles` port. Each builds the key from the caller's own account. So another person's id reads as not
+found.
+
+An upload needs `thread.write`. The thread is the caller's, or one the orchestrator does not hold (a device's). The body must be
+within `attachment_limit()` (10 MiB at most), checked before the put. The type is read from the bytes by `person_file_type`.
+A declared type is a hint.
+
+Other code reaches the files too:
+
+- A thread delete (`erase_and_purge`) removes the owner's files of each deleted thread.
+- `erase_person_files(owner)` removes every file of one account. The account erase calls it once its rows are gone.
+- A fork copies, for the person who forks, each file its copied messages name (`copy_person_files_to_fork`).
+
+A purge row holds a thread and no account. So the purge sweep cannot retry the person's files of a thread whose inline purge
+failed. The tests are in `tests/person_files.rs`.
+
 ## Features and environment
 
 No Cargo features. The crate reads no environment variables; the binary maps

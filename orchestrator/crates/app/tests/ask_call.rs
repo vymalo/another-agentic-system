@@ -73,6 +73,7 @@ fn app_listing(w: &World, ids: &[&str], cfg: AppConfig) -> Arc<TestApp> {
                 auth: orch_ports::RefuseAll,
                 registry: directory.fixed_registry(),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             directory,
             cfg,
@@ -708,6 +709,7 @@ async fn a_registry_that_cannot_say_is_a_retry_not_a_refusal_and_a_repeat_does_n
                 auth: orch_ports::RefuseAll,
                 registry: CompositeRegistry::new(directory.fixed_registry(), registry.clone()),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             directory,
             AppConfig::default(),
@@ -793,6 +795,7 @@ async fn an_agent_whose_audience_is_none_is_asked_only_when_somebody_could_use_i
                     auth: orch_ports::RefuseAll,
                     registry: CompositeRegistry::new(directory.fixed_registry(), registry.clone()),
                     user_tools: orch_ports::NoUserTools::off(),
+                    files: orch_ports::NoPersonFiles,
                 },
                 directory,
                 AppConfig {

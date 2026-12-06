@@ -112,7 +112,7 @@ impl<P: Ports> PurgeWorker<P> {
         };
         let count = claimed.len();
         for thread in claimed {
-            self.app.purge_files(thread).await;
+            self.app.purge_files(thread, None).await;
         }
         count
     }

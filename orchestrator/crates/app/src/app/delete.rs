@@ -149,7 +149,7 @@ impl<P: Ports> App<P> {
         // The files, now that nothing can reference them. A failure is the sweep's, never the
         // person's: the thread is gone, and the answer says so.
         for thread in &deleted {
-            self.purge_files(*thread).await;
+            self.purge_files(*thread, Some(user)).await;
         }
         self.delete_counters
             .deleted
@@ -230,7 +230,14 @@ impl<P: Ports> App<P> {
     /// finished (it is removed); `false` when the artifact store or the row could not be reached,
     /// and the row is left for the sweep. A deployment with no artifact store has nothing to erase.
     /// Idempotent, so the inline purge of a delete and the sweep may both run.
-    pub(crate) async fn purge_files(&self, thread: ThreadId) -> bool {
+    pub(crate) async fn purge_files(&self, thread: ThreadId, owner: Option<&UserId>) -> bool {
+        // The person's own files are the owner's account's, so only the inline purge (which knows the
+        // owner) can name them; a purge row holds the thread alone.
+        if let Some(owner) = owner
+            && !self.purge_person_files(owner, thread).await
+        {
+            return false;
+        }
         match self.ports.artifacts().delete_prefix(thread).await {
             Ok(files) => {
                 tracing::debug!(%thread, files, "the files of a deleted thread were erased")

@@ -119,6 +119,7 @@ async fn nothing_a_prompt_holds_is_in_any_log_line() {
         auth,
         registry: directory.fixed_registry(),
         user_tools: orch_ports::NoUserTools::off(),
+        files: orch_ports::NoPersonFiles,
     };
     let app = Arc::new(
         App::new(

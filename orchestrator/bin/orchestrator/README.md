@@ -36,6 +36,10 @@ Running it, the container image, configuration and shutdown are documented in
 [`orchestrator/README.md`](../../README.md); the design is in
 [`docs/orchestrator.md`](../../../docs/orchestrator.md).
 
+The person's files (ADR 0128, amended) sit beside the artifacts. `ConfiguredFiles` builds the `PersonFiles` adapter over the
+same directory or bucket, with the same credentials and prefix, in a `files/` folder. It has no setting of its own. With no
+`artifacts` section, every call to it is refused.
+
 ## The model endpoint
 
 `models.endpoints.default.baseUrl` is the model gateway (up to `/openai/v1`). The binary holds no model key. Setting

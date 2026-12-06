@@ -335,6 +335,7 @@ async fn a_port_set_that_names_no_user_tools_has_them_off() {
         registry: orch_ports::FixedRegistry::default(),
         artifacts: orch_ports::NoArtifacts,
         user_tools: NoUserTools::off(),
+        files: orch_ports::NoPersonFiles,
     };
     assert_eq!(off(&ports), UserToolsMode::Off);
     let lease = ports.user_tools().broker().lease(&owner(), &id()).await;

@@ -106,6 +106,7 @@ impl World {
                     auth: orch_ports::RefuseAll,
                     registry: directory.fixed_registry(),
                     user_tools: orch_ports::NoUserTools::off(),
+                    files: orch_ports::NoPersonFiles,
                 },
                 directory,
                 cfg,

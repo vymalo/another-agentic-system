@@ -1157,6 +1157,7 @@ fn file_app(w: &World, store: &MemoryArtifacts, public: PublicView) -> Arc<App<F
                 auth: orch_ports::RefuseAll,
                 registry: directory().fixed_registry(),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             directory(),
             AppConfig {
@@ -1400,6 +1401,7 @@ fn app_on<R: orch_ports::AgentRegistry>(
                 auth: orch_ports::RefuseAll,
                 registry,
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             directory,
             AppConfig {

@@ -828,6 +828,7 @@ async fn files_are_read_by_artifact_read_over_the_thread() {
                     auth: orch_ports::RefuseAll,
                     registry: directory().fixed_registry(),
                     user_tools: orch_ports::NoUserTools::off(),
+                    files: orch_ports::NoPersonFiles,
                 },
                 directory(),
                 AppConfig {

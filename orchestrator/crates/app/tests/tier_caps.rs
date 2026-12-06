@@ -593,6 +593,7 @@ fn lost_registry_app(w: &World, cap: Option<AccessTier>) -> Arc<TestApp> {
                 auth: orch_ports::RefuseAll,
                 registry: lost.fixed_registry(),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             lost,
             config(cap),

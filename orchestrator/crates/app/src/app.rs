@@ -34,6 +34,8 @@ mod child_sessions;
 pub use child_sessions::{ChildSessionDrop, ChildSessionStats};
 mod attachments;
 pub use attachments::{AttachmentRefusal, StoredAttachment};
+mod person_files;
+pub use person_files::PersonFile;
 mod delete;
 pub use delete::{DeleteStats, LateSource};
 mod downloads;
@@ -2263,6 +2265,10 @@ impl<P: Ports> App<P> {
         // is under a thread that does not exist and nothing refers to it; the sweep of orphans is
         // future work (adam-rs #157 names the purge, open question 46).
         self.copy_files_to_fork(parent_id, id, copied(&events, cut))
+            .await?;
+        // The person's own files go the same way, by the account of the person who forks (ADR 0128,
+        // amended): the copied messages name them by hash, and a file's key holds the thread.
+        self.copy_person_files_to_fork(user, parent_id, id, copied(&events, cut))
             .await?;
         match self.ports.store().fork_thread(new, origin, commit).await {
             Ok((thread, events)) => {

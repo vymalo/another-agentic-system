@@ -189,6 +189,7 @@ async fn world() -> World {
                 auth: orch_auth_header::HeaderAuth::new(),
                 registry: CompositeRegistry::new(directory.fixed_registry(), registry),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             directory,
             AppConfig {

@@ -191,6 +191,7 @@ async fn a_secret_typed_for_a_server_is_in_no_response_no_log_no_event_and_no_de
                 registry: directory.fixed_registry(),
                 artifacts: NoArtifacts,
                 user_tools,
+                files: orch_ports::NoPersonFiles,
             },
             directory,
             AppConfig {

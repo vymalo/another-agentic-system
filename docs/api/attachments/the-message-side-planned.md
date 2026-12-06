@@ -8,7 +8,7 @@ This page is part of [Attachments (v1): a person's file, from the browser](../at
 its pure check and the optional `user_message.parts`, and the outbox rows of a delegation and a steer carry them. The send request carries data parts and a person's file ids, and the
 `PersonFiles` port keeps the files at `files/<account>/<thread>/<sha256>`, named `file-<thread>-<sha256>`. Every adapter
 refuses a part it cannot carry. The A2A adapter carries them, to a card that lists the type and `file-refs/v1`
-([the contract](../file-refs-v1.md)). Nothing writes or reads parts yet: no surface or dispatcher takes one. A directory and an S3 adapter keep the files.
+([the contract](../file-refs-v1.md)). Nothing writes or reads parts yet: no surface or dispatcher takes one. A directory and an S3 adapter keep the files, and the routes that upload, read and delete them exist ([`files.md`](../files.md)).
 Where this page says `attachments` for the log
 below, read `parts`; a file part is `{kind: "file", sha256, size, mediaType, filename?}`. A fork copies the files its
 messages name, and a share link serves none.

@@ -51,6 +51,7 @@ fn app_over(w: &World, registry: &MemoryRegistry) -> Arc<RegistryApp> {
                 auth: orch_ports::RefuseAll,
                 registry: CompositeRegistry::new(directory.fixed_registry(), registry.clone()),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             directory,
             AppConfig {

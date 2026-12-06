@@ -60,6 +60,7 @@ fn app() -> Arc<App<impl orch_ports::Ports>> {
                 auth: HeaderAuth::new(),
                 registry: directory.fixed_registry(),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             directory,
             AppConfig::default(),

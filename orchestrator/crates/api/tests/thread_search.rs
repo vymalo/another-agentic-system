@@ -161,6 +161,7 @@ impl Harness {
                     auth,
                     registry: directory.fixed_registry(),
                     user_tools: orch_ports::NoUserTools::off(),
+                    files: orch_ports::NoPersonFiles,
                 },
                 directory,
                 AppConfig {

@@ -32,6 +32,8 @@ These routes stay plain HTTP and are not procedures: `/healthz`, `/readyz`, the 
 `GET /api/threads/{threadId}/export`, the three artifact downloads and `POST /api/threads/{threadId}/attachments`
 ([`attachments.md`](attachments.md)).
 
+A person's own files are plain HTTP too: `/api/files/` ([`files.md`](files.md)).
+
 ## The person
 
 Who is signed in, their usage and the public configuration. Schema: [`chat/me.cstack`](../../orchestrator/schema/chat/me.cstack).
