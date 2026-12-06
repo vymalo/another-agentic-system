@@ -66,9 +66,9 @@ let events = embed.collect_agui(thread.id).await?;   // until RUN_FINISHED / RUN
 ## The parts of a message
 
 A message can carry data parts and files (ADR 0128, amended), as through the server. The application
-supplies where files live: a `PersonFiles` adapter in `EmbedPorts::files` (a directory on the device
-is `orch-artifacts-fs`'s `FsPersonFiles`; `orch-ports` has `MemoryPersonFiles` and the
-`person_files_conformance!` suite for an adapter of its own).
+supplies where files live: a `PersonFiles` adapter in `EmbedPorts::files`. On the device, a directory
+is `orch-artifacts-fs`'s `FsPersonFiles`. For an adapter of its own, `orch-ports` has
+`MemoryPersonFiles` and the `person_files_conformance!` suite.
 
 ```rust
 let thread = embed.new_thread_id();
@@ -78,12 +78,13 @@ embed
     .await?;
 ```
 
-A file is kept under the id of the thread it is sent to, so the first message of a new thread takes
-its id first (`new_thread_id`). `App` checks the parts before anything is written: the limits, and
-that each file is the person's own for this thread. A file of another thread and one that never was
-give the same `AppError::Unprocessable`. The dispatcher hands the agent the data parts and file ids
-in order, and the parts survive a redelivery. With no file store (the default, `NoPersonFiles`) a
-file is refused (`AppError::Attachment`) and data parts are still taken. The tests are in
+The store keeps a file under the id of the thread it goes to. So a new thread takes its id first
+(`new_thread_id`), then stores its files, then sends its first message. `App` checks the parts before
+it writes anything: the limits, and that each file is the person's own for this thread. A file of
+another thread and one that never was give the same `AppError::Unprocessable`. The dispatcher hands
+the agent the data parts and file ids in order, and the parts survive a redelivery. With no file
+store (the default, `NoPersonFiles`), `App` refuses a file (`AppError::Attachment`) and still takes
+data parts. The tests are in
 `tests/parts.rs`.
 
 ### What an embedder must change
@@ -151,9 +152,10 @@ ADR 0076's later slices are not this crate's:
 - **E4**: the local agent adapter (`orch-agent-adam` driving `adam-engine` on adam's SQLite store).
   The example supplies an `AgentClient` of its own, which is what an application embedding its own
   local agents will do once E4 lands.
-- The application's own filesystem `ArtifactStore` and keychain `SecretStore` adapters, and the
-  application's `PersonFiles` adapter (the ports to hand them through, `EmbedPorts`, are built; `tests/ports.rs` proves the supplied model is the
-  one asked, and the in-memory file store is the fake that passes its testkit).
+- The application's own filesystem `ArtifactStore` and keychain `SecretStore` adapters, and its
+  `PersonFiles` adapter. The ports to hand them through, `EmbedPorts`, exist. `tests/ports.rs`
+  proves the supplied model is the one asked. The in-memory file store is the fake that passes its
+  testkit.
 - **E5**: the compile check of the embedded set for iOS, Android, macOS and Linux, and its size.
 
 A thread on the device is read and written through this root only; it is not shared with a
