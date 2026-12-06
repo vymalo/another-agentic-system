@@ -169,6 +169,7 @@ async fn start_picked(w: &World, text: &str, pick: Option<ModelPick>) -> ThreadI
 /// A message of `alice` that picks `pick`.
 fn message(text: &str, pick: Option<ModelPick>) -> orch_core::Input {
     orch_core::Input::UserMessage {
+        parts: Vec::new(),
         edge: None,
         user: alice(),
         text: text.to_owned(),

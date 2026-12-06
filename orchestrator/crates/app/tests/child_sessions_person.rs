@@ -611,6 +611,7 @@ async fn a_helper_thread_takes_no_mentions() {
             &alice(),
             kid.id,
             orch_core::Input::UserMessage {
+                parts: Vec::new(),
                 edge: None,
                 user: alice(),
                 text: "ask @coder".into(),

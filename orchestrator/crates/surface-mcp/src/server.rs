@@ -649,6 +649,7 @@ impl<P: Ports> McpServer<P> {
             None
         };
         let input = Input::UserMessage {
+            parts: Vec::new(),
             edge: None,
             tier_cap: None,
             locale: None,

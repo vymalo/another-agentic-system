@@ -545,6 +545,7 @@ async fn a_thread_whose_agent_the_person_may_no_longer_use_is_read_only_not_hidd
             .unwrap_err(),
     );
     let input = Input::UserMessage {
+        parts: Vec::new(),
         edge: None,
         user: holder.user.clone(),
         text: "via submit".to_owned(),
@@ -807,6 +808,7 @@ async fn a_mention_in_a_message_to_an_existing_thread_is_judged_the_same_way() {
         .unwrap();
     let (text, mentions) = mention_of("fresh");
     let input = Input::UserMessage {
+        parts: Vec::new(),
         edge: None,
         user: user().user.clone(),
         text,

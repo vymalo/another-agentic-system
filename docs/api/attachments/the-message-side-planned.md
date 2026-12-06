@@ -4,6 +4,12 @@ This page is part of [Attachments (v1): a person's file, from the browser](../at
 
 ## The message side (planned)
 
+**The log keeps a message's files as `parts`, not `attachments` (ADR 0128).** The core has the typed `MessagePart`,
+its pure check and the optional `user_message.parts`, and the outbox rows of a delegation and a steer carry them. Nothing
+writes or reads them yet: no surface, dispatcher or adapter takes a part. Where this page says `attachments` for the log
+below, read `parts`; a file part is `{kind: "file", sha256, size, mediaType, filename?}`. A fork copies the files its
+messages name, and a share link serves none.
+
 **Only [the transport](#what-of-it-is-built) is built; the rest of this section is not.** It is what the code that lets a message carry an uploaded file has to do. It
 builds on the artifact store of [ADR 0032](../../architecture/09-architecture-decisions.md), the
 presigned `GET` of [ADR 0058](../../architecture/09-architecture-decisions.md)
@@ -186,11 +192,11 @@ name is what the object holds.
 
 ```json
 {"text": "What is in this picture?",
- "attachments": [{"sha256": "<64 lower-case hex digits>", "size": 1234, "mediaType": "image/png",
-                  "filename": "dot.png"}]}
+ "parts": [{"kind": "file", "sha256": "<64 lower-case hex digits>", "size": 1234, "mediaType": "image/png",
+            "filename": "dot.png"}]}
 ```
 
-`user_message.attachments` is `[{sha256, size, mediaType, filename?}]`, **filled by the server from the store**. It
+`user_message.parts` is a list of `data` and `file` parts; a file part is `{kind, sha256, size, mediaType, filename?}`, **filled by the server from the store**. It
 holds no URL and no bytes (ADR 0032, decision 1), and neither does the outbox.
 
 ### What the agent gets
@@ -201,11 +207,11 @@ with such a part is open item 5.
 
 ### Two readers that must learn the new reference
 
-`core::file_refs` and the share links' `log_names_file` read **only `artifact` events** today. Once a user message
-names a file:
+`core::file_refs` now reads the file parts of `user_message` events as well as `artifact` events, so a fork copies the
+files its messages name (ADR 0128). The share links' `log_names_file` still reads **only `artifact` events**. Once a user
+message names a file:
 
-- **a fork would miss it**: the message is copied and the file is not. `file_refs` is taught to read
-  `user_message.attachments` **in the same pull request that lets a message carry a file** (decision 4);
+- **a fork copies it**: `file_refs` reads `user_message.parts` (decision 4);
 - **a share link would miss it**: `log_names_file` does not look at user messages. For attachments that is what
   decision 4 asks for now, so it stays; opening them to a link's reader is a later choice, made on purpose.
 

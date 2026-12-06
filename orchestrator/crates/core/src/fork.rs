@@ -140,19 +140,32 @@ pub fn copied(events: &[Event], cut: i64) -> &[Event] {
     &events[..events.partition_point(|e| e.seq <= cut)]
 }
 
-/// The files the events refer to: the hash of each `artifact` event's [`FileRef`](crate::FileRef),
-/// once each, in order of hash. A fork copies these objects to its own thread's keys before it
-/// commits (ADR 0043, decision 8): the log keeps only the reference, and a file's key holds the
-/// thread of the event that is read, which in a fork is the fork's. An artifact of text or a link,
-/// and one whose file was refused, refers to none.
+/// The files the events refer to: the hash of each `artifact` event's [`FileRef`](crate::FileRef)
+/// and of each file part of a `user_message` event (ADR 0128), once each, in order of hash. A fork
+/// copies these objects to its own thread's keys before it commits (ADR 0043, decision 8): the log
+/// keeps only the reference, and a file's key holds the thread of the event that is read, which in
+/// a fork is the fork's. An artifact of text or a link, and one whose file was refused, refers to
+/// none; nor does a data part.
 pub fn file_refs(events: &[Event]) -> BTreeSet<String> {
-    events
-        .iter()
-        .filter_map(|e| match &e.body {
-            EventBody::Artifact(artifact) => artifact.file.as_ref().map(|f| f.sha256.clone()),
-            _ => None,
-        })
-        .collect()
+    let mut hashes = BTreeSet::new();
+    for event in events {
+        match &event.body {
+            EventBody::Artifact(artifact) => {
+                hashes.extend(artifact.file.as_ref().map(|f| f.sha256.clone()));
+            }
+            EventBody::UserMessage(message) => {
+                hashes.extend(
+                    message
+                        .parts
+                        .iter()
+                        .filter_map(|p| p.file_sha256())
+                        .map(str::to_owned),
+                );
+            }
+            _ => {}
+        }
+    }
+    hashes
 }
 
 fn find(events: &[Event], seq: i64) -> Option<&Event> {
@@ -455,6 +468,7 @@ pub fn fork_commit(
     let (after, more) = transition(
         &snapshot,
         &Input::UserMessage {
+            parts: Vec::new(),
             user: user.clone(),
             text: replacement.text,
             message_id: replacement.message_id,

@@ -22,6 +22,7 @@ fn arb_input() -> impl Strategy<Value = Input> {
     let detail = proptest::option::of("[a-z ]{0,8}");
     prop_oneof![
         "[a-z]{1,8}".prop_map(|text| Input::UserMessage {
+            parts: Vec::new(),
             edge: None,
             tier_cap: None,
             locale: None,
@@ -357,7 +358,7 @@ fn arb_catalog_input() -> impl Strategy<Value = Input> {
     let pool = catalog_pool();
     let carried = proptest::option::of((0..pool.len()).prop_map(move |i| pool[i].clone()));
     prop_oneof![
-        4 => ("[a-z]{1,8}", carried.clone()).prop_map(|(text, catalog)| Input::UserMessage {
+        4 => ("[a-z]{1,8}", carried.clone()).prop_map(|(text, catalog)| Input::UserMessage { parts: Vec::new(),
             edge: None,
             tier_cap: None,
             locale: None,
@@ -490,7 +491,7 @@ fn arb_step_input() -> impl Strategy<Value = Input> {
             revision: None,
             update: AgentUpdate::Status { state, detail: None, tier: None, },
         }),
-        1 => "[a-z]{1,8}".prop_map(|text| Input::UserMessage {
+        1 => "[a-z]{1,8}".prop_map(|text| Input::UserMessage { parts: Vec::new(),
             edge: None,
             tier_cap: None,
             locale: None,
@@ -630,7 +631,7 @@ fn arb_turn_input() -> impl Strategy<Value = Input> {
                 update: AgentUpdate::Status { state, detail, tier: None, },
             }
         }),
-        2 => "[a-z]{1,8}".prop_map(|text| Input::UserMessage {
+        2 => "[a-z]{1,8}".prop_map(|text| Input::UserMessage { parts: Vec::new(),
             edge: None,
             tier_cap: None,
             locale: None,
@@ -733,7 +734,7 @@ fn arb_mentioning_message() -> impl Strategy<Value = (String, Vec<Mention>)> {
 
 fn arb_mentions_input() -> impl Strategy<Value = Input> {
     prop_oneof![
-        4 => arb_mentioning_message().prop_map(|(text, mentions)| Input::UserMessage {
+        4 => arb_mentioning_message().prop_map(|(text, mentions)| Input::UserMessage { parts: Vec::new(),
             edge: None,
             tier_cap: None,
             locale: None,

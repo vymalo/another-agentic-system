@@ -335,6 +335,11 @@ pub struct UserMessageData {
     /// written before the field existed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mentions: Vec<Mention>,
+    /// The typed parts the person sent beside the text (ADR 0128): data and file references,
+    /// never bytes. Omitted when there are none, and in every log written before the field
+    /// existed. The text stays the person's words only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<crate::MessagePart>,
     /// The access tier this message was sent under (ADR 0061, `access-tier/v1`): how much the agent
     /// may do on its own for it. It is the tier the person named, or, for a message that names
     /// none, the one the application decided (the job's tier for an answer or an MCP message to an
@@ -390,6 +395,7 @@ impl UserMessageData {
             origin: Origin::default(),
             delivery: None,
             mentions: Vec::new(),
+            parts: Vec::new(),
             tier: None,
             tier_cap: None,
             locale: None,

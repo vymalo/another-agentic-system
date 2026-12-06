@@ -78,6 +78,7 @@ fn a_job(owner: &UserId) -> Commit {
     let delegate = NewOutbox {
         id: OutboxId(Uuid::now_v7()),
         payload: OutboxPayload::Delegate {
+            parts: Vec::new(),
             text: "go".into(),
             release: None,
             new_job: false,

@@ -117,6 +117,7 @@ fn only_the_two_usage_events_change_the_ledger() {
         at: at(JAN),
         actor: Actor::user(&owner()),
         body: EventBody::UserMessage(UserMessageData {
+            parts: Vec::new(),
             client_kind: None,
             text: "hi".into(),
             message_id: None,

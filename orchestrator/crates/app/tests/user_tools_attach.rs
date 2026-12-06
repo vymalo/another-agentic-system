@@ -960,6 +960,7 @@ async fn every_entry_that_starts_a_job_detaches_what_the_owner_may_no_longer_use
             &alice_revoked(),
             thread.id,
             orch_core::Input::UserMessage {
+                parts: Vec::new(),
                 edge: None,
                 user: alice().user,
                 text: "again".to_owned(),

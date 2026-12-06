@@ -478,6 +478,7 @@ async fn a_blocked_job_returns_blocked_and_waiting_again_after_the_answer_waits(
         &alice(),
         id,
         Input::UserMessage {
+            parts: Vec::new(),
             edge: None,
             tier_cap: None,
             locale: None,

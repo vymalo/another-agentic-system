@@ -145,6 +145,7 @@ async fn a_message_the_person_sends_into_the_thread_carries_its_own_locale() {
         &alice(),
         thread,
         orch_core::Input::UserMessage {
+            parts: Vec::new(),
             edge: None,
             user: alice(),
             text: "et maintenant la redirection".to_owned(),

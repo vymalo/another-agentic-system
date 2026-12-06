@@ -15,6 +15,7 @@ fn user() -> UserId {
 }
 fn said(text: &str, tier: Option<AccessTier>) -> Input {
     Input::UserMessage {
+        parts: Vec::new(),
         edge: None,
         tier_cap: None,
         locale: None,

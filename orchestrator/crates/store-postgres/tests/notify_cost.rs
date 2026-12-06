@@ -78,6 +78,7 @@ fn delegate() -> NewOutbox {
     NewOutbox {
         id: OutboxId(Uuid::now_v7()),
         payload: OutboxPayload::Delegate {
+            parts: Vec::new(),
             tier_cap: None,
             locale: None,
             pick: None,

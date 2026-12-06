@@ -26,6 +26,7 @@ fn set_description(text: &str) -> Input {
 
 fn message(text: &str) -> Input {
     Input::UserMessage {
+        parts: Vec::new(),
         edge: None,
         tier_cap: None,
         locale: None,

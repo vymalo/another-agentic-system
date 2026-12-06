@@ -87,6 +87,7 @@ fn delegate(n: u128) -> NewOutbox {
     NewOutbox {
         id: outbox_id(n),
         payload: OutboxPayload::Delegate {
+            parts: Vec::new(),
             text: format!("do {n}"),
             release: None,
             new_job: false,
@@ -109,6 +110,7 @@ fn steer_row(n: u128) -> NewOutbox {
     NewOutbox {
         id: outbox_id(n),
         payload: OutboxPayload::Steer {
+            parts: Vec::new(),
             text: format!("steer {n}"),
             release: Some("staging".to_owned()),
             ui_catalog: None,
@@ -296,6 +298,7 @@ pub async fn event_data_roundtrip<S: ThreadStore>(store: S) {
         at: t0(),
         actor: Actor::user(&alice()),
         body: EventBody::UserMessage(UserMessageData {
+            parts: Vec::new(),
             client_kind: None,
             text: "with ids".into(),
             message_id: Some("msg-1".into()),
@@ -314,6 +317,7 @@ pub async fn event_data_roundtrip<S: ThreadStore>(store: S) {
     };
     let only_run = NewEvent {
         body: EventBody::UserMessage(UserMessageData {
+            parts: Vec::new(),
             client_kind: None,
             text: "run only".into(),
             message_id: None,
@@ -429,6 +433,15 @@ pub async fn event_data_roundtrip<S: ThreadStore>(store: S) {
             }),
             ..user_event("unused", None)
         },
+        // ADR 0128: the parts of a message come back as sent, and the member is absent when
+        // there are none (events 1 and 2 above are the shape an older row has)
+        NewEvent {
+            body: EventBody::UserMessage(UserMessageData {
+                parts: sample_parts(),
+                ..UserMessageData::new("what is in these?")
+            }),
+            ..user_event("unused", None)
+        },
     ];
     let bodies: Vec<EventBody> = wanted.iter().map(|e| e.body.clone()).collect();
     let action_row = NewOutbox {
@@ -458,7 +471,7 @@ pub async fn event_data_roundtrip<S: ThreadStore>(store: S) {
     );
     assert_eq!(
         read.iter().map(|e| e.seq).collect::<Vec<_>>(),
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
     );
     // The wire form the API serves is what the store returned: no null, camelCase ids.
     let data: Vec<serde_json::Value> = read.iter().map(|e| e.body.data_value()).collect();
@@ -512,6 +525,22 @@ pub async fn event_data_roundtrip<S: ThreadStore>(store: S) {
             {"agentId": "coder", "label": "@coder", "start": 20, "end": 26}
         ]})
     );
+    assert_eq!(
+        data[12],
+        serde_json::json!({"text": "what is in these?", "parts": [
+            {"kind": "data", "mediaType": "application/vnd.pages+json",
+             "data": {"pages": [{"title": "Home"}]}},
+            {"kind": "file", "sha256": "ab".repeat(32), "size": 2048,
+             "mediaType": "image/png", "filename": "shot.png"},
+            {"kind": "file", "sha256": "cd".repeat(32), "size": 5, "mediaType": "text/plain"}
+        ]})
+    );
+    // a message without parts, and one written before the field existed, have no such member
+    assert!(data[0].get("parts").is_none() && data[1].get("parts").is_none());
+    let EventBody::UserMessage(old) = &read[1].body else {
+        panic!("a user message");
+    };
+    assert!(old.parts.is_empty());
     // The delegation of an action keeps its payload, and is a `delegate` row.
     let open = store.list_open_outbox(thread_id(1)).await.unwrap();
     let stored = open.iter().find(|r| r.id == outbox_id(2)).unwrap();
@@ -2971,6 +3000,7 @@ pub async fn steer_rows_claim_beside_an_inflight_delegate<S: ThreadStore>(store:
     assert_eq!(
         stored.payload,
         OutboxPayload::Steer {
+            parts: Vec::new(),
             text: "steer 101".to_owned(),
             release: Some("staging".to_owned()),
             ui_catalog: None,
@@ -3207,6 +3237,7 @@ pub async fn a_requeued_steer_waits_behind_the_delegation_in_flight<S: ThreadSto
     assert_eq!(
         row.payload,
         OutboxPayload::Delegate {
+            parts: Vec::new(),
             text: "steer 101".to_owned(),
             release: Some("staging".to_owned()),
             new_job: false,
@@ -4469,6 +4500,112 @@ pub async fn a_fork_starts_with_the_description_it_is_given<S: ThreadStore>(stor
     assert_eq!(parent.description, None, "the parent is untouched");
 }
 
+/// Parts of a message for the round-trip tests (ADR 0128): data, a named file and an unnamed one.
+fn sample_parts() -> Vec<orch_core::MessagePart> {
+    vec![
+        orch_core::MessagePart::Data {
+            media_type: "application/vnd.pages+json".into(),
+            data: serde_json::json!({"pages": [{"title": "Home"}]}),
+        },
+        orch_core::MessagePart::File {
+            sha256: "ab".repeat(32),
+            size: 2048,
+            media_type: "image/png".into(),
+            filename: Some("shot.png".into()),
+        },
+        orch_core::MessagePart::File {
+            sha256: "cd".repeat(32),
+            size: 5,
+            media_type: "text/plain".into(),
+            filename: None,
+        },
+    ]
+}
+
+/// ADR 0128: the parts of a message ride the outbox rows of its delegation and its steer, as the
+/// `user_message` event holds them: a row with parts comes back with them (read, claimed), the
+/// delegation a steer becomes keeps them, and a row written without (an older one, or a message
+/// with no parts) reads as before.
+pub async fn outbox_rows_keep_their_parts<S: ThreadStore>(store: S) {
+    let parts = sample_parts();
+    let delegate = |n: u128, parts: Vec<orch_core::MessagePart>| NewOutbox {
+        id: outbox_id(n),
+        payload: OutboxPayload::Delegate {
+            text: "what is in these?".to_owned(),
+            release: None,
+            new_job: false,
+            ui_catalog: None,
+            mentions: Vec::new(),
+            parts,
+            tier: None,
+            tier_cap: None,
+            locale: None,
+            pick: None,
+            signed_prompt: None,
+            client: None,
+            subject: None,
+        },
+    };
+    let steer = |n: u128, parts: Vec<orch_core::MessagePart>| NewOutbox {
+        id: outbox_id(n),
+        payload: OutboxPayload::Steer {
+            text: "and these".to_owned(),
+            release: None,
+            ui_catalog: None,
+            mentions: Vec::new(),
+            parts,
+            tier: None,
+            tier_cap: None,
+            locale: None,
+            pick: None,
+            signed_prompt: None,
+            client: None,
+            subject: None,
+        },
+    };
+    store
+        .create_thread(
+            new_thread(&alice(), 1),
+            commit(
+                ThreadState::Queued,
+                vec![user_event("hi", None)],
+                vec![
+                    delegate(1, parts.clone()),
+                    delegate(2, Vec::new()),
+                    steer(3, parts.clone()),
+                    steer(4, Vec::new()),
+                ],
+            ),
+        )
+        .await
+        .unwrap();
+    for (n, want) in [(1, &parts), (2, &Vec::new()), (3, &parts), (4, &Vec::new())] {
+        let row = store.get_outbox(outbox_id(n)).await.unwrap().unwrap();
+        let (OutboxPayload::Delegate { parts: got, .. } | OutboxPayload::Steer { parts: got, .. }) =
+            &row.payload
+        else {
+            panic!("a delegation or a steer");
+        };
+        assert_eq!(got, want, "row {n}");
+    }
+    // the delegation a steer becomes keeps them
+    let Some(OutboxPayload::Delegate { parts: kept, .. }) =
+        steer(3, parts.clone()).payload.steer_as_delegate()
+    else {
+        panic!("a delegation");
+    };
+    assert_eq!(kept, parts);
+    // the claim hands the rows over with them
+    let claimed = claim(&store, "worker-1", t0()).await;
+    assert!(
+        claimed.iter().any(|c| matches!(
+            &c.payload,
+            OutboxPayload::Delegate { parts: p, .. } if *p == parts
+        )),
+        "{claimed:?}"
+    );
+}
+
 /// ADR 0026: the references of a message ride the outbox row of its delegation, as the
 /// `user_message` event holds them: a row with mentions comes back with them, and a row written
 /// without (an older one, or a message that mentions nobody) reads as before.
@@ -4494,6 +4631,7 @@ pub async fn delegate_rows_keep_their_mentions<S: ThreadStore>(store: S) {
     let row = |n: u128, mentions: Vec<orch_core::Mention>| NewOutbox {
         id: outbox_id(n),
         payload: OutboxPayload::Delegate {
+            parts: Vec::new(),
             tier_cap: None,
             locale: None,
             pick: None,
@@ -4562,6 +4700,7 @@ pub async fn steer_rows_keep_their_mentions<S: ThreadStore>(store: S) {
     let row = |n: u128, mentions: Vec<orch_core::Mention>| NewOutbox {
         id: outbox_id(n),
         payload: OutboxPayload::Steer {
+            parts: Vec::new(),
             tier_cap: None,
             locale: None,
             pick: None,
@@ -4619,6 +4758,7 @@ pub async fn steer_rows_keep_their_mentions<S: ThreadStore>(store: S) {
     assert_eq!(
         back.payload,
         OutboxPayload::Delegate {
+            parts: Vec::new(),
             tier_cap: None,
             locale: None,
             pick: None,
@@ -4661,6 +4801,7 @@ pub async fn steer_rows_keep_their_mentions<S: ThreadStore>(store: S) {
     assert_eq!(
         back.payload,
         OutboxPayload::Delegate {
+            parts: Vec::new(),
             tier_cap: None,
             locale: None,
             pick: None,
@@ -4692,6 +4833,7 @@ pub async fn ui_catalog_roundtrip<S: ThreadStore>(store: S) {
     let row = |n: u128, delivery: UiDelivery| NewOutbox {
         id: outbox_id(n),
         payload: OutboxPayload::Delegate {
+            parts: Vec::new(),
             tier_cap: None,
             locale: None,
             pick: None,
@@ -4734,6 +4876,7 @@ pub async fn ui_catalog_roundtrip<S: ThreadStore>(store: S) {
     assert_eq!(
         stored.payload,
         OutboxPayload::Delegate {
+            parts: Vec::new(),
             tier_cap: None,
             locale: None,
             pick: None,

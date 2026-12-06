@@ -70,6 +70,7 @@ async fn a_catalog_from_before_the_cutover_is_never_served() {
             &orch_core::UserId::new(ALICE),
             thread,
             Input::UserMessage {
+                parts: Vec::new(),
                 edge: None,
                 tier_cap: None,
                 locale: None,

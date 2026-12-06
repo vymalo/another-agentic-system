@@ -952,6 +952,7 @@ pub fn start_child_for(
             append(
                 Actor::user(&p.user),
                 EventBody::UserMessage(UserMessageData {
+                    parts: Vec::new(),
                     text: p.text,
                     message_id: p.message_id,
                     run_id: None,

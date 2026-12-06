@@ -20,6 +20,7 @@ fn user() -> UserId {
 }
 fn said(text: &str) -> Input {
     Input::UserMessage {
+        parts: Vec::new(),
         edge: None,
         tier_cap: None,
         locale: None,
@@ -187,6 +188,7 @@ fn next_job(text: &str, abandoned: u32) -> [Command; 2] {
     [
         Command::DropQueued { job: abandoned },
         Command::Delegate {
+            parts: Vec::new(),
             tier_cap: None,
             locale: None,
             pick: None,
@@ -220,6 +222,7 @@ fn row1_a_stop_and_send_logs_the_message_asks_for_the_cancel_and_holds_the_text(
         assert_eq!(
             message_data(&cmds),
             &UserMessageData {
+                parts: Vec::new(),
                 client_kind: None,
                 tier_cap: None,
                 text: "do X instead".into(),
@@ -278,6 +281,7 @@ fn row1_the_catalog_the_screen_sent_is_recorded_first_and_the_next_job_is_told_a
     assert_eq!(kinds(&cmds), ["ui_catalog", "user_message"]);
     let (_, cmds) = step(&held, &task(AgentTaskState::Canceled));
     assert!(cmds.contains(&Command::Delegate {
+        parts: Vec::new(),
         tier_cap: None,
         locale: None,
         pick: None,
@@ -387,6 +391,7 @@ fn row3_a_message_to_a_running_job_is_a_steer_and_the_job_goes_on() {
         assert_eq!(
             orders(&cmds),
             [&Command::Steer {
+                parts: Vec::new(),
                 tier_cap: None,
                 locale: None,
                 pick: None,
@@ -427,6 +432,7 @@ fn the_first_message_of_a_thread_is_delegated_with_no_delivery() {
         assert_eq!(
             orders(&cmds),
             [&Command::Delegate {
+                parts: Vec::new(),
                 tier_cap: None,
                 locale: None,
                 pick: None,
@@ -773,6 +779,7 @@ fn row6_the_cancel_that_follows_still_starts_the_next_job() {
     );
     assert_eq!((snap.state, snap.job.number), (Queued, 2));
     assert!(cmds.contains(&Command::Delegate {
+        parts: Vec::new(),
         tier_cap: None,
         locale: None,
         pick: None,
@@ -802,6 +809,7 @@ fn row7_a_cancel_refused_for_good_sends_the_text_to_the_agent_as_a_steer() {
         assert_eq!(
             orders(&cmds),
             [&Command::Steer {
+                parts: Vec::new(),
                 tier_cap: None,
                 locale: None,
                 pick: None,

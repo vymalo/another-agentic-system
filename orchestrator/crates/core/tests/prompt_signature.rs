@@ -22,6 +22,7 @@ fn user() -> UserId {
 
 fn said(text: &str, signed_prompt: Option<&str>) -> Input {
     Input::UserMessage {
+        parts: Vec::new(),
         edge: None,
         user: user(),
         text: text.into(),
@@ -489,6 +490,7 @@ fn debug_shows_the_length_of_the_envelope_and_the_binding_and_never_a_value() {
 
 fn plain_message(text: &str, signed_prompt: Option<&str>) -> Input {
     Input::UserMessage {
+        parts: Vec::new(),
         user: user(),
         text: text.into(),
         message_id: None,

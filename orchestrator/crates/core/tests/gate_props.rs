@@ -61,7 +61,7 @@ fn arb_input() -> impl Strategy<Value = Input> {
     let sha = (0..SHAS.len()).prop_map(|i| SHAS[i]);
     let small = 0_u32..6;
     prop_oneof![
-        2 => "[a-z]{1,6}".prop_map(|text| Input::UserMessage {
+        2 => "[a-z]{1,6}".prop_map(|text| Input::UserMessage { parts: Vec::new(),
             edge: None,
             tier_cap: None,
             locale: None,

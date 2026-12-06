@@ -267,6 +267,11 @@ pub enum OutboxPayload {
         /// when its live card lists the extension.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         mentions: Vec<orch_core::Mention>,
+        /// The typed parts of the message (ADR 0128), as the `user_message` records them: data
+        /// and file references, never bytes. Absent when there are none, for a rework, and in a
+        /// row written before the field existed. Nothing reads them yet.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        parts: Vec<orch_core::MessagePart>,
         /// The access tier the person picked for the message (ADR 0061, `access-tier/v1`),
         /// already checked when the message was written. Absent when the message names none and
         /// in a row written before the field existed. The dispatcher reads the card again when it
@@ -409,6 +414,11 @@ pub enum OutboxPayload {
         /// are none and in a row written before the field existed.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         mentions: Vec<orch_core::Mention>,
+        /// The typed parts of the message, as for [`OutboxPayload::Delegate`]: the delegation a
+        /// steer becomes keeps them. Absent when there are none and in a row written before the
+        /// field existed.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        parts: Vec<orch_core::MessagePart>,
         /// The access tier of the message, as for [`OutboxPayload::Delegate`]: a steer carries it
         /// into the running task, and the delegation it becomes keeps it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -570,6 +580,7 @@ impl OutboxPayload {
                 release,
                 ui_catalog,
                 mentions,
+                parts,
                 tier,
                 tier_cap,
                 locale,
@@ -583,6 +594,7 @@ impl OutboxPayload {
                 new_job: false,
                 ui_catalog: ui_catalog.clone(),
                 mentions: mentions.clone(),
+                parts: parts.clone(),
                 tier: *tier,
                 tier_cap: *tier_cap,
                 locale: locale.clone(),
@@ -1854,6 +1866,7 @@ mod payload_tests {
         );
 
         let with = OutboxPayload::Steer {
+            parts: Vec::new(),
             tier_cap: None,
             locale: None,
             pick: None,

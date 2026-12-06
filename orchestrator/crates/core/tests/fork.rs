@@ -304,6 +304,7 @@ fn the_next_message_of_a_fork_starts_the_next_job() {
     let (after, commands) = transition(
         &snapshot,
         &Input::UserMessage {
+            parts: Vec::new(),
             edge: None,
             tier_cap: None,
             locale: None,
@@ -470,6 +471,7 @@ fn a_fork_has_no_catalog_for_its_agent_has_been_sent_none() {
     let (_, commands) = transition(
         &snapshot,
         &Input::UserMessage {
+            parts: Vec::new(),
             edge: None,
             tier_cap: None,
             locale: None,
@@ -758,6 +760,7 @@ fn a_fork_made_with_its_first_message_commits_it_as_the_next_job() {
     // the delegation tells the agent whom the person mentioned, and the whole catalog: a fork is
     // a new context for it
     let Command::Delegate {
+        parts: _,
         text,
         catalog,
         mentions,
@@ -1683,6 +1686,44 @@ fn the_files_of_a_copied_log_are_the_hashes_of_its_artifacts_once_each() {
     );
     assert!(file_refs(copied(&events, 1)).is_empty());
     assert!(file_refs(&[]).is_empty());
+}
+
+#[test]
+fn a_fork_copies_the_files_a_message_of_the_person_names_and_no_data() {
+    let (a, b) = ("a".repeat(64), "b".repeat(64));
+    let message = |seq, parts| {
+        let mut data = UserMessageData::new("see these");
+        data.parts = parts;
+        ev(seq, Actor::user(&user()), EventBody::UserMessage(data))
+    };
+    let file = |sha256: &str| MessagePart::File {
+        sha256: sha256.to_owned(),
+        size: 3,
+        media_type: "image/png".into(),
+        filename: Some("shot.png".into()),
+    };
+    let data = MessagePart::Data {
+        media_type: "application/json".into(),
+        data: json!({"pages": []}),
+    };
+    let events = [
+        message(1, vec![data, file(&a)]),
+        artifact(2, "chart", Some(&b)),
+        // the same content, named by a message and by an artifact, is one object
+        message(3, vec![file(&b)]),
+        message(4, Vec::new()),
+    ];
+    assert_eq!(
+        file_refs(&events).into_iter().collect::<Vec<_>>(),
+        [a.clone(), b.clone()]
+    );
+    assert_eq!(
+        file_refs(copied(&events, 1))
+            .into_iter()
+            .collect::<Vec<_>>(),
+        [a]
+    );
+    assert!(file_refs(copied(&events, 0)).is_empty());
 }
 
 /// A fork is nested under the row the person sees, one level deep (ADR 0042, decision 3).
