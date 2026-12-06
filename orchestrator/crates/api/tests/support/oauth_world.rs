@@ -276,6 +276,7 @@ impl World {
                     registry: directory.fixed_registry(),
                     artifacts: NoArtifacts,
                     user_tools,
+                    files: orch_ports::NoPersonFiles,
                 },
                 directory,
                 AppConfig {

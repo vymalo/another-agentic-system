@@ -48,8 +48,8 @@ It is built from an `AccountSegment` and a `FileId` (`file-<thread>-<sha256>`, w
 `ArtifactError`.
 
 `NoPersonFiles` refuses every call (`NotConfigured`). `MemoryPersonFiles` is the in-memory store. `person_files_conformance!`
-is the testkit. The account segment and the id have test vectors that the model gateway shares. The port is **not yet** in
-the `Ports` bundle: the first caller adds it. The directory and S3 adapters are `FsPersonFiles` in `orch-artifacts-fs` and `S3PersonFiles` in `orch-artifacts-s3`.
+is the testkit. The account segment and the id have test vectors that the model gateway shares. The port is in
+the `Ports` bundle as `Ports::Files` (`PortSet`'s tenth type parameter `F`, default `NoPersonFiles`, and its field `files`). The routes of `orch-api` and the delete, the erase and the fork of `orch-app` call it. The directory and S3 adapters are `FsPersonFiles` in `orch-artifacts-fs` and `S3PersonFiles` in `orch-artifacts-s3`.
 
 ## See also
 

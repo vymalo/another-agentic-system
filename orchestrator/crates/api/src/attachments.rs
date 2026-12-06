@@ -94,7 +94,7 @@ pub(crate) async fn upload_attachment<P: Ports>(
 }
 
 /// The 413 the contract names, and the most bytes this deployment keeps.
-fn too_large(max: u64) -> ApiError {
+pub(crate) fn too_large(max: u64) -> ApiError {
     Problem::new(
         StatusCode::PAYLOAD_TOO_LARGE,
         format!("a file may be at most {max} bytes"),
@@ -109,7 +109,7 @@ fn bad_filename() -> ApiError {
         .into()
 }
 
-fn content_length(headers: &HeaderMap) -> Option<u64> {
+pub(crate) fn content_length(headers: &HeaderMap) -> Option<u64> {
     headers
         .get(header::CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())
@@ -118,7 +118,7 @@ fn content_length(headers: &HeaderMap) -> Option<u64> {
 
 /// `Content-Type` as it was sent, for the application to read (or refuse) as one media type. An
 /// absent header is no declared type at all; one that is not text is `bad_media_type`'s.
-fn content_type(headers: &HeaderMap) -> Result<Option<String>, ApiError> {
+pub(crate) fn content_type(headers: &HeaderMap) -> Result<Option<String>, ApiError> {
     match headers.get(header::CONTENT_TYPE) {
         None => Ok(None),
         Some(value) => value
@@ -137,7 +137,7 @@ fn content_type(headers: &HeaderMap) -> Result<Option<String>, ApiError> {
 ///
 /// # Errors
 /// A header that is not text, or a quoted name that never closes: `400 bad_filename`.
-fn file_name(headers: &HeaderMap) -> Result<Option<String>, ApiError> {
+pub(crate) fn file_name(headers: &HeaderMap) -> Result<Option<String>, ApiError> {
     let Some(value) = headers.get(header::CONTENT_DISPOSITION) else {
         return Ok(None);
     };
@@ -202,7 +202,7 @@ fn read_param_value(value: &str) -> (Result<String, ()>, &str) {
 
 /// The body, read in chunks and stopped at `max`: the chunk that would pass it is a `413` and
 /// nothing beyond is collected. A body that cannot be read is a `400`.
-async fn read_body(body: Body, max: u64) -> Result<Vec<u8>, ApiError> {
+pub(crate) async fn read_body(body: Body, max: u64) -> Result<Vec<u8>, ApiError> {
     let mut stream = body.into_data_stream();
     let mut bytes = Vec::new();
     while let Some(chunk) = stream.next().await {

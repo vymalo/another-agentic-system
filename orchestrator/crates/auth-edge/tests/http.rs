@@ -88,6 +88,7 @@ async fn serve_app<A: Authenticator>(auth: A) -> (Server, Arc<TestApp<A>>) {
                 auth,
                 registry: CompositeRegistry::new(directory.fixed_registry(), MemoryRegistry::new()),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             directory,
             AppConfig::default(),

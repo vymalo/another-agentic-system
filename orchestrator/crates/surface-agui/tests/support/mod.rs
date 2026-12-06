@@ -488,6 +488,7 @@ impl Harness {
                     auth,
                     registry: CompositeRegistry::new(directory.fixed_registry(), registry.clone()),
                     user_tools: orch_ports::NoUserTools::off(),
+                    files: orch_ports::NoPersonFiles,
                 },
                 directory,
                 AppConfig {

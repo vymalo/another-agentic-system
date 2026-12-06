@@ -74,6 +74,7 @@ impl<X: ArtifactStore + Clone> Harness<X> {
                     auth: orch_auth_header::HeaderAuth::new(),
                     registry: directory.fixed_registry(),
                     user_tools: orch_ports::NoUserTools::off(),
+                    files: orch_ports::NoPersonFiles,
                 },
                 directory,
                 AppConfig {

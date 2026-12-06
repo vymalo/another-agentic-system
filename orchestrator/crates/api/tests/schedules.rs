@@ -121,6 +121,7 @@ async fn start() -> Api {
                 auth,
                 registry: CompositeRegistry::new(directory.fixed_registry(), registry),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             directory,
             AppConfig::default(),

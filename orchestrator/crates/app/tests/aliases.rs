@@ -47,6 +47,7 @@ fn app(w: &World) -> Arc<TestApp> {
                 auth: orch_ports::RefuseAll,
                 registry: directory.fixed_registry(),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             directory,
             AppConfig {
@@ -187,6 +188,7 @@ async fn a_thread_created_before_the_rename_keeps_working() {
                 auth: orch_ports::RefuseAll,
                 registry: old_directory.fixed_registry(),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             old_directory,
             AppConfig::default(),
@@ -256,6 +258,7 @@ async fn a_role_and_a_tool_server_that_name_an_alias_are_about_the_agent() {
             auth: orch_ports::RefuseAll,
             registry: directory.fixed_registry(),
             user_tools: orch_ports::NoUserTools::off(),
+            files: orch_ports::NoPersonFiles,
         },
         directory,
         AppConfig {

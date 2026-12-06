@@ -67,6 +67,7 @@ async fn serve(min_client_version: Option<&str>) -> Option<Server> {
                 auth: JwtAuth::new(jwt).ok()?,
                 registry: directory.fixed_registry(),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             directory,
             AppConfig {

@@ -422,6 +422,12 @@ fn disposition_header(
         .unwrap_or_else(|_| HeaderValue::from_static("attachment"))
 }
 
+/// The `Content-Disposition` of a file that is only ever saved: `attachment` with its name, as a
+/// download carries it.
+pub(crate) fn attachment_disposition(filename: Option<&str>, sha256: &str) -> HeaderValue {
+    disposition_header(Disposition::Attachment, filename, sha256)
+}
+
 /// A file name for a header: one name (no path), no control or direction character, at most 255
 /// bytes. (The worker cleaned it when it kept the file; the store is not trusted for a header.)
 fn clean_name(raw: &str) -> String {

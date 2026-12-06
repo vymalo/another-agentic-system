@@ -214,6 +214,7 @@ fn app<S: ThreadStore, W: Wakeup>(
                 auth: orch_auth_header::HeaderAuth::new(),
                 registry: World::directory().fixed_registry(),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             World::directory(),
             AppConfig {

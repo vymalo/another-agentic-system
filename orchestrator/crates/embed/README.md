@@ -55,6 +55,9 @@ let events = embed.collect_agui(thread.id).await?;   // until RUN_FINISHED / RUN
 | `Embedded::app()` | the `Arc<App<Stack<A>>>`, for an operation this root does not wrap |
 | `Embedded::shutdown()` | cancels the dispatcher and waits for it |
 
+The embedded `Stack` holds `NoPersonFiles`: a person's files (ADR 0128, amended) are the cloud's, and an embedded
+application keeps none here.
+
 Dropping an `Embedded` cancels the dispatcher. A second process that opens the same file is refused
 by the store's lock (`StoreError::Refused("already_open")`): a thread has one home, and one process
 writes it (ADR 0076 decision 6).

@@ -55,6 +55,7 @@ fn app(store: &MemoryStore, usage: UsageSettings) -> Arc<App<UsagePorts>> {
                 auth: RefuseAll,
                 registry: directory.fixed_registry(),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             directory,
             AppConfig {

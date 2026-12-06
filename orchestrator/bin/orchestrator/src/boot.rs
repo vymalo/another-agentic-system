@@ -50,7 +50,7 @@ use secrecy::ExposeSecret as _;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 
-use crate::artifacts::ConfiguredArtifacts;
+use crate::artifacts::{ConfiguredArtifacts, ConfiguredFiles};
 use crate::auth::ConfiguredAuth;
 use crate::config::{Config, ConfigError, Surface};
 use crate::credentials::NoCredentials;
@@ -396,6 +396,7 @@ type Stack = PortSet<
     ConfiguredAuth,
     ConfiguredArtifacts,
     ConfiguredUserTools,
+    ConfiguredFiles,
 >;
 
 /// The platform's registry client, when `AGENT_REGISTRY_URL` is set.
@@ -619,6 +620,8 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     let artifacts = ConfiguredArtifacts::build(cfg.artifacts.as_ref())
         .await
         .map_err(ConfigError::Artifacts)?;
+    // A person's files sit beside them, in the same store (ADR 0128, amended).
+    let files = ConfiguredFiles::beside(&artifacts);
     // People's own MCP servers (ADR 0046): built only when `userToolServers.enabled`, and only by a
     // process that serves routes (`all`, `control-plane`): the API and the thread-tools endpoint are
     // where they are used, and a worker opens nothing for them. The ports are held by the application
@@ -652,6 +655,7 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
             PortSet {
                 artifacts,
                 user_tools,
+                files,
                 store: store.clone(),
                 wakeup,
                 agents,

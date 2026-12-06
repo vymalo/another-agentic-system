@@ -83,6 +83,7 @@ fn app3(w: &World) -> Arc<TestApp> {
                 auth: orch_ports::RefuseAll,
                 registry: directory3().fixed_registry(),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             directory3(),
             AppConfig {
@@ -1465,6 +1466,7 @@ fn app_over(w: &World, registry: &MemoryRegistry) -> Arc<App<RegistryPorts>> {
                 auth: orch_ports::RefuseAll,
                 registry: CompositeRegistry::new(static_agents.fixed_registry(), registry.clone()),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             static_agents,
             AppConfig {

@@ -52,6 +52,7 @@ async fn serve(origins: &[&str]) -> Server {
                 auth: JwtAuth::new(jwt).unwrap(),
                 registry: directory.fixed_registry(),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             directory,
             AppConfig::default(),

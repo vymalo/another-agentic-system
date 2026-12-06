@@ -101,6 +101,7 @@ fn app_with<X: ArtifactStore>(w: &World, files: X, policy: Policy) -> Arc<DApp<X
                 auth: orch_ports::RefuseAll,
                 registry: directory().fixed_registry(),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             directory(),
             AppConfig {

@@ -449,6 +449,47 @@ pub fn sniff(declared: Option<&str>, filename: Option<&str>, bytes: &[u8]) -> St
     }
 }
 
+/// The media type of a **person's** file, read from its bytes (ADR 0128, amended): a type the
+/// client declared is only a hint, never the answer.
+///
+/// An image is the image its magic bytes say, a PDF is a file that starts `%PDF-`, and text is
+/// bytes that are UTF-8 with no NUL: `text/plain`, or the `text/*` type the client declared or the
+/// file name's extension names (`text/plain`, `text/markdown` or `text/csv`; any other text type
+/// is plain text), or `application/json` when the bytes parse as JSON and the
+/// declaration or the extension said so. Anything else is `application/octet-stream`, whatever
+/// was declared: a declared `application/pdf` over bytes that are not a PDF, or `image/png` over
+/// a script, is the generic type.
+pub fn person_file_type(declared: Option<&str>, filename: Option<&str>, bytes: &[u8]) -> String {
+    const OCTET: &str = "application/octet-stream";
+    if let Some(image) = image_type(bytes) {
+        return image.to_owned();
+    }
+    if bytes.starts_with(b"%PDF-") {
+        return "application/pdf".to_owned();
+    }
+    if bytes.contains(&0) || std::str::from_utf8(bytes).is_err() {
+        return OCTET.to_owned();
+    }
+    let declared = declared.and_then(canonical_media_type);
+    let named = filename.and_then(by_extension);
+    let is_json = |t: &str| t == "application/json" || t.ends_with("+json");
+    // Only the plain text types: a declared `text/html` or `text/javascript` is a hint to ignore.
+    const TEXT: [&str; 3] = ["text/plain", "text/markdown", "text/csv"];
+    if let Some(d) = declared.as_deref().filter(|d| TEXT.contains(d)) {
+        return d.to_owned();
+    }
+    if let Some(n) = named.filter(|n| TEXT.contains(n)) {
+        return n.to_owned();
+    }
+    let json_hint = declared.as_deref().is_some_and(is_json) || named.is_some_and(is_json);
+    if json_hint && serde_json::from_slice::<serde_json::Value>(bytes).is_ok() {
+        return declared
+            .filter(|d| is_json(d))
+            .unwrap_or_else(|| "application/json".to_owned());
+    }
+    "text/plain".to_owned()
+}
+
 /// `type/subtype` in lower case without parameters, when it is one.
 fn normalise_media_type(declared: &str) -> Option<String> {
     let essence = declared.split(';').next()?.trim().to_ascii_lowercase();
@@ -563,6 +604,59 @@ mod tests {
     use super::*;
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+
+    #[test]
+    fn a_person_file_has_the_type_of_its_bytes_and_not_the_one_declared() {
+        let t = person_file_type;
+        assert_eq!(
+            t(Some("application/pdf"), None, b"%PDF-1.7 x"),
+            "application/pdf"
+        );
+        assert_eq!(t(None, None, PNG), "image/png");
+        // declared over contrary bytes: the bytes win, or the generic type
+        assert_eq!(
+            t(Some("application/pdf"), Some("a.pdf"), b"<html></html>"),
+            "text/plain"
+        );
+        assert_eq!(
+            t(Some("image/png"), None, b"\x00\x01\x02"),
+            "application/octet-stream"
+        );
+        assert_eq!(
+            t(Some("application/pdf"), None, &[0xff, 0xfe, 0x00]),
+            "application/octet-stream"
+        );
+        assert_eq!(t(Some("image/gif"), None, PNG), "image/png");
+        // text keeps the text type the client or the extension names
+        assert_eq!(
+            t(Some("TEXT/Markdown; charset=x"), None, b"# a"),
+            "text/markdown"
+        );
+        assert_eq!(t(None, Some("notes.csv"), b"a,b"), "text/csv");
+        assert_eq!(t(None, None, b"hello"), "text/plain");
+        // a script declared as anything else is text and no more
+        assert_eq!(t(Some("application/x-sh"), None, b"rm -rf /"), "text/plain");
+        assert_eq!(
+            t(Some("text/html"), Some("a.html"), b"<b>x</b>"),
+            "text/plain"
+        );
+        // JSON only when it parses
+        assert_eq!(
+            t(Some("application/json"), None, b"{\"a\":1}"),
+            "application/json"
+        );
+        assert_eq!(t(None, Some("a.json"), b"{\"a\":1}"), "application/json");
+        assert_eq!(t(Some("application/json"), None, b"{nope"), "text/plain");
+        // an archive is binary
+        assert_eq!(
+            t(
+                Some("application/zip"),
+                Some("a.zip"),
+                b"PK\x03\x04\x00\x00"
+            ),
+            "application/octet-stream"
+        );
+    }
 
     #[test]
     fn an_image_must_agree_with_its_bytes() {

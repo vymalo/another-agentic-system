@@ -215,6 +215,7 @@ impl Rig {
                     registry: directory().fixed_registry(),
                     artifacts: NoArtifacts,
                     user_tools: bundle,
+                    files: orch_ports::NoPersonFiles,
                 },
                 directory(),
                 AppConfig {
@@ -833,6 +834,7 @@ async fn a_fork_in_a_deployment_that_turned_the_feature_off_detaches_a_persons_s
             registry: directory().fixed_registry(),
             artifacts: NoArtifacts,
             user_tools: orch_ports::NoUserTools::off(),
+            files: orch_ports::NoPersonFiles,
         },
         directory(),
         AppConfig {

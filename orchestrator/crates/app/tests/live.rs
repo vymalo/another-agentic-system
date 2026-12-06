@@ -229,6 +229,7 @@ async fn a_wakeup_without_live_text_changes_nothing_about_the_log() {
                 auth: orch_ports::RefuseAll,
                 registry: directory().fixed_registry(),
                 user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
             },
             directory(),
             AppConfig::default(),

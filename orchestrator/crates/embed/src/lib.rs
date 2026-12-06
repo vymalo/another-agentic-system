@@ -248,6 +248,8 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts> Embedded<
             registry,
             artifacts: parts.artifacts,
             user_tools: parts.user_tools,
+            // a person's files are the cloud's (ADR 0128, amended): the desktop keeps none here
+            files: orch_ports::NoPersonFiles,
             // an embedded application signs nothing: the statement rider is a deployment's (ADR 0087)
         };
         let config = AppConfig {

@@ -34,6 +34,7 @@ pub mod client_version;
 pub mod cors;
 mod export;
 mod extract;
+mod files;
 mod host;
 pub mod limiter;
 mod metrics;
@@ -644,6 +645,15 @@ pub fn router_with_surfaces<P: Ports>(
         .route(
             "/api/threads/{thread_id}/attachments",
             post(attachments::upload_attachment::<P>),
+        )
+        // A person's own files, by id and by account (ADR 0128, amended).
+        .route(
+            "/api/files/{thread_id}",
+            post(files::upload_file::<P>).delete(files::delete_thread_files::<P>),
+        )
+        .route(
+            "/api/files/{thread_id}/{sha256}",
+            get(files::read_file::<P>).delete(files::delete_file::<P>),
         )
         .with_state(state.clone())
         .merge(

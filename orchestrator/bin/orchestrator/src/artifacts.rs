@@ -15,8 +15,9 @@ use bytes::Bytes;
 use orch_app::DownloadMode;
 use orch_core::ThreadId;
 use orch_ports::{
-    ArtifactError, ArtifactHead, ArtifactKey, ArtifactMeta, ArtifactStore, ByteStream, NoArtifacts,
-    PresignedGet, PresignedPut, ResponseOverrides,
+    AccountSegment, ArtifactError, ArtifactHead, ArtifactKey, ArtifactMeta, ArtifactStore,
+    ByteStream, NoArtifacts, NoPersonFiles, PersonFileKey, PersonFiles, PresignedGet, PresignedPut,
+    ResponseOverrides,
 };
 use secrecy::SecretString;
 
@@ -348,6 +349,125 @@ impl ArtifactStore for ConfiguredArtifacts {
     }
 }
 
+/// The one `PersonFiles` type of the binary's `PortSet` (ADR 0128, amended): the person's files
+/// live where the artifacts do, in the same directory or the same bucket, with the same
+/// credentials and prefix, under their own `files/` folder beside `threads/`. No setting of its
+/// own: a deployment that keeps files from agents keeps a person's files too, and one that keeps
+/// none refuses both.
+#[derive(Debug, Clone)]
+pub enum ConfiguredFiles {
+    /// No store: every call is `ArtifactError::NotConfigured`.
+    Off(NoPersonFiles),
+    /// A directory (`artifacts-fs`).
+    #[cfg(feature = "artifacts-fs")]
+    Fs(orch_artifacts_fs::FsPersonFiles),
+    /// A bucket (`artifacts-s3`).
+    #[cfg(feature = "artifacts-s3")]
+    S3(orch_artifacts_s3::S3PersonFiles),
+}
+
+impl ConfiguredFiles {
+    /// The person's files beside `artifacts`, in the store it was built over.
+    pub fn beside(artifacts: &ConfiguredArtifacts) -> Self {
+        match artifacts {
+            ConfiguredArtifacts::Off(_) => ConfiguredFiles::Off(NoPersonFiles),
+            #[cfg(feature = "artifacts-fs")]
+            ConfiguredArtifacts::Fs(fs) => {
+                ConfiguredFiles::Fs(orch_artifacts_fs::FsPersonFiles::of(fs))
+            }
+            #[cfg(feature = "artifacts-s3")]
+            ConfiguredArtifacts::S3(s3) => {
+                ConfiguredFiles::S3(orch_artifacts_s3::S3PersonFiles::of(s3.clone()))
+            }
+        }
+    }
+}
+
+impl PersonFiles for ConfiguredFiles {
+    async fn put(
+        &self,
+        key: &PersonFileKey,
+        bytes: Bytes,
+        meta: &ArtifactMeta,
+    ) -> Result<(), ArtifactError> {
+        match self {
+            ConfiguredFiles::Off(off) => off.put(key, bytes, meta).await,
+            #[cfg(feature = "artifacts-fs")]
+            ConfiguredFiles::Fs(fs) => fs.put(key, bytes, meta).await,
+            #[cfg(feature = "artifacts-s3")]
+            ConfiguredFiles::S3(s3) => s3.put(key, bytes, meta).await,
+        }
+    }
+
+    async fn head(&self, key: &PersonFileKey) -> Result<Option<ArtifactMeta>, ArtifactError> {
+        match self {
+            ConfiguredFiles::Off(off) => off.head(key).await,
+            #[cfg(feature = "artifacts-fs")]
+            ConfiguredFiles::Fs(fs) => fs.head(key).await,
+            #[cfg(feature = "artifacts-s3")]
+            ConfiguredFiles::S3(s3) => s3.head(key).await,
+        }
+    }
+
+    async fn get(
+        &self,
+        key: &PersonFileKey,
+        max: u64,
+    ) -> Result<Option<(ArtifactMeta, Bytes)>, ArtifactError> {
+        match self {
+            ConfiguredFiles::Off(off) => off.get(key, max).await,
+            #[cfg(feature = "artifacts-fs")]
+            ConfiguredFiles::Fs(fs) => fs.get(key, max).await,
+            #[cfg(feature = "artifacts-s3")]
+            ConfiguredFiles::S3(s3) => s3.get(key, max).await,
+        }
+    }
+
+    async fn delete(&self, key: &PersonFileKey) -> Result<(), ArtifactError> {
+        match self {
+            ConfiguredFiles::Off(off) => off.delete(key).await,
+            #[cfg(feature = "artifacts-fs")]
+            ConfiguredFiles::Fs(fs) => fs.delete(key).await,
+            #[cfg(feature = "artifacts-s3")]
+            ConfiguredFiles::S3(s3) => s3.delete(key).await,
+        }
+    }
+
+    async fn copy(&self, from: &PersonFileKey, to_thread: ThreadId) -> Result<(), ArtifactError> {
+        match self {
+            ConfiguredFiles::Off(off) => off.copy(from, to_thread).await,
+            #[cfg(feature = "artifacts-fs")]
+            ConfiguredFiles::Fs(fs) => fs.copy(from, to_thread).await,
+            #[cfg(feature = "artifacts-s3")]
+            ConfiguredFiles::S3(s3) => s3.copy(from, to_thread).await,
+        }
+    }
+
+    async fn delete_thread(
+        &self,
+        account: &AccountSegment,
+        thread: ThreadId,
+    ) -> Result<u64, ArtifactError> {
+        match self {
+            ConfiguredFiles::Off(off) => off.delete_thread(account, thread).await,
+            #[cfg(feature = "artifacts-fs")]
+            ConfiguredFiles::Fs(fs) => fs.delete_thread(account, thread).await,
+            #[cfg(feature = "artifacts-s3")]
+            ConfiguredFiles::S3(s3) => s3.delete_thread(account, thread).await,
+        }
+    }
+
+    async fn delete_account(&self, account: &AccountSegment) -> Result<u64, ArtifactError> {
+        match self {
+            ConfiguredFiles::Off(off) => off.delete_account(account).await,
+            #[cfg(feature = "artifacts-fs")]
+            ConfiguredFiles::Fs(fs) => fs.delete_account(account).await,
+            #[cfg(feature = "artifacts-s3")]
+            ConfiguredFiles::S3(s3) => s3.delete_account(account).await,
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -473,6 +593,65 @@ mod tests {
             !shown.contains("AKIDEXAMPLE") && !shown.contains("s3cr3t"),
             "{shown}"
         );
+    }
+
+    #[tokio::test]
+    async fn a_deployment_without_a_store_has_no_person_files_either() {
+        let artifacts = ConfiguredArtifacts::build(None).await.unwrap();
+        let files = ConfiguredFiles::beside(&artifacts);
+        let (_, meta, bytes) = file();
+        let key = PersonFileKey::new(
+            AccountSegment::of("alice"),
+            orch_ports::FileId::new(ThreadId(uuid::Uuid::now_v7()), meta.sha256),
+        );
+        assert!(matches!(
+            files.put(&key, bytes, &meta).await,
+            Err(ArtifactError::NotConfigured)
+        ));
+        assert!(matches!(
+            files.delete_account(&AccountSegment::of("alice")).await,
+            Err(ArtifactError::NotConfigured)
+        ));
+    }
+
+    #[cfg(feature = "artifacts-fs")]
+    #[tokio::test]
+    async fn the_persons_files_sit_in_the_directory_of_the_artifacts() {
+        let dir = std::env::temp_dir().join(format!("orch-bin-files-{}", uuid::Uuid::now_v7()));
+        let artifacts =
+            ConfiguredArtifacts::build(Some(&settings(StoreSettings::Fs { root: dir.clone() })))
+                .await
+                .unwrap();
+        let files = ConfiguredFiles::beside(&artifacts);
+        assert!(matches!(files, ConfiguredFiles::Fs(_)));
+        let (_, meta, bytes) = file();
+        let thread = ThreadId(uuid::Uuid::now_v7());
+        let key = PersonFileKey::new(
+            AccountSegment::of("alice"),
+            orch_ports::FileId::new(thread, meta.sha256),
+        );
+        files.put(&key, bytes.clone(), &meta).await.unwrap();
+        assert!(
+            dir.join("files").is_dir(),
+            "a `files` folder beside `threads`"
+        );
+        let (got, read) = files.get(&key, 1024).await.unwrap().unwrap();
+        assert_eq!((got, read), (meta.clone(), bytes));
+        // another account's key is not there
+        let other = PersonFileKey::new(
+            AccountSegment::of("bob"),
+            orch_ports::FileId::new(thread, meta.sha256),
+        );
+        assert!(files.get(&other, 1024).await.unwrap().is_none());
+        assert_eq!(
+            files
+                .delete_account(&AccountSegment::of("alice"))
+                .await
+                .unwrap(),
+            1
+        );
+        assert!(files.head(&key).await.unwrap().is_none());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[cfg(feature = "artifacts-fs")]
