@@ -382,6 +382,62 @@ impl<S: ArtifactStore> AttachmentLinks for PresignedLinks<S> {
     }
 }
 
+/// A small JSON object a message carries beside its text (ADR 0128): the pages a browser handed
+/// over, say. `Debug` shows the media type and the size, never the data.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SendData {
+    /// `application/json` or `application/<x>+json`.
+    pub media_type: String,
+    /// The object.
+    pub data: serde_json::Value,
+}
+
+impl fmt::Debug for SendData {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SendData")
+            .field("media_type", &self.media_type)
+            .field(
+                "data",
+                &format_args!("<{} bytes>", self.data.to_string().len()),
+            )
+            .finish()
+    }
+}
+
+/// A file of the person's own that a message names (ADR 0128, amended): its id, what is known of
+/// it, and **no bytes and no link**. The agent gets the id and names it to the model gateway, which
+/// reads the file for the person's account.
+///
+/// `Debug` shows the **length** of the file name and never the name.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SendFile {
+    /// The person's file: the thread it was uploaded into and its content hash.
+    pub file_id: crate::FileId,
+    /// The media type the server read from the bytes.
+    pub media_type: String,
+    /// The size in bytes.
+    pub size: u64,
+    /// The file's name, when it has one.
+    pub filename: Option<String>,
+}
+
+impl fmt::Debug for SendFile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SendFile")
+            .field("file_id", &self.file_id)
+            .field("media_type", &self.media_type)
+            .field("size", &self.size)
+            .field(
+                "filename",
+                &self
+                    .filename
+                    .as_ref()
+                    .map(|name| format!("<{} bytes>", name.len())),
+            )
+            .finish()
+    }
+}
+
 /// One message to deliver to the agent.
 #[derive(Clone, PartialEq, Eq)]
 pub struct SendRequest {
@@ -411,6 +467,14 @@ pub struct SendRequest {
     /// [`SendContent::Text`] carries files. An adapter delivers **every** one with its media type
     /// and name, or sends **nothing** and answers an error: a file is never dropped.
     pub attachments: Vec<SendAttachment>,
+    /// The data parts of the message (ADR 0128), in order: empty for a message with none and for
+    /// every message the orchestrator sends on the thread's behalf. Only a [`SendContent::Text`]
+    /// carries them. An adapter delivers **every** one or sends **nothing** and answers
+    /// [`AgentError::Unsupported`]: a part is never dropped.
+    pub data: Vec<SendData>,
+    /// The person's files the message names (ADR 0128, amended), in order, by id. Carried as
+    /// `data` is: every one, or nothing and [`AgentError::Unsupported`].
+    pub files: Vec<SendFile>,
     /// Selected release channel or revision (only sent when the card offers releases).
     pub release: Option<String>,
     /// What to tell the agent of the person's UI catalog (ADR 0023): the catalog itself, or a
@@ -504,6 +568,8 @@ impl fmt::Debug for SendRequest {
             .field("reference_task_ids", &self.reference_task_ids)
             .field("content", &self.content)
             .field("attachments", &self.attachments)
+            .field("data", &self.data)
+            .field("files", &self.files)
             .field("release", &self.release)
             .field("ui_catalog", &self.ui_catalog)
             .field("thread_tools", &self.thread_tools)
@@ -893,6 +959,8 @@ mod tests {
             reference_task_ids: Vec::new(),
             content: SendContent::Text("hi".into()),
             attachments: Vec::new(),
+            data: Vec::new(),
+            files: Vec::new(),
             release: None,
             ui_catalog: None,
             thread_tools: None,
@@ -943,6 +1011,8 @@ mod tests {
             reference_task_ids: Vec::new(),
             content: SendContent::Text("hi".into()),
             attachments: vec![attachment.clone()],
+            data: Vec::new(),
+            files: Vec::new(),
             release: None,
             ui_catalog: None,
             thread_tools: None,

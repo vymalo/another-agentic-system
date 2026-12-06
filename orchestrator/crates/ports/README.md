@@ -34,6 +34,21 @@ in the composition root, not through runtime plugins. Depends on
 yet. A payload literal outside this workspace needs `parts: Vec::new()`. The store testkit has a new case,
 `outbox_rows_keep_their_parts`, and `event_data_roundtrip` holds an event with parts and one without.
 
+**A person's files and the send request (ADR 0128, amended; additive).** `SendRequest` gains `data: Vec<SendData>` (small JSON
+parts) and `files: Vec<SendFile>` (a person's files, by `FileId`: no bytes, no link). Only a text message carries them, and an
+adapter delivers every one or sends nothing and answers `Unsupported`. A struct literal outside this workspace needs
+`data: Vec::new(), files: Vec::new()`. The conformance case `parts_are_carried_or_refused_never_dropped` pins it
+(`AgentFixture::carries_parts`, `received_parts`); `ScriptedAgent` carries them (`parts_received`), `orch-agent-a2a` and
+`orch-agent-adam` refuse them until a later change maps them.
+
+`PersonFiles` is the new port for the files a person attaches, apart from `ArtifactStore` (an agent's files). `put`, `head`,
+`get` (with a `max`), `delete`, `copy` to another thread, `delete_thread` and `delete_account` (both answer a count), all keyed
+by `PersonFileKey`: `files/<hex(sha256(account id))>/<thread>/<sha256>`, built from an `AccountSegment` and a `FileId`
+(`file-<thread>-<sha256>`, which names no account). Errors are `ArtifactError`. `NoPersonFiles` refuses every call
+(`NotConfigured`), `MemoryPersonFiles` is the in-memory store, and `person_files_conformance!` is the testkit; the account
+segment and id have shared test vectors with the model gateway. It is **not yet** in the `Ports` bundle: the first caller adds it.
+The directory and S3 adapters are `orch-artifacts-fs` and `orch-artifacts-s3`, in a later change.
+
 ## See also
 
 [`orch-core`](../core/README.md), [`orch-app`](../app/README.md),

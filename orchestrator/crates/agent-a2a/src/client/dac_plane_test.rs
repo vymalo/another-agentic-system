@@ -47,6 +47,8 @@ async fn dac_plane_native_delegation() -> Result<(), Box<dyn std::error::Error>>
         reference_task_ids: vec![],
         content: SendContent::Text("Review a disposable validation fixture.".into()),
         attachments: vec![],
+        data: Vec::new(),
+        files: Vec::new(),
         release: None,
         ui_catalog: None,
         thread_tools: None,

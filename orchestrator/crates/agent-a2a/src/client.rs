@@ -1045,6 +1045,13 @@ impl AgentClient for A2aAgentClient {
     }
 
     async fn send_stream(&self, req: SendRequest) -> Result<AgentStream, AgentError> {
+        // A data part or a person's file is never dropped (ADR 0128). This adapter does not map
+        // them yet, so it sends nothing, for a steer as for any message, and reads no card.
+        if !req.data.is_empty() || !req.files.is_empty() {
+            return Err(AgentError::Unsupported(
+                "this adapter does not carry data parts or file ids".to_owned(),
+            ));
+        }
         let card = self.fetch_card(&req.endpoint).await?;
         if req.release.is_some() && releases_from_card(&card).is_none() {
             // The card is read live for this very call: if the extension is gone, sending the

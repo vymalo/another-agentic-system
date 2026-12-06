@@ -418,7 +418,7 @@ fn a_file_over_10_mib_is_refused() {
 #[test]
 fn ten_files_of_10_mib_are_exactly_the_100_mib_a_message_may_hold() {
     // the two limits meet: the file count and the file size already keep a message under the total
-    assert_eq!(MAX_INLINE_BYTES, MAX_FILE_PARTS as u64 * MAX_FILE_BYTES);
+    assert_eq!(MAX_FILES_BYTES, MAX_FILE_PARTS as u64 * MAX_FILE_BYTES);
     let ten: Vec<_> = "0123456789"
         .chars()
         .map(|c| file(c, MAX_FILE_BYTES))

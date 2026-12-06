@@ -77,6 +77,8 @@ fn echo_request() -> SendRequest {
         reference_task_ids: Vec::new(),
         content: SendContent::Text("hello through the pooler".to_owned()),
         attachments: Vec::new(),
+        data: Vec::new(),
+        files: Vec::new(),
         release: None,
         ui_catalog: None,
         thread_tools: None,

@@ -206,6 +206,13 @@ impl AgentClient for LocalAgentClient {
                 "a local agent does not take attachments".to_owned(),
             ));
         }
+        // A data part or a person's file is never dropped either (ADR 0128): the local agent does
+        // not map them yet.
+        if !req.data.is_empty() || !req.files.is_empty() {
+            return Err(AgentError::Unsupported(
+                "a local agent does not take data parts or file ids".to_owned(),
+            ));
+        }
         // The card of a local agent lists no access tier (ADR 0061), so a message that names one is
         // never sent: it would run under the agent's own default, and a tier is never dropped.
         if let Some(tier) = req.tier {

@@ -66,6 +66,8 @@ fn request(ep: &AgentEndpoint, attachments: Vec<SendAttachment>) -> SendRequest 
         reference_task_ids: Vec::new(),
         content: SendContent::Text("echo what is in these?".to_owned()),
         attachments,
+        data: Vec::new(),
+        files: Vec::new(),
         release: None,
         ui_catalog: None,
         thread_tools: None,

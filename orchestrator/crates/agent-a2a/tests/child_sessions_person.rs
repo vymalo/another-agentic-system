@@ -43,6 +43,8 @@ fn request(ep: &AgentEndpoint, context: &str, content: SendContent) -> SendReque
         reference_task_ids: Vec::new(),
         content,
         attachments: Vec::new(),
+        data: Vec::new(),
+        files: Vec::new(),
         release: None,
         ui_catalog: None,
         thread_tools: None,

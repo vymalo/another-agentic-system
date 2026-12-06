@@ -42,6 +42,11 @@ resolves `tokenEnv` from `AGENTS_FILE`); the adapter serves that transport only.
 An `AgentTransport::Local` endpoint (an agent hosted in-process) is answered with
 `AgentError::Unsupported` by every operation, never dereferenced as a card URL.
 
+## Data parts and file ids (ADR 0128)
+
+A `SendRequest` with `data` or `files` is answered `Unsupported` before the card is read, a steer included: nothing is sent. A
+later change maps them, only to a card that lists the type and the file extension.
+
 ## See also
 
 [`orch-ports`](../ports/README.md),

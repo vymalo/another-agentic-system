@@ -27,6 +27,7 @@ pub mod entitlement;
 pub mod key_prover;
 pub mod memory_notes;
 pub mod pending_authorizations;
+pub mod person_files;
 pub mod platform_client_certificates;
 pub mod prompt_store;
 pub mod provisioner;
@@ -238,6 +239,7 @@ macro_rules! agent_client_conformance {
             a_locale_never_holds_a_message_back
             a_pick_is_refused_by_an_agent_that_does_not_offer_it
             attachments_are_carried_or_refused_never_dropped
+            parts_are_carried_or_refused_never_dropped
         );
     };
     (@cases $make:path; $($case:ident)*) => {

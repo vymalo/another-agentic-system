@@ -259,6 +259,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             reference_task_ids: Vec::new(),
             content: SendContent::Text(text),
             attachments: Vec::new(),
+            data: Vec::new(),
+            files: Vec::new(),
             release: None,
             // the verifier is told nothing of the author's screen and gets no tools on the
             // author's thread

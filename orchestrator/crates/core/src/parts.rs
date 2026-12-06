@@ -31,7 +31,7 @@ pub const MAX_DATA_BYTES: usize = 32 * 1024;
 pub const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
 
 /// The most bytes all the files of a message may have together (ADR 0128, amended).
-pub const MAX_INLINE_BYTES: u64 = 100 * 1024 * 1024;
+pub const MAX_FILES_BYTES: u64 = 100 * 1024 * 1024;
 
 /// The most bytes a file name may have, as an artifact's name may.
 pub const MAX_FILENAME_BYTES: usize = 255;
@@ -55,8 +55,9 @@ pub enum MessagePart {
         /// The object itself. It is part of the log, so it is small ([`MAX_DATA_PART_BYTES`]).
         data: serde_json::Value,
     },
-    /// A file in the artifact store, named by the hash of its content. Its key is
-    /// `threads/<thread>/<sha256>`, the thread being the event's, as for a file an agent made.
+    /// A file in the person's files, named by the hash of its content. It is at
+    /// `files/<account>/<thread>/<sha256>`, and a call names it `file-<thread>-<sha256>`, the
+    /// thread being the event's (ADR 0128, amended).
     File {
         /// The SHA-256 of the content: 64 lowercase hexadecimal digits.
         sha256: String,
@@ -129,7 +130,7 @@ pub enum PartsRefusal {
         /// The limit.
         max: u64,
     },
-    /// The files of a message, together, over [`MAX_INLINE_BYTES`].
+    /// The files of a message, together, over [`MAX_FILES_BYTES`].
     #[error("the files of a message may have at most {max} bytes together")]
     FilesTooLarge {
         /// The limit.
@@ -222,9 +223,9 @@ pub fn check_parts(parts: &[MessagePart]) -> Result<(), PartsRefusal> {
                     });
                 }
                 file_bytes = file_bytes.saturating_add(*size);
-                if file_bytes > MAX_INLINE_BYTES {
+                if file_bytes > MAX_FILES_BYTES {
                     return Err(PartsRefusal::FilesTooLarge {
-                        max: MAX_INLINE_BYTES,
+                        max: MAX_FILES_BYTES,
                     });
                 }
                 if seen.contains(&sha256.as_str()) {
