@@ -69,7 +69,8 @@ async fn the_local_and_the_remote_path_give_the_same_envelopes() {
         async move { agents.run(stop).await }
     });
 
-    // The same runtime, served as an A2A 1.0 agent behind a bearer.
+    // The same runtime, served as an A2A 1.0 agent behind a bearer, on the standard bindings: adam serves none unless asked
+    // (adam-rs ADR 0108), and the A2A adapter under test speaks them.
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let card = AgentCardConfig::new(
@@ -79,7 +80,7 @@ async fn the_local_and_the_remote_path_give_the_same_envelopes() {
         "1",
     );
     let auth = AuthConfig::BearerTokens(vec!["parity-token".to_owned().into()]);
-    let router = A2aServer::router(card, agents.task_backend("echo").unwrap(), auth);
+    let router = A2aServer::standard_router(card, agents.task_backend("echo").unwrap(), auth);
     let server = tokio::spawn(async move { axum::serve(listener, router).await });
 
     let local = agents.client();
