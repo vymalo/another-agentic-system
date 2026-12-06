@@ -43,7 +43,7 @@ fn account() -> AccountSegment {
 /// `len` bytes that are not repeating, so a store that drops, repeats or reorders a piece does not
 /// give the same hash back.
 fn noise(len: usize, seed: u64) -> Vec<u8> {
-    let mut x = seed | 1;
+    let mut x = seed * 2 + 1;
     (0..len)
         .map(|_| {
             x ^= x << 13;
