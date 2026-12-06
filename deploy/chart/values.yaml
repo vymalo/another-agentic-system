@@ -287,6 +287,32 @@ orchestrator:
     # issuer: that is the agents' side, not this chart's. Empty: plain `http` (no `tls` key is rendered).
     tls:
       secretName: ""
+    # The check of each agent's signature on the thread tools (`server.agentListener.verify`, ADR 0126 decision 3): a call must carry a
+    # `Request-Signature` of a leaf of kind `agent`, checked against the identity provider's sealed records in its Redis; the per-thread
+    # token stays the capability. OFF by default: the configuration has no `verify` key (an image from before it refuses one). Turn it on
+    # only when the agents sign. Needs `agentListener.enabled`.
+    verify:
+      enabled: false
+      # The Secret and the key that hold the Redis URL (`redis://` or `rediss://`, with its credentials): mounted as a file and read as
+      # `{ file }`, never a value of this chart. Both are required when enabled. Give its Redis user read on `recordsPrefix` and write
+      # on `replayPrefix` only.
+      redisUrlSecret:
+        name: ""
+        key: url
+      # The URL is a seed node of a Redis cluster.
+      cluster: false
+      # A ConfigMap key that holds the PEM CA a `rediss://` server's certificate is checked against, beside the default roots.
+      # Empty `name`: the default roots only.
+      caConfigMap:
+        name: ""
+        key: ca.pem
+      # The identity provider's Ed25519 public keys that seal the records, 1 to 4, each 43 characters of base64url. The first is current.
+      idpKeys: []
+      # The audience the agents' signatures name. Empty: the origin the agents are given for the thread tools (the Service, the agents'
+      # port, `https` with `tls.secretName`).
+      audience: ""
+      recordsPrefix: "edge:"
+      replayPrefix: "orchestrator:"
   # The platform's agent registry (`agents.registry`, docs/api/config.md; the binary's CompositeRegistry: the agents file's agents first,
   # then the registry's). OFF with an empty `url`: nothing of it is rendered and the configuration has no `registry` key. `url` is the
   # registry service, http or https, with no credential in it; `tokenProperty` is the property of the AWS secret (`externalSecrets.key`)

@@ -3478,6 +3478,26 @@ check "edge policy: no BFF, no agent and no other pod on the API port" api_rule_
 check "edge policy: the agents' port admits the agents" agent_rule_all 'kubernetes.io/metadata.name: "platform-agents"' 'app.kubernetes.io/component: agent$' '^          port: 8082$'
 check "edge policy: the agents' port does not admit the edge" agent_rule_lacks 'platform-edge' 
 check "edge policy: the Service and the policy are the golden's (tests/golden/edge-stamp.yaml)" same_objects edge-stamp.yaml
+# The check of an agent's signature on the thread tools (`orchestrator.agentListener.verify`, ADR 0126 decision 3): OFF by default, so no
+# render above has a `verify` key or a volume of it. On, the Redis URL is a file from a Secret, never a value.
+verify_on="--set orchestrator.agentListener.enabled=true --set orchestrator.agentListener.verify.enabled=true --set orchestrator.agentListener.verify.redisUrlSecret.name=idp-redis --set orchestrator.agentListener.verify.idpKeys[0]=KGqrXh_xrtPcJ_3nBd_TIJ9WeHGZ_E2yK9yi6A5SKLc"
+render -f "$bff_values" -f "$edge_values" --set auth.mode=jwt_or_edge --set auth.defaultRole=user --set orchestrator.agentListener.enabled=true
+config_of config.yaml "$cfg"
+check "agent verify off: no verify key in the configuration, no volume of it" sh -c "! grep -q 'verify:' '$cfg' && ! grep -q 'agent-verify' '$out'"
+render -f "$bff_values" -f "$edge_values" --set auth.mode=jwt_or_edge --set auth.defaultRole=user $verify_on
+config_of config.yaml "$cfg"
+check "agent verify: the URL is a file, the keys, the audience and the prefixes are written" cfg_all '^    verify:$' '^        url: \{ file: /run/secrets/agent-verify/url \}$' '^        - "KGqrXh_xrtPcJ_3nBd_TIJ9WeHGZ_E2yK9yi6A5SKLc"$' '^      audience: "http://another-agentic-orchestrator\.another-agentic-system\.svc:8082"$' '^      recordsPrefix: "edge:"$' '^      replayPrefix: "orchestrator:"$'
+check "agent verify: the Redis URL is mounted from the named Secret, key url" sh -c "grep -Fq 'secretName: \"idp-redis\"' '$out' && grep -q 'mountPath: /run/secrets/agent-verify$' '$out'"
+check "agent verify: no CA mounted without a ConfigMap" sh -c "! grep -q 'agent-verify-ca' '$out'"
+render -f "$bff_values" -f "$edge_values" --set auth.mode=jwt_or_edge --set auth.defaultRole=user $verify_on --set orchestrator.agentListener.verify.caConfigMap.name=cluster-ca --set orchestrator.agentListener.verify.cluster=true --set orchestrator.agentListener.verify.audience=https://agents.example:8082
+config_of config.yaml "$cfg"
+check "agent verify: a CA ConfigMap is mounted and named, the cluster and the audience are the values'" cfg_all '^        cluster: true$' '^        caFile: "/run/secrets/agent-verify-ca/ca\.pem"$' '^      audience: "https://agents\.example:8082"$'
+check "agent verify: a name is needed" fails renders -f "$bff_values" -f "$edge_values" --set auth.mode=jwt_or_edge --set auth.defaultRole=user --set orchestrator.agentListener.enabled=true --set orchestrator.agentListener.verify.enabled=true --set orchestrator.agentListener.verify.idpKeys[0]=KGqrXh_xrtPcJ_3nBd_TIJ9WeHGZ_E2yK9yi6A5SKLc
+refused_says "orchestrator.agentListener.verify.redisUrlSecret.name and .key are required" "agent verify: no Secret named" -f "$bff_values" -f "$edge_values" --set auth.mode=jwt_or_edge --set auth.defaultRole=user --set orchestrator.agentListener.enabled=true --set orchestrator.agentListener.verify.enabled=true --set orchestrator.agentListener.verify.idpKeys[0]=KGqrXh_xrtPcJ_3nBd_TIJ9WeHGZ_E2yK9yi6A5SKLc
+refused_says "orchestrator.agentListener.verify.idpKeys must be 1 to 4" "agent verify: no key" -f "$bff_values" -f "$edge_values" --set auth.mode=jwt_or_edge --set auth.defaultRole=user --set orchestrator.agentListener.enabled=true --set orchestrator.agentListener.verify.enabled=true --set orchestrator.agentListener.verify.redisUrlSecret.name=idp-redis
+refused_says "each key is 32 bytes in base64url" "agent verify: a key of the wrong length" -f "$bff_values" -f "$edge_values" --set auth.mode=jwt_or_edge --set auth.defaultRole=user --set orchestrator.agentListener.enabled=true --set orchestrator.agentListener.verify.enabled=true --set orchestrator.agentListener.verify.redisUrlSecret.name=idp-redis --set orchestrator.agentListener.verify.idpKeys[0]=short
+refused_says "orchestrator.agentListener.verify.enabled needs orchestrator.agentListener.enabled: true" "agent verify: without the agents' listener" -f "$bff_values" -f "$edge_values" --set auth.mode=jwt_or_edge --set auth.defaultRole=user --set orchestrator.agentListener.enabled=false --set 'orchestrator.surfaces={agui}' --set orchestrator.agentListener.verify.enabled=true
+
 render -f "$bff_values" -f "$edge_values" --set chat.enabled=true --set 'orchestrator.surfaces={agui}' --set orchestrator.agentListener.enabled=false
 check "edge policy without the thread tools: no agent on the API port, and no agents' port" api_rule_lacks 'component: chat$|platform-agents'
 check "edge policy without the thread tools: no rule for 8082" lacks 'port: 8082$'
