@@ -82,12 +82,13 @@ stateDiagram-v2
   Said --> [*]
 ```
 
-- **`vymalo.usage`.** One per `model_usage`: `value` is the event's data (`job`, `agent`, `task`, `call`, `path`, `provider?`,
-  `model`, the counts in AG-UI's `TokenUsage` accounting, `contextWindow?`, `billingId?`) plus `by`, who spent the tokens, and `at`. `by` is
-  `{kind: "ask", name: <the asked agent>}` for a path that holds an `ask-<n>`, `{kind: "subagent", name: <the step's label>}`
-  for the nearest sub-agent step of the path the projection holds, else `{kind: "agent", name: <the agent>}`. It is attributed
-  to the subagent the path names while that is open (a sub-agent step's `sub-step-<seq>`, an ask's `sub-ask-<n>`), else to the
-  agent's invocation, else to the run. Labels and numbers only.
+- **`vymalo.usage`.** One per `model_usage`. Its `value` is the event's data: `job`, `agent`, `task`, `call`, `path`, `provider?`,
+  `model`, the counts in AG-UI's `TokenUsage` accounting, `contextWindow?` and `billingId?`. It adds `by`, who spent the tokens,
+  and `at`. `by` is `{kind: "ask", name: <the asked agent>}` for a path that holds an `ask-<n>`. It is
+  `{kind: "subagent", name: <the step's label>}` for the nearest sub-agent step of the path the projection holds. Otherwise it is
+  `{kind: "agent", name: <the agent>}`. The projection puts the event under the subagent the path names while that is open: a
+  sub-agent step's `sub-step-<seq>` or an ask's `sub-ask-<n>`. Otherwise it goes under the agent's invocation, else the run. Labels and
+  numbers only.
 - **`vymalo.usage_total`.** One per `model_usage_total`, the same way: `value` is `{job, agent, task, path?, totals, sandbox?, by, at}`.
   `sandbox` is the time the run's commands used in the environment they ran in ([`usage-v1.md`](../usage-v1/5-the-sandbox.md#5-the-sandbox)): present only when
   the agent sent a valid one, `{environment}` alone when nothing was measured (not a zero), and **never part of the run's `usage`**: AG-UI's
