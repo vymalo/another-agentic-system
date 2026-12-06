@@ -209,6 +209,11 @@ pub struct AgentCardInfo {
     /// ([`KnownExtension`]); empty for a card that lists none. Read live like the rest of the
     /// card (ADR 0008).
     pub extensions: BTreeSet<KnownExtension>,
+    /// The media types the card's `defaultInputModes` lists, as the card wrote them. Empty for a
+    /// card that lists none. A part of a message goes only to a card that lists its type
+    /// ([`AgentCardInfo::accepts_input`], ADR 0128). Read live like the rest of the card
+    /// (ADR 0008).
+    pub input_modes: Vec<String>,
     /// What the card says about `access-tier/v1` (ADR 0061): not listed, listed with `params` that
     /// cannot be read (a message is then given no tier at all: nothing can be said to such an
     /// agent, and one that must keep to a cap is not run), or listed well formed with the tiers the
@@ -244,10 +249,44 @@ pub struct AgentCardInfo {
 }
 
 impl AgentCardInfo {
+    /// Whether the card's input modes list `media_type` (see [`lists_media_type`]).
+    pub fn accepts_input(&self, media_type: &str) -> bool {
+        lists_media_type(&self.input_modes, media_type)
+    }
+
     /// Whether the card lists `extension`.
     pub fn offers(&self, extension: KnownExtension) -> bool {
         self.extensions.contains(&extension)
     }
+}
+
+/// Whether `modes` list `media_type`: the type itself, its `type/*` or `*/*`. Case and the
+/// parameters after a `;` are ignored on both sides. An empty list accepts nothing, and so does a
+/// `media_type` that is not `type/subtype`.
+pub fn lists_media_type<S: AsRef<str>>(modes: &[S], media_type: &str) -> bool {
+    let want = essence(media_type);
+    let Some((kind, subtype)) = want.split_once('/') else {
+        return false;
+    };
+    if kind.is_empty() || subtype.is_empty() || subtype == "*" {
+        return false;
+    }
+    modes.iter().any(|mode| {
+        let mode = essence(mode.as_ref());
+        mode == "*/*"
+            || mode == want
+            || mode.strip_suffix("/*").is_some_and(|prefix| prefix == kind)
+    })
+}
+
+/// A media type without its parameters, trimmed and in lower case.
+fn essence(media_type: &str) -> String {
+    media_type
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase()
 }
 
 /// What a [`SendRequest`] delivers: a closed enum, so the compiler lists every `match` that a new
@@ -910,6 +949,28 @@ pub trait AgentClient: Send + Sync + 'static {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
+    #[test]
+    fn input_modes_match_the_type_its_wildcard_and_everything() {
+        use super::lists_media_type;
+        let modes = ["text/plain", "Image/*; q=1", "application/json"];
+        assert!(lists_media_type(&modes, "text/plain"));
+        assert!(lists_media_type(&modes, "text/plain; charset=utf-8"));
+        assert!(lists_media_type(&modes, "image/png"));
+        assert!(lists_media_type(&modes, "APPLICATION/JSON"));
+        assert!(!lists_media_type(&modes, "text/csv"));
+        assert!(!lists_media_type(&modes, "application/pdf"));
+        assert!(lists_media_type(&["*/*"], "application/pdf"));
+    }
+
+    #[test]
+    fn an_empty_list_and_a_malformed_type_match_nothing() {
+        use super::lists_media_type;
+        assert!(!lists_media_type::<&str>(&[], "text/plain"));
+        for bad in ["", "text", "/plain", "text/", "*/*", "image/*"] {
+            assert!(!lists_media_type(&["*/*"], bad), "{bad}");
+        }
+    }
+
     use super::*;
 
     fn all() -> Vec<AgentError> {

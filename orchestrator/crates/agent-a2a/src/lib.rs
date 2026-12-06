@@ -107,6 +107,7 @@ mod extensions;
 mod files;
 mod locale;
 mod mentions;
+mod parts;
 mod pick;
 mod prompt_statement;
 mod releases;
@@ -127,6 +128,7 @@ pub use extensions::{
 };
 pub use files::FileFetch;
 pub use locale::locale_from_card;
+pub use parts::FILE_REF_MEDIA_TYPE;
 pub use pick::pick_from_card;
 pub use releases::{RELEASE_CHANNELS_URI, releases_from_card};
 pub use thread_tools::thread_tools_metadata;
