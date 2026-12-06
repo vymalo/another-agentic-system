@@ -75,6 +75,7 @@ impl Histogram {
 #[derive(Default)]
 pub struct AgentMetrics {
     calls: orch_cell::Cell<BTreeMap<String, Arc<Histogram>>>,
+    hop_first_byte: Histogram,
     hop_event: Histogram,
     streams_open: AtomicI64,
 }
@@ -113,6 +114,11 @@ impl AgentMetrics {
         self.call(agent).observe(seconds);
     }
 
+    /// Record the time the orchestrator took before it called the agent: from the request's row being made to the call going out.
+    pub fn observe_hop_first_byte(&self, seconds: f64) {
+        self.hop_first_byte.observe(seconds);
+    }
+
     /// Record the time the orchestrator held one event of a stream.
     pub fn observe_hop_event(&self, seconds: f64) {
         self.hop_event.observe(seconds);
@@ -143,6 +149,8 @@ impl AgentMetrics {
             "# HELP orch_hop_added_seconds The orchestrator's own time: how long it holds an event of an agent's stream before it asks for the next.\n\
              # TYPE orch_hop_added_seconds histogram\n",
         );
+        self.hop_first_byte
+            .render(&mut out, "orch_hop_added_seconds", "phase=\"first_byte\"");
         self.hop_event
             .render(&mut out, "orch_hop_added_seconds", "phase=\"event\"");
         out.push_str(&format!(
