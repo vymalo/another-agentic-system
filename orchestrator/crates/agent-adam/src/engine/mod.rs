@@ -1,0 +1,519 @@
+//! [`EngineAgentClient`]: the [`AgentClient`] port over an [`adam_engine::Engine`] the application
+//! builds (ADR 0076 decision 5).
+//!
+//! | Port | Engine |
+//! |---|---|
+//! | `read_card` | the card the application describes: its models, the input it takes; `steer/v1`, `text-stream/v1`, `steps/v1` |
+//! | `send_stream` | `send` into the conversation (the engine decides: a new run, a continuation, or the answer to a waiting run), then `events` of the run |
+//! | `send_stream` with `steer` | `steer` of the running task, answered with its `working` status |
+//! | `resubscribe` | `get`, then `events` of a run that has not ended |
+//! | `get_task`, `cancel` | `get`, `cancel`, as a snapshot |
+//! | `find_task_by_message` | none: a message sent again under its id reaches the run it started (the engine's rule) |
+//!
+//! A run is a task, its conversation the task's context. The envelopes are keyed as
+//! `orch-a2a-mapping` keys an A2A agent's (see `map`).
+
+mod map;
+mod tools;
+
+use std::sync::Arc;
+
+use adam_engine::adam_core::RunId;
+use adam_engine::adam_error::{Classify as _, ErrorClass};
+use adam_engine::adam_model::{ModelProfiles, PromptStatement};
+use adam_engine::{ConversationId, Delivered, Engine, EngineError, Say, SayPart};
+use orch_core::{
+    CommandsListing, KnownExtension, Listing, LocaleListing, ModelChoice, ModelId, ModelPickOffer,
+    PickListings, ThreadId, TierListing, history_preamble,
+};
+use orch_ports::{
+    AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentStream, AgentTransport,
+    PersonStamp, SendContent, SendRequest, TaskHandle, TaskSnapshot,
+};
+
+pub use tools::{HostToolCall, HostToolOutcome, HostToolSpec, HostTools, host_tools};
+
+/// Signs the prompt of each message the adapter sends (the person's envelope, ADR 0087 on a device):
+/// the engine sends it with every model call of the run. Fail closed: a message that cannot be
+/// signed is refused with the error this returns, never sent without one.
+pub trait PromptSigner: Send + Sync + 'static {
+    /// The statement of `req`, whose text the agent receives as `text` (a fork's preamble included).
+    /// The message's data parts and file ids are `req.data` and `req.files`.
+    ///
+    /// # Errors
+    /// The port's error the send fails with: [`AgentError::Rejected`] for a message that cannot be
+    /// signed, [`AgentError::Unavailable`] while a key renews.
+    fn statement(&self, req: &SendRequest, text: &str) -> Result<PromptStatement, AgentError>;
+}
+
+/// Told which runs are followed, and for which thread: what the application needs to answer a host
+/// tool's call, which names its root run only ([`HostToolCall::run`]).
+pub trait RunFollower: Send + Sync + 'static {
+    /// A stream begins to follow `run`. `thread` is the thread the dispatcher named on the message
+    /// that started or continued it; `None` when the stream re-attaches to a run (a restart). The
+    /// guard it returns is dropped when that stream ends, however it ends.
+    fn follow(&self, run: &str, thread: Option<&ThreadId>) -> Option<Box<dyn Send>>;
+}
+
+/// What the client holds: the engine and the card the application described.
+pub(crate) struct Inner {
+    engine: Engine,
+    name: String,
+    description: Option<String>,
+    models: Option<ModelPickOffer>,
+    input_modes: Vec<String>,
+    signer: Option<Arc<dyn PromptSigner>>,
+    runs: Option<Arc<dyn RunFollower>>,
+}
+
+impl Inner {
+    /// The run `run` names; an id that is no run's names the nil run, which the engine does not
+    /// have.
+    fn run_id(&self, run: &str) -> RunId {
+        RunId(uuid::Uuid::parse_str(run).unwrap_or_default())
+    }
+
+    fn follow(&self, run: &str, thread: Option<&ThreadId>) -> Option<Box<dyn Send>> {
+        self.runs.as_ref().and_then(|runs| runs.follow(run, thread))
+    }
+}
+
+/// The orchestrator's [`AgentClient`] over the application's [`Engine`]: the agent an endpoint
+/// `AgentTransport::Local { name }` names, `name` being the one this client was made with.
+///
+/// Cheap to clone. The engine is the application's: it builds it (its store, adam's SQLite store on
+/// the device; its model client; its tools with [`host_tools`]; its hooks), starts it, and shuts it
+/// down after the orchestrator.
+#[derive(Clone)]
+pub struct EngineAgentClient {
+    inner: Arc<Inner>,
+}
+
+impl std::fmt::Debug for EngineAgentClient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EngineAgentClient")
+            .field("name", &self.inner.name)
+            .field("engine", &self.inner.engine)
+            .finish_non_exhaustive()
+    }
+}
+
+impl EngineAgentClient {
+    /// The client of `engine`, which serves the local endpoints named `name`. Its card lists no
+    /// model and takes no file until [`with_models`](Self::with_models) and
+    /// [`with_input_modes`](Self::with_input_modes) say otherwise.
+    pub fn new(engine: Engine, name: impl Into<String>) -> Self {
+        Self {
+            inner: Arc::new(Inner {
+                engine,
+                name: name.into(),
+                description: None,
+                models: None,
+                input_modes: Vec::new(),
+                signer: None,
+                runs: None,
+            }),
+        }
+    }
+
+    fn with(self, change: impl FnOnce(&mut Inner)) -> Self {
+        let mut inner = Arc::try_unwrap(self.inner).unwrap_or_else(|shared| Inner {
+            engine: shared.engine.clone(),
+            name: shared.name.clone(),
+            description: shared.description.clone(),
+            models: shared.models.clone(),
+            input_modes: shared.input_modes.clone(),
+            signer: shared.signer.clone(),
+            runs: shared.runs.clone(),
+        });
+        change(&mut inner);
+        Self {
+            inner: Arc::new(inner),
+        }
+    }
+
+    /// The card's description.
+    #[must_use]
+    pub fn with_description(self, description: impl Into<String>) -> Self {
+        let description = description.into();
+        self.with(|inner| inner.description = Some(description))
+    }
+
+    /// The models a person may pick (`model-pick/v1`, ADR 0086): every alias of `profiles` (the
+    /// profiles given to `EngineBuilder::models`) that is a valid alias, with the profile's endpoint
+    /// label, and `default`, the alias the engine was built with. A message that picks one is sent
+    /// with `Say::with_model`; one the engine cannot bind is refused by it, and the send is
+    /// `Rejected`. No reasoning effort is offered: the engine takes none per message.
+    #[must_use]
+    pub fn with_models(self, profiles: &ModelProfiles, default: &str) -> Self {
+        let default = ModelId::parse(default).ok();
+        let mut choices: Vec<ModelChoice> = profiles
+            .profiles
+            .iter()
+            .filter_map(|(alias, profile)| {
+                Some(ModelChoice {
+                    id: ModelId::parse(alias).ok()?,
+                    label: alias.clone(),
+                    endpoint: profile.endpoint.clone(),
+                })
+            })
+            .collect();
+        if let Some(default) = &default
+            && !choices.iter().any(|choice| &choice.id == default)
+        {
+            choices.push(ModelChoice {
+                id: default.clone(),
+                label: default.to_string(),
+                endpoint: None,
+            });
+        }
+        let offer = (!choices.is_empty()).then_some(ModelPickOffer { choices, default });
+        self.with(|inner| inner.models = offer)
+    }
+
+    /// The media types a person may attach (`file-refs/v1`): the engine passes a file on by its id
+    /// and never reads it, so these are the types the application's agent can use. Empty (the
+    /// default): no file is offered.
+    #[must_use]
+    pub fn with_input_modes(self, modes: Vec<String>) -> Self {
+        self.with(|inner| inner.input_modes = modes)
+    }
+
+    /// Signs every message's prompt with `signer` ([`PromptSigner`]).
+    #[must_use]
+    pub fn with_prompt_signer(self, signer: Arc<dyn PromptSigner>) -> Self {
+        self.with(|inner| inner.signer = Some(signer))
+    }
+
+    /// Tells `runs` which runs are followed, for which thread ([`RunFollower`]).
+    #[must_use]
+    pub fn with_run_follower(self, runs: Arc<dyn RunFollower>) -> Self {
+        self.with(|inner| inner.runs = Some(runs))
+    }
+
+    /// The engine.
+    pub fn engine(&self) -> &Engine {
+        &self.inner.engine
+    }
+
+    /// The endpoint of the agent `id` this client serves, for the application's directory.
+    pub fn endpoint(&self, id: orch_core::AgentId) -> AgentEndpoint {
+        AgentEndpoint::local(id, self.inner.name.clone())
+    }
+
+    /// Checks that `ep` is the agent this client serves.
+    fn serves(&self, ep: &AgentEndpoint) -> Result<(), AgentError> {
+        match &ep.transport {
+            AgentTransport::Local { name } if *name == self.inner.name => Ok(()),
+            AgentTransport::Local { name } => Err(AgentError::unreachable(format!(
+                "this application does not host the local agent {name:?}"
+            ))),
+            AgentTransport::A2a { .. } => Err(AgentError::Unsupported(format!(
+                "agent {} is a remote A2A agent; the engine's client serves its own agent only",
+                ep.id
+            ))),
+        }
+    }
+
+    /// The message the engine is sent for `req`: its text, parts, model and prompt statement.
+    fn say(&self, req: &SendRequest) -> Result<Say, AgentError> {
+        // A file by link is never dropped (`docs/api/attachments.md`), and the engine takes files by
+        // id only: the message is refused, never sent without it.
+        if !req.attachments.is_empty() {
+            return Err(AgentError::Unsupported(
+                "the agent on this device does not take an attachment by link".to_owned(),
+            ));
+        }
+        // The card lists no access tier and no release, and neither is ever dropped.
+        if let Some(tier) = req.tier {
+            return Err(AgentError::Unsupported(format!(
+                "the agent does not take the access tier '{tier}'"
+            )));
+        }
+        if req.release.is_some() {
+            return Err(AgentError::Rejected(
+                "a local agent does not offer release channels; refusing to run a default release"
+                    .to_owned(),
+            ));
+        }
+        let text = match &req.content {
+            // The first task of a fork is told the conversation it continues (ADR 0029).
+            SendContent::Text(text) => match &req.history {
+                Some(history) => format!("{}{text}", history_preamble(history)),
+                None => text.clone(),
+            },
+            SendContent::UiAction { .. } => {
+                return Err(AgentError::Rejected(
+                    "a local agent does not offer A2UI surfaces, so it takes no UI action"
+                        .to_owned(),
+                ));
+            }
+            SendContent::SessionStart { .. } | SendContent::SessionClose { .. } => {
+                return Err(AgentError::Unsupported(
+                    "a local agent does not run child sessions (child-sessions/v1)".to_owned(),
+                ));
+            }
+        };
+        let mut say = Say::with_id(req.message_id.clone(), text.clone());
+        let parts: Vec<SayPart> = req
+            .data
+            .iter()
+            .map(|part| SayPart::Data {
+                media_type: part.media_type.clone(),
+                value: part.data.clone(),
+            })
+            .chain(req.files.iter().map(|file| SayPart::File {
+                file_id: file.file_id.to_string(),
+                media_type: file.media_type.clone(),
+                name: file.filename.clone(),
+                size: file.size,
+            }))
+            .collect();
+        if !parts.is_empty() {
+            say = say.with_parts(parts);
+        }
+        if let Some(pick) = &req.pick {
+            // A pick is never dropped (ADR 0086): running the default when another was asked for
+            // would be worse than refusing.
+            if let Some(effort) = pick.reasoning_effort {
+                return Err(AgentError::Unsupported(format!(
+                    "the agent does not take the reasoning effort '{effort}'"
+                )));
+            }
+            if let Some(model) = &pick.model {
+                if !self
+                    .inner
+                    .models
+                    .as_ref()
+                    .is_some_and(|offer| offer.offers(model))
+                {
+                    return Err(AgentError::Unsupported(format!(
+                        "the agent does not offer the model '{model}'"
+                    )));
+                }
+                say = say.with_model(model.as_str());
+            }
+        }
+        if let Some(signer) = &self.inner.signer {
+            say = say.with_prompt_statement(signer.statement(req, &text)?);
+        }
+        Ok(say)
+    }
+
+    /// A steer into the running task: the engine's `steer`, answered with the run's state.
+    async fn steer(&self, req: &SendRequest, say: Say) -> Result<AgentStream, AgentError> {
+        let Some(task) = req.task_id.as_deref() else {
+            return Err(AgentError::Rejected(
+                "a steer names no running task".to_owned(),
+            ));
+        };
+        let info = self
+            .inner
+            .engine
+            .steer(self.inner.run_id(task), say)
+            .await
+            .map_err(|error| engine_error(error, task))?;
+        Ok(Box::pin(futures::stream::iter([Ok(map::status(&info))])))
+    }
+
+    async fn follow(
+        &self,
+        run: RunId,
+        conversation: &ConversationId,
+        started: bool,
+        thread: Option<&ThreadId>,
+    ) -> Result<AgentStream, AgentError> {
+        let id = run.0.to_string();
+        let events = self
+            .inner
+            .engine
+            .events(run)
+            .await
+            .map_err(|error| engine_error(error, &id))?;
+        let guard = self.inner.follow(&id, thread);
+        Ok(map::follow(
+            Arc::clone(&self.inner),
+            events,
+            id,
+            conversation.as_str().to_owned(),
+            started,
+            guard,
+        ))
+    }
+}
+
+/// The engine's refusal as the port's, decided by its class. Only fixed words are passed on: the
+/// engine's own text may name what the person should not read in the chat (a model list, a path).
+pub(crate) fn engine_error(error: EngineError, run: &str) -> AgentError {
+    // An engine that was shut down is the application closing: the message waits for the next start.
+    if matches!(error, EngineError::Stopped) {
+        return AgentError::unreachable("the agent is not running");
+    }
+    match error.class() {
+        ErrorClass::NotFound => AgentError::TaskNotFound(run.to_owned()),
+        ErrorClass::Invalid | ErrorClass::Unsupported => {
+            AgentError::Rejected("the agent refused the message".to_owned())
+        }
+        ErrorClass::Rejected | ErrorClass::Conflict => {
+            AgentError::Rejected("the run does not take this now".to_owned())
+        }
+        ErrorClass::Transient | ErrorClass::RateLimited => {
+            AgentError::unreachable("the agent is not available now").with_source(error)
+        }
+        _ => AgentError::protocol("the agent failed").with_source(error),
+    }
+}
+
+/// A cancel's refusal: a run that has ended is not cancelable.
+fn cancel_error(error: EngineError, run: &str) -> AgentError {
+    match error.class() {
+        ErrorClass::Rejected if !matches!(error, EngineError::Stopped) => {
+            AgentError::NotCancelable(format!("run {run} has ended"))
+        }
+        _ => engine_error(error, run),
+    }
+}
+
+/// A send's refusal: what is missing is the conversation, not a task.
+fn send_error(error: EngineError, conversation: Option<&str>) -> AgentError {
+    match (error.class(), conversation) {
+        (ErrorClass::NotFound, Some(conversation)) => AgentError::Rejected(format!(
+            "the agent's store no longer holds conversation {conversation}"
+        )),
+        _ => engine_error(error, ""),
+    }
+}
+
+fn snapshot(info: &adam_engine::RunInfo) -> TaskSnapshot {
+    let envelope = map::status(info);
+    TaskSnapshot {
+        task_id: envelope.task_id.clone(),
+        context_id: envelope.context_id.clone(),
+        state: envelope
+            .task_state
+            .unwrap_or(orch_core::AgentTaskState::Working),
+        revision: None,
+        envelopes: vec![envelope],
+    }
+}
+
+impl AgentClient for EngineAgentClient {
+    #[allow(
+        clippy::unused_async,
+        reason = "the port's method is async; this card is known without asking the engine"
+    )]
+    async fn read_card(&self, ep: &AgentEndpoint) -> Result<AgentCardInfo, AgentError> {
+        self.serves(ep)?;
+        let inner = &self.inner;
+        let mut extensions = std::collections::BTreeSet::from([
+            KnownExtension::Steer,
+            KnownExtension::TextStream,
+            KnownExtension::Steps,
+        ]);
+        if !inner.input_modes.is_empty() {
+            extensions.insert(KnownExtension::FileRefs);
+        }
+        Ok(AgentCardInfo {
+            name: None,
+            description: inner.description.clone(),
+            version: Some(env!("CARGO_PKG_VERSION").to_owned()),
+            releases: None,
+            ui: None,
+            extensions,
+            input_modes: inner.input_modes.clone(),
+            access_tier: TierListing::Absent,
+            // a local agent is never sent a locale: the card it would list it on is not read
+            locale: LocaleListing::Absent,
+            pick: PickListings {
+                model: inner
+                    .models
+                    .clone()
+                    .map_or(Listing::Absent, Listing::Offered),
+                effort: Listing::Absent,
+            },
+            commands: CommandsListing::Absent,
+            child_sessions: None,
+            trusted_components: None,
+            build: std::collections::BTreeMap::new(),
+        })
+    }
+
+    async fn send_stream(&self, req: SendRequest) -> Result<AgentStream, AgentError> {
+        self.serves(&req.endpoint)?;
+        let say = self.say(&req)?;
+        if req.steer {
+            return self.steer(&req, say).await;
+        }
+        // Into the conversation: the engine answers a waiting run, and starts or continues one
+        // otherwise. The same message again reaches the run it started (`Repeated`).
+        let conversation = req.context_id.as_deref().map(ConversationId::new);
+        let turn = self
+            .inner
+            .engine
+            .send(conversation.as_ref(), say)
+            .await
+            .map_err(|error| send_error(error, req.context_id.as_deref()))?;
+        let started = matches!(turn.delivered, Delivered::Started | Delivered::Continued);
+        let thread = req.thread_tools.as_ref().map(|grant| &grant.thread);
+        self.follow(turn.run, &turn.conversation, started, thread)
+            .await
+    }
+
+    async fn resubscribe(&self, task: &TaskHandle) -> Result<AgentStream, AgentError> {
+        self.serves(&task.endpoint)?;
+        let run = self.inner.run_id(&task.task_id);
+        // The A2A rule: a finished task cannot be re-attached to (the dispatcher polls it).
+        match self
+            .inner
+            .engine
+            .get(run)
+            .await
+            .map_err(|error| engine_error(error, &task.task_id))?
+        {
+            Some(info) if !info.state.is_terminal() => {
+                self.follow(info.run, &info.conversation, false, None).await
+            }
+            Some(_) | None => Err(AgentError::TaskNotFound(task.task_id.clone())),
+        }
+    }
+
+    async fn get_task(&self, task: &TaskHandle) -> Result<TaskSnapshot, AgentError> {
+        self.serves(&task.endpoint)?;
+        let info = self
+            .inner
+            .engine
+            .get(self.inner.run_id(&task.task_id))
+            .await
+            .map_err(|error| engine_error(error, &task.task_id))?
+            .ok_or_else(|| AgentError::TaskNotFound(task.task_id.clone()))?;
+        Ok(snapshot(&info))
+    }
+
+    async fn cancel(&self, task: &TaskHandle) -> Result<TaskSnapshot, AgentError> {
+        self.serves(&task.endpoint)?;
+        let info = self
+            .inner
+            .engine
+            .cancel(self.inner.run_id(&task.task_id))
+            .await
+            .map_err(|error| cancel_error(error, &task.task_id))?;
+        Ok(snapshot(&info))
+    }
+
+    #[allow(
+        clippy::unused_async,
+        reason = "the port's method is async; the engine needs no search to be asked"
+    )]
+    async fn find_task_by_message(
+        &self,
+        ep: &AgentEndpoint,
+        _person: Option<&PersonStamp>,
+        _context_id: Option<&str>,
+        _message_id: &str,
+    ) -> Result<Option<String>, AgentError> {
+        self.serves(ep)?;
+        // The port allows "not found": the dispatcher sends the message again under its id, and
+        // the engine delivers it to the run it started.
+        Ok(None)
+    }
+}

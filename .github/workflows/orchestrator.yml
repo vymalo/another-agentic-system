@@ -167,6 +167,11 @@ jobs:
         # (E5 measures it from here).
         working-directory: .
         run: sh tools/embedded-deps/check.sh
+      - name: the local agent adapter an application links stays a library, not a server
+        # ADR 0076 decision 5: `orch-agent-adam` with only `embedded` is the port over adam's engine on adam's SQLite
+        # store; its normal edges hold no axum, sqlx, hyper or Postgres crate, and exactly one libsqlite3-sys.
+        working-directory: .
+        run: sh tools/embedded-deps/check.sh orch-agent-adam embedded
       - name: Install the pinned toolchain
         run: rustup toolchain install 1.98.1 --profile minimal -c rustfmt,clippy
       - uses: Swatinem/rust-cache@v2
@@ -403,6 +408,8 @@ jobs:
           workspaces: "orchestrator -> target"
       - run: cargo fmt --all --check
       - run: cargo clippy -p orch-embed --all-targets --locked -- -D warnings
+      # The adapter as an application links it: `embedded` alone, without the server's local agents.
+      - run: cargo clippy -p orch-agent-adam --no-default-features --features embedded --lib --locked -- -D warnings
       - run: cargo test -p orch-embed --locked
       - run: cargo run -p orch-embed --example run_thread --locked
       - name: A killed embedded application resumes its thread and its local run

@@ -117,12 +117,16 @@ cargo run -p orch-embed --example run_thread --locked
 ```
 
 `examples/kill_resume.rs` is the durability proof (ADR 0076, sys#382 E4b). It runs itself in three
-processes: the first creates a thread with the scripted local agent (`testkit` of `orch-agent-adam`,
-the `steps 5` script: five journaled steps, each an artifact) on two SQLite files and is killed with
-SIGKILL after the second; the second opens the same files and waits for the thread to be `Done`,
-then asserts the log holds `step-1` to `step-5` once each, in order. It takes about 30 s: the
-dispatcher's job lease is 30 s. `KILL_RESUME_DISABLED=1` starts the second process without a
-worker, so nothing resumes and the example fails.
+processes. The first opens the application as one would be built: the orchestrator on `orch.sqlite`,
+adam's engine on `agent.sqlite` with a scripted model and a host tool `step` (300 ms a call), and
+`orch-agent-adam`'s `EngineAgentClient` between them. It creates a thread whose run calls `step` five
+times and is killed with SIGKILL once the log holds the second step. The second opens the same files,
+waits for the thread to be `Done`, and asserts that the log holds the run's answer and that its steps
+are in order, once each, the first two among them. The engine resumes the run at once, and it usually
+ends before the dispatcher re-attaches: the dispatcher reads the ended run's answer, and the steps
+taken meanwhile, live events no stream followed, are not in the log (the engine offers no history of a
+run's steps). It takes about 30 s: the dispatcher's job lease is 30 s. `KILL_RESUME_DISABLED=1` shuts the
+second process's engine down at once, so nothing resumes and the example fails.
 
 ```sh
 cargo run -p orch-embed --example kill_resume --locked
@@ -149,9 +153,9 @@ and `orch-api` re-exports it.
 
 ADR 0076's later slices are not this crate's:
 
-- **E4**: the local agent adapter (`orch-agent-adam` driving `adam-engine` on adam's SQLite store).
-  The example supplies an `AgentClient` of its own, which is what an application embedding its own
-  local agents will do once E4 lands.
+- **E4** is `orch-agent-adam`'s (feature `embedded`): `EngineAgentClient`, the `AgentClient` over the
+  application's `adam-engine` on adam's SQLite store. This crate stays generic over the client;
+  `kill_resume` links it as a dev-dependency.
 - The application's own filesystem `ArtifactStore` and keychain `SecretStore` adapters, and its
   `PersonFiles` adapter. The ports to hand them through, `EmbedPorts`, exist. `tests/ports.rs`
   proves the supplied model is the one asked. The in-memory file store is the fake that passes its

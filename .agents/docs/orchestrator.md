@@ -21,7 +21,7 @@ flowchart TB
   subgraph G_ADAPT["Adapters: implement the ports"]
     pg["<b>orch-store-postgres</b><br/>ThreadStore + Wakeup + UsageLedger (the people's usage, written in the append transaction) + ThreadSearch (the keys of titles and messages, written in the same transaction) + UserToolServerStore (people's MCP server definitions) + PendingAuthorizations (OAuth state, hashed)<br/>tokio-postgres, LISTEN/NOTIFY, migrations"]
     a2a["<b>orch-agent-a2a</b><br/>AgentClient over A2A 1.0<br/>a2a-client-lf"]
-    adam["<b>orch-agent-adam</b><br/>AgentClient over adam-rs agents<br/>hosted in this process (feature agent-local)"]
+    adam["<b>orch-agent-adam</b><br/>AgentClient over adam-rs agents in this process:<br/>server: the runtime on Postgres (binary feature agent-local, ADR 0015)<br/>embedded: an application's adam-engine on SQLite (ADR 0076)"]
     openai["<b>orch-model-openai</b><br/>ChatModel over OpenAI-compatible<br/>chat completions endpoints (titles, descriptions)"]
     toolsmcp["<b>orch-tools-mcp</b><br/>ToolServerClient over MCP (rmcp client, streamable HTTP)<br/>list a server's tools, call one; credentials never printed"]
     broker["<b>orch-credential-broker</b><br/>CredentialBroker over SecretStore + UserToolServerStore<br/>OAuth discovery, PKCE S256, resource, refresh, short leases; every fetch through the egress guard<br/>built by the binary when userToolServers.enabled and secrets is set; used by the authorize route and the OAuth callback (ADR 0046, slice 4c)"]

@@ -1,0 +1,510 @@
+//! A run's events, as the engine streams them, mapped to the port's envelopes.
+//!
+//! The keys are the ones `orch-a2a-mapping` gives the same news from an A2A agent, so a thread's log
+//! reads the same whichever way its agent was reached:
+//!
+//! | The engine says | Envelope | Key |
+//! |---|---|---|
+//! | the run was started by this send | `task_state: submitted`, no update | `Turn("<run>:status:submitted")` |
+//! | a status (read from the store), a snapshot, the end | `Status` | `Turn("<run>:status:<state>")` |
+//! | a piece of the reply `S` at byte `o` | `live: Reply`, no update | `Turn("<run>:live:S:o")` |
+//! | the reply `S` whole, once its last piece came and none was lost | `Message`, working text, or the answer when it is the run's output or question | `Task("a2a:msg:S")` |
+//! | a piece of the reasoning `R` at byte `o` | `live: Reasoning`, no update | `Turn("<run>:live:R:o")` |
+//! | the reasoning `R` whole, when its stream ends | `Reasoning`, bounded by `MAX_REASONING_BYTES` | `Task("a2a:<run>:reasoning:R")` |
+//! | a step | `Step`, its id `<run>/<step id>` | `Turn("<run>:step:<step id>:<state>")` |
+//!
+//! A run that waits (a question, or a hook's approval) is `input_required` with the question as its
+//! words; a finished run is `completed` with its output. The stream ends with the status that leaves
+//! the run finished or waiting. A failure's words (the engine's `error`) are never passed on.
+
+use std::collections::VecDeque;
+
+use adam_engine::adam_runtime::{
+    RunEvent, StepEvent, StepKind as EngineStepKind, StepState as EngineStepState,
+};
+use adam_engine::{EngineEvent, RunEvents, RunInfo, RunState};
+use futures::StreamExt as _;
+use orch_core::{
+    AgentTaskState, AgentUpdate, LiveChunk, LiveEnd, LiveKind, MessagePurpose, StepKind,
+    StepOutput, StepReport, StepState, bound_reasoning,
+};
+use orch_ports::{AgentEnvelope, AgentError, AgentStream, IdemKey};
+
+use super::{Inner, engine_error};
+
+/// How many reasoning streams are collected at once; the oldest is dropped past it.
+const MAX_OPEN_REASONING: usize = 4;
+
+/// A stream's text as its pieces built it. A piece that leaves a gap marks it lost: the whole is then
+/// not known.
+#[derive(Debug)]
+pub(crate) struct Collected {
+    id: String,
+    text: String,
+    next: u64,
+    lost: bool,
+}
+
+impl Collected {
+    fn new(id: &str) -> Self {
+        Self {
+            id: id.to_owned(),
+            text: String::new(),
+            next: 0,
+            lost: false,
+        }
+    }
+
+    /// Adds the piece at `offset`: what extends the text is kept, an overlap is trimmed, a gap
+    /// marks the text lost.
+    pub(crate) fn add(&mut self, offset: u64, piece: &str) {
+        let len = piece.len() as u64;
+        if offset > self.next {
+            self.lost = true;
+            return;
+        }
+        let skip = usize::try_from(self.next - offset).unwrap_or(usize::MAX);
+        if skip >= piece.len() {
+            return;
+        }
+        match piece.get(skip..) {
+            Some(rest) => {
+                self.text.push_str(rest);
+                self.next = offset + len;
+            }
+            None => self.lost = true,
+        }
+    }
+}
+
+/// The state of one stream of envelopes.
+struct Follow {
+    inner: std::sync::Arc<Inner>,
+    events: RunEvents,
+    run: String,
+    conversation: String,
+    queue: VecDeque<Result<AgentEnvelope, AgentError>>,
+    ended: bool,
+    /// The reply stream that is being written.
+    reply: Option<Collected>,
+    /// The last reply whose stream ended whole and that no envelope said yet: working text, or the
+    /// answer when the run ends with it.
+    words: Option<Collected>,
+    reasoning: Vec<Collected>,
+    /// Held while the stream lives (the host's [`RunFollower`](super::RunFollower)).
+    _guard: Option<Box<dyn Send>>,
+}
+
+fn envelope(run: &str, conversation: &str, key: IdemKey) -> AgentEnvelope {
+    AgentEnvelope {
+        task_id: run.to_owned(),
+        context_id: conversation.to_owned(),
+        task_state: None,
+        revision: None,
+        key,
+        update: None,
+        live: None,
+    }
+}
+
+const fn task_state(state: RunState) -> AgentTaskState {
+    match state {
+        RunState::Submitted => AgentTaskState::Submitted,
+        RunState::Waiting | RunState::AwaitingApproval => AgentTaskState::InputRequired,
+        RunState::Done => AgentTaskState::Completed,
+        RunState::Failed => AgentTaskState::Failed,
+        RunState::Cancelled => AgentTaskState::Canceled,
+        // `Working`, and a state a later engine adds: it is not an end.
+        _ => AgentTaskState::Working,
+    }
+}
+
+const fn slug(state: AgentTaskState) -> &'static str {
+    match state {
+        AgentTaskState::Submitted => "submitted",
+        AgentTaskState::Working => "working",
+        AgentTaskState::InputRequired => "input_required",
+        AgentTaskState::AuthRequired => "auth_required",
+        AgentTaskState::Completed => "completed",
+        AgentTaskState::Failed => "failed",
+        AgentTaskState::Canceled => "canceled",
+        AgentTaskState::Rejected => "rejected",
+    }
+}
+
+/// The run's words for its state: the answer of a finished run, the question of a waiting one. A
+/// failure says none.
+fn words_of(info: &RunInfo) -> Option<String> {
+    match info.state {
+        RunState::Done => info.output.clone(),
+        RunState::Waiting | RunState::AwaitingApproval => info.question.clone(),
+        _ => None,
+    }
+}
+
+/// The run's state as one envelope.
+pub(crate) fn status(info: &RunInfo) -> AgentEnvelope {
+    let run = info.run.0.to_string();
+    let state = task_state(info.state);
+    let mut env = envelope(
+        &run,
+        info.conversation.as_str(),
+        IdemKey::Turn(format!("{run}:status:{}", slug(state))),
+    );
+    env.task_state = Some(state);
+    if state != AgentTaskState::Submitted {
+        env.update = Some(AgentUpdate::Status {
+            state,
+            detail: words_of(info),
+            tier: None,
+        });
+    }
+    env
+}
+
+/// The envelope that names a run this send started.
+pub(crate) fn submitted(run: &str, conversation: &str) -> AgentEnvelope {
+    let mut env = envelope(
+        run,
+        conversation,
+        IdemKey::Turn(format!("{run}:status:submitted")),
+    );
+    env.task_state = Some(AgentTaskState::Submitted);
+    env
+}
+
+fn step_kind(kind: EngineStepKind) -> StepKind {
+    match kind {
+        EngineStepKind::Subagent => StepKind::Subagent,
+        EngineStepKind::Command => StepKind::Command,
+        EngineStepKind::Message => StepKind::Message,
+        // `Tool`, and a kind a later engine adds
+        _ => StepKind::Tool,
+    }
+}
+
+fn step_state(state: EngineStepState) -> StepState {
+    match state {
+        EngineStepState::Running => StepState::Running,
+        EngineStepState::Waiting => StepState::Waiting,
+        EngineStepState::Completed => StepState::Completed,
+        EngineStepState::Failed => StepState::Failed,
+        // `Canceled`, and a state a later engine adds: an end that is no success
+        _ => StepState::Canceled,
+    }
+}
+
+/// A step as the port reports it: its ids made the run's own, as the A2A mapping makes them.
+pub(crate) fn step(run: &str, conversation: &str, step: StepEvent) -> AgentEnvelope {
+    let state = step_state(step.state);
+    let mut env = envelope(
+        run,
+        conversation,
+        IdemKey::Turn(format!("{run}:step:{}:{}", step.id, state.as_str())),
+    );
+    env.update = Some(AgentUpdate::Step(StepReport {
+        id: format!("{run}/{}", step.id),
+        parent: step.parent.map(|parent| format!("{run}/{parent}")),
+        kind: step_kind(step.kind),
+        label: step.label,
+        state,
+        icon: step.icon.map(|icon| icon.as_str().to_owned()),
+        detail: step.detail,
+        input: step.input,
+        output: step.output.map(|output| StepOutput {
+            text: output.text,
+            truncated: output.truncated,
+            bytes: output.bytes,
+            error: output.error,
+        }),
+    }));
+    env
+}
+
+impl Follow {
+    fn push(&mut self, env: AgentEnvelope) {
+        self.queue.push_back(Ok(env));
+    }
+
+    fn fail(&mut self, error: AgentError) {
+        self.ended = true;
+        self.queue.push_back(Err(error));
+    }
+
+    /// The whole text of a reply stream, as a message.
+    fn message(&mut self, words: Collected, text: String, purpose: MessagePurpose) {
+        let mut env = envelope(
+            &self.run,
+            &self.conversation,
+            IdemKey::Task(format!("a2a:msg:{}", words.id)),
+        );
+        env.update = Some(AgentUpdate::Message {
+            message_id: words.id,
+            text,
+            is_final: true,
+            purpose: Some(purpose),
+        });
+        self.push(env);
+    }
+
+    /// The reply said whole and not yet logged is working text: more work came after it.
+    fn flush_words(&mut self) {
+        if let Some(words) = self.words.take() {
+            let text = words.text.clone();
+            if !text.trim().is_empty() {
+                self.message(words, text, MessagePurpose::Working);
+            }
+        }
+    }
+
+    /// The run is in `info`'s state. A run that ended or waits ends the stream, its last reply said
+    /// first: as the answer when it is the run's words, as working text otherwise.
+    fn state(&mut self, info: &RunInfo) {
+        let ends = info.state.is_terminal() || info.state.waits_for_the_person();
+        if ends {
+            let said = words_of(info);
+            match (self.words.take(), said.as_deref()) {
+                (Some(words), Some(said)) if words.text.trim() == said.trim() => {
+                    let text = said.to_owned();
+                    self.message(words, text, MessagePurpose::Answer);
+                }
+                (words, _) => {
+                    self.words = words;
+                    self.flush_words();
+                }
+            }
+            self.ended = true;
+        }
+        self.push(status(info));
+    }
+
+    /// Reads the run from the store: what a status, an approval or a lag says to read.
+    async fn read(&mut self) {
+        match self.inner.engine.get(self.inner.run_id(&self.run)).await {
+            Ok(Some(info)) if info.state.is_terminal() => {
+                // The engine's own `Ended` follows and says it, so it is said once.
+            }
+            Ok(Some(info)) => self.state(&info),
+            Ok(None) => self.fail(AgentError::TaskNotFound(self.run.clone())),
+            Err(error) => self.fail(engine_error(error, &self.run)),
+        }
+    }
+
+    fn live(
+        &mut self,
+        stream: String,
+        offset: u64,
+        text: String,
+        last: bool,
+        abandoned: bool,
+        kind: LiveKind,
+    ) {
+        let end = if abandoned {
+            LiveEnd::Abandoned
+        } else if last {
+            LiveEnd::Last
+        } else {
+            LiveEnd::Open
+        };
+        let mut env = envelope(
+            &self.run,
+            &self.conversation,
+            IdemKey::Turn(format!("{}:live:{stream}:{offset}", self.run)),
+        );
+        env.live = Some(LiveChunk {
+            message_id: stream.clone(),
+            offset,
+            text: text.clone(),
+            end,
+            kind,
+        });
+        self.push(env);
+        match kind {
+            LiveKind::Reply => self.reply_piece(stream, offset, &text, end),
+            LiveKind::Reasoning => self.reasoning_piece(stream, offset, &text, end),
+        }
+    }
+
+    fn reply_piece(&mut self, stream: String, offset: u64, text: &str, end: LiveEnd) {
+        if self.reply.as_ref().is_none_or(|reply| reply.id != stream) {
+            // A new reply: the one before it, if it ended whole, was working text.
+            self.flush_words();
+            if offset != 0 {
+                // Joined mid-way: the whole is not known, so it is not logged from here.
+                self.reply = None;
+                return;
+            }
+            self.reply = Some(Collected::new(&stream));
+        }
+        let Some(reply) = self.reply.as_mut() else {
+            return;
+        };
+        reply.add(offset, text);
+        match end {
+            LiveEnd::Open => {}
+            LiveEnd::Last => {
+                if let Some(reply) = self.reply.take().filter(|reply| !reply.lost) {
+                    self.words = Some(reply);
+                }
+            }
+            LiveEnd::Abandoned => self.reply = None,
+        }
+    }
+
+    fn reasoning_piece(&mut self, stream: String, offset: u64, text: &str, end: LiveEnd) {
+        let at = match self.reasoning.iter().position(|c| c.id == stream) {
+            Some(at) => at,
+            None if offset == 0 => {
+                if self.reasoning.len() == MAX_OPEN_REASONING {
+                    self.reasoning.remove(0);
+                }
+                self.reasoning.push(Collected::new(&stream));
+                self.reasoning.len() - 1
+            }
+            // Joined mid-way: the beginning is not held, so the whole is not either.
+            None => return,
+        };
+        self.reasoning[at].add(offset, text);
+        if end == LiveEnd::Open {
+            return;
+        }
+        let done = self.reasoning.remove(at);
+        if done.text.trim().is_empty() {
+            return;
+        }
+        let (text, cut) = bound_reasoning(&done.text);
+        let mut env = envelope(
+            &self.run,
+            &self.conversation,
+            IdemKey::Task(format!("a2a:{}:reasoning:{}", self.run, done.id)),
+        );
+        env.update = Some(AgentUpdate::Reasoning {
+            message_id: done.id,
+            text,
+            truncated: cut || done.lost || end == LiveEnd::Abandoned,
+        });
+        self.push(env);
+    }
+
+    async fn event(&mut self, event: EngineEvent) {
+        match event {
+            EngineEvent::Live(RunEvent::Status { .. }) | EngineEvent::ApprovalAsked(_) => {
+                self.read().await;
+            }
+            EngineEvent::Live(RunEvent::TextDelta {
+                stream,
+                offset,
+                text,
+                last,
+                abandoned,
+            }) => self.live(stream, offset, text, last, abandoned, LiveKind::Reply),
+            EngineEvent::Live(RunEvent::ReasoningDelta {
+                stream,
+                offset,
+                text,
+                last,
+                abandoned,
+            }) => self.live(stream, offset, text, last, abandoned, LiveKind::Reasoning),
+            EngineEvent::Live(RunEvent::Step(event)) => {
+                // Work after the words: they were working text.
+                self.flush_words();
+                let env = step(&self.run, &self.conversation, event);
+                self.push(env);
+            }
+            EngineEvent::Behind { .. } => {
+                // Pieces were lost: no stream open now is known whole.
+                if let Some(reply) = self.reply.as_mut() {
+                    reply.lost = true;
+                }
+                for reasoning in &mut self.reasoning {
+                    reasoning.lost = true;
+                }
+            }
+            EngineEvent::Snapshot(info) => {
+                if !info.state.is_terminal() {
+                    self.state(&info);
+                }
+            }
+            EngineEvent::Ended(info) => self.state(&info),
+            // Usage, artifacts, progress, the resource report and an answered approval say nothing
+            // the port carries for a local agent yet.
+            _ => {}
+        }
+    }
+}
+
+/// Maps the run's events to envelopes until the run ends or waits, or the first error. A run this
+/// send started opens with its `submitted` status, which names the task.
+pub(crate) fn follow(
+    inner: std::sync::Arc<Inner>,
+    events: RunEvents,
+    run: String,
+    conversation: String,
+    started: bool,
+    guard: Option<Box<dyn Send>>,
+) -> AgentStream {
+    let mut queue = VecDeque::new();
+    if started {
+        queue.push_back(Ok(submitted(&run, &conversation)));
+    }
+    let state = Follow {
+        inner,
+        events,
+        run,
+        conversation,
+        queue,
+        ended: false,
+        reply: None,
+        words: None,
+        reasoning: Vec::new(),
+        _guard: guard,
+    };
+    futures::stream::unfold(state, |mut st| async move {
+        loop {
+            if let Some(item) = st.queue.pop_front() {
+                return Some((item, st));
+            }
+            if st.ended {
+                return None;
+            }
+            match st.events.next().await {
+                Some(Ok(event)) => st.event(event).await,
+                Some(Err(error)) => {
+                    let error = engine_error(error, &st.run);
+                    st.fail(error);
+                }
+                None => st.fail(AgentError::protocol(
+                    "the engine's run stream closed before the run ended",
+                )),
+            }
+        }
+    })
+    .boxed()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::Collected;
+
+    #[test]
+    fn pieces_build_the_text_an_overlap_is_trimmed_and_a_gap_is_lost() {
+        let mut text = Collected::new("s");
+        text.add(0, "Hello");
+        text.add(3, "lo, wor");
+        text.add(10, "ld");
+        assert_eq!(text.text, "Hello, world");
+        assert!(!text.lost);
+        text.add(20, "!");
+        assert!(text.lost);
+    }
+
+    #[test]
+    fn an_overlap_that_splits_a_character_is_lost_not_garbled() {
+        let mut text = Collected::new("s");
+        text.add(0, "é");
+        text.add(1, "éa");
+        assert!(text.lost);
+        assert_eq!(text.text, "é");
+    }
+}

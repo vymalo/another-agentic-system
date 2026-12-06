@@ -1,8 +1,10 @@
 # orch-agent-adam
 
-Local agents for the orchestrator ([ADR 0015](../../../docs/architecture/09-architecture-decisions.md)):
-`AgentClient` over adam-rs agents hosted in the orchestrator's own process, with their journal in the
-orchestrator's Postgres.
+Local agents for the orchestrator: `AgentClient` over adam-rs agents in the orchestrator's own process. The
+**server build** (feature `server`, [ADR 0015](../../../docs/architecture/09-architecture-decisions.md), the
+binary's `agent-local`) hosts adam-rs's runtime with its journal in the orchestrator's Postgres. The **embedded
+build** (feature `embedded`, ADR 0076 decision 5) is the port over an application's `adam-engine` on adam's SQLite
+store: [the embedded build](embedded.md). No default feature: a consumer names the build it links.
 
 ## Where it sits
 
@@ -47,7 +49,7 @@ let stop = CancellationToken::new();
 tokio::spawn(async move { agents.run(stop).await });
 ```
 
-## How the client behaves
+## How the server build's client behaves
 
 * **Endpoints.** It serves `AgentTransport::Local` only: an A2A endpoint is `Unsupported`; a local endpoint of a
   kind this process does not host is `Unreachable` (transient: another process may host it).
@@ -73,8 +75,10 @@ tokio::spawn(async move { agents.run(stop).await });
 
 | Feature | Default | Effect |
 |---|---|---|
-| `embedded` | no | Pulls `adam-engine` and `adam-store-sqlite` (one `libsqlite3-sys`) for the embedded build (ADR 0076, ADR 0015). `LocalAgents::sqlite(path, opts, kinds)` runs the same runtime over a SQLite journal (tables prefixed `orch_agent_`, polling instead of `NOTIFY`); test `tests/embedded.rs`; `tests/parity.rs` runs one echo run through the in-process client and through the A2A HTTP adapter against the same runtime served by `adam-a2a`, and asserts equal envelopes (task, context and message ids named by place). Driving `adam-engine` itself is the next part |
-| `testkit` | no | `testkit::{LocalFixture, LocalWorld, LocalInstance, scripted_endpoint, SCRIPTED}`: a scripted adam agent (words `echo`, `ask`, `gate`, `slow`, `fail`), the `AgentFixture` of the conformance suite, processes that share one journal (in memory, a private schema of the test database, or the database a URL names: `LocalWorld::postgres_over(url)`, and `postgres_direct_over(url, direct_url)` behind a pooler) and can be killed; `LocalWorld::url()` and `pool(name, max)` (a `deadpool_postgres::Pool`) for a test that looks at the tables and channels. Enable as a **dev-dependency** feature. It also exposes `LocalAgents::task_backend(kind)`, so a test can serve a hosted kind over A2A HTTP |
+| `server` | no | `LocalAgents`, `LocalAgentClient`, `LocalKind`, `LocalOptions`, `PoolTuning`, `LocalAgentsError`, `TABLE_PREFIX`: adam-rs's runtime, its Postgres store and notifier, `orch-a2a-mapping` and `orch-pg-connect`. The binary's `agent-local` turns it on |
+| `embedded` | no | `EngineAgentClient`, `host_tools` and their traits, `adam_engine` and `adam_store_sqlite` re-exported (one `libsqlite3-sys`). No Postgres, no HTTP server: `tools/embedded-deps/check.sh orch-agent-adam embedded` fails CI when its normal tree holds one |
+| `mcp` | no | `embedded` and `adam-engine/mcp`: the engine's MCP client (`EngineBuilder::mcp_policy`), and with the host's `allow_stdio` the spawning of local processes. Off for a phone build |
+| `testkit` | no | Implies `server`. `testkit::{LocalFixture, LocalWorld, LocalInstance, scripted_endpoint, SCRIPTED}`: a scripted adam agent (words `echo`, `ask`, `gate`, `slow`, `fail`), the `AgentFixture` of the conformance suite, processes that share one journal (in memory, a private schema of the test database, or the database a URL names: `LocalWorld::postgres_over(url)`, and `postgres_direct_over(url, direct_url)` behind a pooler) and can be killed; `LocalWorld::url()` and `pool(name, max)` (a `deadpool_postgres::Pool`) for a test that looks at the tables and channels. Enable as a **dev-dependency** feature. It also exposes `LocalAgents::task_backend(kind)`, so a test can serve a hosted kind over A2A HTTP |
 
 The crate reads no environment variable (adam-rs's `PgNotify` would read `NOTIFY_LOCAL_ONLY`; this crate sets it); the binary maps `AGENT_LOCAL_CONCURRENCY` and `OUTBOX_LEASE_SECS` onto
 `LocalOptions`. The Postgres tests use `ORCH_TEST_DATABASE_URL` and skip without it. `tests/direct.rs` (issue 290) proves the routing of `connect` with a direct URL from the database's side (two URLs whose sessions are named by `application_name`; an event trigger records the session of every DDL statement: the tables are made by the direct pool; `pg_stat_activity`: one session listens and it is the direct one; an echo run completes), with or without a pooler (`ORCH_TEST_DIRECT_DATABASE_URL`). The other suites of this crate isolate by a schema (`search_path`), which a pooler cannot carry, so they run only against Postgres itself; behind a pooler the journal is exercised by the binary's `tests/local.rs` and by `orch-e2e`, whose `LocalWorld` then has a direct URL too (`LocalWorld::postgres_direct_over`).
@@ -94,7 +98,17 @@ The crate reads no environment variable (adam-rs's `PgNotify` would read `NOTIFY
   not parse, or a database that cannot be reached, is a transient error that holds neither the string nor its
   password; in a child process with `PGPASSWORD` set, a URL with no password is refused as `Invalid` (the notifier's
   listener would not get it), naming the password and never its value, and a URL that names one is taken.
-* Unit tests in `src/`: the echo agent and its starter agree, the error class table, and a store's or a worker's
+* `tests/engine.rs` (`embedded`; no database, no network): an `EngineAgentClient` over an engine on adam's SQLite store
+  and adam's scripted model (`adam_model::MockModel`). The card lists the profiles' models and `steer/v1`; a
+  message's reasoning and answer give the live and whole envelopes under the A2A mapping's keys, the picked model
+  reaches the model, and a poll says the same end; a host tool waits for the person's approval, runs after the next
+  message's yes with the root run id, and its step is reported; the run follower is told the run and the thread; a
+  waiting run is cancelled and a steer into it is then refused; an effort, an unknown model and a release are refused
+  and nothing reaches the model.
+* `tests/parity.rs` (`server`): one echo run through the in-process client and through the A2A HTTP adapter against
+  the same runtime (in memory) served by `adam-a2a`, with equal envelopes (task, context and message ids named by
+  place).
+* Unit tests in `src/`: the pieces of a stream build its text (an overlap trimmed, a gap lost), the echo agent and its starter agree, the error class table, and a store's or a worker's
   driver error kept as words with its class.
 * `tests/chat_first_request.rs` (no database, no network): the `chat` folder of `dev/agents/chat/agent` is loaded with
   adam-rs's own folder loader, assembled with the screen's tools and a scripted model, and its **first model

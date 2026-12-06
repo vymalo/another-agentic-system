@@ -260,30 +260,6 @@ fn hosted_scripted(shared: Arc<Shared>, instance: String) -> Hosted {
     )
 }
 
-impl LocalAgents {
-    /// The scripted agent on the SQLite file at `path` (the embedded build), migrated. For the
-    /// kill-and-resume example and its test: one process writes the file.
-    #[cfg(feature = "embedded")]
-    pub async fn sqlite_scripted(
-        path: impl AsRef<std::path::Path>,
-        opts: LocalOptions,
-    ) -> Result<Self, LocalAgentsError> {
-        let store = adam_store_sqlite::SqliteStore::open(path)
-            .and_then(|store| store.with_table_prefix(crate::TABLE_PREFIX))
-            .map_err(LocalAgentsError::store)?;
-        let hosted = vec![hosted_scripted(Shared::new(), opts.instance_id.clone())];
-        let agents = LocalAgents::assemble(
-            Arc::new(store),
-            None,
-            BroadcastSink::default(),
-            opts,
-            hosted,
-        );
-        agents.migrate().await?;
-        Ok(agents)
-    }
-}
-
 /// An endpoint of the scripted agent, as the configuration key `id` names it.
 pub fn scripted_endpoint(id: &str) -> AgentEndpoint {
     AgentEndpoint::local(AgentId::new(id), SCRIPTED)
