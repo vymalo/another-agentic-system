@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.24.0](https://github.com/vymalo/another-agentic-system/compare/v0.23.0...v0.24.0) (2026-12-06)
+
+
+### Features
+
+* **api:** routes to upload, read and delete a person's files (S4) ([#877](https://github.com/vymalo/another-agentic-system/issues/877)) ([673b773](https://github.com/vymalo/another-agentic-system/commit/673b7733970840e343b78d6f844e86a855e5f5ff))
+* **embed:** a message carries parts and the application supplies its files (S8) ([#880](https://github.com/vymalo/another-agentic-system/issues/880)) ([1721004](https://github.com/vymalo/another-agentic-system/commit/172100488746e82b671cf7886b8ed50ea964f101))
+* **orchestrator:** the application takes the parts of a message (S6) ([#879](https://github.com/vymalo/another-agentic-system/issues/879)) ([e36f34c](https://github.com/vymalo/another-agentic-system/commit/e36f34cff67dd494eb8d49cfb56b1f7cab77a67a))
+* **orchestrator:** the chat surface takes the parts of a message (S7) ([#881](https://github.com/vymalo/another-agentic-system/issues/881)) ([3e8b54e](https://github.com/vymalo/another-agentic-system/commit/3e8b54e9c5e17342ffa18d937364ee7117403771))
+
+
+### Continuous Integration
+
+* **coder-e2e:** keep container logs and health records for the failure dump ([#876](https://github.com/vymalo/another-agentic-system/issues/876)) ([393e88e](https://github.com/vymalo/another-agentic-system/commit/393e88e419a373310d076e11382969cc05da5614))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-673b773 ([979be36](https://github.com/vymalo/another-agentic-system/commit/979be36cd4e1fa77e824a126c26aa028f82f78d0))
+
 ## [0.23.0](https://github.com/vymalo/another-agentic-system/compare/v0.22.0...v0.23.0) (2026-12-06)
 
 
