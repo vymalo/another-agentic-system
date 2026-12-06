@@ -75,6 +75,20 @@ spec:
           annotations:
             summary: "The orchestrator takes too long before it calls an agent"
             description: {{ "The 99th percentile of the time before an agent is called in namespace {{ $labels.namespace }} is {{ $value }} seconds (from the request's row being made to the call going out). Scale out first (ADR 0127)." | quote }}
+        {{- if $a.cpuThrottling.enabled }}
+        # NOT a metric of the orchestrator: cAdvisor's, through the kubelet (unverified here). Per pod, so one throttled replica shows.
+        - alert: AgenticCpuThrottled
+          expr: |-
+            sum by (namespace, pod) (rate(container_cpu_cfs_throttled_periods_total{namespace="{{ .Release.Namespace }}", container="orchestrator"}[5m]))
+              / (sum by (namespace, pod) (rate(container_cpu_cfs_periods_total{namespace="{{ .Release.Namespace }}", container="orchestrator"}[5m])) > 0)
+              >= {{ $a.cpuThrottling.threshold }}
+          for: {{ $a.cpuThrottling.for | quote }}
+          labels:
+            severity: warning
+          annotations:
+            summary: "An orchestrator pod is CPU throttled"
+            description: {{ "{{ $value | humanizePercentage }} of the CPU periods of pod {{ $labels.pod }} in namespace {{ $labels.namespace }} were throttled. Scale out first (ADR 0127)." | quote }}
+        {{- end }}
         {{- if $a.runPodQuota.enabled }}
         # NOT a metric of the orchestrator: `kube_resourcequota` is the cluster's, as kube-state-metrics names it (unverified here).
         # `max by` drops the `type` label, so that the two sides match, and counts a quota once however many exporters report it.
