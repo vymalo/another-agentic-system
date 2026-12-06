@@ -1116,6 +1116,12 @@ alerts:
   dbPool:
     threshold: 0.9
     for: 10m
+  # The orchestrator's own time per event of an agent's stream (ADR 0127): the 99th percentile of `orch_hop_added_seconds{phase="event"}` over 5 minutes,
+  # over all replicas, above `seconds` (above 0, at most 10), held for `for`. The owner's question of direct access opens when it holds at the daily
+  # peak hour for 7 days in a row (that review is by eye, from this alert's history).
+  hopEvent:
+    seconds: 0.05
+    for: 15m
   # The run pods' ResourceQuota (the coder chart's, not this one's). NOT a metric of the orchestrator: it needs an exporter of `kube_resourcequota`
   # (kube-state-metrics; unverified here), so it has a switch of its own. `namespace` is where the run pods' quota is, required when on (without it
   # the rule would watch every quota of the cluster). `resource` is the quota's resource name as the exporter labels it (`pods`, `requests.cpu`,
