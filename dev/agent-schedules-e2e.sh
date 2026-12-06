@@ -17,7 +17,7 @@
 #   * FIRING: within FIRE_WAIT seconds the agent's schedule has a `threadId`, and that thread holds the prompt with the origin
 #     `schedule` and the agent's answer `scheduled run complete`;
 #   * NOBODY ELSE: the other person lists none and gets 404 for a read and a delete;
-#   * DELETE: 204 for the owner (the agent is asked first), then 404.
+#   * DELETE: 200 for the owner (the agent is asked first), then 404.
 #
 # Environment: BASE_URL (the compose `edge`), OWNER_EMAIL, OTHER_EMAIL, FIRE_WAIT (default 90: the worker reads the agent every 30 s).
 # Needs curl and jq. Run by CI with the other scenarios (dev/e2e-all.sh). Not run where Docker Hub is rate limited.
@@ -76,21 +76,26 @@ run=$(printf '%s%s' "$$" "$(date +%s)" | tr '0-9' 'a-j')
 prompt="agent scheduled hello $run"
 
 echo "== offered"
-expect "create at the agent: status" "$(call "$owner" createSchedule body="$(mk mock-schedules "$prompt")")" 200
+expect "create at the agent: status" "$(call "$owner" createSchedule body:="$(mk mock-schedules "$prompt")")" 200
 agent_id=$(field '.id')
 expect "kept by the agent" "$(field '.source')" agent
 expect "no thread yet" "$(field '.threadId')" ""
-expect "explicit orchestrator: status" "$(call "$owner" createSchedule body="$(mk mock-schedules "own $run" orchestrator)")" 200
+expect "explicit orchestrator: status" "$(call "$owner" createSchedule body:="$(mk mock-schedules "own $run" orchestrator)")" 200
 expect "kept here" "$(field '.source')" orchestrator
 expect "has a next due" "$(field '.nextDue | type')" string
 expect "the list has both" "$(call "$owner" listSchedules >/dev/null; field '.held')" 2
 
 echo "== not offered"
-expect "source agent for a card without the extension: status" "$(call "$owner" createSchedule body="$(mk chat "$prompt" agent)")" 422
+expect "source agent for a card without the extension: status" "$(call "$owner" createSchedule body:="$(mk chat "$prompt" agent)")" 422
 expect "code" "$(field '.message' | sed 's/:.*//')" agent_schedules_not_offered
 expect "nothing more stored" "$(call "$owner" listSchedules >/dev/null; field '.held')" 2
-expect "plain agent gets the orchestrator's: status" "$(call "$owner" createSchedule body="$(mk chat "chat $run")")" 200
+expect "plain agent gets the orchestrator's: status" "$(call "$owner" createSchedule body:="$(mk chat "chat $run")")" 200
 expect "source of a plain agent" "$(field '.source')" orchestrator
+
+# The history page is AG-UI frames (docs/api/history.md): a message is a `TEXT_MESSAGE_START` and its words are the `delta` of the
+# `TEXT_MESSAGE_CONTENT` events with its `messageId`. This opens a jq array of {role, text}; a caller closes it with `| select(...)] | ...`.
+messages='[.frames[]?.event as $e | select($e.type == "TEXT_MESSAGE_START")
+  | {role: $e.role, text: ([.frames[]?.event | select(.type == "TEXT_MESSAGE_CONTENT" and .messageId == $e.messageId) | .delta] | join(""))}'
 
 echo "== firing"
 thread=""
@@ -105,9 +110,9 @@ done
 if [ -n "$thread" ]; then ok "the agent's firing reached a thread"; else bad "no firing within ${fire_wait}s"; fi
 if [ -n "$thread" ]; then
   call "$owner" getThreadHistory threadId="$thread" >/dev/null || true
-  seen=$(jq --arg p "$prompt" '[.. | objects | select(.text? == $p)] | length' "$tmp/body" 2>/dev/null || echo 0)
+  seen=$(jq --arg p "$prompt" "$messages"'| select(.text == $p)] | length' "$tmp/body" 2>/dev/null || echo 0)
   if [ "$seen" -ge 1 ]; then ok "the history has the prompt"; else bad "the prompt is not in the history"; fi
-  answered=$(jq '[.. | objects | select(.text? == "scheduled run complete")] | length' "$tmp/body" 2>/dev/null || echo 0)
+  answered=$(jq "$messages"'| select(.text == "scheduled run complete")] | length' "$tmp/body" 2>/dev/null || echo 0)
   if [ "$answered" -ge 1 ]; then ok "the history has the agent's answer"; else bad "the answer is not in the history"; fi
 fi
 
@@ -117,7 +122,7 @@ expect "read" "$(call "$other" getSchedule scheduleId="$agent_id")" 404
 expect "delete" "$(call "$other" deleteSchedule scheduleId="$agent_id")" 404
 
 echo "== delete"
-expect "delete: status" "$(call "$owner" deleteSchedule scheduleId="$agent_id")" 204
+expect "delete: status" "$(call "$owner" deleteSchedule scheduleId="$agent_id")" 200
 expect "then 404" "$(call "$owner" getSchedule scheduleId="$agent_id")" 404
 
 exit "$fail"

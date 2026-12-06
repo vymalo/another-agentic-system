@@ -233,6 +233,41 @@ fn a_scheduled_user_message_shows_its_origin_in_its_start_metadata() {
     assert!(chat["metadata"].get("vymalo.origin").is_none(), "{chat}");
 }
 
+/// What `dev/schedules-e2e.sh` reads in a thread's history (`getThreadHistory`, `frames[].event`): the
+/// fired message is a user `TEXT_MESSAGE_START` whose `metadata["vymalo.origin"]` is `schedule`, and
+/// the prompt is the `delta` of the `TEXT_MESSAGE_CONTENT` with the same `messageId`. The wire has no
+/// `text` member and no `origin` member: a script that looks for those finds nothing.
+#[test]
+fn a_fired_prompt_is_the_delta_of_the_message_its_start_marks_as_a_schedule() {
+    let fired = ev(
+        1,
+        alice(),
+        EventBody::UserMessage(UserMessageData {
+            origin: orch_core::Origin::Schedule,
+            ..UserMessageData::new("scheduled hello")
+        }),
+    );
+    let wire: Vec<serde_json::Value> = support::flatten(&project(std::slice::from_ref(&fired)))
+        .iter()
+        .map(|f| serde_json::to_value(&f.event).unwrap())
+        .collect();
+    let start = wire
+        .iter()
+        .find(|e| e["type"] == "TEXT_MESSAGE_START" && e["role"] == "user")
+        .expect("a user message start");
+    assert_eq!(start["metadata"]["vymalo.origin"], "schedule", "{start}");
+    let content = wire
+        .iter()
+        .find(|e| e["type"] == "TEXT_MESSAGE_CONTENT" && e["messageId"] == start["messageId"])
+        .expect("its content");
+    assert_eq!(content["delta"], "scheduled hello", "{content}");
+    assert!(
+        wire.iter()
+            .all(|e| e.get("text").is_none() && e.get("origin").is_none()),
+        "{wire:?}"
+    );
+}
+
 /// ADR 0061: the access tier a person picked is on the `TEXT_MESSAGE_START` of their message, as
 /// `metadata["vymalo.tier"]`, so a reload and another tab show it. A message that named none has no
 /// such member, and the frames are the ones it always had.

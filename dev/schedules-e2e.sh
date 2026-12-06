@@ -111,6 +111,13 @@ cron_id=$(field '.id')
 expect "list has both" "$(call "$owner" listSchedules >/dev/null; field '.held')" 2
 expect "agent filter" "$(call "$owner" listSchedules agent=researcher >/dev/null; field '.held')" 0
 
+# The history page is AG-UI frames (docs/api/history.md): `frames[].event`. A user message is a `TEXT_MESSAGE_START` (role `user`,
+# `metadata["vymalo.origin"]` set when it was not typed in the chat: `schedule` for a firing) and its words are the `delta` of the
+# `TEXT_MESSAGE_CONTENT` events with the same `messageId`. This opens a jq array of {text, origin}, one per user message; a caller
+# closes it with `| select(...)] | ...`. (Neither `text` nor `origin` is a member of any frame, and `getThread` has no origin.)
+user_prompts='[.frames[]?.event as $e | select($e.type == "TEXT_MESSAGE_START" and $e.role == "user")
+  | {origin: ($e.metadata["vymalo.origin"] // "chat"), text: ([.frames[]?.event | select(.type == "TEXT_MESSAGE_CONTENT" and .messageId == $e.messageId) | .delta] | join(""))}'
+
 echo "== firing"
 thread=""
 i=0
@@ -128,13 +135,14 @@ if [ -n "$thread" ]; then
   seen=0
   while [ "$i" -lt 30 ]; do
     call "$owner" getThreadHistory threadId="$thread" >/dev/null || true
-    seen=$(jq --arg p "$prompt" '[.. | objects | select(.text? == $p)] | length' "$tmp/body" 2>/dev/null || echo 0)
+    seen=$(jq --arg p "$prompt" "$user_prompts"'| select(.text == $p)] | length' "$tmp/body" 2>/dev/null || echo 0)
     [ "$seen" -ge 1 ] && break
     i=$((i + 1))
     sleep 1
   done
   if [ "$seen" -ge 1 ]; then ok "the history has the prompt"; else bad "the prompt is not in the thread's history"; fi
-  expect "marked as a schedule firing" "$(call "$owner" getThread threadId="$thread" >/dev/null; jq -r '[.. | objects | select(.origin? == "schedule")] | length > 0' "$tmp/body")" true
+  marked=$(jq -r --arg p "$prompt" "$user_prompts"'| select(.text == $p and .origin == "schedule")] | length > 0' "$tmp/body" 2>/dev/null || echo false)
+  expect "marked as a schedule firing" "$marked" true
 fi
 
 echo "== the cron one"
