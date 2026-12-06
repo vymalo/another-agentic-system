@@ -1,6 +1,6 @@
 # A person's schedules (v1)
 
-- **Status:** ⚠️ partial · built in the orchestrator (issue #414), with a web screen at `/schedules`. The agent-kept schedules (`source: "agent"`) are tested against a fake agent only. *Verified 2026-12-05*: the application tests `schedules.rs` and the store testkit pass in memory. The Postgres adapter passes the same testkit on Postgres 16. *Unverified*: a deployed stack, an adam-rs agent that serves `schedules/v1` (adam-rs PR 820, merged on 2026-12-05 but not in the image this repository pins), and the end-to-end scenarios `dev/schedules-e2e.sh` and `dev/agent-schedules-e2e.sh`, which only CI runs.
+- **Status:** ⚠️ partial · built in the orchestrator (issue #414), with a web screen at `/schedules`. The agent-kept schedules (`source: "agent"`) are tested against a fake agent only. *Verified 2026-12-05*: the application tests `schedules.rs` and the store testkit pass in memory. The Postgres adapter passes the same testkit on Postgres 16. *Unverified*: a deployed stack, and an adam-rs agent that serves `schedules/v1` (adam-rs PR 820, merged on 2026-12-05 but not in the image this repository pins). Only CI runs the end-to-end scenarios `dev/schedules-e2e.sh` and `dev/agent-schedules-e2e.sh`.
 - **What it covers:** the four routes `listSchedules`, `createSchedule`, `getSchedule` and `deleteSchedule` (`/api/schedules`).
 - **Words:** MUST, SHOULD and MAY are used as in RFC 2119.
 
