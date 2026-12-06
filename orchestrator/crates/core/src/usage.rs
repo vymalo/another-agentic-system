@@ -329,6 +329,9 @@ pub struct UsageCall {
     pub tokens: TokenCounts,
     /// The model's context window in tokens, as the deployment configured it.
     pub context_window: Option<u64>,
+    /// The id the model gateway's ledger bills the call under (`billingId` of the report), when the
+    /// agent says. A label that does not pass the door is left out, never a reason to drop the call.
+    pub billing_id: Option<String>,
 }
 
 impl UsageCall {
@@ -348,6 +351,8 @@ impl UsageCall {
             model,
             tokens: TokenCounts::parse(entry)?,
             context_window: optional_count(entry, "contextWindow")?,
+            // read apart, as the sandbox is: a fault in the newer member never loses the tokens
+            billing_id: label(entry, "billingId").ok().flatten(),
         };
         report.check()?;
         Ok(report)
@@ -368,6 +373,13 @@ impl UsageCall {
         }
         if let Some(step) = &self.step
             && !is_label(step, MAX_STEP_ID_BYTES)
+        {
+            return Err(UsageInvalid::BadText);
+        }
+        if self
+            .billing_id
+            .as_deref()
+            .is_some_and(|id| !is_label(id, MAX_USAGE_LABEL_BYTES))
         {
             return Err(UsageInvalid::BadText);
         }
@@ -503,6 +515,11 @@ pub struct ModelUsageData {
     /// The model's context window in tokens, when the deployment configured one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_window: Option<u64>,
+    /// The id the model gateway's ledger bills the call under, so a reader can find what the call
+    /// cost. Omitted when the agent did not say (a call the gateway did not debit) and in every log
+    /// written before the member existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub billing_id: Option<String>,
     /// Whether the usage ledger counts this call (ADR 0065). `false` for a call of a round this
     /// thread only follows, whose tokens its parent's totals hold (ADR 0072); omitted when `true`
     /// and in every log written before the member existed.
@@ -659,6 +676,7 @@ pub(crate) fn record_usage(
                 model: call.model.clone(),
                 tokens: call.tokens,
                 context_window: call.context_window,
+                billing_id: call.billing_id.clone(),
                 counted,
                 client_kind,
             }))
@@ -1284,6 +1302,7 @@ mod tests {
                 ..TokenCounts::default()
             },
             context_window: Some(100),
+            billing_id: None,
             counted: true,
         };
         let wire = serde_json::to_value(&data).unwrap();
@@ -1295,6 +1314,49 @@ mod tests {
         assert_eq!(
             serde_json::from_value::<ModelUsageData>(wire).unwrap(),
             data
+        );
+    }
+
+    #[test]
+    fn a_billing_id_is_kept_when_the_report_has_one_and_omitted_when_not() {
+        let parsed = |extra: Value| {
+            let mut entry = json!({"call": "c1", "model": "m", "inputTokens": 5,
+                                   "outputTokens": 2, "totalTokens": 7});
+            entry
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            UsageCall::parse("t1", &entry).unwrap()
+        };
+        assert_eq!(
+            parsed(json!({"billingId": "b-1"})).billing_id.as_deref(),
+            Some("b-1")
+        );
+        assert_eq!(parsed(json!({})).billing_id, None);
+        // a billing id that does not pass the door is left out; the call and its tokens are taken
+        assert_eq!(
+            parsed(json!({"billingId": "x".repeat(129)})).billing_id,
+            None
+        );
+        assert_eq!(parsed(json!({"billingId": 7})).billing_id, None);
+        assert_eq!(parsed(json!({"billingId": ""})).billing_id, None);
+    }
+
+    #[test]
+    fn an_event_with_a_billing_id_writes_it_in_camel_case() {
+        let mut data: ModelUsageData = serde_json::from_value(json!({
+            "job": 1, "agent": "coder", "task": "t1", "call": "c1", "model": "m",
+            "inputTokens": 5, "outputTokens": 2, "totalTokens": 7, "billingId": "b-1"
+        }))
+        .unwrap();
+        assert_eq!(data.billing_id.as_deref(), Some("b-1"));
+        assert_eq!(serde_json::to_value(&data).unwrap()["billingId"], "b-1");
+        data.billing_id = None;
+        assert!(
+            serde_json::to_value(&data)
+                .unwrap()
+                .get("billingId")
+                .is_none()
         );
     }
 }

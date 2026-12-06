@@ -254,6 +254,7 @@ pub fn usage_update(task: &str, n: usize, step: Option<String>, total: bool) -> 
             model: "m".to_owned(),
             tokens,
             context_window: Some(1000),
+            billing_id: None,
         })
     }
 }

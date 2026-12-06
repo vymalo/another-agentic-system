@@ -60,6 +60,7 @@ fn call_event(
             model: "glm".into(),
             tokens,
             context_window: None,
+            billing_id: None,
             counted: true,
         })),
     }

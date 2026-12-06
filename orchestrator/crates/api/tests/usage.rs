@@ -324,6 +324,7 @@ fn call(when: &str, task: &str, model: &str, tokens: TokenCounts) -> NewEvent {
             model: model.into(),
             tokens,
             context_window: None,
+            billing_id: None,
             counted: true,
         })),
         idempotency_key: None,

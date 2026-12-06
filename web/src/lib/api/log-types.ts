@@ -173,6 +173,8 @@ export type EventData = {
   cachedInputTokens?: TokenCount;
   cacheWriteInputTokens?: TokenCount;
   contextWindow?: TokenCount;
+  /** The id the model gateway's ledger bills the call under; omitted when the call was not debited. */
+  billingId?: string;
   totals?: {
     provider?: string;
     model: string;

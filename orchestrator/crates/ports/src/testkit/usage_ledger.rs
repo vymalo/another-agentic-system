@@ -112,6 +112,7 @@ fn call_at(when: Timestamp, agent: &str, task: &str, id: &str, tokens: TokenCoun
             model: "glm".into(),
             tokens,
             context_window: None,
+            billing_id: None,
             counted: true,
         })),
         idempotency_key: Some(format!("usage:{agent}:{task}:{id}")),
