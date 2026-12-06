@@ -46,13 +46,14 @@ Other code reaches the files too:
 ## The parts of a message
 
 `App::submit` (an `Input::UserMessage` with `parts`) and `create_thread_as` (`Inbound.parts`, a new field: use
-`..Inbound::default()`) take a message's data and file parts (ADR 0128, amended). Before anything is written they hold the
-limits of `check_parts` (16 parts, 10 files, 10 MiB a file, 100 MiB a message), then look up each file under **the sender's own
-account and the message's thread** (`check_message_parts`). A file of another account, a file of another thread and a file that
-never was all give one `AppError::Unprocessable` with one text, so the answer says nothing of what exists. A file that is the
-sender's but not the size or type the message says is `AppError::Invalid`. A deployment with no store refuses a file
-(`AppError::Attachment`) and still takes data. The key is built from `UserId::as_str()` (trimmed, lower-cased), as the file
-routes build it.
+`..Inbound::default()`) take a message's data and file parts (ADR 0128, amended). Nothing is written until the parts pass two
+checks. First the limits of `check_parts`: 16 parts, 10 files, 10 MiB a file, 100 MiB a message. Then a lookup of each file
+under **the sender's own account and the message's thread** (`check_message_parts`).
+
+A file of another account, a file of another thread and a file that never existed give one `AppError::Unprocessable` with one
+text. The answer says nothing of what exists. A file that is the sender's but not the size or type the message says is
+`AppError::Invalid`. A deployment with no store refuses a file (`AppError::Attachment`) and still takes data. The key is built
+from `UserId::as_str()` (trimmed, lower-cased), as the file routes build it.
 
 The dispatcher turns the parts of a delegation or a steer into `SendRequest.data` and `.files` (`SendFile.file_id` is
 `file-<thread>-<sha256>`), in order, none dropped. `Input::Redeliver` carries them, so a redelivered or adopted message keeps
