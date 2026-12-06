@@ -84,7 +84,7 @@ prompt="scheduled hello $run"
 
 echo "== refusals"
 refuse() { # refuse DESCRIPTION CODE AT BODY
-  expect "$1: status" "$(call "$owner" createSchedule body="$4")" 422
+  expect "$1: status" "$(call "$owner" createSchedule body:="$4")" 422
   expect "$1: code" "$(field '.message' | sed 's/:.*//')" "$2"
 }
 mk() { # mk AGENT PROMPT TIMETABLE-JSON
@@ -101,12 +101,12 @@ expect "nothing stored" "$(call "$owner" listSchedules >/dev/null; field '.held'
 
 echo "== create"
 at=$(date -u -d '+8 seconds' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+8S +%Y-%m-%dT%H:%M:%SZ)
-expect "create at: status" "$(call "$owner" createSchedule body="$(mk chat "$prompt" "{\"kind\":\"at\",\"at\":\"$at\"}")")" 200
+expect "create at: status" "$(call "$owner" createSchedule body:="$(mk chat "$prompt" "{\"kind\":\"at\",\"at\":\"$at\"}")")" 200
 at_id=$(field '.id')
 expect "source" "$(field '.source')" orchestrator
 expect "has a next due" "$(field '.nextDue | type')" string
 expect "no thread yet" "$(field '.threadId')" ""
-expect "create cron: status" "$(call "$owner" createSchedule body="$(mk chat "daily $run" "$cron")")" 200
+expect "create cron: status" "$(call "$owner" createSchedule body:="$(mk chat "daily $run" "$cron")")" 200
 cron_id=$(field '.id')
 expect "list has both" "$(call "$owner" listSchedules >/dev/null; field '.held')" 2
 expect "agent filter" "$(call "$owner" listSchedules agent=researcher >/dev/null; field '.held')" 0
