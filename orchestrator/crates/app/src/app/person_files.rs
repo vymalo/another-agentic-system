@@ -132,6 +132,34 @@ impl<P: Ports> App<P> {
         Ok(())
     }
 
+    /// The file part for the caller's own file `file_id`, read from what the store keeps of it
+    /// (ADR 0128). The id must name `thread`; a file of another thread, of another account or
+    /// none at all is the one refusal [`NOT_YOUR_FILE`].
+    pub(crate) async fn file_part(
+        &self,
+        user: &UserId,
+        thread: ThreadId,
+        file_id: &FileId,
+    ) -> Result<MessagePart, AppError> {
+        if file_id.thread() != thread {
+            return Err(AppError::Unprocessable(NOT_YOUR_FILE.to_owned()));
+        }
+        let key = PersonFileKey::new(account_of(user), *file_id);
+        let kept = self
+            .ports
+            .files()
+            .head(&key)
+            .await
+            .map_err(port_error)?
+            .ok_or_else(|| AppError::Unprocessable(NOT_YOUR_FILE.to_owned()))?;
+        Ok(MessagePart::File {
+            sha256: file_id.sha256_hex(),
+            size: kept.size,
+            media_type: kept.media_type,
+            filename: kept.filename,
+        })
+    }
+
     /// Keeps a person's file for `thread` in their own files and answers its id
     /// (`POST /api/files/{thread}`).
     ///

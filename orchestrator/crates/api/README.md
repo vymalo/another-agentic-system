@@ -58,6 +58,10 @@ envelope is a `403`, any other client's envelope that is not the request's is dr
 `ApiConfig::catalog` mounts it beside the identity layer, never under it. `Catalog::new` runs the rules (no operator path, no
 credentials, no fragment, no query on an anchor) and names the key, never the value. `None` mounts no route.
 
+## Parts of a message
+
+`AppError::Attachment(AttachmentRefusal::PartsOff)` is a `422` with the code `parts_unavailable` and no `Retry-After`: the same run is refused until `chat.parts` is switched on ([`message-parts-v1.md`](../../../docs/api/message-parts-v1.md)). `GET /api/agents` lists `inputModes` for an agent whose card lists `file-refs/v1`. `src/problem.rs` holds the mapping.
+
 ## The agents' listener
 
 `agent_router(surfaces)` builds the router of the agents' own port (`server.agentListener`,

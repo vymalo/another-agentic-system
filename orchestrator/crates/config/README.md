@@ -59,6 +59,12 @@ They are:
 
 The same test asserts that the `ui` section reaches no secret reference.
 
+## The `chat` section
+
+`Chat` is the optional `chat` section (ADR 0128, [`config.md`](../../../docs/api/config/agents.md)). `chat.parts` is `false` by
+default: a run that names the parts of a message is refused until it is `true`. `tests/config.rs` holds the default and the
+closed shape.
+
 ## The `catalog` section
 
 `Catalog`, `CatalogApi` and `CatalogLink` are the optional `catalog` section ([ADR 0117](../../../docs/architecture/09-architecture-decisions.md),

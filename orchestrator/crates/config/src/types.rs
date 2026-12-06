@@ -166,6 +166,9 @@ pub struct Config {
     /// What the web is told (`GET /api/config`).
     #[serde(default)]
     pub ui: Ui,
+    /// What the chat surface takes of a person's message beyond its words (ADR 0128).
+    #[serde(default)]
+    pub chat: Chat,
     /// The thread tools: the endpoint agents call back, and the key of its tokens.
     #[serde(default)]
     pub thread_tools: ThreadTools,
@@ -1273,6 +1276,18 @@ impl Default for GateCi {
             timeout_secs: default_ci_timeout_secs(),
         }
     }
+}
+
+/// What the chat surface takes in a message, beyond its words (ADR 0128).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Chat {
+    /// Whether a run may carry the typed parts of a message, `forwardedProps["vymalo.parts"]`: small
+    /// JSON data and the ids of files the person uploaded (default `false`). While it is `false` a
+    /// run that names a part is refused with `422 parts_unavailable` and nothing is written; a run
+    /// that names none is unaffected, and an agent's input modes are listed whatever it says.
+    #[serde(default)]
+    pub parts: bool,
 }
 
 /// What a step records.

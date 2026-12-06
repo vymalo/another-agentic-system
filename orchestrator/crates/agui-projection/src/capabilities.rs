@@ -19,6 +19,26 @@ use orch_core::{
 
 use crate::vocab::RELEASE_CHANNELS_URI;
 
+/// `custom` key of the media types an agent takes in a message (ADR 0128): an array, present only
+/// for an agent whose card lists `file-refs/v1`.
+pub const INPUT_MODES_KEY: &str = "vymalo.inputModes";
+
+/// `custom` key of the limits a message's parts are held to (ADR 0128): present only when the
+/// deployment takes parts (`chat.parts`).
+pub const PART_LIMITS_KEY: &str = "vymalo.partLimits";
+
+/// The owner's limits, from the core's constants, so that the document cannot say another number.
+fn part_limits() -> serde_json::Value {
+    serde_json::json!({
+        "maxParts": orch_core::MAX_PARTS,
+        "maxFiles": orch_core::MAX_FILE_PARTS,
+        "maxDataPartBytes": orch_core::MAX_DATA_PART_BYTES,
+        "maxDataBytes": orch_core::MAX_DATA_BYTES,
+        "maxFileBytes": orch_core::MAX_FILE_BYTES,
+        "maxFilesBytes": orch_core::MAX_FILES_BYTES,
+    })
+}
+
 /// What the live card of an agent says, as far as the document needs it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CardFacts {
@@ -49,6 +69,13 @@ pub struct CardFacts {
     /// Present only when the card lists `child-sessions/v1` with well-formed `params` (ADR 0072):
     /// the helpers a person may start a session with, and how many may be open at once.
     pub child_sessions: Option<ChildSessionsOffer>,
+    /// The card's `defaultInputModes`, present **only when the card lists `file-refs/v1`** (ADR
+    /// 0128): the signal that a person may attach a file to a message for this agent, and which
+    /// types. `None` for an agent that takes no file by id.
+    pub input_modes: Option<Vec<String>>,
+    /// Not the card's: whether the deployment takes the parts of a message (`chat.parts`). When it
+    /// does the document carries the limits a client holds its parts to before it sends them.
+    pub parts: bool,
 }
 
 /// The `AgentCapabilities` of the agent `id` (display name `name`); `card` is `None` when the
@@ -107,6 +134,12 @@ pub fn agent_capabilities(id: &AgentId, name: &str, card: Option<&CardFacts>) ->
         && let Ok(value) = serde_json::to_value(offer)
     {
         custom.insert(CHILD_SESSIONS_EXTENSION.to_owned(), value);
+    }
+    if let Some(modes) = card.and_then(|c| c.input_modes.as_ref()) {
+        custom.insert(INPUT_MODES_KEY.to_owned(), serde_json::json!(modes));
+    }
+    if card.is_some_and(|c| c.parts) {
+        custom.insert(PART_LIMITS_KEY.to_owned(), part_limits());
     }
     let description = card.and_then(|c| c.description.clone());
     AgentCapabilities {

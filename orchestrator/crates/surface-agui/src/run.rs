@@ -16,14 +16,14 @@ use orch_api::{
     ApiError, Problem, PromptIntake, Received, check_prompt_signature, prompt_user_signature,
 };
 use orch_app::{
-    App, AppError, ApplyOutcome, Creation, FirstMessage, GateLayer, Inbound, NewThread,
-    THREAD_GATE_KEY, THREAD_LOCALE_KEY, THREAD_MENTIONS_KEY, THREAD_MODEL_KEY,
-    THREAD_REASONING_KEY, THREAD_TIER_KEY, THREAD_TOOLS_KEY, THREAD_UI_CATALOG_KEY,
-    check_catalog_schemas, locale, mentions, pick, tier,
+    App, AppError, ApplyOutcome, AttachmentRefusal, Creation, FirstMessage, GateLayer, Inbound,
+    NewThread, PartRequest, THREAD_GATE_KEY, THREAD_LOCALE_KEY, THREAD_MENTIONS_KEY,
+    THREAD_MODEL_KEY, THREAD_PARTS_KEY, THREAD_REASONING_KEY, THREAD_TIER_KEY, THREAD_TOOLS_KEY,
+    THREAD_UI_CATALOG_KEY, check_catalog_schemas, locale, mentions, parts, pick, tier,
 };
 use orch_core::{
-    AccessTier, AgentId, AgentTarget, Event, Input, LocaleHint, Mention, ModelPick, Origin,
-    ThreadId, ThreadRecord, UiCatalogData, fork_message, is_fork_at, report,
+    AccessTier, AgentId, AgentTarget, Event, Input, LocaleHint, Mention, MessagePart, ModelPick,
+    Origin, ThreadId, ThreadRecord, UiCatalogData, fork_message, is_fork_at, report,
 };
 use orch_ports::{Clock, Ports, Principal};
 
@@ -69,6 +69,7 @@ pub(crate) async fn run<P: Ports>(
     let locale = locale_request(&input)?;
     let picked = pick_request(&input)?;
     let fork = fork_request(&input, gate.is_some(), &tools)?;
+    let named = parts_request(&input, state.intake.parts, fork.is_some())?;
     let thread = thread_id_of(&input).map_err(|e| input_error(&e))?;
     // A request that names an agent by an alias is about the agent (ADR 0049).
     let agent = state.app.canonical_agent(&AgentId::new(agent_id.as_str()));
@@ -109,6 +110,7 @@ pub(crate) async fn run<P: Ports>(
                 locale: locale.as_ref(),
                 pick: picked.as_ref(),
                 fork,
+                parts: &named,
             },
         )
         .await?
@@ -284,6 +286,43 @@ fn pick_request(input: &RunAgentInput) -> Result<Option<ModelPick>, Problem> {
         .map_err(|e| Problem::bad_request(e.to_string()))
 }
 
+/// The typed parts the run's message carries, `forwardedProps["vymalo.parts"]` (ADR 0128,
+/// [`message-parts-v1`](../../../../docs/api/message-parts-v1.md)): an array of data parts and of file
+/// ids, `null` or absent for none. Like the gate it is read on every run, so one that is not that
+/// shape is a **400** every time, before anything is written. **A run that names a part while
+/// `chat.parts` is off is refused** (**422**, `parts_unavailable`): never dropped, for the person
+/// would think their file was sent. A run that makes a fork is refused the same way (**400**): a
+/// fork's first message holds words only. Whether each file is the person's own for the thread
+/// (**422**) and the limits (**400**) are decided by [`App`] when the message is applied.
+fn parts_request(
+    input: &RunAgentInput,
+    enabled: bool,
+    forks: bool,
+) -> Result<Vec<PartRequest>, ApiError> {
+    let Some(value) = input
+        .forwarded_props
+        .as_ref()
+        .and_then(|props| props.get(THREAD_PARTS_KEY))
+    else {
+        return Ok(Vec::new());
+    };
+    let named = parts::parse(value).map_err(AppError::from)?;
+    if named.is_empty() {
+        return Ok(named);
+    }
+    if !enabled {
+        return Err(AppError::from(AttachmentRefusal::PartsOff).into());
+    }
+    if forks {
+        return Err(Problem::bad_request(format!(
+            "{THREAD_PARTS_KEY} cannot come with {THREAD_FORK_KEY}: a fork's first message holds \
+             words only; send the parts in the message after it"
+        ))
+        .into());
+    }
+    Ok(named)
+}
+
 /// Where the run's thread is cut from, `forwardedProps["vymalo.fork"]` (ADR 0042, decision 8):
 /// `{from, after}`, the thread to fork (a UUID) and an event of the turn to copy up to the end of.
 /// With it the run creates its thread as a fork of `from` and its message is the fork's first,
@@ -347,6 +386,15 @@ fn mentioning(mut input: Input, mentions: &mut Vec<Mention>) -> Input {
         &mut input
     {
         *own = std::mem::take(mentions);
+    }
+    input
+}
+
+/// Gives the typed parts of the run to the first input that is a message, once: they are the
+/// message's own. A Stop & send holds words only, so it is left as it is.
+fn parting(mut input: Input, parts: &mut Vec<MessagePart>) -> Input {
+    if let Input::UserMessage { parts: own, .. } = &mut input {
+        *own = std::mem::take(parts);
     }
     input
 }
@@ -538,6 +586,8 @@ struct Requested<'a> {
     locale: Option<&'a LocaleHint>,
     pick: Option<&'a ModelPick>,
     fork: Option<ForkRun>,
+    /// The typed parts the message carries, as the run named them (ADR 0128).
+    parts: &'a [PartRequest],
 }
 
 /// What the check of a prompt signature needs (ADR 0087): the request as it arrived, which is what
@@ -602,6 +652,7 @@ async fn attempt<P: Ports>(
         locale,
         pick,
         fork,
+        parts: named,
     } = *requested;
     let user = &principal.user;
     let app = &state.app;
@@ -788,6 +839,29 @@ async fn attempt<P: Ports>(
         }));
     }
 
+    // The parts the message carries, as the log keeps them: each file read from the person's own
+    // files of this thread, so a file that is not theirs refuses the run before anything is written.
+    // The message's own words may be retried (the `if` above attached to it); its parts are then
+    // the log's, and are not read again.
+    let mut parted = if named.is_empty() {
+        Vec::new()
+    } else if inputs
+        .iter()
+        .any(|i| matches!(i, Input::UserMessage { .. }))
+    {
+        app.message_parts(principal, thread, named).await?
+    } else {
+        // a Stop & send writes its words and nothing else: the parts would be lost
+        return Err(Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!(
+                "{THREAD_PARTS_KEY} cannot ride a message that stops the run before it: send the \
+                 parts once that run has ended"
+            ),
+        )
+        .into());
+    };
+
     // Something new: apply it, then follow the log from where it landed.
     match known {
         None => {
@@ -857,8 +931,8 @@ async fn attempt<P: Ports>(
                 // (ANR-1429). `None` for a credential that names none, and then no statement.
                 subject: principal.subject.clone(),
                 agent_firing: None,
-                // no surface writes parts yet (ADR 0128)
-                parts: Vec::new(),
+                // read from the person's own files above (ADR 0128)
+                parts: std::mem::take(&mut parted),
             };
             match app
                 .create_thread_as(principal, thread, new, inbound)
@@ -908,6 +982,7 @@ async fn attempt<P: Ports>(
                 let next = tiering(next, &mut tiered);
                 let next = localizing(next, &mut located);
                 let next = picking(next, &mut picked);
+                let next = parting(next, &mut parted);
                 match app.submit(principal, thread, next, key).await? {
                     ApplyOutcome::Applied { events, .. } => {
                         start = start.or_else(|| events.first().map(|e| e.seq));

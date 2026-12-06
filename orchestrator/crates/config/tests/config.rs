@@ -3851,3 +3851,23 @@ fn the_person_the_edge_names_is_the_providers_sub() {
     let text = format!("{MINIMAL}{EDGE}");
     assert!(load(&text, &minimal_env()).is_ok());
 }
+
+#[test]
+fn the_chat_section_takes_no_parts_unless_it_says_so() {
+    // ADR 0128: parts of a message are off until the deployment switches them on
+    let valid = load(MINIMAL, &minimal_env()).unwrap();
+    assert_eq!(valid.config.chat, orch_config::Chat::default());
+    assert!(!valid.config.chat.parts);
+    let on = load(
+        &format!("{MINIMAL}chat: {{ parts: true }}\n"),
+        &minimal_env(),
+    )
+    .unwrap();
+    assert!(on.config.chat.parts);
+    // a key it does not know is refused, naming the key
+    let wrong = lines(load(
+        &format!("{MINIMAL}chat: {{ part: true }}\n"),
+        &minimal_env(),
+    ));
+    assert!(wrong.iter().any(|l| l.contains("chat")), "{wrong:?}");
+}

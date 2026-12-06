@@ -107,6 +107,12 @@ pub struct Intake {
     /// a kept file starts with, in every frame this surface sends. The composer nests the routes
     /// under it.
     pub route_prefix: Arc<str>,
+    /// `chat.parts` (ADR 0128): whether a run may carry the typed parts of a message,
+    /// `forwardedProps["vymalo.parts"]`. `false`, the default, refuses a run that names one with
+    /// `422 parts_unavailable` before anything is written; a run that names none is unaffected.
+    /// Read in every request, never cached, and not about the agents: their input modes are listed
+    /// whatever it says.
+    pub parts: bool,
 }
 
 impl<P: Ports> Clone for State<P> {

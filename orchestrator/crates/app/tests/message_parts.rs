@@ -584,3 +584,104 @@ fn a_replaced_process_adopts_a_message_without_parts_in_a_small_stack() {
 fn a_replaced_process_adopts_a_message_with_parts_in_a_small_stack() {
     on_a_small_stack(true);
 }
+
+#[tokio::test]
+async fn the_parts_a_run_names_are_read_from_the_senders_own_files() {
+    let w = World::new();
+    let app = app_over(&w, MemoryPersonFiles::new());
+    let alice_p = person("alice@example.com");
+    let thread = fresh_id(7);
+    let kept = app
+        .store_person_file(&alice_p, thread, Some("shot.png"), Some("image/png"), PNG)
+        .await
+        .unwrap();
+    let named = [
+        orch_app::PartRequest::Data {
+            media_type: "application/vnd.pages+json".into(),
+            data: json!({"pages": [1]}),
+        },
+        orch_app::PartRequest::File { file_id: kept.id },
+    ];
+    let parts = app.message_parts(&alice_p, thread, &named).await.unwrap();
+    assert_eq!(
+        parts,
+        [
+            MessagePart::Data {
+                media_type: "application/vnd.pages+json".into(),
+                data: json!({"pages": [1]}),
+            },
+            MessagePart::File {
+                sha256: kept.sha256.clone(),
+                size: PNG.len() as u64,
+                media_type: "image/png".into(),
+                filename: Some("shot.png".into()),
+            },
+        ],
+        "what the file is comes from the store, not from the request"
+    );
+}
+
+#[tokio::test]
+async fn a_file_id_of_another_thread_account_or_none_is_one_refusal() {
+    let w = World::new();
+    let app = app_over(&w, MemoryPersonFiles::new());
+    let alice_p = person("alice@example.com");
+    let bob_p = person("bob@example.com");
+    let thread = fresh_id(8);
+    let alices = app
+        .store_person_file(&alice_p, thread, None, Some("text/plain"), NOTE)
+        .await
+        .unwrap();
+    let elsewhere = app
+        .store_person_file(&alice_p, fresh_id(9), None, Some("text/plain"), NOTE)
+        .await
+        .unwrap();
+    let absent = FileId::new(thread, [7; 32]);
+    let mut texts = Vec::new();
+    for (who, id) in [
+        (&bob_p, alices.id),
+        (&alice_p, elsewhere.id),
+        (&alice_p, absent),
+    ] {
+        let error = app
+            .message_parts(who, thread, &[orch_app::PartRequest::File { file_id: id }])
+            .await
+            .unwrap_err();
+        assert!(matches!(error, AppError::Unprocessable(_)), "{error:?}");
+        texts.push(error.to_string());
+    }
+    assert!(texts.windows(2).all(|pair| pair[0] == pair[1]), "{texts:?}");
+}
+
+#[tokio::test]
+async fn the_listing_gives_the_input_modes_of_an_agent_that_takes_files_and_of_no_other() {
+    let w = World::new();
+    let app = app_over(&w, MemoryPersonFiles::new());
+    let modes = |list: &orch_app::AgentList, id: &str| {
+        list.agents
+            .iter()
+            .find(|agent| agent.id.as_str() == id)
+            .unwrap_or_else(|| panic!("{id} is listed"))
+            .input_modes
+            .clone()
+    };
+
+    // a card with modes and no extension takes no file: nothing to say
+    w.agent.set_input_modes("plain", &["text/plain", "image/*"]);
+    let list = app.list_agents(&person("alice@example.com")).await.unwrap();
+    assert_eq!(modes(&list, "plain"), None);
+
+    // with the extension the modes are the card's, as it wrote them, read now
+    w.agent.set_extensions("plain", &[KnownExtension::FileRefs]);
+    let list = app.list_agents(&person("alice@example.com")).await.unwrap();
+    assert_eq!(
+        modes(&list, "plain"),
+        Some(vec!["text/plain".to_owned(), "image/*".to_owned()])
+    );
+
+    // and a card that changed is read again
+    w.agent.set_input_modes("plain", &["text/plain"]);
+    let list = app.list_agents(&person("alice@example.com")).await.unwrap();
+    assert_eq!(modes(&list, "plain"), Some(vec!["text/plain".to_owned()]));
+    assert_eq!(modes(&list, "coder"), None);
+}

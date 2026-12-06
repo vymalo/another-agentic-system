@@ -1,7 +1,10 @@
 //! The `vymalo.*` vocabulary of `docs/api/agui.md`: activity types, metadata keys, error codes.
 
 use orch_agui_proto::Metadata;
-use orch_core::{Actor, AgentStatus, AnswerVia, MessagePurpose, Timestamp, UserMessageData};
+use orch_core::{
+    Actor, AgentStatus, AnswerVia, MessagePart, MessagePurpose, ThreadId, Timestamp,
+    UserMessageData,
+};
 use serde_json::{Value, json};
 
 /// The member of every `vymalo.*` activity's content that says when its event happened (the
@@ -155,6 +158,14 @@ pub const DELIVERY_KEY: &str = "vymalo.delivery";
 /// existed.
 pub const MENTIONS_KEY: &str = "vymalo.mentions";
 
+/// Metadata key of the typed parts of a person's message (ADR 0128, `message-parts/v1`): on the
+/// `TEXT_MESSAGE_START` of a user message that has any, an array of `{kind: "data", mediaType,
+/// data}` and `{kind: "file", fileId, size, mediaType, filename?}`, in the order they were sent. A
+/// file is named by the id the upload route gave it (`file-<thread>-<sha256>`), never by a link.
+/// Absent when the message has none, and in every log written before the field existed. A reader of
+/// a shared thread is shown none (`orch_app::reader_event` takes them out of the event).
+pub const PARTS_KEY: &str = "vymalo.parts";
+
 /// Metadata key of the access tier a person picked for a message (ADR 0061, `access-tier/v1`): one of
 /// `plan`, `edits`, `auto`, `bypass`, as the `user_message` stores it, on the `TEXT_MESSAGE_START` of a
 /// user message that named one. Absent when it named none, and in every log written before the
@@ -211,6 +222,7 @@ pub(crate) fn user_message_metadata(
     actor: &Actor,
     message: &UserMessageData,
     at: Timestamp,
+    thread: ThreadId,
 ) -> Metadata {
     let mut metadata = actor_metadata(actor);
     metadata.insert(WHEN_KEY.to_owned(), Value::from(at.to_string()));
@@ -224,6 +236,9 @@ pub(crate) fn user_message_metadata(
             serde_json::to_value(&message.mentions).unwrap_or(Value::Null),
         );
     }
+    if !message.parts.is_empty() {
+        metadata.insert(PARTS_KEY.to_owned(), parts_value(&message.parts, thread));
+    }
     if let Some(tier) = message.tier {
         metadata.insert(TIER_KEY.to_owned(), Value::from(tier.as_str()));
     }
@@ -231,6 +246,38 @@ pub(crate) fn user_message_metadata(
         metadata.insert(ORIGIN_KEY.to_owned(), Value::from(message.origin.as_str()));
     }
     metadata
+}
+
+/// The `vymalo.parts` value: each part as a client names it. A file is `file-<thread>-<sha256>`,
+/// the id its upload gave it, with the size, the type and the name the log kept.
+fn parts_value(parts: &[MessagePart], thread: ThreadId) -> Value {
+    Value::Array(
+        parts
+            .iter()
+            .map(|part| match part {
+                MessagePart::Data { media_type, data } => {
+                    json!({"kind": "data", "mediaType": media_type, "data": data})
+                }
+                MessagePart::File {
+                    sha256,
+                    size,
+                    media_type,
+                    filename,
+                } => {
+                    let mut file = json!({
+                        "kind": "file",
+                        "fileId": format!("file-{thread}-{sha256}"),
+                        "size": size,
+                        "mediaType": media_type,
+                    });
+                    if let (Some(name), Some(object)) = (filename, file.as_object_mut()) {
+                        object.insert("filename".to_owned(), Value::from(name.as_str()));
+                    }
+                    file
+                }
+            })
+            .collect(),
+    )
 }
 
 /// The metadata of an agent message's `TEXT_MESSAGE_START`: who said it, and what it is for when

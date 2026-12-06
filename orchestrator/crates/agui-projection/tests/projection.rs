@@ -1942,3 +1942,62 @@ fn an_error_before_an_ask_event_still_explains_the_thread_state_that_follows() {
         "{with_asks:#?}"
     );
 }
+
+/// ADR 0128: the parts of a person's message are on the `TEXT_MESSAGE_START` of their message, as
+/// `metadata["vymalo.parts"]`: a data part as it was sent, a file as the id a client names it by,
+/// with what the log kept of it. A message without any has no such member.
+#[test]
+fn a_user_message_with_parts_shows_them_in_its_start_metadata() {
+    let sha = "ab".repeat(32);
+    let with = ev(
+        1,
+        alice(),
+        EventBody::UserMessage(UserMessageData {
+            parts: vec![
+                orch_core::MessagePart::Data {
+                    media_type: "application/vnd.pages+json".to_owned(),
+                    data: serde_json::json!({"pages": [1, 2]}),
+                },
+                orch_core::MessagePart::File {
+                    sha256: sha.clone(),
+                    size: 1234,
+                    media_type: "image/png".to_owned(),
+                    filename: Some("shot.png".to_owned()),
+                },
+                orch_core::MessagePart::File {
+                    sha256: "cd".repeat(32),
+                    size: 5,
+                    media_type: "text/plain".to_owned(),
+                    filename: None,
+                },
+            ],
+            ..UserMessageData::new("look at this")
+        }),
+    );
+    let thread = with.thread_id;
+    let start_of = |event: &Event| {
+        let frames = support::flatten(&project(std::slice::from_ref(event)));
+        let start = frames
+            .iter()
+            .find(|f| matches!(f.event, orch_agui_proto::Event::TextMessageStart(_)))
+            .expect("a message start");
+        serde_json::to_value(&start.event).unwrap()
+    };
+    let start = start_of(&with);
+    assert_eq!(
+        start["metadata"]["vymalo.parts"],
+        serde_json::json!([
+            {"kind": "data", "mediaType": "application/vnd.pages+json", "data": {"pages": [1, 2]}},
+            {"kind": "file", "fileId": format!("file-{thread}-{sha}"), "size": 1234,
+             "mediaType": "image/png", "filename": "shot.png"},
+            {"kind": "file", "fileId": format!("file-{thread}-{}", "cd".repeat(32)), "size": 5,
+             "mediaType": "text/plain"}
+        ])
+    );
+    // the words are the words
+    let got = all_lines(&[with]);
+    assert!(got.iter().any(|l| l.contains("look at this")), "{got:?}");
+
+    let start = start_of(&user(1, "plain words"));
+    assert!(start["metadata"].get("vymalo.parts").is_none(), "{start}");
+}

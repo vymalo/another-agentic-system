@@ -35,6 +35,8 @@ fn a_card_with_releases_is_declared_under_the_extension_uri() {
         max_tier: None,
         commands: None,
         child_sessions: None,
+        input_modes: None,
+        parts: false,
     };
     let doc = agent_capabilities(&AgentId::new("coder"), "Coder", Some(&card));
     assert_capabilities_conform(&doc);
@@ -72,6 +74,8 @@ fn a_card_without_the_extension_declares_no_releases() {
         max_tier: None,
         commands: None,
         child_sessions: None,
+        input_modes: None,
+        parts: false,
     };
     let doc = agent_capabilities(&AgentId::new("plain"), "Plain", Some(&card));
     assert_capabilities_conform(&doc);
@@ -259,6 +263,8 @@ fn a_card_that_lists_child_sessions_declares_its_agents_and_limit_under_the_uri(
     .unwrap();
     let card = CardFacts {
         child_sessions: Some(offer),
+        input_modes: None,
+        parts: false,
         ..CardFacts::default()
     };
     let doc = agent_capabilities(&AgentId::new("chat"), "Chat", Some(&card));
@@ -333,4 +339,42 @@ fn a_card_that_lists_no_commands_or_an_unreadable_one_has_no_key_for_it() {
             "{json}"
         );
     }
+}
+
+#[test]
+fn an_agent_that_takes_files_lists_its_input_modes_and_a_deployment_that_takes_parts_its_limits() {
+    let card = |input_modes: Option<Vec<&str>>, parts: bool| CardFacts {
+        input_modes: input_modes.map(|modes| modes.into_iter().map(str::to_owned).collect()),
+        parts,
+        ..CardFacts::default()
+    };
+    let custom = |facts: &CardFacts| {
+        let doc = agent_capabilities(&AgentId::new("coder"), "Coder", Some(facts));
+        assert_capabilities_conform(&doc);
+        serde_json::to_value(&doc).unwrap()["custom"].clone()
+    };
+
+    // the modes alone: a deployment that has not switched parts on still says what the card takes
+    assert_eq!(
+        custom(&card(Some(vec!["text/plain", "image/*"]), false)),
+        json!({"vymalo.inputModes": ["text/plain", "image/*"]})
+    );
+    // the limits are the deployment's, once it takes parts; they are the core's own numbers
+    assert_eq!(
+        custom(&card(Some(vec!["text/plain"]), true)),
+        json!({
+            "vymalo.inputModes": ["text/plain"],
+            "vymalo.partLimits": {
+                "maxParts": 16,
+                "maxFiles": 10,
+                "maxDataPartBytes": 8192,
+                "maxDataBytes": 32768,
+                "maxFileBytes": 10_485_760,
+                "maxFilesBytes": 104_857_600
+            }
+        })
+    );
+    // an agent that takes no file lists no modes, so a client offers no file to it
+    let doc = agent_capabilities(&AgentId::new("coder"), "Coder", Some(&card(None, false)));
+    assert!(serde_json::to_value(&doc).unwrap().get("custom").is_none());
 }

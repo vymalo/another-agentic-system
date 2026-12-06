@@ -101,6 +101,8 @@ fn surface_routes<P: orch_ports::Ports>(
                 // `server.basePath` (the router nests every surface under it): the `href` of a
                 // kept file names it
                 route_prefix: Arc::from(cfg.route_prefix.as_str()),
+                // `chat.parts` (ADR 0128): off unless the file switches it on
+                parts: cfg.chat_parts,
             };
             Ok(orch_surface_agui::routes(
                 Arc::clone(app),

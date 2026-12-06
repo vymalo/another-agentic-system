@@ -33,6 +33,8 @@ pub type Ports = PortSet<
     CompositeRegistry<FixedRegistry, MemoryRegistry>,
     TestAuth,
     MemoryArtifacts,
+    orch_ports::NoUserTools,
+    orch_ports::memory::MemoryPersonFiles,
 >;
 
 /// The identity of the harness's requests, and the OAuth client a request claims to come from
@@ -398,6 +400,27 @@ impl Harness {
         .await
     }
 
+    /// A deployment that takes the parts of a message (`chat.parts`, ADR 0128) when `parts` is
+    /// true, and refuses them when it is not (the default of every other constructor).
+    pub async fn start_parts(parts: bool) -> Self {
+        let api = ApiConfig {
+            sse_keepalive: Duration::from_millis(150),
+            ..ApiConfig::default()
+        };
+        Self::start_full(
+            api,
+            TestAuth::new(),
+            orch_app::Policy::default(),
+            orch_app::SharingSettings::default(),
+            None,
+            orch_surface_agui::Intake {
+                parts,
+                ..orch_surface_agui::Intake::default()
+            },
+        )
+        .await
+    }
+
     /// With the roles `policy` gives: `Policy::deny_all()` grants nobody anything.
     pub async fn start_with_policy(policy: orch_app::Policy) -> Self {
         let api = ApiConfig {
@@ -488,7 +511,7 @@ impl Harness {
                     auth,
                     registry: CompositeRegistry::new(directory.fixed_registry(), registry.clone()),
                     user_tools: orch_ports::NoUserTools::off(),
-                    files: orch_ports::NoPersonFiles,
+                    files: orch_ports::memory::MemoryPersonFiles::new(),
                 },
                 directory,
                 AppConfig {

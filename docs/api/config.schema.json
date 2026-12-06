@@ -586,6 +586,18 @@
       ],
       "type": "object"
     },
+    "Chat": {
+      "additionalProperties": false,
+      "description": "What the chat surface takes in a message, beyond its words (ADR 0128).",
+      "properties": {
+        "parts": {
+          "default": false,
+          "description": "Whether a run may carry the typed parts of a message, `forwardedProps[\"vymalo.parts\"]`: small JSON data and the ids of files the person uploaded (default `false`). While it is `false` a run that names a part is refused with `422 parts_unavailable` and nothing is written; a run that names none is unaffected, and an agent's input modes are listed whatever it says.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "DacPlaneProvisioner": {
       "additionalProperties": false,
       "description": "The dac-plane backend of the orchestrator's agent provisioner.",
@@ -2606,6 +2618,13 @@
     "catalog": {
       "$ref": "#/$defs/Catalog",
       "description": "The public API catalogue at `/.well-known/api-catalog` (ADR 0117, RFC 9727): the APIs this deployment serves, listed with no sign-in. Absent: one entry, the resource API at `/api`, at the origin of `server.publicOrigin`, else the address the process listens on (`localhost` for an unspecified one)."
+    },
+    "chat": {
+      "$ref": "#/$defs/Chat",
+      "default": {
+        "parts": false
+      },
+      "description": "What the chat surface takes of a person's message beyond its words (ADR 0128)."
     },
     "dacPlaneProvisioner": {
       "$ref": "#/$defs/DacPlaneProvisioner",

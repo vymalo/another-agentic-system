@@ -36,7 +36,8 @@ type AgentPick {
   effortDefault ReasoningEffort?
 }
 
-/// `aliases` and `tags` are lists of text, absent when there are none.
+/// `aliases` and `tags` are lists of text, absent when there are none. `inputModes` is a list of
+/// media types, present only for an agent that takes a file by id (its card lists `file-refs/v1`).
 type Agent {
   id String
   name String
@@ -47,6 +48,7 @@ type Agent {
   cardUrl String?
   releases ReleaseChannels?
   pick AgentPick?
+  inputModes Json?
 }
 
 type RegistrySource {

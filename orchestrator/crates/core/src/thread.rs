@@ -308,4 +308,11 @@ pub struct AgentInfo {
     /// the chips it can actually use. Omitted when the card lists neither (ADR 0086).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pick: Option<crate::AgentPick>,
+    /// The media types the live card takes in a message (its `defaultInputModes`, as the card wrote
+    /// them), present **only when the card also lists `file-refs/v1`** (ADR 0128): the signal that a
+    /// person may attach a file to a message to this agent, and which types. Absent for a card that
+    /// does not list the extension, and for one that could not be read. Read live like the rest of
+    /// the card (ADR 0008); whether a deployment takes parts at all is `chat.parts`, not this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_modes: Option<Vec<String>>,
 }
