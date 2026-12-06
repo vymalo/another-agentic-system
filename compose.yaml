@@ -941,8 +941,8 @@ services:
       - ./dev/wiremock/model/mappings:/home/wiremock/mappings:ro
 
   # The orchestrator's own leaf (ADR 0126): a throwaway Ed25519 key and a self-signed certificate in a volume, once. Dev only.
+  # No profile of its own, like the mocks the orchestrator depends on: the split workers (profile `split`) wait for it too.
   leaf-init:
-    profiles: [app]
     build:
       context: ./dev/model-unwrap
     image: another-agentic-system/model-unwrap:dev
