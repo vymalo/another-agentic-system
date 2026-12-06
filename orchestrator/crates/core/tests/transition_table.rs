@@ -528,6 +528,7 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
 #[test]
 fn a_redelivery_that_was_sent_changes_the_thread_as_one_that_was_not_and_delegates_nothing() {
     let sent = |text: &str| Input::Redeliver {
+        parts: Vec::new(),
         tier_cap: None,
         locale: None,
         pick: None,
@@ -586,6 +587,7 @@ fn row3c_redelivery_starts_the_next_job_unless_the_person_stopped() {
         let (next, cmds) = run(
             s,
             &Input::Redeliver {
+                parts: Vec::new(),
                 tier_cap: None,
                 locale: None,
                 pick: None,
@@ -628,6 +630,7 @@ fn row3c_redelivery_starts_the_next_job_unless_the_person_stopped() {
         run(
             Cancelled,
             &Input::Redeliver {
+                parts: Vec::new(),
                 tier_cap: None,
                 locale: None,
                 pick: None,
@@ -648,6 +651,7 @@ fn row3c_redelivery_starts_the_next_job_unless_the_person_stopped() {
             run(
                 s,
                 &Input::Redeliver {
+                    parts: Vec::new(),
                     tier_cap: None,
                     locale: None,
                     pick: None,
@@ -1798,6 +1802,7 @@ fn row_cat9_a_new_job_without_a_catalog_keeps_the_conversations_and_a_redelivery
         let (after, cmds) = orch_core::transition(
             &before,
             &Input::Redeliver {
+                parts: Vec::new(),
                 tier_cap: None,
                 locale: None,
                 pick: None,
@@ -1823,6 +1828,7 @@ fn row_cat9_a_new_job_without_a_catalog_keeps_the_conversations_and_a_redelivery
         let (_, cmds) = orch_core::transition(
             &before,
             &Input::Redeliver {
+                parts: Vec::new(),
                 tier_cap: None,
                 locale: None,
                 pick: None,

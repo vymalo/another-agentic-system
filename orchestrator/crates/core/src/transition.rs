@@ -224,6 +224,10 @@ pub enum Input {
     Redeliver {
         /// The message text.
         text: String,
+        /// The typed parts the message was written with (ADR 0128), as its `user_message` records
+        /// them: the redelivery carries them to the agent, or the message would reach it as bare
+        /// words. Already checked when the message was accepted. Empty for a message that has none.
+        parts: Vec<MessagePart>,
         /// The message reached the agent already, as a task of its own (the dispatcher saw the
         /// task, and follows it): no delegation is written.
         sent: bool,
@@ -1432,6 +1436,7 @@ fn job_started(job: &Job) -> Command {
 fn redelegate(
     job: &mut Job,
     text: &str,
+    parts: &[MessagePart],
     mentions: &[Mention],
     tier: Option<AccessTier>,
     tier_cap: Option<AccessTier>,
@@ -1447,7 +1452,7 @@ fn redelegate(
     job.signed_prompt = signed_prompt.cloned();
     job.note_mentions(mentions);
     Command::Delegate {
-        parts: Vec::new(),
+        parts: parts.to_vec(),
         text: text.to_owned(),
         catalog: job.catalog.redelivery(),
         mentions: mentions.to_vec(),
@@ -1467,6 +1472,7 @@ fn redelegate(
 fn redelegation(
     job: &mut Job,
     text: &str,
+    parts: &[MessagePart],
     sent: bool,
     mentions: &[Mention],
     tier: Option<AccessTier>,
@@ -1491,6 +1497,7 @@ fn redelegation(
         vec![redelegate(
             job,
             text,
+            parts,
             mentions,
             tier,
             tier_cap,
@@ -1912,6 +1919,7 @@ fn decide(
         }
         Input::Redeliver {
             text,
+            parts,
             sent,
             mentions,
             tier,
@@ -1942,6 +1950,7 @@ fn decide(
                     redelegation(
                         job,
                         text,
+                        parts,
                         *sent,
                         mentions,
                         *tier,
@@ -1964,6 +1973,7 @@ fn decide(
                     redelegation(
                         job,
                         text,
+                        parts,
                         *sent,
                         mentions,
                         *tier,
@@ -1983,6 +1993,7 @@ fn decide(
                 cmds.extend(redelegation(
                     job,
                     text,
+                    parts,
                     *sent,
                     mentions,
                     *tier,

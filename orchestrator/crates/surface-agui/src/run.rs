@@ -857,6 +857,8 @@ async fn attempt<P: Ports>(
                 // (ANR-1429). `None` for a credential that names none, and then no statement.
                 subject: principal.subject.clone(),
                 agent_firing: None,
+                // no surface writes parts yet (ADR 0128)
+                parts: Vec::new(),
             };
             match app
                 .create_thread_as(principal, thread, new, inbound)

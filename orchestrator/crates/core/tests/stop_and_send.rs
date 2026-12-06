@@ -914,6 +914,7 @@ fn a_message_redelivered_for_the_abandoned_job_is_superseded() {
     let (next, cmds) = step(
         &held,
         &Input::Redeliver {
+            parts: Vec::new(),
             tier_cap: None,
             text: "old".into(),
             sent: false,

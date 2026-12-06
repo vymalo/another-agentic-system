@@ -102,6 +102,7 @@ fn arb_input() -> impl Strategy<Value = Input> {
         }),
         1 => Just(Input::CancelledBeforeStart),
         1 => "[a-z]{1,6}".prop_map(|text| Input::Redeliver {
+            parts: Vec::new(),
             tier_cap: None,
             locale: None,
             pick: None,

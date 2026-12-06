@@ -202,8 +202,59 @@ fn a_message_with_parts_is_refused_while_a_stop_is_pending() {
     assert!(transition(&snap, &said("and more", Vec::new())).is_ok());
 }
 
+fn redelivered(text: &str, parts: Vec<MessagePart>, sent: bool) -> Input {
+    Input::Redeliver {
+        text: text.into(),
+        parts,
+        sent,
+        mentions: Vec::new(),
+        tier: None,
+        tier_cap: None,
+        locale: None,
+        pick: None,
+        signed_prompt: None,
+        client: None,
+        subject: None,
+    }
+}
+
 #[test]
-fn a_stop_and_send_and_a_redelivery_carry_no_parts() {
+fn a_redelivery_delegates_the_parts_its_message_was_written_with() {
+    let parts = vec![data(json!({"pages": []})), file('a', 9)];
+    // an open job, a blocked one, and the ones that ended: the message is the next job's
+    for state in [Queued, Working, Blocked, Done, ThreadState::Failed] {
+        let (_, cmds) = transition(
+            &Snapshot::new(state),
+            &redelivered("lost", parts.clone(), false),
+        )
+        .unwrap();
+        assert_eq!(delegated(&cmds), Some(&parts), "{state:?}");
+        // the event is in the log already: a redelivery writes no second user_message
+        assert!(
+            !cmds.iter().any(|c| matches!(
+                c,
+                Command::Append(EventDraft {
+                    body: EventBody::UserMessage(_),
+                    ..
+                })
+            )),
+            "{state:?}"
+        );
+    }
+}
+
+#[test]
+fn a_redelivery_of_a_message_sent_already_delegates_nothing() {
+    let (_, cmds) = transition(
+        &Snapshot::new(Working),
+        &redelivered("sent", vec![file('a', 9)], true),
+    )
+    .unwrap();
+    assert_eq!(delegated(&cmds), None);
+}
+
+#[test]
+fn a_stop_and_send_carries_no_parts() {
     let (_, cmds) = transition(&Snapshot::new(Working), &stop("wait")).unwrap();
     assert!(logged(&cmds).parts.is_empty());
 }

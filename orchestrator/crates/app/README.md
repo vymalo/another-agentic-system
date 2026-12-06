@@ -43,6 +43,22 @@ Other code reaches the files too:
 - `erase_person_files(owner)` removes every file of one account. The account erase calls it once its rows are gone.
 - A fork copies, for the person who forks, each file its copied messages name (`copy_person_files_to_fork`).
 
+## The parts of a message
+
+`App::submit` (an `Input::UserMessage` with `parts`) and `create_thread_as` (`Inbound.parts`, a new field: use
+`..Inbound::default()`) take a message's data and file parts (ADR 0128, amended). Nothing is written until the parts pass two
+checks. First the limits of `check_parts`: 16 parts, 10 files, 10 MiB a file, 100 MiB a message. Then a lookup of each file
+under **the sender's own account and the message's thread** (`check_message_parts`).
+
+A file of another account, a file of another thread and a file that never existed give one `AppError::Unprocessable` with one
+text. The answer says nothing of what exists. A file that is the sender's but not the size or type the message says is
+`AppError::Invalid`. A deployment with no store refuses a file (`AppError::Attachment`) and still takes data. The key is built
+from `UserId::as_str()` (trimmed, lower-cased), as the file routes build it.
+
+The dispatcher turns the parts of a delegation or a steer into `SendRequest.data` and `.files` (`SendFile.file_id` is
+`file-<thread>-<sha256>`), in order, none dropped. `Input::Redeliver` carries them, so a redelivered or adopted message keeps
+them. The tests are in `tests/message_parts.rs`.
+
 A purge row holds a thread and no account. So the purge sweep cannot retry the person's files of a thread whose inline purge
 failed. The tests are in `tests/person_files.rs`.
 

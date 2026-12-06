@@ -110,6 +110,7 @@ fn arb_input() -> impl Strategy<Value = Input> {
             retryable
         }),
         "[a-z]{1,8}".prop_map(|text| Input::Redeliver {
+            parts: Vec::new(),
             tier_cap: None,
             text,
             sent: false,
@@ -389,6 +390,7 @@ fn arb_catalog_input() -> impl Strategy<Value = Input> {
             tier: None,
         }),
         2 => "[a-z]{1,8}".prop_map(|text| Input::Redeliver {
+            parts: Vec::new(),
             tier_cap: None,
             locale: None,
             pick: None,
@@ -758,6 +760,7 @@ fn arb_mentions_input() -> impl Strategy<Value = Input> {
         }),
         2 => (arb_mentioning_message(), any::<bool>())
             .prop_map(|((text, mentions), sent)| Input::Redeliver {
+                parts: Vec::new(),
                 tier_cap: None,
                 locale: None,
                 pick: None,
