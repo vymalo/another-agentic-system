@@ -5,7 +5,7 @@
 //!
 //! | The engine says | Envelope | Key |
 //! |---|---|---|
-//! | the run was started by this send | `task_state: submitted`, no update | `Turn("<run>:status:submitted")` |
+//! | the run was started by this send | `task_state: submitted`, no update, then `working` | `Turn("<run>:status:submitted")`, `Turn("<run>:status:working")` |
 //! | a status (read from the store), a snapshot, the end | `Status` | `Turn("<run>:status:<state>")` |
 //! | a worker took the run (`claimed`), or the first piece or step, while the store still says `submitted` | `Status`, working | `Turn("<run>:status:working")` |
 //! | a piece of the reply `S` at byte `o` | `live: Reply`, no update | `Turn("<run>:live:S:o")` |
@@ -284,6 +284,10 @@ impl Follow {
             self.ended = true;
         }
         if info.state == RunState::Working {
+            if self.working {
+                // said already: the status says nothing new
+                return;
+            }
             self.working = true;
         }
         self.push(status(info));
@@ -491,7 +495,7 @@ pub(crate) fn follow(
     if started {
         queue.push_back(Ok(submitted(&run, &conversation)));
     }
-    let state = Follow {
+    let mut state = Follow {
         inner,
         events,
         run,
@@ -504,6 +508,12 @@ pub(crate) fn follow(
         working: false,
         _guard: guard,
     };
+    if started {
+        // The engine took the message and its worker steps the run: it works, as an A2A agent says
+        // `working` after the task. The store says `submitted` until the run's first commit, and the
+        // orchestrator opens the agent's invocation on this status, before the model writes.
+        state.works();
+    }
     futures::stream::unfold(state, |mut st| async move {
         loop {
             if let Some(item) = st.queue.pop_front() {

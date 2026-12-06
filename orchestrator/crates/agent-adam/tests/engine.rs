@@ -174,6 +174,11 @@ async fn reasoning_and_the_answer_reach_the_envelopes_of_a_remote_agent_and_the_
     assert_eq!(world.mock.requests()[0].model, "fast", "the picked model");
     let run = envelopes[0].task_id.clone();
     assert_eq!(envelopes[0].task_state, Some(AgentTaskState::Submitted));
+    assert_eq!(
+        envelopes[1].key,
+        IdemKey::Turn(format!("{}:status:working", envelopes[0].task_id)),
+        "the engine took it: the run works"
+    );
     assert!(envelopes.iter().all(|e| e.task_id == run));
 
     // the run says it works before its first piece, as an A2A agent does

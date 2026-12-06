@@ -60,7 +60,7 @@ How it maps the port onto the engine:
 
 | The engine says | Envelope | Key |
 |---|---|---|
-| the run was started by this send | `task_state: submitted` | `Turn("<run>:status:submitted")` |
+| the run was started by this send | `task_state: submitted`, then a `working` status | `Turn("<run>:status:submitted")`, `Turn("<run>:status:working")` |
 | a status (read from the store), a snapshot, the end | `Status` | `Turn("<run>:status:<state>")` |
 | a worker took the run (`claimed`), or the first piece or step, while the store still says `submitted` | `Status`, working | `Turn("<run>:status:working")` |
 | a piece of the reply `S` at byte `o` | `live` (`LiveKind::Reply`) | `Turn("<run>:live:S:o")` |
