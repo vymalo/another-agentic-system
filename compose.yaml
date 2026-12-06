@@ -450,6 +450,17 @@ services:
       - ./dev/wiremock/sessions/mappings:/home/wiremock/mappings:ro
       - ./dev/wiremock/sessions/__files:/home/wiremock/__files:ro
 
+  # An agent that keeps schedules (schedules/v1; dev/agent-schedules-e2e.sh) as a WireMock A2A agent: its card lists the extension; it keeps
+  # one fixed schedule, `mock-1` (create answers it, list lists it, delete deletes it), and ListTasks returns one completed firing of it in the
+  # context `schedule/mock-1@2026-12-06T09:00:00Z`. `mock-schedules` in dev/agents.yaml.
+  mock-schedules:
+    <<: *wiremock
+    ports:
+      - "127.0.0.1:${MOCK_SCHEDULES_PORT:-8104}:8080"
+    volumes:
+      - ./dev/wiremock/schedules/mappings:/home/wiremock/mappings:ro
+      - ./dev/wiremock/schedules/__files:/home/wiremock/__files:ro
+
   orchestrator:
     <<: *orchestrator
     profiles: [app]

@@ -1,6 +1,6 @@
 # A person's schedules (v1)
 
-- **Status:** built in the orchestrator (issue #414), with a web screen at `/schedules`. *Verified 2026-12-05*: the application tests `schedules.rs` and the store testkit pass in memory. The Postgres adapter passes the same testkit on Postgres 16. *Unverified*: a deployed stack, and the end-to-end scenario `dev/schedules-e2e.sh`, which only CI runs.
+- **Status:** ⚠️ partial · built in the orchestrator (issue #414), with a web screen at `/schedules`. The agent-kept schedules (`source: "agent"`) are tested against a fake agent only. *Verified 2026-12-05*: the application tests `schedules.rs` and the store testkit pass in memory. The Postgres adapter passes the same testkit on Postgres 16. *Unverified*: a deployed stack, and an adam-rs agent that serves `schedules/v1` (adam-rs PR 820, merged on 2026-12-05 but not in the image this repository pins). Only CI runs the end-to-end scenarios `dev/schedules-e2e.sh` and `dev/agent-schedules-e2e.sh`.
 - **What it covers:** the four routes `listSchedules`, `createSchedule`, `getSchedule` and `deleteSchedule` (`/api/schedules`).
 - **Words:** MUST, SHOULD and MAY are used as in RFC 2119.
 
@@ -13,11 +13,11 @@ A schedule is **its owner's alone**. Nobody lists, reads or deletes another pers
 | Member | Meaning |
 |---|---|
 | `id` | `s-` and 12 characters of `a-z0-9` |
-| `source` | who keeps the clock: `orchestrator`. A later value, `agent`, means the agent keeps it |
+| `source` | who keeps the clock: `orchestrator`, or `agent` when the agent keeps the schedule itself (see below) |
 | `agent` | the agent the prompt is sent to |
 | `prompt` | the words sent, as the person's message |
 | `timetable` | `{kind: "cron", cron, zone}` or `{kind: "at", at}` |
-| `createdAt`, `nextDue`, `lastFired` | times in RFC 3339. `nextDue` is absent once a schedule is spent |
+| `createdAt`, `nextDue`, `lastFired` | times in RFC 3339. `nextDue` is absent once a schedule is spent. For `source: "agent"` they are the agent's own, read when you ask |
 | `threadId` | the thread of the firings. It is absent until the first firing |
 
 ## Timetables
@@ -39,12 +39,44 @@ A firing has no credential. It is allowed what the person's roles at creation ar
 
 A firing is at most once. If the message is refused (the person's allowance is spent, the agent is gone), the schedule has moved on and the next time is armed.
 
+## Schedules the agent keeps
+
+An agent whose live card lists the extension `https://agents.vymalo.com/a2a/extensions/schedules/v1` can keep the schedule itself. The orchestrator then makes the schedule **at the agent** and arms no timer. It keeps one row of its own: the schedule's id, its owner, the agent, the agent's id for it and the thread.
+
+**Who decides.** `POST /api/schedules` takes an optional `source`.
+
+| `source` | Result |
+|---|---|
+| absent | `agent` when the agent's card lists the extension on this call, `orchestrator` otherwise (also when the card cannot be read) |
+| `orchestrator` | always the orchestrator, even when the agent offers |
+| `agent` | the agent. When its card does not list the extension: **422 `agent_schedules_not_offered`**, nothing is stored |
+
+The card is read on each call and never cached. Two cases always give `orchestrator`: an agent that each person gets of their own (provisioned per person), and an agent on the compact wire. Neither can take the operation yet.
+
+**List and read.** The orchestrator asks the agent for its schedules and fills `nextDue` and `lastFired` from the answer. Only the caller's own rows are looked up. An agent that cannot answer leaves those two members absent, and the listing still succeeds.
+
+**Delete.** The orchestrator deletes at the agent first, then removes the row. When the agent is unreachable the answer is the agent's error (502 or 503) and the row stays. When the agent's card no longer lists the extension the answer is **422 `agent_schedules_not_offered`** and the row stays. An agent that says it holds no such schedule counts as deleted.
+
+**Firings.** Each firing is an ordinary task of the orchestrator at the agent, in the context `schedule/<id>@<due>`. The agent ran it already, so the orchestrator never sends the prompt again. Instead the schedule worker reads the agent's tasks with `ListTasks`. It tells each finished one to the schedule's thread. The thread gets the prompt as a `user_message` with `origin: "schedule"`, then the agent's answer as an `agent_message`. The thread is `done`, and the person's next message starts the next job. A firing that is still running is told when it ends.
+
+The read is bounded: a card and up to four pages of `ListTasks` per agent, every 30 seconds, looking back 24 hours. An orchestrator that was down longer loses the thread record of older firings. The agent still ran them. A firing is told once, from any replica, because the key `schedule:<id>:<due>` makes a repeat a no-op.
+
+**Refusals from the agent.**
+
+| The agent says | The answer |
+|---|---|
+| `invalid params` (an interval or prompt it will not take) | 422 `agent_refused`, `at` is `timetable` |
+| `unsupported operation` (its cap) | 409 `too_many_schedules` |
+| anything else, or an answer that is not the contract's | the agent's error, nothing stored |
+
+An agent keeps every schedule of the orchestrator under one caller. Its own cap on schedules per caller is therefore shared by all people. The agent's `minIntervalSecs` and `maxPromptBytes` are applied by the agent and come back as `agent_refused`.
+
 ## The routes
 
 | Route | Answer |
 |---|---|
 | `GET /api/schedules?agent=` | 200 `{limit, held, items}`, ordered by `id`; `agent` keeps one agent's |
-| `POST /api/schedules` | 201 with the schedule (200 as the procedure `createSchedule`) |
+| `POST /api/schedules` | 201 with the schedule (200 as the procedure `createSchedule`). Body: `agent`, `prompt`, `timetable` and the optional `source` |
 | `GET /api/schedules/{id}` | 200 |
 | `DELETE /api/schedules/{id}` | 204 |
 
@@ -63,8 +95,10 @@ A rule of the schedule is **422** with a `code` and `at`, the field of the reque
 | `empty_prompt` | `prompt` | the prompt is empty |
 | `prompt_too_long` | `prompt` | longer than a message may be |
 | `unknown_agent` | `agent` | an agent the caller may not use, or that nobody lists |
+| `agent_schedules_not_offered` | `source` | `source: "agent"` for an agent whose card does not list `schedules/v1`, or a delete at one that no longer does |
+| `agent_refused` | `timetable` | the agent refused the schedule for a reason of its own |
 
-The caller needs `thread.write` and `agent.invoke` over the agent, as for a message (403 otherwise). A person who holds 50 schedules gets **409 `too_many_schedules`**. A request that is not the JSON of the route is 400.
+The caller needs `thread.write` and `agent.invoke` over the agent, as for a message (403 otherwise). A person who holds 50 schedules gets **409 `too_many_schedules`**. A request that is not the JSON of the route, or whose `source` is neither `orchestrator` nor `agent`, is 400.
 
 ## The web screen
 

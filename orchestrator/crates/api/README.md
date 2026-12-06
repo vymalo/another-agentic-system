@@ -23,6 +23,8 @@ Layers: the identity layer wraps `/rpc` and the routes that stay, and `client_ve
 
 `/api/schedules` (`schedules.rs`): a person's schedules, four routes, every answer `private, no-store`, no word of a prompt logged. See `docs/api/schedules-v1.md`.
 
+`POST /api/schedules` takes an optional `source` (`orchestrator` or `agent`); the 422 codes `agent_schedules_not_offered` and `agent_refused` come from `ScheduleRefusal`.
+
 ## Where it sits
 
 The always-mounted part of the HTTP interface between the chat UI and the

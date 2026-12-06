@@ -3,8 +3,9 @@
 //! A schedule says "at these times, send this prompt to this agent, in one thread of mine"
 //! ([`orch_core::schedule`]). This port is **where a schedule lives**. The first adapter keeps it in
 //! the thread store's database, beside the log, and the dispatcher reads what is due by polling
-//! ([`due_schedules`](ScheduleStore::due_schedules)); a later adapter may keep a schedule in the agent
-//! itself (`ScheduleSource::Agent`, the planned `schedules/v1` extension) behind the same trait.
+//! ([`due_schedules`](ScheduleStore::due_schedules)); a schedule an agent keeps (`ScheduleSource::Agent`, `schedules/v1`) is a row here too: the
+//! timetable the person asked for and the agent's id for it, with `next_due` left empty (the agent
+//! owns the clock).
 //!
 //! # The port is a supertrait of [`ThreadStore`](crate::ThreadStore)
 //!
@@ -165,6 +166,16 @@ pub trait ScheduleStore {
         fired: Timestamp,
     ) -> impl Future<Output = Result<Option<Schedule>, ScheduleStoreError>> + Send {
         let _ = (id, armed, next, fired);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// System access: the schedules the agents keep ([`orch_core::ScheduleSource::Agent`]), at most
+    /// `limit`, by id. The worker reads the agents' firings for these.
+    fn agent_schedules(
+        &self,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<Schedule>, ScheduleStoreError>> + Send {
+        let _ = limit;
         async { Err(ScheduleStoreError::Unsupported) }
     }
 

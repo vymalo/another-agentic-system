@@ -167,6 +167,14 @@ pub enum ScheduleRefusal {
     /// The agent is not one the person may send to.
     #[error("unknown agent")]
     UnknownAgent,
+    /// The person asked for a schedule the agent keeps, and the agent's live card does not list
+    /// `schedules/v1` (now, or by the time of a delete). Nothing was written or changed.
+    #[error("the agent does not offer schedules of its own (schedules/v1)")]
+    AgentSchedulesNotOffered,
+    /// The agent refused the schedule for a reason of its own (an interval it finds too short, a
+    /// prompt over its limit). The agent's words are not repeated.
+    #[error("the agent refused the schedule")]
+    AgentRefused,
 }
 
 impl ScheduleRefusal {
@@ -182,6 +190,8 @@ impl ScheduleRefusal {
             ScheduleRefusal::EmptyPrompt => "empty_prompt",
             ScheduleRefusal::PromptTooLong => "prompt_too_long",
             ScheduleRefusal::UnknownAgent => "unknown_agent",
+            ScheduleRefusal::AgentSchedulesNotOffered => "agent_schedules_not_offered",
+            ScheduleRefusal::AgentRefused => "agent_refused",
         }
     }
 
@@ -196,6 +206,8 @@ impl ScheduleRefusal {
             ScheduleRefusal::AtInPast => "timetable.at",
             ScheduleRefusal::EmptyPrompt | ScheduleRefusal::PromptTooLong => "prompt",
             ScheduleRefusal::UnknownAgent => "agent",
+            ScheduleRefusal::AgentSchedulesNotOffered => "source",
+            ScheduleRefusal::AgentRefused => "timetable",
         }
     }
 }
@@ -612,13 +624,16 @@ impl ScheduleSpec {
     }
 }
 
-/// Who owns a schedule's clock. Closed on purpose: `Agent` (a schedule the agent keeps and reports
-/// through the planned `schedules/v1` extension) is a later variant, and adding it must fail to
-/// compile in every place that decides what to do with a schedule.
+/// Who owns a schedule's clock. Closed on purpose: a new variant must fail to compile in every
+/// place that decides what to do with a schedule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ScheduleSource {
     /// The orchestrator stores it and arms its timer.
     Orchestrator,
+    /// The agent keeps it and arms its own clock (`schedules/v1`, [`crate::SCHEDULES_EXTENSION`]).
+    /// The orchestrator keeps a row (its id, the owner, the agent, the agent's id for it, the
+    /// thread) and never fires it: the agent's firings come back as tasks.
+    Agent,
 }
 
 impl ScheduleSource {
@@ -626,6 +641,7 @@ impl ScheduleSource {
     pub fn as_str(self) -> &'static str {
         match self {
             ScheduleSource::Orchestrator => "orchestrator",
+            ScheduleSource::Agent => "agent",
         }
     }
 
@@ -633,6 +649,7 @@ impl ScheduleSource {
     pub fn parse(text: &str) -> Option<Self> {
         match text {
             "orchestrator" => Some(ScheduleSource::Orchestrator),
+            "agent" => Some(ScheduleSource::Agent),
             _ => None,
         }
     }
@@ -657,6 +674,9 @@ pub struct Schedule {
     pub last_fired: Option<Timestamp>,
     /// The thread its firings go to: made at the first firing, the same from then on.
     pub thread: Option<ThreadId>,
+    /// The agent's own id for the schedule (`schedules/v1`): `Some` exactly when `source` is
+    /// [`ScheduleSource::Agent`].
+    pub remote: Option<String>,
     /// The roles the person's credential carried when they made it, sorted. A firing has no
     /// credential, so it is allowed what these roles are allowed **now** (the deployment's policy
     /// is read at each firing), never more than the person had when they asked.

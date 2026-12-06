@@ -63,6 +63,7 @@
 
 mod account_erase;
 mod agent;
+mod agent_schedules;
 mod artifacts;
 mod auth;
 mod bundle;
@@ -102,6 +103,10 @@ pub use agent::{
     AgentCardInfo, AgentClient, AgentEndpoint, AgentEnvelope, AgentError, AgentStream,
     AgentTransport, AttachmentLinks, IdemKey, MentionInfo, PersonStamp, PresignedLinks,
     SendAttachment, SendContent, SendRequest, TaskHandle, TaskSnapshot, UiSupport, Wire,
+};
+pub use agent_schedules::{
+    AgentScheduleError, AgentScheduleRecord, AgentWhen, MAX_FIRING_ANSWER_BYTES, ScheduleAnswer,
+    ScheduleCall, ScheduledFiring,
 };
 pub use artifacts::{
     ArtifactError, ArtifactHead, ArtifactKey, ArtifactMeta, ArtifactStore, ByteStream, CHUNK_BYTES,

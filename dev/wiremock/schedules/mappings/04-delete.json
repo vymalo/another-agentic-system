@@ -1,0 +1,18 @@
+{
+  "name": "SendMessage with schedules/v1 op delete -> deleted mock-1",
+  "priority": 2,
+  "request": {
+    "method": "POST",
+    "urlPath": "/a2a",
+    "headers": { "Authorization": { "matches": "Bearer .+" } },
+    "bodyPatterns": [
+      { "matchesJsonPath": { "expression": "$.method", "equalTo": "SendMessage" } },
+      { "matchesJsonPath": { "expression": "$.params.message.metadata['https://agents.vymalo.com/a2a/extensions/schedules/v1'].op", "equalTo": "delete" } }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json" },
+    "bodyFileName": "delete.json"
+  }
+}

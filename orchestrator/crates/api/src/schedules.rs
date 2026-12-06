@@ -19,7 +19,9 @@ use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use jiff::Timestamp;
 use orch_app::{NewSchedule, TimetableInput};
-use orch_core::{AgentId, MAX_SCHEDULES, Schedule, ScheduleId, ScheduleRefusal, Timetable};
+use orch_core::{
+    AgentId, MAX_SCHEDULES, Schedule, ScheduleId, ScheduleRefusal, ScheduleSource, Timetable,
+};
 use orch_ports::{Ports, Principal};
 use serde::{Deserialize, Serialize};
 
@@ -67,6 +69,9 @@ struct CreateBody {
     agent: String,
     prompt: String,
     timetable: TimetableBody,
+    /// `orchestrator` or `agent`; absent, the agent keeps it when it offers to.
+    #[serde(default)]
+    source: Option<String>,
 }
 
 impl TimetableBody {
@@ -199,6 +204,14 @@ pub(crate) async fn create<P: Ports>(
         .map_err(|_| bad_request("the request is too large or could not be read"))?;
     let body: CreateBody = serde_json::from_slice(&bytes)
         .map_err(|_| bad_request("the body is not the schedule of this route"))?;
+    let source = match body.source.as_deref() {
+        None => None,
+        Some(text) => Some(ScheduleSource::parse(text).ok_or_else(|| {
+            ApiError::from(orch_app::AppError::Invalid(
+                "`source` is `orchestrator` or `agent`".to_owned(),
+            ))
+        })?),
+    };
     let schedule = state
         .app
         .create_schedule(
@@ -207,6 +220,7 @@ pub(crate) async fn create<P: Ports>(
                 agent: AgentId::new(body.agent),
                 prompt: body.prompt,
                 timetable: body.timetable.input()?,
+                source,
             },
         )
         .await?;

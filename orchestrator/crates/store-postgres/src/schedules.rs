@@ -28,7 +28,7 @@ pub const SCHEDULE_OWNER_LOCK_CLASS: i32 = 0x7363_6864;
 const PRIMARY_KEY: &str = "schedules_pk";
 
 const COLUMNS: &str = "id, owner, source, agent, prompt, kind, cron_expr, zone, at_instant, \
-     created_at, next_due, last_fired, thread, roles";
+     created_at, next_due, last_fired, thread, roles, remote_id";
 
 struct ScheduleRow {
     id: String,
@@ -45,6 +45,7 @@ struct ScheduleRow {
     last_fired: Option<jiff::Timestamp>,
     thread: Option<uuid::Uuid>,
     roles: Vec<String>,
+    remote_id: Option<String>,
 }
 
 impl FromRow for ScheduleRow {
@@ -64,6 +65,7 @@ impl FromRow for ScheduleRow {
             last_fired: row.try_get(11)?,
             thread: row.try_get(12)?,
             roles: row.try_get(13)?,
+            remote_id: row.try_get(14)?,
         })
     }
 }
@@ -81,6 +83,10 @@ fn schedule_of(row: ScheduleRow) -> Result<Schedule, ScheduleStoreError> {
         ("at", None, None, Some(at)) => Timetable::at_instant(at),
         _ => return Err(corrupt()),
     };
+    // an agent's schedule has the agent's id, and no other does: a row that says otherwise is not one
+    if (source == ScheduleSource::Agent) != row.remote_id.is_some() {
+        return Err(corrupt());
+    }
     Ok(Schedule {
         source,
         id: ScheduleId::parse(&row.id).map_err(|_| corrupt())?,
@@ -94,6 +100,7 @@ fn schedule_of(row: ScheduleRow) -> Result<Schedule, ScheduleStoreError> {
         next_due: row.next_due,
         last_fired: row.last_fired,
         thread: row.thread.map(ThreadId),
+        remote: row.remote_id,
         roles: row.roles,
     })
 }
@@ -210,6 +217,17 @@ impl ScheduleStore for PgStore {
         row.map(schedule_of).transpose()
     }
 
+    async fn agent_schedules(&self, limit: u32) -> Result<Vec<Schedule>, ScheduleStoreError> {
+        let rows: Vec<ScheduleRow> = query_as(format!(
+            "SELECT {COLUMNS} FROM schedules WHERE source = 'agent' ORDER BY id LIMIT $1"
+        ))
+        .bind(i64::from(limit))
+        .fetch_all(self.pool())
+        .await
+        .map_err(db_err)?;
+        rows.into_iter().map(schedule_of).collect()
+    }
+
     async fn bind_schedule_thread(
         &self,
         id: &ScheduleId,
@@ -258,8 +276,8 @@ async fn insert(tx: &mut crate::sql::Tx, schedule: &Schedule) -> Result<(), Sche
     };
     let inserted = query(
         "INSERT INTO schedules (id, owner, source, agent, prompt, kind, cron_expr, zone, \
-            at_instant, created_at, next_due, last_fired, thread, roles) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+            at_instant, created_at, next_due, last_fired, thread, roles, remote_id) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
     )
     .bind(schedule.id.as_str())
     .bind(schedule.owner.as_str())
@@ -275,6 +293,7 @@ async fn insert(tx: &mut crate::sql::Tx, schedule: &Schedule) -> Result<(), Sche
     .bind(schedule.last_fired.map(to_db))
     .bind(schedule.thread.map(|t| t.0))
     .bind(&schedule.roles)
+    .bind(schedule.remote.as_deref())
     .execute(&mut **tx)
     .await;
     match inserted {

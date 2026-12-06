@@ -1,8 +1,9 @@
 //! [`ByTransport`]: one [`AgentClient`] made of two, chosen by the endpoint's transport.
 
 use crate::{
-    AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentStream, AgentTransport,
-    PersonStamp, SendRequest, TaskHandle, TaskSnapshot,
+    AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentScheduleError, AgentStream,
+    AgentTransport, PersonStamp, ScheduleAnswer, ScheduleCall, ScheduledFiring, SendRequest,
+    TaskHandle, TaskSnapshot,
 };
 
 /// Which of the two clients an endpoint belongs to. The only place that reads
@@ -91,6 +92,28 @@ impl<A: AgentClient, L: AgentClient> AgentClient for ByTransport<A, L> {
             }
         }
     }
+
+    async fn schedule_call(
+        &self,
+        ep: &AgentEndpoint,
+        call: ScheduleCall,
+    ) -> Result<ScheduleAnswer, AgentScheduleError> {
+        match route(ep) {
+            Route::A2a => self.a2a.schedule_call(ep, call).await,
+            Route::Local => self.local.schedule_call(ep, call).await,
+        }
+    }
+
+    async fn scheduled_firings(
+        &self,
+        ep: &AgentEndpoint,
+        since: orch_core::Timestamp,
+    ) -> Result<Vec<ScheduledFiring>, AgentScheduleError> {
+        match route(ep) {
+            Route::A2a => self.a2a.scheduled_firings(ep, since).await,
+            Route::Local => self.local.scheduled_firings(ep, since).await,
+        }
+    }
 }
 
 #[cfg(all(test, feature = "testkit"))]
@@ -143,7 +166,9 @@ mod tests {
                 Call::Resubscribe { .. }
                 | Call::GetTask { .. }
                 | Call::Cancel { .. }
-                | Call::Find { .. } => None,
+                | Call::Find { .. }
+                | Call::Schedule { .. }
+                | Call::Firings { .. } => None,
             })
             .collect()
     }

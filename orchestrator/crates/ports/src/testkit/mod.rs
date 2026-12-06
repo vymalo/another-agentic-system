@@ -856,6 +856,7 @@ macro_rules! schedule_store_conformance {
             a_claim_with_no_next_spends_the_schedule
             concurrent_claims_have_one_winner the_thread_is_bound_once
             a_deleted_schedule_is_not_claimed
+            an_agent_schedule_keeps_its_remote_id_and_is_never_due
         );
     };
     (@cases $make:path; $($case:ident)*) => {

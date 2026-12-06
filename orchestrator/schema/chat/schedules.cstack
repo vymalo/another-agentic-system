@@ -11,8 +11,9 @@ type ScheduleTimetable {
   at String?
 }
 
-/// `source` is `orchestrator` (an `agent` value is reserved). `nextDue` is absent once the schedule
-/// is spent, `threadId` until its first firing.
+/// `source` says who keeps the clock: `orchestrator`, or `agent` (the agent keeps it through
+/// `schedules/v1`; its `nextDue` and `lastFired` are the agent's own, read when the schedule is).
+/// `nextDue` is absent once the schedule is spent, `threadId` until its first firing.
 type Schedule {
   id String
   source String
@@ -31,10 +32,14 @@ type ScheduleList {
   items Schedule[]
 }
 
+/// `source` is optional: absent, the agent keeps the schedule when its live card lists
+/// `schedules/v1`, and the orchestrator otherwise. `agent` of an agent that does not list it is a
+/// 422 `agent_schedules_not_offered`.
 type CreateScheduleRequest {
   agent String
   prompt String
   timetable ScheduleTimetable
+  source String?
 }
 
 // GET /api/schedules

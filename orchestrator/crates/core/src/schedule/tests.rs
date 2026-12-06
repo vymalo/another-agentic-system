@@ -290,5 +290,9 @@ fn the_source_reads_back() {
         ScheduleSource::parse(ScheduleSource::Orchestrator.as_str()),
         Some(ScheduleSource::Orchestrator)
     );
-    assert_eq!(ScheduleSource::parse("agent"), None);
+    assert_eq!(
+        ScheduleSource::parse(ScheduleSource::Agent.as_str()),
+        Some(ScheduleSource::Agent)
+    );
+    assert_eq!(ScheduleSource::parse("elsewhere"), None);
 }

@@ -411,6 +411,22 @@ pub struct FakeAgentOptions {
     /// agent that breaks the contract, so a test can prove the orchestrator drops what nobody asked
     /// for. `false` (the default): a request that did not activate it is told nothing.
     pub child_sessions_leak: bool,
+    /// Serves `schedules/v1` (when the card lists it, see [`FakeAgent::set_extensions`]): the
+    /// caller's schedules in memory, answered as the contract says. With a delay, each schedule
+    /// **fires once** that long after it is made: a completed task in the context
+    /// `schedule/<id>@<due>` that answers `scheduled: <prompt>`, which `ListTasks` returns. `None`
+    /// (the default): the operations are refused as `invalid params`, as an agent that has the
+    /// extension off does.
+    pub schedules: Option<FakeSchedules>,
+}
+
+/// How the fake agent plays `schedules/v1` ([`FakeAgentOptions::schedules`]).
+#[derive(Debug, Clone, Default)]
+pub struct FakeSchedules {
+    /// A schedule fires once this long after it is made; `None`: never.
+    pub fire_after: Option<std::time::Duration>,
+    /// The most schedules it keeps (the next `create` is `unsupported operation`); `None`: no cap.
+    pub cap: Option<usize>,
 }
 
 impl Default for FakeAgentOptions {
@@ -430,8 +446,19 @@ impl Default for FakeAgentOptions {
             child_sessions: None,
             child_session_events: false,
             child_sessions_leak: false,
+            schedules: None,
         }
     }
+}
+
+/// What the fake keeps for `schedules/v1`.
+#[derive(Default)]
+struct KeptSchedules {
+    next: u32,
+    /// `(id, caller, entry)`: the entry as `create` sent it.
+    rows: Vec<(String, String, Value)>,
+    /// The tasks the schedules fired.
+    firings: Vec<Task>,
 }
 
 /// Which executor entry point ran.
@@ -650,6 +677,9 @@ struct Shared {
     malformed: Cell<HashSet<String>>,
     /// Counts every change of a round, so that what waits for one ending wakes.
     rounds: tokio::sync::watch::Sender<u64>,
+    /// `schedules/v1`: how it is played, and what it keeps.
+    schedules: Option<FakeSchedules>,
+    kept: Cell<KeptSchedules>,
     /// The `A2A-Extensions` header values of each RPC received, by method, in order.
     rpc_extensions: Cell<HashMap<String, Vec<Vec<String>>>>,
 }
@@ -978,6 +1008,8 @@ impl FakeAgent {
             sessions: Cell::new(Vec::new()),
             malformed: Cell::new(HashSet::new()),
             rounds: tokio::sync::watch::channel(0).0,
+            schedules: opts.schedules.clone(),
+            kept: Cell::new(KeptSchedules::default()),
             rpc_extensions: Cell::new(HashMap::new()),
         });
         let capabilities = AgentCapabilities {
@@ -1424,6 +1456,133 @@ impl Front {
         });
     }
 
+    /// `schedules/v1` (the contract is adam-rs's): a message that activates the extension and
+    /// carries `metadata[URI]` is an operation, answered with a `completed` task that is not
+    /// stored. `None` for a message that is not one. The extension must be in the card **now**,
+    /// and the caller is the bearer's, so an anonymous request makes none.
+    fn schedules_call(
+        &self,
+        params: &ServiceParams,
+        message: &Message,
+    ) -> Option<Result<Task, A2AError>> {
+        let uri = orch_core::SCHEDULES_EXTENSION;
+        let entry = message.metadata.as_ref()?.get(uri)?.clone();
+        let listed = self.shared.extensions.with(|e| e.iter().any(|x| x == uri));
+        let activated = params
+            .get("a2a-extensions")
+            .into_iter()
+            .flatten()
+            .any(|h| h.split(',').any(|e| e.trim() == uri));
+        let Some(config) = self
+            .shared
+            .schedules
+            .clone()
+            .filter(|_| listed && activated)
+        else {
+            return Some(Err(A2AError::invalid_params(
+                "schedules/v1 is not activated by this request",
+            )));
+        };
+        // one caller: the bearer. (The adapter never sends a second.)
+        let caller = "caller".to_owned();
+        let op = entry.get("op").and_then(Value::as_str).unwrap_or_default();
+        let data = match op {
+            "create" => {
+                if entry
+                    .get("prompt")
+                    .and_then(Value::as_str)
+                    .is_none_or(|p| p.trim().is_empty())
+                {
+                    return Some(Err(A2AError::invalid_params("a schedule takes a prompt")));
+                }
+                if entry.get("cron").is_none()
+                    && entry.get("at").is_none()
+                    && entry.get("after").is_none()
+                {
+                    return Some(Err(A2AError::invalid_params(
+                        "a schedule takes cron, at or after",
+                    )));
+                }
+                let made = self.shared.kept.with(|k| {
+                    if config.cap.is_some_and(|cap| k.rows.len() >= cap) {
+                        return None;
+                    }
+                    k.next += 1;
+                    let id = format!("fk-{}", k.next);
+                    k.rows.push((id.clone(), caller.clone(), entry.clone()));
+                    Some(id)
+                });
+                let Some(id) = made else {
+                    return Some(Err(A2AError::unsupported_operation(
+                        "the caller holds as many schedules as it may",
+                    )));
+                };
+                if let Some(delay) = config.fire_after {
+                    self.fire_later(id.clone(), delay);
+                }
+                json!({ "schedule": schedule_json(&id, &entry) })
+            }
+            "list" => {
+                let all: Vec<Value> = self.shared.kept.with(|k| {
+                    k.rows
+                        .iter()
+                        .filter(|(_, c, _)| *c == caller)
+                        .map(|(id, _, e)| schedule_json(id, e))
+                        .collect()
+                });
+                json!({ "schedules": all })
+            }
+            "delete" => {
+                let id = entry.get("id").and_then(Value::as_str).unwrap_or_default();
+                let gone = self.shared.kept.with(|k| {
+                    let before = k.rows.len();
+                    k.rows.retain(|(i, c, _)| !(i == id && *c == caller));
+                    k.rows.len() != before
+                });
+                if !gone {
+                    return Some(Err(A2AError::invalid_params("no such schedule")));
+                }
+                json!({ "deleted": id })
+            }
+            _ => {
+                return Some(Err(A2AError::invalid_params(
+                    "`op` is create, list or delete",
+                )));
+            }
+        };
+        Some(Ok(schedules_answer(message.context_id.as_deref(), data)))
+    }
+
+    /// Fires the schedule `id` once, `delay` from now, if it still exists then.
+    fn fire_later(&self, id: String, delay: std::time::Duration) {
+        let shared = Arc::clone(&self.shared);
+        tokio::spawn(async move {
+            tokio::time::sleep(delay).await;
+            let due = format!("t{}", nanos() / 1_000_000_000);
+            shared.kept.with(|k| {
+                let Some((_, _, entry)) = k.rows.iter().find(|(i, _, _)| *i == id) else {
+                    return;
+                };
+                let prompt = entry
+                    .get("prompt")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let mut task = schedules_answer(Some(&format!("schedule/{id}@{due}")), json!({}));
+                task.id = format!("fire-{id}-{}", k.firings.len() + 1);
+                task.status.message = None;
+                task.artifacts = Some(vec![a2a::Artifact {
+                    artifact_id: format!("answer-{}", k.firings.len() + 1),
+                    name: Some("answer".to_owned()),
+                    description: None,
+                    parts: vec![Part::text(format!("scheduled: {prompt}"))],
+                    metadata: None,
+                    extensions: None,
+                }]);
+                k.firings.push(task);
+            });
+        });
+    }
+
     /// Puts the `sessions` object of the task's context on the task for a request that activated
     /// `child-sessions/v1`, and takes any other off it: what an agent that has not been asked says
     /// nothing of.
@@ -1437,6 +1596,48 @@ impl Front {
             task.metadata = None;
         }
         task
+    }
+}
+
+fn nanos() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos())
+}
+
+/// A schedule as `schedules/v1` reports it.
+fn schedule_json(id: &str, entry: &Value) -> Value {
+    let mut v = json!({ "id": id, "prompt": entry.get("prompt").cloned().unwrap_or(Value::Null) });
+    for key in ["cron", "at", "after", "timezone"] {
+        if let Some(x) = entry.get(key) {
+            v[key] = x.clone();
+        }
+    }
+    v
+}
+
+/// The answer to a `schedules/v1` operation: a `completed` task with one `schedules` artifact.
+fn schedules_answer(context: Option<&str>, data: Value) -> Task {
+    let mut message = Message::new(Role::Agent, vec![Part::text("done")]);
+    message.message_id = format!("sched-answer-{}", nanos());
+    Task {
+        id: format!("sched-{}", nanos()),
+        context_id: context.unwrap_or("schedules").to_owned(),
+        status: a2a::TaskStatus {
+            state: TaskState::Completed,
+            message: Some(message),
+            timestamp: None,
+        },
+        artifacts: Some(vec![a2a::Artifact {
+            artifact_id: "schedules".to_owned(),
+            name: Some("schedules".to_owned()),
+            description: None,
+            parts: vec![Part::data(data)],
+            metadata: None,
+            extensions: None,
+        }]),
+        history: None,
+        metadata: None,
     }
 }
 
@@ -1514,6 +1715,9 @@ impl RequestHandler for Front {
     ) -> Result<SendMessageResponse, A2AError> {
         {
             self.seen("send_message", params);
+            if let Some(answer) = self.schedules_call(params, &req.message) {
+                return answer.map(SendMessageResponse::Task);
+            }
             self.refuse_unknown_context(&req)?;
             self.inner.send_message(params, req).await
         }
@@ -1574,7 +1778,19 @@ impl RequestHandler for Front {
                     "a child context needs the child-sessions/v1 extension",
                 ));
             }
-            self.inner.list_tasks(params, req).await
+            let mut page = self.inner.list_tasks(params, req.clone()).await?;
+            // the tasks the schedules fired, newest first, when the request names no other context
+            let wanted = req.context_id.as_deref();
+            let fired: Vec<Task> = self.shared.kept.with(|k| {
+                k.firings
+                    .iter()
+                    .rev()
+                    .filter(|t| wanted.is_none_or(|c| t.context_id == c))
+                    .cloned()
+                    .collect()
+            });
+            page.tasks.extend(fired);
+            Ok(page)
         }
     }
 

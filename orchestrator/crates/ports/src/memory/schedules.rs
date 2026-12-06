@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use orch_core::{AgentId, MAX_SCHEDULES, Schedule, ScheduleId, ThreadId, Timestamp, UserId};
+use orch_core::{
+    AgentId, MAX_SCHEDULES, Schedule, ScheduleId, ScheduleSource, ThreadId, Timestamp, UserId,
+};
 
 use super::MemoryStore;
 use crate::{ScheduleStore, ScheduleStoreError};
@@ -106,6 +108,18 @@ impl ScheduleStore for MemoryStore {
             row.next_due = next;
             row.last_fired = Some(fired);
             Some(row.clone())
+        }))
+    }
+
+    async fn agent_schedules(&self, limit: u32) -> Result<Vec<Schedule>, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| {
+            shelf
+                .rows
+                .values()
+                .filter(|s| s.source == ScheduleSource::Agent)
+                .take(usize::try_from(limit).unwrap_or(usize::MAX))
+                .cloned()
+                .collect()
         }))
     }
 

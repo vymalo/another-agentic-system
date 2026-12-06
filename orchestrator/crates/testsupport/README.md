@@ -38,3 +38,5 @@ The owner keeps the full text of this page in a private context repository.
 These sections of it are not on this page:
 
 - API at a glance
+
+**Schedules.** `FakeAgentOptions::schedules` (`FakeSchedules`) makes the fake agent play `schedules/v1` when its card lists it. Each schedule can fire once after a delay, as a task in `schedule/<id>@<due>`. The binary takes `schedules` in `FAKE_AGENT_EXTENSIONS` and `FAKE_AGENT_SCHEDULE_FIRE_SECS`.

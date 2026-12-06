@@ -1,0 +1,1 @@
+{{#assign 'rpcId'}}{{jsonPath request.body '$.id' default='0'}}{{/assign}}{"jsonrpc":"2.0","id":"{{rpcId}}","result":{"task":{"id":"sched-answer-delete","contextId":"schedules","status":{"state":"TASK_STATE_COMPLETED"},"artifacts":[{"artifactId":"schedules","name":"schedules","parts":[{"data":{"deleted":"mock-1"}}]}]}}}

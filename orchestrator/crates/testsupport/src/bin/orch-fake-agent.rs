@@ -112,6 +112,21 @@ fn child_events() -> bool {
     std::env::var("FAKE_AGENT_CHILD_EVENTS").is_ok_and(|v| matches!(v.trim(), "1" | "true"))
 }
 
+/// `FAKE_AGENT_SCHEDULE_FIRE_SECS`: the `coder` agent plays `schedules/v1` (list `schedules` in
+/// `FAKE_AGENT_EXTENSIONS` to put it on the card), and each schedule fires once that many seconds after
+/// it is made.
+fn schedules() -> Option<orch_testsupport::FakeSchedules> {
+    let secs: u64 = std::env::var("FAKE_AGENT_SCHEDULE_FIRE_SECS")
+        .ok()?
+        .trim()
+        .parse()
+        .ok()?;
+    Some(orch_testsupport::FakeSchedules {
+        fire_after: Some(std::time::Duration::from_secs(secs)),
+        cap: None,
+    })
+}
+
 /// `FAKE_AGENT_EXTENSIONS`: the extensions the agents list, by short name (default: none).
 fn extensions() -> Vec<KnownExtension> {
     let Ok(list) = std::env::var("FAKE_AGENT_EXTENSIONS") else {
@@ -129,6 +144,7 @@ fn extensions() -> Vec<KnownExtension> {
             "steer" => KnownExtension::Steer,
             "usage" => KnownExtension::Usage,
             "uploads" => KnownExtension::Uploads,
+            "schedules" => KnownExtension::Schedules,
             other => panic!("FAKE_AGENT_EXTENSIONS: unknown extension '{other}'"),
         })
         .collect()
@@ -180,6 +196,7 @@ async fn main() {
             access_tier: access_tier(),
             child_sessions: child_sessions(),
             child_session_events: child_events(),
+            schedules: schedules(),
             ..FakeAgentOptions::default()
         },
         &listed,

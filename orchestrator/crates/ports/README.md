@@ -27,6 +27,8 @@ in the composition root, not through runtime plugins. Depends on
 
 **`ScheduleStore` (issue #414, breaking for implementers).** The port that keeps a person's schedules. The owner predicate is in the store for `insert_schedule`, `get_schedule`, `list_schedules` and `delete_schedule`. The worker uses `due_schedules`, `claim_schedule` (a compare and swap on `next_due`, so one worker fires) and `bind_schedule_thread`. It is a supertrait of `ThreadStore`, so every implementer must add `impl ScheduleStore for X {}`: every method has a default that answers `Unsupported`. `schedule_store_conformance!` is its testkit. `MemoryStore` and `PgStore` implement it, SQLite does not.
 
+**Agent-kept schedules (additive).** `ScheduleStore::agent_schedules` (default `Unsupported`) lists the rows of `ScheduleSource::Agent`; `Schedule` has a new field `remote` (breaking for code that builds a `Schedule`). `AgentClient` has two methods with defaults, `schedule_call` and `scheduled_firings`, that answer `AgentScheduleError::NotOffered` unless an adapter implements them; `ByTransport` forwards both. The in-memory `ScriptedAgent` plays an agent that keeps schedules (`keep_schedules`, `set_firings`). The store testkit has a new case, `an_agent_schedule_keeps_its_remote_id_and_is_never_due`.
+
 ## See also
 
 [`orch-core`](../core/README.md), [`orch-app`](../app/README.md),

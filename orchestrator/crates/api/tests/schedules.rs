@@ -248,6 +248,12 @@ async fn every_refusal_is_a_422_with_a_code_and_the_field() {
         "empty_prompt",
         "prompt",
     ));
+    // the agent's card lists no schedules/v1: asking for the agent's own is refused, not quietly kept
+    cases.push((
+        with(&|v| v["source"] = json!("agent")),
+        "agent_schedules_not_offered",
+        "source",
+    ));
     cases.push((
         with(&|v| v["timetable"]["cron"] = json!("* * * *")),
         "bad_cron",

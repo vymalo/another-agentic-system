@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use a2a::{
     A2AError, AgentCard, CancelTaskRequest, GetTaskRequest, ListTasksRequest, Message, Part, Role,
-    SVC_PARAM_EXTENSIONS, SendMessageRequest, SubscribeToTaskRequest, TRANSPORT_PROTOCOL_HTTP_JSON,
-    TRANSPORT_PROTOCOL_JSONRPC,
+    SVC_PARAM_EXTENSIONS, SendMessageRequest, SendMessageResponse, SubscribeToTaskRequest,
+    TRANSPORT_PROTOCOL_HTTP_JSON, TRANSPORT_PROTOCOL_JSONRPC,
 };
 use a2a_client::auth::AuthInterceptor;
 use a2a_client::jsonrpc::JsonRpcTransportFactory;
@@ -21,14 +21,15 @@ use orch_a2a_mapping::{StreamMapper, sessions_news, snapshot, usage_totals, want
 use orch_core::{
     ACCESS_TIER_EXTENSION, BoxError, CHILD_SESSIONS_EXTENSION, KnownExtension, LOCALE_EXTENSION,
     MENTIONS_EXTENSION, MODEL_PICK_EXTENSION, PROMPT_STATEMENT_EXTENSION, REASONING_EXTENSION,
-    STEER_EXTENSION, STEPS_EXTENSION, TEXT_STREAM_EXTENSION, THREAD_TOOLS_EXTENSION,
-    TRUSTED_COMPONENTS_EXTENSION, TrustedComponentsOffer, UI_CATALOG_EXTENSION, UPLOADS_EXTENSION,
-    USAGE_EXTENSION, UiDelivery, UiVersion, history_preamble,
+    SCHEDULES_EXTENSION, STEER_EXTENSION, STEPS_EXTENSION, TEXT_STREAM_EXTENSION,
+    THREAD_TOOLS_EXTENSION, TRUSTED_COMPONENTS_EXTENSION, TrustedComponentsOffer,
+    UI_CATALOG_EXTENSION, UPLOADS_EXTENSION, USAGE_EXTENSION, UiDelivery, UiVersion,
+    history_preamble,
 };
 use orch_ports::{
-    AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentStream, AgentTransport,
-    AttachmentLinks, PersonStamp, SendContent, SendRequest, TaskHandle, TaskSnapshot, UiSupport,
-    Wire,
+    AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentScheduleError, AgentStream,
+    AgentTransport, AttachmentLinks, PersonStamp, ScheduleAnswer, ScheduleCall, ScheduledFiring,
+    SendContent, SendRequest, TaskHandle, TaskSnapshot, UiSupport, Wire,
 };
 use orch_thread_token::{ThreadToolsGrant, ThreadToolsIssuer};
 use serde_json::{Value, json};
@@ -49,6 +50,7 @@ use crate::mentions::mentions_metadata;
 use crate::pick::{pick_from_card, pick_metadata};
 use crate::prompt_statement;
 use crate::releases::{RELEASE_CHANNELS_URI, releases_from_card};
+use crate::schedules;
 use crate::thread_tools::{mint, thread_tools_metadata};
 use crate::trusted::trusted_components_from_card;
 use crate::uploads::uploads_metadata;
@@ -1272,6 +1274,109 @@ impl AgentClient for A2aAgentClient {
         }
         Ok(None)
     }
+
+    async fn schedule_call(
+        &self,
+        ep: &AgentEndpoint,
+        call: ScheduleCall,
+    ) -> Result<ScheduleAnswer, AgentScheduleError> {
+        // the compact wire carries no schedules operation yet: such an agent offers none here
+        if wire_of(ep) == Wire::Compact {
+            return Err(AgentScheduleError::NotOffered);
+        }
+        // the card read for this very call decides (ADR 0008): not listed, nothing is sent
+        let card = self.fetch_card(ep).await?;
+        if !extensions_from_card(&card).contains(&KnownExtension::Schedules) {
+            return Err(AgentScheduleError::NotOffered);
+        }
+        let client = self
+            .client_for(
+                ep,
+                &card,
+                vec![SCHEDULES_EXTENSION.to_owned()],
+                Who::default(),
+            )
+            .await?;
+        let id = format!("schedules-{}", jiff::Timestamp::now().as_nanosecond());
+        let request = SendMessageRequest {
+            message: schedules::message(&call, id),
+            configuration: None,
+            metadata: None,
+            tenant: None,
+        };
+        let sent = self
+            .timed("calling schedules/v1", client.send_message(&request))
+            .await
+            .map_err(|e| match e {
+                AgentError::Rejected(m) => AgentScheduleError::Refused(m),
+                AgentError::Unsupported(m) => AgentScheduleError::AtCap(m),
+                other => AgentScheduleError::Agent(other),
+            })?;
+        match sent {
+            SendMessageResponse::Task(task) if is_completed(&task) => {
+                schedules::answer(&call, &task)
+            }
+            _ => Err(AgentScheduleError::malformed(
+                "the answer is not a completed task",
+            )),
+        }
+    }
+
+    async fn scheduled_firings(
+        &self,
+        ep: &AgentEndpoint,
+        since: orch_core::Timestamp,
+    ) -> Result<Vec<ScheduledFiring>, AgentScheduleError> {
+        const MAX_PAGES: usize = 4;
+        if wire_of(ep) == Wire::Compact {
+            return Err(AgentScheduleError::NotOffered);
+        }
+        let card = self.fetch_card(ep).await?;
+        if !extensions_from_card(&card).contains(&KnownExtension::Schedules) {
+            return Err(AgentScheduleError::NotOffered);
+        }
+        let client = self
+            .client_for(ep, &card, Vec::new(), Who::default())
+            .await?;
+        let mut firings = Vec::new();
+        let mut page_token: Option<String> = None;
+        for _ in 0..MAX_PAGES {
+            let request = ListTasksRequest {
+                context_id: None,
+                status: None,
+                page_size: Some(50),
+                page_token: page_token.take(),
+                history_length: Some(0),
+                status_timestamp_after: None,
+                include_artifacts: Some(true),
+                tenant: None,
+            };
+            let page = self
+                .timed("listing the scheduled tasks", client.list_tasks(&request))
+                .await?;
+            // newest first: a page whose every task is older than `since` is the last one to read
+            let mut all_old = !page.tasks.is_empty();
+            for task in &page.tasks {
+                let recent = task
+                    .status
+                    .timestamp
+                    .is_none_or(|t| t.timestamp() >= since.as_second());
+                all_old &= !recent;
+                if recent && let Some(firing) = schedules::firing(task) {
+                    firings.push(firing);
+                }
+            }
+            if all_old || page.next_page_token.is_empty() {
+                break;
+            }
+            page_token = Some(page.next_page_token);
+        }
+        Ok(firings)
+    }
+}
+
+fn is_completed(task: &a2a::Task) -> bool {
+    matches!(task.status.state, a2a::TaskState::Completed)
 }
 
 #[cfg(test)]
