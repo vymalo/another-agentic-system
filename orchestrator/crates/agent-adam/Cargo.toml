@@ -50,8 +50,11 @@ uuid = { workspace = true, optional = true }
 orch-store-postgres.workspace = true
 orch-ports = { workspace = true, features = ["testkit"] }
 orch-agent-adam = { workspace = true, features = ["testkit"] }
-# The parity test serves the local runtime over A2A HTTP and reads it back through the remote client.
+# The parity test serves the local runtime over A2A HTTP and reads it back through the remote client. The
+# standard bindings are a feature of adam-a2a since adam-rs 0.23.0 (default on, but this workspace takes adam-a2a
+# without its defaults), and the remote client speaks them: the test only, so a build of the crate does not carry them.
 orch-agent-a2a.workspace = true
+adam-a2a = { workspace = true, features = ["server", "standard"] }
 axum.workspace = true
 url.workspace = true
 # The `chat` folder's first request (`tests/chat_first_request.rs`, ANR-394): the folder loader and
