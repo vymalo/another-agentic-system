@@ -694,6 +694,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             reference_task_ids,
             content: SendContent::Text(text),
             attachments: Vec::new(),
+            data: Vec::new(),
+            files: Vec::new(),
             release: None,
             ui_catalog,
             thread_tools: Some(grant),

@@ -75,6 +75,8 @@ async fn the_link_is_in_the_message_and_in_no_log_line() {
         reference_task_ids: Vec::new(),
         content: SendContent::Text("echo hi".to_owned()),
         attachments: vec![file.clone()],
+        data: Vec::new(),
+        files: Vec::new(),
         release: None,
         ui_catalog: None,
         thread_tools: None,

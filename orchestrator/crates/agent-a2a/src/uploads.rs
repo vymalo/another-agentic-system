@@ -59,6 +59,8 @@ mod tests {
             reference_task_ids: Vec::new(),
             content: SendContent::Text("hi".into()),
             attachments: Vec::new(),
+            data: Vec::new(),
+            files: Vec::new(),
             release: None,
             ui_catalog: None,
             thread_tools: grant,

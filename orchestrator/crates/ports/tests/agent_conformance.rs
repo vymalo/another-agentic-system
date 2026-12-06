@@ -2,9 +2,9 @@
 #![allow(missing_docs)]
 
 use orch_core::{AgentId, TierOffer};
-use orch_ports::AgentEndpoint;
 use orch_ports::memory::ScriptedAgent;
 use orch_ports::testkit::agent_client::{AgentFixture, ReceivedFile, Script, TestLinks};
+use orch_ports::{AgentEndpoint, SendData, SendFile};
 
 struct Scripted(ScriptedAgent);
 
@@ -45,6 +45,14 @@ impl AgentFixture for Scripted {
 
     fn received_files(&self, message_id: &str) -> Vec<ReceivedFile> {
         self.0.files_received(message_id)
+    }
+
+    fn carries_parts(&self) -> bool {
+        true
+    }
+
+    fn received_parts(&self, message_id: &str) -> (Vec<SendData>, Vec<SendFile>) {
+        self.0.parts_received(message_id)
     }
 
     fn release_gate(&self) {

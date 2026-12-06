@@ -216,6 +216,8 @@ fn request(ep: &AgentEndpoint, person: Option<PersonStamp>) -> SendRequest {
         reference_task_ids: Vec::new(),
         content: SendContent::Text("hello".to_owned()),
         attachments: Vec::new(),
+        data: Vec::new(),
+        files: Vec::new(),
         release: None,
         ui_catalog: None,
         thread_tools: None,

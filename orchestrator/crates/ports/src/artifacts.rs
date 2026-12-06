@@ -694,7 +694,7 @@ impl ArtifactStore for NoArtifacts {
     }
 }
 
-fn hex(bytes: &[u8; 32]) -> String {
+pub(crate) fn hex(bytes: &[u8; 32]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(64);
     for b in bytes {
@@ -705,7 +705,7 @@ fn hex(bytes: &[u8; 32]) -> String {
 }
 
 /// 64 lowercase hex digits, or `None`.
-fn unhex(text: &str) -> Option<[u8; 32]> {
+pub(crate) fn unhex(text: &str) -> Option<[u8; 32]> {
     let digits = text.as_bytes();
     if digits.len() != 64 {
         return None;

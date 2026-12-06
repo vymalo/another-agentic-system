@@ -115,6 +115,10 @@ pub struct SendCall {
     pub action_at: Option<orch_core::Timestamp>,
     /// The files the request carried (ADR 0032 references: no URL).
     pub attachments: Vec<crate::SendAttachment>,
+    /// The data parts the request carried (ADR 0128).
+    pub data: Vec<crate::SendData>,
+    /// The person's files the request named, by id (ADR 0128).
+    pub files: Vec<crate::SendFile>,
     /// Selected release.
     pub release: Option<String>,
     /// What the request told the agent of the person's UI catalog (ADR 0023).
@@ -448,6 +452,23 @@ impl ScriptedAgent {
                 .files_received
                 .get(message_id)
                 .cloned()
+                .unwrap_or_default()
+        })
+    }
+
+    /// The data parts and file ids the agent got with the message `message_id`, in order.
+    pub fn parts_received(&self, message_id: &str) -> (Vec<crate::SendData>, Vec<crate::SendFile>) {
+        self.shared.state.with(|state| {
+            state
+                .calls
+                .iter()
+                .filter_map(|call| match call {
+                    Call::Send(send) if send.message_id == message_id => {
+                        Some((send.data.clone(), send.files.clone()))
+                    }
+                    _ => None,
+                })
+                .next_back()
                 .unwrap_or_default()
         })
     }
@@ -1922,6 +1943,14 @@ impl AgentClient for ScriptedAgent {
             ),
         };
         let script = text.split_whitespace().next().unwrap_or("").to_owned();
+        // data and file ids are carried whole or the message is refused, never dropped
+        if (!req.data.is_empty() || !req.files.is_empty())
+            && !matches!(req.content, SendContent::Text(_))
+        {
+            return Err(AgentError::Unsupported(
+                "only a text message can carry data or files".to_owned(),
+            ));
+        }
         // every file gets its link before anything is recorded: all of them or nothing is sent
         let mut files = Vec::with_capacity(req.attachments.len());
         if !req.attachments.is_empty() {
@@ -1957,6 +1986,8 @@ impl AgentClient for ScriptedAgent {
                 action,
                 action_at,
                 attachments: req.attachments.clone(),
+                data: req.data.clone(),
+                files: req.files.clone(),
                 release: req.release.clone(),
                 ui_catalog: req.ui_catalog.clone().map(Box::new),
                 thread_tools: req.thread_tools.clone().map(Box::new),

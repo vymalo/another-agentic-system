@@ -75,6 +75,8 @@ async fn send(client: &A2aAgentClient, fake: &FakeAgent, delivery: Option<UiDeli
         reference_task_ids: Vec::new(),
         content: SendContent::Text("echo hi".to_owned()),
         attachments: Vec::new(),
+        data: Vec::new(),
+        files: Vec::new(),
         release: None,
         ui_catalog: delivery,
         thread_tools: None,

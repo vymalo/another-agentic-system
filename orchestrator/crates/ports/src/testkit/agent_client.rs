@@ -19,7 +19,8 @@ use orch_core::{AgentTaskState, AgentUpdate, Classify, ErrorClass};
 
 use crate::{
     AgentClient, AgentEndpoint, AgentEnvelope, AgentError, AgentStream, ArtifactError, ArtifactKey,
-    ArtifactMeta, AttachmentLinks, IdemKey, PresignedGet, SendAttachment, SendRequest, TaskHandle,
+    ArtifactMeta, AttachmentLinks, IdemKey, PresignedGet, SendAttachment, SendData, SendFile,
+    SendRequest, TaskHandle,
 };
 
 /// How long a case may take before it fails.
@@ -131,6 +132,19 @@ pub trait AgentFixture: Send + Sync + 'static {
         Vec::new()
     }
 
+    /// Whether the adapter delivers the data parts and file ids of a message or refuses a message
+    /// that has any (ADR 0128). Default: it refuses.
+    fn carries_parts(&self) -> bool {
+        false
+    }
+
+    /// The data parts and file ids the agent was sent with the message `message_id`, in order.
+    /// Asked only of an adapter that [`carries_parts`](Self::carries_parts).
+    fn received_parts(&self, message_id: &str) -> (Vec<SendData>, Vec<SendFile>) {
+        let _ = message_id;
+        (Vec::new(), Vec::new())
+    }
+
     /// The message text that makes the agent run `script`: its first word, then something to
     /// echo. The default fits an agent that names its scripts `echo`, `ask`, `gate`, `slow`
     /// and `fail`; override it for one that does not.
@@ -167,6 +181,8 @@ fn request(
         reference_task_ids: Vec::new(),
         content: crate::SendContent::Text(text),
         attachments: Vec::new(),
+        data: Vec::new(),
+        files: Vec::new(),
         release: None,
         ui_catalog: None,
         thread_tools: None,
@@ -944,6 +960,71 @@ pub async fn attachments_are_carried_or_refused_never_dropped<F: AgentFixture>(f
                 Ok(None) | Err(AgentError::Unsupported(_)) => {}
                 Ok(Some(task)) => panic!("the refused message started the task {task}"),
                 Err(e) => panic!("looking the refused message up failed: {e}"),
+            }
+        }
+    })
+    .await;
+}
+
+/// A data part or a person's file is never dropped (ADR 0128). An adapter that carries them sends
+/// every one, in the request's order. An adapter that does not sends **nothing** and answers a
+/// refusal that is not retried, and no task starts.
+pub async fn parts_are_carried_or_refused_never_dropped<F: AgentFixture>(fx: F) {
+    within(async {
+        let thread = orch_core::ThreadId(uuid::Uuid::from_u128(11));
+        let data = vec![SendData {
+            media_type: "application/json".to_owned(),
+            data: serde_json::json!({"pages": [{"title": "t"}]}),
+        }];
+        let files = vec![
+            SendFile {
+                file_id: crate::FileId::new(thread, [3; 32]),
+                media_type: "image/png".to_owned(),
+                size: 3,
+                filename: Some("dot.png".to_owned()),
+            },
+            SendFile {
+                file_id: crate::FileId::new(thread, [4; 32]),
+                media_type: "application/pdf".to_owned(),
+                size: 4,
+                filename: None,
+            },
+        ];
+        for (id, with_data, with_files) in [
+            ("m-parts-both", true, true),
+            ("m-parts-data", true, false),
+            ("m-parts-files", false, true),
+        ] {
+            let mut req = request(&fx.endpoint(), fx.text(Script::Echo), id, Some(id), None);
+            if with_data {
+                req.data = data.clone();
+            }
+            if with_files {
+                req.files = files.clone();
+            }
+            let sent = fx.client().send_stream(req).await;
+            if fx.carries_parts() {
+                drain(sent.unwrap_or_else(|e| panic!("a message with parts: {e}"))).await;
+                let (got_data, got_files) = fx.received_parts(id);
+                assert!(with_data == !got_data.is_empty());
+                assert_eq!(got_data, if with_data { data.clone() } else { vec![] });
+                assert_eq!(got_files, if with_files { files.clone() } else { vec![] });
+            } else {
+                let err = match sent {
+                    Ok(_) => panic!("an adapter that carries no parts sent a message with some"),
+                    Err(e) => e,
+                };
+                assert!(!err.is_retryable(), "a refusal for good: {err}");
+                assert_class(&err, &[ErrorClass::Unsupported], "a message with parts");
+                match fx
+                    .client()
+                    .find_task_by_message(&fx.endpoint(), None, Some(id), id)
+                    .await
+                {
+                    Ok(None) | Err(AgentError::Unsupported(_)) => {}
+                    Ok(Some(task)) => panic!("the refused message started the task {task}"),
+                    Err(e) => panic!("looking the refused message up failed: {e}"),
+                }
             }
         }
     })

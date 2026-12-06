@@ -134,6 +134,8 @@ mod tests {
             reference_task_ids: Vec::new(),
             content: SendContent::Text("echo hi".to_owned()),
             attachments: Vec::new(),
+            data: Vec::new(),
+            files: Vec::new(),
             release: None,
             ui_catalog: None,
             thread_tools: None,

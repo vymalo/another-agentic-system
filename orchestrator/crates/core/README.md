@@ -21,7 +21,7 @@ for the sends the orchestrator starts itself; the thread export leaves it out.
 **Message parts (ADR 0128, additive).** `MessagePart` is a closed enum: `Data { media_type, data }` and
 `File { sha256, size, media_type, filename? }` (`kind`-tagged, camelCase). `check_parts(&[MessagePart])` is pure. It holds
 the owner's limits: `MAX_PARTS` 16, `MAX_FILE_PARTS` 10, `MAX_DATA_PART_BYTES` 8 KiB and `MAX_DATA_BYTES` 32 KiB.
-`MAX_FILE_BYTES` is 10 MiB, an image too, and `MAX_INLINE_BYTES` is 100 MiB. A refusal is a `PartsRefusal`, closed, every
+`MAX_FILE_BYTES` is 10 MiB, an image too, and `MAX_FILES_BYTES` is 100 MiB. A refusal is a `PartsRefusal`, closed, every
 variant `ErrorClass::Invalid`. It reads no store: the application checks that a file exists and that its bytes match its type.
 An empty `UserMessageData.parts` is left out of the log, so an old log reads as none. `Input::UserMessage`,
 `Command::Delegate` and `Command::Steer` take `parts`. A rework, a redelivery, a Stop & send and an edit carry none. The core

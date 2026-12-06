@@ -5,8 +5,9 @@ This page is part of [Attachments (v1): a person's file, from the browser](../at
 ## The message side (planned)
 
 **The log keeps a message's files as `parts`, not `attachments` (ADR 0128).** The core has the typed `MessagePart`,
-its pure check and the optional `user_message.parts`, and the outbox rows of a delegation and a steer carry them. Nothing
-writes or reads them yet: no surface, dispatcher or adapter takes a part. Where this page says `attachments` for the log
+its pure check and the optional `user_message.parts`, and the outbox rows of a delegation and a steer carry them. The send request carries data parts and a person's file ids, and the
+`PersonFiles` port keeps the files at `files/<account>/<thread>/<sha256>`, named `file-<thread>-<sha256>`. Every adapter
+refuses a part it cannot carry. Nothing writes or reads parts yet: no surface or dispatcher takes one. Where this page says `attachments` for the log
 below, read `parts`; a file part is `{kind: "file", sha256, size, mediaType, filename?}`. A fork copies the files its
 messages name, and a share link serves none.
 

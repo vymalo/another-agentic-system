@@ -104,6 +104,8 @@ The crate reads no environment variable (adam-rs's `PgNotify` would read `NOTIFY
 * End to end through the dispatcher and the binary: [`orch-e2e`](../e2e/README.md) (`tests/local_agent.rs`) and
   [`orchestrator`](../../bin/orchestrator/README.md) (`tests/local.rs`).
 
+A message with `SendRequest.data` or `files` (data parts and a person's file ids, ADR 0128) is `Unsupported`, nothing submitted; the conformance case `parts_are_carried_or_refused_never_dropped` pins it.
+
 ## See also
 
 [`orch-ports`](../ports/README.md), [`orch-agent-a2a`](../agent-a2a/README.md),

@@ -21,6 +21,8 @@
 //!   failing closed, so a lapse suspends their own agents;
 //! - [`ArtifactStore`]: where the files agents hand over are kept, by the hash of their content;
 //!   the log keeps only the reference (ADR 0032); [`NoArtifacts`] is a deployment without one;
+//! - [`PersonFiles`]: where the files a person attaches to a message are kept, by account, thread and
+//!   content hash; a message names one by [`FileId`] (ADR 0128); [`NoPersonFiles`] is a deployment without one;
 //! - [`ToolServerClient`]: the orchestrator as a client of an MCP server, to list its tools and call
 //!   one (ADR 0024); what a server answers is untrusted text, and its credentials are
 //!   [`ToolSecret`]s that never print;
@@ -78,6 +80,7 @@ mod lookup;
 mod model;
 mod notes;
 mod pending;
+mod person_files;
 mod platform_credentials;
 mod prompts;
 mod provisioner;
@@ -103,7 +106,8 @@ pub use account_erase::{AccountErase, EraseError, EraseOutcome};
 pub use agent::{
     AgentCardInfo, AgentClient, AgentEndpoint, AgentEnvelope, AgentError, AgentStream,
     AgentTransport, AttachmentLinks, IdemKey, MentionInfo, PersonStamp, PresignedLinks,
-    SendAttachment, SendContent, SendRequest, TaskHandle, TaskSnapshot, UiSupport, Wire,
+    SendAttachment, SendContent, SendData, SendFile, SendRequest, TaskHandle, TaskSnapshot,
+    UiSupport, Wire,
 };
 pub use agent_metrics::{AgentMetrics, MeteredAgentClient};
 pub use agent_schedules::{
@@ -146,6 +150,9 @@ pub use notes::{MAX_NOTES, MAX_READ_NOTES, MemoryErased, MemoryNoteStore, Memory
 pub use pending::{
     NoPendingAuthorizations, PendingAuthorization, PendingAuthorizationError,
     PendingAuthorizations, StateDigest,
+};
+pub use person_files::{
+    AccountSegment, FileId, NoPersonFiles, PERSON_FILES_PREFIX, PersonFileKey, PersonFiles,
 };
 pub use platform_credentials::{
     PlatformCertificateFuture, PlatformClientCertificate, PlatformClientCertificates,

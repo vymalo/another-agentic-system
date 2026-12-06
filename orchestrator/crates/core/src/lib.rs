@@ -148,7 +148,7 @@ pub use notify::{
 };
 pub use parts::{
     MAX_DATA_BYTES, MAX_DATA_PART_BYTES, MAX_FILE_BYTES, MAX_FILE_PARTS, MAX_FILENAME_BYTES,
-    MAX_INLINE_BYTES, MAX_PARTS, MessagePart, PartsRefusal, check_parts,
+    MAX_FILES_BYTES, MAX_PARTS, MessagePart, PartsRefusal, check_parts,
 };
 pub use pick::{
     AgentModelChoice, AgentPick, EffortOffer, Listing, MAX_MODEL_ID_LEN, MODEL_PICK_EXTENSION,
