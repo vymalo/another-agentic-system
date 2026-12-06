@@ -34,6 +34,10 @@ on:
       - docs/api/config.schema.json
       # The alert rules name the orchestrator's metrics, and render-check.sh reads the names here (ANR-339): a rename must run it.
       - orchestrator/crates/api/src/metrics.rs
+      - orchestrator/crates/ports/src/agent_metrics.rs
+      - orchestrator/crates/api/src/rpc_metrics.rs
+      - tools/dashboards/**
+      - deploy/dashboards/**
       - .github/workflows/deploy.yml
   push:
     branches: [main]
@@ -45,6 +49,10 @@ on:
       - docs/api/config.schema.json
       # The alert rules name the orchestrator's metrics, and render-check.sh reads the names here (ANR-339): a rename must run it.
       - orchestrator/crates/api/src/metrics.rs
+      - orchestrator/crates/ports/src/agent_metrics.rs
+      - orchestrator/crates/api/src/rpc_metrics.rs
+      - tools/dashboards/**
+      - deploy/dashboards/**
       - .github/workflows/deploy.yml
 
 env:
@@ -115,6 +123,10 @@ jobs:
           EOF
           chmod 755 "$bin/helm"
           echo "$bin" >> "$GITHUB_PATH"
+      - name: dashboards are generated, and query metrics the orchestrator emits (ADR 0127)
+        run: |
+          sh tools/dashboards/regenerate.sh
+          git diff --exit-code deploy/dashboards
       - name: helm lint
         run: helm lint deploy/chart -f deploy/chart/examples/netcup.values.yaml
       - name: helm template (the values of the netcup Application)
