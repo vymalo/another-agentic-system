@@ -1279,15 +1279,21 @@ impl Default for GateCi {
 }
 
 /// What the chat surface takes in a message, beyond its words (ADR 0128).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Chat {
     /// Whether a run may carry the typed parts of a message, `forwardedProps["vymalo.parts"]`: small
-    /// JSON data and the ids of files the person uploaded (default `false`). While it is `false` a
+    /// JSON data and the ids of files the person uploaded (default `true`). While it is `false` a
     /// run that names a part is refused with `422 parts_unavailable` and nothing is written; a run
     /// that names none is unaffected, and an agent's input modes are listed whatever it says.
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub parts: bool,
+}
+
+impl Default for Chat {
+    fn default() -> Self {
+        Chat { parts: true }
+    }
 }
 
 /// What a step records.

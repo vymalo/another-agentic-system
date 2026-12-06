@@ -32,7 +32,7 @@ A run may carry `forwardedProps["vymalo.parts"]`: data and the ids of files the 
 ([`message-parts-v1.md`](../../../docs/api/message-parts-v1.md), ADR 0128). The surface parses it
 (`orch_app::parts`) and reads each file through `App::message_parts`. It gives the result to the first message of the
 run: `Inbound.parts` for a new thread, `Input::UserMessage.parts` for a thread that exists. The setting is
-`Intake.parts` (`chat.parts` of the file, off by default). While it is off a run that names a part is `422
+`Intake.parts` (`chat.parts` of the file, on by default). While it is off a run that names a part is `422
 parts_unavailable`; one that names none is unaffected. A run that makes a fork, or whose message stops the run before it,
 is refused: those hold words only. A retry of a message the log holds attaches and reads no part. The capabilities
 document lists `vymalo.inputModes` for an agent that lists `file-refs/v1`, and `vymalo.partLimits` once parts are on.

@@ -3853,17 +3853,25 @@ fn the_person_the_edge_names_is_the_providers_sub() {
 }
 
 #[test]
-fn the_chat_section_takes_no_parts_unless_it_says_so() {
-    // ADR 0128: parts of a message are off until the deployment switches them on
+fn the_chat_section_takes_parts_unless_it_says_not() {
+    // ADR 0128 (amended): parts of a message are on, and a deployment may switch them off
     let valid = load(MINIMAL, &minimal_env()).unwrap();
     assert_eq!(valid.config.chat, orch_config::Chat::default());
-    assert!(!valid.config.chat.parts);
+    assert!(valid.config.chat.parts);
     let on = load(
         &format!("{MINIMAL}chat: {{ parts: true }}\n"),
         &minimal_env(),
     )
     .unwrap();
     assert!(on.config.chat.parts);
+    let off = load(
+        &format!("{MINIMAL}chat: {{ parts: false }}\n"),
+        &minimal_env(),
+    )
+    .unwrap();
+    assert!(!off.config.chat.parts);
+    let empty = load(&format!("{MINIMAL}chat: {{}}\n"), &minimal_env()).unwrap();
+    assert!(empty.config.chat.parts);
     // a key it does not know is refused, naming the key
     let wrong = lines(load(
         &format!("{MINIMAL}chat: {{ part: true }}\n"),
