@@ -1,3 +1,7 @@
+---
+sidebarTitle: "Message parts (v1)"
+---
+
 # Message parts (v1): data and files on a run
 
 - **Status:** ⚠️ partial · Built and tested against the in-process fake agent (2026-12-06). It is **off by default**: the setting `chat.parts` is `false`, and a later change switches it on. No client sends a part yet.
