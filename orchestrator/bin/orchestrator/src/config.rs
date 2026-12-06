@@ -2209,7 +2209,7 @@ impl Config {
             min_client_version: resolved.min_client_version,
             public_origin: resolved.public_origin,
             route_prefix: resolved.route_prefix,
-            chat_parts: resolved.chat_parts,
+            chat_parts: resolved.chat_parts.0,
             catalog: resolved.catalog,
             history: resolved.history,
             internal: resolved.internal,
@@ -3266,6 +3266,17 @@ impl WebhookSecrets {
     }
 }
 
+/// `chat.parts` as [`Resolved`] holds it: its default is the file's default (on, ADR 0128), so a configuration loaded from
+/// variables alone takes parts exactly as one loaded from a file that does not name the setting.
+#[derive(Clone, Copy, Debug)]
+struct ChatParts(bool);
+
+impl Default for ChatParts {
+    fn default() -> Self {
+        Self(orch_config::Chat::default().parts)
+    }
+}
+
 /// What the typed file path hands to [`Config::load_with`] beside [`Args`]: the values that
 /// cannot go through a string without being read again (a secret that has a comma in it).
 #[derive(Default)]
@@ -3302,8 +3313,8 @@ struct Resolved {
     public_origin: Option<String>,
     /// `server.basePath`, as a prefix: empty for the root.
     route_prefix: String,
-    /// `chat.parts`.
-    chat_parts: bool,
+    /// `chat.parts`: on unless the file says not, whichever way the configuration was loaded.
+    chat_parts: ChatParts,
     /// `catalog` (ADR 0117).
     catalog: Option<orch_config::Catalog>,
     /// `server.history`.
