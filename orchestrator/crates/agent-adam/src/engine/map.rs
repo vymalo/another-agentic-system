@@ -7,7 +7,7 @@
 //! |---|---|---|
 //! | the run was started by this send | `task_state: submitted`, no update | `Turn("<run>:status:submitted")` |
 //! | a status (read from the store), a snapshot, the end | `Status` | `Turn("<run>:status:<state>")` |
-//! | the first piece or step, while the store still says `submitted` | `Status`, working | `Turn("<run>:status:working")` |
+//! | a worker took the run (`claimed`), or the first piece or step, while the store still says `submitted` | `Status`, working | `Turn("<run>:status:working")` |
 //! | a piece of the reply `S` at byte `o` | `live: Reply`, no update | `Turn("<run>:live:S:o")` |
 //! | the reply `S` whole, once its last piece came and none was lost | `Message`, working text, or the answer when it is the run's output or question | `Task("a2a:msg:S")` |
 //! | a piece of the reasoning `R` at byte `o` | `live: Reasoning`, no update | `Turn("<run>:live:R:o")` |
@@ -32,6 +32,10 @@ use orch_core::{
 use orch_ports::{AgentEnvelope, AgentError, AgentStream, IdemKey};
 
 use super::{Inner, engine_error};
+
+/// The detail of the status a worker emits when it takes a run for the first time
+/// (`adam_runtime::RunEvent::Status`).
+const CLAIMED: &str = "claimed";
 
 /// How many reasoning streams are collected at once; the oldest is dropped past it.
 const MAX_OPEN_REASONING: usize = 4;
@@ -285,8 +289,8 @@ impl Follow {
         self.push(status(info));
     }
 
-    /// The run works: a piece or a step is the sign, as an A2A agent's `working` status comes before
-    /// its words. Said once per stream; the orchestrator opens the agent's invocation on it, so the
+    /// The run works: a worker took it, or a piece or a step came, as an A2A agent's `working`
+    /// status comes before its words. Said once per stream; the orchestrator opens the agent's invocation on it, so the
     /// live pieces after it have a place on the screen.
     fn works(&mut self) {
         if self.working {
@@ -418,6 +422,15 @@ impl Follow {
 
     async fn event(&mut self, event: EngineEvent) {
         match event {
+            // A worker took the run (`claimed`): it is stepped now, though the store still says
+            // `submitted` until its first commit.
+            EngineEvent::Live(RunEvent::Status {
+                detail: Some(detail),
+                ..
+            }) if detail == CLAIMED => {
+                self.works();
+                self.read().await;
+            }
             EngineEvent::Live(RunEvent::Status { .. }) | EngineEvent::ApprovalAsked(_) => {
                 self.read().await;
             }
