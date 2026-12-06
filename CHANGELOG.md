@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.21.1](https://github.com/vymalo/another-agentic-system/compare/v0.21.0...v0.21.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **agent-a2a:** a compact call to an agent whose card names no interface goes to where the card was read ([#859](https://github.com/vymalo/another-agentic-system/issues/859)) ([cbb5441](https://github.com/vymalo/another-agentic-system/commit/cbb5441e60f6544638506e2a77bd5f1f61cb7a9c))
+* **chart:** the releases section is a page of its own, and the verify flags split on purpose ([#854](https://github.com/vymalo/another-agentic-system/issues/854)) ([3dc9199](https://github.com/vymalo/another-agentic-system/commit/3dc9199679874553f9482b57407c950a36950595))
+* **e2e:** read a fired schedule's prompt and origin where the history puts them ([#857](https://github.com/vymalo/another-agentic-system/issues/857)) ([cadc6dc](https://github.com/vymalo/another-agentic-system/commit/cadc6dcd6f6d12cd7207208a160c901bc9681734))
+
+
+### Tests
+
+* **web:** the screens the pinned browser renders after the schedules screen ([#855](https://github.com/vymalo/another-agentic-system/issues/855)) ([c0e56bf](https://github.com/vymalo/another-agentic-system/commit/c0e56bf6d6baf544f5a2e1547c503695cc1d9f71))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-11e337a ([499543d](https://github.com/vymalo/another-agentic-system/commit/499543d6542aa178c9ea557de3e51b5aa0cb6e3d))
+* **deploy:** bump web to sha-c0e56bf ([26bb04f](https://github.com/vymalo/another-agentic-system/commit/26bb04fe6196d7c60a54f2865263ccd672c9a758))
+
 ## [0.21.0](https://github.com/vymalo/another-agentic-system/compare/v0.20.0...v0.21.0) (2026-12-06)
 
 
