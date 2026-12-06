@@ -52,6 +52,7 @@ purge() {
   done
 }
 
+# shellcheck disable=SC2329 # invoked by the EXIT trap below
 cleanup() {
   purge "$owner" || true
   purge "$other" || true
