@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.20.0](https://github.com/vymalo/another-agentic-system/compare/v0.19.0...v0.20.0) (2026-12-06)
+
+
+### Features
+
+* **web:** the schedules screen and the scheduled-message badge ([#842](https://github.com/vymalo/another-agentic-system/issues/842)) ([3d1f902](https://github.com/vymalo/another-agentic-system/commit/3d1f902c31981a936487e9e11db877aa1a28d941))
+
+
+### Bug Fixes
+
+* **dev:** give the dev stack orchestrator a leaf, and an unwrap shim in front of its mock model ([#843](https://github.com/vymalo/another-agentic-system/issues/843)) ([94ccdb1](https://github.com/vymalo/another-agentic-system/commit/94ccdb1f6d451b7b608593f5f6ab531c5c95485b))
+* **store-postgres:** the migration count test counts 0047_schedules ([#846](https://github.com/vymalo/another-agentic-system/issues/846)) ([9829d0d](https://github.com/vymalo/another-agentic-system/commit/9829d0dfa9905a7f48709776d54dde2d2882e409))
+
 ## [0.19.0](https://github.com/vymalo/another-agentic-system/compare/v0.18.0...v0.19.0) (2026-12-05)
 
 
