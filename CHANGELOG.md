@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.25.0](https://github.com/vymalo/another-agentic-system/compare/v0.24.0...v0.25.0) (2026-12-06)
+
+
+### Features
+
+* **orchestrator:** chat.parts defaults to true, message parts are on ([#882](https://github.com/vymalo/another-agentic-system/issues/882)) ([c3414a5](https://github.com/vymalo/another-agentic-system/commit/c3414a5c01081fc06e116b55922e25c01427b5d0))
+
+
+### Bug Fixes
+
+* **orchestrator:** chat.parts is on by default when the configuration comes from variables too ([#885](https://github.com/vymalo/another-agentic-system/issues/885)) ([d9853e8](https://github.com/vymalo/another-agentic-system/commit/d9853e8e2360734244fc4300fbccee529c82d8cb))
+* **orchestrator:** cut the recovery path peak stack from 1.6 MiB to 0.4 MiB ([#884](https://github.com/vymalo/another-agentic-system/issues/884)) ([b0f08b2](https://github.com/vymalo/another-agentic-system/commit/b0f08b28ab363c9dc7816c5148ae4d8693e824cd))
+
 ## [0.24.0](https://github.com/vymalo/another-agentic-system/compare/v0.23.0...v0.24.0) (2026-12-06)
 
 
