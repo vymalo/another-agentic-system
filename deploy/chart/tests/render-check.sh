@@ -2537,7 +2537,7 @@ al_all_emitted() {
   names=$(al_names); [ -n "$names" ] || return 1
   missing=0
   for n in $names; do
-    [ "$n" = kube_resourcequota ] && continue
+    case "$n" in kube_resourcequota|container_cpu_cfs_periods_total|container_cpu_cfs_throttled_periods_total) continue ;; esac
     al_emits "$n" || { echo "not a metric of metrics.rs: $n" >&2; missing=1; }
   done
   [ "$missing" -eq 0 ]
@@ -2589,8 +2589,8 @@ check "alerts on: the rules read these six metrics and no other word" al_names_a
 al_check_names "alerts on: every metric a rule reads is emitted by metrics.rs"
 check "alerts on: the label value in_use is one metrics.rs writes" al_in_use_emitted
 check "alerts on: every rule is held for a while (a for clause each)" count '^          for: "[0-9]+[smh]"$' 5
-check "alerts on with no other value: the documented starting points (0.9 for 10m, 60 s for 5m, 0.9 for 10m)" sh -c "
-  [ \"\$(grep -Ec '^              >= 0\.9\$' '$out')\" -eq 2 ] && grep -Eq '^              > 60\$' '$out' &&
+check "alerts on with no other value: the documented starting points (0.8 for 10m, 60 s for 5m, 0.8 for 10m)" sh -c "
+  [ \"\$(grep -Ec '^              >= 0\.8\$' '$out')\" -eq 2 ] && grep -Eq '^              > 60\$' '$out' &&
   [ \"\$(grep -Ec '^          for: \"10m\"\$' '$out')\" -eq 2 ] && grep -Eq '^          for: \"5m\"\$' '$out' &&
   grep -Eq '^          for: \"15m\"\$' '$out' && grep -Eq '^              > 0\.05\$' '$out' && grep -Eq '^              > 0\.25\$' '$out'"
 check "alerts on: this process's gauges are summed, the outbox's (read from the store) is max, never sum" out_all 'sum by \(namespace\) \(dispatcher_slots_in_use\)' 'max by \(namespace\) \(orch_outbox_oldest_due_age_seconds\)'
@@ -2598,17 +2598,18 @@ check "alerts on: this process's gauges are summed, the outbox's (read from the 
 check "alerts on: Prometheus's own templating survives Helm" dhas PrometheusRule another-agentic-alerts '\{\{ \$labels\.namespace \}\}'
 
 render -f "$al_values"
-check "alerts on, values set: the six rules" al_alerts_are "$al_base_alerts AgenticRunPodQuotaNearLimit"
-check "alerts on, quota on: the one name that is not ours is kube_resourcequota" al_names_are "db_pool_connections db_pool_max_connections dispatcher_slots_configured dispatcher_slots_in_use kube_resourcequota orch_hop_added_seconds_bucket orch_outbox_oldest_due_age_seconds"
+check "alerts on, values set: the six rules" al_alerts_are "$al_base_alerts AgenticCpuThrottled AgenticRunPodQuotaNearLimit"
+check "alerts on, quota on: the names that are not ours are the cluster's" al_names_are "container_cpu_cfs_periods_total container_cpu_cfs_throttled_periods_total db_pool_connections db_pool_max_connections dispatcher_slots_configured dispatcher_slots_in_use kube_resourcequota orch_hop_added_seconds_bucket orch_outbox_oldest_due_age_seconds"
 al_check_names "alerts on, quota on: every other metric a rule reads is emitted by metrics.rs"
 al_threshold_check "alerts on, values set: the slots' threshold" 'sum by [(]namespace[)] [(]dispatcher_slots_configured[)] > 0' '>= 0[.]75' AgenticDispatcherSlotsNearLimit
 al_threshold_check "alerts on, values set: the outbox's seconds" 'max by [(]namespace[)] [(]orch_outbox_oldest_due_age_seconds[)]' '> 123' AgenticOutboxOldestDueTooOld
 al_threshold_check "alerts on, values set: the pool's threshold" 'sum by [(]namespace, pool[)] [(]db_pool_max_connections[)] > 0' '>= 0[.]85' AgenticDbPoolNearSize
 al_threshold_check "alerts on, values set: the hop's seconds" 'phase="event"' '> 0[.]07' AgenticHopAddedTooHigh
 al_threshold_check "alerts on, values set: the first byte's seconds" 'phase="first_byte"' '> 0[.]3' AgenticHopFirstByteTooHigh
+check "alerts on, values set: the throttling rule reads this release's namespace and the orchestrator container, at its threshold" out_all 'container="orchestrator"' '>= 0\.15$'
 check "alerts on, values set: the quota's threshold, namespace and resource" out_all '>= 0\.7$' 'namespace="run-pods", resource="requests\.cpu", type="used"' 'namespace="run-pods", resource="requests\.cpu", type="hard"'
 check "alerts on, values set: each for is its rule's" sh -c "
-  [ \"\$(sed -n 's/^          for: //p' '$out' | tr '\n' ' ')\" = '\"7m\" \"3m\" \"11m\" \"9m\" \"8m\" \"13m\" ' ]"
+  [ \"\$(sed -n 's/^          for: //p' '$out' | tr '\n' ' ')\" = '\"7m\" \"3m\" \"11m\" \"9m\" \"8m\" \"6m\" \"13m\" ' ]"
 check "alerts on: the deployer's selector label is on the object, beside the chart's" sh -c "grep -Eq '^    release: monitoring\$' '$out' && grep -Eq '^    app\.kubernetes\.io/component: alerts\$' '$out'"
 check "alerts on: the chart adds no scrape object" lacks '^kind: (ServiceMonitor|PodMonitor)$'
 
@@ -2619,6 +2620,8 @@ done
 refused_says 'alerts.hopEvent.seconds' "alerts: a hop threshold of 0 (always firing)" --set alerts.enabled=true --set alerts.hopEvent.seconds=0
 refused_says 'alerts.hopEvent.seconds' "alerts: a hop threshold of 50 seconds (never fires)" --set alerts.enabled=true --set alerts.hopEvent.seconds=50
 refused_says 'alerts.hopFirstByte.seconds' "alerts: a first-byte threshold of 0 (always firing)" --set alerts.enabled=true --set alerts.hopFirstByte.seconds=0
+refused_says 'alerts.cpuThrottling.threshold' "alerts: a throttling threshold of 0 (always firing)" --set alerts.enabled=true --set alerts.cpuThrottling.threshold=0
+refused_says 'needs alerts.enabled' "alerts: the throttling rule with the rules off" --set alerts.cpuThrottling.enabled=true
 refused_says 'alerts.dbPool.threshold' "alerts: a pool threshold of 90 (a percentage never fires)" --set alerts.enabled=true --set alerts.dbPool.threshold=90
 refused_says 'alerts.runPodQuota.threshold' "alerts: a quota threshold of 0 (always firing)" --set alerts.enabled=true --set alerts.runPodQuota.threshold=0
 for bad in 0 -1 1.5 86401 '"60"'; do

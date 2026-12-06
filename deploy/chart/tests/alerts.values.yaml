@@ -19,6 +19,10 @@ alerts:
   hopFirstByte:
     seconds: 0.3
     for: 8m
+  cpuThrottling:
+    enabled: true
+    threshold: 0.15
+    for: 6m
   runPodQuota:
     enabled: true
     namespace: run-pods

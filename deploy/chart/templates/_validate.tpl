@@ -1751,6 +1751,13 @@ proxy compares each with the request's Origin header, exactly, and a `*` there w
 {{- include "agentic.checkRatio" (dict "name" "alerts.dispatcherSlots.threshold" "value" $a.dispatcherSlots.threshold) -}}
 {{- include "agentic.checkRatio" (dict "name" "alerts.dbPool.threshold" "value" $a.dbPool.threshold) -}}
 {{- include "agentic.checkRatio" (dict "name" "alerts.runPodQuota.threshold" "value" $a.runPodQuota.threshold) -}}
+{{- include "agentic.checkRatio" (dict "name" "alerts.cpuThrottling.threshold" "value" $a.cpuThrottling.threshold) -}}
+{{- if not (kindIs "bool" $a.cpuThrottling.enabled) -}}
+{{- fail (printf "alerts.cpuThrottling.enabled must be true or false, got %v" $a.cpuThrottling.enabled) -}}
+{{- end -}}
+{{- if and $a.cpuThrottling.enabled (not $a.enabled) -}}
+{{- fail "alerts.cpuThrottling.enabled needs alerts.enabled: the rule is part of the chart's PrometheusRule, which is not rendered" -}}
+{{- end -}}
 {{- include "agentic.checkWhole" (dict "name" "alerts.outboxAge.seconds" "value" $a.outboxAge.seconds "min" 1 "max" 86400) -}}
 {{- range $name := list "hopEvent" "hopFirstByte" -}}
 {{- $hop := (get $a $name).seconds -}}
@@ -1758,7 +1765,7 @@ proxy compares each with the request's Origin header, exactly, and a `*` there w
 {{- fail (printf "alerts.%s.seconds must be a number above 0 and at most 10, got %v" $name $hop) -}}
 {{- end -}}
 {{- end -}}
-{{- range $name := list "dispatcherSlots" "outboxAge" "dbPool" "hopEvent" "hopFirstByte" "runPodQuota" -}}
+{{- range $name := list "dispatcherSlots" "outboxAge" "dbPool" "hopEvent" "hopFirstByte" "cpuThrottling" "runPodQuota" -}}
 {{- $for := (get $a $name).for -}}
 {{- if or (not (kindIs "string" $for)) (not (regexMatch "^[0-9]+(s|m|h)$" $for)) (regexMatch "^0+[a-z]$" $for) -}}
 {{- fail (printf "alerts.%s.for must be a whole number above zero and a unit (s, m or h), for example 5m, got %v" $name $for) -}}

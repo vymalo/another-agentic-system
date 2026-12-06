@@ -1106,7 +1106,7 @@ alerts:
   labels: {}
   # Dispatcher slots busy, as a share of those configured, over all replicas: above 0 and at most 1, held for `for`.
   dispatcherSlots:
-    threshold: 0.9
+    threshold: 0.8
     for: 10m
   # Seconds the oldest due outbox row has waited: a whole number from 1 to 86400, held for `for`.
   outboxAge:
@@ -1114,7 +1114,7 @@ alerts:
     for: 5m
   # Connections of the database pool in use, as a share of the most it holds, over all replicas: above 0 and at most 1, held for `for`.
   dbPool:
-    threshold: 0.9
+    threshold: 0.8
     for: 10m
   # The orchestrator's own time per event of an agent's stream (ADR 0127): the 99th percentile of `orch_hop_added_seconds{phase="event"}` over 5 minutes,
   # over all replicas, above `seconds` (above 0, at most 10), held for `for`. The owner's question of direct access opens when it holds at the daily
@@ -1126,6 +1126,14 @@ alerts:
   # above `seconds` (above 0, at most 10), held for `for`.
   hopFirstByte:
     seconds: 0.25
+    for: 15m
+  # CPU throttling of the orchestrator's pods (ADR 0127: saturation the process cannot see): the share of CPU periods in which a pod was throttled, above
+  # `threshold` (above 0, at most 1), held for `for`. NOT a metric of the orchestrator: cAdvisor's `container_cpu_cfs_throttled_periods_total` and
+  # `container_cpu_cfs_periods_total` (the kubelet's; names unverified here), so it has a switch of its own. It reads the release's namespace and the
+  # container `orchestrator`.
+  cpuThrottling:
+    enabled: false
+    threshold: 0.1
     for: 15m
   # The run pods' ResourceQuota (the coder chart's, not this one's). NOT a metric of the orchestrator: it needs an exporter of `kube_resourcequota`
   # (kube-state-metrics; unverified here), so it has a switch of its own. `namespace` is where the run pods' quota is, required when on (without it
