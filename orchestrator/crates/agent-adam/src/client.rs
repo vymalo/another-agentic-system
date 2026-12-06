@@ -183,6 +183,7 @@ impl AgentClient for LocalAgentClient {
             releases: None,
             ui: None,
             extensions: std::collections::BTreeSet::new(),
+            input_modes: Vec::new(),
             access_tier: orch_core::TierListing::Absent,
             // a local agent is never sent a locale: the card it would list it on is not read
             locale: orch_core::LocaleListing::Absent,

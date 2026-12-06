@@ -418,6 +418,8 @@ pub struct FakeAgentOptions {
     /// (the default): the operations are refused as `invalid params`, as an agent that has the
     /// extension off does.
     pub schedules: Option<FakeSchedules>,
+    /// The card's `defaultInputModes`; `None` (the default): `["text/plain"]`.
+    pub input_modes: Option<Vec<String>>,
 }
 
 /// How the fake agent plays `schedules/v1` ([`FakeAgentOptions::schedules`]).
@@ -447,6 +449,7 @@ impl Default for FakeAgentOptions {
             child_session_events: false,
             child_sessions_leak: false,
             schedules: None,
+            input_modes: None,
         }
     }
 }
@@ -1034,7 +1037,10 @@ impl FakeAgent {
             )),
             None => rpc,
         };
-        let card = card(&base_url, capabilities, opts.releases.as_ref());
+        let mut card = card(&base_url, capabilities, opts.releases.as_ref());
+        if let Some(modes) = &opts.input_modes {
+            card.default_input_modes.clone_from(modes);
+        }
         let app = axum::Router::new()
             .route("/files/chart.png", axum::routing::get(serve_png))
             .route("/redirect", axum::routing::get(serve_redirect))

@@ -44,8 +44,16 @@ An `AgentTransport::Local` endpoint (an agent hosted in-process) is answered wit
 
 ## Data parts and file ids (ADR 0128)
 
-A `SendRequest` with `data` or `files` is answered `Unsupported` before the card is read, a steer included: nothing is sent. A
-later change maps them, only to a card that lists the type and the file extension.
+A message carries the `data` parts and the `files` of a `SendRequest`, and so does a steer. A file goes as one data part of
+`application/vnd.vymalo.file-ref+json`, `{fileId, mediaType, size, filename?}`: the id, never a link, never bytes. The order is
+the text, the files, then the data. The adapter reads no file.
+
+The live card decides, for every message (ADR 0008). Each part's type must be in `defaultInputModes` (the type, `type/*` or
+`*/*`), and a file needs the card to list `file-refs/v1` too. Else the adapter refuses the whole message with `AgentError::Unsupported`
+(class `unsupported`) and sends nothing. It refuses a message that is not text, and the compact wire, the same way.
+`FILE_REF_MEDIA_TYPE` names the type. Logs carry counts only. The contract is `docs/api/file-refs-v1.md`.
+
+Tests: `tests/parts.rs`, against the in-process fake agent (`FakeAgentOptions::input_modes` sets the card's input modes).
 
 ## See also
 
