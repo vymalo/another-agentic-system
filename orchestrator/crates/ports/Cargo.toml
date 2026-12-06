@@ -12,7 +12,7 @@ readme = "README.md"
 default = []
 # In-memory implementations (MemoryStore, MemoryWakeup, ScriptedAgent) and the
 # conformance testkit. Enable as a dev-dependency feature in adapter crates.
-testkit = ["dep:orch-cell", "dep:tokio", "dep:tokio-stream"]
+testkit = ["dep:tokio", "dep:tokio-stream"]
 
 [dependencies]
 orch-core.workspace = true
@@ -32,7 +32,7 @@ tracing.workspace = true
 subtle.workspace = true
 # The URL parser the HTTP clients use, so the guard judges what a client would connect to (egress.rs).
 url.workspace = true
-orch-cell = { workspace = true, optional = true }
+orch-cell.workspace = true
 tokio = { workspace = true, optional = true }
 tokio-stream = { workspace = true, optional = true }
 

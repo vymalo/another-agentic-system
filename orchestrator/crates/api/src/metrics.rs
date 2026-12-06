@@ -287,6 +287,7 @@ pub(crate) async fn serve<P: Ports>(State(state): State<ApiState<P>>) -> Respons
             text.push_str(&render_load(&state.app.load_stats()));
             text.push_str(&render_pools(&state.app.pool_readings()));
             text.push_str(&state.rpc.render());
+            text.push_str(&orch_ports::AgentMetrics::global().render());
             let mut response = text.into_response();
             response
                 .headers_mut()

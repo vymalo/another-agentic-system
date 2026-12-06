@@ -63,6 +63,7 @@
 
 mod account_erase;
 mod agent;
+mod agent_metrics;
 mod agent_schedules;
 mod artifacts;
 mod auth;
@@ -104,6 +105,7 @@ pub use agent::{
     AgentTransport, AttachmentLinks, IdemKey, MentionInfo, PersonStamp, PresignedLinks,
     SendAttachment, SendContent, SendRequest, TaskHandle, TaskSnapshot, UiSupport, Wire,
 };
+pub use agent_metrics::{AgentMetrics, MeteredAgentClient};
 pub use agent_schedules::{
     AgentScheduleError, AgentScheduleRecord, AgentWhen, MAX_FIRING_ANSWER_BYTES, ScheduleAnswer,
     ScheduleCall, ScheduledFiring,
