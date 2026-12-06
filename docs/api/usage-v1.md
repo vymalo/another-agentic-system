@@ -10,6 +10,7 @@
   the environment they ran in): the agent's side is adam-rs `55bbe9f` (its ADR 0043, issue 126), the orchestrator's side
   [ADR 0056](../architecture/09-architecture-decisions.md) amended the same day (read, logged, projected, counted), proven on the fake agent,
   the goldens and a WireMock agent; *unverified* against a real coder in a real run pod.
+- **Extended 2026-12-06 with `billingId`** ([section 3](#3-the-call-report)): the id the model gateway's ledger bills a call under, read, logged on `model_usage` and projected on `vymalo.usage`. Proven on the core's and the projection's tests and the web's reader. The agent's side, reading the gateway's `usage.billing_id` into the report, is *unverified*: it is not in the pinned agent yet.
 - **Defined by:** the orchestrator. **Used by:** adam agents (the coder, the folder agents).
 - The optional-extension pattern is [ADR 0008](../architecture/09-architecture-decisions.md); the step
   ids it refers to are [steps/v1](steps-v1.md)'s.
@@ -112,6 +113,7 @@ After a model call completes (the provider answered, with or without usage), the
 | `inputTokens`, `outputTokens`, `totalTokens` | yes | AG-UI `TokenUsage` accounting: totals; `totalTokens` is the sum of the other two. |
 | `reasoningTokens`, `cachedInputTokens`, `cacheWriteInputTokens` | no | Parts of `outputTokens` / `inputTokens`, never additions. Absent when the provider does not say. |
 | `contextWindow` | no | The model's context window in tokens, as the deployment configured it. Absent when not configured: the screen then shows totals, not how full. |
+| `billingId` | no | The id the model gateway's ledger bills the call under, at most 128 bytes: the gateway returns it in the final usage of every call it debits (`usage.billing_id`). The orchestrator logs it on the `model_usage` event and projects it as `billingId` on `vymalo.usage`, so the desktop app can find what the ledger billed for the call. Absent when the call was not debited. A value that is not a label is left out and the call is still taken. |
 | `urgency` | no | Present only when the call asked for more than the stream (a deferred or bulk call). An object, below. An interactive call has no member. |
 
 The `urgency` member (adam-rs ADR 0098, *verified 2026-12-05* in adam-rs `677692c1`: `docs/reference/extensions.md`, the Usage row; `crates/adam-a2a-runtime/src/usage.rs`, `urgency_report` and its tests) is `{"asked", "mechanism", "note"?}`. Every word is the lower-case, snake_case word of the agent's own type. A value added later follows the same rule, so read each word as text and do not reject one you do not know.

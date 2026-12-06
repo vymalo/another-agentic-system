@@ -28,6 +28,7 @@ fn call(call: &str, step: Option<&str>) -> UsageCall {
         model: "glm-5.3".into(),
         tokens: tokens(41_250, 812),
         context_window: Some(131_072),
+        billing_id: None,
     }
 }
 
@@ -152,6 +153,7 @@ fn a_call_report_is_a_model_usage_of_the_agent_and_moves_nothing() {
                 model: "glm-5.3".into(),
                 tokens: tokens(41_250, 812),
                 context_window: Some(131_072),
+                billing_id: None,
                 counted: true,
             }))
         );

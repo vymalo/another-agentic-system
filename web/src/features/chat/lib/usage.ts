@@ -28,6 +28,8 @@ export type UsageCall = {
   counts: TokenCounts;
   /** The model's context window as the deployment configured it; absent when not configured. */
   contextWindow?: number;
+  /** The id the model gateway's ledger bills the call under; absent when the call was not debited. */
+  billingId?: string;
   by: UsageBy;
 };
 
@@ -115,6 +117,7 @@ export function parseCall(value: unknown): UsageCall | undefined {
   const m = modelOf(value);
   if (!task || !call || !m) return undefined;
   const window = count(value.contextWindow);
+  const billingId = label(value.billingId);
   return {
     task,
     call,
@@ -122,6 +125,7 @@ export function parseCall(value: unknown): UsageCall | undefined {
     model: m.model,
     counts: m.counts,
     ...(window ? { contextWindow: window } : {}),
+    ...(billingId ? { billingId } : {}),
     by: byOf(value.by, agent),
   };
 }

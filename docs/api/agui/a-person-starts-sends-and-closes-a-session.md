@@ -83,7 +83,7 @@ stateDiagram-v2
 ```
 
 - **`vymalo.usage`.** One per `model_usage`: `value` is the event's data (`job`, `agent`, `task`, `call`, `path`, `provider?`,
-  `model`, the counts in AG-UI's `TokenUsage` accounting, `contextWindow?`) plus `by`, who spent the tokens, and `at`. `by` is
+  `model`, the counts in AG-UI's `TokenUsage` accounting, `contextWindow?`, `billingId?`) plus `by`, who spent the tokens, and `at`. `by` is
   `{kind: "ask", name: <the asked agent>}` for a path that holds an `ask-<n>`, `{kind: "subagent", name: <the step's label>}`
   for the nearest sub-agent step of the path the projection holds, else `{kind: "agent", name: <the agent>}`. It is attributed
   to the subagent the path names while that is open (a sub-agent step's `sub-step-<seq>`, an ask's `sub-ask-<n>`), else to the

@@ -92,6 +92,7 @@ fn call(task: &str, id: &str, tokens: TokenCounts) -> NewEvent {
             model: "glm".into(),
             tokens,
             context_window: None,
+            billing_id: None,
             counted: true,
         })),
         idempotency_key: None,

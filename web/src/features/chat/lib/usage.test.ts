@@ -6,6 +6,7 @@ import {
   hasUsage,
   levelOf,
   NO_USAGE,
+  parseCall,
   summarize,
   type ThreadUsage,
   USAGE_EVENT,
@@ -124,6 +125,19 @@ describe("token usage of a thread (ADR 0056)", () => {
     expect(summarize(s).models[0]?.counts.inputTokens).toBe(300);
     // the per-agent lines are the calls as reported
     expect(summarize(s).groups[0]?.counts.inputTokens).toBe(350);
+  });
+
+  it("keeps the gateway's billing id of a call when it has one and says none when it has not", () => {
+    expect(parseCall(call("t1", "c1", 10, 1, { billingId: "b-1" }))?.billingId).toBe("b-1");
+    const without = parseCall(call("t1", "c2", 10, 1));
+    expect(without).toBeDefined();
+    expect(without && "billingId" in without).toBe(false);
+    // a member that is not a label is left out, and the call is still read
+    const bad = parseCall(call("t1", "c3", 10, 1, { billingId: 7 }));
+    expect(bad?.call).toBe("c3");
+    expect(bad && "billingId" in bad).toBe(false);
+    const s = foldUsage(NO_USAGE, USAGE_EVENT, call("t1", "c1", 10, 1, { billingId: "b-1" }));
+    expect(callsOf(s)[0]?.billingId).toBe("b-1");
   });
 
   it("fills with the latest call of the thread's agent, never a sub-agent's or an asked agent's", () => {

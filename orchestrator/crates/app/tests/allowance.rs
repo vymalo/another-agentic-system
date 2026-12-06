@@ -82,6 +82,7 @@ async fn spend(w: &World, owner: &UserId, total: u64) -> ThreadId {
                     ..TokenCounts::default()
                 },
                 context_window: None,
+                billing_id: None,
                 counted: true,
             })),
             idempotency_key: None,

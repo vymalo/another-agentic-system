@@ -87,6 +87,7 @@ fn call(seq: i64, task: &str, call: &str, path: &[&str], input: u64, output: u64
             model: "m".into(),
             tokens: counts(input, output),
             context_window: Some(1000),
+            billing_id: None,
             counted: true,
         })),
     )
@@ -189,6 +190,30 @@ fn a_call_is_a_custom_of_the_agents_invocation_and_the_run_says_its_tasks_totals
     let total = &customs(&frames, "vymalo.usage_total")[0];
     assert_eq!(total["totals"][0]["inputTokens"], 300);
     assert_eq!(total["by"], json!({"kind": "agent", "name": "plain"}));
+}
+
+#[test]
+fn a_calls_billing_id_rides_the_custom_as_billing_id_and_is_omitted_without_one() {
+    // the gateway's billing id (ADR 0091 option B): the value is the event's data, so a call that
+    // has one says `billingId` and a call that has none says no such member, never null
+    let mut billed = call(2, "t1", "c1", &[], 100, 10);
+    if let EventBody::ModelUsage(d) = &mut billed.body {
+        d.billing_id = Some("b-1".to_owned());
+    }
+    let frames = project(&[
+        user(1, "go"),
+        billed,
+        call(3, "t1", "c2", &[], 50, 5),
+        status(4, AgentStatus::Completed, None),
+        thread(5, ThreadState::Done),
+    ]);
+    let calls = customs(&frames, "vymalo.usage");
+    assert_eq!(calls[0]["billingId"], "b-1");
+    assert!(
+        calls[1].as_object().unwrap().get("billingId").is_none(),
+        "{:#?}",
+        calls[1]
+    );
 }
 
 #[test]

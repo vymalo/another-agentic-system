@@ -1290,6 +1290,7 @@ async fn drive(shared: Arc<Shared>, task: String, text: String, resumed: bool) {
                         ..orch_core::TokenCounts::default()
                     },
                     context_window: Some(window),
+                    billing_id: None,
                 })
             };
             let usage = |key: String, update: orch_core::UsageUpdate| {
