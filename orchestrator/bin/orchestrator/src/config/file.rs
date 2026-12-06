@@ -1671,7 +1671,7 @@ fn project(
             .filter(|origin| !origin.is_empty()),
         // checked by the rules: `/` or a path the router nests every route under
         route_prefix: c.route_prefix().to_owned(),
-        chat_parts: c.chat.parts,
+        chat_parts: super::ChatParts(c.chat.parts),
         catalog: c.catalog.clone(),
         // The run routes' own listener (ADR 0084 decision 5), only when the file has the section.
         internal: internal_settings(valid)?,
