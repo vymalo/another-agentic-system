@@ -30,7 +30,9 @@ contract: they hold every type, and this page lists the procedures only. The orc
 
 These routes stay plain HTTP and are not procedures: `/healthz`, `/readyz`, the OAuth callback and client metadata,
 `GET /api/threads/{threadId}/export`, the three artifact downloads and `POST /api/threads/{threadId}/attachments`
-([`attachments.md`](attachments.md)), and a person's own files under `/api/files/` ([`files.md`](files.md)).
+([`attachments.md`](attachments.md)).
+
+A person's own files are plain HTTP too: `/api/files/` ([`files.md`](files.md)).
 
 ## The person
 

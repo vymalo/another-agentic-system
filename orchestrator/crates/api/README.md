@@ -15,8 +15,14 @@ Since 0.18 the chat API is served **only** as CrateStack procedures ([ADR 0125](
 | `GET /api/threads/{threadId}/export` | a file |
 | the three artifact downloads (`/api/threads/{threadId}/artifacts/{sha256}`, `/api/shared/{token}/artifacts/{sha256}`, `/api/public/shared/{token}/artifacts/{sha256}`) | files, with their own headers |
 
-`POST /api/threads/{threadId}/attachments` (the upload of a person's file, raw bytes) also stays: no procedure can carry it. So do the routes of a person's own files (ADR 0128, amended), which take raw bytes and answer raw bytes: `POST /api/files/{threadId}`, `GET /api/files/{threadId}/{sha256}`, `DELETE /api/files/{threadId}/{sha256}` and `DELETE /api/files/{threadId}` (`src/files.rs`, contract [`docs/api/files.md`](../../../docs/api/files.md)). Each calls `orch-app` (`store_person_file` and its siblings), which decides the permission, the owner, the size and the type; the tests are `tests/files.rs`. The
+`POST /api/threads/{threadId}/attachments` (the upload of a person's file, raw bytes) also stays: no procedure can carry it. The
 machine routes (thread tools for agents, the agents' listener), `/metrics` and the API catalogue are as they were.
+
+The routes of a person's own files (ADR 0128, amended) take and answer raw bytes, so they stay plain HTTP too:
+`POST /api/files/{threadId}`, `GET /api/files/{threadId}/{sha256}`, `DELETE /api/files/{threadId}/{sha256}` and
+`DELETE /api/files/{threadId}`. They live in `src/files.rs`, and the contract is
+[`docs/api/files.md`](../../../docs/api/files.md). Each calls `orch-app`, which decides the permission, the owner, the size and
+the type. The tests are in `tests/files.rs`.
 
 Layers: the identity layer wraps `/rpc` and the routes that stay, and `client_version::require_minimum` is outside it. CrateStack negotiates CBOR, JSON and compact keys itself, so `cbor::negotiate` stays only on the plain routes. The public side is `/public/rpc`. Its forwarded requests pass through `shared::guard` with the path of the handler. The limiter keys a link by the token in that path, and puts the stream permit in the request. So a call is charged once. Every answer at `/rpc/...` is
 `Cache-Control: private, no-store`.
