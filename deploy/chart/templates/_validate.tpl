@@ -733,6 +733,31 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if and $agentTls.secretName (not (include "agentic.agentListener" .)) -}}
 {{- fail "orchestrator.agentListener.tls.secretName needs orchestrator.agentListener.enabled: true: the certificate is the agents' listener's, and without that listener nothing would present it" -}}
 {{- end -}}
+{{- $verify := $agentListener.verify | default dict -}}
+{{- if not (kindIs "map" $verify) -}}
+{{- fail (printf "orchestrator.agentListener.verify must be a map, got %s" (kindOf $verify)) -}}
+{{- end -}}
+{{- if and (eq (toString $verify.enabled) "true") (not (include "agentic.agentListener" .)) -}}
+{{- fail "orchestrator.agentListener.verify.enabled needs orchestrator.agentListener.enabled: true: it checks the agents' signatures on that listener" -}}
+{{- end -}}
+{{- if include "agentic.agentListener.verify" . -}}
+{{- $url := $verify.redisUrlSecret | default dict -}}
+{{- if or (not $url.name) (not $url.key) -}}
+{{- fail "orchestrator.agentListener.verify.redisUrlSecret.name and .key are required with verify.enabled: the Secret that holds the identity provider's Redis URL (never a value in this chart)" -}}
+{{- end -}}
+{{- $keys := $verify.idpKeys | default list -}}
+{{- if or (not (kindIs "slice" $keys)) (lt (len $keys) 1) (gt (len $keys) 4) -}}
+{{- fail "orchestrator.agentListener.verify.idpKeys must be 1 to 4 Ed25519 public keys of the identity provider (43 characters of base64url each)" -}}
+{{- end -}}
+{{- range $keys -}}
+{{- if not (regexMatch "^[A-Za-z0-9_-]{43}$" (toString .)) -}}
+{{- fail "orchestrator.agentListener.verify.idpKeys: each key is 32 bytes in base64url without padding (43 characters)" -}}
+{{- end -}}
+{{- end -}}
+{{- if not (kindIs "bool" $verify.cluster) -}}
+{{- fail "orchestrator.agentListener.verify.cluster must be true or false" -}}
+{{- end -}}
+{{- end -}}
 {{- if include "agentic.agentListener" . -}}
 {{- $agentPort := $agentListener.port -}}
 {{- if not (and (or (kindIs "int" $agentPort) (kindIs "int64" $agentPort) (kindIs "float64" $agentPort)) (eq (float64 $agentPort) (float64 (int $agentPort))) (ge (int $agentPort) 1) (le (int $agentPort) 65535)) -}}

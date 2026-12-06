@@ -196,6 +196,16 @@ spec:
               mountPath: /run/secrets/agent-tls
               readOnly: true
             {{- end }}
+            {{- if include "agentic.agentListener.verify" . }}
+            - name: agent-verify
+              mountPath: /run/secrets/agent-verify
+              readOnly: true
+            {{- if .Values.orchestrator.agentListener.verify.caConfigMap.name }}
+            - name: agent-verify-ca
+              mountPath: /run/secrets/agent-verify-ca
+              readOnly: true
+            {{- end }}
+            {{- end }}
             {{- if not (include "agentic.artifactsS3" .) }}
             - name: artifacts
               mountPath: /var/lib/orchestrator/artifacts
@@ -285,6 +295,24 @@ spec:
             items:
               - key: {{ .key | quote }}
                 path: token
+        {{- end }}
+        {{- end }}
+        {{- if include "agentic.agentListener.verify" . }}
+        {{- $v := .Values.orchestrator.agentListener.verify }}
+        - name: agent-verify
+          secret:
+            secretName: {{ $v.redisUrlSecret.name | quote }}
+            defaultMode: 0440
+            items:
+              - key: {{ $v.redisUrlSecret.key | quote }}
+                path: url
+        {{- if $v.caConfigMap.name }}
+        - name: agent-verify-ca
+          configMap:
+            name: {{ $v.caConfigMap.name | quote }}
+            items:
+              - key: {{ $v.caConfigMap.key | quote }}
+                path: {{ $v.caConfigMap.key | quote }}
         {{- end }}
         {{- end }}
         {{- if include "agentic.agentListener.tlsSecret" . }}

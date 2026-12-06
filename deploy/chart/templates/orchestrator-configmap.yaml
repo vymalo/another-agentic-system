@@ -48,6 +48,24 @@ data:
           certFile: /run/secrets/agent-tls/tls.crt
           keyFile: /run/secrets/agent-tls/tls.key
       {{- end }}
+      {{- if include "agentic.agentListener.verify" . }}
+      {{- $v := .Values.orchestrator.agentListener.verify }}
+        # The check of each agent's signature (ADR 0126): the identity provider's Redis, read as a file the chart mounts from a Secret.
+        verify:
+          redis:
+            url: { file: /run/secrets/agent-verify/url }
+            cluster: {{ $v.cluster }}
+            {{- if $v.caConfigMap.name }}
+            caFile: {{ printf "/run/secrets/agent-verify-ca/%s" $v.caConfigMap.key | quote }}
+            {{- end }}
+          idpKeys:
+            {{- range $v.idpKeys }}
+            - {{ . | quote }}
+            {{- end }}
+          audience: {{ default (printf "%s://%s:%d" (ternary "https" "http" (not (empty (include "agentic.agentListener.tlsSecret" .)))) $self (int .Values.orchestrator.agentListener.port)) $v.audience | quote }}
+          recordsPrefix: {{ $v.recordsPrefix | quote }}
+          replayPrefix: {{ $v.replayPrefix | quote }}
+      {{- end }}
       {{- end }}
       {{- /* Only with an origin (ADR 0047): the default render has no `cors` key, which the pinned image may not know. */}}
       {{- with .Values.orchestrator.cors.allowedOrigins }}
