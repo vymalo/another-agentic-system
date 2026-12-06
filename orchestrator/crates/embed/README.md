@@ -24,6 +24,7 @@ message submitted through `App`, the dispatcher is the application's, and the AG
 | `ChatModel` | the application's, through `EmbedPorts` (`Embedded::open_with`); none by default: a title is the first words of its message, and no description task runs |
 | `Authenticator` | `RefuseAll`: the application states the person, and no bearer is checked in process |
 | `ArtifactStore` | the application's file store, through `EmbedPorts`; none by default |
+| `PersonFiles` | the application's own, through `EmbedPorts::files` (ADR 0128, amended); none by default |
 | `UserToolPorts` | the application's bundle, through `EmbedPorts`: its `SecretStore` sits behind `orch-credential-broker`, which the application composes (this crate stays free of `axum`); off by default |
 
 `bin/orchestrator` stays the server's composition root and does not depend on this crate. The
@@ -48,15 +49,54 @@ let events = embed.collect_agui(thread.id).await?;   // until RUN_FINISHED / RUN
 | `Embedded::open(path, person, directory, agent_client)` | opens and migrates the SQLite file, builds `App` over the ports above, and starts the dispatcher on the current Tokio runtime |
 | `Embedded::create_thread(agent, text)` | creates a thread whose first message is queued, returns its `ThreadRecord` |
 | `Embedded::post_message(thread, text)` | appends a message and queues its delegation |
+| `Embedded::new_thread_id()` | a fresh thread id, to keep a first message's files under before the thread exists |
+| `Embedded::create_thread_with_parts(thread, agent, text, parts)` | `create_thread` under that id, with the message's typed parts |
+| `Embedded::post_message_with_parts(thread, text, parts)` | `post_message` with the message's typed parts |
+| `Embedded::post_message_with_id_and_parts(thread, client_message_id, text, parts)` | `post_message_with_id` with the message's typed parts |
+| `Embedded::store_file(thread, filename, media_type, bytes)` | keeps one of the person's files in `EmbedPorts::files`, answers a `PersonFile` |
+| `Embedded::read_file(thread, sha256)` and `delete_file(thread, sha256)` | read and remove one of the person's own files |
+| `file_part(&PersonFile)` | the `MessagePart::File` that names a stored file |
 | `Embedded::read_thread(thread)` | the thread as the log holds it |
 | `Embedded::events(thread)` | every event of the thread, oldest first |
 | `Embedded::stream_agui(thread)` | a `Stream` of the thread's AG-UI events, from the beginning to the run's `RUN_FINISHED` or `RUN_ERROR` |
 | `Embedded::collect_agui(thread)` | the same stream, collected |
-| `Embedded::app()` | the `Arc<App<Stack<A>>>`, for an operation this root does not wrap |
+| `Embedded::app()` | the `SharedApp<A>` (an `Arc<App<Stack<A>>>`), for an operation this root does not wrap |
 | `Embedded::shutdown()` | cancels the dispatcher and waits for it |
 
-The embedded `Stack` holds `NoPersonFiles`: a person's files (ADR 0128, amended) are the cloud's, and an embedded
-application keeps none here.
+## The parts of a message
+
+A message can carry data parts and files (ADR 0128, amended), as through the server. The application
+supplies where files live: a `PersonFiles` adapter in `EmbedPorts::files` (a directory on the device
+is `orch-artifacts-fs`'s `FsPersonFiles`; `orch-ports` has `MemoryPersonFiles` and the
+`person_files_conformance!` suite for an adapter of its own).
+
+```rust
+let thread = embed.new_thread_id();
+let file = embed.store_file(thread, Some("note.txt"), None, &bytes).await?;
+embed
+    .create_thread_with_parts(thread, &agent, "read this", vec![file_part(&file)])
+    .await?;
+```
+
+A file is kept under the id of the thread it is sent to, so the first message of a new thread takes
+its id first (`new_thread_id`). `App` checks the parts before anything is written: the limits, and
+that each file is the person's own for this thread. A file of another thread and one that never was
+give the same `AppError::Unprocessable`. The dispatcher hands the agent the data parts and file ids
+in order, and the parts survive a redelivery. With no file store (the default, `NoPersonFiles`) a
+file is refused (`AppError::Attachment`) and data parts are still taken. The tests are in
+`tests/parts.rs`.
+
+### What an embedder must change
+
+Nothing, unless it names these types in full:
+
+- A struct literal of `EmbedPorts` that lists every field adds `files: NoPersonFiles` (or its own
+  adapter). `..EmbedPorts::default()` needs no change.
+- `Stack`, `Embedded` and `EmbedPorts` gain a last type parameter `F`, defaulting to
+  `NoPersonFiles`. Code that writes `Embedded<A, M, X, T>` still compiles; `Embedded::app()` returns
+  `SharedApp<A, M, X, T, F>` (the same `Arc<App<...>>`).
+- `post_message`, `post_message_with_id` and `create_thread` keep their signatures and send no parts.
+- This crate now depends on `bytes`, for `read_file`.
 
 Dropping an `Embedded` cancels the dispatcher. A second process that opens the same file is refused
 by the store's lock (`StoreError::Refused("already_open")`): a thread has one home, and one process
@@ -111,8 +151,8 @@ ADR 0076's later slices are not this crate's:
 - **E4**: the local agent adapter (`orch-agent-adam` driving `adam-engine` on adam's SQLite store).
   The example supplies an `AgentClient` of its own, which is what an application embedding its own
   local agents will do once E4 lands.
-- The application's own filesystem `ArtifactStore` and keychain `SecretStore` adapters (the ports
-  to hand them through, `EmbedPorts`, are built; `tests/ports.rs` proves the supplied model is the
+- The application's own filesystem `ArtifactStore` and keychain `SecretStore` adapters, and the
+  application's `PersonFiles` adapter (the ports to hand them through, `EmbedPorts`, are built; `tests/ports.rs` proves the supplied model is the
   one asked, and the in-memory file store is the fake that passes its testkit).
 - **E5**: the compile check of the embedded set for iOS, Android, macOS and Linux, and its size.
 

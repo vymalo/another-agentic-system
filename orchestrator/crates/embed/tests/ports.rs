@@ -46,6 +46,7 @@ async fn a_thread_with_no_signed_prompt_asks_the_supplied_model_for_nothing() {
         )]),
         min_client_version: None,
         admission: None,
+        files: orch_ports::NoPersonFiles,
     };
     let embed = Embedded::open_with(
         database("model"),

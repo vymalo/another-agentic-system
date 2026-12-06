@@ -34,6 +34,7 @@
 //! | `Authenticator` | [`orch_ports::RefuseAll`]: the application states the person, and no bearer is checked in process |
 //! | `ArtifactStore` | none |
 //! | `UserToolPorts` | off |
+//! | `PersonFiles` | none: the application's own, through [`EmbedPorts::files`] (ADR 0128, amended) |
 //!
 //! It does not reimplement the application: a thread is created and a message submitted through
 //! [`orch_app::App`], the dispatcher is [`orch_app::Dispatcher`], and the AG-UI stream folds the log
@@ -47,20 +48,24 @@ use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
 use std::sync::Arc;
 
+use bytes::Bytes;
 use futures::stream::{BoxStream, StreamExt};
 use orch_agui_projection::{Audience, ChildMeta, Frame, Projector, ThreadMeta};
 use orch_agui_proto as agui;
+pub use orch_app::PersonFile;
 use orch_app::{
-    AgentDirectory, App, AppConfig, AppError, ApplyOutcome, Dispatcher, DispatcherConfig, FeedItem,
-    GateError, NewThread, TaskSettings,
+    AgentDirectory, App, AppConfig, AppError, ApplyOutcome, Creation, Dispatcher, DispatcherConfig,
+    FeedItem, GateError, Inbound, NewThread, TaskSettings,
 };
 use orch_core::client_version::ClientVersion;
 use orch_core::{
-    AgentId, AgentTarget, Event, EventKind, Input, Origin, TaskKind, ThreadId, ThreadRecord, UserId,
+    AgentId, AgentTarget, Event, EventKind, Input, MessagePart, Origin, TaskKind, ThreadId,
+    ThreadRecord, UserId,
 };
 use orch_ports::{
-    AgentClient, ArtifactStore, ChatModel, NoArtifacts, NoModel, NoUserTools, PortSet, RefuseAll,
-    SystemClock, UserToolPorts, UuidV7Ids,
+    AgentClient, ArtifactMeta, ArtifactStore, ChatModel, IdGen, NoArtifacts, NoModel,
+    NoPersonFiles, NoUserTools, PersonFiles, PortSet, RefuseAll, SystemClock, UserToolPorts,
+    UuidV7Ids,
 };
 use orch_store_sqlite::{SqliteStore, SqliteWakeup};
 use tokio::task::JoinHandle;
@@ -107,7 +112,7 @@ const PAGE: u32 = 500;
 /// The ports of an embedded application: SQLite, the caller's agent client and, unless the caller
 /// supplies them through [`EmbedPorts`], no model, no artifact store and no servers of the person's
 /// own. There is never an authenticator.
-pub type Stack<A, M = NoModel, X = NoArtifacts, T = NoUserTools> = PortSet<
+pub type Stack<A, M = NoModel, X = NoArtifacts, T = NoUserTools, F = NoPersonFiles> = PortSet<
     SqliteStore,
     SqliteWakeup,
     A,
@@ -118,7 +123,12 @@ pub type Stack<A, M = NoModel, X = NoArtifacts, T = NoUserTools> = PortSet<
     RefuseAll,
     X,
     T,
+    F,
 >;
+
+/// The application an [`Embedded`] holds, shared with its dispatcher.
+pub type SharedApp<A, M = NoModel, X = NoArtifacts, T = NoUserTools, F = NoPersonFiles> =
+    Arc<App<Stack<A, M, X, T, F>>>;
 
 /// The application's own pieces, handed to [`Embedded::open_with`] through ports that already exist.
 ///
@@ -127,7 +137,7 @@ pub type Stack<A, M = NoModel, X = NoArtifacts, T = NoUserTools> = PortSet<
 /// own `SecretStore` with `orch-credential-broker` (this crate does not depend on it, nor on
 /// `axum`), and hands it here.
 #[derive(Debug, Clone)]
-pub struct EmbedPorts<M = NoModel, X = NoArtifacts, T = NoUserTools> {
+pub struct EmbedPorts<M = NoModel, X = NoArtifacts, T = NoUserTools, F = NoPersonFiles> {
     /// The model client the orchestrator asks for thread titles and descriptions (the app's
     /// gateway credentials live behind it).
     pub model: M,
@@ -144,6 +154,10 @@ pub struct EmbedPorts<M = NoModel, X = NoArtifacts, T = NoUserTools> {
     pub min_client_version: Option<ClientVersion>,
     /// Asked before a thread is created or a message is posted. `None`: always allowed.
     pub admission: Option<Arc<dyn Admission>>,
+    /// Where the files a person attaches to a message are kept (ADR 0128, amended): the
+    /// application's own adapter, such as a directory on the device. [`NoPersonFiles`] by default:
+    /// no file can be attached, and a message with data parts only is still taken.
+    pub files: F,
 }
 
 impl Default for EmbedPorts {
@@ -155,6 +169,7 @@ impl Default for EmbedPorts {
             tasks: BTreeMap::new(),
             min_client_version: None,
             admission: None,
+            files: NoPersonFiles,
         }
     }
 }
@@ -191,8 +206,9 @@ pub struct Embedded<
     M: ChatModel = NoModel,
     X: ArtifactStore = NoArtifacts,
     T: UserToolPorts = NoUserTools,
+    F: PersonFiles = NoPersonFiles,
 > {
-    app: Arc<App<Stack<A, M, X, T>>>,
+    app: SharedApp<A, M, X, T, F>,
     person: UserId,
     shutdown: CancellationToken,
     dispatcher: JoinHandle<()>,
@@ -221,7 +237,9 @@ impl<A: AgentClient> Embedded<A> {
     }
 }
 
-impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts> Embedded<A, M, X, T> {
+impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts, F: PersonFiles>
+    Embedded<A, M, X, T, F>
+{
     /// [`open`](Embedded::open) with the application's own model client, file store and
     /// user-tool bundle in place of the refusing ones.
     ///
@@ -232,7 +250,7 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts> Embedded<
         person: UserId,
         directory: AgentDirectory,
         agents: A,
-        parts: EmbedPorts<M, X, T>,
+        parts: EmbedPorts<M, X, T, F>,
     ) -> Result<Self, EmbedError> {
         let store = SqliteStore::open(path)?;
         store.migrate().await?;
@@ -248,8 +266,8 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts> Embedded<
             registry,
             artifacts: parts.artifacts,
             user_tools: parts.user_tools,
-            // a person's files are the cloud's (ADR 0128, amended): the desktop keeps none here
-            files: orch_ports::NoPersonFiles,
+            // the application's own store of a person's files (ADR 0128, amended)
+            files: parts.files,
             // an embedded application signs nothing: the statement rider is a deployment's (ADR 0087)
         };
         let config = AppConfig {
@@ -280,7 +298,7 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts> Embedded<
     }
 
     /// The application, for an operation this root does not wrap.
-    pub fn app(&self) -> &Arc<App<Stack<A, M, X, T>>> {
+    pub fn app(&self) -> &SharedApp<A, M, X, T, F> {
         &self.app
     }
 
@@ -324,15 +342,54 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts> Embedded<
     ) -> Result<ThreadRecord, EmbedError> {
         self.gate()?;
         self.admit()?;
-        let request = NewThread {
-            title: None,
-            target: AgentTarget {
-                agent_id: agent.clone(),
-                release: None,
-            },
-            text: text.into(),
-        };
+        let request = new_thread(agent, text.into());
         Ok(self.app.create_thread(&self.person, request).await?)
+    }
+
+    /// A fresh thread id, time-ordered. A first message that names files needs it before the
+    /// thread exists: a file is kept under the id of the thread it is sent to, so the application
+    /// takes an id, [`store_file`](Self::store_file)s under it, then calls
+    /// [`create_thread_with_parts`](Self::create_thread_with_parts) with the same id.
+    #[must_use]
+    pub fn new_thread_id(&self) -> ThreadId {
+        ThreadId(UuidV7Ids.new_id())
+    }
+
+    /// [`create_thread`](Self::create_thread) under a thread id the application took
+    /// ([`new_thread_id`](Self::new_thread_id)), with the typed `parts` of the first message: data
+    /// parts and the files [`store_file`](Self::store_file) kept under this id ([`file_part`]).
+    ///
+    /// Nothing is written until every part passes the application's checks: the limits (16 parts,
+    /// 10 files, 10 MiB a file, 100 MiB a message) and that each file is the person's own for this
+    /// thread. A file of another thread, and one that was never kept, give the same
+    /// [`AppError::Unprocessable`]. With no file store ([`EmbedPorts::files`]) a file is refused
+    /// ([`AppError::Attachment`]) and data is still taken.
+    ///
+    /// # Errors
+    /// As [`create_thread`](Self::create_thread), the checks above, and [`AppError::Contended`]
+    /// when the person already holds a thread with this id.
+    pub async fn create_thread_with_parts(
+        &self,
+        thread: ThreadId,
+        agent: &AgentId,
+        text: impl Into<String>,
+        parts: Vec<MessagePart>,
+    ) -> Result<ThreadRecord, EmbedError> {
+        self.gate()?;
+        self.admit()?;
+        let request = new_thread(agent, text.into());
+        let inbound = Inbound {
+            parts,
+            ..Inbound::default()
+        };
+        match self
+            .app
+            .create_thread_as(&self.person, thread, request, inbound)
+            .await?
+        {
+            Creation::Created { thread, .. } => Ok(thread),
+            Creation::Exists => Err(AppError::Contended.into()),
+        }
     }
 
     /// Appends `text` to a thread and queues its delegation.
@@ -349,6 +406,23 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts> Embedded<
             .await?)
     }
 
+    /// [`post_message`](Self::post_message) with the typed `parts` of the message, checked as
+    /// [`create_thread_with_parts`](Self::create_thread_with_parts) checks them (for this thread).
+    ///
+    /// # Errors
+    /// As [`post_message`](Self::post_message) and the checks of
+    /// [`create_thread_with_parts`](Self::create_thread_with_parts).
+    pub async fn post_message_with_parts(
+        &self,
+        thread: ThreadId,
+        text: impl Into<String>,
+        parts: Vec<MessagePart>,
+    ) -> Result<Event, EmbedError> {
+        self.gate()?;
+        self.admit()?;
+        self.send(thread, None, text.into(), parts).await
+    }
+
     /// [`post_message`](Self::post_message) under the client's own message id: the application
     /// retries a send it is unsure of with the same id, and the thread holds the message once.
     /// The answer to the retry is the message already logged.
@@ -358,13 +432,44 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts> Embedded<
         client_message_id: &str,
         text: impl Into<String>,
     ) -> Result<Event, EmbedError> {
+        self.post_message_with_id_and_parts(thread, client_message_id, text, Vec::new())
+            .await
+    }
+
+    /// [`post_message_with_id`](Self::post_message_with_id) with the typed `parts` of the message.
+    ///
+    /// # Errors
+    /// As [`post_message_with_parts`](Self::post_message_with_parts).
+    pub async fn post_message_with_id_and_parts(
+        &self,
+        thread: ThreadId,
+        client_message_id: &str,
+        text: impl Into<String>,
+        parts: Vec<MessagePart>,
+    ) -> Result<Event, EmbedError> {
         self.gate()?;
+        // a retry is not new work: only the first send asks the admission
+        if let Some(logged) = self.logged_message(thread, client_message_id).await? {
+            return Ok(logged);
+        }
+        self.admit()?;
+        self.send(thread, Some(client_message_id), text.into(), parts)
+            .await
+    }
+
+    /// Submits one user message, under the client's id when it gave one.
+    async fn send(
+        &self,
+        thread: ThreadId,
+        client_message_id: Option<&str>,
+        text: String,
+        parts: Vec<MessagePart>,
+    ) -> Result<Event, EmbedError> {
         let input = Input::UserMessage {
-            parts: Vec::new(),
-            edge: None,
+            parts,
             user: self.person.clone(),
-            text: text.into(),
-            message_id: Some(client_message_id.to_owned()),
+            text,
+            message_id: client_message_id.map(str::to_owned),
             run_id: None,
             origin: Origin::default(),
             catalog: None,
@@ -379,32 +484,82 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts> Embedded<
             // and no token's client to name
             client: None,
             subject: None,
+            // set by `submit` from the requester
+            edge: None,
         };
-        // a retry is not new work: only the first send asks the admission
-        let key = format!("embed-message:{thread}:{client_message_id}");
-        if let Some(logged) = self.logged_message(thread, client_message_id).await? {
-            return Ok(logged);
-        }
-        self.admit()?;
-        match self
-            .app
-            .submit(&self.person, thread, input, Some(key))
-            .await?
-        {
+        let key = client_message_id.map(|id| format!("embed-message:{thread}:{id}"));
+        match self.app.submit(&self.person, thread, input, key).await? {
             ApplyOutcome::Applied { events, .. } => events
                 .into_iter()
                 .find(|e| e.kind() == EventKind::UserMessage)
                 .ok_or_else(|| {
                     AppError::internal("the user message is missing from its commit").into()
                 }),
-            ApplyOutcome::Duplicate => self
-                .logged_message(thread, client_message_id)
-                .await?
-                .ok_or_else(|| AppError::internal("a duplicate message is not in the log").into()),
+            ApplyOutcome::Duplicate => match client_message_id {
+                Some(id) => self.logged_message(thread, id).await?.ok_or_else(|| {
+                    AppError::internal("a duplicate message is not in the log").into()
+                }),
+                None => Err(AppError::internal(
+                    "a message without an idempotency key was reported as a duplicate",
+                )
+                .into()),
+            },
             ApplyOutcome::Fenced => {
                 Err(AppError::internal("a commit without a lease was reported as fenced").into())
             }
         }
+    }
+
+    /// Keeps a file of the person's for `thread` in the application's file store
+    /// ([`EmbedPorts::files`]) and answers what to name it by ([`file_part`]). The type is read
+    /// from the bytes; a declared one is a hint. The same bytes kept twice are one file.
+    ///
+    /// `thread` may be one that does not exist yet ([`new_thread_id`](Self::new_thread_id)).
+    ///
+    /// # Errors
+    /// [`AppError::Attachment`] for an empty or too large file, a bad name or type, and for an
+    /// embedding with no file store; [`AppError::Artifacts`] when the store fails.
+    pub async fn store_file(
+        &self,
+        thread: ThreadId,
+        filename: Option<&str>,
+        media_type: Option<&str>,
+        bytes: &[u8],
+    ) -> Result<PersonFile, EmbedError> {
+        self.gate()?;
+        Ok(self
+            .app
+            .store_person_file(&self.person, thread, filename, media_type, bytes)
+            .await?)
+    }
+
+    /// The meta and the bytes of the person's own file `sha256` of `thread`.
+    ///
+    /// # Errors
+    /// [`AppError::NotFound`] when the person holds no such file.
+    pub async fn read_file(
+        &self,
+        thread: ThreadId,
+        sha256: &str,
+    ) -> Result<(ArtifactMeta, Bytes), EmbedError> {
+        self.gate()?;
+        Ok(self
+            .app
+            .read_person_file(&self.person, thread, sha256)
+            .await?)
+    }
+
+    /// Removes one of the person's own files of `thread`, such as one taken out of a draft.
+    /// Removing what is not there is `Ok`.
+    ///
+    /// # Errors
+    /// As [`read_file`](Self::read_file) for a hash that is not one.
+    pub async fn delete_file(&self, thread: ThreadId, sha256: &str) -> Result<(), EmbedError> {
+        self.gate()?;
+        Ok(self
+            .app
+            .delete_person_file(&self.person, thread, sha256)
+            .await?)
     }
 
     async fn logged_message(
@@ -531,12 +686,34 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts> Embedded<
     }
 }
 
-impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts> Drop
-    for Embedded<A, M, X, T>
+impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts, F: PersonFiles> Drop
+    for Embedded<A, M, X, T, F>
 {
     fn drop(&mut self) {
         self.shutdown.cancel();
         self.dispatcher.abort();
+    }
+}
+
+/// The part that names a file [`Embedded::store_file`] kept: its hash, size, type and name.
+#[must_use]
+pub fn file_part(file: &PersonFile) -> MessagePart {
+    MessagePart::File {
+        sha256: file.sha256.clone(),
+        size: file.size,
+        media_type: file.media_type.clone(),
+        filename: file.filename.clone(),
+    }
+}
+
+fn new_thread(agent: &AgentId, text: String) -> NewThread {
+    NewThread {
+        title: None,
+        target: AgentTarget {
+            agent_id: agent.clone(),
+            release: None,
+        },
+        text,
     }
 }
 
