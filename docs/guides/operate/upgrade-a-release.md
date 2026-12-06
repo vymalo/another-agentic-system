@@ -60,7 +60,7 @@ stateDiagram-v2
 
 ## 1. Know what a release pins
 
-A release `vX.Y.Z` publishes three things at `X.Y.Z`, and never `latest` ([Releases](../../../deploy/chart/README.md#releases)):
+A release `vX.Y.Z` publishes three things at `X.Y.Z`, and never `latest` ([Releases](../../../deploy/chart/releases.md)):
 
 | What | Tags |
 |---|---|
@@ -80,7 +80,7 @@ and an existing chart version must have the same `values.yaml` (decision 6).
 
 **What that means for you.** A deployment on a release sets the **chart's version** and leaves the image
 values alone, because the packaged chart already pins them
-([the same section](../../../deploy/chart/README.md#releases)). You do not write `X.Y.Z` into
+([the same section](../../../deploy/chart/releases.md)). You do not write `X.Y.Z` into
 `orchestrator.image.tag` in git: `_validate.tpl` accepts a first-party `X.Y.Z` tag only with its digest,
 and never `X.Y` or `latest`.
 
@@ -119,7 +119,7 @@ helm show chart oci://ghcr.io/vymalo/another-agentic-system/charts/another-agent
 ::: in-depth Why the pods roll even when nothing moved
 A version change moves the labels `helm.sh/chart` and `app.kubernetes.io/version`, and the checksums of
 the orchestrator's configuration and Secrets include them, so **a release rolls those pods once even when
-nothing else moved** ([Releases](../../../deploy/chart/README.md#releases)). That is normal; do not read
+nothing else moved** ([Releases](../../../deploy/chart/releases.md)). That is normal; do not read
 it as a failed upgrade.
 :::
 
@@ -256,7 +256,7 @@ new schema agree. What to expect at each step is
 
 ## 8. Where to read more
 
-- Every tag, what is signed and how to verify it: [Releases](../../../deploy/chart/README.md#releases).
+- Every tag, what is signed and how to verify it: [Releases](../../../deploy/chart/releases.md).
 - Why a release is a copy of a `main` build and not a rebuild:
   [ADR 0106](../../architecture/09-architecture-decisions.md).
 - What the migrations are, and the refusals:

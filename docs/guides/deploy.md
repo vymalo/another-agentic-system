@@ -90,7 +90,7 @@ cd another-agentic-system
 
 ::: in-depth Why this page installs from a clone
 This page installs from the clone. A release also publishes the chart as an OCI package
-([Releases](../../deploy/chart/README.md#releases)). An anonymous `helm show chart` read the published version `0.9.0`.
+([Releases](../../deploy/chart/releases.md)). An anonymous `helm show chart` read the published version `0.9.0`.
 It answered `not found` for `0.10.0`, the version this tree's chart says (both *verified 2026-11-28*). This page was
 not tried with the `0.9.0` package.
 :::
