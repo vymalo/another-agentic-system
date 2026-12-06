@@ -1439,6 +1439,12 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         self.app
             .record_agent_build(row.thread_id, &ctx.endpoint)
             .await;
+        // The orchestrator's own time before the agent is called (ADR 0127, `phase="first_byte"`): from the row being made to the call going
+        // out, of the first claim only: a retry's wait is the backoff's, not the hop's.
+        if row.counted_attempts() <= 1 {
+            let waited = self.now().duration_since(row.created_at);
+            orch_ports::AgentMetrics::global().observe_hop_first_byte(waited.as_secs_f64());
+        }
         match self.app.ports().agents().send_stream(req).await {
             Ok(stream) => {
                 let guard_stale = continues.is_some();
