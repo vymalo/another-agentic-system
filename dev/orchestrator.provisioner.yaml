@@ -70,12 +70,18 @@ agents:
 # The two tasks use two endpoints on the same mock, one with `/v1` in its URL and one without, so dev/description-e2e.sh can
 # tell from the mock's request journal which task asked at which endpoint. Take `tasks.description` out and no description
 # is ever asked; take `tasks.title` out and titles are off (compose.live.yaml asks the real model for titles).
+# The orchestrator's own leaf (ADR 0126), made by `leaf-init` in compose.yaml. It signs each model call below; the model endpoints are the
+# dev shim `model-unwrap`, which hands the plain request on to the scripted `mock-model` (a signed stream, over 4 KiB, is answered 501).
+leaf:
+  source: files
+  chainFile: /etc/orchestrator/leaf/chain.pem
+  keyFile: /etc/orchestrator/leaf/key.pem
 models:
   endpoints:
     default:
-      baseUrl: http://mock-model:8080/v1
+      baseUrl: http://model-unwrap:8080/v1
     small:
-      baseUrl: http://mock-model:8080
+      baseUrl: http://model-unwrap:8080
       timeoutSecs: 10
 tasks:
   title: { endpoint: default, model: mock-title }
