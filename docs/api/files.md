@@ -4,7 +4,7 @@ sidebarTitle: "Person files (v1)"
 
 # Person files (v1): upload, read and delete a person's files
 
-- **Status:** ⚠️ partial · The routes are built. No message names a file yet: a later change takes file ids in a message.
+- **Status:** ⚠️ partial · The routes exist. No message names a file yet: a later change takes file ids in a message.
 - **Decided in:** [ADR 0128](../architecture/09-architecture-decisions.md), amended. The first form of a person's
   upload, [`attachments.md`](attachments.md), stays as it is and nothing in this wave uses it.
 - **Used by:** a chat client that attaches a file to a message. It uploads first, then names the file by id.
@@ -86,7 +86,7 @@ DELETE /api/files/{threadId}              every file the caller put in the threa
 Both answer `204`, and removing what is not there is `204` too. A thread of another person is `404`.
 
 Use the first to take a file out of a draft. Use the second for a thread the orchestrator does not hold. A message that
-already names a deleted file then names nothing, and a later send of it is refused.
+already names a deleted file then names nothing, and a later send of it fails.
 
 ## What else removes files
 
@@ -97,7 +97,7 @@ already names a deleted file then names nothing, and a later send of it is refus
 | A person's account is erased | The erase calls `erase_person_files`, which removes every file of that account and no other. |
 | A thread is forked | Each file the copied messages name is copied to the fork's own thread, for the person who forks. The fork reads it as the parent did. |
 
-A file is kept until its thread is deleted. A file uploaded and never sent stays until then.
+The orchestrator keeps a file until its thread is deleted. A file uploaded and never sent stays until then.
 
 ## The refusals
 
