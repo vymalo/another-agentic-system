@@ -36,6 +36,7 @@ mod ask;
 mod description;
 mod files;
 mod live;
+mod parts;
 mod sessions;
 mod suggestions;
 mod title;
@@ -220,6 +221,8 @@ struct Loaded {
 struct Adopt {
     /// The words of the message.
     text: String,
+    /// Its typed parts (ADR 0128), as its row holds them: the adopted message keeps them.
+    parts: Vec<orch_core::MessagePart>,
     /// The agents it mentions, as its row holds them: they join the job the message is adopted
     /// into.
     mentions: Vec<Mention>,
@@ -1233,6 +1236,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             // person who stopped the thread asked for that; an action belongs to a finished job.
             if let OutboxPayload::Delegate {
                 text,
+                parts,
                 mentions,
                 tier,
                 tier_cap,
@@ -1254,6 +1258,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                         row.thread_id,
                         Input::Redeliver {
                             text: text.clone(),
+                            parts: parts.clone(),
                             sent: false,
                             mentions: mentions.clone(),
                             tier: *tier,
@@ -1370,6 +1375,17 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             Ok(sent_tier) => sent_tier,
             Err(e) => return self.send_failed(&row, e).await,
         };
+        // The message's data and files (ADR 0128), as the row holds them: only the words of a
+        // message carry any, and every one goes or the send fails (an adapter never drops one).
+        let (data, files) = match &row.payload {
+            OutboxPayload::Delegate { parts, .. } => {
+                match parts::send_parts(row.thread_id, parts) {
+                    Ok(sent) => sent,
+                    Err(e) => return self.send_failed(&row, e).await,
+                }
+            }
+            _ => (Vec::new(), Vec::new()),
+        };
         let req = SendRequest {
             endpoint: ctx.endpoint.clone(),
             message_id: row.id.to_string(),
@@ -1378,8 +1394,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             reference_task_ids,
             content,
             attachments: Vec::new(),
-            data: Vec::new(),
-            files: Vec::new(),
+            data,
+            files,
             release,
             ui_catalog,
             // Who the agent is to be given the thread's tools as, and which servers are attached
@@ -1415,6 +1431,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             (
                 OutboxPayload::Delegate {
                     text,
+                    parts,
                     mentions,
                     tier,
                     tier_cap,
@@ -1425,6 +1442,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 None,
             ) => Some(Adopt {
                 text: text.clone(),
+                parts: parts.clone(),
                 mentions: mentions.clone(),
                 tier: *tier,
                 tier_cap: *tier_cap,
@@ -1680,6 +1698,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         );
         let input = Input::Redeliver {
             text: adopt.text.clone(),
+            parts: adopt.parts.clone(),
             sent: true,
             mentions: adopt.mentions.clone(),
             tier: adopt.tier,
@@ -1721,6 +1740,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     async fn steer(&self, row: OutboxItem) -> Done {
         let OutboxPayload::Steer {
             text,
+            parts,
             mentions,
             tier,
             tier_cap,
@@ -1784,6 +1804,17 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     .await;
             }
         };
+        // what the steer carries beside its words, or the steer is not sent into the task: it falls
+        // back to the delegation, which fails with the reason
+        let (data, files) = match parts::send_parts(row.thread_id, &parts) {
+            Ok(sent) => sent,
+            Err(e) => {
+                tracing::info!(id = %row.id, error = %report(&e), "the parts of the steer cannot be sent");
+                return self
+                    .steer_falls_back(&row, "the message's parts cannot be sent")
+                    .await;
+            }
+        };
         let req = SendRequest {
             endpoint: ctx.endpoint.clone(),
             // the row's id is the message's: a row retried after a lost lease is the same message,
@@ -1794,8 +1825,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             reference_task_ids: Vec::new(),
             content: SendContent::Text(text),
             attachments: Vec::new(),
-            data: Vec::new(),
-            files: Vec::new(),
+            data,
+            files,
             release: None,
             ui_catalog: None,
             thread_tools: Some(

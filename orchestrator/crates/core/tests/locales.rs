@@ -165,6 +165,7 @@ fn a_redelivery_carries_the_locale_its_message_recorded() {
     let (_, cmds) = step(
         &Snapshot::new(Done),
         &Input::Redeliver {
+            parts: Vec::new(),
             text: "corrige la page".into(),
             sent: false,
             mentions: Vec::new(),
@@ -193,6 +194,7 @@ fn a_redelivery_carries_the_locale_its_message_recorded() {
     let (_, cmds) = step(
         &Snapshot::new(Done),
         &Input::Redeliver {
+            parts: Vec::new(),
             text: "hi".into(),
             sent: false,
             mentions: Vec::new(),

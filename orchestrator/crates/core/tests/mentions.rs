@@ -376,6 +376,7 @@ fn a_redelivery_carries_the_mentions_into_the_job_it_lands_in() {
         let (next, cmds) = step(
             &running(state),
             &Input::Redeliver {
+                parts: Vec::new(),
                 tier_cap: None,
                 text: "@coder".into(),
                 sent: false,
@@ -438,6 +439,7 @@ fn a_redelivery_that_was_sent_delegates_nothing_and_still_opens_the_set() {
         let (next, cmds) = step(
             &running(state),
             &Input::Redeliver {
+                parts: Vec::new(),
                 tier_cap: None,
                 text: "@coder".into(),
                 sent: true,

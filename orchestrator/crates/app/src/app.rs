@@ -400,6 +400,11 @@ pub struct Inbound {
     /// statement's `sub` — **never** the owner key. `None` for a credential that names no token
     /// subject, and then no statement is built.
     pub subject: Option<String>,
+    /// The typed parts of the first message (ADR 0128): data and file references, as a surface
+    /// read them. Checked here before anything is written ([`App::check_message_parts`] rules:
+    /// the limits, and that each file is the caller's own for the thread being made), then
+    /// recorded on the `user_message` and delegated with it. Empty for a message that has none.
+    pub parts: Vec<orch_core::MessagePart>,
 }
 
 /// Result of [`App::create_thread_as`].
@@ -1443,6 +1448,9 @@ impl<P: Ports> App<P> {
         inbound.mentions = self.canonical_mentions(std::mem::take(&mut inbound.mentions));
         validate_text(&req.text)?;
         check_catalog(inbound.ui_catalog.as_ref())?;
+        // the parts are held to the limits and to the person's own files before anything is written
+        // (ADR 0128); the thread is the one this request makes, so its files are those put under its id
+        self.check_message_parts(user, id, &inbound.parts).await?;
         if let Some(title) = &req.title
             && title.chars().count() > MAX_TITLE_CHARS
         {
@@ -1494,7 +1502,7 @@ impl<P: Ports> App<P> {
         let first = match inbound.agent_firing.take() {
             Some(fired) => fired,
             None => Input::UserMessage {
-                parts: Vec::new(),
+                parts: std::mem::take(&mut inbound.parts),
                 user: user.clone(),
                 text: req.text.clone(),
                 message_id: inbound.message_id,
@@ -3062,6 +3070,11 @@ impl<P: Ports> App<P> {
             | Input::DeliveryFailed { .. }
             | Input::CancelledBeforeStart
             | Input::CancelRejected { .. } => {}
+        }
+        // The parts of a message are held to the limits and to the sender's own files before
+        // anything is written (ADR 0128). Only a message carries any; a Stop & send holds words.
+        if let Input::UserMessage { parts, .. } = &input {
+            self.check_message_parts(who.user(), id, parts).await?;
         }
         // The mentions of a message are checked against its text, the registry and the person's
         // roles before the message is written (ADR 0026), and written under the canonical id of

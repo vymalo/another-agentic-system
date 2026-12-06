@@ -308,6 +308,7 @@ fn a_redelivered_message_carries_the_cap_its_row_held() {
         let (_, cmds) = step(
             &Snapshot::new(state),
             &Input::Redeliver {
+                parts: Vec::new(),
                 text: "again".into(),
                 sent: false,
                 mentions: Vec::new(),
@@ -326,6 +327,7 @@ fn a_redelivered_message_carries_the_cap_its_row_held() {
         let (snap, cmds) = step(
             &Snapshot::new(state),
             &Input::Redeliver {
+                parts: Vec::new(),
                 text: "again".into(),
                 sent: false,
                 mentions: Vec::new(),
@@ -350,6 +352,7 @@ fn a_redelivery_of_a_message_already_sent_gives_the_job_the_cap_it_went_out_unde
         let (snap, cmds) = step(
             &Snapshot::new(state),
             &Input::Redeliver {
+                parts: Vec::new(),
                 text: "again".into(),
                 sent: true,
                 mentions: Vec::new(),

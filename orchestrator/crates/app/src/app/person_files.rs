@@ -15,7 +15,7 @@
 use std::collections::BTreeSet;
 
 use bytes::Bytes;
-use orch_core::{EventBody, ThreadId, UserId};
+use orch_core::{EventBody, MessagePart, ThreadId, UserId, check_parts};
 use orch_ports::{
     AccountSegment, ArtifactError, ArtifactMeta, FileId, PersonFileKey, PersonFiles, Ports,
     ThreadStore,
@@ -55,6 +55,10 @@ fn key_of(user: &UserId, thread: ThreadId, sha256: &str) -> Result<PersonFileKey
     Ok(PersonFileKey::new(account_of(user), id))
 }
 
+/// The one answer for a file that is not at the caller's key: another account's, another
+/// thread's and one that never was look the same.
+const NOT_YOUR_FILE: &str = "a file the message names is not one of your files for this thread";
+
 /// What the port's own errors mean to a caller: no store is a refusal, the rest are the store's.
 fn port_error(error: ArtifactError) -> AppError {
     match error {
@@ -73,6 +77,59 @@ impl<P: Ports> App<P> {
             Some(_) => Err(AppError::NotFound),
             None => Ok(()),
         }
+    }
+
+    /// Checks the typed parts of a message the caller sends to `thread` (ADR 0128): the owner's
+    /// limits first ([`check_parts`], no I/O), then that **each file the message names is in the
+    /// caller's own files for this thread** (the thread's own, or one a fork copied to it), and is
+    /// what the message says it is.
+    ///
+    /// The key is built from the caller's account and the message's thread, so a file of another
+    /// account, a file of another thread and a file that never existed are one answer,
+    /// [`AppError::Unprocessable`], with one text: nothing says which it was. A file that is there
+    /// under the caller's account but is not the size or type the message gave is
+    /// [`AppError::Invalid`]: the caller owns it, so nothing leaks.
+    ///
+    /// # Errors
+    /// [`AppError::Invalid`] for parts the limits refuse or a file that is not what the message
+    /// says; [`AppError::Unprocessable`] for a file that is not the caller's for this thread;
+    /// [`AppError::Attachment`] for a deployment with no store; [`AppError::Artifacts`] when the
+    /// store fails.
+    pub(crate) async fn check_message_parts(
+        &self,
+        user: &UserId,
+        thread: ThreadId,
+        parts: &[MessagePart],
+    ) -> Result<(), AppError> {
+        if parts.is_empty() {
+            return Ok(());
+        }
+        check_parts(parts).map_err(|e| AppError::Invalid(e.to_string()))?;
+        for part in parts {
+            let MessagePart::File {
+                sha256,
+                size,
+                media_type,
+                ..
+            } = part
+            else {
+                continue;
+            };
+            let key = key_of(user, thread, sha256)?;
+            let kept = self
+                .ports
+                .files()
+                .head(&key)
+                .await
+                .map_err(port_error)?
+                .ok_or_else(|| AppError::Unprocessable(NOT_YOUR_FILE.to_owned()))?;
+            if kept.size != *size || &kept.media_type != media_type {
+                return Err(AppError::Invalid(
+                    "a file's size or type is not what the message says".to_owned(),
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Keeps a person's file for `thread` in their own files and answers its id

@@ -1615,6 +1615,7 @@ fn arb_input() -> impl Strategy<Value = Input> {
             Input::DeliveryFailed { reason, retryable }),
         1 => Just(Input::CancelledBeforeStart),
         1 => Just(Input::Redeliver {
+            parts: Vec::new(),
             tier_cap: None,
             locale: None,
             pick: None,

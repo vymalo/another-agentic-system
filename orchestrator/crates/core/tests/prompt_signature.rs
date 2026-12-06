@@ -418,6 +418,7 @@ fn a_redelivery_carries_what_its_row_holds() {
     let (_, cmds) = step(
         &snapshot,
         &Input::Redeliver {
+            parts: Vec::new(),
             text: "hi".into(),
             sent: false,
             mentions: Vec::new(),

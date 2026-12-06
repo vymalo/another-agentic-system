@@ -271,6 +271,7 @@ fn a_redelivered_message_carries_the_tier_its_row_held() {
         let (_, cmds) = step(
             &Snapshot::new(state),
             &Input::Redeliver {
+                parts: Vec::new(),
                 tier_cap: None,
                 text: "again".into(),
                 sent: false,
@@ -289,6 +290,7 @@ fn a_redelivered_message_carries_the_tier_its_row_held() {
         let (_, cmds) = step(
             &Snapshot::new(state),
             &Input::Redeliver {
+                parts: Vec::new(),
                 tier_cap: None,
                 text: "again".into(),
                 sent: false,
@@ -313,6 +315,7 @@ fn a_redelivery_of_a_message_already_sent_gives_the_job_the_tier_it_went_out_und
         let (snap, cmds) = step(
             &Snapshot::new(state),
             &Input::Redeliver {
+                parts: Vec::new(),
                 tier_cap: None,
                 text: "again".into(),
                 sent: true,
@@ -343,6 +346,7 @@ fn a_redelivery_of_a_message_already_sent_gives_the_job_the_tier_it_went_out_und
             ..Snapshot::new(Working)
         },
         &Input::Redeliver {
+            parts: Vec::new(),
             tier_cap: None,
             text: "again".into(),
             sent: true,
@@ -406,6 +410,7 @@ fn the_rework_after_a_redelivery_of_a_sent_message_is_under_its_tier() {
     let (mut snap, cmds) = step(
         &snap,
         &Input::Redeliver {
+            parts: Vec::new(),
             tier_cap: None,
             text: "go".into(),
             sent: true,

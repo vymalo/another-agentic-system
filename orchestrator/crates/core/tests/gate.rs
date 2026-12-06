@@ -3316,6 +3316,7 @@ fn a_redelivery_to_a_thread_that_moved_on_joins_the_job_it_reached() {
             },
         },
         &[Input::Redeliver {
+            parts: Vec::new(),
             tier_cap: None,
             text: "second".into(),
             sent: false,

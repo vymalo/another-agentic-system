@@ -24,7 +24,7 @@ the owner's limits: `MAX_PARTS` 16, `MAX_FILE_PARTS` 10, `MAX_DATA_PART_BYTES` 8
 `MAX_FILE_BYTES` is 10 MiB, an image too, and `MAX_FILES_BYTES` is 100 MiB. A refusal is a `PartsRefusal`, closed, every
 variant `ErrorClass::Invalid`. It reads no store: the application checks that a file exists and that its bytes match its type.
 An empty `UserMessageData.parts` is left out of the log, so an old log reads as none. `Input::UserMessage`,
-`Command::Delegate` and `Command::Steer` take `parts`. A rework, a redelivery, a Stop & send and an edit carry none. The core
+`Command::Delegate`, `Command::Steer` and `Input::Redeliver` take `parts`, so a redelivered message keeps them. A rework, a Stop & send and an edit carry none. The core
 refuses a message with parts sent while a stop is pending (`TransitionError::PartsWhileStopping`, class `Rejected`).
 `file_refs` also returns the files of `user_message` parts, so a fork copies them. The text stays the person's words only. A
 struct literal outside this workspace needs `parts: Vec::new()`.

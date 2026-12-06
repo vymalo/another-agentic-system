@@ -157,6 +157,7 @@ fn a_stop_and_send_holds_the_newest_pick_for_the_next_job_and_a_cancel_forgets_i
 #[test]
 fn a_redelivery_carries_the_pick_its_message_recorded() {
     let redeliver = |pick| Input::Redeliver {
+        parts: Vec::new(),
         text: "go".into(),
         sent: false,
         mentions: Vec::new(),
