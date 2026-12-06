@@ -53,7 +53,10 @@ impl Wakeup for SqliteWakeup {
         BroadcastStream::new(self.hints.subscribe())
             .map(|item| match item {
                 Ok(topic) => topic,
-                Err(BroadcastStreamRecvError::Lagged(_)) => Topic::Resync,
+                Err(BroadcastStreamRecvError::Lagged(skipped)) => {
+                    orch_ports::AgentMetrics::global().note_lagged(skipped);
+                    Topic::Resync
+                }
             })
             .boxed()
     }
@@ -72,7 +75,12 @@ impl Wakeup for SqliteWakeup {
 
     fn subscribe_live(&self) -> BoxStream<'static, LiveText> {
         BroadcastStream::new(self.live.subscribe())
-            .filter_map(|item| std::future::ready(item.ok()))
+            .filter_map(|item| {
+                if let Err(BroadcastStreamRecvError::Lagged(skipped)) = &item {
+                    orch_ports::AgentMetrics::global().note_lagged(*skipped);
+                }
+                std::future::ready(item.ok())
+            })
             .boxed()
     }
 }
