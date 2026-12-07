@@ -112,6 +112,13 @@ jobs:
           code=0
           docker run --rm -e WEB_SEARCH_PROVIDER=brave -e BRAVE_API_KEY=dummy searxng-mcp:smoke >/dev/null 2>&1 || code=$?
           [ "$code" = 78 ] || { echo "::error::started with no SEARCH_MCP_TOKEN (exit $code), expected 78"; exit 1; }
+      # A fixable HIGH or CRITICAL vulnerability fails this job (tools/scan-image.sh), before the push below.
+      - name: Scan the image with Trivy
+        timeout-minutes: 15
+        run: |
+          set -eu
+          docker save searxng-mcp:smoke -o "${RUNNER_TEMP}/image.tar"
+          sh tools/scan-image.sh "${RUNNER_TEMP}/image.tar"
       - name: Push (main only)
         if: github.event_name == 'push'
         uses: docker/build-push-action@v7

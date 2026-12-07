@@ -40,6 +40,7 @@ npm --prefix tools/agui-conformance ci    # once per clone, for the next line
 node tools/agui-conformance/check.mjs     # every AG-UI golden reads cleanly through the reference client
 node tools/agents/sync.mjs                # after editing .agents/agents: writes the links and adapters
 node tools/agents/sync.mjs --check        # (also in CI) every agent link and adapter matches .agents/agents
+sh tools/scan-image.sh IMAGE.tar|REF         # (also in CI, before each image is pushed) Trivy 0.70.0: a fixable HIGH or CRITICAL finding exits 1
 sh tools/check-private-names.sh           # (also in CI) no tracked file names a private repository or its org
 sh deploy/chart/tests/render-check.sh     # needs helm: the chart's guarantees on its render and its refusals (also in CI, deploy.yml)
 cargo deny --manifest-path orchestrator/Cargo.toml check   # licences, advisories, bans, sources (orchestrator/deny.toml; also in CI)

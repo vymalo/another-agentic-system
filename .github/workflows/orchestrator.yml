@@ -622,6 +622,13 @@ jobs:
           # match while docker logs is still writing (SIGPIPE), which reported a clean shutdown as missing.
           logs=$(docker logs "$cid" 2>&1)
           grep -q 'shutting down' <<<"$logs" || { echo "::error::no clean shutdown in the log"; exit 1; }
+      # A fixable HIGH or CRITICAL vulnerability fails this job (tools/scan-image.sh), and `image-push` needs it, so nothing is pushed.
+      - name: Scan the image with Trivy
+        timeout-minutes: 15
+        run: |
+          set -eu
+          docker save orchestrator:smoke -o "${RUNNER_TEMP}/image.tar"
+          sh tools/scan-image.sh "${RUNNER_TEMP}/image.tar"
 
   # The push is the only thing that must wait for green (ANR-1682): the build above runs beside `check`, and this job
   # starts only once `check` has passed. It pushes the same commit, with the same build arguments and the same labels,
