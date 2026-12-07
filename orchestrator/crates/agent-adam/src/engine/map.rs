@@ -13,9 +13,11 @@
 //! | a piece of the reasoning `R` at byte `o` | `live: Reasoning`, no update | `Turn("<run>:live:R:o")` |
 //! | the reasoning `R` whole, when its stream ends | `Reasoning`, bounded by `MAX_REASONING_BYTES` | `Task("a2a:<run>:reasoning:R")` |
 //! | a step | `Step`, its id `<run>/<step id>` | `Turn("<run>:step:<step id>:<state>")` |
+//! | the run waits on a `questions/v1` set | `QuestionsAsked`, **before** the `input_required` status, once per `ask_id` | `Task("a2a:<run>:questions:<ask id>")` |
 //!
 //! A run that waits (a question, or a hook's approval) is `input_required` with the question as its
-//! words; a finished run is `completed` with its output. The stream ends with the status that leaves
+//! words; a set of questions is read as `orch-a2a-mapping` reads an A2A agent's (`QuestionsAskedData::from_value`, which
+//! fails closed: a set that breaks a rule is dropped and the words stay the one text question); a finished run is `completed` with its output. The stream ends with the status that leaves
 //! the run finished or waiting. A failure's words (the engine's `error`) are never passed on.
 
 use std::collections::VecDeque;
@@ -26,8 +28,8 @@ use adam_engine::adam_runtime::{
 use adam_engine::{EngineEvent, RunEvents, RunInfo, RunState};
 use futures::StreamExt as _;
 use orch_core::{
-    AgentTaskState, AgentUpdate, LiveChunk, LiveEnd, LiveKind, MessagePurpose, StepKind,
-    StepOutput, StepReport, StepState, bound_reasoning,
+    AgentTaskState, AgentUpdate, LiveChunk, LiveEnd, LiveKind, MessagePurpose, QuestionsAskedData,
+    StepKind, StepOutput, StepReport, StepState, bound_reasoning,
 };
 use orch_ports::{AgentEnvelope, AgentError, AgentStream, IdemKey};
 
@@ -99,6 +101,8 @@ struct Follow {
     /// Whether this stream said the run works: the engine's run stays `submitted` in the store until
     /// its first commit, while the model already writes.
     working: bool,
+    /// The `ask_id` of the set this stream said, so that a set is said once.
+    asked: Option<String>,
     /// Held while the stream lives (the host's [`RunFollower`](super::RunFollower)).
     _guard: Option<Box<dyn Send>>,
 }
@@ -168,6 +172,31 @@ pub(crate) fn status(info: &RunInfo) -> AgentEnvelope {
         });
     }
     env
+}
+
+/// The set the run waits on, as the update an A2A agent's is (`QuestionsAskedData::from_value`: checked
+/// again with the crate, an `explore` dropped, fail closed). `None` for a run that waits on no set and
+/// for one whose set breaks a rule.
+fn questions_envelope(info: &RunInfo) -> Option<AgentEnvelope> {
+    let set = info.questions.as_ref()?;
+    let value = serde_json::to_value(set).ok()?;
+    let asked = QuestionsAskedData::from_value(&value).ok()?;
+    let run = info.run.0.to_string();
+    let mut env = envelope(
+        &run,
+        info.conversation.as_str(),
+        IdemKey::Task(format!("a2a:{run}:questions:{}", asked.ask_id)),
+    );
+    env.update = Some(AgentUpdate::QuestionsAsked(asked));
+    Some(env)
+}
+
+/// The run's state as the envelopes of a snapshot: the set it waits on, if any, then its status.
+pub(crate) fn snapshot_envelopes(info: &RunInfo) -> Vec<AgentEnvelope> {
+    questions_envelope(info)
+        .into_iter()
+        .chain(std::iter::once(status(info)))
+        .collect()
 }
 
 /// The envelope that names a run this send started.
@@ -282,6 +311,16 @@ impl Follow {
                 }
             }
             self.ended = true;
+        }
+        // The set comes before the status that makes the interrupt, so the projection holds it
+        // when the status arrives (as the A2A mapping orders them), and it is said once.
+        if info.state.waits_for_the_person()
+            && let Some(asked) = questions_envelope(info)
+            && let Some(AgentUpdate::QuestionsAsked(data)) = &asked.update
+            && self.asked.as_deref() != Some(data.ask_id.as_str())
+        {
+            self.asked = Some(data.ask_id.clone());
+            self.push(asked);
         }
         if info.state == RunState::Working {
             if self.working {
@@ -435,7 +474,11 @@ impl Follow {
                 self.works();
                 self.read().await;
             }
-            EngineEvent::Live(RunEvent::Status { .. }) | EngineEvent::ApprovalAsked(_) => {
+            // The set is read from the run with its status, so it comes before it and once
+            // (`state`); a stream opened on a run that already waits starts with this event.
+            EngineEvent::Live(RunEvent::Status { .. })
+            | EngineEvent::ApprovalAsked(_)
+            | EngineEvent::QuestionsAsked(_) => {
                 self.read().await;
             }
             EngineEvent::Live(RunEvent::TextDelta {
@@ -506,6 +549,7 @@ pub(crate) fn follow(
         words: None,
         reasoning: Vec::new(),
         working: false,
+        asked: None,
         _guard: guard,
     };
     if started {

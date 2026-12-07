@@ -5,6 +5,7 @@
 //! |---|---|
 //! | `read_card` | the card the application describes: its models, the input it takes; `steer/v1`, `text-stream/v1`, `steps/v1` |
 //! | `send_stream` | `send` into the conversation (the engine decides: a new run, a continuation, or the answer to a waiting run), then `events` of the run |
+//! | `send_stream` of the answer to a question set (`questions/v1`) | `answer_questions_with_files` of the run the task names, typed (no A2A part), then `events` of the run |
 //! | `send_stream` with `steer` | `steer` of the running task, answered with its `working` status |
 //! | `resubscribe` | `get`, then `events` of a run that has not ended |
 //! | `get_task`, `cancel` | `get`, `cancel`, as a snapshot |
@@ -24,7 +25,8 @@ use adam_engine::adam_model::{ModelProfiles, PromptStatement};
 use adam_engine::{ConversationId, Delivered, Engine, EngineError, Say, SayPart};
 use orch_core::{
     CommandsListing, KnownExtension, Listing, LocaleListing, ModelChoice, ModelId, ModelPickOffer,
-    PickListings, ThreadId, TierListing, history_preamble,
+    PickListings, QUESTIONS_ANSWER_MEDIA_TYPE, QuestionAnswers, ThreadId, TierListing,
+    history_preamble,
 };
 use orch_ports::{
     AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentStream, AgentTransport,
@@ -53,6 +55,16 @@ pub trait RunFollower: Send + Sync + 'static {
     /// that started or continued it; `None` when the stream re-attaches to a run (a restart). The
     /// guard it returns is dropped when that stream ends, however it ends.
     fn follow(&self, run: &str, thread: Option<&ThreadId>) -> Option<Box<dyn Send>>;
+}
+
+/// A file the message names, as the engine takes it: by id, never read.
+fn file_part(file: &orch_ports::SendFile) -> SayPart {
+    SayPart::File {
+        file_id: file.file_id.to_string(),
+        media_type: file.media_type.clone(),
+        name: file.filename.clone(),
+        size: file.size,
+    }
 }
 
 /// What the client holds: the engine and the card the application described.
@@ -262,12 +274,7 @@ impl EngineAgentClient {
                 media_type: part.media_type.clone(),
                 value: part.data.clone(),
             })
-            .chain(req.files.iter().map(|file| SayPart::File {
-                file_id: file.file_id.to_string(),
-                media_type: file.media_type.clone(),
-                name: file.filename.clone(),
-                size: file.size,
-            }))
+            .chain(req.files.iter().map(file_part))
             .collect();
         if !parts.is_empty() {
             say = say.with_parts(parts);
@@ -314,6 +321,40 @@ impl EngineAgentClient {
             .await
             .map_err(|error| engine_error(error, task))?;
         Ok(Box::pin(futures::stream::iter([Ok(map::status(&info))])))
+    }
+
+    /// The answer to a question set the run waits on (`questions/v1`, ADR 0129), given to the engine
+    /// as the crate's typed value. The application checked it against the contract before it was
+    /// written; the engine checks it again with the same function, and a refusal of its own is the
+    /// same code ([`AgentError::AnswerRefused`]). The files the answer names go as file parts, so
+    /// that `file_not_in_thread` and `wrong_type` hold here as on the A2A path.
+    async fn answer_questions(
+        &self,
+        req: &SendRequest,
+        answers: QuestionAnswers,
+    ) -> Result<AgentStream, AgentError> {
+        let Some(task) = req.task_id.as_deref() else {
+            return Err(AgentError::Rejected(
+                "an answer to questions names no waiting task".to_owned(),
+            ));
+        };
+        // Nothing of an answer is dropped: the engine's typed answer has no place for these.
+        if req.pick.is_some() {
+            return Err(AgentError::Unsupported(
+                "an answer to questions takes no model or effort pick".to_owned(),
+            ));
+        }
+        let ask_id = answers.ask_id.clone();
+        let files: Vec<SayPart> = req.files.iter().map(file_part).collect();
+        let info = self
+            .inner
+            .engine
+            .answer_questions_with_files(self.inner.run_id(task), &ask_id, answers, files)
+            .await
+            .map_err(|error| answer_error(error, task))?;
+        let thread = req.thread_tools.as_ref().map(|grant| &grant.thread);
+        self.follow(info.run, &info.conversation, false, thread)
+            .await
     }
 
     async fn follow(
@@ -364,6 +405,36 @@ pub(crate) fn engine_error(error: EngineError, run: &str) -> AgentError {
     }
 }
 
+/// The refusal of an answer to a question set: the contract's code when the engine's checks refused
+/// it (the same value, whichever way the agent is reached), else as any engine refusal.
+fn answer_error(error: EngineError, run: &str) -> AgentError {
+    match error {
+        EngineError::Questions(refused) => AgentError::AnswerRefused(refused),
+        other => engine_error(other, run),
+    }
+}
+
+/// The answer to a question set a message carries: its one data part of
+/// [`QUESTIONS_ANSWER_MEDIA_TYPE`]. `None` for a message with none. The message carries nothing
+/// else as data: a part is never dropped.
+fn answer_of(req: &SendRequest) -> Result<Option<QuestionAnswers>, AgentError> {
+    let mut found = req
+        .data
+        .iter()
+        .filter(|part| part.media_type == QUESTIONS_ANSWER_MEDIA_TYPE);
+    let Some(part) = found.next() else {
+        return Ok(None);
+    };
+    if found.next().is_some() || req.data.len() != 1 {
+        return Err(AgentError::Unsupported(
+            "an answer to questions is the message's only data part".to_owned(),
+        ));
+    }
+    serde_json::from_value(part.data.clone())
+        .map(Some)
+        .map_err(|_| AgentError::Rejected("the data part is not an answer to questions".to_owned()))
+}
+
 /// A cancel's refusal: a run that has ended is not cancelable.
 fn cancel_error(error: EngineError, run: &str) -> AgentError {
     match error.class() {
@@ -393,7 +464,7 @@ fn snapshot(info: &adam_engine::RunInfo) -> TaskSnapshot {
             .task_state
             .unwrap_or(orch_core::AgentTaskState::Working),
         revision: None,
-        envelopes: vec![envelope],
+        envelopes: map::snapshot_envelopes(info),
     }
 }
 
@@ -409,6 +480,7 @@ impl AgentClient for EngineAgentClient {
             KnownExtension::Steer,
             KnownExtension::TextStream,
             KnownExtension::Steps,
+            KnownExtension::Questions,
         ]);
         if !inner.input_modes.is_empty() {
             extensions.insert(KnownExtension::FileRefs);
@@ -443,6 +515,10 @@ impl AgentClient for EngineAgentClient {
         let say = self.say(&req)?;
         if req.steer {
             return self.steer(&req, say).await;
+        }
+        // The answer to a question set is handed over typed, never as a data part.
+        if let Some(answers) = answer_of(&req)? {
+            return self.answer_questions(&req, answers).await;
         }
         // Into the conversation: the engine answers a waiting run, and starts or continues one
         // otherwise. The same message again reaches the run it started (`Repeated`).
