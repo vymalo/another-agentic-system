@@ -1,10 +1,10 @@
-//! The embedded path and the remote path look the same to the orchestrator (ADR 0076, ADR 0015).
+//! The in-process path and the remote path look the same to the orchestrator (ADR 0015).
 //!
-//! One scripted run, the `echo` agent, is driven twice over **one** runtime on the SQLite store: through the
+//! One scripted run, the `echo` agent, is driven twice over **one** runtime on the in-memory journal: through the
 //! in-process client, and through the A2A HTTP adapter against that runtime served as an A2A 1.0 agent. The
 //! envelopes each path gives the dispatcher must be equal once what is per run (the task and context ids and the
 //! idempotency keys built on them) is named by its place in the run.
-#![cfg(feature = "embedded")]
+#![cfg(feature = "server")]
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 use std::sync::Arc;
@@ -59,11 +59,10 @@ async fn drain(client: &impl AgentClient, req: SendRequest) -> Vec<AgentEnvelope
 
 #[tokio::test]
 async fn the_local_and_the_remote_path_give_the_same_envelopes() {
-    let path = std::env::temp_dir().join(format!("orch-parity-{}.db", std::process::id()));
-    let _ = std::fs::remove_file(&path);
-    let agents = Arc::new(
-        LocalAgents::sqlite(&path, LocalOptions::new("parity"), &[LocalKind::Echo]).unwrap(),
-    );
+    let agents = Arc::new(LocalAgents::memory(
+        LocalOptions::new("parity"),
+        &[LocalKind::Echo],
+    ));
     agents.migrate().await.unwrap();
     let stop = CancellationToken::new();
     let worker = tokio::spawn({
@@ -105,14 +104,33 @@ async fn the_local_and_the_remote_path_give_the_same_envelopes() {
     stop.cancel();
     let _ = worker.await;
     server.abort();
-    let _ = std::fs::remove_file(&path);
 
+    // A stream that subscribes while the run still works hears its `working` first, one that subscribes after it ended
+    // does not: when depends on the journal and the network, so that status is not compared.
+    let (a, b) = (settled(a), settled(b));
     assert_eq!(a.len(), 1, "the echo run is one envelope: {a:#?}");
     assert_eq!(
         normalised(&a, "ctx-local"),
         normalised(&b, "ctx-remote"),
         "the in-process path and the A2A path must give the dispatcher the same envelopes"
     );
+}
+
+/// The envelopes without a `working` status that says nothing.
+fn settled(envelopes: Vec<AgentEnvelope>) -> Vec<AgentEnvelope> {
+    envelopes
+        .into_iter()
+        .filter(|e| {
+            !matches!(
+                e.update,
+                Some(orch_core::AgentUpdate::Status {
+                    state: orch_core::AgentTaskState::Working,
+                    detail: None,
+                    ..
+                })
+            )
+        })
+        .collect()
 }
 
 /// The envelopes as text with what is per run named by its place: the task id, the context id and the id of the

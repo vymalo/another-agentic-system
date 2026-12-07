@@ -85,7 +85,7 @@ auth-jwt = ["dep:orch-auth-jwt"]
 # process, journaled in the orchestrator's own Postgres under the prefix `orch_agent_`. Off by
 # default: without it the binary links no adam-rs runtime, and an AGENTS_FILE that asks for a local
 # agent is refused at startup (exit 78).
-agent-local = ["dep:orch-agent-adam"]
+agent-local = ["dep:orch-agent-adam", "orch-agent-adam/server"]
 # The window tools (`window_open`, `window_look`, `window_act`, `window_close`; ADR 0092, `windows-v1`) on
 # the FAKE adapter of `orch-window`: frames are made up and nothing touches a network. For the dev stack
 # (`dev/windows-e2e.sh`) and tests; **off by default and not in the image that ships**, until a real

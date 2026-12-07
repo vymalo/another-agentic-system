@@ -5,51 +5,79 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Local agents for the orchestrator (ADR 0015): AgentClient over adam-rs agents hosted in the orchestrator's own process, journaled in its Postgres under the prefix orch_agent_, on pools of orch-pg-connect."
+description = "Local agents for the orchestrator: in a server, adam-rs agents hosted in its own process and journaled in its Postgres (ADR 0015, feature server); in an application, the AgentClient over adam-engine on adam's SQLite store (ADR 0076, feature embedded)."
 readme = "README.md"
 
 [features]
 default = []
+# The server build's local agents (ADR 0015): `LocalAgents` and `LocalAgentClient`, the adam-rs runtime with
+# its journal in the orchestrator's Postgres (or in memory), and the `echo` kind. What `agent-local` of the
+# binary turns on.
+server = [
+  "dep:orch-cell",
+  "dep:orch-a2a-mapping",
+  "dep:orch-pg-connect",
+  "dep:adam-core",
+  "dep:adam-runtime",
+  "dep:adam-a2a",
+  "dep:adam-a2a-runtime",
+  "dep:adam-store-postgres",
+  "dep:adam-notify-postgres",
+  "dep:adam-postgres",
+  "dep:a2a-lf",
+  "dep:deadpool-postgres",
+  "dep:serde",
+  "dep:thiserror",
+  "dep:tokio-postgres",
+  "dep:tokio-util",
+]
+# The embedded build (ADR 0076 decision 5): `EngineAgentClient`, the port over an `adam_engine::Engine` the
+# application builds on adam's SQLite store. No Postgres, no HTTP server, no runtime of its own:
+# `tools/embedded-deps/check.sh orch-agent-adam embedded` fails on one.
+embedded = ["dep:adam-engine", "dep:adam-store-sqlite", "dep:uuid"]
+# The engine's MCP client (`EngineBuilder::mcp_policy`), and with the host's `allow_stdio` the spawning of
+# local processes: off by default, so a phone build carries neither.
+mcp = ["embedded", "adam-engine/mcp"]
 # The scripted agent, `LocalFixture`, `LocalWorld` and a Postgres test schema: what the
 # conformance, durability and end-to-end tests run on. Enable as a dev-dependency feature.
-# The embedded build (ADR 0076, ADR 0015): adam-engine on adam-store-sqlite, no server and no
-# Postgres driver of adam's own. Wiring only; the adapter that uses it comes next.
-embedded = ["dep:adam-engine", "dep:adam-store-sqlite"]
-testkit = ["orch-ports/testkit", "dep:jiff", "dep:uuid"]
+testkit = ["server", "orch-ports/testkit", "dep:jiff", "dep:uuid"]
 
 [dependencies]
-orch-cell.workspace = true
 orch-core.workspace = true
 orch-ports.workspace = true
-orch-a2a-mapping.workspace = true
-orch-pg-connect.workspace = true
-adam-core.workspace = true
-adam-runtime.workspace = true
-adam-a2a = { workspace = true, features = ["server"] }
-adam-a2a-runtime.workspace = true
-adam-store-postgres.workspace = true
-adam-notify-postgres.workspace = true
-adam-postgres.workspace = true
+async-trait.workspace = true
+futures.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+# `server`
+orch-cell = { workspace = true, optional = true }
+orch-a2a-mapping = { workspace = true, optional = true }
+orch-pg-connect = { workspace = true, optional = true }
+adam-core = { workspace = true, optional = true }
+adam-runtime = { workspace = true, optional = true }
+adam-a2a = { workspace = true, features = ["server"], optional = true }
+adam-a2a-runtime = { workspace = true, optional = true }
+adam-store-postgres = { workspace = true, optional = true }
+adam-notify-postgres = { workspace = true, optional = true }
+adam-postgres = { workspace = true, optional = true }
+a2a-lf = { workspace = true, optional = true }
+deadpool-postgres = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
+tokio-postgres = { workspace = true, optional = true }
+tokio-util = { workspace = true, optional = true }
+# `embedded`
 adam-engine = { workspace = true, optional = true }
 adam-store-sqlite = { workspace = true, optional = true }
-a2a-lf.workspace = true
-async-trait.workspace = true
-deadpool-postgres.workspace = true
-futures.workspace = true
-jiff = { workspace = true, optional = true }
-serde.workspace = true
-serde_json.workspace = true
-thiserror.workspace = true
-tokio.workspace = true
-tokio-postgres.workspace = true
-tokio-util.workspace = true
-tracing.workspace = true
+# `testkit` and `embedded`
 uuid = { workspace = true, optional = true }
+jiff = { workspace = true, optional = true }
 
 [dev-dependencies]
 orch-store-postgres.workspace = true
 orch-ports = { workspace = true, features = ["testkit"] }
-orch-agent-adam = { workspace = true, features = ["testkit"] }
+orch-agent-adam = { workspace = true, features = ["testkit", "embedded"] }
 # The parity test serves the local runtime over A2A HTTP and reads it back through the remote client. The
 # standard bindings are a feature of adam-a2a since adam-rs 0.23.0 (default on, but this workspace takes adam-a2a
 # without its defaults), and the remote client speaks them: the test only, so a build of the crate does not carry them.
@@ -57,11 +85,12 @@ orch-agent-a2a.workspace = true
 adam-a2a = { workspace = true, features = ["server", "standard"] }
 axum.workspace = true
 url.workspace = true
+tempfile.workspace = true
+uuid.workspace = true
 # The `chat` folder's first request (`tests/chat_first_request.rs`, ANR-394): the folder loader and
 # the assembly, through `adam-engine`'s re-exports (`adam_agent_fs`, `adam_assembly`,
 # `adam_llm_agent`, `adam_model`, `adam_ui`). The embedded set, so no server, no MCP client and no
-# network: the feature `embedded` is off and this is a dev-dependency only, so a build of the crate
-# does not carry it.
+# network.
 adam-engine.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 

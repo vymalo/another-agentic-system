@@ -1,0 +1,472 @@
+//! The embedded build (ADR 0076 decision 5): `EngineAgentClient` over an `adam_engine::Engine` on adam's
+//! SQLite store, with adam's scripted model (`adam_model::MockModel`). A message's reasoning and answer
+//! reach the envelopes the A2A mapping gives a remote agent's, a picked model reaches the model, a host
+//! tool is called with the root run, an approval waits for the person and is answered by the next
+//! message, a waiting run is cancelled, and what the agent does not take is refused, never dropped.
+#![cfg(feature = "embedded")]
+#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use futures::StreamExt as _;
+use orch_agent_adam::adam_engine::adam_agent_fs::{Dir, Strictness};
+use orch_agent_adam::adam_engine::adam_assembly::AgentDef;
+use orch_agent_adam::adam_engine::adam_core::{DynStore, TurnKeys};
+use orch_agent_adam::adam_engine::adam_llm_agent::{
+    Decision as PluginDecision, HookResult, HookedCall, Plugin,
+};
+use orch_agent_adam::adam_engine::adam_model::{
+    DynModel, MockModel, ModelProfile, ModelProfiles, ModelResponse, ToolCall,
+};
+use orch_agent_adam::adam_engine::{Engine, EngineBuilder};
+use orch_agent_adam::adam_store_sqlite::SqliteStore;
+use orch_agent_adam::{
+    EngineAgentClient, HostToolCall, HostToolOutcome, HostToolSpec, HostTools, RunFollower,
+    host_tools,
+};
+use orch_core::{
+    AgentId, AgentTaskState, AgentUpdate, Classify as _, ErrorClass, KnownExtension, LiveEnd,
+    LiveKind, MessagePurpose, ModelPick, ReasoningEffort, StepState, ThreadId,
+};
+use orch_ports::{
+    AgentClient as _, AgentEndpoint, AgentEnvelope, AgentError, IdemKey, SendContent, SendRequest,
+    TaskHandle,
+};
+use serde_json::json;
+use tokio::sync::Mutex;
+
+const WAIT: Duration = Duration::from_secs(30);
+const NAME: &str = "adam";
+
+/// The agent's folder, written to a directory of its own.
+fn agent(dir: &std::path::Path) -> AgentDef {
+    std::fs::create_dir_all(dir.join("agent")).unwrap();
+    std::fs::write(
+        dir.join("agent/instructions.md"),
+        "---\nname: chat\ndescription: Talks with the person.\n---\nYou chat.\n",
+    )
+    .unwrap();
+    AgentDef::from_source(&Dir::new(dir), Strictness::Lenient)
+        .unwrap()
+        .remove(0)
+}
+
+/// The models the person may pick: `m`, the engine's own, and `fast`.
+fn profiles() -> ModelProfiles {
+    let mut profiles = ModelProfiles::default();
+    for alias in ["m", "fast"] {
+        profiles
+            .profiles
+            .insert(alias.to_owned(), ModelProfile::default());
+    }
+    profiles
+}
+
+struct World {
+    _dir: tempfile::TempDir,
+    mock: Arc<MockModel>,
+    client: EngineAgentClient,
+}
+
+impl World {
+    async fn new(build: impl FnOnce(EngineBuilder) -> EngineBuilder) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let store: DynStore = Arc::new(SqliteStore::open(dir.path().join("agent.sqlite")).unwrap());
+        let mock = Arc::new(MockModel::new());
+        let model: DynModel = mock.clone();
+        let engine = build(
+            Engine::builder(store, agent(dir.path()), model, "m")
+                .models(profiles())
+                .turn_keys(<dyn TurnKeys>::ephemeral().unwrap()),
+        )
+        .start()
+        .await
+        .unwrap();
+        let client = EngineAgentClient::new(engine, NAME)
+            .with_description("adam, on this device")
+            .with_models(&profiles(), "m");
+        Self {
+            _dir: dir,
+            mock,
+            client,
+        }
+    }
+
+    fn endpoint(&self) -> AgentEndpoint {
+        self.client.endpoint(AgentId::new("helper"))
+    }
+
+    fn request(&self, message_id: &str, context: Option<&str>, text: &str) -> SendRequest {
+        SendRequest {
+            endpoint: self.endpoint(),
+            message_id: message_id.to_owned(),
+            context_id: context.map(str::to_owned),
+            task_id: None,
+            reference_task_ids: Vec::new(),
+            content: SendContent::Text(text.to_owned()),
+            attachments: Vec::new(),
+            data: Vec::new(),
+            files: Vec::new(),
+            release: None,
+            ui_catalog: None,
+            thread_tools: None,
+            history: None,
+            steer: false,
+            mentions: Vec::new(),
+            tier: None,
+            tier_cap: None,
+            locale: None,
+            pick: None,
+            signed_prompt: None,
+            person: None,
+        }
+    }
+
+    async fn send(&self, req: SendRequest) -> Vec<AgentEnvelope> {
+        let stream = self.client.send_stream(req).await.unwrap();
+        tokio::time::timeout(WAIT, stream.map(Result::unwrap).collect::<Vec<_>>())
+            .await
+            .expect("the stream ended in time")
+    }
+}
+
+fn last_state(envelopes: &[AgentEnvelope]) -> Option<AgentTaskState> {
+    envelopes.iter().rev().find_map(|e| e.task_state)
+}
+
+#[tokio::test]
+async fn the_card_lists_the_models_and_what_the_engine_takes() {
+    let world = World::new(|b| b).await;
+    let card = world.client.read_card(&world.endpoint()).await.unwrap();
+    let offer = card.pick.model.offer().expect("model-pick/v1 is offered");
+    assert_eq!(offer.ids(), ["fast", "m"]);
+    assert_eq!(
+        offer.default.as_ref().map(ToString::to_string).as_deref(),
+        Some("m")
+    );
+    assert!(card.pick.effort.offer().is_none(), "no effort per message");
+    assert!(card.offers(KnownExtension::Steer));
+    assert!(card.offers(KnownExtension::TextStream));
+    assert!(
+        !card.offers(KnownExtension::FileRefs),
+        "no input mode given"
+    );
+    let other = AgentEndpoint::local(AgentId::new("x"), "echo");
+    assert_eq!(
+        world.client.read_card(&other).await.unwrap_err().class(),
+        ErrorClass::Transient
+    );
+}
+
+#[tokio::test]
+async fn reasoning_and_the_answer_reach_the_envelopes_of_a_remote_agent_and_the_pick_the_model() {
+    let world = World::new(|b| b).await;
+    let mut answer = ModelResponse::text("Paris.");
+    answer.reasoning = Some("The capital of France.".to_owned());
+    world.mock.push_response(answer);
+
+    let mut req = world.request("m-1", None, "Capital of France?");
+    req.pick = Some(ModelPick::model("fast").unwrap());
+    let envelopes = world.send(req).await;
+
+    assert_eq!(world.mock.requests()[0].model, "fast", "the picked model");
+    let run = envelopes[0].task_id.clone();
+    assert_eq!(envelopes[0].task_state, Some(AgentTaskState::Submitted));
+    assert_eq!(
+        envelopes[1].key,
+        IdemKey::Turn(format!("{}:status:working", envelopes[0].task_id)),
+        "the engine took it: the run works"
+    );
+    assert!(envelopes.iter().all(|e| e.task_id == run));
+
+    // the run says it works before its first piece, as an A2A agent does
+    let first_live = envelopes.iter().position(|e| e.live.is_some()).unwrap();
+    assert!(
+        envelopes[..first_live]
+            .iter()
+            .any(|e| e.task_state == Some(AgentTaskState::Working)),
+        "{envelopes:#?}"
+    );
+
+    // reasoning: live pieces, then the whole, keyed as the A2A mapping keys it
+    let live_reasoning: Vec<_> = envelopes
+        .iter()
+        .filter_map(|e| {
+            e.live
+                .as_ref()
+                .filter(|c| c.kind == LiveKind::Reasoning)
+                .map(|c| (e, c))
+        })
+        .collect();
+    assert!(!live_reasoning.is_empty(), "{envelopes:#?}");
+    let (first, chunk) = live_reasoning[0];
+    assert!(first.update.is_none());
+    assert_eq!(
+        first.key,
+        IdemKey::Turn(format!("{run}:live:{}:{}", chunk.message_id, chunk.offset))
+    );
+    let stream = chunk.message_id.clone();
+    let whole = envelopes
+        .iter()
+        .find(|e| matches!(e.update, Some(AgentUpdate::Reasoning { .. })))
+        .expect("the whole reasoning");
+    assert_eq!(
+        whole.key,
+        IdemKey::Task(format!("a2a:{run}:reasoning:{stream}"))
+    );
+    assert_eq!(
+        whole.update,
+        Some(AgentUpdate::Reasoning {
+            message_id: stream,
+            text: "The capital of France.".to_owned(),
+            truncated: false,
+        })
+    );
+
+    // the answer: live pieces, the whole under the stream's id, then `completed` with it
+    let reply = envelopes
+        .iter()
+        .find_map(|e| e.live.as_ref().filter(|c| c.kind == LiveKind::Reply))
+        .expect("the reply streams");
+    assert!(
+        envelopes
+            .iter()
+            .filter_map(|e| e.live.as_ref())
+            .any(|c| c.kind == LiveKind::Reply && c.end == LiveEnd::Last)
+    );
+    let message = envelopes
+        .iter()
+        .find(|e| matches!(e.update, Some(AgentUpdate::Message { .. })))
+        .expect("the answer as a message");
+    assert_eq!(
+        message.key,
+        IdemKey::Task(format!("a2a:msg:{}", reply.message_id))
+    );
+    assert_eq!(
+        message.update,
+        Some(AgentUpdate::Message {
+            message_id: reply.message_id.clone(),
+            text: "Paris.".to_owned(),
+            is_final: true,
+            purpose: Some(MessagePurpose::Answer),
+        })
+    );
+    let end = envelopes.last().unwrap();
+    assert_eq!(end.key, IdemKey::Turn(format!("{run}:status:completed")));
+    assert_eq!(
+        end.update,
+        Some(AgentUpdate::Status {
+            state: AgentTaskState::Completed,
+            detail: Some("Paris.".to_owned()),
+            tier: None,
+        })
+    );
+
+    // a poll says the same end
+    let handle = TaskHandle {
+        endpoint: world.endpoint(),
+        task_id: run.clone(),
+        person: None,
+    };
+    let snapshot = world.client.get_task(&handle).await.unwrap();
+    assert_eq!(snapshot.state, AgentTaskState::Completed);
+    assert_eq!(snapshot.envelopes[0].key, end.key);
+    // and a finished task is not re-attached to
+    assert!(matches!(
+        world.client.resubscribe(&handle).await.err(),
+        Some(AgentError::TaskNotFound(_))
+    ));
+}
+
+/// The application's tool: it records each call, and answers with the run it was called for.
+#[derive(Default)]
+struct Browser(Mutex<Vec<HostToolCall>>);
+
+#[async_trait]
+impl HostTools for Browser {
+    async fn call(&self, call: HostToolCall) -> HostToolOutcome {
+        let answer = HostToolOutcome::Text(format!("opened for {}", call.run));
+        self.0.lock().await.push(call);
+        answer
+    }
+}
+
+/// Asks the person before every call of `open_page`.
+struct AsksBeforeOpening;
+
+impl Plugin for AsksBeforeOpening {
+    fn name(&self) -> &str {
+        "asks"
+    }
+
+    fn before_tool(&self, call: &mut HookedCall<'_>) -> HookResult {
+        Ok(if call.tool == "open_page" {
+            PluginDecision::Ask("Open the page?".into())
+        } else {
+            PluginDecision::Continue
+        })
+    }
+}
+
+/// A run that was followed, and the thread it was followed for.
+type Follow = (String, Option<ThreadId>);
+
+/// Which runs were followed, for which thread.
+#[derive(Default)]
+struct Followed(Arc<Mutex<Vec<Follow>>>);
+
+impl RunFollower for Followed {
+    fn follow(&self, run: &str, thread: Option<&ThreadId>) -> Option<Box<dyn Send>> {
+        self.0
+            .try_lock()
+            .expect("one stream at a time")
+            .push((run.to_owned(), thread.copied()));
+        None
+    }
+}
+
+#[tokio::test]
+async fn a_host_tool_waits_for_the_persons_approval_and_is_called_with_the_root_run() {
+    let browser = Arc::new(Browser::default());
+    let tools = host_tools(
+        [HostToolSpec {
+            name: "open_page".to_owned(),
+            description: "Opens a page in the app's browser.".to_owned(),
+            parameters: json!({"type": "object", "properties": {"url": {"type": "string"}}}),
+        }],
+        browser.clone(),
+    );
+    let world = World::new(|b| b.tools(tools).plugin(AsksBeforeOpening)).await;
+    let followed = Followed::default();
+    let seen = followed.0.clone();
+    let world = World {
+        client: world.client.clone().with_run_follower(Arc::new(followed)),
+        ..world
+    };
+    world
+        .mock
+        .push_response(ModelResponse::tool_calls(vec![ToolCall::new(
+            "call-1",
+            "open_page",
+            json!({"url": "https://example.com"}),
+        )]));
+    world.mock.push_text("The page is open.");
+
+    let mut req = world.request("m-1", None, "Open example.com");
+    let thread = ThreadId(uuid::Uuid::now_v7());
+    req.thread_tools = Some(orch_core::ToolsGrant::main(
+        thread,
+        1,
+        AgentId::new("helper"),
+    ));
+    let asked = world.send(req).await;
+    let run = asked[0].task_id.clone();
+    let context = asked[0].context_id.clone();
+    assert_eq!(last_state(&asked), Some(AgentTaskState::InputRequired));
+    assert!(
+        matches!(
+            &asked.last().unwrap().update,
+            Some(AgentUpdate::Status { detail: Some(q), .. }) if q.contains("Open the page?")
+        ),
+        "{asked:#?}"
+    );
+    assert!(
+        browser.0.lock().await.is_empty(),
+        "nothing runs before the yes"
+    );
+    assert_eq!(seen.lock().await.as_slice(), [(run.clone(), Some(thread))]);
+
+    // the person's answer is the next message of the conversation
+    let mut yes = world.request("m-2", Some(&context), "yes");
+    yes.task_id = Some(run.clone());
+    let answered = world.send(yes).await;
+    assert!(
+        answered.iter().all(|e| e.task_id == run),
+        "the same run goes on"
+    );
+    assert_eq!(last_state(&answered), Some(AgentTaskState::Completed));
+    let calls = browser.0.lock().await.clone();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].run, run, "called with the root run");
+    assert_eq!(calls[0].arguments, json!({"url": "https://example.com"}));
+    let steps: Vec<_> = answered
+        .iter()
+        .filter_map(|e| match &e.update {
+            Some(AgentUpdate::Step(step)) => Some(step),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        steps
+            .iter()
+            .any(|s| s.id.starts_with(&format!("{run}/")) && s.state == StepState::Completed),
+        "{steps:#?}"
+    );
+}
+
+#[tokio::test]
+async fn a_waiting_run_is_cancelled_and_a_steer_into_an_ended_run_is_refused() {
+    let world = World::new(|b| {
+        b.tools(host_tools(
+            [HostToolSpec {
+                name: "open_page".to_owned(),
+                description: "Opens a page.".to_owned(),
+                parameters: json!({"type": "object"}),
+            }],
+            Arc::new(Browser::default()),
+        ))
+        .plugin(AsksBeforeOpening)
+    })
+    .await;
+    world
+        .mock
+        .push_response(ModelResponse::tool_calls(vec![ToolCall::new(
+            "call-1",
+            "open_page",
+            json!({}),
+        )]));
+    let asked = world.send(world.request("m-1", None, "Open it")).await;
+    let run = asked[0].task_id.clone();
+    let handle = TaskHandle {
+        endpoint: world.endpoint(),
+        task_id: run.clone(),
+        person: None,
+    };
+    let cancelled = world.client.cancel(&handle).await.unwrap();
+    assert_eq!(cancelled.state, AgentTaskState::Canceled);
+
+    let mut steer = world.request("m-2", Some(&asked[0].context_id), "faster");
+    steer.steer = true;
+    steer.task_id = Some(run);
+    let refused = world
+        .client
+        .send_stream(steer)
+        .await
+        .err()
+        .expect("refused");
+    assert!(matches!(refused, AgentError::Rejected(_)), "{refused:?}");
+}
+
+#[tokio::test]
+async fn what_the_agent_does_not_take_is_refused_never_dropped() {
+    let world = World::new(|b| b).await;
+    let mut effort = world.request("m-1", None, "hi");
+    effort.pick = Some(ModelPick::effort(ReasoningEffort::High));
+    let mut unknown = world.request("m-2", None, "hi");
+    unknown.pick = Some(ModelPick::model("deep").unwrap());
+    let mut release = world.request("m-3", None, "hi");
+    release.release = Some("canary".to_owned());
+    for req in [effort, unknown, release] {
+        let error = world.client.send_stream(req).await.err().expect("refused");
+        assert!(
+            matches!(error.class(), ErrorClass::Unsupported | ErrorClass::Invalid),
+            "{error:?}"
+        );
+    }
+    assert!(
+        world.mock.requests().is_empty(),
+        "nothing reached the model"
+    );
+}

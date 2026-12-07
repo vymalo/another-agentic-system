@@ -28,8 +28,10 @@ tokio-util.workspace = true
 orch-ports = { workspace = true, features = ["testkit"] }
 # The chat conformance kit over this crate's home (`tests/chat_kit.rs`, ANR-758).
 orch-chat-kit.workspace = true
-# The kill-and-resume example hosts the scripted local agent on the SQLite journal (ADR 0076, ADR 0015).
-orch-agent-adam = { workspace = true, features = ["embedded", "testkit"] }
+# The kill-and-resume example hosts its agent on adam's engine and SQLite journal, through the adapter an
+# application links (ADR 0076 decision 5), with a scripted model and a host tool.
+orch-agent-adam = { workspace = true, features = ["embedded"] }
+async-trait.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "process", "io-util"] }
 
 [lints]
