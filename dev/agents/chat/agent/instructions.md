@@ -5,7 +5,7 @@ limits:
   max_turns: 20
   max_output_tokens: 8192
 # Not the screen's tools of its own (the card says so, and ANR-394's 5,000-token budget needs it):
-# `ask_user`, `show` and the `plan_*` trio are not offered to this root, which asks in words and
+# `questions`, `show` and the `plan_*` trio are not offered to this root, which asks in words and
 # answers in words; `ui_catalog` stays because the chat's scripted scenario drives it
 # (`dev/wiremock/model/mappings/persona-slow.json`), and the three helpers' tools and the session
 # tools adam adds are not `tools:`-selectable and stay.

@@ -17,7 +17,7 @@ from its *Layout* section. This page is not published: the site builds from `doc
 
 Scenario scripts, one per scenario, each asserting the chain end to end against the local stack; every assertion is in [`.agents/docs/scenarios.md`](../scenarios.md), the commands in `dev/README.md`:
 
-- **Chat and agents** — `greeting`, `agents`, `choices`, `cards`, `tools`, `steer`, `mentions`, `browser`, `chat-browser`.
+- **Chat and agents** — `greeting`, `agents`, `cards`, `tools`, `steer`, `mentions`, `browser`, `chat-browser`.
 - **Usage, the ledger and the access tier** — `usage`, `usage-ledger`, `tier`, `tier-real`.
 - **Child sessions and commands** — `child-sessions`, `commands`.
 - **A thread** (title, description, fork, rail, search, prompts, delete, share) — `title`, `description`, `fork`, `rail`, `search`, `prompts`, `delete`, `share`.

@@ -172,10 +172,10 @@ mcp_count() {
     -d "{\"method\":\"POST\",\"urlPath\":\"/mcp\",\"bodyPatterns\":$patterns}" | jq -r '.count' 2>/dev/null || echo '?'
 }
 # model_saw_branches: the requests the scripted model got whose history holds the answer of the `github__list_branches` call
-# (the tool message of call `coder-gh-1`, which names the branch main).
+# (the `function_call_output` of call `coder-gh-1`, which names the branch main).
 model_saw_branches() {
   curl -s --max-time 30 -X POST "$openai/__admin/requests/count" -H 'Content-Type: application/json' \
-    -d '{"method":"POST","urlPathPattern":"(/v1)?/chat/completions","bodyPatterns":[{"matchesJsonPath":{"expression":"$.messages[?(@.tool_call_id == '"'"'coder-gh-1'"'"')].content","contains":"main"}}]}' |
+    -d '{"method":"POST","urlPathPattern":"(/v1)?/responses","bodyPatterns":[{"matchesJsonPath":{"expression":"$.input[?(@.type == '"'"'function_call_output'"'"' && @.call_id == '"'"'coder-gh-1'"'"')].output","contains":"main"}}]}' |
     jq -r '.count' 2>/dev/null || echo '?'
 }
 branches_before=$(mcp_count tools/call list_branches)

@@ -5,7 +5,7 @@
 # dev/coder/git-server/Dockerfile is dev/git-server/Dockerfile upstream, and dev/coder/coder-agent/mcp.json (the
 # `mcp.json` that points the coder at the mock GitHub MCP server, mounted over the folder's) is dev/coder-agent/mcp.json.
 # Every file under dev/coder/agent/ (the folder the coder reads at run time, mounted by compose.yaml at /etc/adam/agent,
-# its `mcp.json` the one that names the real github-mcp-server over http, the coder's sidecar, with no credential) is a copy of the file below bin/adam-coder/agent/ upstream.
+# its `mcp.json` the one that names the real github-mcp-server over http, the coder's sidecar, with no credential) is a copy of the file below crates/adam-coder/agent/ upstream.
 # Upstream's two `devbox` seed repositories, which nothing here used since the environment scenario was removed (epic #359, #372),
 # left with the pin 7418467, whose upstream drops them (adam-rs #208), as did the OpenCode script and its bodies (adam-rs #145).
 # Upstream's own container-service directory is neither vendored nor compared by `check-vendored.sh`: this stack runs no
@@ -20,4 +20,4 @@
 # The stack's agents beside the coder (chat, researcher) are ours: dev/agents/ and dev/wiremock/model/ (each script with its own SSE
 # twin, as upstream's), which follow the same persona convention (adam-rs bin/adam-agent/README.md).
 repo=vymalo/another-adam-rs
-commit=588370857dd8f1db3ab878e7ab41631d8e43f8ca
+commit=cd4ea322814275ccc59af02adbf22262107e1c3d

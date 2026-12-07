@@ -18,18 +18,17 @@ tools:
   - find_references
   - read_output
   - share_file
-  - ask_user
+  - questions
   - show
   - ui_catalog
   - plan_work
   - plan_check
   - plan_add
   - ask_agent
-  - explorer
-  - reviewer
   - subagent_start
   - subagent_send
   - subagent_read
+  - subagent_edit
   - subagent_close
   - subagent_list
   - load_skill

@@ -8,7 +8,7 @@
       },
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -20,7 +20,7 @@
             "contains": "[mock:commands]"
           },
           {
-            "doesNotContain": "tool_call_id"
+            "doesNotContain": "function_call_output"
           },
           {
             "matchesJsonPath": {
@@ -36,7 +36,7 @@
           "Content-Type": "text/event-stream; charset=utf-8",
           "Cache-Control": "no-cache"
         },
-        "body": "data: {\"id\":\"chatcmpl-coder-commands\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-coder\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-coder-commands\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-coder\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Done: I read the command \"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-coder-commands\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-coder\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"and have nothing more to do.\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-coder-commands\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-coder\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+        "body": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-coder-commands\",\"object\":\"response\",\"created_at\":1700000000,\"model\":\"mock-coder\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg-coder-commands\",\"status\":\"in_progress\",\"role\":\"assistant\",\"content\":[]}}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg-coder-commands\",\"output_index\":0,\"content_index\":0,\"delta\":\"Done: I read the \"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg-coder-commands\",\"output_index\":0,\"content_index\":0,\"delta\":\"command and have \"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg-coder-commands\",\"output_index\":0,\"content_index\":0,\"delta\":\"nothing more to d\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg-coder-commands\",\"output_index\":0,\"content_index\":0,\"delta\":\"o.\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg-coder-commands\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"Done: I read the command and have nothing more to do.\",\"annotations\":[]}]}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp-coder-commands\",\"object\":\"response\",\"created_at\":1700000000,\"status\":\"completed\",\"model\":\"mock-coder\",\"output\":[{\"type\":\"message\",\"id\":\"msg-coder-commands\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"Done: I read the command and have nothing more to do.\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":100,\"output_tokens\":20,\"total_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens_details\":{\"reasoning_tokens\":5}}}}\n\n"
       }
     }
   ]
