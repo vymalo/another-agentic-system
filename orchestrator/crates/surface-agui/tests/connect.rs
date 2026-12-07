@@ -30,7 +30,7 @@ async fn asked_and_answered(h: &Harness, user: &str) -> String {
         "run-2",
         &[("m1", "ask me")],
         json!({"resume": [{
-            "interruptId": "int-3", "status": "resolved", "payload": {"text": "main"}
+            "interruptId": "int-3", "status": "resolved", "payload": {"askId": "int-3", "answers": [{"id": "answer", "value": "main"}]}
         }]}),
     );
     let second = h.run("plain", user, &answer).await.all().await;
@@ -131,7 +131,11 @@ async fn a_connect_follows_the_runs_that_come_later() {
         &[("m1", "ask me")],
         json!({"resume": [{
             "interruptId": first.last().unwrap().event["outcome"]["interrupts"][0]["id"],
-            "status": "resolved", "payload": {"text": "main"}
+            "status": "resolved",
+            "payload": {
+                "askId": first.last().unwrap().event["outcome"]["interrupts"][0]["id"],
+                "answers": [{"id": "answer", "value": "main"}]
+            }
         }]}),
     );
     let posted = h.run("plain", ALICE, &answer).await.all().await;
@@ -293,7 +297,7 @@ async fn a_cursor_at_the_end_waits_for_the_next_run() {
         "run-2",
         &[("m1", "ask me")],
         json!({"resume": [{
-            "interruptId": "int-3", "status": "resolved", "payload": {"text": "main"}
+            "interruptId": "int-3", "status": "resolved", "payload": {"askId": "int-3", "answers": [{"id": "answer", "value": "main"}]}
         }]}),
     );
     h.run("plain", ALICE, &answer).await.all().await;

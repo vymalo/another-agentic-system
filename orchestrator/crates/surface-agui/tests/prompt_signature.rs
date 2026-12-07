@@ -297,8 +297,8 @@ async fn a_binding_over_1_kib_is_refused_with_400_before_anything_is_written() {
         "run-2",
         &[("m-1", "ask about branches")],
         json!({"resume": [
-            {"interruptId": long, "status": "resolved", "payload": {"text": "main"}},
-            {"interruptId": "int-3", "status": "resolved", "payload": {"text": "main"}}
+            {"interruptId": long, "status": "resolved", "payload": {"askId": long, "answers": [{"id": "answer", "value": "main"}]}},
+            {"interruptId": "int-3", "status": "resolved", "payload": {"askId": "int-3", "answers": [{"id": "answer", "value": "main"}]}}
         ]}),
     );
     let over = Binding::of(&Received {
@@ -444,7 +444,7 @@ async fn a_signing_clients_resolved_resume_is_checked_over_its_payload_and_inter
             "run-2",
             &[("m-1", "ask about branches")],
             json!({"resume": [{
-                "interruptId": "int-3", "status": "resolved", "payload": {"text": "main"}
+                "interruptId": "int-3", "status": "resolved", "payload": {"askId": "int-3", "answers": [{"id": "answer", "value": "main"}]}
             }]}),
         )
     };
@@ -491,8 +491,8 @@ async fn the_first_resolved_answer_with_text_is_signed_whatever_its_interrupt_st
         "run-2",
         &[("m-1", "ask about branches")],
         json!({"resume": [
-            {"interruptId": "int-stale", "status": "resolved", "payload": {"text": "old"}},
-            {"interruptId": "int-3", "status": "resolved", "payload": {"text": "main"}}
+            {"interruptId": "int-stale", "status": "resolved", "payload": {"askId": "int-stale", "answers": [{"id": "answer", "value": "old"}]}},
+            {"interruptId": "int-3", "status": "resolved", "payload": {"askId": "int-3", "answers": [{"id": "answer", "value": "main"}]}}
         ]}),
     );
     let over = |index: usize, msg: &str| {

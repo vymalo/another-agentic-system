@@ -228,7 +228,7 @@ async fn from_every_resume_point_the_rest_and_nothing_else(backend: Backend) {
                     "run-2",
                     &[("m1", "ask about it")],
                     json!({"resume": [{
-                        "interruptId": interrupt, "status": "resolved", "payload": {"text": "main"}
+                        "interruptId": interrupt, "status": "resolved", "payload": {"askId": interrupt, "answers": [{"id": "answer", "value": "main"}]}
                     }]}),
                 ),
             )
@@ -563,7 +563,7 @@ async fn viewer_frames(world: &World, name: &str, thread: &str) -> Vec<Vec<Frame
                 "run-2",
                 &[("msg-1", "ask about branches")],
                 json!({"resume": [{
-                    "interruptId": interrupt, "status": "resolved", "payload": {"text": "main"}
+                    "interruptId": interrupt, "status": "resolved", "payload": {"askId": interrupt, "answers": [{"id": "answer", "value": "main"}]}
                 }]}),
             ))
             .await;
@@ -595,7 +595,7 @@ async fn viewer_frames(world: &World, name: &str, thread: &str) -> Vec<Vec<Frame
                 "run-2",
                 &[("msg-1", "steps-ask clean the build")],
                 json!({"resume": [{
-                    "interruptId": interrupt, "status": "resolved", "payload": {"text": "yes"}
+                    "interruptId": interrupt, "status": "resolved", "payload": {"askId": interrupt, "answers": [{"id": "answer", "value": "yes"}]}
                 }]}),
             ))
             .await;

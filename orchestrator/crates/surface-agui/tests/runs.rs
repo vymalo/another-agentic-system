@@ -121,7 +121,7 @@ async fn a_question_ends_the_run_in_an_interrupt_and_resume_answers_it() {
                 json!({"resume": [{
                     "interruptId": interrupt_id,
                     "status": "resolved",
-                    "payload": {"text": "main"},
+                    "payload": {"askId": interrupt_id, "answers": [{"id": "answer", "value": "main"}]},
                 }]}),
             ),
         )
