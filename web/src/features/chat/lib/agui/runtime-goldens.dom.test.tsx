@@ -558,9 +558,16 @@ describe("the goldens through the runtime", () => {
         id: "int-3",
         reason: "input_required",
         message: "Which branch?",
-        responseSchema: { required: ["text"] },
+        responseSchema: { title: "Answers", oneOf: [{ title: "Answered" }, { title: "Not now" }] },
       },
     ]);
+    const finished = loadGolden("ask")
+      .map(
+        (f) =>
+          f.event as { type?: string; outcome?: { interrupts?: { responseSchema?: unknown }[] } },
+      )
+      .find((e) => e.type === "RUN_FINISHED" && e.outcome?.interrupts);
+    expect(pending[0]?.responseSchema).toEqual(finished?.outcome?.interrupts?.[0]?.responseSchema);
     expect(mounted.messages()[1]?.status).toMatchObject({
       type: "requires-action",
       reason: "interrupt",
