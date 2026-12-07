@@ -1,10 +1,11 @@
 #!/usr/bin/env sh
 # System-level test of the coder's workspaces (MVP slice 7): a task that names no repository, a repository the coder
 # creates when the person says yes, and a second repository that joins a workspace only when the person says yes. The
-# person answers each question through the web's own path: the coder draws it as ONE form from the screen's UI catalog
-# (a Choices with a `consent` question, options `yes` and `no`), and one A2UI action answers it, exactly as
-# dev/choices-e2e.sh does for its three questions. Nothing here talks to the coder: the whole chain goes through the
-# orchestrator and the edge, and the git, GitHub and CI sides are the stack's mocks.
+# person answers each question through the web's own path: the coder asks it as ONE question set (`questions/v1`, a single-choice
+# question `consent`, options `yes` and `no`; adam-rs 9a78e28, #858: the consent tools ask with the `questions` tool, `ask_user` and its
+# A2UI form are gone), the run ends on an interrupt that carries the set, and one resume answers it, as dev/questions-e2e.sh does for
+# its three questions. Nothing here talks to the coder: the whole chain goes through the orchestrator and the edge, and the git, GitHub
+# and CI sides are the stack's mocks.
 #
 #   dev/workspace-e2e.sh                          # the four threads below
 #   SCENARIOS="second-repo" dev/workspace-e2e.sh  # only these (create-repo create-repo-no second-repo second-repo-no)
@@ -20,18 +21,17 @@
 # `[mock:second-repo]` selects the script (dev/coder/wiremock/mock-openai/mappings/coder-script.json, vendored from adam-rs).
 # The catalog it sends is the one the web ships (web/src/features/chat/lib/a2ui/catalog/catalog.json and catalog.lock.json: a
 # `ui-catalog/v2` document, its `protocolVersion` "1.0"), as `forwardedProps["vymalo.uiCatalog"]` of the first run; the thread holds
-# it afterwards. The form is itself the proof that the orchestrator sent the coder `a2uiRendererCapabilities["1.0"]`: an adam agent
-# draws nothing without it.
+# it afterwards.
 #
 # create-repo (the person says yes): "Write a fib.sh ... I'll give you a repo later." The coder builds the project in a scratch
 # project and, with no repository named, stops with a question: the thread is `blocked`, and nothing was pushed, opened or created
 # (no pull request, no POST /orgs/scratch/repos on mock-github, git-server has never heard of the repository). Then the person asks
 # for `scratch/fib-<id>` in words, a plain message; the coder calls `create_repository`, whose question the TOOL writes: the thread is
-# `blocked` again, on one a2ui-surface with a Choices of one question `consent`, options `yes` and `no`, and still nothing was created.
-# One action answers `consent = yes`, and then:
+# `blocked` again, on one question set of one question `consent`, options `yes` and `no`, whose intro says the repository will be
+# private and empty, and still nothing was created. One resume answers `consent = yes`, and then:
 #   * the thread ends `done` and the run ends RUN_FINISHED (success);
 #   * exactly one POST /orgs/scratch/repos reached mock-github, AFTER the answer (it was zero before), for that name, private, empty;
-#   * the thread recorded the answer (a vymalo.action with `consent = yes`);
+#   * the thread recorded the answer (a `questions_answered` with `consent = yes`);
 #   * the coder's work reached the repository it created: `main` is the one empty commit, the agent's branch is on git-server at the
 #     commit the `branch` artifact names, and fib.sh on it prints the first seven Fibonacci numbers;
 #   * the last `checks` artifact passed on exactly the pushed commit, and the job runs under the gate `ci+agent_checks`: an
@@ -46,16 +46,16 @@
 # repository), mock-github never saw a POST /orgs/scratch/repos, git-server never heard of the repository and no pull request exists.
 #
 # second-repo (yes): the task names local/sandbox and asks for the shared greeting, which lives in local/library (seeded, never
-# named): the coder prepares the sandbox and calls `request_repository`, so the thread is `blocked` on a Choices (`consent`, options
-# `Yes, add local/library` and `No`) whose lead names the repository and whose description quotes the reason, no pull request exists, and git-server
+# named): the coder prepares the sandbox and calls `request_repository`, so the thread is `blocked` on a question set (`consent`, options
+# `Yes, add local/library` and `No`) whose intro names the repository and quotes the reason, no pull request exists, and git-server
 # has not been asked for local/library since the script began (the repository is seeded, so only git-server's access log tells:
 # GIT_SERVER_LOGS). After `yes`: the thread ends `done`, hello.txt on the branch holds the library's greeting, git-server was asked
 # for local/library AFTER the answer, and the gate, the checks and the one pull request hold as above, for local/sandbox.
 # second-repo-no: after `no` git-server was NEVER asked for local/library, no pull request was opened, and the thread is `blocked`
 # again (the coder says it could not add the library).
 #
-# If a consent question comes as text (no a2ui-surface: the catalog did not reach the coder, or it fell back), the script says so in a
-# NOTE, counts it as a FAIL, and answers with the text `yes` or `no` so that the rest of the chain is still checked.
+# If a consent question comes as text (no question set on the interrupt), the script says so in a NOTE, counts it as a FAIL, and answers
+# with the text `yes` or `no`; the coder counts no words as a consent, so what follows fails too.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed.
 #
@@ -224,74 +224,68 @@ next_message() {
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}' > "$2"
 }
 
-# action_message FILE: the RunAgentInput that answers the form of $surface_id: ONE action, as the web sends it, whose context is
-# {answers: [{id, values}]} in question order ($answers_json). Same shape as dev/choices-e2e.sh's run 2.
-action_message() {
-  jq -nc --arg thread "$thread" --arg run "$(uuid)" --arg surface "$surface_id" --arg source "$choices_id" --arg name "$event_name" \
-    --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson answers "$answers_json" '{
+# resume_message ANSWER FILE: the RunAgentInput that answers the interrupt $int_id with ANSWER (a JSON object), as the web's stepper sends it
+# (`resume`, docs/api/questions-v1.md, "The answer").
+resume_message() {
+  jq -nc --arg thread "$thread" --arg run "$(uuid)" --arg int "$int_id" --argjson answer "$1" '{
       threadId: $thread, runId: $run, state: {}, tools: [], context: [], messages: [],
-      forwardedProps: {a2uiAction: {userAction: {
-        name: $name, surfaceId: $surface, sourceComponentId: $source, timestamp: $ts, context: {answers: $answers}}}}}' > "$1"
+      resume: [{interruptId: $int, status: "resolved", payload: $answer}]}' > "$2"
 }
 
-# read_surfaces: from $events, sets
-#   surfaces     how many a2ui-surface activities the thread has
-#   choices      the Choices components of the last snapshot of the last surface, a JSON array
-#   surface_id, choices_id, event_name   what an answer to it must name
-read_surfaces() {
-  surfaces=$(jq -r '[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .activityType == "a2ui-surface") | .messageId] | unique | length' "$events" 2>/dev/null || echo '?')
-  _ops=$(jq -c '[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .activityType == "a2ui-surface")] | last | .content.a2ui_operations // []' "$events" 2>/dev/null || echo '[]')
-  ops_versions=$(printf '%s' "$_ops" | jq -r 'map(.version // "none") | unique | join(" ")')
-  surface_id=$(printf '%s' "$_ops" | jq -r '[.[] | .createSurface? // empty] | first | .surfaceId // empty')
-  choices=$(printf '%s' "$_ops" | jq -c '[.[] | .updateComponents? // empty | .components[]? | select(.component == "Choices")]')
-  choices_id=$(printf '%s' "$choices" | jq -r '.[0].id // empty')
-  event_name=$(printf '%s' "$choices" | jq -r '.[0].action.event.name // "answer"')
+# read_set: from the last run's frames, the interrupt the run ended on and the question set it carries (`questions/v1`). Sets
+#   int_id   the interrupt's id, what an answer resumes
+#   ask_id   the set's askId, what an answer names
+#   set      the set, `metadata["vymalo.questions"]` of the interrupt, a JSON object (`{}` when there is none)
+#   intro    the set's intro: the lead and the reason the coder's consent tools write there
+read_set() {
+  _interrupt=$(rpc_events_of "$tmp/run.frames" | jq -sc '[.[] | select(.type == "RUN_FINISHED")] | last | .outcome.interrupts[0] // {}' 2>/dev/null || echo '{}')
+  int_id=$(printf '%s' "$_interrupt" | jq -r '.id // empty')
+  set=$(printf '%s' "$_interrupt" | jq -c '.metadata["vymalo.questions"] // {}')
+  ask_id=$(printf '%s' "$set" | jq -r '.askId // empty')
+  intro=$(printf '%s' "$set" | jq -r '.intro // empty')
 }
 
-# expect_consent LABEL YES_LABEL: the thread waits on ONE surface that holds one Choices with the question `consent`, options yes and
-# no, the yes labelled YES_LABEL (a substring). Sets surface_id, choices_id, event_name (empty when there is no form).
+# expect_consent LABEL YES_LABEL: the thread waits on ONE question set (`questions/v1`; the coder's consent tools ask with the same
+# `questions` tool the model uses since adam-rs 9a78e28, #858, which removed `ask_user` and its A2UI form) of one single-choice question
+# `consent`, options `yes` and `no`, the yes labelled YES_LABEL (a substring). Sets int_id, ask_id, set and intro (int_id empty when
+# there is no set).
 expect_consent() {
-  read_surfaces
-  if [ "$surfaces" = 1 ] && [ -n "$surface_id" ] && [ "$(printf '%s' "$choices" | jq -r 'length')" = 1 ]; then
-    ok "$1: the thread waits on one a2ui-surface with one Choices"
-    if [ "$ops_versions" = "1.0" ]; then
-      ok "$1: every operation of the surface says \"version\": \"1.0\""
+  read_set
+  if [ -n "$int_id" ] && [ -n "$ask_id" ]; then
+    ok "$1: the thread waits on one question set (askId $ask_id)"
+    if printf '%s' "$set" | jq -e '(.questions | length) == 1 and .questions[0].id == "consent" and .questions[0].kind == "single"
+        and ([.questions[0].options[].id] == ["yes", "no"])' >/dev/null 2>&1; then
+      ok "$1: the set asks one question, consent, and offers yes and no"
     else
-      bad "$1: the operations say version '${ops_versions:-nothing}', want only \"1.0\" (operations: $(printf '%s' "$_ops" | head -c 400))"
+      bad "$1: the set is not one single-choice question 'consent' with the options yes and no: $(printf '%s' "$set" | head -c 500)"
     fi
-    if printf '%s' "$choices" | jq -e '.[0].questions | length == 1 and .[0].id == "consent" and ([.[0].options[].value] == ["yes", "no"])' >/dev/null 2>&1; then
-      ok "$1: the form asks one question, consent, and offers yes and no"
-    else
-      bad "$1: the Choices is not one question 'consent' with the options yes and no: $(printf '%s' "$choices" | head -c 500)"
-    fi
-    if printf '%s' "$choices" | jq -e --arg l "$2" '.[0].questions[0].options[0].label | contains($l)' >/dev/null 2>&1; then
+    if printf '%s' "$set" | jq -e --arg l "$2" '.questions[0].options[0].label | contains($l)' >/dev/null 2>&1; then
       ok "$1: the yes option says '$2'"
     else
-      bad "$1: the yes option is '$(printf '%s' "$choices" | jq -r '.[0].questions[0].options[0].label // "none"')', want it to say '$2'"
+      bad "$1: the yes option is '$(printf '%s' "$set" | jq -r '.questions[0].options[0].label // "none"')', want it to say '$2'"
     fi
   else
-    bad "$1: the consent question did not come as a form: $surfaces a2ui-surface activities, $(printf '%s' "$choices" | jq -r 'length') Choices (does the coder's message carry the screen's catalog?)"
-    note "$1: answering with text instead of the form's action"
-    surface_id=
-    choices_id=
+    bad "$1: the consent question did not come as a question set: the interrupt is '$(printf '%s' "$_interrupt" | head -c 400)'"
+    note "$1: answering with text instead of the set (the coder counts no words as a consent: expect what follows to fail too)"
+    int_id=
   fi
 }
 
-# answer_consent LABEL yes|no: the person's answer, as the web sends it (one action), or as words when there was no form.
+# answer_consent LABEL yes|no: the person's answer to the set, as the web sends it (a resume that names the set's askId), or as words
+# when there was no set.
 answer_consent() {
-  if [ -n "$surface_id" ] && [ -n "$choices_id" ]; then
-    answers_json=$(jq -nc --arg v "$2" '[{id: "consent", values: [$v]}]')
-    action_message "$tmp/answer.json"
+  if [ -n "$int_id" ]; then
+    resume_message "$(jq -nc --arg a "$ask_id" --arg v "$2" '{askId: $a, answers: [{id: "consent", choices: [$v]}]}')" "$tmp/answer.json"
   else
     next_message "$2" "$tmp/answer.json"
   fi
   stream "$tmp/answer.json" "$1"
 }
 
-# recorded_answer: the last vymalo.action of the thread, as `consent=<value>` ("" when none).
+# recorded_answer: the answer the thread's log holds for the set $ask_id (its last `questions_answered`), as `consent=<choice>` ("" when none).
 recorded_answer() {
-  jq -r '[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .activityType == "vymalo.action")] | last
-    | .content.context.answers // [] | map("\(.id)=\(.values | join(","))") | join(" ")' "$events" 2>/dev/null || true
+  api GET "/api/threads/$thread/export" 2>/dev/null | jq -r --arg a "$ask_id" '[.events[] | select(.kind == "questions_answered" and .data.askId == $a)] | last
+    | .data.answers.answers // [] | map("\(.id)=\(.choices // [] | join(","))") | join(" ")' 2>/dev/null || true
 }
 
 # --- the mocks -----------------------------------------------------------------------------------------------
@@ -484,11 +478,12 @@ create_repo() {
     bad "$label: after the request the run ended '${outcome:-none}' and the thread is '${state:-unknown}', want interrupt and blocked"
     why "$events"
   fi
-  case $said in
-    *"May I create the repository scratch/$name on"*"It will be private and empty"*) ok "$label: the question names the repository and says it will be private and empty" ;;
-    *) bad "$label: the coder's words do not hold the question 'May I create the repository scratch/$name on ... It will be private and empty'" ;;
-  esac
   expect_consent "$label" "Create scratch/$name"
+  # The lead is the set's intro (adam-rs 9a78e28: the consent tools write it there); the words are the set's readable form.
+  case "$intro $said" in
+    *"May I create the repository scratch/$name on"*"It will be private and empty"*) ok "$label: the question names the repository and says it will be private and empty" ;;
+    *) bad "$label: neither the set's intro ('$(printf '%s' "$intro" | head -c 300)') nor the coder's words hold the question 'May I create the repository scratch/$name on ... It will be private and empty'" ;;
+  esac
   made=$(count_of POST /orgs/scratch/repos)
   if [ "$made" = 0 ]; then ok "$label: nothing was created while the person had not answered (no POST /orgs/scratch/repos)"; else bad "$label: mock-github saw $made POST /orgs/scratch/repos before the answer"; fi
   if [ "$(listed "$name.git")" = 0 ]; then ok "$label: git-server has not heard of $repo_path yet"; else bad "$label: git-server knows $repo_path before it was created"; fi
@@ -496,8 +491,8 @@ create_repo() {
   # 3. The answer.
   answer_consent "$label, run 3" "$answer"
   made=$(count_of POST /orgs/scratch/repos)
-  if [ -n "$choices_id" ]; then
-    if [ "$(recorded_answer)" = "consent=$answer" ]; then ok "$label: the thread recorded the answer (a vymalo.action: consent=$answer)"; else bad "$label: the thread's vymalo.action says '$(recorded_answer)', want consent=$answer"; fi
+  if [ -n "$int_id" ]; then
+    if [ "$(recorded_answer)" = "consent=$answer" ]; then ok "$label: the thread recorded the answer (questions_answered: consent=$answer)"; else bad "$label: the thread's questions_answered says '$(recorded_answer)', want consent=$answer"; fi
   fi
   if [ "$answer" = no ]; then
     if [ "$state" = blocked ]; then ok "$label: the thread is blocked again: nothing was created"; else bad "$label: after the no the thread is '${state:-unknown}', want blocked"; fi
@@ -586,19 +581,15 @@ second_repo() {
     bad "$label: after the first message the run ended '${outcome:-none}' and the thread is '${state:-unknown}', want interrupt and blocked"
     why "$events"
   fi
-  case $said in *"May I add the repository local/library"*) ok "$label: the question names local/library" ;; *) bad "$label: the coder's words do not hold the question 'May I add the repository local/library'" ;; esac
   expect_consent "$label" "Yes, add local/library"
-  # The reason the model gave is the form's description (adam-rs 8847c28: `ask_user`'s `description`, which a screen that draws the
-  # form shows under its title); it is in the words only when no form was drawn.
+  case "$intro $said" in *"May I add the repository local/library"*) ok "$label: the question names local/library" ;; *) bad "$label: neither the set's intro nor the coder's words hold the question 'May I add the repository local/library'" ;; esac
+  # The reason the model gave is in the set's intro, after the lead (adam-rs 9a78e28: `request_repository` asks with `questions`, whose
+  # `intro` a screen shows before the first question; it was `ask_user`'s `description` since 8847c28).
   reason='The agent says why: "the shared greeting lives in greeting.txt there"'
-  if printf '%s' "$choices" | jq -e --arg r "$reason" '.[0].description // "" | contains($r)' >/dev/null 2>&1; then
-    ok "$label: the form's description quotes the reason"
-  else
-    case $said in
-      *"$reason"*) ok "$label: the question quotes the reason in words (no form)" ;;
-      *) bad "$label: neither the form's description ('$(printf '%s' "$choices" | jq -r '.[0].description // "none"' | head -c 200)') nor the words quote the reason" ;;
-    esac
-  fi
+  case "$intro $said" in
+    *"$reason"*) ok "$label: the set's intro quotes the reason" ;;
+    *) bad "$label: neither the set's intro ('$(printf '%s' "$intro" | head -c 200)') nor the words quote the reason" ;;
+  esac
   if [ "$(count_of POST '/repos/.*/pulls')" = 0 ]; then ok "$label: no pull request was opened while the coder waits for the answer"; else bad "$label: a pull request was opened before the person answered"; fi
   library_waiting=$(library_requests)
   if [ "$library_before" = '?' ]; then
@@ -612,8 +603,8 @@ second_repo() {
   # 2. The answer.
   answer_consent "$label, run 2" "$answer"
   library_after=$(library_requests)
-  if [ -n "$choices_id" ]; then
-    if [ "$(recorded_answer)" = "consent=$answer" ]; then ok "$label: the thread recorded the answer (a vymalo.action: consent=$answer)"; else bad "$label: the thread's vymalo.action says '$(recorded_answer)', want consent=$answer"; fi
+  if [ -n "$int_id" ]; then
+    if [ "$(recorded_answer)" = "consent=$answer" ]; then ok "$label: the thread recorded the answer (questions_answered: consent=$answer)"; else bad "$label: the thread's questions_answered says '$(recorded_answer)', want consent=$answer"; fi
   fi
   if [ "$answer" = no ]; then
     if [ "$state" = blocked ]; then ok "$label: the thread is blocked again: the coder could not use the library"; else bad "$label: after the no the thread is '${state:-unknown}', want blocked"; fi

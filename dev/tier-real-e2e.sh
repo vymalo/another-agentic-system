@@ -14,10 +14,12 @@
 # `mock-coder` on `mock-openai`, and the keyword `[mock:tier]` selects the script (dev/wiremock/coder-tier, ours, not vendored; each turn
 # has an SSE twin and `dev/check-agent-mocks.sh` plays it): `start_scratch` (tier-call-1), `write_file` note.txt (tier-call-2), then an
 # answer. The script is the same whatever the tier, on purpose: the model is a script and offers nothing of its own, so what differs
-# between the two runs is what the coder does with the same two calls. adam-rs (bin/adam-coder/src/tier.rs) holds a tool above the tier
-# back at two places: the model is not offered it (`TierSource::withhold`: it is missing from the `tools` of the request) and a
-# call to it is refused when it would run, with a result that says `` `write_file` needs the edits access tier ``. `start_scratch` and
-# `write_file` need `edits`, so at `plan` both are refused.
+# between the two runs is what the coder does with the same two calls. adam-rs holds a tool above the tier back at two places: the model
+# is not offered it, and a call to it is refused when it would run, with a result that says `` `write_file` needs the edits access tier ``.
+# Since adam-rs ADR 0097 decision 4 the tools array of a run is fixed at its first call and never edited: a tool the tier restricts stays
+# in `tools`, and what the model may call is the request's allowed set, `tool_choice` `{type: allowed_tools, tools}` on the Responses wire
+# the coder speaks (adam-rs's default since 0.24.0, ADR 0097 W6). "Offered" below is that set (or `tools` when the request names none).
+# `start_scratch` and `write_file` need `edits`, so at `plan` both are refused.
 #
 # The cap. The coder lists the tiers up to `MAX_ACCESS_TIER`, which compose.yaml does not set: the default is `auto`, so the card lists
 # `plan`, `edits`, `auto` (default `auto`) and `bypass`, opt-in, is not there.
@@ -99,21 +101,27 @@ wait_state() {
   done
 }
 
-# requests_of NONCE: the model requests of that run, oldest first, one JSON object each (WireMock's journal is newest first).
+# requests_of NONCE: the model requests of that run, oldest first, one JSON object each (WireMock's journal is newest first). The history
+# is `input` on the Responses wire and `messages` on Chat Completions.
 requests_of() {
   curl -s --max-time 30 "$openai/__admin/requests" | jq -c --arg n "$1" '
     [.requests[] | (.request.body | fromjson? // {})
-     | select(((.messages // []) | tostring) | contains($n))] | reverse | .[]' 2>/dev/null || true
+     | select(((.messages // .input // []) | tostring) | contains($n))] | reverse | .[]' 2>/dev/null || true
 }
 
-# offered REQUEST TOOL: true when the request's `tools` offers TOOL to the model.
+# offered REQUEST TOOL: true when the request offers TOOL to the model: TOOL is in its allowed set (`tool_choice` `allowed_tools`, adam-rs
+# ADR 0097 decision 4), or, when the request names no such set, in its `tools` (`.name` on Responses, `.function.name` on Chat Completions).
 offered() {
-  printf '%s' "$1" | jq -r --arg t "$2" '[(.tools // [])[] | .function.name] | index($t) != null' 2>/dev/null || echo unknown
+  printf '%s' "$1" | jq -r --arg t "$2" '
+    (if (.tool_choice | type) == "object" and .tool_choice.type == "allowed_tools" then .tool_choice.tools else (.tools // []) end)
+    | [.[] | (.name // .function.name)] | index($t) != null' 2>/dev/null || echo unknown
 }
 
-# tool_results REQUEST: what the tool messages of the request say, joined.
+# tool_results REQUEST: what the tool results of the request say, joined: the `function_call_output` items of a Responses request, the
+# `tool` messages of a Chat Completions one.
 tool_results() {
-  printf '%s' "$1" | jq -r '[(.messages // [])[] | select(.role == "tool") | (.content | if type == "string" then . else tostring end)] | join(" || ")' 2>/dev/null || true
+  printf '%s' "$1" | jq -r '[((.messages // [])[] | select(.role == "tool") | .content), ((.input // [])[] | select(.type == "function_call_output") | .output)
+    | if type == "string" then . else tostring end] | join(" || ")' 2>/dev/null || true
 }
 
 # --- the stack ---------------------------------------------------------------------------------------------------------

@@ -236,9 +236,12 @@ requests() {
     jq -c '[.requests | reverse | .[] | {status: .response.status, body: (.request.body | fromjson? // {})} | select(.body.model == "mock-coder")]' 2>/dev/null || echo '[]'
 }
 
-# tool_result REQUESTS CALL_ID: what the last request of REQUESTS that holds a tool message for CALL_ID says it was.
+# tool_result REQUESTS CALL_ID: what the last request of REQUESTS that holds a tool result for CALL_ID says it was: a `function_call_output`
+# item of its `input` on the Responses wire the coder speaks (adam-rs ADR 0097 W6, the default since 0.24.0), a `tool` message on Chat
+# Completions.
 tool_result() {
-  printf '%s' "$1" | jq -r --arg id "$2" '[.[] | .body.messages // [] | .[] | select(.role == "tool" and .tool_call_id == $id) | .content] | last // empty'
+  printf '%s' "$1" | jq -r --arg id "$2" '[.[] | ((.body.messages // [])[] | select(.role == "tool" and .tool_call_id == $id) | .content),
+    ((.body.input // [])[] | select(.type == "function_call_output" and .call_id == $id) | .output)] | last // empty'
 }
 
 thread=$(uuid)
@@ -367,7 +370,10 @@ else
 fi
 
 reqs=$(requests)
-offered=$(printf '%s' "$reqs" | jq -r '[.[0].body.tools // [] | .[].function.name] | join(" ")')
+# What the first request offers: its allowed set (`tool_choice` `allowed_tools`, adam-rs ADR 0097 decision 4: the tools array of a run is
+# fixed and a restriction narrows the choice), else its `tools` (`.name` on Responses, `.function.name` on Chat Completions).
+offered=$(printf '%s' "$reqs" | jq -r '.[0].body | (if (.tool_choice | type) == "object" and .tool_choice.type == "allowed_tools" then .tool_choice.tools else (.tools // []) end)
+  | [.[] | (.name // .function.name)] | join(" ")')
 for tool in start_scratch write_file run share_file ui_catalog show; do
   case " $offered " in
     *" $tool "*) ok "the model was offered $tool" ;;
@@ -384,11 +390,12 @@ for pair in "sh-call-5:chart.svg:$svg_size:image/svg+xml:$svg_sha" "sh-call-6:sq
   type=${rest%%:*}
   sha=${rest#*:}
   # The line starts with this; an image's goes on with how to show it (adam-rs ADR 0033, since 0bfea49): by its file name, never a path,
-  # since adam-rs 8847c28 (#110), how to use it as the picture of an `ask_user` option: by its sha256, and, since adam-rs 8da1849
-  # (#161, ADR 0044 slice 14), how a `show` block's `Image` names it: by the same sha256 (`Artifact::shared_line`).
+  # since adam-rs 8847c28 (#110), how to use it as a picture of an option: by its sha256 (an `attachments` entry of a `questions` option
+  # since adam-rs 9a78e28, #858, which removed `ask_user`), and, since adam-rs 8da1849 (#161, ADR 0044 slice 14), how a `show` block's
+  # `Image` names it: by the same sha256 (`Artifact::shared_line`).
   want="Shared $file ($size bytes, $type)."
   case $type in
-    image/*) want="$want To show it in your answer, write ![description]($file). To use it as the picture of an \`ask_user\` option, pass image {sha256: \"$sha\", alt}. In a \`show\` block, an \`Image\` names it: {component: \"Image\", artifact: \"$sha\", alt}." ;;
+    image/*) want="$want To show it in your answer, write ![description]($file). To attach it to an option of a \`questions\` question, pass attachments [{sha256: \"$sha\"}]. In a \`show\` block, an \`Image\` names it: {component: \"Image\", artifact: \"$sha\", alt}." ;;
   esac
   got=$(tool_result "$reqs" "$id")
   case $got in

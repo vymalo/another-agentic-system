@@ -29,8 +29,10 @@
 #     carries the call's `input` (the query) and whose end carries its `output` (`{text}`, the mock's list of links), as the replay says it
 #     (docs/api/steps-v1.md, "Input and output");
 #   * CHAT, a plan (`[mock:plan]`, ADR 0050): the chat was offered its three helpers, the sub-agents of its folder (`researcher`,
-#     `writer`, `planner`); it calls `planner`, which runs as a run of its own with its own prompt; the call is one sub-agent step; the
-#     plan comes back to the chat, which shows its goal and its questions and asks the person to say go;
+#     `writer`, `planner`), through `subagent_start` and the prompt's *Child sessions* section that names them (adam-rs ADR 0089 slice C4,
+#     adam-rs 6ebddc2, #600: no tool is named after a subagent); it starts `planner` with `wait: true`, which runs as a run of its own with
+#     its own prompt; the call is one sub-agent step whose input names the planner; the plan comes back to the chat as the round's report,
+#     and the chat shows its goal and its questions and asks the person to say go;
 #   * CHAT, the planner as a kept-open session (`[mock:plan-session]`, adam-rs ADR 0045 slice 6, ADR 0072): the chat starts its planner
 #     with `subagent_start` and `keep_open: true`, adam reads the round's report back into the chat's own turn (a `subagent_read` that
 #     waits for the round, then the report), and the chat says the plan is ready and the session stays open; the session is ONE child
@@ -233,11 +235,18 @@ case " $offered " in
     bad "chat: the model was offered a tool the chat must not have: $offered" ;;
   *) ok "chat: the model was offered no code tool and no search (tools: ${offered:-none})" ;;
 esac
-# ...but it has three helpers, the sub-agents of its folder (agent/subagents/, ADR 0050), each one a tool of the chat's own.
+# ...but it has three helpers, the sub-agents of its folder (agent/subagents/, ADR 0050). Since adam-rs ADR 0089 slice C4 (6ebddc2, #600) no
+# tool is named after a subagent: the chat starts each with `subagent_start`, and the section *Child sessions* that adam appends to its
+# prompt names the helpers it may start, each in backticks.
+case " $offered " in
+  *" subagent_start "*) ok "chat: the model was offered subagent_start, which starts its helpers" ;;
+  *) bad "chat: the model was not offered subagent_start (tools: ${offered:-none}; is the folder's subagents/ mounted and valid?)" ;;
+esac
+helpers_line=$(printf '%s' "$first" | grep -m1 'The helpers you can start a session on:' || true)
 for helper in researcher writer planner; do
-  case " $offered " in
-    *" $helper "*) ok "chat: the model was offered its helper $helper" ;;
-    *) bad "chat: the model was not offered its helper $helper (tools: ${offered:-none}; is the folder's subagents/ mounted and valid?)" ;;
+  case $helpers_line in
+    *"\`$helper\`"*) ok "chat: the model was offered its helper $helper (the prompt's Child sessions section names it)" ;;
+    *) bad "chat: the model was not offered its helper $helper (helpers line: '${helpers_line:-none}'; is the folder's subagents/ mounted and valid?)" ;;
   esac
 done
 # The thread's own tool: the orchestrator lists `turn_output` in the grant of every message and adam-agent offers it to the model, whose
@@ -349,8 +358,9 @@ case $step_output in
 esac
 
 # --- the chat's helpers: a plan (ADR 0050) -----------------------------------------------------------------------------
-# A sub-agent is a tool of the chat: the script `[mock:plan]` of `mock-persona` calls `planner` with a message that holds the marker of the
-# helper's own run, the helper's run is answered with a one-line plan, and the chat shows its goal and its questions and waits for the person.
+# A sub-agent is started by the chat: the script `[mock:plan]` of `mock-persona` calls `subagent_start` (agent `planner`, `wait: true`, adam-rs
+# ADR 0089 slice C4) with a prompt that holds the marker of the helper's own run, the helper's run is answered with a one-line plan, its
+# report is the call's result, and the chat shows its goal and its questions and waits for the person.
 say chat "Help me organise a team offsite. [mock:plan]"
 if [ "$outcome" = success ]; then
   ok "chat, planner: the run stream ended with RUN_FINISHED (success)"
@@ -368,7 +378,7 @@ case $said in
     ok "chat, planner: the answer shows the helper's goal and questions and waits for the person" ;;
   *) bad "chat, planner: the answer does not show the planner's goal and questions and ask the person to say go" ;;
 esac
-planner_steps=$(jq -r "$steps_def"'[steps | select(.content.kind == "subagent" and ((.content.label // "") + " " + (.content.id // "") | test("planner"; "i"))) | .content.id] | unique | length' "$events" 2>/dev/null || echo 0)
+planner_steps=$(jq -r "$steps_def"'[steps | select(.content.kind == "subagent" and ((.content.label // "") + " " + (.content.id // "") + " " + (.content.input.agent // "") | test("planner"; "i"))) | .content.id] | unique | length' "$events" 2>/dev/null || echo 0)
 if [ "${planner_steps:-0}" = 1 ]; then
   ok "chat, planner: the call of the helper is one sub-agent step"
 else
@@ -382,8 +392,10 @@ case $plan_child in
   *) bad "chat, planner: no model request had the planner's system prompt and the chat's message last (seen: '${plan_child:-none}')" ;;
 esac
 plan_final=$(printf '%s' "$plan_requests" | jq -r '[.[] | select(.messages[0].content // "" | startswith("Your name is")) | select(.messages[-1].role == "tool") | .messages[-1].content] | last // empty')
+# The result of `subagent_start` with `wait` is the round's report: a header line naming the session and the helper, `report: done`, then
+# the helper's answer, numbered by lines (adam-rs ADR 0089).
 case $plan_final in
-  "Goal: "*) ok "chat, planner: the helper's result went back to the chat's model" ;;
+  *"(planner, "*"report: done"*"Goal: "*) ok "chat, planner: the helper's result went back to the chat's model, as the round's report" ;;
   *) bad "chat, planner: the chat's last request holds no tool result with the plan (tool message: '${plan_final:-none}')" ;;
 esac
 

@@ -16,7 +16,9 @@
 # getThread, its frames from connectThread, mode run, its log from GET /api/threads/{id}/export. The model of
 # `chat` is `mock-persona` (dev/wiremock/model): a message that carries `[mock:websearch]` selects the script, which calls the tool
 # `websearch__web_search` when the agent offers it to the model (the relayed tool of the thread's endpoint is `<server>__<tool>`), then
-# answers from its result, and answers "No web search attached" when the tool is not offered.
+# answers from its result, and answers "No web search attached" when the tool is not offered or its call is refused (the tool is no longer
+# attached: since adam-rs ADR 0097 decision 4 the tools array of a run is fixed at its first call and carried by the runs that continue it,
+# so a detached tool stays in the array and adam refuses its call; on Chat Completions, the chat's wire, nothing in the request says so).
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
 #   * listToolServers lists `websearch` with its name, its `data:` icon (the one of dev/orchestrator.yaml) and the agents it is
@@ -37,8 +39,10 @@
 #     was sent;
 #   * DETACH, `putThreadTools` with an empty list: 200 and `servers: []`, the thread has none attached, and the log has one
 #     `tools_detached` of `websearch`;
-#   * RUN 2, "[mock:websearch] And now?" on the same thread: the thread ends `done` again and the answer is "No web search attached"
-#     (the model was not offered the tool), and the mock search got no second call.
+#   * RUN 2, "[mock:websearch] And now?" on the same thread: the thread ends `done` again and the answer is "No web search attached";
+#     the tool is still in the request's array (adam-rs ADR 0097 decision 4), the script calls it, and the call is refused before the
+#     server: the model's last request ends with that call's result, which holds no link of the mock search, the mock search got no
+#     second call, and the call's step (the agent's own: the endpoint no longer lists the tool) is an error.
 # Exit status 0 when every check passed.
 #
 # Environment (defaults match compose.yaml on one machine):
@@ -345,16 +349,21 @@ case $answer in
   *) bad "the answer to the second message is not \"No web search attached...\" (the model was still offered the tool, or the run did not answer)" ;;
 esac
 persona_requests=$(requests mock-persona)
-expect "the model got one more request, and no tool result was the last message of it" \
-  "$(printf '%s' "$persona_requests" | jq -r '[length, (.[2].messages[-1].role // "none")] | join(" ")')" "3 user"
-offered=$(printf '%s' "$persona_requests" | jq -r '[.[2].tools // [] | .[].function.name] | join(" ")')
-case " $offered " in
-  *" websearch__web_search "*) bad "the model was offered websearch__web_search after the detach (tools: $offered)" ;;
-  *) ok "the model was not offered websearch__web_search after the detach (tools: ${offered:-none})" ;;
+# adam-rs ADR 0097 decision 4: the array the run started with is carried, so the detached tool is still in it, the script calls it, and adam
+# refuses the call (the endpoint no longer lists it): two more requests, the person's message, then the refused call's result.
+expect "the model got two more requests: the person's message, then the result of the refused call" \
+  "$(printf '%s' "$persona_requests" | jq -r '[length, (.[2].messages[-1].role // "none"), (.[3].messages[-1].role // "none")] | join(" ")')" "4 user tool"
+refused=$(printf '%s' "$persona_requests" | jq -r '.[3].messages[-1].content // "" | if type == "string" then . else tostring end')
+case $refused in
+  *mock-search*) bad "the call after the detach got the search's results: '$(printf '%s' "$refused" | head -c 300)'" ;;
+  "") bad "the model's last request holds no result of the call after the detach" ;;
+  *) ok "the call after the detach was refused, with no result of the search: '$(printf '%s' "$refused" | head -c 200)'" ;;
 esac
 expect "the mock search got no second call" "$(curl -s --max-time 30 "$search/__journal" | jq -r '.calls | length')" "1"
-expect "still exactly one tool step in the whole log" \
-  "$(jq -r "$tool_steps"' | map(.data.id) | unique | length' "$tmp/two.export.json")" "1"
+expect "the steps after the detach: the refused call, at most one step, which ended as an error" \
+  "$(jq -r --argjson s "$last_user" "$tool_steps"' | [.[] | select(.seq > $s)] | group_by(.data.id) | [length, (map(last | (.data.output.error // false) or .data.state == "failed") | all)] | map(tostring) | join(" ")' "$tmp/two.export.json")" "1 true"
+expect "the first step is still the one call of run 1 that reached the server" \
+  "$(jq -r --argjson s "$last_user" "$tool_steps"' | [.[] | select(.seq < $s)] | map(.data.id) | unique | length' "$tmp/two.export.json")" "1"
 no_secret "the export, at the end" "$tmp/two.export.json"
 no_secret "the frames, at the end" "$tmp/two.frames.json"
 

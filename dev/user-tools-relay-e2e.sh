@@ -16,8 +16,11 @@
 # getThread, its frames from connectThread, mode run, its log from GET /api/threads/{id}/export. The model of
 # `chat` is `mock-persona` (dev/wiremock/model): a message that carries `[mock:own-search]` selects the script, which calls the tool whose
 # name starts with `u-` and ends with `__web_search` in the list of tools it was offered (the name has a random id, so the script reads it
-# from the request with WireMock's response templating), answers from the result, and says that no search server of the person's own is
-# offered when there is none in the list.
+# from the request with WireMock's response templating; of several, the last, the newest attached), answers from the result, and says that
+# no search server of the person's own is offered when there is none in the list or its call is refused. Since adam-rs ADR 0097 decision 4
+# the tools array of a run is fixed at its first call and carried by the runs that continue it: a tool taken away from a thread (a revoked
+# permission, a detach) stays in the array of that thread's runs, and adam refuses its call (the thread's endpoint no longer lists it), so on
+# the same thread "not offered" reads as "called, refused before the server"; on the Chat Completions wire nothing in the request says so.
 #
 # THE CREDENTIAL. The person's token is made up for the run and starts with `user-token-`, the prefix `mock-mcp-search` is given
 # (`MOCK_MCP_TOKEN_PREFIX` in compose.yaml), so the stack holds only the prefix and nothing that is the token. The mock does not keep a token; it
@@ -40,13 +43,13 @@
 #   * ANOTHER PERSON'S ID. `tool-maker-2` naming that id in a run is 422, nothing is created, and the mock was called no more;
 #   * REVOCATION. The same person with a token whose role was taken away (`OIDC_ROLES=user`, the same subject; dev/auth-header.sh): `getMe`
 #     lists no `tools.user.add`; the picker still lists the server, `unavailable`, `not_permitted`; the NEXT MESSAGE on the thread that has it
-#     detaches it, in the commit that records the message (a `tools_detached` of the id before the `user_message`), the model is offered nothing of
-#     theirs, the mock is not called, and the thread has none attached; the server itself is as it was (connected, its credential kept), and
+#     detaches it, in the commit that records the message (a `tools_detached` of the id before the `user_message`), the call the model makes to the
+#     tool still in its array (adam-rs ADR 0097 decision 4) is refused before the server, the mock is not called, and the thread has none attached; the server itself is as it was (connected, its credential kept), and
 #     attaching it is 422 `tool_server_unavailable`;
 #   * THE PERMISSION BACK. With the role again, `putThreadTools` attaches the server (200, `servers: [<u-id>]`), the next message calls
 #     it (a second step, completed, the token again) and the answer cites the link;
 #   * DETACH. `putThreadTools` with an empty list: 200, `servers: []`, one `tools_detached`; the next message answers that no search server
-#     of their own is offered, the model was not offered the tool, and the mock was not called;
+#     of their own is offered, the call to the tool still in the array is refused before the server, and the mock was not called;
 #   * THE GUARD AT THE CONNECTION. A second server at `mock-mcp-search.strangers.test`, an alias of the same container (compose.yaml) that
 #     the allow list of dev/orchestrator.yaml admits by a `*.strangers.test` entry, which names a host and never lifts the ban on a private
 #     address: the URL is accepted when it is added and the server is `ready` and attachable (the picker judges names; the address is judged at the
@@ -292,6 +295,19 @@ load_persona() {
 offered() { # offered REQUESTS INDEX: the names of the functions the model was offered in that request
   printf '%s' "$1" | jq -r --argjson i "$2" '[.[$i].tools // [] | .[].function.name] | join(" ")'
 }
+# refused_call WHAT: on a thread whose array still holds a tool taken away from it (adam-rs ADR 0097 decision 4), the model's last request
+# ends with the result of its call, and that result holds nothing of the mock search: adam refused the call before the server.
+refused_call() {
+  _last=$(printf '%s' "$reqs" | jq -c 'last // {} | .messages[-1] // {}')
+  case $(printf '%s' "$_last" | jq -r '.role // "none"') in
+    tool) ;;
+    *) bad "$1: the model's last request does not end with a tool result (it ends with '$(printf '%s' "$_last" | jq -r '.role // "none"')')"; return 0 ;;
+  esac
+  case $(printf '%s' "$_last" | jq -r '.content // "" | if type == "string" then . else tostring end') in
+    *mock-search*) bad "$1: the call to the tool taken away got the search's results" ;;
+    *) ok "$1: the call to the tool still in the array was refused, with nothing of the search: '$(printf '%s' "$_last" | jq -r '.content // "" | tostring' | head -c 160)'" ;;
+  esac
+}
 # model_asked WHAT: the control of every "was not offered" check, which holds of a request that was never made. At least one request reached the model for WHAT.
 model_asked() {
   _n=$(printf '%s' "$reqs" | jq -r 'length' 2>/dev/null || echo '?')
@@ -479,11 +495,7 @@ case $answer in
 esac
 load_persona
 model_asked "the message after the permission was taken away"
-names=$(offered "$reqs" 0)
-case " $names " in
-  *" ${own_id}__web_search "*) bad "the model was offered the person's tool after the permission was taken away (tools: $names)" ;;
-  *) ok "the model was not offered the person's tool (tools: ${names:-none})" ;;
-esac
+refused_call "the message after the permission was taken away"
 mock_journal
 expect "the mock was called no more" "$(jq -r '.calls | length' "$tmp/mock.json")" "0"
 expect "listUserToolServers with it: the server is as it was (connected)" "$(call "$h_limited" listUserToolServers)" 200
@@ -530,10 +542,7 @@ case $(answer_of "$tmp/four.export.json" "$since") in
 esac
 load_persona
 model_asked "the message after the detach"
-case " $(offered "$reqs" 0) " in
-  *" ${own_id}__web_search "*) bad "the model was offered the tool after the detach" ;;
-  *) ok "the model was not offered the tool after the detach" ;;
-esac
+refused_call "the message after the detach"
 mock_journal
 expect "the mock was called no more" "$(jq -r '.calls | length' "$tmp/mock.json")" "0"
 
