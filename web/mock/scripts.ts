@@ -2088,6 +2088,64 @@ export const LONG_FAILURE = [
   "Found 3 errors in 2 files.",
 ].join("\n");
 
+/** The question set of the `questions` script: one question of every kind (docs/api/questions-v1.md, section 3). */
+export const OFFSITE_SET = {
+  v: 1,
+  askId: "ask-offsite",
+  title: "Before I book the offsite",
+  intro: "Six quick questions. You can skip the optional ones.",
+  questions: [
+    {
+      id: "venue",
+      kind: "single",
+      prompt: "Which venue?",
+      description: "The team votes on this on Friday.",
+      options: [
+        { id: "ilomba", label: "Ilomba Lodge", description: "Beach, 12 rooms", recommended: true },
+        { id: "framotel", label: "Hotel Framotel", description: "Town centre, 14 rooms" },
+      ],
+    },
+    {
+      id: "activities",
+      kind: "multiple",
+      prompt: "What should the team do?",
+      required: false,
+      max: 2,
+      options: [
+        { id: "beach", label: "Beach clean-up" },
+        { id: "falls", label: "Pirogue trip to the falls" },
+        { id: "hike", label: "Hike" },
+      ],
+    },
+    { id: "day", kind: "date", prompt: "Which day?", min: "2026-11-16", max: "2026-11-27" },
+    {
+      id: "budget",
+      kind: "number",
+      prompt: "Budget per person",
+      min: "20000",
+      max: "150000",
+      step: "5000",
+      unit: "XAF",
+    },
+    {
+      id: "notes",
+      kind: "text",
+      prompt: "Anything I should know?",
+      required: false,
+      multiline: true,
+      maxLength: 200,
+    },
+    {
+      id: "guests",
+      kind: "file",
+      prompt: "The guest list",
+      required: false,
+      mediaTypes: ["text/csv"],
+      maxFiles: 2,
+    },
+  ],
+};
+
 /**
  * The scripts tell the story the real orchestrator tells (`docs/api/examples/*.events.json`,
  * written by `orchestrator/crates/e2e/tests/golden.rs`): agent text arrives as one final
@@ -2096,6 +2154,8 @@ export const LONG_FAILURE = [
  *
  * Trigger words, matched against the FIRST word of the first message (like the fake agent):
  * - `ask`: asks "Which branch?" and blocks; the follow-up resumes to done.
+ * - `questions`: asks a question set of `questions/v1` with one question of every kind (`OFFSITE_SET`) and blocks; the answer
+ *   `{askId, answers}` resumes it to done, as `answered: venue=… day=…` (`answerWords`), and Not now as `answered: skipped`.
  * - `ui`: sends an A2UI surface (a title and a button) with the question "Pick one" and blocks; the
  *   owner's action on the surface (`forwardedProps.a2uiAction`) resumes to done, as `ui-action <name>`.
  * - `choices`: sends a surface of the web's own catalog with a Choices of three questions (a database
@@ -3161,6 +3221,22 @@ export function scriptFor(text: string): {
           { kind: "agent_status", data: { status: "completed", detail: "Done." } },
           done,
         ],
+      };
+    case "questions":
+      return {
+        start: [
+          working,
+          {
+            kind: "agent_status",
+            data: {
+              status: "input_required",
+              detail: "Before I book the offsite",
+              questions: OFFSITE_SET,
+            },
+          },
+          { kind: "thread_state", data: { state: "blocked" }, setState: "blocked", system: true },
+        ],
+        resume: (answer) => [working, ...finish(`answered: ${answer}`)],
       };
     case "ask":
       return {
