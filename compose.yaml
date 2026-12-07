@@ -215,7 +215,11 @@ x-orchestrator-env: &orchestrator-env
 # folder is `crates/adam-coder/agent` upstream since adam-rs #802. *Verified 2026-12-07* against the anonymous ghcr API: `sha-cd4ea32` answers 200, the index's
 # `linux/amd64` manifest has 13 layers (3.10 GB) and its image config says `org.opencontainers.image.revision=cd4ea322814275ccc59af02adbf22262107e1c3d`. The
 # release tag `0.24.0` answered 404 at that time (its build was not finished), so the pin is the sha tag.
-x-adam-image: &adam-image ghcr.io/vymalo/another-adam-rs/coder:sha-cd4ea32@sha256:1a61efdfa8a67f1ed9af6c15a3f7ff0fe78924cb54e0465e64a5c7516bbf6ee4
+# `82e2a87` is adam-rs v0.25.0, after `cd4ea32`: the typed `questions/v1` set and answers for hosts in `adam-engine` (adam-rs #861) and the `SessionLink`
+# port with its in-process adapter (#860). No vendored file changed. *Verified 2026-12-07* against the anonymous ghcr API: `sha-82e2a87` answers 200, the index's
+# `linux/amd64` manifest has 13 layers (3.10 GB) and its image config says `org.opencontainers.image.revision=82e2a8729b71e41cd8afd86f9fc1261c1426367a`. The
+# release tag `0.25.0` answered 404 at that time (its build was not finished), so the pin is the sha tag.
+x-adam-image: &adam-image ghcr.io/vymalo/another-adam-rs/coder:sha-82e2a87@sha256:2b6ff317cf28904b7c21373905c2b979df77a00ef6d5e5c8e77ae1591b8c6c26
 
 # What every agent that is a folder shares (`chat`, `researcher`, and the one you add: dev/README.md, "Add a fourth
 # agent by writing a folder"). YAML merge keys are shallow: a service that needs more `depends_on` repeats the list.

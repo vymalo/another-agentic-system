@@ -780,6 +780,14 @@ pub enum AgentError {
         /// What is missing, in this side's words, without URLs or secrets.
         detail: String,
     },
+    /// The agent's own checks refused the answer to a question set (`questions/v1`, ADR 0129) with
+    /// the contract's closed code: what an in-process engine does when the run no longer waits on
+    /// the set, or the answer breaks a rule the application's check did not see. The same value the
+    /// application's own check answers with (422), so the two refusals read alike. Nothing was
+    /// delivered and the run keeps waiting. Its class is the code's: [`ErrorClass::Rejected`] for
+    /// `not_pending`, [`ErrorClass::Invalid`] for the others.
+    #[error("the answer to the questions is refused ({}): {}", .0.code, .0.detail)]
+    AnswerRefused(orch_core::QuestionAnswerError),
 }
 
 impl AgentError {
@@ -827,7 +835,8 @@ impl AgentError {
             | AgentError::Unauthenticated { .. }
             | AgentError::RateLimited { .. }
             | AgentError::NotSent { .. }
-            | AgentError::Unavailable { .. } => {}
+            | AgentError::Unavailable { .. }
+            | AgentError::AnswerRefused(_) => {}
         }
         self
     }
@@ -848,6 +857,7 @@ impl AgentError {
             }
             AgentError::RateLimited { .. } => "the agent is limiting requests".to_owned(),
             AgentError::NotSent { detail } | AgentError::Unavailable { detail } => detail.clone(),
+            AgentError::AnswerRefused(refused) => refused.detail.clone(),
         }
     }
 }
@@ -864,6 +874,13 @@ impl Classify for AgentError {
             AgentError::NotCancelable(_) => ErrorClass::Rejected,
             AgentError::NotSent { .. } => ErrorClass::Internal,
             AgentError::Unavailable { .. } => ErrorClass::Transient,
+            AgentError::AnswerRefused(refused) => {
+                if refused.code == orch_core::AnswerCode::NotPending {
+                    ErrorClass::Rejected
+                } else {
+                    ErrorClass::Invalid
+                }
+            }
         }
     }
 
@@ -987,6 +1004,16 @@ mod tests {
             AgentError::Unavailable {
                 detail: "the prompt signer is unavailable".into(),
             },
+            AgentError::AnswerRefused(orch_core::QuestionAnswerError {
+                code: orch_core::AnswerCode::TooFew,
+                question: Some("q".into()),
+                detail: "pick one".into(),
+            }),
+            AgentError::AnswerRefused(orch_core::QuestionAnswerError {
+                code: orch_core::AnswerCode::NotPending,
+                question: None,
+                detail: "not the set".into(),
+            }),
         ]
     }
 
@@ -1138,6 +1165,13 @@ mod tests {
                 AgentError::NotCancelable(_) => ErrorClass::Rejected,
                 AgentError::NotSent { .. } => ErrorClass::Internal,
                 AgentError::Unavailable { .. } => ErrorClass::Transient,
+                AgentError::AnswerRefused(refused) => {
+                    if refused.code == orch_core::AnswerCode::NotPending {
+                        ErrorClass::Rejected
+                    } else {
+                        ErrorClass::Invalid
+                    }
+                }
             };
             assert_eq!(e.class(), expected, "{e}");
             assert_eq!(e.is_retryable(), expected.is_retryable());

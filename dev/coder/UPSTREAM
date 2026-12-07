@@ -20,4 +20,4 @@
 # The stack's agents beside the coder (chat, researcher) are ours: dev/agents/ and dev/wiremock/model/ (each script with its own SSE
 # twin, as upstream's), which follow the same persona convention (adam-rs bin/adam-agent/README.md).
 repo=vymalo/another-adam-rs
-commit=cd4ea322814275ccc59af02adbf22262107e1c3d
+commit=82e2a8729b71e41cd8afd86f9fc1261c1426367a

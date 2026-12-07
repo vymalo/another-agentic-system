@@ -68,10 +68,19 @@ How it maps the port onto the engine:
 | a piece of the reasoning `R` (`RunEvent::ReasoningDelta`) | `live` (`LiveKind::Reasoning`) | `Turn("<run>:live:R:o")` |
 | the reasoning `R` whole, when its stream ends | `Reasoning`, bounded by `MAX_REASONING_BYTES` (`truncated` when cut, given up or a piece was lost) | `Task("a2a:<run>:reasoning:R")` |
 | a step | `Step`, ids `<run>/<step id>` | `Turn("<run>:step:<step id>:<state>")` |
+| the run waits on a `questions/v1` set (`RunInfo::questions`, `EngineEvent::QuestionsAsked`) | `QuestionsAsked`, before the `input_required` status, once for each `askId` | `Task("a2a:<run>:questions:<ask id>")` |
 
 * **Approvals.** A run that awaits a hook's approval (`RunState::AwaitingApproval`) is `input_required`. Its words
   are the hook's question. The person's next message is the answer: `Engine::send` delivers it to the waiting run.
   Only a clear yes runs the call (adam's rule).
+* **Questions (`questions/v1`).** The card lists the extension. The adapter reads a set with
+  `QuestionsAskedData::from_value`, as for an A2A agent. A `get_task` snapshot of a waiting run holds it too.
+  The answer is the one data part of the answer's media type in a message with a `task_id`. The adapter gives it to
+  `Engine::answer_questions_with_files`, typed, with the message's files as file parts. The engine's refusal becomes
+  `AgentError::AnswerRefused` with the closed code: class `Rejected` for `not_pending`, `Invalid` for the rest. The
+  engine delivers nothing and the run keeps waiting. Not now resumes it. The adapter refuses an answer that has other
+  data parts, no task or a model pick. The answer has no prompt statement of its own: the engine's typed call takes
+  none, and the run keeps the statement of its first message.
 * **`resubscribe`** follows a run that has not ended; **`get_task`** and **`cancel`** answer the run's state as a
   snapshot (a run that has ended is `NotCancelable`).
 * **Refused, never dropped**: a file by link (`attachments`), an access tier, a release, a UI action. Also a child
