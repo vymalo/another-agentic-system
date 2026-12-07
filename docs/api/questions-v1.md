@@ -6,7 +6,7 @@ sidebarTitle: "Questions (v1)"
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/questions/v1`
 - **Status:** ⚠️ partial · **proposed (2026-12-06)**, for the owner to accept. The orchestrator's A2A side is built
-  (2026-12-07): the events, the interrupt, the answer and its checks. The embedded adapter, the web and the apps are not.
+  (2026-12-07): the events, the interrupt, the answer and its checks. The web has its stepper (2026-12-07, [Questions in the chat](../../web/QUESTIONS.md)). The embedded adapter and the apps are not.
   The shape, the limits and the error codes here are the proposal.
 - **Decided in:** [ADR 0129](../architecture/09-architecture-decisions.md) (proposed); the optional-extension pattern is
   [ADR 0008](../architecture/09-architecture-decisions.md).

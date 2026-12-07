@@ -268,6 +268,8 @@ export class SendError extends MessageNotSentError {
     readonly action = false,
     /** The problem's `code`, when the server gave one (`session_closed`, `child_mentions`, ...): what a screen words itself. */
     readonly code?: string,
+    /** The question of a `questions/v1` set that a refused answer names (422): the sentence in `message` is for it. */
+    readonly question?: string,
   ) {
     super(message);
     this.name = "SendError";
@@ -1700,8 +1702,8 @@ export class ThreadAgent extends AbstractAgent {
         }
       } catch (e) {
         if (e instanceof RpcRefusal) {
-          const { detail, status, code } = e.problem;
-          throw new SendError(detail, status, !!action, code);
+          const { detail, status, code, question } = e.problem;
+          throw new SendError(detail, status, !!action, code, question);
         }
         throw e;
       }

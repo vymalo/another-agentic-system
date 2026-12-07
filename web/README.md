@@ -62,6 +62,12 @@ producer-initiated run of its own that holds it and closes at once; a run that h
 - **Parsing.** `parseSuggestions` in `lib/agui/vymalo.ts` needs a `job` >= 1 and at least one suggestion of 1 to 80
   characters; it drops what the contract does not allow (a non-string, an empty one, a longer one) and draws the rest as text.
 
+## Questions
+
+*Added 2026-12-07 ([ADR 0129](../docs/architecture/09-architecture-decisions.md)).* When an agent pauses with a question
+set, the chat shows it one question at a time. It has a review and **Not now**. What it shows, how it checks and what it
+sends: [Questions in the chat](QUESTIONS.md).
+
 ## Scripts
 
 ```sh

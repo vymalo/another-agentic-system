@@ -985,6 +985,31 @@ describe("ThreadAgent.run", () => {
     expect(error).toMatchObject({ status: 409, code: "session_closed" });
   });
 
+  it("carries the question a refused answer names (questions/v1, 422), with the code and the sentence", async () => {
+    const { agent } = agentWith(
+      () =>
+        new Response(
+          JSON.stringify({
+            title: "Unprocessable",
+            status: 422,
+            code: "above_max",
+            question: "budget",
+            detail: "Above the most, 150 000",
+          }),
+          { status: 422, headers: { "content-type": "application/problem+json" } },
+        ),
+    );
+    const error = await new Promise<SendError>((resolve) => {
+      agent.run(input()).subscribe({ error: resolve });
+    });
+    expect(error).toMatchObject({
+      status: 422,
+      code: "above_max",
+      question: "budget",
+      message: "Above the most, 150 000",
+    });
+  });
+
   it("has no code when the problem has none, or one that is not text", async () => {
     for (const body of [
       problem(409, "Conflict", "busy"),

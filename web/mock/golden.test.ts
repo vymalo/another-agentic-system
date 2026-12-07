@@ -395,7 +395,7 @@ const SCENARIOS: Record<string, (id: string) => Promise<{ agent: string; last: T
           {
             interruptId: "int-5",
             status: "resolved",
-            payload: { askId: "int-3", answers: [{ id: "answer", value: "yes" }] },
+            payload: { askId: "int-5", answers: [{ id: "answer", value: "yes" }] },
           },
         ],
       });
