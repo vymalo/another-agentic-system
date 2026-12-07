@@ -178,10 +178,16 @@ The embedded adapter MUST:
 The phone's local loop has no orchestrator. It reads the same types from the engine and keeps the same rules: the same
 checks, the same three outcomes and the same explore modes.
 
-**Status.** The embedded adapter is pending. adam-engine of adam-rs v0.24.0 does not give a host the question set or take a typed answer. So `EngineAgentClient` still shows a question as words until the engine does.
-
-**Order of the work.** The pull request that teaches the `embedded` adapter question sets comes right after the
-orchestrator's, before the web and the app.
+**Status.** Items 1 and 2 are built, on adam-rs v0.25.0, whose `adam-engine` gives a host the set and takes a typed
+answer. `EngineAgentClient` lists `questions/v1` on its card. It reads `RunInfo::questions` (and
+`EngineEvent::QuestionsAsked`) of a waiting run with the same reading the A2A mapping uses, and says it as one
+`questions_asked` update before the `input_required` status, once for each `askId`. A set that breaks a rule is dropped,
+and the words stay as one text question. The answer reaches the run through `Engine::answer_questions_with_files`, with
+the files it names as file parts and no A2A part. The engine checks it again with the same crate. A refusal of the
+engine is the same closed code, in `AgentError::AnswerRefused`, and the run keeps waiting. The 422 itself comes from the
+orchestrator's check, before anything is written, as for an A2A agent. Not now resumes the run. A message that is both
+an answer and anything else as data, an answer with no waiting task, and an answer that carries a model pick are
+refused, never dropped. Item 3, the explore helper, is not built yet.
 
 ## Open points
 

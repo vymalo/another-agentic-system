@@ -99,12 +99,13 @@ The crate reads no environment variable (adam-rs's `PgNotify` would read `NOTIFY
   password; in a child process with `PGPASSWORD` set, a URL with no password is refused as `Invalid` (the notifier's
   listener would not get it), naming the password and never its value, and a URL that names one is taken.
 * `tests/engine.rs` (`embedded`; no database, no network): an `EngineAgentClient` over an engine on adam's SQLite store
-  and adam's scripted model (`adam_model::MockModel`). The card lists the profiles' models and `steer/v1`. A
+  and adam's scripted model (`adam_model::MockModel`). The card lists the profiles' models, `steer/v1` and `questions/v1`. A
   message's reasoning and answer give the live and whole envelopes under the A2A mapping's keys. The picked model
   reaches the model, and a poll says the same end. A host tool waits for the person's approval, then runs after the
   next message's yes, with the root run id; the client reports its step. The run follower hears the run and the
   thread. A cancel ends a waiting run, and a steer into it then fails. An effort, an unknown model and a release
   fail, and nothing reaches the model.
+* `tests/questions.rs` (`embedded`): a `questions/v1` round trip, a refused answer with its code, and Not now.
 * `tests/parity.rs` (`server`): one echo run through the in-process client, and one through the A2A HTTP adapter.
   Both reach the same in-memory runtime, which `adam-a2a` serves. The envelopes are equal, with the task, context
   and message ids named by place.

@@ -68,7 +68,7 @@ parser is ours, with property tests, so no dependency is added.
 
 ## Questions (`questions/v1`)
 
-The set and the answer are the types of the crate `adam-questions` (adam-rs v0.24.0), which is pure, so this crate may
+The set and the answer are the types of the crate `adam-questions` (adam-rs v0.25.0), which is pure, so this crate may
 name it. `QuestionsAskedData::from_value` reads a set and checks it with the crate. A set that breaks a rule is refused
 whole. An `explore` is dropped from every option. `AgentUpdate::QuestionsAsked` becomes the `questions_asked` event.
 An answer in the parts of a message to a blocked thread becomes `questions_answered` in the same commit. It comes before the
