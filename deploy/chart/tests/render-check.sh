@@ -1305,12 +1305,13 @@ check "browser agent on: the chat's Deployment names no browser bearer" dlacks D
 check "browser agent on: no pod may call a plain-http remote sub-agent (browser.chatSubagent is off)" lacks 'A2A_ALLOW_INSECURE_REMOTES'
 check "browser agent on: the chat's ExternalSecret reads no browser bearer" dlacks ExternalSecret another-agentic-chat 'BROWSER_A2A_TOKEN'
 # The chat's remote sub-agent (ADR 0057, amended 2026-10-09): a tool `browser` of the chat, the browser's Service over plain http with
-# the browser's bearer, its files passed on (`files: true`). Off by default; on, it changes the chat and the browser's policy, nothing else.
+# the browser's bearer, no `files:` key (a subagent's files are never shared into the chat's run, adam-rs ADR 0089 C4). Off by default; on, it changes the chat and the browser's policy, nothing else.
 render -f "$br_values" --set browser.chatSubagent=true
 doc ConfigMap another-agentic-chat-agent > "$sec2"
-check "chat sub-agent on: the chat's folder has subagents/browser.md, the browser's Service by its card, its bearer a variable, files passed on" sec2_all \
+check "chat sub-agent on: the chat's folder has subagents/browser.md, the browser's Service by its card, its bearer a variable, no files key" sec2_all \
   '^  subagent-browser.md: \|$' '^    a2a: http://another-agentic-browser\.another-agentic-system\.svc:8080/\.well-known/agent-card\.json$' \
-  '^    auth: bearer:BROWSER_A2A_TOKEN$' '^    files: true$'
+  '^    auth: bearer:BROWSER_A2A_TOKEN$'
+check "chat sub-agent on: ... sets no files key (it has no effect, adam logs a warning)" sh -c "! grep -Eq '^    files:' '$sec2'"
 check "chat sub-agent on: ... and not the dev stack's address" sh -c "! grep -Fq 'http://browser:8080' '$sec2'"
 check "chat sub-agent on: the file is mounted at subagents/browser.md" dhas Deployment another-agentic-chat '\{ key: subagent-browser\.md, path: subagents/browser\.md \}'
 chat_insecure_remotes() { doc Deployment another-agentic-chat | grep -A1 -E -- '- name: A2A_ALLOW_INSECURE_REMOTES$' | grep -Eq 'value: "true"$'; }
