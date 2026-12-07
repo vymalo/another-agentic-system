@@ -1670,12 +1670,9 @@ export class Projector {
               id: i.id,
               reason: i.reason,
               ...(i.message !== undefined ? { message: i.message } : {}),
+              metadata: { "vymalo.questions": textAsk(i.id, i.message) },
               subagentRunId: i.sub,
-              responseSchema: {
-                type: "object",
-                required: ["text"],
-                properties: { text: { type: "string" } },
-              },
+              responseSchema: textAskSchema(i.id),
             },
           ],
         },
@@ -2299,4 +2296,68 @@ export class Projector {
       return last && !this.openText ? { id: e.seq, event } : { event };
     });
   }
+}
+
+/**
+ * The question set a wait without one gets (questions/v1): one multiline `text` question.
+ * Mirrors the orchestrator's projection.
+ */
+function textAsk(askId: string, message: string | undefined) {
+  return {
+    v: 1,
+    askId,
+    ...(message !== undefined ? { intro: message } : {}),
+    questions: [{ id: "answer", kind: "text", multiline: true, prompt: "Your answer" }],
+  };
+}
+
+/**
+ * The response schema of `textAsk` (adam-questions `response_schema()`, ported for the one
+ * `text` question): the answered shape or the skip. Pinned by the AG-UI goldens.
+ */
+function textAskSchema(askId: string) {
+  const text = { type: "string", minLength: 1, maxLength: 2000 };
+  return {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    title: "Answers",
+    oneOf: [
+      {
+        title: "Answered",
+        type: "object",
+        additionalProperties: false,
+        required: ["askId", "answers"],
+        properties: {
+          askId: { const: askId },
+          answers: {
+            type: "array",
+            minItems: 1,
+            maxItems: 1,
+            items: {
+              oneOf: [
+                {
+                  title: "Your answer",
+                  oneOf: [
+                    {
+                      type: "object",
+                      additionalProperties: false,
+                      required: ["id"],
+                      anyOf: [{ required: ["value"] }],
+                      properties: { id: { const: "answer" }, value: text, description: text },
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      },
+      {
+        title: "Not now",
+        type: "object",
+        additionalProperties: false,
+        required: ["askId", "skipped"],
+        properties: { askId: { const: askId }, skipped: { const: true } },
+      },
+    ],
+  };
 }

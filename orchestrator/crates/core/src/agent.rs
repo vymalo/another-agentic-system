@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::access_tier::AccessTier;
 use crate::child_sessions::SessionNews;
 use crate::event::{FileRef, MessagePurpose};
+use crate::questions::QuestionsAskedData;
 use crate::step::StepReport;
 use crate::trusted::TrustedRequestData;
 use crate::usage::{UsageInvalid, UsageUpdate};
@@ -230,4 +231,8 @@ pub enum AgentUpdate {
     /// `trusted_request`; it moves nothing. An adapter drops a request for a component the card
     /// did not offer.
     TrustedRequest(TrustedRequestData),
+    /// An agent paused with a question set (`questions/v1`, ADR 0129), through the adapter's read
+    /// ([`QuestionsAskedData::from_value`]). The core checks it again and logs it as
+    /// `questions_asked`; it moves nothing (the status that follows blocks the thread).
+    QuestionsAsked(QuestionsAskedData),
 }

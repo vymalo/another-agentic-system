@@ -8,7 +8,7 @@ name: Coder E2E
 # thread through the AG-UI run route and checks the thread, the artifacts, the CI card, the mocks'
 # journals and the pushed branch. Two more agents run beside the coder from the SAME image (`adam-agent`, a folder
 # each: a chat and a researcher, on a scripted model and a mock web search), and dev/agents-e2e.sh asserts each
-# answers in its role. The researcher answers with cards and a graph: dev/cards-e2e.sh asserts one surface of a Text, three cards and a Mermaid
+# answers in its role. The coder also asks with a question set: dev/questions-e2e.sh asserts the interrupt that carries it, a refused answer (422 with its code) and a good answer that reaches the coder as data. The researcher answers with cards and a graph: dev/cards-e2e.sh asserts one surface of a Text, three cards and a Mermaid
 # graph under the same catalog, an older screen leaving the thread's catalog alone, and words only for a screen without Cards.
 # A file the coder makes reaches the person (dev/artifact-e2e.sh, ADR 0032): the coder (as `coder-share`, no gate) makes an SVG, a PNG and
 # a JSON report, shares them with `share_file`, and the orchestrator keeps them in the volume `orchestrator-artifacts`; the thread's log holds

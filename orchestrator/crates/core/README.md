@@ -66,6 +66,17 @@ A firing that comes late fires once and arms the first due time after `now`: mis
 parser is ours, with property tests, so no dependency is added.
 `Origin::Schedule` marks a `user_message` that a schedule sent.
 
+## Questions (`questions/v1`)
+
+The set and the answer are the types of the crate `adam-questions` (adam-rs v0.24.0), which is pure, so this crate may
+name it. `QuestionsAskedData::from_value` reads a set and checks it with the crate. A set that breaks a rule is refused
+whole. An `explore` is dropped from every option. `AgentUpdate::QuestionsAsked` becomes the `questions_asked` event.
+An answer in the parts of a message to a blocked thread becomes `questions_answered` in the same commit. It comes before the
+`user_message`, which keeps the files and not the answer's data part. `AnswerOutcome` is closed: answered, skipped,
+investigate. `text_set` is the one required `text` question that stands for an `input_required` with no set.
+`answer_text` is the words that go beside the answer's data part. The checks that need the thread's files are the
+application's (`validate_answers_with`). `check_parts` holds the answer's data part to 16 KiB, not 8.
+
 ## The full description
 
 The owner keeps the full text of this page in a private context repository.

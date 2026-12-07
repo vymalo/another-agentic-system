@@ -14,7 +14,7 @@
 //! The release-channels extension, A2UI, `access-tier/v1` and `child-sessions/v1` are not here:
 //! each has its own reading of the card (the releases a card offers; the A2UI versions it speaks;
 //! the tiers it honours; the helpers it runs as sessions), because each carries parameters the
-//! orchestrator uses. These nine carry none on the card; `uploads/v1` carries its limits in the
+//! orchestrator uses. These carry none on the card; `uploads/v1` carries its limits in the
 //! message (`docs/api/uploads-v1.md`).
 
 use std::fmt;
@@ -53,6 +53,10 @@ pub const FILE_REFS_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/
 /// (adam-rs; the orchestrator's use of it is `docs/api/schedules-v1.md`, `source: "agent"`).
 pub const SCHEDULES_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/schedules/v1";
 
+/// The URI of `questions/v1`: the agent asks the person a set of questions and reads the answer
+/// as data (ADR 0129; the contract is `docs/api/questions-v1.md`). No `params` on the card.
+pub const QUESTIONS_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/questions/v1";
+
 /// The URI of `prompt-statement/v1`: the orchestrator's statement and the person's envelope on a
 /// message (ADR 0087, the cloud path; adam-rs ADR 0077). **Not a [`KnownExtension`]**: the shared
 /// prompt-signature contract proposes it, so the A2A client gates on this exact URI read from the
@@ -87,11 +91,13 @@ pub enum KnownExtension {
     Schedules,
     /// `file-refs/v1` ([`FILE_REFS_EXTENSION`]).
     FileRefs,
+    /// `questions/v1` ([`QUESTIONS_EXTENSION`]).
+    Questions,
 }
 
 impl KnownExtension {
     /// Every extension, in the order of the declaration.
-    pub const ALL: [KnownExtension; 10] = [
+    pub const ALL: [KnownExtension; 11] = [
         KnownExtension::ThreadTools,
         KnownExtension::UiCatalog,
         KnownExtension::Steps,
@@ -102,6 +108,7 @@ impl KnownExtension {
         KnownExtension::Uploads,
         KnownExtension::Schedules,
         KnownExtension::FileRefs,
+        KnownExtension::Questions,
     ];
 
     /// The extension's URI, as a card lists it and as a message activates it.
@@ -117,6 +124,7 @@ impl KnownExtension {
             KnownExtension::Uploads => UPLOADS_EXTENSION,
             KnownExtension::Schedules => SCHEDULES_EXTENSION,
             KnownExtension::FileRefs => FILE_REFS_EXTENSION,
+            KnownExtension::Questions => QUESTIONS_EXTENSION,
         }
     }
 

@@ -379,6 +379,19 @@ pub(crate) fn problem_for(err: &AppError) -> (Problem, Option<u64>) {
         }));
         return (problem, None);
     }
+    // An answer to a question set that breaks a rule (`questions/v1`, ADR 0129): 422 with the
+    // contract's closed code, the question it concerns and a sentence for the person.
+    if let AppError::Answer(refused) = err {
+        let mut problem = Problem::new(StatusCode::UNPROCESSABLE_ENTITY, refused.detail.clone())
+            .with_code(refused.code.as_str());
+        if let Some(question) = &refused.question {
+            problem.ext = Some(Box::new(ProblemExt {
+                question: Some(question.clone()),
+                ..ProblemExt::default()
+            }));
+        }
+        return (problem, None);
+    }
     if let AppError::Unprocessable(detail) = err {
         return (
             Problem::new(StatusCode::UNPROCESSABLE_ENTITY, detail.clone()),

@@ -86,6 +86,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0046_usage_client_kind.sql",
         "0047_schedules.sql",
         "0048_schedules_agent_source.sql",
+        "0049_questions.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)

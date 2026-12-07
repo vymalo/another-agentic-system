@@ -247,6 +247,8 @@ pub fn fork_cut(events: &[Event], parent: ThreadState, at: ForkPoint) -> Result<
                 | EventKind::ChildSessionCloseAsked
                 | EventKind::ChildSessionState
                 | EventKind::TrustedRequest
+                | EventKind::QuestionsAsked
+                | EventKind::QuestionsAnswered
                 | EventKind::ThreadForked => Err(ForkError::NotAMessage),
             }
         }
@@ -683,6 +685,9 @@ pub fn fork_history(copied: &[Event]) -> ForkHistory {
             // A trusted component the agent asked for is not the conversation either (ADR 0083):
             // the fork's client draws its own, and the request names no words.
             | EventBody::TrustedRequest(_)
+            // nor is a question set: the fork's agent asks its own
+            | EventBody::QuestionsAsked(_)
+            | EventBody::QuestionsAnswered(_)
             | EventBody::ThreadForked(_) => {}
         }
     }

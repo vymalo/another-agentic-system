@@ -1238,7 +1238,12 @@ fn user_message_event(said: &Said<'_>, delivery: Option<Delivery>) -> Command {
             origin: said.origin,
             delivery,
             mentions: said.mentions.to_vec(),
-            parts: said.parts.to_vec(),
+            parts: said
+                .parts
+                .iter()
+                .filter(|p| !matches!(p, MessagePart::Data { media_type, .. } if media_type == crate::QUESTIONS_ANSWER_MEDIA_TYPE))
+                .cloned()
+                .collect(),
             tier: said.tier,
             tier_cap: said.tier_cap,
             locale: said.locale.clone(),
@@ -1246,6 +1251,19 @@ fn user_message_event(said: &Said<'_>, delivery: Option<Delivery>) -> Command {
             client_kind: said.edge.and_then(|e| e.kind),
         }),
     )
+}
+
+/// The answer a message's parts carry (`questions/v1`): the data part of the answer's media type,
+/// read as an answer. `None` when there is none, or it is not an answer's shape.
+fn answered_in(parts: &[MessagePart]) -> Option<crate::QuestionsAnsweredData> {
+    parts.iter().find_map(|part| match part {
+        MessagePart::Data { media_type, data }
+            if media_type == crate::QUESTIONS_ANSWER_MEDIA_TYPE =>
+        {
+            crate::QuestionsAnsweredData::from_data(data)
+        }
+        _ => None,
+    })
 }
 
 /// A message that goes to the agent as a delegation (the thread is blocked, being verified or
@@ -1807,7 +1825,21 @@ fn message(
         ThreadState::Blocked | ThreadState::Verifying => {
             note_task(job, said.text);
             job.hold = None;
-            Ok((ThreadState::Queued, user_message(job, said)))
+            let mut cmds = user_message(job, said);
+            // The answer to a set the thread waits on (ADR 0129): recorded with the message that
+            // carries it, in the same commit, before it. Only a blocked thread has a set to answer.
+            if state == ThreadState::Blocked
+                && let Some(answered) = answered_in(said.parts)
+            {
+                cmds.insert(
+                    cmds.len().saturating_sub(1).saturating_sub(1),
+                    append(
+                        Actor::user(said.user),
+                        EventBody::QuestionsAnswered(answered),
+                    ),
+                );
+            }
+            Ok((ThreadState::Queued, cmds))
         }
         // The thread is a conversation (ADR 0020): the next message is the next job, on the
         // same agent and under the same gate, whatever state the last one ended in. The next
@@ -2702,6 +2734,18 @@ fn agent_input(
             Ok((
                 state,
                 vec![append(actor, EventBody::TrustedRequest(request.clone()))],
+            ))
+        }
+        // An agent paused with a question set (ADR 0129): data for the client, checked again at this
+        // door whatever adapter sent it; a set that breaks a rule is dropped (the status that
+        // follows is shown as one text question) and nothing is drawn from it (fail closed).
+        AgentUpdate::QuestionsAsked(asked) => {
+            if asked.check().is_err() {
+                return Ok((state, vec![]));
+            }
+            Ok((
+                state,
+                vec![append(actor, EventBody::QuestionsAsked(asked.clone()))],
             ))
         }
         // What the model thought: logged as it came, bounded again here (the door is checked at the

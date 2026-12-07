@@ -323,7 +323,13 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
       threadId,
       runId: "run-2",
       messages: [],
-      resume: [{ interruptId: "int-3", status: "resolved", payload: { text: "main" } }],
+      resume: [
+        {
+          interruptId: "int-3",
+          status: "resolved",
+          payload: { askId: "int-3", answers: [{ id: "answer", value: "main" }] },
+        },
+      ],
     });
     expect(answer.status).toBe(200);
     const list = await validated(await live, "live");
@@ -1335,7 +1341,13 @@ describe("the UI catalog (ADR 0023), as the mock records it", () => {
       threadId,
       runId: newId(),
       messages: [],
-      resume: [{ interruptId: "int-3", status: "resolved", payload: { text: "main" } }],
+      resume: [
+        {
+          interruptId: "int-3",
+          status: "resolved",
+          payload: { askId: "int-3", answers: [{ id: "answer", value: "main" }] },
+        },
+      ],
       forwardedProps: { [UI_CATALOG_PROP]: v2 },
     });
     expect(answer.status).toBe(200);
@@ -4555,7 +4567,13 @@ describe("the access tier (ADR 0061, docs/api/access-tier-v1.md), as the mock do
           threadId,
           runId,
           messages: [],
-          resume: [{ interruptId: "int-3", status: "resolved", payload: { text: "main" } }],
+          resume: [
+            {
+              interruptId: "int-3",
+              status: "resolved",
+              payload: { askId: "int-3", answers: [{ id: "answer", value: "main" }] },
+            },
+          ],
         }),
       });
     // the agent lists no tier at all any more: refused, nothing written

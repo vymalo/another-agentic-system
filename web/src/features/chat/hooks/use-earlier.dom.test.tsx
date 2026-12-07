@@ -158,7 +158,11 @@ describe("older turns put in front of the transcript", () => {
     void m
       .runtime()
       .unstable_submitInterruptResponses([
-        { interruptId: "int-3", status: "resolved", payload: { text: "main" } },
+        {
+          interruptId: "int-3",
+          status: "resolved",
+          payload: { askId: "int-3", answers: [{ id: "answer", value: "main" }] },
+        },
       ])
       .catch(() => {});
     await waitFor(() => expect(m.calls.some((c) => c.method === "POST")).toBe(true));
@@ -167,7 +171,11 @@ describe("older turns put in front of the transcript", () => {
     const body = posts[0]?.body as Record<string, unknown>;
     expect(body.messages).toEqual([]);
     expect(body.resume).toEqual([
-      { interruptId: "int-3", status: "resolved", payload: { text: "main" } },
+      {
+        interruptId: "int-3",
+        status: "resolved",
+        payload: { askId: "int-3", answers: [{ id: "answer", value: "main" }] },
+      },
     ]);
     m.agent.stop();
   });

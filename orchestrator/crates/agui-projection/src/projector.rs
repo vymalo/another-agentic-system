@@ -53,11 +53,12 @@ use orch_core::{
     ChildSessionClosedData, ChildSessionOpenedData, ChildSessionReportedData,
     ChildSessionStartAskedData, ChildSessionStartEndedData, ChildSessionStateData, CiReport,
     Delivery, ErrorData, Event, EventBody, ForkedFrom, GatePolicy, JobStartedData, JobView,
-    MAX_SURFACE_BYTES, MessagePurpose, ModelUsageData, ModelUsageTotalData, Preview, Recognised,
-    ReworkData, SessionBy, SessionOutcome, SessionState, StartOutcomeKind, StepKind, StepPhase,
-    SurfaceOp, ThreadDescribedData, ThreadForkedData, ThreadId, ThreadState, ThreadSuggestedData,
-    ThreadTitledData, ToolsData, TrustedRequestData, UiActionData, UiCatalogLedger, UiSurfaceData,
-    UiVersion, UserId, UserMessageData, recognise_artifact, serialized_len,
+    MAX_SURFACE_BYTES, MessagePurpose, ModelUsageData, ModelUsageTotalData, Preview, QuestionsSet,
+    Recognised, ReworkData, SessionBy, SessionOutcome, SessionState, StartOutcomeKind, StepKind,
+    StepPhase, SurfaceOp, ThreadDescribedData, ThreadForkedData, ThreadId, ThreadState,
+    ThreadSuggestedData, ThreadTitledData, ToolsData, TrustedRequestData, UiActionData,
+    UiCatalogLedger, UiSurfaceData, UiVersion, UserId, UserMessageData, recognise_artifact,
+    serialized_len, text_set,
 };
 use serde_json::{Value, json};
 
@@ -72,8 +73,8 @@ use crate::vocab::{
     ACTIVITY_TOOLS, ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY, CODE_AGENT_FAILED,
     CODE_ASK_FAILED, CODE_ASK_TIMED_OUT, CODE_CHECKS_FAILED, CODE_DELIVERY_FAILED,
     CODE_SESSION_FAILED, CODE_STEP_FAILED, CODE_VERIFIER_FAILED, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL,
-    SESSION_KEY, WHEN_KEY, actor_metadata, message_metadata, problem_metadata, response_schema,
-    status_content, user_message_metadata,
+    SESSION_KEY, WHEN_KEY, actor_metadata, message_metadata, problem_metadata, questions_metadata,
+    response_schema, status_content, user_message_metadata,
 };
 
 /// Characters of a commit hash a card shows (`shortSha`).
@@ -248,6 +249,9 @@ struct PendingInterrupt {
     reason: &'static str,
     message: Option<String>,
     subagent: Option<SubagentRunId>,
+    /// The question set the person answers: the agent's own (`questions_asked`), or the one text
+    /// question that stands for a wait with no set (ADR 0129).
+    questions: Option<QuestionsSet>,
 }
 
 /// A step of the agent's work that has not ended (ADR 0025): what the projection says about it,
@@ -432,6 +436,9 @@ pub struct Projector {
     /// `trusted_request`, ADR 0083): a card is not a surface, and an action may name one of these
     /// (the receipt). Cleared with the surfaces when a new job begins: an old card is not acted on.
     trusted_cards: BTreeSet<String>,
+    /// The set an agent asked and no status has made an interrupt of yet (`questions_asked`,
+    /// ADR 0129): it comes before the `input_required` status of the same message.
+    asked: Option<QuestionsSet>,
     /// The UI catalogs the log recorded and which is current (ADR 0023), folded with the rule the
     /// core uses, so the state snapshot and the thread's ledger agree.
     catalog: UiCatalogLedger,
@@ -618,6 +625,7 @@ impl Projector {
             run_ids: BTreeSet::new(),
             surfaces: BTreeMap::new(),
             trusted_cards: BTreeSet::new(),
+            asked: None,
             catalog: UiCatalogLedger::default(),
             job_number: 1,
             attempt: 1,
@@ -745,6 +753,12 @@ impl Projector {
                 (Some(i), ThreadState::Blocked) => vec![i.id.clone()],
                 _ => Vec::new(),
             },
+            open_questions: match (&self.interrupt, self.state) {
+                (Some(i), ThreadState::Blocked) => {
+                    i.questions.clone().map(|set| Box::new((i.id.clone(), set)))
+                }
+                _ => None,
+            },
             message_ids: self.message_ids.clone(),
             message_runs: self.message_runs.clone(),
             message_texts: self.message_texts.clone(),
@@ -845,6 +859,10 @@ impl Projector {
             EventBody::Rework(d) => self.on_rework(event, d, &mut out),
             EventBody::CiResult(d) => self.on_ci_result(event, d, &mut out),
             EventBody::TrustedRequest(d) => self.on_trusted_request(event, d, &mut out),
+            // The set waits for the status of the same pause, which makes it the interrupt's.
+            EventBody::QuestionsAsked(d) => self.asked = Some(d.set.clone()),
+            // The answer says nothing of its own: the message that carries it is in the transcript.
+            EventBody::QuestionsAnswered(_) => self.asked = None,
             EventBody::JobStarted(d) => self.on_job_started(event, d, &mut out),
             // The UI's catalog is not part of the transcript: the ledger moves, nothing is said,
             // and an `error` before it still explains the `thread_state` that follows.
@@ -979,6 +997,7 @@ impl Projector {
             self.state = ThreadState::Queued;
         }
         self.interrupt = None;
+        self.asked = None;
         self.failure = None;
         self.checks_failed = false;
         // A message that arrives inside an open run (a person sending while the agent works,
@@ -1229,11 +1248,16 @@ impl Projector {
                 };
                 let id = format!("int-{}", ev.seq);
                 let subagent = self.invocation.as_ref().map(|i| i.id.clone());
+                let questions = self
+                    .asked
+                    .take()
+                    .or_else(|| text_set(&id, d.detail.as_deref()));
                 self.interrupt = Some(PendingInterrupt {
                     id: id.clone(),
                     reason,
                     message: d.detail.clone(),
                     subagent,
+                    questions,
                 });
                 self.close_invocation(InvocationClose::Suspended(vec![InterruptId::new(id)]), out);
                 // Entering `blocked` is announced by the `thread_state` that follows. A wait
@@ -1689,6 +1713,7 @@ impl Projector {
             self.state = ThreadState::Queued;
         }
         self.interrupt = None;
+        self.asked = None;
         self.failure = None;
         self.checks_failed = false;
         if self.run.is_none() {
@@ -2080,8 +2105,10 @@ impl Projector {
                 {
                     self.close_verifier(VerifierClose::Unavailable(message.clone()), out);
                 }
+                let id = format!("int-{}", ev.seq);
                 self.interrupt = Some(PendingInterrupt {
-                    id: format!("int-{}", ev.seq),
+                    questions: text_set(&id, pending_error.as_deref()),
+                    id,
                     reason: "input_required",
                     message: pending_error,
                     subagent: None,
@@ -3281,7 +3308,10 @@ impl Projector {
                 let mut interrupt = Interrupt::new(pending.id, pending.reason);
                 interrupt.message = pending.message;
                 interrupt.subagent_run_id = pending.subagent;
-                interrupt.response_schema = Some(response_schema());
+                if let Some(set) = &pending.questions {
+                    interrupt.response_schema = Some(response_schema(set));
+                    interrupt.metadata = Some(questions_metadata(set));
+                }
                 out.push(finished(RunFinishedOutcome::Interrupt {
                     interrupts: vec![interrupt],
                 }));
@@ -3307,11 +3337,15 @@ impl Projector {
     /// the event that closes the run, so the outcome is always answerable.
     fn interrupt_or_fallback(&mut self, seq: i64) -> PendingInterrupt {
         self.interrupt
-            .get_or_insert_with(|| PendingInterrupt {
-                id: format!("int-{seq}"),
-                reason: "input_required",
-                message: None,
-                subagent: None,
+            .get_or_insert_with(|| {
+                let id = format!("int-{seq}");
+                PendingInterrupt {
+                    questions: text_set(&id, None),
+                    id,
+                    reason: "input_required",
+                    message: None,
+                    subagent: None,
+                }
             })
             .clone()
     }

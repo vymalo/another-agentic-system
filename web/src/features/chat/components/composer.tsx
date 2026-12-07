@@ -249,7 +249,11 @@ export function Composer({
       { role: "user", content: [{ type: "text", text }] },
       interrupts.map((i, n) =>
         n === 0
-          ? { interruptId: i.id, status: "resolved" as const, payload: { text } }
+          ? {
+              interruptId: i.id,
+              status: "resolved" as const,
+              payload: { askId: i.id, answers: [{ id: "answer", value: text }] },
+            }
           : { interruptId: i.id, status: "cancelled" as const },
       ),
     ).catch((e: unknown) => {

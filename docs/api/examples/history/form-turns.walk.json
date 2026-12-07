@@ -191,17 +191,101 @@
                 {
                   "id": "int-25",
                   "message": "which commit?",
+                  "metadata": {
+                    "vymalo.questions": {
+                      "askId": "int-25",
+                      "intro": "which commit?",
+                      "questions": [
+                        {
+                          "id": "answer",
+                          "kind": "text",
+                          "multiline": true,
+                          "prompt": "Your answer"
+                        }
+                      ],
+                      "v": 1
+                    }
+                  },
                   "reason": "input_required",
                   "responseSchema": {
-                    "properties": {
-                      "text": {
-                        "type": "string"
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "oneOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "answers": {
+                            "items": {
+                              "oneOf": [
+                                {
+                                  "oneOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "anyOf": [
+                                        {
+                                          "required": [
+                                            "value"
+                                          ]
+                                        }
+                                      ],
+                                      "properties": {
+                                        "description": {
+                                          "maxLength": 2000,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        },
+                                        "id": {
+                                          "const": "answer"
+                                        },
+                                        "value": {
+                                          "maxLength": 2000,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "id"
+                                      ],
+                                      "type": "object"
+                                    }
+                                  ],
+                                  "title": "Your answer"
+                                }
+                              ]
+                            },
+                            "maxItems": 1,
+                            "minItems": 1,
+                            "type": "array"
+                          },
+                          "askId": {
+                            "const": "int-25"
+                          }
+                        },
+                        "required": [
+                          "askId",
+                          "answers"
+                        ],
+                        "title": "Answered",
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "askId": {
+                            "const": "int-25"
+                          },
+                          "skipped": {
+                            "const": true
+                          }
+                        },
+                        "required": [
+                          "askId",
+                          "skipped"
+                        ],
+                        "title": "Not now",
+                        "type": "object"
                       }
-                    },
-                    "required": [
-                      "text"
                     ],
-                    "type": "object"
+                    "title": "Answers"
                   },
                   "subagentRunId": "sub-13"
                 }
@@ -441,17 +525,101 @@
                 {
                   "id": "int-20",
                   "message": "which line?",
+                  "metadata": {
+                    "vymalo.questions": {
+                      "askId": "int-20",
+                      "intro": "which line?",
+                      "questions": [
+                        {
+                          "id": "answer",
+                          "kind": "text",
+                          "multiline": true,
+                          "prompt": "Your answer"
+                        }
+                      ],
+                      "v": 1
+                    }
+                  },
                   "reason": "input_required",
                   "responseSchema": {
-                    "properties": {
-                      "text": {
-                        "type": "string"
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "oneOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "answers": {
+                            "items": {
+                              "oneOf": [
+                                {
+                                  "oneOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "anyOf": [
+                                        {
+                                          "required": [
+                                            "value"
+                                          ]
+                                        }
+                                      ],
+                                      "properties": {
+                                        "description": {
+                                          "maxLength": 2000,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        },
+                                        "id": {
+                                          "const": "answer"
+                                        },
+                                        "value": {
+                                          "maxLength": 2000,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "id"
+                                      ],
+                                      "type": "object"
+                                    }
+                                  ],
+                                  "title": "Your answer"
+                                }
+                              ]
+                            },
+                            "maxItems": 1,
+                            "minItems": 1,
+                            "type": "array"
+                          },
+                          "askId": {
+                            "const": "int-20"
+                          }
+                        },
+                        "required": [
+                          "askId",
+                          "answers"
+                        ],
+                        "title": "Answered",
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "askId": {
+                            "const": "int-20"
+                          },
+                          "skipped": {
+                            "const": true
+                          }
+                        },
+                        "required": [
+                          "askId",
+                          "skipped"
+                        ],
+                        "title": "Not now",
+                        "type": "object"
                       }
-                    },
-                    "required": [
-                      "text"
                     ],
-                    "type": "object"
+                    "title": "Answers"
                   },
                   "subagentRunId": "sub-13"
                 }
@@ -679,17 +847,101 @@
                 {
                   "id": "int-15",
                   "message": "which file?",
+                  "metadata": {
+                    "vymalo.questions": {
+                      "askId": "int-15",
+                      "intro": "which file?",
+                      "questions": [
+                        {
+                          "id": "answer",
+                          "kind": "text",
+                          "multiline": true,
+                          "prompt": "Your answer"
+                        }
+                      ],
+                      "v": 1
+                    }
+                  },
                   "reason": "input_required",
                   "responseSchema": {
-                    "properties": {
-                      "text": {
-                        "type": "string"
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "oneOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "answers": {
+                            "items": {
+                              "oneOf": [
+                                {
+                                  "oneOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "anyOf": [
+                                        {
+                                          "required": [
+                                            "value"
+                                          ]
+                                        }
+                                      ],
+                                      "properties": {
+                                        "description": {
+                                          "maxLength": 2000,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        },
+                                        "id": {
+                                          "const": "answer"
+                                        },
+                                        "value": {
+                                          "maxLength": 2000,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "id"
+                                      ],
+                                      "type": "object"
+                                    }
+                                  ],
+                                  "title": "Your answer"
+                                }
+                              ]
+                            },
+                            "maxItems": 1,
+                            "minItems": 1,
+                            "type": "array"
+                          },
+                          "askId": {
+                            "const": "int-15"
+                          }
+                        },
+                        "required": [
+                          "askId",
+                          "answers"
+                        ],
+                        "title": "Answered",
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "askId": {
+                            "const": "int-15"
+                          },
+                          "skipped": {
+                            "const": true
+                          }
+                        },
+                        "required": [
+                          "askId",
+                          "skipped"
+                        ],
+                        "title": "Not now",
+                        "type": "object"
                       }
-                    },
-                    "required": [
-                      "text"
                     ],
-                    "type": "object"
+                    "title": "Answers"
                   },
                   "subagentRunId": "sub-13"
                 }
@@ -1084,17 +1336,101 @@
                 {
                   "id": "int-4",
                   "message": "which branch?",
+                  "metadata": {
+                    "vymalo.questions": {
+                      "askId": "int-4",
+                      "intro": "which branch?",
+                      "questions": [
+                        {
+                          "id": "answer",
+                          "kind": "text",
+                          "multiline": true,
+                          "prompt": "Your answer"
+                        }
+                      ],
+                      "v": 1
+                    }
+                  },
                   "reason": "input_required",
                   "responseSchema": {
-                    "properties": {
-                      "text": {
-                        "type": "string"
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "oneOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "answers": {
+                            "items": {
+                              "oneOf": [
+                                {
+                                  "oneOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "anyOf": [
+                                        {
+                                          "required": [
+                                            "value"
+                                          ]
+                                        }
+                                      ],
+                                      "properties": {
+                                        "description": {
+                                          "maxLength": 2000,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        },
+                                        "id": {
+                                          "const": "answer"
+                                        },
+                                        "value": {
+                                          "maxLength": 2000,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "id"
+                                      ],
+                                      "type": "object"
+                                    }
+                                  ],
+                                  "title": "Your answer"
+                                }
+                              ]
+                            },
+                            "maxItems": 1,
+                            "minItems": 1,
+                            "type": "array"
+                          },
+                          "askId": {
+                            "const": "int-4"
+                          }
+                        },
+                        "required": [
+                          "askId",
+                          "answers"
+                        ],
+                        "title": "Answered",
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "askId": {
+                            "const": "int-4"
+                          },
+                          "skipped": {
+                            "const": true
+                          }
+                        },
+                        "required": [
+                          "askId",
+                          "skipped"
+                        ],
+                        "title": "Not now",
+                        "type": "object"
                       }
-                    },
-                    "required": [
-                      "text"
                     ],
-                    "type": "object"
+                    "title": "Answers"
                   },
                   "subagentRunId": "sub-2"
                 }

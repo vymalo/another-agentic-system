@@ -62,6 +62,11 @@ Tests: `tests/parts.rs`, against the in-process fake agent (`FakeAgentOptions::i
 [`orch-testsupport`](../testsupport/README.md),
 [`orch-e2e`](../e2e/README.md).
 
+## Questions
+
+The client activates `questions/v1` on a send and a resubscribe when the card read for that call lists it, and not
+otherwise. An agent that does not list it pauses with words.
+
 ## The full description
 
 The owner keeps the full text of this page in a private context repository.

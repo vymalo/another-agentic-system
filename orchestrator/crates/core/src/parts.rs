@@ -184,6 +184,16 @@ pub fn check_parts(parts: &[MessagePart]) -> Result<(), PartsRefusal> {
                     return Err(PartsRefusal::DataNotObject);
                 }
                 let size = data_size(data);
+                // The answer to a question set has its own limit, the contract's 16 KiB
+                // (`questions/v1`, section 4), checked again with the set by the application.
+                if media_type == crate::QUESTIONS_ANSWER_MEDIA_TYPE {
+                    if size > adam_questions::limits::MAX_ANSWER_BYTES {
+                        return Err(PartsRefusal::DataTooLarge {
+                            max: adam_questions::limits::MAX_ANSWER_BYTES,
+                        });
+                    }
+                    continue;
+                }
                 if size > MAX_DATA_PART_BYTES {
                     return Err(PartsRefusal::DataTooLarge {
                         max: MAX_DATA_PART_BYTES,

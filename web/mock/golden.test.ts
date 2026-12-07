@@ -124,7 +124,13 @@ const SCENARIOS: Record<string, (id: string) => Promise<{ agent: string; last: T
         threadId: id,
         runId: "run-5",
         messages: [],
-        resume: [{ interruptId: "int-3", status: "resolved", payload: { text: "main" } }],
+        resume: [
+          {
+            interruptId: "int-3",
+            status: "resolved",
+            payload: { askId: "int-3", answers: [{ id: "answer", value: "main" }] },
+          },
+        ],
       });
       expect(answer.status).toBe(200);
       return { agent: "reviewer", last: "done" };
@@ -385,7 +391,13 @@ const SCENARIOS: Record<string, (id: string) => Promise<{ agent: string; last: T
         threadId: id,
         runId: "run-7",
         messages: [],
-        resume: [{ interruptId: "int-5", status: "resolved", payload: { text: "yes" } }],
+        resume: [
+          {
+            interruptId: "int-5",
+            status: "resolved",
+            payload: { askId: "int-3", answers: [{ id: "answer", value: "yes" }] },
+          },
+        ],
       });
       expect(answer.status).toBe(200);
       return { agent: "reviewer", last: "done" };

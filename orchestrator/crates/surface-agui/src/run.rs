@@ -394,7 +394,8 @@ fn mentioning(mut input: Input, mentions: &mut Vec<Mention>) -> Input {
 /// message's own. A Stop & send holds words only, so it is left as it is.
 fn parting(mut input: Input, parts: &mut Vec<MessagePart>) -> Input {
     if let Input::UserMessage { parts: own, .. } = &mut input {
-        *own = std::mem::take(parts);
+        // after any the translation made (the answer to a question set, `questions/v1`)
+        own.append(parts);
     }
     input
 }
@@ -736,9 +737,24 @@ async fn attempt<P: Ports>(
         warnings,
         attach,
         signed_source,
+        answered,
     } = translate_with_warnings(input, &view).map_err(|e| input_error(&e))?;
     for warning in &warnings {
         tracing::warn!(%thread, %warning, "part of the run input was ignored");
+    }
+    // An answer to a question set (`questions/v1`, ADR 0129) is checked against the contract and
+    // the thread's files before anything is written: a refusal is 422 with the contract's code,
+    // and the set stays open. Its files go with the message as file parts.
+    if let Some(answered) = &answered {
+        let files = app
+            .check_answers(principal, thread, &answered.set, &answered.answers)
+            .await?;
+        if let Some(Input::UserMessage { parts, .. }) = inputs
+            .iter_mut()
+            .find(|i| matches!(i, Input::UserMessage { .. }))
+        {
+            parts.extend(files);
+        }
     }
     // ADR 0087, decisions 1 and 7: a prompt from a signing client must carry its envelope, and it
     // is checked here — after the thread, the agent and the translation are known, and before

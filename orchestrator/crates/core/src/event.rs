@@ -17,6 +17,7 @@ use crate::ids::{AgentId, ThreadId, UserId};
 use crate::locale::LocaleHint;
 use crate::mention::Mention;
 use crate::pick::ModelPick;
+use crate::questions::{QuestionsAnsweredData, QuestionsAskedData};
 use crate::reasoning::AgentReasoningData;
 use crate::share::{ThreadSharedData, ThreadUnsharedData};
 use crate::step::AgentStepData;
@@ -111,6 +112,12 @@ pub enum EventKind {
     /// the component and the agent's hints, never a secret. The client draws it; the agent never
     /// does.
     TrustedRequest,
+    /// An agent paused with a question set (`questions/v1`, ADR 0129): the set, as data. The
+    /// client draws it; the agent never does.
+    QuestionsAsked,
+    /// The person answered a set, and the answer passed the checks and was sent (`questions/v1`,
+    /// ADR 0129): the outcome and the answer.
+    QuestionsAnswered,
 }
 
 impl EventKind {
@@ -152,6 +159,8 @@ impl EventKind {
             EventKind::ChildSessionCloseAsked => "child_session_close_asked",
             EventKind::ChildSessionState => "child_session_state",
             EventKind::TrustedRequest => "trusted_request",
+            EventKind::QuestionsAsked => "questions_asked",
+            EventKind::QuestionsAnswered => "questions_answered",
         }
     }
 }
@@ -693,6 +702,10 @@ pub enum EventBody {
     ChildSessionState(ChildSessionStateData),
     /// See [`TrustedRequestData`].
     TrustedRequest(TrustedRequestData),
+    /// See [`QuestionsAskedData`].
+    QuestionsAsked(QuestionsAskedData),
+    /// See [`QuestionsAnsweredData`].
+    QuestionsAnswered(QuestionsAnsweredData),
 }
 
 impl EventBody {
@@ -734,6 +747,8 @@ impl EventBody {
             EventBody::ChildSessionCloseAsked(_) => EventKind::ChildSessionCloseAsked,
             EventBody::ChildSessionState(_) => EventKind::ChildSessionState,
             EventBody::TrustedRequest(_) => EventKind::TrustedRequest,
+            EventBody::QuestionsAsked(_) => EventKind::QuestionsAsked,
+            EventBody::QuestionsAnswered(_) => EventKind::QuestionsAnswered,
         }
     }
 
@@ -775,6 +790,8 @@ impl EventBody {
             EventBody::ChildSessionCloseAsked(d) => serde_json::to_value(d),
             EventBody::ChildSessionState(d) => serde_json::to_value(d),
             EventBody::TrustedRequest(d) => serde_json::to_value(d),
+            EventBody::QuestionsAsked(d) => serde_json::to_value(d),
+            EventBody::QuestionsAnswered(d) => serde_json::to_value(d),
         };
         // Plain structs of strings/bools/enums always serialise.
         value.unwrap_or(Value::Null)
@@ -832,6 +849,10 @@ impl EventBody {
                 EventBody::ChildSessionState(serde_json::from_value(data)?)
             }
             EventKind::TrustedRequest => EventBody::TrustedRequest(serde_json::from_value(data)?),
+            EventKind::QuestionsAsked => EventBody::QuestionsAsked(serde_json::from_value(data)?),
+            EventKind::QuestionsAnswered => {
+                EventBody::QuestionsAnswered(serde_json::from_value(data)?)
+            }
         })
     }
 }
