@@ -25,6 +25,7 @@ The orchestrator reads the card for every message and remembers nothing ([ADR 00
 | Part | The card MUST list |
 |---|---|
 | a data part | its media type in `defaultInputModes` |
+| the answer to a question set (`application/vnd.vymalo.questions-answer+json`) | `questions/v1`, whatever its input modes ([questions/v1, section 6](questions-v1/2-answers-and-helpers.md#6-the-answer)) |
 | a file | its media type in `defaultInputModes`, **and** `file-refs/v1` |
 
 `defaultInputModes` lists a type when it holds the type, its `type/*` or `*/*`. Case and parameters after a `;` do not count.

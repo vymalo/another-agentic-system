@@ -202,12 +202,14 @@ echo
 echo "run 2: an answer with a question missing"
 resume_input "$int_id" "$(jq -nc --arg a "$ask_id" '{askId: $a, answers: [{id: "db", choices: ["pg"]}]}')" > "$tmp/run2.json"
 _code=$(rpc_frames_code "$tmp/run2.frames" -t "$timeout" runAgent agentId=adam body:=@"$tmp/run2.json" 2>"$tmp/err" || true)
-if [ "$_code" = 422 ]; then
+# A run refused before its stream opens prints `refused` (dev/lib/rpc.sh); the status is in the error it wrote, and the contract's code
+# leads the message of the /rpc error body (`<code>: <detail>`), which rpc_error_code reads.
+if [ "$_code" = refused ] && grep -q 'HTTP 422' "$tmp/err"; then
   ok "run 2: the answer is refused with 422"
 else
-  bad "run 2: the answer was answered HTTP ${_code:-none}, want 422: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run2.frames" 2>/dev/null)"
+  bad "run 2: the answer was answered '${_code:-none}', want refused with HTTP 422: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/run2.frames" 2>/dev/null)"
 fi
-refusal=$(jq -r '.code // empty' "$tmp/run2.frames" 2>/dev/null || true)
+refusal=$(rpc_error_code "$tmp/run2.frames")
 if [ "$refusal" = missing_required ]; then
   ok "run 2: the code is missing_required"
 else

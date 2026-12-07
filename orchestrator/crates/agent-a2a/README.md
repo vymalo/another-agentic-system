@@ -53,6 +53,9 @@ The live card decides, for every message (ADR 0008). Each part's type must be in
 (class `unsupported`) and sends nothing. It refuses a message that is not text, and the compact wire, the same way.
 `FILE_REF_MEDIA_TYPE` names the type. Logs carry counts only. The contract is `docs/api/file-refs-v1.md`.
 
+One part needs no input mode: the answer to a question set (`application/vnd.vymalo.questions-answer+json`). A card that lists
+`questions/v1` takes it, as `docs/api/questions-v1/2-answers-and-helpers.md` says. A card that does not list the extension is refused it.
+
 Tests: `tests/parts.rs`, against the in-process fake agent (`FakeAgentOptions::input_modes` sets the card's input modes).
 
 ## See also

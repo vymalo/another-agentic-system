@@ -1,7 +1,7 @@
 {
   "mappings": [
     {
-      "name": "browse script, the chat's own sub-agent: the tool `browser` is offered, ask it to read the page and take a screenshot",
+      "name": "browse script, the chat's own sub-agent: subagent_start is offered, start the browser to read the page and take a screenshot, and wait for it",
       "priority": 1,
       "request": {
         "method": "POST",
@@ -23,7 +23,7 @@
             "matchesJsonPath": "$.messages[-1:][?(@.role != 'tool')]"
           },
           {
-            "matchesJsonPath": "$.tools[?(@.function.name == 'browser')]"
+            "matchesJsonPath": "$.tools[?(@.function.name == 'subagent_start')]"
           }
         ]
       },
@@ -49,8 +49,8 @@
                     "id": "browser-sub-1",
                     "type": "function",
                     "function": {
-                      "name": "browser",
-                      "arguments": "{\"message\":\"Open {{regexExtract request.body 'http://browser-site[A-Za-z0-9:./_-]*' default='http://browser-site:8080/'}}, read it and tell me what it says, with its URL. Take a screenshot of it too. [mock:shot]\"}"
+                      "name": "subagent_start",
+                      "arguments": "{\"agent\":\"browser\",\"description\":\"Read the page and take a screenshot\",\"prompt\":\"Open {{regexExtract request.body 'http://browser-site[A-Za-z0-9:./_-]*' default='http://browser-site:8080/'}}, read it and tell me what it says, with its URL. Take a screenshot of it too. [mock:shot]\",\"wait\":true}"
                     }
                   }
                 ]
@@ -68,7 +68,7 @@
       }
     },
     {
-      "name": "browse script, the chat's own sub-agent: the browser answered with its words and a screenshot, name what it read and show the picture",
+      "name": "browse script, the chat's own sub-agent: the browser answered with its words and a screenshot, name what it read and the screenshot the browser kept",
       "priority": 1,
       "request": {
         "method": "POST",
@@ -107,7 +107,7 @@
               "index": 0,
               "message": {
                 "role": "assistant",
-                "content": "The browser read the page for you. {{regexExtract request.body 'Lighthouse code: [A-Z0-9-]+' default='Lighthouse code: (not found)'}}. {{regexExtract request.body 'Ships counted in October: [0-9]+' default='Ships counted in October: (not found)'}}. Source: {{regexExtract request.body 'http://browser-site[A-Za-z0-9:./_-]*' default='http://browser-site:8080/'}}. Here is the page, as the browser showed it: ![The page, as the browser showed it]({{regexExtract request.body 'browser_screenshot-[0-9a-f]+-[0-9a-f]+[.]png' default='no-screenshot-was-shared.png'}})"
+                "content": "The browser read the page for you. {{regexExtract request.body 'Lighthouse code: [A-Z0-9-]+' default='Lighthouse code: (not found)'}}. {{regexExtract request.body 'Ships counted in October: [0-9]+' default='Ships counted in October: (not found)'}}. Source: {{regexExtract request.body 'http://browser-site[A-Za-z0-9:./_-]*' default='http://browser-site:8080/'}}. The browser took a screenshot of it, {{regexExtract request.body 'browser_screenshot-[0-9a-f]+[.]png' default='(no screenshot named)'}}, which stays with the browser: a helper's files are not passed on, so I cannot show it here."
               },
               "logprobs": null,
               "finish_reason": "stop"

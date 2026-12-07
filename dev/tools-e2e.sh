@@ -360,10 +360,13 @@ case $refused in
   *) ok "the call after the detach was refused, with no result of the search: '$(printf '%s' "$refused" | head -c 200)'" ;;
 esac
 expect "the mock search got no second call" "$(curl -s --max-time 30 "$search/__journal" | jq -r '.calls | length')" "1"
-expect "the steps after the detach: the refused call, at most one step, which ended as an error" \
-  "$(jq -r --argjson s "$last_user" "$tool_steps"' | [.[] | select(.seq > $s)] | group_by(.data.id) | [length, (map(last | (.data.output.error // false) or .data.state == "failed") | all)] | map(tostring) | join(" ")' "$tmp/two.export.json")" "1 true"
-expect "the first step is still the one call of run 1 that reached the server" \
-  "$(jq -r --argjson s "$last_user" "$tool_steps"' | [.[] | select(.seq < $s)] | map(.data.id) | unique | length' "$tmp/two.export.json")" "1"
+# The seq of run 2's own message: the steps after it are run 2's ($last_user is run 1's, read before run 2).
+run2_user=$(jq -r '[.events[] | select(.kind == "user_message") | .seq] | last' "$tmp/two.export.json")
+run2_steps=$(jq -c --argjson s "$run2_user" "$tool_steps"' | [.[] | select(.seq > $s)] | group_by(.data.id) | map(last | {id: .data.id, state: .data.state, error: (.data.output.error // false), label: .data.label})' "$tmp/two.export.json")
+expect "the steps of run 2: the refused call, one step, which ended as an error (steps: $run2_steps)" \
+  "$(printf '%s' "$run2_steps" | jq -r '[length, (map(.error or .state == "failed") | all)] | map(tostring) | join(" ")')" "1 true"
+expect "the steps before run 2: the one call of run 1, which reached the server" \
+  "$(jq -r --argjson s "$run2_user" "$tool_steps"' | [.[] | select(.seq < $s)] | map(.data.id) | unique | length' "$tmp/two.export.json")" "1"
 no_secret "the export, at the end" "$tmp/two.export.json"
 no_secret "the frames, at the end" "$tmp/two.frames.json"
 

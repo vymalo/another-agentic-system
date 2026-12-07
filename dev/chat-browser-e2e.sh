@@ -1,9 +1,11 @@
 #!/usr/bin/env sh
 # System-level test of the chat's remote sub-agent `browser` (ADR 0057, amended 2026-10-09; adam-rs ADR 0033): what the chart renders
 # with `browser.chatSubagent: true`. The chat's folder has a sub-agent file with `a2a:` the browser's card, `auth: bearer:BROWSER_A2A_TOKEN`
-# and `files: true` (dev/agents/browser/chat-subagent.md, the chart's files/browser/chat-subagent.md), so the chat's model has a tool
-# `browser`; a call is a task of the browser agent (adam-agent beside obscura), whose screenshot is a file of the browser's run (obscura's
-# entry says `files: true`), and comes back with the answer as a file of the CHAT's run, which the orchestrator keeps in its artifact store.
+# and `files: true` (dev/agents/browser/chat-subagent.md, the chart's files/browser/chat-subagent.md), so the chat's model may start `browser`
+# with `subagent_start` (adam-rs ADR 0089 slice C4, 6ebddc2: no tool is named after a subagent); a round is a task of the browser agent
+# (adam-agent beside obscura), whose screenshot is a file of the browser's run (obscura's entry says `files: true`). Since C4 a remote
+# subagent's round describes each file of the answer in a line and shares none (`files: true` has no effect, adam-rs logs a warning), so the
+# screenshot stays with the browser: the chat names it and the chat's thread holds no file.
 # No mention and no `ask_agent`: the chat asks the browser itself, over plain http inside the compose network (A2A_ALLOW_INSECURE_REMOTES).
 # The models are scripts: `[mock:browse] [mock:browser-tool]` of `mock-persona` (dev/wiremock/model/mappings/browse-subagent*.json) and the
 # browser's own `mock-browse` (browser*.json); the browser, obscura and the page are real.
@@ -11,22 +13,20 @@
 #   docker compose -f compose.yaml -f dev/compose.chat-browser.yaml --profile app up -d --build --wait
 #   dev/chat-browser-e2e.sh
 #
-# Without the override the chat has no tool `browser`, and the script stops at the first check that says so.
+# Without the override the chat's prompt names no helper `browser`, and the script stops at the first check that says so.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
 #   * listAgents lists `chat` and `browser`;
 #   * the person's message to the chat names the page and asks to see it, mentioning nobody: the run ends RUN_FINISHED (success) and the
 #     thread `done` (the chat reads the remote task every 60 s, adam's default, so the run takes about a minute);
-#   * the chat's model was offered `browser` (its sub-agent) and no `ask_agent` (nobody was mentioned); two requests, the second ending with
-#     the result of `browser-sub-1`: the browser's words (the page's code and count) and the line of the file shared in the chat's run,
-#     "Shared browser_screenshot-<hash>-<hash>.png (<size>, image/png). To show it in your answer, write ...";
+#   * the chat's model was offered `subagent_start` with `browser` among the helpers its prompt names, and no `ask_agent` (nobody was
+#     mentioned); two requests, the second ending with the result of `browser-sub-1`, the round's report: the browser's words (the page's
+#     code and count) and its screenshot named, with no line of a file shared in the chat's run;
 #   * the browser's model (`mock-browse`) got five requests, the first the chat's message, the fifth the result of its screenshot, shared in
 #     the browser's run ("Shared browser_screenshot-<hash>.png");
-#   * the chat thread's log holds exactly one artifact with a file: an image/png named browser_screenshot-<hash>-<hash>.png (the name the
-#     chat's run made from the browser's), of a nonzero size, attributed to the chat, a reference with no bytes; no ask_started (the chat
-#     asked its own sub-agent, not the orchestrator);
-#   * the API serves it to the owner as a PNG of that size; the run's AG-UI frames carry it (`vymalo.artifact`, the same sha256);
-#   * the chat's final message names the page's code, count and URL and shows the screenshot by its file name;
+#   * the chat thread's log holds no artifact with a file (a subagent's files never reach the person, adam-rs ADR 0089 C4) and no
+#     ask_started (the chat asked its own sub-agent, not the orchestrator); the run's AG-UI frames carry no `vymalo.artifact` either;
+#   * the chat's final message names the page's code, count and URL and the screenshot the browser kept, and shows no picture;
 #   * `mock-model` matched every request.
 #
 # Environment (defaults match compose.yaml on one machine):
@@ -148,10 +148,15 @@ rpc_events_of "$tmp/main.run.frames" | jq -s '.' >"$tmp/live.json" 2>/dev/null |
 echo "== what the chat's model was sent (mock-persona)"
 model_requests mock-persona >"$tmp/persona.json"
 offered=$(jq -r '[.[0].tools // [] | .[].function.name] | join(" ")' "$tmp/persona.json")
+helpers=$(jq -r '.[0].messages[0].content // ""' "$tmp/persona.json" | grep -m1 'The helpers you can start a session on:' || true)
 case " $offered " in
-  *" browser "*) ok "the chat's model was offered its sub-agent browser" ;;
+  *" subagent_start "*) ok "the chat's model was offered subagent_start" ;;
+  *) bad "the chat's model was not offered subagent_start (tools: ${offered:-none})" ;;
+esac
+case $helpers in
+  *"\`browser\`"*) ok "the chat's prompt names its sub-agent browser among the helpers it may start" ;;
   *)
-    bad "the chat's model was not offered browser (tools: ${offered:-none}): is the stack up with -f dev/compose.chat-browser.yaml?"
+    bad "the chat's prompt does not name the helper browser ('${helpers:-no helpers line}'): is the stack up with -f dev/compose.chat-browser.yaml?"
     finish
     ;;
 esac
@@ -162,11 +167,12 @@ esac
 expect "the run stream ended with RUN_FINISHED (success)" "$(run_outcome "$tmp/main.run.frames")" "success"
 expect "the thread ended done" "$(wait_state "$thread" "done" blocked)" "done"
 model_requests mock-persona >"$tmp/persona.json"
-expect "two model requests: the call of browser and the answer" "$(jq -r 'length' "$tmp/persona.json")" "2"
+expect "two model requests: the start of browser and the answer" "$(jq -r 'length' "$tmp/persona.json")" "2"
 expect "the second ends with the result of browser-sub-1, which holds the page's code" \
   "$(jq -r --arg c "$code" '.[1].messages[-1] | "\(.tool_call_id):\(.content | tostring | contains($c))"' "$tmp/persona.json")" "browser-sub-1:true"
-expect "and the line of the screenshot, shared as a file of the chat's run (browser_screenshot-<hash>-<hash>.png)" \
-  "$(jq -r '.[1].messages[-1].content | tostring | test("Shared browser_screenshot-[0-9a-f]{8}-[0-9a-f]{8}[.]png [(][^)]*, image/png[)][.] To show it in your answer, write !\\[")' "$tmp/persona.json")" "true"
+expect "and it names the browser's screenshot (browser_screenshot-<hash>.png), shared in no line of the chat's run" \
+  "$(jq -r '.[1].messages[-1].content | tostring | [test("browser_screenshot-[0-9a-f]{8}[.]png"), (test("Shared browser_screenshot") | not)] | map(tostring) | join(" ")' "$tmp/persona.json")" "true true"
+shot_name=$(jq -r '.[1].messages[-1].content | tostring | [match("browser_screenshot-[0-9a-f]{8}[.]png").string] | first // ""' "$tmp/persona.json")
 
 echo "== what the browser's model was sent (mock-browse)"
 model_requests mock-browse >"$tmp/browse.json"
@@ -180,20 +186,11 @@ echo "== the chat thread's log (the export)"
 api GET "/api/threads/$thread/export" >"$tmp/export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/export.json"
 expect "no ask_started: the chat asked its own sub-agent, not the orchestrator" \
   "$(jq -r '[.events[] | select(.kind == "ask_started")] | length' "$tmp/export.json")" "0"
-files=$(jq -c '[.events[] | select(.kind == "artifact" and .data.file != null)]' "$tmp/export.json")
-expect "one artifact with a file: an image/png named browser_screenshot-<hash>-<hash>.png, of a nonzero size, attributed to the chat" \
-  "$(printf '%s' "$files" | jq -r 'map("\(.data.mimeType):\(.data.file.filename | test("^browser_screenshot-[0-9a-f]{8}-[0-9a-f]{8}[.]png$")):\(.data.file.size > 0):\(.actor.name)") | join(" ")')" \
-  "image/png:true:true:chat"
-expect "the artifact event is a reference, with no bytes, text or link" \
-  "$(printf '%s' "$files" | jq -r 'all(.[]; .data.text == null and .data.uri == null and ((.data | tojson | length) < 600))')" "true"
-shot_name=$(printf '%s' "$files" | jq -r '.[0].data.file.filename // ""')
-shot_sha=$(printf '%s' "$files" | jq -r '.[0].data.file.sha256 // ""')
-shot_size=$(printf '%s' "$files" | jq -r '.[0].data.file.size // 0')
-curl -sS --max-time 30 -o "$tmp/shot.png" -H "$id_header" "$base/api/threads/$thread/artifacts/$shot_sha" 2>/dev/null || : >"$tmp/shot.png"
-expect "the API serves it to the owner: a PNG of the size the log says" \
-  "$(head -c 4 "$tmp/shot.png" | od -An -c | tr -d ' \n'):$(wc -c <"$tmp/shot.png" | tr -d ' ')" "211PNG:$shot_size"
-expect "the run's AG-UI frames carry it (vymalo.artifact, the same sha256)" \
-  "$(jq -r --arg sha "$shot_sha" '[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .activityType == "vymalo.artifact" and .content.sha256 == $sha)] | length > 0' "$tmp/live.json")" "true"
+# adam-rs ADR 0089 slice C4: a remote subagent's round shares no file, so nothing of the browser's run reaches the chat's thread.
+expect "no artifact with a file in the chat's thread: the screenshot stays with the browser (adam-rs ADR 0089 C4)" \
+  "$(jq -r '[.events[] | select(.kind == "artifact" and .data.file != null)] | length' "$tmp/export.json")" "0"
+expect "and no vymalo.artifact in the run's AG-UI frames" \
+  "$(jq -r '[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .activityType == "vymalo.artifact")] | length' "$tmp/live.json")" "0"
 
 answer=$(jq -r '[.events[] | select(.kind == "agent_message" and .data.final == true) | .data.text] | last // empty' "$tmp/export.json")
 echo "the chat said: ${answer:-<nothing>}"
@@ -202,8 +199,9 @@ case $answer in
   *) bad "the chat's final message does not name '$code', '$count' and 'Source: $page'" ;;
 esac
 case $answer in
-  *"](${shot_name:-none})"*) ok "and shows the screenshot by its file name ($shot_name)" ;;
-  *) bad "the chat's final message does not show '](${shot_name:-none})'" ;;
+  *"]("*) bad "the chat's final message shows a picture, but no file of the browser's reached the chat" ;;
+  *"${shot_name:-<no screenshot named>}"*) ok "and names the screenshot the browser kept ($shot_name), with no picture" ;;
+  *) bad "the chat's final message does not name the screenshot '${shot_name:-<none named in the report>}'" ;;
 esac
 
 unmatched=$(curl -s --max-time 30 "$model/__admin/requests/unmatched" | jq -r '.requests | length' 2>/dev/null || echo '?')
