@@ -116,7 +116,7 @@ fn the_interrupt_carries_the_set_and_a_schema_generated_from_it() {
     );
     // the schema is the crate's: each entry takes the prompt as its title and the description
     let schema = Value::Object(i.response_schema.expect("a response schema"));
-    assert_eq!(schema["type"], "object");
+    assert!(schema["oneOf"].is_array(), "answered or not now: {schema}");
     let text = schema.to_string();
     assert!(text.contains("Which venue?"), "{text}");
     assert!(text.contains("Why I ask"), "{text}");

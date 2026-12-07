@@ -417,13 +417,20 @@ fn the_interrupt_carries_the_prompt_and_the_shape_of_the_answer() {
     assert_eq!(interrupts.len(), 1);
     let interrupt = &interrupts[0];
     assert_eq!(interrupt.message.as_deref(), Some("Which branch?"));
+    // A wait with no set stands as the one required `text` question of the core (questions/v1):
+    // the interrupt carries that set, and the schema the set's own crate generates for it.
+    let set = orch_core::text_set("int-3", Some("Which branch?")).unwrap();
+    let metadata = interrupt
+        .metadata
+        .as_ref()
+        .expect("the interrupt carries the set");
+    assert_eq!(
+        metadata["vymalo.questions"],
+        serde_json::to_value(&set).unwrap()
+    );
     assert_eq!(
         serde_json::to_value(interrupt.response_schema.as_ref().unwrap()).unwrap(),
-        serde_json::json!({
-            "type": "object",
-            "required": ["text"],
-            "properties": {"text": {"type": "string"}}
-        })
+        set.response_schema()
     );
 }
 

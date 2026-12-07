@@ -57,7 +57,12 @@ use crate::route::FileRoute;
 /// relayed as the log holds it — so a thread from before the cutover shows it as made by an
 /// earlier version instead of losing it — where 2 skipped the operation. The frames of a log that
 /// already held such a surface therefore changed.
-pub const PROJECTION_VERSION: u32 = 3;
+///
+/// 4 (2026-12-07, `questions/v1`, ADR 0129): an `input_required` interrupt carries its question set
+/// (`metadata["vymalo.questions"]`, a one-question `text` set when the agent sent none) and the
+/// answer schema generated from it, where 3 carried only a `{text}` schema. The frames of a log
+/// that already held such an interrupt therefore changed.
+pub const PROJECTION_VERSION: u32 = 4;
 
 /// The most chains the fold keeps for a thread whose turns do not bound it (a thread with no
 /// person's message, a webhook or CI driven one): older chains are dropped.
