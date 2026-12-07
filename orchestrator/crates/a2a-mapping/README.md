@@ -24,6 +24,12 @@ No Cargo features; reads no environment variables.
 [`orch-agent-a2a`](../agent-a2a/README.md),
 [`orch-ports`](../ports/README.md), [`orch-core`](../core/README.md).
 
+## Questions
+
+The status message of an `input-required` task may hold a data part of `application/vnd.vymalo.questions+json`. It maps to
+one `AgentUpdate::QuestionsAsked`, before the status, under `Task("a2a:<task>:status-msg:<message>:questions")`. A set
+that does not parse or breaks a rule maps to nothing: the status's words are then the one `text` question.
+
 ## The full description
 
 The owner keeps the full text of this page in a private context repository.

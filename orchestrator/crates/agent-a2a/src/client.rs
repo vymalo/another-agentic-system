@@ -20,11 +20,11 @@ use futures::stream::BoxStream;
 use orch_a2a_mapping::{StreamMapper, sessions_news, snapshot, usage_totals, wants_task_read};
 use orch_core::{
     ACCESS_TIER_EXTENSION, BoxError, CHILD_SESSIONS_EXTENSION, KnownExtension, LOCALE_EXTENSION,
-    MENTIONS_EXTENSION, MODEL_PICK_EXTENSION, PROMPT_STATEMENT_EXTENSION, REASONING_EXTENSION,
-    SCHEDULES_EXTENSION, STEER_EXTENSION, STEPS_EXTENSION, TEXT_STREAM_EXTENSION,
-    THREAD_TOOLS_EXTENSION, TRUSTED_COMPONENTS_EXTENSION, TrustedComponentsOffer,
-    UI_CATALOG_EXTENSION, UPLOADS_EXTENSION, USAGE_EXTENSION, UiDelivery, UiVersion,
-    history_preamble,
+    MENTIONS_EXTENSION, MODEL_PICK_EXTENSION, PROMPT_STATEMENT_EXTENSION, QUESTIONS_EXTENSION,
+    REASONING_EXTENSION, SCHEDULES_EXTENSION, STEER_EXTENSION, STEPS_EXTENSION,
+    TEXT_STREAM_EXTENSION, THREAD_TOOLS_EXTENSION, TRUSTED_COMPONENTS_EXTENSION,
+    TrustedComponentsOffer, UI_CATALOG_EXTENSION, UPLOADS_EXTENSION, USAGE_EXTENSION, UiDelivery,
+    UiVersion, history_preamble,
 };
 use orch_ports::{
     AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentScheduleError, AgentStream,
@@ -831,6 +831,9 @@ fn reporting_extensions(
         (KnownExtension::Steps, STEPS_EXTENSION),
         (KnownExtension::TextStream, TEXT_STREAM_EXTENSION),
         (KnownExtension::Usage, USAGE_EXTENSION),
+        // `questions/v1`: the agent may pause with a question set, and reads the answer as data
+        // (ADR 0129). Not activated, it asks in words.
+        (KnownExtension::Questions, QUESTIONS_EXTENSION),
     ]
     .into_iter()
     .filter(|(ext, _)| card_extensions.contains(ext))

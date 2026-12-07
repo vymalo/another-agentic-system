@@ -2,7 +2,7 @@
 
 use orch_agui_proto::Metadata;
 use orch_core::{
-    Actor, AgentStatus, AnswerVia, MessagePart, MessagePurpose, ThreadId, Timestamp,
+    Actor, AgentStatus, AnswerVia, MessagePart, MessagePurpose, QuestionsSet, ThreadId, Timestamp,
     UserMessageData,
 };
 use serde_json::{Value, json};
@@ -320,11 +320,24 @@ pub(crate) fn problem_metadata(title: &str, detail: &str) -> Metadata {
     metadata
 }
 
-/// The schema of an interrupt's answer: `{text}`.
-pub(crate) fn response_schema() -> Metadata {
-    let mut schema = Metadata::new();
-    schema.insert("type".to_owned(), json!("object"));
-    schema.insert("required".to_owned(), json!(["text"]));
-    schema.insert("properties".to_owned(), json!({"text": {"type": "string"}}));
-    schema
+/// The key of the interrupt's metadata that holds the question set (`questions/v1`, ADR 0129).
+pub const QUESTIONS_KEY: &str = "vymalo.questions";
+
+/// The schema of an interrupt's answer: generated from the set by `adam-questions`, so that a
+/// client that validates against it and the orchestrator's checks agree (section 8 of the contract).
+pub(crate) fn response_schema(set: &QuestionsSet) -> Metadata {
+    match set.response_schema() {
+        Value::Object(map) => map,
+        _ => Metadata::new(),
+    }
+}
+
+/// `{"vymalo.questions": <the set>}`: what the interrupt carries for a client to draw.
+pub(crate) fn questions_metadata(set: &QuestionsSet) -> Metadata {
+    let mut metadata = Metadata::new();
+    metadata.insert(
+        QUESTIONS_KEY.to_owned(),
+        serde_json::to_value(set).unwrap_or(Value::Null),
+    );
+    metadata
 }

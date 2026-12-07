@@ -80,7 +80,11 @@ describe("the runtime with a ThreadAgent: runs the user starts", () => {
     let runId = "";
     await act(async () => {
       const done = runtime().unstable_submitInterruptResponses([
-        { interruptId: "int-3", status: "resolved", payload: { text: "main" } },
+        {
+          interruptId: "int-3",
+          status: "resolved",
+          payload: { askId: "int-3", answers: [{ id: "answer", value: "main" }] },
+        },
       ]);
       await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
       runId = (calls.find((c) => c.method === "POST") as { body: { runId: string } }).body.runId;
@@ -98,7 +102,11 @@ describe("the runtime with a ThreadAgent: runs the user starts", () => {
     const post = calls.find((c) => c.method === "POST")?.body as Record<string, unknown>;
     expect(post.messages).toEqual([]);
     expect(post.resume).toEqual([
-      { interruptId: "int-3", status: "resolved", payload: { text: "main" } },
+      {
+        interruptId: "int-3",
+        status: "resolved",
+        payload: { askId: "int-3", answers: [{ id: "answer", value: "main" }] },
+      },
     ]);
     // the answer's user triad (evt-5) is the same message the requester never showed: not twice
     expect(summarize(messages()).map((m) => m.role)).toEqual(["user", "assistant", "assistant"]);

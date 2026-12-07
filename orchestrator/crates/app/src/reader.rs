@@ -243,6 +243,9 @@ pub fn reader_event(event: &Event, rules: &ReaderRules) -> Event {
         | EventBody::ChildSessionCloseAsked(_)
         | EventBody::ChildSessionState(_)
         | EventBody::TrustedRequest(_)
+        // the questions an agent asked the person, and their answers, are the owner's alone
+        | EventBody::QuestionsAsked(_)
+        | EventBody::QuestionsAnswered(_)
         | EventBody::ThreadForked(_)
         | EventBody::ThreadShared(_)
         | EventBody::ThreadUnshared(_) => return inert(event),
@@ -563,6 +566,8 @@ mod tests {
                     | EventBody::ChildSessionCloseAsked(_)
                     | EventBody::ChildSessionState(_)
                     | EventBody::TrustedRequest(_)
+                    | EventBody::QuestionsAsked(_)
+                    | EventBody::QuestionsAnswered(_)
             );
             assert_eq!(is_inert(&out), expect_inert, "{:?}", event.kind());
             if !expect_inert {

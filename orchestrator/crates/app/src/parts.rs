@@ -133,6 +133,69 @@ fn file_part(object: &Map<String, Value>) -> Result<PartRequest, PartsRequestErr
 }
 
 impl<P: Ports> crate::App<P> {
+    /// Checks the answer to a question set (`questions/v1`, ADR 0129) with the rules of the
+    /// contract and the thread's files, **before anything is written**, and gives the file parts
+    /// the answer names (each read from the person's own file of that id, as
+    /// [`message_parts`](Self::message_parts) does).
+    ///
+    /// A file id that is not the person's for this thread, or names no file, is `file_not_in_thread`
+    /// like any other: nothing says which. The media type of each file is what the store keeps, so
+    /// `wrong_type` is checked too.
+    ///
+    /// # Errors
+    /// [`AppError::Answer`] with the contract's code (422); [`AppError::Attachment`] for a deployment
+    /// with no store and [`AppError::Artifacts`] when the store fails.
+    pub async fn check_answers(
+        &self,
+        who: &impl Requester,
+        thread: ThreadId,
+        set: &orch_core::QuestionsSet,
+        answers: &orch_core::QuestionAnswers,
+    ) -> Result<Vec<MessagePart>, AppError> {
+        let mut known: std::collections::BTreeMap<String, (orch_core::FileLookup, MessagePart)> =
+            std::collections::BTreeMap::new();
+        let mut order: Vec<String> = Vec::new();
+        for id in answers
+            .answers
+            .iter()
+            .flat_map(|a| a.files.iter().flatten())
+        {
+            if known.contains_key(id) || order.contains(id) {
+                continue;
+            }
+            order.push(id.clone());
+            let Ok(file_id) = FileId::parse(id) else {
+                continue;
+            };
+            match self.file_part(who.user(), thread, &file_id).await {
+                Ok(part @ MessagePart::File { .. }) => {
+                    let media_type = match &part {
+                        MessagePart::File { media_type, .. } => media_type.clone(),
+                        MessagePart::Data { .. } => String::new(),
+                    };
+                    known.insert(
+                        id.clone(),
+                        (orch_core::FileLookup::InThreadAs(media_type), part),
+                    );
+                }
+                Ok(MessagePart::Data { .. }) | Err(AppError::Unprocessable(_)) => {}
+                Err(other) => return Err(other),
+            }
+        }
+        orch_core::validate_answers_with(set, answers, |id| {
+            known
+                .get(id)
+                .map_or(orch_core::FileLookup::NotInThread, |(lookup, _)| {
+                    lookup.clone()
+                })
+        })
+        .map_err(AppError::Answer)?;
+        Ok(order
+            .iter()
+            .filter_map(|id| known.remove(id).map(|(_, part)| part))
+            .collect())
+    }
+
     /// The parts of a message to `thread` as the log keeps them (ADR 0128): each data part as
     /// sent, each file part from the person's own file of that id.
     ///

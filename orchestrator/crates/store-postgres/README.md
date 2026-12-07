@@ -32,6 +32,10 @@ Migration `0048` adds `remote_id` and the source `agent`: such a row has the age
 
 **BREAKING for an implementer of `RunBindingStore` (ADR 0108):** `PgRunBindings` implements `end(run, ended_at, sweep_before)` in place of `delete`, `person_of(run, ended_after)`, and `get` returns live bindings only; an ended run is bound again only by the same agent and person (the model may change; any other bind drops the tombstone and is a `Conflict`). The two statements of `end` (the `UPDATE` and the sweep `DELETE`) are idempotent and need no transaction.
 
+## Questions
+
+Migration `0049_questions` adds the event kinds `questions_asked` and `questions_answered` to the check on `events.kind`.
+
 ## The full description
 
 The owner keeps the full text of this page in a private context repository.

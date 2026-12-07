@@ -3764,7 +3764,11 @@ export function createMockServer(options: MockOptions = {}): http.Server {
 
     const messages = body.messages as Record<string, unknown>[];
     const resume = Array.isArray(body.resume)
-      ? (body.resume as { interruptId?: string; status?: string; payload?: { text?: unknown } }[])
+      ? (body.resume as {
+          interruptId?: string;
+          status?: string;
+          payload?: { askId?: unknown; answers?: { value?: unknown }[] };
+        }[])
       : [];
     // an existing thread is the person's to read (else it is not there for them) and to change
     // (else it is theirs to read only); a new id is theirs to make
@@ -4032,9 +4036,11 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       if (fresh.length > 0) {
         return problem(res, 422, "Unprocessable", "a resume answer together with a new message");
       }
-      text = typeof answer.payload?.text === "string" ? answer.payload.text : undefined;
+      // the answer to the interrupt's question set (`questions/v1`): the one text question's value
+      const value = answer.payload?.answers?.[0]?.value;
+      text = typeof value === "string" ? value : undefined;
       if (text === undefined) {
-        return problem(res, 422, "Unprocessable", "a resume payload with no text");
+        return problem(res, 422, "Unprocessable", "a resume payload with no answer");
       }
     } else {
       if (fresh.length !== 1) {

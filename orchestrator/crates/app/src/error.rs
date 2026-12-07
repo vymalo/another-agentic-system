@@ -81,6 +81,11 @@ pub enum AppError {
     /// have (ADR 0024). The detail names the server's id and never a URL or a credential.
     #[error("{0}")]
     Unprocessable(String),
+    /// An answer to a question set that breaks a rule of the contract (`questions/v1`, ADR 0129):
+    /// refused with its code (422) before anything is written. The error is the crate's, with its
+    /// closed code, the question it concerns and a sentence for the person.
+    #[error("{0}")]
+    Answer(orch_core::QuestionAnswerError),
     /// A model or a reasoning effort the person picked that the live card of the thread's agent does
     /// not offer (ADR 0086): refused before anything is written, never silently replaced by the
     /// agent's default. The refusal carries the stable code and the list the card offers.
@@ -345,6 +350,15 @@ impl Classify for AppError {
             | AppError::SharingDisabled
             | AppError::AllowanceSpent { .. } => ErrorClass::Forbidden,
             AppError::Invalid(_) => ErrorClass::Invalid,
+            // the crate's own classes: a broken answer is invalid, one for a set the thread no
+            // longer waits on is rejected
+            AppError::Answer(refused) => {
+                if refused.code == orch_core::AnswerCode::NotPending {
+                    ErrorClass::Rejected
+                } else {
+                    ErrorClass::Invalid
+                }
+            }
             AppError::Finished
             | AppError::Refused(_)
             | AppError::Unprocessable(_)
@@ -431,6 +445,7 @@ impl Classify for AppError {
             | AppError::NotShared
             | AppError::ThreadActive(_)
             | AppError::Invalid(_)
+            | AppError::Answer(_)
             | AppError::Finished
             | AppError::Refused(_)
             | AppError::Unprocessable(_)
@@ -597,6 +612,16 @@ mod tests {
                 retry_after: Duration::from_secs(4),
             },
             AppError::internal("broken"),
+            AppError::Answer(orch_core::QuestionAnswerError {
+                code: orch_core::AnswerCode::TooFew,
+                question: Some("q".into()),
+                detail: "d".into(),
+            }),
+            AppError::Answer(orch_core::QuestionAnswerError {
+                code: orch_core::AnswerCode::NotPending,
+                question: None,
+                detail: "d".into(),
+            }),
         ];
         for e in all {
             // Exhaustive: a new variant forces a class decision.
@@ -606,6 +631,13 @@ mod tests {
                 | AppError::SharingDisabled
                 | AppError::AllowanceSpent { .. } => ErrorClass::Forbidden,
                 AppError::Invalid(_) => ErrorClass::Invalid,
+                AppError::Answer(refused) => {
+                    if refused.code == orch_core::AnswerCode::NotPending {
+                        ErrorClass::Rejected
+                    } else {
+                        ErrorClass::Invalid
+                    }
+                }
                 AppError::Finished
                 | AppError::Refused(_)
                 | AppError::Unprocessable(_)

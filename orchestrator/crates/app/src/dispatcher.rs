@@ -301,7 +301,8 @@ fn env_state(env: &AgentEnvelope) -> Option<AgentTaskState> {
             | AgentUpdate::TierRejected
             | AgentUpdate::ChildSessions(_)
             | AgentUpdate::ChildSessionsRejected(_)
-            | AgentUpdate::TrustedRequest(_),
+            | AgentUpdate::TrustedRequest(_)
+            | AgentUpdate::QuestionsAsked(_),
         )
         | None => None,
     })

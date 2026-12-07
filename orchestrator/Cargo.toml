@@ -84,6 +84,8 @@ adam-notify-postgres = { git = "https://github.com/vymalo/another-adam-rs", rev 
 adam-postgres = { git = "https://github.com/vymalo/another-adam-rs", rev = "cd4ea322814275ccc59af02adbf22262107e1c3d" }
 adam-engine = { git = "https://github.com/vymalo/another-adam-rs", rev = "cd4ea322814275ccc59af02adbf22262107e1c3d" }
 adam-store-sqlite = { git = "https://github.com/vymalo/another-adam-rs", rev = "cd4ea322814275ccc59af02adbf22262107e1c3d" }
+# The question set and its answer (`questions/v1`, adam-rs 0.24.0): pure types and checks, no I/O, so `orch-core` may name it.
+adam-questions = { git = "https://github.com/vymalo/another-adam-rs", rev = "cd4ea322814275ccc59af02adbf22262107e1c3d" }
 # The public stream repository (adam-rs ADR 0109, ADR 0126): the workload's own signing leaf (`adam-leaf`) and the compact
 # signed wire it signs on (`adam-cose-stream`), with the check of a signed request (`adam-request-verify`, the tests of
 # the signed calls only). One revision for all three, and the SAME revision adam-rs pins for `adam-a2a`'s signed client: a

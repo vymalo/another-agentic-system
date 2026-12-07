@@ -826,7 +826,13 @@ describe("ThreadAgent.run", () => {
       .run(
         input({
           runId: "run-2",
-          resume: [{ interruptId: "int-3", status: "resolved", payload: { text: "main" } }],
+          resume: [
+            {
+              interruptId: "int-3",
+              status: "resolved",
+              payload: { askId: "int-3", answers: [{ id: "answer", value: "main" }] },
+            },
+          ],
         }),
       )
       .subscribe({ next: (e) => seen.push(e), complete: () => (finished = true) });
@@ -870,7 +876,13 @@ describe("ThreadAgent.run", () => {
     await go(
       input({
         runId: "run-10",
-        resume: [{ interruptId: "int-3", status: "resolved", payload: { text: "main" } }],
+        resume: [
+          {
+            interruptId: "int-3",
+            status: "resolved",
+            payload: { askId: "int-3", answers: [{ id: "answer", value: "main" }] },
+          },
+        ],
       }),
     );
     expect(sent[0]).toMatchObject({
@@ -887,7 +899,13 @@ describe("ThreadAgent.run", () => {
     expect(sent[1]).toMatchObject({
       runId: "run-10",
       messages: [],
-      resume: [{ interruptId: "int-3", status: "resolved", payload: { text: "main" } }],
+      resume: [
+        {
+          interruptId: "int-3",
+          status: "resolved",
+          payload: { askId: "int-3", answers: [{ id: "answer", value: "main" }] },
+        },
+      ],
     });
   });
 

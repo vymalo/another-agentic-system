@@ -5,8 +5,9 @@ sidebarTitle: "Questions (v1)"
 # A2A extension: questions (v1)
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/questions/v1`
-- **Status:** 🚧 planned · **proposed (2026-12-06)**, for the owner to accept; nothing is built. The shape, the limits and
-  the error codes here are the proposal.
+- **Status:** ⚠️ partial · **proposed (2026-12-06)**, for the owner to accept. The orchestrator's A2A side is built
+  (2026-12-07): the events, the interrupt, the answer and its checks. The embedded adapter, the web and the apps are not.
+  The shape, the limits and the error codes here are the proposal.
 - **Decided in:** [ADR 0129](../architecture/09-architecture-decisions.md) (proposed); the optional-extension pattern is
   [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Defined by:** this system. **Served by:** agents that ask the person questions (adam-rs agents first). **Used by:**

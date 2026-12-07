@@ -748,6 +748,31 @@ fn status_envelopes(
             });
         }
     }
+    // A question set asked from the status message of an `input-required` task (`questions/v1`,
+    // ADR 0129): the data part of `application/vnd.vymalo.questions+json`, read with the crate and
+    // refused as a whole when it breaks a rule (the status's words are then the person's one text
+    // question). It comes before the status, so the projection holds the set when the status makes
+    // the interrupt. Keyed by the status message, as the trusted request is.
+    if state == Some(AgentTaskState::InputRequired)
+        && let Some(asked) = message.and_then(questions_of)
+    {
+        let key = match message {
+            Some(m) if !m.message_id.is_empty() => IdemKey::Task(format!(
+                "a2a:{task_id}:status-msg:{}:questions",
+                m.message_id
+            )),
+            _ => IdemKey::Turn(format!("{task_id}:status-questions")),
+        };
+        out.push(AgentEnvelope {
+            task_id: task_id.to_owned(),
+            context_id: context_id.to_owned(),
+            task_state: None,
+            revision: revision.clone(),
+            key,
+            update: Some(AgentUpdate::QuestionsAsked(asked)),
+            live: None,
+        });
+    }
     // A step is a `working` status whose message says so; anything else is a plain status.
     let step = message
         .filter(|_| state == Some(AgentTaskState::Working))
@@ -791,6 +816,22 @@ fn status_envelopes(
         }
     }
     out
+}
+
+/// The question set a status message carries (`questions/v1`): its data part of
+/// [`QUESTIONS_SET_MEDIA_TYPE`], read and checked by the core's reading of the crate. `None` for a
+/// message with no such part, and for a set that breaks a rule (fail closed: the text part stays
+/// the question).
+fn questions_of(message: &Message) -> Option<orch_core::QuestionsAskedData> {
+    message.parts.iter().find_map(|part| {
+        if part.media_type.as_deref() != Some(orch_core::QUESTIONS_SET_MEDIA_TYPE) {
+            return None;
+        }
+        match &part.content {
+            PartContent::Data(value) => orch_core::QuestionsAskedData::from_value(value).ok(),
+            PartContent::Text(_) | PartContent::Raw(_) | PartContent::Url(_) => None,
+        }
+    })
 }
 
 /// What the words an agent stated on a status in `state` are for (ADR 0031): working text on a
@@ -2782,6 +2823,80 @@ mod tests {
             orch_core::TrustedComponent::McpCredential
         );
         assert_eq!(request.hints.name.as_deref(), Some("My search"));
+    }
+
+    fn questions_message(id: &str, set: Value) -> Message {
+        let mut message = Message::new(
+            Role::Agent,
+            vec![
+                Part::text("Before I book\n1. Which venue?"),
+                Part::data(set).with_media_type(orch_core::QUESTIONS_SET_MEDIA_TYPE),
+            ],
+        );
+        message.message_id = id.into();
+        message
+    }
+
+    fn a_set() -> Value {
+        json!({"v": 1, "askId": "ask-1", "questions": [
+            {"id": "venue", "kind": "single", "prompt": "Which venue?",
+             "options": [{"id": "a", "label": "Ilomba"}, {"id": "b", "label": "Framotel"}]}]})
+    }
+
+    #[test]
+    fn a_question_set_on_the_status_of_an_input_required_task_comes_before_the_status() {
+        let message = questions_message("m-q1", a_set());
+        let envs =
+            ok(StreamMapper::default().map(status_update(TaskState::InputRequired, Some(message))));
+        let at = envs
+            .iter()
+            .position(|e| matches!(e.update, Some(AgentUpdate::QuestionsAsked(_))))
+            .unwrap_or_else(|| panic!("no questions_asked: {envs:?}"));
+        assert_eq!(
+            envs[at].key,
+            IdemKey::Task(format!("a2a:{T}:status-msg:m-q1:questions"))
+        );
+        let Some(AgentUpdate::QuestionsAsked(asked)) = &envs[at].update else {
+            panic!()
+        };
+        assert_eq!(asked.ask_id, "ask-1");
+        let status = envs
+            .iter()
+            .position(|e| matches!(e.update, Some(AgentUpdate::Status { .. })))
+            .expect("the status");
+        assert!(at < status, "the set is read before the status makes the interrupt");
+    }
+
+    #[test]
+    fn a_set_that_breaks_a_rule_is_not_read_and_the_words_stay_the_question() {
+        let mut set = a_set();
+        set["questions"][0]["kind"] = json!("ranking");
+        let message = questions_message("m-q2", set);
+        let envs =
+            ok(StreamMapper::default().map(status_update(TaskState::InputRequired, Some(message))));
+        assert!(
+            !envs
+                .iter()
+                .any(|e| matches!(e.update, Some(AgentUpdate::QuestionsAsked(_))))
+        );
+        assert!(
+            envs.iter().any(|e| matches!(
+                &e.update,
+                Some(AgentUpdate::Status { detail: Some(d), .. }) if d.contains("Which venue?")
+            )),
+            "{envs:?}"
+        );
+    }
+
+    #[test]
+    fn a_set_on_a_status_that_is_not_input_required_is_not_read() {
+        let message = questions_message("m-q3", a_set());
+        let envs = ok(StreamMapper::default().map(status_update(TaskState::Working, Some(message))));
+        assert!(
+            !envs
+                .iter()
+                .any(|e| matches!(e.update, Some(AgentUpdate::QuestionsAsked(_))))
+        );
     }
 
     #[test]

@@ -34,6 +34,7 @@ mod pick;
 mod pricing;
 pub mod prompt;
 mod prompt_signature;
+mod questions;
 mod rank;
 mod reasoning;
 mod redact;
@@ -100,8 +101,9 @@ pub use event::{
 };
 pub use extension::{
     FILE_REFS_EXTENSION, KnownExtension, MENTIONS_EXTENSION, PROMPT_STATEMENT_EXTENSION,
-    SCHEDULES_EXTENSION, STEER_EXTENSION, STEPS_EXTENSION, TEXT_STREAM_EXTENSION,
-    THREAD_TOOLS_EXTENSION, UI_CATALOG_EXTENSION, UPLOADS_EXTENSION, USAGE_EXTENSION,
+    QUESTIONS_EXTENSION, SCHEDULES_EXTENSION, STEER_EXTENSION, STEPS_EXTENSION,
+    TEXT_STREAM_EXTENSION, THREAD_TOOLS_EXTENSION, UI_CATALOG_EXTENSION, UPLOADS_EXTENSION,
+    USAGE_EXTENSION,
 };
 pub use fork::{
     BranchPoint, EditLink, ForkError, ForkHistory, ForkKind, ForkNode, ForkPoint, ForkSource,
@@ -161,6 +163,12 @@ pub use pricing::{
     PricedMonth, PricedSandbox, PricedTotal, SandboxPrice, Unpriced, UnpricedSummary, price_month,
 };
 pub use prompt_signature::{PromptBinding, PromptSignature, SignedPrompt};
+pub use questions::{
+    AnswerCode, AnswerError as QuestionAnswerError, AnswerOutcome, FileLookup,
+    QUESTIONS_ANSWER_MEDIA_TYPE, QUESTIONS_SET_MEDIA_TYPE, QuestionAnswers, QuestionsAnsweredData,
+    QuestionsAskedData, QuestionsRefused, QuestionsSet, TEXT_QUESTION_ID, answer_text, is_text_set,
+    text_set, validate_answers_with,
+};
 pub use rank::{MAX_RANK_LEN, RankError, between, is_valid_rank, spread};
 pub use reasoning::{AgentReasoningData, MAX_REASONING_BYTES, bound_reasoning};
 pub use redact::{REDACTED, is_secret_key, redact_text, redact_value};
@@ -225,10 +233,9 @@ pub use ui::{
     check_operations, inspect, serialized_len,
 };
 pub use ui_catalog::{
-    Accepted, CatalogError, FORMS_CATALOG_SUFFIX, MAX_CATALOG_BYTES, MAX_CATALOG_COMPONENTS,
-    MAX_CATALOG_DEPTH, MAX_CATALOG_ID_BYTES, MAX_CATALOG_VERSION, MAX_SEEN_CATALOGS, Observed,
-    PROTOCOL_VERSION, UiCatalogData, UiCatalogLedger, UiCatalogRef, UiDelivery, canonical_json,
-    catalog_digest,
+    Accepted, CatalogError, MAX_CATALOG_BYTES, MAX_CATALOG_COMPONENTS, MAX_CATALOG_DEPTH,
+    MAX_CATALOG_ID_BYTES, MAX_CATALOG_VERSION, MAX_SEEN_CATALOGS, Observed, PROTOCOL_VERSION,
+    UiCatalogData, UiCatalogLedger, UiCatalogRef, UiDelivery, canonical_json, catalog_digest,
 };
 pub use usage::{
     MAX_SANDBOX_ENTRIES, MAX_TOKEN_COUNT, MAX_USAGE_CALLS_PER_JOB, MAX_USAGE_LABEL_BYTES,

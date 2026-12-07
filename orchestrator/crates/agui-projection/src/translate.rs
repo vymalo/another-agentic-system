@@ -12,14 +12,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use orch_agui_proto::{ContentPart, Message, MessageContent, ResumeStatus, RunAgentInput};
 use orch_core::{
-    AgentId, Delivery, Input, Origin, ThreadId, ThreadState, UiActionData, UiVersion, UserId,
+    AgentId, Delivery, Input, MessagePart, Origin, QUESTIONS_ANSWER_MEDIA_TYPE, QuestionAnswers,
+    QuestionsSet, ThreadId, ThreadState, UiActionData, UiVersion, UserId, answer_text, is_text_set,
 };
 use serde_json::{Map, Value};
 
 use crate::vocab::{RELEASE_CHANNELS_URI, SEND_KEY};
 
 /// What [`translate`] needs to know about the thread the request names.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::large_enum_variant)] // a view is built for one request and read at once; boxing it would touch every caller
 pub enum ThreadView {
     /// No thread has this id. The consumer minted it, and this request creates the thread.
     New {
@@ -32,7 +34,7 @@ pub enum ThreadView {
 
 /// An existing thread, as far as the projection sees it. Build it with
 /// [`Projector::view`](crate::Projector::view).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct KnownThread {
     /// The caller.
     pub user: UserId,
@@ -44,6 +46,10 @@ pub struct KnownThread {
     pub run_open: bool,
     /// The interrupts a `resume` can answer: one while the thread is blocked on the agent.
     pub open_interrupts: Vec<String>,
+    /// The question set the open interrupt asks, with the interrupt's id: the agent's own set, or
+    /// the one text question that stands for a wait with no set (ADR 0129). `None` while nothing
+    /// waits. A `resume` answers it with `{askId, answers}`.
+    pub open_questions: Option<Box<(String, QuestionsSet)>>,
     /// Every message id the log already holds (user, agent and activity messages).
     pub message_ids: BTreeSet<String>,
     /// The run each user message of the log opened, by message id (ADR 0082): a resend of that
@@ -163,10 +169,10 @@ pub enum InputError {
         /// The message's id.
         id: String,
     },
-    /// A resolved `resume` entry carries no usable answer (422): expected `{"text": "…"}` or a
-    /// string.
+    /// A resolved `resume` entry carries no usable answer (422): expected `{"askId": "…",
+    /// "answers": […]}` for the set the interrupt asks (`questions/v1`).
     #[error(
-        "resume entry for interrupt {interrupt_id:?} needs a payload of the form {{\"text\": \"…\"}}"
+        "resume entry for interrupt {interrupt_id:?} needs a payload of the form {{\"askId\": \"…\", \"answers\": […]}} for the set it asks"
     )]
     InvalidResumePayload {
         /// The interrupt.
@@ -366,6 +372,21 @@ pub struct Translation {
     /// covers (ADR 0087). `None` when no input writes the person's words. The typed view cannot
     /// say what that part held, so whoever hashes it reads it from the request as it arrived.
     pub signed_source: Option<SignedSource>,
+    /// The answer to a set that `inputs` carries as its message: the set and the answer the
+    /// surface must check with the thread's files (`validate_answers_with`) **before anything is
+    /// written** (422 with the code), and whose files it adds to the message's parts. `None` for a
+    /// request that answers no set.
+    pub answered: Option<AnswerToCheck>,
+}
+
+/// An answer to a set, as a `resume` carried it (ADR 0129): not yet checked against the thread's
+/// files, which is I/O.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AnswerToCheck {
+    /// The set the thread waits on.
+    pub set: QuestionsSet,
+    /// What the person answered.
+    pub answers: QuestionAnswers,
 }
 
 /// The part of a request that became the person's message (ADR 0087, decisions 2 and 3). `index`
@@ -554,6 +575,9 @@ pub fn translate_with_warnings(
 
     // Resume: answers to the interrupt the thread is blocked on.
     let mut answer: Option<String> = None;
+    // the answer's data part, and the answer the surface checks against the thread's files
+    let mut answer_parts: Vec<MessagePart> = Vec::new();
+    let mut checked: Option<AnswerToCheck> = None;
     let mut cancelled = false;
     // The entry the person's envelope covers: the client signs the first resolved answer that has
     // text, whatever the interrupt's state, since it cannot know which interrupts are open.
@@ -562,7 +586,7 @@ pub fn translate_with_warnings(
         let id = entry.interrupt_id.as_str();
         if signed_answer.is_none()
             && entry.status == ResumeStatus::Resolved
-            && entry.payload.as_ref().and_then(payload_text).is_some()
+            && entry.payload.as_ref().is_some_and(is_answer)
         {
             signed_answer = Some(SignedSource::Resume {
                 index,
@@ -587,14 +611,44 @@ pub fn translate_with_warnings(
         match entry.status {
             ResumeStatus::Cancelled => cancelled = true,
             ResumeStatus::Resolved => {
-                let text = entry
+                let invalid = || InputError::InvalidResumePayload {
+                    interrupt_id: id.to_owned(),
+                };
+                let payload = entry
                     .payload
                     .as_ref()
-                    .and_then(payload_text)
-                    .ok_or_else(|| InputError::InvalidResumePayload {
-                        interrupt_id: id.to_owned(),
-                    })?;
-                answer.get_or_insert(text);
+                    .filter(|p| is_answer(p))
+                    .ok_or_else(invalid)?;
+                let answers: QuestionAnswers =
+                    serde_json::from_value(payload.clone()).map_err(|_| invalid())?;
+                // `known` is `Some`: an entry of a thread that is not there was ignored above
+                let set = known
+                    .and_then(|k| k.open_questions.as_deref())
+                    .filter(|(open, _)| open == id)
+                    .map(|(_, set)| set)
+                    .ok_or_else(invalid)?;
+                if answer.is_none() {
+                    // A wait with no set is answered in words, as the agent asked in words; a set
+                    // is answered as data, with the words beside it for a log and a text model.
+                    if is_text_set(set) {
+                        let words = answers
+                            .answers
+                            .iter()
+                            .find_map(|a| a.value.clone())
+                            .unwrap_or_else(|| answer_text(set, &answers));
+                        answer = Some(words);
+                    } else {
+                        answer = Some(answer_text(set, &answers));
+                        answer_parts.push(MessagePart::Data {
+                            media_type: QUESTIONS_ANSWER_MEDIA_TYPE.to_owned(),
+                            data: payload.clone(),
+                        });
+                    }
+                    checked = Some(AnswerToCheck {
+                        set: set.clone(),
+                        answers,
+                    });
+                }
             }
         }
     }
@@ -644,7 +698,7 @@ pub fn translate_with_warnings(
     let inputs = match (answer, new_user, cancelled) {
         (Some(_), Some(_), _) => return Err(InputError::AmbiguousAnswer),
         (Some(text), None, _) => vec![Input::UserMessage {
-            parts: Vec::new(),
+            parts: answer_parts,
             edge: None,
             tier_cap: None,
             locale: None,
@@ -711,6 +765,7 @@ pub fn translate_with_warnings(
                     warnings,
                     attach: None,
                     signed_source: None,
+                    answered: None,
                 }),
                 // A resend of a message the log holds, under a `runId` of its own: it attaches to
                 // the run that message opened (ADR 0082, decision 5). Five sends of one message are
@@ -723,6 +778,7 @@ pub fn translate_with_warnings(
                         warnings,
                         attach: Some(run),
                         signed_source: None,
+                        answered: None,
                     }),
                     None => Err(InputError::NothingToRun {
                         run_id: input.run_id.to_string(),
@@ -737,6 +793,7 @@ pub fn translate_with_warnings(
 
     finish(inputs, input, known, send, warnings).map(|translation| Translation {
         signed_source,
+        answered: checked,
         ..translation
     })
 }
@@ -790,6 +847,7 @@ fn finish(
         warnings,
         attach: None,
         signed_source: None,
+        answered: None,
     })
 }
 
@@ -913,12 +971,7 @@ fn user_text(content: &MessageContent) -> (String, usize) {
     }
 }
 
-/// The answer in a resume payload: `{"text": "…"}`, or a bare string.
-fn payload_text(payload: &Value) -> Option<String> {
-    match payload {
-        Value::String(text) => Some(text.clone()),
-        Value::Object(map) => map.get("text")?.as_str().map(str::to_owned),
-        Value::Null | Value::Bool(_) | Value::Number(_) | Value::Array(_) => None,
-    }
-    .filter(|text| !text.trim().is_empty())
+/// Whether a resume payload is an answer of the contract: an object that names the set it answers.
+fn is_answer(payload: &Value) -> bool {
+    payload.get("askId").is_some_and(Value::is_string)
 }

@@ -55,12 +55,15 @@ fn known(state: ThreadState) -> KnownThread {
         run_ids: BTreeSet::new(),
         surfaces: BTreeMap::new(),
         trusted_cards: BTreeSet::new(),
+        open_questions: None,
     }
 }
 
 fn blocked() -> KnownThread {
     KnownThread {
         open_interrupts: vec!["int-3".to_owned()],
+        open_questions: orch_core::text_set("int-3", Some("Which branch?"))
+            .map(|s| Box::new(("int-3".to_owned(), s))),
         message_ids: ["m-1".to_owned(), "evt-2".to_owned(), "evt-3".to_owned()].into(),
         run_ids: ["r-1".to_owned()].into(),
         ..known(ThreadState::Blocked)
@@ -143,7 +146,7 @@ fn a_new_thread_needs_exactly_one_user_message() {
 fn a_new_thread_ignores_resume_with_a_warning() {
     let input = request(json!({
         "messages": [user_msg("a", "hi")],
-        "resume": [{"interruptId": "int-1", "status": "resolved", "payload": {"text": "x"}}]
+        "resume": [{"interruptId": "int-1", "status": "resolved", "payload": {"askId": "int-3", "answers": [{"id": "answer", "value": "x"}]}}]
     }));
     let t = translate_with_warnings(&input, &ThreadView::new_thread(alice())).unwrap();
     assert_eq!(t.inputs, [um("hi", Some("a"), "run-x")]);
@@ -271,18 +274,86 @@ fn a_blank_message_is_refused() {
 fn a_resolved_resume_answers_the_interrupt_with_its_text() {
     let input = request(json!({
         "runId": "run-2",
-        "resume": [{"interruptId": "int-3", "status": "resolved", "payload": {"text": "main"}}]
+        "resume": [{"interruptId": "int-3", "status": "resolved", "payload": {"askId": "int-3", "answers": [{"id": "answer", "value": "main"}]}}]
     }));
     let got = ok(&input, blocked());
     assert_eq!(got, [um("main", None, "run-2")]);
 }
 
 #[test]
-fn a_resume_payload_may_be_a_bare_string() {
+fn the_old_text_only_payload_is_refused() {
+    // a hard cutover (questions/v1): the interrupt asks for `{askId, answers}`
+    for payload in [json!("main"), json!({"text": "main"})] {
+        let input = request(json!({
+            "resume": [{"interruptId": "int-3", "status": "resolved", "payload": payload}]
+        }));
+        assert!(matches!(
+            err(&input, blocked()),
+            InputError::InvalidResumePayload { .. }
+        ));
+    }
+}
+
+fn venue_set() -> orch_core::QuestionsSet {
+    serde_json::from_value(json!({
+        "v": 1, "askId": "ask-7", "title": "Before I book",
+        "questions": [
+            {"id": "venue", "kind": "single", "prompt": "Which venue?", "options": [
+                {"id": "a", "label": "Ilomba"}, {"id": "b", "label": "Framotel"}]},
+            {"id": "notes", "kind": "text", "prompt": "Notes", "required": false}
+        ]
+    }))
+    .unwrap()
+}
+
+fn asking_a_set() -> KnownThread {
+    KnownThread {
+        open_questions: Some(Box::new(("int-3".to_owned(), venue_set()))),
+        ..blocked()
+    }
+}
+
+#[test]
+fn an_answer_to_a_set_is_the_message_with_the_answer_as_a_data_part() {
+    let payload = json!({"askId": "ask-7", "answers": [
+        {"id": "venue", "choices": ["b"]}, {"id": "notes", "skipped": true}]});
     let input = request(json!({
-        "resume": [{"interruptId": "int-3", "status": "resolved", "payload": "main"}]
+        "runId": "run-2",
+        "resume": [{"interruptId": "int-3", "status": "resolved", "payload": payload}]
     }));
-    assert_eq!(ok(&input, blocked()), [um("main", None, "run-x")]);
+    let t = translate_with_warnings(&input, &ThreadView::Known(asking_a_set())).unwrap();
+    let [Input::UserMessage { text, parts, .. }] = t.inputs.as_slice() else {
+        panic!("not one message: {:?}", t.inputs);
+    };
+    assert_eq!(
+        text,
+        "Answers to \"Before I book\":\n1. Which venue?: Framotel\n2. Notes: skipped"
+    );
+    assert_eq!(
+        parts,
+        &[orch_core::MessagePart::Data {
+            media_type: orch_core::QUESTIONS_ANSWER_MEDIA_TYPE.to_owned(),
+            data: payload,
+        }]
+    );
+    // the surface checks it against the thread's files before anything is written
+    let checked = t.answered.unwrap();
+    assert_eq!(checked.set, venue_set());
+    assert_eq!(checked.answers.ask_id, "ask-7");
+}
+
+#[test]
+fn not_now_is_an_answer_too() {
+    let input = request(json!({
+        "resume": [{"interruptId": "int-3", "status": "resolved",
+                    "payload": {"askId": "ask-7", "skipped": true}}]
+    }));
+    let t = translate_with_warnings(&input, &ThreadView::Known(asking_a_set())).unwrap();
+    let [Input::UserMessage { text, parts, .. }] = t.inputs.as_slice() else {
+        panic!("not one message");
+    };
+    assert!(text.contains("Not now"));
+    assert_eq!(parts.len(), 1);
 }
 
 #[test]
@@ -341,8 +412,8 @@ fn a_new_message_on_a_blocked_thread_without_resume_is_the_answer() {
 fn the_signed_answer_is_the_first_resolved_one_with_text_whatever_its_interrupt_state() {
     let input = request(json!({
         "resume": [
-            {"interruptId": "int-old", "status": "resolved", "payload": {"text": "old"}},
-            {"interruptId": "int-3", "status": "resolved", "payload": {"text": "main"}}
+            {"interruptId": "int-old", "status": "resolved", "payload": {"askId": "int-3", "answers": [{"id": "answer", "value": "old"}]}},
+            {"interruptId": "int-3", "status": "resolved", "payload": {"askId": "int-3", "answers": [{"id": "answer", "value": "main"}]}}
         ]
     }));
     let t = translate_with_warnings(&input, &ThreadView::Known(blocked())).unwrap();
@@ -361,7 +432,7 @@ fn the_signed_answer_is_the_first_resolved_one_with_text_whatever_its_interrupt_
 fn an_answer_by_resume_and_a_new_message_together_is_ambiguous() {
     let input = request(json!({
         "messages": [user_msg("client-5", "actually dev")],
-        "resume": [{"interruptId": "int-3", "status": "resolved", "payload": {"text": "main"}}]
+        "resume": [{"interruptId": "int-3", "status": "resolved", "payload": {"askId": "int-3", "answers": [{"id": "answer", "value": "main"}]}}]
     }));
     let e = err(&input, blocked());
     assert_eq!(e, InputError::AmbiguousAnswer);
@@ -372,7 +443,7 @@ fn an_answer_by_resume_and_a_new_message_together_is_ambiguous() {
 fn a_resume_for_an_interrupt_that_is_not_open_is_ignored_with_a_warning() {
     let input = request(json!({
         "messages": [user_msg("client-6", "hello")],
-        "resume": [{"interruptId": "int-99", "status": "resolved", "payload": {"text": "x"}}]
+        "resume": [{"interruptId": "int-99", "status": "resolved", "payload": {"askId": "int-3", "answers": [{"id": "answer", "value": "x"}]}}]
     }));
     let t = translate_with_warnings(&input, &ThreadView::Known(blocked())).unwrap();
     assert_eq!(t.inputs, [um("hello", Some("client-6"), "run-x")]);
@@ -386,7 +457,7 @@ fn a_resume_for_an_interrupt_that_is_not_open_is_ignored_with_a_warning() {
     // And on a thread that is not blocked at all.
     let running = request(json!({
         "runId": "r-1",
-        "resume": [{"interruptId": "int-3", "status": "resolved", "payload": {"text": "x"}}]
+        "resume": [{"interruptId": "int-3", "status": "resolved", "payload": {"askId": "int-3", "answers": [{"id": "answer", "value": "x"}]}}]
     }));
     let idle = KnownThread {
         run_open: true,
@@ -417,6 +488,7 @@ fn nothing_new_and_a_run_that_exists_attaches() {
             warnings: vec![],
             attach: None,
             signed_source: None,
+            answered: None,
         }
     );
 }
@@ -735,7 +807,7 @@ fn a_run_id_is_never_reused_for_new_input() {
     assert_eq!(e.http_status(), 422);
     let answer = request(json!({
         "runId": "r-1",
-        "resume": [{"interruptId": "int-3", "status": "resolved", "payload": {"text": "main"}}]
+        "resume": [{"interruptId": "int-3", "status": "resolved", "payload": {"askId": "int-3", "answers": [{"id": "answer", "value": "main"}]}}]
     }));
     assert!(matches!(
         err(&answer, blocked()),
@@ -1070,7 +1142,7 @@ fn an_action_beside_a_message_an_answer_or_a_cancel_is_ambiguous() {
     };
     for extra in [
         json!({"messages": [user_msg("new", "hi")]}),
-        json!({"resume": [{"interruptId": "int-3", "status": "resolved", "payload": {"text": "x"}}]}),
+        json!({"resume": [{"interruptId": "int-3", "status": "resolved", "payload": {"askId": "int-3", "answers": [{"id": "answer", "value": "x"}]}}]}),
         json!({"resume": [{"interruptId": "int-3", "status": "cancelled"}]}),
     ] {
         let e = err(&with(extra.clone()), with_surface());
@@ -1251,7 +1323,7 @@ fn an_answer_is_idempotent_across_the_log_the_projection_and_the_view() {
     let answer = request(json!({
         "runId": "run-b",
         "messages": [user_msg("client-1", "go")],
-        "resume": [{"interruptId": "int-2", "status": "resolved", "payload": {"text": "main"}}]
+        "resume": [{"interruptId": "int-2", "status": "resolved", "payload": {"askId": "int-3", "answers": [{"id": "answer", "value": "main"}]}}]
     }));
     let inputs = translate(&answer, &view(&events)).unwrap();
     let Input::UserMessage {
