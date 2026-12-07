@@ -59,6 +59,7 @@ orch-prompt-envelope = { path = "crates/prompt-envelope" }
 orch-agui-proto = { path = "crates/agui-proto" }
 orch-agui-projection = { path = "crates/agui-projection" }
 orch-sdk = { path = "crates/sdk" }
+orch-pooler-e2e = { path = "crates/pooler-e2e" }
 orch-rpc = { path = "crates/rpc" }
 orch-leaf = { path = "crates/leaf" }
 orch-agent-verify = { path = "crates/agent-verify" }

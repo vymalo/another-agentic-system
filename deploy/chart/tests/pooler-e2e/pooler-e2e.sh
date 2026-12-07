@@ -22,8 +22,10 @@
 #      authority: the script asserts that those two lines are the whole difference), Service, claim and Deployment applied; a sampler on the primary records the sessions
 #      of the database while it boots; the Deployment rolls out (its readiness probe is /readyz, 503 until the database answers and the issuer's keys are fetched);
 #      /healthz and /readyz answer 200; the orchestrator logged that `database.directUrl` is set;
-#   5. a request through the stack: a token of the mock issuer, a run for the mock agent (a thread, written), the thread ends `done`, its title is changed (a write)
-#      and read back, the list holds it, the database holds the row and both replicas hold it too;
+#   5. a request through the stack, on the RPC wire (ADR 0125) by orchestrator/crates/pooler-e2e (the generated SDK, compact CBOR, the run's stream as a CBOR sequence,
+#      reached through a port-forward): `getMe` says dev@example.com with the role user (the issuer's token), `runAgent` for the mock agent (a thread, written) streams
+#      RUN_FINISHED, the thread ends `done` (`getThread`), its title is changed (`patchThread`, a write) and read back, `listThreads` holds it, the export (a plain route)
+#      holds the person's message, the database holds the row and both replicas hold it too;
 #   6. what the database and the pooler say about who connected: every session from the orchestrator's pod address is the wakeup's `LISTEN`; the sessions from the
 #      pooler pods' addresses are the requests, and none of them ran a migration (sampled while it booted: nothing but the orchestrator's own address ran the
 #      sqlx lock, `_sqlx_migrations` or DDL); the pooler's counters of transactions and of prepared statements for the database `orchestrator` rose; its pool mode
@@ -47,10 +49,11 @@
 #     the Helm release, the namespaces, the CRDs that release installed (none was there before) and the StorageClass, if the run made it. A run that stops before any of
 #     that deletes and uninstalls nothing.
 #
-# Needs kubectl, helm (3.19), jq, curl, openssl, tar and sha256sum (or shasum); a cluster that reaches docker.io, ghcr.io, quay.io and github.com; room for three
+# Needs kubectl, helm (3.19), jq, curl, openssl, tar and sha256sum (or shasum), and the built client of step 5 (`cargo build --release --locked -p orch-pooler-e2e` in
+# orchestrator/, or POOLER_E2E_CLIENT); a cluster that reaches docker.io, ghcr.io, quay.io and github.com; room for three
 # PostgreSQL pods that ask for 500m CPU and 1Gi each (a four-core node). Every wait is bounded; on a failure the cluster's state is printed (no line that holds one of
 # the run's credentials). Environment (all optional): POOLER_E2E_NAMESPACE, POOLER_E2E_ALLOW_ANY_CONTEXT, HELM_TIMEOUT (default 8m), CLUSTER_TIMEOUT_SECS,
-# POOLER_TIMEOUT_SECS, ORCHESTRATOR_TIMEOUT_SECS.
+# POOLER_TIMEOUT_SECS, ORCHESTRATOR_TIMEOUT_SECS, POOLER_E2E_CLIENT, POOLER_E2E_FORWARD_PORT (default 18080).
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -122,7 +125,7 @@ check_render() {
 }
 
 render_all() { # render_all DIR
-  for _t in cnpg-clusters cnpg-pooler orchestrator-configmap orchestrator-deployment orchestrator-service orchestrator-pvc; do
+  for _t in cnpg-clusters cnpg-pooler orchestrator-configmap orchestrator-deployment orchestrator-service orchestrator-pvc orchestrator-serviceaccount; do
     render_one "$_t.yaml" > "$1/$_t.yaml"
   done
 }
@@ -139,8 +142,8 @@ if [ "$mode" = render ]; then
   trap 'rm -rf "$work"' EXIT
   render_all "$work"
   check_render "$work"
-  for _t in cnpg-clusters cnpg-pooler orchestrator-configmap orchestrator-deployment orchestrator-service orchestrator-pvc; do cat "$work/$_t.yaml"; done
-  ok "the render is the Cluster (3 instances, resources), the Pooler (transaction, max_prepared_statements 200) and the orchestrator's four objects, wired to the pooler and the -rw Service" >&2
+  for _t in cnpg-clusters cnpg-pooler orchestrator-configmap orchestrator-deployment orchestrator-service orchestrator-pvc orchestrator-serviceaccount; do cat "$work/$_t.yaml"; done
+  ok "the render is the Cluster (3 instances, resources), the Pooler (transaction, max_prepared_statements 200) and the orchestrator's five objects, wired to the pooler and the -rw Service" >&2
   exit 0
 fi
 
@@ -202,7 +205,7 @@ render_all "$work"
 check_render "$work"
 orch_image=$(sed -n 's/^ *image: "\(.*orchestrator:sha-[0-9a-f]*\)"$/\1/p' "$work/orchestrator-deployment.yaml" | head -n 1)
 [ -n "$orch_image" ] || die "the Deployment has no orchestrator image by a sha-<commit> tag"
-ok "the chart's render is the Cluster (3 instances), the Pooler and the orchestrator's four objects; the orchestrator image is $orch_image"
+ok "the chart's render is the Cluster (3 instances), the Pooler and the orchestrator's five objects; the orchestrator image is $orch_image"
 
 step "0. does the orchestrator image the chart pins know database.directUrl?"
 # The same question deploy.yml asks of other keys: is the tag's commit at or after the commit that introduced the key? The key is in docs/api/config.schema.json.
@@ -233,6 +236,7 @@ crds_made=0     # the Helm install was started: the CRDs of the operator may exi
 cnpg_installed=0
 sc_made=0
 sampler_pid=''
+forward_pid=''
 storage_class=''
 
 # redact: stdin to stdout without any line that holds one of the run's credentials, for the diagnostics.
@@ -272,6 +276,7 @@ cleanup() {
   # A second ^C or a second TERM must not stop the undoing half-way.
   trap '' INT TERM HUP
   if [ -n "$sampler_pid" ]; then kill "$sampler_pid" >/dev/null 2>&1 || true; fi
+  if [ -n "$forward_pid" ]; then kill "$forward_pid" >/dev/null 2>&1 || true; fi
   if [ "$status" -ne 0 ] && [ "$ns_made" = 1 ]; then diagnostics; fi
   if [ "$ns_made" = 1 ]; then
     # While the operator is still there: the pooler, then the cluster.
@@ -588,8 +593,8 @@ EOF
 k -n "$ns" exec -i "$primary" -c postgres -- psql -X -q -At -F '|' -d orchestrator -f - < "$work/sampler.sql" > "$work/sampler.out" 2>/dev/null &
 sampler_pid=$!
 sleep 2
-k -n "$ns" apply -f "$work/orchestrator-configmap.run.yaml" -f "$work/orchestrator-pvc.yaml" -f "$work/orchestrator-service.yaml" -f "$work/orchestrator-deployment.yaml" >/dev/null
-ok "the orchestrator's ConfigMap, claim, Service and Deployment are applied (image $orch_image)"
+k -n "$ns" apply -f "$work/orchestrator-configmap.run.yaml" -f "$work/orchestrator-serviceaccount.yaml" -f "$work/orchestrator-pvc.yaml" -f "$work/orchestrator-service.yaml" -f "$work/orchestrator-deployment.yaml" >/dev/null
+ok "the orchestrator's ConfigMap, ServiceAccount, claim, Service and Deployment are applied (image $orch_image)"
 if ! k -n "$ns" rollout status "deployment/$orch" --timeout="${orchestrator_timeout}s" >/dev/null 2>&1; then
   die "the orchestrator did not become ready within ${orchestrator_timeout}s (its readiness probe is /readyz: 503 until the database answers and the issuer's keys are fetched)"
 fi
@@ -611,20 +616,29 @@ pooler_ips=$(k -n "$ns" get pods -l "cnpg.io/poolerName=$pooler" -o json | jq -r
 note "addresses: orchestrator $orch_ip, pooler $(printf '%s' "$pooler_ips" | tr '\n' ' ')"
 
 step "5. a request through the stack: a thread written and read"
-auth="Authorization: Bearer $token"
-api() { # api METHOD PATH [curl args]: the body on stdout, non-zero when the status is not 2xx
-  _m=$1; _p=$2; shift 2
-  c --fail-with-body -X "$_m" "http://$orch:8080$_p" -H "$auth" "$@"
+# The chat API is the procedures of ADR 0125, in CBOR, and a shell cannot read CBOR: the calls are made by orchestrator/crates/pooler-e2e (the generated SDK, compact
+# field keys, the run's stream read as a CBOR sequence), which asserts what each answers and exits non-zero with the reason when one does not hold. It reaches the
+# orchestrator through a port-forward of its Service, so it is a client from outside the cluster, as a person's is.
+client=${POOLER_E2E_CLIENT:-$repo/orchestrator/target/release/pooler-e2e-client}
+[ -x "$client" ] || die "the client $client is not built: cargo build --release --locked -p orch-pooler-e2e (in orchestrator/), or set POOLER_E2E_CLIENT"
+fwd_port=${POOLER_E2E_FORWARD_PORT:-18080}
+k -n "$ns" port-forward --address 127.0.0.1 "service/$orch" "$fwd_port:8080" > "$work/port-forward.log" 2>&1 &
+forward_pid=$!
+forward_up() { curl -sS -o /dev/null --max-time 5 --fail "http://127.0.0.1:$fwd_port/healthz"; }
+until_ok 60 "the port-forward to the Service $orch to answer /healthz" forward_up
+ok "the Service $orch is reached from the runner at 127.0.0.1:$fwd_port (kubectl port-forward)"
+POOLER_E2E_URL="http://127.0.0.1:$fwd_port"
+POOLER_E2E_TOKEN=$token
+export POOLER_E2E_URL POOLER_E2E_TOKEN
+rpc() { # rpc COMMAND [args]: one call of the client; its line on stdout, its reason on stderr, non-zero when an assertion of it fails
+  "$client" "$@"
 }
-api GET /api/me | jq -e '.user == "dev@example.com" and (.roles | index("user"))' >/dev/null || die "GET /api/me is not dev@example.com with the role user: $(api GET /api/me | head -c 300)"
-ok "GET /api/me: dev@example.com, role user (the token is the issuer's and the orchestrator verified it)"
+rpc me >/dev/null || die "getMe is not dev@example.com with the role user (the token is the issuer's and the orchestrator must verify it)"
+ok "getMe: dev@example.com, role user (the token is the issuer's and the orchestrator verified it)"
 thread=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f')
 run=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f')
 msg=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f')
 text='pooler e2e: hello through PgBouncer'
-jq -n --arg thread "$thread" --arg run "$run" --arg msg "$msg" --arg text "$text" '{
-  threadId: $thread, runId: $run, state: {}, tools: [], context: [],
-  messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}' > "$work/run-input.json"
 pool_metric() { # pool_metric NAME: the sum, over the pooler pods, of a metric of the database `orchestrator` (0 when no pod has the line)
   _sum=0
   for _pod in $(k -n "$ns" get pods -l "cnpg.io/poolerName=$pooler" -o name | sed 's|^pod/||'); do
@@ -635,25 +649,25 @@ pool_metric() { # pool_metric NAME: the sum, over the pooler pods, of a metric o
 }
 xact_before=$(pool_metric cnpg_pgbouncer_stats_total_xact_count)
 note "transactions the pooler has carried for the database orchestrator so far: $xact_before"
-# The run is a stream: the response ends with the run (the mock agent completes at once). A run that does not end is cut by --max-time.
-k -n "$ns" exec -i curl-client -- curl -sS -N --max-time 60 -X POST "http://$orch:8080/agui/agents/mock-coder" -H "$auth" \
-  -H 'content-type: application/json' -H 'accept: text/event-stream' --data-binary @- < "$work/run-input.json" > "$work/run.sse" 2>"$work/run.err" || true
-grep -q '"type":"RUN_FINISHED"' "$work/run.sse" || die "the run did not finish (no RUN_FINISHED in its stream): $(head -c 400 "$work/run.sse") $(head -c 200 "$work/run.err")"
-ok "POST /agui/agents/mock-coder started thread $thread and its run finished"
+# The run is a stream of frames that ends with the run (the mock agent completes at once); the client waits for RUN_FINISHED and gives up after 60 seconds.
+rpc run mock-coder "$thread" "$run" "$msg" "$text" > "$work/run.out" 2> "$work/run.err" || die "the run did not finish (no RUN_FINISHED in its stream): $(head -c 400 "$work/run.out") $(head -c 400 "$work/run.err")"
+ok "runAgent mock-coder started thread $thread and its run finished (RUN_FINISHED in its CBOR stream)"
 thread_done() {
-  _s=$(api GET "/api/threads/$thread" | jq -r '.state // empty')
+  if ! _s=$(rpc state "$thread" 2>&1); then printf 'getThread failed: %s\n' "$_s"; return 1; fi
   printf 'state=%s\n' "${_s:-unknown}"
   [ "$_s" = "done" ]
 }
 until_ok 90 "the thread $thread to end done" thread_done
 ok "the thread ends done (the dispatcher claimed its job through the pooler and the mock agent completed it)"
 title='pooler e2e: renamed'
-api PATCH "/api/threads/$thread" -H 'content-type: application/json' -d "$(jq -n --arg t "$title" '{title: $t}')" | jq -e --arg t "$title" '.title == $t' >/dev/null || die "PATCH /api/threads/$thread did not return the new title"
-[ "$(api GET "/api/threads/$thread" | jq -r '.title')" = "$title" ] || die "GET /api/threads/$thread does not say the new title"
-api GET /api/threads | jq -e --arg id "$thread" 'any(.[]; .id == $id and .title == "pooler e2e: renamed")' >/dev/null || die "GET /api/threads does not list the thread with its new title"
-ok "PATCH renamed the thread (a write), GET /api/threads/$thread and the list read the new title back"
-api GET "/api/threads/$thread/export" | jq -e --arg t "$text" '[.. | strings] | any(. == $t)' >/dev/null || die "the thread's export does not hold the person's message"
+rpc rename "$thread" "$title" >/dev/null || die "patchThread $thread did not return the new title"
+[ "$(rpc title "$thread")" = "$title" ] || die "getThread $thread does not say the new title"
+rpc list "$thread" "$title" >/dev/null || die "listThreads does not list the thread with its new title"
+ok "patchThread renamed the thread (a write), getThread $thread and listThreads read the new title back"
+rpc export "$thread" "$text" >/dev/null || die "the thread's export does not hold the person's message"
 ok "the thread's export holds the person's message"
+kill "$forward_pid" >/dev/null 2>&1 || true
+forward_pid=''
 [ "$(psql_on "$primary" "SELECT count(*) FROM threads WHERE id = '$thread' AND title = '$title'")" = 1 ] || die "the primary does not hold the thread $thread with its new title"
 ok "the primary holds the thread row, with the new title"
 replica_has() {

@@ -68,7 +68,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - name: Check the agent definitions, their links and adapters
         run: node tools/agents/sync.mjs --check
       - name: Check that no tracked file names a private repository
@@ -125,7 +125,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - name: Install the pinned reference client
         run: npm --prefix tools/agui-conformance ci --no-fund --no-audit
       - name: Read every golden through the reference client

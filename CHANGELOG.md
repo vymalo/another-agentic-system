@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.27.0](https://github.com/vymalo/another-agentic-system/compare/v0.26.0...v0.27.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* **adam:** move adam-rs to v0.24.0 ([#896](https://github.com/vymalo/another-agentic-system/issues/896))
+
+### Bug Fixes
+
+* **deploy:** pooler-e2e speaks the RPC wire and applies the ServiceAccount ([#895](https://github.com/vymalo/another-agentic-system/issues/895)) ([8bc0d6c](https://github.com/vymalo/another-agentic-system/commit/8bc0d6c5a3fd3439b99206ad16595db743f3dcab))
+
+
+### Documentation
+
+* **api:** wire-v1, standard for every client and compact for first-party clients ([#893](https://github.com/vymalo/another-agentic-system/issues/893)) ([ced07bd](https://github.com/vymalo/another-agentic-system/commit/ced07bdd470ab1d20fa03068583254e9a8aa2978))
+
+
+### Build System
+
+* **adam:** move adam-rs to v0.24.0 ([#896](https://github.com/vymalo/another-agentic-system/issues/896)) ([d82ec6f](https://github.com/vymalo/another-agentic-system/commit/d82ec6fea86de898c6411c3aa313bb3a83274cb2))
+* move Node to 26 ([#892](https://github.com/vymalo/another-agentic-system/issues/892)) ([f5e9ff9](https://github.com/vymalo/another-agentic-system/commit/f5e9ff9d9b7c0fedaa0580ca4c398d534011fe5c))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-1044e47 ([5207166](https://github.com/vymalo/another-agentic-system/commit/5207166d762fe8ceb6bc5345bb8196f2f3cd685b))
+* **deploy:** bump searxng-mcp to sha-f5e9ff9 ([61dfae9](https://github.com/vymalo/another-agentic-system/commit/61dfae9b6249de11377b776d0d77a1a039882200))
+
 ## [0.26.0](https://github.com/vymalo/another-agentic-system/compare/v0.25.1...v0.26.0) (2026-12-07)
 
 

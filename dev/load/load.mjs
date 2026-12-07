@@ -1,5 +1,5 @@
 // Load test of the dev stack: many signed-in people, each run an AG-UI `runAgent` call held open until its stream ends, ramped in steps against the
-// WireMock agents and the scripted `mock-model`. Node standard library only (Node 22: fetch, streams). Mocks only, no secret:
+// WireMock agents and the scripted `mock-model`. Node standard library only (Node 26: fetch, streams). Mocks only, no secret:
 // tokens come from the mock issuer through dev/auth-header.sh. See dev/README.md "Load test".
 import { execFile } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";

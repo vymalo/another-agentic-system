@@ -173,6 +173,13 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(
         page.getByText("Check the schema").filter({ visible: true }).first(),
       ).toBeVisible();
+      // The scripted helpers go on after the thread opens (Working, Waiting for you, Closed, on the mock's own timers), and the held
+      // subagent's row comes in after the thread does, so a still taken at any one moment shows the state of that moment. Wait for
+      // the end: the two scripted rows Closed, which no timer moves again, and the held one Working, which waits for a release.
+      const states = page.locator('[data-slot="subagent-state"]').filter({ visible: true });
+      await expect(states).toHaveCount(3, { timeout: 30_000 });
+      await expect(states.filter({ hasText: /^Closed$/ })).toHaveCount(2, { timeout: 30_000 });
+      await expect(states.filter({ hasText: /^Working$/ })).toHaveCount(1);
       await shot(page, "sessions-rail");
     });
   });

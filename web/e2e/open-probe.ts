@@ -45,8 +45,8 @@ const USER_MESSAGE = '[data-slot="user-message"]';
 const TURN = '[data-slot="user-message"], [data-slot="agent-turn"]';
 
 /** Starts the page side in every document the page loads. Call it before the navigation. */
-export function installProbe(page: Page): Promise<void> {
-  return page.addInitScript(
+export async function installProbe(page: Page): Promise<void> {
+  await page.addInitScript(
     ({ viewport, userMessage, turn }) => {
       const data: ProbeData = {
         origin: performance.timeOrigin,

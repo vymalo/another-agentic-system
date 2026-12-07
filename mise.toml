@@ -8,7 +8,7 @@
 # workflow installs with `rustup toolchain install`.
 rust = { version = "1.98.1", profile = "minimal", components = "rustfmt,clippy" }
 # setup-node's `node-version` in every workflow: CI names only the major.
-node = "24"
+node = "26"
 # The `packageManager` of web/package.json and apps/tauri/package.json (pnpm/action-setup reads it).
 "aqua:pnpm/pnpm" = "10.33.0"
 # orchestrator.yml and desktop.yml run EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa,

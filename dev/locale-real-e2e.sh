@@ -41,14 +41,14 @@
 #   TIMEOUT         120    seconds to wait for a thread to stop
 #
 # The run body is **the web's own**: `forwardedProps` is built by `web/scripts/run-forwarded-props.mjs`, which
-# imports `web/src/features/locale/lib/locale.ts` as it stands (Node 24 type stripping), so the tag this scenario
+# imports `web/src/features/locale/lib/locale.ts` as it stands (Node 26 type stripping), so the tag this scenario
 # proves on the real chat is the one the browser sends and not a hand-written copy of it. The script also checks
 # that builder directly: the four interface tags come out under `vymalo.locale`, and a tag it refuses comes out as
 # no member at all.
 #
 # It EMPTIES the request journal of `mock-model` first, so run it on a stack you are not in the middle of another
 # scenario on. Needs node, curl and jq (and python3 for a v7 UUID; /proc or uuidgen, which make a v4, are the fallback). CI runs it in .github/workflows/coder-e2e.yml,
-# through dev/e2e-all.sh, with Node 24 from `actions/setup-node`.
+# through dev/e2e-all.sh, with Node 26 from `actions/setup-node`.
 set -eu
 
 base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
