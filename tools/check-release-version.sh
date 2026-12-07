@@ -28,13 +28,18 @@ config="$root/release-please-config.json"
 manifest=$(sed -n 's/^ *"\." *: *"\([^"]*\)".*$/\1/p' "$root/.release-please-manifest.json")
 [ -n "$manifest" ] || bad ".release-please-manifest.json has no version for the package '.'"
 
-for f in apps/tauri/src-tauri/Cargo.toml apps/tauri/package.json apps/tauri/src-tauri/tauri.conf.json deploy/chart/Chart.yaml; do
+for f in apps/tauri/src-tauri/Cargo.toml apps/tauri/src-tauri/Cargo.lock apps/tauri/package.json apps/tauri/src-tauri/tauri.conf.json deploy/chart/Chart.yaml; do
   grep -q "\"path\": \"$f\"" "$config" || bad "release-please-config.json does not list $f in extra-files"
 done
 
 # The Tauri app.
 cargo=$(sed -n "s/^version = \"\($semver\)\" # x-release-please-version\$/\1/p" "$root/apps/tauri/src-tauri/Cargo.toml")
 [ -n "$cargo" ] || bad "apps/tauri/src-tauri/Cargo.toml has no 'version = \"X.Y.Z\" # x-release-please-version' line"
+# Cargo.lock records the app's own package; `--locked` refuses a stale version (the v0.25.1 to v0.29.1 desktop releases failed on it).
+# release-please moves it by the `toml` jsonpath `$.package[?(@.name=='another-agentic-desktop')].version`.
+lock=$(sed -n "/^name = \"another-agentic-desktop\"\$/{n;s/^version = \"\($semver\)\"\$/\1/p;}" "$root/apps/tauri/src-tauri/Cargo.lock")
+[ -n "$lock" ] || bad "apps/tauri/src-tauri/Cargo.lock has no package another-agentic-desktop with a version"
+grep -q "\$.package\[?(@.name=='another-agentic-desktop')\].version" "$config" || bad "release-please-config.json does not move the another-agentic-desktop version in Cargo.lock"
 pkg=$(sed -n "s/^  \"version\": \"\($semver\)\",\$/\1/p" "$root/apps/tauri/package.json")
 [ -n "$pkg" ] || bad "apps/tauri/package.json has no top-level \"version\""
 conf=$(sed -n "s/^  \"version\": \"\($semver\)\",\$/\1/p" "$root/apps/tauri/src-tauri/tauri.conf.json")
@@ -49,7 +54,7 @@ ca=$(sed -n "s/^appVersion: \"\($semver\)\" # x-release-please-version\$/\1/p" "
 [ -n "$cv" ] || bad "deploy/chart/Chart.yaml has no 'version: X.Y.Z # x-release-please-version' line"
 [ -n "$ca" ] || bad "deploy/chart/Chart.yaml has no 'appVersion: \"X.Y.Z\" # x-release-please-version' line"
 
-versions="manifest=$manifest tauri.cargo=$cargo tauri.package=$pkg tauri.conf=$conf chart.version=$cv chart.appVersion=$ca"
+versions="manifest=$manifest tauri.cargo=$cargo tauri.lock=$lock tauri.package=$pkg tauri.conf=$conf chart.version=$cv chart.appVersion=$ca"
 if [ -n "$want" ]; then
   for kv in $versions; do
     [ "${kv#*=}" = "$want" ] || bad "${kv%%=*} is '${kv#*=}', not '$want'"
