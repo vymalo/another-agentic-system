@@ -863,6 +863,7 @@ services:
       # git-server makes the repository, empty, on first use). Unset, `create_repository` is off.
       CREATE_REPO_OWNERS: scratch
       # The mounted folder below: what the coder says and offers, read at startup. Unset, it would use the copy in the image.
+      ADAM_PROFILE: coder # adam-agent's coder profile (adam-rs ADR 0109): the image's default profile is chat
       ADAM_AGENT_DIR: /etc/adam/agent
       # Development only. Every message the orchestrator sends carries the address of the thread's own tools
       # (`thread-tools/v1`, THREAD_TOOLS_URL: http://orchestrator:8080), and that is an MCP server over plain http on
