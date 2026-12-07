@@ -40,6 +40,24 @@ async function resetMock() {
   await fetch(`${MOCK_URL}/__mock/reset`, { method: "POST" });
 }
 
+/**
+ * Scrolls the transcript so that an element is at its top, once the element has stopped moving. An image takes its height when it
+ * decodes, and a text above it can wrap one line later: a scroll to the place the element has at that moment lands a pixel or four
+ * from where the next draw's lands, and a still of it is not the same twice. The page-side function takes no closure.
+ */
+async function scrollToStart(el: Element): Promise<void> {
+  const viewport = el.closest('[data-slot="aui_thread-viewport"]');
+  let last = Number.NaN;
+  let same = 0;
+  for (let frame = 0; frame < 600 && same < 30; frame += 1) {
+    await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    const at = el.getBoundingClientRect().top + (viewport?.scrollTop ?? 0);
+    same = at === last ? same + 1 : 0;
+    last = at;
+  }
+  el.scrollIntoView({ block: "start" });
+}
+
 async function shot(page: Page, name: string, { hovering = false, full = false } = {}) {
   const device = test.info().project.name;
   const dark = await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches);
@@ -69,6 +87,24 @@ async function shot(page: Page, name: string, { hovering = false, full = false }
     await new Promise((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve(null))),
     );
+  });
+  // The transcript is still settling after a scroll to a card or a picture: an image takes its height when it decodes, and the
+  // scroll position follows by a pixel or four, a different one in each draw. Wait until the transcript's scroll position and
+  // the heights of the page have been the same for thirty frames in a row.
+  await page.evaluate(async () => {
+    const viewport = document.querySelector('[data-slot="aui_thread-viewport"]');
+    let last = "";
+    let same = 0;
+    for (let frame = 0; frame < 600 && same < 30; frame += 1) {
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+      const key = [
+        viewport?.scrollTop,
+        viewport?.scrollHeight,
+        document.documentElement.scrollHeight,
+      ].join();
+      same = key === last ? same + 1 : 0;
+      last = key;
+    }
   });
   await page.waitForTimeout(250);
   // A scroll position is fractional when the content's height is, and a glyph drawn at a fractional offset is one
@@ -341,10 +377,7 @@ for (const scheme of ["light", "dark"] as const) {
       // the chat holds the surface and the answer; the sentences said before each tool call are not there
       await expect(conversation(page).locator('[data-slot="agent-message"]')).toHaveCount(1);
       // from the top of the turn: its line, the surface, the answer
-      await conversation(page)
-        .locator('[data-slot="turn-header"]')
-        .first()
-        .evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await conversation(page).locator('[data-slot="turn-header"]').first().evaluate(scrollToStart);
       await shot(page, "working");
       // the sheet of a phone covers the chat, so the still is of the panel on both devices
       const tab = await showActivity(page);
@@ -445,9 +478,7 @@ for (const scheme of ["light", "dark"] as const) {
         .poll(() => picture.evaluate((el) => (el as HTMLImageElement).naturalWidth))
         .toBeGreaterThan(0);
       // the answer's words at the top of the column, the three cards under them
-      await page
-        .getByText("I made three files")
-        .evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await page.getByText("I made three files").evaluate(scrollToStart);
       await shot(page, "files");
       // the Sources panel lists the same files, each with a download
       if ((await panelToggle(page).getAttribute("aria-expanded")) !== "true") {
@@ -466,9 +497,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expect
         .poll(() => placed.evaluate((el) => (el as HTMLImageElement).naturalWidth))
         .toBeGreaterThan(0);
-      await page
-        .getByText("I drew the chart of the results")
-        .evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await page.getByText("I drew the chart of the results").evaluate(scrollToStart);
       await shot(page, "file-image");
     });
 
@@ -1445,9 +1474,7 @@ for (const scheme of ["light", "dark"] as const) {
         await panelTab(page, "Sources").click();
         await expect(panel(page).getByRole("region", { name: "Files" })).toBeVisible();
       }
-      await page
-        .getByText("I checked the matches feature")
-        .evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await page.getByText("I checked the matches feature").evaluate(scrollToStart);
       // the chat scrolls, not the page: `scrollIntoView` moves every scrollable ancestor
       await page.evaluate(() => document.scrollingElement?.scrollTo(0, 0));
       await shot(page, "inline-images");

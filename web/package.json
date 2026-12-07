@@ -6,7 +6,7 @@
   "type": "module",
   "packageManager": "pnpm@10.33.0",
   "engines": {
-    "node": ">=22.19"
+    "node": ">=26"
   },
   "scripts": {
     "gen:api": "node scripts/gen-api.mjs",
@@ -79,12 +79,12 @@
     "@axe-core/playwright": "4.13.0",
     "@biomejs/biome": "2.5.14",
     "@cratestack/cli": "0.23.1",
-    "@playwright/test": "1.56.1",
+    "@playwright/test": "1.60.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "~16.3.3",
     "@types/hast": "3.0.5",
     "@types/katex": "0.16.8",
-    "@types/node": "^22.20.4",
+    "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

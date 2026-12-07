@@ -26,7 +26,7 @@ Read the seven invariants in [`CLAUDE.md`](CLAUDE.md) before you change code. In
 ## Set up, build and test
 
 You need three tools. Rust builds the orchestrator, which pins its toolchain in `orchestrator/rust-toolchain.toml`.
-Node 24 with pnpm builds the web. Docker with Compose v2 runs the local stack. A Postgres 16 is optional: database tests skip without one.
+Node 26 with pnpm builds the web. Docker with Compose v2 runs the local stack. A Postgres 16 is optional: database tests skip without one.
 
 ```sh
 git config core.hooksPath .githooks       # once per clone: local Conventional Commits hook

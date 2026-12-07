@@ -9,8 +9,8 @@
 #   plain request in the mock's journal. It does not check the signature (the unit and integration tests of the orchestrator
 #   do), and it refuses a call that is not signed. A signed STREAM (a body over 4 KiB) is answered 501: no scenario sends one.
 #
-# node:24-alpine3.23 and its digest: the base of dev/mock-oidc/Dockerfile. openssl comes from Alpine's own repository.
-FROM node:24-alpine3.23@sha256:9ec4a2e289874ed0d722e1772ec2de45d2801541db8612f3638b26f128c69ac2
+# node:26-alpine3.23 and its digest: the base of dev/mock-oidc/Dockerfile. openssl comes from Alpine's own repository.
+FROM node:26-alpine3.23@sha256:b8c56f4bf34a261b6f580d6b0bc56cee3bd0271208a8457935d47d5778b411cc
 RUN apk add --no-cache openssl
 WORKDIR /app
 COPY server.mjs cbor.mjs init-leaf.sh ./

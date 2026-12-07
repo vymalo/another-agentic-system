@@ -41,7 +41,7 @@ sequenceDiagram
   K->>D: three pods, the primary streams to two replicas
   K->>P: two PgBouncer pods, transaction, max_prepared_statements 200
   S->>D: a sampler: pg_stat_activity every 20 ms
-  S->>O: the chart's ConfigMap (two lines changed), Service, claim, Deployment
+  S->>O: the chart's ConfigMap (two lines changed), ServiceAccount, Service, claim, Deployment
   O->>D: directUrl: the migrations (sqlx's session lock) and the LISTEN connection
   O->>P: url: the request pool, the dispatcher, the NOTIFYs
   P->>D: server connections as the role orchestrator
