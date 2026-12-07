@@ -6,7 +6,8 @@ FROM node:26-trixie-slim AS base
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
     NEXT_TELEMETRY_DISABLED=1
-RUN corepack enable
+# Node 25 and later no longer ship corepack: install the pinned release, then enable it (pnpm comes from `packageManager`).
+RUN npm install --global --no-audit --no-fund corepack@0.37.0 && corepack enable
 
 FROM base AS deps
 WORKDIR /app/web
