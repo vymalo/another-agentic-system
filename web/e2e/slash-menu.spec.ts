@@ -149,6 +149,9 @@ test("one / lists the agent's commands and the person's prompts, and a pick of e
   // a pick of the prompt opens its form, as it did before (here on the same new chat)
   await page.goto("/");
   await box(page).fill("/rev");
+  // both halves: the agent's commands come with the page's own request, the prompts with theirs, and an ArrowDown that comes
+  // before the commands moves from a list that then gets a row above it
+  await expect(commandRows(page)).toHaveCount(1);
   await expect(promptRows(page)).toHaveCount(1);
   await page.keyboard.press("ArrowDown");
   await expect(promptRows(page).nth(0)).toHaveAttribute("aria-selected", "true");
