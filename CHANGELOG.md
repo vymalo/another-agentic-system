@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.26.0](https://github.com/vymalo/another-agentic-system/compare/v0.25.1...v0.26.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* **embed:** `orch-agent-adam` has no default feature; a consumer of `LocalAgents` enables `server`. `LocalAgents::sqlite` is gone.
+* **agent-adam:** `orch-agent-adam` has no default feature; a consumer of `LocalAgents` enables `server`. `LocalAgents::sqlite` is gone.
+
+### Features
+
+* **agent-adam:** the embedded build drives adam's engine ([#889](https://github.com/vymalo/another-agentic-system/issues/889)) ([304b8d8](https://github.com/vymalo/another-agentic-system/commit/304b8d81aac965bff00f044b550563306d1c8d7c))
+* **embed:** a message carries the person's model pick, and the live stream shows reasoning ([#890](https://github.com/vymalo/another-agentic-system/issues/890)) ([1044e47](https://github.com/vymalo/another-agentic-system/commit/1044e47d17b6df98c7aa2f3536b8d4409fa5f7c6))
+
 ## [0.25.1](https://github.com/vymalo/another-agentic-system/compare/v0.25.0...v0.25.1) (2026-12-06)
 
 
