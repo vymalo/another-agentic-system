@@ -30,7 +30,7 @@
         {
           "type": "toml",
           "path": "apps/tauri/src-tauri/Cargo.lock",
-          "jsonpath": "$.package[?(@.name=='another-agentic-desktop')].version"
+          "jsonpath": "$.package[?(@.name.value=='another-agentic-desktop')].version"
         },
         {
           "type": "json",

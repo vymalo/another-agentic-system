@@ -36,10 +36,10 @@ done
 cargo=$(sed -n "s/^version = \"\($semver\)\" # x-release-please-version\$/\1/p" "$root/apps/tauri/src-tauri/Cargo.toml")
 [ -n "$cargo" ] || bad "apps/tauri/src-tauri/Cargo.toml has no 'version = \"X.Y.Z\" # x-release-please-version' line"
 # Cargo.lock records the app's own package; `--locked` refuses a stale version (the v0.25.1 to v0.29.1 desktop releases failed on it).
-# release-please moves it by the `toml` jsonpath `$.package[?(@.name=='another-agentic-desktop')].version`.
+# release-please moves it by the `toml` jsonpath (`.name.value`: release-please tags each parsed value with its offsets, so `.name` is an object) `$.package[?(@.name.value=='another-agentic-desktop')].version`.
 lock=$(sed -n "/^name = \"another-agentic-desktop\"\$/{n;s/^version = \"\($semver\)\"\$/\1/p;}" "$root/apps/tauri/src-tauri/Cargo.lock")
 [ -n "$lock" ] || bad "apps/tauri/src-tauri/Cargo.lock has no package another-agentic-desktop with a version"
-grep -q "\$.package\[?(@.name=='another-agentic-desktop')\].version" "$config" || bad "release-please-config.json does not move the another-agentic-desktop version in Cargo.lock"
+grep -q "\$.package\[?(@.name.value=='another-agentic-desktop')\].version" "$config" || bad "release-please-config.json does not move the another-agentic-desktop version in Cargo.lock"
 pkg=$(sed -n "s/^  \"version\": \"\($semver\)\",\$/\1/p" "$root/apps/tauri/package.json")
 [ -n "$pkg" ] || bad "apps/tauri/package.json has no top-level \"version\""
 conf=$(sed -n "s/^  \"version\": \"\($semver\)\",\$/\1/p" "$root/apps/tauri/src-tauri/tauri.conf.json")
