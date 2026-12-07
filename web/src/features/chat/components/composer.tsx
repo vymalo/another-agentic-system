@@ -16,6 +16,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { SendError } from "@/features/chat/lib/agui/thread-agent";
 import type { JobView, SendMode } from "@/features/chat/lib/agui/vymalo";
+import { isTextSet, readSet } from "@/features/chat/lib/questions/set";
 import { modeOfKey, stopRoundHint } from "@/features/chat/lib/send";
 import type { AgentCommand } from "@/features/commands/lib/commands";
 import { MentionChips } from "@/features/mentions/components/mention-chips";
@@ -28,6 +29,7 @@ import { useSlashMenu } from "@/features/slash/hooks/use-slash-menu";
 import type { ApiAgent, ThreadState } from "@/lib/api/types";
 import { isActive, isTerminal } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
+import { QuestionsHost } from "./questions/questions-host";
 import { SendSplit } from "./send-split";
 
 type Props = {
@@ -163,13 +165,19 @@ export function Composer({
   const blocked = state === "blocked";
   // A thread never locks (ADR 0020): the box is always there. What the agent says next is
   // the placeholder's business, not a reason to disable it.
-  const placeholder = isNew
-    ? "Describe a task for the agent…"
-    : blocked
-      ? "Reply…"
-      : state === "failed" || state === "cancelled"
-        ? "Tell the agent how to go on…"
-        : "Send a follow-up…";
+  // A set of the agent's own is answered in the stepper above the box: its answer is `{askId, answers}` for the questions it
+  // names, which words in the box cannot be. The one `text` question of a wait with no set is the box's as well.
+  const asked = readSet(interrupts[0]?.metadata);
+  const stepperOnly = asked !== undefined && !isTextSet(asked);
+  const placeholder = stepperOnly
+    ? "Answer the questions above, or choose Not now"
+    : isNew
+      ? "Describe a task for the agent…"
+      : blocked
+        ? "Reply…"
+        : state === "failed" || state === "cancelled"
+          ? "Tell the agent how to go on…"
+          : "Send a follow-up…";
 
   // While the agent works (and does not wait for an answer) a message goes out with how it is
   // delivered; the runtime's own send would be a 409 on an open run.
@@ -231,6 +239,10 @@ export function Composer({
       // a submit that is not a key we read (Ctrl+Enter): the same as Send
       e.preventDefault();
       sendWhileWorking("steer");
+      return;
+    }
+    if (stepperOnly) {
+      e.preventDefault();
       return;
     }
     if (interrupts.length === 0) {
@@ -303,6 +315,7 @@ export function Composer({
           {slashMenu.prompts.notice.text}
         </InlineStatus>
       ) : null}
+      <QuestionsHost interrupts={interrupts} waiting={blocked} />
       <ComposerPrimitive.Root
         onSubmit={answerInterrupt}
         data-slot="composer"
@@ -337,6 +350,7 @@ export function Composer({
           {...slashMenu.comboboxProps}
           className="max-h-60 min-h-11 w-full min-w-0 resize-none bg-transparent px-3 pt-2 pb-1 text-base leading-6 outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
           aria-label="Message"
+          disabled={stepperOnly}
           placeholder={placeholder}
           rows={1}
           maxRows={8}

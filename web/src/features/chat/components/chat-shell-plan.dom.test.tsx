@@ -132,7 +132,7 @@ describe("a plan across threads, in the app", { timeout: 90_000 }, () => {
     expect(said()).toEqual([]);
 
     // the person answers, and the plan is sent again: that is announced, once
-    const box = screen.getByRole("textbox");
+    const box = screen.getByLabelText("Message");
     fireEvent.change(box, { target: { value: "ok go ahead" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(plans()).toHaveLength(2), { timeout: 30_000 });
