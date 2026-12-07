@@ -33,7 +33,7 @@ data:
   {{- end }}
   {{- if and .Values.browser.enabled .Values.browser.chatSubagent }}
   # The browser agent as a remote sub-agent (ADR 0057, `browser.chatSubagent`): a tool `browser` whose work happens on the browser's A2A
-  # endpoint, with the browser's bearer from this pod's environment; its screenshots become files of the chat's run (`files: true`).
+  # endpoint, with the browser's bearer from this pod's environment; its answer is words only (a screenshot stays in the browser's run, adam-rs ADR 0089 C4).
   subagent-browser.md: |
     {{- include "agentic.browserAgent.chatSubagent" . | nindent 4 }}
   {{- end }}

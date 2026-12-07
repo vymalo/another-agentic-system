@@ -913,8 +913,8 @@ browser:
   # refuse: for example `[{to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ai}}}], ports: [{port: 4000, protocol: TCP}]}]`.
   extraEgress: []
   # The chat agent's remote sub-agent `browser` (adam-rs `a2a:`, files/browser/chat-subagent.md; ADR 0057, amended 2026-10-09): a tool of
-  # the chat whose work is a task of the browser agent, at its Service, with its bearer; the screenshots it takes become files of the
-  # chat's run (`files: true`, adam-rs ADR 0033), so a person who asks the chat gets them. The Service is plain http, so the chat gets
+  # the chat whose work is a task of the browser agent, at its Service, with its bearer; its answer is words only: a screenshot it takes
+  # stays in the browser's run and the chat's model gets a line describing it (adam-rs ADR 0089 C4). The Service is plain http, so the chat gets
   # A2A_ALLOW_INSECURE_REMOTES=true (since adam-rs 0bfea49) and the browser's NetworkPolicy admits the chat besides the orchestrator.
   # Needs browser.enabled, chat.enabled and the browser's bearer (externalSecrets.agentTokens), or the render fails. The chat reads a
   # remote task every 60 s (adam's default, no setting for it), so its answer comes about a minute after it asks.
