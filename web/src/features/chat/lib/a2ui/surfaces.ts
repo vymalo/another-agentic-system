@@ -224,3 +224,42 @@ export function answeredAfter(messages: readonly Message[], messageId: string): 
     .slice(at + 1)
     .some((m) => m.role === "user" || m.content.some((p) => p.type === "data" && p.name === name));
 }
+
+/** Whether a component of a surface asks the person something: a `Choices`, or a `Button` that sends a named action. */
+function asks(c: unknown): boolean {
+  if (!isRecord(c)) return false;
+  if (c.component === "Choices") return true;
+  if (c.component !== "Button" || !isRecord(c.action)) return false;
+  const event = isRecord(c.action.event) ? c.action.event : undefined;
+  return typeof event?.name === "string" && event.name !== "";
+}
+
+/**
+ * Whether the agent asks on a surface drawn since the person last acted: a surface of the newest messages, after the
+ * person's last message or action, holds a `Choices` or a `Button` with an action. The wait is then answered on that
+ * surface (or in words, in the box), so the page draws no stand-in question of its own for it.
+ */
+export function surfaceAsks(messages: readonly Message[]): boolean {
+  const surface = activityPartName(ACTIVITY.surface);
+  const action = activityPartName(ACTIVITY.action);
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (!message || message.role === "user") return false;
+    // newest first: an action after a surface in the same message answers it
+    for (let j = message.content.length - 1; j >= 0; j--) {
+      const part = message.content[j];
+      if (part?.type !== "data") continue;
+      if (part.name === action) return false;
+      if (part.name !== surface || !isRecord(part.data)) continue;
+      const operations = part.data.a2ui_operations;
+      if (!Array.isArray(operations)) continue;
+      for (const op of operations) {
+        const update = isRecord(op) ? op.updateComponents : undefined;
+        if (isRecord(update) && Array.isArray(update.components) && update.components.some(asks)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}

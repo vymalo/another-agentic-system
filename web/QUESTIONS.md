@@ -26,6 +26,9 @@ set is `metadata["vymalo.questions"]` of the interrupt. The page draws what the 
   person sees in the thread is the answers in words.
 - **The message box.** For a set of the agent's own, the box is off: words cannot answer questions by name. A wait with no set
   arrives as one required `text` question. The stepper draws it, and the box answers it too, as it always did.
+- **A surface that asks.** When the agent asks on a surface of its own (a `Choices` or a button with an action), that surface
+  is the question. The stepper does not draw the stand-in `text` question, which would cover the surface. The box still
+  answers in words (`surfaceAsks` in `lib/a2ui/surfaces.ts`).
 - **Files.** A `file` question lists the files the thread already keeps, narrowed to the types it allows. The page has no
   upload yet.
 - **Not built.** The helper on an option (`explore`, **Dig deeper**), which the orchestrator drops for now. The person's note

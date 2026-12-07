@@ -160,6 +160,18 @@ test("a wait with no set is one text question, answered in the stepper or in the
   await expect(conversation(page)).toContainText("answered: main");
 });
 
+test("a wait a surface asks has no stand-in question: the surface answers it, or the box", async ({
+  page,
+}) => {
+  await startThread(page, "choices now", "Reviewer");
+  await expect(
+    conversation(page).getByRole("region", { name: "Interface from reviewer" }),
+  ).toBeVisible();
+  await expect(badge(page)).toHaveText("Your turn");
+  await expect(stepper(page)).toHaveCount(0);
+  await expect(page.getByLabel("Message", { exact: true })).toBeEnabled();
+});
+
 test("the stepper has no serious accessibility violation in the dark scheme", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await startThread(page, ASK);

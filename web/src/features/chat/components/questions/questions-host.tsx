@@ -1,14 +1,21 @@
 "use client";
 
+import { useAuiState } from "@assistant-ui/react";
 import type { AgUiInterrupt } from "@assistant-ui/react-ag-ui";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
-import { readSet } from "@/features/chat/lib/questions/set";
+import { surfaceAsks } from "@/features/chat/lib/a2ui/surfaces";
+import { isTextSet, readSet } from "@/features/chat/lib/questions/set";
 import { type Ask, QuestionStepper } from "./question-stepper";
 
-/** The set the interrupts carry, or undefined when they carry none this build reads (then the box answers). */
-function askOf(interrupts: readonly AgUiInterrupt[]): Ask | undefined {
+/**
+ * The set the interrupts carry, or undefined when they carry none this build reads (then the box answers). The one `text`
+ * question of a wait with no set is not drawn while a surface of the agent asks: that surface is the question, and the box
+ * still answers in words.
+ */
+function askOf(interrupts: readonly AgUiInterrupt[], onSurface: boolean): Ask | undefined {
   const set = readSet(interrupts[0]?.metadata);
-  return set ? { set, ids: interrupts.map((i) => i.id) } : undefined;
+  if (!set || (onSurface && isTextSet(set))) return undefined;
+  return { set, ids: interrupts.map((i) => i.id) };
 }
 
 /**
@@ -23,10 +30,13 @@ export function QuestionsHost({
   interrupts: readonly AgUiInterrupt[];
   waiting: boolean;
 }): ReactNode {
-  const live = useMemo(() => askOf(interrupts), [interrupts]);
+  const onSurface = useAuiState((s) => surfaceAsks(s.thread.messages));
+  const live = useMemo(() => askOf(interrupts, onSurface), [interrupts, onSurface]);
   const [held, setHeld] = useState<Ask | undefined>(live);
   // the set the thread waits on now is the one to hold (state derived while rendering, as React documents)
   if (live && live.set.askId !== held?.set.askId) setHeld(live);
+  // a held stand-in question gives way as well, once the surface that asks has arrived
+  if (onSurface && held && isTextSet(held.set)) setHeld(undefined);
   const release = useCallback(() => setHeld(undefined), []);
   const ask = live ?? (waiting ? held : undefined);
   return ask ? <QuestionStepper key={ask.set.askId} ask={ask} onSent={release} /> : null;
