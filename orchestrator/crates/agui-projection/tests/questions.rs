@@ -7,7 +7,7 @@ mod support;
 
 use orch_agui_projection::{Audience, Frame, Projector, ThreadView};
 use orch_agui_proto::testkit::assert_conforms;
-use orch_agui_proto::{RunFinishedOutcome, Event as Agui};
+use orch_agui_proto::{Event as Agui, RunFinishedOutcome};
 use orch_core::{
     Actor, AgentId, AgentStatus, AgentStatusData, Event, EventBody, GatePolicy, QuestionsAskedData,
     ThreadState, ThreadStateData, Timestamp, UserId, UserMessageData,
@@ -120,7 +120,10 @@ fn the_interrupt_carries_the_set_and_a_schema_generated_from_it() {
     let text = schema.to_string();
     assert!(text.contains("Which venue?"), "{text}");
     assert!(text.contains("Why I ask"), "{text}");
-    assert!(!text.contains("\"required\":[\"text\"]"), "the {{text}} schema is gone");
+    assert!(
+        !text.contains("\"required\":[\"text\"]"),
+        "the {{text}} schema is gone"
+    );
 }
 
 #[test]

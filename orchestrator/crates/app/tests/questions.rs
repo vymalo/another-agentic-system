@@ -102,7 +102,10 @@ async fn a_broken_answer_is_refused_with_the_contracts_code() {
     let me = person("alice@example.com");
     let s = set(&["text/plain"]);
     let ok = |extra: Value| {
-        let mut answers = vec![json!({"id": "venue", "choices": ["a"]}), json!({"id": "budget", "value": "50"})];
+        let mut answers = vec![
+            json!({"id": "venue", "choices": ["a"]}),
+            json!({"id": "budget", "value": "50"}),
+        ];
         if let Value::Array(more) = extra {
             answers.extend(more);
         }
@@ -113,7 +116,13 @@ async fn a_broken_answer_is_refused_with_the_contracts_code() {
         AnswerCode::NotPending
     );
     assert_eq!(
-        code(&app, &me, &s, json!({"askId": "ask-1", "answers": [{"id": "venue", "choices": ["a"]}]})).await,
+        code(
+            &app,
+            &me,
+            &s,
+            json!({"askId": "ask-1", "answers": [{"id": "venue", "choices": ["a"]}]})
+        )
+        .await,
         AnswerCode::MissingRequired
     );
     assert_eq!(
@@ -152,7 +161,13 @@ async fn a_broken_answer_is_refused_with_the_contracts_code() {
     // a file of no thread of the person's
     let never = format!("file-{}-{}", thread(), "e".repeat(64));
     assert_eq!(
-        code(&app, &me, &s, ok(json!([{"id": "guests", "files": [never]}]))).await,
+        code(
+            &app,
+            &me,
+            &s,
+            ok(json!([{"id": "guests", "files": [never]}]))
+        )
+        .await,
         AnswerCode::FileNotInThread
     );
     // and one that is good passes, with no file part
@@ -169,9 +184,14 @@ async fn not_now_passes_and_a_file_is_read_from_the_persons_own_files_and_its_ty
     let app = app_over(&w);
     let me = person("alice@example.com");
     let s = set(&["image/*"]);
-    app.check_answers(&me, thread(), &s, &answers(json!({"askId": "ask-1", "skipped": true})))
-        .await
-        .unwrap();
+    app.check_answers(
+        &me,
+        thread(),
+        &s,
+        &answers(json!({"askId": "ask-1", "skipped": true})),
+    )
+    .await
+    .unwrap();
     let kept = app
         .store_person_file(&me, thread(), Some("notes.txt"), Some("text/plain"), NOTE)
         .await
@@ -180,7 +200,10 @@ async fn not_now_passes_and_a_file_is_read_from_the_persons_own_files_and_its_ty
         {"id": "venue", "choices": ["a"]}, {"id": "budget", "value": "50"},
         {"id": "guests", "files": [kept.id.to_string()]}]});
     // a text file where only images are asked for
-    assert_eq!(code(&app, &me, &s, with_file.clone()).await, AnswerCode::WrongType);
+    assert_eq!(
+        code(&app, &me, &s, with_file.clone()).await,
+        AnswerCode::WrongType
+    );
     // the type that is asked for: the file part is what the store keeps of it
     let parts = app
         .check_answers(&me, thread(), &set(&["text/*"]), &answers(with_file))

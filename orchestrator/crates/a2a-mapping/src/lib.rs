@@ -2864,7 +2864,10 @@ mod tests {
             .iter()
             .position(|e| matches!(e.update, Some(AgentUpdate::Status { .. })))
             .expect("the status");
-        assert!(at < status, "the set is read before the status makes the interrupt");
+        assert!(
+            at < status,
+            "the set is read before the status makes the interrupt"
+        );
     }
 
     #[test]
@@ -2891,7 +2894,8 @@ mod tests {
     #[test]
     fn a_set_on_a_status_that_is_not_input_required_is_not_read() {
         let message = questions_message("m-q3", a_set());
-        let envs = ok(StreamMapper::default().map(status_update(TaskState::Working, Some(message))));
+        let envs =
+            ok(StreamMapper::default().map(status_update(TaskState::Working, Some(message))));
         assert!(
             !envs
                 .iter()

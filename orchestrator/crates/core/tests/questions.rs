@@ -36,9 +36,12 @@ fn message(text: &str, id: &str, parts: Vec<MessagePart>) -> Input {
 }
 
 fn started() -> Snapshot {
-    start_thread(GatePolicy::default(), &message("book the offsite", "m-1", vec![]))
-        .unwrap()
-        .0
+    start_thread(
+        GatePolicy::default(),
+        &message("book the offsite", "m-1", vec![]),
+    )
+    .unwrap()
+    .0
 }
 
 fn set_json() -> serde_json::Value {
@@ -160,7 +163,10 @@ fn the_answer_is_recorded_before_the_message_that_carries_it() {
     let EventBody::UserMessage(said) = logged[1] else {
         panic!()
     };
-    assert!(said.parts.is_empty(), "the answer is not repeated in the message");
+    assert!(
+        said.parts.is_empty(),
+        "the answer is not repeated in the message"
+    );
     let delegated = cmds
         .iter()
         .find_map(|c| match c {
