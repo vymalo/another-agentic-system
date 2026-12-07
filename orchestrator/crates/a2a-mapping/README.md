@@ -30,6 +30,10 @@ The status message of an `input-required` task may hold a data part of `applicat
 one `AgentUpdate::QuestionsAsked`, before the status, under `Task("a2a:<task>:status-msg:<message>:questions")`. A set
 that does not parse or breaks a rule maps to nothing: the status's words are then the one `text` question.
 
+A2A carries a data part as a protobuf `Struct`, whose numbers are doubles, so an agent's `"v": 1` can arrive as `1.0`
+(adam-rs v0.25.0 sends it so, *verified 2026-12-07*). Every whole double of the set is read back as an integer before
+the set is checked; a number with a fraction is left as it is.
+
 ## The full description
 
 The owner keeps the full text of this page in a private context repository.
