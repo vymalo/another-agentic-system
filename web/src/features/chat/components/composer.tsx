@@ -14,6 +14,7 @@ import { Hint } from "@/components/hint";
 import { InlineStatus } from "@/components/inline-status";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { asksByInterface } from "@/features/chat/lib/a2ui/surfaces";
 import { SendError } from "@/features/chat/lib/agui/thread-agent";
 import type { JobView, SendMode } from "@/features/chat/lib/agui/vymalo";
 import { isTextSet, readSet } from "@/features/chat/lib/questions/set";
@@ -169,6 +170,9 @@ export function Composer({
   // names, which words in the box cannot be. The one `text` question of a wait with no set is the box's as well.
   const asked = readSet(interrupts[0]?.metadata);
   const stepperOnly = asked !== undefined && !isTextSet(asked);
+  // A wait with no set of its own, under an interface the agent drew: the interface is the question, and the box answers as before.
+  const byInterface = useAuiState((s) => asksByInterface(s.thread.messages));
+  const quiet = byInterface && asked !== undefined && isTextSet(asked);
   const placeholder = stepperOnly
     ? "Answer the questions above, or choose Not now"
     : isNew
@@ -315,7 +319,7 @@ export function Composer({
           {slashMenu.prompts.notice.text}
         </InlineStatus>
       ) : null}
-      <QuestionsHost interrupts={interrupts} waiting={blocked} />
+      <QuestionsHost interrupts={interrupts} waiting={blocked} quiet={quiet} />
       <ComposerPrimitive.Root
         onSubmit={answerInterrupt}
         data-slot="composer"
