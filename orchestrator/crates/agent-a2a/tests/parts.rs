@@ -10,7 +10,8 @@ use std::time::Duration;
 use futures::StreamExt;
 use orch_agent_a2a::{A2aAgentClient, A2aConfig};
 use orch_core::{
-    AgentTaskState, Classify, ErrorClass, FILE_REFS_EXTENSION, STEER_EXTENSION, ThreadId,
+    AgentTaskState, Classify, ErrorClass, FILE_REFS_EXTENSION, QUESTIONS_EXTENSION,
+    STEER_EXTENSION, ThreadId,
 };
 use orch_ports::{
     AgentClient, AgentEndpoint, AgentError, AgentStream, FileId, SendContent, SendData, SendFile,
@@ -179,6 +180,40 @@ async fn a_data_part_needs_the_type_in_the_input_modes_and_no_extension() {
         call.parts[1]["data"],
         json!({"pages": ["https://example.com/a"]})
     );
+}
+
+fn answer() -> SendData {
+    SendData {
+        media_type: orch_core::QUESTIONS_ANSWER_MEDIA_TYPE.to_owned(),
+        data: json!({"askId": "ask-1", "answers": [{"id": "db", "choices": ["pg"]}]}),
+    }
+}
+
+#[tokio::test]
+async fn the_answer_to_a_set_goes_to_a_card_that_lists_questions_v1_whatever_its_input_modes() {
+    // questions/v1, section 6: the answer is a data part of its own type, and the extension is the
+    // agreement; adam-rs's coder lists the extension and only common types as its input modes.
+    let fake = agent(&[QUESTIONS_EXTENSION], &["text/plain", "application/json"]).await;
+    let mut req = request(&fake.endpoint("coder", None), "x");
+    req.data = vec![answer()];
+
+    drain(client().send_stream(req).await.unwrap()).await;
+
+    let call = fake.executions().pop().unwrap();
+    assert_eq!(call.parts.len(), 2);
+    assert_eq!(call.parts[1]["data"]["askId"], "ask-1");
+}
+
+#[tokio::test]
+async fn the_answer_to_a_set_is_refused_to_a_card_without_questions_v1() {
+    let fake = agent(&[], &["text/plain"]).await;
+    let mut req = request(&fake.endpoint("coder", None), "x");
+    req.data = vec![answer()];
+
+    let error = refused(&client(), req).await;
+
+    assert!(matches!(error, AgentError::Unsupported(_)), "{error:?}");
+    assert!(fake.executions().is_empty());
 }
 
 #[tokio::test]

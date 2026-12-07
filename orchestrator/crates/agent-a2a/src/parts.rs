@@ -9,7 +9,11 @@
 //! Nothing is dropped and nothing is guessed (ADR 0008). The card read for this very call decides:
 //!
 //! - every part's media type must be listed in its `defaultInputModes` (the type, its `type/*` or
-//!   `*/*`);
+//!   `*/*`), but for the answer to a question set
+//!   ([`QUESTIONS_ANSWER_MEDIA_TYPE`](orch_core::QUESTIONS_ANSWER_MEDIA_TYPE)): a card that lists
+//!   `questions/v1` takes it, as the contract says (`docs/api/questions-v1/2-answers-and-helpers.md`,
+//!   section 6), whatever its input modes (adam-rs v0.25.0's coder lists `questions/v1` and not that
+//!   type, *verified 2026-12-07*);
 //! - a file also needs the card to list `file-refs/v1`;
 //! - only a text message carries parts, and not on the compact wire.
 //!
@@ -62,11 +66,11 @@ pub(crate) fn message_parts(
             "the agent's input modes do not list the type of a file",
         ));
     }
-    if req
-        .data
-        .iter()
-        .any(|data| !lists_media_type(input_modes, &data.media_type))
-    {
+    let takes_answers = extensions.contains(&KnownExtension::Questions);
+    if req.data.iter().any(|data| {
+        !(lists_media_type(input_modes, &data.media_type)
+            || takes_answers && data.media_type == orch_core::QUESTIONS_ANSWER_MEDIA_TYPE)
+    }) {
         return Err(unsupported(
             "the agent's input modes do not list the type of a data part",
         ));
