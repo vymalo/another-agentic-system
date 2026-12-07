@@ -34,6 +34,8 @@ rmcp = { workspace = true, features = ["client", "transport-streamable-http-clie
 secrecy.workspace = true
 orch-agent-adam = { workspace = true, features = ["testkit"] }
 orch-testsupport.workspace = true
+# The client of the pooler end-to-end, run here against an instance (tests/pooler_client.rs).
+orch-pooler-e2e.workspace = true
 orch-store-postgres.workspace = true
 orch-surface-webhook.workspace = true
 axum.workspace = true

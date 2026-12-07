@@ -4,7 +4,7 @@ name: Pooler E2E
 # database") run, and does the orchestrator, started with the chart's own configuration, migrate and listen on the database itself (`database.directUrl`) and carry its
 # requests through the pooler (`database.url`)? On a kind cluster: the CloudNativePG operator (its chart pinned by version and SHA-256 in
 # deploy/chart/tests/backup-e2e/UPSTREAM), the chart's own Cluster, Pooler and orchestrator objects (`helm template -s`, the values of deploy/chart/tests/pooler-e2e/values.yaml),
-# the orchestrator image the chart pins, a mock issuer (dev/mock-oidc) and a mock agent (dev/wiremock/agent). It asserts what the database and the pooler say about who
+# the orchestrator image the chart pins, a mock issuer (dev/mock-oidc) and a mock agent (dev/wiremock/agent), and the client of step 5 (orchestrator/crates/pooler-e2e: the generated SDK in compact CBOR). It asserts what the database and the pooler say about who
 # connected. deploy/chart/tests/pooler-e2e/pooler-e2e.sh says what each step asserts and what the run does not prove (netcup, a failover, a load).
 #
 # The orchestrator image is the one `orchestrator.image.tag` of deploy/chart/values.yaml names, and the job FAILS (with the reason) while that tag is before the commit that
@@ -25,6 +25,7 @@ on:
       - "deploy/chart/tests/backup-e2e/UPSTREAM"
       - "dev/mock-oidc/**"
       - "dev/wiremock/agent/**"
+      - "orchestrator/crates/pooler-e2e/**"
       - ".github/workflows/pooler-e2e.yml"
   schedule:
     - cron: "37 4 * * 4" # Thursdays, 04:37 UTC
@@ -69,6 +70,14 @@ jobs:
           cp "$RUNNER_TEMP/helm/linux-amd64/helm" "$RUNNER_TEMP/bin/helm"
           chmod +x "$RUNNER_TEMP/bin/"*
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Build the client of step 5 (orchestrator/crates/pooler-e2e: the generated SDK, compact CBOR)
+        # The chat API is RPC in CBOR since ADR 0125, which a shell cannot read; the scenario calls this client through a port-forward.
+        run: |
+          set -eu
+          rustup toolchain install 1.98.1 --profile minimal
+          cd orchestrator
+          cargo build --release --locked -p orch-pooler-e2e
+          test -x target/release/pooler-e2e-client
       - name: The objects the chart renders (no cluster)
         # Fails in seconds when the chart no longer renders what the scenario applies (the Cluster of three instances, the Pooler, the two URLs, the names it looks for).
         run: sh deploy/chart/tests/pooler-e2e/pooler-e2e.sh render > /dev/null
