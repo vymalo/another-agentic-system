@@ -53,6 +53,8 @@ let events = embed.collect_agui(thread.id).await?;   // until RUN_FINISHED / RUN
 | `Embedded::create_thread_with_parts(thread, agent, text, parts)` | `create_thread` under that id, with the message's typed parts |
 | `Embedded::post_message_with_parts(thread, text, parts)` | `post_message` with the message's typed parts |
 | `Embedded::post_message_with_id_and_parts(thread, client_message_id, text, parts)` | `post_message_with_id` with the message's typed parts |
+| `Embedded::create_thread_with_pick(thread, agent, text, parts, pick)` | `create_thread_with_parts` with the model and reasoning effort the person picked (`ModelPick`, ADR 0086). The app checks the pick against the agent's live card before it writes anything: `AppError::PickNotOffered` when the card does not offer it, `AppError::CardUnavailable` when the card cannot be read |
+| `Embedded::post_message_with_pick(thread, client_message_id, text, parts, pick)` | a message with its own pick, checked the same way; with a client message id, a retry is the message already logged |
 | `Embedded::store_file(thread, filename, media_type, bytes)` | keeps one of the person's files in `EmbedPorts::files`, answers a `PersonFile` |
 | `Embedded::read_file(thread, sha256)` and `delete_file(thread, sha256)` | read and remove one of the person's own files |
 | `file_part(&PersonFile)` | the `MessagePart::File` that names a stored file |
@@ -60,6 +62,7 @@ let events = embed.collect_agui(thread.id).await?;   // until RUN_FINISHED / RUN
 | `Embedded::events(thread)` | every event of the thread, oldest first |
 | `Embedded::stream_agui(thread)` | a `Stream` of the thread's AG-UI events, from the beginning to the run's `RUN_FINISHED` or `RUN_ERROR` |
 | `Embedded::collect_agui(thread)` | the same stream, collected |
+| `Embedded::stream_agui_live(thread)`, `stream_agui_live_from(thread, after)` | the stream with the agent's live text and reasoning mixed in (ADR 0027, ADR 0044), as `orch-surface-agui` writes them (`LiveOverlay`). A live frame has no `resume_id`, and the log's final message continues it |
 | `Embedded::app()` | the `SharedApp<A>` (an `Arc<App<Stack<A>>>`), for an operation this root does not wrap |
 | `Embedded::shutdown()` | cancels the dispatcher and waits for it |
 
@@ -86,6 +89,17 @@ the agent the data parts and file ids in order, and the parts survive a redelive
 store (the default, `NoPersonFiles`), `App` refuses a file (`AppError::Attachment`) and still takes
 data parts. The tests are in
 `tests/parts.rs`.
+
+## The model pick and the live words
+
+A message can name the model and the reasoning effort the person picked (`ModelPick`, ADR 0086). The
+first message of a thread can too: `create_thread_with_pick` and `post_message_with_pick`. `App` checks it
+against the agent's live card before it writes anything, and the dispatcher carries it to the agent.
+`stream_agui_live` mixes in what the agent is still writing: the words of its reply and the reasoning
+before them, as live frames beside the log's. `tests/engine.rs` runs both through the application's
+own agent, `orch-agent-adam`'s `EngineAgentClient` over adam's engine with a scripted model. The picked
+model reaches the model, and a model the card does not list fails with nothing written. The reasoning
+and the reply stream live, then the log holds them whole.
 
 ### What an embedder must change
 
