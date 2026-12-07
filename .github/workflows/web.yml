@@ -157,6 +157,13 @@ jobs:
           cache-from: type=gha,scope=web
       - name: The image serves the export
         run: sh web/tests/image-smoke.sh web:smoke
+      # A fixable HIGH or CRITICAL vulnerability fails this job (tools/scan-image.sh), and `image-push` needs it, so nothing is pushed.
+      - name: Scan the image with Trivy
+        timeout-minutes: 15
+        run: |
+          set -eu
+          docker save web:smoke -o "${RUNNER_TEMP}/image.tar"
+          sh tools/scan-image.sh "${RUNNER_TEMP}/image.tar"
 
   # The push is the only thing that must wait for green (ANR-1682): the build above runs beside `check` and `e2e`, and this
   # job starts only once both have passed. Same commit, same build arguments, same labels, rebuilt from the gha cache the
