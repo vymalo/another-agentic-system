@@ -70,7 +70,7 @@ jobs:
           cp "$RUNNER_TEMP/helm/linux-amd64/helm" "$RUNNER_TEMP/bin/helm"
           chmod +x "$RUNNER_TEMP/bin/"*
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: Build the client of step 5 (orchestrator/crates/pooler-e2e: the generated SDK, compact CBOR)
+      - name: Build the client of step 5 (the generated SDK in compact CBOR)
         # The chat API is RPC in CBOR since ADR 0125, which a shell cannot read; the scenario calls this client through a port-forward.
         run: |
           set -eu
