@@ -11,10 +11,13 @@ sh deploy/chart/tests/pooler-e2e/pooler-e2e.sh render   # helm only: the objects
 sh deploy/chart/tests/pooler-e2e/pooler-e2e.sh          # from the repository root, kubectl pointed at a kind cluster
 ```
 
-CI is [`pooler-e2e.yml`](../../../../.github/workflows/pooler-e2e.yml): when the database or orchestrator templates, the helpers, the validation, `values.yaml`, the mock issuer, the mock agent this directory or the client's crate (`orchestrator/crates/pooler-e2e`) change, weekly, and on demand. It is not part of `deploy.yml` (nothing there touches a cluster) and nothing requires it. **It had not run when this was written**: no kind and
-no container daemon were where it was written. What was run is `shellcheck`, `dash -n`, `helm template` of every object it applies, the script's render mode, the client against an instance (`cargo test -p orch-e2e --test pooler_client`), and the orchestrator binary
-(built at the commit that has `database.directUrl`) against the chart's rendered configuration with a mock issuer, a mock agent and a Postgres: the token, the run, the thread's state, the
-rename, the list and the export of the script's request step answered as the script expects.
+CI is [`pooler-e2e.yml`](../../../../.github/workflows/pooler-e2e.yml). It runs when one of these changes: the database or orchestrator templates, the helpers, the validation, `values.yaml`, the mock issuer, the mock agent, this directory, or the client's crate (`orchestrator/crates/pooler-e2e`). It also runs weekly and on demand. It is not part of `deploy.yml`, because nothing there touches a cluster. Nothing requires it.
+
+The cluster run is the job's own proof: no kind and no container daemon were available where the script was written. Locally, these checks passed:
+
+- `shellcheck`, `dash -n`, `helm template` of every object the script applies, and the script's render mode.
+- The client against an instance: `cargo test -p orch-e2e --test pooler_client`.
+- The orchestrator binary, built at the commit that has `database.directUrl`, against the chart's rendered configuration with a mock issuer, a mock agent and a Postgres. The token, the run, the thread's state, the rename, the list and the export of step 5 answered as the script expects.
 
 | File | What |
 |---|---|

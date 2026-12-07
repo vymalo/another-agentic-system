@@ -4,7 +4,7 @@ The client of step 5 of the pooler end-to-end, [`deploy/chart/tests/pooler-e2e/p
 
 ## Where it sits
 
-A leaf over `orch-sdk`. Nothing else depends on it but a test: `orch-e2e`'s `tests/pooler_client.rs` runs every command against an instance over real HTTP, so a change of the wire or of a schema shows on a pull request and not only in the cluster job.
+A leaf over `orch-sdk`. Only a test depends on it. `orch-e2e`'s `tests/pooler_client.rs` runs every command against an instance over real HTTP. A change of the wire or of a schema therefore shows on a pull request, and not only in the cluster job.
 
 ## The commands
 
