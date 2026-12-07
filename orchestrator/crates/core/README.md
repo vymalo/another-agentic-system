@@ -75,6 +75,8 @@ event; an A2A agent and the embedded engine send the same update. An answer in t
 thread becomes `questions_answered` in the same commit. It comes before the `user_message`, which keeps the files and
 not the answer's data part. `AnswerOutcome` has three values: answered, skipped, investigate. `text_set` is the one
 required `text` question that stands for an `input_required` with no set.
+`answer_text` is the words that go beside the answer's data part. The checks that need the thread's files are the
+application's (`validate_answers_with`). `check_parts` holds the answer's data part to 16 KiB, not 8.
 
 ## The full description
 
