@@ -46,7 +46,7 @@ harness can say no.
 
 ## Notes
 
-- Node 22 or newer; CI uses Node 24 (`.github/workflows/docs.yml`, job `AG-UI goldens`).
+- Node 26 or newer; CI uses Node 26 (`.github/workflows/docs.yml`, job `AG-UI goldens`).
 - The connect stream is our extension of the transport
   ([`docs/api/agui.md`](../../docs/api/agui.md)); `connectAgent` is the reference client's own hook
   for a stream that carries several runs, and its `connect` is overridden here to read the canned

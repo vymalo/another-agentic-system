@@ -175,7 +175,7 @@ jobs:
         run: shellcheck dev/*.sh dev/lib/*.sh dev/coder/*.sh dev/mock-ci/*.sh dev/smee/*.sh dev/kagent/*.sh
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - name: The mock web-search server parses and passes its tests
         run: |
           node --check dev/mock-mcp-search/server.mjs

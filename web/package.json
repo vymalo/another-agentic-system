@@ -6,7 +6,7 @@
   "type": "module",
   "packageManager": "pnpm@10.33.0",
   "engines": {
-    "node": ">=22.19"
+    "node": ">=26"
   },
   "scripts": {
     "gen:api": "node scripts/gen-api.mjs",
@@ -84,7 +84,7 @@
     "@testing-library/react": "~16.3.3",
     "@types/hast": "3.0.5",
     "@types/katex": "0.16.8",
-    "@types/node": "^22.20.4",
+    "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
