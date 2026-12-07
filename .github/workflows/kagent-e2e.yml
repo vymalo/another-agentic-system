@@ -136,10 +136,11 @@ jobs:
         run: dev/kagent/up.sh
       - name: Start the orchestrator beside the cluster
         # Only what the scenario needs: Postgres, the mock OIDC issuer (its token is what the orchestrator validates) and the orchestrator,
-        # with the agents file of dev/kagent and on the network `kind` (dev/compose.kagent.yaml); its WireMock dependencies come with it.
+        # with the agents file of dev/kagent and on the network `kind` (dev/compose.kagent.yaml); its WireMock dependencies come with it, and
+        # `model-unwrap`, the shim in front of its mock model, is built here because `up --no-build` cannot build it.
         run: |
           # shellcheck disable=SC2086
-          docker compose $COMPOSE_FILES build mock-oidc
+          docker compose $COMPOSE_FILES build mock-oidc model-unwrap
           # shellcheck disable=SC2086
           docker compose $COMPOSE_FILES up -d --no-build --wait --wait-timeout 300 postgres mock-oidc orchestrator
       - name: The scenario (dev/kagent-e2e.sh)
@@ -226,10 +227,11 @@ jobs:
         run: dev/kagent/up-0.10.sh
       - name: Start the orchestrator beside the cluster
         # Only what the scenario needs: Postgres, the mock OIDC issuer (its token is what the orchestrator validates) and the orchestrator, with the agents
-        # file of kagent 0.10 (KAGENT_AGENTS_FILE above) and on the network `kind` (dev/compose.kagent.yaml); its WireMock dependencies come with it.
+        # file of kagent 0.10 (KAGENT_AGENTS_FILE above) and on the network `kind` (dev/compose.kagent.yaml); its WireMock dependencies come with it, and
+        # `model-unwrap`, the shim in front of its mock model, is built here because `up --no-build` cannot build it.
         run: |
           # shellcheck disable=SC2086
-          docker compose $COMPOSE_FILES build mock-oidc
+          docker compose $COMPOSE_FILES build mock-oidc model-unwrap
           # shellcheck disable=SC2086
           docker compose $COMPOSE_FILES up -d --no-build --wait --wait-timeout 300 postgres mock-oidc orchestrator
       - name: The scenario (dev/kagent-e2e.sh, KAGENT_VERSION=0.10)
