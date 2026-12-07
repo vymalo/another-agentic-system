@@ -460,7 +460,7 @@ async fn a_request_that_weakens_the_gate_or_asks_too_much_is_a_400(backend: Back
 /// A follow-up run on `thread` that answers `interrupt`, asking for `gate` (none when `Null`).
 fn answer_input(thread: &str, run: &str, interrupt: &Value, gate: Value) -> Value {
     let mut extra = json!({"resume": [{
-        "interruptId": interrupt, "status": "resolved", "payload": {"text": "main"},
+        "interruptId": interrupt, "status": "resolved", "payload": {"askId": interrupt, "answers": [{"id": "answer", "value": "main"}]},
     }]});
     if !gate.is_null() {
         extra["forwardedProps"] = json!({"vymalo.gate": gate});

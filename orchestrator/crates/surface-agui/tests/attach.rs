@@ -107,7 +107,7 @@ async fn a_retried_answer_attaches_instead_of_answering_twice() {
         "r2",
         &[("m1", "ask me")],
         serde_json::json!({"resume": [{
-            "interruptId": "int-3", "status": "resolved", "payload": {"text": "main"}
+            "interruptId": "int-3", "status": "resolved", "payload": {"askId": "int-3", "answers": [{"id": "answer", "value": "main"}]}
         }]}),
     );
     let first = h.run("plain", ALICE, &answer).await.all().await;

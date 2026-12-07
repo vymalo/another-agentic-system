@@ -115,7 +115,7 @@ async fn ask_and_resume(backend: Backend) {
             json!({"resume": [{
                 "interruptId": asked["id"],
                 "status": "resolved",
-                "payload": {"text": "main"},
+                "payload": {"askId": asked["id"], "answers": [{"id": "answer", "value": "main"}]},
             }]}),
         ),
     )
@@ -593,7 +593,7 @@ async fn responses_of(world: &World, name: &str, thread: &str) -> Vec<Vec<Frame>
                     json!({"resume": [{
                         "interruptId": interrupt,
                         "status": "resolved",
-                        "payload": {"text": "main"},
+                        "payload": {"askId": interrupt, "answers": [{"id": "answer", "value": "main"}]},
                     }]}),
                 ),
             )
@@ -645,7 +645,7 @@ async fn responses_of(world: &World, name: &str, thread: &str) -> Vec<Vec<Frame>
                     json!({"resume": [{
                         "interruptId": interrupt,
                         "status": "resolved",
-                        "payload": {"text": "yes"},
+                        "payload": {"askId": interrupt, "answers": [{"id": "answer", "value": "yes"}]},
                     }]}),
                 ),
             )

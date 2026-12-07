@@ -228,17 +228,101 @@
           {
             "id": "int-5",
             "message": "Allow rm -rf build?",
+            "metadata": {
+              "vymalo.questions": {
+                "askId": "int-5",
+                "intro": "Allow rm -rf build?",
+                "questions": [
+                  {
+                    "id": "answer",
+                    "kind": "text",
+                    "multiline": true,
+                    "prompt": "Your answer"
+                  }
+                ],
+                "v": 1
+              }
+            },
             "reason": "input_required",
             "responseSchema": {
-              "properties": {
-                "text": {
-                  "type": "string"
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "answers": {
+                      "items": {
+                        "oneOf": [
+                          {
+                            "oneOf": [
+                              {
+                                "additionalProperties": false,
+                                "anyOf": [
+                                  {
+                                    "required": [
+                                      "value"
+                                    ]
+                                  }
+                                ],
+                                "properties": {
+                                  "description": {
+                                    "maxLength": 2000,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "const": "answer"
+                                  },
+                                  "value": {
+                                    "maxLength": 2000,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id"
+                                ],
+                                "type": "object"
+                              }
+                            ],
+                            "title": "Your answer"
+                          }
+                        ]
+                      },
+                      "maxItems": 1,
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "askId": {
+                      "const": "int-5"
+                    }
+                  },
+                  "required": [
+                    "askId",
+                    "answers"
+                  ],
+                  "title": "Answered",
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "askId": {
+                      "const": "int-5"
+                    },
+                    "skipped": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "askId",
+                    "skipped"
+                  ],
+                  "title": "Not now",
+                  "type": "object"
                 }
-              },
-              "required": [
-                "text"
               ],
-              "type": "object"
+              "title": "Answers"
             },
             "subagentRunId": "sub-2"
           }

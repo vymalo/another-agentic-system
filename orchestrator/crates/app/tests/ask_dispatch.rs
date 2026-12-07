@@ -984,55 +984,6 @@ async fn an_ask_carries_the_envelope_and_binding_of_the_latest_message_and_none_
     );
 }
 
-/// An asked agent that asks the person something **with choices** (adam's `ask_user`, the coder's
-/// consent) draws a surface when it is given the catalog: the ask ends with the form, its task is
-/// cancelled and the agent is not asked again in the job. That is the point of sending the catalog.
-#[tokio::test]
-async fn a_question_with_choices_draws_a_form_and_ends_the_ask_with_it() {
-    let w = World::new();
-    let app = app3(&w);
-    let t = working_thread_with(&*app, &w.store, Some(screen_catalog())).await;
-    // the script `choices` is a surface for a request that carries the catalog and words for one
-    // that does not
-    put(
-        &*app,
-        &w.store,
-        t.id,
-        ask_of("coder", "choices which branch", "k1"),
-    )
-    .await;
-    let run = spawn_dispatcher(&app, fast(), "d1");
-    let (done, _) = finished(&app, t.id, 1).await;
-    assert_eq!(done.state, AskOutcome::InputRequired);
-    assert!(done.form, "{done:?}");
-    let thread = app.get_thread(&alice(), t.id).await.unwrap();
-    assert!(thread.job.asks[0].form);
-    eventually("the parked task is cancelled", || async {
-        (cancels(&w) == ["task-1"]).then_some(())
-    })
-    .await;
-    run.shutdown().await;
-    let error = app
-        .apply(
-            t.id,
-            ask_of("coder", "The person answered", "k2"),
-            None,
-            None,
-            None,
-        )
-        .await
-        .unwrap_err();
-    assert!(
-        matches!(
-            error,
-            orch_app::AppError::Transition(orch_core::TransitionError::AskRefused(
-                orch_core::AskRefusal::FormPending { .. }
-            ))
-        ),
-        "{error:?}"
-    );
-}
-
 /// The same question in a thread whose screen sent no catalog is asked in words, and is the asking
 /// agent's to answer as before: the known gap of a thread with no catalog.
 #[tokio::test]

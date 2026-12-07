@@ -265,7 +265,7 @@ async fn an_answer_to_a_question_can_carry_a_newer_catalog() {
         "run-2",
         &[],
         json!({
-            "resume": [{"interruptId": interrupt, "status": "resolved", "payload": {"text": "main"}}],
+            "resume": [{"interruptId": interrupt, "status": "resolved", "payload": {"askId": interrupt, "answers": [{"id": "answer", "value": "main"}]}}],
             "forwardedProps": {"vymalo.uiCatalog": v2},
         }),
     );

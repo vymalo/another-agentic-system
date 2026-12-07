@@ -852,6 +852,7 @@ services:
       # gives the coder an App (GITHUB_APP_*) that mock-github trades JWTs for tokens. MOCK_GITHUB_TOKEN=bad-token makes mock-github answer 401.
       GITHUB_TOKEN: ${MOCK_GITHUB_TOKEN-dev-github-token}
       A2A_BEARER_TOKENS: dev-coder-token # the orchestrator sends it as CODER_A2A_TOKEN
+      A2A_BINDINGS: standard # adam-rs ADR 0108 (amended 2026-12-06): JSON-RPC and HTTP+JSON, which the orchestrator calls; unset serves none
       # The card advertises this URL and the orchestrator posts to it, so it is the compose name,
       # not 127.0.0.1: an orchestrator on the host cannot use this coder.
       PUBLIC_URL: http://coder:8080/
@@ -1014,6 +1015,7 @@ services:
       <<: *adam-agent-env
       MODEL: mock-persona # greets from the persona lines of the folder
       A2A_BEARER_TOKENS: dev-chat-token # the orchestrator sends it as CHAT_A2A_TOKEN
+      A2A_BINDINGS: standard # adam-rs ADR 0108 (amended 2026-12-06): JSON-RPC and HTTP+JSON, which the orchestrator calls; unset serves none
       PUBLIC_URL: http://chat:8080/ # what the card advertises and the orchestrator posts to: the compose name
       # The chat's own interface language (locale/v1, adam-rs ADR 0069): its card lists the extension with this
       # tag, so a message may name one, and adam tells its model the language in one more turn (dev/locale-real-e2e.sh).
@@ -1052,6 +1054,7 @@ services:
       <<: *adam-agent-env
       MODEL: mock-researcher # calls search__web_search, then names the first source
       A2A_BEARER_TOKENS: dev-researcher-token # the orchestrator sends it as RESEARCHER_A2A_TOKEN
+      A2A_BINDINGS: standard # adam-rs ADR 0108 (amended 2026-12-06): JSON-RPC and HTTP+JSON, which the orchestrator calls; unset serves none
       PUBLIC_URL: http://researcher:8080/
       SEARCH_MCP_TOKEN: dev-search-token # the bearer token of mock-mcp-search
     ports:
@@ -1115,6 +1118,7 @@ services:
       <<: *adam-agent-env
       MODEL: mock-browse # closes, opens the page the message names, reads it, takes a screenshot on [mock:shot], answers
       A2A_BEARER_TOKENS: dev-browser-token # the orchestrator sends it as BROWSER_A2A_TOKEN
+      A2A_BINDINGS: standard # adam-rs ADR 0108 (amended 2026-12-06): JSON-RPC and HTTP+JSON, which the orchestrator calls; unset serves none
       PUBLIC_URL: http://browser:8080/ # the alias of browser-obscura, whose namespace this is
       OBSCURA_MCP_TOKEN: dev-obscura-mcp-token-0123456789abcdef # the bearer of the sidecar, named in the folder's mcp.json
       WORKERS: "1"
