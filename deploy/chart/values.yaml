@@ -792,7 +792,7 @@ webSearch:
     # Bumped on every green build of main by .github/workflows/searxng-mcp.yml (`sha-<7 hex>`). A plain key, so
     # deploy/chart/bump-tag.sh can edit it. `sha-0000000` is the placeholder until that first build: no such image exists,
     # and the chart refuses to render it with `enabled: true`.
-    tag: sha-f5e9ff9
+    tag: sha-e2fb8bf
     pullPolicy: IfNotPresent
   # searxng (default): our own SearXNG, no key. brave: the Brave Search API, a paid SaaS and a key (externalSecrets.properties.braveApiKey).
   provider: searxng
