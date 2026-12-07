@@ -186,7 +186,7 @@ expect "the model was called for that run" "$([ -n "$edits_first" ] && echo yes 
 expect "the model's first request was offered write_file" "$(offered "$edits_first" write_file)" "true"
 edits_results=$(tool_results "$edits_last")
 expect "the model's last request carries two tool results" \
-  "$(printf '%s' "$edits_last" | jq -r '[(.messages // [])[] | select(.role == "tool")] | length')" "2"
+  "$(printf '%s' "$edits_last" | jq -r '[((.messages // [])[] | select(.role == "tool")), ((.input // [])[] | select(.type == "function_call_output"))] | length')" "2"
 case $edits_results in
   *'Created note.txt'*) ok "the write happened: the write_file result says Created note.txt" ;;
   *) bad "the edits run's tool results do not say Created note.txt: ${edits_results:-no tool result}" ;;
