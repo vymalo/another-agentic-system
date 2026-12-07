@@ -43,6 +43,11 @@ before you rely on a detail here.
      `si_memory:` (`off`, `on`, or a map of `recall`, `record`, `preload_kib`, `scopes`: the agent's
      self-improvement memory, ADR 0081; the deployment's `SI_MEMORY=off` beats it, an unknown or secret-looking
      option is a load error, and `memory:` is a different, ignored key),
+     `urgency:` (`interactive`, `deferred` or `bulk`: how long this agent's model calls may wait **when nobody waits for the
+     run**, a firing of one of its `schedules/`, whose default is `deferred`; it never defers a person's turn, so a chat agent
+     that says `bulk` still streams; the deployment's `MODEL_URGENCY_CEILING` caps it and `MODEL_BACKGROUND_WINDOW` decides
+     whether the client can defer at all, else the call runs as a chat turn does with a log line; another word is exit 78; a
+     subagent takes its parent's; ADR 0098 slice D10),
      `reasoning_effort:` (one of `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) and
      `model_preset:` (a name in `MODEL_ALIASES_FILE`'s `presets`): the level this agent asks for and
      the preset it starts from. The effort resolves folder, its preset, the model's profile, then the
@@ -94,6 +99,7 @@ before you rely on a detail here.
    has no effect since C4 (a warning). A subagent's files never reach the person.
    Optional `commands/<name>.md` are prompt templates the agent serves (`description`, `argument-hint`, a body with `$ARGUMENTS` and `$1` to `$9`; at most 50, `$$` is a literal `$`, never executed, any `!` right before a backtick is refused; a file is `*.md`, regular, at most 40 KiB): the card lists them (`commands/v1`) and a message `/name arguments` or its metadata invokes one; a subagent's `commands/` is ignored.
    Optional `modes/<name>.md` are the modes a person picks **for one message** (`title`, `description`, `default: true` on exactly one, `tools:` — an allowlist over the agent's own, absent: no narrowing — and a body added to the instructions while it is in force; at most 16; a name the agent does not have is left out with a warning, a pattern that matches nothing is exit 78, and a `permission:` key is **refused** until ADR 0039 decision 4 is built). The card lists them (`agent-mode/v1`: `params {modes: [{name, title, description}], default}`) and a message that activates the extension names one (`metadata[URI] = {"mode": ..}`); an unknown one is refused as `mode_not_offered` before anything runs, and the choice holds until another message names another. **A mode only narrows**: the access tier still caps every tool it allows, and a mode can neither raise the tier nor offer a tool the agent does not have. A subagent starts in its parent's mode. A folder with no `modes/` lists no extension and works as before (ADR 0039 decision 3; the client side is `adam-a2a-extensions`).
+   **Access tier and uploads (`chat` profile):** the card lists `access-tier/v1` up to `MAX_ACCESS_TIER` (the deployment's cap, default `auto`; there is no per-folder key) and every tool keeps to the tier of the message: the file tools that write need `edits`, a tool of an MCP server is `plan` only when its name starts with a reading word (`get_`, `list_`, `search_`, `read_`), anything else needs `auto`, so an agent whose useful tools are named `create_*` is refused under `plan` and `edits`. `uploads/v1` is on the card too; its inline threshold is `limits.max_inline_upload_bytes` (the file's key wins over `UPLOADS_INLINE_MAX_BYTES`), but a folder agent has no tool that sends a file by reference yet, and an MCP `files: true` result stays inline.
    `references:` in the frontmatter of the root `instructions.md` (a list of `name`, `url`, optional `branch`, `description`;
    at most 16; no credentials in the `url`) names repositories the **coder** may read beside the one it works on and never
    write; a deployment adds more with `ADAM_REFERENCES_FILE` (a name both declare is exit 78) and `adam-agent` has no
@@ -140,7 +146,11 @@ before you rely on a detail here.
      inline by its file name (tell an agent that shows images to use the file's name, never a path) and its
      SHA-256, which names it as the picture of an `ask_user` option and in a `show` `Image` block.
      At most 4 MiB a file, 6 MiB a run; a subagent's
-     files stay on its own run. Without the key a file is described and dropped. Rules:
+     files stay on its own run. Without the key a file is described and dropped. Over the inline threshold
+     (`limits.max_inline_upload_bytes`, else `UPLOADS_INLINE_MAX_BYTES`, else 10 MiB) a file goes **by reference** to the
+     conversation's file store (`uploads/v1`, up to 256 MiB) when the person's message activated it; otherwise it is
+     refused, never inlined. To give the person a text file the agent wrote (or a long result it kept), put `share_text`
+     in `tools:` (opt-in: it is not a default tool; `name` and `content` or `output_id`). Rules:
      `crates/adam-mcp/README.md` ("Files"), `https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0033-files-from-mcp-results-are-shared-files.md`.
    * Pictures for the model are the **deployment's** word, not a key of `mcp.json`: with
      `MODEL_INPUT_MODALITIES=text,image` and `mcp` in `MODEL_IMAGE_SOURCES` (default `person,workspace`: a server's

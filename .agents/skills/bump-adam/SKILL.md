@@ -31,7 +31,7 @@ finds it; `git show <sha>` is the shape of a bump.
 2. **What did B change for this repository?** From the adam-rs clone:
 
    ```sh
-   git diff --stat A B -- dev bin/adam-coder/agent          # the vendored files: empty means nothing to re-copy
+   git diff --stat A B -- dev crates/adam-coder/agent          # the vendored files: empty means nothing to re-copy
    git diff A B -- dev/compose.github-app.yaml dev/coder-e2e.sh compose.yaml
    git log --format='%h %s' A..B | grep '!:'                # commits that say they break
    ```
@@ -40,7 +40,7 @@ finds it; `git show <sha>` is the shape of a bump.
    (`dev/coder/UPSTREAM` says which: ours are `compose.yaml` and `dev/coder-e2e.sh`;
    `dev/compose.github-app.yaml` is a copy with its comments adapted); a
    change there is a change to port by hand, or to decide not to.
-3. **Re-copy what changed**, never edit a copy here (`UPSTREAM` says why): `bin/adam-coder/agent/*`
+3. **Re-copy what changed**, never edit a copy here (`UPSTREAM` says why): `crates/adam-coder/agent/*`
    to `dev/coder/agent/*`; `dev/git-server`, `dev/coder-agent` to the same paths below
    `dev/coder/` (these two hold *exactly* upstream's files, a file added or removed
    upstream is added or removed here); `dev/wiremock/<mock>/` to `dev/coder/wiremock/<mock>/`
@@ -109,7 +109,7 @@ finds it; `git show <sha>` is the shape of a bump.
    - an ADR **status note** at the end of `docs/decisions/0014-adam-coder-default-agent-over-a2a.md`
      (amend, never rewrite: `write-adr`): `### Status note, <date>: <what the bump brings> (adam-rs <B7>)`, B as A plus which
      adam-rs pull requests, whether a vendored file changed
-     (`git diff A B -- dev bin/adam-coder/agent` empty or not), that the crates moved with it, and a
+     (`git diff A B -- dev crates/adam-coder/agent` empty or not), that the crates moved with it, and a
      *Verified <date>* bullet (anonymous ghcr API, HTTP 200, the manifest, the revision label, the digest
      prefix, `check-vendored.sh` passes) and an *Unverified* bullet (what was not run: the 2.9 GB image
      usually is not pulled locally);

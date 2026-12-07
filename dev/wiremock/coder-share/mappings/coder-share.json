@@ -5,7 +5,7 @@
       "priority": 1,
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -27,36 +27,31 @@
           "Content-Type": "application/json"
         },
         "jsonBody": {
-          "id": "chatcmpl-coder-share-sh-call-1",
-          "object": "chat.completion",
-          "created": 1700000000,
+          "id": "resp-coder-share-sh-call-1",
+          "object": "response",
+          "created_at": 1700000000,
+          "status": "completed",
           "model": "mock-coder",
-          "system_fingerprint": "fp_mock",
-          "choices": [
+          "output": [
             {
-              "index": 0,
-              "message": {
-                "role": "assistant",
-                "content": null,
-                "tool_calls": [
-                  {
-                    "id": "sh-call-1",
-                    "type": "function",
-                    "function": {
-                      "name": "start_scratch",
-                      "arguments": "{\"name\":\"chart\"}"
-                    }
-                  }
-                ]
-              },
-              "logprobs": null,
-              "finish_reason": "tool_calls"
+              "type": "function_call",
+              "id": "fc-sh-call-1",
+              "call_id": "sh-call-1",
+              "name": "start_scratch",
+              "arguments": "{\"name\":\"chart\"}",
+              "status": "completed"
             }
           ],
           "usage": {
-            "prompt_tokens": 100,
-            "completion_tokens": 20,
-            "total_tokens": 120
+            "input_tokens": 100,
+            "output_tokens": 20,
+            "total_tokens": 120,
+            "input_tokens_details": {
+              "cached_tokens": 64
+            },
+            "output_tokens_details": {
+              "reasoning_tokens": 5
+            }
           }
         }
       }
@@ -66,7 +61,7 @@
       "priority": 1,
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -91,36 +86,31 @@
           "Content-Type": "application/json"
         },
         "jsonBody": {
-          "id": "chatcmpl-coder-share-sh-call-2",
-          "object": "chat.completion",
-          "created": 1700000000,
+          "id": "resp-coder-share-sh-call-2",
+          "object": "response",
+          "created_at": 1700000000,
+          "status": "completed",
           "model": "mock-coder",
-          "system_fingerprint": "fp_mock",
-          "choices": [
+          "output": [
             {
-              "index": 0,
-              "message": {
-                "role": "assistant",
-                "content": null,
-                "tool_calls": [
-                  {
-                    "id": "sh-call-2",
-                    "type": "function",
-                    "function": {
-                      "name": "write_file",
-                      "arguments": "{\"path\":\"chart.svg\",\"content\":\"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" width=\\\"64\\\" height=\\\"64\\\" viewBox=\\\"0 0 64 64\\\" onload=\\\"alert('mock-xss-1')\\\">\\n<script>alert('mock-xss-2')</script>\\n<rect width=\\\"64\\\" height=\\\"64\\\" fill=\\\"#2563eb\\\" onclick=\\\"alert('mock-xss-3')\\\"/>\\n<circle cx=\\\"32\\\" cy=\\\"32\\\" r=\\\"14\\\" fill=\\\"#ffffff\\\"/>\\n</svg>\\n\"}"
-                    }
-                  }
-                ]
-              },
-              "logprobs": null,
-              "finish_reason": "tool_calls"
+              "type": "function_call",
+              "id": "fc-sh-call-2",
+              "call_id": "sh-call-2",
+              "name": "write_file",
+              "arguments": "{\"path\":\"chart.svg\",\"content\":\"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" width=\\\"64\\\" height=\\\"64\\\" viewBox=\\\"0 0 64 64\\\" onload=\\\"alert('mock-xss-1')\\\">\\n<script>alert('mock-xss-2')</script>\\n<rect width=\\\"64\\\" height=\\\"64\\\" fill=\\\"#2563eb\\\" onclick=\\\"alert('mock-xss-3')\\\"/>\\n<circle cx=\\\"32\\\" cy=\\\"32\\\" r=\\\"14\\\" fill=\\\"#ffffff\\\"/>\\n</svg>\\n\"}",
+              "status": "completed"
             }
           ],
           "usage": {
-            "prompt_tokens": 100,
-            "completion_tokens": 20,
-            "total_tokens": 120
+            "input_tokens": 100,
+            "output_tokens": 20,
+            "total_tokens": 120,
+            "input_tokens_details": {
+              "cached_tokens": 64
+            },
+            "output_tokens_details": {
+              "reasoning_tokens": 5
+            }
           }
         }
       }
@@ -130,7 +120,7 @@
       "priority": 1,
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -155,36 +145,31 @@
           "Content-Type": "application/json"
         },
         "jsonBody": {
-          "id": "chatcmpl-coder-share-sh-call-3",
-          "object": "chat.completion",
-          "created": 1700000000,
+          "id": "resp-coder-share-sh-call-3",
+          "object": "response",
+          "created_at": 1700000000,
+          "status": "completed",
           "model": "mock-coder",
-          "system_fingerprint": "fp_mock",
-          "choices": [
+          "output": [
             {
-              "index": 0,
-              "message": {
-                "role": "assistant",
-                "content": null,
-                "tool_calls": [
-                  {
-                    "id": "sh-call-3",
-                    "type": "function",
-                    "function": {
-                      "name": "write_file",
-                      "arguments": "{\"path\":\"report.json\",\"content\":\"{\\\"title\\\":\\\"Mock report\\\",\\\"rows\\\":[{\\\"name\\\":\\\"alpha\\\",\\\"value\\\":1},{\\\"name\\\":\\\"beta\\\",\\\"value\\\":2}]}\\n\"}"
-                    }
-                  }
-                ]
-              },
-              "logprobs": null,
-              "finish_reason": "tool_calls"
+              "type": "function_call",
+              "id": "fc-sh-call-3",
+              "call_id": "sh-call-3",
+              "name": "write_file",
+              "arguments": "{\"path\":\"report.json\",\"content\":\"{\\\"title\\\":\\\"Mock report\\\",\\\"rows\\\":[{\\\"name\\\":\\\"alpha\\\",\\\"value\\\":1},{\\\"name\\\":\\\"beta\\\",\\\"value\\\":2}]}\\n\"}",
+              "status": "completed"
             }
           ],
           "usage": {
-            "prompt_tokens": 100,
-            "completion_tokens": 20,
-            "total_tokens": 120
+            "input_tokens": 100,
+            "output_tokens": 20,
+            "total_tokens": 120,
+            "input_tokens_details": {
+              "cached_tokens": 64
+            },
+            "output_tokens_details": {
+              "reasoning_tokens": 5
+            }
           }
         }
       }
@@ -194,7 +179,7 @@
       "priority": 1,
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -219,36 +204,31 @@
           "Content-Type": "application/json"
         },
         "jsonBody": {
-          "id": "chatcmpl-coder-share-sh-call-4",
-          "object": "chat.completion",
-          "created": 1700000000,
+          "id": "resp-coder-share-sh-call-4",
+          "object": "response",
+          "created_at": 1700000000,
+          "status": "completed",
           "model": "mock-coder",
-          "system_fingerprint": "fp_mock",
-          "choices": [
+          "output": [
             {
-              "index": 0,
-              "message": {
-                "role": "assistant",
-                "content": null,
-                "tool_calls": [
-                  {
-                    "id": "sh-call-4",
-                    "type": "function",
-                    "function": {
-                      "name": "run",
-                      "arguments": "{\"command\":\"printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mNQTX6NFTEMLQkADGRcwbWCQf4AAAAASUVORK5CYII=' | base64 -d > square.png\"}"
-                    }
-                  }
-                ]
-              },
-              "logprobs": null,
-              "finish_reason": "tool_calls"
+              "type": "function_call",
+              "id": "fc-sh-call-4",
+              "call_id": "sh-call-4",
+              "name": "run",
+              "arguments": "{\"command\":\"printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mNQTX6NFTEMLQkADGRcwbWCQf4AAAAASUVORK5CYII=' | base64 -d > square.png\"}",
+              "status": "completed"
             }
           ],
           "usage": {
-            "prompt_tokens": 100,
-            "completion_tokens": 20,
-            "total_tokens": 120
+            "input_tokens": 100,
+            "output_tokens": 20,
+            "total_tokens": 120,
+            "input_tokens_details": {
+              "cached_tokens": 64
+            },
+            "output_tokens_details": {
+              "reasoning_tokens": 5
+            }
           }
         }
       }
@@ -258,7 +238,7 @@
       "priority": 1,
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -283,36 +263,31 @@
           "Content-Type": "application/json"
         },
         "jsonBody": {
-          "id": "chatcmpl-coder-share-sh-call-5",
-          "object": "chat.completion",
-          "created": 1700000000,
+          "id": "resp-coder-share-sh-call-5",
+          "object": "response",
+          "created_at": 1700000000,
+          "status": "completed",
           "model": "mock-coder",
-          "system_fingerprint": "fp_mock",
-          "choices": [
+          "output": [
             {
-              "index": 0,
-              "message": {
-                "role": "assistant",
-                "content": null,
-                "tool_calls": [
-                  {
-                    "id": "sh-call-5",
-                    "type": "function",
-                    "function": {
-                      "name": "share_file",
-                      "arguments": "{\"path\":\"chart.svg\",\"name\":\"Chart\"}"
-                    }
-                  }
-                ]
-              },
-              "logprobs": null,
-              "finish_reason": "tool_calls"
+              "type": "function_call",
+              "id": "fc-sh-call-5",
+              "call_id": "sh-call-5",
+              "name": "share_file",
+              "arguments": "{\"path\":\"chart.svg\",\"name\":\"Chart\"}",
+              "status": "completed"
             }
           ],
           "usage": {
-            "prompt_tokens": 100,
-            "completion_tokens": 20,
-            "total_tokens": 120
+            "input_tokens": 100,
+            "output_tokens": 20,
+            "total_tokens": 120,
+            "input_tokens_details": {
+              "cached_tokens": 64
+            },
+            "output_tokens_details": {
+              "reasoning_tokens": 5
+            }
           }
         }
       }
@@ -322,7 +297,7 @@
       "priority": 1,
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -347,36 +322,31 @@
           "Content-Type": "application/json"
         },
         "jsonBody": {
-          "id": "chatcmpl-coder-share-sh-call-6",
-          "object": "chat.completion",
-          "created": 1700000000,
+          "id": "resp-coder-share-sh-call-6",
+          "object": "response",
+          "created_at": 1700000000,
+          "status": "completed",
           "model": "mock-coder",
-          "system_fingerprint": "fp_mock",
-          "choices": [
+          "output": [
             {
-              "index": 0,
-              "message": {
-                "role": "assistant",
-                "content": null,
-                "tool_calls": [
-                  {
-                    "id": "sh-call-6",
-                    "type": "function",
-                    "function": {
-                      "name": "share_file",
-                      "arguments": "{\"path\":\"square.png\",\"name\":\"Square\"}"
-                    }
-                  }
-                ]
-              },
-              "logprobs": null,
-              "finish_reason": "tool_calls"
+              "type": "function_call",
+              "id": "fc-sh-call-6",
+              "call_id": "sh-call-6",
+              "name": "share_file",
+              "arguments": "{\"path\":\"square.png\",\"name\":\"Square\"}",
+              "status": "completed"
             }
           ],
           "usage": {
-            "prompt_tokens": 100,
-            "completion_tokens": 20,
-            "total_tokens": 120
+            "input_tokens": 100,
+            "output_tokens": 20,
+            "total_tokens": 120,
+            "input_tokens_details": {
+              "cached_tokens": 64
+            },
+            "output_tokens_details": {
+              "reasoning_tokens": 5
+            }
           }
         }
       }
@@ -386,7 +356,7 @@
       "priority": 1,
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -411,36 +381,31 @@
           "Content-Type": "application/json"
         },
         "jsonBody": {
-          "id": "chatcmpl-coder-share-sh-call-7",
-          "object": "chat.completion",
-          "created": 1700000000,
+          "id": "resp-coder-share-sh-call-7",
+          "object": "response",
+          "created_at": 1700000000,
+          "status": "completed",
           "model": "mock-coder",
-          "system_fingerprint": "fp_mock",
-          "choices": [
+          "output": [
             {
-              "index": 0,
-              "message": {
-                "role": "assistant",
-                "content": null,
-                "tool_calls": [
-                  {
-                    "id": "sh-call-7",
-                    "type": "function",
-                    "function": {
-                      "name": "share_file",
-                      "arguments": "{\"path\":\"report.json\",\"name\":\"Report\"}"
-                    }
-                  }
-                ]
-              },
-              "logprobs": null,
-              "finish_reason": "tool_calls"
+              "type": "function_call",
+              "id": "fc-sh-call-7",
+              "call_id": "sh-call-7",
+              "name": "share_file",
+              "arguments": "{\"path\":\"report.json\",\"name\":\"Report\"}",
+              "status": "completed"
             }
           ],
           "usage": {
-            "prompt_tokens": 100,
-            "completion_tokens": 20,
-            "total_tokens": 120
+            "input_tokens": 100,
+            "output_tokens": 20,
+            "total_tokens": 120,
+            "input_tokens_details": {
+              "cached_tokens": 64
+            },
+            "output_tokens_details": {
+              "reasoning_tokens": 5
+            }
           }
         }
       }
@@ -450,7 +415,7 @@
       "priority": 1,
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -475,36 +440,31 @@
           "Content-Type": "application/json"
         },
         "jsonBody": {
-          "id": "chatcmpl-coder-share-sh-call-8",
-          "object": "chat.completion",
-          "created": 1700000000,
+          "id": "resp-coder-share-sh-call-8",
+          "object": "response",
+          "created_at": 1700000000,
+          "status": "completed",
           "model": "mock-coder",
-          "system_fingerprint": "fp_mock",
-          "choices": [
+          "output": [
             {
-              "index": 0,
-              "message": {
-                "role": "assistant",
-                "content": null,
-                "tool_calls": [
-                  {
-                    "id": "sh-call-8",
-                    "type": "function",
-                    "function": {
-                      "name": "ui_catalog",
-                      "arguments": "{}"
-                    }
-                  }
-                ]
-              },
-              "logprobs": null,
-              "finish_reason": "tool_calls"
+              "type": "function_call",
+              "id": "fc-sh-call-8",
+              "call_id": "sh-call-8",
+              "name": "ui_catalog",
+              "arguments": "{}",
+              "status": "completed"
             }
           ],
           "usage": {
-            "prompt_tokens": 100,
-            "completion_tokens": 20,
-            "total_tokens": 120
+            "input_tokens": 100,
+            "output_tokens": 20,
+            "total_tokens": 120,
+            "input_tokens_details": {
+              "cached_tokens": 64
+            },
+            "output_tokens_details": {
+              "reasoning_tokens": 5
+            }
           }
         }
       }
@@ -514,7 +474,7 @@
       "priority": 1,
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -539,36 +499,31 @@
           "Content-Type": "application/json"
         },
         "jsonBody": {
-          "id": "chatcmpl-coder-share-sh-call-9",
-          "object": "chat.completion",
-          "created": 1700000000,
+          "id": "resp-coder-share-sh-call-9",
+          "object": "response",
+          "created_at": 1700000000,
+          "status": "completed",
           "model": "mock-coder",
-          "system_fingerprint": "fp_mock",
-          "choices": [
+          "output": [
             {
-              "index": 0,
-              "message": {
-                "role": "assistant",
-                "content": null,
-                "tool_calls": [
-                  {
-                    "id": "sh-call-9",
-                    "type": "function",
-                    "function": {
-                      "name": "show",
-                      "arguments": "{\"blocks\":[{\"component\":\"Text\",\"text\":\"Three files from the coder\",\"variant\":\"h4\"},{\"component\":\"Image\",\"artifact\":\"d4a8249b736a77b4d492e73281b1f2eca43321ed15ea62fe3cbd598d08585e0c\",\"alt\":\"A blue square with a white dot\",\"caption\":\"chart.svg\"},{\"component\":\"Image\",\"artifact\":\"8b441537ebf2038a6de8a685a861e3472a2bdfb1004fb936795c9f1280ae2f84\",\"alt\":\"A small blue square\",\"caption\":\"square.png\"}]}"
-                    }
-                  }
-                ]
-              },
-              "logprobs": null,
-              "finish_reason": "tool_calls"
+              "type": "function_call",
+              "id": "fc-sh-call-9",
+              "call_id": "sh-call-9",
+              "name": "show",
+              "arguments": "{\"blocks\":[{\"component\":\"Text\",\"text\":\"Three files from the coder\",\"variant\":\"h4\"},{\"component\":\"Image\",\"artifact\":\"d4a8249b736a77b4d492e73281b1f2eca43321ed15ea62fe3cbd598d08585e0c\",\"alt\":\"A blue square with a white dot\",\"caption\":\"chart.svg\"},{\"component\":\"Image\",\"artifact\":\"8b441537ebf2038a6de8a685a861e3472a2bdfb1004fb936795c9f1280ae2f84\",\"alt\":\"A small blue square\",\"caption\":\"square.png\"}]}",
+              "status": "completed"
             }
           ],
           "usage": {
-            "prompt_tokens": 100,
-            "completion_tokens": 20,
-            "total_tokens": 120
+            "input_tokens": 100,
+            "output_tokens": 20,
+            "total_tokens": 120,
+            "input_tokens_details": {
+              "cached_tokens": 64
+            },
+            "output_tokens_details": {
+              "reasoning_tokens": 5
+            }
           }
         }
       }
@@ -578,7 +533,7 @@
       "priority": 1,
       "request": {
         "method": "POST",
-        "urlPathPattern": "(/v1)?/chat/completions",
+        "urlPathPattern": "(/v1)?/responses",
         "bodyPatterns": [
           {
             "matchesJsonPath": {
@@ -603,26 +558,36 @@
           "Content-Type": "application/json"
         },
         "jsonBody": {
-          "id": "chatcmpl-coder-share-final",
-          "object": "chat.completion",
-          "created": 1700000000,
+          "id": "resp-coder-share-final",
+          "object": "response",
+          "created_at": 1700000000,
+          "status": "completed",
           "model": "mock-coder",
-          "system_fingerprint": "fp_mock",
-          "choices": [
+          "output": [
             {
-              "index": 0,
-              "message": {
-                "role": "assistant",
-                "content": "I made three files and shared them: chart.svg, square.png and report.json. The chart and the square are shown above."
-              },
-              "logprobs": null,
-              "finish_reason": "stop"
+              "type": "message",
+              "id": "msg-coder-share-final",
+              "status": "completed",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "text": "I made three files and shared them: chart.svg, square.png and report.json. The chart and the square are shown above.",
+                  "annotations": []
+                }
+              ]
             }
           ],
           "usage": {
-            "prompt_tokens": 100,
-            "completion_tokens": 20,
-            "total_tokens": 120
+            "input_tokens": 100,
+            "output_tokens": 20,
+            "total_tokens": 120,
+            "input_tokens_details": {
+              "cached_tokens": 64
+            },
+            "output_tokens_details": {
+              "reasoning_tokens": 5
+            }
           }
         }
       }

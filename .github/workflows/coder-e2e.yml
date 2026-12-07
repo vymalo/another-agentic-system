@@ -8,9 +8,7 @@ name: Coder E2E
 # thread through the AG-UI run route and checks the thread, the artifacts, the CI card, the mocks'
 # journals and the pushed branch. Two more agents run beside the coder from the SAME image (`adam-agent`, a folder
 # each: a chat and a researcher, on a scripted model and a mock web search), and dev/agents-e2e.sh asserts each
-# answers in its role. The coder also asks with Choices: dev/choices-e2e.sh sends the web's UI catalog with a run,
-# and asserts one form of three questions, the person's answers as one action, and a newer catalog recorded; the
-# researcher answers with cards and a graph: dev/cards-e2e.sh asserts one surface of a Text, three cards and a Mermaid
+# answers in its role. The researcher answers with cards and a graph: dev/cards-e2e.sh asserts one surface of a Text, three cards and a Mermaid
 # graph under the same catalog, an older screen leaving the thread's catalog alone, and words only for a screen without Cards.
 # A file the coder makes reaches the person (dev/artifact-e2e.sh, ADR 0032): the coder (as `coder-share`, no gate) makes an SVG, a PNG and
 # a JSON report, shares them with `share_file`, and the orchestrator keeps them in the volume `orchestrator-artifacts`; the thread's log holds
@@ -181,9 +179,7 @@ jobs:
         run: docker compose up -d --no-build --wait --wait-timeout 600
       - name: Every scenario of the local stack (dev/e2e-all.sh)
         # The command the README gives an owner, so it is what CI runs: "hi" gets the coder's greeting, the chat and the
-        # researcher answer in their role (the researcher searches the mock web search and cites a result), the coder asks three
-        # questions as one form from the web's catalog and goes on with the answers of one action (dev/choices-e2e.sh; a newer
-        # catalog is recorded too, and the coder's thread tools, plain http to the orchestrator, are offered to its model), the researcher
+        # researcher answer in their role (the researcher searches the mock web search and cites a result), the coder's thread tools, plain http to the orchestrator, are offered to its model, the researcher
         # searches the mock web search and answers with one surface of a Text, three cards and a Mermaid graph (dev/cards-e2e.sh; a screen
         # without Cards gets words only), a web search attached to a conversation (dev/tools-e2e.sh: GET /api/tool-servers lists `websearch`
         # with its icon; a chat created with `vymalo.tools` calls the relayed tool `websearch__web_search` of the thread's endpoint on the scripted

@@ -209,7 +209,13 @@ x-orchestrator-env: &orchestrator-env
 # `adam-agent`, which must refuse local processes), and the shipped `mcp.json` no longer starts a local process, so nothing here sets it either.
 # `adam-agent` and `github-mcp-server` ship INSIDE this image beside `adam-coder` (adam-rs ADR 0005, ADR 0017): there is no second image to pull,
 # and a service that serves a folder, or the sidecar, is this image with another entrypoint.
-x-adam-image: &adam-image ghcr.io/vymalo/another-adam-rs/coder:sha-5883708@sha256:2c1fed0c729844fc2e7dfac45b6ba3198234385e86666604a9dbb2d6e1e7f3f8
+# `cd4ea32` is adam-rs v0.24.0, after `5883708`: the `questions` tool (adam-rs #858, `ask_user` and its `Choices` form are gone: the agent pauses with a
+# `questions/v1` set, `docs/api/questions-v1.md`) and the crate `adam-questions` (#852), a Say that carries data parts and file ids (#846, #847), the data part
+# written as a marked line (#845), file references read as file parts (#848), and a session's temperature and reasoning effort (#855, #859). The coder's agent
+# folder is `crates/adam-coder/agent` upstream since adam-rs #802. *Verified 2026-12-07* against the anonymous ghcr API: `sha-cd4ea32` answers 200, the index's
+# `linux/amd64` manifest has 13 layers (3.10 GB) and its image config says `org.opencontainers.image.revision=cd4ea322814275ccc59af02adbf22262107e1c3d`. The
+# release tag `0.24.0` answered 404 at that time (its build was not finished), so the pin is the sha tag.
+x-adam-image: &adam-image ghcr.io/vymalo/another-adam-rs/coder:sha-cd4ea32@sha256:1a61efdfa8a67f1ed9af6c15a3f7ff0fe78924cb54e0465e64a5c7516bbf6ee4
 
 # What every agent that is a folder shares (`chat`, `researcher`, and the one you add: dev/README.md, "Add a fourth
 # agent by writing a folder"). YAML merge keys are shallow: a service that needs more `depends_on` repeats the list.
@@ -236,6 +242,9 @@ x-adam-agent-env: &adam-agent-env
   # One database for all of them: runs are scoped by the agent's name (adam-rs, bin/adam-agent/README.md).
   DATABASE_URL: postgres://postgres:postgres@agents-postgres:5432/agents
   MODEL_BASE_URL: http://mock-model:8080/v1
+  # The scripted model of these folder agents speaks Chat Completions; since adam-rs 0.24.0 the default wire is Responses (the coder's mocks
+  # are on it), and `MODEL_WIRE=chat` is the opt-in for a gateway of Chat Completions only.
+  MODEL_WIRE: chat
   MODEL_API_KEY: mock-api-key # dummy: the mock accepts anything
   # The context window each usage/v1 report of a call on `MODEL` says (adam-rs ADR 0032, ADR 0056 here): the scripted mock has none of its
   # own, so this gives the web's ring a fill. compose.live.yaml replaces the environment and sets none: a real model's window is the owner's.
@@ -805,7 +814,7 @@ services:
   # MCP_ALLOW_STDIO any more, and the shipped `mcp.json` no longer starts a local process: this coder needs none.
   #
   # What the coder says and offers is the folder mounted at /etc/adam/agent (ADAM_AGENT_DIR): dev/coder/agent, vendored
-  # from bin/adam-coder/agent upstream (dev/coder/UPSTREAM). It is read once, at startup, so a change to it needs a
+  # from crates/adam-coder/agent upstream (dev/coder/UPSTREAM). It is read once, at startup, so a change to it needs a
   # restart, not a build: edit dev/coder/agent/instructions.md (or point CODER_AGENT_DIR at a copy) and run
   # `docker compose --profile app up -d coder` (dev/README.md, "Change what the coder says"). The folder must be
   # readable by uid 10001 (chmod -R a+rX).

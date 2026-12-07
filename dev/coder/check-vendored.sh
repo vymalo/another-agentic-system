@@ -7,10 +7,10 @@
 #    that points the coder at the mock GitHub MCP server) must equal the file at the same
 #    path below dev/ in the upstream repository at the commit recorded in dev/coder/UPSTREAM, and
 #    every file under dev/coder/agent (the folder the coder reads at run time, mounted at
-#    /etc/adam/agent) must equal the file at the same path below bin/adam-coder/agent/ upstream.
+#    /etc/adam/agent) must equal the file at the same path below crates/adam-coder/agent/ upstream.
 # 2. Nothing is missing: every body file a vendored WireMock mapping names (bodyFileName) is vendored
 #    too, and dev/coder/git-server, dev/coder/coder-agent and dev/coder/agent hold exactly the files of
-#    dev/git-server, dev/coder-agent and bin/adam-coder/agent upstream at that commit. The mappings themselves are a deliberate subset
+#    dev/git-server, dev/coder-agent and crates/adam-coder/agent upstream at that commit. The mappings themselves are a deliberate subset
 #    (the scripted coder run only); a mapping the coder starts to need upstream shows up as an
 #    unmatched request in dev/coder-e2e.sh.
 # 3. compose.yaml must pin the adam image to the tag sha-<first 7 characters of that commit>, with a digest, so
@@ -43,10 +43,10 @@ tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 
 # upstream_path FILE: the path upstream of a vendored file. The agent folder lives below
-# bin/adam-coder/agent upstream, everything else below dev/ at the same relative path.
+# crates/adam-coder/agent upstream, everything else below dev/ at the same relative path.
 upstream_path() {
   case $1 in
-    dev/coder/agent/*) echo "bin/adam-coder/agent/${1#dev/coder/agent/}" ;;
+    dev/coder/agent/*) echo "crates/adam-coder/agent/${1#dev/coder/agent/}" ;;
     *) echo "dev/${1#dev/coder/}" ;;
   esac
 }
@@ -113,7 +113,7 @@ else
   }
   same_files dev/coder/git-server dev/git-server
   same_files dev/coder/coder-agent dev/coder-agent
-  same_files dev/coder/agent bin/adam-coder/agent
+  same_files dev/coder/agent crates/adam-coder/agent
 fi
 
 short=$(printf '%s' "$commit" | cut -c1-7)

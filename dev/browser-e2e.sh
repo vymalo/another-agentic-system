@@ -28,7 +28,7 @@
 #     `browser__browser_markdown` (the page's own words) and of `browser__browser_screenshot` (the PNG obscura took, shared as a file of the
 #     browser's run: the model reads "Shared browser_screenshot-<hash>.png (<size>, image/png). To show it in your answer, write ...", never
 #     "[image not included"); the functions it was offered are the browser's allow-listed tools (close, navigate, markdown, screenshot among
-#     them) and none of those the folder leaves out (evaluate, cookies, storage state, the bulk form fill), and no ask_user or show;
+#     them) and none of those the folder leaves out (evaluate, cookies, storage state, the bulk form fill), and no questions or show;
 #   * the ask's `ask_finished` names that file (one image/png artifact): the orchestrator names an asked agent's files and keeps none of
 #     their bytes (the asked agent's task is not the thread's: orchestrator/crates/app/src/dispatcher/ask.rs);
 #   * the AG-UI stream has `SUBAGENT_STARTED` `sub-ask-1` named browser under the chat's run, ending `completed`;
@@ -223,10 +223,10 @@ for t in browser__browser_close browser__browser_navigate browser__browser_markd
 done
 if [ -z "$missing" ]; then ok "the browser's model was offered the browser's tools (close, navigate, markdown, snapshot, screenshot)"; else bad "not offered:$missing (offered: $offered)"; fi
 extra=
-for t in browser__browser_evaluate browser__browser_set_cookie browser__browser_get_cookies browser__browser_storage_state browser__browser_set_storage_state browser__browser_fill_form ask_user show; do
+for t in browser__browser_evaluate browser__browser_set_cookie browser__browser_get_cookies browser__browser_storage_state browser__browser_set_storage_state browser__browser_fill_form questions show; do
   case " $offered " in *" $t "*) extra="$extra $t" ;; esac
 done
-if [ -z "$extra" ]; then ok "and none the folder leaves out (evaluate, cookies, storage state, the bulk form fill, ask_user, show)"; else bad "offered although left out:$extra"; fi
+if [ -z "$extra" ]; then ok "and none the folder leaves out (evaluate, cookies, storage state, the bulk form fill, questions, show)"; else bad "offered although left out:$extra"; fi
 
 echo "== what the chat's model was sent (mock-persona)"
 model_requests mock-persona >"$tmp/persona.json"

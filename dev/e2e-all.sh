@@ -14,8 +14,6 @@
 #                     role on the mocks, the researcher with a source it searched for;
 #                     the chat starts its planner once as a tool and once as a
 #                     kept-open child session on the real adam
-#   choices           the coder asks three questions as one form drawn from the web's  choices-e2e.sh
-#                     catalog, one action answers them, a newer catalog is recorded too
 #   cards             the researcher searches and answers with one surface of cards    cards-e2e.sh
 #                     and a graph under the web's catalog; an older screen keeps the
 #                     thread's catalog; a screen without Cards gets words only
@@ -324,7 +322,7 @@ base=${base%/}
 . "$here/lib/rpc.sh"
 export BASE_URL="$base"
 
-all="greeting agents choices cards tools steer reasoning mentions browser usage usage-ledger tier tier-real pick pick-real commands locale locale-real child-sessions title description suggestions fork rail search prompts prompt-envelope schedules agent-schedules delete share sub registry rbac user-tools user-tools-relay windows coder workspace artifact verify verifier mcp ci folder"
+all="greeting agents cards tools steer reasoning mentions browser usage usage-ledger tier tier-real pick pick-real commands locale locale-real child-sessions title description suggestions fork rail search prompts prompt-envelope schedules agent-schedules delete share sub registry rbac user-tools user-tools-relay windows coder workspace artifact verify verifier mcp ci folder"
 # shellcheck disable=SC2086 # the list is words on purpose
 [ "$#" -gt 0 ] || set -- $all
 for s in "$@"; do
@@ -360,7 +358,7 @@ agents=$(rpc -t 30 listAgents 2>/dev/null | jq -r '[.[].id] | join(" ")' 2>/dev/
 echo "stack: $base, agents: ${agents:-none}"
 for s in "$@"; do
   case $s in
-    greeting | choices | coder | workspace | folder)
+    greeting | coder | workspace | folder)
       case " $agents " in
         *" adam "*) ;;
         *) echo "scenario $s needs the agent 'adam', which listAgents does not list: is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
@@ -570,7 +568,6 @@ for s in "$@"; do
   case $s in
     greeting) run greeting sh "$here/greeting-e2e.sh" ;;
     agents) run agents sh "$here/agents-e2e.sh" ;;
-    choices) run choices sh "$here/choices-e2e.sh" ;;
     cards) run cards sh "$here/cards-e2e.sh" ;;
     tools) run tools sh "$here/tools-e2e.sh" ;;
     steer) run steer sh "$here/steer-e2e.sh" ;;

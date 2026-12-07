@@ -13,9 +13,10 @@ skills=.agents/skills
 
 node "$skills/aa-context-budget/scripts/context-budget.mjs" --strict
 
-# The Markdown pages a change adds, changes or renames. Vendored skills, the agents' adapters and the changelog are not ours.
+# The Markdown pages a change adds, changes or renames. Vendored skills, the vendored coder folder (dev/coder, copies of adam-rs),
+# the agents' adapters and the changelog are not ours.
 files=$(git diff --name-only --diff-filter=AMR "$base"...HEAD -- '*.md' \
-  ':!.agents/skills' ':!.claude' ':!.goose' ':!.kiro' ':!.opencode' ':!.gemini' ':!CHANGELOG.md' ':!third-party-notices.md')
+  ':!.agents/skills' ':!.claude' ':!.goose' ':!.kiro' ':!.opencode' ':!.gemini' ':!CHANGELOG.md' ':!third-party-notices.md' ':!dev/coder')
 
 if [ -z "$files" ]; then
   echo "prose-check: no Markdown page changed against $base"
