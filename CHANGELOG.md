@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.28.0](https://github.com/vymalo/another-agentic-system/compare/v0.27.0...v0.28.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* **orchestrator:** in-process adam asks questions/v1, on adam-rs 0.25.0 ([#899](https://github.com/vymalo/another-agentic-system/issues/899))
+* **orchestrator:** questions/v1 events, interrupt and answers ([#897](https://github.com/vymalo/another-agentic-system/issues/897))
+
+### Features
+
+* **orchestrator:** in-process adam asks questions/v1, on adam-rs 0.25.0 ([#899](https://github.com/vymalo/another-agentic-system/issues/899)) ([3e735cf](https://github.com/vymalo/another-agentic-system/commit/3e735cf5af606fa753dae663dadf8a5689c97c84))
+* **orchestrator:** questions/v1 events, interrupt and answers ([#897](https://github.com/vymalo/another-agentic-system/issues/897)) ([81113f5](https://github.com/vymalo/another-agentic-system/commit/81113f53f9d5b9d15637e253a3fbee90b71f2740))
+
+
+### Bug Fixes
+
+* **deps:** move serde_json to 1.0.157 (RUSTSEC-2026-0649) ([#900](https://github.com/vymalo/another-agentic-system/issues/900)) ([c1d8ca2](https://github.com/vymalo/another-agentic-system/commit/c1d8ca25de5532e11ec048154539e8d2196f890e))
+* main after questions/v1 (migration count, coder profile, projection version) ([#901](https://github.com/vymalo/another-agentic-system/issues/901)) ([94bc2f7](https://github.com/vymalo/another-agentic-system/commit/94bc2f78e269d9b7db1593b53dd7726b5895ff7a))
+
+
+### Continuous Integration
+
+* **kagent:** build model-unwrap before starting the orchestrator ([#902](https://github.com/vymalo/another-agentic-system/issues/902)) ([97bbee1](https://github.com/vymalo/another-agentic-system/commit/97bbee1794a5b3924c652dee851dddc324a24348))
+
+
+### Chores
+
+* **deploy:** bump web to sha-81113f5 ([3e85122](https://github.com/vymalo/another-agentic-system/commit/3e851220b176c503fa5c300a0684afa336d07eb8))
+
 ## [0.27.0](https://github.com/vymalo/another-agentic-system/compare/v0.26.0...v0.27.0) (2026-12-07)
 
 
