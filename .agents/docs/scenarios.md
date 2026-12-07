@@ -28,7 +28,7 @@ not a local one.
 
 - `greeting-e2e.sh` — "hi" gets the coder's greeting
 - `agents-e2e.sh` — three agents, each answers in its role, the researcher's search a step with its input and output
-- `questions-e2e.sh` — the coder asks three questions as one set (`questions/v1`): the interrupt carries it, a broken answer is 422 with its code, a good one reaches the coder as data
+- `questions-e2e.sh` — the coder asks three questions as one set (`questions/v1`). The interrupt carries it. A broken answer is 422 with its code, and a good one reaches the coder as data
 - `cards-e2e.sh` — the researcher answers with one surface of cards and a graph
 - `tools-e2e.sh` — a web search attached to a chat: `GET /api/tool-servers` lists it with its icon, the chat's model calls the relayed tool and the call is one step with `icon: mcp-server:websearch`, its input and output, the search is sent the configured bearer and header and no secret is in the export or frames, and after a detach the chat answers "No web search attached"
 - `steer-e2e.sh` — a message sent while an agent works, the chat on a model that takes 20 s: Send is read by the running task, whose next model request ends with it, in one job; Stop & send ends the task `canceled` within 5 s and job 2 continues it; the script `[mock:slow]` is ours

@@ -65,7 +65,7 @@ Tests: `tests/parts.rs`, against the in-process fake agent (`FakeAgentOptions::i
 ## Questions
 
 The client activates `questions/v1` on a send and a resubscribe when the card read for that call lists it, and not
-otherwise: an agent that does not list it pauses with words.
+otherwise. An agent that does not list it pauses with words.
 
 ## The full description
 

@@ -178,7 +178,7 @@ The embedded adapter MUST:
 The phone's local loop has no orchestrator. It reads the same types from the engine and keeps the same rules: the same
 checks, the same three outcomes and the same explore modes.
 
-**Status.** The embedded adapter is pending: adam-engine of adam-rs v0.24.0 does not give a host the question set or take a typed answer, so `EngineAgentClient` still shows a question as words until the engine does.
+**Status.** The embedded adapter is pending. adam-engine of adam-rs v0.24.0 does not give a host the question set or take a typed answer. So `EngineAgentClient` still shows a question as words until the engine does.
 
 **Order of the work.** The pull request that teaches the `embedded` adapter question sets comes right after the
 orchestrator's, before the web and the app.
