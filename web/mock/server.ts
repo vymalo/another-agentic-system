@@ -69,6 +69,7 @@ import {
   MAX_VARIABLES as PROMPT_MAX_VARIABLES,
   type Shelf,
 } from "./prompts";
+import { type Answers, answerWords, checkAnswer, pendingSet, type Refusal } from "./questions";
 import {
   CBOR_SEQ_TYPE,
   decodeBody,
@@ -621,6 +622,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     ...[...registries.values()].flatMap((r) => r.agents),
   ];
 
+  /** The refusal the next answer of a thread gets, as a test asked for it (`POST /__mock/refuse-next-answer`). */
+  const refuseNext = new Map<string, Refusal>();
   const reset = () => {
     writing.clear();
     for (const r of runs.values()) clearTimeout(r.timer);
@@ -641,6 +644,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     historyCalls.clear();
     registries.clear();
     sessions.reset();
+    refuseNext.clear();
   };
 
   // ---- helpers -------------------------------------------------------------------------
@@ -667,6 +671,10 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       { title, status, ...(detail ? { detail } : {}), ...(code ? { code } : {}) },
       "application/problem+json",
     );
+
+  /** The refusal of an answer to a question set: 422 `{code, question?, detail}` (docs/api/questions-v1/2-answers-and-helpers.md, section 7). */
+  const refusal = (res: http.ServerResponse, r: Refusal) =>
+    sendJson(res, 422, { title: "Unprocessable", status: 422, ...r }, "application/problem+json");
 
   /** An answer of `user-tools.ts`: JSON or a problem, or the callback's page; a 204 and a 405 have no body. */
   const reply = (res: http.ServerResponse, r: Reply) => {
@@ -1674,6 +1682,18 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     // so that tests running in parallel against one mock do not cut each other's), cut the next
     // connect stream after `frames` frames, mid-group, or let a run that waits at a `release` step
     // go on (`?thread=`; 409 when that thread's run is not waiting, so a test cannot release nothing).
+    // `POST /__mock/refuse-next-answer?thread=&code=&question=&detail=`: the next answer to that thread's question set is
+    // refused with that 422, whatever it holds (the one refusal the web did not foresee); the one after is checked as usual.
+    if (path === "/__mock/refuse-next-answer" && method === "POST") {
+      const thread = url.searchParams.get("thread");
+      const code = url.searchParams.get("code");
+      const detail = url.searchParams.get("detail");
+      if (!thread || !code || !detail)
+        return problem(res, 400, "Bad request", "thread, code and detail are needed");
+      const question = url.searchParams.get("question");
+      refuseNext.set(thread, { code, detail, ...(question ? { question } : {}) });
+      return void res.writeHead(204).end();
+    }
     if (path === "/__mock/drop-streams" && method === "POST") {
       const only = url.searchParams.get("thread");
       for (const [id, set] of viewers) {
@@ -3767,7 +3787,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       ? (body.resume as {
           interruptId?: string;
           status?: string;
-          payload?: { askId?: unknown; answers?: { value?: unknown }[] };
+          payload?: unknown;
         }[])
       : [];
     // an existing thread is the person's to read (else it is not there for them) and to change
@@ -4036,12 +4056,25 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       if (fresh.length > 0) {
         return problem(res, 422, "Unprocessable", "a resume answer together with a new message");
       }
-      // the answer to the interrupt's question set (`questions/v1`): the one text question's value
-      const value = answer.payload?.answers?.[0]?.value;
-      text = typeof value === "string" ? value : undefined;
-      if (text === undefined) {
+      // the answer to the interrupt's question set (`questions/v1`), checked before anything is written
+      // (a wait with no set is asked as the interrupt's id: the interrupt the client names is the one it answers)
+      const waiting = pendingSet(events.get(thread.id) ?? []);
+      const set =
+        waiting && /^int-\d+$/.test(waiting.askId) && answer.interruptId
+          ? { ...waiting, askId: answer.interruptId }
+          : waiting;
+      const payload = answer.payload as Answers | undefined;
+      if (!set || !payload || typeof payload !== "object" || !("askId" in payload)) {
         return problem(res, 422, "Unprocessable", "a resume payload with no answer");
       }
+      const refused = refuseNext.get(thread.id) ?? checkAnswer(set, payload);
+      if (refused) {
+        refuseNext.delete(thread.id);
+        return refusal(res, refused);
+      }
+      const only = set.questions.length === 1 && set.questions[0]?.id === "answer";
+      const value = payload.answers?.[0]?.value;
+      text = only && typeof value === "string" ? value : answerWords(set, payload);
     } else {
       if (fresh.length !== 1) {
         return problem(res, 422, "Unprocessable", "nothing to run, or more than one new message");

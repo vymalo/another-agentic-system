@@ -7,6 +7,7 @@
  */
 
 import { previewOf } from "./files";
+import { type QuestionSet, responseSchema, textAsk } from "./questions";
 import type { components } from "./schema-types";
 import { UsageFold } from "./usage";
 
@@ -420,7 +421,13 @@ export class Projector {
   private verifier: Invocation | null = null;
   /** A suspended invocation continues under the same id when the thread does. */
   private suspended: Invocation | null = null;
-  private interrupt: { id: string; reason: string; message?: string; sub: string } | null = null;
+  private interrupt: {
+    id: string;
+    reason: string;
+    message?: string;
+    sub: string;
+    questions?: QuestionSet;
+  } | null = null;
   private failure: { message: string; code: string } | null = null;
   private lastWasError = false;
   private openText: { id: string; said: string } | null = null;
@@ -1659,6 +1666,8 @@ export class Projector {
     const runId = this.run?.runId ?? "";
     if (this.state === "blocked" && this.interrupt && !this.lastWasError) {
       const i = this.interrupt;
+      // the agent's own set, or the one `text` question of a wait with none
+      const set = i.questions ?? (textAsk(i.id, i.message) as QuestionSet);
       return {
         type: "RUN_FINISHED",
         threadId,
@@ -1670,9 +1679,9 @@ export class Projector {
               id: i.id,
               reason: i.reason,
               ...(i.message !== undefined ? { message: i.message } : {}),
-              metadata: { "vymalo.questions": textAsk(i.id, i.message) },
+              metadata: { "vymalo.questions": set },
               subagentRunId: i.sub,
-              responseSchema: textAskSchema(i.id),
+              responseSchema: responseSchema(set),
             },
           ],
         },
@@ -1968,6 +1977,9 @@ export class Projector {
             reason: status,
             ...(detail !== undefined ? { message: detail } : {}),
             sub: inv.id,
+            ...(typeof e.data.questions === "object" && e.data.questions !== null
+              ? { questions: e.data.questions as QuestionSet }
+              : {}),
           };
           this.closeSteps("suspended", out);
           out.push({
@@ -2296,68 +2308,4 @@ export class Projector {
       return last && !this.openText ? { id: e.seq, event } : { event };
     });
   }
-}
-
-/**
- * The question set a wait without one gets (questions/v1): one multiline `text` question.
- * Mirrors the orchestrator's projection.
- */
-function textAsk(askId: string, message: string | undefined) {
-  return {
-    v: 1,
-    askId,
-    ...(message !== undefined ? { intro: message } : {}),
-    questions: [{ id: "answer", kind: "text", multiline: true, prompt: "Your answer" }],
-  };
-}
-
-/**
- * The response schema of `textAsk` (adam-questions `response_schema()`, ported for the one
- * `text` question): the answered shape or the skip. Pinned by the AG-UI goldens.
- */
-function textAskSchema(askId: string) {
-  const text = { type: "string", minLength: 1, maxLength: 2000 };
-  return {
-    $schema: "https://json-schema.org/draft/2020-12/schema",
-    title: "Answers",
-    oneOf: [
-      {
-        title: "Answered",
-        type: "object",
-        additionalProperties: false,
-        required: ["askId", "answers"],
-        properties: {
-          askId: { const: askId },
-          answers: {
-            type: "array",
-            minItems: 1,
-            maxItems: 1,
-            items: {
-              oneOf: [
-                {
-                  title: "Your answer",
-                  oneOf: [
-                    {
-                      type: "object",
-                      additionalProperties: false,
-                      required: ["id"],
-                      anyOf: [{ required: ["value"] }],
-                      properties: { id: { const: "answer" }, value: text, description: text },
-                    },
-                  ],
-                },
-              ],
-            },
-          },
-        },
-      },
-      {
-        title: "Not now",
-        type: "object",
-        additionalProperties: false,
-        required: ["askId", "skipped"],
-        properties: { askId: { const: askId }, skipped: { const: true } },
-      },
-    ],
-  };
 }
