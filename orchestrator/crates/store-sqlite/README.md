@@ -30,23 +30,38 @@ root of ADR 0076 decision 4 will.
 | `Wakeup` | **built** (`SqliteWakeup`, in-process broadcast channels: one file belongs to one process, so no `LISTEN`/`NOTIFY`), green on `wakeup_conformance!` (no skip) |
 | `PendingAuthorizations` (ADR 0046) | **built** (slice 4c, migration `0006`), green on `pending_authorizations_conformance!` with its `breaker` hook (no skip; the 32 takers of one state are serialised by the one connection) |
 
-The prompt library (`src/prompts.rs`, `migrations/0003_user_prompts.sql`) mirrors
-[`store-postgres/src/prompts.rs`](../store-postgres/src/prompts.rs): one transaction per write in place
-of the owner's advisory lock, one counter for revisions, the audience as a JSON array matched with
-`json_each`. The team presets (`src/teams.rs`, `migrations/0007_user_team_presets.sql`) mirror
-[`store-postgres/src/teams.rs`](../store-postgres/src/teams.rs) the same way: one `BEGIN IMMEDIATE`
-transaction in place of the owner's advisory lock, one counter for revisions, the owner predicate in
-every statement, and the limit of fifty kept by the one writer. The definitions of people's own MCP servers (`src/user_tool_servers.rs`,
-`migrations/0005_user_tool_servers.sql`, and `0008_user_tool_server_last4.sql` for the `last4` column, and `0009_outbox_refunded.sql` for `outbox.refunded`, the claims that only waited, ANR-1078: written by `wait_outbox` (`retry_outbox` plus `refunded = refunded + 1`, fenced on `attempts`, which only goes up) and read by `OutboxItem::counted_attempts()`; an older build of the application ignores it, which is benign: the embedded store is one process, [ADR 0076](../../../docs/architecture/09-architecture-decisions.md); `0010_thread_suggestions.sql` rebuilds `events` and `outbox` for the `thread_suggested` and `suggestions` kinds (ADR 0035 amended 2026-11-28), the SQLite form of Postgres `0039`; `0012_questions.sql` rebuilds `events` again for the `questions_asked` and `questions_answered` kinds of `questions/v1` (ADR 0129), the SQLite form of Postgres `0049`) mirror
-[`store-postgres/src/user_tool_servers.rs`](../store-postgres/src/user_tool_servers.rs) the same way:
-`BEGIN IMMEDIATE` in place of the owner's advisory lock makes the limit of eight atomic, the id, the
-count and the insert with nobody between them, and the compare and swap of a revision is one
-transaction. The pending authorizations (`src/pending_authorizations.rs`,
-`migrations/0006_user_tool_oauth_pending.sql`) mirror
-[`store-postgres/src/pending_authorizations.rs`](../store-postgres/src/pending_authorizations.rs):
-`take` is one `DELETE … RETURNING` in a `BEGIN IMMEDIATE` transaction (a state is taken once under
-any race), `put` replaces the server's row and sweeps what has ended in another, and both keep the
-state's SHA-256, never its text. `SqliteWakeup` is in-process broadcast channels (`src/wakeup.rs`).
+Each table below mirrors its Postgres twin. In every one, a SQLite transaction (`BEGIN IMMEDIATE`)
+takes the place of the owner's advisory lock.
+
+- **The prompt library** (`src/prompts.rs`, `migrations/0003_user_prompts.sql`) mirrors
+  [`store-postgres/src/prompts.rs`](../store-postgres/src/prompts.rs). Each write is one transaction.
+  One counter holds the revisions. The audience is a JSON array, matched with `json_each`.
+- **The team presets** (`src/teams.rs`, `migrations/0007_user_team_presets.sql`) mirror
+  [`store-postgres/src/teams.rs`](../store-postgres/src/teams.rs). One counter holds the revisions.
+  Every statement carries the owner predicate. The one writer keeps the limit of fifty.
+- **People's own MCP servers** (`src/user_tool_servers.rs`, `migrations/0005_user_tool_servers.sql`)
+  mirror [`store-postgres/src/user_tool_servers.rs`](../store-postgres/src/user_tool_servers.rs).
+  The transaction makes the limit of eight atomic: nobody comes between the id, the count and the
+  insert. The compare and swap of a revision is one transaction. `0008_user_tool_server_last4.sql`
+  adds the `last4` column.
+- **`outbox.refunded`** (`0009_outbox_refunded.sql`, ANR-1078) counts the claims that only waited.
+  `wait_outbox` writes it: `retry_outbox` plus `refunded = refunded + 1`, fenced on `attempts`, which
+  only goes up. `OutboxItem::counted_attempts()` reads it. An older build of the application ignores
+  it. That is benign, because the embedded store is one process
+  ([ADR 0076](../../../docs/architecture/09-architecture-decisions.md)).
+- **Event kinds.** SQLite cannot alter a CHECK constraint, so a new kind rebuilds the table.
+  `0010_thread_suggestions.sql` rebuilds `events` and `outbox` for the `thread_suggested` and
+  `suggestions` kinds (ADR 0035 amended 2026-11-28), the SQLite form of Postgres `0039`.
+  `0012_questions.sql` rebuilds `events` for the `questions_asked` and `questions_answered` kinds of
+  `questions/v1` (ADR 0129), the SQLite form of Postgres `0049`.
+- **The pending authorizations** (`src/pending_authorizations.rs`,
+  `migrations/0006_user_tool_oauth_pending.sql`) mirror
+  [`store-postgres/src/pending_authorizations.rs`](../store-postgres/src/pending_authorizations.rs).
+  `take` is one `DELETE … RETURNING` in a transaction, so a state goes to one taker under any race.
+  `put` replaces the server's row and sweeps what has ended in another. Both keep the state's
+  SHA-256, never its text.
+
+`SqliteWakeup` is in-process broadcast channels (`src/wakeup.rs`).
 
 ## Conformance hooks
 
