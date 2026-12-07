@@ -7,18 +7,28 @@ are, what each connection does and why the URLs are built as they are: the chart
 
 ```sh
 sh deploy/chart/tests/pooler-e2e/pooler-e2e.sh render   # helm only: the objects the script would apply, checked
+(cd orchestrator && cargo build --release --locked -p orch-pooler-e2e)   # the client of step 5
 sh deploy/chart/tests/pooler-e2e/pooler-e2e.sh          # from the repository root, kubectl pointed at a kind cluster
 ```
 
-CI is [`pooler-e2e.yml`](../../../../.github/workflows/pooler-e2e.yml): when the database or orchestrator templates, the helpers, the validation, `values.yaml`, the mock issuer, the mock agent or this
-directory change, weekly, and on demand. It is not part of `deploy.yml` (nothing there touches a cluster) and nothing requires it. **It had not run when this was written**: no kind and
-no container daemon were where it was written. What was run is `shellcheck`, `dash -n`, `helm template` of every object it applies, the script's render mode, and the orchestrator binary
-(built at the commit that has `database.directUrl`) against the chart's rendered configuration with a mock issuer, a mock agent and a Postgres: the token, the run, the thread's state, the
-rename, the list and the export of the script's request step answered as the script expects.
+CI is [`pooler-e2e.yml`](../../../../.github/workflows/pooler-e2e.yml). It runs when one of these changes:
+
+- the database or orchestrator templates, the helpers, the validation or `values.yaml`;
+- the mock issuer or the mock agent;
+- this directory or the client's crate (`orchestrator/crates/pooler-e2e`).
+
+It also runs weekly and on demand. It is not part of `deploy.yml`, because nothing there touches a cluster. Nothing requires it.
+
+The cluster run is the job's own proof: the machine that wrote the script had no kind and no container daemon. Locally, these checks passed:
+
+- `shellcheck`, `dash -n`, `helm template` of every object the script applies, and the script's render mode.
+- The client against an instance: `cargo test -p orch-e2e --test pooler_client`.
+- The orchestrator binary, built at the commit that has `database.directUrl`, against the chart's rendered configuration with a mock issuer, a mock agent and a Postgres. The token, the run, the thread's state, the rename, the list and the export of step 5 answered as the script expects.
 
 | File | What |
 |---|---|
 | `pooler-e2e.sh` | the scenario; its header says what each step asserts and what the run does not prove |
+| `orchestrator/crates/pooler-e2e` | the client of step 5: the generated SDK in compact CBOR, one command per call (`me`, `run`, `state`, `rename`, `title`, `list`, `export`); the script builds it with the job and calls it through a port-forward, and `orch-e2e`'s `tests/pooler_client.rs` runs it against an instance on every pull request |
 | `values.yaml` | layered over the chart's `values.yaml` (not the netcup values): three instances with resources, a pooler of two pods, one mock agent, no chat, no model |
 | `UPSTREAM` | the facts the assertions rest on and where each was verified (the `Pooler` fields, the app Secret's keys, the password's alphabet, the kubelet's expansion, the PgBouncer image), and the WireMock pin; the CloudNativePG chart and the kind node image are read from [`backup-e2e/UPSTREAM`](../backup-e2e/UPSTREAM), the `curl` image from [`ratelimit-e2e/UPSTREAM`](../ratelimit-e2e/UPSTREAM), the mock issuer's node image from `dev/mock-oidc/Dockerfile` |
 

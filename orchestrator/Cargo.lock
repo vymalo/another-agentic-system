@@ -4040,6 +4040,7 @@ dependencies = [
  "orch-auth-header",
  "orch-cell",
  "orch-core",
+ "orch-pooler-e2e",
  "orch-ports",
  "orch-registry-platform",
  "orch-rpc",
@@ -4184,6 +4185,17 @@ dependencies = [
  "url",
  "x509-cert",
  "zeroize",
+]
+
+[[package]]
+name = "orch-pooler-e2e"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "orch-sdk",
+ "reqwest",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

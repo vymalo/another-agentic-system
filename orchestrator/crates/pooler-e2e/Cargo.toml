@@ -1,0 +1,27 @@
+[package]
+name = "orch-pooler-e2e"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The client of the pooler end-to-end (deploy/chart/tests/pooler-e2e): one first-party client, the generated SDK in compact CBOR, that makes the calls of its step 5 and asserts what they answer."
+readme = "README.md"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "pooler-e2e-client"
+path = "src/main.rs"
+
+[dependencies]
+orch-sdk.workspace = true
+async-trait.workspace = true
+tokio.workspace = true
+serde_json.workspace = true
+# The export is a plain HTTP route (a file, not a procedure): a GET with no body.
+reqwest.workspace = true
+
+[lints]
+workspace = true
