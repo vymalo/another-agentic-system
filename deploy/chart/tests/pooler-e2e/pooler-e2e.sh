@@ -122,7 +122,7 @@ check_render() {
 }
 
 render_all() { # render_all DIR
-  for _t in cnpg-clusters cnpg-pooler orchestrator-configmap orchestrator-deployment orchestrator-service orchestrator-pvc; do
+  for _t in cnpg-clusters cnpg-pooler orchestrator-configmap orchestrator-deployment orchestrator-service orchestrator-pvc orchestrator-serviceaccount; do
     render_one "$_t.yaml" > "$1/$_t.yaml"
   done
 }
@@ -139,8 +139,8 @@ if [ "$mode" = render ]; then
   trap 'rm -rf "$work"' EXIT
   render_all "$work"
   check_render "$work"
-  for _t in cnpg-clusters cnpg-pooler orchestrator-configmap orchestrator-deployment orchestrator-service orchestrator-pvc; do cat "$work/$_t.yaml"; done
-  ok "the render is the Cluster (3 instances, resources), the Pooler (transaction, max_prepared_statements 200) and the orchestrator's four objects, wired to the pooler and the -rw Service" >&2
+  for _t in cnpg-clusters cnpg-pooler orchestrator-configmap orchestrator-deployment orchestrator-service orchestrator-pvc orchestrator-serviceaccount; do cat "$work/$_t.yaml"; done
+  ok "the render is the Cluster (3 instances, resources), the Pooler (transaction, max_prepared_statements 200) and the orchestrator's five objects, wired to the pooler and the -rw Service" >&2
   exit 0
 fi
 
@@ -202,7 +202,7 @@ render_all "$work"
 check_render "$work"
 orch_image=$(sed -n 's/^ *image: "\(.*orchestrator:sha-[0-9a-f]*\)"$/\1/p' "$work/orchestrator-deployment.yaml" | head -n 1)
 [ -n "$orch_image" ] || die "the Deployment has no orchestrator image by a sha-<commit> tag"
-ok "the chart's render is the Cluster (3 instances), the Pooler and the orchestrator's four objects; the orchestrator image is $orch_image"
+ok "the chart's render is the Cluster (3 instances), the Pooler and the orchestrator's five objects; the orchestrator image is $orch_image"
 
 step "0. does the orchestrator image the chart pins know database.directUrl?"
 # The same question deploy.yml asks of other keys: is the tag's commit at or after the commit that introduced the key? The key is in docs/api/config.schema.json.
@@ -588,8 +588,8 @@ EOF
 k -n "$ns" exec -i "$primary" -c postgres -- psql -X -q -At -F '|' -d orchestrator -f - < "$work/sampler.sql" > "$work/sampler.out" 2>/dev/null &
 sampler_pid=$!
 sleep 2
-k -n "$ns" apply -f "$work/orchestrator-configmap.run.yaml" -f "$work/orchestrator-pvc.yaml" -f "$work/orchestrator-service.yaml" -f "$work/orchestrator-deployment.yaml" >/dev/null
-ok "the orchestrator's ConfigMap, claim, Service and Deployment are applied (image $orch_image)"
+k -n "$ns" apply -f "$work/orchestrator-configmap.run.yaml" -f "$work/orchestrator-serviceaccount.yaml" -f "$work/orchestrator-pvc.yaml" -f "$work/orchestrator-service.yaml" -f "$work/orchestrator-deployment.yaml" >/dev/null
+ok "the orchestrator's ConfigMap, ServiceAccount, claim, Service and Deployment are applied (image $orch_image)"
 if ! k -n "$ns" rollout status "deployment/$orch" --timeout="${orchestrator_timeout}s" >/dev/null 2>&1; then
   die "the orchestrator did not become ready within ${orchestrator_timeout}s (its readiness probe is /readyz: 503 until the database answers and the issuer's keys are fetched)"
 fi
