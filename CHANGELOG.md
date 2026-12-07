@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.29.1](https://github.com/vymalo/another-agentic-system/compare/v0.29.0...v0.29.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **image:** orchestrator on distroless cc debian 13, clears the fixable HIGH finding ([#912](https://github.com/vymalo/another-agentic-system/issues/912)) ([52574c4](https://github.com/vymalo/another-agentic-system/commit/52574c4ce1269d59e26aff2117a434a8f41179f7))
+* **image:** searxng-mcp on node 26 alpine 3.23, clears the fixable HIGH and CRITICAL findings ([#911](https://github.com/vymalo/another-agentic-system/issues/911)) ([55004a3](https://github.com/vymalo/another-agentic-system/commit/55004a34601342cf12559d986a508e0dcf9041e5))
+* **image:** web on caddy 2.11.9 alpine 3.24, clears the fixable HIGH and CRITICAL findings ([#913](https://github.com/vymalo/another-agentic-system/issues/913)) ([10b467c](https://github.com/vymalo/another-agentic-system/commit/10b467c2ce928ab6c8e87e91c217d709e0eecc18))
+* **web:** green main after the questions stepper ([#904](https://github.com/vymalo/another-agentic-system/issues/904)) ([#914](https://github.com/vymalo/another-agentic-system/issues/914)) ([93d4a3b](https://github.com/vymalo/another-agentic-system/commit/93d4a3bf26e48a308d89c845cc6fef8355c0dd7a))
+
+
+### Continuous Integration
+
+* **image:** scan the images with Trivy before they are pushed ([#910](https://github.com/vymalo/another-agentic-system/issues/910)) ([e2fb8bf](https://github.com/vymalo/another-agentic-system/commit/e2fb8bf95360978fcfc9be8f35fd13d92450a223))
+
 ## [0.29.0](https://github.com/vymalo/another-agentic-system/compare/v0.28.0...v0.29.0) (2026-12-07)
 
 
