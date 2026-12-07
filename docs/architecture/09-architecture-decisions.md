@@ -130,3 +130,4 @@ When a page here cites "ADR 0034", it means the row with that number below.
 | 0123 | The orchestrator forwards the person's envelope and signs nothing |
 | 0124 | An optional dac-plane provisioner for a person's own coder: a host's management client behind the provisioner port and an off-by-default Cargo feature; agents stay A2A |
 | 0125 | The chat API is CrateStack schemas served on `/rpc` only, with a generated Rust SDK and web client; `/api/*`, `/agui` and the OpenAPI document are gone (proposed) |
+| 0129 | An agent asks a step-by-step question set through questions/v1, and the ask tool is removed (proposed) |

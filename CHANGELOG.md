@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.25.1](https://github.com/vymalo/another-agentic-system/compare/v0.25.0...v0.25.1) (2026-12-06)
+
+
+### Documentation
+
+* **api:** questions/v1, the contract of a step-by-step question set ([#888](https://github.com/vymalo/another-agentic-system/issues/888)) ([21a2e13](https://github.com/vymalo/another-agentic-system/commit/21a2e13a8792684d7d87750f45af7924dbdc9e50))
+
+
+### Tests
+
+* **agent-adam:** serve adam's standard bindings in the parity test, a feature since adam-rs 0.23.0 ([#886](https://github.com/vymalo/another-agentic-system/issues/886)) ([931911f](https://github.com/vymalo/another-agentic-system/commit/931911f7709cf74524ce217ea00b16efb57d7ab9))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-931911f ([ef1718e](https://github.com/vymalo/another-agentic-system/commit/ef1718e7ab9f3a528fcafc42fc52e0655bdbc457))
+
 ## [0.25.0](https://github.com/vymalo/another-agentic-system/compare/v0.24.0...v0.25.0) (2026-12-06)
 
 
