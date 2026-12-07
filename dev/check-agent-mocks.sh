@@ -10,11 +10,11 @@
 #     matchers plus `"stream": true`, one priority above): the twins are played here too and must say what the plain script says.
 #     `mock-persona` also has `[mock:slow]` (dev/steer-e2e.sh): a request whose last message carries it is answered at once with a call of `ui_catalog`, the request with
 #     its result is answered after 20 s, plain and as a stream (the two probes run side by side, so the check takes about 20 s), and the next request of the conversation is answered at once.
-#   * the `[mock:own-search]` script of `mock-persona` (dev/user-tools-relay-e2e.sh, ADR 0046): the chat calls the tool of a server a person added, whose name has a
+#   * the `[mock:own-search]` script of `mock-persona` (dev/user-tools-relay-e2e.sh, ADR 0046): the chat calls the tool of a server a person added (the newest, last in the array), whose name has a
 #     random id (`u-<ten characters>__web_search`) that the script reads from the functions it is offered (WireMock's response templating over the request body), answers
 #     with the first link of the result, and says that no search server of the person's own is offered when none is (the deployment's `websearch__web_search` is not one);
 #     each turn is played with its SSE twin.
-#   * the `[mock:plan]` script of `mock-persona` (dev/agents-e2e.sh, ADR 0050): the chat calls its `planner` helper (a sub-agent of its folder), the helper's own run answers with a plan, and the chat shows it and waits for the person; each turn is played with its SSE twin.
+#   * the `[mock:plan]` script of `mock-persona` (dev/agents-e2e.sh, ADR 0050): the chat starts its `planner` helper (a sub-agent of its folder) with `subagent_start` and `wait` (adam-rs ADR 0089 slice C4, 6ebddc2: no tool is named after a subagent), the helper's own run answers with a plan, and the chat shows it and waits for the person; each turn is played with its SSE twin.
 #   * the `[mock:plan-session]` script of `mock-persona` (dev/agents-e2e.sh, adam-rs ADR 0045 slice 6): the chat starts its `planner` as a
 #     session it keeps open (`subagent_start`, `keep_open: true`), the round's own run answers with a plan, the chat says it waits, then says
 #     the plan is ready when adam hands it the round's report (a tool result whose text says `report: done`), and the person's second round to
@@ -307,6 +307,12 @@ check "mock-persona [mock:websearch]: with no tools at all it says so too" \
 check "mock-persona [mock:websearch]: after a detach (a search in the history, none offered) a new question gets the same answer" \
   "$(completion mock-persona "[$ws_system, $ws_user, $(call websearch-call-1 websearch__web_search), $(result websearch-call-1 "$ws_results"), $(user '[mock:websearch] And now?')]" "$ws_without" | jq -r '[.finish_reason, (.message.content | startswith("No web search attached"))] | join(" | ")')" \
   "stop | true"
+# Since adam-rs ADR 0097 decision 4 the tools array of a run is fixed at its first call and carried by the runs that continue it: after a detach
+# the tool is still in the array, a call to it is refused without reaching the server, and the refusal (a result with no link of the mock
+# search) gets the same answer as a tool that is not offered.
+check "mock-persona [mock:websearch]: after a detach the tool is still in the array (adam-rs ADR 0097), its call is refused, and the refusal gets the same answer" \
+  "$(completion mock-persona "[$ws_system, $ws_user, $(call websearch-call-1 websearch__web_search), $(result websearch-call-1 "$ws_results"), $(assistant 'Done.'), $(user '[mock:websearch] And now?'), $(call websearch-call-1 websearch__web_search), $(result websearch-call-1 'the tool websearch__web_search is not attached to this thread')]" "$ws_with" | jq -r '[.finish_reason, (.message.content | startswith("No web search attached"))] | join(" | ")')" \
+  "stop | true"
 check "mock-persona [mock:websearch]: with the search offered again, the next question searches again" \
   "$(completion mock-persona "[$ws_system, $ws_user, $(call websearch-call-1 websearch__web_search), $(result websearch-call-1 "$ws_results"), $(assistant 'Done.'), $(user '[mock:websearch] And now?')]" "$ws_with" | jq -r '.message.tool_calls[0].function.name')" \
   "websearch__web_search"
@@ -341,6 +347,12 @@ check "mock-persona [mock:own-search]: after a detach (a call in the history, no
 check "mock-persona [mock:own-search]: offered again, the next question searches again" \
   "$(completion mock-persona "[$ws_system, $os_user, $(call own-search-call-1 u-k3j9x2m1q7__web_search), $(result own-search-call-1 "$os_results"), $(assistant 'Done.'), $(user '[mock:own-search] And now?')]" "$os_with" | jq -r '.message.tool_calls[0].function.name')" \
   "u-k3j9x2m1q7__web_search"
+check "mock-persona [mock:own-search]: two of a person's in the array (one attached later, appended: adam-rs ADR 0097 decision 4), the newest is called" \
+  "$(completion mock-persona "[$ws_system, $os_user]" "[$(os_tool turn_output), $(os_tool u-0a1b2c3d4e__web_search), $(os_tool window_look), $(os_tool u-k3j9x2m1q7__web_search)]" | jq -r '.message.tool_calls[0].function.name')" \
+  "u-k3j9x2m1q7__web_search"
+check "mock-persona [mock:own-search]: a refused call (a result with no link: the tool is no longer attached, or not permitted) gets the words of none offered" \
+  "$(completion mock-persona "[$ws_system, $os_user, $(call own-search-call-1 u-k3j9x2m1q7__web_search), $(result own-search-call-1 'the tool is not attached to this thread')]" "$os_with" | jq -r '[.finish_reason, (.message.content | startswith("No search server of your own is offered"))] | join(" | ")')" \
+  "stop | true"
 check "mock-persona [mock:websearch] is not [mock:own-search]: a person's tool offered beside the deployment's, the websearch script calls the deployment's" \
   "$(completion mock-persona "[$ws_system, $ws_user]" "$os_with" | jq -r '.message.tool_calls[0].function.name')" "websearch__web_search"
 # `[mock:window]`: the chat's model that drives a window of the orchestrator's window tools (dev/windows-e2e.sh): offered `window_open` it opens
@@ -437,11 +449,16 @@ twin "mock-persona [mock:websearch], search" mock-persona "[$ws_system, $ws_user
 twin "mock-persona [mock:websearch], the words with the first link" mock-persona \
   "[$ws_system, $ws_user, $(call websearch-call-1 websearch__web_search), $(result websearch-call-1 "$ws_results")]" 2 "$ws_with"
 twin "mock-persona [mock:websearch], none attached" mock-persona "[$ws_system, $ws_user]" 2 "$ws_without"
+twin "mock-persona [mock:websearch], a refused call" mock-persona \
+  "[$ws_system, $ws_user, $(call websearch-call-1 websearch__web_search), $(result websearch-call-1 'the tool websearch__web_search is not attached to this thread')]" 2 "$ws_with"
 twin "mock-persona [mock:own-search], search (the name is read from the request in the stream too)" mock-persona "[$ws_system, $os_user]" "" "$os_with"
 twin "mock-persona [mock:own-search], another id" mock-persona "[$ws_system, $os_user]" "" "$os_other"
 twin "mock-persona [mock:own-search], the words with the first link" mock-persona \
   "[$ws_system, $os_user, $(call own-search-call-1 u-k3j9x2m1q7__web_search), $(result own-search-call-1 "$os_results")]" 2 "$os_with"
 twin "mock-persona [mock:own-search], none offered" mock-persona "[$ws_system, $os_user]" 2 "$os_without"
+twin "mock-persona [mock:own-search], the newest of two is called" mock-persona "[$ws_system, $os_user]" "" "[$(os_tool u-0a1b2c3d4e__web_search), $(os_tool u-k3j9x2m1q7__web_search)]"
+twin "mock-persona [mock:own-search], a refused call" mock-persona \
+  "[$ws_system, $os_user, $(call own-search-call-1 u-k3j9x2m1q7__web_search), $(result own-search-call-1 'the tool is not attached to this thread')]" 2 "$os_with"
 twin "mock-persona [mock:window], open" mock-persona "[$ws_system, $win_user]" "" "$win_with"
 twin "mock-persona [mock:window], look (the id is read from the request in the stream too)" mock-persona "$win_opened" "" "$win_with"
 twin "mock-persona [mock:window], close (the id of the open result, three messages back)" mock-persona "$win_looked" "" "$win_with"
@@ -767,36 +784,37 @@ check "mock-persona [mock:browser-tool]: without the tool browser (the stack wit
 twin "mock-persona [mock:browser-tool], call the sub-agent" mock-persona "[$br_system, $bt_user]" "" "$bt_with"
 twin "mock-persona [mock:browser-tool], name the answer and show the picture" mock-persona "[$bt_h1]" 2 "$bt_with"
 
-# `[mock:plan]`: the chat's model calling its `planner` helper, a sub-agent of its folder (dev/agents-e2e.sh, ADR 0050). When the chat's tools offer `planner` it
-# calls it (`plan-call-1`) with a message that carries the marker of the helper's own run, `[mock:plan-sub]`; the helper's run (a request with that marker and no
-# tool result last) is answered with a one-line plan; and the chat's last turn (the result of `plan-call-1` last) shows the goal and the questions it takes from the
-# result, and says it starts nothing before the person confirms. Without `planner` among the tools it says so. The persona rules stand aside for both markers.
+# `[mock:plan]`: the chat's model starting its `planner` helper, a sub-agent of its folder (dev/agents-e2e.sh, ADR 0050). Since adam-rs ADR 0089 slice C4 (6ebddc2,
+# #600) no tool is named after a subagent: when the chat's tools offer `subagent_start` it calls it (`plan-call-1`, agent `planner`, `wait: true`) with a prompt
+# that carries the marker of the helper's own run, `[mock:plan-sub]`; the helper's run (a request with that marker and no tool result last) is answered with a
+# one-line plan; and the chat's last turn (the result of `plan-call-1` last, the round's report) shows the goal and the questions it takes from the result, and
+# says it starts nothing before the person confirms. Without `subagent_start` among the tools it says so. The persona rules stand aside for both markers.
 plan_system=$(system Chat 'I chat with you and answer your questions in plain words')
 plan_user=$(user 'Help me organise a team offsite. [mock:plan]')
-plan_with='[{"type":"function","function":{"name":"turn_output","parameters":{"type":"object"}}},{"type":"function","function":{"name":"planner","parameters":{"type":"object"}}}]'
+plan_with='[{"type":"function","function":{"name":"turn_output","parameters":{"type":"object"}}},{"type":"function","function":{"name":"subagent_start","parameters":{"type":"object"}}}]'
 plan_without='[{"type":"function","function":{"name":"turn_output","parameters":{"type":"object"}}}]'
 plan_message='[mock:plan-sub] The person wants to organise a team offsite for twelve people and has given no dates and no budget. Make the plan.'
-plan_result='Goal: Organise a team offsite for twelve people | Steps: 1) fix the dates | Questions: Which dates work and what is the budget?'
+plan_result=$(printf 'session 01936f1c-7a2e-7000-8000-00000000004c (planner, "Plan the team offsite"): round 1, closed\nreport: done\n     1\tGoal: Organise a team offsite for twelve people | Steps: 1) fix the dates | Questions: Which dates work and what is the budget?\n[end: 1 lines]')
 plan_t1=$(completion mock-persona "[$plan_system, $plan_user]" "$plan_with")
-check "mock-persona [mock:plan]: with planner among the tools the chat calls it (plan-call-1) with the helper's marker in its message" \
-  "$(printf '%s' "$plan_t1" | jq -r '[.finish_reason, .message.tool_calls[0].id, .message.tool_calls[0].function.name, (.message.tool_calls[0].function.arguments | fromjson | [(keys | join(",")), (.message | startswith("[mock:plan-sub]"))] | join(" "))] | join(" | ")')" \
-  "tool_calls | plan-call-1 | planner | message true"
+check "mock-persona [mock:plan]: with subagent_start among the tools the chat starts the planner (plan-call-1), waits for it, with the helper's marker in its prompt" \
+  "$(printf '%s' "$plan_t1" | jq -r '[.finish_reason, .message.tool_calls[0].id, .message.tool_calls[0].function.name, (.message.tool_calls[0].function.arguments | fromjson | [(keys | join(",")), .agent, (.wait | tostring), (.prompt | startswith("[mock:plan-sub]"))] | join(" "))] | join(" | ")')" \
+  "tool_calls | plan-call-1 | subagent_start | agent,description,prompt,wait planner true true"
 check "mock-persona [mock:plan]: the helper's own run (the marker, no tools) is answered with a plan that has a goal and questions" \
   "$(completion mock-persona "$(jq -cn --arg m "$plan_message" '[{role: "system", content: "You are the planner, a helper of the chat agent."}, {role: "user", content: $m}]')" | jq -r '[.finish_reason, (.message.content | startswith("Goal: ") and contains("Questions: "))] | join(" | ")')" \
   "stop | true"
-plan_t3=$(completion mock-persona "[$plan_system, $plan_user, $(call plan-call-1 planner), $(result plan-call-1 "$plan_result")]" "$plan_with")
+plan_t3=$(completion mock-persona "[$plan_system, $plan_user, $(call plan-call-1 subagent_start), $(result plan-call-1 "$plan_result")]" "$plan_with")
 check "mock-persona [mock:plan]: the plan is back: the chat shows its goal and its questions, from the result, and starts nothing before the person confirms" \
   "$(printf '%s' "$plan_t3" | jq -r '[.finish_reason, (.message.content | contains("Goal: Organise a team offsite for twelve people") and contains("Questions: Which dates work and what is the budget?") and contains("say go"))] | join(" | ")')" \
   "stop | true"
 check "mock-persona [mock:plan]: a result that is not in the history shows as (missing), never as an invented plan" \
-  "$(completion mock-persona "[$plan_system, $plan_user, $(call plan-call-1 planner), $(result plan-call-1 'nothing useful')]" "$plan_with" | jq -r '.message.content | contains("Goal: (missing)")')" "true"
-check "mock-persona [mock:plan]: with no planner among the tools it says so, and calls nothing" \
-  "$(completion mock-persona "[$plan_system, $plan_user]" "$plan_without" | jq -r '[.finish_reason, (.message.content | startswith("No planner is offered")), (.message.tool_calls // [] | length)] | join(" | ")')" \
+  "$(completion mock-persona "[$plan_system, $plan_user, $(call plan-call-1 subagent_start), $(result plan-call-1 'nothing useful')]" "$plan_with" | jq -r '.message.content | contains("Goal: (missing)")')" "true"
+check "mock-persona [mock:plan]: with no subagent_start among the tools it says so, and calls nothing" \
+  "$(completion mock-persona "[$plan_system, $plan_user]" "$plan_without" | jq -r '[.finish_reason, (.message.content | startswith("No session tools are offered")), (.message.tool_calls // [] | length)] | join(" | ")')" \
   "stop | true | 0"
-twin "mock-persona [mock:plan], call the planner" mock-persona "[$plan_system, $plan_user]" "" "$plan_with"
+twin "mock-persona [mock:plan], start the planner" mock-persona "[$plan_system, $plan_user]" "" "$plan_with"
 twin "mock-persona [mock:plan], the planner's own run" mock-persona "$(jq -cn --arg m "$plan_message" '[{role: "system", content: "You are the planner, a helper of the chat agent."}, {role: "user", content: $m}]')" 2
-twin "mock-persona [mock:plan], the plan is back" mock-persona "[$plan_system, $plan_user, $(call plan-call-1 planner), $(result plan-call-1 "$plan_result")]" 2 "$plan_with"
-twin "mock-persona [mock:plan], planner not offered" mock-persona "[$plan_system, $plan_user]" 2 "$plan_without"
+twin "mock-persona [mock:plan], the plan is back" mock-persona "[$plan_system, $plan_user, $(call plan-call-1 subagent_start), $(result plan-call-1 "$plan_result")]" 2 "$plan_with"
+twin "mock-persona [mock:plan], subagent_start not offered" mock-persona "[$plan_system, $plan_user]" 2 "$plan_without"
 
 # `[mock:plan-session]`: the chat's planner as a session it keeps open (dev/agents-e2e.sh, adam-rs ADR 0045 slice 6). A folder that has
 # `subagents/` is offered the session tools beside the synchronous ones, so a chat whose tools offer `subagent_start` starts its planner

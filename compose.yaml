@@ -1028,6 +1028,11 @@ services:
       # one, which adam sends to the model as `reasoning_effort` (dev/pick-real-e2e.sh). The other agents set no file, so
       # their cards list neither extension.
       MODEL_ALIASES_FILE: /etc/adam/model-profiles.json
+      # A run that goes on at another model asks the person first by default (adam-rs ADR 0097 W4, MODEL_SWITCH_CONFIRM=on since
+      # adam-rs 0.24.0): a pick the person made in the composer (model-pick/v1, a thread's default or a message's) would park the
+      # run on a yes before the new model is called. Here the pick is the choice: `off` still tells what the switch costs (the step
+      # "Switching model") and goes on (dev/pick-real-e2e.sh). Whether a deployment asks is its owner's to decide.
+      MODEL_SWITCH_CONFIRM: "off"
       SEARCH_MCP_TOKEN: dev-search-token # the bearer token of mock-mcp-search, for the researcher helper
     ports:
       - "127.0.0.1:${CHAT_PORT:-8097}:8080"

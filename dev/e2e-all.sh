@@ -12,8 +12,8 @@
 #   greeting          "hi" gets a greeting that says the coder's name, not a task    greeting-e2e.sh
 #   agents            three agents (coder, chat, researcher); each answers in its     agents-e2e.sh
 #                     role on the mocks, the researcher with a source it searched for;
-#                     the chat starts its planner once as a tool and once as a
-#                     kept-open child session on the real adam
+#                     the chat starts its planner once and waits for its report, and
+#                     once as a kept-open child session, with subagent_start, on the real adam
 #   questions         the coder asks three questions as one set, a broken answer is   questions-e2e.sh
 #                     refused with its code, a good one reaches it as data
 #   cards             the researcher searches and answers with one surface of cards    cards-e2e.sh
@@ -25,7 +25,9 @@
 #                     ONE step with the icon `mcp-server:websearch`, its input and its
 #                     output; the search is sent the configured bearer and header and
 #                     no secret is in the export, the frames or the model's requests;
-#                     after a detach the chat answers "No web search attached";
+#                     after a detach the tool is still in the run's array (adam-rs ADR 0097),
+#                     its call is refused before the server, and the chat answers
+#                     "No web search attached";
 #                     listToolServers lists the server with its icon; a plain
 #                     agent's capabilities have no thread-tools key
 #   steer             a message sent while an agent works (the chat on a model that   steer-e2e.sh

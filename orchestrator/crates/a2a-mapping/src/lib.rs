@@ -822,16 +822,45 @@ fn status_envelopes(
 /// [`QUESTIONS_SET_MEDIA_TYPE`], read and checked by the core's reading of the crate. `None` for a
 /// message with no such part, and for a set that breaks a rule (fail closed: the text part stays
 /// the question).
+///
+/// A2A carries a data part as a protobuf `Struct`, whose numbers are doubles (`docs/api/questions-v1.md`,
+/// "The kinds"): an agent's `"v": 1` arrives as `1.0` (*verified 2026-12-07* against adam-rs v0.25.0,
+/// `82e2a87`, whose coder sends its set's `v` as `1.0`). The set's whole numbers (`v`, a `multiple`'s
+/// `min` and `max`, `maxLength`, `maxFiles`) are read back as the integers they were
+/// ([`whole_doubles`]) before the crate reads the set, which takes integers only.
 fn questions_of(message: &Message) -> Option<orch_core::QuestionsAskedData> {
     message.parts.iter().find_map(|part| {
         if part.media_type.as_deref() != Some(orch_core::QUESTIONS_SET_MEDIA_TYPE) {
             return None;
         }
         match &part.content {
-            PartContent::Data(value) => orch_core::QuestionsAskedData::from_value(value).ok(),
+            PartContent::Data(value) => {
+                orch_core::QuestionsAskedData::from_value(&whole_doubles(value)).ok()
+            }
             PartContent::Text(_) | PartContent::Raw(_) | PartContent::Url(_) => None,
         }
     })
+}
+
+/// `value` with every number that is a whole double within 2^53 - 1 of zero written as that
+/// integer (`1.0` is `1`, `-3.0` is `-3`), at any depth. A number with a fraction, one beyond
+/// 2^53 - 1 (not exactly representable) and an integer stay as they are.
+fn whole_doubles(value: &Value) -> Value {
+    const MAX_EXACT: f64 = 9_007_199_254_740_991.0;
+    match value {
+        Value::Number(n) if n.is_f64() => match n.as_f64() {
+            #[allow(clippy::cast_possible_truncation)] // whole and within 2^53 - 1: exact
+            Some(f) if f.fract() == 0.0 && f.abs() <= MAX_EXACT => Value::from(f as i64),
+            _ => value.clone(),
+        },
+        Value::Array(items) => Value::Array(items.iter().map(whole_doubles).collect()),
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| (k.clone(), whole_doubles(v)))
+                .collect(),
+        ),
+        Value::Null | Value::Bool(_) | Value::String(_) | Value::Number(_) => value.clone(),
+    }
 }
 
 /// What the words an agent stated on a status in `state` are for (ADR 0031): working text on a
@@ -2868,6 +2897,51 @@ mod tests {
             at < status,
             "the set is read before the status makes the interrupt"
         );
+    }
+
+    #[test]
+    fn a_set_whose_whole_numbers_arrive_as_doubles_is_read() {
+        // What the A2A wire makes of an agent's integers (a protobuf `Struct`): `1` arrives as `1.0`.
+        let set = json!({"v": 1.0, "askId": "ask-d", "questions": [
+            {"id": "venue", "kind": "single", "prompt": "Which venue?",
+             "options": [{"id": "a", "label": "Ilomba"}, {"id": "b", "label": "Framotel"}]},
+            {"id": "extras", "kind": "multiple", "prompt": "Which extras?", "min": 1.0, "max": 2.0,
+             "options": [{"id": "x", "label": "Projector"}, {"id": "y", "label": "Coffee"}]},
+            {"id": "note", "kind": "text", "prompt": "Anything else?", "maxLength": 500.0,
+             "required": false}]});
+        let message = questions_message("m-qd", set);
+        let envs =
+            ok(StreamMapper::default().map(status_update(TaskState::InputRequired, Some(message))));
+        let asked = envs
+            .iter()
+            .find_map(|e| match &e.update {
+                Some(AgentUpdate::QuestionsAsked(asked)) => Some(asked),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no questions_asked: {envs:?}"));
+        assert_eq!(asked.ask_id, "ask-d");
+        assert_eq!(
+            asked
+                .set
+                .questions
+                .iter()
+                .map(|q| q.id.as_str())
+                .collect::<Vec<_>>(),
+            ["venue", "extras", "note"]
+        );
+    }
+
+    #[test]
+    fn whole_doubles_are_integers_and_the_rest_is_kept() {
+        let read = whole_doubles(
+            &json!({"a": [1.0, 2, 2.5, -3.0], "b": {"c": 9_007_199_254_740_992.0_f64, "d": "1.0"}}),
+        );
+        assert!(read["a"][0].is_i64() && read["a"][0] == 1);
+        assert!(read["a"][1].is_u64() && read["a"][1] == 2);
+        assert!(read["a"][2].is_f64());
+        assert!(read["a"][3].is_i64() && read["a"][3] == -3);
+        assert!(read["b"]["c"].is_f64(), "beyond 2^53 - 1 stays a double");
+        assert_eq!(read["b"]["d"], "1.0");
     }
 
     #[test]

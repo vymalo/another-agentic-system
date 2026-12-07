@@ -253,9 +253,11 @@ else
 fi
 
 # --- mock-openai's journal ---------------------------------------------------------------------------
-# The first request of the coder's model: messages[0] is the system prompt, the folder rendered with its vars.
+# The first request of the coder's model: its system prompt is the folder rendered with its vars. The coder speaks the Responses wire,
+# adam-rs's default since 0.24.0 (ADR 0097 W6), where the system prompt is `instructions`; on Chat Completions (MODEL_WIRE=chat) it
+# is messages[0].
 prompt=$(curl -s --max-time 30 "$openai/__admin/requests" |
-  jq -r '[.requests[].request.body | fromjson? | select(.model == "mock-coder") | .messages[0].content] | first // empty' 2>/dev/null || true)
+  jq -r '[.requests[].request.body | fromjson? | select(.model == "mock-coder") | (.instructions // .messages[0].content)] | first // empty' 2>/dev/null || true)
 case $prompt in
   *"Your name is $name."*) ok "the coder's system prompt says: Your name is $name." ;;
   *) bad "the coder's system prompt does not hold \"Your name is $name.\" (is the folder mounted at /etc/adam/agent the one in AGENT_DIR?)" ;;

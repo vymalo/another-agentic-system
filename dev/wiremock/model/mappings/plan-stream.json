@@ -1,10 +1,10 @@
 {
   "mappings": [
     {
-      "name": "plan script: the person's request, planner is offered, call the planner (stream)",
+      "name": "plan script: the person's request, subagent_start is offered, start the planner and wait for its answer (stream)",
       "priority": 0,
       "metadata": {
-        "twinOf": "plan script: the person's request, planner is offered, call the planner"
+        "twinOf": "plan script: the person's request, subagent_start is offered, start the planner and wait for its answer"
       },
       "request": {
         "method": "POST",
@@ -23,7 +23,7 @@
             "matchesJsonPath": "$.messages[-1:][?(@.role != 'tool')]"
           },
           {
-            "matchesJsonPath": "$.tools[?(@.function.name == 'planner')]"
+            "matchesJsonPath": "$.tools[?(@.function.name == 'subagent_start')]"
           },
           {
             "matchesJsonPath": {
@@ -39,7 +39,7 @@
           "Content-Type": "text/event-stream; charset=utf-8",
           "Cache-Control": "no-cache"
         },
-        "body": "data: {\"id\":\"chatcmpl-plan-script-call-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-persona\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"plan-call-1\",\"type\":\"function\",\"function\":{\"name\":\"planner\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-plan-script-call-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-persona\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"message\\\": \\\"[mock:plan-sub] The person wants to organise a team offsite for twelve people and has given no dates and no budget. Make the plan.\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-plan-script-call-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-persona\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-plan-script-call-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-persona\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n"
+        "body": "data: {\"id\":\"chatcmpl-plan-script-call-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-persona\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"plan-call-1\",\"type\":\"function\",\"function\":{\"name\":\"subagent_start\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-plan-script-call-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-persona\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"agent\\\":\\\"planner\\\",\\\"description\\\":\\\"Plan the team offsite\\\",\\\"prompt\\\":\\\"[mock:plan-sub] The person wants to organise a team offsite for twelve people and has given no dates and no budget. Make the plan.\\\",\\\"wait\\\":true}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-plan-script-call-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-persona\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-plan-script-call-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-persona\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n"
       }
     },
     {
@@ -127,10 +127,10 @@
       }
     },
     {
-      "name": "plan script: planner is not offered, say so (stream)",
+      "name": "plan script: subagent_start is not offered, say so (stream)",
       "priority": 1,
       "metadata": {
-        "twinOf": "plan script: planner is not offered, say so"
+        "twinOf": "plan script: subagent_start is not offered, say so"
       },
       "request": {
         "method": "POST",
@@ -162,7 +162,7 @@
           "Content-Type": "text/event-stream; charset=utf-8",
           "Cache-Control": "no-cache"
         },
-        "body": "data: {\"id\":\"chatcmpl-plan-script-none\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-persona\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-plan-script-none\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-persona\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"No planner is offered to me, \"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-plan-script-none\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-persona\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"so I made no plan.\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-plan-script-none\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-persona\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"id\":\"chatcmpl-plan-script-none\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-persona\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "body": "data: {\"id\":\"chatcmpl-plan-script-none\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-persona\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-plan-script-none\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-persona\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"No session tools are offered to me, \"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-plan-script-none\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-persona\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"so I made no plan.\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-plan-script-none\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-persona\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"id\":\"chatcmpl-plan-script-none\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-persona\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
         "transformers": [
           "response-template"
         ]

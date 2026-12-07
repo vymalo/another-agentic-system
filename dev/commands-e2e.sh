@@ -146,7 +146,8 @@ done
 # --- a message that names a command ---------------------------------------------------------------------
 # send TEXT NONCE: runs a thread of adam with that one message (TEXT holds the nonce and the keyword of the stub), reads
 # the run to its end, and leaves in $tmp/first.json the OLDEST model request of mock-coder whose messages hold the nonce:
-# WireMock lists the newest request first, so the oldest is `last`.
+# WireMock lists the newest request first, so the oldest is `last`. The coder speaks the Responses wire (adam-rs ADR 0097 W6, the default
+# since 0.24.0), whose history is `input` (a user message is `{role: user, content}` there too); `messages` is the Chat Completions one.
 send() {
   thread=$(uuid)
   input=$(jq -n --arg thread "$thread" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$1" '{
@@ -160,13 +161,13 @@ send() {
   rpc_run_to_end "$thread" "$tmp/run.frames" "$timeout"
   # shellcheck disable=SC2016
   curl -s --max-time 30 "$openai/__admin/requests" |
-    jq -c --arg n "$2" '[.requests[].request.body | fromjson? | select(.model == "mock-coder" and (.messages | tojson | contains($n)))] | last // empty' \
+    jq -c --arg n "$2" '[.requests[].request.body | fromjson? | select(.model == "mock-coder" and ((.messages // .input) | tojson | contains($n)))] | last // empty' \
       >"$tmp/first.json" 2>/dev/null || true
   [ -s "$tmp/first.json" ] || { bad "mock-openai saw no mock-coder request that holds $2"; return 1; }
 }
 # the text of the user messages of the request in $tmp/first.json, joined
 user_text() {
-  jq -r '[.messages[] | select(.role == "user") | .content | if type == "array" then map(.text // "") | join("") else . end] | join("\n---\n")' "$tmp/first.json"
+  jq -r '[(.messages // .input)[] | select(.role == "user") | .content | if type == "array" then map(.text // "") | join("") else . end] | join("\n---\n")' "$tmp/first.json"
 }
 
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X DELETE "$openai/__admin/requests" || true)
@@ -197,7 +198,7 @@ if send "$typed" "$n1"; then
     *"\$ARGUMENTS"*) bad "the template's \$ARGUMENTS was left in the request" ;;
     *) ok "no \$ARGUMENTS is left in the request" ;;
   esac
-  if jq -e '[.messages[] | select(.role == "user") | .content | if type == "array" then map(.text // "") | join("") else . end | startswith("/explain")] | any | not' "$tmp/first.json" >/dev/null 2>&1; then
+  if jq -e '[(.messages // .input)[] | select(.role == "user") | .content | if type == "array" then map(.text // "") | join("") else . end | startswith("/explain")] | any | not' "$tmp/first.json" >/dev/null 2>&1; then
     ok "no user message of the request begins with /explain: the raw command did not reach the model"
   else
     bad "a user message of the model's request still begins with /explain"
