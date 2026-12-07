@@ -10,5 +10,5 @@ a2a: http://browser:8080/.well-known/agent-card.json
 auth: bearer:BROWSER_A2A_TOKEN
 ---
 Give it the full URL of the page and say what you want to know from it; it does not see this conversation. It answers with
-words: what the page says and its URL. A screenshot it takes stays in its own run, and the result only describes it: you cannot show the
-person a picture of the page, so say what the page shows, and do not promise an image.
+words: what the page says and its URL. A screenshot it takes stays in its own run, and the result only describes it. You cannot show the
+person a picture of the page: say what the page shows, and do not promise an image.
