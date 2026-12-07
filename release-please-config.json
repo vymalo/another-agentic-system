@@ -28,8 +28,9 @@
           "path": "apps/tauri/src-tauri/Cargo.toml"
         },
         {
-          "type": "generic",
-          "path": "apps/tauri/src-tauri/Cargo.lock"
+          "type": "toml",
+          "path": "apps/tauri/src-tauri/Cargo.lock",
+          "jsonpath": "$.package[?(@.name=='another-agentic-desktop')].version"
         },
         {
           "type": "json",
