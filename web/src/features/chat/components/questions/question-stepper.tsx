@@ -8,7 +8,7 @@ import { useThreadFilesList } from "@/features/chat/hooks/use-thread-files";
 import { answersOf, skippedOf, summaryOf } from "@/features/chat/lib/questions/answers";
 import { problemWith } from "@/features/chat/lib/questions/draft";
 import { fileIdOf } from "@/features/chat/lib/questions/files";
-import type { QuestionSet } from "@/features/chat/lib/questions/set";
+import { isTextSet, type QuestionSet } from "@/features/chat/lib/questions/set";
 import { draftOf, firstProblem, initial, step } from "@/features/chat/lib/questions/stepper";
 import { QuestionProgress } from "./question-progress";
 import { QuestionReview } from "./question-review";
@@ -41,6 +41,8 @@ export function QuestionStepper({ ask, onSent }: { ask: Ask; onSent: () => void 
   const { at, sending } = state;
   const question = set.questions[at];
   const lonely = total === 1;
+  // the intro of a wait with no set is the agent's own words, which the conversation already shows above
+  const intro = isTextSet(set) ? undefined : set.intro;
   const submit = useCallback(
     () => send(answersOf(set, state.drafts), summaryOf(set, state.drafts, names)),
     [send, set, state.drafts, names],
@@ -68,14 +70,14 @@ export function QuestionStepper({ ask, onSent }: { ask: Ask; onSent: () => void 
       aria-busy={sending || undefined}
       className="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-4"
     >
-      {at === 0 && (set.title || set.intro) ? (
+      {at === 0 && (set.title || intro) ? (
         <header className="flex min-w-0 flex-col gap-1">
           {set.title ? (
             <p className="text-sm font-semibold [overflow-wrap:anywhere]">{set.title}</p>
           ) : null}
-          {set.intro ? (
+          {intro ? (
             <p className="text-sm whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
-              {set.intro}
+              {intro}
             </p>
           ) : null}
         </header>

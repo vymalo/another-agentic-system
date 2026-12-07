@@ -222,7 +222,8 @@ describe("the stepper of a question set", () => {
   it("draws a wait with no set as one text question, which Submit answer sends as the words", async () => {
     await open("ask pick a branch");
     expect(prompt()).toBe("Your answer");
-    expect(stepper().textContent).toContain("Which branch?");
+    // the agent's words are in the conversation once, not again in the stepper
+    expect(stepper().textContent).not.toContain("Which branch?");
     // a single question has no progress and no review, and Not now is still there
     expect(within(stepper()).queryByRole("progressbar")).toBeNull();
     expect(within(stepper()).queryByRole("button", { name: "Next" })).toBeNull();
