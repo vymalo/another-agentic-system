@@ -73,14 +73,14 @@ How it maps the port onto the engine:
 * **Approvals.** A run that awaits a hook's approval (`RunState::AwaitingApproval`) is `input_required`. Its words
   are the hook's question. The person's next message is the answer: `Engine::send` delivers it to the waiting run.
   Only a clear yes runs the call (adam's rule).
-* **Questions (`questions/v1`).** The card lists the extension. The set is read with `QuestionsAskedData::from_value`, as
-  for an A2A agent, and a `get_task` snapshot of a waiting run holds it too. The answer is the one data part of the
-  answer's media type of a message with `task_id`: it goes to `Engine::answer_questions_with_files`, typed, with the
-  message's files as file parts. The engine's refusal is `AgentError::AnswerRefused` with the closed code (class
-  `Rejected` for `not_pending`, `Invalid` for the rest); nothing is delivered and the run keeps waiting. Not now
-  resumes it. An answer with other data parts, with no task, or with a model pick is refused, never dropped. The answer
-  carries no prompt statement of its own: the engine's typed call has none, and the run keeps the statement of its
-  first message.
+* **Questions (`questions/v1`).** The card lists the extension. The adapter reads a set with
+  `QuestionsAskedData::from_value`, as for an A2A agent. A `get_task` snapshot of a waiting run holds it too.
+  The answer is the one data part of the answer's media type in a message with a `task_id`. The adapter gives it to
+  `Engine::answer_questions_with_files`, typed, with the message's files as file parts. The engine's refusal becomes
+  `AgentError::AnswerRefused` with the closed code: class `Rejected` for `not_pending`, `Invalid` for the rest. The
+  engine delivers nothing and the run keeps waiting. Not now resumes it. The adapter refuses an answer that has other
+  data parts, no task or a model pick. The answer has no prompt statement of its own: the engine's typed call takes
+  none, and the run keeps the statement of its first message.
 * **`resubscribe`** follows a run that has not ended; **`get_task`** and **`cancel`** answer the run's state as a
   snapshot (a run that has ended is `NotCancelable`).
 * **Refused, never dropped**: a file by link (`attachments`), an access tier, a release, a UI action. Also a child

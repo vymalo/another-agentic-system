@@ -178,16 +178,20 @@ The embedded adapter MUST:
 The phone's local loop has no orchestrator. It reads the same types from the engine and keeps the same rules: the same
 checks, the same three outcomes and the same explore modes.
 
-**Status.** Items 1 and 2 are built, on adam-rs v0.25.0, whose `adam-engine` gives a host the set and takes a typed
-answer. `EngineAgentClient` lists `questions/v1` on its card. It reads `RunInfo::questions` (and
-`EngineEvent::QuestionsAsked`) of a waiting run with the same reading the A2A mapping uses, and says it as one
-`questions_asked` update before the `input_required` status, once for each `askId`. A set that breaks a rule is dropped,
-and the words stay as one text question. The answer reaches the run through `Engine::answer_questions_with_files`, with
-the files it names as file parts and no A2A part. The engine checks it again with the same crate. A refusal of the
-engine is the same closed code, in `AgentError::AnswerRefused`, and the run keeps waiting. The 422 itself comes from the
-orchestrator's check, before anything is written, as for an A2A agent. Not now resumes the run. A message that is both
-an answer and anything else as data, an answer with no waiting task, and an answer that carries a model pick are
-refused, never dropped. Item 3, the explore helper, is not built yet.
+**Status.** Items 1 and 2 are built on adam-rs v0.25.0. Its `adam-engine` gives a host the set and takes a typed answer.
+
+- `EngineAgentClient` lists `questions/v1` on its card.
+- It reads the set of a waiting run (`RunInfo::questions`) as the A2A mapping reads one. It sends one `questions_asked`
+  update for each `askId`, before the `input_required` status.
+- A set that breaks a rule is dropped. The words stay as one text question.
+- The answer reaches the run through `Engine::answer_questions_with_files`, with the files it names. No A2A part is used.
+- The engine checks the answer again with the same crate. It refuses with the same closed code, in
+  `AgentError::AnswerRefused`, and the run keeps waiting.
+- The 422 comes from the orchestrator's own check, before it writes anything, as for an A2A agent.
+- Not now resumes the run.
+- The adapter refuses, and never drops, an answer that carries other data, names no task or carries a model pick.
+
+Item 3, the explore helper, is not built yet.
 
 ## Open points
 
