@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.29.0](https://github.com/vymalo/another-agentic-system/compare/v0.28.0...v0.29.0) (2026-12-07)
+
+
+### Features
+
+* **web:** the questions/v1 stepper ([#904](https://github.com/vymalo/another-agentic-system/issues/904)) ([2dc2140](https://github.com/vymalo/another-agentic-system/commit/2dc214023d04d04dd759f3513c72c2cd45bcf3a3))
+
+
+### Bug Fixes
+
+* **chart:** the chat's browser helper returns words, not files (adam-rs 0.25) ([#908](https://github.com/vymalo/another-agentic-system/issues/908)) ([0c9fbe8](https://github.com/vymalo/another-agentic-system/commit/0c9fbe8c585ca6cb596c115bd930bd6e4df9fb56))
+* **dev:** coder-e2e green on adam-rs v0.25.0 ([#906](https://github.com/vymalo/another-agentic-system/issues/906)) ([6075e11](https://github.com/vymalo/another-agentic-system/commit/6075e11c741bc2922cca77fa7ff20f0d768f480e))
+* **orchestrator:** coder-e2e green on adam-rs v0.25.0, the answers to question sets ([#907](https://github.com/vymalo/another-agentic-system/issues/907)) ([78ad7d9](https://github.com/vymalo/another-agentic-system/commit/78ad7d96382902557e4338102425fe87dcab59fc))
+* **orchestrator:** the tests that questions/v1 left stale ([#903](https://github.com/vymalo/another-agentic-system/issues/903)) ([9dc0e84](https://github.com/vymalo/another-agentic-system/commit/9dc0e84c6ffdf858ed572847bc75d9ea89b54561))
+* **store-sqlite:** accept the questions/v1 event kinds ([#909](https://github.com/vymalo/another-agentic-system/issues/909)) ([757db47](https://github.com/vymalo/another-agentic-system/commit/757db473b93dd8b3bb2295efa4909c06912f921e))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-6075e11 ([8e6c7d2](https://github.com/vymalo/another-agentic-system/commit/8e6c7d2bb886e80097c880ddeccd6b99e68e4315))
+* **deploy:** bump orchestrator to sha-78ad7d9 ([424192e](https://github.com/vymalo/another-agentic-system/commit/424192e1a20275b863142199ee73454354b8a7fc))
+* **deploy:** bump web to sha-94bc2f7 ([1e9aa6c](https://github.com/vymalo/another-agentic-system/commit/1e9aa6cb4efb384f5ca4a1acee60048eda866496))
+
 ## [0.28.0](https://github.com/vymalo/another-agentic-system/compare/v0.27.0...v0.28.0) (2026-12-07)
 
 

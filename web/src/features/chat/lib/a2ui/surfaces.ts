@@ -224,3 +224,19 @@ export function answeredAfter(messages: readonly Message[], messageId: string): 
     .slice(at + 1)
     .some((m) => m.role === "user" || m.content.some((p) => p.type === "data" && p.name === name));
 }
+
+/**
+ * Whether the newest assistant message holds an interface of the agent's own (not a plan, not a deleted one): the wait it
+ * ends is asked by that interface, so the page does not add a second question beside it.
+ */
+export function asksByInterface(messages: readonly Message[]): boolean {
+  const name = activityPartName(ACTIVITY.surface);
+  const last = messages.findLast((m) => m.role === "assistant");
+  if (!last) return false;
+  return last.content.some((part) => {
+    if (part.type !== "data" || part.name !== name || !isRecord(part.data)) return false;
+    const operations = part.data.a2ui_operations;
+    const id = surfaceIdOf(operations);
+    return id !== undefined && !isPlanSurface(id) && !isDeletedCopy(operations);
+  });
+}

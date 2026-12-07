@@ -5,9 +5,10 @@
 #   docker build -t orchestrator orchestrator
 #
 # Dependencies are compiled in their own layer (cargo-chef), so a change to the sources
-# does not rebuild them. Builder and runtime are both Debian 12 (glibc 2.36): the dynamically
-# linked binary runs unchanged on the distroless `cc` image, which also carries the CA
-# certificates the A2A client needs for https agent cards. The Rust version is pinned by the
+# does not rebuild them. The builder is Debian 12 (glibc 2.36) and the runtime is Debian 13 (glibc 2.41):
+# a binary linked against an older glibc runs unchanged on a newer one. The distroless `cc` image, pinned by tag
+# and digest (Debian 13.8, no fixable HIGH or CRITICAL finding; the Debian 12 one still has libssl3 CVE-2026-84782),
+# also carries the CA certificates the A2A client needs for https agent cards. The Rust version is pinned by the
 # builder tag (`rust-toolchain.toml` is left out of the context, see `.dockerignore`).
 #
 # Cargo features of the binary are a build argument. The default is none of the optional ones,
@@ -39,7 +40,7 @@ RUN if [ -n "$ORCH_BUILD_REVISION" ]; then export ORCH_BUILD_REVISION; else unse
 # with its owner, so a volume mounted on it is writable by the runtime user the first time it is used.
 RUN mkdir -p /out/var/lib/orchestrator/artifacts
 
-FROM gcr.io/distroless/cc-debian12:nonroot
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:46bae1955087b0be4992274c775bbc94896c664fad4a45c0ab0cbbb6d4cf47ea
 LABEL org.opencontainers.image.source="https://github.com/vymalo/another-agentic-system" \
       org.opencontainers.image.description="Orchestration layer: chat API and durable A2A delegation" \
       org.opencontainers.image.licenses="MIT OR Apache-2.0"

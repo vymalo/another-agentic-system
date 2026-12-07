@@ -19,15 +19,18 @@ function askOf(interrupts: readonly AgUiInterrupt[]): Ask | undefined {
 export function QuestionsHost({
   interrupts,
   waiting,
+  quiet = false,
 }: {
   interrupts: readonly AgUiInterrupt[];
   waiting: boolean;
+  /** The wait is asked by an interface of the agent's own: no stepper beside it. */
+  quiet?: boolean;
 }): ReactNode {
   const live = useMemo(() => askOf(interrupts), [interrupts]);
   const [held, setHeld] = useState<Ask | undefined>(live);
   // the set the thread waits on now is the one to hold (state derived while rendering, as React documents)
   if (live && live.set.askId !== held?.set.askId) setHeld(live);
   const release = useCallback(() => setHeld(undefined), []);
-  const ask = live ?? (waiting ? held : undefined);
+  const ask = quiet ? undefined : (live ?? (waiting ? held : undefined));
   return ask ? <QuestionStepper key={ask.set.askId} ask={ask} onSent={release} /> : null;
 }
