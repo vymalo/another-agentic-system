@@ -90,6 +90,7 @@ services:
       A2A_BEARER_TOKENS: "${CODER_A2A_TOKEN:?set CODER_A2A_TOKEN in .env (32 random bytes: openssl rand -hex 32)}"
       PUBLIC_URL: http://coder:8080/
       WORKSPACE_ROOT: /work
+      ADAM_PROFILE: coder # adam-agent's coder profile (adam-rs ADR 0109): the image's default profile is chat
       ADAM_AGENT_DIR: /etc/adam/agent # the folder compose.yaml mounts there (volumes are merged, not replaced)
       # The thread's own tools (thread-tools/v1: the screen's catalog for Choices) are plain http to the orchestrator on the
       # compose network, which an agent reaches only when allowed on purpose. Local stacks only (see the header: never in a
