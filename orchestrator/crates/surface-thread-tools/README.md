@@ -21,7 +21,7 @@ cookie, `X-Auth-Request-Email` never read, and **not under `/mcp`**, which belon
 ## A default server's `loading`
 
 The relay marks each tool of a server whose `toolServers[].defaultFor` names the calling agent with
-`_meta["thread-tools/v1"].loading: "eager"` (the constant `LOADING_EAGER` of `relay.rs`), so an agent that starts lean keeps
+`_meta["thread-tools/v1"].loading: "eager"` (the constant `LOADING_EAGER` of `relay.rs`). An agent that starts lean keeps
 that server's tools in its first request and loads the other attached tools on demand
 ([the contract's `_meta` table](../../../docs/api/thread-tools-v1/attached-servers-and-the-relay-slice-8.md#attached-servers-and-the-relay-slice-8)).
 A person's own server and the same server called by another agent say nothing. Test:
