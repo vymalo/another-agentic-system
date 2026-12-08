@@ -243,6 +243,55 @@ async fn the_attached_servers_tools_are_named_server_double_underscore_tool_with
     assert!(tools[0].meta.is_none());
 }
 
+/// A server the deployment attaches to an agent's new threads by default (`defaultFor`) says
+/// `loading: "eager"` on each of its tools for that agent, so an agent that starts lean keeps them
+/// in its first request; another server, and the same server for another agent, say nothing.
+#[tokio::test]
+async fn a_default_server_says_loading_eager_for_the_agents_it_is_a_default_of() {
+    let mut list = servers();
+    list[0].0.default_for = vec![AgentId::new("plain")];
+    let r = start(&list, list.clone()).await;
+    let loading_of = |tools: &[rmcp::model::Tool], name: &str| {
+        let tool = tools.iter().find(|t| t.name == name).unwrap();
+        serde_json::to_value(tool.meta.as_ref().unwrap()).unwrap()["thread-tools/v1"]["loading"]
+            .clone()
+    };
+
+    let thread = r.h.working_thread("plain").await;
+    r.attach(thread, &["websearch", "docs"]).await;
+    let tools = r
+        .client(thread, "plain")
+        .await
+        .list_all_tools()
+        .await
+        .unwrap();
+    assert_eq!(loading_of(&tools, "websearch__echo"), json!("eager"));
+    assert_eq!(
+        loading_of(&tools, "docs__echo"),
+        Value::Null,
+        "not a default"
+    );
+    let echo = tools.iter().find(|t| t.name == "websearch__echo").unwrap();
+    assert_eq!(
+        serde_json::to_value(echo.meta.as_ref().unwrap()).unwrap(),
+        json!({"thread-tools/v1": {"reportsStep": true, "timeoutSecs": 7, "loading": "eager"}})
+    );
+
+    let other = r.h.working_thread("coder").await;
+    r.attach(other, &["websearch"]).await;
+    let tools = r
+        .client(other, "coder")
+        .await
+        .list_all_tools()
+        .await
+        .unwrap();
+    assert_eq!(
+        loading_of(&tools, "websearch__echo"),
+        Value::Null,
+        "a default of another agent only"
+    );
+}
+
 #[tokio::test]
 async fn the_allow_list_and_the_agent_filter_decide_what_is_offered() {
     // `docs` has an allow-list of `echo`

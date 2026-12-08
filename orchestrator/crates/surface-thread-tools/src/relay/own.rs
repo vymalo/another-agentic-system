@@ -342,6 +342,7 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
             icon: None,
             timeout: USER_SERVER_TIMEOUT,
             trusted: false,
+            eager: false,
         };
         let mut seen: Vec<&str> = Vec::new();
         let mut tools = Vec::new();
