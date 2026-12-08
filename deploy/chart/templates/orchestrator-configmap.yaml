@@ -158,9 +158,9 @@ data:
         url: {{ . | quote }}
         token: { file: /run/secrets/orchestrator/agent-registry-token }
       {{- end }}
-    {{- if include "agentic.hasModel" . }}
     {{- /* A person's own agents on the platform (ADR 0022, ANR-806, ANR-1655). Only with a url: the default render has no
-           `provisioner` key, which the pinned image may not know. */}}
+           `provisioner` key, which the pinned image may not know. Not tied to `model.baseUrl`: the provisioner makes no model
+           call of its own, and a deployment whose chat agent is not this chart's sets no `model.baseUrl`. */}}
     {{- with .Values.orchestrator.provisioner }}
     {{- if .url }}
     provisioner:
@@ -176,7 +176,6 @@ data:
         {{- toYaml (set (deepCopy .credentials) "serviceAccountTokenFile" (include "agentic.provisioner.tokenFile" $)) | nindent 8 }}
       requestTimeoutSecs: {{ int .requestTimeoutSecs }}
       readyTimeoutSecs: {{ int .readyTimeoutSecs }}
-    {{- end }}
     {{- end }}
     {{- end }}
     {{- /* A person's own `coder` on dac-plane (ADR 0124). Only with a surfaceUrl: the default render has no `dacPlaneProvisioner` key, which an
