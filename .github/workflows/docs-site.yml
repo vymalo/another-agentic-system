@@ -37,7 +37,7 @@ jobs:
         run: npm --prefix docs run test:in-depth
       - name: The chat API reference matches the schemas
         run: npm --prefix docs run check:api
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: docs/.vitepress/dist
 
