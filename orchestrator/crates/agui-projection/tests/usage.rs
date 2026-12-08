@@ -88,6 +88,7 @@ fn call(seq: i64, task: &str, call: &str, path: &[&str], input: u64, output: u64
             tokens: counts(input, output),
             context_window: Some(1000),
             billing_id: None,
+            response_id: None,
             counted: true,
         })),
     )
@@ -213,6 +214,43 @@ fn a_calls_billing_id_rides_the_custom_as_billing_id_and_is_omitted_without_one(
         calls[1].as_object().unwrap().get("billingId").is_none(),
         "{:#?}",
         calls[1]
+    );
+}
+
+#[test]
+fn a_calls_response_id_rides_the_custom_as_response_id_and_is_in_no_total() {
+    // usage/v1 `responseId`: the key of the gateway's context breakdown. The value is the event's
+    // data, so a call that has one says `responseId`, a call that has none says no such member,
+    // and the task's totals carry none
+    let mut with = call(2, "t1", "c1", &[], 100, 10);
+    if let EventBody::ModelUsage(d) = &mut with.body {
+        d.billing_id = Some("b-1".to_owned());
+        d.response_id = Some("resp_1".to_owned());
+    }
+    let frames = project(&[
+        user(1, "go"),
+        with,
+        call(3, "t1", "c2", &[], 50, 5),
+        total(4, "t1", &[], 150, 15),
+        status(5, AgentStatus::Completed, None),
+        thread(6, ThreadState::Done),
+    ]);
+    let calls = customs(&frames, "vymalo.usage");
+    assert_eq!(calls[0]["responseId"], "resp_1");
+    assert_eq!(calls[0]["billingId"], "b-1");
+    assert!(
+        calls[1].as_object().unwrap().get("responseId").is_none(),
+        "{:#?}",
+        calls[1]
+    );
+    let totals = &customs(&frames, "vymalo.usage_total")[0];
+    assert!(totals.as_object().unwrap().get("responseId").is_none());
+    assert!(
+        totals["totals"][0]
+            .as_object()
+            .unwrap()
+            .get("responseId")
+            .is_none()
     );
 }
 

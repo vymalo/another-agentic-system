@@ -326,6 +326,7 @@ fn call(when: &str, task: &str, model: &str, tokens: TokenCounts) -> NewEvent {
             tokens,
             context_window: None,
             billing_id: None,
+            response_id: None,
             counted: true,
         })),
         idempotency_key: None,

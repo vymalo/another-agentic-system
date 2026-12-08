@@ -242,6 +242,7 @@ mod tests {
             tokens: counts(input, output),
             context_window: None,
             billing_id: None,
+            response_id: None,
             counted: true,
         }
     }

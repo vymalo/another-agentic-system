@@ -332,6 +332,11 @@ pub struct UsageCall {
     /// The id the model gateway's ledger bills the call under (`billingId` of the report), when the
     /// agent says. A label that does not pass the door is left out, never a reason to drop the call.
     pub billing_id: Option<String>,
+    /// The id of the gateway's response for the call (`responseId` of the report), when the agent
+    /// says: the key of `GET /openai/v1/responses/{id}/context`, which tells a client what filled
+    /// the context. Treated like `billingId`: a label that does not pass the door is left out. A
+    /// call's own, never part of a task's totals.
+    pub response_id: Option<String>,
 }
 
 impl UsageCall {
@@ -353,6 +358,7 @@ impl UsageCall {
             context_window: optional_count(entry, "contextWindow")?,
             // read apart, as the sandbox is: a fault in the newer member never loses the tokens
             billing_id: label(entry, "billingId").ok().flatten(),
+            response_id: label(entry, "responseId").ok().flatten(),
         };
         report.check()?;
         Ok(report)
@@ -378,6 +384,13 @@ impl UsageCall {
         }
         if self
             .billing_id
+            .as_deref()
+            .is_some_and(|id| !is_label(id, MAX_USAGE_LABEL_BYTES))
+        {
+            return Err(UsageInvalid::BadText);
+        }
+        if self
+            .response_id
             .as_deref()
             .is_some_and(|id| !is_label(id, MAX_USAGE_LABEL_BYTES))
         {
@@ -520,6 +533,11 @@ pub struct ModelUsageData {
     /// written before the member existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub billing_id: Option<String>,
+    /// The id of the gateway's response for the call: with it a client reads what filled the
+    /// context (`GET /openai/v1/responses/{id}/context`). Omitted when the agent did not say and in
+    /// every log written before the member existed. A call's own: no totals carry it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub response_id: Option<String>,
     /// Whether the usage ledger counts this call (ADR 0065). `false` for a call of a round this
     /// thread only follows, whose tokens its parent's totals hold (ADR 0072); omitted when `true`
     /// and in every log written before the member existed.
@@ -677,6 +695,7 @@ pub(crate) fn record_usage(
                 tokens: call.tokens,
                 context_window: call.context_window,
                 billing_id: call.billing_id.clone(),
+                response_id: call.response_id.clone(),
                 counted,
                 client_kind,
             }))
@@ -1303,6 +1322,7 @@ mod tests {
             },
             context_window: Some(100),
             billing_id: None,
+            response_id: None,
             counted: true,
         };
         let wire = serde_json::to_value(&data).unwrap();
@@ -1340,6 +1360,61 @@ mod tests {
         );
         assert_eq!(parsed(json!({"billingId": 7})).billing_id, None);
         assert_eq!(parsed(json!({"billingId": ""})).billing_id, None);
+    }
+
+    #[test]
+    fn a_response_id_is_kept_when_the_report_has_one_and_dropped_when_it_is_not_a_label() {
+        let parsed = |extra: Value| {
+            let mut entry = json!({"call": "c1", "model": "m", "inputTokens": 5,
+                                   "outputTokens": 2, "totalTokens": 7});
+            entry
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            UsageCall::parse("t1", &entry).unwrap()
+        };
+        assert_eq!(
+            parsed(json!({"responseId": "resp_1"}))
+                .response_id
+                .as_deref(),
+            Some("resp_1")
+        );
+        assert_eq!(
+            parsed(json!({"responseId": "x".repeat(128)}))
+                .response_id
+                .map(|id| id.len()),
+            Some(128)
+        );
+        assert_eq!(parsed(json!({})).response_id, None);
+        // too long, not a string or empty: left out, the call and its tokens are taken
+        assert_eq!(
+            parsed(json!({"responseId": "x".repeat(129)})).response_id,
+            None
+        );
+        assert_eq!(parsed(json!({"responseId": 7})).response_id, None);
+        assert_eq!(parsed(json!({"responseId": ""})).response_id, None);
+        // read apart from billingId: neither takes the other down
+        let both = parsed(json!({"billingId": "b-1", "responseId": "x".repeat(129)}));
+        assert_eq!(both.billing_id.as_deref(), Some("b-1"));
+        assert_eq!(both.response_id, None);
+    }
+
+    #[test]
+    fn an_event_with_a_response_id_writes_it_in_camel_case_and_omits_it_when_absent() {
+        let mut data: ModelUsageData = serde_json::from_value(json!({
+            "job": 1, "agent": "coder", "task": "t1", "call": "c1", "model": "m",
+            "inputTokens": 5, "outputTokens": 2, "totalTokens": 7, "responseId": "resp_1"
+        }))
+        .unwrap();
+        assert_eq!(data.response_id.as_deref(), Some("resp_1"));
+        assert_eq!(serde_json::to_value(&data).unwrap()["responseId"], "resp_1");
+        data.response_id = None;
+        assert!(
+            serde_json::to_value(&data)
+                .unwrap()
+                .get("responseId")
+                .is_none()
+        );
     }
 
     #[test]

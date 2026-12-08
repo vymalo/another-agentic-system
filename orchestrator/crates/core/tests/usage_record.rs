@@ -61,6 +61,7 @@ fn call_event(
             tokens,
             context_window: None,
             billing_id: None,
+            response_id: None,
             counted: true,
         })),
     }
