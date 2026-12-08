@@ -1050,11 +1050,6 @@ impl AgentClient for A2aAgentClient {
     }
 
     async fn send_stream(&self, req: SendRequest) -> Result<AgentStream, AgentError> {
-        // A part is never dropped (ADR 0128): the compact wire carries none, so it is refused
-        // before any card is read.
-        if wire_of(&req.endpoint) == Wire::Compact {
-            message_parts(&req, &[], &BTreeSet::new(), true)?;
-        }
         let card = self.fetch_card(&req.endpoint).await?;
         if req.release.is_some() && releases_from_card(&card).is_none() {
             // The card is read live for this very call: if the extension is gone, sending the
@@ -1139,8 +1134,9 @@ impl AgentClient for A2aAgentClient {
         let mut activate = extensions_of(&req, ui.as_ref(), catalog, riders, &reporting);
         // The data parts and the person's files by id, for a message or a steer, only to a card
         // that takes them; the card was read for this very call (ADR 0008). Checked before any
-        // link is signed, so a refused message has cost nothing.
-        let parts = message_parts(&req, &card.default_input_modes, &known, false)?;
+        // link is signed, so a refused message has cost nothing. The same on both wires: the
+        // compact wire carries the parts in the input's `message.parts` (ADR 0126).
+        let parts = message_parts(&req, &card.default_input_modes, &known)?;
         // The links of the message's files, signed as late as they can be, after every check that
         // can refuse the message. All of them or nothing is sent.
         let files = attachment_parts(&req, self.cfg.attachment_links.as_deref()).await?;

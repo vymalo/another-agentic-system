@@ -45,7 +45,7 @@ One route pattern is one endpoint, whatever its methods; a procedure counts once
 
 | Call | Where | Encoding today | First-party server? |
 |---|---|---|---|
-| Agent on `wire: compact` | `orchestrator/crates/agent-a2a/src/compact.rs`, `client.rs:408` | compact signed wire, inner `application/cbor`; a file part refused at `client.rs:1050` | yes, compliant |
+| Agent on `wire: compact` | `orchestrator/crates/agent-a2a/src/compact.rs`, `client.rs:408` | compact signed wire, inner `application/cbor`; data parts and file references carried in `message.parts` (`parts.rs`) | yes, compliant |
 | Agent on `wire: a2a` | `orchestrator/crates/agent-a2a/src/client.rs:365` (JSON-RPC and REST transports, bearer) | A2A JSON, SSE | **yes for the chart's `coder` and `chat` (`deploy/chart/values.yaml:698`, `:707`) and `browser` (`deploy/chart/templates/_helpers.tpl:272`), and every agent of `dev/agents*.yaml`** |
 | Agent card | `orchestrator/crates/agent-a2a/src/client.rs:338-344` | JSON discovery | standards-bound |
 | A file an agent points at | `orchestrator/crates/agent-a2a/src/files.rs:154` | bytes | third-party |

@@ -15,7 +15,11 @@
 //!   section 6), whatever its input modes (adam-rs v0.25.0's coder lists `questions/v1` and not that
 //!   type, *verified 2026-12-07*);
 //! - a file also needs the card to list `file-refs/v1`;
-//! - only a text message carries parts, and not on the compact wire.
+//! - only a text message carries parts.
+//!
+//! The rules are the same on both wires. On the compact wire (ADR 0126) the parts ride in the
+//! input's `message.parts`, which adam-rs's `a2a.cstack` carries as A2A JSON, untouched: the answer
+//! to a question set reaches an agent on `wire: compact` as it reaches one on `wire: a2a`.
 //!
 //! Any part the card does not take refuses the whole message with [`AgentError::Unsupported`], and
 //! nothing is sent. The refusal says which rule failed and never names a file, an id or a type of
@@ -35,21 +39,15 @@ pub const FILE_REF_MEDIA_TYPE: &str = "application/vnd.vymalo.file-ref+json";
 /// The parts for a request's files then its data, in order; empty for a message with none, which
 /// reads nothing of the card.
 ///
-/// `compact` says the call is on the compact wire (ADR 0126), which carries no part.
-///
 /// # Errors
 /// [`AgentError::Unsupported`] when anything cannot be carried; see the module documentation.
 pub(crate) fn message_parts(
     req: &SendRequest,
     input_modes: &[String],
     extensions: &BTreeSet<KnownExtension>,
-    compact: bool,
 ) -> Result<Vec<Part>, AgentError> {
     if req.data.is_empty() && req.files.is_empty() {
         return Ok(Vec::new());
-    }
-    if compact {
-        return Err(unsupported("the compact wire carries no part"));
     }
     if !matches!(req.content, SendContent::Text(_)) {
         return Err(unsupported("only a text message can carry parts"));
