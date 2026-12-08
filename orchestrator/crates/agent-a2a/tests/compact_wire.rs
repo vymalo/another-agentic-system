@@ -19,10 +19,11 @@ use base64::Engine as _;
 use futures::StreamExt;
 use orch_agent_a2a::{A2aAgentClient, A2aConfig};
 use orch_cell::Cell;
-use orch_core::{AgentTaskState, AgentUpdate, ThreadId};
+use orch_core::{AgentTaskState, AgentUpdate, QUESTIONS_EXTENSION, ThreadId};
 use orch_leaf::testkit::installed_signing;
 use orch_ports::{
-    AgentClient, AgentEndpoint, AgentError, PersonStamp, SendContent, SendRequest, TaskHandle, Wire,
+    AgentClient, AgentEndpoint, AgentError, PersonStamp, SendContent, SendData, SendRequest,
+    TaskHandle, Wire,
 };
 use orch_testsupport::{FakeAgent, FakeAgentOptions};
 use serde_json::{Value, json};
@@ -150,11 +151,17 @@ async fn procedure(
 }
 
 async fn serve(key: Key) -> (Arc<Agent>, AgentEndpoint) {
-    serve_with(key, true).await
+    serve_with(key, true, &[]).await
 }
 
 /// The agent; `interfaces: false` is adam-rs with its standard bindings off: a card that names no interface.
-async fn serve_with(key: Key, interfaces: bool) -> (Arc<Agent>, AgentEndpoint) {
+/// `extensions` are the URIs its card lists.
+async fn serve_with(
+    key: Key,
+    interfaces: bool,
+    extensions: &[&str],
+) -> (Arc<Agent>, AgentEndpoint) {
+    let extensions: Vec<Value> = extensions.iter().map(|uri| json!({"uri": uri})).collect();
     let agent = Arc::new(Agent {
         key,
         seen: Cell::new(Vec::new()),
@@ -170,6 +177,7 @@ async fn serve_with(key: Key, interfaces: bool) -> (Arc<Agent>, AgentEndpoint) {
             "/.well-known/agent-card.json",
             get(move || {
                 let base = card.base.get();
+                let extensions = extensions.clone();
                 async move {
                     let listed = if interfaces {
                         json!([{"url": base, "protocolBinding": "JSONRPC", "protocolVersion": "1.0"}])
@@ -179,7 +187,7 @@ async fn serve_with(key: Key, interfaces: bool) -> (Arc<Agent>, AgentEndpoint) {
                     axum::Json(json!({
                         "name": "in-house", "description": "an agent of ours", "version": "1.0.0",
                         "supportedInterfaces": listed,
-                        "capabilities": {"streaming": true},
+                        "capabilities": {"streaming": true, "extensions": extensions},
                         "defaultInputModes": ["text/plain"], "defaultOutputModes": ["text/plain"],
                         "skills": []
                     }))
@@ -311,7 +319,7 @@ async fn a_card_that_names_no_interface_is_answered_where_it_was_read() {
     // adam-rs lists no `supportedInterfaces` with its standard bindings off (the default): the compact client then calls the address
     // the card was fetched from, and the call is signed and stamped as ever.
     let (signing, key) = installed_signing();
-    let (agent, ep) = serve_with(key, false).await;
+    let (agent, ep) = serve_with(key, false, &[]).await;
     let client = client(Some(signing));
     let mut stream = client
         .send_stream(request(&ep, Some(person())))
@@ -404,4 +412,61 @@ async fn an_agent_on_wire_a2a_still_speaks_standard_a2a() {
         got += 1;
     }
     assert!(got > 0);
+}
+
+/// The person's answer to a question set (`questions/v1`): a data part of its own media type.
+fn answer() -> SendData {
+    SendData {
+        media_type: orch_core::QUESTIONS_ANSWER_MEDIA_TYPE.to_owned(),
+        data: json!({"askId": "ask-1", "answers": [
+            {"id": "q2", "choices": ["o3"]},
+            {"id": "q3", "value": "-42"},
+            {"id": "q4", "choices": ["o1", "o2"], "other": "Even rust"}
+        ]}),
+    }
+}
+
+#[tokio::test]
+async fn the_answer_to_a_set_goes_on_the_compact_wire_as_a_data_part() {
+    // The chat agent is called on `wire: compact`; the answer to its question set is a data part, and the compact input carries
+    // the message's parts as A2A JSON. Refusing it here was every answer's `delivery_failed`.
+    let (signing, key) = installed_signing();
+    let (agent, ep) = serve_with(key, true, &[QUESTIONS_EXTENSION]).await;
+    let mut req = request(&ep, Some(person()));
+    req.data = vec![answer()];
+
+    let mut stream = client(Some(signing)).send_stream(req).await.unwrap();
+    while let Some(env) = stream.next().await {
+        env.unwrap();
+    }
+
+    let seen = agent.seen.get();
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    let args = seen[0].input.get("args").unwrap_or(&seen[0].input);
+    let parts = args["message"]["parts"].as_array().unwrap();
+    assert_eq!(parts.len(), 2, "{parts:?}");
+    assert_eq!(parts[0]["text"], "hello");
+    assert_eq!(
+        parts[1]["mediaType"],
+        orch_core::QUESTIONS_ANSWER_MEDIA_TYPE
+    );
+    assert_eq!(parts[1]["data"], answer().data, "the answer, unchanged");
+}
+
+#[tokio::test]
+async fn the_answer_to_a_set_is_refused_on_the_compact_wire_to_a_card_without_questions_v1() {
+    // the same rule as on the standard wire: the card read for this call decides, and nothing is sent
+    let (signing, key) = installed_signing();
+    let (agent, ep) = serve(key).await;
+    let mut req = request(&ep, Some(person()));
+    req.data = vec![answer()];
+
+    let err = client(Some(signing))
+        .send_stream(req)
+        .await
+        .err()
+        .expect("refused");
+
+    assert!(matches!(err, AgentError::Unsupported(_)), "{err:?}");
+    assert!(agent.seen.get().is_empty(), "nothing reached the agent");
 }

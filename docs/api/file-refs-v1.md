@@ -57,8 +57,9 @@ The orchestrator sends a message whole or not at all. One part that the card doe
 
 - the card does not list the type of a data part or of a file;
 - a file goes to a card that does not list `file-refs/v1`;
-- the message is not text (a session start, a session close or an A2UI action);
-- the agent is on the compact signed wire, which carries no part.
+- the message is not text (a session start, a session close or an A2UI action).
+
+The same rules hold on the compact signed wire. The parts go in the input's `message.parts` as A2A JSON.
 
 The error says which rule failed. It never names a file, an id or a type of the person's.
 

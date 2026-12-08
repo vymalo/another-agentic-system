@@ -83,7 +83,7 @@ One row is one route pattern, or one group of procedures. "Standard" is what a t
 
 | Call | Today | Target |
 |---|---|---|
-| An agent of ours, `wire: compact` | the compact signed wire, inner CrateStack CBOR; a file part is refused | the same, and parts travel too: references as data parts, small files as byte strings |
+| An agent of ours, `wire: compact` | the compact signed wire, inner CrateStack CBOR; data parts and file references travel as on `wire: a2a` | the same, and small files as byte strings |
 | An agent of ours, `wire: a2a` (the chart's `coder`, `chat` and `browser` today) | A2A JSON-RPC and SSE, with a bearer | moved to `wire: compact` once the agent's image serves the signed binding and parts |
 | An agent that is not ours, `wire: a2a` | A2A JSON-RPC and SSE | unchanged: the standard is what it speaks |
 | A utility model call (titles, descriptions) | the compact signed wire around a JSON Responses body; a JSON answer | inner type CBOR, and `Accept` asks for CBOR, once the model endpoint takes it |

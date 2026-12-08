@@ -2,7 +2,7 @@
 //! in-process A2A agent over real HTTP: a data part and a person's file go on the wire only to a
 //! card that lists the type in its input modes, a file only to one that also lists `file-refs/v1`,
 //! a steer carries them too, and a card that does not list them is refused with a classified error,
-//! never sent a message with a part missing.
+//! never sent a message with a part missing. The same rules on the compact wire: `compact_wire.rs`.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 use std::time::Duration;
@@ -15,7 +15,7 @@ use orch_core::{
 };
 use orch_ports::{
     AgentClient, AgentEndpoint, AgentError, AgentStream, FileId, SendContent, SendData, SendFile,
-    SendRequest, Wire,
+    SendRequest,
 };
 use orch_testsupport::{FakeAgent, FakeAgentOptions};
 use serde_json::{Value, json};
@@ -321,19 +321,6 @@ async fn only_a_text_message_carries_parts() {
     let error = refused(&client(), req).await;
 
     assert!(matches!(error, AgentError::Unsupported(_)), "{error:?}");
-}
-
-#[tokio::test]
-async fn a_call_on_the_compact_wire_carries_no_part() {
-    let fake = agent(&[FILE_REFS_EXTENSION], &["image/png"]).await;
-    let ep = fake.endpoint("coder", None).on_wire(Wire::Compact);
-    let mut req = request(&ep, "x");
-    req.files = vec![photo()];
-
-    let error = refused(&client(), req).await;
-
-    assert!(matches!(error, AgentError::Unsupported(_)), "{error:?}");
-    assert!(fake.executions().is_empty());
 }
 
 #[tokio::test]
