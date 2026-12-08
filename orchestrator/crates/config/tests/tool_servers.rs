@@ -403,7 +403,7 @@ fn the_timeout_the_tools_and_the_agents_have_bounds() {
 #[test]
 fn an_empty_list_of_tools_or_agents_is_a_shape_error_and_leaving_the_key_out_is_the_way_to_say_all()
 {
-    for key in ["tools", "agents"] {
+    for key in ["tools", "agents", "defaultFor"] {
         let text = file(&format!(
             "  - id: a\n    name: A\n    url: https://a.example.com/mcp\n    {key}: []\n"
         ));
@@ -412,6 +412,48 @@ fn an_empty_list_of_tools_or_agents_is_a_shape_error_and_leaving_the_key_out_is_
         assert_eq!(errors[0].path, format!("toolServers[0].{key}"));
         assert!(matches!(errors[0].kind, ErrorKind::TooFewItems { min: 1 }));
     }
+}
+
+#[test]
+fn a_server_attached_by_default_names_agents_its_agents_list_allows() {
+    let at = |extra: &str| {
+        file(&format!(
+            "  - id: websearch\n    name: Web search\n    url: https://a.example.com/mcp\n{extra}"
+        ))
+    };
+    // left out: attached to no thread by default
+    let valid = load(&at(""), &env()).unwrap();
+    assert!(valid.config.tool_servers[0].default_for.is_none());
+    // any agent when the server is offered to every agent
+    let valid = load(&at("    defaultFor: [chat]\n"), &env()).unwrap();
+    assert_eq!(
+        valid.config.tool_servers[0].default_for.as_deref(),
+        Some(&["chat".to_owned()][..])
+    );
+    // within `agents` when it has one
+    let valid = load(
+        &at("    agents: [chat, coder]\n    defaultFor: [chat]\n"),
+        &env(),
+    )
+    .unwrap();
+    assert_eq!(
+        valid.config.tool_servers[0].default_for.as_deref(),
+        Some(&["chat".to_owned()][..])
+    );
+    // the mistakes, each by its key: blank, repeated, and one `agents` does not name
+    let got = lines(load(
+        &at("    agents: [chat]\n    defaultFor: ['', chat, chat, coder]\n"),
+        &env(),
+    ));
+    assert_eq!(
+        got,
+        [
+            "toolServers[0].defaultFor[0]: an agent id is not empty and has no space around it",
+            "toolServers[0].defaultFor[2]: an agent is listed more than once",
+            "toolServers[0].defaultFor[3]: an agent the server's `agents` does not name: the \
+             server could never be attached for it",
+        ]
+    );
 }
 
 #[test]

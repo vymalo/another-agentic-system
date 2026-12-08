@@ -668,6 +668,9 @@ orchestrator:
       icon: data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNGE4YzRkIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PGNpcmNsZSBjeD0iMTEiIGN5PSIxMSIgcj0iNyIvPjxwYXRoIGQ9Im0yMCAyMC0zLjUtMy41Ii8+PC9zdmc+
       tools: [web_search, fetch]
       agents: []
+      # Agents whose new threads start with this server attached; the person can detach it. Each must be in `agents` when that
+      # is set. EMPTY: attached to no thread by default (the key is left out of the configuration).
+      defaultFor: []
       timeoutSecs: 60
       # The MCP revision the server speaks: "legacy" (opens with `initialize`) or "2026-07-28" (opens with `server/discover`, no
       # fallback). EMPTY: the key is left out and the orchestrator's own default, legacy, applies (an image from before the key
@@ -683,6 +686,8 @@ orchestrator:
       icon: data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNGE2ZmE1IiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTQgMTkuNXYtMTVBMi41IDIuNSAwIDAgMSA2LjUgMkgyMHYyMEg2LjVhMi41IDIuNSAwIDAgMSAwLTVIMjAiLz48L3N2Zz4=
       tools: [resolve-library-id, query-docs]
       agents: []
+      # As `websearch.defaultFor`.
+      defaultFor: []
       timeoutSecs: 60
       # As `websearch.protocol`. Context7's hosted server is left on the default.
       protocol: ""

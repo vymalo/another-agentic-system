@@ -71,6 +71,13 @@ them. The tests are in `tests/message_parts.rs` and, for the reader, in `src/rea
 A purge row holds a thread and no account. So the purge sweep cannot retry the person's files of a thread whose inline purge
 failed. The tests are in `tests/person_files.rs`.
 
+## Servers attached by default
+
+`ToolServerInfo.default_for` (a new field: use `..ToolServerInfo::new(id, name)`) lists the agents whose new threads start
+with the server attached (`toolServers[].defaultFor`). `create_thread_as` adds those servers to the ones the person asked for
+and checks them as one set, in the first commit. `attached_by_default(agent)` is true only for a server `allows` for that
+agent. A fork adds no default. The tests are in `tests/tools.rs`.
+
 ## Stack headroom
 
 The dispatcher runs on tokio's workers, whose stack is 2 MiB. In a debug build, every `.await` of a large future takes a

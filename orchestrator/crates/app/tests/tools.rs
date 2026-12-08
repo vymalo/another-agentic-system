@@ -126,6 +126,80 @@ async fn a_thread_created_without_servers_has_no_event_for_them() {
     );
 }
 
+/// Web search attached to every new thread of `plain` (`defaultFor`); the coder-only `repos` names
+/// `plain` there too, which its `agents` does not allow, so it is never attached by default.
+fn with_defaults(w: &World) -> Arc<TestApp> {
+    w.app_with(AppConfig {
+        stream_poll: Duration::from_millis(100),
+        tool_servers: vec![
+            ToolServerInfo {
+                default_for: vec![AgentId::new("plain")],
+                ..websearch()
+            },
+            docs(),
+            ToolServerInfo {
+                default_for: vec![AgentId::new("plain")],
+                ..repos()
+            },
+        ],
+        ..AppConfig::default()
+    })
+}
+
+#[tokio::test]
+async fn a_new_thread_of_an_agent_starts_with_the_servers_attached_by_default() {
+    let w = World::new();
+    let app = with_defaults(&w);
+    // nothing asked: the default alone, in the first commit, as the person's attachment
+    let thread = create_with(&app, &alice(), "plain", &[]).await.unwrap();
+    assert_eq!(thread.job.tools, ids(&["websearch"]));
+    let log = events(&app, &alice(), thread.id).await;
+    assert_eq!(
+        kinds(&log),
+        [EventKind::UserMessage, EventKind::ToolsAttached]
+    );
+    assert_eq!(thread.last_seq, 2);
+    // with what the person asked for: one set, the default once
+    let thread = create_with(&app, &alice(), "plain", &["docs", "websearch"])
+        .await
+        .unwrap();
+    assert_eq!(thread.job.tools, ids(&["docs", "websearch"]));
+    // another agent's thread has no default
+    let thread = create_with(&app, &alice(), "coder", &[]).await.unwrap();
+    assert!(thread.job.tools.is_empty());
+    assert_eq!(
+        kinds(&events(&app, &alice(), thread.id).await),
+        [EventKind::UserMessage]
+    );
+}
+
+#[tokio::test]
+async fn a_server_attached_by_default_is_detached_like_any_other_and_stays_off() {
+    let w = World::new();
+    let app = with_defaults(&w);
+    let thread = create_with(&app, &alice(), "plain", &[]).await.unwrap();
+    let thread = app
+        .set_tools(&alice(), thread.id, Vec::new())
+        .await
+        .unwrap();
+    assert!(thread.job.tools.is_empty());
+    assert_eq!(
+        events(&app, &alice(), thread.id).await.last().unwrap().body,
+        EventBody::ToolsDetached(ToolsData {
+            servers: ids(&["websearch"])
+        })
+    );
+    // the default is for a new thread only: the thread as it is now is what it keeps
+    assert!(
+        app.get_thread(&alice(), thread.id)
+            .await
+            .unwrap()
+            .job
+            .tools
+            .is_empty()
+    );
+}
+
 #[tokio::test]
 async fn creating_a_thread_refuses_what_it_could_not_attach_and_writes_nothing() {
     let w = World::new();

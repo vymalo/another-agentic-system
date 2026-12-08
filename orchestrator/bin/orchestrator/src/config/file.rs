@@ -2019,6 +2019,12 @@ fn tool_servers_of(servers: &[orch_config::ToolServer]) -> Vec<ToolServerInfo> {
                 .agents
                 .as_ref()
                 .map(|agents| agents.iter().map(AgentId::new).collect()),
+            default_for: server
+                .default_for
+                .iter()
+                .flatten()
+                .map(AgentId::new)
+                .collect(),
             timeout: Duration::from_secs(server.timeout_secs),
         })
         .collect()
@@ -2091,9 +2097,10 @@ fn tool_server_signing_keys(valid: &Validated) -> Result<(), ConfigError> {
     }
 }
 
-/// A server's `agents` list names agents that exist: with a platform registry the agents are not
-/// all known at startup, so the check is made only when the file's own list is the whole list. A
-/// typo would otherwise be a server that is never offered, with nothing to say so.
+/// A server's `agents` and `defaultFor` lists name agents that exist: with a platform registry the
+/// agents are not all known at startup, so the check is made only when the file's own list is the
+/// whole list. A typo would otherwise be a server that is never offered, or never attached by
+/// default, with nothing to say so.
 fn tool_server_agents(
     servers: &[orch_config::ToolServer],
     loaded: &Config,
@@ -2111,11 +2118,16 @@ fn tool_server_agents(
         .collect();
     let mut errors = Vec::new();
     for (i, server) in servers.iter().enumerate() {
-        for (j, agent) in server.agents.iter().flatten().enumerate() {
-            if !known.contains(agent.as_str()) {
-                errors.push(format!(
-                    "toolServers[{i}].agents[{j}]: names no agent of the agents file"
-                ));
+        for (key, agents) in [
+            ("agents", &server.agents),
+            ("defaultFor", &server.default_for),
+        ] {
+            for (j, agent) in agents.iter().flatten().enumerate() {
+                if !known.contains(agent.as_str()) {
+                    errors.push(format!(
+                        "toolServers[{i}].{key}[{j}]: names no agent of the agents file"
+                    ));
+                }
             }
         }
     }
@@ -3864,6 +3876,15 @@ toolServers:
         assert_eq!(
             got,
             ["toolServers[0].agents[1]: names no agent of the agents file"]
+        );
+        // and so is one it attaches by default
+        let file = format!(
+            "{FILE}toolServers:\n  - id: a\n    name: A\n    url: https://a.example.com/mcp\n    defaultFor: [coder, ghost]\n"
+        );
+        let got = lines(load_file_only(&base(), &file));
+        assert_eq!(
+            got,
+            ["toolServers[0].defaultFor[1]: names no agent of the agents file"]
         );
     }
 

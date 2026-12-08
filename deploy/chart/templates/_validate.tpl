@@ -1457,6 +1457,21 @@ missing identity must fail the render rather than silently serve a link another 
 {{- $_ := set $seenAgents (toString $a) true -}}
 {{- end -}}
 {{- end -}}
+{{- /* defaultFor: ids of agents this chart lists, each one `agents` allows, whose new threads start with the server attached. */ -}}
+{{- if $t.defaultFor -}}
+{{- if not (kindIs "slice" $t.defaultFor) -}}{{- fail (printf "%s.defaultFor must be a list of agent ids" $at) -}}{{- end -}}
+{{- $seenDefaults := dict -}}
+{{- range $a := $t.defaultFor -}}
+{{- if not (hasKey $names (toString $a)) -}}
+{{- fail (printf "%s.defaultFor: %q is not the id or an alias of an agent in `agents` (the orchestrator refuses it at startup)" $at (toString $a)) -}}
+{{- end -}}
+{{- if and $t.agents (not (has (toString $a) (toStrings $t.agents))) -}}
+{{- fail (printf "%s.defaultFor: %q is not in %s.agents, so the server could never be attached for it (the orchestrator refuses it at startup)" $at (toString $a) $at) -}}
+{{- end -}}
+{{- if hasKey $seenDefaults (toString $a) -}}{{- fail (printf "%s.defaultFor: %q is listed twice" $at (toString $a)) -}}{{- end -}}
+{{- $_ := set $seenDefaults (toString $a) true -}}
+{{- end -}}
+{{- end -}}
 {{- /* tools: the server's own tool names, `<id>__<tool>` at most 64 characters. */ -}}
 {{- if $t.tools -}}
 {{- if not (kindIs "slice" $t.tools) -}}{{- fail (printf "%s.tools must be a list of tool names" $at) -}}{{- end -}}
