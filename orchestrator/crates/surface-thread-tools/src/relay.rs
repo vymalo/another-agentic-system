@@ -7,7 +7,9 @@
 //! - `tools/list`: for each such server the upstream `tools/list` (nothing is cached: each request
 //!   lists again), the server's allow-list intersected with what it says, each tool named
 //!   `<server id>__<tool>` and marked in its `_meta["thread-tools/v1"]` with `reportsStep: true`
-//!   and `timeoutSecs`. A server that cannot be listed is left out and logged.
+//!   and `timeoutSecs`, and with `loading: "eager"` when the deployment attaches the server to the
+//!   calling agent's new threads by default (`defaultFor`). A server that cannot be listed is left
+//!   out and logged.
 //! - `tools/call`: the call is made upstream with the server's credentials, which this type holds
 //!   and no other part of the application sees (a [`ToolServerEndpoint`] prints no secret), and is
 //!   **one step** of the thread: `running` when it starts, then `completed`, `failed` or
@@ -69,6 +71,11 @@ use crate::{ThreadToolProvider, ToolCtx};
 /// The key of this extension in the `_meta` of a tool and of a call (the full URI of the extension
 /// is not a key MCP allows, see the contract).
 pub const META_KEY: &str = "thread-tools/v1";
+
+/// The `loading` a relayed tool's `_meta[thread-tools/v1]` says for a server the deployment attaches to
+/// the calling agent's new threads by default: the agent keeps the tool in every request, even when
+/// it starts lean and loads the other attached tools on demand.
+pub const LOADING_EAGER: &str = "eager";
 
 /// The longest name a relayed tool may have, `<server id>__<tool>` included.
 pub const MAX_TOOL_NAME_BYTES: usize = 64;
@@ -356,16 +363,21 @@ struct Presented<'a> {
     /// A server of the deployment's list is trusted with its annotations and a long description; a
     /// server a person typed is not (ADR 0024, ADR 0046).
     trusted: bool,
+    /// The deployment attaches the server to the calling agent's new threads by default
+    /// (`toolServers[].defaultFor`): its tools say `loading: "eager"`, so an agent that starts lean
+    /// has them in its first request (adam-rs ADR 0066, decision 7). A person's server never does.
+    eager: bool,
 }
 
 impl<'a> Presented<'a> {
-    fn of(server: &'a Server) -> Self {
+    fn of(server: &'a Server, agent: &AgentId) -> Self {
         Presented {
             id: &server.info.id,
             name: &server.info.name,
             icon: server.info.icon.as_deref(),
             timeout: server.endpoint.timeout,
             trusted: true,
+            eager: server.info.attached_by_default(agent),
         }
     }
 
@@ -434,10 +446,11 @@ fn definition(server: &Presented<'_>, tool: &ToolDef) -> Option<Tool> {
     }
     let timeout = server.timeout + TIMEOUT_MARGIN;
     let mut meta = Map::new();
-    meta.insert(
-        META_KEY.to_owned(),
-        json!({"reportsStep": true, "timeoutSecs": timeout.as_secs()}),
-    );
+    let mut entry = json!({"reportsStep": true, "timeoutSecs": timeout.as_secs()});
+    if server.eager {
+        entry["loading"] = json!(LOADING_EAGER);
+    }
+    meta.insert(META_KEY.to_owned(), entry);
     Some(relayed.with_meta(MetaObject(meta)))
 }
 
@@ -700,7 +713,7 @@ impl<P: Ports, C: ToolServerClient> ThreadToolProvider for RelayTools<P, C> {
                 if !allowed(&server.info, &tool.name) || seen.contains(&tool.name.as_str()) {
                     continue;
                 }
-                match definition(&Presented::of(server), tool) {
+                match definition(&Presented::of(server, &ctx.claims.agent), tool) {
                     Some(relayed) => {
                         seen.push(&tool.name);
                         tools.push(relayed);
