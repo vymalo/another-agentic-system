@@ -138,14 +138,14 @@ describe("the fields of a text, a number and a date question", () => {
     const question: Extract<Question, { kind: "number" }> = {
       ...base,
       kind: "number",
-      unit: "XAF",
+      unit: "EUR",
     };
     render(<Held question={question} field={(p) => <NumberField {...p} />} />);
     fireEvent.change(screen.getByRole("textbox", { name: "Which?" }), {
       target: { value: "12.50" },
     });
     expect(draft().text).toBe("12.50");
-    expect(screen.getByText("XAF")).toBeTruthy();
+    expect(screen.getByText("EUR")).toBeTruthy();
   });
 
   it("a date question is a day with the question's bounds", () => {

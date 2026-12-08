@@ -173,7 +173,7 @@ describe("the stepper of a question set", () => {
     await open("questions plan the offsite");
     await answerAll();
     expect(stepper().textContent).toContain("Hotel Framotel");
-    expect(stepper().textContent).toContain("45000 XAF");
+    expect(stepper().textContent).toContain("45000 EUR");
     press("Submit answers");
     await waitFor(() => expect(stateBadge().textContent).toBe("Done"));
     const log = screen.getByRole("log", { name: "Conversation" });

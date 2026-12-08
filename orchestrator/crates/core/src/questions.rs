@@ -300,7 +300,7 @@ mod tests {
                 {"id": "venue", "kind": "single", "prompt": "Which venue?", "options": [
                     {"id": "a", "label": "Ilomba", "explore": {"mode": "spike", "agent": "x", "brief": "b"}},
                     {"id": "b", "label": "Framotel"}]},
-                {"id": "budget", "kind": "number", "prompt": "Budget", "unit": "XAF", "required": false},
+                {"id": "budget", "kind": "number", "prompt": "Budget", "unit": "EUR", "required": false},
             ]
         })
     }
