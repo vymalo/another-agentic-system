@@ -66,6 +66,14 @@ A firing that comes late fires once and arms the first due time after `now`: mis
 parser is ours, with property tests, so no dependency is added.
 `Origin::Schedule` marks a `user_message` that a schedule sent.
 
+## Cloud agents (`cloud_agent`)
+
+A person's own cloud agents (ADR 0131). `CloudAgentForm` is what a person fills: the kind, a title, a one-line description,
+instructions, a model id and tool server ids. `check_form` checks it against a `CloudAgentOffer` and returns every
+`FormIssue` at once, each a field and a closed `FormRule`. `CloudAgentId` is `k-<owner>-<6 random>`, 33 characters.
+`CloudAgentState` and `CloudAgentErrorCode` are closed; each code has its wire spelling and its class. `TierLimits` maps a
+`Tier` to a limit and gives an unknown tier, or none, the `unknown` limit. Nothing here names a tier or a number.
+
 ## Questions (`questions/v1`)
 
 The set and the answer are the types of the crate `adam-questions` (adam-rs v0.25.0). It is pure, so this crate may

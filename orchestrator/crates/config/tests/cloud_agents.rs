@@ -1,0 +1,200 @@
+//! `cloudAgents` (ADR 0131): a person's own cloud agents. Off unless the section is present, no limit
+//! unless the deployment sets one, and every mistake named by its key.
+#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+
+mod support;
+
+use orch_config::CloudAgentKindName;
+use support::{Fake, lines, load};
+
+const BARE: &str = "\
+version: 1
+database:
+  url: { env: DATABASE_URL }
+agents:
+  file: agents.yaml
+";
+
+const EDGE: &str = "auth: { mode: edge }\n";
+const JWT_SUB: &str = "auth: { mode: jwt, jwt: { issuer: 'https://idp.example/realms/main', audiences: [web], userClaim: sub } }\n";
+
+const PROVISIONER: &str = "\
+provisioner:
+  url: http://platform-api:8080
+  kinds: [coder]
+  forms:
+    coder: { agent: { kind: coder }, model: { endpoint: main } }
+  credentials:
+    type: dev-oidc
+    tokenUrl: http://mock-oidc:8080/token
+    clientId: orchestrator
+    clientSecret: { env: PLATFORM_CLIENT_SECRET }
+";
+
+const TOOLS: &str = "\
+toolServers:
+  - id: websearch
+    name: Web search
+    url: https://search.example.com/mcp
+";
+
+const GOOD: &str = "\
+cloudAgents:
+  forms:
+    folder: { agent: { kind: folder, files: {} }, audience: ['*'] }
+  models:
+    - { id: m1, label: Model one, endpoint: gateway, model: alias-1 }
+  toolServers: [websearch]
+";
+
+fn env() -> Fake {
+    Fake::default()
+        .env("DATABASE_URL", "postgres://u:pw@db/orch")
+        .env("PLATFORM_CLIENT_SECRET", "hunter2-hunter2")
+}
+
+fn with(auth: &str, section: &str) -> String {
+    format!("{BARE}{auth}{PROVISIONER}{TOOLS}{section}")
+}
+
+#[test]
+fn a_file_without_the_section_is_off() {
+    let valid = load(&with(JWT_SUB, ""), &env()).unwrap();
+    assert!(valid.config.cloud_agents.is_none());
+    let shown = serde_norway::to_string(&valid.config.effective()).unwrap();
+    assert!(!shown.contains("cloudAgents"), "{shown}");
+}
+
+#[test]
+fn a_good_section_has_no_limit_by_default() {
+    // The public default: a deployment that does not set `limit` sends none, whatever its auth.
+    let valid = load(&with(JWT_SUB, GOOD), &env()).unwrap();
+    let section = valid.config.cloud_agents.as_ref().unwrap();
+    assert!(section.limit.is_none());
+    assert_eq!(
+        section.forms.keys().copied().collect::<Vec<_>>(),
+        [CloudAgentKindName::Folder]
+    );
+    assert_eq!(section.models[0].id, "m1");
+    assert_eq!(section.tool_servers, ["websearch"]);
+}
+
+#[test]
+fn a_limit_by_tier_is_read_beside_the_edges_stamp() {
+    let section = format!(
+        "{GOOD}  limit:\n    tierHeader: x-edge-tier\n    tiers: {{ a: 2, b: 5 }}\n    unknown: 1\n"
+    );
+    let valid = load(&with(EDGE, &section), &env()).unwrap();
+    let limit = valid.config.cloud_agents.unwrap().limit.unwrap();
+    assert_eq!(limit.tier_header, "x-edge-tier");
+    assert_eq!(limit.tiers["b"], 5);
+    assert_eq!(limit.unknown, 1);
+}
+
+#[test]
+fn each_mistake_is_named_by_its_key() {
+    let cases: Vec<(String, &str, &str)> = vec![
+        (with(JWT_SUB, GOOD).replace(PROVISIONER, ""), "cloudAgents", "provisioner"),
+        (
+            with(JWT_SUB, &GOOD.replace("folder: {", "coder: {").replace("kind: folder", "kind: coder")),
+            "cloudAgents.forms.coder",
+            "GitHub App",
+        ),
+        (
+            with(JWT_SUB, &GOOD.replace("audience: ['*']", "title: X")),
+            "cloudAgents.forms.folder.title",
+            "orchestrator sets",
+        ),
+        (
+            with(JWT_SUB, &GOOD.replace("kind: folder", "kind: a2a")),
+            "cloudAgents.forms.folder.agent.kind",
+            "folder form",
+        ),
+        (
+            with(JWT_SUB, &GOOD.replace("files: {}", "files: { instructions.md: x }")),
+            "cloudAgents.forms.folder.agent.files.instructions.md",
+            "leave it out",
+        ),
+        (
+            with(JWT_SUB, &GOOD.replace("id: m1", "id: M1")),
+            "cloudAgents.models[0].id",
+            "a-z",
+        ),
+        (
+            with(
+                JWT_SUB,
+                &GOOD.replace(
+                    "    - { id: m1, label: Model one, endpoint: gateway, model: alias-1 }\n",
+                    "    - { id: m1, label: Model one, endpoint: gateway, model: alias-1 }\n    - { id: m1, label: Again, endpoint: gateway, model: alias-2 }\n",
+                ),
+            ),
+            "cloudAgents.models[1].id",
+            "more than once",
+        ),
+        (
+            with(JWT_SUB, &GOOD.replace("label: Model one", "label: ' '")),
+            "cloudAgents.models[0].label",
+            "1 to 80",
+        ),
+        (
+            with(JWT_SUB, &GOOD.replace("toolServers: [websearch]", "toolServers: [other]")),
+            "cloudAgents.toolServers[0]",
+            "not the id",
+        ),
+        (
+            with(
+                JWT_SUB,
+                &format!("{GOOD}  limit: {{ tierHeader: x-edge-tier, tiers: {{ a: 2 }}, unknown: 1 }}\n"),
+            ),
+            "cloudAgents.limit",
+            "edge",
+        ),
+        (
+            with(
+                EDGE,
+                &format!("{GOOD}  limit: {{ tierHeader: x-edge-sub, unknown: 1 }}\n"),
+            ),
+            "cloudAgents.limit.tierHeader",
+            "identity",
+        ),
+        (
+            with(
+                EDGE,
+                &format!("{GOOD}  limit: {{ tierHeader: Tier, unknown: 1 }}\n"),
+            ),
+            "cloudAgents.limit.tierHeader",
+            "lower case",
+        ),
+        (
+            with(
+                EDGE,
+                &format!("{GOOD}  limit: {{ tierHeader: x-edge-tier, tiers: {{ a: 0 }}, unknown: 1 }}\n"),
+            ),
+            "cloudAgents.limit.tiers.a",
+            "at least 1",
+        ),
+        (
+            with(
+                EDGE,
+                &format!("{GOOD}  limit: {{ tierHeader: x-edge-tier, tiers: {{ 'A b': 2 }}, unknown: 1 }}\n"),
+            ),
+            "cloudAgents.limit.tiers.A b",
+            "a tier is",
+        ),
+        (
+            with(
+                EDGE,
+                &format!("{GOOD}  limit: {{ tierHeader: x-edge-tier, unknown: 0 }}\n"),
+            ),
+            "cloudAgents.limit.unknown",
+            "at least 1",
+        ),
+    ];
+    for (file, key, words) in cases {
+        let got = lines(load(&file, &env()));
+        assert!(
+            got.iter().any(|l| l.contains(key) && l.contains(words)),
+            "{key} / {words} in {got:#?}"
+        );
+    }
+}

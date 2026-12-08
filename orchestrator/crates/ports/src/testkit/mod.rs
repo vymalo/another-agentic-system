@@ -22,6 +22,7 @@ pub mod artifact_store;
 pub mod authenticator;
 pub mod bearer;
 pub mod chat_model;
+pub mod cloud_agents;
 pub mod credential_broker;
 pub mod entitlement;
 pub mod key_prover;
@@ -1423,6 +1424,26 @@ macro_rules! platform_client_certificates_conformance {
                     }
                     None => eprintln!("skipped: no certificate source available"),
                 }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `CloudAgents` conformance case (ADR 0131). `$make` is a
+/// `fn() -> C` that returns a fresh implementation with no agent and no limit of its own.
+#[macro_export]
+macro_rules! cloud_agents_conformance {
+    ($make:path) => {
+        $crate::cloud_agents_conformance!(@cases $make;
+            a_created_agent_is_listed_with_its_form an_owner_lists_only_their_own
+            an_owner_cannot_delete_another_owners_agent the_limit_refuses_and_a_delete_frees_a_place
+            no_limit_refuses_nothing an_existing_id_is_kept_and_an_absent_one_is_not_found);
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test]
+            async fn $case() {
+                $crate::testkit::cloud_agents::$case($make()).await;
             }
         )*
     };

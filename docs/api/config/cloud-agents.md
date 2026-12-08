@@ -1,0 +1,46 @@
+# The orchestrator's configuration file: cloudAgents
+
+This page is part of [The orchestrator's configuration file](../config.md).
+
+## Every key (continued)
+
+### `cloudAgents`
+
+A person's own cloud agents ([ADR 0131](../../architecture/09-architecture-decisions.md)): agents a person makes,
+lists and deletes from the app. **Absent is off.** Nothing changes, and `--print-config` prints nothing of it.
+
+The section needs a `provisioner` section. A cloud agent is made on the platform through that section's URL and
+credentials.
+
+**No limit by default.** Without `limit`, a create carries no limit, and the platform's own setting applies. The
+platform has none by default either.
+
+| Key | Meaning |
+|---|---|
+| `forms` | The platform's agent form of each kind a person may make. Only `folder` is accepted today; `coder` needs the GitHub App flow, which is not built. The orchestrator sets `name`, `owner`, `account`, `suspend`, `title`, `description`, `tags`, `model` and the folder's `instructions.md`, so a form may not hold them. `agent.kind` must be the key's kind. |
+| `models` | The models a person may pick, 1 to 32, in the order the app lists them. Each has an `id` (1 to 64 of `a-z`, `0-9`, `.`, `_`, `-`, unique), a `label` (1 to 80 characters), and the platform's `endpoint` and `model` alias. |
+| `toolServers` | The ids of `toolServers` a person may give their agent, at most 64. Each is attached to every new thread of that agent. Absent: none. |
+| `limit` | Optional. The most cloud agents a person may have, by the tier the edge stamps. |
+| `limit.tierHeader` | The header of the edge's stamp that carries the tier: lower case, `x-` and then letters, digits and `-`. It may not be a header of the person's identity (`x-edge-sub` and the like). |
+| `limit.tiers` | The limit of each tier, at least 1 each. A tier is 1 to 64 of `a-z`, `0-9`, `.`, `_` and `-`. |
+| `limit.unknown` | The limit of a person whose tier is not in `tiers`, or who has none, at least 1. A person whose tier cannot be read gets it (fail closed). |
+
+A `limit` needs `auth.mode` `edge` or `jwt_or_edge`, because the tier comes from the edge's stamp. The orchestrator reads
+the header only on a request the edge authenticated, and sends the limit to the platform as `Owner-Agent-Limit`. The
+header lowers the platform's own limit and never raises it.
+
+```yaml
+cloudAgents:
+  forms:
+    folder: { agent: { kind: folder, files: {} }, audience: ['*'] }
+  models:
+    - { id: m1, label: Model one, endpoint: gateway, model: alias-1 }
+  toolServers: [websearch]
+  # Optional. Absent: no limit.
+  limit:
+    tierHeader: x-edge-tier
+    tiers: { basic: 2 }
+    unknown: 1
+```
+
+Each mistake stops the process at start (exit 78) and names its key.

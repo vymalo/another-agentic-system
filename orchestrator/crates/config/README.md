@@ -72,6 +72,12 @@ closed shape.
 `/.well-known/api-catalog`. This crate holds the shape. The rules that read a link (an operator path, credentials, a
 fragment) are `orch-api`'s, which the binary runs at start.
 
+## The `cloudAgents` section
+
+A person's own cloud agents (ADR 0131), off when absent. It needs `provisioner`. Its optional `limit` sets a limit by the tier
+the edge stamps, and needs an edge `auth.mode`. **No limit when `limit` is absent**: `tests/cloud_agents.rs` pins it. The
+reference is [`docs/api/config/cloud-agents.md`](../../../docs/api/config/cloud-agents.md).
+
 ## The full description
 
 The owner keeps the full text of this page in a private context repository.

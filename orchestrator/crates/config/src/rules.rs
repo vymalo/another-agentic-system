@@ -20,11 +20,11 @@ use crate::secret::{MAX_SECRET_FILE_BYTES, Resolve, Secret};
 use crate::tree::child;
 use crate::types::{
     ArtifactDownloads, ArtifactStoreKind, Artifacts, Auth, AuthMode, AuthPermission, AuthScope,
-    AuthScopes, Config, Database, Environment, LeafSourceKind, LogFormat, MAX_PRESIGN_TTL_SECS,
-    MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS,
-    OAUTH_CALLBACK_PATH, Prompt, Provisioner, ProvisionerCredentials, SecretRef, SecretStoreKind,
-    ServerAgentVerify, SharingMode, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets,
-    UserToolServers,
+    AuthScopes, CloudAgentKindName, CloudAgents, Config, Database, Environment, LeafSourceKind,
+    LogFormat, MAX_PRESIGN_TTL_SECS, MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS,
+    MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, Prompt, Provisioner,
+    ProvisionerCredentials, SecretRef, SecretStoreKind, ServerAgentVerify, SharingMode, Surface,
+    ToolServer, ToolServerSigning, UrlRef, UserSecrets, UserToolServers,
 };
 
 /// The tokens of the run routes: the orchestrator's own, each agent's, the meter's, the injector's.
@@ -684,6 +684,10 @@ impl Checker<'_> {
                      migration (ANR-1524): run `orchestrator owners report` first (ANR-1523)",
                 );
             }
+        }
+
+        if let Some(section) = &cfg.cloud_agents {
+            self.cloud_agents(cfg, section);
         }
 
         if let Some(section) = &cfg.dac_plane_provisioner {
@@ -2311,6 +2315,175 @@ impl Checker<'_> {
 
     /// `provisioner`: a URL the adapter can use, each kind once and with a form, and the
     /// credentials' endpoint and ids. Whether the issuer answers is for the process to find out.
+    /// `cloudAgents` (ADR 0131).
+    fn cloud_agents(&mut self, cfg: &Config, section: &CloudAgents) {
+        if cfg.provisioner.is_none() {
+            self.invalid(
+                "cloudAgents",
+                "needs the provisioner section: a cloud agent is made on the platform through it",
+            );
+        }
+        if section.forms.is_empty() {
+            self.invalid(
+                "cloudAgents.forms",
+                "name the form of at least one kind (folder)",
+            );
+        }
+        for (kind, form) in &section.forms {
+            let at = format!("cloudAgents.forms.{}", kind.as_str());
+            if *kind == CloudAgentKindName::Coder {
+                self.invalid(
+                    &at,
+                    "a coder cloud agent needs the GitHub App flow, which is not built yet: \
+                     leave coder out",
+                );
+            }
+            if let Some(key) = [
+                "name",
+                "owner",
+                "account",
+                "suspend",
+                "title",
+                "description",
+                "tags",
+                "model",
+            ]
+            .into_iter()
+            .find(|key| form.contains_key(*key))
+            {
+                self.invalid(
+                    format!("{at}.{key}"),
+                    "the orchestrator sets name, owner, account, suspend, title, description, \
+                     tags and model: leave it out",
+                );
+            }
+            let declared = form
+                .get("agent")
+                .and_then(|a| a.get("kind"))
+                .and_then(serde_json::Value::as_str);
+            if declared != Some(kind.as_str()) {
+                self.invalid(
+                    format!("{at}.agent.kind"),
+                    format!(
+                        "is {:?}: the form of {} is a {} form",
+                        kind.as_str(),
+                        kind.as_str(),
+                        kind.as_str()
+                    ),
+                );
+            }
+            if form
+                .get("agent")
+                .and_then(|a| a.get("files"))
+                .and_then(|f| f.get("instructions.md"))
+                .is_some()
+            {
+                self.invalid(
+                    format!("{at}.agent.files.instructions.md"),
+                    "the person's instructions are the folder's instructions.md: leave it out",
+                );
+            }
+        }
+        let model_id = |id: &str| {
+            !id.is_empty()
+                && id.len() <= 64
+                && id.bytes().all(|b| {
+                    b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-')
+                })
+        };
+        if section.models.is_empty() {
+            self.invalid("cloudAgents.models", "list at least one model");
+        }
+        for (i, m) in section.models.iter().enumerate() {
+            let at = format!("cloudAgents.models[{i}]");
+            if !model_id(&m.id) {
+                self.invalid(format!("{at}.id"), "1 to 64 of a-z, 0-9, '.', '_' and '-'");
+            } else if section.models[..i].iter().any(|o| o.id == m.id) {
+                self.invalid(format!("{at}.id"), "is listed more than once");
+            }
+            let label = m.label.trim();
+            if label.is_empty() || label.chars().count() > 80 || label.chars().any(char::is_control)
+            {
+                self.invalid(
+                    format!("{at}.label"),
+                    "1 to 80 characters, no control character",
+                );
+            }
+            for (key, value) in [("endpoint", &m.endpoint), ("model", &m.model)] {
+                if value.trim().is_empty() || value.len() > 253 {
+                    self.invalid(format!("{at}.{key}"), "1 to 253 characters");
+                }
+            }
+        }
+        for (i, id) in section.tool_servers.iter().enumerate() {
+            let at = format!("cloudAgents.toolServers[{i}]");
+            if !cfg.tool_servers.iter().any(|t| &t.id == id) {
+                self.invalid(&at, "is not the id of a server in toolServers");
+            } else if id.split('-').any(str::is_empty) {
+                // The platform keeps a cloud agent's servers as registry tags `tool-<id>`, which are
+                // words joined by single dashes.
+                self.invalid(
+                    &at,
+                    "a cloud agent's server id has no double, leading or trailing dash",
+                );
+            } else if section.tool_servers[..i].contains(id) {
+                self.invalid(&at, "is listed more than once");
+            }
+        }
+        if let Some(limit) = &section.limit {
+            let header = limit.tier_header.as_str();
+            let header_ok = header.len() <= 64
+                && header.starts_with("x-")
+                && header.len() > 2
+                && header
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+            if !header_ok {
+                self.invalid(
+                    "cloudAgents.limit.tierHeader",
+                    "a header name in lower case: x- then letters, digits and '-', at most 64",
+                );
+            } else if [
+                "x-edge-verified",
+                "x-edge-sub",
+                "x-account-id",
+                "x-edge-kind",
+                "x-edge-device",
+                "x-edge-roles",
+            ]
+            .contains(&header)
+            {
+                self.invalid(
+                    "cloudAgents.limit.tierHeader",
+                    "names a header of the person's identity: name the stamp's tier header",
+                );
+            }
+            if !matches!(cfg.auth.mode, AuthMode::Edge | AuthMode::JwtOrEdge) {
+                self.invalid(
+                    "cloudAgents.limit",
+                    "the tier comes from the edge's stamp: it needs auth.mode edge or jwt_or_edge",
+                );
+            }
+            for (tier, n) in &limit.tiers {
+                if !model_id(tier) {
+                    self.invalid(
+                        format!("cloudAgents.limit.tiers.{tier}"),
+                        "a tier is 1 to 64 of a-z, 0-9, '.', '_' and '-'",
+                    );
+                }
+                if *n == 0 {
+                    self.invalid(
+                        format!("cloudAgents.limit.tiers.{tier}"),
+                        "a limit is at least 1",
+                    );
+                }
+            }
+            if limit.unknown == 0 {
+                self.invalid("cloudAgents.limit.unknown", "a limit is at least 1");
+            }
+        }
+    }
+
     fn provisioner(&mut self, section: &Provisioner) {
         let url_ok = |text: &str| {
             url::Url::parse(text.trim()).is_ok_and(|u| {
