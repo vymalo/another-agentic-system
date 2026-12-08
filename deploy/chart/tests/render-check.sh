@@ -447,6 +447,7 @@ check "search pod on, ExternalSecrets off: none is rendered, the Deployment stil
 render -f "$ws_values"
 config_of config.yaml "$cfg"
 check "tool servers on: the configuration lists websearch and context7 under toolServers" cfg_all '^toolServers:$' 'id: websearch$' 'id: context7$'
+check "tool servers on: no defaultFor unless set (an image from before the key refuses it)" cfg_lacks 'defaultFor'
 check "tool servers on: websearch is the search pod's Service, by its name, on /mcp" cfg_has 'url: http://another-agentic-websearch.another-agentic-system.svc:8080/mcp$'
 check "tool servers on: context7 is the hosted https endpoint" cfg_has 'url: https://mcp.context7.com/mcp$'
 check "tool servers on: each bearer is a file under the orchestrator's secrets" cfg_all 'file: /run/secrets/orchestrator/search-mcp-token$' 'file: /run/secrets/orchestrator/context7-api-key$'
@@ -520,6 +521,13 @@ check "tool server timeouts of 1 and 600 are accepted" sh -c "
   helm template x '$chart' -n a -f '$base' --set orchestrator.toolServers.context7.enabled=true --set orchestrator.toolServers.context7.timeoutSecs=1 >/dev/null &&
   helm template x '$chart' -n a -f '$base' --set orchestrator.toolServers.context7.enabled=true --set orchestrator.toolServers.context7.timeoutSecs=600 >/dev/null"
 check "a disabled tool server's settings are not checked (nothing of it is written)" renders --set orchestrator.toolServers.context7.timeoutSecs=900
+# A server attached to every new thread of an agent (`defaultFor`): written only when set, and only on its own entry (the keys
+# of an entry are sorted, so `defaultFor` comes before its `id`).
+render --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp --set 'orchestrator.toolServers.websearch.defaultFor={chat}' --set orchestrator.toolServers.context7.enabled=true
+config_of config.yaml "$cfg"
+check "attached by default: websearch's entry names chat under defaultFor, context7's has none" sh -c "
+  [ \"\$(grep -Ec 'defaultFor:' '$cfg')\" -eq 1 ] &&
+  awk '/defaultFor:\$/{d=1;next} d&&/- chat\$/{p=1} {d=0} /id: websearch\$/{if(p)n++} /id: /{p=0} END{exit n!=1}' '$cfg'"
 render
 config_of config.yaml "$cfg"
 
@@ -528,6 +536,9 @@ refused() { # refused <description> <helm args...>
   desc=$1; shift
   if renders "$@"; then echo "FAIL refused: $desc"; fail=1; else echo "ok   refused: $desc"; fi
 }
+refused "a tool server attached by default for an agent the chart does not list" --set orchestrator.toolServers.context7.enabled=true --set 'orchestrator.toolServers.context7.defaultFor={ghost}'
+refused "a tool server attached by default for an agent its agents list leaves out" --set orchestrator.toolServers.context7.enabled=true --set 'orchestrator.toolServers.context7.agents={coder}' --set 'orchestrator.toolServers.context7.defaultFor={chat}'
+refused "a tool server attached by default for the same agent twice" --set orchestrator.toolServers.context7.enabled=true --set 'orchestrator.toolServers.context7.defaultFor={chat,chat}'
 # refused_says <fixed message text> <description> <helm args...>: the render is refused AND the refusal says that text, so a
 # render that fails for another reason does not pass for this one.
 refused_says() {

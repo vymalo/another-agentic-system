@@ -708,22 +708,27 @@ impl<P: Ports> App<P> {
                 .policy
                 .clone()
                 .with_canonical_agents(|id| agents.canonical(id));
-            for server in &mut cfg.tool_servers {
-                if let Some(listed) = server.agents.take() {
-                    let mut names: Vec<AgentId> = Vec::new();
-                    for id in listed {
-                        let canonical = agents.canonical(&id);
-                        for name in std::iter::once(canonical.clone())
-                            .chain(agents.aliases_of(&canonical))
-                            .chain(std::iter::once(id))
-                        {
-                            if !names.contains(&name) {
-                                names.push(name);
-                            }
+            // every name of each agent a list names: the canonical id, its aliases, the name given
+            let every_name = |listed: Vec<AgentId>| {
+                let mut names: Vec<AgentId> = Vec::new();
+                for id in listed {
+                    let canonical = agents.canonical(&id);
+                    for name in std::iter::once(canonical.clone())
+                        .chain(agents.aliases_of(&canonical))
+                        .chain(std::iter::once(id))
+                    {
+                        if !names.contains(&name) {
+                            names.push(name);
                         }
                     }
-                    server.agents = Some(names);
                 }
+                names
+            };
+            for server in &mut cfg.tool_servers {
+                if let Some(listed) = server.agents.take() {
+                    server.agents = Some(every_name(listed));
+                }
+                server.default_for = every_name(std::mem::take(&mut server.default_for));
             }
         }
         Ok(App {
@@ -1489,8 +1494,19 @@ impl<P: Ports> App<P> {
             .await?;
         let gate = self.resolve_gate(&req.target.agent_id, inbound.gate.as_ref())?;
 
+        // The servers the person attached, and those the deployment attaches to every new thread
+        // of this agent (`toolServers[].defaultFor`), checked as one set: the person detaches a
+        // default later like any other server.
+        let mut wanted = inbound.tools.clone();
+        wanted.extend(
+            self.cfg
+                .tool_servers
+                .iter()
+                .filter(|s| s.attached_by_default(&req.target.agent_id))
+                .map(|s| s.id.clone()),
+        );
         let tools = self
-            .checked_tools(who, user, &req.target.agent_id, &[], &inbound.tools)
+            .checked_tools(who, user, &req.target.agent_id, &[], &wanted)
             .await?;
 
         let now = self.ports.clock().now();

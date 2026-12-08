@@ -2067,6 +2067,14 @@
           "$ref": "#/$defs/SecretRef",
           "description": "A bearer token the server wants, sent as `Authorization: Bearer <value>` on the orchestrator's own requests."
         },
+        "defaultFor": {
+          "description": "The ids of the agents whose new threads start with the server attached (default: none). The person can detach it like any server they attached. Each agent must be one `agents` allows.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
         "description": {
           "description": "What the server is for, at most 500 characters. The web shows it, and the agent is told it.",
           "type": "string"

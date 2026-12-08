@@ -33,12 +33,16 @@ pub struct ToolServerInfo {
     pub tools: Option<Vec<String>>,
     /// The agents the server may be attached for; `None`: every agent.
     pub agents: Option<Vec<AgentId>>,
+    /// The agents whose new threads start with the server attached (`toolServers[].defaultFor`);
+    /// empty: none. Only those [`allows`](Self::allows) admits count.
+    pub default_for: Vec<AgentId>,
     /// The longest one call may take.
     pub timeout: Duration,
 }
 
 impl ToolServerInfo {
-    /// A server with a name and nothing else: every agent, every tool, 120 seconds.
+    /// A server with a name and nothing else: every agent, every tool, attached to no thread by
+    /// default, 120 seconds.
     pub fn new(id: impl Into<String>, name: impl Into<String>) -> Self {
         ToolServerInfo {
             id: id.into(),
@@ -47,6 +51,7 @@ impl ToolServerInfo {
             icon: None,
             tools: None,
             agents: None,
+            default_for: Vec::new(),
             timeout: Duration::from_secs(120),
         }
     }
@@ -57,6 +62,12 @@ impl ToolServerInfo {
         self.agents
             .as_ref()
             .is_none_or(|agents| agents.contains(agent))
+    }
+
+    /// Whether a new thread that talks to `agent` starts with the server attached: `defaultFor`
+    /// names the agent, and the server may be attached for it.
+    pub fn attached_by_default(&self, agent: &AgentId) -> bool {
+        self.default_for.contains(agent) && self.allows(agent)
     }
 
     /// What an agent is told of the server (`attached` of the `thread-tools/v1` message): id,
@@ -83,6 +94,7 @@ impl fmt::Debug for ToolServerInfo {
             )
             .field("tools", &self.tools)
             .field("agents", &self.agents)
+            .field("default_for", &self.default_for)
             .field("timeout", &self.timeout)
             .finish()
     }

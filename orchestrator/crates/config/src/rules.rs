@@ -1190,6 +1190,30 @@ impl Checker<'_> {
                     }
                 }
             }
+            // (an empty list is a shape error: `minItems`)
+            if let Some(defaults) = &server.default_for {
+                for (j, agent) in defaults.iter().enumerate() {
+                    let agent_at = format!("{at}.defaultFor[{j}]");
+                    if agent.trim().is_empty() || agent.trim() != agent {
+                        self.invalid(
+                            &agent_at,
+                            "an agent id is not empty and has no space around it",
+                        );
+                    } else if defaults[..j].contains(agent) {
+                        self.invalid(&agent_at, "an agent is listed more than once");
+                    } else if server
+                        .agents
+                        .as_ref()
+                        .is_some_and(|agents| !agents.contains(agent))
+                    {
+                        self.invalid(
+                            &agent_at,
+                            "an agent the server's `agents` does not name: the server could never \
+                             be attached for it",
+                        );
+                    }
+                }
+            }
         }
     }
 
