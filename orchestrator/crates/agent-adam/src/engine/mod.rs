@@ -167,6 +167,7 @@ impl EngineAgentClient {
                     id: ModelId::parse(alias).ok()?,
                     label: alias.clone(),
                     endpoint: profile.endpoint.clone(),
+                    efforts: Vec::new(),
                 })
             })
             .collect();
@@ -177,9 +178,15 @@ impl EngineAgentClient {
                 id: default.clone(),
                 label: default.to_string(),
                 endpoint: None,
+                efforts: Vec::new(),
             });
         }
-        let offer = (!choices.is_empty()).then_some(ModelPickOffer { choices, default });
+        let offer = (!choices.is_empty()).then_some(ModelPickOffer {
+            choices,
+            default,
+            default_model: None,
+            default_efforts: Vec::new(),
+        });
         self.with(|inner| inner.models = offer)
     }
 

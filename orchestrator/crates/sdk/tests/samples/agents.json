@@ -21,7 +21,11 @@
       "models": [
         {
           "id": "model-a",
-          "label": "Model A"
+          "label": "Model A",
+          "efforts": [
+            "low",
+            "high"
+          ]
         },
         {
           "id": "model-b",
@@ -29,6 +33,12 @@
         }
       ],
       "modelDefault": "model-a",
+      "defaultModel": "model-own",
+      "defaultEfforts": [
+        "low",
+        "medium",
+        "high"
+      ],
       "efforts": [
         "low",
         "medium",

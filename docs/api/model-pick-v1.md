@@ -17,6 +17,23 @@
 
 `endpoint` is **optional**, and each choice may name one: the deployment's own label for the model endpoint that alias maps to — the key of `models.endpoints.<name>` in the orchestrator's configuration, never a provider, a host, a URL or a key. When a run starts, the orchestrator resolves the person's pick (or the card's `default` when they picked nothing) against the **live** card and records that choice's `endpoint` on the run's binding ([ADR 0084](../architecture/09-architecture-decisions.md), the status note of 2026-11-24). A card that names none is the card of today: the run's binding names no endpoint and the model credential lookup answers `unavailable` (fail closed). A later message of a run that is already bound to one endpoint and picks another alias is refused (`409`), never re-pointed.
 
+## The agent's own model and the levels of each model
+
+An adam agent leaves its **own** model out of `choices`, so a client cannot name it from `choices` alone. Its card carries three more members, all optional and additive (adam-rs `defaultModel` since PR 875, 2026-12-08; *unverified* on a deployed image until adam releases):
+
+```json
+{"choices": [{"id": "deep", "efforts": ["low", "high"]}, {"id": "fast"}],
+ "defaultModel": "qwen3.5-9b", "defaultEfforts": ["none", "medium"]}
+```
+
+- `defaultModel`: the alias of the agent's own model. It is **not** a choice and **never a pick**: a message that means it names no model, and one that names it is still `422 model_not_offered`. It is not `default`, which stays one of the `choices` (a `default` that is no choice makes the listing malformed).
+- `defaultEfforts`: the levels the own model takes, in the card's order.
+- `efforts` beside a choice's `id`: the levels that model takes.
+
+A member that is badly formed is read as absent and never spoils the card. `GET /api/agents` lists them in the agent's `pick`: `defaultModel`, `defaultEfforts`, and `efforts` on each `models` item, each omitted when the card lists none.
+
+**The effort of a picked model.** A message that picks a model whose choice lists `efforts` may name only one of those levels (else `422 reasoning_not_offered` with `offered` the model's levels). A pick of a model that lists none, and a message that picks no model, are checked against `reasoning/v1` as before. `reasoning/v1` must still be listed for a level to be sent at all.
+
 ## The message
 
 The URI is activated in `A2A-Extensions` and `message.extensions`; `message.metadata[URI] = {"model": "<id>"}`. A message that picks nothing activates nothing and has no member.

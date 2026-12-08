@@ -28,10 +28,14 @@ type ReleaseChannels {
   revisions Json?
 }
 
-/// `models` and `efforts` are lists, absent when the card lists none.
+/// `models` and `efforts` are lists, absent when the card lists none. Each `models` item is
+/// `{id, label, efforts?}`. `defaultModel` is the agent's own model, which `models` leaves out, and
+/// `defaultEfforts` its levels.
 type AgentPick {
   models Json?
   modelDefault String?
+  defaultModel String?
+  defaultEfforts Json?
   efforts Json?
   effortDefault ReasoningEffort?
 }
