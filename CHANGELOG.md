@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.29.2](https://github.com/vymalo/another-agentic-system/compare/v0.29.1...v0.29.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **release:** bump the app's own version in Cargo.lock on release ([#917](https://github.com/vymalo/another-agentic-system/issues/917)) ([8f3a897](https://github.com/vymalo/another-agentic-system/commit/8f3a89711f0a9dfaee7d3bc0b8d83596ea52a018))
+* **release:** match the lockfile package on the tagged name value ([#920](https://github.com/vymalo/another-agentic-system/issues/920)) ([9e4809d](https://github.com/vymalo/another-agentic-system/commit/9e4809d17ad38b892ebb4501bcdd594c2c5597d9))
+
+
+### Tests
+
+* **web:** a wait a surface asks draws no stand-in stepper ([#918](https://github.com/vymalo/another-agentic-system/issues/918)) ([faac631](https://github.com/vymalo/another-agentic-system/commit/faac6319e13845c867535e30c597403f0fe79ac9))
+
 ## [0.29.1](https://github.com/vymalo/another-agentic-system/compare/v0.29.0...v0.29.1) (2026-12-07)
 
 
