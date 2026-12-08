@@ -197,6 +197,10 @@ pub struct ModelChoice {
     /// `models.endpoints.<name>`, never a provider, a host, a URL or a key. `None` when the card
     /// names none, which binds no endpoint for a run (fail closed).
     pub endpoint: Option<String>,
+    /// The reasoning levels this model takes (`efforts` beside the choice's `id`), in the card's
+    /// order. Empty when the card lists none, or lists them badly: the card is then read as before
+    /// and the agent's own levels (`reasoning/v1`) stand for this model too.
+    pub efforts: Vec<ReasoningEffort>,
 }
 
 /// What `model-pick/v1` offers: the choices and, when the card says so, the agent's default.
@@ -206,6 +210,31 @@ pub struct ModelPickOffer {
     pub choices: Vec<ModelChoice>,
     /// The agent's own default, one of the choices.
     pub default: Option<ModelId>,
+    /// The agent's **own** model (`defaultModel`), which the card leaves out of `choices`, so a
+    /// screen can name it. Not a choice and never a pick: a message that means it names nothing.
+    /// `None` when the card names none or names it badly (the card is never spoiled by it).
+    pub default_model: Option<ModelId>,
+    /// The levels the agent's own model takes (`defaultEfforts`), in the card's order; empty when
+    /// the card lists none or lists them badly.
+    pub default_efforts: Vec<ReasoningEffort>,
+}
+
+/// The levels of `value`, a list of words of the closed vocabulary: empty when it is anything else,
+/// so a badly listed member never spoils the card.
+fn lenient_efforts(value: Option<&Value>) -> Vec<ReasoningEffort> {
+    let mut levels: Vec<ReasoningEffort> = Vec::new();
+    let Some(items) = value.and_then(Value::as_array) else {
+        return levels;
+    };
+    for item in items {
+        let Some(level) = item.as_str().and_then(ReasoningEffort::parse) else {
+            return Vec::new();
+        };
+        if !levels.contains(&level) {
+            levels.push(level);
+        }
+    }
+    levels
 }
 
 impl ModelPickOffer {
@@ -232,6 +261,7 @@ impl ModelPickOffer {
                 id,
                 label,
                 endpoint,
+                efforts: lenient_efforts(item.get("efforts")),
             });
         }
         let default = match params.get("default") {
@@ -241,7 +271,16 @@ impl ModelPickOffer {
                 choices.iter().any(|c| c.id == id).then_some(Some(id))?
             }
         };
-        Some(ModelPickOffer { choices, default })
+        let default_model = params
+            .get("defaultModel")
+            .and_then(Value::as_str)
+            .and_then(|alias| ModelId::parse(alias).ok());
+        Some(ModelPickOffer {
+            choices,
+            default,
+            default_model,
+            default_efforts: lenient_efforts(params.get("defaultEfforts")),
+        })
     }
 
     /// Whether the agent offers `id`.
@@ -259,6 +298,16 @@ impl ModelPickOffer {
         let id = picked.or(self.default.as_ref())?;
         let choice = self.choices.iter().find(|choice| &choice.id == id)?;
         choice.endpoint.as_deref()
+    }
+
+    /// The levels a message that picks `model` may name: that choice's own when the card lists
+    /// some, else `None` (the agent's own, `reasoning/v1`, stand).
+    pub fn efforts_of(&self, model: &ModelId) -> Option<&[ReasoningEffort]> {
+        self.choices
+            .iter()
+            .find(|choice| &choice.id == model)
+            .map(|choice| choice.efforts.as_slice())
+            .filter(|levels| !levels.is_empty())
     }
 
     /// The aliases, in order.
@@ -398,11 +447,28 @@ impl PickListings {
         }
         if let Some(level) = pick.reasoning_effort {
             let offer = self.effort.offer();
-            if !offer.is_some_and(|o| o.takes(level)) {
-                return Err(PickRefusal::ReasoningNotOffered {
-                    picked: level.to_string(),
-                    offered: offer.map(EffortOffer::words).unwrap_or_default(),
-                });
+            // The picked model's own levels, when the card lists them, stand for the agent's: the
+            // picked model is the one that answers.
+            let own = pick
+                .model
+                .as_ref()
+                .zip(self.model.offer())
+                .and_then(|(model, models)| models.efforts_of(model));
+            match (offer, own) {
+                (Some(_), Some(levels)) if levels.contains(&level) => {}
+                (Some(_), Some(levels)) => {
+                    return Err(PickRefusal::ReasoningNotOffered {
+                        picked: level.to_string(),
+                        offered: levels.iter().map(ToString::to_string).collect(),
+                    });
+                }
+                (Some(offer), None) if offer.takes(level) => {}
+                _ => {
+                    return Err(PickRefusal::ReasoningNotOffered {
+                        picked: level.to_string(),
+                        offered: offer.map(EffortOffer::words).unwrap_or_default(),
+                    });
+                }
             }
         }
         Ok(())
@@ -561,6 +627,98 @@ mod tests {
         assert_eq!(offer.endpoint_for(None), None, "the card names no default");
     }
 
+    fn adam_card() -> PickListings {
+        PickListings {
+            model: Listing::Offered(
+                ModelPickOffer::from_params(&json!({
+                    "choices": [
+                        {"id": "deep", "efforts": ["low", "max"]},
+                        {"id": "plain"},
+                        {"id": "odd", "efforts": ["low", "extreme"]}
+                    ],
+                    "defaultModel": "own-model",
+                    "defaultEfforts": ["none", "medium"]
+                }))
+                .unwrap(),
+            ),
+            effort: Listing::Offered(
+                EffortOffer::from_params(&json!({"efforts": ["medium"]})).unwrap(),
+            ),
+        }
+    }
+
+    #[test]
+    fn the_agents_own_model_and_each_models_levels_are_read_without_spoiling_the_card() {
+        let listings = adam_card();
+        let offer = listings.model.offer().unwrap();
+        // `default` still means a choice: the agent's own model is another member.
+        assert_eq!(offer.default, None);
+        assert_eq!(offer.default_model.as_ref().unwrap().as_str(), "own-model");
+        assert_eq!(
+            offer.default_efforts,
+            [ReasoningEffort::Disabled, ReasoningEffort::Medium]
+        );
+        let deep = ModelId::parse("deep").unwrap();
+        assert_eq!(
+            offer.efforts_of(&deep),
+            Some(&[ReasoningEffort::Low, ReasoningEffort::Max][..])
+        );
+        // A choice with none, and one listing a word outside the vocabulary, list no level.
+        assert_eq!(offer.efforts_of(&ModelId::parse("plain").unwrap()), None);
+        assert_eq!(offer.efforts_of(&ModelId::parse("odd").unwrap()), None);
+        // A badly listed default model or levels never make the card malformed.
+        let lenient = ModelPickOffer::from_params(&json!({
+            "choices": [{"id": "fast"}],
+            "defaultModel": 3,
+            "defaultEfforts": "high"
+        }))
+        .unwrap();
+        assert_eq!(lenient.default_model, None);
+        assert!(lenient.default_efforts.is_empty());
+        // The own model is not a choice, so it is not a pick.
+        assert!(!offer.offers(&ModelId::parse("own-model").unwrap()));
+        assert_eq!(
+            listings
+                .check(&ModelPick::model("own-model").unwrap())
+                .unwrap_err()
+                .code(),
+            "model_not_offered"
+        );
+    }
+
+    #[test]
+    fn an_effort_with_a_picked_model_is_checked_against_that_models_levels() {
+        let listings = adam_card();
+        let pick = |model: &str, level| ModelPick {
+            model: Some(ModelId::parse(model).unwrap()),
+            reasoning_effort: Some(level),
+        };
+        // `max` is the picked model's level, though not the agent's own (`medium`).
+        assert_eq!(listings.check(&pick("deep", ReasoningEffort::Max)), Ok(()));
+        // `medium` is the agent's own, which the picked model does not take.
+        let refusal = listings
+            .check(&pick("deep", ReasoningEffort::Medium))
+            .unwrap_err();
+        assert_eq!(refusal.code(), "reasoning_not_offered");
+        assert_eq!(refusal.offered(), ["low", "max"]);
+        // A model that lists no level keeps the agent's own.
+        assert_eq!(
+            listings.check(&pick("plain", ReasoningEffort::Medium)),
+            Ok(())
+        );
+        assert!(
+            listings
+                .check(&pick("plain", ReasoningEffort::Max))
+                .is_err()
+        );
+        // The reasoning extension must still be listed for a level to be sent.
+        let unlisted = PickListings {
+            effort: Listing::Absent,
+            ..adam_card()
+        };
+        assert!(unlisted.check(&pick("deep", ReasoningEffort::Max)).is_err());
+    }
+
     #[test]
     fn a_pick_serialises_as_its_members_and_omits_an_axis_it_does_not_name() {
         let pick = ModelPick {
@@ -593,6 +751,14 @@ pub struct AgentPick {
     /// The agent's own default alias, when the card names one. Omitted otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_default: Option<String>,
+    /// The alias of the agent's **own** model, which the card leaves out of the choices, so a
+    /// screen can name the default. Not a choice and never sent as a pick. Omitted when the card
+    /// names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_model: Option<String>,
+    /// The levels the agent's own model takes. Omitted when the card lists none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub default_efforts: Vec<String>,
     /// The reasoning levels the card offers, in its order. Omitted when it offers none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub efforts: Vec<String>,
@@ -609,6 +775,10 @@ pub struct AgentModelChoice {
     pub id: String,
     /// The label a screen shows; the alias when the card gave none.
     pub label: String,
+    /// The levels this model takes, lowest first as the card lists them. Omitted when the card
+    /// lists none for it: the agent's own levels then stand.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub efforts: Vec<String>,
 }
 
 impl AgentPick {
@@ -630,6 +800,7 @@ impl AgentPick {
                         .map(|choice| AgentModelChoice {
                             id: choice.id.as_str().to_owned(),
                             label: choice.label.clone(),
+                            efforts: choice.efforts.iter().map(ToString::to_string).collect(),
                         })
                         .collect()
                 })
@@ -637,6 +808,18 @@ impl AgentPick {
             model_default: model
                 .and_then(|offer| offer.default.as_ref())
                 .map(|id| id.as_str().to_owned()),
+            default_model: model
+                .and_then(|offer| offer.default_model.as_ref())
+                .map(|id| id.as_str().to_owned()),
+            default_efforts: model
+                .map(|offer| {
+                    offer
+                        .default_efforts
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect()
+                })
+                .unwrap_or_default(),
             efforts: effort
                 .map(|offer| {
                     offer

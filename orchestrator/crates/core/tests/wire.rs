@@ -1363,14 +1363,18 @@ fn agent_pick_lists_the_models_and_levels_the_card_offers() {
                     id: ModelId::parse("deep").expect("an alias"),
                     label: "Deep".into(),
                     endpoint: Some("deep-endpoint".into()),
+                    efforts: vec![ReasoningEffort::Low, ReasoningEffort::Max],
                 },
                 ModelChoice {
                     id: ModelId::parse("fast").expect("an alias"),
                     label: "Fast".into(),
                     endpoint: None,
+                    efforts: vec![],
                 },
             ],
             default: Some(ModelId::parse("fast").expect("an alias")),
+            default_model: Some(ModelId::parse("own-model").expect("an alias")),
+            default_efforts: vec![ReasoningEffort::Medium],
         }),
         effort: Listing::Offered(EffortOffer {
             efforts: vec![ReasoningEffort::Low, ReasoningEffort::High],
@@ -1383,21 +1387,33 @@ fn agent_pick_lists_the_models_and_levels_the_card_offers() {
         vec![
             AgentModelChoice {
                 id: "deep".into(),
-                label: "Deep".into()
+                label: "Deep".into(),
+                efforts: vec!["low".to_owned(), "max".to_owned()],
             },
             AgentModelChoice {
                 id: "fast".into(),
-                label: "Fast".into()
+                label: "Fast".into(),
+                efforts: vec![],
             },
         ]
     );
     assert_eq!(pick.model_default.as_deref(), Some("fast"));
     assert_eq!(pick.efforts, vec!["low".to_owned(), "high".to_owned()]);
     assert_eq!(pick.effort_default.as_deref(), Some("low"));
+    // The agent's own model is named, outside the choices, with its levels.
+    assert_eq!(pick.default_model.as_deref(), Some("own-model"));
+    assert_eq!(pick.default_efforts, vec!["medium".to_owned()]);
 
     // On the wire it is camelCase, and an empty axis is omitted rather than empty.
     let wire = serde_json::to_value(&pick).expect("JSON");
     assert_eq!(wire["modelDefault"], "fast");
+    assert_eq!(wire["defaultModel"], "own-model");
+    assert_eq!(wire["defaultEfforts"], serde_json::json!(["medium"]));
+    assert_eq!(
+        wire["models"][0]["efforts"],
+        serde_json::json!(["low", "max"])
+    );
+    assert!(wire["models"][1].get("efforts").is_none(), "{wire}");
     assert_eq!(wire["efforts"], serde_json::json!(["low", "high"]));
     // The card's endpoint labels are the deployment's, and are never shown to a screen.
     assert!(wire["models"][0].get("endpoint").is_none(), "{wire}");
