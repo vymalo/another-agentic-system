@@ -160,6 +160,11 @@ pub struct Config {
     /// changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provisioner: Option<Provisioner>,
+    /// A person's own cloud agents (ADR 0131): the kinds a person may make, the platform form of each,
+    /// the models and tool servers a form may name, and an optional limit by tier. Absent: off, and
+    /// every procedure answers `cloud_agents_off`. Needs `provisioner`, whose connection it uses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloud_agents: Option<CloudAgents>,
     /// Optional dac-plane backend for the person's own coding agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dac_plane_provisioner: Option<DacPlaneProvisioner>,
@@ -283,6 +288,85 @@ impl ProvisionedKind {
             ProvisionedKind::Coder => "coder",
         }
     }
+}
+
+/// The kinds of cloud agent a person may make (ADR 0131). Closed.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "kebab-case")]
+pub enum CloudAgentKindName {
+    /// adam-agent with the person's instructions.
+    Folder,
+    /// adam-coder with a GitHub App of its own. Not built yet: the file refuses it.
+    Coder,
+}
+
+impl CloudAgentKindName {
+    /// The name used in the file.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            CloudAgentKindName::Folder => "folder",
+            CloudAgentKindName::Coder => "coder",
+        }
+    }
+}
+
+/// A person's own cloud agents (ADR 0131). **Off unless the section is present.**
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudAgents {
+    /// The platform's agent form of each kind a person may make, at least one. The orchestrator sets
+    /// `name`, `owner`, `account`, `suspend`, `title`, `description`, `tags`, `model` and the folder's
+    /// `instructions.md`; the rest (the kind, the audience, the access tier) is the deployment's.
+    #[schemars(length(min = 1, max = 2))]
+    pub forms: BTreeMap<CloudAgentKindName, serde_json::Map<String, serde_json::Value>>,
+    /// The models a form may name, in the order the app lists them, 1 to 32.
+    #[schemars(length(min = 1, max = 32))]
+    pub models: Vec<CloudAgentModel>,
+    /// The ids of the `toolServers` a form may name, at most 64. Absent: none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 64))]
+    pub tool_servers: Vec<String>,
+    /// The optional limit of cloud agents per person, by the tier the edge stamps. **Absent: no
+    /// limit** is sent, and the platform's own setting applies (none by default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<CloudAgentLimit>,
+}
+
+/// A model a person may pick for a cloud agent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudAgentModel {
+    /// The id a form names: 1 to 64 of `a-z`, `0-9`, `.`, `_` and `-`, unique.
+    #[schemars(length(min = 1, max = 64))]
+    pub id: String,
+    /// What the app shows, 1 to 80 characters.
+    #[schemars(length(min = 1, max = 80))]
+    pub label: String,
+    /// The platform's `ModelEndpoint` by name (`model.endpoint` of the form).
+    #[schemars(length(min = 1, max = 253))]
+    pub endpoint: String,
+    /// The alias the endpoint serves (`model.model` of the form).
+    #[schemars(length(min = 1, max = 253))]
+    pub model: String,
+}
+
+/// The limit of cloud agents per person, by tier (ADR 0131, decision 4). The names and numbers are the
+/// deployment's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudAgentLimit {
+    /// The header of the edge's stamp that carries the person's tier: lower case, `x-` and letters,
+    /// digits and `-`. Read only on a request the edge authenticated.
+    #[schemars(length(min = 3, max = 64))]
+    pub tier_header: String,
+    /// The limit of each tier, each at least 1. A tier: 1 to 64 of `a-z`, `0-9`, `.`, `_` and `-`.
+    #[serde(default)]
+    pub tiers: BTreeMap<String, u32>,
+    /// The limit of a person whose tier is not in `tiers`, or who has none (fail closed), at least 1.
+    #[schemars(range(min = 1))]
+    pub unknown: u32,
 }
 
 /// What the orchestrator presents to the Platform API: a bearer token from a development issuer, or

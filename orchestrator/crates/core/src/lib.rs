@@ -12,6 +12,7 @@ mod ask;
 mod build;
 mod child_sessions;
 pub mod client_version;
+pub mod cloud_agent;
 mod commands;
 mod delete;
 mod description;
@@ -84,6 +85,10 @@ pub use child_sessions::{
     SessionLedger, SessionNews, SessionNote, SessionOutcome, SessionRefusal, SessionReport,
     SessionStartOutcome, SessionState, StartOutcomeKind, child_title, report_of, start_child,
     start_child_for,
+};
+pub use cloud_agent::{
+    BadCloudAgentId, BadTier, CloudAgentErrorCode, CloudAgentForm, CloudAgentId, CloudAgentKind,
+    CloudAgentOffer, CloudAgentState, FormIssue, FormRule, Tier, TierLimits, ZeroLimit, check_form,
 };
 pub use commands::{COMMANDS_EXTENSION, CommandSpec, CommandsListing, CommandsOffer};
 pub use delete::{NotDeletable, deletable};

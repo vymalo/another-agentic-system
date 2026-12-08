@@ -598,6 +598,116 @@
       },
       "type": "object"
     },
+    "CloudAgentLimit": {
+      "additionalProperties": false,
+      "description": "The limit of cloud agents per person, by tier (ADR 0131, decision 4). The names and numbers are the deployment's.",
+      "properties": {
+        "tierHeader": {
+          "description": "The header of the edge's stamp that carries the person's tier: lower case, `x-` and letters, digits and `-`. Read only on a request the edge authenticated.",
+          "maxLength": 64,
+          "minLength": 3,
+          "type": "string"
+        },
+        "tiers": {
+          "additionalProperties": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "default": {},
+          "description": "The limit of each tier, each at least 1. A tier: 1 to 64 of `a-z`, `0-9`, `.`, `_` and `-`.",
+          "type": "object"
+        },
+        "unknown": {
+          "description": "The limit of a person whose tier is not in `tiers`, or who has none (fail closed), at least 1.",
+          "format": "uint32",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "tierHeader",
+        "unknown"
+      ],
+      "type": "object"
+    },
+    "CloudAgentModel": {
+      "additionalProperties": false,
+      "description": "A model a person may pick for a cloud agent.",
+      "properties": {
+        "endpoint": {
+          "description": "The platform's `ModelEndpoint` by name (`model.endpoint` of the form).",
+          "maxLength": 253,
+          "minLength": 1,
+          "type": "string"
+        },
+        "id": {
+          "description": "The id a form names: 1 to 64 of `a-z`, `0-9`, `.`, `_` and `-`, unique.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "label": {
+          "description": "What the app shows, 1 to 80 characters.",
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
+        },
+        "model": {
+          "description": "The alias the endpoint serves (`model.model` of the form).",
+          "maxLength": 253,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "endpoint",
+        "model"
+      ],
+      "type": "object"
+    },
+    "CloudAgents": {
+      "additionalProperties": false,
+      "description": "A person's own cloud agents (ADR 0131). **Off unless the section is present.**",
+      "properties": {
+        "forms": {
+          "additionalProperties": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "description": "The platform's agent form of each kind a person may make, at least one. The orchestrator sets `name`, `owner`, `account`, `suspend`, `title`, `description`, `tags`, `model` and the folder's `instructions.md`; the rest (the kind, the audience, the access tier) is the deployment's.",
+          "type": "object"
+        },
+        "limit": {
+          "$ref": "#/$defs/CloudAgentLimit",
+          "description": "The optional limit of cloud agents per person, by the tier the edge stamps. **Absent: no limit** is sent, and the platform's own setting applies (none by default)."
+        },
+        "models": {
+          "description": "The models a form may name, in the order the app lists them, 1 to 32.",
+          "items": {
+            "$ref": "#/$defs/CloudAgentModel"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array"
+        },
+        "toolServers": {
+          "description": "The ids of the `toolServers` a form may name, at most 64. Absent: none.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "type": "array"
+        }
+      },
+      "required": [
+        "forms",
+        "models"
+      ],
+      "type": "object"
+    },
     "DacPlaneProvisioner": {
       "additionalProperties": false,
       "description": "The dac-plane backend of the orchestrator's agent provisioner.",
@@ -2633,6 +2743,10 @@
         "parts": true
       },
       "description": "What the chat surface takes of a person's message beyond its words (ADR 0128)."
+    },
+    "cloudAgents": {
+      "$ref": "#/$defs/CloudAgents",
+      "description": "A person's own cloud agents (ADR 0131): the kinds a person may make, the platform form of each, the models and tool servers a form may name, and an optional limit by tier. Absent: off, and every procedure answers `cloud_agents_off`. Needs `provisioner`, whose connection it uses."
     },
     "dacPlaneProvisioner": {
       "$ref": "#/$defs/DacPlaneProvisioner",

@@ -51,7 +51,8 @@ pub use tree::parse_yaml;
 pub use types::{
     Agents, ArtifactDownloads, ArtifactStoreKind, Artifacts, ArtifactsFs, ArtifactsS3,
     ArtifactsUpload, Asks, Auth, AuthBrowser, AuthDpop, AuthLimits, AuthMode, AuthPermission,
-    AuthRole, AuthScope, AuthScopes, AuthTier, Catalog, CatalogApi, CatalogLink, Chat, Config,
+    AuthRole, AuthScope, AuthScopes, AuthTier, Catalog, CatalogApi, CatalogLink, Chat,
+    CloudAgentKindName, CloudAgentLimit, CloudAgentModel, CloudAgents, Config,
     DEFAULT_ADMISSION_WAIT_SECS, DEFAULT_AGENT_LISTEN, DEFAULT_BROWSER_SCOPE,
     DEFAULT_DPOP_FUTURE_SKEW_SECONDS, DEFAULT_DPOP_MAX_AGE_SECONDS, DEFAULT_INTERNAL_LISTEN,
     DEFAULT_LANGUAGES, DEFAULT_LEAF_AUDIENCE, DEFAULT_LEAF_TOKEN_PATH, DEFAULT_LISTEN,

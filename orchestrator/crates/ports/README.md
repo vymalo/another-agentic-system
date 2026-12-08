@@ -52,6 +52,12 @@ It is built from an `AccountSegment` and a `FileId` (`file-<thread>-<sha256>`, w
 is the testkit. The account segment and the id have test vectors that the model gateway shares. The port is in
 the `Ports` bundle as `Ports::Files` (`PortSet`'s tenth type parameter `F`, default `NoPersonFiles`, and its field `files`). The routes of `orch-api` and the delete, the erase and the fork of `orch-app` call it. The directory and S3 adapters are `FsPersonFiles` in `orch-artifacts-fs` and `S3PersonFiles` in `orch-artifacts-s3`.
 
+**A person's own cloud agents (ADR 0131, additive).** `CloudAgents` makes, lists and deletes the cloud agents of one owner on the
+platform. The platform keeps the form and counts the agents; a create carries the person's limit only when the deployment has one.
+`CloudAgentsError` has a class for every variant: `Limit { limit, in_use }` is `Rejected`. `MemoryCloudAgents` is the in-memory
+platform, and `cloud_agents_conformance!` is the testkit. `TierSource` answers a person's tier for that limit. `StampTier` reads it from
+the edge's stamp, and `FixedTier` is the test double. Nothing uses them yet.
+
 ## See also
 
 [`orch-core`](../core/README.md), [`orch-app`](../app/README.md),

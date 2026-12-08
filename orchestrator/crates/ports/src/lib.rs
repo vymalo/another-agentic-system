@@ -56,6 +56,9 @@
 //!   relay apply one function;
 //! - [`AccountErase`]: deleting an account erases what a person owns, in one decision, refused while a job runs,
 //!   and keeps only counts under a pseudonym for a set time (ADR 0098);
+//! - [`CloudAgents`]: a person's own cloud agents on the platform, made, listed and deleted for one
+//!   owner, the platform counting them against an optional limit (ADR 0131);
+//! - [`TierSource`]: which tier a person is on, for that limit; [`StampTier`] reads the edge's stamp;
 //! - [`Clock`], [`IdGen`]: time and identifiers.
 //!
 //! No implementation type appears in any signature. Implementations live in separate crates;
@@ -71,6 +74,7 @@ mod artifacts;
 mod auth;
 mod bundle;
 mod clock;
+mod cloud_agents;
 mod credentials;
 mod egress;
 mod entitlement;
@@ -91,6 +95,7 @@ mod search;
 mod secrets;
 mod store;
 mod teams;
+mod tier;
 mod tools;
 mod usage_ledger;
 mod user_tools;
@@ -125,6 +130,7 @@ pub use auth::{
 };
 pub use bundle::{NoUserTools, PortSet, Ports, UserToolPorts, UserTools, UserToolsMode};
 pub use clock::{Clock, IdGen, SystemClock, UuidV7Ids};
+pub use cloud_agents::{CloudAgentRecord, CloudAgents, CloudAgentsError};
 pub use credentials::{
     ACCOUNT_TOMBSTONE, CredentialBroker, CredentialError, CredentialLease, CredentialRef,
     KeepsCredentials, MAX_CREDENTIAL_REF_BYTES, MAX_OAUTH_STATE_BYTES, MIN_OAUTH_STATE_BYTES,
@@ -192,6 +198,7 @@ pub use teams::{
     MAX_TEAM_PRESETS, StoredTeamPreset, TEAM_PRESET_PAGE, TeamPresetPage, TeamPresetRevision,
     TeamPresetStore, TeamPresetStoreError, TeamPresetSummary,
 };
+pub use tier::{StampTier, TierError, TierQuery, TierSource};
 pub use tools::{
     ActingFor, MAX_REMOTE_MESSAGE_BYTES, MAX_RESULT_BYTES, MAX_USER_SERVER_TOOLS,
     MAX_USER_TOOL_SCHEMA_BYTES, MAX_USER_TOOL_TITLE_BYTES, MIN_SCRUBBABLE_SECRET_BYTES,
