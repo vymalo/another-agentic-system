@@ -2125,7 +2125,7 @@ export const OFFSITE_SET = {
       min: "20000",
       max: "150000",
       step: "5000",
-      unit: "XAF",
+      unit: "EUR",
     },
     {
       id: "notes",

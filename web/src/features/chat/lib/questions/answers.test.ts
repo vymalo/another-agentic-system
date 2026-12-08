@@ -27,7 +27,7 @@ const set: QuestionSet = {
         { id: "falls", label: "Trip to the falls" },
       ],
     },
-    { id: "budget", kind: "number", prompt: "Budget per person", required: true, unit: "XAF" },
+    { id: "budget", kind: "number", prompt: "Budget per person", required: true, unit: "EUR" },
     {
       id: "notes",
       kind: "text",
@@ -70,7 +70,7 @@ describe("what an answer says", () => {
     const d = drafts();
     expect(said(venue, d.venue)).toBe("Ilomba Lodge");
     expect(said(fun, d.fun)).toBe("Trip to the falls, Other: Football");
-    expect(said(budget, d.budget)).toBe("45000 XAF");
+    expect(said(budget, d.budget)).toBe("45000 EUR");
     expect(said(notes, d.notes)).toBe("Skipped");
   });
 
@@ -97,7 +97,7 @@ describe("what an answer says", () => {
       [
         "Which venue?: Ilomba Lodge",
         "What should the team do?: Trip to the falls, Other: Football",
-        "Budget per person: 45000 XAF",
+        "Budget per person: 45000 EUR",
         "Anything else?: Skipped",
       ].join("\n"),
     );

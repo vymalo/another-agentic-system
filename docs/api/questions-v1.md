@@ -141,7 +141,7 @@ The agent pauses with the task state `input-required`. Its status message holds 
     { "id": "activities", "kind": "multiple", "prompt": "What should the team do?", "required": false, "max": 3,
       "options": [{ "id": "beach", "label": "Beach clean-up" }, { "id": "falls", "label": "Pirogue trip to the falls" }] },
     { "id": "day", "kind": "date", "prompt": "Which day?", "min": "2026-11-16", "max": "2026-11-27" },
-    { "id": "budget", "kind": "number", "prompt": "Budget per person", "min": "20000", "max": "150000", "step": "5000", "unit": "XAF",
+    { "id": "budget", "kind": "number", "prompt": "Budget per person", "min": "20000", "max": "150000", "step": "5000", "unit": "EUR",
       "description": "Travel is not included." },
     { "id": "notes", "kind": "text", "prompt": "Anything I should know?", "required": false, "multiline": true },
     { "id": "guests", "kind": "file", "prompt": "The guest list", "required": false, "mediaTypes": ["text/csv", "image/*"], "maxFiles": 4 }

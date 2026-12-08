@@ -68,7 +68,7 @@ test("the person answers a set a step at a time, reviews it, and sends it", asyn
   await answerAll(page);
   await expect(stepper(page)).toContainText("Hotel Framotel");
   await expect(stepper(page)).toContainText("Beach clean-up, Hike");
-  await expect(stepper(page)).toContainText("45000 XAF");
+  await expect(stepper(page)).toContainText("45000 EUR");
   await expectNoHorizontalScroll(page);
   expect(await axeViolations(page)).toEqual([]);
 

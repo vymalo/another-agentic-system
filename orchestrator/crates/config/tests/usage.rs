@@ -296,7 +296,7 @@ fn a_currency_is_three_upper_case_ascii_letters() {
     }
     let line = only(&with("  prices: {}\n"));
     assert_eq!(line, "usage.prices.currency: required key is missing");
-    for good in ["EUR", "USD", "XAF", "ZZZ"] {
+    for good in ["EUR", "USD", "GBP", "ZZZ"] {
         load(
             &with(&format!("  prices: {{ currency: {good} }}\n")),
             &env(),
