@@ -25,6 +25,40 @@ Included from orchestrator-configmap.yaml, which every render contains, so they 
 {{- if and .Values.edge.enabled (not .Values.web.enabled) -}}
 {{- fail "web.enabled: false needs edge.enabled: false: the edge's catch-all routes the browser to this chart's web Service, which is not rendered without it" -}}
 {{- end -}}
+{{- /* `server.publicOrigin`, `server.minClientVersion` and `auth.signingClients` (ADR 0087, docs/api/client-version.md). The orchestrator
+       checks the same rules when it reads its file; the render says so first, with the chart's key. */ -}}
+{{- $origin := default "" .Values.server.publicOrigin -}}
+{{- if not (kindIs "string" $origin) -}}
+{{- fail (printf "server.publicOrigin must be a string such as https://api.example.com, got %v" $origin) -}}
+{{- end -}}
+{{- if and $origin (not (regexMatch "^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$" $origin)) -}}
+{{- fail (printf "server.publicOrigin must be an https origin in its normal form, such as https://api.example.com: a lower-case host, no path, query, fragment, credentials or trailing slash, got %q" $origin) -}}
+{{- end -}}
+{{- $minClient := default "" .Values.server.minClientVersion -}}
+{{- if not (kindIs "string" $minClient) -}}
+{{- fail (printf "server.minClientVersion must be a string such as \"4.0.0\" (a number loses its zeros), got %v" $minClient) -}}
+{{- end -}}
+{{- if and $minClient (not (regexMatch "^[0-9]{1,9}(\\.[0-9]{1,9}){0,3}$" $minClient)) -}}
+{{- fail (printf "server.minClientVersion must be one to four dotted numbers of at most nine digits, such as 4.0.0, got %q" $minClient) -}}
+{{- end -}}
+{{- $signing := default list .Values.auth.signingClients -}}
+{{- if not (kindIs "slice" $signing) -}}
+{{- fail (printf "auth.signingClients must be a list of client ids, got %s" (kindOf $signing)) -}}
+{{- end -}}
+{{- if gt (len $signing) 64 -}}
+{{- fail "auth.signingClients holds at most 64 clients" -}}
+{{- end -}}
+{{- range $i, $c := $signing -}}
+{{- if not (and (kindIs "string" $c) (regexMatch "^[!-~]{1,256}$" $c)) -}}
+{{- fail (printf "auth.signingClients[%d] must be a client id: 1 to 256 printable characters, no space" $i) -}}
+{{- end -}}
+{{- if has $c (slice $signing 0 $i) -}}
+{{- fail (printf "auth.signingClients[%d] lists a client more than once" $i) -}}
+{{- end -}}
+{{- end -}}
+{{- if and $signing (not $origin) -}}
+{{- fail "auth.signingClients needs server.publicOrigin: it is the audience a signed prompt is made for, and the orchestrator refuses to start without it" -}}
+{{- end -}}
 {{- /* `orchestrator.basePath` (`server.basePath`, the owner's decision of 2026-12-03): every route of the orchestrator but its probes moves
        under it, and nothing stays at the old paths. This chart's edge and web call `/api`, `/agui` and the OAuth callback at the root, so a
        base path other than `/` is for the shape whose only caller is a gateway or a BFF of the deployment's (edge and web off). The

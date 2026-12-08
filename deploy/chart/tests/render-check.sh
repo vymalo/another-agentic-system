@@ -3582,6 +3582,26 @@ check "values.yaml leaves the deployment's own values empty (host, issuer, model
 check "values.yaml has no value that looks like a secret" sh -c "! grep -Eq '(ghp_|github_pat_|sk-[A-Za-z0-9]{8}|-----BEGIN|AKIA[0-9A-Z]{16})' '$chart/values.yaml'"
 check "values.yaml has no latest tag" sh -c "! grep -Eq 'tag: \"?latest' '$chart/values.yaml'"
 
+# ---- Signing clients, public origin, client floor (ADR 0087, docs/api/client-version.md) ------------------------------------
+# Off by default: the render has none of the three keys. With the values, each is written once under its section, as the
+# orchestrator reads it (`auth.signingClients`, `server.publicOrigin`, `server.minClientVersion`). A list of clients with no origin
+# is refused by the render, as the orchestrator refuses to start.
+signing_values="$chart/tests/signing.values.yaml"
+render
+config_of config.yaml "$cfg"
+check "signing: off by default, no signingClients, publicOrigin or minClientVersion key" cfg_lacks 'signingClients|publicOrigin:|minClientVersion'
+render -f "$signing_values"
+config_of config.yaml "$cfg"
+check "signing: server.publicOrigin and minClientVersion are written, quoted" cfg_all '^  publicOrigin: "https://api\.another\.camer\.digital"$' '^  minClientVersion: "4\.0\.0"$'
+check "signing: auth.signingClients lists phone, desktop and web in order" sh -c "awk '/^  signingClients:\$/{f=1;next} f&&/^    - /{printf \"%s\", \$0; next} f{exit}' '$cfg' | grep -Fqx '    - \"phone\"    - \"desktop\"    - \"web\"'"
+check "signing: the keys are under their own sections" sh -c "awk '/^[a-z]/{s=\$0} /publicOrigin:|minClientVersion:/{print s}' '$cfg' | grep -vqx 'server:' && exit 1; awk '/^[a-z]/{s=\$0} /signingClients:/{print s}' '$cfg' | grep -qx 'auth:'"
+check "signing: an origin with no client is written alone" sh -c "helm template x '$chart' --namespace x -f '$base' --set server.publicOrigin=https://api.example.com | grep -q 'publicOrigin: \"https://api.example.com\"'"
+refused_says "auth.signingClients needs server.publicOrigin" "signing: clients without an origin" --set 'auth.signingClients={phone}'
+refused_says "server.publicOrigin must be an https origin in its normal form" "signing: an origin with a trailing slash" --set server.publicOrigin=https://api.example.com/
+refused_says "server.publicOrigin must be an https origin in its normal form" "signing: an http origin" --set server.publicOrigin=http://api.example.com
+refused_says "server.minClientVersion must be one to four dotted numbers" "signing: a version that is not dotted numbers" --set-string server.minClientVersion=v4
+refused_says "lists a client more than once" "signing: a client twice" --set server.publicOrigin=https://api.example.com --set 'auth.signingClients={phone,phone}'
+
 # ---- The configuration the binary accepts (ANR-959) ---------------------------------------------------------------------
 # What the chart renders is a file the orchestrator loads: `config-check.sh` writes it out with the
 # Secret volume's files replaced by dummies and runs `--check`. It needs a binary, which this script
