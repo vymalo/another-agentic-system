@@ -2919,6 +2919,9 @@ check "provisioner on: the url, the kinds, the forms, the credential and the two
 check "provisioner on: the form is the platform's own, written as given" cfg_all '^    coder:$' '^      agent:$' '^        kind: folder$' '^      model:$' '^        endpoint: chat-gateway$'
 check "provisioner on: every secret key of the configuration is still a reference" test -z "$(plain_secret_in_config)"
 check "provisioner on: the kind's agent has its bearer property in the AWS secret" out_all '^    - secretKey: CODER_A2A_TOKEN$' '^        property: coder_a2a_token$'
+render -f "$prov_values" --set model.baseUrl= --set chat.enabled=false
+config_of config.yaml "$cfg"
+check "provisioner on without the chart's model (model.baseUrl empty): the config still has the provisioner" cfg_all '^provisioner:$' '^  url: "https://aap-operator-api.another-agents.svc:443"$' '^    type: openbao-pki$'
 refused "a provisioner url that is not https" -f "$prov_values" --set orchestrator.provisioner.url=http://aap-operator-api.another-agents.svc
 refused "a provisioner url with a credential" -f "$prov_values" --set orchestrator.provisioner.url=https://user:pw@aap.example.svc
 refused "a provisioner with kinds and no url" --set 'orchestrator.provisioner.kinds={coder}'
