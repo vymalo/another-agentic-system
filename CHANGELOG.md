@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.30.0](https://github.com/vymalo/another-agentic-system/compare/v0.29.2...v0.30.0) (2026-12-08)
+
+
+### Features
+
+* **chart:** render auth.signingClients, server.publicOrigin and server.minClientVersion ([#921](https://github.com/vymalo/another-agentic-system/issues/921)) ([f84ad02](https://github.com/vymalo/another-agentic-system/commit/f84ad0295bba974aaccd53e6d7efebb59403a4be))
+* **orchestrator:** a default server's relayed tools say loading eager (thread-tools/v1) ([#927](https://github.com/vymalo/another-agentic-system/issues/927)) ([c4d41fc](https://github.com/vymalo/another-agentic-system/commit/c4d41fccac1ce74ab0a17d55034107581c46379f))
+* **orchestrator:** attach a tool server to every new thread of an agent by default ([#925](https://github.com/vymalo/another-agentic-system/issues/925)) ([f48c068](https://github.com/vymalo/another-agentic-system/commit/f48c068e4486c8be1f17fe82d1adc8a80c488f7f))
+* **pick:** list the agent's own model and each model's levels ([#926](https://github.com/vymalo/another-agentic-system/issues/926)) ([037af09](https://github.com/vymalo/another-agentic-system/commit/037af091b519adcd8ca11e308f302b8168017f8d))
+* **usage:** carry the gateway's response id on a model call's usage ([#923](https://github.com/vymalo/another-agentic-system/issues/923)) ([b8e23ac](https://github.com/vymalo/another-agentic-system/commit/b8e23acebbf7ea514d09d23b8d136cb8689fd42a))
+
+
+### Bug Fixes
+
+* **orchestrator:** send a message's parts on the compact wire, so an answer reaches the agent ([#924](https://github.com/vymalo/another-agentic-system/issues/924)) ([d4ba259](https://github.com/vymalo/another-agentic-system/commit/d4ba2592d1d394c63ec17e692e075cea82b53899))
+
+
+### Documentation
+
+* **thread-tools:** split the long sentence on a default server's loading ([#928](https://github.com/vymalo/another-agentic-system/issues/928)) ([fb1ad48](https://github.com/vymalo/another-agentic-system/commit/fb1ad487f49d7b6d58968fdb5708fd662dfb446e))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-037af09 ([ba466bf](https://github.com/vymalo/another-agentic-system/commit/ba466bf0fbb6b56d03fc125b7927ae65cce23cdd))
+* **deploy:** bump orchestrator to sha-c4d41fc ([717ef7b](https://github.com/vymalo/another-agentic-system/commit/717ef7ba0b417d4b89b541c591662ef3083f0e04))
+* **deploy:** bump web to sha-037af09 ([2b4e756](https://github.com/vymalo/another-agentic-system/commit/2b4e7568a03be1f9c78ae2e8516ea47a806e5ec5))
+
 ## [0.29.2](https://github.com/vymalo/another-agentic-system/compare/v0.29.1...v0.29.2) (2026-12-07)
 
 
