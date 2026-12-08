@@ -160,9 +160,7 @@ repository, which holds the live list of its tickets. M6 to M11 are milestones o
 
 ## Good first issues
 
-| Issue | Size | What it takes |
-|---|---|---|
-| [Move GitHub Actions off Node 20](https://github.com/vymalo/another-agentic-system/issues/297) | S | Update the `actions/*` majors |
+No good first issue is open in this repository today.
 
 ## Decisions waiting on the owner
 
