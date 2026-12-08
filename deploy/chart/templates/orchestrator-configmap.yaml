@@ -33,6 +33,13 @@ data:
       surfaces:
         {{- toYaml .Values.orchestrator.surfaces | nindent 8 }}
       publicUrl: {{ printf "https://%s" .Values.host | quote }}
+      {{- /* Only when set: the default render has neither key, which the pinned image may not know. `publicOrigin` is the audience of a signed prompt (ADR 0087); `minClientVersion` is the lowest application served (docs/api/client-version.md). */}}
+      {{- if .Values.server.publicOrigin }}
+      publicOrigin: {{ .Values.server.publicOrigin | quote }}
+      {{- end }}
+      {{- if .Values.server.minClientVersion }}
+      minClientVersion: {{ .Values.server.minClientVersion | quote }}
+      {{- end }}
       {{- /* Only when it is not the root: the default render has no `basePath` key, which the pinned image may not know. */}}
       {{- if ne (.Values.orchestrator.basePath | default "/") "/" }}
       basePath: {{ .Values.orchestrator.basePath | quote }}
@@ -355,6 +362,13 @@ data:
           {{- include "agentic.audiences" . | nindent 10 }}
         userClaim: {{ .Values.auth.userClaim | quote }}
         rolesClaim: {{ .Values.auth.rolesClaim | quote }}
+      {{- end }}
+      {{- /* Only when a client is listed: the clients whose prompts must carry the `Prompt-User-Signature` envelope (ADR 0087). The default render has no `signingClients` key. */}}
+      {{- if .Values.auth.signingClients }}
+      signingClients:
+        {{- range .Values.auth.signingClients }}
+        - {{ . | quote }}
+        {{- end }}
       {{- end }}
       defaultRole: {{ if kindIs "invalid" .Values.auth.defaultRole }}null{{ else }}{{ .Values.auth.defaultRole | quote }}{{ end }}
       roles:

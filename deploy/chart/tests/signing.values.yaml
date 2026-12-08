@@ -1,0 +1,6 @@
+# The production shape of the signed prompt and the client floor (render-check.sh, "Signing clients").
+server:
+  publicOrigin: https://api.another.camer.digital
+  minClientVersion: 4.0.0
+auth:
+  signingClients: [phone, desktop, web]

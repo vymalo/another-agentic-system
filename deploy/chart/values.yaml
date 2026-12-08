@@ -16,6 +16,15 @@ fullnameOverride: another-agentic
 # `server.publicUrl`. REQUIRED.
 host: ""
 
+# The orchestrator's `server.publicOrigin` and `server.minClientVersion`. Each is written only when set.
+server:
+  # The canonical API origin, the audience of a person's signed prompt (ADR 0087): `https://host`, lower case, no path, query,
+  # fragment, credentials or trailing slash. https only. REQUIRED when `auth.signingClients` lists a client. Empty: no key.
+  publicOrigin: ""
+  # The lowest application version served (docs/api/client-version.md): one to four dotted numbers, such as `4.0.0`. A client that
+  # states a lower version in `X-Client-Version`, an unreadable one or none gets 426. Empty: no key, no client is refused.
+  minClientVersion: ""
+
 # App-claimed HTTPS links for the Android and iOS Tauri apps (ADR 0047). The association documents are public static
 # files at `https://<host>/.well-known/`; the chart refuses to render until both identities below are known. The Android
 # certificate fingerprints are the installed app's signing certificate SHA-256 fingerprints, colon-separated upper-case bytes.
@@ -67,6 +76,10 @@ auth:
     clientId: another-agentic-web
     # The scope the web asks for: `offline_access` is what makes the refresh token an offline one.
     scope: openid email profile offline_access
+  # `auth.signingClients`: the clients (the token's `azp`, or `x-edge-kind` behind the edge: phone, desktop, web) whose prompts must carry the
+  # `Prompt-User-Signature` envelope (ADR 0087). Empty: no key is written and no client is asked. A list needs `server.publicOrigin`
+  # (templates/_validate.tpl); at most 64 entries of 1 to 256 printable characters, none twice.
+  signingClients: []
   # `auth.roles` of the orchestrator (docs/api/config.md, "Roles and permissions"). Nobody reads another
   # person's thread: a scope of `any` is refused by this chart (templates/_validate.tpl). `admin` is an
   # operational name that holds `user`'s rights and the `admin` permission.
