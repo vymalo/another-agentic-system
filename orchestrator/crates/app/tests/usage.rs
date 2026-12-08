@@ -137,6 +137,7 @@ async fn a_user_cannot_submit_an_asked_agents_usage() {
             tokens: TokenCounts::default(),
             context_window: None,
             billing_id: None,
+            response_id: None,
         }),
     };
     let err = app.submit(&alice(), t.id, forged, None).await.unwrap_err();

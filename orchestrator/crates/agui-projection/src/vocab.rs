@@ -110,7 +110,7 @@ pub const SESSION_KEY: &str = "vymalo.session";
 /// `CUSTOM` name of the tokens of one model call (`vymalo.usage`, ADR 0056): the value is the
 /// `model_usage` event's data (`{job, agent, task, call, path, provider?, model, inputTokens,
 /// outputTokens, totalTokens, reasoningTokens?, cachedInputTokens?, cacheWriteInputTokens?,
-/// contextWindow?, billingId?}`) plus `by` (`{kind: "agent" | "subagent" | "ask", name}`: who spent them) and
+/// contextWindow?, billingId?, responseId?}`) plus `by` (`{kind: "agent" | "subagent" | "ask", name}`: who spent them) and
 /// `at`. Attributed to the subagent the path names while it is open, else to the agent's invocation.
 /// Labels and numbers only.
 pub const CUSTOM_USAGE: &str = "vymalo.usage";
