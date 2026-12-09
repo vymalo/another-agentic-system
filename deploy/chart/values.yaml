@@ -787,7 +787,7 @@ web:
     repository: ghcr.io/vymalo/another-agentic-system/web
     # Bumped by .github/workflows/web.yml. The image is built with NEXT_PUBLIC_SIGN_IN_PATH=/oauth2/start,
     # which Next inlines at build time: images before the one of this chart's first release have none.
-    tag: sha-ebc13f0
+    tag: sha-81553b7
     pullPolicy: IfNotPresent
   replicas: 1
   # The web behind an external edge: the origin of the API the page calls, such as https://api.example.com. Empty (the default):
