@@ -51,6 +51,7 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 # shellcheck disable=SC1091
 . "$(dirname "$0")/lib/rpc.sh"
@@ -73,15 +74,6 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
-
-api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  if [ $# -ge 3 ]; then
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header" \
-      -H 'content-type: application/json' -d "$3"
-  else
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-  fi
-}
 
 say() { # say AGENT THREAD TEXT: one run (a message), to its end, signed as the person's client (ADR 0123)
   _msg=$(uuid)
@@ -157,7 +149,7 @@ if [ "$last" = "Mock thread title" ]; then
 else
   bad "hi: the last STATE_SNAPSHOT says \"$last\""
 fi
-export=$(api GET "/api/threads/$a/export" 2>/dev/null || true)
+export=$(export_json "$a" 2>/dev/null || true)
 titled=$(printf '%s' "$export" | jq -c '[.events[] | select(.kind == "thread_titled")] | map({title: .data.title, source: .data.source, by: .actor.name}) ' 2>/dev/null || true)
 if [ "$titled" = '[{"title":"Mock thread title","source":"model","by":"orchestrator"}]' ]; then
   ok "hi: the log has one thread_titled, written by the orchestrator, source model"
@@ -221,7 +213,7 @@ if [ "$(title_of "$c")" = "[mock:title-error] hi" ]; then
 else
   bad "title-error: the title is \"$(title_of "$c")\""
 fi
-errors=$(api GET "/api/threads/$c/export" 2>/dev/null | jq -r '[.events[] | select(.kind == "error")] | length' || echo '?')
+errors=$(export_json "$c" 2>/dev/null | jq -r '[.events[] | select(.kind == "error")] | length' || echo '?')
 if [ "$errors" = 0 ]; then ok "title-error: nothing failed in the thread's log (no error event)"; else bad "title-error: the log has $errors error events"; fi
 
 # --- a title in a script the person did not write is declined, and the next ask names the language ----------------
@@ -258,7 +250,7 @@ case $retry in
   *"script the person did not write in"*) ok "chinese: the second ask says what was wrong with the first answer" ;;
   *) bad "chinese: the second ask is: $retry" ;;
 esac
-titled=$(api GET "/api/threads/$d/export" 2>/dev/null | jq -c '[.events[] | select(.kind == "thread_titled") | .data.title]' || true)
+titled=$(export_json "$d" 2>/dev/null | jq -c '[.events[] | select(.kind == "thread_titled") | .data.title]' || true)
 if [ "$titled" = '["Mock thread title"]' ]; then ok "chinese: the log has one thread_titled, and the Chinese title is in none"; else bad "chinese: the log's titles: $titled"; fi
 
 # --- a title in the person's own script is kept ----------------------------------------------------------------------

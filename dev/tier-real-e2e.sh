@@ -48,6 +48,7 @@ set -eu
 base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 # shellcheck disable=SC1091
 . "$(dirname "$0")/lib/rpc.sh"
@@ -73,10 +74,6 @@ trap 'rm -rf "$tmp"' EXIT
 for tool in curl jq; do
   command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required and was not found" >&2; exit 2; }
 done
-
-api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-}
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
@@ -146,7 +143,7 @@ plan_thread=$(uuid)
 code=$(run_agui coder-share "$plan_thread" "[mock:tier] write note.txt ($plan_nonce)" plan)
 expect "runAgent coder-share naming plan answers 200" "$code" "200"
 expect "the thread ends done" "$(wait_state "$plan_thread")" "done"
-api GET "/api/threads/$plan_thread/export" >"$tmp/plan.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/plan.export.json"
+export_json "$plan_thread" >"$tmp/plan.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/plan.export.json"
 expect "the log: the user_message holds the tier" \
   "$(jq -r '[.events[] | select(.kind == "user_message") | .data.tier // "-"] | first // "-"' "$tmp/plan.export.json")" "plan"
 expect "the log: the coder's echo of the tier is on its agent_status" \
@@ -175,7 +172,7 @@ edits_thread=$(uuid)
 code=$(run_agui coder-share "$edits_thread" "[mock:tier] write note.txt ($edits_nonce)" edits)
 expect "runAgent coder-share naming edits answers 200" "$code" "200"
 expect "the thread ends done" "$(wait_state "$edits_thread")" "done"
-api GET "/api/threads/$edits_thread/export" >"$tmp/edits.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/edits.export.json"
+export_json "$edits_thread" >"$tmp/edits.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/edits.export.json"
 expect "the log: the user_message holds the tier" \
   "$(jq -r '[.events[] | select(.kind == "user_message") | .data.tier // "-"] | first // "-"' "$tmp/edits.export.json")" "edits"
 expect "the log: the coder's echo of the tier is on its agent_status" \

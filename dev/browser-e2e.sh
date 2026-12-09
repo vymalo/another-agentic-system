@@ -54,6 +54,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$here/auth-header.sh" "$email")
 model=${MOCK_MODEL_URL:-http://127.0.0.1:${MOCK_MODEL_PORT:-8094}}
 model=${model%/}
@@ -82,10 +83,6 @@ trap 'rm -rf "$tmp"' EXIT
 for tool in curl jq; do
   command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required and was not found" >&2; exit 2; }
 done
-
-api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-}
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
@@ -165,7 +162,7 @@ fi
 cp "$tmp/run.frames" "$tmp/main.run.frames"
 expect "the run stream ended with RUN_FINISHED (success)" "$(run_outcome "$tmp/main.run.frames")" "success"
 expect "the thread ended done" "$(wait_state "$thread" "done" blocked)" "done"
-api GET "/api/threads/$thread/export" >"$tmp/export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/export.json"
+export_json "$thread" >"$tmp/export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/export.json"
 rpc_events_of "$tmp/main.run.frames" | jq -s '.' >"$tmp/live.json" 2>/dev/null || echo '[]' >"$tmp/live.json"
 
 echo "== the log of the thread (the export)"
@@ -256,7 +253,7 @@ code_run=$(run_agui browser "$direct" "[mock:shot] Open $page and show me what i
 if [ "$code_run" = 200 ]; then
   expect "the run stream ended with RUN_FINISHED (success)" "$(run_outcome "$tmp/run.frames")" "success"
   expect "the thread ended done" "$(wait_state "$direct" "done" blocked)" "done"
-  api GET "/api/threads/$direct/export" >"$tmp/direct.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/direct.json"
+  export_json "$direct" >"$tmp/direct.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/direct.json"
   files=$(jq -c '[.events[] | select(.kind == "artifact" and .data.file != null)]' "$tmp/direct.json")
   expect "the log holds one artifact with a file: an image/png named browser_screenshot-<hash>.png, of a nonzero size, attributed to the browser" \
     "$(printf '%s' "$files" | jq -r 'map("\(.data.mimeType):\(.data.file.filename | test("^browser_screenshot-[0-9a-f]{8}[.]png$")):\(.data.file.size > 0):\(.actor.name)") | join(" ")')" \
@@ -266,7 +263,7 @@ if [ "$code_run" = 200 ]; then
   shot_name=$(printf '%s' "$files" | jq -r '.[0].data.file.filename // ""')
   shot_sha=$(printf '%s' "$files" | jq -r '.[0].data.file.sha256 // ""')
   shot_size=$(printf '%s' "$files" | jq -r '.[0].data.file.size // 0')
-  curl -sS --max-time 30 -o "$tmp/shot.png" -H "$id_header" "$base/api/threads/$direct/artifacts/$shot_sha" 2>/dev/null || : >"$tmp/shot.png"
+  read_artifact "$direct" "$shot_sha" >"$tmp/shot.png" 2>/dev/null || : >"$tmp/shot.png"
   expect "the API serves it to the owner: a PNG of the size the log says" \
     "$(head -c 4 "$tmp/shot.png" | od -An -c | tr -d ' \n'):$(wc -c <"$tmp/shot.png" | tr -d ' ')" "211PNG:$shot_size"
   said=$(jq -r '[.events[] | select(.kind == "agent_message" and .data.final == true) | .data.text] | last // empty' "$tmp/direct.json")

@@ -63,6 +63,7 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 # shellcheck disable=SC1091
 . "$(dirname "$0")/lib/rpc.sh"
@@ -88,15 +89,6 @@ uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7
 
 expect() { # expect DESCRIPTION ACTUAL EXPECTED
   if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: expected '$3', got '$2'"; fi
-}
-
-api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  if [ $# -ge 3 ]; then
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header" \
-      -H 'content-type: application/json' -d "$3"
-  else
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-  fi
 }
 
 run_agui() { # run_agui THREAD RUN MESSAGE TEXT FORWARDED_PROPS [AGENT]: one run (a message), to its end; prints the HTTP status
@@ -172,7 +164,7 @@ if wait_state "$fork" "done"; then ok "the fork ends done"; else bad "the fork n
 rpc getThread threadId="$fork" >"$tmp/fork.json" || true
 expect "it is a new thread that says where it came from" \
   "$(jq -r '[(.id == $id), .forkedFrom.threadId == $p, .forkedFrom.kind] | join(" ")' --arg id "$fork" --arg p "$parent" "$tmp/fork.json")" "true true fork"
-api GET "/api/threads/$fork/export" >"$tmp/fork-export.json" || true
+export_json "$fork" >"$tmp/fork-export.json" || true
 expect "its log holds the copy, then thread_forked, then its own message" \
   "$(jq -r '[.events[].kind] | index("thread_forked") as $i | [(.[0:$i] | index("user_message")), .[$i], .[$i + 1]] | map(tostring) | join(" ")' "$tmp/fork-export.json")" "0 thread_forked user_message"
 messages_of() { jq -r '[.events[] | select(.kind == "user_message")] | length' "$tmp/fork-export.json"; }
@@ -180,7 +172,7 @@ expect "the copy and the fork each hold one message of the person" "$(messages_o
 code=$(run_agui "$fork" "$fork_run" "$fork_message" "now continue in the fork" "$fork_props")
 expect "the same request again (a lost response) is accepted" "$code" "200"
 expect "and is the same run, from its start" "$(first_frame)" "RUN_STARTED $fork_run"
-api GET "/api/threads/$fork/export" >"$tmp/fork-export.json" || true
+export_json "$fork" >"$tmp/fork-export.json" || true
 expect "it wrote no second message" "$(messages_of)" "2"
 code=$(run_agui "$parent" "$(uuid)" "$(uuid)" "again" "$fork_props")
 # A run refused before its stream opens has no HTTP status now (the refusal is the stream's one item): the 409 and the 404 below are

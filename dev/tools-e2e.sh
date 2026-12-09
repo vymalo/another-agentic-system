@@ -13,7 +13,7 @@
 #   docker compose --profile app up -d --build --wait
 #
 # The script speaks AG-UI, as the web does (docs/api/agui.md): one runAgent {agentId} per message, the thread from
-# getThread, its frames from connectThread, mode run, its log from GET /api/threads/{id}/export. The model of
+# getThread, its frames from connectThread, mode run, its log from exportThread. The model of
 # `chat` is `mock-persona` (dev/wiremock/model): a message that carries `[mock:websearch]` selects the script, which calls the tool
 # `websearch__web_search` when the agent offers it to the model (the relayed tool of the thread's endpoint is `<server>__<tool>`), then
 # answers from its result, and answers "No web search attached" when the tool is not offered or its call is refused (the tool is no longer
@@ -63,6 +63,7 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 # shellcheck disable=SC1091
 . "$(dirname "$0")/lib/rpc.sh"
@@ -94,14 +95,6 @@ trap 'rm -rf "$tmp"' EXIT
 for tool in curl jq; do
   command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required and was not found" >&2; exit 2; }
 done
-
-api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status is not 2xx (a plain route: the export)
-  if [ $# -ge 3 ]; then
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header" -H 'content-type: application/json' -d "$3"
-  else
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-  fi
-}
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
@@ -142,7 +135,7 @@ wait_state() {
 # snapshot THREAD NAME: the thread, its export and its frames, saved as $tmp/NAME.thread.json, NAME.export.json and NAME.frames.json
 snapshot() {
   rpc getThread threadId="$1" >"$tmp/$2.thread.json" 2>/dev/null || echo '{}' >"$tmp/$2.thread.json"
-  api GET "/api/threads/$1/export" >"$tmp/$2.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/$2.export.json"
+  export_json "$1" >"$tmp/$2.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/$2.export.json"
   rpc_events connectThread threadId="$1" mode=run 2>/dev/null |
     jq -s '.' >"$tmp/$2.frames.json" 2>/dev/null || echo '[]' >"$tmp/$2.frames.json"
 }
@@ -330,7 +323,7 @@ else
 fi
 expect "the set after the change is empty" "$(jq -c '.servers' "$tmp/put.json" 2>/dev/null || echo none)" "[]"
 expect "the thread has none attached" "$(rpc getThread threadId="$thread" | jq -r '(.tools // []) | length')" "0"
-api GET "/api/threads/$thread/export" >"$tmp/detached.export.json"
+export_json "$thread" >"$tmp/detached.export.json"
 expect "the log has one tools_detached event, for websearch" \
   "$(jq -r '[.events[] | select(.kind == "tools_detached") | .data.servers | join(",")] | join(" ")' "$tmp/detached.export.json")" "websearch"
 last_user=$(jq -r '[.events[] | select(.kind == "user_message") | .seq] | last' "$tmp/detached.export.json")

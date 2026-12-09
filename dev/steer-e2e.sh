@@ -24,7 +24,7 @@
 #
 # The script speaks AG-UI, as the web does (docs/api/agui.md, "Sending while an agent works"): one runAgent {agentId} per message,
 # and a message sent while a run is open is a second run that carries one new message and `forwardedProps["vymalo.send"]`: `"steer"` (Send) or
-# `"interrupt"` (Stop & send). The thread's log is read from GET /api/threads/{id}/export, and the model's requests from the request journal
+# `"interrupt"` (Stop & send). The thread's log is read from exportThread, and the model's requests from the request journal
 # of `mock-model` (WireMock), the way dev/tools-e2e.sh reads them.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
@@ -60,6 +60,7 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 # shellcheck disable=SC1091
 . "$(dirname "$0")/lib/rpc.sh"
@@ -88,14 +89,6 @@ trap 'rm -rf "$tmp"' EXIT
 for tool in curl jq; do
   command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required and was not found" >&2; exit 2; }
 done
-
-api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  if [ $# -ge 3 ]; then
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header" -H 'content-type: application/json' -d "$3"
-  else
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-  fi
-}
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
@@ -151,7 +144,7 @@ wait_state() {
 
 # export_has THREAD JQ_EXPRESSION: whether the thread's export (the whole log) satisfies the jq expression.
 export_has() {
-  api GET "/api/threads/$1/export" 2>/dev/null | jq -e "$2" >/dev/null 2>&1
+  export_json "$1" 2>/dev/null | jq -e "$2" >/dev/null 2>&1
 }
 
 # requests: the bodies of the requests the model mock got for `mock-persona`, as a JSON array, the oldest first (WireMock's journal lists the
@@ -213,7 +206,7 @@ wait "$run2" || true
 expect "the run that was open ends with RUN_FINISHED success (a message ends the run, not the thread)" "$(run_outcome "$tmp/steer1.frames")" "success"
 expect "the run of the steered message ends with RUN_FINISHED success" "$(run_outcome "$tmp/steer2.frames")" "success"
 
-api GET "/api/threads/$thread/export" >"$tmp/steer.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/steer.export.json"
+export_json "$thread" >"$tmp/steer.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/steer.export.json"
 expect "the steered message is the person's words, as sent" \
   "$(jq -r '[.events[] | select(.kind == "user_message" and .data.delivery == "steer") | .data.text] | join("|")' "$tmp/steer.export.json")" "$steer_text"
 expect "it is one job: no job_started (the message did not wait for the end of the turn, and start another)" \
@@ -269,7 +262,7 @@ wait "$run2" || true
 expect "the run that was open ends with RUN_FINISHED success" "$(run_outcome "$tmp/stop1.frames")" "success"
 expect "the run of the message ends with RUN_FINISHED success" "$(run_outcome "$tmp/stop2.frames")" "success"
 
-api GET "/api/threads/$thread/export" >"$tmp/stop.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/stop.export.json"
+export_json "$thread" >"$tmp/stop.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/stop.export.json"
 # The events carry the orchestrator's own clock (`at`), so the time is the stop's, not the poll's.
 # shellcheck disable=SC2016 # jq's own variables, not the shell's
 seconds=$(jq -r 'def ts: (sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601) + ((capture("\\.(?<f>[0-9]+)") // {f: "0"}).f | ("0." + .) | tonumber);

@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Saves one chat thread as a JSON file, to send to a developer: the same file the web's
-# "Export JSON" button downloads (GET /api/threads/{id}/export, orchestrator/schema/chat.cstack; dev/README.md,
+# "Export JSON" button downloads (the `exportThread` procedure, orchestrator/schema/chat/files.cstack; dev/README.md,
 # section "Share a chat with a developer").
 #
 #   dev/export-thread.sh 0190a1b2-...                 # writes thread-0190a1b2-....json in the current directory
@@ -26,7 +26,7 @@
 #               owner is a 404, exactly as in the web (an administrator reads every thread, and exports it too).
 #
 # Exit status: 0 when the file was written and checks out; 1 otherwise (the server's problem is printed
-# when it refused). Needs: curl, jq.
+# when it refused). Needs: curl, jq, python3 (it joins the pieces of the file, dev/lib/rpc.sh).
 set -eu
 
 base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
@@ -44,15 +44,23 @@ case $id in
 esac
 
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/rpc.sh"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-code=$(curl -sS --max-time 60 -o "$tmp/export.json" -w '%{http_code}' \
-  -H "$id_header" "$base/api/threads/$id/export" || true)
+# `exportThread` answers a stream of file frames (ADR 0133); dev/lib/rpc.sh joins them into the document. The head says the media type.
+code=$(RPC_HEAD="$tmp/head.json" rpc_file "$tmp/export.json" exportThread threadId="$id") || true
 if [ "$code" != 200 ]; then
-  echo "FAIL GET /api/threads/$id/export answered HTTP ${code:-none}: $(head -c 400 "$tmp/export.json" 2>/dev/null)" >&2
+  echo "FAIL exportThread answered ${code:-none}: $(head -c 400 "$tmp/head.json" 2>/dev/null)" >&2
+  exit 1
+fi
+if [ "$(rpc_head_field mediaType "$tmp/head.json")" != application/json ]; then
+  echo "FAIL the export is '$(rpc_head_field mediaType "$tmp/head.json")', not application/json" >&2
   exit 1
 fi
 

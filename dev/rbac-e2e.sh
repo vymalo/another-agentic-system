@@ -79,11 +79,6 @@ call() {
   RPC_BODY=$tmp/body rpc_http -H "$_auth" "$@" 2>"$tmp/err" || true
 }
 
-# plain HEADER PATH: the HTTP status of a GET of a route that is no procedure (the export), the body in $tmp/body.
-plain() {
-  curl -sS --max-time 60 -o "$tmp/body" -w '%{http_code}' -X GET "$base$2" -H "$1" 2>"$tmp/err" || true
-}
-
 # run HEADER AGENT THREAD TEXT: one AG-UI run (runAgent); `200` on stdout when the stream opened, `refused` when it was refused before it
 # opened (a run refused before its stream opens has no HTTP status of its own: its error is the stream's one item), 401 when the identity
 # layer refused the credential; the frames, or the refusal, in $tmp/body.
@@ -175,7 +170,7 @@ expect "admin's list holds admin's thread and neither dev's nor chat-only's" \
 expect "every thread of admin's list is admin's" "$(jq -r --arg u "$admin" '[.[] | select(.owner != $u)] | length' "$tmp/body")" 0
 expect "admin reads their own thread" "$(call "$h_admin" getThread threadId="$admin_thread")" 200
 expect "  the thread says its owner" "$(jq -r .owner "$tmp/body")" "$admin"
-expect "admin exports their own thread" "$(plain "$h_admin" "/api/threads/$admin_thread/export")" 200
+expect "admin exports their own thread" "$(rpc_file /dev/null -H "$h_admin" exportThread threadId="$admin_thread")" 200
 expect "admin renames their own thread" "$(call "$h_admin" patchThread threadId="$admin_thread" body:='{"title": "mine"}')" 200
 
 # Another person's thread does not exist for the administrator: 404 on every read and every act, as for a user.
@@ -184,7 +179,7 @@ dev_seq=$(jq -r '.lastSeq' "$tmp/body")
 for t in "$dev_thread" "$chat_thread" "$(uuid)"; do
   expect "admin reads thread $t (getThread)" "$(call "$h_admin" getThread threadId="$t")" 404
 done
-expect "admin exports dev's thread" "$(plain "$h_admin" "/api/threads/$dev_thread/export")" 404
+expect "admin exports dev's thread" "$(rpc_file /dev/null -H "$h_admin" exportThread threadId="$dev_thread")" 404
 expect "admin reads dev's branches" "$(call "$h_admin" listBranches threadId="$dev_thread")" 404
 expect "admin follows dev's thread over AG-UI (connectThread): refused" \
   "$(rpc_frames_code "$tmp/body" -t 30 -H "$h_admin" connectThread threadId="$dev_thread" 2>"$tmp/err")" refused

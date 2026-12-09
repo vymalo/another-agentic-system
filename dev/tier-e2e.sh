@@ -41,6 +41,7 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 # shellcheck disable=SC1091
 . "$(dirname "$0")/lib/rpc.sh"
@@ -68,10 +69,6 @@ trap 'rm -rf "$tmp"' EXIT
 for tool in curl jq; do
   command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required and was not found" >&2; exit 2; }
 done
-
-api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-}
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
@@ -150,7 +147,7 @@ thread=$(uuid)
 code=$(run_agui mock-tiered "$thread" "fix the test, plan ($nonce)" plan)
 expect "runAgent mock-tiered naming plan answers 200" "$code" "200"
 expect "the thread ends done" "$(wait_state "$thread")" "done"
-api GET "/api/threads/$thread/export" >"$tmp/plan.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/plan.export.json"
+export_json "$thread" >"$tmp/plan.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/plan.export.json"
 expect "the log: the user_message holds the tier" \
   "$(jq -r '[.events[] | select(.kind == "user_message") | .data.tier // "-"] | first // "-"' "$tmp/plan.export.json")" "plan"
 expect "the log: one agent_status holds the tier the agent echoed" \
@@ -168,7 +165,7 @@ expect "mock-tiered was sent the tier in the message's metadata, with the header
 code=$(run_agui mock-tiered "$thread" "now merge it, bypass ($nonce)" bypass)
 expect "a second message naming bypass answers 200" "$code" "200"
 expect "the thread ends done again" "$(wait_state "$thread")" "done"
-api GET "/api/threads/$thread/export" >"$tmp/two.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/two.export.json"
+export_json "$thread" >"$tmp/two.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/two.export.json"
 expect "the log: each message has its own tier, plan then bypass" \
   "$(jq -r '[.events[] | select(.kind == "user_message") | .data.tier // "-"] | join(",")' "$tmp/two.export.json")" "plan,bypass"
 expect "mock-tiered was sent plan, then bypass" "$(sent "$tiered" "$nonce" | paste -sd, -)" "plan|yes|yes,bypass|yes|yes"
@@ -177,7 +174,7 @@ expect "mock-tiered was sent plan, then bypass" "$(sent "$tiered" "$nonce" | pas
 code=$(run_agui mock-tiered "$thread" "and a last thing, no tier ($nonce)")
 expect "a third message naming no tier answers 200" "$code" "200"
 expect "the thread ends done a third time" "$(wait_state "$thread")" "done"
-api GET "/api/threads/$thread/export" >"$tmp/three.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/three.export.json"
+export_json "$thread" >"$tmp/three.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/three.export.json"
 expect "the log: the third message names no tier (a tier is not carried over)" \
   "$(jq -r '[.events[] | select(.kind == "user_message") | .data.tier // "-"] | join(",")' "$tmp/three.export.json")" "plan,bypass,-"
 expect "mock-tiered was sent no tier and no activation for it" \

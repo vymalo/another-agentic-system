@@ -24,7 +24,7 @@
 # (the script embeds them, and check-agent-mocks.sh asserts it does).
 #
 # The script speaks AG-UI, as the web does (docs/api/agui.md): one runAgent coder-share per run, the thread's state from
-# getThread, its frames from connectThread, mode run, its log from GET /api/threads/{id}/export. The
+# getThread, its frames from connectThread, mode run, its log from exportThread. The
 # catalog it sends is the one the web ships (version 9, a `ui-catalog/v2` document; `Image` has been in it since version 4), read from
 # web/src/features/chat/lib/a2ui/catalog/catalog.json and catalog.lock.json (`forwardedProps["vymalo.uiCatalog"]`).
 #
@@ -43,15 +43,15 @@
 #     and the PNG, with an alt each, and no Image of the JSON; the model's `show` was accepted ("Shown to the person.") and each
 #     `share_file` was answered "Shared <file> (<size> bytes, <type>).", and for an image with how to show it as well (" To show it in your
 #     answer, write ![description](<file>).", adam-rs ADR 0033);
-#   * SERVED: GET href (through the edge, which adds the identity) answers 200 with the type the worker kept, `nosniff`,
-#     the sandboxing Content-Security-Policy, `inline` for these preview types, an immutable private cache and an ETag of the
-#     hash; the PNG's and the JSON's bytes hash to `sha256`; the SVG inline is SANITIZED (no `<script`, no `on*` attribute, none of the
-#     coder's markers, its shapes kept, so its hash is not the file's) and with `?download=1` the ORIGINAL bytes (the hash is the
+#   * SERVED: the `readArtifact` procedure for the hash of an href (through the edge, which adds the identity; the href is a name, ADR 0133)
+#     answers a head with the type the worker kept and the size of the file, a disposition `inline` for these preview types, an
+#     immutable private cacheControl and an etag of the hash (`nosniff` and the Content-Security-Policy are not served: a file is never a page); the PNG's and the JSON's bytes hash to `sha256`; the SVG inline is SANITIZED (no `<script`, no `on*` attribute, none of the
+#     coder's markers, its shapes kept, so its hash is not the file's) and with `download: true` the ORIGINAL bytes (the hash is the
 #     file's, an attachment named after the file, the script still in it); a download of the others equals the file too;
-#   * NOT SERVED: another user's request for the same href is a 404 (through the
+#   * NOT SERVED: another user's request for the same file is a 404 (not_found) (through the
 #     edge with a token of the mock issuer for that user, a control request of the owner's beside it), and so is the
 #     same hash under a thread that is the same person's but holds no such file, a thread that does not exist, a hash the thread
-#     holds no file for, and a hash that is not 64 lowercase hex digits; a bad `download` value is a 400;
+#     holds no file for, and a hash that is not 64 lowercase hex digits; a bad `download` value is refused by the schema (the old 400);
 #   * the coder's model mock answered every request (no error, none unmatched).
 # Exit status 0 when every check passed.
 #
@@ -75,6 +75,7 @@ base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 other_email=${OTHER_EMAIL:-someone-else@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 other_header=$(sh "$(dirname "$0")/auth-header.sh" "$other_email")
 openai=${MOCK_OPENAI_URL:-http://127.0.0.1:${MOCK_OPENAI_PORT:-8091}}
@@ -102,10 +103,6 @@ done
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-
-api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-}
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
@@ -265,10 +262,10 @@ case $said in
   *chart.svg*square.png*report.json*) ok "the answer names the three files" ;;
   *) bad "the answer does not name chart.svg, square.png and report.json: '$said'" ;;
 esac
-if api GET "/api/threads/$thread/export" > "$tmp/export.json" 2>"$tmp/err"; then
-  ok "GET /api/threads/{id}/export"
+if export_json "$thread" > "$tmp/export.json" 2>"$tmp/err"; then
+  ok "exportThread"
 else
-  bad "GET /api/threads/$thread/export: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/export.json")"
+  bad "exportThread $thread: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/export.json")"
   echo '{"events":[]}' > "$tmp/export.json"
 fi
 errors=$(jq -c '[.events[] | select(.kind == "error") | .data.message // .data] | map(tostring | .[0:120])' "$tmp/export.json" 2>/dev/null || echo '?')
@@ -418,37 +415,42 @@ case $(tool_result "$reqs" sh-call-8) in
 esac
 
 # --- SERVED --------------------------------------------------------------------------------------------------------------------
-csp="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox"
+# What the HTTP headers of the old route said, the head of the file stream says (ADR 0133): mediaType (Content-Type), contentDisposition,
+# cacheControl, etag and size. `X-Content-Type-Options: nosniff` and the sandboxing `Content-Security-Policy` were for a browser that
+# navigates to the file: a file is never a page now, the web reads it into a `blob:` URL, so the head does not carry them and the check
+# of each is the check that the file is what the head says: its media type, and the number of bytes the head promised.
 
-# header FILE NAME: the value of the response header NAME in a saved head, case-insensitive, trimmed.
-header() {
-  tr -d '\r' < "$1" | awk -v want="$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')" '
-    { k = $0; sub(/:.*/, "", k); if (tolower(k) == want && index($0, ":") > 0) { v = $0; sub(/^[^:]*:[ \t]*/, "", v) } }
-    END { print v }'
+# head_field NAME: the member NAME of the head saved by `get`.
+head_field() {
+  rpc_head_field "$1" "$tmp/head"
 }
 
-# get PATH_AND_QUERY: GET through the edge as the dev user. Sets $status, and leaves the head in $tmp/head and the body in $tmp/body.
+# get THREAD SHA [ARGUMENT]: readArtifact as the dev user. Sets $status (200 for a file, else the status of the refusal: see dev/lib/rpc.sh),
+# and leaves the head in $tmp/head and the body in $tmp/body. ARGUMENT is `download:=true` (the old `?download=1`) or any other member.
 get() {
-  status=$(curl -sS --max-time 60 -D "$tmp/head" -o "$tmp/body" -w '%{http_code}' -H "$id_header" "$base$1" 2>"$tmp/err" || true)
+  if [ $# -ge 3 ]; then
+    status=$(RPC_HEAD="$tmp/head" rpc_file "$tmp/body" readArtifact threadId="$1" sha256="$2" "$3" 2>"$tmp/err" || true)
+  else
+    status=$(RPC_HEAD="$tmp/head" rpc_file "$tmp/body" readArtifact threadId="$1" sha256="$2" 2>"$tmp/err" || true)
+  fi
 }
 
-# serving_headers LABEL SHA TYPE_PREFIX: what every inline response of a file carries, read from the head saved by `get`.
+# serving_headers LABEL SHA TYPE_PREFIX SIZE: what every inline answer of a file carries, read from the head saved by `get`.
 serving_headers() {
   _label=$1
   _sha=$2
-  _ct=$(header "$tmp/head" content-type)
-  _cd=$(header "$tmp/head" content-disposition)
+  _ct=$(head_field mediaType)
+  _cd=$(head_field contentDisposition)
   _ok=true
   case $_ct in "$3"*) ;; *) _ok=false ;; esac
-  if [ "$_ok" = true ]; then ok "$_label: Content-Type is $_ct"; else bad "$_label: Content-Type is '$_ct', want $3"; fi
-  if [ "$(header "$tmp/head" x-content-type-options)" = nosniff ]; then ok "$_label: X-Content-Type-Options: nosniff"; else bad "$_label: X-Content-Type-Options is '$(header "$tmp/head" x-content-type-options)', want nosniff"; fi
-  if [ "$(header "$tmp/head" content-security-policy)" = "$csp" ]; then ok "$_label: the sandboxing Content-Security-Policy"; else bad "$_label: Content-Security-Policy is '$(header "$tmp/head" content-security-policy)', want '$csp'"; fi
-  case $_cd in inline*) ok "$_label: Content-Disposition is $_cd" ;; *) bad "$_label: Content-Disposition is '$_cd', want inline" ;; esac
-  case $(header "$tmp/head" cache-control) in
-    *private*immutable* | *immutable*private*) ok "$_label: Cache-Control is private and immutable ($(header "$tmp/head" cache-control))" ;;
-    *) bad "$_label: Cache-Control is '$(header "$tmp/head" cache-control)', want private, immutable" ;;
+  if [ "$_ok" = true ]; then ok "$_label: the media type is $_ct"; else bad "$_label: the media type is '$_ct', want $3"; fi
+  if [ "$(head_field kind)" = head ] && [ "$(head_field size)" = "$4" ]; then ok "$_label: the head is a head (no redirect) and its size is $4"; else bad "$_label: the head says kind '$(head_field kind)' and size '$(head_field size)', want a head of $4 bytes"; fi
+  case $_cd in inline*) ok "$_label: the disposition is $_cd" ;; *) bad "$_label: the disposition is '$_cd', want inline" ;; esac
+  case $(head_field cacheControl) in
+    *private*immutable* | *immutable*private*) ok "$_label: cacheControl is private and immutable ($(head_field cacheControl))" ;;
+    *) bad "$_label: cacheControl is '$(head_field cacheControl)', want private, immutable" ;;
   esac
-  if [ "$(header "$tmp/head" etag)" = "\"$_sha\"" ]; then ok "$_label: ETag is the hash"; else bad "$_label: ETag is '$(header "$tmp/head" etag)', want \"$_sha\""; fi
+  if [ "$(head_field etag)" = "\"$_sha\"" ]; then ok "$_label: the etag is the hash"; else bad "$_label: the etag is '$(head_field etag)', want \"$_sha\""; fi
 }
 
 # The PNG and the JSON: the bytes are the file's.
@@ -459,105 +461,107 @@ for spec in "square.png:$png_sha:image/png:$png_size" "report.json:$json_sha:app
   rest=${rest#*:}
   type=${rest%%:*}
   size=${rest#*:}
-  href=/api/threads/$thread/artifacts/$sha
-  get "$href"
+  get "$thread" "$sha"
   if [ "$status" = 200 ]; then
-    ok "GET $file: 200"
-    serving_headers "GET $file" "$sha" "$type"
+    ok "readArtifact $file: 200"
+    serving_headers "readArtifact $file" "$sha" "$type" "$size"
     if [ "$(sha256_hex < "$tmp/body")" = "$sha" ] && [ "$(size_of "$tmp/body")" = "$size" ]; then
-      ok "GET $file: the body is $size bytes and its SHA-256 is the hash"
+      ok "readArtifact $file: the body is $size bytes and its SHA-256 is the hash"
     else
-      bad "GET $file: the body is $(size_of "$tmp/body") bytes with SHA-256 $(sha256_hex < "$tmp/body"), want $size bytes and $sha"
+      bad "readArtifact $file: the body is $(size_of "$tmp/body") bytes with SHA-256 $(sha256_hex < "$tmp/body"), want $size bytes and $sha"
     fi
   else
-    bad "GET $file: HTTP ${status:-none}, want 200 ($(head -c 200 "$tmp/body" 2>/dev/null) $(head -c 200 "$tmp/err" 2>/dev/null))"
+    bad "readArtifact $file: status ${status:-none}, want 200 ($(head -c 200 "$tmp/head" 2>/dev/null) $(head -c 200 "$tmp/err" 2>/dev/null))"
   fi
-  get "$href?download=1"
+  get "$thread" "$sha" download:=true
   if [ "$status" = 200 ] && [ "$(sha256_hex < "$tmp/body")" = "$sha" ]; then
-    case $(header "$tmp/head" content-disposition) in
-      attachment*"filename=\"$file\""*) ok "GET $file?download=1: an attachment named $file, the same bytes" ;;
-      *) bad "GET $file?download=1: Content-Disposition is '$(header "$tmp/head" content-disposition)', want an attachment named $file" ;;
+    case $(head_field contentDisposition) in
+      attachment*"filename=\"$file\""*) ok "readArtifact $file download: an attachment named $file, the same bytes" ;;
+      *) bad "readArtifact $file download: the disposition is '$(head_field contentDisposition)', want an attachment named $file" ;;
     esac
   else
-    bad "GET $file?download=1: HTTP ${status:-none} and body SHA-256 $(sha256_hex < "$tmp/body"), want 200 and $sha"
+    bad "readArtifact $file download: status ${status:-none} and body SHA-256 $(sha256_hex < "$tmp/body"), want 200 and $sha"
   fi
 done
 
 # The SVG: inline it is sanitized, as a download it is what the coder made.
-href=/api/threads/$thread/artifacts/$svg_sha
-get "$href"
+get "$thread" "$svg_sha"
 if [ "$status" = 200 ]; then
-  ok "GET chart.svg: 200"
-  serving_headers "GET chart.svg" "$svg_sha" image/svg+xml
+  ok "readArtifact chart.svg: 200"
+  serving_headers "readArtifact chart.svg" "$svg_sha" image/svg+xml "$(size_of "$tmp/body")"
   inline_sha=$(sha256_hex < "$tmp/body")
   if grep -qi '<script' "$tmp/body" || grep -Eqi '[[:space:]]on[a-z]+[[:space:]]*=' "$tmp/body" || grep -q 'mock-xss' "$tmp/body"; then
-    bad "GET chart.svg: the inline SVG still holds a script, an event handler or a marker of the coder's: $(head -c 400 "$tmp/body")"
+    bad "readArtifact chart.svg: the inline SVG still holds a script, an event handler or a marker of the coder's: $(head -c 400 "$tmp/body")"
   else
-    ok "GET chart.svg: the inline SVG holds no <script, no on* attribute and none of the markers the coder put in"
+    ok "readArtifact chart.svg: the inline SVG holds no <script, no on* attribute and none of the markers the coder put in"
   fi
   if grep -q '<rect' "$tmp/body" && grep -q '<circle' "$tmp/body" && grep -q '<svg' "$tmp/body"; then
-    ok "GET chart.svg: the drawing is kept (svg, rect, circle)"
+    ok "readArtifact chart.svg: the drawing is kept (svg, rect, circle)"
   else
-    bad "GET chart.svg: the sanitized SVG lost its drawing: $(head -c 400 "$tmp/body")"
+    bad "readArtifact chart.svg: the sanitized SVG lost its drawing: $(head -c 400 "$tmp/body")"
   fi
   if [ "$inline_sha" != "$svg_sha" ]; then
-    ok "GET chart.svg: the inline bytes are not the file's (sanitized, not passed through)"
+    ok "readArtifact chart.svg: the inline bytes are not the file's (sanitized, not passed through)"
   else
-    bad "GET chart.svg: the inline body is byte for byte the file the coder made, with its script: it was not sanitized"
+    bad "readArtifact chart.svg: the inline body is byte for byte the file the coder made, with its script: it was not sanitized"
   fi
 else
-  bad "GET chart.svg: HTTP ${status:-none}, want 200 ($(head -c 200 "$tmp/body" 2>/dev/null))"
+  bad "readArtifact chart.svg: status ${status:-none}, want 200 ($(head -c 200 "$tmp/head" 2>/dev/null))"
 fi
-get "$href?download=1"
+get "$thread" "$svg_sha" download:=true
 if [ "$status" = 200 ] && [ "$(sha256_hex < "$tmp/body")" = "$svg_sha" ]; then
-  case $(header "$tmp/head" content-disposition) in
-    attachment*"filename=\"chart.svg\""*) ok "GET chart.svg?download=1: an attachment named chart.svg, the original bytes (SHA-256 is the hash)" ;;
-    *) bad "GET chart.svg?download=1: Content-Disposition is '$(header "$tmp/head" content-disposition)', want an attachment named chart.svg" ;;
+  case $(head_field contentDisposition) in
+    attachment*"filename=\"chart.svg\""*) ok "readArtifact chart.svg download: an attachment named chart.svg, the original bytes (SHA-256 is the hash)" ;;
+    *) bad "readArtifact chart.svg download: the disposition is '$(head_field contentDisposition)', want an attachment named chart.svg" ;;
   esac
-  if [ "$(header "$tmp/head" x-content-type-options)" = nosniff ] && [ "$(header "$tmp/head" content-security-policy)" = "$csp" ]; then
-    ok "GET chart.svg?download=1: nosniff and the sandboxing Content-Security-Policy too"
+  if [ "$(head_field kind)" = head ] && [ "$(head_field mediaType)" = image/svg+xml ] && [ "$(head_field size)" = "$(size_of "$tmp/body")" ]; then
+    ok "readArtifact chart.svg download: a head of image/svg+xml with the size of the original bytes"
   else
-    bad "GET chart.svg?download=1: nosniff is '$(header "$tmp/head" x-content-type-options)', Content-Security-Policy is '$(header "$tmp/head" content-security-policy)'"
+    bad "readArtifact chart.svg download: the head says kind '$(head_field kind)', type '$(head_field mediaType)', size '$(head_field size)'"
   fi
 else
-  bad "GET chart.svg?download=1: HTTP ${status:-none} and body SHA-256 $(sha256_hex < "$tmp/body"), want 200 and the file's $svg_sha"
+  bad "readArtifact chart.svg download: status ${status:-none} and body SHA-256 $(sha256_hex < "$tmp/body"), want 200 and the file's $svg_sha"
 fi
 
 # --- NOT SERVED -----------------------------------------------------------------------------------------------------------------
-# The same person, other addresses: each is the same 404.
-expect_status() { # expect_status WANT DESCRIPTION PATH
-  get "$3"
-  if [ "$status" = "$1" ]; then ok "$2: $1"; else bad "$2: HTTP ${status:-none}, want $1 ($(head -c 200 "$tmp/body" 2>/dev/null))"; fi
+# The same person, other arguments: each is the same not_found (a 404 on the old route; the status is what the refusal's code says).
+expect_status() { # expect_status WANT DESCRIPTION THREAD SHA [ARGUMENT]: WANT is 404, or `invalid` for an argument the schema refuses
+  _want=$1
+  _what=$2
+  shift 2
+  get "$@"
+  if [ "$_want" = invalid ]; then _got=$(rpc_invalid "$status"); else _got=$status; fi
+  if [ "$_got" = "$_want" ]; then ok "$_what: $_want"; else bad "$_what: status ${status:-none}, want $_want ($(head -c 200 "$tmp/head" 2>/dev/null))"; fi
 }
 zeros=0000000000000000000000000000000000000000000000000000000000000000
-expect_status 404 "a hash this thread holds no file for" "/api/threads/$thread/artifacts/$zeros"
-expect_status 404 "a thread that does not exist" "/api/threads/$(uuid)/artifacts/$png_sha"
-expect_status 404 "a hash in capital letters" "/api/threads/$thread/artifacts/$(printf '%s' "$png_sha" | tr 'a-f' 'A-F')"
-expect_status 404 "a hash that is not 64 digits" "/api/threads/$thread/artifacts/$(printf '%s' "$png_sha" | cut -c 1-63)"
-expect_status 400 "a download value that is not 0, 1, true or false" "/api/threads/$thread/artifacts/$png_sha?download=maybe"
+expect_status 404 "a hash this thread holds no file for" "$thread" "$zeros"
+expect_status 404 "a thread that does not exist" "$(uuid)" "$png_sha"
+expect_status 404 "a hash in capital letters" "$thread" "$(printf '%s' "$png_sha" | tr 'a-f' 'A-F')"
+expect_status 404 "a hash that is not 64 digits" "$thread" "$(printf '%s' "$png_sha" | cut -c 1-63)"
+expect_status invalid "a download value that is not 0, 1, true or false (the old 400)" "$thread" "$png_sha" download=maybe
 
 # Another user: a token of the mock issuer for another user of dev/mock-oidc/users.json, through the edge like the owner's. The owner's own
-# request for the same href is the control, so that a failure points at the method and not at the 404.
-owner_sha=$(curl -sS --max-time 60 -H "$id_header" "$base/api/threads/$thread/artifacts/$png_sha" 2>"$tmp/err" | sha256_hex || true)
+# request for the same file is the control, so that a failure points at the method and not at the 404.
+owner_sha=$(read_artifact "$thread" "$png_sha" 2>"$tmp/err" | sha256_hex || true)
 if [ "$owner_sha" = "$png_sha" ]; then
   ok "the owner's request for square.png (the control) is served"
-  code=$(curl -sS --max-time 60 -o /dev/null -w '%{http_code}' -H "$other_header" "$base/api/threads/$thread/artifacts/$png_sha" 2>"$tmp/err" || true)
+  code=$(rpc_file /dev/null -H "$other_header" readArtifact threadId="$thread" sha256="$png_sha" 2>"$tmp/err" || true)
   if [ "$code" = 404 ]; then
-    ok "another user ($other_email) asking for the same href gets a 404"
+    ok "another user ($other_email) asking for the same file gets a not_found (404)"
   else
-    bad "another user ($other_email) asking for the same href got HTTP ${code:-none}, want 404 ($(head -c 300 "$tmp/err"))"
+    bad "another user ($other_email) asking for the same file got ${code:-none}, want 404 ($(head -c 300 "$tmp/err"))"
   fi
-  code=$(curl -sS --max-time 60 -o /dev/null -w '%{http_code}' -H "$other_header" "$base/api/threads/$thread/artifacts/$svg_sha?download=1" 2>"$tmp/err" || true)
+  code=$(rpc_file /dev/null -H "$other_header" readArtifact threadId="$thread" sha256="$svg_sha" download:=true 2>"$tmp/err" || true)
   if [ "$code" = 404 ]; then
-    ok "another user asking for the download of chart.svg gets a 404 too"
+    ok "another user asking for the download of chart.svg gets a not_found (404) too"
   else
-    bad "another user asking for the download of chart.svg got HTTP ${code:-none}, want 404"
+    bad "another user asking for the download of chart.svg got ${code:-none}, want 404"
   fi
 else
   bad "the control failed: the owner's request got SHA-256 '$owner_sha', want $png_sha; so the other user's 404 proves nothing ($(head -c 300 "$tmp/err"))"
 fi
 
-# The same person's other thread: a hash is no capability, the file belongs to the thread in the path.
+# The same person's other thread: a hash is no capability, the file belongs to the thread in the call.
 thread_a=$thread
 thread=$(uuid)
 echo
@@ -568,7 +572,7 @@ case $state in
   done | blocked) ok "the other thread ended $state" ;;
   *) bad "the other thread ended '${state:-unknown}' (after at most ${timeout}s), want done" ;;
 esac
-expect_status 404 "the hash of $thread_a's square.png asked of the person's other thread" "/api/threads/$thread/artifacts/$png_sha"
+expect_status 404 "the hash of $thread_a's square.png asked of the person's other thread" "$thread" "$png_sha"
 
 # --- the model's side ------------------------------------------------------------------------------------------------------------
 echo

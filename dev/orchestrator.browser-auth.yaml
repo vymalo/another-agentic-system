@@ -106,7 +106,7 @@ ui:
 
 # The files agents hand over (ADR 0032, docs/api/config.md): an A2A artifact whose part is a file (adam's `share_file`) is kept in a
 # directory, by the hash of its content, and the log holds only the reference; the API serves it at
-# GET /api/threads/{id}/artifacts/{sha256}. The directory is the named volume `orchestrator-artifacts`, which the
+# the `readArtifact` procedure. The directory is the named volume `orchestrator-artifacts`, which the
 # orchestrator and the `split` workers all mount: the worker that keeps a file and the control plane that serves it must see the
 # same one. (The image makes the directory, owned by its user, so a new volume is writable.) Take `artifacts` out and a file is
 # refused, "the file could not be kept", with the rest of the chat working. `fetchHosts` (none here) would name the hosts a
