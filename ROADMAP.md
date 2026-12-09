@@ -2,7 +2,7 @@
 
 This is the roadmap of another-agentic-system: the orchestrator, the chat and its web app, the deploy chart, the
 compose stack and the releases. It says where this repository is going, what is left, and where you can help.
-*Checked 2026-11-21; agent-team recounted 2026-11-27; per-repository gaps read 2026-11-28.*
+*Checked 2026-11-21; agent-team recounted 2026-11-27; per-repository gaps read 2026-11-28; releases, scenarios and milestone counts read 2026-12-09.*
 
 The other repositories of the family keep their own roadmaps:
 [another-adam-rs](https://github.com/vymalo/another-adam-rs/blob/main/ROADMAP.md),
@@ -41,7 +41,7 @@ judgement, with no count behind it.
 |---|---|---|
 | **LibreChat-grade** | 37% | 13 of the 35 slices of ADR 0067. The chat slices that are not about agents are paused |
 | **Client-agnostic APIs** | about 25% (estimate) | The chat API is about 15%: 0 of the 8 gaps of [sys#336](https://github.com/vymalo/another-agentic-system/issues/336) are closed, and there is no reference client |
-| **Layer 2 (R1)** | about 11% | 2.0 of the 18 must rows of [Layer 2](#layer-2-r1-chat-in-production): A2UI v1.0 is 7 of 7 slices ([sys#380](https://github.com/vymalo/another-agentic-system/issues/380)), and the chat and browser agents run a current adam (one row). Agent-team is 0 of 9 slices ([sys#377](https://github.com/vymalo/another-agentic-system/issues/377)), with 3 begun on 2026-11-27; push 0 of 9 ([sys#384](https://github.com/vymalo/another-agentic-system/issues/384)). Exit criteria: 0 of 11 |
+| **Layer 2 (R1)** | about 11% | 2.0 of the 18 must rows of [Layer 2](#layer-2-r1-chat-in-production): A2UI v1.0 is 7 of 7 slices ([sys#380](https://github.com/vymalo/another-agentic-system/issues/380), closed 2026-11-21), and the chat and browser agents run a current adam (one row). Agent-team is 0 of 9 slices ([sys#377](https://github.com/vymalo/another-agentic-system/issues/377)), with 3 begun on 2026-11-27; push 0 of 9 ([sys#384](https://github.com/vymalo/another-agentic-system/issues/384)). Exit criteria: 0 of 11 |
 
 ## What is missing, incomplete and long
 
@@ -49,7 +49,7 @@ judgement, with no count behind it.
 model, GitHub.com, a real identity provider or a real cluster.**
 
 **Built and proven.** The log, dispatcher, A2A client, share, delete, usage ledger, secret stores and artifact stores.
-Also the chart, backups on kind, and the 37 scenarios of `dev/e2e-all.sh` (green in CI on 2026-11-27). The
+Also the chart, backups on kind, and the 45 scenarios of `dev/e2e-all.sh` (the Coder E2E workflow ran them green on `main` on 2026-12-08). The
 [features table](README.md#features) has every row.
 
 | Missing: not started | What it is | Card |
@@ -72,7 +72,7 @@ Also the chart, backups on kind, and the 37 scenarios of `dev/e2e-all.sh` (green
 | The orchestrator embedded in an application, on SQLite | The SQLite store and a killed application resuming, in CI; local agents and the target builds are not finished (E5) | [sys#382](https://github.com/vymalo/another-agentic-system/issues/382) |
 | The SQL adapters keep their rules in the database | Slices P0 and P1 merged on 2026-11-27; the rest of ADR 0107 is open | ANR-1149 |
 | Retention | Idle threads are erased after 90 days; files, the local journal and the inbox are not swept (ADR 0094) | no card yet |
-| Releases | `v0.10.0` is tagged; its release run (images and chart) was still queued at 00:30Z. No tag has yet run `release.yml` to the end (ADR 0106). Since then, `v0.11.0` to `v0.13.0` were tagged, the last on 2026-12-02 (read from the tags on 2026-12-03) | no card yet |
+| Releases | `release.yml` has run to success on tags: `v0.11.0` to `v0.13.0`, `v0.16.0` to `v0.18.0`, `v0.20.0` to `v0.24.0`, and `v0.30.0`, published 2026-12-08 with its images and chart. It failed on `v0.14.0`, `v0.15.0`, `v0.19.0`, `v0.25.0`, `v0.28.0` and `v0.29.0` (ADR 0106). Read from the releases and the workflow runs on 2026-12-09 | no card yet |
 | Desktop and mobile apps | An unsigned Linux bundle is built in CI; the mobile release has not succeeded | no card yet |
 
 **Needs more time.** The first live run needs a real model, GitHub.com, an identity provider and the owner trying it
@@ -150,7 +150,7 @@ Not planned: diagrams as a UI catalog component (sys#340), and search by meaning
 M1 comes before M2. M4 and M5 run alongside and can start now. Launch needs all four. Each has an epic in this
 repository, which holds the live list of its tickets. M6 to M11 are milestones of capability, not of launch.
 
-| Milestone | Goal | Epic, and progress on 2026-11-21 |
+| Milestone | Goal | Epic, and progress on 2026-12-09 |
 |---|---|---|
 | **M1: A coder that is safe for many people** | In production, one person's run cannot read, change or act on another person's work, or reach the coder's secrets | [sys#273](https://github.com/vymalo/another-agentic-system/issues/273), 5 of 13 tickets closed; here: sys#278 (agree ADR 0064), sys#279 (the person assertion and GitHub linking), sys#280 (prove the whole chain on mocks) |
 | **M2: Usage and limits per person** | Know what each person uses, in model tokens and sandbox time, and refuse a run before it starts when the person is over their limit or has too many runs at once | [sys#274](https://github.com/vymalo/another-agentic-system/issues/274), 4 of 5 closed; left: [sys#282](https://github.com/vymalo/another-agentic-system/issues/282) |
