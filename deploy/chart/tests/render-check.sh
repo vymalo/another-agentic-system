@@ -3616,6 +3616,62 @@ refused_says "server.publicOrigin must be an https origin in its normal form" "s
 refused_says "server.minClientVersion must be one to four dotted numbers" "signing: a version that is not dotted numbers" --set-string server.minClientVersion=v4
 refused_says "lists a client more than once" "signing: a client twice" --set server.publicOrigin=https://api.example.com --set 'auth.signingClients={phone,phone}'
 
+# ---- The web behind an external edge (`web.apiOrigin`, tests/web-external-edge.values.yaml) -----------------------------
+# This chart's edge off, its web on at its own host, the API at another origin whose edge checks the person's DPoP-bound token and
+# stamps the request (`auth.mode: jwt_or_edge`). The web serves the API's origin in /config.json, may connect to it, and admits the
+# deployment's gateway alone; the orchestrator is told the origin the page's proofs are made for.
+ext_values="$chart/tests/web-external-edge.values.yaml"
+ext="-f $bff_values -f $edge_values -f $ext_values"
+web_policy() { doc NetworkPolicy another-agentic-web; }
+render
+check "external edge off (default): no web configuration ConfigMap and no /config.json mount" sh -c "! grep -q 'another-agentic-web-config' '$out' && ! grep -q '/srv/config.json' '$out'"
+check "values.yaml: web.apiOrigin and networkPolicy.webCallers are empty by default" sh -c "grep -qx '  apiOrigin: \"\"' '$chart/values.yaml' && grep -qx '  webCallers: \[\]' '$chart/values.yaml'"
+# shellcheck disable=SC2086 # $ext is a list of -f words, split on purpose
+render $ext
+config_of config.yaml "$cfg"
+check "external edge: the web, its Service and its policy render; this chart's edge, oauth2-proxy and Ingress do not" sh -c "
+  grep -q '^  name: another-agentic-web\$' '$out' && ! grep -q 'another-agentic-edge' '$out' && ! grep -q 'another-agentic-oauth2-proxy' '$out' && ! grep -q '^kind: Ingress\$' '$out'"
+check "external edge: /config.json names the API origin and the redirect sign-in, nothing else" dhas ConfigMap another-agentic-web-config '^    \{"apiOrigin":"https://api\.example\.org","signIn":"redirect"\}$'
+check "external edge: the web mounts it over the image's /config.json" dhas Deployment another-agentic-web '^              mountPath: /srv/config.json$'
+check "external edge: ... from the ConfigMap another-agentic-web-config" dhas Deployment another-agentic-web '^            name: another-agentic-web-config$'
+check "external edge: ... and a new value rolls the pods (checksum/config)" dhas Deployment another-agentic-web 'checksum/config: [0-9a-f]{64}$'
+check "external edge: the web may connect to the issuer's origin and the API's, nothing else" dhas Deployment another-agentic-web '^              value: "https://auth\.example\.org https://api\.example\.org"$'
+check "external edge: the orchestrator verifies DPoP proofs made for the API's origin only" cfg_all '^  dpop:$' '^      - "https://api\.example\.org"$'
+check "external edge: ... exactly one public origin" test "$(grep -Ec '^      - "https://' "$cfg")" -eq 1
+check "external edge: the web's client and scope are told (auth.browser)" cfg_all '^  browser:$' '^    clientId: "another-agentic-web"$'
+check "external edge: the stamp of the platform's edge is read (jwt_or_edge)" cfg_has '^  mode: jwt_or_edge$'
+check "external edge: the page's own host is the public URL" cfg_has '^    publicUrl: "https://chat\.example\.org"$|^  publicUrl: "https://chat\.example\.org"$'
+check "external edge: the web's policy admits the gateway's namespace" dhas NetworkPolicy another-agentic-web 'kubernetes.io/metadata.name: "gateway-system"'
+check "external edge: ... and the labels of its pods" dhas NetworkPolicy another-agentic-web 'gateway.envoyproxy.io/owning-gateway-name: example$'
+check "external edge: ... on the web's port" dhas NetworkPolicy another-agentic-web '^          port: 3000$'
+check "external edge: ... and nothing else: no empty from, no other peer" test "$(web_policy | grep -Ec '^        - (namespaceSelector|podSelector|ipBlock):')" -eq 1
+check "external edge: the orchestrator's API port still admits the platform's edge alone" api_rule_lacks 'gateway-system'
+refused_says "web.apiOrigin needs edge.enabled: false" "external edge: with this chart's edge on" --set auth.browser.enabled=true --set web.apiOrigin=https://api.example.org
+# shellcheck disable=SC2086
+refused_says "web.apiOrigin needs auth.browser.enabled: true" "external edge: without tokens in the browser" $ext --set auth.browser.enabled=false
+# shellcheck disable=SC2086
+refused_says "web.apiOrigin needs web.enabled: true" "external edge: with the web off" $ext --set web.enabled=false
+# shellcheck disable=SC2086
+refused_says "web.apiOrigin must be an https origin in its normal form" "external edge: an http origin" $ext --set web.apiOrigin=http://api.example.org
+# shellcheck disable=SC2086
+refused_says "web.apiOrigin must be an https origin in its normal form" "external edge: an origin with a path" $ext --set web.apiOrigin=https://api.example.org/rpc
+# shellcheck disable=SC2086
+refused_says "web.apiOrigin must be an https origin in its normal form" "external edge: a second origin in the value (it goes into the policy header)" $ext --set 'web.apiOrigin=https://api.example.org https://evil.example'
+# shellcheck disable=SC2086
+refused_says "names https's default port" "external edge: the default port" $ext --set web.apiOrigin=https://api.example.org:443
+# shellcheck disable=SC2086
+refused_says "web.apiOrigin with networkPolicy.enabled needs networkPolicy.webCallers" "external edge: no caller of the web named" $ext --set 'networkPolicy.webCallers=null'
+# shellcheck disable=SC2086
+refused_says "networkPolicy.webCallers[0].matchLabels must be a map of labels" "external edge: a caller of the web with no pod labels" $ext --set-json 'networkPolicy.webCallers=[{"namespace":"gateway-system"}]'
+# shellcheck disable=SC2086
+refused_says "networkPolicy.webCallers[0].namespace must be a Kubernetes namespace name" "external edge: a caller of the web with no namespace" $ext --set-json 'networkPolicy.webCallers=[{"matchLabels":{"app":"gw"}}]'
+refused_says "networkPolicy.webCallers needs web.apiOrigin" "external edge: callers of the web without it" --set-json 'networkPolicy.webCallers=[{"namespace":"gateway-system","matchLabels":{"app":"gw"}}]'
+refused_says "edge.enabled: false needs auth.browser.enabled: false, or web.apiOrigin" "external edge: tokens in the browser with the edge off and no API origin" -f "$bff_values" --set web.enabled=true --set auth.browser.enabled=true
+# The web on with this chart's edge off and no caller of it: its policy admits nothing (`ingress: []`), never every source.
+render -f "$bff_values" --set web.enabled=true
+check "web with the edge off and no web.apiOrigin: the web's policy admits no pod (ingress: [])" dhas NetworkPolicy another-agentic-web '^  ingress: \[\]$'
+check "web with the edge off and no web.apiOrigin: ... and has no rule with an empty from" dlacks NetworkPolicy another-agentic-web 'from:'
+
 # ---- The configuration the binary accepts (ANR-959) ---------------------------------------------------------------------
 # What the chart renders is a file the orchestrator loads: `config-check.sh` writes it out with the
 # Secret volume's files replaced by dummies and runs `--check`. It needs a binary, which this script

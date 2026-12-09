@@ -15,8 +15,8 @@ Included from orchestrator-configmap.yaml, which every render contains, so they 
 {{- if .Values.ingress.enabled -}}
 {{- fail "edge.enabled: false needs ingress.enabled: false: the Ingress sends the host to the edge, which is not rendered, so the host would answer nothing" -}}
 {{- end -}}
-{{- if .Values.auth.browser.enabled -}}
-{{- fail "edge.enabled: false needs auth.browser.enabled: false: the browser's tokens are obtained at the edge's routes (ADR 0054), which are not rendered without it" -}}
+{{- if and .Values.auth.browser.enabled (not .Values.web.apiOrigin) -}}
+{{- fail "edge.enabled: false needs auth.browser.enabled: false, or web.apiOrigin: the browser's tokens are obtained at the edge's routes (ADR 0054), which are not rendered without it, unless web.apiOrigin names the external edge the page calls instead" -}}
 {{- end -}}
 {{- if include "agentic.oauth2Redis" . -}}
 {{- fail "edge.enabled: false needs oauth2Proxy.sessionStore: cookie: the Redis holds oauth2-proxy's sessions, and oauth2-proxy is not rendered without the edge" -}}
@@ -24,6 +24,53 @@ Included from orchestrator-configmap.yaml, which every render contains, so they 
 {{- end -}}
 {{- if and .Values.edge.enabled (not .Values.web.enabled) -}}
 {{- fail "web.enabled: false needs edge.enabled: false: the edge's catch-all routes the browser to this chart's web Service, which is not rendered without it" -}}
+{{- end -}}
+{{- /* The web behind an external edge (`web.apiOrigin`): this chart's edge off, the page on its own host, the API on another origin whose
+       edge (not this chart's) routes the API and answers CORS. The page signs in itself and sends DPoP-bound tokens (ADR 0054), because a
+       cookie of this host never reaches that origin. The value goes into the web's /config.json and its content security policy. */ -}}
+{{- $apiOrigin := default "" .Values.web.apiOrigin -}}
+{{- if not (kindIs "string" $apiOrigin) -}}
+{{- fail (printf "web.apiOrigin must be a string such as https://api.example.com, got %v" $apiOrigin) -}}
+{{- end -}}
+{{- if $apiOrigin -}}
+{{- if not (regexMatch "^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$" $apiOrigin) -}}
+{{- fail (printf "web.apiOrigin must be an https origin in its normal form, such as https://api.example.com: a lower-case host, no path, query, fragment, credentials, quote, space or trailing slash (it goes into the web's content security policy), got %q" $apiOrigin) -}}
+{{- end -}}
+{{- if hasSuffix ":443" $apiOrigin -}}
+{{- fail (printf "web.apiOrigin %q names https's default port, which a browser leaves out of an origin: write it without the port" $apiOrigin) -}}
+{{- end -}}
+{{- if not .Values.web.enabled -}}
+{{- fail "web.apiOrigin needs web.enabled: true: it is the API origin of this chart's web, which is not rendered" -}}
+{{- end -}}
+{{- if .Values.edge.enabled -}}
+{{- fail "web.apiOrigin needs edge.enabled: false: with this chart's edge the API is on the page's own origin. The web behind an external edge turns this chart's edge off" -}}
+{{- end -}}
+{{- if not .Values.auth.browser.enabled -}}
+{{- fail "web.apiOrigin needs auth.browser.enabled: true: a page on another origin than the API has no cookie there, so it signs in itself and sends DPoP-bound tokens (ADR 0054)" -}}
+{{- end -}}
+{{- end -}}
+{{- $webCallers := default list .Values.networkPolicy.webCallers -}}
+{{- if not (kindIs "slice" $webCallers) -}}
+{{- fail (printf "networkPolicy.webCallers must be a list of { namespace, matchLabels }, got %s" (kindOf $webCallers)) -}}
+{{- end -}}
+{{- range $i, $c := $webCallers -}}
+{{- if not (kindIs "map" $c) -}}
+{{- fail (printf "networkPolicy.webCallers[%d] must be a map with namespace and matchLabels, got %s" $i (kindOf $c)) -}}
+{{- end -}}
+{{- $cNS := toString (default "" $c.namespace) -}}
+{{- $cLabels := default dict $c.matchLabels -}}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $cNS) -}}
+{{- fail (printf "networkPolicy.webCallers[%d].namespace must be a Kubernetes namespace name (lower-case letters, digits and -, a letter or a digit at both ends), got %q: a peer with no namespace admits nothing" $i $cNS) -}}
+{{- end -}}
+{{- if or (not (kindIs "map" $cLabels)) (not $cLabels) -}}
+{{- fail (printf "networkPolicy.webCallers[%d].matchLabels must be a map of labels selecting the caller's pods: a peer with no pod selector admits every pod of the namespace" $i) -}}
+{{- end -}}
+{{- end -}}
+{{- if and $webCallers (not $apiOrigin) -}}
+{{- fail "networkPolicy.webCallers needs web.apiOrigin: with this chart's edge on, the web admits that edge alone, and with no web on another host there is no other caller to name" -}}
+{{- end -}}
+{{- if and $apiOrigin .Values.networkPolicy.enabled (not $webCallers) -}}
+{{- fail "web.apiOrigin with networkPolicy.enabled needs networkPolicy.webCallers (a namespace and matchLabels each): with this chart's edge off, the web's policy would admit no pod, and the deployment's ingress or gateway is what serves its host" -}}
 {{- end -}}
 {{- /* `server.publicOrigin`, `server.minClientVersion` and `auth.signingClients` (ADR 0087, docs/api/client-version.md). The orchestrator
        checks the same rules when it reads its file; the render says so first, with the chart's key. */ -}}

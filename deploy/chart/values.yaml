@@ -790,6 +790,13 @@ web:
     tag: sha-4fb4b4d
     pullPolicy: IfNotPresent
   replicas: 1
+  # The web behind an external edge: the origin of the API the page calls, such as https://api.example.com. Empty (the default):
+  # the API is the page's own origin, served by this chart's edge. Set it only with `edge.enabled: false` and `auth.browser.enabled`:
+  # the page then signs in itself and sends DPoP-bound tokens to that origin, whose edge must route `/rpc`, `/public/rpc` and `/api`
+  # to the orchestrator and answer CORS for this host. The web serves it as `apiOrigin` in its `/config.json`, and its content
+  # security policy may connect to it. An https origin, lower case, no path or trailing slash (README.md, "The web behind an
+  # external edge").
+  apiOrigin: ""
   resources:
     requests:
       cpu: 50m
@@ -1395,6 +1402,10 @@ networkPolicy:
   # mode of `auth.mode` (ADR 0119), list only the platform's edge's pods: a stamp is a header, and every caller can write one
   # (ADR 0122). Never an agent here: agents are `agentCallers`.
   callers: []
+  # The pods that reach the web's port when this chart's edge is off (`web.apiOrigin`): the ingress or gateway of the deployment that
+  # serves the web's host. A list of `{ namespace, matchLabels }`, each with both, as `callers`. Required with `web.apiOrigin` and
+  # the policies on, refused without `web.apiOrigin`. With the edge on, the web admits this chart's edge only.
+  webCallers: []
 
 # uid/gid are those of each image: the orchestrator is distroless `nonroot`, the web is `node`, oauth2-proxy
 # and Caddy run as 65532, the adam image as 10001.

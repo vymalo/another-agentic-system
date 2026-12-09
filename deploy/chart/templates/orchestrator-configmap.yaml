@@ -376,7 +376,8 @@ data:
       {{- if include "agentic.browser" . }}
       dpop:
         publicOrigins:
-          - {{ printf "https://%s" .Values.host | quote }}
+          {{- /* Where the page sends its DPoP proofs: this chart's edge on the host, or the external edge's origin (`web.apiOrigin`). */}}
+          - {{ .Values.web.apiOrigin | default (printf "https://%s" .Values.host) | quote }}
         maxAgeSeconds: 60
         futureSkewSeconds: 5
       browser:

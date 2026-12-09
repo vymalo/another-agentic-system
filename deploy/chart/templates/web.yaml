@@ -17,6 +17,21 @@ data:
     {"applinks":{"details":[{"appID":{{ .Values.mobileAppLinks.ios.appId | quote }},"components":[{"/":"/mobile/auth/callback","comment":"another-agentic-system mobile OAuth callback"}]}]}}
 ---
 {{- end }}
+{{- if .Values.web.apiOrigin }}
+# The web behind an external edge (`web.apiOrigin`): the deployment's runtime configuration (web/src/lib/runtime-config.ts, ADR 0047),
+# served at /config.json in place of the image's empty one. The page calls the API at `apiOrigin` and signs in with a redirect to the
+# issuer and back to /auth/callback on its own host. No secret: an origin and a mode.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-config
+  labels:
+    {{- include "agentic.labels" $root | nindent 4 }}
+data:
+  config.json: |
+    {{- dict "apiOrigin" .Values.web.apiOrigin "signIn" "redirect" | toJson | nindent 4 }}
+---
+{{- end }}
 # The chat surface: the web's static export served by Caddy (web/Caddyfile, ADR 0047). It holds no secret and no
 # configuration: the browser talks to the orchestrator through the edge, on the same origin. The image is built with
 # NEXT_PUBLIC_SIGN_IN_PATH=/oauth2/start (a build argument: Next inlines it), so a 401 sends the page to sign in.
@@ -39,6 +54,9 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
       annotations:
+        {{- if .Values.web.apiOrigin }}
+        checksum/config: {{ .Values.web.apiOrigin | sha256sum }}
+        {{- end }}
         {{- if .Values.mobileAppLinks.enabled }}
         checksum/mobile-app-links: {{ printf "%s\n%s" (toJson .Values.mobileAppLinks.android) (toJson .Values.mobileAppLinks.ios) | sha256sum }}
         {{- end }}
@@ -68,10 +86,11 @@ spec:
               add: ["NET_BIND_SERVICE"]
           {{- if include "agentic.browser" . }}
           env:
-            # The web's content security policy lets the page connect to the issuer, which it signs in at (ADR 0054). Caddy reads it
-            # once, when it starts (a new value is a new pod); trusted input of this chart's, checked in templates/_validate.tpl.
+            # The web's content security policy lets the page connect to the issuer, which it signs in at (ADR 0054), and, behind an
+            # external edge, to the API's origin (`web.apiOrigin`). Caddy reads it once, when it starts (a new value is a new pod);
+            # trusted input of this chart's, checked in templates/_validate.tpl.
             - name: WEB_CSP_CONNECT_SRC
-              value: {{ include "agentic.issuerOrigin" . | quote }}
+              value: {{ trim (printf "%s %s" (include "agentic.issuerOrigin" .) .Values.web.apiOrigin) | quote }}
           {{- end }}
           ports:
             - name: http
@@ -111,6 +130,12 @@ spec:
               mountPath: /srv/mobile-app-links
               readOnly: true
             {{- end }}
+            {{- if .Values.web.apiOrigin }}
+            - name: config
+              mountPath: /srv/config.json
+              subPath: config.json
+              readOnly: true
+            {{- end }}
       volumes:
         - name: tmp
           emptyDir:
@@ -122,6 +147,11 @@ spec:
         - name: mobile-app-links
           configMap:
             name: {{ $name }}-mobile-app-links
+        {{- end }}
+        {{- if .Values.web.apiOrigin }}
+        - name: config
+          configMap:
+            name: {{ $name }}-config
         {{- end }}
       {{- include "agentic.placement" . | nindent 6 }}
 ---
