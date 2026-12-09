@@ -176,7 +176,6 @@ These sections of it are not on this page:
 - Share a conversation
 - Files from agents: the artifact store
 - The scenario: an agent hands over a file (`dev/artifact-e2e.sh`)
-- Read the OpenAPI documents
 - kagent: an agent on Kubernetes, over plain A2A
 - What kagent 0.10 is, as far as the orchestrator is concerned
 - What kagent 1.x is, as far as the orchestrator is concerned
