@@ -1,0 +1,17 @@
+# The web behind an external edge (README.md, "The web behind an external edge"), layered over tests/bff-only.values.yaml and
+# tests/edge-stamp.values.yaml: this chart's edge off, its web on at its own host, the API at another origin whose edge (not this
+# chart's) checks the person's DPoP-bound token and stamps the request. render-check.sh asserts the good case and refuses each way
+# of breaking it. Not a deployment's values: every host and namespace here is an example.
+host: chat.example.org
+web:
+  enabled: true
+  apiOrigin: https://api.example.org
+auth:
+  browser:
+    enabled: true
+networkPolicy:
+  # The gateway that serves chat.example.org reaches the web's port; the platform's edge (edge-stamp.values.yaml) the API port.
+  webCallers:
+    - namespace: gateway-system
+      matchLabels:
+        gateway.envoyproxy.io/owning-gateway-name: example

@@ -32,7 +32,8 @@ spec:
 ---
 {{- end }}
 {{- /* The web, and oauth2-proxy: the edge only. With the web off its policy is not rendered; with the edge off, oauth2-proxy's is
-       not either, and the web's (if it is on) admits no pod rather than any. */ -}}
+       not either, and the web's (if it is on) admits `networkPolicy.webCallers` (the web behind an external edge), or no pod at all:
+       `ingress: []`, never a rule with an empty `from`, which would admit every source. */ -}}
 # The web, and oauth2-proxy: the edge only.
 {{- $callers := list }}
 {{- if .Values.web.enabled }}{{ $callers = append $callers "web" }}{{ end }}
@@ -52,6 +53,7 @@ spec:
       {{- include "agentic.selectorLabels" $sel | nindent 6 }}
   policyTypes:
     - Ingress
+  {{- if or $.Values.edge.enabled $.Values.networkPolicy.webCallers }}
   ingress:
     - from:
         {{- if $.Values.edge.enabled }}
@@ -59,11 +61,21 @@ spec:
             matchLabels:
               {{- include "agentic.selectorLabels" $edge | nindent 14 }}
         {{- else }}
-        []
+        {{- range $.Values.networkPolicy.webCallers }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .namespace | quote }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .matchLabels | nindent 14 }}
+        {{- end }}
         {{- end }}
       ports:
         - protocol: TCP
           port: {{ $port }}
+  {{- else }}
+  ingress: []
+  {{- end }}
 ---
 {{- end }}
 {{- $agentPeers := include "agentic.orchestrator.agentPeers" . | trim }}

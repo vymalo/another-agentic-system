@@ -177,6 +177,17 @@ jobs:
           helm lint deploy/chart -f deploy/chart/tests/bff-only.values.yaml
           helm template another-agentic-system deploy/chart --namespace another-agentic-system \
             -f deploy/chart/tests/bff-only.values.yaml > /dev/null
+      # The web behind an external edge (deploy/chart/tests/web-external-edge.values.yaml, over the BFF-only shape and the edge's
+      # stamp): this chart's edge off, its web on with tokens in the browser and the API at another origin. render-check.sh asserts it.
+      - name: helm lint and template with the web behind an external edge
+        env:
+          AGENTIC_SKIP_MOBILE_LINK_FIXTURE: 1
+        run: |
+          helm lint deploy/chart -f deploy/chart/tests/bff-only.values.yaml -f deploy/chart/tests/edge-stamp.values.yaml \
+            -f deploy/chart/tests/web-external-edge.values.yaml
+          helm template another-agentic-system deploy/chart --namespace another-agentic-system \
+            -f deploy/chart/tests/bff-only.values.yaml -f deploy/chart/tests/edge-stamp.values.yaml \
+            -f deploy/chart/tests/web-external-edge.values.yaml > /dev/null
       # oauth2-proxy's sessions in Redis (deploy/chart/tests/redis.values.yaml; with and without a volume): off by default (the cookie
       # store), so these are the renders a deployment gets when it turns it on, after adding the AWS property oauth2_redis_password.
       - name: helm lint and template with oauth2-proxy's sessions in Redis on
