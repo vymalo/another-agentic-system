@@ -13,6 +13,9 @@
  *                 (the desktop app: the system browser and a listener on 127.0.0.1, RFC 8252), or
  *                 `claimed` (the mobile app: an app/universal HTTPS link received from the native shell).
  *   organisation  the name the sign-in screen gives the account ("Sign in with your … account").
+ *   issuer, scope the issuer the page signs in at and the scope it asks for, for a page whose API's edge
+ *                 answers no request without a credential (the web behind an external edge). With
+ *                 `clientId`, they stand for `getPublicAuth`'s answer, which the page then never asks.
  */
 
 export type SignInMode = "redirect" | "loopback" | "claimed";
@@ -22,6 +25,8 @@ export type RuntimeConfig = {
   clientId?: string;
   signIn?: SignInMode;
   organisation?: string;
+  issuer?: string;
+  scope?: string;
 };
 
 export const RUNTIME_CONFIG_PATH = "/config.json";
@@ -45,13 +50,42 @@ export function isApiOrigin(value: unknown): value is string {
 const isClientId = (value: unknown): value is string =>
   typeof value === "string" && /^[\x21-\x7e]{1,200}$/.test(value);
 
+/** An issuer the page may sign in at: https, or http on this machine, with no query, fragment or trailing slash. */
+function isIssuer(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > 300 || value.endsWith("/")) return false;
+  try {
+    const url = new URL(value);
+    return (
+      !url.search &&
+      !url.hash &&
+      !url.username &&
+      !url.password &&
+      (url.protocol === "https:" || (url.protocol === "http:" && isLoopbackHost(url.hostname)))
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Scope names separated by single spaces (RFC 6749 section 3.3), `openid` among them. */
+const isScope = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length <= 500 &&
+  /^[\x21\x23-\x5b\x5d-\x7e]+( [\x21\x23-\x5b\x5d-\x7e]+)*$/.test(value) &&
+  value.split(" ").includes("openid");
+
 /** The keys of a parsed file that are right; the others are dropped. */
 export function parseRuntimeConfig(body: unknown): RuntimeConfig {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return {};
-  const { apiOrigin, clientId, signIn, organisation } = body as Record<string, unknown>;
+  const { apiOrigin, clientId, signIn, organisation, issuer, scope } = body as Record<
+    string,
+    unknown
+  >;
   return {
     ...(isApiOrigin(apiOrigin) ? { apiOrigin } : {}),
     ...(isClientId(clientId) ? { clientId } : {}),
+    ...(isIssuer(issuer) ? { issuer } : {}),
+    ...(isScope(scope) ? { scope } : {}),
     ...(signIn === "redirect" || signIn === "loopback" || signIn === "claimed" ? { signIn } : {}),
     ...(typeof organisation === "string" && organisation.trim() && organisation.length <= 120
       ? { organisation: organisation.trim() }

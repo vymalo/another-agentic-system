@@ -110,13 +110,15 @@ person's token and stamps the request. Set:
 
 Then the chart:
 
-- serves `{"apiOrigin": ..., "signIn": "redirect"}` as the web's `/config.json`, from the ConfigMap `<release>-web-config`;
+- serves the web's `/config.json` from the ConfigMap `<release>-web-config`: `apiOrigin`, `issuer` (`auth.issuer`), `clientId` and
+  `scope` (`auth.browser`), and `signIn: redirect`. The page then signs in without asking the API first;
 - adds the API's origin to the web's content security policy (`WEB_CSP_CONNECT_SRC`, beside the issuer's origin);
 - writes the API's origin as the only `auth.dpop.publicOrigins` of the orchestrator;
 - renders the web's NetworkPolicy with `networkPolicy.webCallers` as its only peers.
 
-The edge must route `/rpc`, `/public/rpc` and `/api` to the orchestrator and answer CORS for the web's host. It must also let
-`POST /public/rpc/procedure.getPublicAuth` through with no credential: the page asks it which issuer to sign in at. With
+The edge must route `/rpc`, `/public/rpc` and `/api` to the orchestrator and answer CORS for the web's host. It need not let any
+request through without a credential: the page reads its issuer from `/config.json`, which needs a web image that reads
+`issuer` and `scope` there (0.31.0 or later). With
 `auth.mode: jwt_or_edge` the orchestrator reads that edge's stamp. The identity provider needs a public client (`auth.browser.clientId`) whose redirect URI is
 `https://<host>/auth/callback`, and must answer CORS for the web's host.
 

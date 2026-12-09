@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { parseRuntimeConfig, setRuntimeConfig } from "@/lib/runtime-config";
 import { serverNowSeconds } from "./clock";
 import { authReady, browserAuth, setBrowserAuth } from "./config";
 
@@ -92,5 +93,61 @@ describe("which kind of deployment this is", () => {
     );
     await authReady();
     expect(serverNowSeconds() - Math.floor(Date.now() / 1000)).toBeGreaterThanOrEqual(89);
+  });
+});
+
+describe("the runtime configuration's sign-in (the web behind an external edge)", () => {
+  const told = {
+    issuer: "https://id.example",
+    clientId: "agentic-web",
+    scope: "openid offline_access",
+  };
+
+  it("is browser mode from /config.json alone when it names the issuer, the client and the scope, and asks nothing", async () => {
+    setBrowserAuth(undefined);
+    setRuntimeConfig({ apiOrigin: "https://api.example", ...told });
+    const fetch = stub(() => new Response("{}", { status: 401 }));
+    expect(await authReady()).toEqual(told);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("asks the orchestrator when /config.json names only part of it", async () => {
+    for (const partial of [
+      { issuer: told.issuer, clientId: told.clientId },
+      { issuer: told.issuer, scope: told.scope },
+      { clientId: told.clientId, scope: told.scope },
+    ]) {
+      setBrowserAuth(undefined);
+      setRuntimeConfig(partial);
+      const fetch = stub(() =>
+        ok({ issuer: "https://other.example", clientId: "web", scope: "openid" }),
+      );
+      expect(await authReady()).toEqual({
+        issuer: "https://other.example",
+        clientId: partial.clientId ?? "web",
+        scope: "openid",
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("keeps only an issuer and a scope it can trust", () => {
+    expect(parseRuntimeConfig({ ...told })).toEqual(told);
+    for (const issuer of [
+      "http://id.example",
+      "javascript:alert(1)",
+      "https://id.example/",
+      "https://id.example?x=1",
+      "https://user:pw@id.example",
+      42,
+    ]) {
+      expect(parseRuntimeConfig({ issuer })).toEqual({});
+    }
+    expect(parseRuntimeConfig({ issuer: "http://127.0.0.1:8088/realms/x" })).toEqual({
+      issuer: "http://127.0.0.1:8088/realms/x",
+    });
+    for (const scope of ["email profile", "openid  email", 'openid "x"', "openid\nemail", ""]) {
+      expect(parseRuntimeConfig({ scope })).toEqual({});
+    }
   });
 });

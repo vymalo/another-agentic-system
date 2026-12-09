@@ -20,7 +20,8 @@ data:
 {{- if .Values.web.apiOrigin }}
 # The web behind an external edge (`web.apiOrigin`): the deployment's runtime configuration (web/src/lib/runtime-config.ts, ADR 0047),
 # served at /config.json in place of the image's empty one. The page calls the API at `apiOrigin` and signs in with a redirect to the
-# issuer and back to /auth/callback on its own host. No secret: an origin and a mode.
+# issuer and back to /auth/callback on its own host. The issuer, the client and the scope are `getPublicAuth`'s answer, which the page
+# then never asks: an external edge answers no request without a credential. No secret: origins, names and a mode.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -29,7 +30,7 @@ metadata:
     {{- include "agentic.labels" $root | nindent 4 }}
 data:
   config.json: |
-    {{- dict "apiOrigin" .Values.web.apiOrigin "signIn" "redirect" | toJson | nindent 4 }}
+    {{- dict "apiOrigin" .Values.web.apiOrigin "signIn" "redirect" "issuer" .Values.auth.issuer "clientId" .Values.auth.browser.clientId "scope" .Values.auth.browser.scope | toJson | nindent 4 }}
 ---
 {{- end }}
 # The chat surface: the web's static export served by Caddy (web/Caddyfile, ADR 0047). It holds no secret and no
@@ -55,7 +56,7 @@ spec:
         {{- end }}
       annotations:
         {{- if .Values.web.apiOrigin }}
-        checksum/config: {{ .Values.web.apiOrigin | sha256sum }}
+        checksum/config: {{ printf "%s\n%s\n%s\n%s" .Values.web.apiOrigin .Values.auth.issuer .Values.auth.browser.clientId .Values.auth.browser.scope | sha256sum }}
         {{- end }}
         {{- if .Values.mobileAppLinks.enabled }}
         checksum/mobile-app-links: {{ printf "%s\n%s" (toJson .Values.mobileAppLinks.android) (toJson .Values.mobileAppLinks.ios) | sha256sum }}

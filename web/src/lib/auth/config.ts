@@ -9,6 +9,8 @@ import type { BrowserAuthConfig } from "./types";
  * the web sign in itself (browser mode), and 404 when it does not (edge mode: the cookie of
  * oauth2-proxy, as before). A network error is edge mode too. It is asked at the API's origin, which the
  * runtime configuration names when the page is not served by the API's edge (the desktop app).
+ * A runtime configuration that names the issuer, the client and the scope is that answer, and nothing is
+ * asked: the web behind an external edge, which answers no request without a credential.
  */
 
 export const AUTH_CONFIG_PATH = "/public/rpc/procedure.getPublicAuth";
@@ -64,6 +66,9 @@ function settle(next: BrowserAuthConfig | null) {
 async function load(): Promise<BrowserAuthConfig | null> {
   try {
     const runtime = await runtimeReady();
+    if (runtime.issuer && runtime.clientId && runtime.scope && isUsableIssuer(runtime.issuer)) {
+      return settle({ issuer: runtime.issuer, clientId: runtime.clientId, scope: runtime.scope });
+    }
     const { data } = await asker.calls.getPublicAuth({});
     return settle(data ? parse(data, runtime.clientId) : null);
   } catch {

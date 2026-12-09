@@ -3631,7 +3631,7 @@ render $ext
 config_of config.yaml "$cfg"
 check "external edge: the web, its Service and its policy render; this chart's edge, oauth2-proxy and Ingress do not" sh -c "
   grep -q '^  name: another-agentic-web\$' '$out' && ! grep -q 'another-agentic-edge' '$out' && ! grep -q 'another-agentic-oauth2-proxy' '$out' && ! grep -q '^kind: Ingress\$' '$out'"
-check "external edge: /config.json names the API origin and the redirect sign-in, nothing else" dhas ConfigMap another-agentic-web-config '^    \{"apiOrigin":"https://api\.example\.org","signIn":"redirect"\}$'
+check "external edge: /config.json names the API origin, the issuer, the web's client and scope, and the redirect sign-in, nothing else" dhas ConfigMap another-agentic-web-config '^    \{"apiOrigin":"https://api\.example\.org","clientId":"another-agentic-web","issuer":"https://auth\.example\.org/realms/example","scope":"openid email profile offline_access","signIn":"redirect"\}$'
 check "external edge: the web mounts it over the image's /config.json" dhas Deployment another-agentic-web '^              mountPath: /srv/config.json$'
 check "external edge: ... from the ConfigMap another-agentic-web-config" dhas Deployment another-agentic-web '^            name: another-agentic-web-config$'
 check "external edge: ... and a new value rolls the pods (checksum/config)" dhas Deployment another-agentic-web 'checksum/config: [0-9a-f]{64}$'
