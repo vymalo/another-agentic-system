@@ -14,6 +14,7 @@
 //! | the reasoning `R` whole, when its stream ends | `Reasoning`, bounded by `MAX_REASONING_BYTES` | `Task("a2a:<run>:reasoning:R")` |
 //! | a step | `Step`, its id `<run>/<step id>` | `Turn("<run>:step:<step id>:<state>")` |
 //! | the run waits on a `questions/v1` set | `QuestionsAsked`, **before** the `input_required` status, once per `ask_id` | `Task("a2a:<run>:questions:<ask id>")` |
+//! | a model call's usage report (`usage/v1`): its model, tokens and window | `Usage(Call)`, its step `<run>/<step id>`; a report that fails the door is `UsageRejected` | `Task("a2a:<run>:usage:<call>")`, `Turn("<run>:usage-rejected")` |
 //!
 //! A run that waits (a question, or a hook's approval) is `input_required` with the question as its
 //! words; a set of questions is read as `orch-a2a-mapping` reads an A2A agent's (`QuestionsAskedData::from_value`, which
@@ -23,13 +24,14 @@
 use std::collections::VecDeque;
 
 use adam_engine::adam_runtime::{
-    RunEvent, StepEvent, StepKind as EngineStepKind, StepState as EngineStepState,
+    RunEvent, StepEvent, StepKind as EngineStepKind, StepState as EngineStepState, UsageEvent,
 };
 use adam_engine::{EngineEvent, RunEvents, RunInfo, RunState};
 use futures::StreamExt as _;
 use orch_core::{
     AgentTaskState, AgentUpdate, LiveChunk, LiveEnd, LiveKind, MessagePurpose, QuestionsAskedData,
-    StepKind, StepOutput, StepReport, StepState, bound_reasoning,
+    StepKind, StepOutput, StepReport, StepState, TokenCounts, UsageCall, UsageUpdate,
+    bound_reasoning,
 };
 use orch_ports::{AgentEnvelope, AgentError, AgentStream, IdemKey};
 
@@ -255,6 +257,52 @@ pub(crate) fn step(run: &str, conversation: &str, step: StepEvent) -> AgentEnvel
             error: output.error,
         }),
     }));
+    env
+}
+
+/// A model call's usage report as the port reports it, under the key the A2A mapping gives the same
+/// call (`a2a:<run>:usage:<call>`), its step made the run's own. The report goes through the core's
+/// door here, as the A2A mapping parses it: a billing id that is no label is left out, never a
+/// reason to drop the call; a report that still fails is `UsageRejected`.
+pub(crate) fn usage(run: &str, conversation: &str, usage: UsageEvent) -> AgentEnvelope {
+    let tokens = TokenCounts {
+        input_tokens: usage.usage.input_tokens,
+        output_tokens: usage.usage.output_tokens,
+        total_tokens: usage
+            .usage
+            .input_tokens
+            .saturating_add(usage.usage.output_tokens),
+        reasoning_tokens: usage.usage.reasoning_tokens,
+        cached_input_tokens: usage.usage.cached_input_tokens,
+        cache_write_input_tokens: usage.usage.cache_write_input_tokens,
+    };
+    let mut call = UsageCall {
+        task: run.to_owned(),
+        call: usage.call,
+        step: usage.step.map(|step| format!("{run}/{step}")),
+        provider: usage.provider,
+        model: usage.model,
+        tokens,
+        context_window: usage.context_window,
+        billing_id: usage.usage.billing_id,
+        // The engine's report at the pinned adam-rs names no response id.
+        response_id: None,
+    };
+    if call.billing_id.is_some() && call.check().is_err() {
+        call.billing_id = None;
+    }
+    let (key, update) = match call.check() {
+        Ok(()) => (
+            IdemKey::Task(format!("a2a:{run}:usage:{}", call.call)),
+            AgentUpdate::Usage(UsageUpdate::Call(call)),
+        ),
+        Err(why) => (
+            IdemKey::Turn(format!("{run}:usage-rejected")),
+            AgentUpdate::UsageRejected(why),
+        ),
+    };
+    let mut env = envelope(run, conversation, key);
+    env.update = Some(update);
     env
 }
 
@@ -502,6 +550,11 @@ impl Follow {
                 let env = step(&self.run, &self.conversation, event);
                 self.push(env);
             }
+            EngineEvent::Live(RunEvent::Usage(report)) => {
+                self.works();
+                let env = usage(&self.run, &self.conversation, report);
+                self.push(env);
+            }
             EngineEvent::Behind { .. } => {
                 // Pieces were lost: no stream open now is known whole.
                 if let Some(reply) = self.reply.as_mut() {
@@ -517,8 +570,8 @@ impl Follow {
                 }
             }
             EngineEvent::Ended(info) => self.state(&info),
-            // Usage, artifacts, progress, the resource report and an answered approval say nothing
-            // the port carries for a local agent yet.
+            // Artifacts, progress, the resource report and an answered approval say nothing the port
+            // carries for a local agent yet.
             _ => {}
         }
     }
