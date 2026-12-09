@@ -44,8 +44,12 @@ sh tools/scan-image.sh IMAGE.tar|REF         # (also in CI, before each image is
 sh tools/check-private-names.sh           # (also in CI) no tracked file names a private repository or its org
 sh deploy/chart/tests/render-check.sh     # needs helm: the chart's guarantees on its render and its refusals (also in CI, deploy.yml)
 cargo deny --manifest-path orchestrator/Cargo.toml check   # licences, advisories, bans, sources (orchestrator/deny.toml; also in CI)
+(cd orchestrator && cargo nextest run --workspace --locked --profile ci)   # what the `test` job of orchestrator.yml runs (cargo install cargo-nextest --locked); needs the services of that job for the database, S3 and OpenBao cases
+(cd orchestrator && cargo test --doc --workspace --locked)                 # doctests: nextest does not run them, so CI has a step for them
 git config core.hooksPath .githooks       # once per clone: local Conventional Commits hook
 ```
+
+`orchestrator.yml` runs the workspace tests with cargo-nextest (profile `ci` in `orchestrator/.config/nextest.toml`: no retries, every failure reported). nextest starts one process per test. A test that must not run beside another goes in a nextest test group of one thread in that file (today: the `the_sessions_mock_*` cases of `orch-e2e`). The `pooler` job runs as five legs in parallel: four each run a quarter of `orch-e2e` (`--partition count:N/4`), and `rest` runs the other pooler suites with `cargo test`. Each leg starts its own Postgres and PgBouncer.
 
 ## Commits
 
