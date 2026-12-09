@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.32.0](https://github.com/vymalo/another-agentic-system/compare/v0.31.0...v0.32.0) (2026-12-09)
+
+
+### Features
+
+* **agent-adam:** pass the engine's usage report on as usage/v1 ([#938](https://github.com/vymalo/another-agentic-system/issues/938)) ([f3338c5](https://github.com/vymalo/another-agentic-system/commit/f3338c50347fe6c1518da2d624de62d141b54d9a))
+
+
+### Chores
+
+* **deploy:** bump web to sha-ebc13f0 ([b01cfd0](https://github.com/vymalo/another-agentic-system/commit/b01cfd00467c7c1ec7c4f0c7f9f0fc4df67cb40b))
+
 ## [0.31.0](https://github.com/vymalo/another-agentic-system/compare/v0.30.0...v0.31.0) (2026-12-09)
 
 
