@@ -319,6 +319,8 @@ pub struct CloudAgents {
     /// The platform's agent form of each kind a person may make, at least one. The orchestrator sets
     /// `name`, `owner`, `account`, `suspend`, `title`, `description`, `tags`, `model` and the folder's
     /// `instructions.md`; the rest (the kind, the audience, the access tier) is the deployment's.
+    /// **Every form carries `idleTimeout`** (ADR 0132): a string such as `10m`, `^[1-9][0-9]*[smh]$`,
+    /// from `1m` to `24h`. It is passed to the platform unchanged and a person's input never sets it.
     #[schemars(length(min = 1, max = 2))]
     pub forms: BTreeMap<CloudAgentKindName, serde_json::Map<String, serde_json::Value>>,
     /// The models a form may name, in the order the app lists them, 1 to 32.

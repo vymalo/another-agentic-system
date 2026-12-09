@@ -2357,6 +2357,22 @@ impl Checker<'_> {
                      tags and model: leave it out",
                 );
             }
+            // ADR 0132: a cloud agent always sleeps when idle. The deployment's form carries the
+            // platform's `spec.scaling.idleTimeout`, and a person's input can neither set nor remove it.
+            match form.get("idleTimeout") {
+                None => self.invalid(
+                    format!("{at}.idleTimeout"),
+                    "required: a cloud agent always sleeps when idle (for example 10m)",
+                ),
+                Some(value) => {
+                    if !value.as_str().is_some_and(idle_timeout_ok) {
+                        self.invalid(
+                            format!("{at}.idleTimeout"),
+                            "expected a string of digits and one of s, m or h (for example 10m), from 1m to 24h",
+                        );
+                    }
+                }
+            }
             let declared = form
                 .get("agent")
                 .and_then(|a| a.get("kind"))
@@ -3626,6 +3642,31 @@ fn is_authority(host: &str) -> bool {
         None => true,
         Some(port) => !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()),
     }
+}
+
+/// The platform's own bounds for `spec.scaling.idleTimeout`: `^[1-9][0-9]*[smh]$`, from 1 minute to 24
+/// hours inclusive.
+fn idle_timeout_ok(text: &str) -> bool {
+    let Some(unit) = text.chars().last() else {
+        return false;
+    };
+    let digits = &text[..text.len() - unit.len_utf8()];
+    if !digits.bytes().all(|b| b.is_ascii_digit()) || digits.starts_with('0') || digits.is_empty() {
+        return false;
+    }
+    let per = match unit {
+        's' => 1,
+        'm' => 60,
+        'h' => 3600,
+        _ => return false,
+    };
+    // More than 18 digits cannot be within 24 h, and would overflow.
+    digits.len() <= 18
+        && digits
+            .parse::<u64>()
+            .ok()
+            .and_then(|n| n.checked_mul(per))
+            .is_some_and(|secs| (60..=86_400).contains(&secs))
 }
 
 #[cfg(test)]
