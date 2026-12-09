@@ -72,7 +72,7 @@ dev/export-thread.sh <thread-id>              # writes thread-<thread-id>.json h
 dev/export-thread.sh <thread-id> chat.json    # or name the file ("-" writes it to stdout)
 ```
 
-The file is the answer of the `exportThread` procedure of [`orchestrator/schema/chat/files.cstack`](../orchestrator/schema/chat/files.cstack) (ADR 0133: the orchestrator serves no plain route for it), a stream of file frames that the script reads as JSON and joins into the document.
+The file is the answer of the `exportThread` procedure of [`orchestrator/schema/chat/files.cstack`](../orchestrator/schema/chat/files.cstack); ADR 0133 removed its plain route. That answer is a stream of file frames, which the script reads as JSON and joins into the document.
 It is a versioned document (`format` `another-agentic-system/thread-export`, `version` 1). It holds the thread and its **full job**
 (the gate, the attempt, the pushed commit, what each check said). It holds the agent binding too, and **every event of the log in order**.
 Those events are your messages, every agent status and artifact, the check, CI and verifier results, each rework and the state changes. Everything the chat and its panel draw is drawn from that log.
