@@ -155,8 +155,7 @@ Running an agent and following a thread live, its history, and an agent's capabi
 
 ## Files
 
-This covers the export, the files an agent handed over, and a person's own files. A file leaves as a stream of `FileFrame`. It comes
-in as `Bytes`. Schema: [`chat/files.cstack`](../../orchestrator/schema/chat/files.cstack).
+This covers the export, the files an agent handed over, and a person's own files. A file leaves as a stream of `FileFrame`. It comes in as `Bytes`. Schema: [`chat/files.cstack`](../../orchestrator/schema/chat/files.cstack).
 
 | Procedure | Kind | What it does | Arguments | Result |
 |---|---|---|---|---|
