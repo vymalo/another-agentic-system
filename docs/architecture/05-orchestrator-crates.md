@@ -4,7 +4,7 @@ sidebarTitle: "5 · Crates: core and edge"
 
 # Orchestrator crates: core, ports, app and surfaces
 
-This page lists the crates of the orchestrator that hold its logic and its edge: the pure core, the ports, the application service, the surfaces, authentication and the AG-UI projection.
+This page lists the crates that hold the orchestrator's logic and its edge. They are the pure core, the ports, the application service, the surfaces, authentication and the AG-UI projection.
 The adapters and the tooling are on [the next page](05-orchestrator-adapters.md).
 The workspace in `orchestrator/` has 48 library crates in `crates/` and one binary in `bin/orchestrator`.
 Each crate has a `README.md` next to its `Cargo.toml`.
