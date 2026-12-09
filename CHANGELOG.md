@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.31.0](https://github.com/vymalo/another-agentic-system/compare/v0.30.0...v0.31.0) (2026-12-09)
+
+
+### Features
+
+* **core:** cloud agent form and ports, and a cloudAgents section, off and unlimited by default ([#933](https://github.com/vymalo/another-agentic-system/issues/933)) ([bb8ff42](https://github.com/vymalo/another-agentic-system/commit/bb8ff42f83da251a8b20d9b652e1832936c873a5))
+* serve the web behind an external edge ([#939](https://github.com/vymalo/another-agentic-system/issues/939)) ([ebc13f0](https://github.com/vymalo/another-agentic-system/commit/ebc13f024094b5a4b0006498a2f8571964f861d1))
+
+
+### Bug Fixes
+
+* **chart:** render the provisioner without the chart's own model ([#931](https://github.com/vymalo/another-agentic-system/issues/931)) ([7aba5f6](https://github.com/vymalo/another-agentic-system/commit/7aba5f6e725e76261e50b2b6893272a523033e69))
+
+
+### Documentation
+
+* **architecture:** list ADR 0131, a person's own cloud agents through the orchestrator ([#932](https://github.com/vymalo/another-agentic-system/issues/932)) ([75ea81e](https://github.com/vymalo/another-agentic-system/commit/75ea81eba4fa302e55f6bd38d8a73e247eb226ca))
+* refresh ROADMAP.md to the 2026-12-09 state, drop a dangling dev/README.md entry ([#937](https://github.com/vymalo/another-agentic-system/issues/937)) ([f7c7c68](https://github.com/vymalo/another-agentic-system/commit/f7c7c68dc946e845dc02291cca7b86d314f7555b))
+
+
+### Tests
+
+* **e2e:** read a given-up reasoning from the id the log said it under ([#936](https://github.com/vymalo/another-agentic-system/issues/936)) ([36a44fd](https://github.com/vymalo/another-agentic-system/commit/36a44fd81e4e90664d0e7fd2fdca4df200d612b5)), closes [#417](https://github.com/vymalo/another-agentic-system/issues/417)
+* use a neutral currency in fixtures ([#929](https://github.com/vymalo/another-agentic-system/issues/929)) ([4fb4b4d](https://github.com/vymalo/another-agentic-system/commit/4fb4b4d06809a85b63d3489876cc2a833dd927ca))
+
+
+### Continuous Integration
+
+* **docs-site:** move upload-pages-artifact to v5, off Node 20 ([#934](https://github.com/vymalo/another-agentic-system/issues/934)) ([db26e6f](https://github.com/vymalo/another-agentic-system/commit/db26e6fa81f00359cb7a30902cb43750e3880fea))
+* pin rust-cache and pnpm/action-setup to peeled release commits ([#935](https://github.com/vymalo/another-agentic-system/issues/935)) ([0f4b849](https://github.com/vymalo/another-agentic-system/commit/0f4b849239db4a16b7a9d1863965660b9453a985))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-0f4b849 ([7f44380](https://github.com/vymalo/another-agentic-system/commit/7f44380f0a004b91be37322c0675002f9c343066))
+* **deploy:** bump orchestrator to sha-36a44fd ([adf9a0c](https://github.com/vymalo/another-agentic-system/commit/adf9a0c5b79b01ceb97a549cf8d29d025ff29704))
+* **deploy:** bump orchestrator to sha-4fb4b4d ([202ec68](https://github.com/vymalo/another-agentic-system/commit/202ec6858f34eeba5b230e2c67990a9ab62772a4))
+* **deploy:** bump orchestrator to sha-bb8ff42 ([51d04b8](https://github.com/vymalo/another-agentic-system/commit/51d04b8e1efd94d0be8c8f9e66638ad27f0f620c))
+* **deploy:** bump orchestrator to sha-fb1ad48 ([5efa789](https://github.com/vymalo/another-agentic-system/commit/5efa7893d3d2a16994d6d3a624c75cd9071fba4d))
+* **deploy:** bump web to sha-4fb4b4d ([31378c9](https://github.com/vymalo/another-agentic-system/commit/31378c9f9c4e911ddc9e6450e17851d03b5e91c6))
+
 ## [0.30.0](https://github.com/vymalo/another-agentic-system/compare/v0.29.2...v0.30.0) (2026-12-08)
 
 
