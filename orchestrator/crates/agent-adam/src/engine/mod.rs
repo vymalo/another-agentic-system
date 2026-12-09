@@ -3,7 +3,7 @@
 //!
 //! | Port | Engine |
 //! |---|---|
-//! | `read_card` | the card the application describes: its models, the input it takes; `steer/v1`, `text-stream/v1`, `steps/v1` |
+//! | `read_card` | the card the application describes: its models, the input it takes; `steer/v1`, `text-stream/v1`, `steps/v1`, `questions/v1`, `usage/v1` |
 //! | `send_stream` | `send` into the conversation (the engine decides: a new run, a continuation, or the answer to a waiting run), then `events` of the run |
 //! | `send_stream` of the answer to a question set (`questions/v1`) | `answer_questions_with_files` of the run the task names, typed (no A2A part), then `events` of the run |
 //! | `send_stream` with `steer` | `steer` of the running task, answered with its `working` status |
@@ -488,6 +488,7 @@ impl AgentClient for EngineAgentClient {
             KnownExtension::TextStream,
             KnownExtension::Steps,
             KnownExtension::Questions,
+            KnownExtension::Usage,
         ]);
         if !inner.input_modes.is_empty() {
             extensions.insert(KnownExtension::FileRefs);

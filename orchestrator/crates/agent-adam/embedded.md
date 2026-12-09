@@ -87,8 +87,13 @@ How it maps the port onto the engine:
   session, a reasoning effort and a model the card does not list. The client never passes on a failed run's words
   (the engine's `error`). It maps an engine error by its class, with fixed words. A shut-down engine is
   `Unreachable`.
-* **Not carried yet**: `usage/v1` reports, artifacts (files and A2UI surfaces), the resource report.
-* **Live only.** Steps, live text and reasoning are the engine's live events. A run can move on while no stream
+* **`usage/v1`**: each model call's report becomes a `Usage(Call)` envelope under the A2A mapping's key,
+  `a2a:<run>:usage:<call>`. It names the model that served the call, its tokens and its window. So the log, the AG-UI
+  `vymalo.usage` event and the run's accounting name the model a pick bound, not the agent's own. The card lists
+  `usage/v1`. A report the core's door refuses is `UsageRejected`. The client drops a billing id that is no label, as
+  the A2A mapping does.
+* **Not carried yet**: a task's usage totals, artifacts (files and A2UI surfaces), the resource report.
+* **Live only.** Steps, live text, reasoning and usage reports are the engine's live events. A run can move on while no stream
   follows it: the application restarted, and the dispatcher has not re-attached yet. Then `get_task` reads back its
   state and its answer, not those events. The engine offers no history of a run's steps.
 * **Reasoning needs the model client to ask for it.** With `adam-model-responses`, the application builds its client

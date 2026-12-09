@@ -1,6 +1,7 @@
 //! The embedded build (ADR 0076 decision 5): `EngineAgentClient` over an `adam_engine::Engine` on adam's
 //! SQLite store, with adam's scripted model (`adam_model::MockModel`). A message's reasoning and answer
-//! reach the envelopes the A2A mapping gives a remote agent's, a picked model reaches the model, a host
+//! reach the envelopes the A2A mapping gives a remote agent's, a picked model reaches the model and its
+//! usage report names it, a host
 //! tool is called with the root run, an approval waits for the person and is answered by the next
 //! message, a waiting run is cancelled, and what the agent does not take is refused, never dropped.
 #![cfg(feature = "embedded")]
@@ -28,7 +29,7 @@ use orch_agent_adam::{
 };
 use orch_core::{
     AgentId, AgentTaskState, AgentUpdate, Classify as _, ErrorClass, KnownExtension, LiveEnd,
-    LiveKind, MessagePurpose, ModelPick, ReasoningEffort, StepState, ThreadId,
+    LiveKind, MessagePurpose, ModelPick, ReasoningEffort, StepState, ThreadId, UsageUpdate,
 };
 use orch_ports::{
     AgentClient as _, AgentEndpoint, AgentEnvelope, AgentError, IdemKey, SendContent, SendRequest,
@@ -150,6 +151,10 @@ async fn the_card_lists_the_models_and_what_the_engine_takes() {
     assert!(card.offers(KnownExtension::Steer));
     assert!(card.offers(KnownExtension::TextStream));
     assert!(
+        card.offers(KnownExtension::Usage),
+        "each model call is reported"
+    );
+    assert!(
         !card.offers(KnownExtension::FileRefs),
         "no input mode given"
     );
@@ -263,6 +268,24 @@ async fn reasoning_and_the_answer_reach_the_envelopes_of_a_remote_agent_and_the_
             tier: None,
         })
     );
+
+    // the model call is reported with the model that served it, under the A2A mapping's key, before the end
+    let (at, call) = envelopes
+        .iter()
+        .enumerate()
+        .find_map(|(at, e)| match &e.update {
+            Some(AgentUpdate::Usage(UsageUpdate::Call(call))) => Some((at, call)),
+            _ => None,
+        })
+        .expect("the call's usage report");
+    assert_eq!(call.model, "fast", "the picked model, not the agent's own");
+    assert_eq!(call.task, run);
+    assert_eq!(call.step, None, "the agent's own call");
+    assert_eq!(
+        envelopes[at].key,
+        IdemKey::Task(format!("a2a:{run}:usage:{}", call.call))
+    );
+    assert!(at < envelopes.len() - 1);
 
     // a poll says the same end
     let handle = TaskHandle {
