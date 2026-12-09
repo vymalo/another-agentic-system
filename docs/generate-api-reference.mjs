@@ -62,6 +62,15 @@ const WHAT = {
   getThreadHistory: "Reads a page of a thread's history.",
   getSharedThreadHistory: "Reads a page of a shared thread's history.",
   getAgentCapabilities: "Reads what an agent can do.",
+  exportThread: "Streams a thread as one JSON file: its job, binding and whole log.",
+  readArtifact: "Streams a file an agent handed over to a thread the person may read.",
+  readSharedArtifact: "Streams a file of a thread shared with the signed-in person.",
+  uploadAttachment: "Keeps a file the person sends to one of their threads, and returns its reference.",
+  uploadFile: "Keeps a file the person attaches to a message, and returns its id.",
+  readFile: "Streams one of the person's own files.",
+  deleteFile: "Deletes one of the person's own files.",
+  deleteThreadFiles: "Deletes every file the person put in a thread.",
+  readPublicSharedArtifact: "Streams a file of a thread shared with a public link.",
   getPublicAuth: "Reads where a browser signs in: issuer, client id and scope.",
   getPublicSharedThread: "Reads a thread shared with a public link.",
   getPublicSharedThreadHistory: "Reads a page of the history of a thread shared with a public link.",
@@ -79,6 +88,7 @@ const GROUPS = {
   "chat/threads.cstack": ["Threads", "Threads and what a person does to them, and the search over them."],
   "chat/sharing.cstack": ["Sharing", "Sharing a thread by a link that can be revoked, and reading a thread shared with you."],
   "chat/agui.cstack": ["AG-UI", "Running an agent and following a thread live, its history, and an agent's capabilities."],
+  "chat/files.cstack": ["Files", "The export, the files an agent handed over, and a person's own files: a file leaves as a stream of `FileFrame` and comes in as `Bytes`."],
   "public.cstack": ["Without sign-in", "Called at `/public/rpc/procedure.<name>`, with no identity."],
 };
 
@@ -155,11 +165,14 @@ contract: they hold every type, and this page lists the procedures only. The orc
 - **Errors.** A refusal is an error of the status class the handler answered; the [\`orch-rpc\` README](../../orchestrator/crates/rpc/README.md)
   has the mapping.
 
-These routes stay plain HTTP and are not procedures: \`/healthz\`, \`/readyz\`, the OAuth callback and client metadata,
-\`GET /api/threads/{threadId}/export\`, the three artifact downloads and \`POST /api/threads/{threadId}/attachments\`
-([\`attachments.md\`](attachments.md)).
+A file is a procedure too ([ADR 0133](../architecture/09-architecture-decisions.md)). A file in an answer (the export, a kept file) is a
+stream of \`FileFrame\` items: a \`head\` with the type, the name and the size, then \`data\` pieces, or one \`redirect\`. A file in a call
+(an upload) is the argument \`data\`, of type \`Bytes\`: send the call as CBOR, because JSON writes \`Bytes\` as an array of integers.
+The pages [\`attachments.md\`](attachments.md) and [\`files.md\`](files.md) have the contract.
 
-A person's own files are plain HTTP too: \`/api/files/\` ([\`files.md\`](files.md)).
+The orchestrator serves no other API. These routes stay plain HTTP because none of them is a call: \`/healthz\`, \`/readyz\` and \`/metrics\`
+(a prober or a scraper), the OAuth callback and the client metadata document (a browser and an authorization server open them),
+\`/.well-known/api-catalog\` (discovery), \`/webhooks/*\` (a forge or a CI system calls them) and \`/mcp\` (MCP).
 
 ${body.trimEnd()}
 `;

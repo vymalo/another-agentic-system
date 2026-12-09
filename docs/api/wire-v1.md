@@ -68,11 +68,10 @@ One row is one route pattern, or one group of procedures. "Standard" is what a t
 
 | Endpoint | Today | Standard, kept | Target for first-party clients |
 |---|---|---|---|
-| `POST /rpc/procedure.<name>` (48 procedures) | JSON, CBOR and compact keys in; the same out; streams as a CBOR sequence | JSON in, JSON out; a stream as SSE with JSON items, which CrateStack 0.23.1 serves for subscriptions only (a gap to close) | the compact signed wire in, verified by a trusted edge or in process; CBOR, CBOR sequence or the answer form out |
-| `POST /public/rpc/procedure.<name>` (4 procedures) | the same, no sign-in | JSON | plain CBOR in, since a reader with no account holds no key; CBOR out |
-| `GET /api/threads/{threadId}/artifacts/{sha256}` and the two shared forms | the bytes, or a redirect to a presigned URL | the bytes or the redirect | the key arrives in the event; a new procedure answers a presigned URL |
-| `POST /api/threads/{threadId}/attachments`, `POST` and `DELETE /api/files/{threadId}`, `GET` and `DELETE /api/files/{threadId}/{sha256}` | raw bytes in, JSON out | raw bytes in, JSON out | a presigned `PUT` for the bytes, then the key in a procedure; answers in CBOR |
-| `GET /api/threads/{threadId}/export` | a JSON or Markdown file | the file | the file: a document a person saves is content, not a wire format |
+| `POST /rpc/procedure.<name>` (56 procedures) | JSON, CBOR and compact keys in; the same out; streams as a CBOR sequence | JSON in, JSON out; a stream as SSE with JSON items, which CrateStack 0.23.1 serves for subscriptions only (a gap to close) | the compact signed wire in, verified by a trusted edge or in process; CBOR, CBOR sequence or the answer form out |
+| `POST /public/rpc/procedure.<name>` (5 procedures) | the same, no sign-in | JSON | plain CBOR in, since a reader with no account holds no key; CBOR out |
+| `readArtifact`, `readSharedArtifact`, `readPublicSharedArtifact`, `readFile` and `exportThread` (procedures since 0.33, [ADR 0133](../architecture/09-architecture-decisions.md)) | a stream of `FileFrame` over `application/cbor-seq`: a head, then the pieces, or a redirect to a presigned URL | the same (CrateStack's stream form) | the same; the key arrives in the event |
+| `uploadAttachment`, `uploadFile`, `deleteFile`, `deleteThreadFiles` (procedures since 0.33) | the file as `Bytes` in a CBOR call, JSON out | the same | a presigned `PUT` for the bytes, then the key in a procedure; answers in CBOR |
 | Thread tools, on the agents' listener | MCP JSON-RPC in JSON, with a detached `Request-Signature` | MCP over Streamable HTTP, for an agent that is not ours | MCP over the compact signed wire, inner type CBOR, signed by the agent's leaf |
 | The credential broker's four routes, on its internal listener | JSON in and out | none: only first-party callers | plain CBOR or the compact signed wire in; CBOR out |
 | `POST /webhooks/ci`, `POST /webhooks/github` | JSON, signed by HMAC | the provider's format | standards-bound: unchanged |

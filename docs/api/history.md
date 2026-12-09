@@ -23,7 +23,7 @@ with the small facts about everything before it that the screen needs at once. T
 Authorisation and the 404 that is one answer for every way a thread or a link does not work are those of the connect routes
 ([`agui.md`](agui/connect-binding.md#connect-binding), [Reading a shared thread](agui/reading-a-shared-thread.md#reading-a-shared-thread)).
 
-The `href` of a kept file in a page, and in its `carry.files`, is the route its reader reads the file by: the owner's `/api/threads/{id}/artifacts/{sha256}` on `getThreadHistory`, and the link's own
+The `href` of a kept file in a page, and in its `carry.files`, is the reference its reader reads the file by (a file is read with a procedure of its kind, `readArtifact` and its two siblings, [ADR 0133](../architecture/09-architecture-decisions.md); the path is not served): the owner's `/api/threads/{id}/artifacts/{sha256}` on `getThreadHistory`, and the link's own
 (`/api/shared/{token}/artifacts/{sha256}`, `/api/public/shared/{token}/artifacts/{sha256}`) on the two shared routes, as on the connect streams. Nothing else of a frame depends on it.
 
 ## Chains, turns and what a page holds
