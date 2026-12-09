@@ -86,7 +86,7 @@ test.describe("images that mean files the agent shared", () => {
     // the files the words show are not repeated after them; the file no image names stays
     await expect(cards(page)).toHaveCount(1);
     await expect(cards(page).locator('[data-slot="file-name"]')).toHaveText("export.zip");
-    await expect(cards(page).getByRole("link", { name: "Download export.zip" })).toBeVisible();
+    await expect(cards(page).getByRole("button", { name: "Download export.zip" })).toBeVisible();
 
     // nothing was asked of the path an agent wrote, nor of any place outside the app and its files
     expect(urls.filter((u) => /shots\/|9-login|3-list\.png|4-matches\.png/.test(u))).toEqual([]);
@@ -115,11 +115,15 @@ test.describe("images that mean files the agent shared", () => {
         files
           .getByRole("listitem")
           .filter({ hasText: name })
-          .getByRole("link", {
-            name: `Download ${name}`,
-          }),
-      ).toHaveAttribute("href", /\/artifacts\/[0-9a-f]{64}\?download=1$/);
+          .getByRole("button", { name: `Download ${name}` }),
+      ).toBeVisible();
     }
+    // the button reads the file through the API and saves it under its name
+    const [saved] = await Promise.all([
+      page.waitForEvent("download"),
+      files.getByRole("button", { name: "Download export.zip" }).click(),
+    ]);
+    expect(saved.suggestedFilename()).toBe("export.zip");
   });
 
   test("a reload replays the same pictures, placeholder and card", async ({ page }) => {
