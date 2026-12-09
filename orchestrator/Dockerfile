@@ -7,7 +7,8 @@
 # Dependencies are compiled in their own layer (cargo-chef), so a change to the sources
 # does not rebuild them. The builder is Debian 12 (glibc 2.36) and the runtime is Debian 13 (glibc 2.41):
 # a binary linked against an older glibc runs unchanged on a newer one. The distroless `cc` image, pinned by tag
-# and digest (Debian 13.8, no fixable HIGH or CRITICAL finding; the Debian 12 one still has libssl3 CVE-2026-84782),
+# and digest (Debian 13.8 with libc6 2.41-12+deb13u6, which fixes CVE-2026-136270; no fixable HIGH or CRITICAL
+# finding; the Debian 12 one still has libssl3 CVE-2026-84782),
 # also carries the CA certificates the A2A client needs for https agent cards. The Rust version is pinned by the
 # builder tag (`rust-toolchain.toml` is left out of the context, see `.dockerignore`).
 #
