@@ -132,8 +132,6 @@ run_agui() {
   fi
 }
 
-get() { curl --fail-with-body -sS --max-time 60 -H "$1" "$base$2"; }
-
 wait_state() { # wait_state THREAD HEADER: waits for the thread to stop and prints the state it ended in
   _deadline=$(( $(date +%s) + timeout ))
   _state=
@@ -196,7 +194,7 @@ expect "SHA-256 of the binding is the p the envelope signed" "$sent_binding_hash
 expect "the extension is activated on the request" \
   "$(curl -fsS --max-time 30 "$mock/__admin/requests" | jq -r --arg ext "$ext" --arg t "$nonce" '
      [.requests[] | select((.request.body | contains($t)) and ((.request.headers // {}) | to_entries | map(select((.key | ascii_downcase) == "a2a-extensions") | .value | tostring | contains($ext)) | any))] | length')" "1"
-get "$signing" "/api/threads/$thread/export" >"$tmp/export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/export.json"
+export_json "$thread" -H "$signing" >"$tmp/export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/export.json"
 expect "the export holds the message (the checks below are not of an empty file)" \
   "$(jq -r --arg t "$nonce" '[.events[] | select(.kind == "user_message" and ((.data.text // "") | contains($t)))] | length' "$tmp/export.json" 2>/dev/null || echo unreadable)" "1"
 expect "the envelope is in no export" "$(grep -c -F "$env" "$tmp/export.json" || true)" "0"

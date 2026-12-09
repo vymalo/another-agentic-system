@@ -154,13 +154,9 @@ fn header<'a>(response: &'a reqwest::Response, name: &str) -> &'a str {
         .unwrap()
 }
 
-/// What every file response carries, inline or not.
+/// What every file answer carries, inline or not: the head of the stream says it (ADR 0133). The headers for a
+/// navigation (`nosniff`, the content security policy) are not carried: a file is never a page to navigate to.
 fn assert_safe_headers(response: &reqwest::Response, sha: &str) {
-    assert_eq!(header(response, "x-content-type-options"), "nosniff");
-    assert_eq!(
-        header(response, "content-security-policy"),
-        "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox"
-    );
     assert_eq!(
         header(response, "cache-control"),
         "private, max-age=31536000, immutable"
@@ -407,65 +403,6 @@ async fn a_javascript_or_css_file_is_sent_as_bytes_to_save_and_never_with_its_ow
             assert_safe_headers(&r, &sha);
         }
     }
-}
-
-#[tokio::test]
-async fn a_request_to_run_or_apply_a_file_is_refused_before_the_file_is_opened() {
-    let h = Harness::start(MemoryArtifacts::new()).await;
-    let thread = h.thread(ALICE).await;
-    let sha = h.keep(thread, "image/png", Some("chart.png"), PNG).await;
-    let path = format!("{}/api/threads/{thread}/artifacts/{sha}", h.base);
-    for dest in [
-        "script",
-        "worker",
-        "sharedworker",
-        "serviceworker",
-        "style",
-        "object",
-        "Script",
-    ] {
-        let r = h
-            .client
-            .get(&path)
-            .header("X-Auth-Request-Email", ALICE)
-            .header("Sec-Fetch-Dest", dest)
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(r.status(), 403, "{dest}");
-        assert_eq!(
-            header(&r, "content-type"),
-            "application/problem+json",
-            "{dest}"
-        );
-    }
-    // what a file is fetched as by the web: an image, a document (a download, a new tab), a fetch
-    for dest in ["image", "document", "empty", "iframe"] {
-        let r = h
-            .client
-            .get(&path)
-            .header("X-Auth-Request-Email", ALICE)
-            .header("Sec-Fetch-Dest", dest)
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(r.status(), 200, "{dest}");
-    }
-    // the same for a file that does not exist: the refusal comes first, so it says nothing of the file
-    let missing = format!(
-        "{}/api/threads/{thread}/artifacts/{}",
-        h.base,
-        "0".repeat(64)
-    );
-    let r = h
-        .client
-        .get(&missing)
-        .header("X-Auth-Request-Email", ALICE)
-        .header("Sec-Fetch-Dest", "script")
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(r.status(), 403);
 }
 
 #[tokio::test]

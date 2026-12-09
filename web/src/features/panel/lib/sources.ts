@@ -7,7 +7,7 @@ import {
 } from "@/features/chat/lib/agui/vymalo";
 import { safeLinkHref } from "@/features/chat/lib/artifact";
 import { conclusionLabel, providerLabel } from "@/features/chat/lib/ci";
-import { downloadHref, fileTitle, formatSize, keptFileOf } from "@/features/chat/lib/files";
+import { fileTitle, formatSize, keptFileOf } from "@/features/chat/lib/files";
 import { truncate } from "@/features/chat/lib/findings";
 import { drawsPart, pullRequestOf, shortRepository } from "@/features/chat/lib/steps";
 import { markdownRefs, refUrl, textOf } from "@/lib/markdown-refs";
@@ -38,12 +38,12 @@ export type Source = {
   /** A muted second part after the kind: a host, a provider, a type. */
   detail?: string;
   /**
-   * Only an absolute http(s) URL, or the API's route of a file the store kept; absent for what
-   * cannot be opened (a branch).
+   * Only an absolute http(s) URL, or the reference of a file the store kept (read through the API,
+   * never opened as a link); absent for what cannot be opened (a branch).
    */
   href?: string;
-  /** A kept file: the same file as an attachment (`?download=1`). */
-  downloadHref?: string;
+  /** A file the store kept: it is read through the API, shown in the app or saved (never a link). */
+  kept?: true;
   /** A kept file: what the web can draw of it (an image is shown in the app, never navigated to). */
   preview?: "image" | "text";
   /** CI: how the report counts. */
@@ -162,7 +162,7 @@ function fromArtifact(data: unknown): Candidate | null {
     };
   }
   if (artifact.kind === "file") {
-    // a file the store kept: listed by its hash, opened and downloaded from the API's route
+    // a file the store kept: listed by its hash, opened and downloaded through the API's file procedures
     const kept = keptFileOf(artifact);
     if (kept) {
       return {
@@ -171,7 +171,7 @@ function fromArtifact(data: unknown): Candidate | null {
         title: truncate(fileTitle(kept), MAX_TITLE).text,
         detail: [formatSize(kept.size), kept.mimeType].filter(Boolean).join(" · "),
         href: kept.href,
-        downloadHref: downloadHref(kept),
+        kept: true,
         ...(kept.preview ? { preview: kept.preview } : {}),
       };
     }

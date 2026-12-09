@@ -12,7 +12,7 @@
 //! [`strip_nulls`] drops every `null` member of a body before it is sent.
 
 use axum::body::Body;
-use http::header::{ACCEPT, CONTENT_TYPE};
+use http::header::{ACCEPT, CONTENT_DISPOSITION, CONTENT_TYPE};
 use http::{HeaderName, HeaderValue, Method, Request};
 use orch_ports::Principal;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
@@ -74,6 +74,12 @@ pub struct Route {
     pub body: bool,
     /// Whether the answer is a stream of AG-UI frames (`@stream`), asked for as `application/cbor-seq`.
     pub stream: bool,
+    /// Whether the call carries a file: the argument `data` is the raw body, `mediaType` its
+    /// `Content-Type` and `filename` the `filename` of its `Content-Disposition` (ADR 0133).
+    pub upload: bool,
+    /// Whether the answer is a file, which leaves as a stream of `FileFrame` (ADR 0133): the head the
+    /// handler's headers make, then the pieces of its body.
+    pub file: bool,
 }
 
 impl Route {
@@ -165,6 +171,30 @@ impl Route {
         args: &Value,
         principal: Option<&Principal>,
     ) -> Result<Request<Body>, CratestackError> {
+        self.request_with(args, principal, None)
+    }
+
+    /// [`request`](Self::request) for a call that carries a file: `data` is the body, and the
+    /// arguments `mediaType` and `filename` are its `Content-Type` and `Content-Disposition`.
+    ///
+    /// # Errors
+    ///
+    /// As [`request`](Self::request); a bad request too when the type or the name cannot be a header.
+    pub fn upload_request(
+        &self,
+        args: &Value,
+        principal: Option<&Principal>,
+        data: Vec<u8>,
+    ) -> Result<Request<Body>, CratestackError> {
+        self.request_with(args, principal, Some(data))
+    }
+
+    fn request_with(
+        &self,
+        args: &Value,
+        principal: Option<&Principal>,
+        data: Option<Vec<u8>>,
+    ) -> Result<Request<Body>, CratestackError> {
         let mut uri = self.fill_path(args)?;
         let query = self.query_string(args);
         if !query.is_empty() {
@@ -173,6 +203,8 @@ impl Route {
         }
         let accept = if self.stream {
             orch_agui_proto::compact::MEDIA_TYPE
+        } else if self.file {
+            "*/*"
         } else {
             "application/json"
         };
@@ -189,7 +221,17 @@ impl Route {
                 builder = builder.header(name, value);
             }
         }
-        let body = if self.body {
+        let body = if let Some(data) = data {
+            if let Some(text) = args.get("mediaType").and_then(scalar) {
+                let value = HeaderValue::from_str(&text)
+                    .map_err(|_| bad_request("`mediaType` is not a header value"))?;
+                builder = builder.header(CONTENT_TYPE, value);
+            }
+            if let Some(name) = args.get("filename").and_then(scalar) {
+                builder = builder.header(CONTENT_DISPOSITION, disposition_of(&name)?);
+            }
+            Body::from(data)
+        } else if self.body {
             let mut body = args.get("body").cloned().unwrap_or(Value::Null);
             strip_nulls(&mut body);
             builder = builder.header(CONTENT_TYPE, "application/json");
@@ -207,6 +249,22 @@ impl Route {
     }
 }
 
+/// `attachment; filename="<name>"`, with `"` and `\` escaped, as the header of an upload. The name
+/// is UTF-8 as it is; a control character cannot be in a header, so it is a bad request.
+fn disposition_of(name: &str) -> Result<HeaderValue, CratestackError> {
+    let mut text = String::with_capacity(name.len() + 24);
+    text.push_str("attachment; filename=\"");
+    for ch in name.chars() {
+        if matches!(ch, '"' | '\\') {
+            text.push('\\');
+        }
+        text.push(ch);
+    }
+    text.push('"');
+    HeaderValue::from_bytes(text.as_bytes())
+        .map_err(|_| bad_request("`filename` is not usable in a header"))
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -221,6 +279,8 @@ mod tests {
         headers: &[("lastEventId", "Last-Event-ID")],
         body: true,
         stream: false,
+        upload: false,
+        file: false,
     };
 
     #[test]

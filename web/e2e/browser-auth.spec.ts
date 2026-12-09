@@ -107,8 +107,8 @@ function apiCalls(page: Page) {
   const calls: Array<{ path: string; authorization?: string; dpop?: string; status?: number }> = [];
   page.on("requestfinished", async (r) => {
     const { pathname } = new URL(r.url());
-    // the procedures, and the routes that are no procedure (a kept file is `GET /api/threads/{id}/artifacts/{sha}`)
-    if (!/^\/(public\/rpc|rpc|api)\//.test(pathname)) return;
+    // the procedures: the only API, a kept file included (`readArtifact`, ADR 0133)
+    if (!/^\/(public\/rpc|rpc)\//.test(pathname)) return;
     const headers = await r.allHeaders();
     const status = (await r.response())?.status();
     calls.push({
@@ -334,7 +334,7 @@ test.describe("a kept file", () => {
     // no <img src> and no link of the page names the file's route
     expect(await page.locator('[src*="/artifacts/"], [href*="/artifacts/"]').count()).toBe(0);
     // the file was fetched like any other call: a token and a proof, and the mock took them
-    const file = calls.filter((c) => /\/artifacts\/[0-9a-f]{64}/.test(c.path));
+    const file = calls.filter((c) => /\/procedure\.readArtifact$/.test(c.path));
     expect(file.length).toBeGreaterThan(0);
     for (const call of file) {
       expect(call.authorization).toMatch(/^DPoP /);

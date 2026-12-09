@@ -5,19 +5,21 @@ import {
   type FilePreview,
   parseArtifact,
 } from "@/features/chat/lib/agui/vymalo";
+import type { FileFrame } from "@/lib/api/rpc";
 
 /*
  * The files an agent handed over and the artifact store kept (ADR 0032, docs/api/agui.md "Typed
- * artifacts"), as the web reads them. A file is fetched from its `href` (the API's route for the
- * thread's files) and from nothing else: never from the agent's `uri`. An image is drawn as an
- * `<img src>` (never inline SVG markup), a text file as text, and every file can be downloaded.
- * Pure: no React, no I/O but `readTextPreview`'s fetch, which the caller hands in.
+ * artifacts"), as the web reads them. A file is read through its `href` (the reference of the file in
+ * the thread, which names the procedure that answers it, `lib/file-access.ts`) and from nothing else:
+ * never from the agent's `uri`. An image is drawn as an `<img src>` of an object URL (never inline SVG
+ * markup), a text file as text, and every file can be downloaded.
+ * Pure: no React, no I/O but what the caller hands in to `readTextPreview`.
  */
 
 /** A file the store kept, with what the web needs to show it. */
 export type KeptFile = {
   sha256: string;
-  /** Where the API serves it: `/api/threads/<thread>/artifacts/<sha256>`. */
+  /** The reference of the file in the log: `/api/threads/<thread>/artifacts/<sha256>`. It names the file; it is not served. */
   href: string;
   size: number;
   /** The agent's file name (untrusted), when it gave one. */
@@ -125,9 +127,6 @@ export function fileKindOf(
   return file.preview === "text" ? "text" : "file";
 }
 
-/** `?download=1` makes the API answer with `Content-Disposition: attachment`. */
-export const downloadHref = (file: Pick<KeptFile, "href">): string => `${file.href}?download=1`;
-
 // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
 const UNSAFE = /[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g;
 const MAX_NAME = 120;
@@ -197,20 +196,49 @@ export type TextPreview = { text: string; truncated: boolean };
 
 /**
  * The first `TEXT_PREVIEW_BYTES` of a text file, decoded as UTF-8 (an invalid sequence is a
- * replacement character, never an error). The rest of a longer file is not downloaded: the stream
- * is cancelled. Throws when the API does not answer 200. The text is drawn as text by the caller.
+ * replacement character, never an error), from the frames the API answers it with (`framesOfFile`). The
+ * rest of a longer file is not read: leaving the loop lets go of the stream. A file the API sends from the
+ * bucket (a `redirect`) is read from there with `fetcher`. Throws when the API refuses the file. The text
+ * is drawn as text by the caller.
  */
 export async function readTextPreview(
-  href: string,
+  frames: AsyncIterable<FileFrame>,
   fetcher: typeof fetch = fetch,
   signal?: AbortSignal,
 ): Promise<TextPreview> {
-  const res = await fetcher(href, {
-    credentials: "same-origin",
-    ...(signal ? { signal } : {}),
-  });
-  if (!res.ok) throw new Error(`the file could not be read (${res.status})`);
   const decoder = new TextDecoder("utf-8", { fatal: false });
+  let text = "";
+  let read = 0;
+  let truncated = false;
+  for await (const frame of frames) {
+    if (frame.kind === "redirect") {
+      if (!frame.location) throw new Error("the file could not be read (a redirect to nowhere)");
+      return readTextResponse(
+        await fetcher(frame.location, {
+          credentials: "omit",
+          referrerPolicy: "no-referrer",
+          ...(signal ? { signal } : {}),
+        }),
+        decoder,
+      );
+    }
+    if (frame.kind !== "data" || frame.data == null) continue;
+    const value = frame.data instanceof Uint8Array ? frame.data : Uint8Array.from(frame.data);
+    const room = TEXT_PREVIEW_BYTES - read;
+    if (value.length > room) {
+      text += decoder.decode(value.slice(0, room));
+      truncated = true;
+      break;
+    }
+    read += value.length;
+    text += decoder.decode(value, { stream: true });
+  }
+  return { text: text + decoder.decode(), truncated };
+}
+
+/** The first `TEXT_PREVIEW_BYTES` of a response's body as text; the rest of a longer one is not downloaded. */
+async function readTextResponse(res: Response, decoder: TextDecoder): Promise<TextPreview> {
+  if (!res.ok) throw new Error(`the file could not be read (${res.status})`);
   if (!res.body) {
     const bytes = new Uint8Array(await res.arrayBuffer());
     const truncated = bytes.length > TEXT_PREVIEW_BYTES;

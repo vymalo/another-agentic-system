@@ -32,7 +32,7 @@ One route pattern is one endpoint, whatever its methods; a procedure counts once
 |---|---|---|
 | `/rpc/procedure.<name>` | `orchestrator/crates/api/src/lib.rs:781` (`orch_rpc::chat_router`), `orchestrator/crates/rpc/src/registry.rs` | CrateStack: JSON, CBOR, compact keys; `@stream` answers `application/cbor-seq`; forwards in process to a handler as `application/json` (not a network hop) |
 | `/public/rpc/procedure.<name>` | `orchestrator/crates/api/src/lib.rs:736` | the same, outside the identity layer |
-| File routes | `orchestrator/crates/api/src/lib.rs:637-670`, `files.rs`, `attachments.rs`, `artifacts.rs` | raw bytes in, bytes or a presigned redirect out, JSON answers; the plain routes keep ADR 0102's negotiation (`cbor.rs`) |
+| Files (procedures since ADR 0133) | `orchestrator/crates/rpc/src/registry.rs` (`file`, `upload` rows), `orchestrator/crates/api/src/files.rs`, `attachments.rs`, `artifacts.rs` | `Bytes` in a CBOR call, a stream of `FileFrame` (head, pieces, or a redirect) out; no plain file route is served |
 | Probes and metrics | `orchestrator/crates/api/src/lib.rs:407-409` | text |
 | OAuth callback and client metadata | `orchestrator/crates/api/src/lib.rs:746`, `:764` | standard |
 | API catalogue | `orchestrator/crates/api/src/catalog.rs:511` | `application/linkset+json` |

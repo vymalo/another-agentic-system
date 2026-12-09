@@ -19,10 +19,8 @@ async fn fetch(
     path: &str,
     user: &str,
 ) -> (u16, reqwest::header::HeaderMap, Vec<u8>) {
-    let response = reqwest::Client::builder()
-        .no_proxy()
-        .build()
-        .unwrap()
+    // the file is a procedure (ADR 0133): the client sends the route's words as its call
+    let response = orch_rpc::testing::Client::new()
         .get(format!("{}{path}", instance.base_url))
         .header("X-Auth-Request-Email", user)
         .send()
@@ -99,16 +97,9 @@ async fn a_file_is_kept_served_and_projected(backend: Backend) {
         headers["content-disposition"],
         "inline; filename=\"chart.png\""
     );
-    assert_eq!(headers["x-content-type-options"], "nosniff");
     assert_eq!(
         headers["cache-control"],
         "private, max-age=31536000, immutable"
-    );
-    assert!(
-        headers["content-security-policy"]
-            .to_str()
-            .unwrap()
-            .ends_with("; sandbox")
     );
     // and to nobody else
     let (status, _, _) = fetch(&orch, &format!("/api/threads/{id}/artifacts/{sha}"), BOB).await;

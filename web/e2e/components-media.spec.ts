@@ -23,7 +23,11 @@ async function axeViolations(page: Page): Promise<string[]> {
 test.describe("catalog version 6: media", () => {
   test("one answer draws the gallery, the link, the video and the sound", async ({ page }) => {
     const hosts = new Set<string>();
-    page.on("request", (r) => hosts.add(new URL(r.url()).host));
+    // an object URL (`blob:`) is the page's own origin and has no host: the file it holds was read through the API
+    page.on("request", (r) => {
+      const url = new URL(r.url());
+      if (url.protocol !== "blob:") hosts.add(url.host);
+    });
 
     await startThread(page, "components-media please", "Reviewer");
     await expect(badge(page)).toHaveText("Done");
@@ -41,12 +45,15 @@ test.describe("catalog version 6: media", () => {
     await expect(docs).toHaveAttribute("target", "_blank");
     await expect(docs).toHaveAttribute("rel", "noopener noreferrer");
 
+    // the video is read through the API and played from an object URL of the page's own origin (ADR 0133)
     await expect(drawn.locator('[data-slot="video"] video')).toHaveAttribute(
       "src",
-      /\/artifacts\/[0-9a-f]{64}$/,
+      /^blob:http:\/\/127\.0\.0\.1:3000\//,
     );
     await expect(drawn.getByText(/could not be played/)).toBeVisible({ timeout: 15_000 });
-    await expect(drawn.getByRole("link", { name: "Download The demo" })).toBeVisible();
+    await expect(drawn.getByRole("button", { name: "Download The demo" })).toBeVisible();
+    // no element of the page holds a link to a file
+    expect(await page.locator('[src*="/artifacts/"], [href*="/artifacts/"]').count()).toBe(0);
 
     await expect
       .poll(

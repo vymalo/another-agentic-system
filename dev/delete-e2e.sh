@@ -110,18 +110,10 @@ expect() { # expect DESCRIPTION ACTUAL EXPECTED
   if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: expected '$3', got '$2'"; fi
 }
 
-api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2xx (a plain route: the export, as the user)
-  curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-}
-
 call() { # call HEADER PROCEDURE [ARGS...]: the HTTP status of the call, the body in $tmp/body
   _h=$1
   shift
   RPC_BODY=$tmp/body rpc_http -H "$_h" "$@"
-}
-
-plain() { # plain HEADER METHOD PATH: the HTTP status of a route that is no procedure (the export, a download), the body in $tmp/body
-  curl -sS --max-time 60 -o "$tmp/body" -w '%{http_code}' -X "$2" "$base$3" -H "$1"
 }
 
 state_of() { # state_of THREAD: the state the API says, or nothing
@@ -228,7 +220,7 @@ run_input "$thread" '[mock:share] make me a small chart as an SVG, a picture and
   "$version" "$digest" "$catalog_file" >"$tmp/share.json"
 expect "the run is accepted" "$(post_run coder-share "$tmp/share.json" "$tmp/share.frames")" 200
 if wait_state "$thread" "done"; then ok "the thread ends done"; else bad "the thread did not end done (it is '$(state_of "$thread")')"; fi
-api GET "/api/threads/$thread/export" >"$tmp/export.json" || echo '{"events":[]}' >"$tmp/export.json"
+export_json "$thread" >"$tmp/export.json" || echo '{"events":[]}' >"$tmp/export.json"
 expect "the log's ui_catalog is a ui-catalog/v2 document (protocolVersion \"1.0\")" \
   "$(jq -r '[.events[] | select(.kind == "ui_catalog") | .data.catalog.protocolVersion] | first // empty' "$tmp/export.json")" "1.0"
 shas=$(jq -r '[.events[] | select(.kind == "artifact" and .data.file != null) | .data.file.sha256] | unique | .[]' "$tmp/export.json")
@@ -265,11 +257,11 @@ expect "DELETE is 200 (204 on the route)" "$(call "$id_header" deleteThread thre
 # A 204 had no body; a procedure with none answers `{}`.
 expect "no body" "$(jq -c . "$tmp/body")" '{}'
 expect "the thread is a 404" "$(call "$id_header" getThread threadId="$thread")" 404
-expect "and so is its export" "$(plain "$id_header" GET "/api/threads/$thread/export")" 404
+expect "and so is its export" "$(rpc_file /dev/null exportThread threadId="$thread")" 404
 expect "the link is a 404 for the user it was shown to" "$(call "$other_header" getSharedThread token="$token")" 404
 expect "and for the owner" "$(call "$id_header" getSharedThread token="$token")" 404
 expect "the thread's directory is gone from the volume" "$(volume_ls "threads/$thread" | wc -l | tr -d ' ')" 0
-expect "and its file is a 404 through the API" "$(plain "$id_header" GET "/api/threads/$thread/artifacts/$first_sha")" 404
+expect "and its file is a 404 through the API" "$(rpc_file /dev/null readArtifact threadId="$thread" sha256="$first_sha")" 404
 expect "a second DELETE is 404" "$(call "$id_header" deleteThread threadId="$thread")" 404
 
 echo "== the fork survives, whole"
@@ -281,8 +273,8 @@ expect "it is on the list's own level now" "$(jq -r '(.nestedUnder != null)' "$t
 expect "and in the list" \
   "$(rpc listThreads limit:=100 order=rail | jq -r --arg id "$fork" '[.[] | select(.id == $id)] | length')" 1
 expect "it has every event it copied" \
-  "$(api GET "/api/threads/$fork/export" | jq -r '[.events[] | select(.kind == "artifact")] | length')" 3
-expect "its own copy of the file is served (200)" "$(plain "$id_header" GET "/api/threads/$fork/artifacts/$first_sha")" 200
+  "$(export_json "$fork" | jq -r '[.events[] | select(.kind == "artifact")] | length')" 3
+expect "its own copy of the file is served (200)" "$(rpc_file "$tmp/body" readArtifact threadId="$fork" sha256="$first_sha")" 200
 expect "and is the file (the hash is the key)" \
   "$(if command -v sha256sum >/dev/null 2>&1; then sha256sum <"$tmp/body"; else shasum -a 256 <"$tmp/body"; fi | cut -d ' ' -f 1)" "$first_sha"
 expect "the fork's files are still in the volume" "$(volume_ls "threads/$fork" | grep -Ec '^[0-9a-f]{64}$')" 3

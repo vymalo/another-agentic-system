@@ -18,7 +18,6 @@ import {
 import { outputProblems, schemas } from "./cstack-schema";
 import { PROJECTION_VERSION } from "./history";
 import { overRpc, refusalStatus } from "./rpc-client";
-import { stillServed } from "./rpc-front";
 import { ROUTES } from "./rpc-routes";
 import type { components } from "./schema-types";
 import { createMockServer } from "./server";
@@ -64,15 +63,7 @@ function validateAgainst(schema: unknown, body: unknown, label: string) {
  */
 async function expectDocumented(template: string, method: string, res: Response): Promise<unknown> {
   const route = ROUTES.find((r) => r.path === template && r.verb === method.toUpperCase());
-  if (!route) {
-    // plain HTTP, which ADR 0125 keeps (the export, the downloads): the schemas say nothing of it
-    expect(
-      stillServed(method.toUpperCase(), template.replace(/\{\w+\}/g, "x")),
-      `${method} ${template}`,
-    ).toBe(true);
-    const type = (res.headers.get("content-type") ?? "").split(";")[0];
-    return type?.includes("json") ? await res.json() : undefined;
-  }
+  expect(route, `${method} ${template} is a procedure`).toBeDefined();
   if (!res.ok) {
     expect(res.status, `${method} ${template} refuses with an error status`).toBeGreaterThanOrEqual(
       400,
@@ -88,6 +79,11 @@ async function expectDocumented(template: string, method: string, res: Response)
     res.status,
     `${method} ${template} answers 200: a procedure's success is never 201, 202 or 204`,
   ).toBe(200);
+  if (route?.file) {
+    // a file (ADR 0133): a stream of frames, read back as the route answered; the export is the JSON document
+    const type = (res.headers.get("content-type") ?? "").split(";")[0];
+    return type?.includes("json") ? await res.json() : undefined;
+  }
   const contentType = (res.headers.get("content-type") ?? "").split(";")[0] ?? "";
   if (contentType === "text/event-stream") return undefined;
   const body: unknown = await res.json();
@@ -774,10 +770,7 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
     expect(inline.status).toBe(200);
     expect(inline.headers.get("content-type")).toBe("image/png");
     expect(inline.headers.get("content-disposition")).toBe('inline; filename="chart.png"');
-    expect(inline.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(inline.headers.get("content-security-policy")).toBe(
-      "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
-    );
+    // the headers for a navigation (nosniff, the policy) are not carried: a file is never a page (ADR 0133)
     expect(inline.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
     expect((await inline.arrayBuffer()).byteLength).toBe(file?.size);
 
@@ -792,8 +785,9 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
       expect(res.status).toBe(404);
       await expectDocumented("/api/threads/{threadId}/artifacts/{sha256}", "get", res);
     }
+    // `download` is a Boolean of the schema (ADR 0133): anything else is an invalid argument
     const bad = await fetch(`${base}${path}?download=2`);
-    expect(bad.status).toBe(400);
+    expect(bad.status).toBe(422);
     await expectDocumented("/api/threads/{threadId}/artifacts/{sha256}", "get", bad);
   });
 
@@ -4193,7 +4187,6 @@ describe("sharing a thread by a link (ADR 0040), as the mock does it", () => {
     const file = await call("GET", `/api/shared/${token}/artifacts/${sha}`, reader);
     expect(file.status).toBe(200);
     expect(file.headers.get("cache-control")).toBe("no-store");
-    expect(file.headers.get("x-content-type-options")).toBe("nosniff");
     // one the log does not name is the 404
     const other = "0".repeat(64);
     await problemOf(

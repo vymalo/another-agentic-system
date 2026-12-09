@@ -869,7 +869,7 @@ async fn the_export_is_the_owners_alone_and_unknown_threads_are_404() {
     assert_eq!(anonymous.status(), 401);
     let malformed = get(format!("/api/threads/{id}/export"), Some("not-an-email")).await;
     assert_eq!(malformed.status(), 401);
-    // Only GET is served.
+    // The export is a procedure (ADR 0133): its old path is served nowhere, so a method on it is the plain 404.
     let r = e
         .call(
             reqwest::Method::POST,
@@ -877,5 +877,5 @@ async fn the_export_is_the_owners_alone_and_unknown_threads_are_404() {
             Some(ALICE),
         )
         .await;
-    assert_eq!(r.status(), 405);
+    assert_eq!(r.status(), 404);
 }

@@ -92,15 +92,6 @@ expect() { # expect DESCRIPTION ACTUAL EXPECTED
   if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: expected '$3', got '$2'"; fi
 }
 
-api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  if [ $# -ge 3 ]; then
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header" \
-      -H 'content-type: application/json' -d "$3"
-  else
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-  fi
-}
-
 call() { # call HEADER PROCEDURE [ARGS...]: the HTTP status of the call, the body in $tmp/body
   _h=$1
   shift
@@ -220,7 +211,7 @@ if [ -n "$(ids_of "$page")" ]; then
 fi
 
 echo "== the agent's final answer"
-export_json=$(api GET "/api/threads/$t4/export" || true)
+export_json=$(export_json "$t4" || true)
 expect "thread four holds a final message of the agent" \
   "$(printf '%s' "$export_json" | jq -r '[.events[] | select(.kind == "agent_message" and .data.final == true)] | length > 0')" "true"
 page=$(lookup "$(jq -n '{q: "answer questions plain words"}')" || true)
