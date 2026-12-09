@@ -34,12 +34,11 @@ serves no REST. Where this page says `POST /api/threads/{threadId}/attachments` 
 The **orchestrator enforces every rule of this page** (ADR 0067, rule 1). A client that checks the size, the type or
 the owner is offering, not enforcing.
 
-A file is sent to the orchestrator as the argument `data` of a procedure, in the **same origin**: no CORS rule, no cross-origin
-request and no credential in a URL. The orchestrator checks the size **before** it writes anything, reads the type from the bytes, hashes the
-content, and puts it in the artifact store under the thread's prefix
-([ADR 0032](../architecture/09-architecture-decisions.md), decision 2). The one thing it hands back
-is the content's hash: the file is read through the artifact route every file of a thread already has, with the rule
-that route already keeps.
+A file goes to the orchestrator as the argument `data` of a procedure, in the **same origin**. There is no CORS rule, no
+cross-origin request and no credential in a URL. The orchestrator checks the size **before** it writes anything. It reads the type
+from the bytes and hashes the content. It puts the file in the artifact store under the thread's prefix
+([ADR 0032](../architecture/09-architecture-decisions.md), decision 2). It hands back only the content's hash. The file is then read
+the way every file of a thread is read, under the same rule.
 
 ```mermaid
 sequenceDiagram
@@ -133,7 +132,7 @@ The file is read through the procedure a thread's files are served by:
 POST /rpc/procedure.readArtifact     { threadId, sha256, download? }     answers a stream of FileFrame
 ```
 
-That procedure is the old route, unchanged in what it checks ([ADR 0032](../architecture/09-architecture-decisions.md), decision 8):
+That procedure checks what the old route checked ([ADR 0032](../architecture/09-architecture-decisions.md), decision 8):
 `artifact.read` over the thread, which the thread's owner holds and nobody else does. Another person gets the same
 `404` as for a file that does not exist — **uploading does not widen who can read it**. The `download` argument, the
 inline types and the safe type of a file are in [`uploads-v1.md`](uploads-v1/downloads-a1.md#downloads-a1) and

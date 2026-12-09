@@ -28,14 +28,19 @@ contract: they hold every type, and this page lists the procedures only. The orc
 - **Errors.** A refusal is an error of the status class the handler answered; the [`orch-rpc` README](../../orchestrator/crates/rpc/README.md)
   has the mapping.
 
-A file is a procedure too ([ADR 0133](../architecture/09-architecture-decisions.md)). A file in an answer (the export, a kept file) is a
-stream of `FileFrame` items: a `head` with the type, the name and the size, then `data` pieces, or one `redirect`. A file in a call
-(an upload) is the argument `data`, of type `Bytes`: send the call as CBOR, because JSON writes `Bytes` as an array of integers.
+A file is a procedure too ([ADR 0133](../architecture/09-architecture-decisions.md)). A file in an answer, such as the export or a kept file,
+is a stream of `FileFrame` items. That is a `head` with the type, the name and the size, then `data` pieces, or one `redirect`. A file
+in a call, an upload, is the argument `data` of type `Bytes`. Send that call as CBOR, because JSON writes `Bytes` as an array of
+integers.
 The pages [`attachments.md`](attachments.md) and [`files.md`](files.md) have the contract.
 
-The orchestrator serves no other API. These routes stay plain HTTP because none of them is a call: `/healthz`, `/readyz` and `/metrics`
-(a prober or a scraper), the OAuth callback and the client metadata document (a browser and an authorization server open them),
-`/.well-known/api-catalog` (discovery), `/webhooks/*` (a forge or a CI system calls them) and `/mcp` (MCP).
+The orchestrator serves no other API. A few routes stay plain HTTP because none of them is a call:
+
+- `/healthz`, `/readyz` and `/metrics`, for a prober or a scraper;
+- the OAuth callback and the client metadata document, which a browser and an authorization server open;
+- `/.well-known/api-catalog`, for discovery;
+- `/webhooks/*`, which a forge or a CI system calls;
+- `/mcp`, for MCP.
 
 ## The person
 
@@ -150,7 +155,8 @@ Running an agent and following a thread live, its history, and an agent's capabi
 
 ## Files
 
-The export, the files an agent handed over, and a person's own files: a file leaves as a stream of `FileFrame` and comes in as `Bytes`. Schema: [`chat/files.cstack`](../../orchestrator/schema/chat/files.cstack).
+This covers the export, the files an agent handed over, and a person's own files. A file leaves as a stream of `FileFrame`. It comes
+in as `Bytes`. Schema: [`chat/files.cstack`](../../orchestrator/schema/chat/files.cstack).
 
 | Procedure | Kind | What it does | Arguments | Result |
 |---|---|---|---|---|

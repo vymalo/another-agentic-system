@@ -75,9 +75,9 @@ The same bytes sent twice to one thread are one file with one id. A retry after 
 POST /rpc/procedure.readFile     { threadId, sha256 }     answers a stream of FileFrame
 ```
 
-This sends the caller's own file, so a bubble on another device can show it. It needs `thread.read`. The answer is a `head` item
-(`mediaType`: the kept type, `contentDisposition`: `attachment`, `cacheControl`: `private, no-store`, `size`), then the pieces of the
-file as `data` items, each at most 256 KiB. A stream that ends with an error item is not the whole file.
+This sends the caller's own file, so a bubble on another device can show it. It needs `thread.read`. The answer starts with a `head` item:
+`mediaType` (the kept type), `contentDisposition` (`attachment`), `cacheControl` (`private, no-store`) and `size`. The pieces of the
+file follow as `data` items, each at most 256 KiB. A stream that ends with an error item is not the whole file.
 
 A hash that is not 64 lower-case hexadecimal digits is `400`. A file that is not the caller's, or not there, is `404`.
 

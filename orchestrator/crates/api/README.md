@@ -15,9 +15,10 @@ Since 0.18 the chat API is served **only** as CrateStack procedures ([ADR 0125](
 | `/.well-known/api-catalog` | discovery (RFC 9727), read before a client has a token |
 | the machine routes (webhooks, `/mcp`, the thread tools of the agents' listener) | another system's protocol, behind its own guard |
 
-The export, the three artifact downloads, the upload of a person's file and the routes of a person's own files (ADR 0128, amended) are
-**procedures** since 0.33 ([ADR 0133](../../../docs/architecture/09-architecture-decisions.md)): `exportThread`, `readArtifact`,
-`readSharedArtifact`, `readPublicSharedArtifact`, `uploadAttachment`, `uploadFile`, `readFile`, `deleteFile` and `deleteThreadFiles`. Their
+Since 0.33 the files are **procedures** ([ADR 0133](../../../docs/architecture/09-architecture-decisions.md)). That covers the export,
+the three artifact downloads, the upload of a person's file and a person's own files (ADR 0128, amended). The procedures are
+`exportThread`, `readArtifact`, `readSharedArtifact`, `readPublicSharedArtifact`, `uploadAttachment`, `uploadFile`, `readFile`,
+`deleteFile` and `deleteThreadFiles`. Their
 handlers live in `src/export.rs`, `src/artifacts.rs`, `src/attachments.rs` and `src/files.rs`, and sit behind the procedures like the
 others. A file leaves as a stream of `FileFrame` and arrives as `Bytes`; the contracts are
 [`docs/api/files.md`](../../../docs/api/files.md) and [`docs/api/attachments.md`](../../../docs/api/attachments.md). Each handler calls
