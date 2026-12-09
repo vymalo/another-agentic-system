@@ -310,10 +310,13 @@ impl RequestBuilder {
                 "application/json"
             }),
         );
+        // CrateStack decodes an error with the codec of the request, so a call sent as CBOR asks for CBOR
         headers.insert(
             ACCEPT,
             HeaderValue::from_static(if stream || file {
                 orch_agui_proto::compact::MEDIA_TYPE
+            } else if call.data.is_some() {
+                "application/cbor"
             } else {
                 "application/json"
             }),
@@ -326,7 +329,10 @@ impl RequestBuilder {
         if let Some(timeout) = self.timeout {
             request = request.timeout(timeout);
         }
-        let response = request.send().await?;
+        let mut response = request.send().await?;
+        if is_cbor(&response) {
+            response = cbor_as_json(response).await;
+        }
         if stream {
             return Ok(stream_answer(response).await);
         }
@@ -606,6 +612,34 @@ fn problem_response(status: StatusCode, headers: &HeaderMap, problem: &Value) ->
         headers,
         "application/problem+json",
         reqwest::Body::from(serde_json::to_vec(problem).expect("JSON")),
+    )
+}
+
+/// Whether an answer is CBOR (the answer to a call sent as CBOR).
+fn is_cbor(response: &reqwest::Response) -> bool {
+    response
+        .headers()
+        .get(CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| {
+            v.starts_with("application/cbor") && !v.starts_with("application/cbor-seq")
+        })
+}
+
+/// A CBOR answer as the JSON answer a test reads.
+async fn cbor_as_json(upstream: reqwest::Response) -> reqwest::Response {
+    let status = upstream.status();
+    let headers = upstream.headers().clone();
+    let bytes = upstream.bytes().await.expect("the answer's body");
+    let value: Value = ciborium::de::from_reader::<ciborium::Value, _>(bytes.as_ref())
+        .ok()
+        .and_then(|value| value.deserialized().ok())
+        .unwrap_or(Value::Null);
+    response(
+        status,
+        &headers,
+        "application/json",
+        reqwest::Body::from(serde_json::to_vec(&value).expect("JSON")),
     )
 }
 
