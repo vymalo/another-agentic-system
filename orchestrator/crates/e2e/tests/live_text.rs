@@ -502,9 +502,13 @@ async fn a_reasoning_that_is_given_up_ends_on_the_screen_and_is_logged_cut(backe
     chat.wait_state(&id, "done").await;
     let task = world.plain.executions().pop().unwrap().task_id;
     let thinking = reasoning_id(&task);
-    // Two orders are both right, and a replica decides which: the live piece that gives the stream up is
-    // heard first (the live reasoning ends as given up, and the log's reasoning is said again under
-    // `<id>~final`), or the log's reasoning is (it continues the live one, which is never ended as given up).
+    // Three orders are right, and the replica and the time the viewer connected decide which. The live piece that
+    // gives the stream up is heard first: the live reasoning ends as given up and the log's reasoning is said
+    // again under `<id>~final`. Or the log's reasoning is heard first, and it continues the live one (never ended as
+    // given up). Or the viewer connected after the first live piece and heard only the give-up: it never opened
+    // `<id>`, so no live end is on its screen, and the log's reasoning is said under `<id>~final` all the same
+    // (`LiveOverlay::accept_reasoning` remembers the id as given up). Whether a viewer saw a live end depends on
+    // when it subscribed, so the test reads the id the log's reasoning was said under, not whether a live end was seen.
     // Either way the viewer ends up reading what the log holds, with the cut noted.
     let cut = format!(
         "{}\n\n[the rest of the reasoning was not kept]",
@@ -516,13 +520,14 @@ async fn a_reasoning_that_is_given_up_ends_on_the_screen_and_is_logged_cut(backe
             && f.event["messageId"] == thinking.as_str()
             && live(f) == Some(&json!({"abandoned": true}))
     });
-    let seen = if given_up {
-        assert!(
-            frames.iter().any(
-                |f| kind(f) == "REASONING_START" && f.event["messageId"] == said_again.as_str()
-            ),
-            "the log's reasoning is said again: {frames:?}"
-        );
+    let said_under_final = frames
+        .iter()
+        .any(|f| kind(f) == "REASONING_START" && f.event["messageId"] == said_again.as_str());
+    assert!(
+        said_under_final || !given_up,
+        "a live reasoning that was given up is said again by the log: {frames:?}"
+    );
+    let seen = if said_under_final {
         thought(&frames, &said_again)
     } else {
         thought(&frames, &thinking)
