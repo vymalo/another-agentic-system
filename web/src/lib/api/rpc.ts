@@ -188,7 +188,24 @@ const STREAMS = [
   "connectSharedThread",
   "connectPublicSharedThread",
 ] as const;
-type StreamName = (typeof STREAMS)[number];
+/**
+ * The procedures that answer a file (ADR 0133): a stream of `FileFrame` (a head, then the pieces, or a redirect), read with
+ * `files()`. The uploads are procedures of the schema too, but a file in a call is CBOR (`Bytes` is an array of integers in
+ * JSON): the app has no upload of its own, and a client that has one sends CBOR (docs/api/uploads-v1.md).
+ */
+const FILE_STREAMS = [
+  "exportThread",
+  "readArtifact",
+  "readSharedArtifact",
+  "readFile",
+  "readPublicSharedArtifact",
+] as const;
+const UPLOADS = ["uploadAttachment", "uploadFile"] as const;
+type StreamName =
+  | (typeof STREAMS)[number]
+  | (typeof FILE_STREAMS)[number]
+  | (typeof UPLOADS)[number];
+const NOT_CALLS: readonly string[] = [...STREAMS, ...FILE_STREAMS, ...UPLOADS];
 
 type Calls<P> = {
   [M in Exclude<keyof P, StreamName>]: P[M] extends (
@@ -267,7 +284,7 @@ function callsOf<P extends object>(
   const out: Record<string, unknown> = {};
   const proto = Object.getPrototypeOf(procedures) as object;
   for (const name of Object.getOwnPropertyNames(proto)) {
-    if (name === "constructor" || (STREAMS as readonly string[]).includes(name)) continue;
+    if (name === "constructor" || NOT_CALLS.includes(name)) continue;
     const method = (procedures as Record<string, unknown>)[name];
     if (typeof method !== "function") continue;
     out[name] = async (args: unknown, options?: CallOptions): Promise<Outcome<unknown>> => {
@@ -306,6 +323,29 @@ export type PublicFrameArgs = {
 };
 
 export type Frame = chatApi.AguiFrame;
+
+/** One item of a file (ADR 0133): `head` (its type, name, size), then `data` pieces; or one `redirect` to a presigned URL. */
+export type FileFrame = chatApi.FileFrame;
+
+/** The arguments of the files of the signed-in schema. */
+export type FileArgs = {
+  exportThread: chatApi.ExportThreadArgs;
+  readArtifact: chatApi.ReadArtifactArgs;
+  readSharedArtifact: chatApi.ReadSharedArtifactArgs;
+  readFile: chatApi.ReadFileArgs;
+};
+export type PublicFileArgs = { readPublicSharedArtifact: publicApi.ReadPublicSharedArtifactArgs };
+
+export type Files = <N extends keyof FileArgs>(
+  name: N,
+  args: FileArgs[N],
+  options?: { signal?: AbortSignal },
+) => AsyncGenerator<FileFrame>;
+export type PublicFiles = <N extends keyof PublicFileArgs>(
+  name: N,
+  args: PublicFileArgs[N],
+  options?: { signal?: AbortSignal },
+) => AsyncGenerator<FileFrame>;
 
 export type FrameOptions = {
   signal?: AbortSignal;
@@ -362,7 +402,7 @@ function framesOf(runtime: chatApi.CratestackRpcRuntime) {
     name: string,
     args: unknown,
     options: FrameOptions = {},
-  ): AsyncGenerator<Frame> {
+  ): AsyncGenerator<unknown> {
     const ctl = new AbortController();
     const abort = () => ctl.abort();
     if (options.signal?.aborted) ctl.abort();
@@ -370,7 +410,7 @@ function framesOf(runtime: chatApi.CratestackRpcRuntime) {
     if (options.onOpen) announce.set(ctl.signal, options.onOpen);
     const quiet = silence(options.silenceMs, abort);
     const items = runtime
-      .stream<Frame>(`procedure.${name}`, args, { signal: ctl.signal })
+      .stream<unknown>(`procedure.${name}`, args, { signal: ctl.signal })
       [Symbol.asyncIterator]();
     try {
       quiet.rearm();
@@ -394,7 +434,10 @@ function framesOf(runtime: chatApi.CratestackRpcRuntime) {
 }
 
 /** The chat API (`POST /rpc/procedure.<name>`) through `send`. */
-export function chatClient(send: Send, baseUrl = ""): { calls: ChatCalls; frames: Frames } {
+export function chatClient(
+  send: Send,
+  baseUrl = "",
+): { calls: ChatCalls; frames: Frames; files: Files } {
   const json = new chatApi.CratestackRpcRuntime(RPC_ORIGIN, {
     codec: chatApi.jsonRpcCodec,
     fetch: viaRequests(send, chatApi.jsonRpcCodec, baseUrl),
@@ -408,6 +451,7 @@ export function chatClient(send: Send, baseUrl = ""): { calls: ChatCalls; frames
   return {
     calls: callsOf(new chatApi.ChatClient(json).procedures, chatShapes, chatApi.wireShapes),
     frames: framesOf(seq) as Frames,
+    files: framesOf(seq) as Files,
   };
 }
 
@@ -415,7 +459,7 @@ export function chatClient(send: Send, baseUrl = ""): { calls: ChatCalls; frames
 export function publicClient(
   send: Send,
   baseUrl = "",
-): { calls: PublicCalls; frames: PublicFrames } {
+): { calls: PublicCalls; frames: PublicFrames; files: PublicFiles } {
   const json = new publicApi.CratestackRpcRuntime(RPC_ORIGIN, {
     codec: publicApi.jsonRpcCodec,
     fetch: viaRequests(send, publicApi.jsonRpcCodec, baseUrl),
@@ -429,5 +473,6 @@ export function publicClient(
   return {
     calls: callsOf(new publicApi.PublicClient(json).procedures, publicShapes, publicApi.wireShapes),
     frames: framesOf(seq as unknown as chatApi.CratestackRpcRuntime) as PublicFrames,
+    files: framesOf(seq as unknown as chatApi.CratestackRpcRuntime) as PublicFiles,
   };
 }

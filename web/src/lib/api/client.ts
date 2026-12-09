@@ -15,13 +15,12 @@ export const api = app.calls;
 /** The frames of the `@stream` procedures (`runAgent`, the connects) of the signed-in app. */
 export const apiFrames = app.frames;
 
-const sessionFetch = withSessionRefresh((request) => authenticatedFetch(request));
-
 /**
- * `fetch` for the routes of the signed-in app that are plain HTTP (a kept file's bytes): the same session and the same
- * DPoP proofs. Only for browser mode; edge mode links to the file and lets the cookie do it.
+ * The files of the signed-in app (ADR 0133): the export, a thread's kept files, a file of a thread shared with a signed-in
+ * reader and a person's own files, each a stream of `FileFrame` through the same session and the same DPoP proofs as every
+ * call. A file is never a link: no element of a page can ask for one (`lib/file-access.ts` reads it into an object URL).
  */
-export const apiFetch: typeof fetch = (input, init) => sessionFetch(new Request(input, init));
+export const apiFiles = app.files;
 
 /**
  * The client of a shared page (ADR 0040): the same API, and a 401 is **not** sent to sign in. A reader who is not signed in
@@ -33,7 +32,10 @@ export const apiFetch: typeof fetch = (input, init) => sessionFetch(new Request(
 export const readerApi = chatClient((request) => readerFetch(request)).calls;
 
 /** The operations with no sign-in (`/public/rpc/...`): the sign-in configuration and a public share link. */
-export const publicApi = publicClient((request) => readerFetch(request)).calls;
+const publicApp = publicClient((request) => readerFetch(request));
+export const publicApi = publicApp.calls;
+/** The file of a public share link (`readPublicSharedArtifact`), which carries no token. */
+export const publicFiles = publicApp.files;
 
 /** The machine code of a problem (the old problem's `code`, as the contract names it), when it is text. */
 export function problemCode(error: unknown): string | undefined {

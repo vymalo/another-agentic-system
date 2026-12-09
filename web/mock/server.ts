@@ -75,6 +75,7 @@ import {
   decodeBody,
   encodeValue,
   errorItem,
+  fileFrames,
   forwardedRequest,
   isOldApiPath,
   PROFILE_HEADER,
@@ -82,7 +83,6 @@ import {
   RPC_HEADER,
   rpcError,
   SseFrames,
-  stillServed,
   wantsSequence,
   wireOf,
 } from "./rpc-front";
@@ -1567,7 +1567,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       profile: verifiedProfile.get(req),
     });
     const inner = http.request(options);
-    const sequence = route.stream && wantsSequence(req.headers.accept);
+    const sequence = (route.stream || route.file === true) && wantsSequence(req.headers.accept);
     inner.on("error", () => {
       if (!res.headersSent)
         rpcFailure(res, wire, 503, {
@@ -1580,7 +1580,30 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     res.on("close", () => inner.destroy());
     inner.on("response", (answer) => {
       const status = answer.statusCode ?? 500;
-      if (!route.stream || status >= 300) {
+      if (route.file === true && status >= 200 && status < 400) {
+        // a file (ADR 0133): read whole, answered as a head and its pieces (or one redirect)
+        const pieces: Buffer[] = [];
+        answer.on("data", (c: Buffer) => pieces.push(c));
+        answer.on("end", () => {
+          const frames = fileFrames(status, answer.headers, Buffer.concat(pieces));
+          if (!sequence) {
+            res.writeHead(200, {
+              "Content-Type": wire === "cbor" ? "application/cbor" : "application/json",
+              "Cache-Control": "private, no-store",
+            });
+            return void res.end(encodeValue(frames, wire));
+          }
+          res.writeHead(200, {
+            "Content-Type": CBOR_SEQ_TYPE,
+            "Cache-Control": "private, no-store, no-transform",
+            "X-Accel-Buffering": "no",
+          });
+          for (const frame of frames) res.write(encodeValue(frame, "cbor"));
+          res.end();
+        });
+        return;
+      }
+      if (!(route.stream || route.file === true) || status >= 300) {
         const chunks: Buffer[] = [];
         answer.on("data", (c: Buffer) => chunks.push(c));
         answer.on("end", () => {
@@ -1592,7 +1615,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
             } catch {
               refused = { title: text };
             }
-            if (route.stream && sequence) {
+            if ((route.stream || route.file === true) && sequence) {
               res.writeHead(200, {
                 "Content-Type": CBOR_SEQ_TYPE,
                 "Cache-Control": "private, no-store",
@@ -1669,7 +1692,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     const forwarded = req.headers[RPC_HEADER] === rpcSecret;
     const procedure = procedureOfPath(path);
     if (procedure) return serveProcedure(req, res, url, procedure);
-    if (!forwarded && isOldApiPath(path) && !stillServed(method, path) && path !== CALLBACK_PATH) {
+    if (!forwarded && isOldApiPath(path) && path !== CALLBACK_PATH) {
       return problem(res, 404, "Not found", "this route was removed: the API is served as RPC");
     }
     // the issuer's own routes, in browser mode (mock/issuer.ts)

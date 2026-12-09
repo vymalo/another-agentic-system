@@ -3,9 +3,7 @@
 import { FileIcon, ImageOffIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { DownloadControl } from "@/features/chat/components/cards/kept-file-card";
-import { mustFetch } from "@/features/chat/lib/file-access";
 import { fileTitle, formatSize } from "@/features/chat/lib/files";
-import { useBrowserAuth } from "@/lib/auth/use-browser-auth";
 import { useThreadFiles } from "./thread-files";
 
 /*
@@ -22,7 +20,6 @@ const str = (v: unknown): string | undefined => (typeof v === "string" ? v : und
 /** The FileCard of a surface; the props are those of the lowered component (`prepare.ts`). */
 export function FileCardView(props: Rec): ReactNode {
   const files = useThreadFiles();
-  const auth = useBrowserAuth();
   const artifact = str(props.artifact);
   const file = artifact === undefined ? undefined : files.find((f) => f.sha256 === artifact);
   if (!file) {
@@ -62,7 +59,7 @@ export function FileCardView(props: Rec): ReactNode {
           </p>
         ) : null}
       </div>
-      <DownloadControl file={file} title={title} fetched={mustFetch(auth, file.href)} />
+      <DownloadControl file={file} title={title} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { decode, decodeFirst } from "cborg";
+import { decode, decodeFirst, encode } from "cborg";
 import { rpcError } from "./rpc-front";
 import { argsOf, procedureOf, ROUTES } from "./rpc-routes";
 
@@ -6,7 +6,8 @@ import { argsOf, procedureOf, ROUTES } from "./rpc-routes";
  * Test support: the calls of the API as the tests wrote them before ADR 0125 (`GET /api/threads`, `POST /agui/agents/{id}`),
  * sent as the procedures that replaced them. A test keeps its words and proves its behaviour through `/rpc`: the request is the
  * table of `rpc-routes.ts` read backwards, and the answer is turned back into what the route answered (a problem for a
- * refusal, SSE for a stream). What is not a procedure (the export, a download, the mock's own routes) is sent as it is.
+ * refusal, SSE for a stream; a file (ADR 0133) is read from its frames and answered with the bytes and the headers of its head,
+ * an upload is sent as CBOR). What is not a procedure (the mock's own routes) is sent as it is.
  *
  * What a procedure does not keep shows as it is: a success is 200 (it was 201, 202 or 204), and a problem has a `code`, a
  * `detail` and a `status`, and its other members are the `details` of the error.
@@ -123,6 +124,68 @@ function sequenceAsSse(body: ReadableStream<Uint8Array>): Promise<Response> {
 
 const normal = (headers: Headers) => (name: string) => headers.get(name);
 
+type FileItem = {
+  kind: string;
+  mediaType?: string | null;
+  contentDisposition?: string | null;
+  cacheControl?: string | null;
+  etag?: string | null;
+  location?: string | null;
+  data?: Uint8Array | null;
+};
+
+/** The `filename` of a `Content-Disposition` (quoted, with `\\` escaping the next character, or bare). */
+function filenameOf(disposition: string | null): string | undefined {
+  const m = /;\s*filename=(?:"((?:[^"\\]|\\.)*)"|([^;]*))/i.exec(disposition ?? "");
+  if (!m) return undefined;
+  return (m[1] ?? m[2] ?? "").replace(/\\(.)/g, "$1").trim();
+}
+
+/** The answer of a file procedure (a body of `FileFrame` items) as the route answered: the bytes, the head's headers or a redirect. */
+function fileAsResponse(bytes: Uint8Array): Response {
+  const items: ({ item: FileItem } | { error: RpcError })[] = [];
+  let rest = bytes;
+  while (rest.length > 0) {
+    const tagged = ERROR_TAG.every((b, i) => rest[i] === b);
+    const [value, after] = decodeFirst(rest.subarray(tagged ? 3 : 0));
+    rest = after;
+    items.push(tagged ? { error: value as RpcError } : { item: value as FileItem });
+  }
+  const first = items[0];
+  if (!first || "error" in first) {
+    const status = statusOfCode(first?.error.code);
+    return problemResponse(status, problemOf(status, first?.error ?? {}));
+  }
+  const head = first.item;
+  const headers = new Headers();
+  const put = (name: string, value: string | null | undefined) => {
+    if (value) headers.set(name, value);
+  };
+  if (head.kind === "redirect") {
+    put("location", head.location);
+    put("cache-control", head.cacheControl);
+    headers.set("referrer-policy", "no-referrer");
+    return new Response(null, { status: 302, headers });
+  }
+  put("content-type", head.mediaType);
+  put("content-disposition", head.contentDisposition);
+  put("cache-control", head.cacheControl);
+  put("etag", head.etag);
+  const pieces: Uint8Array[] = [];
+  for (const entry of items.slice(1)) {
+    if ("error" in entry) return problemResponse(502, problemOf(502, entry.error));
+    if (entry.item.data) pieces.push(entry.item.data);
+  }
+  const body = new Uint8Array(pieces.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of pieces) {
+    body.set(p, at);
+    at += p.length;
+  }
+  headers.set("content-length", String(body.length));
+  return new Response(body, { status: 200, headers });
+}
+
 /**
  * `send` (a `fetch`) for the old routes: a request for a route the table knows goes as its procedure, and the answer comes back as
  * the route's.
@@ -146,10 +209,20 @@ export function overRpc(send: typeof fetch = globalThis.fetch): typeof fetch {
     const type = request.headers.get("content-type");
     if (text && type && !type.includes("json")) raw = text;
     const args = argsOf(route, params, url.searchParams, normal(request.headers), given);
+    if (route.upload) {
+      // the raw body is the file; its type and name are arguments (ADR 0133)
+      const type = request.headers.get("content-type");
+      const name = filenameOf(request.headers.get("content-disposition"));
+      if (type) args.mediaType = type;
+      if (name !== undefined) args.filename = name;
+      args.data = new Uint8Array(await request.clone().arrayBuffer());
+    }
     const headers = new Headers(request.headers);
     // a body that is not JSON is sent as it came, with the type it came with: the endpoint refuses it
-    if (raw === undefined) headers.set("content-type", "application/json");
-    headers.set("accept", route.stream ? SEQUENCE : "application/json");
+    if (route.upload) headers.set("content-type", "application/cbor");
+    else if (raw === undefined) headers.set("content-type", "application/json");
+    headers.delete("content-disposition");
+    headers.set("accept", route.stream || route.file ? SEQUENCE : "application/json");
     for (const [, header] of route.headers) headers.delete(header);
     headers.delete("content-length");
     const prefix = route.schema === "public" ? "/public" : "";
@@ -157,7 +230,7 @@ export function overRpc(send: typeof fetch = globalThis.fetch): typeof fetch {
       new Request(`${url.origin}${prefix}/rpc/procedure.${route.name}`, {
         method: "POST",
         headers,
-        body: raw ?? JSON.stringify(args),
+        body: route.upload ? Buffer.from(encode(args)) : (raw ?? JSON.stringify(args)),
         signal: request.signal,
       }),
     );
@@ -175,6 +248,7 @@ export function overRpc(send: typeof fetch = globalThis.fetch): typeof fetch {
       }
       return problemResponse(answer.status, problemOf(answer.status, (parsed ?? {}) as RpcError));
     }
+    if (route.file) return fileAsResponse(new Uint8Array(await answer.arrayBuffer()));
     if (route.stream) {
       if (!answer.body) return answer;
       return sequenceAsSse(answer.body);

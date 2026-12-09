@@ -3,6 +3,12 @@ import { decode, encode } from "cborg";
 import { procedureOf, ROUTES, type Route, restCall } from "./rpc-routes";
 
 /*
+ * A file is a procedure (ADR 0133): `GET /api/threads/{id}/export`, a kept file and the upload are reached only as
+ * `POST /rpc/procedure.<name>`. The answer of a file is a stream of `FileFrame` items: a `head` (`mediaType`, `contentDisposition`,
+ * `cacheControl`, `etag`, `size`), then the `data` pieces, or one `redirect` with a `location`.
+ */
+
+/*
  * The mock serves the chat API as CrateStack RPC (ADR 0125), as the orchestrator does: `POST /rpc/procedure.<name>` behind the
  * identity layer and `POST /public/rpc/procedure.<name>` without it, in JSON or CBOR, and the `@stream` procedures as a
  * sequence of `AguiFrame` items.
@@ -195,17 +201,6 @@ export function procedureOfPath(
   return m ? { schema: m[1] ? "public" : "chat", name: m[2] ?? "" } : undefined;
 }
 
-/** What the handlers still serve as plain HTTP (ADR 0125): everything else of `/api/` and `/agui/` is a removed route. */
-export function stillServed(method: string, path: string): boolean {
-  if (method === "GET" && /^\/api\/threads\/[^/]+\/export$/.test(path)) return true;
-  if (method === "GET" && /^\/api\/threads\/[^/]+\/artifacts\/[^/]+$/.test(path)) return true;
-  if (method === "GET" && /^\/api\/shared\/[^/]+\/artifacts\/[^/]+$/.test(path)) return true;
-  if (method === "GET" && /^\/api\/public\/shared\/[^/]+\/artifacts\/[^/]+$/.test(path))
-    return true;
-  if (method === "POST" && /^\/api\/threads\/[^/]+\/attachments$/.test(path)) return true;
-  return false;
-}
-
 /** Whether a path is one the API had (`/api/`, `/agui/`) and a request for it, sent as such, is the removed route's. */
 export const isOldApiPath = (path: string): boolean =>
   path.startsWith("/api/") || path.startsWith("/agui/");
@@ -220,7 +215,7 @@ export function forwardedRequest(
   route: Route,
   args: Record<string, unknown>,
   how: Forwarding,
-): { options: http.RequestOptions; body: string | undefined } {
+): { options: http.RequestOptions; body: string | Buffer | undefined } {
   const call = restCall(route, args);
   const query = call.query.toString();
   const headers: Record<string, string> = { [RPC_HEADER]: how.secret };
@@ -230,9 +225,20 @@ export function forwardedRequest(
   }
   if (how.profile !== undefined) headers[PROFILE_HEADER] = how.profile;
   Object.assign(headers, call.headers);
-  headers.accept = route.stream ? "text/event-stream" : JSON_TYPE;
-  const body = call.body === undefined ? undefined : JSON.stringify(call.body);
-  if (body !== undefined) {
+  headers.accept = route.stream ? "text/event-stream" : route.file ? "*/*" : JSON_TYPE;
+  let body: string | Buffer | undefined =
+    call.body === undefined ? undefined : JSON.stringify(call.body);
+  if (route.upload) {
+    // the file is the raw body: its type and its name are the headers they were
+    const data = args.data;
+    body = Buffer.from(data instanceof Uint8Array ? data : Array.isArray(data) ? data : []);
+    if (typeof args.mediaType === "string") headers["content-type"] = args.mediaType;
+    if (typeof args.filename === "string") {
+      headers["content-disposition"] =
+        `attachment; filename="${args.filename.replace(/["\\]/g, "\\$&")}"`;
+    }
+    headers["content-length"] = String(body.length);
+  } else if (body !== undefined) {
     headers["content-type"] = JSON_TYPE;
     headers["content-length"] = String(Buffer.byteLength(body));
   }
@@ -246,4 +252,50 @@ export function forwardedRequest(
     },
     body,
   };
+}
+
+// ---- the frames of a file ------------------------------------------------------------------------------------------
+
+/** The most bytes of a file one item carries (`orch_rpc::forward::MAX_PIECE_BYTES`). */
+export const MAX_PIECE_BYTES = 256 * 1024;
+
+/** One item of a file (`FileFrame`). */
+export type FileFrame = {
+  kind: "head" | "data" | "redirect";
+  mediaType?: string | null;
+  contentDisposition?: string | null;
+  cacheControl?: string | null;
+  etag?: string | null;
+  size?: number | null;
+  location?: string | null;
+  data?: Uint8Array | null;
+};
+
+/** The items of a file the handler answered with `status`, `headers` and `body`; a redirect is its one item. */
+export function fileFrames(
+  status: number,
+  headers: http.IncomingHttpHeaders,
+  body: Buffer,
+): FileFrame[] {
+  const text = (name: string): string | null => {
+    const v = headers[name];
+    return typeof v === "string" ? v : null;
+  };
+  if (status >= 300 && status < 400) {
+    return [{ kind: "redirect", location: text("location"), cacheControl: text("cache-control") }];
+  }
+  const frames: FileFrame[] = [
+    {
+      kind: "head",
+      mediaType: text("content-type"),
+      contentDisposition: text("content-disposition"),
+      cacheControl: text("cache-control"),
+      etag: text("etag"),
+      size: body.length,
+    },
+  ];
+  for (let at = 0; at < body.length; at += MAX_PIECE_BYTES) {
+    frames.push({ kind: "data", data: new Uint8Array(body.subarray(at, at + MAX_PIECE_BYTES)) });
+  }
+  return frames;
 }
