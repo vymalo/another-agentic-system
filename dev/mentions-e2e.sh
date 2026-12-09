@@ -68,6 +68,7 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 # shellcheck disable=SC1091
 . "$(dirname "$0")/lib/rpc.sh"
@@ -101,14 +102,6 @@ trap 'rm -rf "$tmp"' EXIT
 for tool in curl jq; do
   command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required and was not found" >&2; exit 2; }
 done
-
-api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  if [ $# -ge 3 ]; then
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header" -H 'content-type: application/json' -d "$3"
-  else
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-  fi
-}
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
@@ -226,7 +219,7 @@ cp "$tmp/run.frames" "$tmp/main.run.frames"
 expect "the run stream ended with RUN_FINISHED (success)" "$(run_outcome "$tmp/main.run.frames")" "success"
 state=$(wait_state "$thread" "done" blocked)
 expect "the thread ended done (a chat answers, it does not wait)" "$state" "done"
-api GET "/api/threads/$thread/export" >"$tmp/export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/export.json"
+export_json "$thread" >"$tmp/export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/export.json"
 rpc_events connectThread threadId="$thread" mode=run 2>/dev/null |
   jq -s '.' >"$tmp/replay.json" 2>/dev/null || echo '[]' >"$tmp/replay.json"
 rpc_events_of "$tmp/main.run.frames" | jq -s '.' >"$tmp/live.json" 2>/dev/null || echo '[]' >"$tmp/live.json"

@@ -38,11 +38,7 @@ async fn fetch(
     path: &str,
     user: &str,
 ) -> (u16, reqwest::header::HeaderMap, Vec<u8>) {
-    let response = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .unwrap()
+    let response = orch_rpc::testing::Client::without_redirects()
         .get(format!("{}{path}", instance.base_url))
         .header("X-Auth-Request-Email", user)
         .send()

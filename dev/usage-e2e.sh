@@ -47,6 +47,7 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 # shellcheck disable=SC1091
 . "$(dirname "$0")/lib/rpc.sh"
@@ -74,10 +75,6 @@ trap 'rm -rf "$tmp"' EXIT
 for tool in curl jq; do
   command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required and was not found" >&2; exit 2; }
 done
-
-api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-}
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
@@ -151,13 +148,13 @@ expect "the thread of mock-usage ends done" "$(wait_state "$thread")" "done"
 # is read once they have, so the stream below always has the order CI met. A stack without them goes on after 15 s.
 _deadline=$(( $(date +%s) + 15 ))
 while :; do
-  _after=$(api GET "/api/threads/$thread/export" 2>/dev/null |
+  _after=$(export_json "$thread" 2>/dev/null |
     jq -r '[.events[] | select(.kind == "thread_titled" or .kind == "thread_described") | .kind] | unique | length' 2>/dev/null || echo 0)
   if [ "$_after" = 2 ] || [ "$(date +%s)" -ge "$_deadline" ]; then break; fi
   sleep 1
 done
 echo "     the orchestrator's own title and description after the job: $_after of 2"
-api GET "/api/threads/$thread/export" >"$tmp/usage.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/usage.export.json"
+export_json "$thread" >"$tmp/usage.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/usage.export.json"
 expect "the log: three calls (the replayed c1 once), then the totals, then completed" \
   "$(jq -r '[.events[] | select(.kind == "model_usage" or .kind == "model_usage_total" or (.kind == "agent_status" and .data.status == "completed"))
      | if .kind == "model_usage" then .data.call elif .kind == "model_usage_total" then "total" else "completed" end] | join(",")' "$tmp/usage.export.json")" \
@@ -226,7 +223,7 @@ plain=$(uuid)
 code=$(run_agui mock-coder "$plain" "add a health endpoint ($nonce)")
 expect "runAgent mock-coder answers 200" "$code" "200"
 expect "the thread of mock-coder ends done" "$(wait_state "$plain")" "done"
-api GET "/api/threads/$plain/export" >"$tmp/plain.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/plain.export.json"
+export_json "$plain" >"$tmp/plain.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/plain.export.json"
 expect "its log has no usage" \
   "$(jq -r '[.events[] | select(.kind == "model_usage" or .kind == "model_usage_total")] | length' "$tmp/plain.export.json")" "0"
 frames "$plain" "$tmp/plain.frames.json"

@@ -1,3 +1,4 @@
+import { encode } from "cborg";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { exportFilename, webRevision } from "./export-thread";
 
@@ -41,6 +42,28 @@ describe("the revision the web sends with an export (ADR 0053)", () => {
     expect(webRevision()).toBeUndefined();
   });
 
+  /** The export as the procedure answers it (ADR 0133): the head of the file, then its bytes, as a CBOR sequence. */
+  const answer = () => {
+    const document = new TextEncoder().encode("{}");
+    const items = [
+      {
+        kind: "head",
+        mediaType: "application/json",
+        contentDisposition: `attachment; filename="thread-${ID}.json"`,
+        size: document.length,
+      },
+      { kind: "data", data: document },
+    ];
+    const parts = items.map((item) => encode(item));
+    const bytes = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const part of parts) {
+      bytes.set(part, at);
+      at += part.length;
+    }
+    return new Response(bytes, { headers: { "content-type": "application/cbor-seq" } });
+  };
+
   async function sentWith(env: string | undefined): Promise<Request> {
     vi.stubEnv("NEXT_PUBLIC_BUILD_REVISION", env);
     let seen: Request | undefined;
@@ -63,13 +86,8 @@ describe("the revision the web sends with an export (ADR 0053)", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (request: Request) => {
-        seen = request;
-        return new Response("{}", {
-          headers: {
-            "content-type": "application/json",
-            "content-disposition": `attachment; filename="thread-${ID}.json"`,
-          },
-        });
+        seen = request.clone();
+        return answer();
       }),
     );
     vi.resetModules();
@@ -80,14 +98,14 @@ describe("the revision the web sends with an export (ADR 0053)", () => {
     return seen;
   }
 
-  it("goes with the request for the export as X-Web-Revision", async () => {
+  it("goes with the request for the export as `webRevision`", async () => {
     const request = await sentWith("0123abc");
-    expect(new URL(request.url).pathname).toBe(`/api/threads/${ID}/export`);
-    expect(request.headers.get("x-web-revision")).toBe("0123abc");
+    expect(new URL(request.url).pathname).toBe("/rpc/procedure.exportThread");
+    expect(await request.json()).toEqual({ threadId: ID, webRevision: "0123abc" });
   });
 
   it("is not sent by a build that has none", async () => {
     const request = await sentWith("");
-    expect(request.headers.has("x-web-revision")).toBe(false);
+    expect(await request.json()).toEqual({ threadId: ID });
   });
 });

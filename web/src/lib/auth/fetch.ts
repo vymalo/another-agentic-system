@@ -24,8 +24,7 @@ export type Send = (request: Request) => Promise<Response>;
 const plain: Send = (request) => globalThis.fetch(request);
 
 /** The routes outside identity (ADR 0040): a reader of a public link has no token to send. */
-export const isPublicRoute = (pathname: string): boolean =>
-  pathname.startsWith("/public/rpc/") || pathname.startsWith("/api/public/");
+export const isPublicRoute = (pathname: string): boolean => pathname.startsWith("/public/rpc/");
 
 /** A request to the API's own routes at the API's origin (the page's, or the configured one): the only ones that carry a token. */
 function targetsApi(request: Request): boolean {

@@ -56,10 +56,7 @@ fn hex(bytes: &[u8]) -> String {
 
 /// `GET path` as `user`: `(status, body)`.
 async fn fetch(instance: &TestInstance, path: &str, user: &str) -> (u16, Vec<u8>) {
-    let response = reqwest::Client::builder()
-        .no_proxy()
-        .build()
-        .unwrap()
+    let response = orch_rpc::testing::Client::new()
         .get(format!("{}{path}", instance.base_url))
         .header("X-Auth-Request-Email", user)
         .send()

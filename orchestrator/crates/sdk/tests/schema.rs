@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 
 use orch_sdk::{CborCodec, ClientConfig, CratestackClient, Url, chat, public};
 
-/// The 44 operations of `chat.cstack`, behind the identity layer.
-const CHAT: [&str; 48] = [
+/// The 56 operations of `chat.cstack`, behind the identity layer.
+const CHAT: [&str; 56] = [
     "getMe",
     "getMyUsage",
     "getConfig",
@@ -58,14 +58,32 @@ const CHAT: [&str; 48] = [
     "getThreadHistory",
     "getSharedThreadHistory",
     "getAgentCapabilities",
+    "exportThread",
+    "readArtifact",
+    "readSharedArtifact",
+    "uploadAttachment",
+    "uploadFile",
+    "readFile",
+    "deleteFile",
+    "deleteThreadFiles",
 ];
 
-/// The 4 operations of `public.cstack`, with no sign-in.
-const PUBLIC: [&str; 4] = [
+/// The 5 operations of `public.cstack`, with no sign-in.
+const PUBLIC: [&str; 5] = [
     "getPublicAuth",
     "getPublicSharedThread",
     "getPublicSharedThreadHistory",
     "connectPublicSharedThread",
+    "readPublicSharedArtifact",
+];
+
+/// The files that leave as a stream of `FileFrame` (ADR 0129): the export and the kept files.
+const FILE_STREAMS: [&str; 5] = [
+    "exportThread",
+    "readArtifact",
+    "readSharedArtifact",
+    "readFile",
+    "readPublicSharedArtifact",
 ];
 
 /// The four AG-UI streams: the run and the three connects.
@@ -186,8 +204,26 @@ fn the_streams_of_the_schemas_are_the_streams_of_the_server() {
     assert_eq!(served, names(&STREAMS));
 }
 
+/// The five files of the schemas are the five routes the server answers as a stream of `FileFrame`.
 #[test]
-fn the_four_agui_operations_are_the_streams() {
+fn the_files_of_the_schemas_are_the_files_of_the_server() {
+    let served: BTreeSet<String> = orch_rpc::CHAT
+        .iter()
+        .chain(orch_rpc::PUBLIC)
+        .filter(|route| route.file)
+        .map(|route| route.name.to_owned())
+        .collect();
+    assert_eq!(served, names(&FILE_STREAMS));
+    let uploads: BTreeSet<String> = orch_rpc::CHAT
+        .iter()
+        .filter(|route| route.upload)
+        .map(|route| route.name.to_owned())
+        .collect();
+    assert_eq!(uploads, names(&["uploadAttachment", "uploadFile"]));
+}
+
+#[test]
+fn the_four_agui_operations_and_the_five_files_are_the_streams() {
     let mut all = declared(chat::SCHEMA_FILES);
     all.extend(declared(public::SCHEMA_FILES));
     let streams: BTreeSet<String> = all
@@ -195,7 +231,9 @@ fn the_four_agui_operations_are_the_streams() {
         .filter(|p| p.stream)
         .map(|p| p.name.clone())
         .collect();
-    assert_eq!(streams, names(&STREAMS));
+    let mut want = names(&STREAMS);
+    want.extend(names(&FILE_STREAMS));
+    assert_eq!(streams, want);
 }
 
 #[test]
@@ -248,6 +286,10 @@ fn a_write_is_a_mutation_and_a_read_is_not() {
         "runAgent",
         "connectThread",
         "connectSharedThread",
+        "exportThread",
+        "readArtifact",
+        "readSharedArtifact",
+        "readFile",
     ];
     for procedure in declared(chat::SCHEMA_FILES) {
         assert_eq!(

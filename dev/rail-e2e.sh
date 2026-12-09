@@ -94,15 +94,6 @@ expect() { # expect DESCRIPTION ACTUAL EXPECTED
   if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: expected '$3', got '$2'"; fi
 }
 
-api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  if [ $# -ge 3 ]; then
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header" \
-      -H 'content-type: application/json' -d "$3"
-  else
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-  fi
-}
-
 call() { # call HEADER PROCEDURE [ARGS...]: the HTTP status of the call, the body in $tmp/body
   _h=$1
   shift
@@ -182,7 +173,7 @@ for t in "$t1" "$t2" "$t3"; do
 done
 expect "the list in the person's own order has the newest on top" "$(order_of order=rail)" "$t3,$t2,$t1"
 expect "the default order is the one the list always had" "$(order_of)" "$t3,$t2,$t1"
-api GET "/api/threads/$t1/export" >"$tmp/export-before.json" || true
+export_json "$t1" >"$tmp/export-before.json" || true
 last_seq=$(rpc getThread threadId="$t1" | jq -r .lastSeq)
 updated_at=$(rpc getThread threadId="$t1" | jq -r .updatedAt)
 events_before=$(jq -c '[.events[] | [.seq, .kind]]' "$tmp/export-before.json")
@@ -253,7 +244,7 @@ expect "ejecting a thread that is nobody's child is 200 and changes nothing" \
   "$(arrange "$t2" '{"nested":false}') $(order_of order=rail)" "200 $t1,$fork,$t3,$t2"
 
 echo "== none of it is in the log, and nobody else can do it"
-api GET "/api/threads/$t1/export" >"$tmp/export-after.json" || true
+export_json "$t1" >"$tmp/export-after.json" || true
 expect "the events of the pinned thread are what they were" \
   "$(jq -c '[.events[] | [.seq, .kind]]' "$tmp/export-after.json")" "$events_before"
 expect "its lastSeq is what it was" "$(rpc getThread threadId="$t1" | jq -r .lastSeq)" "$last_seq"

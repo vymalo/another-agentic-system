@@ -17,7 +17,7 @@
 #
 # The script speaks AG-UI, as the web does (docs/api/agui.md), with one new thread per scenario on the default agent `coder`:
 # runAgent adam, the thread's state from getThread, its frames from connectThread, mode run,
-# its log from GET /api/threads/{id}/export. The coder's model is `mock-coder`: a task that carries `[mock:create-repo]` or
+# its log from exportThread. The coder's model is `mock-coder`: a task that carries `[mock:create-repo]` or
 # `[mock:second-repo]` selects the script (dev/coder/wiremock/mock-openai/mappings/coder-script.json, vendored from adam-rs).
 # The catalog it sends is the one the web ships (web/src/features/chat/lib/a2ui/catalog/catalog.json and catalog.lock.json: a
 # `ui-catalog/v2` document, its `protocolVersion` "1.0"), as `forwardedProps["vymalo.uiCatalog"]` of the first run; the thread holds
@@ -82,6 +82,7 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 github=${MOCK_GITHUB_URL:-http://127.0.0.1:${MOCK_GITHUB_PORT:-8092}}
 github=${github%/}
@@ -133,10 +134,6 @@ fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-
-api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-}
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
@@ -284,7 +281,7 @@ answer_consent() {
 
 # recorded_answer: the answer the thread's log holds for the set $ask_id (its last `questions_answered`), as `consent=<choice>` ("" when none).
 recorded_answer() {
-  api GET "/api/threads/$thread/export" 2>/dev/null | jq -r --arg a "$ask_id" '[.events[] | select(.kind == "questions_answered" and .data.askId == $a)] | last
+  export_json "$thread" 2>/dev/null | jq -r --arg a "$ask_id" '[.events[] | select(.kind == "questions_answered" and .data.askId == $a)] | last
     | .data.answers.answers // [] | map("\(.id)=\(.choices // [] | join(","))") | join(" ")' 2>/dev/null || true
 }
 
@@ -533,14 +530,14 @@ create_repo() {
     bad "$label: cannot clone main of $repo_path: $(head -c 300 "$tmp/main.err")"
   fi
   # The credential never went through the orchestrator: it is not in the thread's log.
-  if api GET "/api/threads/$thread/export" > "$tmp/export.json" 2>"$tmp/err"; then
+  if export_json "$thread" > "$tmp/export.json" 2>"$tmp/err"; then
     if grep -Eq 'dev-github-token|ghs_mockinstallationtoken|PRIVATE KEY' "$tmp/export.json"; then
       bad "$label: the thread's export holds a GitHub credential"
     else
       ok "$label: no GitHub credential is in the thread's export"
     fi
   else
-    bad "$label: GET /api/threads/$thread/export: $(head -c 300 "$tmp/err")"
+    bad "$label: exportThread $thread: $(head -c 300 "$tmp/err")"
   fi
 }
 

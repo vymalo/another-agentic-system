@@ -1,6 +1,7 @@
-import { type APIRequestContext, test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
 import { activityTab, BASE_URL, badge, conversation, MOCK_URL, panel, panelTab } from "./helpers";
 import { seedLongThread } from "./open-probe";
+import { rest } from "./rpc";
 
 /*
  * A thread opened from its history (ADR 0059, docs/api/history.md): the page reads the newest turns as one page, shows
@@ -286,8 +287,10 @@ test("a page that cannot be read at the start opens the thread the old way", asy
 });
 
 /** The `seq` of the person's message that opens turn `n` of a thread the mock made. */
-async function seqOfTurn(request: APIRequestContext, threadId: string, n: number): Promise<number> {
-  const res = await request.get(`${MOCK_URL}/api/threads/${threadId}/export`);
+async function seqOfTurn(threadId: string, n: number): Promise<number> {
+  // the export is a procedure (ADR 0133): `rest` sends it as `exportThread` and reads the file from its frames
+  const res = await rest(`${MOCK_URL}/api/threads/${threadId}/export`);
+  expect(res.status).toBe(200);
   const events = ((await res.json()) as { events: { kind: string; seq: number }[] }).events;
   const seq = events.filter((e) => e.kind === "user_message")[n - 1]?.seq;
   if (seq === undefined) throw new Error(`the thread has no turn ${n}`);
@@ -335,11 +338,10 @@ test("a link to a message a few turns back opens with the message in view", asyn
   page,
   history,
   calls,
-  request,
 }) => {
   await history("windowed");
   const id = await seedLongThread(120);
-  const seq = await seqOfTurn(request, id, 100);
+  const seq = await seqOfTurn(id, 100);
   await page.goto(`${BASE_URL}/threads/${id}#m-${seq}`);
   await expect(badge(page)).toHaveText("Done", { timeout: 60_000 });
   const message = page.locator(`#m-${seq}`);
@@ -353,12 +355,11 @@ test("a link to a message a few turns back opens with the message in view", asyn
 test("a link to a message further back than a page may go opens at the end and says so", async ({
   page,
   history,
-  request,
 }) => {
   test.setTimeout(120_000);
   await history("windowed", { maxTurns: 30 });
   const id = await seedLongThread(100);
-  const seq = await seqOfTurn(request, id, 5);
+  const seq = await seqOfTurn(id, 5);
   await page.goto(`${BASE_URL}/threads/${id}#m-${seq}`);
   await expect(badge(page)).toHaveText("Done", { timeout: 60_000 });
   // 30 turns is all a page holds

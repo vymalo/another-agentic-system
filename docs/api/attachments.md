@@ -23,59 +23,62 @@ sidebarTitle: "Attachments (v1)"
   [ADR 0032](../architecture/09-architecture-decisions.md); the plan and the recipe rule are
   [ADR 0067](../architecture/09-architecture-decisions.md).
 
+::: tip A procedure since 0.33
+The upload is `uploadAttachment` and the read is `readArtifact` ([ADR 0133](../architecture/09-architecture-decisions.md)): the orchestrator
+serves no REST. Where this page says `POST /api/threads/{threadId}/attachments` it names the handler behind the procedure. The call is
+`POST /rpc/procedure.uploadAttachment`, sent as CBOR. The rules below are the procedure's.
+:::
+
 ## The rule
 
 The **orchestrator enforces every rule of this page** (ADR 0067, rule 1). A client that checks the size, the type or
 the owner is offering, not enforcing.
 
-A file is sent to the orchestrator in the **same origin**: no CORS rule, no cross-origin request and no credential in
-a URL. The orchestrator checks the size **before** it writes anything, reads the type from the bytes, hashes the
-content, and puts it in the artifact store under the thread's prefix
-([ADR 0032](../architecture/09-architecture-decisions.md), decision 2). The one thing it hands back
-is the content's hash: the file is read through the artifact route every file of a thread already has, with the rule
-that route already keeps.
+A file goes to the orchestrator as the argument `data` of a procedure, in the **same origin**. There is no CORS rule, no
+cross-origin request and no credential in a URL. The orchestrator checks the size **before** it writes anything. It reads the type
+from the bytes and hashes the content. It puts the file in the artifact store under the thread's prefix
+([ADR 0032](../architecture/09-architecture-decisions.md), decision 2). It hands back only the content's hash. The file is then read
+the way every file of a thread is read, under the same rule.
 
 ```mermaid
 sequenceDiagram
   accTitle: Interaction: the rule
-  accDescr: A sequence diagram, between Browser (same origin), POST /api/threads/{threadId}/attachments, Artifact store, GET /api/threads/{threadId}/artifacts/{sha256}.
+  accDescr: A sequence diagram, between Browser (same origin), uploadAttachment, Artifact store, readArtifact.
   autonumber
   participant B as Browser (same origin)
-  participant R as POST /api/threads/{threadId}/attachments
+  participant R as uploadAttachment
   participant S as Artifact store
-  participant F as GET /api/threads/{threadId}/artifacts/{sha256}
+  participant F as readArtifact
 
-  B->>R: raw bytes, Content-Type, Content-Disposition filename
+  B->>R: data (CBOR bytes), mediaType, filename
   R->>R: identity, thread.write, the thread is the caller's, the size within the cap
   R->>R: the type from the bytes and the name from the header
   R->>S: put threads/{thread}/{sha256}
   S-->>R: kept
-  R-->>B: 201 {sha256, size, mediaType, filename, url}, Location: the file route
-  B->>F: the url
+  R-->>B: {sha256, size, mediaType, filename, url}
+  B->>F: threadId, sha256
   F->>F: artifact.read over the thread (the owner, and nobody else)
-  F-->>B: the bytes, inline or as an attachment
+  F-->>B: a stream of FileFrame: the head, then the pieces
 ```
 
 ## The request
 
 ```
-POST /api/threads/{threadId}/attachments
-Content-Type: <the media type the client declares>            (optional)
-Content-Disposition: attachment; filename="<the file name>"  (optional)
-<the bytes, and nothing else>
+POST /rpc/procedure.uploadAttachment            Content-Type: application/cbor
+{ threadId, data: <the bytes>, mediaType?, filename? }
 ```
 
-| Part | Rule |
+| Argument | Rule |
 |---|---|
-| `{threadId}` | A thread of the caller's. Another person's thread and an id that does not parse are both `404` (ADR 0039: a foreign thread does not exist). |
-| body | The bytes, exactly as the file is. **At most 10 MiB (`10 485 760` bytes), a hard ceiling.** A deployment may lower it with `artifacts.maxFileBytes` and never raise it; this route never reads a body over it. |
-| `Content-Type` | Optional. When it is there it must be one media type, `type/subtype`, parameters such as `; charset=utf-8` dropped and the name lower-cased; anything else is `400 bad_media_type`. The type the file is **kept and served as** is read from the bytes first: a declared image must agree with its magic bytes, else the file is kept as `application/octet-stream`; a generic declared type (`application/octet-stream`) gives way to the bytes' type and then to the name's extension. |
-| `Content-Disposition` | Optional. Its `filename` member, quoted or a token, is the name the file is served with; it is cleaned as every file name is (the last path segment, no control or direction characters, trimmed, at most 255 bytes). A header whose quoted name never closes, or whose name cleans to nothing, is `400 bad_filename`. Without the header the file is served as `artifact-<8 hex digits>`. |
-| authentication | The caller's identity, like every route of the API. Without one: `401`. |
+| `threadId` | A thread of the caller's. Another person's thread and an id that does not parse are both `not_found` (ADR 0039: a foreign thread does not exist). |
+| `data` | `Bytes`: the file, exactly as it is. **At most 10 MiB (`10 485 760` bytes), a hard ceiling.** A deployment may lower it with `artifacts.maxFileBytes` and never raise it; this procedure never reads a file over it. Send the call as CBOR, where `data` is a byte string. JSON writes `Bytes` as an array of integers, which is about four times the size. The body of `/rpc` is at most 16 MiB. |
+| `mediaType` | Optional, the `Content-Type` of the old route. When it is there it must be one media type, `type/subtype`, parameters such as `; charset=utf-8` dropped and the name lower-cased; anything else is `bad_media_type`. The type the file is **kept and served as** is read from the bytes first: a declared image must agree with its magic bytes, else the file is kept as `application/octet-stream`; a generic declared type (`application/octet-stream`) gives way to the bytes' type and then to the name's extension. |
+| `filename` | Optional. The name the file is served with, any text; it is cleaned as every file name is (the last path segment, no control or direction characters, trimmed, at most 255 bytes). A name that cleans to nothing is `bad_filename`. Without it the file is served as `artifact-<8 hex digits>`. |
+| authentication | The caller's identity, like every procedure. Without one: `unauthenticated`. |
 
 ## The answer
 
-`201 Created`, `Location: /api/threads/{threadId}/artifacts/{sha256}`, and:
+The output is `Attachment` (a success carries no status of its own, and no `Location`):
 
 ```json
 {"sha256": "1f0f…64 lower-case hex…",
@@ -91,7 +94,7 @@ Content-Disposition: attachment; filename="<the file name>"  (optional)
 | `size` | The bytes stored. |
 | `mediaType` | The type the file is kept and served as. |
 | `filename` | The cleaned name, or absent when none was given. |
-| `url` | The artifact route of the file, on this origin. The client reads the file there. |
+| `url` | The reference of the file in the thread (`/api/threads/{threadId}/artifacts/{sha256}`). It names the file and is not served: the client reads the file with `readArtifact`, by `threadId` and `sha256`. |
 
 **The same bytes are stored once.** The key is the content's hash
 ([ADR 0032](../architecture/09-architecture-decisions.md), decision 2), so sending the same content
@@ -100,17 +103,17 @@ objects, each under its own prefix.
 
 ## The refusals
 
-Every refusal is an RFC 9457 problem (`application/problem+json`); a client acts on `code`.
+Every refusal is an error of the status class below, whose message leads with the `code` as `<code>: <detail>`; a client acts on the `code`. The statuses are those of the class: `invalid_argument` is a 400, `not_found` a 404, `permission_denied` a 403.
 
 | Status | `code` | When |
 |---|---|---|
 | `400` | `empty_body` | The body is empty: an empty file is not kept. |
-| `400` | `bad_media_type` | `Content-Type` is there and is not one `type/subtype`. |
-| `400` | `bad_filename` | `Content-Disposition`'s name never closes, or cleans to nothing. |
-| `400` | `bad_request` | A query that is not one. |
+| `400` | `bad_media_type` | `mediaType` is there and is not one `type/subtype`. |
+| `400` | `bad_filename` | The name cleans to nothing. |
+| `400` | `bad_request` | An argument that is not one (a `filename` with a control character, a `mediaType` that is no header). |
 | `403` | `forbidden` | The caller's roles do not hold `thread.write` (ADR 0033). |
 | `404` | — | No such thread, or not the caller's (ADR 0039). |
-| `413` | `too_large` | The body is over 10 MiB or the deployment's lower `artifacts.maxFileBytes`. **The store was not asked to keep anything.** |
+| `400` | `too_large` | The body is over 10 MiB (a procedure keeps no 413: it is `invalid_argument`) or the deployment's lower `artifacts.maxFileBytes`. **The store was not asked to keep anything.** |
 | `503` | `attachments_unavailable` | This deployment has no artifact store (`artifacts.store` unset). |
 | `503` | — | The store failed (`storage is unavailable`, with `Retry-After`): send the bytes again. |
 
@@ -123,16 +126,16 @@ The size is held to in this order, and **nothing is stored before every check pa
 
 ## Who can read it
 
-The file is read through the route a thread's files are served on:
+The file is read through the procedure a thread's files are served by:
 
 ```
-GET /api/threads/{threadId}/artifacts/{sha256}[?download=1]
+POST /rpc/procedure.readArtifact     { threadId, sha256, download? }     answers a stream of FileFrame
 ```
 
-That route is unchanged ([ADR 0032](../architecture/09-architecture-decisions.md), decision 8):
+That procedure checks what the old route checked ([ADR 0032](../architecture/09-architecture-decisions.md), decision 8):
 `artifact.read` over the thread, which the thread's owner holds and nobody else does. Another person gets the same
-`404` as for a file that does not exist — **uploading does not widen who can read it**. The `?download=1` form, the
-inline types and the safety headers are in [`uploads-v1.md`](uploads-v1/downloads-a1.md#downloads-a1) and
+`404` as for a file that does not exist — **uploading does not widen who can read it**. The `download` argument, the
+inline types and the safe type of a file are in [`uploads-v1.md`](uploads-v1/downloads-a1.md#downloads-a1) and
 [`chat.cstack`](../../orchestrator/schema/chat.cstack). Deleting the thread erases its prefix, this upload included (ADR 0043). The key is
 per thread and content: one thread can never read another's file by its hash.
 
@@ -141,26 +144,29 @@ per thread and content: one thread can never read another's file by its hash.
 Same origin, no CORS, no presigned URL. The name goes in `Content-Disposition`, so it is never in the request line and
 never in the orchestrator's log; a client that has no name sends no header.
 
+A first-party client uses the generated one (`orch-sdk`, or the TypeScript client of `cratestack generate-typescript`), which writes CBOR.
+A client of another language sends the call as CBOR by hand:
+
 ```ts [uploadAttachment.ts]
+import { encode, decode } from "cborg";
+
 async function uploadAttachment(threadId: string, file: File) {
-  const headers: Record<string, string> = {
-    "content-type": file.type || "application/octet-stream",
-  };
-  // A browser `File` has a name; sending it is optional. Quote it and escape a quote.
-  if (file.name) {
-    headers["content-disposition"] = `attachment; filename="${file.name.replace(/"/g, '\\"')}"`;
-  }
-  const response = await fetch(`/api/threads/${threadId}/attachments`, {
+  const response = await fetch("/rpc/procedure.uploadAttachment", {
     method: "POST",
-    headers,
-    body: file,
+    headers: { "content-type": "application/cbor", accept: "application/cbor" },
+    body: encode({
+      threadId,
+      data: new Uint8Array(await file.arrayBuffer()),
+      ...(file.type ? { mediaType: file.type } : {}),
+      ...(file.name ? { filename: file.name } : {}),
+    }),
     credentials: "same-origin",
   });
+  const answer = decode(new Uint8Array(await response.arrayBuffer())) as Record<string, unknown>;
   if (!response.ok) {
-    const problem = await response.json(); // {status, title, detail, code?}
-    throw new Error(problem.code ?? problem.title);
+    throw new Error(String(answer.message)); // "<code>: <detail>"
   }
-  return (await response.json()) as {
+  return answer as {
     sha256: string;
     size: number;
     mediaType: string;

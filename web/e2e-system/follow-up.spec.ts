@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { badge, callsFor, resetDb, startThread, threadId } from "./helpers";
+import { badge, callsFor, exportOf, resetDb, startThread, threadId } from "./helpers";
 
 test.beforeEach(resetDb);
 
@@ -32,7 +32,10 @@ test("a finished thread takes a follow-up as its next job, in the same A2A conte
   expect(second?.taskId).not.toBe(first?.taskId);
 
   // the thread is the same, and its log says where the second job began
-  const events = await (await page.request.get(`/api/threads/${threadId(page)}/export`)).json();
+  const events = (await exportOf(page.request, threadId(page))) as {
+    job: { number: number };
+    events: { kind: string }[];
+  };
   expect(events.job.number).toBe(2);
   expect(events.events.filter((e: { kind: string }) => e.kind === "job_started")).toHaveLength(1);
 });

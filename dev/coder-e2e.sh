@@ -30,7 +30,7 @@
 #     and the orchestrator's GitHub webhook). When the thread does not end `done`, the last lines of the
 #     orchestrator's and mock-ci's logs are printed (the watch key of the pushed commit and of the report,
 #     for a mismatch of repository spelling or commit);
-#   * the thread exports (dev/export-thread.sh, GET /api/threads/{id}/export): a version 1 `thread-export` whose
+#   * the thread exports (dev/export-thread.sh, exportThread): a version 1 `thread-export` whose
 #     job holds the pushed commit and the agent's checks passed on it, and whose log is not empty;
 #   * the coder's work is a tree of steps (`steps/v1`, adam-rs e1d77be; docs/api/agui.md, "Nested steps"): the calls of
 #     prepare_workspace, run_checks, commit_and_push and open_pull_request are `vymalo.step` activities labelled with each tool's title
@@ -86,6 +86,7 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 github=${MOCK_GITHUB_URL:-http://127.0.0.1:${MOCK_GITHUB_PORT:-8092}}
 github=${github%/}
@@ -125,10 +126,6 @@ finish() {
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-
-api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-}
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
@@ -307,7 +304,7 @@ else
   dump_logs
 fi
 
-# --- the export: what the owner sends a developer (GET /api/threads/{id}/export) -------------------
+# --- the export: what the owner sends a developer (exportThread) -------------------
 # dev/export-thread.sh is the script a person runs; it also checks the document's format, version and that its
 # log has no gap. The job in it is the whole ledger: the pushed commit and what each source said about it.
 if BASE_URL=$base AUTH_EMAIL=$email sh "$root/dev/export-thread.sh" "$thread" "$tmp/export.json" 2>"$tmp/export.err"; then

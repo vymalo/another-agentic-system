@@ -159,7 +159,7 @@ wait_state() {
 settle() {
   _deadline=$(( $(date +%s) + 15 ))
   while :; do
-    _n=$(curl -sS --max-time 30 -H "$who" "$base/api/threads/$1/export" 2>/dev/null |
+    _n=$(export_json "$1" -H "$who" 2>/dev/null |
       jq -r '[.events[] | select(.kind == "thread_titled" or .kind == "thread_described") | .kind] | unique | length' 2>/dev/null || echo 0)
     if [ "$_n" = 2 ] || [ "$(date +%s)" -ge "$_deadline" ]; then break; fi
     sleep 1
@@ -205,7 +205,7 @@ month_of() {
 }
 
 # export_child THREAD FILE: the thread's log in FILE
-export_child() { curl -sS --max-time 30 -H "$child_header" "$base/api/threads/$1/export" >"$2" 2>/dev/null || echo '{"events":[]}' >"$2"; }
+export_child() { export_json "$1" -H "$child_header" >"$2" 2>/dev/null || echo '{"events":[]}' >"$2"; }
 
 month_of "$tmp/child.before.json"
 parent=$(uuid)

@@ -23,6 +23,7 @@ auth Caller {
 
 import "shared/sharing.cstack"
 import "shared/agui.cstack"
+import "shared/files.cstack"
 
 part "chat/me.cstack"
 part "chat/agents.cstack"
@@ -33,3 +34,4 @@ part "chat/prompts.cstack"
 part "chat/threads.cstack"
 part "chat/sharing.cstack"
 part "chat/agui.cstack"
+part "chat/files.cstack"

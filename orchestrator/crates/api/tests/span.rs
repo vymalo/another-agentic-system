@@ -152,8 +152,8 @@ async fn the_token_is_not_in_the_request_span() {
 
     let log = String::from_utf8(captured.0.with(|state| state.clone())).unwrap();
     assert!(
-        log.contains("uri=/api/public/shared/…"),
-        "the path of a file is in the log, redacted:\n{log}"
+        log.contains("uri=/public/rpc/procedure.readPublicSharedArtifact"),
+        "the file of a public link is a procedure, and its path holds no token:\n{log}"
     );
     // a procedure's path holds no token (it is in the body, which no log line has)
     assert!(

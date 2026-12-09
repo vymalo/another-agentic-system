@@ -410,18 +410,21 @@ test.describe("the page of a link", () => {
     await expect(banner(page)).toBeVisible();
     const card = conversation(page).locator('[data-slot="file-card"]').first();
     await expect(card).toBeVisible();
-    const hrefs = await conversation(page)
-      .locator('[data-slot="file-card"] a, [data-slot="file-card"] img')
-      .evaluateAll((els) =>
-        els.map((e) => (e as HTMLAnchorElement).href ?? (e as HTMLImageElement).src),
-      );
-    expect(hrefs.length).toBeGreaterThan(0);
-    for (const href of hrefs) {
-      expect(href).toMatch(new RegExp(`^${ORIGIN}/api/shared/${token}/artifacts/[0-9a-f]{64}`));
-    }
-    // and the file is there: the shared route answers it
-    const first = hrefs[0] ?? "";
-    expect((await page.request.get(first)).status()).toBe(200);
+    // a file is read through the API, so no element names a route (ADR 0133): the picture is an object URL, the download a button
+    const srcs = await conversation(page)
+      .locator('[data-slot="file-card"] img')
+      .evaluateAll((els) => els.map((e) => (e as HTMLImageElement).src));
+    for (const src of srcs) expect(src).toMatch(/^blob:/);
+    expect(
+      await conversation(page).locator('[src*="/artifacts/"], [href*="/artifacts/"]').count(),
+    ).toBe(0);
+    await expect(card.getByRole("button", { name: /^Download / })).toBeVisible();
+    // and the file is there: the shared procedure answers it
+    const answered = page.waitForResponse(
+      (r) => r.url().endsWith("/rpc/procedure.readSharedArtifact") && r.status() === 200,
+    );
+    await card.getByRole("button", { name: /^Download / }).click();
+    await answered;
 
     // anybody: the stream does not name files, so there is no card
     await join({ me: "user", sharing: "public", signedIn: false });
@@ -481,9 +484,7 @@ test.describe("the page of a link", () => {
     await expect(banner(page)).toBeVisible();
     const list = words.getByRole("img", { name: "The list of people" });
     await expect(list).toBeVisible();
-    expect(await list.getAttribute("src")).toMatch(
-      new RegExp(`^/api/shared/${token}/artifacts/[0-9a-f]{64}$`),
-    );
+    expect(await list.getAttribute("src")).toMatch(/^blob:/);
     await expect
       .poll(() => list.evaluate((el) => (el as HTMLImageElement).naturalWidth))
       .toBeGreaterThan(0);

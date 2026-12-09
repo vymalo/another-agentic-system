@@ -22,9 +22,11 @@ import {
 const cards = (page: Page) => conversation(page).locator('[data-slot="file-card"]');
 const words = (page: Page) => conversation(page).locator('[data-slot="agent-message"]');
 
-/** The route a file is fetched from, and nothing else is: `/api/threads/<id>/artifacts/<sha256>`. */
-const FILE_ROUTE =
-  /^http:\/\/127\.0\.0\.1:3000\/api\/threads\/[0-9a-f-]{36}\/artifacts\/[0-9a-f]{64}(\?download=1)?$/;
+/** The call a file is read by, and nothing else is (ADR 0133): a procedure, never a link to the file. */
+const FILE_ROUTE = /^http:\/\/127\.0\.0\.1:3000\/rpc\/procedure\.readArtifact$/;
+
+/** The object URL a file is shown from: a `blob:` of the page's own origin. */
+const OBJECT_URL = /^blob:http:\/\/127\.0\.0\.1:3000\//;
 
 /** Every URL the page asked for. */
 function requested(page: Page): string[] {
@@ -53,15 +55,13 @@ test.describe("images that mean files the agent shared", () => {
     await startThread(page, "inline-images show me", "Reviewer");
     await expect(badge(page)).toHaveText("Done");
 
-    // the two screenshots are in the words, from the files' own route, with the agent's alt text
+    // the two screenshots are in the words, from object URLs of the files, with the agent's alt text
     const list = words(page).getByRole("img", { name: "The list of people" });
     const matches = words(page).getByRole("img", { name: "Matches list with percentages" });
     await expectDecoded(list);
     await expectDecoded(matches);
     for (const img of [list, matches]) {
-      expect(await img.getAttribute("src")).toMatch(
-        /^\/api\/threads\/[0-9a-f-]{36}\/artifacts\/[0-9a-f]{64}$/,
-      );
+      expect(await img.getAttribute("src")).toMatch(OBJECT_URL);
     }
     expect(await list.getAttribute("src")).not.toBe(await matches.getAttribute("src"));
 
@@ -86,7 +86,7 @@ test.describe("images that mean files the agent shared", () => {
     // the files the words show are not repeated after them; the file no image names stays
     await expect(cards(page)).toHaveCount(1);
     await expect(cards(page).locator('[data-slot="file-name"]')).toHaveText("export.zip");
-    await expect(cards(page).getByRole("link", { name: "Download export.zip" })).toBeVisible();
+    await expect(cards(page).getByRole("button", { name: "Download export.zip" })).toBeVisible();
 
     // nothing was asked of the path an agent wrote, nor of any place outside the app and its files
     expect(urls.filter((u) => /shots\/|9-login|3-list\.png|4-matches\.png/.test(u))).toEqual([]);
@@ -94,7 +94,7 @@ test.describe("images that mean files the agent shared", () => {
       (u) => !/^(http:\/\/127\.0\.0\.1:(3000|4010)\/|data:|blob:)/.test(u),
     );
     expect(outside).toEqual([]);
-    const fileUrls = urls.filter((u) => u.includes("/artifacts/"));
+    const fileUrls = urls.filter((u) => u.includes("procedure.read"));
     expect(fileUrls.length).toBeGreaterThanOrEqual(2);
     for (const u of fileUrls) expect(u, u).toMatch(FILE_ROUTE);
     await expectNoHorizontalScroll(page);
@@ -115,11 +115,15 @@ test.describe("images that mean files the agent shared", () => {
         files
           .getByRole("listitem")
           .filter({ hasText: name })
-          .getByRole("link", {
-            name: `Download ${name}`,
-          }),
-      ).toHaveAttribute("href", /\/artifacts\/[0-9a-f]{64}\?download=1$/);
+          .getByRole("button", { name: `Download ${name}` }),
+      ).toBeVisible();
     }
+    // the button reads the file through the API and saves it under its name
+    const [saved] = await Promise.all([
+      page.waitForEvent("download"),
+      files.getByRole("button", { name: "Download export.zip" }).click(),
+    ]);
+    expect(saved.suggestedFilename()).toBe("export.zip");
   });
 
   test("a reload replays the same pictures, placeholder and card", async ({ page }) => {

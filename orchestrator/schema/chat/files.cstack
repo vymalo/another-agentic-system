@@ -1,0 +1,69 @@
+part of "../chat.cstack"
+
+// The files of a person and of a thread: the export, the kept files (artifacts), the upload of a
+// person's own files, and their deletion (ADR 0133; they were plain HTTP routes until 0.33).
+//
+// A file leaves as a stream of `FileFrame` (`@stream`, `application/cbor-seq`): the head, then the
+// pieces. A file comes in as an argument `data` of type `Bytes`: send these calls as CBOR, where
+// `Bytes` is a byte string; JSON writes it as an array of integers. The type of an upload is the
+// argument `mediaType` (the `Content-Type` of the old route) and its name the argument `filename`
+// (the `filename` of its `Content-Disposition`); both are hints and both optional.
+// The body of a call is at most 16 MiB (`orch_rpc::MAX_BODY_BYTES`); a file is at most what the
+// deployment says (`artifacts.maxFileBytes`, never over 10 MiB), and a larger one is `too_large`.
+
+/// What a kept file is, as a client names it afterwards: the hash of its content, its size, the type it
+/// is kept as, its name when it has one, and the path where it is read.
+type Attachment {
+  sha256 String
+  size Int
+  mediaType String
+  filename String?
+  url String
+}
+
+/// A person's file, by id and by hash. It is named by id and never by a URL.
+type PersonFile {
+  fileId String
+  sha256 String
+  size Int
+  mediaType String
+  filename String?
+}
+
+// GET /api/threads/{threadId}/export. webRevision is the X-Web-Revision header: the commit the web
+// that asks was built from (1 to 64 letters, digits and `._+-`, else `unknown`). The file is JSON.
+procedure exportThread(threadId: String, webRevision: String?): FileFrame[]
+  @allow(auth() != null)
+  @stream
+
+// GET /api/threads/{threadId}/artifacts/{sha256}[?download=1]
+procedure readArtifact(threadId: String, sha256: String, download: Boolean?): FileFrame[]
+  @allow(auth() != null)
+  @stream
+
+// GET /api/shared/{token}/artifacts/{sha256}[?download=1]
+procedure readSharedArtifact(token: String, sha256: String, download: Boolean?): FileFrame[]
+  @allow(auth() != null)
+  @stream
+
+// POST /api/threads/{threadId}/attachments: the raw body is `data`, its Content-Type is `mediaType`
+// and the filename of its Content-Disposition is `filename`.
+mutation procedure uploadAttachment(threadId: String, data: Bytes, mediaType: String?, filename: String?): Attachment
+  @allow(auth() != null)
+
+// POST /api/files/{threadId}
+mutation procedure uploadFile(threadId: String, data: Bytes, mediaType: String?, filename: String?): PersonFile
+  @allow(auth() != null)
+
+// GET /api/files/{threadId}/{sha256}: the caller's own file
+procedure readFile(threadId: String, sha256: String): FileFrame[]
+  @allow(auth() != null)
+  @stream
+
+// DELETE /api/files/{threadId}/{sha256} (204)
+mutation procedure deleteFile(threadId: String, sha256: String): NoContent
+  @allow(auth() != null)
+
+// DELETE /api/files/{threadId} (204): every file of the thread that the caller uploaded
+mutation procedure deleteThreadFiles(threadId: String): NoContent
+  @allow(auth() != null)

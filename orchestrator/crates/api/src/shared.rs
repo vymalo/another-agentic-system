@@ -18,13 +18,13 @@ use std::sync::Arc;
 use axum::Extension;
 use axum::Json;
 use axum::extract::{Path, Request, State};
-use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
+use axum::http::{HeaderName, HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use orch_ports::{Ports, Principal};
 
 use crate::ApiState;
-use crate::artifacts::{DownloadQuery, SHARED_CACHE_CONTROL, deliver, refuse_subresource};
+use crate::artifacts::{DownloadQuery, SHARED_CACHE_CONTROL, deliver};
 use crate::limiter::{Limited, LinkKey, PublicAccess, PublicLimiter};
 use crate::problem::{ApiError, Problem};
 
@@ -87,10 +87,8 @@ pub(crate) async fn get_shared_artifact<P: Ports>(
     State(state): State<ApiState<P>>,
     Extension(principal): Extension<Principal>,
     Path((token, sha256)): Path<(String, String)>,
-    headers: HeaderMap,
     crate::ApiQuery(query): crate::ApiQuery<DownloadQuery>,
 ) -> ApiResult<Response> {
-    refuse_subresource(&headers)?;
     let download = query.download()?;
     let file = state
         .app
@@ -116,10 +114,8 @@ pub(crate) async fn get_public_shared<P: Ports>(
 pub(crate) async fn get_public_shared_artifact<P: Ports>(
     State(state): State<ApiState<P>>,
     Path((token, sha256)): Path<(String, String)>,
-    headers: HeaderMap,
     crate::ApiQuery(query): crate::ApiQuery<DownloadQuery>,
 ) -> ApiResult<Response> {
-    refuse_subresource(&headers)?;
     let download = query.download()?;
     let file = state.app.readable_public_artifact(&token, &sha256).await?;
     deliver(&state.app, &file, &sha256, download, SHARED_CACHE_CONTROL).await

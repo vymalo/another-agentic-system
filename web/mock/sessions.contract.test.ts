@@ -6,7 +6,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseSession, parseSessionStart } from "../src/features/sessions/lib/cards";
 import { connect, type Frame, frames } from "./agui-client";
 import { outputProblems } from "./cstack-schema";
-import { stillServed } from "./rpc-front";
 import { ROUTES } from "./rpc-routes";
 import { CHILD_SESSIONS_URI } from "./sessions";
 import { calls, type Mock, newId, newRequest, run, startMock } from "./sessions-client";
@@ -52,11 +51,7 @@ const seen = new Map<string, Set<string>>();
 async function documented(template: string, method: string, res: Response): Promise<unknown> {
   const route = ROUTES.find((r) => r.path === template && r.verb === method.toUpperCase());
   const key = `${method} ${template}`;
-  if (!route) {
-    // plain HTTP, which ADR 0125 keeps (the export, the downloads): the schemas say nothing of it
-    expect(stillServed(method.toUpperCase(), template.replace(/\{\w+\}/g, "x")), key).toBe(true);
-    return (res.headers.get("content-type") ?? "").includes("json") ? await res.json() : undefined;
-  }
+  expect(route, `${key} is a procedure`).toBeDefined();
   seen.set(key, (seen.get(key) ?? new Set()).add(String(res.status)));
   if (!res.ok) {
     expect(res.status, `${key} refuses with an error status`).toBeGreaterThanOrEqual(400);
@@ -66,6 +61,10 @@ async function documented(template: string, method: string, res: Response): Prom
     return problem;
   }
   expect(res.status, `${key} answers 200: a procedure's success is never 202`).toBe(200);
+  if (route?.file) {
+    // a file (ADR 0133): read back as the route answered; the export is the JSON document
+    return (res.headers.get("content-type") ?? "").includes("json") ? await res.json() : undefined;
+  }
   const contentType = (res.headers.get("content-type") ?? "").split(";")[0] ?? "";
   if (contentType === "text/event-stream") return undefined;
   const body: unknown = await res.json();

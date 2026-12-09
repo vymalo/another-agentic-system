@@ -13,7 +13,7 @@
 #   docker compose --profile app up -d --build --wait
 #
 # The script speaks AG-UI, as the web does (docs/api/agui.md): one runAgent {agentId} per message, the thread from getThread, its
-# log from GET /api/threads/{id}/export. The model of `chat` is `mock-persona` (dev/wiremock/model): a message that carries `[mock:window]` selects the
+# log from exportThread. The model of `chat` is `mock-persona` (dev/wiremock/model): a message that carries `[mock:window]` selects the
 # script, which, once `window_open` is among the tools it was offered, calls `window_open` on `http://93.184.216.34/` (a public address; the fake
 # adapter judges it as a real one must), then `window_look` on the window the open result names, then `window_close` on the same window (the id is read
 # from the requests the agent sends back, not known to the script), then says it is done; and says that no window tool is offered when `window_open`
@@ -45,6 +45,7 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 # shellcheck disable=SC1091
 . "$(dirname "$0")/lib/rpc.sh"
@@ -69,14 +70,6 @@ trap 'rm -rf "$tmp"' EXIT
 for tool in curl jq; do
   command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required and was not found" >&2; exit 2; }
 done
-
-api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  if [ $# -ge 3 ]; then
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header" -H 'content-type: application/json' -d "$3"
-  else
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-  fi
-}
 
 uuid() { cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }
 
@@ -160,7 +153,7 @@ if [ "$code" != 200 ]; then
 fi
 expect "the run stream ended with RUN_FINISHED (success)" "$(run_outcome)" "success"
 expect "the thread ended done (a chat answers, it does not wait)" "$(wait_state "$thread" "done" blocked)" "done"
-api GET "/api/threads/$thread/export" >"$tmp/export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/export.json"
+export_json "$thread" >"$tmp/export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/export.json"
 answer=$(jq -r '[.events[] | select(.kind == "agent_message" and .data.final == true) | .data.text] | last // empty' "$tmp/export.json")
 echo "the chat said: ${answer:-<nothing>}"
 case $answer in

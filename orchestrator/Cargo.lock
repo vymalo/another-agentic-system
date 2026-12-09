@@ -4195,7 +4195,6 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "orch-sdk",
- "reqwest",
  "serde_json",
  "tokio",
 ]

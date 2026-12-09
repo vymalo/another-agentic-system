@@ -30,7 +30,8 @@ function requested(page: Page): string[] {
   return urls;
 }
 
-const FILE_ROUTE = /\/api\/threads\/[0-9a-f-]{36}\/artifacts\/[0-9a-f]{64}$/;
+const FILE_ROUTE = /\/rpc\/procedure\.readArtifact$/;
+const OBJECT_URL = /^blob:/;
 
 const send = (page: Page) => page.getByRole("button", { name: "Send answers" });
 const deck = (page: Page) => page.getByRole("radiogroup", { name: "Which layout?" });
@@ -72,16 +73,14 @@ test.describe("Choices: an image deck and a searchable list", () => {
     });
     await expectDecoded(listPicture);
     await expectDecoded(matchesPicture);
-    // the pictures are the thread's files, from the API's own route, and nothing else is fetched
+    // the pictures are the thread's files, read through the API into object URLs, and nothing else is fetched
     for (const img of [listPicture, matchesPicture]) {
-      expect(await img.getAttribute("src")).toMatch(
-        /^\/api\/threads\/[0-9a-f-]{36}\/artifacts\/[0-9a-f]{64}$/,
-      );
+      expect(await img.getAttribute("src")).toMatch(OBJECT_URL);
     }
     // nothing came from outside the app: no picture by a URL the agent wrote
     const origin = new URL(page.url()).origin;
     expect(urls.filter((u) => new URL(u).origin !== origin)).toEqual([]);
-    expect(urls.filter((u) => u.includes("/artifacts/")).every((u) => FILE_ROUTE.test(u))).toBe(
+    expect(urls.filter((u) => u.includes("procedure.read")).every((u) => FILE_ROUTE.test(u))).toBe(
       true,
     );
 

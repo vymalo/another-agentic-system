@@ -45,6 +45,7 @@ set -eu
 base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 openai=${MOCK_OPENAI_URL:-http://127.0.0.1:${MOCK_OPENAI_PORT:-8091}}
 openai=${openai%/}
@@ -67,7 +68,6 @@ finish() {
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-api() { curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"; }
 # shellcheck disable=SC1091 # the path is the script's own directory: shellcheck does not follow it
 . "$(dirname "$0")/lib/rpc.sh"
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
@@ -204,7 +204,7 @@ if send "$typed" "$n1"; then
     bad "a user message of the model's request still begins with /explain"
   fi
   # The orchestrator logs and sends the person's text as typed (docs/api/commands-v1.md): the expansion is the agent's.
-  api GET "/api/threads/$thread/export" >"$tmp/export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/export.json"
+  export_json "$thread" >"$tmp/export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/export.json"
   # shellcheck disable=SC2016
   if jq -e --arg t "$typed" '[.events[] | select(.kind == "user_message") | .data.text] == [$t]' "$tmp/export.json" >/dev/null 2>&1; then
     ok "the log holds one user_message, its text exactly as typed"

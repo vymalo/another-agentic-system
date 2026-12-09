@@ -141,7 +141,8 @@ pub(crate) fn file_name(headers: &HeaderMap) -> Result<Option<String>, ApiError>
     let Some(value) = headers.get(header::CONTENT_DISPOSITION) else {
         return Ok(None);
     };
-    let text = value.to_str().map_err(|_| bad_filename())?;
+    // UTF-8 as it was sent: a procedure's `filename` is any text, and `to_str` refuses all but ASCII
+    let text = std::str::from_utf8(value.as_bytes()).map_err(|_| bad_filename())?;
     match filename_param(text) {
         None => Ok(None),
         Some(Ok(name)) => Ok(Some(name)),

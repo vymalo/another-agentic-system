@@ -18,7 +18,7 @@ A leaf over `orch-sdk`. Only a test depends on it. `orch-e2e`'s `tests/pooler_cl
 | `rename THREAD TITLE` | `patchThread` | the answer carries the new title |
 | `title THREAD` | `getThread` | prints the title |
 | `list THREAD TITLE` | `listThreads` | the list holds the thread with the title |
-| `export THREAD TEXT` | `GET /api/threads/{id}/export` | the document holds the text as a string (a plain route, a file: ADR 0125 keeps it out of the procedures) |
+| `export THREAD TEXT` | `exportThread` | the document holds the text as a string (a stream of file frames, ADR 0133) |
 
 ## Tests
 

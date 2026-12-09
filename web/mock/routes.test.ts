@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { outputShapes as chatShapes } from "../src/lib/api/generated/chat/src/shapes";
 import { outputShapes as publicShapes } from "../src/lib/api/generated/public/src/shapes";
 import { schemas } from "./cstack-schema";
-import { INT_ARGS, procedureOf, ROUTES, restCall } from "./rpc-routes";
+import { BOOL_ARGS, INT_ARGS, procedureOf, ROUTES, restCall } from "./rpc-routes";
 
 /*
  * The table the mock and the tests serve and call the procedures through (`rpc-routes.ts`) cannot drift: it is the
@@ -31,7 +31,7 @@ type Row = {
 function rustRows(): Row[] {
   const rows: Row[] = [];
   const row =
-    /(unary|stream) \w+ = "(\w+)" (\w+) "([^"]+)"\s+query \[([^\]]*)\] headers \[([^\]]*)\] body (true|false);/g;
+    /(unary|stream|file|upload) \w+ = "(\w+)" (\w+) "([^"]+)"\s+query \[([^\]]*)\] headers \[([^\]]*)\] body (true|false);/g;
   for (const m of REGISTRY.matchAll(row)) {
     rows.push({
       kind: m[1] ?? "",
@@ -54,7 +54,7 @@ describe("the route table of the mock", () => {
     expect(rust.length).toBeGreaterThan(40);
     expect(
       ROUTES.map((r) => ({
-        kind: r.stream ? "stream" : "unary",
+        kind: r.stream ? "stream" : r.file ? "file" : r.upload ? "upload" : "unary",
         name: r.name,
         verb: r.verb,
         path: r.path,
@@ -88,9 +88,11 @@ describe("the route table of the mock", () => {
         ...route.query,
         ...route.headers.map(([a]) => a),
         ...(route.body ? ["body"] : []),
+        // the file of an upload is the raw body, with its type and its name (ADR 0133)
+        ...(route.upload ? ["data", "mediaType", "filename"] : []),
       ];
       expect([...args].sort(), route.name).toEqual([...names].sort());
-      expect(procedure?.stream, route.name).toBe(route.stream);
+      expect(procedure?.stream, route.name).toBe(route.stream || route.file === true);
     }
   });
 
@@ -99,6 +101,10 @@ describe("the route table of the mock", () => {
       const procedure = schemas().procedures.get(route.name);
       const ints = (procedure?.args ?? []).filter((a) => a.type.name === "Int").map((a) => a.name);
       expect([...(INT_ARGS[route.name] ?? [])].sort(), route.name).toEqual(ints.sort());
+      const bools = (procedure?.args ?? [])
+        .filter((a) => a.type.name === "Boolean")
+        .map((a) => a.name);
+      expect([...(BOOL_ARGS[route.name] ?? [])].sort(), route.name).toEqual(bools.sort());
     }
   });
 
@@ -117,6 +123,6 @@ describe("the route table of the mock", () => {
     expect(found?.route.name).toBe("connectThread");
     expect(found?.params).toEqual({ threadId: "t 1" });
     expect(procedureOf("DELETE", "/api/threads/abc")?.route.name).toBe("deleteThread");
-    expect(procedureOf("GET", "/api/threads/abc/export")).toBeUndefined();
+    expect(procedureOf("GET", "/api/threads/abc/export")?.route.name).toBe("exportThread");
   });
 });

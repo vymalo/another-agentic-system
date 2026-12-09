@@ -84,6 +84,7 @@ agent=${KAGENT_AGENT:-hello}
 email=${AUTH_EMAIL:-dev@example.com}
 timeout=${TIMEOUT:-240}
 # The API wants a bearer token of the mock issuer (ADR 0033): dev/auth-header.sh prints the header line.
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 
 hitl_uri=https://kagent.dev/extensions/hitl/v1
@@ -108,10 +109,6 @@ trap 'rm -rf "$tmp"' EXIT
 for tool in curl jq; do
   command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required and was not found" >&2; exit 2; }
 done
-
-api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2xx (the orchestrator's resource API)
-  curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-}
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
@@ -314,7 +311,7 @@ said_of() { # said_of EVENTS_JSON_FILE: the words of every assistant message, jo
 why() { # why THREAD EVENTS: what the thread said about a failure, to help whoever reads the log
   jq -r '.[] | select(.type == "RUN_ERROR" or (.type == "ACTIVITY_SNAPSHOT" and (.activityType == "vymalo.status" or .activityType == "vymalo.error")))
          | "     \(.type) \(.activityType // "") \(.content.status // "") \(.content.message // .content.detail // .message // "")"' "$2" | head -n 20
-  api GET "/api/threads/$1/export" 2>/dev/null |
+  export_json "$1" 2>/dev/null |
     jq -r '.events[]? | select(.kind | test("error|status|failed|delivery")) | "     log: \(.kind) \(.data | tostring | .[0:240])"' 2>/dev/null | head -n 12 || true
 }
 
@@ -351,7 +348,7 @@ esac
 
 # ===================================================================================================
 echo "== the AG-UI stream and the log"
-api GET "/api/threads/$thread/export" > "$tmp/export1.json" 2>/dev/null || echo '{}' > "$tmp/export1.json"
+export_json "$thread" > "$tmp/export1.json" 2>/dev/null || echo '{}' > "$tmp/export1.json"
 kinds=$(jq -r '[.events[]?.kind] | unique | join(" ")' "$tmp/export1.json")
 note "the log's event kinds: $kinds"
 expect "the log holds the agent's message" \
@@ -391,7 +388,7 @@ code=$(a2a_rpc ListTasks '{"historyLength": 50, "pageSize": 100}')
 tasks=$(jq -c --arg m "$marker" '[((.result.tasks // .result // []) | if type == "array" then . else [] end)[]
   | select(tostring | contains($m))]' "$tmp/rpc.json" 2>/dev/null || echo '[]')
 kctx=$(printf '%s' "$tasks" | jq -r '[.[].contextId] | first // empty')
-export_now=$(api GET "/api/threads/$thread/export" 2>/dev/null | jq -r '.binding.contextId // empty' || true)
+export_now=$(export_json "$thread" 2>/dev/null | jq -r '.binding.contextId // empty' || true)
 expect "the binding still holds the context of the first message after the second (one context for the thread)" "$export_now" "$bound"
 if [ "$variant" = 1.x ]; then
   expect "kagent holds two tasks for the thread (ListTasks, HTTP $code)" "$(printf '%s' "$tasks" | jq 'length')" "2"
