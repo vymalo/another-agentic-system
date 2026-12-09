@@ -3636,9 +3636,7 @@ check "external edge: the web mounts it over the image's /config.json" dhas Depl
 check "external edge: ... from the ConfigMap another-agentic-web-config" dhas Deployment another-agentic-web '^            name: another-agentic-web-config$'
 check "external edge: ... and a new value rolls the pods (checksum/config)" dhas Deployment another-agentic-web 'checksum/config: [0-9a-f]{64}$'
 check "external edge: the web may connect to the issuer's origin and the API's, nothing else" dhas Deployment another-agentic-web '^              value: "https://auth\.example\.org https://api\.example\.org"$'
-check "external edge: the orchestrator verifies DPoP proofs made for the API's origin only" cfg_all '^  dpop:$' '^      - "https://api\.example\.org"$'
-check "external edge: ... exactly one public origin" test "$(grep -Ec '^      - "https://' "$cfg")" -eq 1
-check "external edge: the web's client and scope are told (auth.browser)" cfg_all '^  browser:$' '^    clientId: "another-agentic-web"$'
+check "external edge: the orchestrator verifies no DPoP proof itself (no auth.dpop, no auth.browser): the external edge does" cfg_lacks '^  (dpop|browser):'
 check "external edge: the stamp of the platform's edge is read (jwt_or_edge)" cfg_has '^  mode: jwt_or_edge$'
 check "external edge: the page's own host is the public URL" cfg_has '^    publicUrl: "https://chat\.example\.org"$|^  publicUrl: "https://chat\.example\.org"$'
 check "external edge: the web's policy admits the gateway's namespace" dhas NetworkPolicy another-agentic-web 'kubernetes.io/metadata.name: "gateway-system"'
@@ -3649,6 +3647,11 @@ check "external edge: the orchestrator's API port still admits the platform's ed
 refused_says "web.apiOrigin needs edge.enabled: false" "external edge: with this chart's edge on" --set auth.browser.enabled=true --set web.apiOrigin=https://api.example.org
 # shellcheck disable=SC2086
 refused_says "web.apiOrigin needs auth.browser.enabled: true" "external edge: without tokens in the browser" $ext --set auth.browser.enabled=false
+# shellcheck disable=SC2086
+refused_says "web.apiOrigin needs auth.mode jwt_or_edge or edge, got jwt" "external edge: a token mode, where the orchestrator would verify the proofs" $ext --set auth.mode=jwt
+# shellcheck disable=SC2086
+check "external edge: several orchestrator processes are fine (the edge claims each proof once, in its store)" renders $ext --set orchestrator.replicas=2 --set orchestrator.artifacts.store=s3 --set orchestrator.artifacts.s3.bucket=artifacts --set orchestrator.artifacts.s3.region=eu-1 --set orchestrator.artifacts.s3.endpoint=https://s3.example.org
+refused_says "needs auth.browser.enabled: false (or web.apiOrigin" "browser on: several orchestrator processes, which would each accept a replayed proof" --set auth.browser.enabled=true --set orchestrator.replicas=2 --set orchestrator.artifacts.store=s3 --set orchestrator.artifacts.s3.bucket=artifacts --set orchestrator.artifacts.s3.region=eu-1 --set orchestrator.artifacts.s3.endpoint=https://s3.example.org
 # shellcheck disable=SC2086
 refused_says "web.apiOrigin needs web.enabled: true" "external edge: with the web off" $ext --set web.enabled=false
 # shellcheck disable=SC2086

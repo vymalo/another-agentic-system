@@ -373,11 +373,10 @@ data:
       roles:
         {{- include "agentic.roles" . | nindent 8 }}
       {{- /* Only with `auth.browser.enabled` (ADR 0054): the pinned orchestrator image has to accept both keys, which the default render does not write. */}}
-      {{- if include "agentic.browser" . }}
+      {{- if include "agentic.orchestratorDpop" . }}
       dpop:
         publicOrigins:
-          {{- /* Where the page sends its DPoP proofs: this chart's edge on the host, or the external edge's origin (`web.apiOrigin`). */}}
-          - {{ .Values.web.apiOrigin | default (printf "https://%s" .Values.host) | quote }}
+          - {{ printf "https://%s" .Values.host | quote }}
         maxAgeSeconds: 60
         futureSkewSeconds: 5
       browser:

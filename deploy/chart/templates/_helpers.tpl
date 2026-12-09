@@ -401,6 +401,10 @@ reference to what the orchestrator's ExternalSecret mounts, never a value.
 
 {{/* "true" or nothing: whether the web keeps its own tokens (`auth.browser.enabled`, ADR 0054), and the origin of the issuer (scheme and host), which the web's CSP lets the page connect to. */}}
 {{- define "agentic.browser" -}}{{- if .Values.auth.browser.enabled -}}true{{- end -}}{{- end -}}
+{{/* "true" or nothing: whether the orchestrator itself verifies the web's DPoP proofs (`auth.dpop`, `auth.browser`): tokens in the browser
+     with this chart's edge in front. Behind an external edge (`web.apiOrigin`) that edge verifies the proofs and stamps the request, the
+     page reads its sign-in from /config.json, and the orchestrator verifies no proof (it refuses a DPoP request). */}}
+{{- define "agentic.orchestratorDpop" -}}{{- if and .Values.auth.browser.enabled (not .Values.web.apiOrigin) -}}true{{- end -}}{{- end -}}
 {{/* "true" or nothing: whether the agents' listener is on (`orchestrator.agentListener.enabled`, ADR 0122): the thread tools on a port of
      their own, which the agents' pods alone reach and which reads no stamp. */}}
 {{- define "agentic.agentListener" -}}{{- if eq (toString .Values.orchestrator.agentListener.enabled) "true" -}}true{{- end -}}{{- end -}}

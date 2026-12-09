@@ -104,6 +104,7 @@ person's token and stamps the request. Set:
 
 - `edge.enabled: false`, `ingress.enabled: false` and `web.enabled: true`;
 - `web.apiOrigin`: the origin of that edge, such as `https://api.example.com`;
+- `auth.mode: jwt_or_edge` or `edge`: the orchestrator reads that edge's stamp;
 - `auth.browser.enabled: true`: the page signs in itself and sends DPoP-bound tokens, because it has no cookie on the API's origin
   ([ADR 0054](../../docs/architecture/09-architecture-decisions.md));
 - `networkPolicy.webCallers`: the namespace and pod labels of the gateway that serves the web's host.
@@ -113,17 +114,17 @@ Then the chart:
 - serves the web's `/config.json` from the ConfigMap `<release>-web-config`: `apiOrigin`, `issuer` (`auth.issuer`), `clientId` and
   `scope` (`auth.browser`), and `signIn: redirect`. The page then signs in without asking the API first;
 - adds the API's origin to the web's content security policy (`WEB_CSP_CONNECT_SRC`, beside the issuer's origin);
-- writes the API's origin as the only `auth.dpop.publicOrigins` of the orchestrator;
+- writes no `auth.dpop` and no `auth.browser` into the orchestrator's file. The external edge verifies the proofs, and the
+  orchestrator refuses a DPoP request. So `orchestrator.replicas` may be more than one;
 - renders the web's NetworkPolicy with `networkPolicy.webCallers` as its only peers.
 
 The edge must route `/rpc`, `/public/rpc` and `/api` to the orchestrator and answer CORS for the web's host. It need not let any
 request through without a credential. The page reads its issuer from `/config.json`. That needs a web image that reads
-`issuer` and `scope` there (0.31.0 or later). With
-`auth.mode: jwt_or_edge` the orchestrator reads that edge's stamp. The identity provider needs a public client (`auth.browser.clientId`) whose redirect URI is
+`issuer` and `scope` there (0.31.0 or later). The identity provider needs a public client (`auth.browser.clientId`) whose redirect URI is
 `https://<host>/auth/callback`, and must answer CORS for the web's host.
 
 `templates/_validate.tpl` refuses a `web.apiOrigin` that is not an https origin in normal form. It also refuses one with this
-chart's edge on, without `auth.browser.enabled`, or with the web off. With the policies on, `web.apiOrigin` needs
+chart's edge on, without `auth.browser.enabled`, with a token mode (`auth.mode: jwt`), or with the web off. With the policies on, `web.apiOrigin` needs
 `networkPolicy.webCallers`, and `networkPolicy.webCallers` needs `web.apiOrigin`. With the edge off and no
 `web.apiOrigin`, the web's policy admits no pod (`ingress: []`). [`tests/web-external-edge.values.yaml`](tests/web-external-edge.values.yaml)
 is the shape `render-check.sh` asserts.

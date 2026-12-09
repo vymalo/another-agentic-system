@@ -48,6 +48,9 @@ Included from orchestrator-configmap.yaml, which every render contains, so they 
 {{- if not .Values.auth.browser.enabled -}}
 {{- fail "web.apiOrigin needs auth.browser.enabled: true: a page on another origin than the API has no cookie there, so it signs in itself and sends DPoP-bound tokens (ADR 0054)" -}}
 {{- end -}}
+{{- if not (has (toString .Values.auth.mode) (list "jwt_or_edge" "edge")) -}}
+{{- fail (printf "web.apiOrigin needs auth.mode jwt_or_edge or edge, got %v: the external edge verifies the page's DPoP proofs and stamps the request, and the orchestrator verifies no proof in this shape (ADR 0119)" .Values.auth.mode) -}}
+{{- end -}}
 {{- end -}}
 {{- $webCallers := default list .Values.networkPolicy.webCallers -}}
 {{- if not (kindIs "slice" $webCallers) -}}
@@ -1225,8 +1228,8 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if ne (toString .Values.orchestrator.artifacts.store) "s3" -}}
 {{- fail (printf "orchestrator.replicas %v needs orchestrator.artifacts.store: s3: the directory store is one ReadWriteOnce volume that a second pod cannot mount, and two writers on it are not a store (ADR 0032)" $reps) -}}
 {{- end -}}
-{{- if include "agentic.browser" . -}}
-{{- fail (printf "orchestrator.replicas %v needs auth.browser.enabled: false: the orchestrator remembers the jti of a DPoP proof in the memory of its process, so several processes would accept a replayed proof once each (docs/api/config.md, DPoP)" $reps) -}}
+{{- if include "agentic.orchestratorDpop" . -}}
+{{- fail (printf "orchestrator.replicas %v needs auth.browser.enabled: false (or web.apiOrigin, where an external edge verifies the proofs): the orchestrator remembers the jti of a DPoP proof in the memory of its process, so several processes would accept a replayed proof once each (docs/api/config.md, DPoP)" $reps) -}}
 {{- end -}}
 {{- end -}}
 {{- if not (kindIs "bool" .Values.rustfs.enabled) -}}
