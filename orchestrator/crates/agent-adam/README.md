@@ -59,11 +59,28 @@ tokio::spawn(async move { agents.run(stop).await });
   exists. `SendRequest.context_id` is `None` for the first message of a conversation: the runtime starts one and the
   task names it ([ADR 0055](../../../docs/architecture/09-architecture-decisions.md)); the id of such a message is
   derived from no context, which is also how it is found again.
-* **`send_stream`** submits the message (a follow-up to an `input-required` task when the request names a task; the
-  message's `referenceTaskIds` are the request's, [ADR 0021](../../../docs/architecture/09-architecture-decisions.md)),
-  then subscribes: the first frame is a snapshot, then status and artifact events; the stream ends after the event
-  that finishes the task or leaves it waiting for its caller, and after the first error. A stream that closes
-  without an event is a `Protocol` error. A selected release, or an A2UI action, is `Rejected` (fail closed). A message with files (`SendRequest.attachments`, [`attachments.md`](../../../docs/api/attachments.md)) is `Unsupported`, **nothing is submitted and no link is asked for**: the pinned adam-rs does not fetch a URL part, it writes it into the message's text as `[linked: <url>]`, cut at 512 characters (*verified* by reading its source at `9f90f1e`, 2026-11-28, nothing run), so the model would read a signed link in place of the file and the journal, in the orchestrator's Postgres, would keep it. The conformance case `attachments_are_carried_or_refused_never_dropped` pins it. A person's child-session start or close (`SendContent::SessionStart`, `SessionClose`, `child-sessions/v1`, ADR 0072) is `Unsupported`, nothing sent: a local agent's card lists no extension. A message that names an access tier (`SendRequest.tier`, ADR 0061) is `Unsupported`, nothing sent: the card of a local agent lists no tier, so the message would run under the agent's own default, and a tier is never dropped. A steer (`SendRequest.steer`, `steer/v1`, ADR 0036) is `Unsupported`: the card of a local agent lists no extension, so the dispatcher keeps the message and delivers it after the turn; the pinned adam-rs (`5883708`) already takes a message for a running task when the caller activates `steer/v1` (`RuntimeTaskBackend::submit`, `Caller::with_extensions`), but listing the extension is the host's promise that its agent reads an accepted message and never loses it, and the only local kind, `echo`, ends in one step without reading its inbox, so a steer stays a message sent after the turn until a local kind that reads its inbox (adam's `LlmAgent`, which asks `Ctx::reopen_on_arrival`) exists here.
+* **`send_stream`** submits the message, then subscribes. A request that names a task sends a follow-up to an
+  `input-required` task, and the message's `referenceTaskIds` are the request's
+  ([ADR 0021](../../../docs/architecture/09-architecture-decisions.md)). The first frame is a snapshot, then come status
+  and artifact events. The stream ends after the event that finishes the task or leaves it waiting for its caller, and
+  after the first error. A stream that closes without an event is a `Protocol` error. A selected release, or an A2UI
+  action, is `Rejected` (fail closed).
+* **Refused sends: nothing is sent.**
+  * A message with files (`SendRequest.attachments`, [`attachments.md`](../../../docs/api/attachments.md)) is
+    `Unsupported`, and no link is asked for. The pinned adam-rs does not fetch a URL part. It writes it into the
+    message's text as `[linked: <url>]`, cut at 512 characters. *Verified* from its source at `9f90f1e`
+    (2026-11-28), nothing run. The model would read a signed link in place of the file, and the orchestrator's
+    journal would keep it. The conformance case `attachments_are_carried_or_refused_never_dropped`
+    pins this.
+  * A person's child-session start or close (`SendContent::SessionStart`, `SessionClose`, `child-sessions/v1`,
+    ADR 0072) is `Unsupported`: a local agent's card lists no extension.
+  * A message that names an access tier (`SendRequest.tier`, ADR 0061) is `Unsupported`. The card of a local agent
+    lists no tier, so the message would run under the agent's own default, and a tier is never dropped.
+  * A steer (`SendRequest.steer`, `steer/v1`, ADR 0036) is `Unsupported`: the card of a local agent lists no
+    extension. The dispatcher keeps the message and delivers it after the turn. The pinned adam-rs (`5883708`)
+    already takes a message for a running task when the caller activates `steer/v1`. But listing the extension
+    promises that the agent reads an accepted message and never loses it. The only local kind, `echo`, ends in one
+    step without reading its inbox, so a steer stays a message sent after the turn.
 * **`resubscribe`** works while the task is not finished, from any process; a finished or unknown task is
   `TaskNotFound` (the dispatcher polls `get_task`). `cancel` ends the run and reads back `canceled`; a finished
   task is `NotCancelable`.
@@ -106,8 +123,7 @@ The crate reads no environment variable (adam-rs's `PgNotify` would read `NOTIFY
   thread. A cancel ends a waiting run, and a steer into it then fails. An effort, an unknown model and a release
   fail, and nothing reaches the model.
 * `tests/questions.rs` (`embedded`): a `questions/v1` round trip, a refused answer with its code, and Not now.
-  A stream that ends on a finished run and saw none of its reply (the engine's events are "from now on", and a
-  fast run can finish before they are opened) says the run's answer from the store, as the run's answer.
+  A fast run that ends before its stream opens still says its answer, read from the store.
 * `tests/parity.rs` (`server`): one echo run through the in-process client, and one through the A2A HTTP adapter.
   Both reach the same in-memory runtime, which `adam-a2a` serves. The envelopes are equal, with the task, context
   and message ids named by place.
