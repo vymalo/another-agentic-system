@@ -117,7 +117,7 @@ Then the chart:
 - renders the web's NetworkPolicy with `networkPolicy.webCallers` as its only peers.
 
 The edge must route `/rpc`, `/public/rpc` and `/api` to the orchestrator and answer CORS for the web's host. It need not let any
-request through without a credential: the page reads its issuer from `/config.json`, which needs a web image that reads
+request through without a credential. The page reads its issuer from `/config.json`. That needs a web image that reads
 `issuer` and `scope` there (0.31.0 or later). With
 `auth.mode: jwt_or_edge` the orchestrator reads that edge's stamp. The identity provider needs a public client (`auth.browser.clientId`) whose redirect URI is
 `https://<host>/auth/callback`, and must answer CORS for the web's host.
