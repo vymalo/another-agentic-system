@@ -1,5 +1,5 @@
 {
-  "name": "SubscribeToTask of round 2 after a message that held it ([mock:hold]): works for 60 s, then completes, so a stop reaches it (the state stays `held`, a later round 2 is held too)",
+  "name": "SubscribeToTask of round 2 after a message that held it ([mock:hold]): works for 120 s (longer than the A2A client's 75 s call timeout), then completes, so a stop reaches it (the state stays `held`, a later round 2 is held too)",
   "priority": 2,
   "request": {
     "method": "POST",
@@ -34,7 +34,7 @@
       "Cache-Control": "no-cache"
     },
     "bodyFileName": "stream-person-round-2.sse",
-    "fixedDelayMilliseconds": 60000
+    "fixedDelayMilliseconds": 120000
   },
   "scenarioName": "sessions-hold",
   "requiredScenarioState": "held"

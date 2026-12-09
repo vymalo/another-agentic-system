@@ -1,5 +1,5 @@
 {
-  "name": "SendStreamingMessage to a child context whose text starts [mock:hold]: round 2, working, and the scenario `sessions-hold` moves to `held`, so the next SubscribeToTask of a round 2 is held for 60 s (a stop reaches a round that is still working)",
+  "name": "SendStreamingMessage to a child context whose text starts [mock:hold]: round 2, working, and the scenario `sessions-hold` moves to `held`, so the next SubscribeToTask of a round 2 is held for 120 s (a stop reaches a round that is still working)",
   "priority": 3,
   "request": {
     "method": "POST",

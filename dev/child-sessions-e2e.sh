@@ -308,7 +308,7 @@ expect "the child's stream: its usage frames, the call and the totals, say count
 # parent, so the checks above stay as they were. The mock keeps no state (dev/wiremock/sessions, the mappings 08*): the session id is
 # `<parent context>.keep-<true|false>.<message id>`, round 1 is the task of that id, held for 5 s, and a message to the child context is
 # always round 2, held for 8 s; a message that starts `[mock:hold]` moves a WireMock scenario (`sessions-hold`, mapping 08f0) so that
-# every subscription to round 2 is held 60 s and a GetTask of it says working (08g0, 08i0): a steer and a stop meet a round
+# every subscription to round 2 is held 120 s (longer than the A2A client's 75 s call timeout) and a GetTask of it says working (08g0, 08i0): a steer and a stop meet a round
 # that is still working, however slow the runner is. The scenario is reset before this part and after the stop. A close of an idle
 # session is a round of its own, the next one (adam numbers it so), so the mock's close is round 3.
 # =======================================================================================================================
