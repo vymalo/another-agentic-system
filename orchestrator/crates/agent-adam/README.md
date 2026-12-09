@@ -106,6 +106,8 @@ The crate reads no environment variable (adam-rs's `PgNotify` would read `NOTIFY
   thread. A cancel ends a waiting run, and a steer into it then fails. An effort, an unknown model and a release
   fail, and nothing reaches the model.
 * `tests/questions.rs` (`embedded`): a `questions/v1` round trip, a refused answer with its code, and Not now.
+  A stream that ends on a finished run and saw none of its reply (the engine's events are "from now on", and a
+  fast run can finish before they are opened) says the run's answer from the store, as the run's answer.
 * `tests/parity.rs` (`server`): one echo run through the in-process client, and one through the A2A HTTP adapter.
   Both reach the same in-memory runtime, which `adam-a2a` serves. The envelopes are equal, with the task, context
   and message ids named by place.
