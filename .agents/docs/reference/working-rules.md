@@ -49,7 +49,7 @@ cargo deny --manifest-path orchestrator/Cargo.toml check   # licences, advisorie
 git config core.hooksPath .githooks       # once per clone: local Conventional Commits hook
 ```
 
-`orchestrator.yml` runs the workspace tests with cargo-nextest (profile `ci` in `orchestrator/.config/nextest.toml`: no retries, every failure reported). nextest starts one process per test. A test that must not run beside another goes in a nextest test group of one thread in that file (today: the `the_sessions_mock_*` cases of `orch-e2e`). The `pooler` job runs as five legs in parallel: four each run a quarter of `orch-e2e` (`--partition count:N/4`), and `rest` runs the other pooler suites with `cargo test`. Each leg starts its own Postgres and PgBouncer.
+`orchestrator.yml` runs the workspace tests with cargo-nextest (profile `ci` in `orchestrator/.config/nextest.toml`: no retries, every failure reported). nextest starts one process per test. A test that must not run beside another goes in a nextest test group of one thread, in that file. Today that is the `the_sessions_mock_*` cases of `orch-e2e`. The `pooler` job runs as five legs in parallel. Four each run a quarter of `orch-e2e` (`--partition count:N/4`). The fifth, `rest`, runs the other pooler suites with `cargo test`. Each leg starts its own Postgres and PgBouncer.
 
 ## Commits
 
