@@ -43,6 +43,6 @@ cloudAgents:
     unknown: 1
 ```
 
-**A cloud agent always sleeps when idle**, after the form's `idleTimeout`. A send to a sleeping agent waits out its wake: the platform holds the request for up to 60 s, and the A2A client's `call_timeout` is 75 s (the wake, plus 15 s for the agent's first answer).
+**A cloud agent always sleeps when idle**, after the form's `idleTimeout`. A send to a sleeping agent waits out its wake. The platform holds the request for up to 60 s. The A2A client's `call_timeout` is 75 s: the wake, plus 15 s for the agent's first answer.
 
 Each mistake stops the process at start (exit 78) and names its key.

@@ -36,7 +36,7 @@ The call comes from `SendRequest::person` and `TaskHandle::person` (`PersonStamp
 
 ## Timeouts
 
-`A2aConfig::default()`: the card read 5 s, the connection 10 s, a quiet response 90 s, and `call_timeout` 75 s. `call_timeout` bounds the opening of a message stream and every unary call. It covers a send to a sleeping cloud agent: the platform holds the request for up to its 60 s wake, and the agent has 15 s more for its first answer (ADR 0132).
+`A2aConfig::default()`: the card read 5 s, the connection 10 s, a quiet response 90 s, and `call_timeout` 75 s. `call_timeout` bounds the opening of a message stream and every unary call. It covers a send to a sleeping cloud agent (ADR 0132). The platform holds the request for up to its 60 s wake. The agent then has 15 s for its first answer.
 
 ## Features and environment
 

@@ -76,7 +76,7 @@ fragment) are `orch-api`'s, which the binary runs at start.
 
 A person's own cloud agents (ADR 0131), off when absent. It needs `provisioner`. Its optional `limit` sets a limit by the tier
 the edge stamps, and needs an edge `auth.mode`. **No limit when `limit` is absent**: `tests/cloud_agents.rs` pins it. The
-Every form carries `idleTimeout` (ADR 0132, `^[1-9][0-9]*[smh]$`, `1m` to `24h`): a missing or out-of-range one is a config error (exit 78) naming `cloudAgents.forms.<kind>.idleTimeout`, and `tests/cloud_agents.rs` pins the bounds. The
+Every form carries `idleTimeout` (ADR 0132): `^[1-9][0-9]*[smh]$`, from `1m` to `24h`. A missing or out-of-range one is a config error (exit 78) naming `cloudAgents.forms.<kind>.idleTimeout`. `tests/cloud_agents.rs` pins the bounds. The
 reference is [`docs/api/config/cloud-agents.md`](../../../docs/api/config/cloud-agents.md).
 
 ## The full description
