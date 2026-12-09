@@ -236,7 +236,7 @@ describe("collectSources: what each kind of source is", () => {
       title: "chart.png",
       detail: "2.0 KB · image/png",
       href,
-      downloadHref: `${href}?download=1`,
+      kept: true,
     });
     expect(found[0]?.turns.map((t) => t.number)).toEqual([1, 2]);
     // an attachment-only file is a source too

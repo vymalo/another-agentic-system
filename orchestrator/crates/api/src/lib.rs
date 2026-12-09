@@ -29,7 +29,6 @@ mod attachments;
 mod auth;
 mod authorize_limit;
 pub mod catalog;
-mod cbor;
 pub mod client_version;
 pub mod cors;
 mod export;
@@ -81,7 +80,6 @@ pub use artifacts::{
 pub use auth::IDENTITY_HEADER;
 pub use authorize_limit::{AuthorizeLimiter, AuthorizeLimits, MAX_PEOPLE};
 pub use catalog::{ApiSpec, Catalog, CatalogError, CatalogSpec, LinkSpec};
-pub use cbor::RUN_REQUEST_BYTES;
 pub use export::{
     FORMAT as EXPORT_FORMAT, ORCHESTRATOR_REVISION, UNKNOWN as UNKNOWN_BUILD,
     VERSION as EXPORT_VERSION,
@@ -629,11 +627,12 @@ pub fn router_with_surfaces<P: Ports>(
         axum::http::StatusCode::SERVICE_UNAVAILABLE,
         cfg.request_timeout,
     );
-    // The routes that stay plain HTTP (ADR 0125): a file or a download is not an RPC answer. The
-    // export, the files of a thread and of a thread shared with a signed-in reader, and the upload
-    // of a person's file (raw bytes, which no procedure can carry). Same layers as before: the
-    // request timeout, then the guard of a person whose roles grant nothing.
-    let kept = Router::new()
+    // The handlers behind the procedures that carry a file (ADR 0129): the export, the files of a
+    // thread and of a thread shared with a signed-in reader, the upload of a person's file and its
+    // deletion. Served as procedures only, like every other handler here (they are merged into
+    // `internal`, below). Same layers as ever: the request timeout, then the guard of a person whose
+    // roles grant nothing.
+    let files = Router::new()
         .route(
             "/api/threads/{thread_id}/export",
             get(routes::export_thread::<P>),
@@ -711,6 +710,11 @@ pub fn router_with_surfaces<P: Ports>(
             "/api/public/shared/{token}",
             get(shared::get_public_shared::<P>),
         )
+        // The file of a public thread (ADR 0129).
+        .route(
+            "/api/public/shared/{token}/artifacts/{sha256}",
+            get(shared::get_public_shared_artifact::<P>),
+        )
         .with_state(state_for_public.clone())
         .merge(
             Router::new()
@@ -720,18 +724,9 @@ pub fn router_with_surfaces<P: Ports>(
         .layer(timeout)
         .merge(surface_public)
         .layer(public_guard.clone());
-    // The one public route that stays plain HTTP: a file of a public thread.
-    let public_kept = Router::new()
-        .route(
-            "/api/public/shared/{token}/artifacts/{sha256}",
-            get(shared::get_public_shared_artifact::<P>),
-        )
-        .with_state(state_for_public)
-        .layer(timeout)
-        .layer(public_guard);
     // `/public/rpc/...`: outside the identity layer, so no identity can ride along. Every answer says
     // it is never kept or indexed, the CrateStack ones included.
-    let public = public_kept.nest(
+    let public = Router::new().nest(
         "/public",
         orch_rpc::public_router(public_internal)
             .layer(axum::middleware::map_response(shared::harden_response)),
@@ -774,12 +769,10 @@ pub fn router_with_surfaces<P: Ports>(
         .map(|catalog| catalog::router(catalog, catalog_limiter));
     // The handlers a procedure forwards to: in front of the identity layer, so that the principal a
     // call carries is the one these handlers read (ADR 0125). Never served on their own.
-    let internal = guarded.merge(me);
+    let internal = guarded.merge(me).merge(files);
     // The identity layer wraps every non-health path, unknown ones included: the procedures at
-    // `/rpc/...` (CrateStack negotiates CBOR, JSON and compact keys itself), and the routes that
-    // stay plain HTTP, which keep the JSON/CBOR negotiation of ADR 0102.
+    // `/rpc/...` (CrateStack negotiates CBOR, JSON and compact keys itself): the only API.
     let api = orch_rpc::chat_router(internal)
-        .merge(kept.layer(axum::middleware::from_fn(cbor::negotiate)))
         .fallback(routes::not_found)
         .method_not_allowed_fallback(routes::method_not_allowed)
         .layer(from_fn_with_state(

@@ -2,13 +2,14 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { KeptFile } from "@/features/chat/lib/files";
-import { setBrowserAuth } from "@/lib/auth/config";
 
-const fetched = vi.hoisted(() => ({ apiFetch: vi.fn() }));
+const files = vi.hoisted(() => ({ apiFiles: vi.fn() }));
 vi.mock("@/lib/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/client")>()),
-  apiFetch: fetched.apiFetch,
+  apiFiles: files.apiFiles,
 }));
+
+import { fileFrames, refusedFile } from "@/features/chat/lib/file-testing";
 
 import { GalleryView } from "./gallery";
 import { LinkPreviewView } from "./link-preview";
@@ -21,7 +22,18 @@ import { ThreadFilesContext } from "./thread-files";
  * file of the thread and say so when they cannot.
  */
 
-afterEach(cleanup);
+let counter = 0;
+beforeEach(() => {
+  counter = 0;
+  URL.createObjectURL = () => `blob:http://app.test/${++counter}`;
+  URL.revokeObjectURL = () => undefined;
+  files.apiFiles.mockReset();
+  files.apiFiles.mockImplementation(() => fileFrames(new Uint8Array([0, 0, 0, 24])));
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const file = (sha: string, over: Partial<KeptFile>): KeptFile => ({
   sha256: sha,
@@ -105,7 +117,7 @@ describe("LinkPreview", () => {
 });
 
 describe("Video and Audio", () => {
-  it("a video of the thread plays from its own route, named by its title, with its download", () => {
+  it("a video of the thread plays from an object URL, named by its title, with its download", async () => {
     render(
       <ThreadFilesContext.Provider
         value={[file(MP4, { name: "clip", filename: "clip.mp4", mimeType: "video/mp4" })]}
@@ -113,26 +125,28 @@ describe("Video and Audio", () => {
         <VideoFile artifact={MP4} title="The demo" caption="Recorded on Tuesday." />
       </ThreadFilesContext.Provider>,
     );
+    await waitFor(() => expect(document.querySelector("video")).not.toBeNull());
     const video = document.querySelector("video") as HTMLVideoElement;
-    expect(video.getAttribute("src")).toBe(`/api/threads/t/artifacts/${MP4}`);
+    expect(video.getAttribute("src")).toMatch(/^blob:/);
     expect(video.getAttribute("aria-label")).toBe("The demo");
     expect(video.hasAttribute("controls")).toBe(true);
-    expect(screen.getByRole("link", { name: "Download The demo" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Download The demo" })).toBeTruthy();
     expect(screen.getByText("Recorded on Tuesday.")).toBeTruthy();
   });
 
-  it("a video that cannot be played says so, and keeps its download", () => {
+  it("a video that cannot be played says so, and keeps its download", async () => {
     render(
       <ThreadFilesContext.Provider value={[file(MP4, { mimeType: "video/mp4" })]}>
         <VideoFile artifact={MP4} title="The demo" />
       </ThreadFilesContext.Provider>,
     );
+    await waitFor(() => expect(document.querySelector("video")).not.toBeNull());
     fireEvent.error(document.querySelector("video") as HTMLVideoElement);
     expect(screen.getByText(/could not be played/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Download The demo" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Download The demo" })).toBeTruthy();
   });
 
-  it("an audio plays a sound of the thread, and a file that is not a sound is a line", () => {
+  it("an audio plays a sound of the thread, and a file that is not a sound is a line", async () => {
     render(
       <ThreadFilesContext.Provider
         value={[file(WAV, { mimeType: "audio/wav" }), file(MP4, { mimeType: "video/mp4" })]}
@@ -141,36 +155,23 @@ describe("Video and Audio", () => {
         <AudioFile artifact={MP4} title="Not a sound" />
       </ThreadFilesContext.Provider>,
     );
+    await waitFor(() => expect(document.querySelector("audio")).not.toBeNull());
     const audio = document.querySelector("audio") as HTMLAudioElement;
-    expect(audio.getAttribute("src")).toBe(`/api/threads/t/artifacts/${WAV}`);
+    expect(audio.getAttribute("src")).toMatch(/^blob:/);
     expect(screen.getByText("This sound is not one of this conversation's files.")).toBeTruthy();
   });
 });
 
-describe("a video in browser mode (ADR 0054): the file comes with the tokens, so it is fetched first", () => {
-  let counter = 0;
+describe("a video (ADR 0133): no element can ask for the file, so it is read first", () => {
   beforeEach(() => {
-    counter = 0;
-    URL.createObjectURL = () => `blob:http://app.test/${++counter}`;
-    URL.revokeObjectURL = () => undefined;
-    fetched.apiFetch.mockReset();
-    fetched.apiFetch.mockImplementation(
-      async () =>
-        new Response(new Uint8Array([0, 0, 0, 24]), {
-          status: 200,
-          headers: { "Content-Type": "video/mp4" },
-        }),
+    files.apiFiles.mockImplementation(() =>
+      fileFrames(new Uint8Array([0, 0, 0, 24]), { mediaType: "video/mp4" }),
     );
-    setBrowserAuth({ issuer: "https://id.example", clientId: "web", scope: "openid" });
-  });
-  afterEach(() => {
-    setBrowserAuth(null);
-    vi.restoreAllMocks();
   });
   const clip = (over: Partial<KeptFile> = {}) =>
     file(MP4, { name: "clip", filename: "clip.mp4", mimeType: "video/mp4", ...over });
 
-  it("says it is loading and never asks for the route without the tokens; it plays from an object URL", async () => {
+  it("says it is loading and plays from an object URL", async () => {
     render(
       <ThreadFilesContext.Provider value={[clip()]}>
         <VideoFile artifact={MP4} title="The demo" />
@@ -184,11 +185,11 @@ describe("a video in browser mode (ADR 0054): the file comes with the tokens, so
       ),
     );
     expect(screen.queryByText(/could not be played/)).toBeNull();
-    expect(fetched.apiFetch).toHaveBeenCalledTimes(1);
+    expect(files.apiFiles).toHaveBeenCalledTimes(1);
   });
 
-  it("a file that cannot be fetched says so, and keeps its download; it does not fall back to the route", async () => {
-    fetched.apiFetch.mockImplementation(async () => new Response("no", { status: 401 }));
+  it("a file that cannot be read says so, and keeps its download", async () => {
+    files.apiFiles.mockImplementation(() => refusedFile("sign in"));
     render(
       <ThreadFilesContext.Provider value={[clip()]}>
         <VideoFile artifact={MP4} title="The demo" />

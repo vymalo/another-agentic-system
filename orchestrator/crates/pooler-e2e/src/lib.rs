@@ -3,7 +3,7 @@
 //! The script cannot read CBOR, so this is the one client of the scenario. It is a first-party
 //! client: it speaks the generated SDK (`orch-sdk`) with compact field keys, which the wire sends
 //! as CBOR (a procedure's answer) and as a CBOR sequence (the run's stream). It never sends JSON.
-//! The export is a plain file route and is the one call that is not a procedure.
+//! The export is a procedure too (`exportThread`, ADR 0133): a stream of file frames.
 //!
 //! One command is one call and its assertions. A failed assertion prints the reason on stderr and
 //! exits 1, so the script stops where the old `curl | jq -e` did. The environment names the
@@ -39,7 +39,7 @@ const RUN_BUDGET: Duration = Duration::from_secs(60);
 /// Why a call or an assertion failed.
 pub type Fail = String;
 
-/// What the SDK adds to every call, and the export with it: the headers that sign the person in.
+/// What the SDK adds to every call: the headers that sign the person in.
 struct Headers(Vec<(String, String)>);
 
 #[async_trait::async_trait]
@@ -95,7 +95,7 @@ pub async fn execute(
     headers: Vec<(String, String)>,
 ) -> Result<String, Fail> {
     let command = arg(args, 0, "COMMAND")?;
-    let runtime = CratestackClient::new(ClientConfig::new(base.clone()), CborCodec)
+    let runtime = CratestackClient::new(ClientConfig::new(base), CborCodec)
         .with_request_authorizer(Arc::new(Headers(headers.clone())));
     let client = chat::client::Client::with_compact_keys(runtime);
     let procedures = client.procedures();
@@ -220,27 +220,37 @@ pub async fn execute(
         }
         "export" => {
             let (thread, text) = (arg(args, 1, "THREAD")?, arg(args, 2, "TEXT")?);
-            // A plain route: a file, not a procedure (ADR 0125). A GET carries no body.
-            let url = base
-                .join(&format!("api/threads/{thread}/export"))
-                .map_err(|e| format!("the export's address: {e}"))?;
-            let mut request = reqwest::Client::new()
-                .get(url)
-                .timeout(Duration::from_secs(40));
-            for (name, value) in &headers {
-                request = request.header(name, value);
-            }
-            let answer = request
-                .send()
+            // A file is a stream of frames (ADR 0133): the head, then the pieces of the JSON document.
+            let mut frames = procedures
+                .export_thread(&chat::procedures::export_thread::Args {
+                    threadId: thread.clone(),
+                    webRevision: None,
+                })
                 .await
-                .map_err(|e| format!("the export: {e}"))?;
-            let status = answer.status();
-            if !status.is_success() {
-                return Err(format!("the export answered {status}"));
+                .map_err(|e| format!("exportThread {thread}: {e}"))?;
+            let mut bytes: Vec<u8> = Vec::new();
+            let mut opened = false;
+            tokio::time::timeout(Duration::from_secs(40), async {
+                while let Some(item) = frames.recv().await {
+                    let frame = item.map_err(|e| format!("the export's stream failed: {e}"))?;
+                    match frame.kind {
+                        chat::FileFrameKind::head => opened = true,
+                        chat::FileFrameKind::data => {
+                            bytes.extend(frame.data.unwrap_or_default());
+                        }
+                        chat::FileFrameKind::redirect => {
+                            return Err("the export answered a redirect".to_owned());
+                        }
+                    }
+                }
+                Ok::<(), Fail>(())
+            })
+            .await
+            .map_err(|_| "the export did not end in 40s".to_owned())??;
+            if !opened {
+                return Err("the export's stream had no head".to_owned());
             }
-            let document: Value = answer
-                .json()
-                .await
+            let document: Value = serde_json::from_slice(&bytes)
                 .map_err(|e| format!("the export is not a document: {e}"))?;
             if !holds_string(&document, &text) {
                 return Err("the thread's export does not hold the person's message".to_owned());

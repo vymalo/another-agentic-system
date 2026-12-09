@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import type { FileFrame } from "@/lib/api/rpc";
 import { ACTIVITY, activityPartName, parseArtifact } from "./agui/vymalo";
 import {
-  downloadHref,
   fileAlt,
   fileKindOf,
   filesOf,
@@ -109,10 +109,6 @@ describe("a kept file, read from vymalo.artifact", () => {
     const a = artifactOf({ uri: "https://evil.example/x.png" });
     expect(keptFileOf(a)?.href).toBe(HREF);
   });
-
-  it("downloads from the same route with ?download=1", () => {
-    expect(downloadHref({ href: HREF })).toBe(`${HREF}?download=1`);
-  });
 });
 
 function keptFile(over: Record<string, unknown> = {}) {
@@ -191,49 +187,60 @@ describe("the files of a thread", () => {
 });
 
 describe("the preview of a text file", () => {
-  const response = (chunks: Uint8Array[], status = 200) =>
-    new Response(
-      new ReadableStream({
-        start(controller) {
-          for (const c of chunks) controller.enqueue(c);
-          controller.close();
-        },
-      }),
-      { status },
-    );
-  const fetcher = (res: Response) => vi.fn(async () => res) as unknown as typeof fetch;
+  /** The frames of a file (ADR 0133): a head, then the pieces. */
+  async function* frames(chunks: Uint8Array[]): AsyncGenerator<FileFrame> {
+    yield { kind: "head", mediaType: "text/plain" } as FileFrame;
+    for (const data of chunks) yield { kind: "data", data } as FileFrame;
+  }
   const bytes = (s: string) => new TextEncoder().encode(s);
 
   it("reads the whole of a small file, as text", async () => {
-    const f = fetcher(response([bytes("hello "), bytes("wörld\n")]));
-    expect(await readTextPreview(HREF, f)).toEqual({ text: "hello wörld\n", truncated: false });
-    expect(f).toHaveBeenCalledWith(HREF, { credentials: "same-origin" });
+    expect(await readTextPreview(frames([bytes("hello "), bytes("wörld\n")]))).toEqual({
+      text: "hello wörld\n",
+      truncated: false,
+    });
   });
 
   it("stops at the cap, says it did, and does not read the rest", async () => {
     const big = new Uint8Array(TEXT_PREVIEW_BYTES + 5000).fill(97);
-    const preview = await readTextPreview(HREF, fetcher(response([big])));
+    const preview = await readTextPreview(frames([big]));
     expect(preview.truncated).toBe(true);
     expect(preview.text).toHaveLength(TEXT_PREVIEW_BYTES);
   });
 
   it("a file of exactly the cap is not truncated", async () => {
     const exact = new Uint8Array(TEXT_PREVIEW_BYTES).fill(98);
-    const preview = await readTextPreview(HREF, fetcher(response([exact])));
+    const preview = await readTextPreview(frames([exact]));
     expect(preview).toMatchObject({ truncated: false });
     expect(preview.text).toHaveLength(TEXT_PREVIEW_BYTES);
   });
 
   it("an invalid sequence is a replacement character, not an error", async () => {
-    const preview = await readTextPreview(
-      HREF,
-      fetcher(response([new Uint8Array([104, 0xff, 105])])),
-    );
+    const preview = await readTextPreview(frames([new Uint8Array([104, 0xff, 105])]));
     expect(preview.text).toBe("h�i");
   });
 
-  it("an answer that is not 200 is an error", async () => {
-    await expect(readTextPreview(HREF, fetcher(response([], 404)))).rejects.toThrow(/404/);
+  it("a refusal is an error", async () => {
+    // biome-ignore lint/correctness/useYield: a refusal is the first and only item
+    async function* refused(): AsyncGenerator<FileFrame> {
+      throw new Error("not found");
+    }
+    await expect(readTextPreview(refused())).rejects.toThrow(/not found/);
+  });
+
+  it("a file the API sends from the bucket (a redirect) is read from its URL", async () => {
+    async function* redirected(): AsyncGenerator<FileFrame> {
+      yield { kind: "redirect", location: "https://bucket.example/x?sig=1" } as FileFrame;
+    }
+    const fetcher = vi.fn(async () => new Response("from the bucket")) as unknown as typeof fetch;
+    expect(await readTextPreview(redirected(), fetcher)).toEqual({
+      text: "from the bucket",
+      truncated: false,
+    });
+    expect(fetcher).toHaveBeenCalledWith(
+      "https://bucket.example/x?sig=1",
+      expect.objectContaining({ credentials: "omit" }),
+    );
   });
 });
 

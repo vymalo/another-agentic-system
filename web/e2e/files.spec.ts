@@ -22,9 +22,11 @@ const cards = (page: Page) => conversation(page).locator('[data-slot="file-card"
 const cardNamed = (page: Page, name: string) =>
   cards(page).filter({ has: page.locator('[data-slot="file-name"]', { hasText: name }) });
 
-/** The route a file is fetched from, and nothing else is: `/api/threads/<id>/artifacts/<sha256>`. */
-const FILE_ROUTE =
-  /^http:\/\/127\.0\.0\.1:3000\/api\/threads\/[0-9a-f-]{36}\/artifacts\/[0-9a-f]{64}(\?download=1)?$/;
+/** The call a file is read by, and nothing else is (ADR 0133): a procedure, never a link to the file. */
+const FILE_ROUTE = /^http:\/\/127\.0\.0\.1:3000\/rpc\/procedure\.readArtifact$/;
+
+/** The object URL a file is shown from: a `blob:` of the page's own origin. */
+const OBJECT_URL = /^blob:http:\/\/127\.0\.0\.1:3000\//;
 
 /** Every URL the page asked for. */
 function requested(page: Page): string[] {
@@ -58,20 +60,19 @@ test.describe("files: an image, a text file and an archive", () => {
     await expect(badge(page)).toHaveText("Done");
     await expect(cards(page)).toHaveCount(3);
 
-    // the image: a picture of the file's own route, named by its file name, a download beside it
+    // the image: a picture from an object URL, named by its file name, a download beside it
     const chart = cardNamed(page, "results.png");
     await expect(chart.locator('[data-slot="file-details"]')).toHaveText(
       /^\d+(\.\d)? (bytes|KB) · image\/png$/,
     );
     const img = chart.getByRole("img", { name: "results.png" });
     await expectDecoded(img);
-    expect(await img.getAttribute("src")).toMatch(
-      /^\/api\/threads\/[0-9a-f-]{36}\/artifacts\/[0-9a-f]{64}$/,
-    );
-    const download = chart.getByRole("link", { name: "Download results.png" });
-    expect(await download.getAttribute("href")).toMatch(/\/artifacts\/[0-9a-f]{64}\?download=1$/);
+    expect(await img.getAttribute("src")).toMatch(OBJECT_URL);
+    await expect(chart.getByRole("button", { name: "Download results.png" })).toBeVisible();
+    // no element of the page holds a link to a file
+    expect(await page.locator('[src*="/artifacts/"], [href*="/artifacts/"]').count()).toBe(0);
 
-    // the text: read from the route and drawn as text, markup and all
+    // the text: read through the API and drawn as text, markup and all
     const notes = cardNamed(page, "notes.txt");
     const pre = notes.locator('[data-slot="file-text"]');
     await expect(pre).toContainText("Results of the run");
@@ -85,11 +86,11 @@ test.describe("files: an image, a text file and an archive", () => {
       "28 bytes · application/zip",
     );
     await expect(zip.locator("img, pre")).toHaveCount(0);
-    await expect(zip.getByRole("link", { name: "Download export.zip" })).toBeVisible();
+    await expect(zip.getByRole("button", { name: "Download export.zip" })).toBeVisible();
 
-    // the page asked only for the app and for the files' own routes
+    // the page asked only for the app and for the file procedure
     expect(outside(urls)).toEqual([]);
-    const fileUrls = urls.filter((u) => u.includes("/artifacts/"));
+    const fileUrls = urls.filter((u) => u.includes("procedure.read"));
     expect(fileUrls.length).toBeGreaterThan(0);
     for (const u of fileUrls) expect(u, u).toMatch(FILE_ROUTE);
     await expectNoHorizontalScroll(page);
@@ -101,11 +102,11 @@ test.describe("files: an image, a text file and an archive", () => {
     await expectDecoded(cardNamed(page, "results.png").getByRole("img"));
   });
 
-  test("the download link saves the file under its name, as the API sends it", async ({ page }) => {
+  test("the download button saves the file under its name", async ({ page }) => {
     await startThread(page, "files make some", "Reviewer");
     await expect(badge(page)).toHaveText("Done");
-    const link = cardNamed(page, "notes.txt").getByRole("link", { name: "Download notes.txt" });
-    const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
+    const button = cardNamed(page, "notes.txt").getByRole("button", { name: "Download notes.txt" });
+    const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
     expect(download.suggestedFilename()).toBe("notes.txt");
     await expect(page).toHaveURL(/\/threads\/[0-9a-f-]{36}$/);
   });
@@ -123,10 +124,7 @@ test.describe("files: an image, a text file and an archive", () => {
     await expect(files.getByRole("listitem")).toHaveCount(3);
     for (const name of ["results.png", "notes.txt", "export.zip"]) {
       const row = files.getByRole("listitem").filter({ hasText: name });
-      await expect(row.getByRole("link", { name: `Download ${name}` })).toHaveAttribute(
-        "href",
-        /\/artifacts\/[0-9a-f]{64}\?download=1$/,
-      );
+      await expect(row.getByRole("button", { name: `Download ${name}` })).toBeVisible();
     }
     await expect(files.getByText(/^File · [\d.]+ (bytes|KB) · image\/png$/)).toBeVisible();
   });
@@ -168,9 +166,7 @@ test.describe("the Image component", () => {
     await expect(ui.getByText("The results at a glance")).toBeVisible();
     const img = ui.getByRole("img", { name: "A chart of the results of the run" });
     await expectDecoded(img);
-    expect(await img.getAttribute("src")).toMatch(
-      /^\/api\/threads\/[0-9a-f-]{36}\/artifacts\/[0-9a-f]{64}$/,
-    );
+    expect(await img.getAttribute("src")).toMatch(OBJECT_URL);
     await expect(ui.getByText("Figure 1: the results of the run")).toBeVisible();
     // the card of the same file is in the turn too, once
     await expect(cards(page)).toHaveCount(1);
@@ -209,7 +205,7 @@ test.describe("a file that was not kept", () => {
     const log = conversation(page);
     await expect(log.getByText("the file is too large to keep")).toBeVisible();
     await expect(log.getByText("dump")).toBeVisible();
-    await expect(log.getByRole("link", { name: /Download/ })).toHaveCount(0);
+    await expect(log.getByRole("button", { name: /Download/ })).toHaveCount(0);
     await expect(log.locator("img")).toHaveCount(0);
   });
 });

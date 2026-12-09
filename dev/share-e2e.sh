@@ -155,23 +155,10 @@ expect() { # expect DESCRIPTION ACTUAL EXPECTED
   if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: expected '$3', got '$2'"; fi
 }
 
-api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status is not 2xx (a plain route: the export, as the owner)
-  if [ $# -ge 3 ]; then
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header" -H 'content-type: application/json' -d "$3"
-  else
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-  fi
-}
-
 call() { # call HEADER PROCEDURE [ARGS...]: the HTTP status as that user; the body in $tmp/body, the headers in $tmp/headers
   _h=$1
   shift
   RPC_BODY=$tmp/body RPC_HEADERS=$tmp/headers rpc_http -H "$_h" "$@"
-}
-
-# plain HEADER METHOD PATH: the HTTP status of a route that is no procedure (the export), as that user; the body in $tmp/body, the headers in $tmp/headers
-plain() {
-  curl -sS --max-time 60 -o "$tmp/body" -D "$tmp/headers" -w '%{http_code}' -X "$2" "$base$3" -H "$1"
 }
 
 # anon PROCEDURE [ARGS...]: the HTTP status of a call of the signed-in schema with NO credential at all; the body in $tmp/body, the
@@ -492,7 +479,7 @@ case $(jq -r '.url // empty' "$tmp/body") in
   *) bad "... the link is not <origin>/s/<token>: $(jq -r '.url // empty' "$tmp/body")" ;;
 esac
 expect "... the owner's thread says it is shared, with the link" "$(rpc getThread threadId="$thread" | jq -r '[.share.visibility, .share.effective, (.share.url | endswith($t))] | join(" ")' --arg t "/s/$token_a")" "internal internal true"
-api GET "/api/threads/$thread/export" >"$tmp/export.json" || echo '{"events":[]}' >"$tmp/export.json"
+export_json "$thread" >"$tmp/export.json" || echo '{"events":[]}' >"$tmp/export.json"
 expect "the log has the share, as one thread_shared event" "$(jq -r '[.events[] | select(.kind == "thread_shared")] | length' "$tmp/export.json")" 1
 if grep -Fq "$token_a" "$tmp/export.json"; then bad "the export holds the token: the log must never hold a capability"; else ok "the export holds no token (the log has the digest of the nonce, never the link)"; fi
 
@@ -563,7 +550,7 @@ expect "delete it: 404" "$(call "$other_header" deleteThread threadId="$thread")
 run_input "$thread" "hello from the reader" >"$tmp/reader-run.json"
 expect "send it a message over AG-UI: refused" "$(post_run "$other_header" "$agent" "$tmp/reader-run.json" "$tmp/reader-run.frames")" refused
 expect "read it by its id: 404" "$(call "$other_header" getThread threadId="$thread")" 404
-expect "export it: 404" "$(plain "$other_header" GET "/api/threads/$thread/export")" 404
+expect "export it: 404" "$(rpc_file /dev/null -H "$other_header" exportThread threadId="$thread")" 404
 expect "stream it by its id: refused" "$(stream_get "$tmp/reader-id.frames" -H "$other_header" connectThread threadId="$thread")" refused
 expect "it is not in their list" "$(call "$other_header" listThreads limit:=100 >/dev/null; jq -r --arg id "$thread" '[.[] | select(.id == $id)] | length' "$tmp/body")" 0
 # "POST, PUT, PATCH and DELETE on the link itself: 405" is gone: the link was a path with a verb, and a procedure has one verb.
@@ -598,7 +585,7 @@ expect "its stream is refused" "$(stream_get "$tmp/gone.frames" -H "$other_heade
 expect "... and for the owner reading their own link" "$(call "$id_header" getSharedThread token="$token_b")" 404
 expect "the public route is a 404 too" "$(anon_public getPublicSharedThread token="$token_b")" 404
 expect "the thread is private again: no share in the owner's view" "$(rpc getThread threadId="$thread" | jq -r '(.share != null)')" false
-api GET "/api/threads/$thread/export" >"$tmp/export.json" || echo '{"events":[]}' >"$tmp/export.json"
+export_json "$thread" >"$tmp/export.json" || echo '{"events":[]}' >"$tmp/export.json"
 expect "the log has the revocation: a thread_unshared event" "$(jq -r '[.events[] | select(.kind == "thread_unshared")] | length' "$tmp/export.json")" 1
 expect "a second unshareThread is 200 (nothing to take down; 204 on the route)" "$(call "$id_header" unshareThread threadId="$thread")" 200
 expect "sharing it again is 200" "$(call "$id_header" shareThread threadId="$thread" body:='{"visibility":"internal"}')" 200
@@ -647,18 +634,18 @@ expect "a signed-in user's stream of the same public link is 200" "$(stream_get 
 check_frames "the signed-in reader of the public link" "$tmp/public-signed-in.frames" internal
 check_head "the signed-in reader of the public link" "$tmp/public-signed-in.frames" "$tmp/public-view.json"
 expect "files are off for a public reader (sharing.public.files): the route is the one 404" \
-  "$(anon_plain GET "/api/public/shared/$token_c/artifacts/0000000000000000000000000000000000000000000000000000000000000000")" 404
+  "$(rpc_file /dev/null -p readPublicSharedArtifact token="$token_c" sha256=0000000000000000000000000000000000000000000000000000000000000000)" 404
 expect "the page of the link is served with no sign-in" "$(anon_plain GET "/s/$token_c")" 200
 edge_negatives "anonymous, public link" "$token_c"
 
 echo "== the cap public: a fork of the shared thread is private"
 settle "$thread"
-last_seq=$(api GET "/api/threads/$thread/export" | jq -r '[.events[].seq] | max // 0')
+last_seq=$(export_json "$thread" | jq -r '[.events[].seq] | max // 0')
 fork=$(uuid)
 expect "forking the shared thread is 200 (201 on the route)" "$(call "$id_header" forkThread threadId="$thread" body:="$(jq -n --arg id "$fork" --argjson after "$last_seq" '{after: $after, id: $id}')")" 200
 expect "the fork says where it came from" "$(rpc getThread threadId="$fork" | jq -r '.forkedFrom.threadId')" "$thread"
 expect "the fork's log carries the copy of the share event, as history (the control)" \
-  "$(api GET "/api/threads/$fork/export" | jq -r '[.events[] | select(.kind == "thread_shared")] | length >= 1')" true
+  "$(export_json "$fork" | jq -r '[.events[] | select(.kind == "thread_shared")] | length >= 1')" true
 expect "the fork is PRIVATE: no share in its owner's view" "$(rpc getThread threadId="$fork" | jq -r '(.share != null)')" false
 expect "... nor in the owner's list" "$(rpc listThreads limit:=100 | jq -r --arg id "$fork" '[.[] | select(.id == $id and .share != null)] | length')" 0
 expect "the second user cannot read it (404)" "$(call "$other_header" getThread threadId="$fork")" 404

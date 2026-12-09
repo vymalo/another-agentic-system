@@ -10,8 +10,8 @@ export type ObjectUrl =
   | { state: "ready"; url: string };
 
 /**
- * A kept file as an object URL (ADR 0054, decision 9): fetched with DPoP when `enabled`, revoked
- * when the component goes or the file changes, and never made for a file that is only a link.
+ * A kept file as an object URL (ADR 0133): read through the API with the session's DPoP proof when `enabled`,
+ * revoked when the component goes or the file changes.
  */
 export function useObjectUrl(href: string, enabled: boolean): ObjectUrl {
   const [value, setValue] = useState<ObjectUrl>({ state: enabled ? "loading" : "idle" });
@@ -23,7 +23,7 @@ export function useObjectUrl(href: string, enabled: boolean): ObjectUrl {
     const controller = new AbortController();
     let url: string | undefined;
     setValue({ state: "loading" });
-    fetchFileBlob(href, controller.signal).then(
+    fetchFileBlob(href, { signal: controller.signal }).then(
       (blob) => {
         if (controller.signal.aborted) return;
         url = URL.createObjectURL(blob);

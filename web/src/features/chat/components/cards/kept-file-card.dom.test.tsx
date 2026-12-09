@@ -2,24 +2,25 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { KeptFile } from "@/features/chat/lib/files";
-import { setBrowserAuth } from "@/lib/auth/config";
 
 /*
- * A kept file where the web holds its own tokens (ADR 0054, decision 9): a link cannot carry a
- * header, so the file is fetched and shown from an object URL that is revoked with the component.
- * An edge deployment and a public share link keep their plain links.
+ * A kept file (ADR 0133): a file is a procedure of the API, so no link can carry it. In every deployment the page reads it
+ * through the session and shows an object URL that is revoked with the component.
  */
-const fetched = vi.hoisted(() => ({ apiFetch: vi.fn() }));
+const files = vi.hoisted(() => ({ apiFiles: vi.fn(), publicFiles: vi.fn() }));
 vi.mock("@/lib/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/client")>()),
-  apiFetch: fetched.apiFetch,
+  apiFiles: files.apiFiles,
+  publicFiles: files.publicFiles,
 }));
 
+import { fileFrames, refusedFile } from "@/features/chat/lib/file-testing";
 import { SourcesView } from "@/features/panel/components/sources-tab";
 import { KeptFileCard } from "./kept-file-card";
 
 const SHA = "a".repeat(64);
 const ROUTE = `/api/threads/t-1/artifacts/${SHA}`;
+const PNG_BYTES = new Uint8Array([137, 80, 78, 71]);
 const image: KeptFile = {
   sha256: SHA,
   href: ROUTE,
@@ -43,15 +44,10 @@ beforeEach(() => {
     return url;
   };
   URL.revokeObjectURL = (url: string) => void revoked.push(url);
-  fetched.apiFetch.mockReset();
-  fetched.apiFetch.mockImplementation(
-    async () =>
-      new Response(new Uint8Array([137, 80, 78, 71]), {
-        status: 200,
-        headers: { "Content-Type": "image/png" },
-      }),
-  );
-  setBrowserAuth({ issuer: "https://id.example", clientId: "web", scope: "openid" });
+  files.apiFiles.mockReset();
+  files.publicFiles.mockReset();
+  files.apiFiles.mockImplementation(() => fileFrames(PNG_BYTES, { mediaType: "image/png" }));
+  files.publicFiles.mockImplementation(() => fileFrames(PNG_BYTES, { mediaType: "image/png" }));
 });
 afterEach(() => {
   cleanup();
@@ -59,14 +55,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("an image in a deployment where the web holds its tokens", () => {
-  it("is fetched with the session and shown from an object URL, never from the route", async () => {
+describe("an image", () => {
+  it("is read through the session and shown from an object URL, never from the route", async () => {
     render(<KeptFileCard file={image} />);
     const img = await screen.findByRole("img", { name: "chart.png" });
     expect(img.getAttribute("src")).toBe("blob:http://app.test/1");
-    expect(fetched.apiFetch).toHaveBeenCalledWith(
-      ROUTE,
-      expect.objectContaining({ credentials: "same-origin" }),
+    expect(files.apiFiles).toHaveBeenCalledWith(
+      "readArtifact",
+      { threadId: "t-1", sha256: SHA, download: false },
+      expect.anything(),
     );
     expect(document.querySelector(`[src="${ROUTE}"], [href="${ROUTE}"]`)).toBeNull();
   });
@@ -78,8 +75,8 @@ describe("an image in a deployment where the web holds its tokens", () => {
     expect(revoked).toEqual(["blob:http://app.test/1"]);
   });
 
-  it("says so when the file could not be fetched, and keeps the download", async () => {
-    fetched.apiFetch.mockResolvedValue(new Response("no", { status: 404 }));
+  it("says so when the file could not be read, and keeps the download", async () => {
+    files.apiFiles.mockImplementation(() => refusedFile("not found"));
     render(<KeptFileCard file={image} />);
     await waitFor(() =>
       expect(document.querySelector('[data-slot="file-image-error"]')).not.toBeNull(),
@@ -87,7 +84,7 @@ describe("an image in a deployment where the web holds its tokens", () => {
     expect(screen.getByRole("button", { name: "Download chart.png" })).toBeTruthy();
   });
 
-  it("downloads by fetching the attachment and saving it: no link to the route, no navigation to a blob", async () => {
+  it("downloads by reading the attachment and saving it: no link to the route, no navigation to a blob", async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
       this: HTMLAnchorElement,
     ) {
@@ -96,10 +93,11 @@ describe("an image in a deployment where the web holds its tokens", () => {
     });
     render(<KeptFileCard file={image} />);
     await screen.findByRole("img", { name: "chart.png" });
-    fetched.apiFetch.mockClear();
+    files.apiFiles.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Download chart.png" }));
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
-    expect(fetched.apiFetch.mock.calls[0]?.[0]).toBe(`${ROUTE}?download=1`);
+    expect(files.apiFiles.mock.calls[0]?.[0]).toBe("readArtifact");
+    expect(files.apiFiles.mock.calls[0]?.[1]).toMatchObject({ download: true });
   });
 
   it("a download that failed says so by its shape and its words, not by a colour: a retry, named 'it failed, try again'", async () => {
@@ -109,7 +107,7 @@ describe("an image in a deployment where the web holds its tokens", () => {
     expect(shape(screen.getByRole("button", { name: "Download chart.png" }))).toContain(
       "lucide-download",
     );
-    fetched.apiFetch.mockRejectedValue(new Error("offline"));
+    files.apiFiles.mockImplementation(() => refusedFile("offline"));
     fireEvent.click(screen.getByRole("button", { name: "Download chart.png" }));
     const again = await screen.findByRole("button", {
       name: "Download chart.png (it failed, try again)",
@@ -119,49 +117,41 @@ describe("an image in a deployment where the web holds its tokens", () => {
   });
 
   it("reads a text file's preview through the session", async () => {
-    fetched.apiFetch.mockResolvedValue(new Response("hello <b>text</b>", { status: 200 }));
+    files.apiFiles.mockImplementation(() =>
+      fileFrames("hello <b>text</b>", { mediaType: "text/plain" }),
+    );
     render(
       <KeptFileCard
         file={{ ...image, preview: "text", mimeType: "text/plain", filename: "n.txt" }}
       />,
     );
     expect(await screen.findByText("hello <b>text</b>")).toBeTruthy();
-    expect(fetched.apiFetch.mock.calls[0]?.[0]).toBe(ROUTE);
+    expect(files.apiFiles.mock.calls[0]?.[0]).toBe("readArtifact");
   });
 });
 
 describe("a file of a public share link", () => {
-  it("stays a plain link: nothing is fetched, no token", () => {
+  it("is read by the public procedure, with no token", async () => {
     const href = `/api/public/shared/${"t".repeat(43)}/artifacts/${SHA}`;
     render(<KeptFileCard file={{ ...image, href }} />);
-    expect(screen.getByRole("img", { name: "chart.png" }).getAttribute("src")).toBe(href);
-    expect(screen.getByRole("link", { name: "Download chart.png" }).getAttribute("href")).toBe(
-      `${href}?download=1`,
+    await screen.findByRole("img", { name: "chart.png" });
+    expect(files.publicFiles).toHaveBeenCalledWith(
+      "readPublicSharedArtifact",
+      { token: "t".repeat(43), sha256: SHA, download: false },
+      expect.anything(),
     );
-    expect(fetched.apiFetch).not.toHaveBeenCalled();
+    expect(files.apiFiles).not.toHaveBeenCalled();
   });
 });
 
-describe("a deployment with the edge's cookie", () => {
-  it("is unchanged: an <img src> of the route and a download link", () => {
-    setBrowserAuth(null);
-    render(<KeptFileCard file={image} />);
-    expect(screen.getByRole("img", { name: "chart.png" }).getAttribute("src")).toBe(ROUTE);
-    expect(screen.getByRole("link", { name: "Download chart.png" }).getAttribute("href")).toBe(
-      `${ROUTE}?download=1`,
-    );
-    expect(fetched.apiFetch).not.toHaveBeenCalled();
-  });
-});
-
-describe("the Sources tab where the web holds its tokens", () => {
+describe("the Sources tab", () => {
   const source = (over: object) => ({
     key: `file:${SHA}`,
     kind: "file" as const,
     title: "chart.png",
     detail: "2.0 KB · image/png",
     href: ROUTE,
-    downloadHref: `${ROUTE}?download=1`,
+    kept: true as const,
     preview: "image" as const,
     turns: [{ id: "turn-1", number: 1 }],
     ...over,
@@ -186,14 +176,14 @@ describe("the Sources tab where the web holds its tokens", () => {
     fireEvent.click(document.querySelector('[data-slot="source-open"]') as HTMLElement);
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(fetched.apiFetch.mock.calls[0]?.[0]).toBe(`${ROUTE}?download=1`);
+    expect(files.apiFiles.mock.calls[0]?.[1]).toMatchObject({ download: true });
   });
 
-  it("keeps plain links for a public reader's file", () => {
+  it("opens a public reader's file the same way, and has no link to it", () => {
     const href = `/api/public/shared/${"t".repeat(43)}/artifacts/${SHA}`;
-    view(source({ href, downloadHref: `${href}?download=1` }));
-    expect(document.querySelector(`a[href="${href}"]`)).not.toBeNull();
-    expect(document.querySelector('[data-slot="source-open"]')).toBeNull();
+    view(source({ href }));
+    expect(document.querySelector(`a[href="${href}"]`)).toBeNull();
+    expect(document.querySelector('[data-slot="source-open"]')).not.toBeNull();
   });
 });
 

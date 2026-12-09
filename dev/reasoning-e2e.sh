@@ -22,7 +22,7 @@
 #     REASONING_MESSAGE_CONTENT, REASONING_MESSAGE_END, REASONING_END), live first (`vymalo.live` metadata, reported, not asserted: timing) and
 #     continued by the log's, all before the reply's TEXT_MESSAGE_START, and the content, put together, is what the model wrote;
 #   * the reply is the model's words and holds none of the reasoning, and the thread has one assistant message, not two;
-#   * the log (GET /api/threads/{id}/export) has one `agent_reasoning` with the whole reasoning, not cut, and the text occurs nowhere else in it
+#   * the log (exportThread) has one `agent_reasoning` with the whole reasoning, not cut, and the text occurs nowhere else in it
 #     (not in the answer, a step, the status or the final detail);
 #   * a reconnect (connectThread, mode run) says the same reasoning once, from the log, before the reply;
 #   * a second message in the thread, which the model answers the same way: the requests the model got, both of them, carry no reasoning
@@ -43,6 +43,7 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 # shellcheck disable=SC1091
 . "$(dirname "$0")/lib/rpc.sh"
@@ -70,10 +71,6 @@ trap 'rm -rf "$tmp"' EXIT
 for tool in curl jq; do
   command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required and was not found" >&2; exit 2; }
 done
-
-api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-}
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
@@ -162,7 +159,7 @@ expect "one assistant message, not two (the reasoning is not a reply)" \
   "$(jq -r '[.[] | select(.type == "TEXT_MESSAGE_START" and .role == "assistant")] | length' "$tmp/run1.json")" "1"
 
 # The log: one agent_reasoning, whole, and the text nowhere else.
-api GET "/api/threads/$thread/export" > "$tmp/export1.json" 2>/dev/null || echo '{}' > "$tmp/export1.json"
+export_json "$thread" > "$tmp/export1.json" 2>/dev/null || echo '{}' > "$tmp/export1.json"
 expect "the log has one agent_reasoning with the whole reasoning, not cut, under the id the screen had" \
   "$(jq -r --arg id "$rid" '[.events[] | select(.kind == "agent_reasoning")] | map([.data.messageId == $id, .data.text, (.data.truncated // false)] | join(" | ")) | join(";")' "$tmp/export1.json")" \
   "true | $thought | false"

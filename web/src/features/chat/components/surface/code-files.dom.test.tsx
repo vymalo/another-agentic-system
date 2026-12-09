@@ -214,8 +214,9 @@ describe("FileCard", () => {
     );
     expect(screen.getByText("notes.txt")).toBeTruthy();
     expect(screen.getByText("12 bytes · text/plain")).toBeTruthy();
-    const download = screen.getByRole("link", { name: "Download notes.txt" });
-    expect(download.getAttribute("href")).toBe(`/api/threads/t/artifacts/${SHA}?download=1`);
+    // a file is read through the API (ADR 0133), so its download is a button, never a link
+    expect(screen.getByRole("button", { name: "Download notes.txt" })).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("says so, instead of drawing anything, for a file the thread does not hold", () => {

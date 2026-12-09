@@ -11,8 +11,17 @@ import {
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { OWN_CATALOG } from "@/features/chat/lib/a2ui/catalog";
 import { surface } from "@/features/chat/lib/a2ui/testing";
+import { fileFrames } from "@/features/chat/lib/file-testing";
 import type { KeptFile } from "@/features/chat/lib/files";
 import { actionRun, mountSurfaces, resetSeq, stubLayout, surfaceRun } from "./testing";
+
+// a file is read through the API (ADR 0133): each file answers bytes typed with its hash, and the object URL the page makes
+// of them (`blob:test/<type>`) says which file the picture is
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  apiFiles: (_name: string, args: { sha256: string }) =>
+    fileFrames(new Uint8Array([137, 80, 78, 71]), { mediaType: `image/png;x-sha=${args.sha256}` }),
+}));
 
 /*
  * The question types of version 5 of the Choices, each through the real runtime and transcript:
@@ -22,7 +31,11 @@ import { actionRun, mountSurfaces, resetSeq, stubLayout, surfaceRun } from "./te
 
 configure({ asyncUtilTimeout: 10_000 });
 beforeAll(stubLayout);
-beforeEach(resetSeq);
+beforeEach(() => {
+  resetSeq();
+  URL.createObjectURL = (blob: Blob | MediaSource) => `blob:test/${(blob as Blob).type}`;
+  URL.revokeObjectURL = () => undefined;
+});
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -417,15 +430,17 @@ describe("type images: a deck of pictures", () => {
     const look = screen.getByRole("radiogroup", { name: "Which login looks right?" });
     const tiles = look.querySelectorAll('[data-slot="choices-deck-option"]');
     expect(tiles).toHaveLength(2);
-    const first = within(tiles[0] as HTMLElement).getByRole("img", {
+    const first = await within(tiles[0] as HTMLElement).findByRole("img", {
       name: "A login card in the middle of the page",
     });
-    expect(first.getAttribute("src")).toBe(`/api/threads/t/artifacts/${SHA_A}`);
+    expect(first.getAttribute("src")).toBe(`blob:test/image/png;x-sha=${SHA_A}`);
     expect(
-      within(tiles[1] as HTMLElement)
-        .getByRole("img", { name: "A login form beside a photo" })
-        .getAttribute("src"),
-    ).toBe(`/api/threads/t/artifacts/${SHA_B}`);
+      (
+        await within(tiles[1] as HTMLElement).findByRole("img", {
+          name: "A login form beside a photo",
+        })
+      ).getAttribute("src"),
+    ).toBe(`blob:test/image/png;x-sha=${SHA_B}`);
     expect(within(tiles[0] as HTMLElement).getByText("Centered, one field")).toBeTruthy();
     expect(within(tiles[1] as HTMLElement).getByText("Recommended")).toBeTruthy();
     // the radio is named by the label alone, not by the picture's description

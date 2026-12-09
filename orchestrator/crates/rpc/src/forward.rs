@@ -37,6 +37,36 @@ pub enum Frame {
     Keepalive,
 }
 
+/// One item of a file answer, before it takes the shape of a schema's `FileFrame` (ADR 0133).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileItem {
+    /// What the handler's headers said of the file.
+    Head {
+        /// `Content-Type`.
+        media_type: Option<String>,
+        /// `Content-Disposition`.
+        content_disposition: Option<String>,
+        /// `Cache-Control`.
+        cache_control: Option<String>,
+        /// `ETag`.
+        etag: Option<String>,
+        /// `Content-Length`.
+        size: Option<u64>,
+    },
+    /// A piece of the file, in order.
+    Data(bytes::Bytes),
+    /// The file is read from `location` (a presigned URL), not from here.
+    Redirect {
+        /// `Location`.
+        location: String,
+        /// `Cache-Control`.
+        cache_control: Option<String>,
+    },
+}
+
+/// The most bytes of a file one item carries: a piece that is larger is cut.
+pub const MAX_PIECE_BYTES: usize = 256 * 1024;
+
 /// Sends the calls of one schema to one router.
 #[derive(Clone)]
 pub struct Forwarder {
@@ -88,6 +118,15 @@ impl Forwarder {
         args: &impl serde::Serialize,
     ) -> Result<O, CratestackError> {
         let request = self.request(route, ctx, args)?;
+        self.answer(route, request).await
+    }
+
+    /// Sends `request` and reads the JSON answer.
+    async fn answer<O: serde::de::DeserializeOwned>(
+        &self,
+        route: &Route,
+        request: axum::http::Request<Body>,
+    ) -> Result<O, CratestackError> {
         let response = self
             .internal
             .clone()
@@ -115,6 +154,36 @@ impl Forwarder {
         })
     }
 
+    /// Runs a call that carries a file (`data`, the raw body) and returns the JSON body of the answer.
+    ///
+    /// # Errors
+    ///
+    /// As [`unary`](Self::unary).
+    pub async fn upload<O: serde::de::DeserializeOwned>(
+        &self,
+        route: &Route,
+        ctx: &CratestackContext,
+        args: &impl serde::Serialize,
+        data: Vec<u8>,
+    ) -> Result<O, CratestackError> {
+        let principal = self.caller(ctx)?;
+        let args = serde_json::to_value(args).map_err(|e| bad_request(e.to_string()))?;
+        let request = route.upload_request(&args, principal.as_ref(), data)?;
+        self.answer(route, request).await
+    }
+
+    /// Runs a call whose answer is a file and yields it as the handler sends it: its head, then its
+    /// pieces (each at most [`MAX_PIECE_BYTES`]), or the redirect the handler answers. A refusal
+    /// before the file opens is the first and only item, an error.
+    pub fn file(
+        &self,
+        route: &'static Route,
+        ctx: &CratestackContext,
+        args: &impl serde::Serialize,
+    ) -> BoxStream<'static, Result<FileItem, CratestackError>> {
+        file_of(self.internal.clone(), route, self.request(route, ctx, args)).boxed()
+    }
+
     /// Runs a call whose answer is a stream of AG-UI frames and yields them as they arrive.
     ///
     /// The handler is asked for `application/cbor-seq` (ADR 0118, `agui/1`) and its body is decoded
@@ -127,6 +196,82 @@ impl Forwarder {
         args: &impl serde::Serialize,
     ) -> BoxStream<'static, Result<Frame, CratestackError>> {
         stream_of(self.internal.clone(), route, self.request(route, ctx, args)).boxed()
+    }
+}
+
+/// The text of a header, when it is one.
+fn header_text(headers: &axum::http::HeaderMap, name: axum::http::HeaderName) -> Option<String> {
+    headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned)
+}
+
+/// The items of the file the handler answers to `request`: see [`Forwarder::file`].
+fn file_of(
+    internal_router: Router,
+    route: &'static Route,
+    request: Result<axum::http::Request<Body>, CratestackError>,
+) -> impl Stream<Item = Result<FileItem, CratestackError>> + Send + use<> {
+    use axum::http::header::{
+        CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE, ETAG, LOCATION,
+    };
+    cratestack::async_stream::stream! {
+        let request = match request {
+            Ok(request) => request,
+            Err(error) => {
+                yield Err(error);
+                return;
+            }
+        };
+        let response = internal_router
+            .oneshot(request)
+            .await
+            .unwrap_or_else(|never| match never {});
+        let status = response.status();
+        if status.is_redirection() {
+            // the handler signed a URL the file is read from (`artifacts.s3.downloads: redirect`)
+            match header_text(response.headers(), LOCATION) {
+                Some(location) => yield Ok(FileItem::Redirect {
+                    location,
+                    cache_control: header_text(response.headers(), CACHE_CONTROL),
+                }),
+                None => yield Err(internal(format!("{}: a redirect without a location", route.name))),
+            }
+            return;
+        }
+        if !status.is_success() {
+            let body = to_bytes(response.into_body(), MAX_ANSWER_BYTES)
+                .await
+                .unwrap_or_default();
+            yield Err(from_answer(status, &body));
+            return;
+        }
+        let headers = response.headers();
+        yield Ok(FileItem::Head {
+            media_type: header_text(headers, CONTENT_TYPE),
+            content_disposition: header_text(headers, CONTENT_DISPOSITION),
+            cache_control: header_text(headers, CACHE_CONTROL),
+            etag: header_text(headers, ETAG),
+            size: header_text(headers, CONTENT_LENGTH).and_then(|text| text.parse().ok()),
+        });
+        let mut body = response.into_body().into_data_stream();
+        while let Some(chunk) = body.next().await {
+            match chunk {
+                Ok(mut chunk) => {
+                    while chunk.len() > MAX_PIECE_BYTES {
+                        yield Ok(FileItem::Data(chunk.split_to(MAX_PIECE_BYTES)));
+                    }
+                    if !chunk.is_empty() {
+                        yield Ok(FileItem::Data(chunk));
+                    }
+                }
+                Err(e) => {
+                    yield Err(internal(format!("{}: the file broke off: {e}", route.name)));
+                    return;
+                }
+            }
+        }
     }
 }
 

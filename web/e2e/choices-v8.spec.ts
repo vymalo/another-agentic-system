@@ -69,14 +69,12 @@ test.describe("a question that shows what it asks about (catalog version 8)", ()
       ui.getByRole("heading", { name: "Before I build the people screen" }),
     ).toBeVisible();
 
-    // the picture: the thread's own file, by its route, named by its alt, and inside the group
+    // the picture: the thread's own file, read through the API into an object URL, named by its alt, and inside the group
     const picture = layout(page).getByRole("img", {
       name: "The people screen today: a list of four people with an avatar each",
     });
     await expectDecoded(picture);
-    expect(await picture.getAttribute("src")).toMatch(
-      /^\/api\/threads\/[0-9a-f-]{36}\/artifacts\/[0-9a-f]{64}$/,
-    );
+    expect(await picture.getAttribute("src")).toMatch(/^blob:http:\/\/127\.0\.0\.1:3000\//);
     await expect(layout(page).getByText("The people screen today", { exact: true })).toBeVisible();
 
     // the diagram: drawn as an image, with its source one click away as its text alternative

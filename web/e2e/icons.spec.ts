@@ -143,7 +143,7 @@ test.describe("the file the agent made", () => {
   test("is downloaded by an icon that is named after the file", async ({ page }) => {
     await startThread(page, "files make some", "Reviewer");
     await expect(badge(page)).toHaveText("Done");
-    const download = page.getByRole("link", { name: "Download results.png" });
+    const download = page.getByRole("button", { name: "Download results.png" });
     expect(await widthOf(download)).toBeLessThan(44);
     await expect(download.locator("svg")).toHaveCount(1);
   });

@@ -20,6 +20,10 @@ export type Route = {
   readonly headers: readonly (readonly [string, string])[];
   /** The argument `body` is the JSON body. */
   readonly body: boolean;
+  /** The answer is a file (ADR 0133): a stream of `FileFrame` (a head, then the pieces, or a redirect). */
+  readonly file?: true;
+  /** The call carries a file (ADR 0133): the argument `data` is the raw body, `mediaType` its type, `filename` its name. */
+  readonly upload?: true;
 };
 
 export const ROUTES: readonly Route[] = [
@@ -504,6 +508,92 @@ export const ROUTES: readonly Route[] = [
     body: true,
   },
   {
+    schema: "chat",
+    name: "exportThread",
+    stream: false,
+    verb: "GET",
+    path: "/api/threads/{threadId}/export",
+    query: [],
+    headers: [["webRevision", "X-Web-Revision"]],
+    body: false,
+    file: true,
+  },
+  {
+    schema: "chat",
+    name: "readArtifact",
+    stream: false,
+    verb: "GET",
+    path: "/api/threads/{threadId}/artifacts/{sha256}",
+    query: ["download"],
+    headers: [],
+    body: false,
+    file: true,
+  },
+  {
+    schema: "chat",
+    name: "readSharedArtifact",
+    stream: false,
+    verb: "GET",
+    path: "/api/shared/{token}/artifacts/{sha256}",
+    query: ["download"],
+    headers: [],
+    body: false,
+    file: true,
+  },
+  {
+    schema: "chat",
+    name: "uploadAttachment",
+    stream: false,
+    verb: "POST",
+    path: "/api/threads/{threadId}/attachments",
+    query: [],
+    headers: [],
+    body: false,
+    upload: true,
+  },
+  {
+    schema: "chat",
+    name: "uploadFile",
+    stream: false,
+    verb: "POST",
+    path: "/api/files/{threadId}",
+    query: [],
+    headers: [],
+    body: false,
+    upload: true,
+  },
+  {
+    schema: "chat",
+    name: "readFile",
+    stream: false,
+    verb: "GET",
+    path: "/api/files/{threadId}/{sha256}",
+    query: [],
+    headers: [],
+    body: false,
+    file: true,
+  },
+  {
+    schema: "chat",
+    name: "deleteFile",
+    stream: false,
+    verb: "DELETE",
+    path: "/api/files/{threadId}/{sha256}",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
+    name: "deleteThreadFiles",
+    stream: false,
+    verb: "DELETE",
+    path: "/api/files/{threadId}",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
     schema: "public",
     name: "getPublicAuth",
     stream: false,
@@ -532,6 +622,17 @@ export const ROUTES: readonly Route[] = [
     query: ["before", "limit", "since", "after"],
     headers: [],
     body: false,
+  },
+  {
+    schema: "public",
+    name: "readPublicSharedArtifact",
+    stream: false,
+    verb: "GET",
+    path: "/api/public/shared/{token}/artifacts/{sha256}",
+    query: ["download"],
+    headers: [],
+    body: false,
+    file: true,
   },
   {
     schema: "public",
@@ -642,7 +743,10 @@ export function argsOf(
   const args: Args = { ...params };
   for (const name of route.query) {
     const v = query.get(name);
-    if (v !== null) args[name] = isInt(route, name, v) ? Number(v) : v;
+    if (v === null) continue;
+    if ((BOOL_ARGS[route.name] ?? []).includes(name) && /^(1|true|0|false)$/.test(v)) {
+      args[name] = v === "1" || v === "true";
+    } else args[name] = isInt(route, name, v) ? Number(v) : v;
   }
   for (const [arg, name] of route.headers) {
     const v = header(name);
@@ -653,6 +757,13 @@ export function argsOf(
 }
 
 /** The arguments the schemas type `Int?`, by procedure (`routes.test.ts` reads them from the schemas); the others are text. */
+/** The arguments that are booleans, which a query string writes as `1`, `true`, `0` or `false`. */
+export const BOOL_ARGS: Readonly<Record<string, readonly string[]>> = {
+  readArtifact: ["download"],
+  readSharedArtifact: ["download"],
+  readPublicSharedArtifact: ["download"],
+};
+
 export const INT_ARGS: Readonly<Record<string, readonly string[]>> = {
   listThreads: ["limit"],
   getThreadHistory: ["before", "limit", "since", "after"],

@@ -8,23 +8,24 @@ The HTTP edge of the orchestrator is an axum 0.8 router whose identity layer ask
 Since 0.18 the chat API is served **only** as CrateStack procedures ([ADR 0125](../../../docs/architecture/09-architecture-decisions.md)):
 [`orch-rpc`](../rpc/README.md) serves `schema/chat.cstack` at `/rpc/...` behind the identity layer. It serves `schema/public.cstack` at `/public/rpc/...` behind the public routes' rate limit, with no identity. The handlers of this crate (and of the surfaces) are the implementation. `router_with_surfaces` builds them into an **internal** router that is never served. Each procedure sends it the request its handler serves, in process. Every `/api/*` and `/agui/*` route is gone from what is mounted, but eight:
 
-| Stays | Why |
+| Stays plain HTTP | Why |
 |---|---|
-| `/healthz`, `/readyz` | probes |
+| `/healthz`, `/readyz`, `/metrics` | a prober and a scraper call them |
 | `oauth::CALLBACK_PATH`, the client metadata document | an authorization server and a browser call them, not a client of the API |
-| `GET /api/threads/{threadId}/export` | a file |
-| the three artifact downloads (`/api/threads/{threadId}/artifacts/{sha256}`, `/api/shared/{token}/artifacts/{sha256}`, `/api/public/shared/{token}/artifacts/{sha256}`) | files, with their own headers |
+| `/.well-known/api-catalog` | discovery (RFC 9727), read before a client has a token |
+| the machine routes (webhooks, `/mcp`, the thread tools of the agents' listener) | another system's protocol, behind its own guard |
 
-`POST /api/threads/{threadId}/attachments` (the upload of a person's file, raw bytes) also stays: no procedure can carry it. The
-machine routes (thread tools for agents, the agents' listener), `/metrics` and the API catalogue are as they were.
+Since 0.33 the files are **procedures** ([ADR 0133](../../../docs/architecture/09-architecture-decisions.md)). That covers the export,
+the three artifact downloads, the upload of a person's file and a person's own files (ADR 0128, amended). The procedures are
+`exportThread`, `readArtifact`, `readSharedArtifact`, `readPublicSharedArtifact`, `uploadAttachment`, `uploadFile`, `readFile`,
+`deleteFile` and `deleteThreadFiles`. Their
+handlers live in `src/export.rs`, `src/artifacts.rs`, `src/attachments.rs` and `src/files.rs`, and sit behind the procedures like the
+others. A file leaves as a stream of `FileFrame` and arrives as `Bytes`; the contracts are
+[`docs/api/files.md`](../../../docs/api/files.md) and [`docs/api/attachments.md`](../../../docs/api/attachments.md). Each handler calls
+`orch-app`, which decides the permission, the owner, the size and the type. The tests are in `tests/files.rs`, `tests/attachments.rs`,
+`tests/artifacts.rs` and `tests/downloads.rs`.
 
-The routes of a person's own files (ADR 0128, amended) also stay plain HTTP. They take and answer raw bytes:
-`POST /api/files/{threadId}`, `GET /api/files/{threadId}/{sha256}`, `DELETE /api/files/{threadId}/{sha256}` and
-`DELETE /api/files/{threadId}`. They live in `src/files.rs`, and the contract is
-[`docs/api/files.md`](../../../docs/api/files.md). Each calls `orch-app`, which decides the permission, the owner, the size and
-the type. The tests are in `tests/files.rs`.
-
-Layers: the identity layer wraps `/rpc` and the routes that stay, and `client_version::require_minimum` is outside it. CrateStack negotiates CBOR, JSON and compact keys itself, so `cbor::negotiate` stays only on the plain routes. The public side is `/public/rpc`. Its forwarded requests pass through `shared::guard` with the path of the handler. The limiter keys a link by the token in that path, and puts the stream permit in the request. So a call is charged once. Every answer at `/rpc/...` is
+Layers: the identity layer wraps `/rpc`, and `client_version::require_minimum` is outside it. CrateStack negotiates CBOR, JSON and compact keys itself. The public side is `/public/rpc`. Its forwarded requests pass through `shared::guard` with the path of the handler. The limiter keys a link by the token in that path, and puts the stream permit in the request. So a call is charged once. Every answer at `/rpc/...` is
 `Cache-Control: private, no-store`.
 
 `/api/schedules` (`schedules.rs`): a person's schedules, four routes, every answer `private, no-store`, no word of a prompt logged. See `docs/api/schedules-v1.md`.

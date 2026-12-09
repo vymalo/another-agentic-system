@@ -292,3 +292,22 @@ export async function startOrchestrator() {
     )
     .toBe(200);
 }
+
+/** One item of a file stream (`FileFrame`, ADR 0133), as a JSON answer writes it: `Bytes` is an array of integers. */
+type FileItem = { kind: "head" | "data" | "redirect"; data?: number[] | null };
+
+/**
+ * A thread's export (`exportThread`, ADR 0133), as JSON. The procedure asked for JSON answers the whole stream as one array:
+ * a `head`, then the `data` pieces of the file.
+ */
+export async function exportOf(request: APIRequestContext, id: string): Promise<unknown> {
+  const res = await request.post("/rpc/procedure.exportThread", {
+    headers: { Accept: "application/json" },
+    data: { threadId: id },
+  });
+  expect(res.status()).toBe(200);
+  const items = (await res.json()) as FileItem[];
+  expect(items[0]?.kind).toBe("head");
+  const bytes = items.flatMap((item) => (item.kind === "data" ? (item.data ?? []) : []));
+  return JSON.parse(Buffer.from(bytes).toString("utf8"));
+}

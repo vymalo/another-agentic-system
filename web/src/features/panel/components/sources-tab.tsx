@@ -14,8 +14,7 @@ import {
 import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useObjectUrl } from "@/features/chat/hooks/use-object-url";
-import { fetchFileBlob, mustFetch, saveBlob } from "@/features/chat/lib/file-access";
-import { useBrowserAuth } from "@/lib/auth/use-browser-auth";
+import { fetchFileBlob, saveBlob } from "@/features/chat/lib/file-access";
 import { cn } from "@/lib/utils";
 import { KIND_LABEL, type Source, type SourceGroup, type SourceKind } from "../lib/sources";
 import { EmptyPanel } from "./empty-panel";
@@ -24,10 +23,9 @@ const LINK_CLASS =
   "inline cursor-pointer text-start text-sm leading-5 font-medium text-foreground [overflow-wrap:anywhere] underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground";
 
 /**
- * A kept file where a link cannot carry the session's token (ADR 0054, decision 9): the file is
- * fetched, and "open" shows an image inside the app (a dialog with an `<img src=blob:>`) and saves
- * anything else. A `blob:` URL is never navigated to: it has the page's origin and none of the
- * server's headers.
+ * A kept file (ADR 0133): the file is read through the API, and "open" shows an image inside the app (a
+ * dialog with an `<img src=blob:>`) and saves anything else. A `blob:` URL is never navigated to: it has
+ * the page's origin and none of the server's headers.
  */
 function OpenFile({ source }: { source: Source }) {
   const [open, setOpen] = useState(false);
@@ -41,8 +39,8 @@ function OpenFile({ source }: { source: Source }) {
         className={LINK_CLASS}
         onClick={() => {
           if (image) setOpen(true);
-          else if (source.downloadHref) {
-            fetchFileBlob(source.downloadHref).then(
+          else if (source.href) {
+            fetchFileBlob(source.href, { download: true }).then(
               (blob) => saveBlob(blob, source.title),
               () => {},
             );
@@ -100,9 +98,7 @@ function SourceRow({
   onShowTurn: (turnId: string) => void;
 }) {
   const Icon = source.kind === "ci" && source.passed === false ? CircleXIcon : ICON[source.kind];
-  const kept = source.kind === "file" && source.downloadHref !== undefined && source.href;
-  const cfg = useBrowserAuth();
-  const fetched = !!kept && mustFetch(cfg, source.href as string);
+  const kept = source.kept === true && source.href !== undefined;
   const shownTurns = source.turns.slice(0, TURNS_SHOWN);
   const more = source.turns.length - shownTurns.length;
   return (
@@ -121,7 +117,7 @@ function SourceRow({
         <Icon className="size-4" />
       </span>
       <div className="min-w-0 flex-1">
-        {fetched ? (
+        {kept ? (
           <OpenFile source={source} />
         ) : source.href ? (
           <a
@@ -146,13 +142,13 @@ function SourceRow({
         </p>
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
-        {fetched && source.downloadHref ? (
+        {kept && source.href ? (
           <button
             type="button"
             data-slot="source-download"
             aria-label={`Download ${source.title}`}
             onClick={() => {
-              fetchFileBlob(source.downloadHref as string).then(
+              fetchFileBlob(source.href as string, { download: true }).then(
                 (blob) => saveBlob(blob, source.title),
                 () => {},
               );
@@ -161,16 +157,6 @@ function SourceRow({
           >
             <DownloadIcon aria-hidden="true" className="size-3.5" />
           </button>
-        ) : source.downloadHref ? (
-          <a
-            data-slot="source-download"
-            href={source.downloadHref}
-            download
-            aria-label={`Download ${source.title}`}
-            className="inline-flex size-7 items-center justify-center rounded-full border text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
-          >
-            <DownloadIcon aria-hidden="true" className="size-3.5" />
-          </a>
         ) : null}
         {shownTurns.map((turn) => (
           <button
