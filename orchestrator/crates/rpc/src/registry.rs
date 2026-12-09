@@ -11,7 +11,7 @@
 use cratestack::futures::{Stream, StreamExt};
 use cratestack::{CratestackContext, CratestackError};
 
-use crate::forward::{Forwarder, Frame};
+use crate::forward::{FileItem, Forwarder, Frame};
 use crate::route::{Route, Verb};
 
 macro_rules! method {
@@ -25,6 +25,35 @@ macro_rules! method {
         ) -> Result<crate::$schema::procedures::$method::Output, CratestackError> {
             const ROUTE: Route = $route;
             self.forwarder.unary(&ROUTE, ctx, &args).await
+        }
+    };
+    (upload, $schema:ident, $method:ident, $route:expr) => {
+        async fn $method(
+            &self,
+            _db: &crate::$schema::Cratestack,
+            ctx: &CratestackContext,
+            mut args: crate::$schema::procedures::$method::Args,
+            _authorized: crate::$schema::procedures::$method::Authorized,
+        ) -> Result<crate::$schema::procedures::$method::Output, CratestackError> {
+            const ROUTE: Route = $route;
+            // the file is the body of the request, never a member of a JSON value
+            let data = std::mem::take(&mut args.data);
+            self.forwarder.upload(&ROUTE, ctx, &args, data).await
+        }
+    };
+    (file, $schema:ident, $method:ident, $route:expr) => {
+        fn $method(
+            &self,
+            _db: &crate::$schema::Cratestack,
+            ctx: &CratestackContext,
+            args: crate::$schema::procedures::$method::Args,
+            _authorized: crate::$schema::procedures::$method::Authorized,
+        ) -> impl Stream<Item = Result<crate::$schema::procedures::$method::Item, CratestackError>>
+        + Send {
+            const ROUTE: Route = $route;
+            self.forwarder
+                .file(&ROUTE, ctx, &args)
+                .map(|item| item.map(file_frame_of))
         }
     };
     (stream, $schema:ident, $method:ident, $route:expr) => {
@@ -62,6 +91,8 @@ macro_rules! procedures {
                 headers: &[$(($arg, $header)),*],
                 body: $body,
                 stream: procedures!(@is_stream $kind),
+                upload: procedures!(@is_upload $kind),
+                file: procedures!(@is_file $kind),
             } ),*
         ];
 
@@ -103,6 +134,51 @@ macro_rules! procedures {
             }
         }
 
+        #[allow(dead_code)]
+        fn file_frame_of(item: FileItem) -> crate::$schema::FileFrame {
+            use crate::$schema::FileFrameKind;
+            let empty = crate::$schema::FileFrame {
+                kind: FileFrameKind::data,
+                mediaType: None,
+                contentDisposition: None,
+                cacheControl: None,
+                etag: None,
+                size: None,
+                location: None,
+                data: None,
+            };
+            match item {
+                FileItem::Head {
+                    media_type,
+                    content_disposition,
+                    cache_control,
+                    etag,
+                    size,
+                } => crate::$schema::FileFrame {
+                    kind: FileFrameKind::head,
+                    mediaType: media_type,
+                    contentDisposition: content_disposition,
+                    cacheControl: cache_control,
+                    etag,
+                    size: size.and_then(|size| i64::try_from(size).ok()),
+                    ..empty
+                },
+                FileItem::Data(piece) => crate::$schema::FileFrame {
+                    data: Some(piece.to_vec()),
+                    ..empty
+                },
+                FileItem::Redirect {
+                    location,
+                    cache_control,
+                } => crate::$schema::FileFrame {
+                    kind: FileFrameKind::redirect,
+                    location: Some(location),
+                    cacheControl: cache_control,
+                    ..empty
+                },
+            }
+        }
+
         impl crate::$schema::procedures::ProcedureRegistry for $registry {
             $( method!($kind, $schema, $method, Route {
                 name: $name,
@@ -112,11 +188,23 @@ macro_rules! procedures {
                 headers: &[$(($arg, $header)),*],
                 body: $body,
                 stream: procedures!(@is_stream $kind),
+                upload: procedures!(@is_upload $kind),
+                file: procedures!(@is_file $kind),
             }); )*
         }
     };
     (@is_stream unary) => { false };
     (@is_stream stream) => { true };
+    (@is_stream upload) => { false };
+    (@is_stream file) => { false };
+    (@is_upload upload) => { true };
+    (@is_upload unary) => { false };
+    (@is_upload stream) => { false };
+    (@is_upload file) => { false };
+    (@is_file file) => { true };
+    (@is_file unary) => { false };
+    (@is_file stream) => { false };
+    (@is_file upload) => { false };
 }
 
 /// The routes of `chat.cstack`: behind the identity layer.
@@ -173,6 +261,14 @@ pub mod chat_table {
         unary fork_thread = "forkThread" Post "/api/threads/{threadId}/fork" query [] headers ["promptUserSignature" => "Prompt-User-Signature"] body true;
         unary list_branches = "listBranches" Get "/api/threads/{threadId}/branches" query [] headers [] body false;
         unary search_threads = "searchThreads" Post "/api/search/threads" query [] headers [] body true;
+        file export_thread = "exportThread" Get "/api/threads/{threadId}/export" query [] headers ["webRevision" => "X-Web-Revision"] body false;
+        file read_artifact = "readArtifact" Get "/api/threads/{threadId}/artifacts/{sha256}" query ["download"] headers [] body false;
+        file read_shared_artifact = "readSharedArtifact" Get "/api/shared/{token}/artifacts/{sha256}" query ["download"] headers [] body false;
+        upload upload_attachment = "uploadAttachment" Post "/api/threads/{threadId}/attachments" query [] headers [] body false;
+        upload upload_file = "uploadFile" Post "/api/files/{threadId}" query [] headers [] body false;
+        file read_file = "readFile" Get "/api/files/{threadId}/{sha256}" query [] headers [] body false;
+        unary delete_file = "deleteFile" Delete "/api/files/{threadId}/{sha256}" query [] headers [] body false;
+        unary delete_thread_files = "deleteThreadFiles" Delete "/api/files/{threadId}" query [] headers [] body false;
     }
 }
 
@@ -185,6 +281,7 @@ pub mod public_table {
         unary get_public_auth = "getPublicAuth" Get "/api/public/auth" query [] headers [] body false;
         unary get_public_shared_thread = "getPublicSharedThread" Get "/api/public/shared/{token}" query [] headers [] body false;
         unary get_public_shared_thread_history = "getPublicSharedThreadHistory" Get "/agui/public/shared/{token}/history" query ["before", "limit", "since", "after"] headers [] body false;
+        file read_public_shared_artifact = "readPublicSharedArtifact" Get "/api/public/shared/{token}/artifacts/{sha256}" query ["download"] headers [] body false;
         stream connect_public_shared_thread = "connectPublicSharedThread" Get "/agui/public/shared/{token}/connect" query ["mode"] headers ["lastEventId" => "Last-Event-ID"] body false;
     }
 }

@@ -7,8 +7,13 @@
 //! table that maps a procedure to its handler ([`CHAT`](crate::CHAT), [`PUBLIC`](crate::PUBLIC))
 //! is read the other way round, so a route and its procedure cannot drift apart.
 //!
-//! - A path that is no procedure's (`/healthz`, the export, an artifact, a path that was removed)
-//!   is sent as it is, and answers what the server answers.
+//! - A path that is no procedure's (`/healthz`, a path that was removed) is sent as it is, and
+//!   answers what the server answers.
+//! - A file is a procedure too (ADR 0133). An upload is sent as CBOR (`data` a byte string, the
+//!   request's `Content-Type` and the `filename` of its `Content-Disposition` the arguments
+//!   `mediaType` and `filename`). A download is asked for as `application/cbor-seq` and answered as
+//!   the route answered: `200` with the bytes and the head's headers (`Content-Type`,
+//!   `Content-Disposition`, `Cache-Control`, `ETag`), or `302` with `Location` for a redirect.
 //! - The arguments are the path parameters, the query parameters, the headers `Prompt-User-Signature`
 //!   and `Last-Event-ID`, and the JSON body (as `body`). Every other header is sent as it is.
 //! - A success answers `200` and the output (`{}` for a procedure that has none, and an absent member
@@ -28,7 +33,10 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use futures::{Stream, StreamExt};
-use http::header::{ACCEPT, AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, TRANSFER_ENCODING};
+use http::header::{
+    ACCEPT, AUTHORIZATION, CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE, ETAG,
+    LOCATION, REFERRER_POLICY, TRANSFER_ENCODING,
+};
 use http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use percent_encoding::percent_decode_str;
 use serde_json::{Map, Value, json};
@@ -58,6 +66,13 @@ const INTS: &[(&str, &str)] = &[
     ("connectThread", "lastEventId"),
     ("connectSharedThread", "lastEventId"),
     ("connectPublicSharedThread", "lastEventId"),
+];
+
+/// The arguments that are booleans, which a query string writes as `1`, `true`, `0` or `false`.
+const BOOLS: &[(&str, &str)] = &[
+    ("readArtifact", "download"),
+    ("readSharedArtifact", "download"),
+    ("readPublicSharedArtifact", "download"),
 ];
 
 /// A client with the methods of `reqwest::Client` that the tests use.
@@ -272,34 +287,51 @@ impl RequestBuilder {
         let rpc_url = call.url;
         let mut headers = HeaderMap::new();
         for (name, value) in &self.headers {
-            if ![CONTENT_TYPE, CONTENT_LENGTH, ACCEPT, TRANSFER_ENCODING].contains(name)
+            if ![
+                CONTENT_TYPE,
+                CONTENT_LENGTH,
+                CONTENT_DISPOSITION,
+                ACCEPT,
+                TRANSFER_ENCODING,
+            ]
+            .contains(name)
                 && !is_argument_header(name)
             {
                 headers.append(name.clone(), value.clone());
             }
         }
-        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         let stream = call.route.stream;
+        let file = call.route.file;
+        headers.insert(
+            CONTENT_TYPE,
+            HeaderValue::from_static(if call.data.is_some() {
+                "application/cbor"
+            } else {
+                "application/json"
+            }),
+        );
         headers.insert(
             ACCEPT,
-            HeaderValue::from_static(if stream {
+            HeaderValue::from_static(if stream || file {
                 orch_agui_proto::compact::MEDIA_TYPE
             } else {
                 "application/json"
             }),
         );
-        let mut request = self
-            .client
-            .inner
-            .post(rpc_url)
-            .headers(headers)
-            .body(serde_json::to_vec(&call.args).expect("JSON"));
+        let body = match call.data {
+            Some(data) => upload_body(&call.args, data),
+            None => serde_json::to_vec(&call.args).expect("JSON"),
+        };
+        let mut request = self.client.inner.post(rpc_url).headers(headers).body(body);
         if let Some(timeout) = self.timeout {
             request = request.timeout(timeout);
         }
         let response = request.send().await?;
         if stream {
             return Ok(stream_answer(response).await);
+        }
+        if file {
+            return Ok(file_answer(response).await);
         }
         Ok(unary_answer(response).await)
     }
@@ -358,6 +390,21 @@ impl RequestBuilder {
             let body = serde_json::from_slice(body).unwrap_or(Value::Null);
             args.insert("body".to_owned(), body);
         }
+        let mut data = None;
+        if route.upload {
+            if let Some(kind) = self.headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok()) {
+                args.insert("mediaType".to_owned(), Value::String(kind.to_owned()));
+            }
+            if let Some(name) = self
+                .headers
+                .get(CONTENT_DISPOSITION)
+                .and_then(|v| v.to_str().ok())
+                .and_then(filename_of)
+            {
+                args.insert("filename".to_owned(), Value::String(name));
+            }
+            data = Some(self.body.clone().unwrap_or_default());
+        }
         let mut url = self.url.clone();
         url.set_query(None);
         url.set_path(&format!(
@@ -370,6 +417,7 @@ impl RequestBuilder {
             route,
             args: Value::Object(args),
             url,
+            data,
         })
     }
 }
@@ -378,6 +426,47 @@ struct Call {
     route: Route,
     args: Value,
     url: reqwest::Url,
+    /// The file of an upload.
+    data: Option<Vec<u8>>,
+}
+
+/// The `filename` of a `Content-Disposition` value: quoted (with `\` escaping the next character) or
+/// bare. `None` when there is none, or when a quoted one never closes.
+fn filename_of(value: &str) -> Option<String> {
+    let (_, params) = value.split_once(';')?;
+    let at = params.to_ascii_lowercase().find("filename=")?;
+    let rest = params[at + "filename=".len()..].trim_start();
+    let Some(quoted) = rest.strip_prefix('"') else {
+        return Some(rest.split(';').next().unwrap_or("").trim().to_owned());
+    };
+    let mut out = String::new();
+    let mut chars = quoted.chars();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '"' => return Some(out),
+            '\\' => out.push(chars.next()?),
+            other => out.push(other),
+        }
+    }
+    None
+}
+
+/// The CBOR body of an upload: the arguments, with `data` a byte string.
+fn upload_body(args: &Value, data: Vec<u8>) -> Vec<u8> {
+    let mut args = args.clone();
+    if let Some(object) = args.as_object_mut() {
+        object.remove("data");
+    }
+    let mut value = ciborium::Value::serialized(&args).expect("CBOR");
+    if let ciborium::Value::Map(entries) = &mut value {
+        entries.push((
+            ciborium::Value::Text("data".to_owned()),
+            ciborium::Value::Bytes(data),
+        ));
+    }
+    let mut out = Vec::new();
+    ciborium::ser::into_writer(&value, &mut out).expect("CBOR");
+    out
 }
 
 /// Whether `name` is a header that is an argument of some procedure.
@@ -417,6 +506,13 @@ fn matches(route: &Route, method: &Method, segments: &[&str]) -> Option<Map<Stri
 
 /// The value of an argument read from text: a number where the schema says an integer.
 fn typed(procedure: &str, argument: &str, text: &str) -> Value {
+    if BOOLS.contains(&(procedure, argument)) {
+        match text {
+            "1" | "true" => return json!(true),
+            "0" | "false" => return json!(false),
+            _ => {}
+        }
+    }
     if INTS.contains(&(procedure, argument))
         && let Ok(number) = text.parse::<i64>()
     {
@@ -550,7 +646,14 @@ async fn unary_answer(upstream: reqwest::Response) -> reqwest::Response {
             reqwest::Body::from(body),
         );
     }
-    match serde_json::from_slice::<Value>(&body) {
+    // an error is written in the codec of the request: a call sent as CBOR (an upload) is answered in CBOR
+    let parsed = serde_json::from_slice::<Value>(&body).or_else(|json| {
+        ciborium::de::from_reader::<ciborium::Value, _>(body.as_ref())
+            .ok()
+            .and_then(|value| value.deserialized::<Value>().ok())
+            .ok_or(json)
+    });
+    match parsed {
         Ok(error) if error.get("code").is_some() && error.get("message").is_some() => {
             let message = error["message"].as_str().unwrap_or_default();
             problem_response(
@@ -644,6 +747,144 @@ async fn stream_answer(upstream: reqwest::Response) -> reqwest::Response {
         "text/event-stream",
         reqwest::Body::wrap_stream(rest.fuse()),
     )
+}
+
+/// The member `name` of a CBOR map.
+fn member<'a>(map: &'a ciborium::Value, name: &str) -> Option<&'a ciborium::Value> {
+    map.as_map()?
+        .iter()
+        .find(|(key, _)| key.as_text() == Some(name))
+        .map(|(_, value)| value)
+}
+
+/// The next whole CBOR item at the start of `buffer`, taken out of it; `None` while it is not whole yet.
+fn take_value(buffer: &mut Vec<u8>) -> Option<ciborium::Value> {
+    if buffer.is_empty() {
+        return None;
+    }
+    let mut cursor = std::io::Cursor::new(buffer.as_slice());
+    match ciborium::de::from_reader::<ciborium::Value, _>(&mut cursor) {
+        Ok(value) => {
+            let used = usize::try_from(cursor.position()).expect("a position");
+            buffer.drain(..used);
+            Some(value)
+        }
+        Err(ciborium::de::Error::Io(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => None,
+        Err(e) => panic!("the stream is not CBOR: {e}"),
+    }
+}
+
+/// The answer to a file: what the route answered, from the head and the pieces of the stream. The
+/// pieces leave as they arrive, so a test can see the first bytes before the store has the rest.
+async fn file_answer(upstream: reqwest::Response) -> reqwest::Response {
+    let status = upstream.status();
+    let headers = upstream.headers().clone();
+    if status == StatusCode::NOT_ACCEPTABLE {
+        let problem = problem(StatusCode::BAD_REQUEST, "invalid request payload", None);
+        return problem_response(StatusCode::BAD_REQUEST, &headers, &problem);
+    }
+    if !status.is_success() {
+        return unary_answer(upstream).await;
+    }
+    let mut source = chunks(upstream).boxed();
+    let mut buffer: Vec<u8> = Vec::new();
+    // the first item says whether the file opened: an error is the whole answer
+    let first = loop {
+        if let Some(item) = take_value(&mut buffer) {
+            break item;
+        }
+        match source.next().await {
+            Some(Ok(chunk)) => buffer.extend_from_slice(&chunk),
+            _ => panic!("a file stream opens with its head"),
+        }
+    };
+    if let ciborium::Value::Tag(_, inner) = first {
+        let error: Value = inner.deserialized().unwrap_or(Value::Null);
+        let code = error["code"].as_str().unwrap_or("internal").to_owned();
+        let message = error["message"].as_str().unwrap_or_default().to_owned();
+        let status = problem_status(&code);
+        return problem_response(status, &headers, &problem(status, &message, None));
+    }
+    let head = first;
+    let text = |name: &str| {
+        member(&head, name)
+            .and_then(ciborium::Value::as_text)
+            .and_then(|text| HeaderValue::from_str(text).ok())
+    };
+    let redirect = member(&head, "kind").and_then(ciborium::Value::as_text) == Some("redirect");
+    // what the procedure's answer always says (`Cache-Control`, `X-Robots-Tag`, the link's hardening) is the route's too
+    let carried = |built: &mut http::Response<reqwest::Body>| {
+        for (name, value) in &headers {
+            if ![CONTENT_TYPE, CONTENT_LENGTH, TRANSFER_ENCODING].contains(name) {
+                built.headers_mut().append(name.clone(), value.clone());
+            }
+        }
+    };
+    if redirect {
+        let mut built = http::Response::new(reqwest::Body::from(Vec::new()));
+        *built.status_mut() = StatusCode::FOUND;
+        carried(&mut built);
+        let out = built.headers_mut();
+        for (name, member) in [(LOCATION, "location"), (CACHE_CONTROL, "cacheControl")] {
+            if let Some(value) = text(member) {
+                out.insert(name, value);
+            }
+        }
+        out.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+        return reqwest::Response::from(built);
+    }
+    let pieces = futures::stream::unfold((source, buffer), |(mut source, mut buffer)| async move {
+        loop {
+            if let Some(item) = take_value(&mut buffer) {
+                if let ciborium::Value::Tag(_, inner) = item {
+                    let error: Value = inner.deserialized().unwrap_or(Value::Null);
+                    let broken = std::io::Error::other(format!(
+                        "{}: {}",
+                        error["code"].as_str().unwrap_or("internal"),
+                        error["message"].as_str().unwrap_or_default()
+                    ));
+                    return Some((Err(broken), (source, Vec::new())));
+                }
+                if let Some(ciborium::Value::Bytes(piece)) = member(&item, "data") {
+                    return Some((
+                        Ok::<Bytes, std::io::Error>(Bytes::from(piece.clone())),
+                        (source, buffer),
+                    ));
+                }
+                continue;
+            }
+            match source.next().await {
+                Some(Ok(chunk)) => buffer.extend_from_slice(&chunk),
+                Some(Err(e)) => {
+                    return Some((
+                        Err(std::io::Error::other(e.to_string())),
+                        (source, Vec::new()),
+                    ));
+                }
+                None => return None,
+            }
+        }
+    });
+    let mut built = http::Response::new(reqwest::Body::wrap_stream(pieces.fuse()));
+    carried(&mut built);
+    let out = built.headers_mut();
+    for (name, member) in [
+        (CONTENT_TYPE, "mediaType"),
+        (CONTENT_DISPOSITION, "contentDisposition"),
+        (CACHE_CONTROL, "cacheControl"),
+        (ETAG, "etag"),
+    ] {
+        if let Some(value) = text(member) {
+            out.insert(name, value);
+        }
+    }
+    if let Some(size) = member(&head, "size")
+        .and_then(ciborium::Value::as_integer)
+        .and_then(|size| u64::try_from(size).ok())
+    {
+        out.insert(CONTENT_LENGTH, HeaderValue::from(size));
+    }
+    reqwest::Response::from(built)
 }
 
 fn chunks(upstream: reqwest::Response) -> impl Stream<Item = Result<Bytes, reqwest::Error>> {

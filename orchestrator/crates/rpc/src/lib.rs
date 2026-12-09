@@ -32,14 +32,15 @@ use axum::response::Response;
 use cratestack::CodecSet;
 
 pub use auth::{ChatAuth, PRINCIPAL_KEY, PublicAuth, context_of, principal_of};
-pub use forward::{Forwarder, Frame};
+pub use forward::{FileItem, Forwarder, Frame};
 pub use registry::chat_table::{CHAT, ChatProcedures};
 pub use registry::public_table::{PUBLIC, PublicProcedures};
 pub use route::{Route, Verb};
 
-/// The largest request body of `/rpc`: the run route's own, 8 MiB (`orch_surface_agui::MAX_BODY_BYTES`;
-/// a test of `orch-api` holds the two equal).
-pub const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
+/// The largest request body of `/rpc`: 16 MiB, room for a file of the most a deployment keeps (10 MiB,
+/// `orch_app::MAX_ATTACHMENT_BYTES`) sent as CBOR, and for the run route's own 8 MiB
+/// (`orch_surface_agui::MAX_BODY_BYTES`). The handler behind a procedure keeps its own, smaller limit.
+pub const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 
 /// The operations behind the identity layer: every procedure of `schema/chat.cstack`.
 pub mod chat {

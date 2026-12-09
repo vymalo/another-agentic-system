@@ -1,0 +1,30 @@
+// The frames of a file answer (ADR 0133): every file a procedure hands over (the export of a
+// thread, a kept artifact, a person's file) leaves as a stream of these. Imported by both schemas.
+
+enum FileFrameKind {
+  head
+  data
+  redirect
+}
+
+/// One item of a file stream (`application/cbor-seq`). The first item is a `head` or a `redirect`;
+/// a `head` is followed by the `data` pieces, in order, and the end of the stream is the end of the
+/// file. A reader that gets an error item, or a stream that ends early, has no complete file.
+///
+/// - `head` carries what the HTTP headers of the old route carried: `mediaType` (`Content-Type`),
+///   `contentDisposition`, `cacheControl`, `etag`, and `size`, the number of bytes to come when the
+///   handler knows it. The `mediaType` is the type the file is safe to be shown as: a type that
+///   could run in a browser is `application/octet-stream`.
+/// - `data` carries `data`, a piece of the file.
+/// - `redirect` carries `location`, a presigned URL to read the file from (a deployment with
+///   `artifacts.s3.downloads: redirect`), and `cacheControl`. No `data` follows.
+type FileFrame {
+  kind FileFrameKind
+  mediaType String?
+  contentDisposition String?
+  cacheControl String?
+  etag String?
+  size Int?
+  location String?
+  data Bytes?
+}
