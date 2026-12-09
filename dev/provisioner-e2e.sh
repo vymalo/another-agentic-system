@@ -156,10 +156,6 @@ run() {
   rpc_frames_code "$tmp/run.frames" -t "$timeout" -H "$(cat "$1")" runAgent agentId="$3" body:="$input" 2>"$tmp/err"
 }
 
-api() { # api HEADER_FILE METHOD PATH: the body on stdout; non-zero when the status is not 2xx (a plain route: the export)
-  curl --fail-with-body -sS --max-time 60 -X "$2" "$base$3" -H "$(cat "$1")"
-}
-
 settle() { # settle HEADER_FILE THREAD: waits for the thread to stop; prints its state
   deadline=$(( $(date +%s) + timeout ))
   while :; do
@@ -259,7 +255,7 @@ fi
 last_poll=$(admin GET /requests | jq -r --arg p "$dev_path" '
   [.requests[] | select(.request.method == "GET" and (.request.url | startswith($p)) and ((.response.body // "") | contains("\"state\":\"ready\"")))]
   | sort_by(.request.loggedDate) | first | .request.loggedDate // empty')
-api "$tmp/dev.h" GET "/api/threads/$thread/export" > "$tmp/export.json" 2>/dev/null || echo '{"events":[]}' > "$tmp/export.json"
+export_json "$thread" -H "$(cat "$tmp/dev.h")" > "$tmp/export.json" 2>/dev/null || echo '{"events":[]}' > "$tmp/export.json"
 first_event=$(jq -r '.events[0].at // empty' "$tmp/export.json")
 # Milliseconds by jq, not `date +%s%3N`: GNU date reads the fraction of `.060097` as 600 ms, so a check could pass on a wrong value.
 first_event_ms=$(jq -r '.events[0].at // empty | capture("^(?<s>[^.Z]+)(\\.(?<f>[0-9]+))?Z$")
@@ -318,7 +314,7 @@ else
   bad "the platform's agent of the holder did not reach ready"
 fi
 if [ "$(in_own_agent "$marker_b")" -ge 1 ]; then ok "the holder's message is in the journal of the holder's own agent"; else bad "the holder's own agent was sent no message that holds $marker_b"; fi
-api "$tmp/holder.h" GET "/api/threads/$thread_b/export" > "$tmp/export_b.json" 2>/dev/null || echo '{"events":[]}' > "$tmp/export_b.json"
+export_json "$thread_b" -H "$(cat "$tmp/holder.h")" > "$tmp/export_b.json" 2>/dev/null || echo '{"events":[]}' > "$tmp/export_b.json"
 if jq -e '[.events[] | tostring | select(contains("Data: nine seasons"))] | length >= 1' "$tmp/export_b.json" >/dev/null 2>&1; then
   ok "the holder's thread holds the person's own agent's answer (\"Data: ...\"), which the deployment's agent never gives"
 else

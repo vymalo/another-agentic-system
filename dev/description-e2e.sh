@@ -55,6 +55,7 @@ base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 # shellcheck disable=SC1091
 . "$(dirname "$0")/lib/rpc.sh"
@@ -77,15 +78,6 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
-
-api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  if [ $# -ge 3 ]; then
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header" \
-      -H 'content-type: application/json' -d "$3"
-  else
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-  fi
-}
 
 say() { # say AGENT THREAD TEXT: one run (a message), to its end, signed as the person's client (ADR 0123)
   _msg=$(uuid)
@@ -143,7 +135,7 @@ sidebar_description() { # sidebar_description THREAD: the description the thread
   rpc listThreads 2>/dev/null | jq -r --arg id "$1" '.[] | select(.id == $id) | .description // empty' || true
 }
 
-events_of() { api GET "/api/threads/$1/export" 2>/dev/null | jq -c '.events' || echo '[]'; }
+events_of() { export_json "$1" 2>/dev/null | jq -c '.events' || echo '[]'; }
 
 described_events() { # described_events THREAD: the thread_described events, as [{description, source, by}]
   events_of "$1" | jq -c '[.[] | select(.kind == "thread_described") | {description: .data.description, source: .data.source, by: .actor.name}]'

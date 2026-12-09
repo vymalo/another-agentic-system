@@ -13,7 +13,7 @@
 #      findings (a new A2A task in the same context), the second attempt passes. One run, two
 #      subagents, a `vymalo.check` that failed and one that passed, a `vymalo.rework`, and the run
 #      ends `RUN_FINISHED` success with `job.attempt` 2 in the final `STATE_SNAPSHOT`; the thread
-#      of the resource API is `done` and carries the same job, and its export (GET /api/threads/{id}/export)
+#      of the resource API is `done` and carries the same job, and its export (exportThread)
 #      holds the whole job with the commit that passed and the rework in the log.
 #   2. `red-always`: three attempts (the default), then `RUN_ERROR` with `code: "checks_failed"`;
 #      the thread is `failed`.
@@ -61,10 +61,6 @@ expect() { # expect DESCRIPTION ACTUAL EXPECTED
     echo "FAIL  $1: expected '$3', got '$2'" >&2
     fail=1
   fi
-}
-
-api() { # api PATH: GET on the resource API
-  curl -fsS -H "$id_header" "$BASE_URL$1"
 }
 
 # run_input THREAD TEXT [GATE_JSON]: a RunAgentInput, with the gate request in forwardedProps when given.
@@ -120,7 +116,7 @@ wait_state "$THREAD" "done"
 expect "the thread of the resource API: done, and the job with it" \
   "$(rpc getThread threadId="$THREAD" | jq -r '[.state, .job.attempt, .job.maxAttempts, (.job.gate | join("+"))] | join(" ")')" "done 2 3 agent_checks"
 expect "its export (dev/export-thread.sh): the whole job, the commit that passed, and a log with the rework in it" \
-  "$(api "/api/threads/$THREAD/export" | jq -r '[.format, .version, .job.attempt, .job.pushed.commit[0:7], (.events | length > 0), ([.events[] | select(.kind == "rework")] | length)] | join(" ")')" \
+  "$(export_json "$THREAD" | jq -r '[.format, .version, .job.attempt, .job.pushed.commit[0:7], (.events | length > 0), ([.events[] | select(.kind == "rework")] | length)] | join(" ")')" \
   "another-agentic-system/thread-export 1 2 2222222 true 1"
 
 echo "== red-always: three attempts, then checks_failed"
@@ -152,7 +148,7 @@ wait_state "$THREAD" "done"
 expect "the thread of the resource API: done at attempt 1" \
   "$(rpc getThread threadId="$THREAD" | jq -r '[.state, .job.attempt] | join(" ")')" "done 1"
 expect "its export: no check_result, no rework and no error in the log" \
-  "$(api "/api/threads/$THREAD/export" | jq -r '[.events[] | select(.kind == "check_result" or .kind == "rework" or .kind == "error")] | length')" "0"
+  "$(export_json "$THREAD" | jq -r '[.events[] | select(.kind == "check_result" or .kind == "rework" or .kind == "error")] | length')" "0"
 
 echo "== a run may lower the attempts"
 run 'red-always fix the login' '{"maxAttempts": 2}'

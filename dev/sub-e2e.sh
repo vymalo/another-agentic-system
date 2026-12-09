@@ -89,10 +89,6 @@ expect() { # expect DESCRIPTION ACTUAL EXPECTED
   if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: expected '$3', got '$2'"; fi
 }
 
-api() { # api HEADER METHOD PATH: the body on stdout, non-zero when the status is not 2xx (a plain route: the export)
-  curl --fail-with-body -sS --max-time 60 -X "$2" "$base$3" -H "$1"
-}
-
 call() { # call HEADER PROCEDURE [ARGS...]: the HTTP status of the call; the body in $tmp/body
   _h=$1
   shift
@@ -137,7 +133,7 @@ code=$(say chat "$dev_thread" "hi" "$h_dev")
 expect "dev: runAgent chat answers 200" "$code" "200"
 expect "dev: the thread ends done" "$(wait_state "$dev_thread" "$h_dev")" "done"
 dev_title=$(rpc -H "$h_dev" getThread threadId="$dev_thread" 2>/dev/null | jq -r '.title // empty' 2>/dev/null || true)
-dev_messages=$(api "$h_dev" GET "/api/threads/$dev_thread/export" 2>/dev/null | jq -r '[.events[] | select(.kind == "agent_message") | .data.text] | join("\n")' 2>/dev/null || true)
+dev_messages=$(export_json "$dev_thread" -H "$h_dev" 2>/dev/null | jq -r '[.events[] | select(.kind == "agent_message") | .data.text] | join("\n")' 2>/dev/null || true)
 # shellcheck disable=SC2015
 [ -n "$dev_title" ] && ok "dev: the thread has a title" || bad "dev: the thread has no title"
 
@@ -244,7 +240,7 @@ case " $ids " in
 esac
 expect "dev: the title is unchanged" "$(rpc -H "$h_dev" getThread threadId="$dev_thread" 2>/dev/null | jq -r '.title // empty')" "$dev_title"
 expect "dev: the messages are unchanged" \
-  "$(api "$h_dev" GET "/api/threads/$dev_thread/export" 2>/dev/null | jq -r '[.events[] | select(.kind == "agent_message") | .data.text] | join("\n")')" "$dev_messages"
+  "$(export_json "$dev_thread" -H "$h_dev" 2>/dev/null | jq -r '[.events[] | select(.kind == "agent_message") | .data.text] | join("\n")')" "$dev_messages"
 
 expect "someone-else: listThreads answers 200" "$(call "$h_other" listThreads)" "200"
 ids=$(jq -r '[.[].id] | join(" ")' "$tmp/body" 2>/dev/null || true)

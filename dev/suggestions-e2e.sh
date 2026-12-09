@@ -18,7 +18,7 @@
 # here, because it needs a second stack rather than a second message.
 #
 # The script speaks what the web speaks (docs/api/agui.md): one runAgent {agentId} per message, the thread
-# from getThread, the log from GET /api/threads/{id}/export and a fork from forkThread.
+# from getThread, the log from exportThread and a fork from forkThread.
 #
 # It prints one ok or FAIL line per check and exits 1 if any failed:
 #   * "hi": the thread ends `done`, then one `thread_suggested` appears for that job with three suggestions, each at
@@ -46,6 +46,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 auth=${AUTH_EMAIL:-dev@example.com}
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$here/auth-header.sh" "$auth")
 # shellcheck disable=SC1091
 . "$(dirname "$0")/lib/rpc.sh"
@@ -67,15 +68,6 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
-
-api() { # api METHOD PATH [BODY]: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  if [ $# -ge 3 ]; then
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header" \
-      -H 'content-type: application/json' -d "$3"
-  else
-    curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-  fi
-}
 
 say() { # say AGENT THREAD TEXT: one run (a message), to its end, signed as the person's client (ADR 0123)
   _msg=$(uuid)
@@ -99,7 +91,7 @@ wait_state() { # wait_state THREAD: the thread's state once it stops moving
 }
 
 suggestions_of() { # suggestions_of THREAD: the thread_suggested events, one JSON object per line
-  api GET "/api/threads/$1/export" 2>/dev/null |
+  export_json "$1" 2>/dev/null |
     jq -c '[.events[] | select(.kind == "thread_suggested") | {job: .data.job, suggestions: .data.suggestions, by: .actor.name}] | .[]' 2>/dev/null || true
 }
 
@@ -177,7 +169,7 @@ if [ "$code" != 200 ]; then bad "slow: runAgent chat answered HTTP ${code:-none}
 state=$(wait_state "$b")
 if [ "$state" = "done" ]; then ok "slow: the thread still ended done"; else bad "slow: the thread ended '${state:-unknown}', want done"; fi
 if [ "$(suggestions_of "$b" | wc -l | tr -d ' ')" = 0 ]; then ok "slow: no thread_suggested (the model was too slow)"; else bad "slow: the log holds a thread_suggested although the model timed out"; fi
-errors=$(api GET "/api/threads/$b/export" 2>/dev/null | jq -r '[.events[] | select(.kind == "error")] | length' 2>/dev/null || echo '?')
+errors=$(export_json "$b" 2>/dev/null | jq -r '[.events[] | select(.kind == "error")] | length' 2>/dev/null || echo '?')
 if [ "$errors" = 0 ]; then ok "slow: and no error in its log"; else bad "slow: the log holds $errors error event(s)"; fi
 
 # --- a fork inherits none --------------------------------------------------------------------------------
