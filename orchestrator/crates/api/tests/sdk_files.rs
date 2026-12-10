@@ -157,6 +157,52 @@ async fn read(
     Ok((head, bytes))
 }
 
+/// The first item of a raw `readFile` stream, as `who`, decoded without the generated client.
+///
+/// The orchestrator refuses a read inside the stream: a `200 application/cbor-seq` whose first item
+/// is `Tag(48900, {code, message})`. `cratestack-client-rust` 0.23.1 does not map that item to a
+/// typed error (the SDK call fails with a decode error), so an `is_err()` on the SDK call alone
+/// would also pass on any broken stream. This reads the refusal off the wire and returns its code.
+async fn refusal_code(world: &World, who: &str, sha256: &str) -> String {
+    let mut body = Vec::new();
+    ciborium::into_writer(
+        &ciborium::Value::Map(vec![
+            ("threadId".into(), world.thread.clone().into()),
+            ("sha256".into(), sha256.into()),
+        ]),
+        &mut body,
+    )
+    .unwrap();
+    let response = reqwest::Client::new()
+        .post(world.base.join("/rpc/procedure.readFile").unwrap())
+        .header("content-type", "application/cbor")
+        .header("accept", "application/cbor-seq")
+        .header("x-auth-request-email", who)
+        .body(body)
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = response.bytes().await.unwrap();
+    let first: ciborium::Value = ciborium::from_reader(&bytes[..])
+        .unwrap_or_else(|error| panic!("{status}: not CBOR: {error}"));
+    let ciborium::Value::Tag(48900, problem) = first else {
+        panic!("{status}: the first item is not a refusal: {first:?}");
+    };
+    let ciborium::Value::Map(entries) = *problem else {
+        panic!("a refusal is a map: {problem:?}");
+    };
+    entries
+        .into_iter()
+        .find_map(|(key, value)| match (key, value) {
+            (ciborium::Value::Text(key), ciborium::Value::Text(code)) if key == "code" => {
+                Some(code)
+            }
+            _ => None,
+        })
+        .expect("a refusal carries a code")
+}
+
 #[tokio::test]
 async fn a_file_goes_up_is_read_back_and_deleted_with_compact_keys() {
     let world = start().await;
@@ -186,9 +232,10 @@ async fn a_file_goes_up_is_read_back_and_deleted_with_compact_keys() {
     assert_eq!(head.mediaType.as_deref(), Some("image/png"));
     assert_eq!(bytes, PNG);
 
-    // Another person reads nothing of it.
+    // Another person reads nothing of it: the SDK call fails, and on the wire it is a refusal.
     let bob = world.client(BOB);
     assert!(read(&bob, &world.thread, &kept.sha256).await.is_err());
+    assert_eq!(refusal_code(&world, BOB, &kept.sha256).await, "not_found");
 
     alice
         .procedures()
@@ -200,6 +247,7 @@ async fn a_file_goes_up_is_read_back_and_deleted_with_compact_keys() {
         .unwrap();
     assert_eq!(world.files.len(), 0);
     assert!(read(&alice, &world.thread, &kept.sha256).await.is_err());
+    assert_eq!(refusal_code(&world, ALICE, &kept.sha256).await, "not_found");
 }
 
 #[tokio::test]
