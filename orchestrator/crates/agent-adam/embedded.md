@@ -93,7 +93,7 @@ How it maps the port onto the engine:
   none, and the run keeps the statement of its first message.
 * **`resubscribe`** follows a run that has not ended; **`get_task`** and **`cancel`** answer the run's state as a
   snapshot (a run that has ended is `NotCancelable`).
-* **Parts the card does not take**: the client applies `orch_ports::parts_refusal` to the card it lists, as the A2A adapter does to a remote card. A file needs `with_input_modes` to list its type, which also lists `file-refs/v1`. A data part needs its type there too. Otherwise the message is `Unsupported` before the engine is asked, on a send and on a steer. Without it the engine would read a file its agent cannot use as a line of text.
+* **Parts the card does not take**: the client applies `orch_ports::parts_refusal` to the card it lists, as the A2A adapter does to a remote card. A file needs `with_input_modes` to list its type, which also lists `file-refs/v1`. Otherwise the message is `Unsupported` before the engine is asked, on a send and on a steer. A data part is not judged: the engine carries it to the model whatever the modes say. Without it the engine would read a file its agent cannot use as a line of text.
 * **Refused, never dropped**: a file by link (`attachments`), an access tier, a release, a UI action. Also a child
   session, a reasoning effort and a model the card does not list. The client never passes on a failed run's words
   (the engine's `error`). It maps an engine error by its class, with fixed words. A shut-down engine is
