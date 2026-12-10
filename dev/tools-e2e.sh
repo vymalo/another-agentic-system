@@ -158,7 +158,8 @@ no_secret() {
 
 # Every tool step of an export, in order; the steps of the agent's own work are not tool steps.
 # shellcheck disable=SC2016 # jq's own variables, not the shell's
-tool_steps='[.events[] | select(.kind == "agent_step" and .data.kind == "tool")]'
+# the loader `load__group__mine` is a tool of the agent's own: a lean agent loads the attached tools through it first, and its step is not the relayed call
+tool_steps='[.events[] | select(.kind == "agent_step" and .data.kind == "tool" and ((.data.label // "") | test("load"; "i") | not))]'
 
 # --- the stack, and the agents the scenario needs ----------------------------------------------------
 agents=$(rpc listAgents 2>"$tmp/err" | jq -r '[.[].id] | join(" ")' 2>/dev/null || true)
@@ -295,13 +296,13 @@ fi
 
 echo "== what the model was sent"
 persona_requests=$(requests mock-persona)
-expect "two model requests, the call and then the answer" "$(printf '%s' "$persona_requests" | jq -r 'length')" "2"
-offered=$(printf '%s' "$persona_requests" | jq -r '[.[0].tools // [] | .[].function.name] | join(" ")')
+expect "three model requests: the load of the attached tools, the call and then the answer" "$(printf '%s' "$persona_requests" | jq -r 'length')" "3"
+offered=$(printf '%s' "$persona_requests" | jq -r '[.[1].tools // [] | .[].function.name] | join(" ")')
 case " $offered " in
   *" websearch__web_search "*) ok "the model was offered websearch__web_search, the relayed tool (tools: $offered)" ;;
   *) bad "the model was offered '${offered:-no tool}', want websearch__web_search among them (did the grant of the thread's tools reach chat? is the server attached for it?)" ;;
 esac
-result=$(printf '%s' "$persona_requests" | jq -r '[.[1].messages // [] | .[] | select(.role == "tool") | .content] | last // empty')
+result=$(printf '%s' "$persona_requests" | jq -r '[.[2].messages // [] | .[] | select(.role == "tool") | .content] | last // empty')
 case $result in
   *"https://example.org/mock-search/world-cup-2014"*) ok "the results of the search went back to the model" ;;
   *) bad "the second model request holds no search result (tool message: '${result:-none}')" ;;
@@ -345,8 +346,8 @@ persona_requests=$(requests mock-persona)
 # adam-rs ADR 0097 decision 4: the array the run started with is carried, so the detached tool is still in it, the script calls it, and adam
 # refuses the call (the endpoint no longer lists it): two more requests, the person's message, then the refused call's result.
 expect "the model got two more requests: the person's message, then the result of the refused call" \
-  "$(printf '%s' "$persona_requests" | jq -r '[length, (.[2].messages[-1].role // "none"), (.[3].messages[-1].role // "none")] | join(" ")')" "4 user tool"
-refused=$(printf '%s' "$persona_requests" | jq -r '.[3].messages[-1].content // "" | if type == "string" then . else tostring end')
+  "$(printf '%s' "$persona_requests" | jq -r '[length, (.[3].messages[-1].role // "none"), (.[4].messages[-1].role // "none")] | join(" ")')" "5 user tool"
+refused=$(printf '%s' "$persona_requests" | jq -r '.[4].messages[-1].content // "" | if type == "string" then . else tostring end')
 case $refused in
   *mock-search*) bad "the call after the detach got the search's results: '$(printf '%s' "$refused" | head -c 300)'" ;;
   "") bad "the model's last request holds no result of the call after the detach" ;;

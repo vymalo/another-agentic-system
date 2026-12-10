@@ -326,7 +326,8 @@ on_name() {
 
 # Every tool step of an export, in order, after `$since`; the steps of the agent's own work are not tool steps.
 # shellcheck disable=SC2016 # jq's own variables, not the shell's
-tool_steps='[.events[] | select(.seq > $since and .kind == "agent_step" and .data.kind == "tool")]'
+# the loader `load__group__mine` is a tool of the agent's own (a lean agent loads the attached tools through it first): its step is not the relayed call
+tool_steps='[.events[] | select(.seq > $since and .kind == "agent_step" and .data.kind == "tool" and ((.data.label // "") | test("load"; "i") | not))]'
 answer_of() { # answer_of EXPORT SINCE: the final words of the agent after that seq
   jq -r --argjson since "$2" '[.events[] | select(.seq > $since and .kind == "agent_message" and .data.final == true) | .data.text] | last // empty' "$1"
 }
@@ -436,8 +437,8 @@ expect "initialize, tools/list and tools/call all reached it under that name too
 
 echo "== what the model was sent"
 load_persona
-expect "two model requests, the call and then the answer" "$(printf '%s' "$reqs" | jq -r 'length')" "2"
-names=$(offered "$reqs" 0)
+expect "three model requests: the load of the attached tools, the call and then the answer" "$(printf '%s' "$reqs" | jq -r 'length')" "3"
+names=$(offered "$reqs" 1)
 case " $names " in
   *" ${own_id}__web_search "*) ok "the model was offered ${own_id}__web_search, the relayed tool (tools: $names)" ;;
   *) bad "the model was offered '${names:-no tool}', want ${own_id}__web_search among them" ;;
@@ -446,7 +447,7 @@ case " $names " in
   *" websearch__web_search "*) bad "the model was offered the deployment's websearch__web_search, which this thread does not have attached" ;;
   *) ok "and not the deployment's websearch__web_search" ;;
 esac
-case $(printf '%s' "$reqs" | jq -r '[.[1].messages // [] | .[] | select(.role == "tool") | .content] | last // empty') in
+case $(printf '%s' "$reqs" | jq -r '[.[2].messages // [] | .[] | select(.role == "tool") | .content] | last // empty') in
   *"https://example.org/mock-search/world-cup-2014"*) ok "the result of the search went back to the model" ;;
   *) bad "the second model request holds no search result" ;;
 esac

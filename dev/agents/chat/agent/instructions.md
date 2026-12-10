@@ -10,11 +10,6 @@ limits:
 # (`dev/wiremock/model/mappings/persona-slow.json`), and the three helpers' tools and the session
 # tools adam adds are not `tools:`-selectable and stay.
 tools: [ui_catalog]
-# adam now starts an agent lean: the servers attached to a conversation sit behind a searchable
-# `load__group__mine` unless the orchestrator marks them `loading: eager`. The e2e scenarios script a model
-# that calls an attached tool at once (web search, a person's own server, the window tools), so this stack's chat
-# keeps every attached tool in every request, as it did.
-tools_loading: eager
 vars:
   # The name the agent says (the body opens with `Your name is {{display_name}}.`). Keep it in
   # step with `card.name`.
