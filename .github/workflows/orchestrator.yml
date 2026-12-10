@@ -302,9 +302,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: "orchestrator -> target"
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: nextest
       - run: cargo test -p orchestrator --no-default-features --features auth-header --bins --locked
       # The other combinations of the authenticators must build: only tokens, and none (a worker).
-      - run: cargo test --workspace --locked
+      # nextest runs every test of the workspace in parallel, one process per test (the profile is orchestrator/.config/nextest.toml);
+      # it does not run doctests, so those have their own step. Together they run what `cargo test --workspace` ran.
+      - run: cargo nextest run --workspace --locked --profile ci
+      - run: cargo test --doc --workspace --locked
       - run: cargo test -p orchestrator --features provisioner-dac-plane --locked
       # The configuration the deployments write is one the binary accepts (ANR-959): the dev stack's
       # file, and the chart's rendered one, through the binary's own `--check` (load, resolve the
@@ -436,6 +443,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
+    # Five parallel legs, each with its own Postgres and PgBouncer: orch-e2e split in four by nextest (`--partition count:N/4`, every
+    # test in exactly one leg), and `rest` for the other pooler suites. A test makes its own database, so the legs share nothing.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1", "2", "3", "4", rest]
     env:
       # What the tests are told: queries go through PgBouncer, and the database itself is for what a transaction-mode
       # pooler cannot carry. Each test gets a database of its own (a pooler cannot carry a search_path).
@@ -516,14 +529,24 @@ jobs:
         with:
           workspaces: "orchestrator -> target"
           key: pooler
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: nextest
       # The thread store, the sealed secret store, the in-process agents' routing, and the binary (with its in-process
       # agents): their Postgres suites, through the pooler. The other crates' suites need no pooler (they use the in-memory
       # ports or are covered by `check`), and the in-process agents' own suites share a journal by a schema, which a
       # pooler cannot carry (`orch-agent-adam`'s tests/direct.rs is the one that runs here).
-      - run: cargo test -p orch-store-postgres -p orch-secrets-pg -p orch-secrets-openbao --locked
-      - run: cargo test -p orch-agent-adam --test direct --locked
-      - run: cargo test -p orch-e2e --locked
-      - run: cargo test -p orchestrator --features agent-local --locked
+      - name: orch-e2e, one quarter (nextest)
+        if: matrix.shard != 'rest'
+        run: cargo nextest run -p orch-e2e --locked --profile ci --partition count:${{ matrix.shard }}/4
+      - name: The other pooler suites
+        if: matrix.shard == 'rest'
+        run: |
+          cargo test -p orch-store-postgres -p orch-secrets-pg -p orch-secrets-openbao --locked
+          cargo test -p orch-agent-adam --test direct --locked
+          cargo test --doc -p orch-e2e --locked
+          cargo test -p orchestrator --features agent-local --locked
       - name: PgBouncer's log
         if: failure()
         run: docker logs --tail 200 pgbouncer

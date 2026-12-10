@@ -1,0 +1,23 @@
+# cargo-nextest configuration for the orchestrator workspace. CI uses `--profile ci`; `cargo nextest run` locally uses `default`.
+# nextest runs every test in a process of its own, so a lock inside one test binary no longer orders two tests.
+
+[profile.default]
+
+[profile.ci]
+# Run every test and list every failure, not only the first. No retries: a retry would hide a flaky test.
+retries = 0
+fail-fast = false
+
+# The three `the_sessions_mock_*` cases of `crates/e2e/tests/wiremock_agent.rs` share one external WireMock's request
+# journal and task-id space. With libtest a static mutex (`SESSIONS_MOCK`) runs them one after the other; with one process
+# per test that mutex cannot, so they are one group of one thread. They run only when ORCH_TEST_MOCK_SESSIONS_URL is set.
+[test-groups.sessions-mock]
+max-threads = 1
+
+[[profile.default.overrides]]
+filter = 'binary(wiremock_agent) & test(/^the_sessions_mock_/)'
+test-group = "sessions-mock"
+
+[[profile.ci.overrides]]
+filter = 'binary(wiremock_agent) & test(/^the_sessions_mock_/)'
+test-group = "sessions-mock"
