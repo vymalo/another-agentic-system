@@ -99,6 +99,9 @@ struct Follow {
     /// The last reply whose stream ended whole and that no envelope said yet: working text, or the
     /// answer when the run ends with it.
     words: Option<Collected>,
+    /// Whether any piece of a reply came on this stream. A stream opened after the run went on (the
+    /// engine's events are "from now on") may see none of it.
+    seen_reply: bool,
     reasoning: Vec<Collected>,
     /// Whether this stream said the run works: the engine's run stays `submitted` in the store until
     /// its first commit, while the model already writes.
@@ -318,13 +321,17 @@ impl Follow {
 
     /// The whole text of a reply stream, as a message.
     fn message(&mut self, words: Collected, text: String, purpose: MessagePurpose) {
+        self.say(words.id, text, purpose);
+    }
+
+    fn say(&mut self, message_id: String, text: String, purpose: MessagePurpose) {
         let mut env = envelope(
             &self.run,
             &self.conversation,
-            IdemKey::Task(format!("a2a:msg:{}", words.id)),
+            IdemKey::Task(format!("a2a:msg:{message_id}")),
         );
         env.update = Some(AgentUpdate::Message {
-            message_id: words.id,
+            message_id,
             text,
             is_final: true,
             purpose: Some(purpose),
@@ -352,6 +359,18 @@ impl Follow {
                 (Some(words), Some(said)) if words.text.trim() == said.trim() => {
                     let text = said.to_owned();
                     self.message(words, text, MessagePurpose::Answer);
+                }
+                // The run went on before this stream was opened (an answer to a question set can
+                // finish a fast run before `events` subscribes, and the events are "from now on"),
+                // so none of its text came here. The store has the answer whole and decides (the
+                // notification never is the truth): it is said from there, as the run's answer.
+                (None, Some(said))
+                    if info.state == RunState::Done
+                        && !self.seen_reply
+                        && !said.trim().is_empty() =>
+                {
+                    let text = said.to_owned();
+                    self.say(format!("{}:answer", self.run), text, MessagePurpose::Answer);
                 }
                 (words, _) => {
                     self.words = words;
@@ -445,7 +464,10 @@ impl Follow {
         });
         self.push(env);
         match kind {
-            LiveKind::Reply => self.reply_piece(stream, offset, &text, end),
+            LiveKind::Reply => {
+                self.seen_reply = true;
+                self.reply_piece(stream, offset, &text, end);
+            }
             LiveKind::Reasoning => self.reasoning_piece(stream, offset, &text, end),
         }
     }
@@ -600,6 +622,7 @@ pub(crate) fn follow(
         ended: false,
         reply: None,
         words: None,
+        seen_reply: false,
         reasoning: Vec::new(),
         working: false,
         asked: None,

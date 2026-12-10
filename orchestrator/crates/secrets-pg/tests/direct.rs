@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use orch_pg_connect::PgOptions;
 use orch_secrets_pg::{MIGRATIONS_TABLE, PgSecretStore};
-use support::{Pool, TestDb, fetch_one, ring_k1};
+use support::{Pool, TestDb, connect, fetch_one, ring_k1};
 
 /// A pool whose server is not there: any use of it fails.
 fn unreachable_pool() -> Pool {
@@ -17,6 +17,12 @@ fn unreachable_pool() -> Pool {
         .unwrap()
         .pool(1, Duration::from_millis(500))
         .unwrap()
+}
+
+/// `url` whose sessions are named `app`.
+fn named(url: &str, app: &str) -> String {
+    let sep = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{sep}application_name={app}")
 }
 
 #[tokio::test]
@@ -31,13 +37,16 @@ async fn the_migrations_run_on_the_direct_connection_and_touch_no_pool() {
     let error = store.migrate().await.unwrap_err();
     assert!(orch_secrets_pg::is_outage(&error), "{error:?}");
 
-    PgSecretStore::migrate_direct(&db.pinned_direct_url())
+    // The migrator's connections carry a name only this test uses, so that the lock check below
+    // looks at them alone: advisory locks are shared by the whole database, and other tests (in
+    // this process or, under nextest, in other processes) hold theirs at the same time.
+    let app = format!("orch-migrate-direct-{}", uuid::Uuid::now_v7().simple());
+    let url = named(&db.pinned_direct_url(), &app);
+    PgSecretStore::migrate_direct(&url)
         .await
         .expect("migrate on the direct connection");
     // a second run finds nothing to do
-    PgSecretStore::migrate_direct(&db.pinned_direct_url())
-        .await
-        .expect("again");
+    PgSecretStore::migrate_direct(&url).await.expect("again");
 
     let raw = db.pool("orch-secrets-raw", 2).await;
     let (applied,): (i64,) = fetch_one(
@@ -47,15 +56,25 @@ async fn the_migrations_run_on_the_direct_connection_and_touch_no_pool() {
     )
     .await;
     assert!(applied > 0);
-    // the session lock of the migrator went with its connection
-    let (held,): (i64,) = fetch_one(
-        &raw,
-        "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND database = \
-         (SELECT oid FROM pg_database WHERE datname = current_database())",
-        &[],
-    )
-    .await;
+    // the session lock of the migrator went with its connection: no session of this test's name
+    // holds an advisory lock
+    let held_by_name = "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a USING (pid) \
+         WHERE l.locktype = 'advisory' AND a.application_name = $1";
+    let (held,): (i64,) = fetch_one(&raw, held_by_name, &[&app]).await;
     assert_eq!(held, 0, "no advisory lock is left held");
+
+    // and the check does see a lock that is held, so that the 0 is not a blind spot
+    let probe = connect(&url).await;
+    probe
+        .execute("SELECT pg_advisory_lock(42)", &[])
+        .await
+        .expect("take a lock");
+    let (seen,): (i64,) = fetch_one(&raw, held_by_name, &[&app]).await;
+    assert_eq!(seen, 1, "the check sees a held lock");
+    probe
+        .execute("SELECT pg_advisory_unlock(42)", &[])
+        .await
+        .expect("release it");
 }
 
 #[tokio::test]
