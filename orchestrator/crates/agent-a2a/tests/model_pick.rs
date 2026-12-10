@@ -261,7 +261,10 @@ async fn a_level_the_card_cannot_deliver_or_does_not_offer_is_refused_and_nothin
         (&listed, pick_of(Some("qwen"), ReasoningEffort::Low)),
         (&listed, pick_of(None, ReasoningEffort::Low)),
         // the card does not list reasoning/v1: the level could not travel
-        (&unlisted, pick_of(Some("deepseek"), ReasoningEffort::Disabled)),
+        (
+            &unlisted,
+            pick_of(Some("deepseek"), ReasoningEffort::Disabled),
+        ),
     ] {
         let error = client()
             .send_stream(request(fake, Some(pick)))

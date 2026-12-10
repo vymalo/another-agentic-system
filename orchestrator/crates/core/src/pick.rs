@@ -824,9 +824,7 @@ mod tests {
         assert_eq!(refusal.code(), "reasoning_not_offered");
         assert!(refusal.offered().is_empty());
         // no model picked: the agent's own list (empty) stands
-        let refusal = card
-            .check(&picked(None, ReasoningEffort::Low))
-            .unwrap_err();
+        let refusal = card.check(&picked(None, ReasoningEffort::Low)).unwrap_err();
         assert_eq!(refusal.code(), "reasoning_not_offered");
         assert!(refusal.offered().is_empty());
     }
@@ -840,7 +838,8 @@ mod tests {
         assert_eq!(refusal.code(), "reasoning_not_offered");
         assert!(refusal.offered().is_empty());
         assert!(
-            refusal.to_string().contains("cannot take") && refusal.to_string().contains("reasoning/v1"),
+            refusal.to_string().contains("cannot take")
+                && refusal.to_string().contains("reasoning/v1"),
             "{refusal}"
         );
         // the model alone is still fine
