@@ -56,9 +56,9 @@ use orch_core::{
     MAX_SURFACE_BYTES, MessagePurpose, ModelUsageData, ModelUsageTotalData, Preview, QuestionsSet,
     Recognised, ReworkData, SessionBy, SessionOutcome, SessionState, StartOutcomeKind, StepKind,
     StepPhase, SurfaceOp, ThreadDescribedData, ThreadForkedData, ThreadId, ThreadState,
-    ThreadSuggestedData, ThreadTitledData, ToolsData, TrustedRequestData, UiActionData,
-    UiCatalogLedger, UiSurfaceData, UiVersion, UserId, UserMessageData, recognise_artifact,
-    serialized_len, text_set,
+    ThreadSuggestedData, ThreadTitledData, ToolApprovalAsked, ToolsData, TrustedRequestData,
+    UiActionData, UiCatalogLedger, UiSurfaceData, UiVersion, UserId, UserMessageData,
+    recognise_artifact, serialized_len, text_set,
 };
 use serde_json::{Value, json};
 
@@ -72,9 +72,9 @@ use crate::vocab::{
     ACTIVITY_SESSION, ACTIVITY_SESSION_START, ACTIVITY_STATUS, ACTIVITY_STEP, ACTIVITY_SUGGESTIONS,
     ACTIVITY_TOOLS, ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY, CODE_AGENT_FAILED,
     CODE_ASK_FAILED, CODE_ASK_TIMED_OUT, CODE_CHECKS_FAILED, CODE_DELIVERY_FAILED,
-    CODE_SESSION_FAILED, CODE_STEP_FAILED, CODE_VERIFIER_FAILED, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL,
-    SESSION_KEY, WHEN_KEY, actor_metadata, message_metadata, problem_metadata, questions_metadata,
-    response_schema, status_content, user_message_metadata,
+    CODE_SESSION_FAILED, CODE_STEP_FAILED, CODE_VERIFIER_FAILED, CUSTOM_APPROVAL, CUSTOM_USAGE,
+    CUSTOM_USAGE_TOTAL, SESSION_KEY, WHEN_KEY, actor_metadata, message_metadata, problem_metadata,
+    questions_metadata, response_schema, status_content, user_message_metadata,
 };
 
 /// Characters of a commit hash a card shows (`shortSha`).
@@ -863,6 +863,16 @@ impl Projector {
             EventBody::QuestionsAsked(d) => self.asked = Some(d.set.clone()),
             // The answer says nothing of its own: the message that carries it is in the transcript.
             EventBody::QuestionsAnswered(_) => self.asked = None,
+            // The ask of a tool's approval (ADR 0135) is one `CUSTOM`; the status of the same pause
+            // blocks the thread as it always did, so an `error` before it still explains the
+            // `thread_state` that follows.
+            EventBody::ToolApprovalAsked(d) => {
+                self.on_tool_approval_asked(event, d, &mut out);
+                self.pending_error = pending_error;
+            }
+            // The answer is not projected in this slice: no producer writes one yet, and the frames
+            // it will say come with the one that does.
+            EventBody::ToolApprovalAnswered(_) => self.pending_error = pending_error,
             EventBody::JobStarted(d) => self.on_job_started(event, d, &mut out),
             // The UI's catalog is not part of the transcript: the ledger moves, nothing is said,
             // and an `error` before it still explains the `thread_state` that follows.
@@ -1939,6 +1949,30 @@ impl Projector {
         // is accepted against this set (ADR 0083).
         self.trusted_cards.insert(id);
         out.push(snapshot.into());
+        if opened {
+            self.settle(ev, out);
+        }
+    }
+
+    /// A tool call that waits for the person's yes (`approvals/v1`, ADR 0135): one `CUSTOM`
+    /// `vymalo.approval` with the event's data and its time, in the run the ask belongs to. An ask
+    /// that arrives when no run is open opens one of its own and closes it, like any late event.
+    /// Nothing is held back for the status: unlike a question set, an approval is not the
+    /// interrupt's.
+    fn on_tool_approval_asked(
+        &mut self,
+        ev: &Event,
+        d: &ToolApprovalAsked,
+        out: &mut Vec<agui::Event>,
+    ) {
+        let opened = self.ensure_run(ev, out);
+        let mut value = serde_json::to_value(d).unwrap_or(Value::Null);
+        if let Value::Object(map) = &mut value {
+            map.insert(AT_KEY.to_owned(), at_of(ev));
+        }
+        let mut custom = CustomEvent::new(CUSTOM_APPROVAL, value);
+        custom.base.metadata = Some(actor_metadata(&ev.actor));
+        out.push(custom.into());
         if opened {
             self.settle(ev, out);
         }

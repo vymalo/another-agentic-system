@@ -249,6 +249,8 @@ pub fn fork_cut(events: &[Event], parent: ThreadState, at: ForkPoint) -> Result<
                 | EventKind::TrustedRequest
                 | EventKind::QuestionsAsked
                 | EventKind::QuestionsAnswered
+                | EventKind::ToolApprovalAsked
+                | EventKind::ToolApprovalAnswered
                 | EventKind::ThreadForked => Err(ForkError::NotAMessage),
             }
         }
@@ -688,6 +690,9 @@ pub fn fork_history(copied: &[Event]) -> ForkHistory {
             // nor is a question set: the fork's agent asks its own
             | EventBody::QuestionsAsked(_)
             | EventBody::QuestionsAnswered(_)
+            // nor is a tool's approval (ADR 0135): the call it names ran, or did not, in the parent
+            | EventBody::ToolApprovalAsked(_)
+            | EventBody::ToolApprovalAnswered(_)
             | EventBody::ThreadForked(_) => {}
         }
     }

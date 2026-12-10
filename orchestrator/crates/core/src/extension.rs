@@ -57,6 +57,11 @@ pub const SCHEDULES_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/
 /// as data (ADR 0129; the contract is `docs/api/questions-v1.md`). No `params` on the card.
 pub const QUESTIONS_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/questions/v1";
 
+/// The URI of `approvals/v1`: the agent holds a tool call and the person answers allow or refuse
+/// by the call's id (ADR 0135, experimental; the contract is `docs/api/approvals-v1.md`). No
+/// `params` on the card.
+pub const APPROVALS_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/approvals/v1";
+
 /// The URI of `prompt-statement/v1`: the orchestrator's statement and the person's envelope on a
 /// message (ADR 0087, the cloud path; adam-rs ADR 0077). **Not a [`KnownExtension`]**: the shared
 /// prompt-signature contract proposes it, so the A2A client gates on this exact URI read from the
@@ -93,11 +98,13 @@ pub enum KnownExtension {
     FileRefs,
     /// `questions/v1` ([`QUESTIONS_EXTENSION`]).
     Questions,
+    /// `approvals/v1` ([`APPROVALS_EXTENSION`]).
+    Approvals,
 }
 
 impl KnownExtension {
     /// Every extension, in the order of the declaration.
-    pub const ALL: [KnownExtension; 11] = [
+    pub const ALL: [KnownExtension; 12] = [
         KnownExtension::ThreadTools,
         KnownExtension::UiCatalog,
         KnownExtension::Steps,
@@ -109,6 +116,7 @@ impl KnownExtension {
         KnownExtension::Schedules,
         KnownExtension::FileRefs,
         KnownExtension::Questions,
+        KnownExtension::Approvals,
     ];
 
     /// The extension's URI, as a card lists it and as a message activates it.
@@ -125,6 +133,7 @@ impl KnownExtension {
             KnownExtension::Schedules => SCHEDULES_EXTENSION,
             KnownExtension::FileRefs => FILE_REFS_EXTENSION,
             KnownExtension::Questions => QUESTIONS_EXTENSION,
+            KnownExtension::Approvals => APPROVALS_EXTENSION,
         }
     }
 
@@ -170,6 +179,10 @@ mod tests {
         assert_eq!(
             KnownExtension::FileRefs.uri(),
             "https://agents.vymalo.com/a2a/extensions/file-refs/v1"
+        );
+        assert_eq!(
+            KnownExtension::Approvals.uri(),
+            "https://agents.vymalo.com/a2a/extensions/approvals/v1"
         );
         // the catalog's contract broke at the A2UI v1.0 cutover: it is the one v2 (ADR 0075)
         assert_eq!(
