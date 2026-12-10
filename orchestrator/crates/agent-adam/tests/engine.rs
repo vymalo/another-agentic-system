@@ -602,6 +602,44 @@ async fn a_level_for_a_model_that_lists_none_is_refused_by_the_card_check_with_n
 }
 
 #[tokio::test]
+async fn a_picked_model_takes_its_level_while_the_agents_own_model_lists_none() {
+    let profiles = ModelProfiles::parse_json(
+        r#"{ "profiles": {
+            "m": {},
+            "deep": { "reasoningEfforts": ["low", "high"], "reasoningWire": "reasoning_effort" }
+        } }"#,
+    )
+    .unwrap();
+    let world = World::with_profiles(profiles, |b| b).await;
+    let card = world.client.read_card(&world.endpoint()).await.unwrap();
+    let own = card
+        .pick
+        .effort
+        .offer()
+        .expect("reasoning/v1 is listed because a choice lists levels");
+    assert!(own.efforts.is_empty(), "the agent's own model lists none");
+    let deep = |level| ModelPick {
+        model: Some(ModelId::parse("deep").unwrap()),
+        reasoning_effort: Some(level),
+    };
+    card.pick.check(&deep(ReasoningEffort::High)).unwrap();
+    card.pick
+        .check(&ModelPick::effort(ReasoningEffort::High))
+        .expect_err("the agent's own model takes no level");
+
+    world.mock.push_text("thought");
+    let mut req = world.request("m-1", None, "think");
+    req.pick = Some(deep(ReasoningEffort::High));
+    let envelopes = world.send(req).await;
+    assert_eq!(last_state(&envelopes), Some(AgentTaskState::Completed));
+    let sent = world.mock.requests();
+    assert_eq!(
+        (sent[0].model.as_str(), sent[0].reasoning_effort),
+        ("deep", Some(EngineEffort::High))
+    );
+}
+
+#[tokio::test]
 async fn a_message_with_no_level_keeps_the_models_default() {
     let world = World::with_profiles(leveled(), |b| b).await;
     world.mock.push_text("plain");
