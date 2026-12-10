@@ -19,7 +19,8 @@ use orch_agent_adam::adam_engine::adam_llm_agent::{
     Decision as PluginDecision, HookResult, HookedCall, Plugin,
 };
 use orch_agent_adam::adam_engine::adam_model::{
-    DynModel, MockModel, ModelProfile, ModelProfiles, ModelResponse, ToolCall,
+    DynModel, MockModel, ModelProfile, ModelProfiles, ModelResponse,
+    ReasoningEffort as EngineEffort, ToolCall,
 };
 use orch_agent_adam::adam_engine::{Engine, EngineBuilder};
 use orch_agent_adam::adam_store_sqlite::SqliteStore;
@@ -29,7 +30,8 @@ use orch_agent_adam::{
 };
 use orch_core::{
     AgentId, AgentTaskState, AgentUpdate, Classify as _, ErrorClass, KnownExtension, LiveEnd,
-    LiveKind, MessagePurpose, ModelPick, ReasoningEffort, StepState, ThreadId, UsageUpdate,
+    LiveKind, MessagePurpose, ModelId, ModelPick, ReasoningEffort, StepState, ThreadId,
+    UsageUpdate,
 };
 use orch_ports::{
     AgentClient as _, AgentEndpoint, AgentEnvelope, AgentError, IdemKey, SendContent, SendRequest,
@@ -73,13 +75,20 @@ struct World {
 
 impl World {
     async fn new(build: impl FnOnce(EngineBuilder) -> EngineBuilder) -> Self {
+        Self::with_profiles(profiles(), build).await
+    }
+
+    async fn with_profiles(
+        profiles: ModelProfiles,
+        build: impl FnOnce(EngineBuilder) -> EngineBuilder,
+    ) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let store: DynStore = Arc::new(SqliteStore::open(dir.path().join("agent.sqlite")).unwrap());
         let mock = Arc::new(MockModel::new());
         let model: DynModel = mock.clone();
         let engine = build(
             Engine::builder(store, agent(dir.path()), model, "m")
-                .models(profiles())
+                .models(profiles.clone())
                 .turn_keys(<dyn TurnKeys>::ephemeral().unwrap()),
         )
         .start()
@@ -87,7 +96,7 @@ impl World {
         .unwrap();
         let client = EngineAgentClient::new(engine, NAME)
             .with_description("adam, on this device")
-            .with_models(&profiles(), "m");
+            .with_models(&profiles, "m");
         Self {
             _dir: dir,
             mock,
@@ -147,7 +156,10 @@ async fn the_card_lists_the_models_and_what_the_engine_takes() {
         offer.default.as_ref().map(ToString::to_string).as_deref(),
         Some("m")
     );
-    assert!(card.pick.effort.offer().is_none(), "no effort per message");
+    assert!(
+        card.pick.effort.offer().is_none(),
+        "no model lists a level, so no effort per message"
+    );
     assert!(card.offers(KnownExtension::Steer));
     assert!(card.offers(KnownExtension::TextStream));
     assert!(
@@ -470,6 +482,134 @@ async fn a_waiting_run_is_cancelled_and_a_steer_into_an_ended_run_is_refused() {
         .err()
         .expect("refused");
     assert!(matches!(refused, AgentError::Rejected(_)), "{refused:?}");
+}
+
+/// `m` (the engine's own) takes `low` and `high`, and starts at `low`; `fast` takes `low` only.
+fn leveled() -> ModelProfiles {
+    ModelProfiles::parse_json(
+        r#"{ "profiles": {
+            "m": { "reasoningEfforts": ["low", "high"], "reasoningWire": "reasoning_effort",
+                   "reasoningEffort": "low" },
+            "fast": { "reasoningEfforts": ["low"], "reasoningWire": "reasoning_effort" }
+        } }"#,
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn the_card_lists_each_models_levels_and_a_listed_level_reaches_the_model() {
+    let world = World::with_profiles(leveled(), |b| b).await;
+    let card = world.client.read_card(&world.endpoint()).await.unwrap();
+    let models = card.pick.model.offer().expect("model-pick/v1 is offered");
+    let fast = ModelId::parse("fast").unwrap();
+    assert_eq!(
+        models.efforts_of(&fast),
+        Some([ReasoningEffort::Low].as_slice())
+    );
+    assert_eq!(
+        models.default_efforts,
+        [ReasoningEffort::Low, ReasoningEffort::High]
+    );
+    let own = card.pick.effort.offer().expect("reasoning/v1 is offered");
+    assert_eq!(own.efforts, [ReasoningEffort::Low, ReasoningEffort::High]);
+    assert_eq!(own.default, Some(ReasoningEffort::Low));
+    card.pick
+        .check(&ModelPick::effort(ReasoningEffort::High))
+        .expect("the dispatcher's check takes the agent's own level");
+
+    world.mock.push_text("thought");
+    let mut req = world.request("m-1", None, "think");
+    req.pick = Some(ModelPick::effort(ReasoningEffort::High));
+    let envelopes = world.send(req).await;
+    assert_eq!(last_state(&envelopes), Some(AgentTaskState::Completed));
+    let sent = world.mock.requests();
+    assert_eq!(
+        (sent[0].model.as_str(), sent[0].reasoning_effort),
+        ("m", Some(EngineEffort::High))
+    );
+}
+
+#[tokio::test]
+async fn a_level_the_models_do_not_list_is_refused_never_dropped() {
+    let world = World::with_profiles(leveled(), |b| b).await;
+    // `m` lists no `max`; `fast`, picked, lists no `high` though `m` does.
+    let mut own = world.request("m-1", None, "hi");
+    own.pick = Some(ModelPick::effort(ReasoningEffort::Max));
+    let mut picked = world.request("m-2", None, "hi");
+    picked.pick = Some(ModelPick {
+        model: Some(ModelId::parse("fast").unwrap()),
+        reasoning_effort: Some(ReasoningEffort::High),
+    });
+    for req in [own, picked] {
+        let error = world.client.send_stream(req).await.err().expect("refused");
+        assert_eq!(error.class(), ErrorClass::Unsupported, "{error:?}");
+    }
+    assert!(
+        world.mock.requests().is_empty(),
+        "nothing reached the model"
+    );
+
+    // A conversation on `fast`: a level that names no model is checked by the engine against
+    // `fast`, which lists no `high`, and the send is refused.
+    world.mock.push_text("on fast");
+    let mut first = world.request("m-3", None, "hi");
+    first.pick = Some(ModelPick::model("fast").unwrap());
+    let envelopes = world.send(first).await;
+    let context = envelopes
+        .first()
+        .map(|e| e.context_id.clone())
+        .expect("the run names its conversation");
+    let mut next = world.request("m-4", Some(&context), "think");
+    next.pick = Some(ModelPick::effort(ReasoningEffort::High));
+    let error = world.client.send_stream(next).await.err().expect("refused");
+    assert!(matches!(error, AgentError::Rejected(_)), "{error:?}");
+    assert_eq!(world.mock.requests().len(), 1, "only the first call");
+}
+
+#[tokio::test]
+async fn a_message_with_no_level_keeps_the_models_default() {
+    let world = World::with_profiles(leveled(), |b| b).await;
+    world.mock.push_text("plain");
+    let envelopes = world.send(world.request("m-1", None, "hi")).await;
+    assert_eq!(last_state(&envelopes), Some(AgentTaskState::Completed));
+    let sent = world.mock.requests();
+    // A conversation's first message with no level: the request carries only what the profile itself
+    // sets, never a level the person did not choose (`high`). adam keeps a level a later message
+    // chose for the conversation: that is its rule, and the card says so to the app.
+    assert_ne!(sent[0].reasoning_effort, Some(EngineEffort::High));
+}
+
+#[tokio::test]
+async fn switching_the_model_does_not_carry_a_level_the_new_model_does_not_list() {
+    let world = World::with_profiles(leveled(), |b| b).await;
+    world.mock.push_text("first").push_text("second");
+    let mut first = world.request("m-1", None, "think");
+    first.pick = Some(ModelPick::effort(ReasoningEffort::High));
+    let envelopes = world.send(first).await;
+    let context = envelopes
+        .first()
+        .map(|e| e.context_id.clone())
+        .expect("the run names its conversation");
+    // The next message switches to `fast`, which lists no `high`, and names no level.
+    let mut next = world.request("m-2", Some(&context), "again");
+    next.pick = Some(ModelPick::model("fast").unwrap());
+    let parked = world.send(next).await;
+    // adam asks before it switches the model of a conversation: the run waits for a yes
+    assert_eq!(last_state(&parked), Some(AgentTaskState::InputRequired));
+    assert_eq!(world.mock.requests().len(), 1, "nothing reached `fast` yet");
+    let mut yes = world.request("m-3", Some(&context), "yes");
+    yes.task_id = Some(parked[0].task_id.clone());
+    let envelopes = world.send(yes).await;
+    assert_eq!(last_state(&envelopes), Some(AgentTaskState::Completed));
+    let sent = world.mock.requests();
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[0].reasoning_effort, Some(EngineEffort::High));
+    assert_eq!(sent[1].model.as_str(), "fast");
+    assert_ne!(
+        sent[1].reasoning_effort,
+        Some(EngineEffort::High),
+        "`fast` lists no `high`"
+    );
 }
 
 #[tokio::test]
