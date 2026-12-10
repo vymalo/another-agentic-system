@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.35.0](https://github.com/vymalo/another-agentic-system/compare/v0.34.0...v0.35.0) (2026-12-10)
+
+
+### Features
+
+* **core:** read the tool approval kinds everywhere, written by nobody ([#962](https://github.com/vymalo/another-agentic-system/issues/962)) ([da148aa](https://github.com/vymalo/another-agentic-system/commit/da148aaf0ee1bb3d972932c52a7c87724b782b1f))
+
+
+### Bug Fixes
+
+* **core:** a picked model with levels takes them, or the refusal says why ([#964](https://github.com/vymalo/another-agentic-system/issues/964)) ([c3e0bc4](https://github.com/vymalo/another-agentic-system/commit/c3e0bc4282a905cb100c0e8741ab54532ad5af30))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-da148aa ([2f627a4](https://github.com/vymalo/another-agentic-system/commit/2f627a4bd2bfa58f58030a8571179f89387e1eac))
+
 ## [0.34.0](https://github.com/vymalo/another-agentic-system/compare/v0.33.0...v0.34.0) (2026-12-10)
 
 
