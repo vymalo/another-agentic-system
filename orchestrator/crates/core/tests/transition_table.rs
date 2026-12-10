@@ -63,6 +63,7 @@ fn bodies(cmds: &[Command]) -> Vec<&EventBody> {
             | Command::DelegateAction { .. }
             | Command::Steer { .. }
             | Command::DropQueued { .. }
+            | Command::DelegateApproval { .. }
             | Command::RequestCancel { .. }
             | Command::Watch { .. }
             | Command::Schedule { .. }
@@ -413,6 +414,11 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
                 thread_edge_client: None,
                 after_stop_edge_client: None,
                 route: None,
+                // ADR 0135: a call the job waits on is the job's: the next job has none
+                approval: orch_core::ApprovalLedger {
+                    open: Some("call-1".into()),
+                    answered: None,
+                },
                 after_stop_locale: None,
                 after_stop_pick: None,
                 number: 3,
@@ -1615,6 +1621,7 @@ fn delivery(cmds: &[Command]) -> Option<&UiDelivery> {
         | Command::DelegateAction { catalog, .. } => Some(catalog.as_ref()),
         Command::Append(_)
         | Command::DropQueued { .. }
+        | Command::DelegateApproval { .. }
         | Command::RequestCancel { .. }
         | Command::Watch { .. }
         | Command::Schedule { .. }

@@ -58,6 +58,7 @@ let events = embed.collect_agui(thread.id).await?;   // until RUN_FINISHED / RUN
 | `Embedded::store_file(thread, filename, media_type, bytes)` | keeps one of the person's files in `EmbedPorts::files`, answers a `PersonFile` |
 | `Embedded::read_file(thread, sha256)` and `delete_file(thread, sha256)` | read and remove one of the person's own files |
 | `file_part(&PersonFile)` | the `MessagePart::File` that names a stored file |
+| `Embedded::answer_approval(thread, call_id, decision) -> Result<i64, EmbedError>` | the person's decision (`ToolApprovalDecision`: `Allow`, or `Refuse { reason }`, the reason optional) on a tool call the agent holds (`approvals/v1`, ADR 0135). Returns the `seq` of the `tool_approval_answered` event, which is in the log when it returns. The second press, a retry and a second device get `AppError::Blocked` with the code `approval_answered`, naming who answered (409); a message while a call waits gets `approval_pending`; no key is taken, so the loser is told rather than ignored |
 | `Embedded::read_thread(thread)` | the thread as the log holds it |
 | `Embedded::events(thread)` | every event of the thread, oldest first |
 | `Embedded::stream_agui(thread)` | a `Stream` of the thread's AG-UI events, from the beginning to the run's `RUN_FINISHED` or `RUN_ERROR` |

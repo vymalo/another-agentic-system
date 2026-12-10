@@ -1026,6 +1026,30 @@ impl Shared {
         );
     }
 
+    /// A tool call the agent holds for the person's yes (`approvals/v1`, ADR 0135), as an adapter
+    /// that lists the extension says it: before the status that pauses the task, under the key
+    /// `a2a:<task>:approval:<call>`. The `approve` script sends it.
+    fn push_approval(&self, task: &str, call_id: &str) {
+        let Ok(asked) = orch_core::ToolApprovalAsked::new(
+            call_id,
+            "write_file",
+            "Write notes.md?",
+            serde_json::json!({"path": "notes.md"}).as_object().cloned(),
+            false,
+        )
+        .and_then(|asked| asked.with_run(task)) else {
+            // the bounds are fixed words: a script that breaks them sends no ask
+            return;
+        };
+        self.push(
+            task,
+            None,
+            None,
+            IdemKey::Task(format!("a2a:{task}:approval:{call_id}")),
+            Some(AgentUpdate::ToolApprovalAsked(asked)),
+        );
+    }
+
     /// Waits until `f` holds for the task (checked on every change).
     async fn wait_until(&self, task: &str, f: impl Fn(&TaskRec) -> bool) {
         loop {
@@ -1211,6 +1235,16 @@ async fn drive(shared: Arc<Shared>, task: String, text: String, resumed: bool) {
             shared.push_status(&task, InputRequired, Some("Pick one"));
         }
         "ui" | "ui-gate" => {
+            shared.push_artifact(&task, "answer", format!("answered: {text}"));
+            shared.push_status(&task, Completed, None);
+        }
+        // holds a call for the person's yes, as data, then pauses; the typed answer
+        // (`approval <call> allow|refuse`) finishes the task
+        "approve" if !resumed => {
+            shared.push_approval(&task, "call-1");
+            shared.push_status(&task, InputRequired, Some("Write notes.md?"));
+        }
+        "approval" => {
             shared.push_artifact(&task, "answer", format!("answered: {text}"));
             shared.push_status(&task, Completed, None);
         }
@@ -1955,6 +1989,17 @@ impl AgentClient for ScriptedAgent {
                 format!("ui-action {}", action.name),
                 Some(Box::new(action.clone())),
                 Some(*at),
+            ),
+            // scripted by the call it names, so a test reads what the dispatcher sent
+            SendContent::Approval { call_id, decision } => (
+                match decision {
+                    orch_core::ToolApprovalDecision::Allow => format!("approval {call_id} allow"),
+                    orch_core::ToolApprovalDecision::Refuse { .. } => {
+                        format!("approval {call_id} refuse")
+                    }
+                },
+                None,
+                None,
             ),
         };
         let script = text.split_whitespace().next().unwrap_or("").to_owned();

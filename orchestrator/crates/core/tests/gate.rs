@@ -136,6 +136,7 @@ fn bodies(cmds: &[Command]) -> Vec<&EventBody> {
             | Command::DelegateAction { .. }
             | Command::Steer { .. }
             | Command::DropQueued { .. }
+            | Command::DelegateApproval { .. }
             | Command::RequestCancel { .. }
             | Command::Watch { .. }
             | Command::Schedule { .. }

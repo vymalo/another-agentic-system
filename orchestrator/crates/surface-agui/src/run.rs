@@ -438,7 +438,9 @@ fn carrying(mut input: Input, catalog: &mut Option<UiCatalogData>) -> Input {
         Input::UserMessage { catalog: own, .. }
         | Input::StopAndSend { catalog: own, .. }
         | Input::UiAction { catalog: own, .. } => *own = catalog.take(),
-        Input::Redeliver { .. }
+        // the answer to a held tool call carries no catalog, and no AG-UI run makes one (ADR 0135)
+        Input::Approval { .. }
+        | Input::Redeliver { .. }
         | Input::Cancel { .. }
         | Input::Agent { .. }
         | Input::DeliveryFailed { .. }
@@ -529,7 +531,9 @@ fn key_of(thread: ThreadId, input: &Input) -> Option<String> {
             .run_id
             .as_ref()
             .map(|id| format!("agui:{thread}:run:{id}")),
-        Input::UserMessage { .. }
+        // an answer to a held tool call is not an AG-UI input yet (ADR 0135): no key
+        Input::Approval { .. }
+        | Input::UserMessage { .. }
         | Input::StopAndSend { .. }
         | Input::Redeliver { .. }
         | Input::Cancel { .. }

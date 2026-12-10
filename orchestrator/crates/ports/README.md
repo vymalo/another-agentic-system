@@ -58,6 +58,8 @@ platform. The platform keeps the form and counts the agents; a create carries th
 platform, and `cloud_agents_conformance!` is the testkit. `TierSource` answers a person's tier for that limit. `StampTier` reads it from
 the edge's stamp, and `FixedTier` is the test double. Nothing uses them yet.
 
+**Tool approvals (ADR 0135).** `SendContent::Approval { call_id, decision }` and `OutboxPayload::Approval` carry the person's decision to the waiting task by the call's id, never as words. An adapter that cannot send it typed refuses it (`Unsupported`). The scripted agent's `approve` script holds `call-1` as data.
+
 ## See also
 
 [`orch-core`](../core/README.md), [`orch-app`](../app/README.md),

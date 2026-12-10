@@ -262,6 +262,12 @@ impl AgentClient for LocalAgentClient {
                         .to_owned(),
                 ));
             }
+            SendContent::Approval { .. } => {
+                return Err(AgentError::Unsupported(
+                    "a local agent of the server build holds no tool approval (approvals/v1)"
+                        .to_owned(),
+                ));
+            }
             SendContent::SessionStart { .. } | SendContent::SessionClose { .. } => {
                 return Err(AgentError::Unsupported(
                     "a local agent does not run child sessions (child-sessions/v1)".to_owned(),
