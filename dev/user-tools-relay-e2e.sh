@@ -420,7 +420,7 @@ expect "the step is not an error" "$(jq -r --argjson since "$since" "$tool_steps
 expect "a vymalo.tools card says the server was attached" \
   "$(jq -r '[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .activityType == "vymalo.tools") | .content.attached // [] | join(",")] | join(" ")' "$tmp/one.frames.json")" "$own_id"
 expect "one tool step in the frames, with the icon, running and then completed" \
-  "$(jq -r '[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .activityType == "vymalo.step" and .content.kind == "tool")]
+  "$(jq -r '[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .activityType == "vymalo.step" and .content.kind == "tool" and ((.content.label // "") | test("load"; "i") | not))]
     | [(map(.content.id) | unique | length), (map(.content.icon) | unique | join(",")), (map(.content.state) | join(">"))] | join(" ")' "$tmp/one.frames.json")" \
   "1 mcp-server:$own_id running>completed"
 
@@ -615,7 +615,7 @@ expect "  the server is connected and ready again" "$(field '[.state, .status, .
 expect "putThreadTools with it now" "$(call "$h_maker" putThreadTools threadId="$thread" body:="$(jq -nc --arg id "$bad_id" '{servers: [$id]}')")" 200
 mark_seq "$thread"
 reset_journals
-code=$(run_agui chat "$thread" "[mock:own-search] Who won the football world cup in 2014? With the new key.")
+code=$(run_agui chat "$thread" "[mock:own-search] [load-first] Who won the football world cup in 2014? With the new key.")
 expect "the message is accepted" "$code" 200
 expect "the thread ended done" "$(wait_state "$thread" "done" blocked)" "done"
 snapshot "$thread" five

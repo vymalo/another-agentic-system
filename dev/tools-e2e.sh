@@ -276,7 +276,7 @@ expect "the tools were attached before the call (tools_attached has the lower se
 echo "== what a live viewer reads (the frames)"
 expect "a vymalo.tools card says websearch was attached" \
   "$(jq -r '[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .activityType == "vymalo.tools") | .content.attached // [] | join(",")] | join(" ")' "$tmp/one.frames.json")" "websearch"
-frame_steps='[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .activityType == "vymalo.step" and .content.kind == "tool")]'
+frame_steps='[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .activityType == "vymalo.step" and .content.kind == "tool" and ((.content.label // "") | test("load"; "i") | not))]'
 expect "one tool step in the frames, with the icon, running and then completed" \
   "$(jq -r "$frame_steps"' | [(map(.content.id) | unique | length), (map(.content.icon) | unique | join(",")), (map(.content.state) | join(">"))] | join(" ")' "$tmp/one.frames.json")" \
   "1 mcp-server:websearch running>completed"
