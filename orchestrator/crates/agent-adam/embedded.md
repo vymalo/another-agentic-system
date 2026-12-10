@@ -52,7 +52,7 @@ How it maps the port onto the engine:
   file ids (`SayPart`, ADR 0128), the picked model (`Say::with_model`) and the signer's statement. Then the client
   follows the run's events (`Engine::events`) until the run ends or waits. A message sent again under its id reaches
   the run it started, so `find_task_by_message` answers `None`.
-* **A steer** (`SendRequest.steer`) is `Engine::steer` of the named task. The card lists `steer/v1`. The answer is
+* **A steer** (`SendRequest.steer`) is `Engine::steer` of the named task. The card lists `steer/v1`. It carries the message's data and file ids as a new message does, and the running task reads them at its next step. The answer is
   one envelope, the run's state, and the dispatcher reads it as taken while the run works. A run that has ended
   refuses it (`Rejected`), and the dispatcher sends the message after the turn.
 * **The envelopes** have the keys [`orch-a2a-mapping`](../a2a-mapping/README.md) gives an A2A agent's. A thread's
@@ -83,6 +83,7 @@ How it maps the port onto the engine:
   none, and the run keeps the statement of its first message.
 * **`resubscribe`** follows a run that has not ended; **`get_task`** and **`cancel`** answer the run's state as a
   snapshot (a run that has ended is `NotCancelable`).
+* **Parts the card does not take**: the client applies `orch_ports::parts_refusal` to the card it lists, as the A2A adapter does to a remote card. A file needs `with_input_modes` to list its type (which also lists `file-refs/v1`), and a data part needs its type there too; else the message is `Unsupported` before the engine is asked, on a send and on a steer. Without it the engine would read a file its agent cannot use as a line of text.
 * **Refused, never dropped**: a file by link (`attachments`), an access tier, a release, a UI action. Also a child
   session, a reasoning effort and a model the card does not list. The client never passes on a failed run's words
   (the engine's `error`). It maps an engine error by its class, with fixed words. A shut-down engine is

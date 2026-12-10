@@ -260,6 +260,38 @@ impl AgentCardInfo {
     }
 }
 
+/// Why a card does not take a message's typed parts (ADR 0128, `file-refs/v1`), or `None` when it
+/// takes them all. One rule for every place that asks: the A2A adapter before it sends, the
+/// embedded engine's client before it sends, and the application before it writes a message to a
+/// running job. The words name the rule and never a file, an id or a type of the person's.
+///
+/// - every file's type must be listed in `input_modes`, and the card must list `file-refs/v1`;
+/// - every data part's type must be listed too, but the answer to a question set
+///   ([`QUESTIONS_ANSWER_MEDIA_TYPE`](orch_core::QUESTIONS_ANSWER_MEDIA_TYPE)), which a card that
+///   lists `questions/v1` takes whatever its input modes.
+pub fn parts_refusal<'a, S: AsRef<str>>(
+    input_modes: &[S],
+    extensions: &BTreeSet<KnownExtension>,
+    files: impl IntoIterator<Item = &'a str>,
+    data: impl IntoIterator<Item = &'a str>,
+) -> Option<&'static str> {
+    let mut files = files.into_iter().peekable();
+    if files.peek().is_some() && !extensions.contains(&KnownExtension::FileRefs) {
+        return Some("the agent does not list file-refs/v1");
+    }
+    if files.any(|media_type| !lists_media_type(input_modes, media_type)) {
+        return Some("the agent's input modes do not list the type of a file");
+    }
+    let takes_answers = extensions.contains(&KnownExtension::Questions);
+    if data.into_iter().any(|media_type| {
+        !(lists_media_type(input_modes, media_type)
+            || takes_answers && media_type == orch_core::QUESTIONS_ANSWER_MEDIA_TYPE)
+    }) {
+        return Some("the agent's input modes do not list the type of a data part");
+    }
+    None
+}
+
 /// Whether `modes` list `media_type`: the type itself, its `type/*` or `*/*`. Case and the
 /// parameters after a `;` are ignored on both sides. An empty list accepts nothing, and so does a
 /// `media_type` that is not `type/subtype`.

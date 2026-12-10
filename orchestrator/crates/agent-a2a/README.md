@@ -52,7 +52,7 @@ The live card decides, for every message (ADR 0008). Each part's type must be in
 `*/*`), and a file needs the card to list `file-refs/v1` too. Else the adapter refuses the whole message with `AgentError::Unsupported`
 (class `unsupported`) and sends nothing. It refuses a message that is not text the same way. The rules are the same on
 the compact wire: the parts ride in the input's `message.parts`, which `a2a.cstack` carries as A2A JSON.
-`FILE_REF_MEDIA_TYPE` names the type. Logs carry counts only. The contract is `docs/api/file-refs-v1.md`.
+The check is `orch_ports::parts_refusal`, shared with the embedded engine's client and with the application's intake of a message to a running job. `FILE_REF_MEDIA_TYPE` names the type. Logs carry counts only. The contract is `docs/api/file-refs-v1.md`.
 
 One part needs no input mode: the answer to a question set (`application/vnd.vymalo.questions-answer+json`). A card that lists
 `questions/v1` takes it, as `docs/api/questions-v1/2-answers-and-helpers.md` says. A card that does not list the extension is refused it.

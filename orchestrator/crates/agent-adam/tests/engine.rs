@@ -73,6 +73,14 @@ struct World {
 
 impl World {
     async fn new(build: impl FnOnce(EngineBuilder) -> EngineBuilder) -> Self {
+        Self::taking(build, &[]).await
+    }
+
+    /// A world whose card lists `input_modes`: the types of file it takes (`file-refs/v1`).
+    async fn taking(
+        build: impl FnOnce(EngineBuilder) -> EngineBuilder,
+        input_modes: &[&str],
+    ) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let store: DynStore = Arc::new(SqliteStore::open(dir.path().join("agent.sqlite")).unwrap());
         let mock = Arc::new(MockModel::new());
@@ -88,6 +96,11 @@ impl World {
         let client = EngineAgentClient::new(engine, NAME)
             .with_description("adam, on this device")
             .with_models(&profiles(), "m");
+        let client = if input_modes.is_empty() {
+            client
+        } else {
+            client.with_input_modes(input_modes.iter().map(|mode| (*mode).to_owned()).collect())
+        };
         Self {
             _dir: dir,
             mock,
@@ -492,4 +505,108 @@ async fn what_the_agent_does_not_take_is_refused_never_dropped() {
         world.mock.requests().is_empty(),
         "nothing reached the model"
     );
+}
+
+/// A tool that does not answer until the test lets it, so the run is working while a message is
+/// steered into it.
+struct Held {
+    reached: tokio::sync::Notify,
+    release: tokio::sync::Notify,
+}
+
+#[async_trait]
+impl HostTools for Held {
+    async fn call(&self, _: HostToolCall) -> HostToolOutcome {
+        self.reached.notify_one();
+        self.release.notified().await;
+        HostToolOutcome::Text("done".to_owned())
+    }
+}
+
+fn photo(file_id: &str) -> orch_ports::SendFile {
+    orch_ports::SendFile {
+        file_id: file_id.parse().unwrap(),
+        media_type: "image/png".to_owned(),
+        size: 2048,
+        filename: Some("shot.png".to_owned()),
+    }
+}
+
+const PHOTO_ID: &str = "file-0190c0de-0000-7000-8000-000000000001-0000000000000000000000000000000000000000000000000000000000000001";
+
+/// A steer carries the message's file into the running task, which reads it at its next step:
+/// the model's next request holds the file's id, and the card said it takes the type.
+#[tokio::test]
+async fn a_steer_carries_its_files_into_the_running_task() {
+    let held = Arc::new(Held {
+        reached: tokio::sync::Notify::new(),
+        release: tokio::sync::Notify::new(),
+    });
+    let world = World::taking(
+        |b| {
+            b.tools(host_tools(
+                [HostToolSpec {
+                    name: "wait".to_owned(),
+                    description: "Waits.".to_owned(),
+                    parameters: json!({"type": "object"}),
+                }],
+                held.clone(),
+            ))
+        },
+        &["image/*"],
+    )
+    .await;
+    world
+        .mock
+        .push_response(ModelResponse::tool_calls(vec![ToolCall::new(
+            "call-1",
+            "wait",
+            json!({}),
+        )]));
+    world.mock.push_response(ModelResponse::text("seen"));
+    let first = world.request("m-1", None, "start");
+    let mut stream = world.client.send_stream(first).await.unwrap();
+    let task = stream.next().await.unwrap().unwrap().task_id;
+    held.reached.notified().await;
+    let mut steer = world.request("m-2", None, "and this picture");
+    // the run the first send started is the task the steer names
+    steer.steer = true;
+    steer.task_id = Some(task);
+    steer.files = vec![photo(PHOTO_ID)];
+    let answer = world.send(steer).await;
+    assert_eq!(last_state(&answer), Some(AgentTaskState::Working));
+    held.release.notify_one();
+    tokio::time::timeout(WAIT, stream.collect::<Vec<_>>())
+        .await
+        .expect("the run ended");
+    let requests = world.mock.requests();
+    assert_eq!(requests.len(), 2, "the run took one more step");
+    let last = format!("{:?}", requests[1].messages.last().unwrap());
+    assert!(last.contains("and this picture"), "{last}");
+    assert!(
+        last.contains(PHOTO_ID),
+        "the file reached the model: {last}"
+    );
+}
+
+/// An agent that takes no files, or not this type, is sent none: the message is refused before the
+/// engine is asked, for a steer as for a first message, and never read without the file.
+#[tokio::test]
+async fn a_message_with_a_file_the_card_does_not_take_is_refused_before_the_engine() {
+    for modes in [&[][..], &["application/pdf"][..]] {
+        let world = World::taking(|b| b, modes).await;
+        for steer in [false, true] {
+            let mut req = world.request("m-1", None, "look");
+            req.steer = steer;
+            req.task_id = steer.then(|| "run".to_owned());
+            req.files = vec![photo(PHOTO_ID)];
+            let refused = world.client.send_stream(req).await.err().expect("refused");
+            assert!(matches!(refused, AgentError::Unsupported(_)), "{refused:?}");
+            assert!(!format!("{refused}").contains(PHOTO_ID), "{refused}");
+        }
+        assert!(
+            world.mock.requests().is_empty(),
+            "nothing reached the model"
+        );
+    }
 }

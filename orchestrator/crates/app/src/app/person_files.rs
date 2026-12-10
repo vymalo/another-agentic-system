@@ -18,7 +18,7 @@ use bytes::Bytes;
 use orch_core::{EventBody, MessagePart, ThreadId, UserId, check_parts};
 use orch_ports::{
     AccountSegment, ArtifactError, ArtifactMeta, FileId, PersonFileKey, PersonFiles, Ports,
-    ThreadStore,
+    ThreadStore, parts_refusal,
 };
 
 use super::{App, AttachmentRefusal};
@@ -130,6 +130,47 @@ impl<P: Ports> App<P> {
             }
         }
         Ok(())
+    }
+
+    /// Whether the live card of the thread's agent takes `parts`, read **now** (never cached,
+    /// ADR 0008): the types of its input modes and `file-refs/v1`, by the one rule the adapters
+    /// send under ([`parts_refusal`]). Called for a message to a thread whose job runs, which the
+    /// agent would otherwise refuse only after the turn.
+    ///
+    /// # Errors
+    /// [`AppError::Unprocessable`] naming the rule, never a file or a type of the person's;
+    /// [`AppError::CardUnavailable`] when the card cannot be read (fail closed: a message is not
+    /// written on a guess). A thread whose agent the directory no longer lists passes: the
+    /// dispatcher says so when it sends.
+    pub(crate) async fn check_card_takes_parts(
+        &self,
+        thread: &orch_core::ThreadRecord,
+        parts: &[MessagePart],
+    ) -> Result<(), AppError> {
+        let agent = &thread.target.agent_id;
+        let Some(endpoint) = self
+            .dispatch_endpoint(&thread.owner, agent, thread.job.route.as_ref())
+            .await?
+        else {
+            return Ok(());
+        };
+        let Some(card) = self.live_card(&endpoint).await else {
+            return Err(AppError::CardUnavailable {
+                agent: agent.clone(),
+            });
+        };
+        let files = parts.iter().filter_map(|part| match part {
+            MessagePart::File { media_type, .. } => Some(media_type.as_str()),
+            MessagePart::Data { .. } => None,
+        });
+        let data = parts.iter().filter_map(|part| match part {
+            MessagePart::Data { media_type, .. } => Some(media_type.as_str()),
+            MessagePart::File { .. } => None,
+        });
+        match parts_refusal(&card.input_modes, &card.extensions, files, data) {
+            None => Ok(()),
+            Some(why) => Err(AppError::Unprocessable(why.to_owned())),
+        }
     }
 
     /// The file part for the caller's own file `file_id`, read from what the store keeps of it
