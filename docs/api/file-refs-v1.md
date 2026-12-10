@@ -1,6 +1,6 @@
 # A person's files by id (v1)
 
-- **Status:** ⚠️ partial · The orchestrator's A2A adapter and its client of the embedded engine send the parts, on a new message and on a steer, tested against the in-process fake agent and the engine (2026-12-10). No remote agent lists the extension yet. The application sends the parts of a message that the run route takes, behind `chat.parts`, which is on by default ([`message-parts-v1.md`](message-parts-v1.md)).
+- **Status:** ⚠️ partial · The orchestrator's A2A adapter and its client of the embedded engine send the parts, on a new message and on a steer. Both are tested against the in-process fake agent and the engine (2026-12-10). No remote agent lists the extension yet. The application sends the parts of a message that the run route takes, behind `chat.parts`, which is on by default ([`message-parts-v1.md`](message-parts-v1.md)).
 - **What it covers:** the data parts and the files of a person's message, on a new message and on a steer.
 - **Decided in:** [ADR 0128](../architecture/09-architecture-decisions.md), amended.
 - **Words:** MUST, SHOULD and MAY are used as in RFC 2119.
