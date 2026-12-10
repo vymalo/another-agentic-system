@@ -57,8 +57,6 @@ pub use usage::{DEFAULT_USAGE_RETENTION_MONTHS, UsageDrop, UsageSettings, UsageS
 use crate::dispatcher::FileLimits;
 use crate::provisioning::{PrivateProvisioning, Provisioning};
 use crate::sharing::{SharingCounters, SharingSettings};
-use crate::tool_servers::ToolServerInfo;
-use crate::user_tools::AuthorizeLocks;
 use crate::{
     Access, AgentDirectory, AppError, Denied, GateError, GateLayer, GateRules, Policy,
     PublicConfig, Requester, TaskSettings, check_catalog_schemas,
@@ -68,6 +66,7 @@ use clients::ClientCounters;
 use delete::DeleteCounters;
 use echo::EchoCounters;
 use history::HistoryCounters;
+use orch_user_tools::{AuthorizeLocks, ToolServerInfo};
 use usage::UsageCounters;
 
 /// Most events an export reads unless [`AppConfig::max_export_events`] says otherwise; a longer

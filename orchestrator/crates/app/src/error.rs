@@ -11,8 +11,8 @@ use crate::app::AttachmentRefusal;
 use crate::prompts::PromptRefusal;
 use crate::sharing::SharingMode;
 use crate::teams::TeamPresetRefusal;
-use crate::user_tools::UserToolRefusal;
 use orch_authz::Permission;
+use orch_user_tools::UserToolRefusal;
 
 /// Application failure. The API maps these to RFC 9457 problems by [`class`](Classify::class).
 ///
@@ -368,19 +368,7 @@ impl Classify for AppError {
             | AppError::OverCap { .. }
             | AppError::ThreadActive(_)
             | AppError::NotShared => ErrorClass::Rejected,
-            AppError::UserTool(refusal) => match refusal {
-                UserToolRefusal::Off | UserToolRefusal::NotFound => ErrorClass::NotFound,
-                UserToolRefusal::UrlRefused { .. } => ErrorClass::Invalid,
-                UserToolRefusal::TooMany { .. }
-                | UserToolRefusal::StaleRevision
-                | UserToolRefusal::NoCredentials
-                | UserToolRefusal::EgressRefused { .. }
-                | UserToolRefusal::NotReady { .. }
-                | UserToolRefusal::OAuthNotConfigured => ErrorClass::Rejected,
-                UserToolRefusal::CredentialsUnavailable
-                | UserToolRefusal::AuthorizationUnavailable => ErrorClass::Transient,
-                UserToolRefusal::Busy => ErrorClass::Conflict,
-            },
+            AppError::UserTool(refusal) => refusal.class(),
             AppError::Prompt(refusal) => match refusal {
                 PromptRefusal::NotFound => ErrorClass::NotFound,
                 PromptRefusal::Invalid(_) => ErrorClass::Invalid,
@@ -471,8 +459,7 @@ impl Classify for AppError {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use orch_core::ThreadState;
-
-    use crate::user_tools::OwnReason;
+    use orch_user_tools::OwnReason;
 
     use super::*;
 
@@ -647,19 +634,7 @@ mod tests {
                 | AppError::OverCap { .. }
                 | AppError::ThreadActive(_)
                 | AppError::NotShared => ErrorClass::Rejected,
-                AppError::UserTool(refusal) => match refusal {
-                    UserToolRefusal::Off | UserToolRefusal::NotFound => ErrorClass::NotFound,
-                    UserToolRefusal::UrlRefused { .. } => ErrorClass::Invalid,
-                    UserToolRefusal::TooMany { .. }
-                    | UserToolRefusal::StaleRevision
-                    | UserToolRefusal::NoCredentials
-                    | UserToolRefusal::EgressRefused { .. }
-                    | UserToolRefusal::NotReady { .. }
-                    | UserToolRefusal::OAuthNotConfigured => ErrorClass::Rejected,
-                    UserToolRefusal::CredentialsUnavailable
-                    | UserToolRefusal::AuthorizationUnavailable => ErrorClass::Transient,
-                    UserToolRefusal::Busy => ErrorClass::Conflict,
-                },
+                AppError::UserTool(refusal) => refusal.class(),
                 AppError::Prompt(refusal) => match refusal {
                     PromptRefusal::NotFound => ErrorClass::NotFound,
                     PromptRefusal::Invalid(_) => ErrorClass::Invalid,

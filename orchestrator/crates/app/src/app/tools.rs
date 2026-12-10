@@ -4,10 +4,9 @@ use orch_core::{
     AgentId, Input, MAX_ATTACHED_SERVERS, ThreadId, ThreadRecord, ToolsError, UserId, check_servers,
 };
 use orch_ports::Ports;
+use orch_user_tools::{ToolServerInfo, is_own_server_id};
 
 use super::{App, ApplyOutcome};
-use crate::tool_servers::ToolServerInfo;
-use crate::user_tools::is_own_server_id;
 use crate::{AppError, Permission, Requester};
 
 impl<P: Ports> App<P> {

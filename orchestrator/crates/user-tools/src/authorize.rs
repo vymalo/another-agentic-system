@@ -1,23 +1,26 @@
 //! Authorizing an `oauth2` server of a person's own, and the callback that finishes it (ADR 0046,
-//! slice 4c): [`App::authorize_user_tool_server`], [`App::finish_user_tool_authorization`] and the
-//! types they speak. The parent module's docs ("Authorizing an `oauth2` server") say how the two
-//! halves fit together and why the callback takes no person.
+//! slice 4c): [`UserToolService::authorize_user_tool_server`],
+//! [`UserToolService::finish_user_tool_authorization`] and the types they speak. The crate's docs
+//! ("Authorizing an `oauth2` server") say how the two halves fit together and why the callback takes
+//! no person.
 
-use orch_cell::Cell;
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
+use orch_cell::Cell;
 use orch_core::{Classify, Timestamp, UserId, report};
 use orch_ports::{
-    Clock, CredentialBroker, CredentialError, CredentialRef, OAuthState, PendingAuthorizationError,
-    PendingAuthorizations, Ports, StoreError, StoredServer, ToolSecret, UserAuth, UserToolPorts,
+    CredentialBroker, CredentialError, CredentialRef, OAuthState, PendingAuthorizationError,
+    PendingAuthorizations, StoreError, StoredServer, ToolSecret, UserAuth, UserToolPorts,
     UserToolServer, UserToolServerId, UserToolServerState, UserToolServerStore,
     UserToolServerStoreError,
 };
 
-use super::{EDIT_ATTEMPTS, UserToolRefusal, parse_id, same_grant, store_error};
-use crate::{App, AppError, Requester};
+use crate::EDIT_ATTEMPTS;
+use crate::host::{Person, UserToolHost};
+use crate::refusal::{UserToolError, UserToolRefusal};
+use crate::service::{UserToolService, parse_id, same_grant, store_error};
 
 /// The longest `code` a callback may carry, in bytes. Authorization codes are opaque and some
 /// authorization servers make them long (a signed token); the query of a request is bounded by the
@@ -129,7 +132,7 @@ impl AuthorizationOutcome {
     }
 }
 
-impl<P: Ports> App<P> {
+impl<H: UserToolHost> UserToolService<'_, H> {
     /// Starts the OAuth authorization of a server of the person's own
     /// (`POST /api/user-tool-servers/{id}/authorize`). Needs `tools.user.add`, a deployment that keeps
     /// credentials and has an address for the callback, and an `oauth2` server that is the person's.
@@ -146,23 +149,23 @@ impl<P: Ports> App<P> {
     /// that two authorizations of one server at once leave the later one completable.
     ///
     /// # Errors
-    /// [`UserToolRefusal::Off`]; [`AppError::Forbidden`] without the permission;
+    /// [`UserToolRefusal::Off`]; [`UserToolError::NotPermitted`] without the permission;
     /// [`UserToolRefusal::NoCredentials`]; [`UserToolRefusal::OAuthNotConfigured`];
     /// [`UserToolRefusal::NotFound`] for an id that is not the person's, a malformed one and a server
     /// of another kind; [`UserToolRefusal::EgressRefused`] when the guard stops a URL the broker was
-    /// to fetch; [`UserToolRefusal::AuthorizationUnavailable`]; [`AppError::Store`].
+    /// to fetch; [`UserToolRefusal::AuthorizationUnavailable`]; [`UserToolError::Store`].
     pub async fn authorize_user_tool_server(
         &self,
-        who: &impl Requester,
+        who: &Person<'_>,
         id: &str,
-    ) -> Result<StartedAuthorization, AppError> {
+    ) -> Result<StartedAuthorization, UserToolError> {
         let mode = self.enabled_user_tools()?;
         self.require_add_own(who)?;
         let id = parse_id(id)?;
         if !mode.keeps_credentials() {
             return Err(UserToolRefusal::NoCredentials.into());
         }
-        let Some(redirect) = self.user_tool_redirect() else {
+        let Some(redirect) = self.host.oauth_redirect() else {
             return Err(UserToolRefusal::OAuthNotConfigured.into());
         };
         let ports = self.user_tools();
@@ -178,7 +181,7 @@ impl<P: Ports> App<P> {
         // calls, and two interleaved left the broker with the flow of the later and the pending
         // store with the state of the earlier (both links invalid). Other processes are not
         // reached by this; that interleaving still fails closed and the person begins again.
-        let _one_at_a_time = self.authorize_locks.acquire(owner, &id).await;
+        let _one_at_a_time = self.host.authorize_locks().acquire(owner, &id).await;
         let start = ports
             .broker()
             .begin_oauth(owner, &id, redirect)
@@ -186,13 +189,7 @@ impl<P: Ports> App<P> {
             .map_err(|e| authorization_failure(&e))?;
         ports
             .pending()
-            .put(
-                &start.state,
-                owner,
-                &id,
-                start.expires_at,
-                self.ports().clock().now(),
-            )
+            .put(&start.state, owner, &id, start.expires_at, self.host.now())
             .await
             .map_err(pending_failure)?;
         Ok(StartedAuthorization {
@@ -203,7 +200,7 @@ impl<P: Ports> App<P> {
     }
 
     /// Finishes an authorization with what the browser brought back to the callback
-    /// (`GET /api/user-tool-servers/oauth/callback`). **No person is asked for**: see the module's
+    /// (`GET /api/user-tool-servers/oauth/callback`). **No person is asked for**: see the crate's
     /// docs. The sequence, whatever the outcome, spends the `state`:
     ///
     /// 1. the `state` is taken (once; an unknown, used, replaced or ended one is
@@ -250,11 +247,7 @@ impl<P: Ports> App<P> {
         else {
             return AuthorizationOutcome::InvalidLink;
         };
-        let pending = match ports
-            .pending()
-            .take(&state, self.ports().clock().now())
-            .await
-        {
+        let pending = match ports.pending().take(&state, self.host.now()).await {
             Ok(Some(pending)) => pending,
             Ok(None) => return AuthorizationOutcome::InvalidLink,
             Err(e) => {
@@ -414,7 +407,7 @@ fn issued_for_the_same(before: &UserToolServer, now: &UserToolServer) -> bool {
 /// A failure of the broker at the start of an authorization, as the application says it. A refusal of
 /// the egress guard is the person's to be told, as the guard's one public sentence; the cause of any
 /// other failure is logged by class and chain (the port promises neither holds a secret or a URL).
-fn authorization_failure(error: &CredentialError) -> AppError {
+fn authorization_failure(error: &CredentialError) -> UserToolError {
     if let Some(refusal) = error.egress_refusal() {
         return UserToolRefusal::EgressRefused {
             reason: refusal.public_reason(),
@@ -437,8 +430,8 @@ fn authorization_failure(error: &CredentialError) -> AppError {
 
 /// A failure of the pending authorizations' store, as the application says it: a storage failure, as
 /// every store's is.
-fn pending_failure(error: PendingAuthorizationError) -> AppError {
-    AppError::Store(StoreError::unavailable(error))
+fn pending_failure(error: PendingAuthorizationError) -> UserToolError {
+    UserToolError::Store(StoreError::unavailable(error))
 }
 
 // ------------------------------------------------------------------------------ one at a time
@@ -449,7 +442,7 @@ fn pending_failure(error: PendingAuthorizationError) -> AppError {
 /// authorizations that are running (bounded by the limiter of the route and the eight servers a
 /// person may hold).
 #[derive(Default)]
-pub(crate) struct AuthorizeLocks {
+pub struct AuthorizeLocks {
     table: Cell<HashMap<LockKey, Arc<tokio::sync::Mutex<()>>>>,
 }
 
@@ -458,7 +451,7 @@ type LockKey = (UserId, UserToolServerId);
 
 /// The lock of one `(person, server)`, held until it is dropped. Dropping the guard of a waiter that
 /// never got the lock (a cancelled call) forgets the key as well.
-pub(crate) struct AuthorizeGuard<'a> {
+pub struct AuthorizeGuard<'a> {
     locks: &'a AuthorizeLocks,
     key: LockKey,
     entry: Arc<tokio::sync::Mutex<()>>,
@@ -467,7 +460,7 @@ pub(crate) struct AuthorizeGuard<'a> {
 
 impl AuthorizeLocks {
     /// Waits for the lock of `(owner, server)`.
-    pub(crate) async fn acquire<'a>(
+    pub async fn acquire<'a>(
         &'a self,
         owner: &UserId,
         server: &UserToolServerId,

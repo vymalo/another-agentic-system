@@ -3843,6 +3843,7 @@ dependencies = [
  "orch-core",
  "orch-ports",
  "orch-thread-token",
+ "orch-user-tools",
  "orch-workers",
  "proptest",
  "secrecy",
@@ -4659,6 +4660,18 @@ dependencies = [
  "tower",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "orch-user-tools"
+version = "0.1.0"
+dependencies = [
+ "orch-cell",
+ "orch-core",
+ "orch-ports",
+ "thiserror",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

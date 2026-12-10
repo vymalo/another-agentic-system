@@ -23,7 +23,6 @@ mod sharing;
 mod tasks;
 mod teams;
 pub mod tier;
-mod tool_servers;
 mod user_tools;
 mod workers;
 
@@ -63,6 +62,11 @@ pub use orch_authz::{
     Access, AdmissionLimit, AgentScope, Denied, Permission, Policy, PolicyError, Requester,
     Resource, RoleGrant, Scope, built_in_roles,
 };
+pub use orch_user_tools::{
+    AddUserToolServer, AuthorizationOutcome, EditUserToolServer, MAX_CALLBACK_CODE_BYTES,
+    MAX_USER_SECRET_BYTES, OAuthCallback, OwnReason, OwnServers, OwnToolServer,
+    StartedAuthorization, THREAD_TOOLS_KEY, ToolServerInfo, UserToolRefusal,
+};
 pub use parts::{PartRequest, THREAD_PARTS_KEY};
 pub use pick::{THREAD_MODEL_KEY, THREAD_REASONING_KEY};
 pub use prompts::{EditPrompt, PromptRefusal, RenderPrompt, RenderedPrompt};
@@ -83,9 +87,3 @@ pub use tasks::{
 };
 pub use teams::TeamPresetRefusal;
 pub use tier::THREAD_TIER_KEY;
-pub use tool_servers::{THREAD_TOOLS_KEY, ToolServerInfo};
-pub use user_tools::{
-    AddUserToolServer, AuthorizationOutcome, EditUserToolServer, MAX_CALLBACK_CODE_BYTES,
-    MAX_USER_SECRET_BYTES, OAuthCallback, OwnReason, OwnServers, OwnToolServer,
-    StartedAuthorization, UserToolRefusal,
-};
