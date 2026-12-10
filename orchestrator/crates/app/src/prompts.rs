@@ -35,8 +35,8 @@ use orch_ports::{
 use serde_json::Value;
 
 use crate::app::App;
-use crate::authz::{Permission, Requester, Resource};
 use crate::error::AppError;
+use orch_authz::{Permission, Requester, Resource};
 
 /// How many times a save is tried with a new id when the id turns out to be taken.
 const ID_ATTEMPTS: usize = 4;

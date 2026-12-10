@@ -2,7 +2,9 @@
 
 The orchestrator application: the thread service (`App`), the durable
 outbox `Dispatcher` and the `InboxWorker` that applies timers and stored
-reports, written against the ports only.
+reports, written against the ports only. Roles, permissions and the `Policy` live in
+[`orch-authz`](../authz/README.md); this crate re-exports them (`orch_app::Policy`, `Permission`, `Requester`, and
+the rest), so the old paths still compile.
 
 ## Where it sits
 
