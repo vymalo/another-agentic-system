@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::access_tier::AccessTier;
+use crate::approvals::ToolApprovalAsked;
 use crate::child_sessions::SessionNews;
 use crate::event::{FileRef, MessagePurpose};
 use crate::questions::QuestionsAskedData;
@@ -235,4 +236,9 @@ pub enum AgentUpdate {
     /// ([`QuestionsAskedData::from_value`]). The core checks it again and logs it as
     /// `questions_asked`; it moves nothing (the status that follows blocks the thread).
     QuestionsAsked(QuestionsAskedData),
+    /// An agent holds a tool call until the person decides (`approvals/v1`, ADR 0135), through the
+    /// adapter's read ([`ToolApprovalAsked::from_value`]). The core checks it again and logs it as
+    /// `tool_approval_asked`; it moves nothing (the status that follows blocks the thread). The
+    /// adapter's key is `a2a:<run>:approval:<call_id>`, so a resubscribe logs the ask once.
+    ToolApprovalAsked(ToolApprovalAsked),
 }

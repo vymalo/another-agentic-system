@@ -103,6 +103,7 @@ fn kinds(envs: &[AgentEnvelope]) -> Vec<String> {
             Some(AgentUpdate::ChildSessionsRejected(_)) => "sessions-rejected".to_owned(),
             Some(AgentUpdate::TrustedRequest(_)) => "trusted".to_owned(),
             Some(AgentUpdate::QuestionsAsked(_)) => "questions".to_owned(),
+            Some(AgentUpdate::ToolApprovalAsked(_)) => "approval".to_owned(),
             Some(AgentUpdate::File { name, .. }) => format!("file:{name}"),
             Some(AgentUpdate::FileUploaded { name, .. }) => format!("upload:{name}"),
             Some(AgentUpdate::FileKept { name, .. } | AgentUpdate::FileRefused { name, .. }) => {

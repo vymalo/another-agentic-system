@@ -107,6 +107,13 @@ pub const CHILD_THREAD_KEY: &str = "vymalo.childThread";
 /// Metadata member of a session's `SUBAGENT_STARTED`: the session's id, the agent's own.
 pub const SESSION_KEY: &str = "vymalo.session";
 
+/// `CUSTOM` name of a tool call that waits for the person's yes (`vymalo.approval`, `approvals/v1`,
+/// ADR 0135): the value is the `tool_approval_asked` event's data (`{callId, tool, question,
+/// arguments?, argumentsCut}`) plus `at`. One event for one ask, said inside a run, in the agent's
+/// invocation. Every text of it is the agent's (untrusted text), and `argumentsCut: true` says the
+/// arguments are not what runs: a client then disables Allow or says so. The answer is not
+/// projected yet.
+pub const CUSTOM_APPROVAL: &str = "vymalo.approval";
 /// `CUSTOM` name of the tokens of one model call (`vymalo.usage`, ADR 0056): the value is the
 /// `model_usage` event's data (`{job, agent, task, call, path, provider?, model, inputTokens,
 /// outputTokens, totalTokens, reasoningTokens?, cachedInputTokens?, cacheWriteInputTokens?,
