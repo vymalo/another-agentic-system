@@ -34,6 +34,25 @@ import { rest } from "./rpc";
 
 const DIR = "e2e/__screens__";
 
+/**
+ * The instant the dates in a still read: noon UTC, so the day is the same in every zone a runner may have. A screen that
+ * shows a date the run made (a hit's day, the current month) would otherwise change its text, and its width, every day.
+ */
+const PINNED_AT = "2026-12-03T12:00:00.000Z";
+
+/** Rewrites the `at` of every message hit that `searchThreads` answers to {@link PINNED_AT}; the rest of the answer is untouched. */
+async function pinSearchDates(page: Page) {
+  await page.route("**/rpc/procedure.searchThreads", async (route) => {
+    const response = await route.fetch();
+    if (!response.ok()) return route.fulfill({ response });
+    const body = await response.json();
+    for (const thread of body.results ?? []) {
+      for (const hit of thread.hits ?? []) if (hit.at !== undefined) hit.at = PINNED_AT;
+    }
+    return route.fulfill({ response, json: body });
+  });
+}
+
 // each color scheme of each device starts from an empty mock, so its sidebar holds the threads of
 // its own scenarios, as many in the dark shots as in the light ones (a doc shows the pair)
 async function resetMock() {
@@ -636,6 +655,8 @@ for (const scheme of ["light", "dark"] as const) {
       await context.addCookies([
         { name: "mock-registry", value: session, url: "http://127.0.0.1:3000" },
       ]);
+      // the page names the current UTC month: pin the browser's clock, so the still is of the same month on every run
+      await page.clock.setFixedTime(PINNED_AT);
       await page.goto("/usage");
       await expect(page.getByRole("region", { name: "Total" })).toContainText("At least");
       await shot(page, "usage-page");
@@ -1439,6 +1460,7 @@ for (const scheme of ["light", "dark"] as const) {
       });
       expect(archive.ok).toBe(true);
 
+      await pinSearchDates(page);
       await page.goto("/");
       await expect(agentPicker(page)).toBeVisible();
       await openThreadList(page);
@@ -1446,6 +1468,8 @@ for (const scheme of ["light", "dark"] as const) {
       await box.fill("plan");
       await expect(page.getByRole("option").first()).toBeVisible();
       await expect(page.locator("mark").first()).toBeVisible();
+      // the hits show the pinned day, not the day of the run
+      await expect(page.getByRole("option").getByText("Dec 3").first()).toBeVisible();
       await animationsDone(page);
       await shot(page, "search");
 
