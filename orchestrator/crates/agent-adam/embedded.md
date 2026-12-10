@@ -71,17 +71,18 @@ How it maps the port onto the engine:
 | the run waits on a hook's approval (`RunInfo::approval`, `EngineEvent::ApprovalAsked`) | `ToolApprovalAsked`, before the `input_required` status, once for each call id | `Task("a2a:<run>:approval:<call id>")` |
 | the run waits on a `questions/v1` set (`RunInfo::questions`, `EngineEvent::QuestionsAsked`) | `QuestionsAsked`, before the `input_required` status, once for each `askId` | `Task("a2a:<run>:questions:<ask id>")` |
 
-* **Approvals (`approvals/v1`, ADR 0135).** A run that awaits a hook's approval (`RunState::AwaitingApproval`) is
-  `input_required`, its words the hook's question, and the card lists the extension. Before that status the adapter says the
-  call as `ToolApprovalAsked` (`RunInfo::approval`), once per call id, under `Task("a2a:<run>:approval:<call id>")`: the
-  call, the tool, the question, the arguments as the engine shows them, and `run`. `arguments_cut` is true when the engine
-  cut them (a string of exactly 512 characters ending in `…`, or the input replaced by `{"_cut": true, "bytes": n}`)
-  **and when none are shown**: the engine sends none both for a call with no arguments and for a run whose steps carry no
-  input, and nothing tells the two apart, so the ask never claims what it cannot show. A `get_task` snapshot holds the
-  ask too. The answer is `SendContent::Approval`, which the adapter gives to `Engine::approve` by the call's id, typed: it
-  names the task, or it is `Rejected`. A retry is delivered already: `NotAwaitingApproval` with no other call awaited, or a
-  run that has ended, follows the run and runs nothing. An answer for another call is `Rejected`, and the run keeps
-  waiting. A helper's or a schedule's ask is read by adam as a denial, so nothing parks and nothing is asked.
+* **Approvals (`approvals/v1`, ADR 0135).** The card lists the extension. A run that awaits a hook's approval
+  (`RunState::AwaitingApproval`) is `input_required`, and its words are the hook's question. Before that status the
+  adapter says the call as `ToolApprovalAsked` (`RunInfo::approval`), once per call id, under
+  `Task("a2a:<run>:approval:<call id>")`. The ask holds the call, the tool, the question, the arguments as the engine
+  shows them, and `run`. `arguments_cut` is true when the engine cut them: a string of exactly 512 characters ending in
+  `…`, or the input replaced by `{"_cut": true, "bytes": n}`. It is also true when none are shown. The engine sends none
+  for a call with no arguments. It sends none for a run whose steps carry no input either, and nothing tells the two apart. So the
+  ask never claims what it cannot show. A `get_task` snapshot holds the ask too.
+  The answer is `SendContent::Approval`. The adapter gives it to `Engine::approve` by the call's id, typed. It must
+  name the task, or it is `Rejected`. A retry counts as delivered: `NotAwaitingApproval` with no other call awaited, or
+  a run that has ended, follows the run and runs nothing. An answer for another call is `Rejected`, and the run keeps
+  waiting. A helper's or a schedule's ask is read by adam as a denial, so nothing parks.
 * **Questions (`questions/v1`).** The card lists the extension. The adapter reads a set with
   `QuestionsAskedData::from_value`, as for an A2A agent. A `get_task` snapshot of a waiting run holds it too.
   The answer is the one data part of the answer's media type in a message with a `task_id`. The adapter gives it to

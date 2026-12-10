@@ -76,7 +76,7 @@ tokio::spawn(async move { agents.run(stop).await });
     ADR 0072) is `Unsupported`: a local agent's card lists no extension.
   * A message that names an access tier (`SendRequest.tier`, ADR 0061) is `Unsupported`. The card of a local agent
     lists no tier, so the message would run under the agent's own default, and a tier is never dropped.
-  * A steer (`SendRequest.steer`, `steer/v1`, ADR 0036) is `Unsupported`: the card of a local agent lists no
+  * A steer (`SendRequest.steer`, `steer/v1`, ADR 0036) is `Unsupported`. The card of a local agent lists no
     extension, since the only local kind, `echo`, ends in one step without reading its inbox. The dispatcher keeps
     the message and delivers it after the turn.
 * **`resubscribe`** works while the task is not finished, from any process; a finished or unknown task is
@@ -121,7 +121,7 @@ The crate reads no environment variable (adam-rs's `PgNotify` would read `NOTIFY
   thread. A cancel ends a waiting run, and a steer into it then fails. An unlisted effort, an unknown model and a
   release fail, and nothing reaches the model.
 * `tests/questions.rs` (`embedded`): a `questions/v1` round trip, a refused answer with its code, and Not now.
-* `tests/approvals.rs` (`embedded`): a hook holds a call; the ask is data before the pause, once; Allow runs it once, a resend runs nothing, a refusal needs no reason; cut or missing arguments are flagged.
+* `tests/approvals.rs` (`embedded`): a hook holds a call. The ask is data before the pause, once. Allow runs the call once, and a resend runs nothing. A refusal needs no reason. Cut or missing arguments are flagged.
   A fast run that ends early still says its answer, read from the store.
 * `tests/parity.rs` (`server`): one echo run through the in-process client, and one through the A2A HTTP adapter.
   Both reach the same in-memory runtime, which `adam-a2a` serves. The envelopes are equal, with the task, context
