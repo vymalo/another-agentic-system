@@ -37,7 +37,6 @@ use super::gate::{GateVars, NO_CI_SURFACE, parse_gate};
 use super::hosts::{parse_allowed_hosts, parse_allowed_origins, parse_public_url};
 use super::mcp::{mcp_user_rule, parse_mcp_tokens};
 use super::models::{ModelsSettings, model_settings};
-#[cfg(feature = "surface-thread-tools")]
 use super::person::PersonSettings;
 #[cfg(not(feature = "registry-platform"))]
 use super::registry::refuse_registry;
@@ -50,6 +49,7 @@ use super::settings::{
     AgentTlsFiles, AgentVerifySettings, InternalSettings, LogFormat, McpSettings,
 };
 use super::surface::{Surface, default_surfaces, parse_surfaces};
+#[cfg(feature = "surface-thread-tools")]
 use super::thread_tools::{ThreadToolsVars, thread_tools};
 use super::values::{ask_limits, flag, number};
 use super::webhook::Resolved;
@@ -985,12 +985,13 @@ impl Config {
         if let Some(artifacts) = self.artifacts.as_ref() {
             app.downloads = artifacts.downloads;
         }
-        // Where the browser comes back to after a person authorizes a server of their own (ADR 0046,
-        // slice 4c): present only while the feature is on, and used only where credentials are kept.
+        // Which claims an agent may be told about the person (ADR 0064).
         app.identity = self
             .person
             .as_ref()
             .map(|person| orch_app::IdentitySettings::new(person.policy.clone()));
+        // Where the browser comes back to after a person authorizes a server of their own (ADR 0046,
+        // slice 4c): present only while the feature is on, and used only where credentials are kept.
         app.user_tool_redirect = self
             .user_tools
             .as_ref()
