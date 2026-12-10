@@ -15,6 +15,7 @@ orch-ports.workspace = true
 orch-authz.workspace = true
 orch-workers.workspace = true
 orch-user-tools.workspace = true
+orch-schedules.workspace = true
 orch-thread-token.workspace = true
 async-trait.workspace = true
 bytes.workspace = true

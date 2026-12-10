@@ -11,6 +11,10 @@ People's own MCP servers live in [`orch-user-tools`](../user-tools/README.md). T
 authorize logic, `UserToolRefusal` and `ToolServerInfo`. `App` is their `UserToolHost` in `src/user_tools.rs`. It decides
 who holds `tools.user.add` and maps their errors to `AppError`. The types are still re-exported (`orch_app::AddUserToolServer`,
 `UserToolRefusal`, `ToolServerInfo`, and the rest).
+A person's schedules live in [`orch-schedules`](../schedules/README.md). That covers the request types, the timetable
+checks and the make, list, get and delete logic, with the schedules an agent keeps. `App` is its `ScheduleHost` in
+`src/schedules.rs`. It decides the person's rights, fires a schedule into a thread and maps the errors to `AppError`.
+`NewSchedule` and `TimetableInput` are still re-exported.
 
 ## Where it sits
 

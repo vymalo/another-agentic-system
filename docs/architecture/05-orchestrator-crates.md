@@ -20,12 +20,13 @@ Each node is a group of crates, and an arrow means "depends on".
 ```mermaid
 flowchart TB
   accTitle: Component view: groups of crates in the orchestrator server
-  accDescr: The binary depends on the surfaces, the app and the adapters. Surfaces and the app depend on the ports. The app depends on the authorization, workers and user-tools crates, which depend on the ports. The ports depend on the core. Adapters implement the ports. The AG-UI projection depends on the core.
+  accDescr: The binary depends on the surfaces, the app and the adapters. Surfaces and the app depend on the ports. The app depends on the authorization, workers, user-tools and schedules crates, which depend on the ports. The ports depend on the core. Adapters implement the ports. The AG-UI projection depends on the core.
   bin["orchestrator<br/>[Binary]<br/>Chooses every implementation"]
   surf["Surfaces and auth<br/>[10 crates]<br/>HTTP edge, protocols, identity"]
   app["orch-app<br/>[Crate]<br/>Thread service, dispatcher, inbox worker"]
   workers["orch-workers<br/>[Crate]<br/>Schedule, sweep and purge loops"]
   usertools["orch-user-tools<br/>[Crate]<br/>People's own MCP servers"]
+  schedules["orch-schedules<br/>[Crate]<br/>A person's schedules"]
   authz["orch-authz<br/>[Crate]<br/>Roles, permissions, policy"]
   proj["AG-UI projection<br/>[2 crates]<br/>Event log to AG-UI frames"]
   ports["orch-ports and orch-window<br/>[2 crates]<br/>One trait per boundary"]
@@ -39,8 +40,10 @@ flowchart TB
   app --> authz
   app --> workers
   app --> usertools
+  app --> schedules
   workers --> ports
   usertools --> ports
+  schedules --> ports
   app --> ports
   authz --> ports
   adapt -->|implement| ports
@@ -78,9 +81,10 @@ These crates do no I/O. The core also has no async code, so the compiler enforce
 
 | Crate | What it is | Port |
 |---|---|---|
-| `orch-app` | The thread service `App` (transition and commit loop), the outbox `Dispatcher` and the `InboxWorker`. It implements the traits of `orch-workers` and `UserToolHost` of `orch-user-tools`. Authorization moved to `orch-authz`; `orch-app` re-exports its types. | Uses the ports only; implements none of the adapters. |
+| `orch-app` | The thread service `App` (transition and commit loop), the outbox `Dispatcher` and the `InboxWorker`. It implements the traits of `orch-workers` and `UserToolHost` of `orch-user-tools` and `ScheduleHost` of `orch-schedules`. Authorization moved to `orch-authz`; `orch-app` re-exports its types. | Uses the ports only; implements none of the adapters. |
 | `orch-workers` | The background loops: the schedule worker, the thread and usage retention sweeps and the file purge. Each is generic over one narrow trait (`ScheduleFirer`, `IdleSweep`, `UsageSweep`, `FilePurge`) that `orch-app` implements; the firing and erasing logic stays in `App`. Depends on `orch-core` and `orch-ports`, not on `orch-app`. | None; the four traits are its seams. |
 | `orch-user-tools` | People's own MCP servers: the add, edit, delete and list logic, the credential and OAuth authorization flow, the request types and `UserToolRefusal`. It is written against one narrow trait, `UserToolHost`, that `orch-app` implements; who may add a server stays in `App`. Depends on `orch-core`, `orch-ports` and `orch-cell`, not on `orch-app`. | None; `UserToolHost` is its seam. |
+| `orch-schedules` | A person's schedules: the request types, the checks on a timetable, and making, listing, reading and deleting a schedule, including the schedules an agent keeps. It is written against one narrow trait, `ScheduleHost`, that `orch-app` implements; the rights of the person and the firing of a schedule into a thread stay in `App`. Depends on `orch-core` and `orch-ports`, not on `orch-app`. | None; `ScheduleHost` is its seam. |
 | `orch-authz` | Roles, permissions, scopes and the policy that answers whether a person may do this to that. Pure: no I/O, no clock; depends on `orch-core` and `orch-ports` types only. | None; the `Requester` trait is its only seam. |
 
 ## Surfaces and authentication
