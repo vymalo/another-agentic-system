@@ -254,6 +254,7 @@ fn one_line_id(member: &str, value: &str) -> Result<(), ToolApprovalRefused> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use serde_json::json;
 
