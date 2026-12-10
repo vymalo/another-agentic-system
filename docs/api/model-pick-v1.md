@@ -28,11 +28,15 @@ An adam agent leaves its **own** model out of `choices`, so a client cannot name
 
 - `defaultModel`: the alias of the agent's own model. It is **not** a choice and **never a pick**: a message that means it names no model, and one that names it is still `422 model_not_offered`. It is not `default`, which stays one of the `choices` (a `default` that is no choice makes the listing malformed).
 - `defaultEfforts`: the levels the own model takes, in the card's order.
-- `efforts` beside a choice's `id`: the levels that model takes.
+- `efforts` beside a choice's `id`: the levels that model takes. `[]` says it takes none. Leaving it out says the agent's own levels stand for it.
 
 A member that is badly formed is read as absent and never spoils the card. `GET /api/agents` lists them in the agent's `pick`: `defaultModel`, `defaultEfforts`, and `efforts` on each `models` item, each omitted when the card lists none.
 
-**The effort of a picked model.** A message that picks a model whose choice lists `efforts` may name only one of those levels (else `422 reasoning_not_offered` with `offered` the model's levels). A pick of a model that lists none, and a message that picks no model, are checked against `reasoning/v1` as before. `reasoning/v1` must still be listed for a level to be sent at all.
+**The effort of a picked model.** A message that picks a model whose choice lists `efforts` may name only one of those levels (else `422 reasoning_not_offered` with `offered` the model's levels). A choice with `"efforts": []` takes **no** level: a message that picks it and names one is refused the same way, with `offered: []`. A pick of a model whose choice has no `efforts` member is checked against `reasoning/v1` as before. So is a message that picks no model. An orchestrator that predates `[]` reads it as no member. `reasoning/v1` must still be listed for a level to be sent at all.
+
+**`efforts: []` on `reasoning/v1`.** It means the agent's own model takes no level, while `reasoning/v1` is still listed. A level that a picked model's choice lists then stands, because the picked model is the one that answers. A level for a model that lists none is refused with `offered: []`. An agent whose own model lists none but whose choices list levels should list `reasoning/v1` with `efforts: []`, and no `default`.
+
+**A level is carried or refused, never dropped.** Say the card does not list `reasoning/v1`, or lists it badly. A message that names a level then gets `422 reasoning_not_offered`, even when the picked model lists that level. The extension is the only way the level reaches the agent. The message says that the agent cannot take a level because its card does not list `reasoning/v1`, and `offered` is empty.
 
 ## The message
 
@@ -48,6 +52,7 @@ The URI is activated in `A2A-Extensions` and `message.extensions`; `message.meta
 |---|---|
 | the live card lists no `model-pick/v1`, or the id is not in `choices` | `422 model_not_offered` with `offered: [ids]` (empty when not listed); nothing is written |
 | the effort is not in the card's `reasoning/v1` `efforts`, or the card lists none | `422 reasoning_not_offered` with `offered: [levels]` |
+| the card does not list `reasoning/v1`, so a level cannot be delivered | `422 reasoning_not_offered` with `offered: []` |
 | the card cannot be read to check it | `503` + `Retry-After`; nothing is written |
 | the agent answers `InvalidParams`, or its card no longer offers the pick at the send | the message is undelivered (`AgentError::Unsupported`, never retried), with the agent's reason; never sent without the pick |
 

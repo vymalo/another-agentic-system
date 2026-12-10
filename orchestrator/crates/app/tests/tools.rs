@@ -173,6 +173,64 @@ async fn a_new_thread_of_an_agent_starts_with_the_servers_attached_by_default() 
     );
 }
 
+/// Web search for every agent (`defaultFor: ["*"]`); `repos`, offered to `coder` only, says `*` too.
+fn with_defaults_for_every_agent(w: &World) -> Arc<TestApp> {
+    w.app_with(AppConfig {
+        stream_poll: Duration::from_millis(100),
+        tool_servers: vec![
+            ToolServerInfo {
+                default_for: vec![AgentId::new("*")],
+                ..websearch()
+            },
+            docs(),
+            ToolServerInfo {
+                default_for: vec![AgentId::new("*")],
+                ..repos()
+            },
+        ],
+        ..AppConfig::default()
+    })
+}
+
+#[tokio::test]
+async fn a_server_attached_by_default_for_every_agent_reaches_each_agents_new_thread_within_its_agents()
+ {
+    let w = World::new();
+    let app = with_defaults_for_every_agent(&w);
+    // an agent the file never named gets it too; `repos` is bounded by its `agents`
+    let plain = create_with(&app, &alice(), "plain", &[]).await.unwrap();
+    assert_eq!(plain.job.tools, ids(&["websearch"]));
+    let coder = create_with(&app, &alice(), "coder", &[]).await.unwrap();
+    assert_eq!(coder.job.tools, ids(&["repos", "websearch"]));
+    // the person detaches it like any other, and the detach stays
+    let thread = app.set_tools(&alice(), plain.id, Vec::new()).await.unwrap();
+    assert!(thread.job.tools.is_empty());
+    // naming it too is one set, the default once
+    let again = create_with(&app, &alice(), "plain", &["websearch"])
+        .await
+        .unwrap();
+    assert_eq!(again.job.tools, ids(&["websearch"]));
+}
+
+#[test]
+fn every_agent_is_eager_in_the_tools_it_lists_and_never_past_agents() {
+    let every = ToolServerInfo {
+        default_for: vec![AgentId::new("*")],
+        agents: Some(vec![AgentId::new("chat")]),
+        ..ToolServerInfo::new("websearch", "Web search")
+    };
+    assert!(every.attached_by_default(&AgentId::new("chat")));
+    assert!(!every.attached_by_default(&AgentId::new("a-kombi")));
+    let open = ToolServerInfo {
+        default_for: vec![AgentId::new("*")],
+        ..ToolServerInfo::new("websearch", "Web search")
+    };
+    assert!(open.attached_by_default(&AgentId::new("an-agent-that-appears-later")));
+    assert!(
+        !ToolServerInfo::new("websearch", "Web search").attached_by_default(&AgentId::new("chat"))
+    );
+}
+
 #[tokio::test]
 async fn a_server_attached_by_default_is_detached_like_any_other_and_stays_off() {
     let w = World::new();

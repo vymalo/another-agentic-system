@@ -17,7 +17,7 @@ platform has none by default either.
 
 | Key | Meaning |
 |---|---|
-| `forms` | The platform's agent form of each kind a person may make. Only `folder` is accepted today; `coder` needs the GitHub App flow, which is not built. The orchestrator sets `name`, `owner`, `account`, `suspend`, `title`, `description`, `tags`, `model` and the folder's `instructions.md`, so a form may not hold them. `agent.kind` must be the key's kind. |
+| `forms` | The platform's agent form of each kind a person may make. Only `folder` is accepted today; `coder` needs the GitHub App flow, which is not built. The orchestrator sets `name`, `owner`, `account`, `suspend`, `title`, `description`, `tags`, `model` and the folder's `instructions.md`, so a form may not hold them. `agent.kind` must be the key's kind. **Every form carries `idleTimeout`** ([ADR 0132](../../architecture/09-architecture-decisions.md)): a string of digits and `s`, `m` or `h` (`10m`), from `1m` to `24h`, the platform's own bounds for `spec.scaling.idleTimeout`. A form without it, or with another value, stops the process at start. The orchestrator passes it on unchanged, and a person's input never sets or removes it. |
 | `models` | The models a person may pick, 1 to 32, in the order the app lists them. Each has an `id` (1 to 64 of `a-z`, `0-9`, `.`, `_`, `-`, unique), a `label` (1 to 80 characters), and the platform's `endpoint` and `model` alias. |
 | `toolServers` | The ids of `toolServers` a person may give their agent, at most 64. Each is attached to every new thread of that agent. Absent: none. |
 | `limit` | Optional. The most cloud agents a person may have, by the tier the edge stamps. |
@@ -32,7 +32,7 @@ header lowers the platform's own limit and never raises it.
 ```yaml
 cloudAgents:
   forms:
-    folder: { agent: { kind: folder, files: {} }, audience: ['*'] }
+    folder: { agent: { kind: folder, files: {} }, audience: ['*'], idleTimeout: 10m }
   models:
     - { id: m1, label: Model one, endpoint: gateway, model: alias-1 }
   toolServers: [websearch]
@@ -42,5 +42,7 @@ cloudAgents:
     tiers: { basic: 2 }
     unknown: 1
 ```
+
+**A cloud agent always sleeps when idle**, after the form's `idleTimeout`. A send to a sleeping agent waits out its wake. The platform holds the request for up to 60 s. The A2A client's `call_timeout` is 75 s: the wake, plus 15 s for the agent's first answer.
 
 Each mistake stops the process at start (exit 78) and names its key.

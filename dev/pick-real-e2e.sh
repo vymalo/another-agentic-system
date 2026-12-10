@@ -199,9 +199,9 @@ expect "the researcher's card does not list reasoning/v1" \
 # --- what the web reads ------------------------------------------------------------------------------------------------
 echo "== the agent list carries the chat's choices and levels from its live card"
 rpc listAgents >"$tmp/agents.json" 2>/dev/null || echo '[]' >"$tmp/agents.json"
-expect "chat: its whole pick — the two aliases of MODEL_ALIASES_FILE, no model default (adam names none), and the levels and default of the mock-persona profile" \
+expect "chat: its whole pick — the two aliases of MODEL_ALIASES_FILE, the agent's own model and its levels (adam names them now: defaultModel, defaultEfforts), and the default of the mock-persona profile" \
   "$(jq -cS '[.[] | select(.id == "chat") | .pick] | first' "$tmp/agents.json")" \
-  '{"effortDefault":"medium","efforts":["low","medium","high"],"models":[{"id":"mock-persona-one","label":"mock-persona-one"},{"id":"mock-persona-two","label":"mock-persona-two"}]}'
+  '{"defaultEfforts":["low","medium","high"],"defaultModel":"mock-persona","effortDefault":"medium","efforts":["low","medium","high"],"models":[{"id":"mock-persona-one","label":"mock-persona-one"},{"id":"mock-persona-two","label":"mock-persona-two"}]}'
 expect "researcher: it sets no MODEL_ALIASES_FILE, so its card lists neither extension and the web draws no chip" \
   "$(jq -r '[.[] | select(.id == "researcher")][0] | (.pick != null)' "$tmp/agents.json")" "false"
 

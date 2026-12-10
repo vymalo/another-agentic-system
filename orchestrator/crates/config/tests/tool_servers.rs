@@ -457,6 +457,39 @@ fn a_server_attached_by_default_names_agents_its_agents_list_allows() {
 }
 
 #[test]
+fn every_agent_is_one_star_that_stands_alone_and_is_bounded_by_agents() {
+    let at = |extra: &str| {
+        file(&format!(
+            "  - id: websearch\n    name: Web search\n    url: https://a.example.com/mcp\n{extra}"
+        ))
+    };
+    // every agent, with or without a list of agents the server is offered to
+    for extra in [
+        "    defaultFor: ['*']\n",
+        "    agents: [chat]\n    defaultFor: ['*']\n",
+    ] {
+        let valid = load(&at(extra), &env()).unwrap();
+        assert_eq!(
+            valid.config.tool_servers[0].default_for.as_deref(),
+            Some(&["*".to_owned()][..]),
+            "{extra}"
+        );
+    }
+    // beside an id, in either order, it is refused by its place
+    for list in ["['*', chat]", "[chat, '*']"] {
+        let got = lines(load(&at(&format!("    defaultFor: {list}\n")), &env()));
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(
+            got[0].contains("`*` means every agent and stands alone"),
+            "{got:?}"
+        );
+    }
+    // twice is beside itself
+    let got = lines(load(&at("    defaultFor: ['*', '*']\n"), &env()));
+    assert!(!got.is_empty(), "{got:?}");
+}
+
+#[test]
 fn at_most_sixty_four_servers() {
     let many: String = (0..65)
         .map(|n| format!("  - id: s{n}\n    name: S\n    url: https://a.example.com/mcp\n"))

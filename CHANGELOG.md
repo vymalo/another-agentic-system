@@ -1,5 +1,65 @@
 # Changelog
 
+## [0.35.0](https://github.com/vymalo/another-agentic-system/compare/v0.34.0...v0.35.0) (2026-12-10)
+
+
+### Features
+
+* **core:** read the tool approval kinds everywhere, written by nobody ([#962](https://github.com/vymalo/another-agentic-system/issues/962)) ([da148aa](https://github.com/vymalo/another-agentic-system/commit/da148aaf0ee1bb3d972932c52a7c87724b782b1f))
+
+
+### Bug Fixes
+
+* **core:** a picked model with levels takes them, or the refusal says why ([#964](https://github.com/vymalo/another-agentic-system/issues/964)) ([c3e0bc4](https://github.com/vymalo/another-agentic-system/commit/c3e0bc4282a905cb100c0e8741ab54532ad5af30))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-da148aa ([2f627a4](https://github.com/vymalo/another-agentic-system/commit/2f627a4bd2bfa58f58030a8571179f89387e1eac))
+
+## [0.34.0](https://github.com/vymalo/another-agentic-system/compare/v0.33.0...v0.34.0) (2026-12-10)
+
+
+### Features
+
+* **agent-adam:** adam 0.28.0 pins and a reasoning level per message ([#958](https://github.com/vymalo/another-agentic-system/issues/958)) ([dd38a3e](https://github.com/vymalo/another-agentic-system/commit/dd38a3eb30c62e164058b3d70bcb97c9df9eab96))
+* **config:** a tool server can be attached to every agent by default ([#959](https://github.com/vymalo/another-agentic-system/issues/959)) ([ee2f764](https://github.com/vymalo/another-agentic-system/commit/ee2f76404a9fe03be5ca3f83f3ce2706c7b27f7c))
+* **config:** cloud agent forms must carry idleTimeout, and the A2A call timeout covers a wake ([#941](https://github.com/vymalo/another-agentic-system/issues/941)) ([03180c5](https://github.com/vymalo/another-agentic-system/commit/03180c55a783770328a59210fe69ed1ebd7b0607))
+* **core:** a model-pick choice with efforts [] takes no level ([#961](https://github.com/vymalo/another-agentic-system/issues/961)) ([2e25c8d](https://github.com/vymalo/another-agentic-system/commit/2e25c8d9ca93f5cffadaa734a90dc72cd4edd22b))
+
+
+### Bug Fixes
+
+* **pg-migrate:** the test cleanup drops only databases no live test owns ([#955](https://github.com/vymalo/another-agentic-system/issues/955)) ([032a262](https://github.com/vymalo/another-agentic-system/commit/032a262d6ca2d3f131a555ebe0618062f1a3faaf))
+
+
+### Refactoring
+
+* a2a-mapping and the orchestrator's config become module trees ([#950](https://github.com/vymalo/another-agentic-system/issues/950)) ([05dc77d](https://github.com/vymalo/another-agentic-system/commit/05dc77db776aa70aed9694746acaedb5448f6853))
+* **app:** schedules move into orch-schedules behind ScheduleHost ([#956](https://github.com/vymalo/another-agentic-system/issues/956)) ([ce801b8](https://github.com/vymalo/another-agentic-system/commit/ce801b8ff318dbbda72fe6a1b25e9eb0e0ffc963))
+* **app:** user tool servers move into orch-user-tools behind UserToolHost ([#954](https://github.com/vymalo/another-agentic-system/issues/954)) ([da58e97](https://github.com/vymalo/another-agentic-system/commit/da58e97f6b3d78a54cc44989f24bec3b60b68fcb))
+* **workers:** the background workers depend on narrow traits, in their own crate orch-workers ([#951](https://github.com/vymalo/another-agentic-system/issues/951)) ([70d9890](https://github.com/vymalo/another-agentic-system/commit/70d989063a57c12e5182f46317b19b7094e3c584))
+
+
+### Documentation
+
+* **roadmap:** the application core in crates behind traits ([#957](https://github.com/vymalo/another-agentic-system/issues/957)) ([5fc6304](https://github.com/vymalo/another-agentic-system/commit/5fc630468e5f7e1171ffb45b5850b7c6fd7e4c8f))
+
+
+### Tests
+
+* **api:** the file procedures through the generated client, with compact keys ([#952](https://github.com/vymalo/another-agentic-system/issues/952)) ([f9e3de7](https://github.com/vymalo/another-agentic-system/commit/f9e3de7f6268aa77a258c60ace0ab5cbc07a8f54))
+* **e2e:** the chat keeps every attached tool, and the pick lists the own model ([#960](https://github.com/vymalo/another-agentic-system/issues/960)) ([890b390](https://github.com/vymalo/another-agentic-system/commit/890b3902d1456f5582f895f19103fe20b81649d4))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-70d9890 ([09b1ff9](https://github.com/vymalo/another-agentic-system/commit/09b1ff9d6c17d36563f07c092dbb4863baa67430))
+* **deploy:** bump orchestrator to sha-ce801b8 ([1ecc958](https://github.com/vymalo/another-agentic-system/commit/1ecc958844b375e9a4f532b2c8533ad1b604c59d))
+* **deploy:** bump orchestrator to sha-da58e97 ([c39b055](https://github.com/vymalo/another-agentic-system/commit/c39b055976d8d5ed1c47338848641ef80402117f))
+* **deploy:** bump orchestrator to sha-dd38a3e ([b22305c](https://github.com/vymalo/another-agentic-system/commit/b22305c34faefde59139cee82eab3c583ec72f41))
+* **deploy:** bump orchestrator to sha-f9e3de7 ([b5b69aa](https://github.com/vymalo/another-agentic-system/commit/b5b69aa027d3732955368f92d945cdc56126a4e2))
+
 ## [0.33.0](https://github.com/vymalo/another-agentic-system/compare/v0.32.0...v0.33.0) (2026-12-10)
 
 

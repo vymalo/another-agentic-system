@@ -88,7 +88,7 @@ failed. The tests are in `tests/person_files.rs`.
 `ToolServerInfo.default_for` (a new field: use `..ToolServerInfo::new(id, name)`) lists the agents whose new threads start
 with the server attached (`toolServers[].defaultFor`). `create_thread_as` adds those servers to the ones the person asked for
 and checks them as one set, in the first commit. `attached_by_default(agent)` is true only for a server `allows` for that
-agent. A fork adds no default. The tests are in `tests/tools.rs`.
+agent. `["*"]` in `defaultFor` is every agent (`EVERY_AGENT`), bounded by `allows`. A fork adds no default. The tests are in `tests/tools.rs`.
 
 ## Stack headroom
 
@@ -122,6 +122,8 @@ No Cargo features. The crate reads no environment variables; the binary maps
 [`orch-e2e`](../e2e/README.md).
 
 **The client the edge stamped (ADR 0119, additive):** `Requester::edge_client` (`None` by default; a `Principal` answers its own). `create_thread_as`, `submit` and `fork_thread` take the client from the requester alone and overwrite what a surface put on the input. The export takes the devices out of the job ledger. `App::client_stats` (`ClientStats`) counts the threads created and the messages logged by kind, `unknown` for none.
+
+**Tool approvals (ADR 0135, experimental).** `tool_approval_asked` and `tool_approval_answered` are the owner's alone: a reader of a shared thread gets them inert. With `record_step_io` off, the app drops the ask's `arguments` and sets `arguments_cut`, because a client must not offer Allow on arguments it never saw. No producer writes them yet.
 
 ## The full description
 

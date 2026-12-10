@@ -41,7 +41,7 @@ toolServers:
 const GOOD: &str = "\
 cloudAgents:
   forms:
-    folder: { agent: { kind: folder, files: {} }, audience: ['*'] }
+    folder: { agent: { kind: folder, files: {} }, audience: ['*'], idleTimeout: 10m }
   models:
     - { id: m1, label: Model one, endpoint: gateway, model: alias-1 }
   toolServers: [websearch]
@@ -196,5 +196,43 @@ fn each_mistake_is_named_by_its_key() {
             got.iter().any(|l| l.contains(key) && l.contains(words)),
             "{key} / {words} in {got:#?}"
         );
+    }
+}
+
+fn idle(value: &str) -> String {
+    GOOD.replace("idleTimeout: 10m", value)
+}
+
+#[test]
+fn every_form_must_carry_an_idle_timeout_within_the_platforms_bounds() {
+    for ok in ["1m", "10m", "24h", "60s", "86400s", "1h"] {
+        let text = with(JWT_SUB, &idle(&format!("idleTimeout: {ok}")));
+        let valid = load(&text, &env());
+        assert!(valid.is_ok(), "{ok} is accepted: {:?}", valid.err());
+    }
+    let key = "cloudAgents.forms.folder.idleTimeout";
+    let cases = [
+        (
+            "missing",
+            idle("").replace("audience: ['*'], ", "audience: ['*']"),
+        ),
+        ("malformed", idle("idleTimeout: soon")),
+        ("a number", idle("idleTimeout: 10")),
+        ("a unit alone", idle("idleTimeout: m")),
+        ("a leading zero", idle("idleTimeout: 010m")),
+        ("0m", idle("idleTimeout: 0m")),
+        ("59s", idle("idleTimeout: 59s")),
+        ("25h", idle("idleTimeout: 25h")),
+        ("1441m", idle("idleTimeout: 1441m")),
+        (
+            "too many digits",
+            idle("idleTimeout: 99999999999999999999s"),
+        ),
+        ("an upper case unit", idle("idleTimeout: 10M")),
+        ("not a string", idle("idleTimeout: { a: 1 }")),
+    ];
+    for (what, section) in cases {
+        let shown = lines(load(&with(JWT_SUB, &section), &env())).join("\n");
+        assert!(shown.contains(key), "{what}: {shown}");
     }
 }

@@ -201,6 +201,10 @@ pub struct ModelChoice {
     /// order. Empty when the card lists none, or lists them badly: the card is then read as before
     /// and the agent's own levels (`reasoning/v1`) stand for this model too.
     pub efforts: Vec<ReasoningEffort>,
+    /// The card said `"efforts": []` beside this choice: the model takes **no** level, so a message
+    /// that picks it and names one is refused (`reasoning_not_offered`), where an absent `efforts`
+    /// leaves the agent's own levels standing. An older orchestrator reads `[]` as absent.
+    pub no_efforts: bool,
 }
 
 /// What `model-pick/v1` offers: the choices and, when the card says so, the agent's default.
@@ -262,6 +266,10 @@ impl ModelPickOffer {
                 label,
                 endpoint,
                 efforts: lenient_efforts(item.get("efforts")),
+                no_efforts: item
+                    .get("efforts")
+                    .and_then(Value::as_array)
+                    .is_some_and(Vec::is_empty),
             });
         }
         let default = match params.get("default") {
@@ -301,13 +309,11 @@ impl ModelPickOffer {
     }
 
     /// The levels a message that picks `model` may name: that choice's own when the card lists
-    /// some, else `None` (the agent's own, `reasoning/v1`, stand).
+    /// some, an empty list when the card says the model takes none (`"efforts": []`), else `None`
+    /// (the agent's own, `reasoning/v1`, stand).
     pub fn efforts_of(&self, model: &ModelId) -> Option<&[ReasoningEffort]> {
-        self.choices
-            .iter()
-            .find(|choice| &choice.id == model)
-            .map(|choice| choice.efforts.as_slice())
-            .filter(|levels| !levels.is_empty())
+        let choice = self.choices.iter().find(|choice| &choice.id == model)?;
+        (!choice.efforts.is_empty() || choice.no_efforts).then_some(choice.efforts.as_slice())
     }
 
     /// The aliases, in order.
@@ -409,6 +415,16 @@ pub enum PickRefusal {
         /// The levels the card lists.
         offered: Vec<String>,
     },
+    /// The picked model takes levels, but the card does not list `reasoning/v1` (or lists it
+    /// badly), so the orchestrator would not activate the extension and the level could not reach
+    /// the agent. Refused rather than accepted and dropped. Same code as the refusal above.
+    #[error(
+        "this agent cannot take the reasoning effort '{picked}': its card does not list reasoning/v1, so a level cannot be delivered"
+    )]
+    ReasoningNotDeliverable {
+        /// The level that was picked.
+        picked: String,
+    },
 }
 
 impl PickRefusal {
@@ -416,7 +432,8 @@ impl PickRefusal {
     pub fn code(&self) -> &'static str {
         match self {
             PickRefusal::ModelNotOffered { .. } => "model_not_offered",
-            PickRefusal::ReasoningNotOffered { .. } => "reasoning_not_offered",
+            PickRefusal::ReasoningNotOffered { .. }
+            | PickRefusal::ReasoningNotDeliverable { .. } => "reasoning_not_offered",
         }
     }
 
@@ -425,6 +442,7 @@ impl PickRefusal {
         match self {
             PickRefusal::ModelNotOffered { offered, .. }
             | PickRefusal::ReasoningNotOffered { offered, .. } => offered,
+            PickRefusal::ReasoningNotDeliverable { .. } => &[],
         }
     }
 }
@@ -432,6 +450,10 @@ impl PickRefusal {
 impl PickListings {
     /// Checks `pick` against the card: every axis it names must be listed and offered. Fails
     /// **closed**: a card that lists neither well formed refuses any pick on that axis.
+    ///
+    /// A level is carried or refused, never dropped. The picked model's own levels stand whatever
+    /// the agent's own `reasoning/v1` levels are (even `efforts: []`), but only when `reasoning/v1`
+    /// is listed, because that is the extension the level travels under.
     ///
     /// # Errors
     /// [`PickRefusal`] naming the first axis (model, then effort) that the card does not offer.
@@ -463,6 +485,13 @@ impl PickListings {
                     });
                 }
                 (Some(offer), None) if offer.takes(level) => {}
+                // The picked model lists levels but the card lists no `reasoning/v1`: the extension
+                // is not activated then, so the level could not be delivered. Never dropped.
+                (None, Some(_)) => {
+                    return Err(PickRefusal::ReasoningNotDeliverable {
+                        picked: level.to_string(),
+                    });
+                }
                 _ => {
                     return Err(PickRefusal::ReasoningNotOffered {
                         picked: level.to_string(),
@@ -537,6 +566,23 @@ mod tests {
             .unwrap_err();
         assert_eq!(refusal.code(), "reasoning_not_offered");
         assert_eq!(refusal.offered(), ["low", "high"]);
+    }
+
+    #[test]
+    fn a_level_for_a_model_the_card_says_takes_none_is_refused_where_an_absent_list_is_not() {
+        let card = adam_card();
+        let level = |model: &str| ModelPick {
+            model: Some(ModelId::parse(model).unwrap()),
+            reasoning_effort: Some(ReasoningEffort::Medium),
+        };
+        // `efforts: []`: the model takes none, the agent's own levels do not stand for it
+        let refusal = card.check(&level("none")).unwrap_err();
+        assert_eq!(refusal.code(), "reasoning_not_offered");
+        assert!(refusal.offered().is_empty());
+        // no `efforts`: the agent's own levels stand, as before
+        assert_eq!(card.check(&level("plain")), Ok(()));
+        // and a pick of the model with no level is fine
+        assert_eq!(card.check(&ModelPick::model("none").unwrap()), Ok(()));
     }
 
     #[test]
@@ -634,6 +680,7 @@ mod tests {
                     "choices": [
                         {"id": "deep", "efforts": ["low", "max"]},
                         {"id": "plain"},
+                        {"id": "none", "efforts": []},
                         {"id": "odd", "efforts": ["low", "extreme"]}
                     ],
                     "defaultModel": "own-model",
@@ -666,6 +713,11 @@ mod tests {
         // A choice with none, and one listing a word outside the vocabulary, list no level.
         assert_eq!(offer.efforts_of(&ModelId::parse("plain").unwrap()), None);
         assert_eq!(offer.efforts_of(&ModelId::parse("odd").unwrap()), None);
+        // `efforts: []` is not absent: the model takes none, so no level is allowed for it
+        assert_eq!(
+            offer.efforts_of(&ModelId::parse("none").unwrap()),
+            Some(&[][..])
+        );
         // A badly listed default model or levels never make the card malformed.
         let lenient = ModelPickOffer::from_params(&json!({
             "choices": [{"id": "fast"}],
@@ -717,6 +769,81 @@ mod tests {
             ..adam_card()
         };
         assert!(unlisted.check(&pick("deep", ReasoningEffort::Max)).is_err());
+    }
+
+    fn deepseek_card(with_reasoning: bool) -> PickListings {
+        PickListings {
+            model: Listing::Offered(
+                ModelPickOffer::from_params(&json!({
+                    "choices": [
+                        {"id": "deepseek", "efforts": ["none", "low", "high", "max"]},
+                        {"id": "qwen"}
+                    ]
+                }))
+                .unwrap(),
+            ),
+            effort: if with_reasoning {
+                Listing::Offered(EffortOffer::from_params(&json!({"efforts": []})).unwrap())
+            } else {
+                Listing::Absent
+            },
+        }
+    }
+
+    fn picked(model: Option<&str>, level: ReasoningEffort) -> ModelPick {
+        ModelPick {
+            model: model.map(|m| ModelId::parse(m).unwrap()),
+            reasoning_effort: Some(level),
+        }
+    }
+
+    #[test]
+    fn an_empty_efforts_list_is_a_listing_not_a_malformed_one() {
+        let offer = EffortOffer::from_params(&json!({"efforts": []})).unwrap();
+        assert!(offer.efforts.is_empty());
+        assert_eq!(offer.default, None);
+        assert!(EffortOffer::from_params(&json!({"efforts": "low"})).is_none());
+    }
+
+    #[test]
+    fn a_picked_models_levels_stand_when_the_agents_own_list_is_empty() {
+        let card = deepseek_card(true);
+        assert_eq!(
+            card.check(&picked(Some("deepseek"), ReasoningEffort::Disabled)),
+            Ok(())
+        );
+        let refusal = card
+            .check(&picked(Some("deepseek"), ReasoningEffort::Medium))
+            .unwrap_err();
+        assert_eq!(refusal.code(), "reasoning_not_offered");
+        assert_eq!(refusal.offered(), ["none", "low", "high", "max"]);
+        // a model that lists none, on an agent that lists none
+        let refusal = card
+            .check(&picked(Some("qwen"), ReasoningEffort::Low))
+            .unwrap_err();
+        assert_eq!(refusal.code(), "reasoning_not_offered");
+        assert!(refusal.offered().is_empty());
+        // no model picked: the agent's own list (empty) stands
+        let refusal = card.check(&picked(None, ReasoningEffort::Low)).unwrap_err();
+        assert_eq!(refusal.code(), "reasoning_not_offered");
+        assert!(refusal.offered().is_empty());
+    }
+
+    #[test]
+    fn a_level_that_cannot_be_delivered_is_refused_with_that_reason() {
+        let card = deepseek_card(false);
+        let refusal = card
+            .check(&picked(Some("deepseek"), ReasoningEffort::Disabled))
+            .unwrap_err();
+        assert_eq!(refusal.code(), "reasoning_not_offered");
+        assert!(refusal.offered().is_empty());
+        assert!(
+            refusal.to_string().contains("cannot take")
+                && refusal.to_string().contains("reasoning/v1"),
+            "{refusal}"
+        );
+        // the model alone is still fine
+        assert_eq!(card.check(&ModelPick::model("deepseek").unwrap()), Ok(()));
     }
 
     #[test]

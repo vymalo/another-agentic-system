@@ -297,6 +297,8 @@ pub(crate) fn agent_words(body: &EventBody) -> Option<&str> {
         | EventBody::TrustedRequest(_)
         | EventBody::QuestionsAsked(_)
         | EventBody::QuestionsAnswered(_)
+        | EventBody::ToolApprovalAsked(_)
+        | EventBody::ToolApprovalAnswered(_)
         | EventBody::ThreadForked(_) => return None,
     };
     (!words.trim().is_empty()).then_some(words)

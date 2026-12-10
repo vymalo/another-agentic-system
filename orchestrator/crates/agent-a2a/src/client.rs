@@ -67,7 +67,9 @@ pub struct A2aConfig {
     /// keepalive comments every 15 s, so a stream quieter than this is dead. A total timeout
     /// would kill legitimately long tasks and is deliberately not used.
     pub read_timeout: Duration,
-    /// Timeout of unary calls (`GetTask`, `CancelTask`, `ListTasks`) and of opening a stream.
+    /// Timeout of unary calls (`GetTask`, `CancelTask`, `ListTasks`) and of opening a stream: 75 s
+    /// by default (ADR 0132). The platform holds a request to a sleeping cloud agent for up to its
+    /// 60 s wake, and the agent then has 15 s for its first answer. The card read keeps its own 5 s.
     pub call_timeout: Duration,
     /// Honour `HTTP(S)_PROXY`/`NO_PROXY` from the environment (tests turn this off).
     pub use_system_proxy: bool,
@@ -106,7 +108,7 @@ impl Default for A2aConfig {
             card_timeout: Duration::from_secs(5),
             connect_timeout: Duration::from_secs(10),
             read_timeout: Duration::from_secs(90),
-            call_timeout: Duration::from_secs(30),
+            call_timeout: Duration::from_secs(75),
             use_system_proxy: true,
             thread_tools: None,
             asks: false,

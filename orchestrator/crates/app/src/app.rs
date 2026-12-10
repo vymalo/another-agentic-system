@@ -252,7 +252,20 @@ impl Default for AppConfig {
 /// Takes the input and output out of a step report (`ORCH_STEPS_RECORD_IO=false`, ADR 0030):
 /// the agent's own and the orchestrator's. The core is pure and has no configuration, so the
 /// switch acts here, before the core sees the input.
+///
+/// The arguments of a tool approval are the call's input (ADR 0135), so they go the same way. The
+/// ask then says they were cut: a client must not offer Allow on arguments it was never shown.
 fn drop_step_io(input: &mut Input) {
+    if let Input::Agent {
+        update: AgentUpdate::ToolApprovalAsked(asked),
+        ..
+    } = input
+    {
+        if asked.arguments.take().is_some() {
+            asked.arguments_cut = true;
+        }
+        return;
+    }
     let report = match input {
         Input::Step { report, .. } => report,
         Input::Agent {
@@ -703,6 +716,11 @@ impl<P: Ports> App<P> {
             let every_name = |listed: Vec<AgentId>| {
                 let mut names: Vec<AgentId> = Vec::new();
                 for id in listed {
+                    // `*` is every agent, not a name to resolve
+                    if id.as_str() == orch_user_tools::EVERY_AGENT {
+                        names.push(id);
+                        continue;
+                    }
                     let canonical = agents.canonical(&id);
                     for name in std::iter::once(canonical.clone())
                         .chain(agents.aliases_of(&canonical))

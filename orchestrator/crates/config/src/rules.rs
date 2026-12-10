@@ -38,6 +38,9 @@ type InternalTokens = (
 /// What `gate.maxAttempts` is when it is not set and the cap allows it (the core's default).
 pub const DEFAULT_MAX_ATTEMPTS: u64 = 3;
 
+/// What `toolServers[].defaultFor` says for every agent: `["*"]`.
+pub const EVERY_AGENT: &str = "*";
+
 /// The shortest HMAC key or webhook secret: 32 bytes, what `openssl rand -hex 32` gives.
 pub const MIN_SECRET_BYTES: usize = 32;
 
@@ -1198,7 +1201,18 @@ impl Checker<'_> {
             if let Some(defaults) = &server.default_for {
                 for (j, agent) in defaults.iter().enumerate() {
                     let agent_at = format!("{at}.defaultFor[{j}]");
-                    if agent.trim().is_empty() || agent.trim() != agent {
+                    if agent.as_str() == EVERY_AGENT {
+                        // `*` is every agent `agents` allows: it needs no id of the list, and it
+                        // cannot be beside one (the list would say the same thing twice, or
+                        // seem to exclude something)
+                        if defaults.len() > 1 {
+                            self.invalid(
+                                &agent_at,
+                                "`*` means every agent and stands alone: remove it or the ids \
+                                 beside it",
+                            );
+                        }
+                    } else if agent.trim().is_empty() || agent.trim() != agent {
                         self.invalid(
                             &agent_at,
                             "an agent id is not empty and has no space around it",
@@ -2356,6 +2370,22 @@ impl Checker<'_> {
                     "the orchestrator sets name, owner, account, suspend, title, description, \
                      tags and model: leave it out",
                 );
+            }
+            // ADR 0132: a cloud agent always sleeps when idle. The deployment's form carries the
+            // platform's `spec.scaling.idleTimeout`, and a person's input can neither set nor remove it.
+            match form.get("idleTimeout") {
+                None => self.invalid(
+                    format!("{at}.idleTimeout"),
+                    "required: a cloud agent always sleeps when idle (for example 10m)",
+                ),
+                Some(value) => {
+                    if !value.as_str().is_some_and(idle_timeout_ok) {
+                        self.invalid(
+                            format!("{at}.idleTimeout"),
+                            "expected a string of digits and one of s, m or h (for example 10m), from 1m to 24h",
+                        );
+                    }
+                }
             }
             let declared = form
                 .get("agent")
@@ -3626,6 +3656,31 @@ fn is_authority(host: &str) -> bool {
         None => true,
         Some(port) => !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()),
     }
+}
+
+/// The platform's own bounds for `spec.scaling.idleTimeout`: `^[1-9][0-9]*[smh]$`, from 1 minute to 24
+/// hours inclusive.
+fn idle_timeout_ok(text: &str) -> bool {
+    let Some(unit) = text.chars().last() else {
+        return false;
+    };
+    let digits = &text[..text.len() - unit.len_utf8()];
+    if !digits.bytes().all(|b| b.is_ascii_digit()) || digits.starts_with('0') || digits.is_empty() {
+        return false;
+    }
+    let per = match unit {
+        's' => 1,
+        'm' => 60,
+        'h' => 3600,
+        _ => return false,
+    };
+    // More than 18 digits cannot be within 24 h, and would overflow.
+    digits.len() <= 18
+        && digits
+            .parse::<u64>()
+            .ok()
+            .and_then(|n| n.checked_mul(per))
+            .is_some_and(|secs| (60..=86_400).contains(&secs))
 }
 
 #[cfg(test)]

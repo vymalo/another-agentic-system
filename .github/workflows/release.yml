@@ -56,6 +56,7 @@ on:
       - "deploy/chart/**"
       - "tools/check-release-version.sh"
       - "tools/release-source.sh"
+      - "tools/wait-for-image.sh"
       - ".github/workflows/release.yml"
       - ".github/workflows/release-please.yml"
 
@@ -77,6 +78,11 @@ jobs:
   version:
     name: the version, and one version everywhere
     runs-on: ubuntu-24.04
+    # On release-please's pull request the check waits for the image builds (tools/wait-for-image.sh), as `images` does after a tag.
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: read
     outputs:
       tag: ${{ steps.v.outputs.tag }}
       version: ${{ steps.v.outputs.version }}
@@ -99,25 +105,26 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           HEAD_REF: ${{ github.head_ref }}
           INPUT_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ "$EVENT" = pull_request ]; then
             # A dry run: the release scripts are clean, each image workflow names a commit, every version file is listed and
             # marked, and on release-please's own pull request there is one version everywhere.
-            shellcheck tools/check-release-version.sh tools/release-source.sh deploy/chart/release-pin.sh
+            shellcheck tools/check-release-version.sh tools/release-source.sh tools/wait-for-image.sh deploy/chart/release-pin.sh
             missing=0
             for w in orchestrator web; do
               src=$(sh tools/release-source.sh ".github/workflows/$w.yml" HEAD)
               echo "$w.yml: a release of this commit would copy sha-${src:0:7} ($(git log -1 --format=%s "$src"))" | tee -a "$GITHUB_STEP_SUMMARY"
-              # On release-please's own pull request the image must already exist: a release is cut when this merges, and the
+              # On release-please's own pull request the image must exist before it merges: a release is cut when this merges, and the
               # tag's source commit cannot change afterwards. An image that main did not build (a red check, a run still going)
               # fails here, before the tag, instead of after it (v0.14.0 was cut over a red web build and could not be published).
+              # The check waits for a run still going (it is pending, not red) and fails only when that run ended without
+              # pushing the image: red then means the image will not come, and the release must wait for a fix (v0.28.0, v0.29.0
+              # and v0.32.0 were merged over a red or unfinished check and then could not be published).
               if [ "$HEAD_REF" = release-please--branches--main ]; then
                 img=$ORCH_IMAGE; [ "$w" = web ] && img=$WEB_IMAGE
-                if ! docker buildx imagetools inspect "$img:sha-${src:0:7}" > /dev/null 2>&1; then
-                  echo "::error::$img:sha-${src:0:7} is not in the registry: $w.yml has not pushed an image for $src. Merge this release only after that run is green (re-run it if it failed), then re-run this check."
-                  missing=1
-                fi
+                sh tools/wait-for-image.sh "$w.yml" "$img" "$src" > /dev/null || missing=1
               fi
             done
             [ "$missing" = 0 ] || exit 1

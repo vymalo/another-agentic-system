@@ -26,9 +26,9 @@ of a call, the error table: `RelayTools`, behind the binary's feature `tool-rela
   An unknown server, one not allowed for the agent, or more than 16 is a **422**. *Built (2026-10-02):* a person attaches
   when the thread is created (`forwardedProps["vymalo.tools"]`, [`agui.md`](../agui/suggestions.md#attaching-mcp-servers)) and afterwards
   with [`PUT /api/threads/{threadId}/tools`](../../../orchestrator/schema/chat.cstack) (`putThreadTools`).
-  *Built (2026-12-08):* a new thread whose agent a server's `defaultFor` names starts with that server attached too, in
-  the same commit as the person's own choice and as their `tools_attached`; the person detaches it like any other. A fork
-  keeps the set it copied and adds no default. The picker reads
+  *Built (2026-12-08):* a new thread whose agent a server's `defaultFor` names starts with that server attached too.
+  It is in the same commit as the person's own choice and as their `tools_attached`. The person detaches it like any other. A fork
+  keeps the set it copied and adds no default. `defaultFor: ["*"]` names every agent (those a registry adds later too), within the server's `agents`. The picker reads
   [`GET /api/tool-servers`](../../../orchestrator/schema/chat.cstack) (`listToolServers`): id, name, description, icon and the agents it is for, never
   a URL or a credential. A thread that is not the caller's is a 404, whatever their roles
   ([ADR 0039](../../architecture/09-architecture-decisions.md)); a role without `thread.write` gets a 403 `forbidden`. A server a deployment stops listing stays attached to the threads that have

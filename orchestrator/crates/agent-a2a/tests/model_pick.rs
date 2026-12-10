@@ -204,3 +204,78 @@ async fn an_agent_that_lists_neither_refuses_a_pick_and_is_sent_nothing() {
     let call = send(&fake, request(&fake, None)).await;
     assert_eq!(member(&call, MODEL_PICK_EXTENSION), None);
 }
+
+fn deepseek_card(with_reasoning: bool) -> Vec<(String, Value)> {
+    let mut extensions = vec![(
+        MODEL_PICK_EXTENSION.to_owned(),
+        json!({"choices": [
+            {"id": "deepseek", "efforts": ["none", "low", "high", "max"]},
+            {"id": "qwen"}
+        ]}),
+    )];
+    if with_reasoning {
+        extensions.push((REASONING_EXTENSION.to_owned(), json!({"efforts": []})));
+    }
+    extensions
+}
+
+fn pick_of(model: Option<&str>, level: ReasoningEffort) -> ModelPick {
+    ModelPick {
+        model: model.map(|m| ModelId::parse(m).unwrap()),
+        reasoning_effort: Some(level),
+    }
+}
+
+#[tokio::test]
+async fn a_picked_models_level_is_activated_and_carried_when_the_agents_own_list_is_empty() {
+    let fake = agent(deepseek_card(true)).await;
+    let call = send(
+        &fake,
+        request(
+            &fake,
+            Some(pick_of(Some("deepseek"), ReasoningEffort::Disabled)),
+        ),
+    )
+    .await;
+    assert_eq!(
+        member(&call, REASONING_EXTENSION),
+        Some(json!({"effort": "none"}))
+    );
+    assert_eq!(
+        member(&call, MODEL_PICK_EXTENSION),
+        Some(json!({"model": "deepseek"}))
+    );
+    assert!(
+        activated(&call, REASONING_EXTENSION),
+        "{:?}",
+        call.extensions_header
+    );
+}
+
+#[tokio::test]
+async fn a_level_the_card_cannot_deliver_or_does_not_offer_is_refused_and_nothing_is_sent() {
+    let listed = agent(deepseek_card(true)).await;
+    let unlisted = agent(deepseek_card(false)).await;
+    for (fake, pick) in [
+        (&listed, pick_of(Some("deepseek"), ReasoningEffort::Medium)),
+        (&listed, pick_of(Some("qwen"), ReasoningEffort::Low)),
+        (&listed, pick_of(None, ReasoningEffort::Low)),
+        // the card does not list reasoning/v1: the level could not travel
+        (
+            &unlisted,
+            pick_of(Some("deepseek"), ReasoningEffort::Disabled),
+        ),
+    ] {
+        let error = client()
+            .send_stream(request(fake, Some(pick)))
+            .await
+            .map(|_| ())
+            .unwrap_err();
+        assert!(matches!(error, AgentError::Unsupported(_)), "{error:?}");
+    }
+    assert!(listed.executions().is_empty(), "nothing reached the agent");
+    assert!(
+        unlisted.executions().is_empty(),
+        "nothing reached the agent"
+    );
+}

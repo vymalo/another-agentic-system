@@ -677,7 +677,7 @@
             "additionalProperties": true,
             "type": "object"
           },
-          "description": "The platform's agent form of each kind a person may make, at least one. The orchestrator sets `name`, `owner`, `account`, `suspend`, `title`, `description`, `tags`, `model` and the folder's `instructions.md`; the rest (the kind, the audience, the access tier) is the deployment's.",
+          "description": "The platform's agent form of each kind a person may make, at least one. The orchestrator sets `name`, `owner`, `account`, `suspend`, `title`, `description`, `tags`, `model` and the folder's `instructions.md`; the rest (the kind, the audience, the access tier) is the deployment's. **Every form carries `idleTimeout`** (ADR 0132): a string such as `10m`, `^[1-9][0-9]*[smh]$`, from `1m` to `24h`. It is passed to the platform unchanged and a person's input never sets it.",
           "type": "object"
         },
         "limit": {
@@ -2178,7 +2178,7 @@
           "description": "A bearer token the server wants, sent as `Authorization: Bearer <value>` on the orchestrator's own requests."
         },
         "defaultFor": {
-          "description": "The ids of the agents whose new threads start with the server attached (default: none). The person can detach it like any server they attached. Each agent must be one `agents` allows.",
+          "description": "The ids of the agents whose new threads start with the server attached (default: none). The person can detach it like any server they attached. Each agent must be one `agents` allows. `[\"*\"]` means every agent, those a platform registry adds later included, still only the ones `agents` allows; `*` stands alone, never beside an id.",
           "items": {
             "type": "string"
           },

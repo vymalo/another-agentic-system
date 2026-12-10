@@ -133,4 +133,6 @@ When a page here cites "ADR 0034", it means the row with that number below.
 | 0129 | An agent asks a step-by-step question set through questions/v1, and the ask tool is removed (proposed) |
 | 0130 | Every endpoint takes its standard form and the compact signed wire; a first-party client never sends JSON, reads CBOR, and gets files as keys |
 | 0131 | A person makes, lists, deletes and shares their own cloud agents through the orchestrator, within an optional limit that is off by default |
+| 0132 | A person's cloud agent always sleeps when idle, and a send waits out its wake |
 | 0133 | The orchestrator serves no REST: the export, the files and the downloads are CrateStack procedures; only probes, metrics, the OAuth redirects, discovery, webhooks and MCP stay plain HTTP (amends 0125) |
+| 0135 | An agent asks for a tool's approval through approvals/v1, and the person answers allow or refuse by the call's id (proposed, experimental) |

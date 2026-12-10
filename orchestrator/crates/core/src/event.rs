@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::access_tier::AccessTier;
+use crate::approvals::{ToolApprovalAnswered, ToolApprovalAsked};
 use crate::ask::{AskFinishedData, AskStartedData};
 use crate::child_sessions::{
     ChildSessionCloseAskedData, ChildSessionClosedData, ChildSessionOpenedData,
@@ -118,6 +119,12 @@ pub enum EventKind {
     /// The person answered a set, and the answer passed the checks and was sent (`questions/v1`,
     /// ADR 0129): the outcome and the answer.
     QuestionsAnswered,
+    /// An agent holds a tool call until the person decides (`approvals/v1`, ADR 0135): the call,
+    /// what it asks and its arguments. The client draws it; the agent never does.
+    ToolApprovalAsked,
+    /// The decision on a held call (`approvals/v1`, ADR 0135), and who gave it: the person, or the
+    /// permission mode that answered for them.
+    ToolApprovalAnswered,
 }
 
 impl EventKind {
@@ -161,6 +168,8 @@ impl EventKind {
             EventKind::TrustedRequest => "trusted_request",
             EventKind::QuestionsAsked => "questions_asked",
             EventKind::QuestionsAnswered => "questions_answered",
+            EventKind::ToolApprovalAsked => "tool_approval_asked",
+            EventKind::ToolApprovalAnswered => "tool_approval_answered",
         }
     }
 }
@@ -706,6 +715,10 @@ pub enum EventBody {
     QuestionsAsked(QuestionsAskedData),
     /// See [`QuestionsAnsweredData`].
     QuestionsAnswered(QuestionsAnsweredData),
+    /// See [`ToolApprovalAsked`].
+    ToolApprovalAsked(ToolApprovalAsked),
+    /// See [`ToolApprovalAnswered`].
+    ToolApprovalAnswered(ToolApprovalAnswered),
 }
 
 impl EventBody {
@@ -749,6 +762,8 @@ impl EventBody {
             EventBody::TrustedRequest(_) => EventKind::TrustedRequest,
             EventBody::QuestionsAsked(_) => EventKind::QuestionsAsked,
             EventBody::QuestionsAnswered(_) => EventKind::QuestionsAnswered,
+            EventBody::ToolApprovalAsked(_) => EventKind::ToolApprovalAsked,
+            EventBody::ToolApprovalAnswered(_) => EventKind::ToolApprovalAnswered,
         }
     }
 
@@ -792,6 +807,8 @@ impl EventBody {
             EventBody::TrustedRequest(d) => serde_json::to_value(d),
             EventBody::QuestionsAsked(d) => serde_json::to_value(d),
             EventBody::QuestionsAnswered(d) => serde_json::to_value(d),
+            EventBody::ToolApprovalAsked(d) => serde_json::to_value(d),
+            EventBody::ToolApprovalAnswered(d) => serde_json::to_value(d),
         };
         // Plain structs of strings/bools/enums always serialise.
         value.unwrap_or(Value::Null)
@@ -852,6 +869,12 @@ impl EventBody {
             EventKind::QuestionsAsked => EventBody::QuestionsAsked(serde_json::from_value(data)?),
             EventKind::QuestionsAnswered => {
                 EventBody::QuestionsAnswered(serde_json::from_value(data)?)
+            }
+            EventKind::ToolApprovalAsked => {
+                EventBody::ToolApprovalAsked(serde_json::from_value(data)?)
+            }
+            EventKind::ToolApprovalAnswered => {
+                EventBody::ToolApprovalAnswered(serde_json::from_value(data)?)
             }
         })
     }
