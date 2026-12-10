@@ -36,7 +36,7 @@ A member that is badly formed is read as absent and never spoils the card. `GET 
 
 **`efforts: []` on `reasoning/v1`.** It means the agent's own model takes no level, while `reasoning/v1` is still listed. A level that a picked model's choice lists then stands, because the picked model is the one that answers. A level for a model that lists none is refused with `offered: []`. An agent whose own model lists none but whose choices list levels should list `reasoning/v1` with `efforts: []`, and no `default`.
 
-**A level is carried or refused, never dropped.** If the card does not list `reasoning/v1` (or lists it badly), a message that names a level is refused with `422 reasoning_not_offered`, even when the picked model lists that level. The extension is the only way the level reaches the agent. The message says that the agent cannot take a level because its card does not list `reasoning/v1`, and `offered` is empty.
+**A level is carried or refused, never dropped.** Say the card does not list `reasoning/v1`, or lists it badly. A message that names a level then gets `422 reasoning_not_offered`, even when the picked model lists that level. The extension is the only way the level reaches the agent. The message says that the agent cannot take a level because its card does not list `reasoning/v1`, and `offered` is empty.
 
 ## The message
 
