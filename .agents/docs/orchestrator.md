@@ -4,7 +4,7 @@ The page for people: [How the orchestrator works](../../docs/orchestrator.md).
 
 ## Crate layout
 
-**Built.** The workspace (`orchestrator/Cargo.toml`, `members = ["crates/*", "bin/*"]`) has thirty-eight
+**Built.** The workspace (`orchestrator/Cargo.toml`, `members = ["crates/*", "bin/*"]`) has forty-nine
 library crates (two of them test-only, and one a signer for tests) and one binary. Dependencies below are read from the `Cargo.toml` files. Each crate has
 a README with its API, environment and tests; the [workspace README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/README.md#crates)
 has the same map with one line per crate.
