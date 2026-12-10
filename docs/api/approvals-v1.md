@@ -5,8 +5,9 @@ sidebarTitle: "Approvals (v1)"
 # A2A extension: approvals (v1)
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/approvals/v1`
-- **Status:** ⚠️ partial · experimental, **proposed (2026-12-10)**, for the owner to accept. This slice builds the kinds
-  only: the events, the update and the projection of the ask. Nothing writes them yet, and nothing answers.
+- **Status:** ⚠️ partial · experimental, **proposed (2026-12-10)**, for the owner to accept. Built for the **embedded
+  engine only** (the application's own agent): the ask, its log, the answer and its guards. The cloud agent (A2A), the run
+  API and the web card are not built.
 - **Decided in:** [ADR 0135](../architecture/09-architecture-decisions.md) (proposed); the optional-extension pattern is
   [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Defined by:** this system. **Served by:** agents that hold a tool call for the person's yes (adam-rs agents first).
@@ -30,16 +31,19 @@ An agent that does not list the extension keeps what it does: the question in wo
 ```mermaid
 sequenceDiagram
   accTitle: Interaction: the approvals extension
-  accDescr: The agent holds a tool call and says so as data beside its status. The orchestrator records the ask and the client draws it. The answer path comes in a later slice.
+  accDescr: The agent holds a tool call and says so as data beside its status. The orchestrator records the ask and the client draws it. The person's answer names the call by its id, is logged once, and goes to the agent typed.
   autonumber
   participant C as Client
   participant O as Orchestrator
   participant A as Agent (lists approvals/v1)
 
   A-->>O: the call it holds, as data, then status input-required with the question
-  O->>O: check the ask, record tool_approval_asked
+  O->>O: check the ask, record tool_approval_asked, hold the call in the job
   O-->>C: CUSTOM vymalo.approval, then the interrupt of the pause
-  Note over C,O: The answer, tool_approval_answered, is not built yet
+  C->>O: Allow or Refuse, naming the call
+  O->>O: check it is the call that waits, once; record tool_approval_answered
+  O->>A: the decision, by the call's id (never words)
+  A-->>O: the run goes on
 ```
 
 ## 1. The card
@@ -87,7 +91,8 @@ The orchestrator refuses a value over a bound as a whole. It then logs no ask, a
 It never cuts a value to fit, because a cut value would show the person something other than what runs.
 
 `argumentsCut` is `true` when the engine cut the arguments. That means a string of 512 characters that ends in an
-ellipsis, or no arguments for a call that has some. A client disables Allow, or says so, when it is `true`. The
+ellipsis, an input replaced by its size, or no arguments shown for a call that may have some (the embedded engine sends
+none for a call with no arguments too, so it reads as cut). A client disables Allow, or says so, when it is `true`. The
 orchestrator also sets it when it drops the arguments because it does not record step input and output
 (`ORCH_STEPS_RECORD_IO=false`). The orchestrator cannot detect redaction by the engine's own `step_io`, so it does not flag it.
 
@@ -117,35 +122,67 @@ The orchestrator logs the answer as the event kind `tool_approval_answered`:
 The log never says a person pressed what a mode answered: the two spellings differ. A refusal needs no reason, and the run
 goes on.
 
-**This slice has no answer path.** No input, no route and no A2A message carry an answer yet, and nothing logs this kind.
-The guards below bind the slice that adds it.
+### What answers it, in the embedded build
+
+`Embedded::answer_approval(thread, call_id, decision) -> Result<i64, EmbedError>` in `orch-embed`. The decision is
+`ToolApprovalDecision::Allow` or `Refuse { reason }`; the reason is optional. The call returns the `seq` of the
+`tool_approval_answered` event, which is in the log when it returns. The orchestrator then sends the decision to the agent,
+typed and by the call's id, as `Engine::approve`; it is never turned into words.
+
+An answer is valid while the job holds that call and the thread waits. It is `by: person`. Nothing in this slice writes
+`by: {"mode": ...}`: that spelling is read, not yet written.
+
+The refusals are 409s with a code a client acts on:
+
+| Code | When |
+|---|---|
+| `approval_answered` | The call was answered already. The text says by whom (a person, or a mode). |
+| `approval_not_waiting` | No answer is waited for that call: it never was asked, or the job went on. |
+| `approval_pending` | A message, a steer or a Stop & send, while a call waits (guard 3). |
+| `approval_of_helper` | The thread is a helper session's (guard 5). |
+
+The answer takes no idempotency key: a key would turn the loser's refusal into a silent duplicate that cannot say who
+answered. A retry after a lost reply is refused with `approval_answered`, and the call has run at most once.
 
 ## 4. Guards of the answer
 
-Each guard has a test in the slice that builds the answer.
+Each guard has a test that fails when the guard is broken.
 
-1. **Who answers.** Only the person who may run the thread. Never a shared reader, another agent, a child session or a schedule.
-2. **Once.** The thread records the call it waits on. The transition checks the answer against it, inside the commit's
+1. **Who answers.** Only the person who may run the thread. Never a shared reader, another agent, a child session or a
+   schedule. The answer is submitted like an action on the thread: it needs the right to write and to invoke the agent,
+   and a reader of a shared thread has neither. An agent has no route to it. The core refuses it on a helper session's
+   thread. The engine reads a schedule's ask as a denial, and refuses an answer for its run.
+2. **Once.** The job records the call it waits on. The transition checks the answer against it, inside the commit's
    version check. A second press, a retry after a lost answer and two devices at once run the call at most once. The loser
-   hears who answered and when (409).
-3. **Text is not an approval.** While a call waits, the orchestrator refuses a message and a steer (409) for an agent that lists the
-   extension. The words `yes` and `no` stay for agents and clients without it.
-4. **A refusal needs no reason.**
-5. **A helper's ask.** Not in this slice. Showing a helper's ask names which helper asks, and the parent cannot answer for it.
-   This stays open.
+   hears who answered (409, `approval_answered`). The log holds one answer, and one decision is sent.
+3. **Text is not an approval.** While a call waits, the orchestrator refuses a message, a steer and a Stop & send (409,
+   `approval_pending`). The ledger is opened only by an ask in data, so the words `yes` and `no` stay for agents and
+   clients without the extension. A stop, a failed delivery, the end of the task, or a status that is not the pause
+   closes the ledger, so no message stays refused for good.
+4. **A refusal needs no reason.** `Refuse` with no reason is a whole answer, and the run goes on without the call.
+5. **A helper's ask.** adam reads a helper's ask as a denial: nothing parks, so no ask is made and nothing hangs. The core
+   refuses an answer on a helper session's thread, so the parent cannot answer for it. Showing a helper's ask by the
+   helper's name is not built, and stays open.
+6. **What is shown is what runs.** The ask carries the arguments as the engine reports them. `argumentsCut` is `true`
+   when the engine cut a string (512 characters ending in `…`) or replaced the input (`{"_cut": true, "bytes": n}`), and
+   when no arguments are shown. The engine sends none both for a call with no arguments and for a run that records no step
+   input, and nothing tells the two apart. So a call with no arguments reads as cut: a client offers Refuse, and Allow
+   only with a warning. The application also sets it when it drops the arguments (`ORCH_STEPS_RECORD_IO=false`).
 
 ## 5. What the orchestrator does today
 
 | Part | State |
 |---|---|
-| `KnownExtension::Approvals` | Built. A card that lists the URI shows it in the agent's capabilities. |
-| `AgentUpdate::ToolApprovalAsked` | Built. The core checks the bounds again and logs it. It moves no state. |
-| `tool_approval_asked`, `tool_approval_answered` | Built in both stores. Nothing writes them yet. |
+| `KnownExtension::Approvals` | Built. The embedded agent's card lists it. A card that lists the URI shows it in the agent's capabilities. |
+| The ask | Built for the embedded engine: `Engine` run `AwaitingApproval` becomes `ToolApprovalAsked` before the unchanged `input_required` status, once per call id, with `run` and `arguments_cut`. |
+| `AgentUpdate::ToolApprovalAsked` | Built. The core checks the bounds again, logs it, and holds the call in `job.approval`. |
+| `Input::Approval`, `tool_approval_answered` | Built. The kinds are in both stores. The answer is logged by the person, once, and sent typed (`SendContent::Approval`). |
+| `Embedded::answer_approval` | Built (section 3). |
 | AG-UI | The ask is one `CUSTOM` event named `vymalo.approval`, with the event's data and `at`. The answer has no frame yet. |
 | Readers | A reader of a shared thread sees both kinds inert. They are the owner's alone. |
 | Fork and title | A fork does not copy them, and no title is made from them. |
-| A2A, the run API, the web card, the answer | Not built. |
+| A2A, the run API, the web card | Not built. An answer sent to an A2A agent is refused (`Unsupported`). |
 
 ## Not decided here
 
-How a cloud agent (A2A) lists and answers approvals, the web card, and a helper's ask.
+How a cloud agent (A2A) lists and answers approvals, the run API, the web card, an answer by a permission mode (`by: {"mode": ...}`), and a helper's ask shown by the helper's name.

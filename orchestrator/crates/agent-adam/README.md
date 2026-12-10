@@ -77,10 +77,8 @@ tokio::spawn(async move { agents.run(stop).await });
   * A message that names an access tier (`SendRequest.tier`, ADR 0061) is `Unsupported`. The card of a local agent
     lists no tier, so the message would run under the agent's own default, and a tier is never dropped.
   * A steer (`SendRequest.steer`, `steer/v1`, ADR 0036) is `Unsupported`: the card of a local agent lists no
-    extension. The dispatcher keeps the message and delivers it after the turn. The pinned adam-rs (`5883708`)
-    already takes a message for a running task when the caller activates `steer/v1`. But listing the extension
-    promises that the agent reads an accepted message and never loses it. The only local kind, `echo`, ends in one
-    step without reading its inbox, so a steer stays a message sent after the turn.
+    extension, since the only local kind, `echo`, ends in one step without reading its inbox. The dispatcher keeps
+    the message and delivers it after the turn.
 * **`resubscribe`** works while the task is not finished, from any process; a finished or unknown task is
   `TaskNotFound` (the dispatcher polls `get_task`). `cancel` ends the run and reads back `canceled`; a finished
   task is `NotCancelable`.
@@ -116,14 +114,15 @@ The crate reads no environment variable (adam-rs's `PgNotify` would read `NOTIFY
   password; in a child process with `PGPASSWORD` set, a URL with no password is refused as `Invalid` (the notifier's
   listener would not get it), naming the password and never its value, and a URL that names one is taken.
 * `tests/engine.rs` (`embedded`; no database, no network): an `EngineAgentClient` over an engine on adam's SQLite store
-  and adam's `MockModel`. The card lists the profiles' models, `steer/v1` and `questions/v1`. A
+  and adam's `MockModel`. The card lists the profiles' models, `steer/v1`, `questions/v1` and `approvals/v1`. A
   message's reasoning and answer give the live and whole envelopes under the A2A mapping's keys. The picked model
   reaches the model and its usage report; a poll says the same end. A host tool waits for the person's approval, then runs after the
   next message's yes, with the root run id; the client reports its step. The run follower hears the run and the
   thread. A cancel ends a waiting run, and a steer into it then fails. An unlisted effort, an unknown model and a
   release fail, and nothing reaches the model.
 * `tests/questions.rs` (`embedded`): a `questions/v1` round trip, a refused answer with its code, and Not now.
-  A fast run that ends before its stream opens still says its answer, read from the store.
+* `tests/approvals.rs` (`embedded`): a hook holds a call; the ask is data before the pause, once; Allow runs it once, a resend runs nothing, a refusal needs no reason; cut or missing arguments are flagged.
+  A fast run that ends early still says its answer, read from the store.
 * `tests/parity.rs` (`server`): one echo run through the in-process client, and one through the A2A HTTP adapter.
   Both reach the same in-memory runtime, which `adam-a2a` serves. The envelopes are equal, with the task, context
   and message ids named by place.
