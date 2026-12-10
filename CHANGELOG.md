@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.36.0](https://github.com/vymalo/another-agentic-system/compare/v0.35.0...v0.36.0) (2026-12-10)
+
+
+### Features
+
+* **embed:** a tool approval is asked as data and answered once, embedded only ([#967](https://github.com/vymalo/another-agentic-system/issues/967)) ([4df5a61](https://github.com/vymalo/another-agentic-system/commit/4df5a61f15ff1d0f11cac851b1705f92d450db2b))
+* **orchestrator:** refuse a steer whose files the agent card does not take ([#969](https://github.com/vymalo/another-agentic-system/issues/969)) ([b68a5e1](https://github.com/vymalo/another-agentic-system/commit/b68a5e175caad124a1c2a54085e157ca28962e9d))
+* **ports:** the account-links port, a closed key kind for links and account.link ([#279](https://github.com/vymalo/another-agentic-system/issues/279)) ([#968](https://github.com/vymalo/another-agentic-system/issues/968)) ([5d2d510](https://github.com/vymalo/another-agentic-system/commit/5d2d51042a9de67da4cfdf835085a85d94d423a1))
+
+
+### Bug Fixes
+
+* **agent-adam:** the embedded client judges files only, never a data part ([#972](https://github.com/vymalo/another-agentic-system/issues/972)) ([b46e134](https://github.com/vymalo/another-agentic-system/commit/b46e13401d3deee4a9eb2f290a47506c138bdbfe))
+
+
+### Build System
+
+* **orchestrator:** pin adam-rs at 17ba9b51 ([#970](https://github.com/vymalo/another-agentic-system/issues/970)) ([89d0b0c](https://github.com/vymalo/another-agentic-system/commit/89d0b0c11cdaa755ed3f2ed21e35444105cd62cd))
+* **orchestrator:** pin adam-rs at 8c24ee5d ([#971](https://github.com/vymalo/another-agentic-system/issues/971)) ([2dd5653](https://github.com/vymalo/another-agentic-system/commit/2dd56534c6e51659bfca638b6fc84e67c885114d))
+
+
+### Continuous Integration
+
+* **release:** make the release PR check wait for the images ([#965](https://github.com/vymalo/another-agentic-system/issues/965)) ([324b443](https://github.com/vymalo/another-agentic-system/commit/324b443b570ee4081755c386ec6831904458f7ee))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-4df5a61 ([b8f0509](https://github.com/vymalo/another-agentic-system/commit/b8f05094cb5e64ba6d5b218ea936914c3a0c5bff))
+
 ## [0.35.0](https://github.com/vymalo/another-agentic-system/compare/v0.34.0...v0.35.0) (2026-12-10)
 
 
