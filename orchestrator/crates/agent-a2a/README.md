@@ -85,3 +85,7 @@ These sections of it are not on this page:
 - Tests
 
 **Schedules.** `A2aAgentClient` implements `AgentClient::schedule_call` and `scheduled_firings` (`schedules/v1`). The first sends a message that activates the extension, only when the card read for that call lists it. The second runs a bounded `ListTasks` for the contexts `schedule/<id>@<due>`. An endpoint on the compact wire gets `NotOffered`.
+
+## `identity/v1` (ADR 0064, slice 2)
+
+The adapter signs an assertion for each message of the person's thread when three things hold. The live card lists the exact URI with well-formed params. `A2aConfig.identity` holds an `IdentityIssuer`. The request carries an `IdentityGrant`. The adapter activates the URI and writes `{assertion, expiresAt}` under it in the metadata. A card that lists it badly, or lists it with an unknown claim, is treated as not listing it. With `required: true` a message that cannot carry the assertion is `AgentError::NotSent`; without it the message goes plain and a warning is logged. Only `wire: a2a` is touched. `tests/identity.rs` runs it against the fake agent.

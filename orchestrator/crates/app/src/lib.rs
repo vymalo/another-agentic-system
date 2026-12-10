@@ -36,9 +36,10 @@ pub use app::{
 pub use app::{AttachmentRefusal, PersonFile, StoredAttachment};
 pub use app::{
     DEFAULT_USAGE_RETENTION_MONTHS, DeleteStats, DownloadMode, DownloadModeError, HistorySettings,
-    HistoryStats, JobFiles, LateSource, LeafProbe, LoadStats, PoolProbe, PoolReading, ReadableFile,
-    SubscriberGuard, TierStats, UploadCaller, UploadRefusal, UploadRequest, UploadSettings,
-    UploadSettingsError, UploadSlot, UsageDrop, UsageSettings, UsageStats,
+    HistoryStats, IdentitySettings, JobFiles, LateSource, LeafProbe, LinkSource, LoadStats,
+    PoolProbe, PoolReading, ReadableFile, SubscriberGuard, TierStats, UploadCaller, UploadRefusal,
+    UploadRequest, UploadSettings, UploadSettingsError, UploadSlot, UsageDrop, UsageSettings,
+    UsageStats,
 };
 pub use asks::{AskCall, AskHandle};
 pub use catalog::{CatalogSchemaError, THREAD_UI_CATALOG_KEY, check_catalog_schemas};

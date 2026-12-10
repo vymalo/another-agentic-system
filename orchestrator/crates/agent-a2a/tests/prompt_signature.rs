@@ -46,6 +46,7 @@ fn request(fake: &FakeAgent, signed_prompt: Option<SignedPrompt>) -> SendRequest
         locale: None,
         pick: None,
         signed_prompt,
+        identity: None,
         person: None,
     }
 }

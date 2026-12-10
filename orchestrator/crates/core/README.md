@@ -106,3 +106,5 @@ These sections of it are not on this page:
 
 - API at a glance
 - Tests
+
+**Identity (ADR 0064, slice 2; additive).** `identity` holds the part of `identity/v1` that is not a secret. `IdentityGrant` names the thread, job, agent, caller (`main` or `ask:n`), depth and owner, and may carry the person's GitHub link (`LinkClaim`). Its `Debug` hides the owner and the link. `IdentityPolicy` says which agent may be told which claim (`IdentityClaim`, closed). An agent it does not name is told the pseudonym only. `IDENTITY_EXTENSION` is the URI.

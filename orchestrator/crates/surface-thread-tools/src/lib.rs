@@ -43,6 +43,7 @@
 
 mod ask;
 mod guard;
+mod jwks;
 mod provider;
 mod relay;
 mod secret;
@@ -71,6 +72,7 @@ pub use ask::{
     TOOL_NAME as ASK_TOOL_NAME, WAIT_MARGIN as ASK_WAIT_MARGIN,
 };
 pub use guard::ROUTE;
+pub use jwks::{CACHE_CONTROL as JWKS_CACHE_CONTROL, JWKS_PATH, MEDIA_TYPE as JWKS_MEDIA_TYPE};
 pub use provider::{ProgressSink, ThreadToolProvider, ToolCtx};
 pub use relay::{
     ERRORS as RELAY_ERRORS, MAX_IN_FLIGHT, MAX_OWN_DESCRIPTION_BYTES, MAX_PER_OWNER,
@@ -113,6 +115,7 @@ pub struct ThreadToolsConfig {
     allowed_hosts: Vec<String>,
     tool_timeout: Duration,
     providers: Vec<Arc<dyn DynProvider>>,
+    identity_jwks: Option<Arc<str>>,
 }
 
 impl std::fmt::Debug for ThreadToolsConfig {
@@ -122,6 +125,7 @@ impl std::fmt::Debug for ThreadToolsConfig {
             .field("allowed_hosts", &self.allowed_hosts)
             .field("tool_timeout", &self.tool_timeout)
             .field("providers", &self.providers.len())
+            .field("identity_jwks", &self.identity_jwks.is_some())
             .finish()
     }
 }
@@ -153,6 +157,7 @@ impl ThreadToolsConfig {
             allowed_hosts,
             tool_timeout: DEFAULT_TOOL_TIMEOUT,
             providers: Vec::new(),
+            identity_jwks: None,
         })
     }
 
@@ -168,6 +173,16 @@ impl ThreadToolsConfig {
         }
         self.tool_timeout = timeout;
         Ok(self)
+    }
+
+    /// Serves the public keys of the person's assertion (`identity/v1`, ADR 0064) at
+    /// [`JWKS_PATH`], unauthenticated and behind the same `Host` check as the tools. `jwks` is the
+    /// document as `orch_identity::IdentityKeys::jwks_json` writes it. Without it the route does not
+    /// exist.
+    #[must_use]
+    pub fn with_identity_jwks(mut self, jwks: impl Into<String>) -> Self {
+        self.identity_jwks = Some(Arc::from(jwks.into()));
+        self
     }
 
     /// Adds a provider of tools. Its tools come after the built-in ones and after those of the
@@ -193,7 +208,9 @@ pub fn routes<P: Ports>(app: Arc<App<P>>, config: ThreadToolsConfig) -> SurfaceR
         allowed_hosts,
         tool_timeout,
         providers,
+        identity_jwks,
     } = config;
+    let jwks_hosts = identity_jwks.as_ref().map(|_| allowed_hosts.clone());
     let settings = Arc::new(Settings {
         providers,
         tool_timeout,
@@ -222,5 +239,9 @@ pub fn routes<P: Ports>(app: Arc<App<P>>, config: ThreadToolsConfig) -> SurfaceR
     // The service ignores the path it is called at; the guard reads the thread from it.
     let router = Router::new().route_service(ROUTE, service);
     let guard = from_fn_with_state(GuardState { app, keys }, guard::require_grant::<P>);
-    SurfaceRoutes::new().machine(router, guard)
+    let routes = SurfaceRoutes::new().machine(router, guard);
+    match (identity_jwks, jwks_hosts) {
+        (Some(jwks), Some(hosts)) => jwks::mount(routes, jwks, hosts),
+        _ => routes,
+    }
 }

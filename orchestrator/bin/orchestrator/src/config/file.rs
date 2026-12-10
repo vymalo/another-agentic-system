@@ -1365,6 +1365,7 @@ fn load_file(
     }
     let (file_args, mut resolved) = project(&valid, &tree, args.hostname.clone())?;
     (resolved.sharing, resolved.public_limits) = sharing_of(&valid)?;
+    resolved.person = super::person::PersonSettings::from_file(&valid)?;
     let merged = serde_norway::to_string(&valid.config.effective())
         .map_err(|_| document("the configuration cannot be written as YAML (a bug)"))?;
     let loaded = Config::load_with(file_args, resolved, &env, &read)
@@ -1651,6 +1652,7 @@ fn project(
             .unwrap_or(orch_app::DEFAULT_THREAD_RETENTION_DAYS),
         // Built by `sharing_of`, which can refuse; the defaults stand for a disabled deployment.
         sharing: orch_app::SharingSettings::default(),
+        person: None,
         public_limits: orch_api::PublicLimits::default(),
         history: orch_app::HistorySettings {
             max_turns: c.server.history.max_turns as usize,
@@ -3612,6 +3614,69 @@ tasks:
             lines(load_file_only(&base(), &bad)),
             ["sharing.secret: required unless sharing.mode is disabled (a link is made with it)"]
         );
+    }
+
+    const PERSON_KEY: &str = "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\n-----END PRIVATE KEY-----";
+    const PERSON_SUBJECT: &str = "test-only-subject-key-0123456789abcdef";
+
+    /// ADR 0064: a file with no `person` section tells no agent who the person is, and one that has it
+    /// reaches the application as the policy and the A2A adapter as the issuer, whose keys are
+    /// published; no key is in any `Debug` or in the merged file.
+    #[test]
+    fn person_reaches_the_application_and_the_adapter_and_keeps_its_keys() {
+        let loaded = load_file_only(&base(), FILE).unwrap();
+        assert!(loaded.config.person.is_none());
+        assert!(loaded.config.app_config().identity.is_none());
+
+        let mut pairs = base();
+        pairs.push(("PERSON_SUBJECT_KEY", PERSON_SUBJECT));
+        pairs.push(("PERSON_SIGNING_KEY", PERSON_KEY));
+        let file = format!(
+            "{FILE}person:\n  issuer: http://orchestrator:8080\n  subjectKey: {{ env: PERSON_SUBJECT_KEY }}\n  assertionTtlSecs: 120\n  signing:\n    current: k1\n    keys:\n      - {{ id: k1, key: {{ env: PERSON_SIGNING_KEY }} }}\n  agents:\n    coder: {{ claims: [github] }}\n"
+        );
+        let loaded = load_file_only(&pairs, &file).unwrap();
+        let person = loaded.config.person.as_ref().expect("the section");
+        assert_eq!(person.issuer.issuer(), "http://orchestrator:8080");
+        assert_eq!(person.issuer.ttl().as_secs(), 120);
+        let jwks = person.issuer.jwks_json();
+        assert!(jwks.contains("\"kid\":\"k1\""), "{jwks}");
+        assert!(
+            !jwks.contains("\"d\""),
+            "no private part is published: {jwks}"
+        );
+        assert!(loaded.config.app_config().identity.is_some());
+        assert!(person.policy.wants(
+            &orch_core::AgentId::new("coder"),
+            orch_core::IdentityClaim::Github
+        ));
+        assert!(!person.policy.wants(
+            &orch_core::AgentId::new("other"),
+            orch_core::IdentityClaim::Github
+        ));
+        let shown = format!("{:?} {:?}", loaded.config, loaded.notes);
+        assert!(!shown.contains(PERSON_SUBJECT), "{shown}");
+        assert!(!shown.contains("MC4CAQ"), "{shown}");
+        let merged = loaded.merged.unwrap();
+        assert!(merged.contains("env: PERSON_SIGNING_KEY"), "{merged}");
+        assert!(
+            !merged.contains(PERSON_SUBJECT) && !merged.contains("MC4CAQ"),
+            "{merged}"
+        );
+
+        // a key that is no Ed25519 key is refused at load, naming the key and never the text
+        let mut bad = pairs.clone();
+        bad.retain(|(k, _)| *k != "PERSON_SIGNING_KEY");
+        bad.push((
+            "PERSON_SIGNING_KEY",
+            "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----",
+        ));
+        let errors = lines(load_file_only(&bad, &file));
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(
+            errors[0].starts_with("person.signing.keys[0].key: "),
+            "{errors:?}"
+        );
+        assert!(!errors[0].contains("AAAA"), "{errors:?}");
     }
 
     /// ADR 0065: a file with no `usage` section keeps 24 months and prices nothing, and one that has it

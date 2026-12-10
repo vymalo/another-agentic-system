@@ -23,6 +23,7 @@ mod event;
 mod extension;
 mod fork;
 mod gate;
+mod identity;
 mod ids;
 mod language;
 mod live;
@@ -132,6 +133,7 @@ pub use gate::{
     cap_findings, is_answer, is_branch_name, is_commit_hash, parse_verdict, pull_request_url,
     recognise_artifact, repo_key, verifier_context,
 };
+pub use identity::{IDENTITY_EXTENSION, IdentityClaim, IdentityGrant, IdentityPolicy, LinkClaim};
 pub use ids::{
     AccountId, AccountIdError, AgentId, MAX_ACCOUNT_ID_LEN, MAX_AGENT_ID_LEN, ThreadId, UserId,
     is_valid_agent_id,

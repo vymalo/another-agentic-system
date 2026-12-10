@@ -240,6 +240,7 @@ fn request(ep: &AgentEndpoint, person: Option<PersonStamp>) -> SendRequest {
             orch_core::SignedPrompt::new(ENVELOPE.to_owned(), BINDING.to_owned())
                 .with_message(json!([{"type": "text", "text": "hello"}]), Some(props())),
         ),
+        identity: None,
         person,
     }
 }

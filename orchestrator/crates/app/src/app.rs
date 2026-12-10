@@ -43,7 +43,9 @@ mod sessions;
 pub use sessions::{ChildCloseState, StartChildSession};
 mod share;
 pub use share::{AGENT_NAME_WAIT, SharedRead};
+mod identity;
 mod uploads;
+pub use identity::{IdentitySettings, LinkSource};
 pub use uploads::{
     JobFiles, UploadCaller, UploadRefusal, UploadRequest, UploadSettings, UploadSettingsError,
     UploadSlot,
@@ -187,6 +189,10 @@ pub struct AppConfig {
     /// `None` (the default) offers none. The extension is activated only while the artifact store
     /// can presign ([`App::upload_offer`]).
     pub uploads: Option<UploadSettings>,
+    /// What the dispatcher tells an agent of the person (`identity/v1`, ADR 0064: `person` of the
+    /// configuration): the claims each agent may be given and, when linking is configured, the store
+    /// the person's link is read from at every send. `None` (the default) signs no assertion.
+    pub identity: Option<IdentitySettings>,
     /// How the download routes send a file (ADR 0058 A1: `artifacts.s3.downloads`): streamed
     /// through the orchestrator (the default) or redirected to a presigned `GET`. A redirect
     /// happens only while the artifact store can sign ([`App::redirect_ttl`]).
@@ -239,6 +245,7 @@ impl Default for AppConfig {
             sharing: SharingSettings::default(),
             history: HistorySettings::default(),
             uploads: None,
+            identity: None,
             downloads: DownloadMode::Stream,
             user_tool_redirect: None,
             usage: UsageSettings::default(),

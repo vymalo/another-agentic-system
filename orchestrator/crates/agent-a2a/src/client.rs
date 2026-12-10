@@ -19,13 +19,14 @@ use futures::StreamExt;
 use futures::stream::BoxStream;
 use orch_a2a_mapping::{StreamMapper, sessions_news, snapshot, usage_totals, wants_task_read};
 use orch_core::{
-    ACCESS_TIER_EXTENSION, BoxError, CHILD_SESSIONS_EXTENSION, KnownExtension, LOCALE_EXTENSION,
-    MENTIONS_EXTENSION, MODEL_PICK_EXTENSION, PROMPT_STATEMENT_EXTENSION, QUESTIONS_EXTENSION,
-    REASONING_EXTENSION, SCHEDULES_EXTENSION, STEER_EXTENSION, STEPS_EXTENSION,
-    TEXT_STREAM_EXTENSION, THREAD_TOOLS_EXTENSION, TRUSTED_COMPONENTS_EXTENSION,
+    ACCESS_TIER_EXTENSION, BoxError, CHILD_SESSIONS_EXTENSION, IDENTITY_EXTENSION, KnownExtension,
+    LOCALE_EXTENSION, MENTIONS_EXTENSION, MODEL_PICK_EXTENSION, PROMPT_STATEMENT_EXTENSION,
+    QUESTIONS_EXTENSION, REASONING_EXTENSION, SCHEDULES_EXTENSION, STEER_EXTENSION,
+    STEPS_EXTENSION, TEXT_STREAM_EXTENSION, THREAD_TOOLS_EXTENSION, TRUSTED_COMPONENTS_EXTENSION,
     TrustedComponentsOffer, UI_CATALOG_EXTENSION, UPLOADS_EXTENSION, USAGE_EXTENSION, UiDelivery,
     UiVersion, history_preamble,
 };
+use orch_identity::IdentityIssuer;
 use orch_ports::{
     AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentScheduleError, AgentStream,
     AgentTransport, AttachmentLinks, PersonStamp, ScheduleAnswer, ScheduleCall, ScheduledFiring,
@@ -45,6 +46,7 @@ use crate::compact::{CompactTransport, PersonEnvelope};
 use crate::errors::classify;
 use crate::extensions::{build_from_card, extensions_from_card};
 use crate::files::{Fetcher, FileFetch};
+use crate::identity::{identity_from_card, identity_metadata};
 use crate::locale::{locale_from_card, locale_metadata};
 use crate::mentions::mentions_metadata;
 use crate::parts::message_parts;
@@ -78,6 +80,12 @@ pub struct A2aConfig {
     /// card lists the extension carries `{url, token, expiresAt}` for the request's thread; without
     /// it (the default) no agent is given a grant. `Debug` shows no key.
     pub thread_tools: Option<Arc<ThreadToolsIssuer>>,
+    /// What signs the assertion of who the person is (`identity/v1`, ADR 0064): the Ed25519 keys, the
+    /// key of the pseudonym, the issuer URL and the lifetime. With it, a message of a thread to an
+    /// agent whose live card lists the extension carries `{assertion, expiresAt}`; without it (the
+    /// default) no agent is given one, and a card that says `required` is sent nothing. `Debug` shows
+    /// no key.
+    pub identity: Option<Arc<IdentityIssuer>>,
     /// Whether the thread endpoint the grants open offers `ask_agent` (ADR 0026). Off (the
     /// default) a message that mentions agents to an agent that lists `mentions/v1` carries the
     /// references and **no `coordinate` member**, because the agent has no tool to ask them with;
@@ -111,6 +119,7 @@ impl Default for A2aConfig {
             call_timeout: Duration::from_secs(75),
             use_system_proxy: true,
             thread_tools: None,
+            identity: None,
             asks: false,
             fetch_files: None,
             attachment_links: None,
@@ -856,6 +865,7 @@ fn reporting_extensions(
 #[derive(Clone, Copy, Default)]
 struct Riders<'a> {
     thread_tools: Option<&'a ThreadToolsGrant>,
+    identity: Option<&'a Value>,
     mentions: Option<&'a Value>,
     tier: Option<&'a Value>,
     locale: Option<&'a Value>,
@@ -896,6 +906,9 @@ fn extensions_of(
     }
     if riders.thread_tools.is_some() {
         uris.push(THREAD_TOOLS_EXTENSION.to_owned());
+    }
+    if riders.identity.is_some() {
+        uris.push(IDENTITY_EXTENSION.to_owned());
     }
     if riders.mentions.is_some() {
         uris.push(MENTIONS_EXTENSION.to_owned());
@@ -993,6 +1006,11 @@ fn user_message(
             THREAD_TOOLS_EXTENSION.to_owned(),
             thread_tools_metadata(grant, attached, person),
         );
+    }
+    // Who the person is, signed, only to an agent whose live card lists `identity/v1`
+    // (`crate::identity`): a pseudonym, never the e-mail.
+    if let Some(identity) = riders.identity {
+        metadata.insert(IDENTITY_EXTENSION.to_owned(), identity.clone());
     }
     // The agents the person addressed, as references: only to an agent whose live card lists the
     // extension (`crate::mentions`); the text itself is untouched.
@@ -1101,6 +1119,20 @@ impl AgentClient for A2aAgentClient {
             &known,
             jiff::Timestamp::now(),
         )?;
+        // Who the person is, signed for this message, only on the A2A wire and only to a card that
+        // lists `identity/v1`; a card that says `required` is sent nothing when it cannot be made
+        // (ADR 0064, `crate::identity`).
+        let identity = if wire_of(&req.endpoint) == Wire::A2a {
+            identity_metadata(
+                self.cfg.identity.as_deref(),
+                &req,
+                &identity_from_card(&card),
+                &Self::card_url(&req.endpoint)?,
+                jiff::Timestamp::now(),
+            )?
+        } else {
+            None
+        };
         let mentions = mentions_metadata(&req, &known, thread_tools.is_some(), self.cfg.asks);
         // A message that names a tier is sent only to a card that still honours it (ADR 0061).
         let listing = access_tier_from_card(&card);
@@ -1134,6 +1166,7 @@ impl AgentClient for A2aAgentClient {
         };
         let riders = Riders {
             thread_tools: thread_tools.as_ref(),
+            identity: identity.as_ref(),
             mentions: mentions.as_ref(),
             tier: tier.as_ref(),
             locale: locale.as_ref(),

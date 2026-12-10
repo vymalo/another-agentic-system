@@ -162,6 +162,7 @@ impl World {
             locale: None,
             pick: None,
             signed_prompt: None,
+            identity: None,
             person: None,
         }
     }

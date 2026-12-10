@@ -20,6 +20,7 @@ mod gate;
 mod hosts;
 mod mcp;
 mod models;
+mod person;
 mod registry;
 mod root;
 mod settings;

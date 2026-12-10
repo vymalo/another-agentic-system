@@ -95,3 +95,5 @@ These sections of it are not on this page:
 - Features
 - Notes
 - Tests
+
+**`SendRequest.identity` (ADR 0064, slice 2; additive).** `Option<IdentityGrant>`: who the person is, for an agent that lists `identity/v1`. The dispatcher sets it for a message of the person's thread; the verifier and a child session's start leave it `None`. A `SendRequest { .. }` literal outside this workspace needs `identity: None`. `SendCall.identity` of the in-memory agent records it.

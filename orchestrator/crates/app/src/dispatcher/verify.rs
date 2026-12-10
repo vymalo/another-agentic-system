@@ -281,6 +281,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             locale: None,
             pick: None,
             signed_prompt,
+            identity: None,
             person: self.app.person_stamp(v.thread).await?,
         };
         self.app.record_agent_build(v.thread, &v.endpoint).await;

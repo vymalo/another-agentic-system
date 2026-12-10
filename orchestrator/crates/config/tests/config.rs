@@ -201,6 +201,14 @@ fn the_example_of_the_contract_is_valid() {
         )
         .file("/run/secrets/thread-tools", &format!("{LONG}\n"))
         .file(
+            "/run/secrets/person-subject",
+            "test-only-subject-key-0123456789abcdef\n",
+        )
+        .file(
+            "/run/secrets/person-signing-k1",
+            "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\n-----END PRIVATE KEY-----\n",
+        )
+        .file(
             "/run/secrets/sharing",
             &format!("{}\n", LONG.to_uppercase()),
         );

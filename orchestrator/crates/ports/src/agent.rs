@@ -654,6 +654,15 @@ pub struct SendRequest {
     /// With none, a compact call is not sent (nothing says who asks). A [`Wire::A2a`] agent never
     /// reads it.
     pub person: Option<PersonStamp>,
+    /// Who the person is, for the signed assertion of `identity/v1` (ADR 0064, `docs/api/person-v1.md`):
+    /// the thread, the job, the agent, who calls, the thread's owner and, when the deployment names
+    /// the agent and the person linked one, their GitHub account. `None` for the verifier, for a
+    /// child session's start and close, and when the deployment configures no assertion. **Not a
+    /// secret**, and **not the assertion**: the adapter signs it at send time, only when the live card
+    /// it reads for this very call lists the extension, and fails the send (nothing is sent) when
+    /// that card says `required` and the adapter cannot sign. The owner never reaches the agent: the
+    /// assertion carries a pseudonym. Never stored in the outbox or the log.
+    pub identity: Option<orch_core::IdentityGrant>,
 }
 
 impl fmt::Debug for SendRequest {
@@ -683,6 +692,7 @@ impl fmt::Debug for SendRequest {
             .field("pick", &self.pick)
             .field("signed_prompt", &self.signed_prompt)
             .field("person", &self.person)
+            .field("identity", &self.identity)
             .finish()
     }
 }
@@ -1154,6 +1164,7 @@ mod tests {
                 content: None,
                 forwarded_props: None,
             }),
+            identity: None,
             person: None,
         };
         let text = format!("{request:?}");
@@ -1201,6 +1212,7 @@ mod tests {
             locale: None,
             pick: None,
             signed_prompt: None,
+            identity: None,
             person: None,
         };
         let text = format!("{request:?}");

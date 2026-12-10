@@ -83,6 +83,8 @@ pub(super) struct Resolved {
     pub(super) thread_retention_days: u32,
     /// `sharing` (ADR 0040), built from the file; disabled without the section.
     pub(super) sharing: SharingSettings,
+    /// `person` (ADR 0064): the issuer of the assertion and the rule of what each agent is told.
+    pub(super) person: Option<super::person::PersonSettings>,
     /// `sharing.rateLimit`.
     pub(super) public_limits: orch_api::PublicLimits,
     /// `server.cors.allowedOrigins`.

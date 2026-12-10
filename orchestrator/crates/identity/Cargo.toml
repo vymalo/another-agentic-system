@@ -1,0 +1,30 @@
+[package]
+name = "orch-identity"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The signed assertion of who the person is (identity/v1, ADR 0064, docs/api/person-v1.md): an EdDSA JWS minted at send time, the JWKS that publishes its keys, and a reference verifier. Pure: no I/O, no clock, no async."
+readme = "README.md"
+
+[dependencies]
+orch-core.workspace = true
+aws-lc-rs.workspace = true
+base64.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jiff.workspace = true
+secrecy.workspace = true
+thiserror.workspace = true
+url.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

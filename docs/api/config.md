@@ -130,6 +130,12 @@ secrets:                      # where a person's own credentials are kept (see "
 threadTools:
   url: http://orchestrator:8080
   secret: { file: /run/secrets/thread-tools }
+person:                       # who the person is, as an agent is told it (see "person"); absent: no assertion is sent
+  issuer: http://orchestrator:8080
+  subjectKey: { file: /run/secrets/person-subject }
+  signing:
+    current: k1
+    keys: [{ id: k1, key: { file: /run/secrets/person-signing-k1 } }]
 sharing:                      # a thread shared by a revocable link (see "sharing"); absent: nothing is shared
   mode: internal
   secret: { file: /run/secrets/sharing }
@@ -201,6 +207,7 @@ These sections are on pages of their own:
 - [dacPlaneProvisioner](config/dac-plane-provisioner.md)
 - [userToolServers](config/usertoolservers.md)
 - [sharing](config/sharing.md)
+- [person](config/person.md)
 - [toolServers](config/toolservers.md)
 - [The edge's stamp](config/the-edge-s-stamp.md)
 - [Roles and permissions](config/roles-and-permissions.md)
