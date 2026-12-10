@@ -14,6 +14,7 @@ orch-ports.workspace = true
 orch-a2a-mapping.workspace = true
 orch-prompt-envelope.workspace = true
 orch-thread-token.workspace = true
+orch-identity.workspace = true
 # The orchestrator's own leaf, and the generated client of the in-house A2A procedures over the compact signed wire (ADR 0126).
 orch-leaf.workspace = true
 adam-a2a = { workspace = true, features = ["client"] }

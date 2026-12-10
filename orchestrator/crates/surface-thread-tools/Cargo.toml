@@ -15,6 +15,7 @@ orch-app.workspace = true
 orch-ports.workspace = true
 orch-api.workspace = true
 orch-thread-token.workspace = true
+orch-identity.workspace = true
 orch-window.workspace = true
 rmcp.workspace = true
 axum.workspace = true

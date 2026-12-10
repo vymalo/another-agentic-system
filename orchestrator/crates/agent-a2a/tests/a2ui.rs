@@ -56,6 +56,7 @@ fn text(ep: &AgentEndpoint, text: &str, task_id: Option<String>) -> SendRequest 
         locale: None,
         pick: None,
         signed_prompt: None,
+        identity: None,
         person: None,
     }
 }
@@ -445,6 +446,7 @@ async fn an_action_goes_back_as_a_data_part_of_the_same_task() {
         locale: None,
         pick: None,
         signed_prompt: None,
+        identity: None,
         person: None,
     };
     let second = drain(c.send_stream(request).await.unwrap()).await;
@@ -554,6 +556,7 @@ async fn an_action_is_a_v1_0_message_whatever_the_card_says() {
         locale: None,
         pick: None,
         signed_prompt: None,
+        identity: None,
         person: None,
     };
     drain(c.send_stream(request).await.unwrap()).await;

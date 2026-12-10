@@ -126,6 +126,10 @@ pub struct SendCall {
     /// The grant of the thread's tools the request carried (`None` for the verifier): who the
     /// agent is to be given the thread's tools as.
     pub thread_tools: Option<Box<ToolsGrant>>,
+    /// The grant of the person's identity the request carried (`identity/v1`, ADR 0064): who an
+    /// adapter would sign the assertion for. `None` for the verifier and when the deployment
+    /// signs none.
+    pub identity: Option<Box<orch_core::IdentityGrant>>,
     /// The conversation the request told the agent, for the first task of a fork (ADR 0029).
     pub history: Option<Box<ForkHistory>>,
     /// The message was sent into the running task `task_id` as a steer (`steer/v1`, ADR 0036).
@@ -2051,6 +2055,7 @@ impl AgentClient for ScriptedAgent {
                 release: req.release.clone(),
                 ui_catalog: req.ui_catalog.clone().map(Box::new),
                 thread_tools: req.thread_tools.clone().map(Box::new),
+                identity: req.identity.clone().map(Box::new),
                 history: req.history.clone().map(Box::new),
                 steer: req.steer,
                 mentions: req.mentions.clone().into_boxed_slice(),

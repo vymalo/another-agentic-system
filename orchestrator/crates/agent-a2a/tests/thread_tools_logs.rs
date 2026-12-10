@@ -111,6 +111,7 @@ async fn the_token_is_in_the_message_and_nowhere_else() {
         locale: None,
         pick: None,
         signed_prompt: None,
+        identity: None,
         person: None,
     };
     let req = request();

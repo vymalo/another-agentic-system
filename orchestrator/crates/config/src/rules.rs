@@ -9,7 +9,7 @@
 //! that requires `ci` names a check, a verifier is another configured agent, a surface this build
 //! compiled in) is not here: it needs more than the file, and the binary checks it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 
@@ -21,8 +21,9 @@ use crate::tree::child;
 use crate::types::{
     ArtifactDownloads, ArtifactStoreKind, Artifacts, Auth, AuthMode, AuthPermission, AuthScope,
     AuthScopes, CloudAgentKindName, CloudAgents, Config, Database, Environment, LeafSourceKind,
-    LogFormat, MAX_PRESIGN_TTL_SECS, MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS,
-    MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, Prompt, Provisioner,
+    LogFormat, MAX_PERSON_ASSERTION_TTL_SECS, MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS,
+    MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS, MIN_PERSON_ASSERTION_TTL_SECS,
+    MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, Person, Prompt, Provisioner,
     ProvisionerCredentials, SecretRef, SecretStoreKind, ServerAgentVerify, SharingMode, Surface,
     ToolServer, ToolServerSigning, UrlRef, UserSecrets, UserToolServers,
 };
@@ -81,6 +82,11 @@ pub struct Secrets {
     pub thread_tools_secret: Option<Secret>,
     /// `threadTools.previousSecret`.
     pub thread_tools_previous_secret: Option<Secret>,
+    /// `person.subjectKey`; `None` without the section.
+    pub person_subject_key: Option<Secret>,
+    /// `person.signing.keys`, in the order of the file, each a PKCS#8 PEM private key; empty without
+    /// the section.
+    pub person_signing_keys: Vec<PersonSigningKeyValue>,
     /// `sharing.secret`.
     pub sharing_secret: Option<Secret>,
     /// `sharing.previousSecret`.
@@ -130,6 +136,15 @@ pub struct Secrets {
     /// `provisioner.credentials.serverCaFile` (`openbao-pki`), read: the PEM text of the
     /// certificates the platform's listener is checked against.
     pub provisioner_server_ca: Option<Secret>,
+}
+
+/// One key of `person.signing.keys`, resolved. `Debug` shows the reference, never the key.
+#[derive(Debug, Clone)]
+pub struct PersonSigningKeyValue {
+    /// The key's `kid`.
+    pub id: String,
+    /// The PKCS#8 PEM text of the private key.
+    pub key: Secret,
 }
 
 /// One key of `secrets.pg.keys`, resolved. `Debug` shows the reference, never the key.
@@ -750,6 +765,9 @@ impl Checker<'_> {
             );
         }
         self.hosts("threadTools.allowedHosts", tools.allowed_hosts.as_deref());
+        if let Some(person) = &cfg.person {
+            self.person(cfg, person);
+        }
 
         // sharing (ADR 0040): a key that does nothing is an error, as ADR 0034 asks
         let sharing = &cfg.sharing;
@@ -2247,6 +2265,18 @@ impl Checker<'_> {
                 );
             }
         }
+        let (person_subject_key, person_signing_keys) = match &cfg.person {
+            Some(person) => self.person_secrets(
+                person,
+                &[
+                    (&thread_tools_secret, "threadTools.secret"),
+                    (&thread_tools_previous_secret, "threadTools.previousSecret"),
+                    (&sharing_secret, "sharing.secret"),
+                    (&sharing_previous_secret, "sharing.previousSecret"),
+                ],
+            ),
+            None => (None, Vec::new()),
+        };
         let user_secret_keys = match &cfg.secrets {
             Some(section) => self.user_secret_keys(section),
             None => Vec::new(),
@@ -2292,6 +2322,8 @@ impl Checker<'_> {
             thread_tools_previous_secret,
             sharing_secret,
             sharing_previous_secret,
+            person_subject_key,
+            person_signing_keys,
             s3_access_key_id,
             s3_secret_access_key,
             model_base_urls,
@@ -2932,6 +2964,135 @@ impl Checker<'_> {
             }
         });
         (token, ca)
+    }
+
+    /// The secrets of `person` (ADR 0064): the subject key, as long as a key and not the key of
+    /// another purpose, and each signing key, a PKCS#8 PEM block. A key that does not resolve is an
+    /// error naming its reference; one that does and is no key says what a key is, never what it read.
+    fn person_secrets(
+        &mut self,
+        person: &Person,
+        others: &[(&Option<Secret>, &str)],
+    ) -> (Option<Secret>, Vec<PersonSigningKeyValue>) {
+        let subject = self.resolve(&person.subject_key, "person.subjectKey", true);
+        if let Some(subject) = &subject {
+            self.at_least(subject, "person.subjectKey");
+            for (other, name) in others {
+                if other
+                    .as_ref()
+                    .is_some_and(|o| o.expose() == subject.expose())
+                {
+                    self.invalid(
+                        "person.subjectKey",
+                        format!(
+                            "is the same as {name}: a pseudonym and another key are not made with one secret"
+                        ),
+                    );
+                }
+            }
+        }
+        let mut keys = Vec::new();
+        for (i, key) in person.signing.keys.iter().enumerate() {
+            let path = format!("person.signing.keys[{i}].key");
+            let Some(secret) = self.resolve(&key.key, &path, true) else {
+                continue;
+            };
+            let text = secret.expose().trim();
+            if !(text.starts_with("-----BEGIN PRIVATE KEY-----")
+                && text.ends_with("-----END PRIVATE KEY-----"))
+            {
+                self.invalid(
+                    &path,
+                    "the secret is not a PKCS#8 PEM private key: generate one with \
+                     `openssl genpkey -algorithm ed25519`",
+                );
+            } else if keys
+                .iter()
+                .any(|k: &PersonSigningKeyValue| k.key.expose() == secret.expose())
+            {
+                self.invalid(
+                    &path,
+                    "is the same key as an earlier entry of person.signing.keys",
+                );
+            } else {
+                keys.push(PersonSigningKeyValue {
+                    id: key.id.clone(),
+                    key: secret,
+                });
+            }
+        }
+        (subject, keys)
+    }
+
+    /// `person` (ADR 0064): the address, the ids and the lifetime. The keys are resolved with the
+    /// secrets.
+    fn person(&mut self, cfg: &Config, person: &Person) {
+        if cfg.thread_tools.url.is_none() || cfg.thread_tools.secret.is_none() {
+            self.invalid(
+                "person",
+                "needs threadTools.url and threadTools.secret: the keys are served on the thread-tools surface",
+            );
+        }
+        if !is_base_url(&person.issuer) || person.issuer.ends_with('/') {
+            self.invalid(
+                "person.issuer",
+                "expected an http:// or https:// URL with a host, without credentials, query, fragment or trailing slash",
+            );
+        }
+        if !(MIN_PERSON_ASSERTION_TTL_SECS..=MAX_PERSON_ASSERTION_TTL_SECS)
+            .contains(&person.assertion_ttl_secs)
+        {
+            self.invalid(
+                "person.assertionTtlSecs",
+                format!(
+                    "expected {MIN_PERSON_ASSERTION_TTL_SECS} to {MAX_PERSON_ASSERTION_TTL_SECS} seconds"
+                ),
+            );
+        }
+        let keys = &person.signing.keys;
+        if keys.is_empty() || keys.len() > MAX_PERSON_SIGNING_KEYS {
+            self.invalid(
+                "person.signing.keys",
+                format!("expected 1 to {MAX_PERSON_SIGNING_KEYS} keys"),
+            );
+        }
+        let mut seen = BTreeSet::new();
+        for (i, key) in keys.iter().enumerate() {
+            let at = format!("person.signing.keys[{i}].id");
+            let well_formed = (1..=64).contains(&key.id.len())
+                && key
+                    .id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+            if !well_formed {
+                self.invalid(
+                    &at,
+                    "expected 1 to 64 characters of A-Z, a-z, 0-9, `.`, `_` and `-`",
+                );
+            } else if !seen.insert(key.id.as_str()) {
+                self.invalid(&at, "is used twice in person.signing.keys");
+            }
+        }
+        if !keys.iter().any(|k| k.id == person.signing.current) {
+            self.invalid(
+                "person.signing.current",
+                "names no key of person.signing.keys",
+            );
+        }
+        for (id, agent) in &person.agents {
+            if id.trim().is_empty() || id.trim() != id {
+                self.invalid(
+                    format!("person.agents.{id}"),
+                    "the agent id is empty or has space around it",
+                );
+            }
+            let mut claims = BTreeSet::new();
+            for claim in &agent.claims {
+                if !claims.insert(*claim) {
+                    self.invalid(format!("person.agents.{id}.claims"), "lists a claim twice");
+                }
+            }
+        }
     }
 
     /// Resolves the keys of `secrets.pg`: each is 64 hexadecimal characters. A key that does not

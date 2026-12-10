@@ -251,6 +251,11 @@ fn thread_tools_routes<P: orch_ports::Ports>(
         var: "THREAD_TOOLS_ALLOWED_HOSTS",
         reason: e.to_string(),
     })?;
+    // The keys of `identity/v1`, public, on the same surface (ADR 0064).
+    let config = match &cfg.person {
+        Some(person) => config.with_identity_jwks(person.issuer.jwks_json()),
+        None => config,
+    };
     let config = with_relay(app, cfg, config)?;
     // `ask_agent` (ADR 0026): the addressed agent asks an agent the person mentioned. It is part of
     // the surface, not a feature of its own: it is offered only for a job in which the person
@@ -466,6 +471,16 @@ fn a2a_config(cfg: &Config) -> A2aConfig {
         // that lists `mentions/v1` and `thread-tools/v1` is told it may coordinate the agents the
         // person mentioned with it.
         a2a.asks = true;
+    }
+    // The assertion of `identity/v1` (ADR 0064): signed for an agent whose live card lists it.
+    if let Some(person) = &cfg.person {
+        tracing::info!(
+            issuer = person.issuer.issuer(),
+            ttl_secs = person.issuer.ttl().as_secs(),
+            keys = ?person.issuer.keys(),
+            "agents that list identity/v1 are told who the person is"
+        );
+        a2a.identity = Some(Arc::clone(&person.issuer));
     }
     // A `url` part of an agent's artifact is read only from the hosts the operator listed, and only
     // where there is a store to keep it in (ADR 0032).

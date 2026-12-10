@@ -58,6 +58,7 @@ orch-window = { path = "crates/window" }
 orch-chat-kit = { path = "crates/chat-kit" }
 orch-testsupport = { path = "crates/testsupport" }
 orch-thread-token = { path = "crates/thread-token" }
+orch-identity = { path = "crates/identity" }
 orch-signed-request = { path = "crates/signed-request" }
 orch-prompt-envelope = { path = "crates/prompt-envelope" }
 orch-agui-proto = { path = "crates/agui-proto" }

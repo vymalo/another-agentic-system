@@ -206,6 +206,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             // the bytes the person's app sent with the start (ADR 0087); `PersonPrompt`, which
             // becomes the child's logged message, has no place for them
             signed_prompt,
+            identity: None,
             person: Some(crate::app::person_stamp_of(&parent)),
         };
         let answer = match tokio::time::timeout(ANSWER_TIMEOUT, self.read_answer(req)).await {
@@ -327,6 +328,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             locale: None,
             pick: None,
             signed_prompt: None,
+            identity: None,
             person: Some(crate::app::person_stamp_of(&thread)),
         };
         let answer = match tokio::time::timeout(ANSWER_TIMEOUT, self.read_answer(req)).await {

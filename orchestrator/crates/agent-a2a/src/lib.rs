@@ -20,6 +20,11 @@
 //! `{url, token, expiresAt}` for the thread's MCP endpoint, minted when it is sent from the
 //! non-secret grant on the request and never stored or logged ([`thread_tools_metadata`]).
 //!
+//! The person's identity (`identity/v1`, ADR 0064) is another: when the live card lists the extension and the
+//! adapter has an issuer ([`A2aConfig::identity`]), the message carries `{assertion, expiresAt}`, a signed statement of
+//! who the person is, minted when it is sent from the non-secret grant on the request ([`identity_from_card`]). A card
+//! that says `required` is never sent a message that cannot carry it.
+//!
 //! The mentions of a message (`mentions/v1`, ADR 0026) are another: when the live card lists the
 //! extension and the message mentions agents, the references ride in the message metadata under
 //! the URI (the agent's name and card URL as the registry gave them when the message was sent) and
@@ -105,6 +110,7 @@ mod compact;
 mod errors;
 mod extensions;
 mod files;
+mod identity;
 mod locale;
 mod mentions;
 mod parts;
@@ -127,6 +133,7 @@ pub use extensions::{
     build_from_card, extensions_from_card, steps_from_card, text_stream_from_card, usage_from_card,
 };
 pub use files::FileFetch;
+pub use identity::{IdentityListing, identity_from_card};
 pub use locale::locale_from_card;
 pub use parts::FILE_REF_MEDIA_TYPE;
 pub use pick::pick_from_card;

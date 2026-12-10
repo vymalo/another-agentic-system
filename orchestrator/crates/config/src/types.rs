@@ -177,6 +177,12 @@ pub struct Config {
     /// The thread tools: the endpoint agents call back, and the key of its tokens.
     #[serde(default)]
     pub thread_tools: ThreadTools,
+    /// Who the person is, as an agent is told it (`identity/v1`, ADR 0064): the key the assertion is
+    /// signed with and published under, the key of the person's pseudonym, and what each agent may be
+    /// told beyond it. Absent: no agent is told who the person is. It needs `threadTools`, whose surface
+    /// serves the public keys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<Person>,
     /// Sharing a thread by a revocable link (ADR 0040): the cap on what a deployment allows, the
     /// secret the links are made with, what a public reader may see. Absent: nothing can be
     /// shared (`mode: disabled`).
@@ -2544,6 +2550,93 @@ impl Default for ThreadTools {
             allowed_hosts: None,
         }
     }
+}
+
+/// The fewest seconds an assertion lives.
+pub const MIN_PERSON_ASSERTION_TTL_SECS: u64 = 60;
+/// The most seconds an assertion lives.
+pub const MAX_PERSON_ASSERTION_TTL_SECS: u64 = 3600;
+/// The lifetime of an assertion when `person.assertionTtlSecs` is not set.
+pub const DEFAULT_PERSON_ASSERTION_TTL_SECS: u64 = 300;
+/// The most keys `person.signing.keys` lists: the current one and the few a rotation keeps.
+pub const MAX_PERSON_SIGNING_KEYS: usize = 8;
+
+/// Who the person is, as an agent is told it (`identity/v1`, ADR 0064, `docs/api/person-v1.md`).
+///
+/// A message to an agent whose live card lists the extension carries an assertion the orchestrator
+/// signs: a pseudonym of the person (never the e-mail), the thread, the job and the message, valid for a
+/// few minutes. The agent checks it against the public keys the orchestrator serves at
+/// `{issuer}/identity/v1/jwks.json` on the thread-tools surface. The section is **both-or-neither in
+/// every role**: a worker signs, the control plane serves the keys.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Person {
+    /// The address agents reach this orchestrator at: the `iss` of every assertion and the base of the
+    /// keys' URL. An `http` or `https` URL with a host, no credentials, query, fragment or trailing slash.
+    /// By convention the same as `threadTools.url`.
+    pub issuer: String,
+    /// The key the pseudonym of each person is derived with, a secret of at least 32 bytes. **It is
+    /// never rotated**: a new key is a new person to every agent. It is not the key of another purpose:
+    /// `threadTools.secret` and the sharing secrets are refused here.
+    pub subject_key: SecretRef,
+    /// The keys the assertions are signed with.
+    pub signing: PersonSigning,
+    /// Seconds an assertion lives, 60 to 3600 (default 300). An agent reads it from 30 seconds before it
+    /// is issued to 29 after it ends.
+    #[serde(default = "default_person_assertion_ttl_secs")]
+    #[schemars(range(min = 60, max = 3600))]
+    pub assertion_ttl_secs: u64,
+    /// What each agent may be told beyond the pseudonym, by agent id. **An agent that is not named
+    /// gets the pseudonym only**, whatever its card asks for.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub agents: BTreeMap<String, PersonAgent>,
+}
+
+fn default_person_assertion_ttl_secs() -> u64 {
+    DEFAULT_PERSON_ASSERTION_TTL_SECS
+}
+
+/// The Ed25519 keys of `person`: one signs, the others stay published.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonSigning {
+    /// The id of the key that signs. It names one of `keys`.
+    pub current: String,
+    /// The keys, 1 to 8. Every one is published in the JWKS; only `current` signs. A key that signed
+    /// an assertion stays until the longest assertion it signed has expired, then it is taken out.
+    #[schemars(length(min = 1, max = 8))]
+    pub keys: Vec<PersonSigningKey>,
+}
+
+/// One signing key of `person`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonSigningKey {
+    /// The key's `kid`, published with it: 1 to 64 characters of `A-Z`, `a-z`, `0-9`, `.`, `_` and `-`,
+    /// not used twice in `keys`.
+    pub id: String,
+    /// The Ed25519 private key, a PKCS#8 PEM block (`openssl genpkey -algorithm ed25519`), by reference.
+    pub key: SecretRef,
+}
+
+/// What `person` lets one agent be told.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonAgent {
+    /// The claims the agent may be given beyond the pseudonym, when its card also asks for them. Today
+    /// only `github`: the account the person linked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub claims: Vec<PersonClaim>,
+}
+
+/// A claim an agent may be told beyond the pseudonym (ADR 0064). Closed: a new claim is a new word.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum PersonClaim {
+    /// The GitHub account the person linked (`links.github` of the assertion).
+    Github,
 }
 
 /// What a deployment allows a thread to be shared as (ADR 0040): the **cap** on every thread's

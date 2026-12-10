@@ -70,6 +70,10 @@ fn mentions() -> Vec<Mention> {
 }
 
 fn app3(w: &World) -> Arc<TestApp> {
+    app3_with(w, None)
+}
+
+fn app3_with(w: &World, identity: Option<orch_app::IdentitySettings>) -> Arc<TestApp> {
     Arc::new(
         App::new(
             PortSet {
@@ -88,6 +92,7 @@ fn app3(w: &World) -> Arc<TestApp> {
             directory3(),
             AppConfig {
                 stream_poll: Duration::from_millis(100),
+                identity,
                 ..AppConfig::default()
             },
         )
@@ -906,6 +911,37 @@ async fn an_ask_carries_what_the_person_said_in_the_whole_thread_and_nothing_of_
     assert!(!format!("{grant:?}").contains("docs too"), "{grant:?}");
 }
 
+/// An asked agent is told who the person is as the addressed agent is (ADR 0064): the thread's owner, the
+/// job, `ask:<n>` and the depth, read from the thread. The asking agent's model has no say in it.
+#[tokio::test]
+async fn an_ask_is_told_who_the_person_is_as_the_addressed_agent_is() {
+    let w = World::new();
+    let policy = orch_core::IdentityPolicy::new();
+    let app = app3_with(&w, Some(orch_app::IdentitySettings::new(policy)));
+    let t = working_thread(&*app, &w.store).await;
+    put(&*app, &w.store, t.id, ask_of("coder", "echo one", "k1")).await;
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let (done, _) = finished(&app, t.id, 1).await;
+    run.shutdown().await;
+    assert_eq!(done.state, AskOutcome::Completed, "{done:?}");
+    let identities: Vec<_> = sends_to(&w, "coder")
+        .into_iter()
+        .filter_map(|c| match c {
+            Call::Send(call) => Some(call.identity.map(|g| *g)),
+            _ => None,
+        })
+        .collect();
+    let [Some(grant)] = identities.as_slice() else {
+        panic!("one ask, sent with its identity: {identities:?}");
+    };
+    assert_eq!(grant.caller, Caller::Ask(1));
+    assert_eq!(grant.owner, alice());
+    assert_eq!(grant.thread, t.id);
+    assert_eq!(grant.agent.as_str(), "coder");
+    assert!(grant.is_consistent());
+    assert!(grant.github.is_none());
+}
+
 /// An ask is a send the orchestrator starts itself, and its model calls are the person's: it
 /// carries the envelope and binding of the thread's latest message, read at the send. A later
 /// message that carries none replaces them with nothing.
@@ -1610,6 +1646,7 @@ async fn sent_and_forgotten(
             locale: None,
             pick: None,
             signed_prompt: None,
+            identity: None,
             person: None,
         },
     )

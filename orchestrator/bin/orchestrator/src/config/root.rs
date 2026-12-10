@@ -37,6 +37,7 @@ use super::gate::{GateVars, NO_CI_SURFACE, parse_gate};
 use super::hosts::{parse_allowed_hosts, parse_allowed_origins, parse_public_url};
 use super::mcp::{mcp_user_rule, parse_mcp_tokens};
 use super::models::{ModelsSettings, model_settings};
+use super::person::PersonSettings;
 #[cfg(not(feature = "registry-platform"))]
 use super::registry::refuse_registry;
 #[cfg(feature = "registry-platform")]
@@ -195,6 +196,10 @@ pub struct Config {
     /// always from the environment alone: the section has no variable). Its `Debug` never shows a
     /// secret.
     pub sharing: SharingSettings,
+    /// `person` of the configuration file (ADR 0064): who the person is, as an agent that lists
+    /// `identity/v1` is told it. `None` without the section (it has no variable): no agent is sent an
+    /// assertion. Its `Debug` never shows a key.
+    pub person: Option<PersonSettings>,
     /// `usage` of the configuration file (ADR 0065): how many months the usage ledger keeps (the
     /// current one included) and the prices `GET /api/me/usage` puts on a month. The defaults without
     /// the section (and always from the environment alone: the section has no variable): 24 months
@@ -293,6 +298,7 @@ impl fmt::Debug for Config {
             .field("public", &self.public)
             .field("usage", &self.usage)
             .field("sharing", &self.sharing)
+            .field("person", &self.person)
             .field("public_limits", &self.public_limits)
             .field("cors_allowed_origins", &self.cors_allowed_origins)
             .field("min_client_version", &self.min_client_version)
@@ -846,6 +852,7 @@ impl Config {
             usage: resolved.usage,
             thread_retention_days: resolved.thread_retention_days,
             sharing: resolved.sharing,
+            person: resolved.person,
             public_limits: resolved.public_limits,
             cors_allowed_origins: resolved.cors_allowed_origins,
             min_client_version: resolved.min_client_version,
@@ -978,6 +985,11 @@ impl Config {
         if let Some(artifacts) = self.artifacts.as_ref() {
             app.downloads = artifacts.downloads;
         }
+        // Which claims an agent may be told about the person (ADR 0064).
+        app.identity = self
+            .person
+            .as_ref()
+            .map(|person| orch_app::IdentitySettings::new(person.policy.clone()));
         // Where the browser comes back to after a person authorizes a server of their own (ADR 0046,
         // slice 4c): present only while the feature is on, and used only where credentials are kept.
         app.user_tool_redirect = self

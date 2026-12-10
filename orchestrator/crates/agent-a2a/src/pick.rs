@@ -165,6 +165,7 @@ mod tests {
             locale: None,
             pick,
             signed_prompt: None,
+            identity: None,
             person: None,
         }
     }

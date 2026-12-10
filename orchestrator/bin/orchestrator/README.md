@@ -142,3 +142,7 @@ These sections of it are not on this page:
 - Features
 - Surfaces
 - Tests
+
+## `person` (ADR 0064, slice 2)
+
+`config/person.rs` builds the `IdentityIssuer` from a valid `person` section and refuses a key that is no Ed25519 key at startup, naming the key. The issuer goes to the A2A adapter (`a2a_config`), the policy to `AppConfig.identity`, and the public keys to the thread-tools surface (`thread_tools_routes`). Its `Debug` shows key ids and never a key.

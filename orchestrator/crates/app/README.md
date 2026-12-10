@@ -132,3 +132,7 @@ These sections of it are not on this page:
 
 - API at a glance
 - Tests
+
+## Who the person is (ADR 0064, slice 2)
+
+`AppConfig.identity` (`IdentitySettings`) holds the deployment's `IdentityPolicy` and, when linking is configured, a `LinkSource` (every `AccountLinks` store is one). `App::identity_grant` builds the `IdentityGrant` of a send. For an agent the policy names for `github`, it reads the person's link **at the send**. A store that cannot answer is `AgentError::Unavailable`: the send is retried, and the person is never reported as unlinked. The binary wires no link store until the later slices, so today the grant holds the pseudonym's inputs only. The tests are in `tests/identity.rs` and `tests/ask_dispatch.rs`.

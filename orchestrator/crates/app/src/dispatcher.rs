@@ -1424,6 +1424,24 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         // message carry any, and every one goes or the send fails (an adapter never drops one).
         // Kept out of this frame, which a restart's recovery runs under (see `process`).
         let (data, files) = parts::row_parts(&row)?;
+        // Who the person is, for the signed assertion (ADR 0064): read now, with the person's link when
+        // the deployment tells this agent of it. A store that cannot answer fails the send, which is
+        // retried; it is never read as "unlinked".
+        let identity = match self
+            .app
+            .identity_grant(
+                row.thread_id,
+                job,
+                &ctx.agent,
+                &ctx.person,
+                orch_core::Caller::Main,
+                0,
+            )
+            .await
+        {
+            Ok(identity) => identity,
+            Err(e) => return self.send_failed(&row, e).await,
+        };
         let req = SendRequest {
             endpoint: ctx.endpoint.clone(),
             message_id: row.id.to_string(),
@@ -1461,6 +1479,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             // the person's envelope, as the row holds it (ADR 0087): byte for byte, never decoded.
             // Cloned because the row's copy is what an adoption hands the core.
             signed_prompt: signed_prompt.clone(),
+            identity,
             person: Some(ctx.stamp.clone()),
         };
         // A message that starts a task of its own while the thread has meanwhile ended is adopted
@@ -1868,6 +1887,27 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     .await;
             }
         };
+        // The steer is a message of the thread like any other: its own assertion, read now (ADR 0064).
+        let identity = match self
+            .app
+            .identity_grant(
+                row.thread_id,
+                job,
+                &ctx.agent,
+                &ctx.person,
+                orch_core::Caller::Main,
+                0,
+            )
+            .await
+        {
+            Ok(identity) => identity,
+            Err(e) => {
+                tracing::info!(id = %row.id, error = %report(&e), "the person's link cannot be read for the steer");
+                return self
+                    .steer_falls_back(&row, "the person's identity cannot be read now")
+                    .await;
+            }
+        };
         let req = SendRequest {
             endpoint: ctx.endpoint.clone(),
             // the row's id is the message's: a row retried after a lost lease is the same message,
@@ -1899,6 +1939,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             pick,
             // the person's envelope, as the row holds it (ADR 0087): byte for byte
             signed_prompt,
+            identity,
             person: Some(ctx.stamp.clone()),
         };
         let answer = tokio::time::timeout(STEER_ANSWER_TIMEOUT, async {

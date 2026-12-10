@@ -679,6 +679,30 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         if !self.ask_wanted(a).await {
             return self.ask_unwanted(a).await;
         }
+        // The asked agent is told who the person is, as the addressed agent is (ADR 0064): the thread's
+        // owner, read from the thread, and the person's link when the deployment tells this agent of
+        // it. A store that cannot answer fails the ask's send; it never says "unlinked".
+        let stamp = self.app.person_stamp(a.thread).await?;
+        let identity = match &stamp {
+            Some(stamp) => {
+                match self
+                    .app
+                    .identity_grant(
+                        a.thread,
+                        a.job,
+                        &a.agent,
+                        &orch_core::UserId::new(&stamp.sub),
+                        orch_core::Caller::Ask(a.ask),
+                        grant.depth,
+                    )
+                    .await
+                {
+                    Ok(identity) => identity,
+                    Err(e) => return self.ask_send_failed(a, e).await,
+                }
+            }
+            None => None,
+        };
         let request = SendRequest {
             endpoint: a.endpoint.clone(),
             message_id: a.row.id.to_string(),
@@ -702,7 +726,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             locale: None,
             pick: None,
             signed_prompt,
-            person: self.app.person_stamp(a.thread).await?,
+            identity,
+            person: stamp,
         };
         self.app
             .record_agent_build(a.row.thread_id, &a.endpoint)

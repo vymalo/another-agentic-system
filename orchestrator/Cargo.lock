@@ -3700,6 +3700,7 @@ dependencies = [
  "orch-a2a-mapping",
  "orch-cell",
  "orch-core",
+ "orch-identity",
  "orch-leaf",
  "orch-ports",
  "orch-prompt-envelope",
@@ -4122,6 +4123,26 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-util",
+]
+
+[[package]]
+name = "orch-identity"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "hmac 0.12.1",
+ "jiff 0.2.37",
+ "orch-core",
+ "proptest",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror",
+ "url",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -4562,6 +4583,7 @@ dependencies = [
  "orch-cell",
  "orch-core",
  "orch-credential-broker",
+ "orch-identity",
  "orch-log-filter",
  "orch-ports",
  "orch-rpc",
@@ -4762,6 +4784,7 @@ dependencies = [
  "orch-config",
  "orch-core",
  "orch-credential-broker",
+ "orch-identity",
  "orch-leaf",
  "orch-log-filter",
  "orch-model-openai",
