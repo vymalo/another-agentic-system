@@ -35,6 +35,7 @@ Migration `0048` adds `remote_id` and the source `agent`: such a row has the age
 ## Questions
 
 Migration `0049_questions` adds the event kinds `questions_asked` and `questions_answered` to the check on `events.kind`.
+Migration `0050_tool_approvals` adds `tool_approval_asked` and `tool_approval_answered` (`approvals/v1`, ADR 0135).
 
 ## The full description
 

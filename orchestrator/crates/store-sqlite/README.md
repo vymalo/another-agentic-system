@@ -54,6 +54,8 @@ takes the place of the owner's advisory lock.
   `suggestions` kinds (ADR 0035 amended 2026-11-28), the SQLite form of Postgres `0039`.
   `0012_questions.sql` rebuilds `events` for the `questions_asked` and `questions_answered` kinds of
   `questions/v1` (ADR 0129), the SQLite form of Postgres `0049`.
+  `0013_tool_approvals.sql` rebuilds `events` again for the `tool_approval_asked` and
+  `tool_approval_answered` kinds of `approvals/v1` (ADR 0135), the SQLite form of Postgres `0050`.
 - **The pending authorizations** (`src/pending_authorizations.rs`,
   `migrations/0006_user_tool_oauth_pending.sql`) mirror
   [`store-postgres/src/pending_authorizations.rs`](../store-postgres/src/pending_authorizations.rs).
