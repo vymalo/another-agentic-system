@@ -28,6 +28,7 @@ pub mod credential_broker;
 pub mod entitlement;
 pub mod key_prover;
 pub mod memory_notes;
+pub mod notifications;
 pub mod pending_authorizations;
 pub mod person_files;
 pub mod platform_client_certificates;
@@ -841,6 +842,75 @@ macro_rules! team_preset_store_conformance {
                 match $make().await {
                     Some(store) => $crate::testkit::teams::$case(store).await,
                     None => eprintln!("skipped: no team preset store available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `NotificationStore` conformance case (ADR 0077): what the
+/// dispatcher and the device routes rely on from any store of devices, settings and notifications.
+/// `$make` is an `async fn() -> Option<S>` returning a fresh store (`None` skips the suite). Each case
+/// uses people, threads and addresses of its own and gives up after 60 s. The calling crate needs
+/// `tokio` (with `macros` and `rt-multi-thread`) as a dev-dependency.
+#[macro_export]
+macro_rules! notification_store_conformance {
+    ($make:path) => {
+        $crate::notification_store_conformance!(@cases $make;
+            a_device_registers_and_its_address_is_for_the_dispatcher
+            the_same_address_is_the_same_device
+            a_person_never_reads_or_changes_anothers_device
+            at_most_ten_devices_per_person
+            concurrent_registrations_never_pass_the_limit
+            concurrent_registrations_of_one_address_make_one_device
+            devices_list_oldest_first
+            a_device_is_renamed_rotated_marked_and_removed
+            nothing_printed_holds_an_address_or_a_key
+            settings_default_round_trip_and_are_the_persons_own
+            a_thread_level_inherits_until_set
+            a_notification_reads_back_for_its_owner_only
+            a_notification_is_none_after_it_expires
+            the_same_cause_makes_one_notification
+            a_newer_notification_supersedes_the_older_of_its_class
+            a_withdrawal_supersedes_and_counts
+            a_taken_id_is_refused
+            erasing_a_thread_erases_its_notifications
+            erasing_a_person_erases_everything_of_theirs
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(store) => $crate::testkit::notifications::$case(store).await,
+                    None => eprintln!("skipped: no notification store available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `PushSender` conformance case (ADR 0077). `$make` is an
+/// `async fn() -> Option<F>` returning a
+/// [`PushSenderFixture`](notifications::PushSenderFixture) (`None` skips the suite).
+#[macro_export]
+macro_rules! push_sender_conformance {
+    ($make:path) => {
+        $crate::push_sender_conformance!(@cases $make;
+            a_sender_serves_a_channel an_accepted_push_reaches_the_service
+            a_test_push_has_no_thread a_dead_address_is_gone
+            a_busy_service_is_a_retry_with_its_wait a_refusal_is_neither_a_retry_nor_gone
+            an_error_never_shows_the_address
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(fixture) => $crate::testkit::notifications::$case(fixture).await,
+                    None => eprintln!("skipped: no push sender available"),
                 }
             }
         )*

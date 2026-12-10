@@ -58,6 +58,18 @@ platform. The platform keeps the form and counts the agents; a create carries th
 platform, and `cloud_agents_conformance!` is the testkit. `TierSource` answers a person's tier for that limit. `StampTier` reads it from
 the edge's stamp, and `FixedTier` is the test double. Nothing uses them yet.
 
+**Push notifications (ADR 0077, slice N2 of sys#384).** Two ports. `NotificationStore` keeps a person's devices (at most ten,
+`MAX_DEVICES`), their settings, a level per thread, and the notifications that `orch_core::fold_notifications` makes. `PushSender`
+hands one `Push` to one channel's service and answers `Ok`, `PushError::Gone` (drop the device), `PushError::Retry` (with the
+service's own wait) or `PushError::Refused`. A device's address is a `DeviceAddress`. It is wiped when dropped and silent in `Debug`.
+It is not a field of `Device`, so only `device_address` returns it, to the dispatcher. Every store call takes the person, and another
+person's device or notification is `NotFound` or `None`. The same channel and endpoint again is the same device. The store keeps one notification per
+`(thread, cause, kind)`, and a newer one of the same thread and class supersedes the older ones. A `Push` has ids and
+counts and no word of the thread. `MemoryNotificationStore` and `MemoryPushSender` are the in-memory ones. The sender is also the mock push service.
+`notification_store_conformance!` and `push_sender_conformance!` are the testkits; `tests/notification_kit_catches.rs`
+shows each case failing on a fake that breaks its rule. `NotificationStore` is a plain trait for now. Slice N3 makes it a supertrait
+of `ThreadStore` with the Postgres migration, and adds the routes. Nothing uses the ports yet.
+
 **Account links (ADR 0064, slice B1b-1).** `AccountLinks` keeps who linked which external account. It holds no secret.
 Its calls are `get`, `put`, `mark_needs_relink` and `remove`. `put` links an account to a person and replaces the link they had
 for that provider. `mark_needs_relink` acts only on the account whose id you give. One person has one link per provider.
