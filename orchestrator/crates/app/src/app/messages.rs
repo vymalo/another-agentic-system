@@ -240,7 +240,10 @@ impl<P: Ports> App<P> {
         // What starts the agent's work takes the right to invoke it.
         if matches!(
             input,
-            Input::UserMessage { .. } | Input::StopAndSend { .. } | Input::UiAction { .. }
+            Input::UserMessage { .. }
+                | Input::StopAndSend { .. }
+                | Input::UiAction { .. }
+                | Input::Approval { .. }
         ) {
             self.may_invoke(&access, &thread).await?;
             self.check_allowance(&access, who.user()).await?;
@@ -262,6 +265,18 @@ impl<P: Ports> App<P> {
                     .check()
                     .map_err(|e| AppError::Invalid(format!("invalid action: {e}")))?;
                 check_catalog(catalog.as_ref())?;
+            }
+            // The decision on a held tool call (`approvals/v1`, ADR 0135): its bounds are the
+            // contract's, checked here as the core checks them again.
+            Input::Approval {
+                call_id, decision, ..
+            } => {
+                orch_core::ToolApprovalAnswered::new(
+                    call_id.clone(),
+                    decision.clone(),
+                    orch_core::ToolApprovalBy::Person,
+                )
+                .map_err(|e| AppError::Invalid(format!("invalid answer: {e}")))?;
             }
             // Machine inputs (a redelivery, a CI report, the verifier's verdict, a timer) come from the
             // inbox and the dispatcher through `apply`, never from a user's request: a user
@@ -398,7 +413,9 @@ impl<P: Ports> App<P> {
         // lowered to the person's cap and the agent's card as an answer's is. What a surface put
         // in the input is never kept: on a thread read as finished the action is refused by the
         // core, and should it have moved on meanwhile, the job's own tier stands.
-        if let Input::UiAction { tier, tier_cap, .. } = &mut input {
+        if let Input::UiAction { tier, tier_cap, .. } | Input::Approval { tier, tier_cap, .. } =
+            &mut input
+        {
             let pin = if thread.state.is_terminal() {
                 TierPin::default()
             } else {
@@ -418,7 +435,10 @@ impl<P: Ports> App<P> {
         // key is recorded writes nothing and so asks nothing: it gets the answer it had.
         if matches!(
             input,
-            Input::UserMessage { .. } | Input::StopAndSend { .. } | Input::UiAction { .. }
+            Input::UserMessage { .. }
+                | Input::StopAndSend { .. }
+                | Input::UiAction { .. }
+                | Input::Approval { .. }
         ) && !self.is_replay_of_key(id, key.as_deref()).await?
         {
             self.ensure_route(who.user(), &thread).await?;
@@ -427,7 +447,10 @@ impl<P: Ports> App<P> {
         // of their own they may no longer use are taken off the thread with it.
         if matches!(
             input,
-            Input::UserMessage { .. } | Input::StopAndSend { .. } | Input::UiAction { .. }
+            Input::UserMessage { .. }
+                | Input::StopAndSend { .. }
+                | Input::UiAction { .. }
+                | Input::Approval { .. }
         ) {
             return self.apply_for_owner(who, id, input, key).await;
         }

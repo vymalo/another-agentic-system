@@ -88,6 +88,7 @@ async fn delegated_texts(w: &World, id: ThreadId) -> Vec<String> {
         .filter_map(|row| match row.payload {
             OutboxPayload::Delegate { text, .. } => Some(text),
             OutboxPayload::Action { .. }
+            | OutboxPayload::Approval { .. }
             | OutboxPayload::Cancel { .. }
             | OutboxPayload::Verify { .. }
             | OutboxPayload::Title { .. }

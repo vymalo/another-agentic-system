@@ -68,11 +68,21 @@ How it maps the port onto the engine:
 | a piece of the reasoning `R` (`RunEvent::ReasoningDelta`) | `live` (`LiveKind::Reasoning`) | `Turn("<run>:live:R:o")` |
 | the reasoning `R` whole, when its stream ends | `Reasoning`, bounded by `MAX_REASONING_BYTES` (`truncated` when cut, given up or a piece was lost) | `Task("a2a:<run>:reasoning:R")` |
 | a step | `Step`, ids `<run>/<step id>` | `Turn("<run>:step:<step id>:<state>")` |
+| the run waits on a hook's approval (`RunInfo::approval`, `EngineEvent::ApprovalAsked`) | `ToolApprovalAsked`, before the `input_required` status, once for each call id | `Task("a2a:<run>:approval:<call id>")` |
 | the run waits on a `questions/v1` set (`RunInfo::questions`, `EngineEvent::QuestionsAsked`) | `QuestionsAsked`, before the `input_required` status, once for each `askId` | `Task("a2a:<run>:questions:<ask id>")` |
 
-* **Approvals.** A run that awaits a hook's approval (`RunState::AwaitingApproval`) is `input_required`. Its words
-  are the hook's question. The person's next message is the answer: `Engine::send` delivers it to the waiting run.
-  Only a clear yes runs the call (adam's rule).
+* **Approvals (`approvals/v1`, ADR 0135).** The card lists the extension. A run that awaits a hook's approval
+  (`RunState::AwaitingApproval`) is `input_required`, and its words are the hook's question. Before that status the
+  adapter says the call as `ToolApprovalAsked` (`RunInfo::approval`), once per call id, under
+  `Task("a2a:<run>:approval:<call id>")`. The ask holds the call, the tool, the question, the arguments as the engine
+  shows them, and `run`. `arguments_cut` is true when the engine cut them: a string of exactly 512 characters ending in
+  `…`, or the input replaced by `{"_cut": true, "bytes": n}`. It is also true when none are shown. The engine sends none
+  for a call with no arguments. It sends none for a run whose steps carry no input either, and nothing tells the two apart. So the
+  ask never claims what it cannot show. A `get_task` snapshot holds the ask too.
+  The answer is `SendContent::Approval`. The adapter gives it to `Engine::approve` by the call's id, typed. It must
+  name the task, or it is `Rejected`. A retry counts as delivered: `NotAwaitingApproval` with no other call awaited, or
+  a run that has ended, follows the run and runs nothing. An answer for another call is `Rejected`, and the run keeps
+  waiting. A helper's or a schedule's ask is read by adam as a denial, so nothing parks.
 * **Questions (`questions/v1`).** The card lists the extension. The adapter reads a set with
   `QuestionsAskedData::from_value`, as for an A2A agent. A `get_task` snapshot of a waiting run holds it too.
   The answer is the one data part of the answer's media type in a message with a `task_id`. The adapter gives it to

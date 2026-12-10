@@ -335,6 +335,16 @@ pub enum SendContent {
         /// When the user acted (the log's own time).
         at: Timestamp,
     },
+    /// The person's decision on a tool call the agent holds (`approvals/v1`, ADR 0135): sent to
+    /// the waiting task, by the id of the call. It is no text and no data part: an adapter that
+    /// cannot deliver it as a typed answer refuses it ([`AgentError::Unsupported`]), and never
+    /// turns it into words an agent could read as something else.
+    Approval {
+        /// The call decided.
+        call_id: String,
+        /// Allow or refuse.
+        decision: orch_core::ToolApprovalDecision,
+    },
     /// Start a session of the agent's own helper in the parent's context (`child-sessions/v1`,
     /// ADR 0072, `docs/api/child-sessions-v1.md` section 4): `text` is round 1's prompt, not a turn
     /// of the parent. Sent with no `taskId`; the adapter refuses it (nothing sent) when the card
@@ -364,7 +374,7 @@ impl SendContent {
         match self {
             SendContent::Text(t) | SendContent::SessionStart { text: t, .. } => Some(t),
             SendContent::SessionClose { .. } => Some("close"),
-            SendContent::UiAction { .. } => None,
+            SendContent::UiAction { .. } | SendContent::Approval { .. } => None,
         }
     }
 }

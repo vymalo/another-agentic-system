@@ -3,9 +3,10 @@
 //!
 //! | Port | Engine |
 //! |---|---|
-//! | `read_card` | the card the application describes: its models, the input it takes; `steer/v1`, `text-stream/v1`, `steps/v1`, `questions/v1`, `usage/v1` |
+//! | `read_card` | the card the application describes: its models, the input it takes; `steer/v1`, `text-stream/v1`, `steps/v1`, `questions/v1`, `approvals/v1`, `usage/v1` |
 //! | `send_stream` | `send` into the conversation (the engine decides: a new run, a continuation, or the answer to a waiting run), then `events` of the run |
 //! | `send_stream` of the answer to a question set (`questions/v1`) | `answer_questions_with_files` of the run the task names, typed (no A2A part), then `events` of the run |
+//! | `send_stream` of the answer to a held tool call (`approvals/v1`) | `approve` of the run the task names, by the call's id (typed, never words), then `events` of the run; a retried answer (`NotAwaitingApproval`, or a run that ended) is delivered already |
 //! | `send_stream` with `steer` | `steer` of the running task, answered with its `working` status |
 //! | `resubscribe` | `get`, then `events` of a run that has not ended |
 //! | `get_task`, `cancel` | `get`, `cancel`, as a snapshot |
@@ -22,7 +23,7 @@ use std::sync::Arc;
 use adam_engine::adam_core::RunId;
 use adam_engine::adam_error::{Classify as _, ErrorClass};
 use adam_engine::adam_model::{ModelProfile, ModelProfiles, PromptStatement};
-use adam_engine::{ConversationId, Delivered, Engine, EngineError, Say, SayPart};
+use adam_engine::{ConversationId, Decision, Delivered, Engine, EngineError, Say, SayPart};
 use orch_core::{
     CommandsListing, EffortOffer, KnownExtension, Listing, LocaleListing, ModelChoice, ModelId,
     ModelPickOffer, PickListings, QUESTIONS_ANSWER_MEDIA_TYPE, QuestionAnswers, ReasoningEffort,
@@ -89,6 +90,7 @@ impl Inner {
             KnownExtension::TextStream,
             KnownExtension::Steps,
             KnownExtension::Questions,
+            KnownExtension::Approvals,
             KnownExtension::Usage,
         ]);
         if !self.input_modes.is_empty() {
@@ -320,6 +322,12 @@ impl EngineAgentClient {
                         .to_owned(),
                 ));
             }
+            // answered by `send_stream` before a message is built
+            SendContent::Approval { .. } => {
+                return Err(AgentError::Rejected(
+                    "an answer to a tool approval is no message".to_owned(),
+                ));
+            }
             SendContent::SessionStart { .. } | SendContent::SessionClose { .. } => {
                 return Err(AgentError::Unsupported(
                     "a local agent does not run child sessions (child-sessions/v1)".to_owned(),
@@ -434,6 +442,63 @@ impl EngineAgentClient {
             .answer_questions_with_files(self.inner.run_id(task), &ask_id, answers, files)
             .await
             .map_err(|error| answer_error(error, task))?;
+        let thread = req.thread_tools.as_ref().map(|grant| &grant.thread);
+        self.follow(info.run, &info.conversation, false, thread)
+            .await
+    }
+
+    /// The person's decision on the call the run holds (`approvals/v1`), given to the engine typed:
+    /// `approve` by the call's id, never as words the run could read as something else.
+    ///
+    /// A retried answer is delivered already, not an error: after a crash between the engine's
+    /// `approve` and the dispatcher's note, the same row is sent again, and the engine says the run
+    /// awaits no such call (`NotAwaitingApproval`) or has ended (`Finished`). The call ran at most
+    /// once, in the engine's journaled step; the run is followed as it stands. A run that waits for
+    /// **another** call, or on a plain question, is not "delivered": the answer is refused.
+    async fn approve(
+        &self,
+        req: &SendRequest,
+        call_id: &str,
+        decision: &orch_core::ToolApprovalDecision,
+    ) -> Result<AgentStream, AgentError> {
+        let Some(task) = req.task_id.as_deref() else {
+            return Err(AgentError::Rejected(
+                "an answer to a tool approval names no waiting task".to_owned(),
+            ));
+        };
+        // Nothing of an answer is dropped: the engine's typed answer has no place for these.
+        if req.pick.is_some() {
+            return Err(AgentError::Unsupported(
+                "an answer to a tool approval takes no model or effort pick".to_owned(),
+            ));
+        }
+        let decision = match decision {
+            orch_core::ToolApprovalDecision::Allow => Decision::Approve,
+            orch_core::ToolApprovalDecision::Refuse { reason } => Decision::Refuse(reason.clone()),
+        };
+        let run = self.inner.run_id(task);
+        let info = match self.inner.engine.approve(run, call_id, decision).await {
+            Ok(info) => info,
+            Err(EngineError::NotAwaitingApproval {
+                awaited: None,
+                state,
+                ..
+            }) if state != adam_engine::RunState::Waiting => self
+                .inner
+                .engine
+                .get(run)
+                .await
+                .map_err(|error| engine_error(error, task))?
+                .ok_or_else(|| AgentError::TaskNotFound(task.to_owned()))?,
+            Err(EngineError::Finished { .. }) => self
+                .inner
+                .engine
+                .get(run)
+                .await
+                .map_err(|error| engine_error(error, task))?
+                .ok_or_else(|| AgentError::TaskNotFound(task.to_owned()))?,
+            Err(error) => return Err(engine_error(error, task)),
+        };
         let thread = req.thread_tools.as_ref().map(|grant| &grant.thread);
         self.follow(info.run, &info.conversation, false, thread)
             .await
@@ -600,6 +665,9 @@ impl AgentClient for EngineAgentClient {
 
     async fn send_stream(&self, req: SendRequest) -> Result<AgentStream, AgentError> {
         self.serves(&req.endpoint)?;
+        if let SendContent::Approval { call_id, decision } = &req.content {
+            return self.approve(&req, call_id, decision).await;
+        }
         let say = self.say(&req)?;
         if req.steer {
             return self.steer(&req, say).await;

@@ -3600,6 +3600,14 @@ fn busy_job() -> Job {
             commit: "a".repeat(40),
         }),
         route: Some(AgentId::new("coder-0123456789abcdef01234567")),
+        // ADR 0135: the call that waits and the one answered last survive a restart with the job
+        approval: orch_core::ApprovalLedger {
+            open: Some("call-2".to_owned()),
+            answered: Some(orch_core::AnsweredCall {
+                call_id: "call-1".to_owned(),
+                by: orch_core::ToolApprovalBy::Mode("plan".to_owned()),
+            }),
+        },
         builds: vec![orch_core::AgentBuild::new(
             AgentId::new("coder"),
             Some("Adam"),

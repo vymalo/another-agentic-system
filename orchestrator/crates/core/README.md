@@ -92,7 +92,12 @@ A tool call can wait for the person's yes (ADR 0135). `ToolApprovalAsked` is the
 and the arguments. `ToolApprovalAnswered` is the decision and who gave it. The decision is `Allow`, or `Refuse` with an optional
 reason. `ToolApprovalBy::Person` is the person, and `Mode(name)` is the permission mode that answered for them. Both refuse
 a value over a bound, whole, as `QuestionsAskedData::from_value` does. `AgentUpdate::ToolApprovalAsked` becomes the `tool_approval_asked`
-event. This slice has no producer and no answer path: the kinds are readable first.
+event and opens `Job::approval`, the ledger of the call the job waits on and the last one answered. `Input::Approval` is the
+person's decision, by the call's id. It is valid while that call waits and the thread is `blocked`, **once**: the loser gets
+`TransitionError::ApprovalNotOpen`, naming who answered. It is never valid on a helper session's thread. It logs
+`tool_approval_answered` with `by: person` and orders `Command::DelegateApproval`. While a call waits, a message and a Stop & send are refused
+(`ApprovalPending`): text is never read as the answer. The answer, a stop, a failed delivery, a status that is not the
+pause and the end of the task close the ledger. The embedded engine produces the ask; the A2A half is not built.
 
 ## The full description
 
