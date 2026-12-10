@@ -3093,6 +3093,11 @@ pub enum AuthPermission {
     /// imply it**. Saving, rendering, unsharing and deleting one's own prompts are not gated by it.
     #[serde(rename = "prompts.share")]
     PromptsShare,
+    /// Start and complete the link of one's own external account, today GitHub (ADR 0064). It takes
+    /// no scope and **no role holds it unless the file lists it: `admin` does not imply it**.
+    /// Reading one's link and unlinking are not gated by it.
+    #[serde(rename = "account.link")]
+    AccountLink,
 }
 
 impl AuthPermission {
@@ -3109,6 +3114,7 @@ impl AuthPermission {
             AuthPermission::Admin => "admin",
             AuthPermission::ToolsUserAdd => "tools.user.add",
             AuthPermission::PromptsShare => "prompts.share",
+            AuthPermission::AccountLink => "account.link",
         }
     }
 }

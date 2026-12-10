@@ -136,7 +136,7 @@ fn what_a_pending_authorization_prints_is_its_server_and_not_its_owner() {
     assert!(!shown.contains("alice"), "{shown}");
     let (owner, id) = pending.into_parts();
     assert_eq!(
-        (owner.as_str(), id.as_str()),
+        (owner.as_str(), id.as_text().as_str()),
         ("alice-secret@example.test", "u-cccccccccc")
     );
 }

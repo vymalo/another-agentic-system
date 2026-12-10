@@ -86,11 +86,17 @@ pub enum Permission {
     /// it chooses. Saving, reading, rendering, unsharing and deleting one's own prompts are not
     /// gated by it, so a person whose permission is taken away can still withdraw what they shared.
     PromptsShare,
+    /// `account.link`: start and complete the link of one's own external account, today GitHub (ADR
+    /// 0064). It takes no scope (a link is the person's own), and **it is granted to no built-in role:
+    /// `admin` does not imply it**; a deployment lists it for the roles it chooses (the chart's `user`
+    /// role gets it once `links.github` is on). Reading one's link and unlinking are not gated by it,
+    /// so a person whose permission is taken away can still remove what they linked.
+    AccountLink,
 }
 
 impl Permission {
     /// Every permission, in the order they are listed.
-    pub const ALL: [Permission; 10] = [
+    pub const ALL: [Permission; 11] = [
         Permission::AgentRead,
         Permission::AgentInvoke,
         Permission::ThreadRead,
@@ -101,6 +107,7 @@ impl Permission {
         Permission::Admin,
         Permission::ToolsUserAdd,
         Permission::PromptsShare,
+        Permission::AccountLink,
     ];
 
     /// The name used in the configuration and by `GET /api/me`.
@@ -116,6 +123,7 @@ impl Permission {
             Permission::Admin => "admin",
             Permission::ToolsUserAdd => "tools.user.add",
             Permission::PromptsShare => "prompts.share",
+            Permission::AccountLink => "account.link",
         }
     }
 
@@ -859,6 +867,8 @@ impl<'p> Access<'p> {
             (Permission::ToolsUserAdd, Resource::Anything) => true,
             // Sharing a prompt is not about anyone's: it is a prompt of the person's own.
             (Permission::PromptsShare, Resource::Anything) => true,
+            // Linking an account is not about anyone's: it is an account of the person's own.
+            (Permission::AccountLink, Resource::Anything) => true,
             // A permission asked of a resource it is not about.
             _ => false,
         }

@@ -88,8 +88,8 @@ fn a_secret_is_kept_under_a_server_or_under_its_pending_flow() {
     assert_ne!(credential, pending);
     assert_eq!(credential.to_string(), "u-abcdefghij");
     assert_eq!(pending.to_string(), "u-abcdefghij#flow");
-    assert_eq!(credential.server_id(), &id);
-    assert_eq!(pending.server_id(), &id);
+    assert_eq!(credential.server_id(), Some(&id));
+    assert_eq!(pending.server_id(), Some(&id));
     assert!(!credential.is_pending_flow());
     assert!(pending.is_pending_flow());
     assert_eq!(SecretServer::parse("u-abcdefghij").unwrap(), credential);

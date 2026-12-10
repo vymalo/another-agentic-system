@@ -37,6 +37,13 @@ Migration `0048` adds `remote_id` and the source `agent`: such a row has the age
 Migration `0049_questions` adds the event kinds `questions_asked` and `questions_answered` to the check on `events.kind`.
 Migration `0050_tool_approvals` adds `tool_approval_asked` and `tool_approval_answered` (`approvals/v1`, ADR 0135).
 
+## Account links
+
+Migration `0051_pending_link_target` widens the check on `user_tool_oauth_pending.server` (ADR 0064). A pending authorization can
+now be for a person's link to an external account (`link:github`). It can still be for an MCP server (`u-` and ten characters).
+No row is rewritten. `PgPendingAuthorizations` keeps the target as that text. The `account_links` table comes with its adapter, in a later
+slice.
+
 ## The full description
 
 The owner keeps the full text of this page in a private context repository.

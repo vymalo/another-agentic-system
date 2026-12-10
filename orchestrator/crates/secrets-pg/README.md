@@ -41,7 +41,7 @@ string, the history table, the locks, the transactions and the errors' variants 
 
 | Column | |
 |---|---|
-| `owner`, `server` | the key: the person (`UserId`, a lower-cased e-mail) and the text form of the `SecretServer` (`u-abcdefghij`, or `u-abcdefghij#flow`). Primary key `(owner, server)` |
+| `owner`, `server` | the key: the person (`UserId`, a lower-cased e-mail) and the text form of the `SecretServer` (`u-abcdefghij`, `link:github` for a person's link to an account (ADR 0064), and either with `#flow` after it for a pending flow). Primary key `(owner, server)` |
 | `version` | the last version this key was given, from the sequence `user_secret_versions` |
 | `v`, `kid`, `nonce`, `ciphertext` | **the envelope**: the format (1), the id of the key that sealed it, 96 random bits, the ciphertext followed by the 128-bit tag. Checks: `nonce` is 12 bytes, `ciphertext` at least 16 |
 | `updated` | when the material last changed (`clock_timestamp()` at the write); `rewrap` does not touch it |

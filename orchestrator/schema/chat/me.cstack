@@ -24,7 +24,7 @@ enum PermissionScope {
 }
 
 /// `permission` is one of agent.read, agent.invoke, thread.read, thread.write, thread.share,
-/// thread.delete, artifact.read, admin, tools.user.add, prompts.share. It stays text because the
+/// thread.delete, artifact.read, admin, tools.user.add, prompts.share, account.link. It stays text because the
 /// names hold dots.
 type Permission {
   permission String

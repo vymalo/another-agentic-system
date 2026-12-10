@@ -56,7 +56,7 @@ tests run under nextest, and the pooler run is split in five ([crate view](docs/
 
 | Missing: not started | What it is | Card |
 |---|---|---|
-| The agent knows who the person is, and a linked GitHub account | ADR 0064, accepted 2026-11-24; nothing built | [sys#278](https://github.com/vymalo/another-agentic-system/issues/278), [#279](https://github.com/vymalo/another-agentic-system/issues/279) |
+| The agent knows who the person is, and a linked GitHub account | ADR 0064, accepted 2026-11-24 (extension `identity/v1`); slice 1 of 4 of sys#279 built: the account-links port, the closed key kind of the secret and pending stores, the permission `account.link`; no assertion, route or adapter yet | [sys#278](https://github.com/vymalo/another-agentic-system/issues/278), [#279](https://github.com/vymalo/another-agentic-system/issues/279) |
 | A network tier per message | ADR 0062, accepted 2026-11-26; nothing built | ANR-1290 (the ADR) |
 | A model endpoint per thread, for agents that do not sign their calls | ADR 0063; shape still proposed; nothing built | ANR-994 (the ADR) |
 | The admin dashboard in the web | ADR 0045: only its first decision (who may use an agent) is built | no card yet |
@@ -168,8 +168,6 @@ No good first issue is open in this repository today.
 
 Anyone may comment on these in the issue or the pull request. The owner decides.
 
-- [sys#278](https://github.com/vymalo/another-agentic-system/issues/278) (M1): agree sys ADR 0064, the person reaches
-  the agent and links their GitHub.
 - [sys#282](https://github.com/vymalo/another-agentic-system/issues/282) (M2): the limits that the check enforces.
 - ADRs that were still proposed on 2026-10-18: 0037, 0042, 0043, 0047, 0059, 0060 and 0061. Arc42 section 9 gives
   their titles.

@@ -25,8 +25,8 @@ use orch_core::{Classify, ErrorClass, UserId};
 use uuid::Uuid;
 
 use crate::{
-    MAX_SECRET_BYTES, SecretError, SecretMaterial, SecretServer, SecretStore, SecretVersion,
-    UserToolServerId,
+    LinkProvider, MAX_SECRET_BYTES, SecretError, SecretMaterial, SecretServer, SecretStore,
+    SecretVersion, UserToolServerId,
 };
 
 /// How long a case may take before it fails.
@@ -495,6 +495,53 @@ pub async fn a_server_and_its_pending_flow_are_separate_secrets<S: SecretStore>(
         assert!(read(&store, &owner, &pending).await.is_none());
         assert_eq!(read(&store, &owner, &token).await.unwrap().1, b"token");
         assert_eq!(read(&store, &owner, &other).await.unwrap().1, b"other");
+    })
+    .await;
+}
+
+/// A person's link to an account (ADR 0064) is a second kind of key: its tokens, its pending flow
+/// and the person's servers are separate secrets, and two people's links are theirs alone.
+pub async fn a_link_and_its_pending_flow_are_secrets_of_their_own<S: SecretStore>(store: S) {
+    within(async {
+        let (alice, bob) = (owner(), owner());
+        let server = credential("0000000001");
+        let (tokens, pending) = (
+            SecretServer::link(LinkProvider::GitHub),
+            SecretServer::link_pending_flow(LinkProvider::GitHub),
+        );
+        store
+            .put(&alice, &server, &material(b"server"))
+            .await
+            .unwrap();
+        store
+            .put(&alice, &tokens, &material(b"tokens"))
+            .await
+            .unwrap();
+        store
+            .put(&alice, &pending, &material(b"verifier"))
+            .await
+            .unwrap();
+
+        assert_eq!(read(&store, &alice, &server).await.unwrap().1, b"server");
+        assert_eq!(read(&store, &alice, &tokens).await.unwrap().1, b"tokens");
+        assert_eq!(read(&store, &alice, &pending).await.unwrap().1, b"verifier");
+        assert!(
+            read(&store, &bob, &tokens).await.is_none(),
+            "another person's link has no tokens here"
+        );
+
+        // the text form round-trips, and a link is not a server
+        assert_eq!(tokens.to_string().parse::<SecretServer>().unwrap(), tokens);
+        assert_eq!(
+            pending.to_string().parse::<SecretServer>().unwrap(),
+            pending
+        );
+        assert_ne!(tokens.to_string(), server.to_string());
+
+        store.delete(&alice, &tokens).await.unwrap();
+        assert!(read(&store, &alice, &tokens).await.is_none());
+        assert_eq!(read(&store, &alice, &pending).await.unwrap().1, b"verifier");
+        assert_eq!(read(&store, &alice, &server).await.unwrap().1, b"server");
     })
     .await;
 }

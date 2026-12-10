@@ -41,8 +41,8 @@ use orch_credential_broker::BrokerConfig;
 use orch_ports::{
     CredentialBroker, CredentialError, CredentialLease, CredentialRef, EgressPolicy, NoBroker,
     NoPendingAuthorizations, NoUserToolServers, OAuthStart, OAuthState, PendingAuthorization,
-    PendingAuthorizationError, PendingAuthorizations, RedirectUri, SecretError, ServerRevision,
-    StoredServer, ToolSecret, UserToolPorts as _, UserToolServer, UserToolServerId,
+    PendingAuthorizationError, PendingAuthorizations, PendingTarget, RedirectUri, SecretError,
+    ServerRevision, StoredServer, ToolSecret, UserToolPorts as _, UserToolServer, UserToolServerId,
     UserToolServerState, UserToolServerStore, UserToolServerStoreError, UserTools,
 };
 #[cfg(any(feature = "secrets-pg", feature = "secrets-openbao"))]
@@ -560,14 +560,14 @@ impl PendingAuthorizations for ConfiguredPending {
         &self,
         state: &OAuthState,
         owner: &UserId,
-        server: &UserToolServerId,
+        target: impl Into<PendingTarget> + Send,
         expires_at: Timestamp,
         now: Timestamp,
     ) -> Result<(), PendingAuthorizationError> {
         match self {
-            ConfiguredPending::Off(store) => store.put(state, owner, server, expires_at, now).await,
+            ConfiguredPending::Off(store) => store.put(state, owner, target, expires_at, now).await,
             #[cfg(any(feature = "secrets-pg", feature = "secrets-openbao"))]
-            ConfiguredPending::Pg(store) => store.put(state, owner, server, expires_at, now).await,
+            ConfiguredPending::Pg(store) => store.put(state, owner, target, expires_at, now).await,
         }
     }
 

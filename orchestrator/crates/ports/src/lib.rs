@@ -80,6 +80,7 @@ mod egress;
 mod entitlement;
 mod inbox;
 mod key_provider;
+mod links;
 mod lookup;
 mod model;
 mod notes;
@@ -150,12 +151,16 @@ pub use inbox::{
 pub use key_provider::{
     KeyFormatError, KeyProofError, KeyProver, KeyProvider, MAX_KEY_BYTES, NoKeyProver, check_format,
 };
+pub use links::{
+    AccountLink, AccountLinkError, AccountLinks, BadLogin, ExternalId, ExternalLogin, LinkProvider,
+    LinkState, MAX_LOGIN_CHARS, NoAccountLinks, UnknownProvider,
+};
 pub use lookup::{HostLookup, LOOKUP_TIMEOUT, LookupFailure, LookupFuture, judge_lookup};
 pub use model::{ChatModel, ChatRequest, ModelError, NoModel};
 pub use notes::{MAX_NOTES, MAX_READ_NOTES, MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
 pub use pending::{
     NoPendingAuthorizations, PendingAuthorization, PendingAuthorizationError,
-    PendingAuthorizations, StateDigest,
+    PendingAuthorizations, PendingTarget, StateDigest,
 };
 pub use person_files::{
     AccountSegment, FileId, NoPersonFiles, PERSON_FILES_PREFIX, PersonFileKey, PersonFiles,
@@ -184,8 +189,8 @@ pub use search::{
     SearchRows, ThreadSearch,
 };
 pub use secrets::{
-    MAX_SECRET_BYTES, MaterialTooLarge, NoSecrets, SecretError, SecretMaterial, SecretServer,
-    SecretStore, SecretVersion,
+    MAX_SECRET_BYTES, MaterialTooLarge, NoSecrets, SecretError, SecretKind, SecretMaterial,
+    SecretServer, SecretStore, SecretVersion,
 };
 pub use store::{
     Admission, AgentBinding, ArchivedFilter, Arrangement, BindingUpdate, ChildThread, ClaimOrder,
