@@ -1,0 +1,255 @@
+//! Statuses: a status update or a task status as envelopes, with the questions and requests its message carries.
+
+use a2a::{Message, PartContent, TaskStatus};
+use orch_core::{
+    AgentTaskState, AgentUpdate, MessagePurpose, TRUSTED_COMPONENTS_EXTENSION, TrustedRequestData,
+};
+use orch_ports::{AgentEnvelope, IdemKey};
+use serde_json::Value;
+
+use crate::common::{slug, state_of, text_of};
+use crate::parts::{Split, split_ui, ui_envelopes};
+use crate::steps::{step_envelope, step_of};
+use crate::text_stream::stream_of;
+use crate::tier::TierNews;
+
+/// The envelopes of a status: the A2UI parts of its message first, then the status itself.
+pub(super) fn status_envelopes(
+    task_id: &str,
+    context_id: &str,
+    status: &TaskStatus,
+    revision: Option<String>,
+    tier: Option<TierNews>,
+) -> Vec<AgentEnvelope> {
+    let message = status.message.as_ref();
+    let split = message.map(|m| split_ui(&m.parts)).unwrap_or(Split {
+        rest: Vec::new(),
+        ui: Vec::new(),
+        files: Vec::new(),
+        uploads: Vec::new(),
+    });
+    let state = state_of(&status.state);
+    let mut out = match message.filter(|m| !m.message_id.is_empty()) {
+        Some(m) => ui_envelopes(task_id, context_id, &revision, split.ui, |i| {
+            IdemKey::Task(format!("a2a:{task_id}:status-msg:{}:ui:{i}", m.message_id))
+        }),
+        None => ui_envelopes(task_id, context_id, &revision, split.ui, |i| {
+            IdemKey::Turn(format!(
+                "{task_id}:status-ui:{}:{i}",
+                state.map_or("unspecified", slug)
+            ))
+        }),
+    };
+    // A trusted component asked from the status message of an `input-required` task (ADR 0083,
+    // amended 2026-11-27): adam parks a turn only through its question, and that question is the
+    // status message, so the request rides there. A status message is the agent's by A2A's own
+    // definition, so no role is read here, unlike a stream `Message`.
+    //
+    // One request per **status message**, keyed by its id as the status's own key and its UI parts
+    // are: a reconnect or a `GetTask` re-read gives the same message back and collapses, while a
+    // task that returns to `input-required` with a new question asks again — keying by the state
+    // alone would drop that second form. A message with no id falls back to a turn-scoped key.
+    if state == Some(AgentTaskState::InputRequired) {
+        let trusted = message
+            .and_then(|m| m.metadata.as_ref())
+            .and_then(|metadata| metadata.get(TRUSTED_COMPONENTS_EXTENSION))
+            .and_then(TrustedRequestData::from_metadata_value);
+        if let Some(request) = trusted {
+            let key = match message {
+                Some(m) if !m.message_id.is_empty() => {
+                    IdemKey::Task(format!("a2a:{task_id}:status-msg:{}:trusted", m.message_id))
+                }
+                _ => IdemKey::Turn(format!(
+                    "{task_id}:status-trusted:{}",
+                    state.map_or("unspecified", slug)
+                )),
+            };
+            out.push(AgentEnvelope {
+                task_id: task_id.to_owned(),
+                context_id: context_id.to_owned(),
+                task_state: None,
+                revision: revision.clone(),
+                key,
+                update: Some(AgentUpdate::TrustedRequest(request)),
+                live: None,
+            });
+        }
+    }
+    // A question set asked from the status message of an `input-required` task (`questions/v1`,
+    // ADR 0129): the data part of `application/vnd.vymalo.questions+json`, read with the crate and
+    // refused as a whole when it breaks a rule (the status's words are then the person's one text
+    // question). It comes before the status, so the projection holds the set when the status makes
+    // the interrupt. Keyed by the status message, as the trusted request is.
+    if state == Some(AgentTaskState::InputRequired)
+        && let Some(asked) = message.and_then(questions_of)
+    {
+        let key = match message {
+            Some(m) if !m.message_id.is_empty() => IdemKey::Task(format!(
+                "a2a:{task_id}:status-msg:{}:questions",
+                m.message_id
+            )),
+            _ => IdemKey::Turn(format!("{task_id}:status-questions")),
+        };
+        out.push(AgentEnvelope {
+            task_id: task_id.to_owned(),
+            context_id: context_id.to_owned(),
+            task_state: None,
+            revision: revision.clone(),
+            key,
+            update: Some(AgentUpdate::QuestionsAsked(asked)),
+            live: None,
+        });
+    }
+    // A step is a `working` status whose message says so; anything else is a plain status.
+    let step = message
+        .filter(|_| state == Some(AgentTaskState::Working))
+        .and_then(|m| step_of(task_id, m));
+    match step {
+        Some(report) => out.push(step_envelope(
+            task_id,
+            context_id,
+            message.map(|m| m.message_id.as_str()).unwrap_or_default(),
+            report,
+            revision,
+        )),
+        None => {
+            // The whole text of a stream, stated once (`text-stream/v1`): it is a message of
+            // the reply's own id, and the status that carries it says no more than that.
+            let streamed = message.and_then(stream_of);
+            if let Some((stream_id, text)) = &streamed {
+                out.push(AgentEnvelope {
+                    task_id: task_id.to_owned(),
+                    context_id: context_id.to_owned(),
+                    task_state: None,
+                    revision: revision.clone(),
+                    key: IdemKey::Task(format!("a2a:msg:{stream_id}")),
+                    update: Some(AgentUpdate::Message {
+                        message_id: stream_id.clone(),
+                        text: text.clone(),
+                        is_final: true,
+                        purpose: purpose_of(state),
+                    }),
+                    live: None,
+                });
+            }
+            let mut envelope = status_envelope(task_id, context_id, status, revision, tier);
+            if streamed.is_some()
+                && state == Some(AgentTaskState::Working)
+                && let Some(AgentUpdate::Status { detail, .. }) = &mut envelope.update
+            {
+                *detail = None;
+            }
+            out.push(envelope);
+        }
+    }
+    out
+}
+
+/// The question set a status message carries (`questions/v1`): its data part of
+/// [`QUESTIONS_SET_MEDIA_TYPE`], read and checked by the core's reading of the crate. `None` for a
+/// message with no such part, and for a set that breaks a rule (fail closed: the text part stays
+/// the question).
+///
+/// A2A carries a data part as a protobuf `Struct`, whose numbers are doubles (`docs/api/questions-v1.md`,
+/// "The kinds"): an agent's `"v": 1` arrives as `1.0` (*verified 2026-12-07* against adam-rs v0.25.0,
+/// `82e2a87`, whose coder sends its set's `v` as `1.0`). The set's whole numbers (`v`, a `multiple`'s
+/// `min` and `max`, `maxLength`, `maxFiles`) are read back as the integers they were
+/// ([`whole_doubles`]) before the crate reads the set, which takes integers only.
+pub(super) fn questions_of(message: &Message) -> Option<orch_core::QuestionsAskedData> {
+    message.parts.iter().find_map(|part| {
+        if part.media_type.as_deref() != Some(orch_core::QUESTIONS_SET_MEDIA_TYPE) {
+            return None;
+        }
+        match &part.content {
+            PartContent::Data(value) => {
+                orch_core::QuestionsAskedData::from_value(&whole_doubles(value)).ok()
+            }
+            PartContent::Text(_) | PartContent::Raw(_) | PartContent::Url(_) => None,
+        }
+    })
+}
+
+/// `value` with every number that is a whole double within 2^53 - 1 of zero written as that
+/// integer (`1.0` is `1`, `-3.0` is `-3`), at any depth. A number with a fraction, one beyond
+/// 2^53 - 1 (not exactly representable) and an integer stay as they are.
+pub(super) fn whole_doubles(value: &Value) -> Value {
+    const MAX_EXACT: f64 = 9_007_199_254_740_991.0;
+    match value {
+        Value::Number(n) if n.is_f64() => match n.as_f64() {
+            #[allow(clippy::cast_possible_truncation)] // whole and within 2^53 - 1: exact
+            Some(f) if f.fract() == 0.0 && f.abs() <= MAX_EXACT => Value::from(f as i64),
+            _ => value.clone(),
+        },
+        Value::Array(items) => Value::Array(items.iter().map(whole_doubles).collect()),
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| (k.clone(), whole_doubles(v)))
+                .collect(),
+        ),
+        Value::Null | Value::Bool(_) | Value::String(_) | Value::Number(_) => value.clone(),
+    }
+}
+
+/// What the words an agent stated on a status in `state` are for (ADR 0031): working text on a
+/// `working` status, the turn's answer on a status that ends the turn, and nothing said on any
+/// other (a failure's words are its error, not an answer).
+pub(super) fn purpose_of(state: Option<AgentTaskState>) -> Option<MessagePurpose> {
+    match state? {
+        AgentTaskState::Working => Some(MessagePurpose::Working),
+        AgentTaskState::Completed
+        | AgentTaskState::InputRequired
+        | AgentTaskState::AuthRequired => Some(MessagePurpose::Answer),
+        AgentTaskState::Submitted
+        | AgentTaskState::Failed
+        | AgentTaskState::Canceled
+        | AgentTaskState::Rejected => None,
+    }
+}
+
+pub(super) fn status_envelope(
+    task_id: &str,
+    context_id: &str,
+    status: &TaskStatus,
+    revision: Option<String>,
+    tier: Option<TierNews>,
+) -> AgentEnvelope {
+    let state = state_of(&status.state);
+    let (key, update) = match state {
+        None | Some(AgentTaskState::Submitted) => {
+            (IdemKey::Turn(format!("{task_id}:status:submitted")), None)
+        }
+        Some(state) => {
+            let detail = status.message.as_ref().and_then(|m| text_of(&m.parts));
+            let key = match status.message.as_ref().filter(|m| !m.message_id.is_empty()) {
+                Some(m) => IdemKey::Task(format!("a2a:{task_id}:status-msg:{}", m.message_id)),
+                // a status that says the tier is not the one before it that did not: a change of
+                // tier is news, and a replay of it is the same news
+                None => match tier {
+                    Some(news) => IdemKey::Turn(format!(
+                        "{task_id}:status:{}:tier:{}",
+                        slug(state),
+                        news.key()
+                    )),
+                    None => IdemKey::Turn(format!("{task_id}:status:{}", slug(state))),
+                },
+            };
+            (
+                key,
+                Some(AgentUpdate::Status {
+                    state,
+                    detail,
+                    tier: tier.map(|news| news.tier),
+                }),
+            )
+        }
+    };
+    AgentEnvelope {
+        task_id: task_id.to_owned(),
+        context_id: context_id.to_owned(),
+        task_state: state,
+        revision,
+        key,
+        update,
+        live: None,
+    }
+}
