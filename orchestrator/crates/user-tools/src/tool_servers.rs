@@ -15,11 +15,11 @@ use orch_core::{AgentId, AttachedServer};
 /// (ADR 0024): an array of server ids.
 pub const THREAD_TOOLS_KEY: &str = "vymalo.tools";
 
-/// A server the deployment lists, as far as the application needs it (`toolServers` of the
-/// configuration, [`docs/api/config.md`](../../../../docs/api/config.md)).
 /// What a `defaultFor` list holds to say every agent (`toolServers[].defaultFor: ["*"]`).
 pub const EVERY_AGENT: &str = "*";
 
+/// A server the deployment lists, as far as the application needs it (`toolServers` of the
+/// configuration, [`docs/api/config.md`](../../../../docs/api/config.md)).
 #[derive(Clone, PartialEq, Eq)]
 pub struct ToolServerInfo {
     /// The id, `^[a-z0-9][a-z0-9-]{0,30}$`: what a thread records and the prefix of the server's
