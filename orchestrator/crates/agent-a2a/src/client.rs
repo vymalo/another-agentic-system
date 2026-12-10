@@ -937,6 +937,8 @@ fn user_message(
         // the contract asks for one text part: the prompt of a start, "close" for a close
         SendContent::SessionStart { text, .. } => Part::text(text.clone()),
         SendContent::SessionClose { .. } => Part::text("close"),
+        // refused by `send_stream` before a message is built
+        SendContent::Approval { .. } => Part::text(String::new()),
     };
     let mut message = Message::new(Role::User, vec![part]);
     message.message_id = req.message_id.clone();
@@ -1052,6 +1054,13 @@ impl AgentClient for A2aAgentClient {
     }
 
     async fn send_stream(&self, req: SendRequest) -> Result<AgentStream, AgentError> {
+        // The answer to a held tool call has no A2A form yet (`approvals/v1`, ADR 0135: the
+        // embedded engine only). It is refused before anything is sent, never made into words.
+        if matches!(req.content, SendContent::Approval { .. }) {
+            return Err(AgentError::Unsupported(
+                "an answer to a tool approval is not sent to an A2A agent yet".to_owned(),
+            ));
+        }
         let card = self.fetch_card(&req.endpoint).await?;
         if req.release.is_some() && releases_from_card(&card).is_none() {
             // The card is read live for this very call: if the extension is gone, sending the

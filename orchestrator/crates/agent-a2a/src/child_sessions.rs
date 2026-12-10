@@ -40,7 +40,7 @@ pub(crate) fn session_metadata(content: &SendContent) -> Option<Value> {
             "agent": agent, "description": description, "keepOpen": keep_open,
         }})),
         SendContent::SessionClose { cancel } => Some(json!({"close": {"cancel": cancel}})),
-        SendContent::Text(_) | SendContent::UiAction { .. } => None,
+        SendContent::Text(_) | SendContent::UiAction { .. } | SendContent::Approval { .. } => None,
     }
 }
 

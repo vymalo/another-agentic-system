@@ -151,6 +151,23 @@ impl<P: Ports> App<P> {
                         tier_cap,
                     },
                 }),
+                // The person's decision on a held tool call (`approvals/v1`): a `delegate` row of
+                // its own kind, which the dispatcher sends into the waiting task.
+                Command::DelegateApproval {
+                    call_id,
+                    decision,
+                    tier,
+                    tier_cap,
+                } => outbox.push(NewOutbox {
+                    id: orch_ports::OutboxId(self.ports.ids().new_id()),
+                    payload: OutboxPayload::Approval {
+                        call_id,
+                        decision,
+                        release: target.release.clone(),
+                        tier,
+                        tier_cap,
+                    },
+                }),
                 // Said by the commit itself: the store finishes the abandoned job's unsent rows in
                 // the transaction that writes this commit's, so none of those is touched.
                 Command::DropQueued { .. } => skip_unsent_delegates = true,

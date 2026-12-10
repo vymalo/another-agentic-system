@@ -231,6 +231,47 @@ impl ToolApprovalAnswered {
     }
 }
 
+/// What a job knows of the approvals of its agent's run (`job.approval`): the one call that waits
+/// for the person, and the last one that was answered. The core's rule that an answer counts once
+/// reads this, inside the commit's version check, so two devices and a retry cannot run a call
+/// twice and the loser can be told who answered.
+///
+/// Belongs to the job: [`Job::next`](crate::Job::next) forgets it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ApprovalLedger {
+    /// The call the agent waits on, from its ask until the answer, a cancel, or the end of the
+    /// task. While it is set, a message or a steer is refused (409): text is never read as an
+    /// approval once the client showed the ask as one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open: Option<String>,
+    /// The call answered last in this job, and who answered it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answered: Option<AnsweredCall>,
+}
+
+/// A call that was answered, and by whom.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnsweredCall {
+    /// The call.
+    pub call_id: String,
+    /// Who answered it.
+    pub by: ToolApprovalBy,
+}
+
+impl ApprovalLedger {
+    /// Whether the ledger says nothing (it is then left out of the stored job).
+    pub fn is_empty(&self) -> bool {
+        self.open.is_none() && self.answered.is_none()
+    }
+
+    /// Forgets the call that waits (the answer is kept: it is what a late press is told).
+    pub fn close(&mut self) {
+        self.open = None;
+    }
+}
+
 fn broken(why: &str) -> ToolApprovalRefused {
     ToolApprovalRefused::Broken(why.to_owned())
 }
