@@ -7,7 +7,7 @@ mod support;
 
 use std::collections::BTreeSet;
 
-use orch_app::{AgentScope, Permission, Policy, RoleGrant};
+use orch_authz::{AgentScope, Permission, Policy, RoleGrant};
 use orch_core::{AccessTier, TierOffer};
 use orch_ports::Role;
 use serde_json::json;
@@ -26,7 +26,7 @@ fn policy() -> Policy {
         agents: AgentScope::from_patterns(["plain"]),
         max_tier: None,
     };
-    let mut roles = orch_app::built_in_roles();
+    let mut roles = orch_authz::built_in_roles();
     roles.insert(Role::new("chat"), chat);
     Policy::new(roles, None).unwrap()
 }
@@ -175,7 +175,7 @@ async fn start_job_under_a_capped_role_runs_at_the_cap_not_at_the_agents_default
         agents: AgentScope::from_patterns(["plain"]),
         max_tier: Some(AccessTier::Edits),
     };
-    let mut roles = orch_app::built_in_roles();
+    let mut roles = orch_authz::built_in_roles();
     roles.insert(Role::new("chat"), capped);
     let h = Harness::start_with(Options {
         policy: Some(Policy::new(roles, None).unwrap()),

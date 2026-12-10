@@ -23,9 +23,9 @@ use orch_ports::{
 
 use super::{App, AttachmentRefusal};
 use crate::Requester;
-use crate::authz::Permission;
 use crate::dispatcher::{canonical_media_type, clean_filename, person_file_type};
 use crate::error::AppError;
+use orch_authz::Permission;
 
 /// A file a person uploaded: what the port keeps, as a client names it.
 #[derive(Debug, Clone, PartialEq, Eq)]

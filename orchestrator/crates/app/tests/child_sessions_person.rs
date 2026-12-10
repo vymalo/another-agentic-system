@@ -1215,7 +1215,7 @@ async fn the_first_message_of_a_started_helper_keeps_the_requests_id_and_tier() 
 }
 
 fn grant_without_invoke(cap: Option<orch_core::AccessTier>, invoke: bool) -> orch_app::AppConfig {
-    use orch_app::{AgentScope, Permission, Policy, RoleGrant};
+    use orch_authz::{AgentScope, Permission, Policy, RoleGrant};
     let mut permissions = std::collections::BTreeSet::from([
         Permission::AgentRead,
         Permission::ThreadRead,

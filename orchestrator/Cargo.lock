@@ -3796,6 +3796,7 @@ dependencies = [
  "orch-artifacts-fs",
  "orch-auth-header",
  "orch-auth-jwt",
+ "orch-authz",
  "orch-cell",
  "orch-chat-kit",
  "orch-core",
@@ -3836,6 +3837,7 @@ dependencies = [
  "hmac 0.12.1",
  "jiff 0.2.37",
  "jsonschema",
+ "orch-authz",
  "orch-cell",
  "orch-core",
  "orch-ports",
@@ -3948,6 +3950,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "orch-authz"
+version = "0.1.0"
+dependencies = [
+ "orch-core",
+ "orch-ports",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "orch-cell"
 version = "0.1.0"
 dependencies = [
@@ -4040,6 +4052,7 @@ dependencies = [
  "orch-artifacts-fs",
  "orch-artifacts-s3",
  "orch-auth-header",
+ "orch-authz",
  "orch-cell",
  "orch-core",
  "orch-pooler-e2e",
@@ -4478,6 +4491,7 @@ dependencies = [
  "orch-api",
  "orch-app",
  "orch-auth-header",
+ "orch-authz",
  "orch-cell",
  "orch-core",
  "orch-ports",
