@@ -16,6 +16,7 @@ orch-core.workspace = true
 orch-ports = { workspace = true, features = ["testkit"] }
 orch-auth-header.workspace = true
 orch-app.workspace = true
+orch-authz.workspace = true
 orch-api.workspace = true
 orch-rpc = { workspace = true, features = ["testing"] }
 orch-agui-proto = { workspace = true, features = ["testkit"] }

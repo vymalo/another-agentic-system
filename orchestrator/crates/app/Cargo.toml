@@ -12,6 +12,7 @@ readme = "README.md"
 orch-cell.workspace = true
 orch-core.workspace = true
 orch-ports.workspace = true
+orch-authz.workspace = true
 orch-thread-token.workspace = true
 bytes.workspace = true
 thiserror.workspace = true

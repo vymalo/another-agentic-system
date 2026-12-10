@@ -43,7 +43,8 @@ flowchart TB
     svgclean["<b>orch-svg-clean</b><br/>allow-list sanitizer for SVG<br/>quick-xml, served inline"]
   end
   subgraph G_APP["Application: written against the ports"]
-    app["<b>orch-app</b><br/>App: transition + commit loop, event_stream, thread_feed, receive<br/>authz: roles to permissions, enforced on every read and act, always over the person's own threads (ADR 0039)<br/>Dispatcher: durable outbox worker, live relay<br/>InboxWorker: timers and stored reports"]
+    app["<b>orch-app</b><br/>App: transition + commit loop, event_stream, thread_feed, receive<br/>authorization is enforced here on every read and act (the model moved to orch-authz)<br/>Dispatcher: durable outbox worker, live relay<br/>InboxWorker: timers and stored reports"]
+    authz["<b>orch-authz</b><br/>roles to permissions, always over the person's own threads (ADR 0039)<br/>Policy, Access, Requester; pure, no I/O"]
   end
   subgraph G_EDGE["HTTP edge"]
     agentverify["<b>orch-agent-verify</b><br/>the check of an agent's Request-Signature on the agents' listener (ADR 0126): a layer, kind agent only"]
@@ -101,6 +102,8 @@ flowchart TB
   adam --> a2amap
   a2amap --> ports
   app --> ports
+  app --> authz
+  authz --> ports
   api --> app
   api --> rpc
   rpc --> ports

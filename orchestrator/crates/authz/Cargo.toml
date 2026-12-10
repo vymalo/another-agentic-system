@@ -1,0 +1,20 @@
+[package]
+name = "orch-authz"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Orchestrator authorization: roles, permissions, scopes and the one question the application asks of them. Pure: no I/O, no clock, no ports."
+readme = "README.md"
+
+[dependencies]
+orch-core.workspace = true
+orch-ports.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

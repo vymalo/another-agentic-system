@@ -4,7 +4,6 @@
 
 mod app;
 mod asks;
-mod authz;
 mod catalog;
 mod directory;
 mod dispatcher;
@@ -45,10 +44,6 @@ pub use app::{
     UploadSettingsError, UploadSlot, UsageDrop, UsageSettings, UsageStats,
 };
 pub use asks::{AskCall, AskHandle};
-pub use authz::{
-    Access, AdmissionLimit, AgentScope, Denied, Permission, Policy, PolicyError, Requester,
-    Resource, RoleGrant, Scope, built_in_roles,
-};
 pub use catalog::{CatalogSchemaError, THREAD_UI_CATALOG_KEY, check_catalog_schemas};
 pub use directory::{AgentDirectory, AgentEntry};
 pub use dispatcher::{
@@ -66,6 +61,10 @@ pub use inbox::{
 };
 pub use locale::THREAD_LOCALE_KEY;
 pub use mentions::THREAD_MENTIONS_KEY;
+pub use orch_authz::{
+    Access, AdmissionLimit, AgentScope, Denied, Permission, Policy, PolicyError, Requester,
+    Resource, RoleGrant, Scope, built_in_roles,
+};
 pub use parts::{PartRequest, THREAD_PARTS_KEY};
 pub use pick::{THREAD_MODEL_KEY, THREAD_REASONING_KEY};
 pub use prompts::{EditPrompt, PromptRefusal, RenderPrompt, RenderedPrompt};

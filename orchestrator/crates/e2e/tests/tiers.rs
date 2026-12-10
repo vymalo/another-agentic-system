@@ -321,7 +321,7 @@ async fn capped_world(backend: Backend) -> World {
 /// [`capped_world`], with `params` as what the card of `plain` lists under the extension (`None`:
 /// nothing).
 async fn capped_world_listing(backend: Backend, params: Option<Value>) -> World {
-    use orch_app::{AgentScope, Permission, Policy, RoleGrant};
+    use orch_authz::{AgentScope, Permission, Policy, RoleGrant};
     use orch_ports::Role;
     let careful = RoleGrant {
         permissions: std::collections::BTreeSet::from([

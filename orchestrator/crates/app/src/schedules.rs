@@ -57,8 +57,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::App;
 use crate::app::{Creation, Inbound, NewThread, validate_text};
-use crate::authz::{Permission, Requester, Resource};
 use crate::error::AppError;
+use orch_authz::{Permission, Requester, Resource};
 
 /// What a person asks a schedule's timetable to be, before it is checked.
 #[derive(Debug, Clone, PartialEq, Eq)]

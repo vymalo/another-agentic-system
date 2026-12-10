@@ -8,11 +8,11 @@ use orch_ports::{
 };
 
 use crate::app::AttachmentRefusal;
-use crate::authz::Permission;
 use crate::prompts::PromptRefusal;
 use crate::sharing::SharingMode;
 use crate::teams::TeamPresetRefusal;
 use crate::user_tools::UserToolRefusal;
+use orch_authz::Permission;
 
 /// Application failure. The API maps these to RFC 9457 problems by [`class`](Classify::class).
 ///

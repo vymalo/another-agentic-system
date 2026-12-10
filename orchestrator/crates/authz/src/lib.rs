@@ -1,0 +1,888 @@
+//! Roles, permissions and the one question the application asks of them: may this person do this
+//! to that (ADR 0033).
+//!
+//! The model is pure: no I/O, no clock, no ports. A [`Policy`] maps role names, as an identity
+//! provider spells them (a group, a realm role), to a [`RoleGrant`]: the [`Permission`]s the role
+//! holds and the agents they are about. A person's [`Access`] is the union of the grants of the roles they carry, and
+//! [`Policy::allows`] / [`Policy::check`] answer for one [`Resource`].
+//!
+//! **Fail closed.** A role the policy does not name grants nothing. A person none of whose roles
+//! is named gets the policy's *default role* (`auth.defaultRole`), and nothing at all when there is
+//! none. A permission over a resource of another kind (`thread.read` asked of an agent) is
+//! denied.
+//!
+//! **Own, and nothing else.** A permission over threads reaches the threads the person owns (the
+//! owner is the e-mail, [`Principal::user`]) and no others: **no role, `admin` included, reads or
+//! acts on another person's thread** (ADR 0039, which reverses owner decision 4 of ADR 0033). There
+//! is no wider [`Scope`] to grant, so a configuration cannot grant one by accident. `admin` is an
+//! operational permission that gives no access to what people wrote.
+//!
+//! **An agent a registry lists has a second condition, its audience** (ADR 0045, decision 1). To
+//! read it (`agent.read`) or invoke it (`agent.invoke`) a person needs **both** that a role of
+//! theirs grants the permission over the agent's id (`auth.roles`, as always), **and** that the
+//! agent's [`AgentAudience`] lets them in: it holds `"*"`, or one of the values of their roles
+//! claim, or a role of theirs holds `admin`. An agent with no audience is for administrators only
+//! (fail closed). The deployment's own agents have no audience and keep the first condition alone.
+//! Both conditions are asked in one place, [`Access::allows`] over a [`Resource::Agent`] that
+//! carries the agent's audience, so a check cannot be made without it.
+//!
+//! **Reading through a link is a second check, not a scope** (ADR 0040). A [`Resource::SharedThread`]
+//! is a thread somebody else shared: `thread.read` (and `artifact.read` for its files) is granted
+//! over it, at any role, when the thread is *effectively* shared with signed-in people or wider,
+//! and nothing else is: no `thread.write`, no `thread.share`, no `admin`. A public thread is read
+//! by anybody and asks no one's roles, so it never comes here.
+//!
+//! Two answers, because they are told apart on the wire: a person whose roles do not hold a
+//! permission at all is [`Denied::Permission`] (403: the answer does not depend on what is asked
+//! for, so it leaks nothing), and one who holds it but not over this resource is
+//! [`Denied::OutOfScope`] (a thread that is not the person's is then 404, so its existence never
+//! leaks).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::time::Duration;
+
+use orch_core::{AccessTier, AgentId, UserId, Visibility};
+use orch_ports::{AgentAudience, Principal, Role};
+
+/// What a role may be granted. The names follow the platform's vocabulary
+/// (`another-agentic-platform` `docs/architecture/08-security.md`, section 52).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Permission {
+    /// `agent.read`: see an agent in the list and read its card.
+    AgentRead,
+    /// `agent.invoke`: start a thread on an agent, or send it a message.
+    AgentInvoke,
+    /// `thread.read`: read threads: the thread, its log and stream, its export, its branches.
+    ThreadRead,
+    /// `thread.write`: act on threads: start one, send, answer, cancel, rename, describe, fork.
+    ThreadWrite,
+    /// `thread.share`: set, widen, narrow or rotate the visibility of one's own thread (ADR 0040).
+    /// It takes no scope (the only thread a person can act on is their own). Taking a link down is
+    /// not gated by it: the owner can always revoke.
+    ThreadShare,
+    /// `thread.delete`: delete one's own thread, which erases it with its edits and its files (ADR
+    /// 0043). It takes no scope (the only thread a person can erase is their own), and **it does not
+    /// need `thread.write`**: a person who may only read may still erase their own data. A
+    /// deployment can withhold it (a legal hold, for instance); the people in such a role are erased
+    /// by the operator.
+    ThreadDelete,
+    /// `artifact.read`: download the files of the threads the person may read.
+    ArtifactRead,
+    /// `admin`: operational and content-free (ADR 0039). It reaches no thread, no file and no
+    /// listing of other people's; it names what a future endpoint may show an operator, which is
+    /// never a person's content.
+    Admin,
+    /// `tools.user.add`: add, edit, authorize and re-key an MCP server of one's own (ADR 0046). It
+    /// takes no scope (a person's servers are the person's own), and **it is granted to no role by
+    /// default: `admin` does not imply it**, the built-in `user` and `admin` do not hold it, and a
+    /// deployment lists it for the roles it chooses. Listing, attaching and removing one's own
+    /// servers are not gated by it, so a person whose permission is taken away can still remove what
+    /// they added.
+    ToolsUserAdd,
+    /// `prompts.share`: share a prompt of one's own with roles (ADR 0070): any write whose result
+    /// is shared. It takes no scope (a person's prompts are the person's own), and **it is granted
+    /// to no role by default: `admin` does not imply it**, and a deployment lists it for the roles
+    /// it chooses. Saving, reading, rendering, unsharing and deleting one's own prompts are not
+    /// gated by it, so a person whose permission is taken away can still withdraw what they shared.
+    PromptsShare,
+}
+
+impl Permission {
+    /// Every permission, in the order they are listed.
+    pub const ALL: [Permission; 10] = [
+        Permission::AgentRead,
+        Permission::AgentInvoke,
+        Permission::ThreadRead,
+        Permission::ThreadWrite,
+        Permission::ThreadShare,
+        Permission::ThreadDelete,
+        Permission::ArtifactRead,
+        Permission::Admin,
+        Permission::ToolsUserAdd,
+        Permission::PromptsShare,
+    ];
+
+    /// The name used in the configuration and by `GET /api/me`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Permission::AgentRead => "agent.read",
+            Permission::AgentInvoke => "agent.invoke",
+            Permission::ThreadRead => "thread.read",
+            Permission::ThreadWrite => "thread.write",
+            Permission::ThreadShare => "thread.share",
+            Permission::ThreadDelete => "thread.delete",
+            Permission::ArtifactRead => "artifact.read",
+            Permission::Admin => "admin",
+            Permission::ToolsUserAdd => "tools.user.add",
+            Permission::PromptsShare => "prompts.share",
+        }
+    }
+
+    /// The permission named `name`, exactly.
+    pub fn parse(name: &str) -> Option<Permission> {
+        Permission::ALL.into_iter().find(|p| p.as_str() == name)
+    }
+
+    /// Whether the permission is over threads and so has a scope.
+    pub const fn is_scoped(self) -> bool {
+        matches!(
+            self,
+            Permission::ThreadRead | Permission::ThreadWrite | Permission::ArtifactRead
+        )
+    }
+
+    /// Whether the permission is over agents and so is limited by a role's `agents`.
+    pub const fn is_over_agents(self) -> bool {
+        matches!(self, Permission::AgentRead | Permission::AgentInvoke)
+    }
+}
+
+impl fmt::Display for Permission {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// How far a permission over threads reaches: the threads the person owns, and no others (ADR
+/// 0039). The type has one value on purpose: a wider reach is not a thing this application can be
+/// told to grant, and `GET /api/me` still says `own` for a client that reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Scope {
+    /// The threads the person owns.
+    Own,
+}
+
+impl Scope {
+    /// The name used in the configuration and by `GET /api/me`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Scope::Own => "own",
+        }
+    }
+}
+
+impl fmt::Display for Scope {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Which agents a role's agent permissions are about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AgentScope {
+    /// Every agent (`"*"`).
+    All,
+    /// These agents, by id, and no other.
+    Only(BTreeSet<AgentId>),
+}
+
+impl AgentScope {
+    /// The scope the agent ids and `"*"` of a configuration say: `"*"` anywhere in the list is
+    /// every agent, an empty list is no agent.
+    pub fn from_patterns<I, S>(patterns: I) -> AgentScope
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        let mut only = BTreeSet::new();
+        for pattern in patterns {
+            let pattern = pattern.as_ref().trim();
+            if pattern == "*" {
+                return AgentScope::All;
+            }
+            if !pattern.is_empty() {
+                only.insert(AgentId::new(pattern));
+            }
+        }
+        AgentScope::Only(only)
+    }
+
+    /// Whether the scope covers `agent`.
+    pub fn admits(&self, agent: &AgentId) -> bool {
+        match self {
+            AgentScope::All => true,
+            AgentScope::Only(ids) => ids.contains(agent),
+        }
+    }
+
+    /// The scope with every agent id it names replaced by `canonical(id)`: a role that names an
+    /// agent by an alias (ADR 0049) is about the agent the alias names.
+    #[must_use]
+    pub fn canonicalized(self, canonical: impl Fn(&AgentId) -> AgentId) -> AgentScope {
+        match self {
+            AgentScope::All => AgentScope::All,
+            AgentScope::Only(ids) => AgentScope::Only(ids.iter().map(canonical).collect()),
+        }
+    }
+
+    /// The scope that covers what either covers.
+    #[must_use]
+    pub fn union(self, other: AgentScope) -> AgentScope {
+        match (self, other) {
+            (AgentScope::All, _) | (_, AgentScope::All) => AgentScope::All,
+            (AgentScope::Only(mut a), AgentScope::Only(b)) => {
+                a.extend(b);
+                AgentScope::Only(a)
+            }
+        }
+    }
+
+    /// The patterns of the scope as a configuration writes them: `["*"]`, or the ids in order.
+    pub fn patterns(&self) -> Vec<String> {
+        match self {
+            AgentScope::All => vec!["*".to_owned()],
+            AgentScope::Only(ids) => ids.iter().map(ToString::to_string).collect(),
+        }
+    }
+}
+
+/// What one role grants.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoleGrant {
+    /// The permissions the role holds.
+    pub permissions: BTreeSet<Permission>,
+    /// The highest access tier the role may pick for a message (`auth.roles.<role>.maxTier`, ADR
+    /// 0061): a ceiling, not a permission. `None`: no cap.
+    pub max_tier: Option<AccessTier>,
+    /// The agents `agent.read` and `agent.invoke` are about.
+    pub agents: AgentScope,
+}
+
+impl RoleGrant {
+    /// A role that grants nothing.
+    pub fn none() -> RoleGrant {
+        RoleGrant {
+            permissions: BTreeSet::new(),
+            max_tier: None,
+            agents: AgentScope::Only(BTreeSet::new()),
+        }
+    }
+
+    /// The role of an ordinary person: everything except `admin`, over their own threads and
+    /// every agent.
+    pub fn user() -> RoleGrant {
+        RoleGrant {
+            permissions: BTreeSet::from([
+                Permission::AgentRead,
+                Permission::AgentInvoke,
+                Permission::ThreadRead,
+                Permission::ThreadWrite,
+                Permission::ThreadShare,
+                Permission::ThreadDelete,
+                Permission::ArtifactRead,
+            ]),
+            max_tier: None,
+            agents: AgentScope::All,
+        }
+    }
+
+    /// The administrator: a user who also holds `admin`. Operational and content-free (ADR 0039):
+    /// the administrator reads and acts on their own threads, as a user does, and on nobody's else.
+    pub fn admin() -> RoleGrant {
+        let mut grant = RoleGrant::user();
+        grant.permissions.insert(Permission::Admin);
+        grant
+    }
+
+    fn holds(&self, permission: Permission) -> bool {
+        self.permissions.contains(&permission)
+    }
+}
+
+/// Why a [`Policy`] cannot be built.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PolicyError {
+    /// The default role names a role the policy does not define: a person would get nothing, and
+    /// the operator would not know why.
+    #[error("the default role {0:?} is not one of the roles")]
+    UnknownDefaultRole(String),
+}
+
+/// Which roles grant what (`auth.roles`), and the role of a person none of whose roles is known
+/// (`auth.defaultRole`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Policy {
+    roles: BTreeMap<Role, RoleGrant>,
+    default_role: Option<Role>,
+    /// The token allowance per period of the roles that set one (`limits.tokensPerPeriod`, ADR
+    /// 0081). A role that is not here has none.
+    allowances: BTreeMap<Role, u64>,
+    /// The per-minute message limit of each role that sets one (`auth.roles.<role>.limits.
+    /// messagesPerMinute`, ADR 0081, decision 2). A role left out sets none, and a deployment that
+    /// sets none refuses nothing.
+    message_limits: BTreeMap<Role, u32>,
+    /// The admission of each role that sets one (`auth.roles.<role>.limits.runsAtOnce` and
+    /// `admissionWaitSecs`, ADR 0081, decisions 2 and 4). A role left out admits every job, and a
+    /// deployment that sets none behaves as before.
+    admissions: BTreeMap<Role, AdmissionLimit>,
+}
+
+/// A role's admission of one person's jobs (ADR 0081, decision 2): how many of their jobs may be
+/// unfinished, and how long a job waits for a slot before it parks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AdmissionLimit {
+    /// The person's jobs that have not finished (queued, working or waiting for an ask).
+    pub runs_at_once: u32,
+    /// How long a message that starts a job waits for a room before it is refused with
+    /// `RateLimited` and a `Retry-After` (decision 4). At least a second.
+    pub wait: Duration,
+}
+
+/// The roles of a deployment that defines none (`auth.roles` absent): `user` and `admin`, as ADR
+/// 0033 gives them.
+pub fn built_in_roles() -> BTreeMap<Role, RoleGrant> {
+    BTreeMap::from([
+        (Role::new("user"), RoleGrant::user()),
+        (Role::new("admin"), RoleGrant::admin()),
+    ])
+}
+
+impl Default for Policy {
+    /// The policy of a deployment that configures none: `user` and `admin` as the ADR gives them,
+    /// and everyone who has no known role is a `user`. In the proxy-header mode nobody has a role,
+    /// so this is what keeps that mode as it was: everyone is a user.
+    fn default() -> Self {
+        Policy {
+            roles: built_in_roles(),
+            default_role: Some(Role::new("user")),
+            allowances: BTreeMap::new(),
+            message_limits: BTreeMap::new(),
+            admissions: BTreeMap::new(),
+        }
+    }
+}
+
+impl Policy {
+    /// A policy of `roles`, with `default_role` for a person none of whose roles is among them.
+    ///
+    /// # Errors
+    /// [`PolicyError::UnknownDefaultRole`] when `default_role` is not one of `roles`.
+    pub fn new(
+        roles: BTreeMap<Role, RoleGrant>,
+        default_role: Option<Role>,
+    ) -> Result<Policy, PolicyError> {
+        if let Some(role) = &default_role
+            && !roles.contains_key(role)
+        {
+            return Err(PolicyError::UnknownDefaultRole(role.to_string()));
+        }
+        Ok(Policy {
+            roles,
+            default_role,
+            allowances: BTreeMap::new(),
+            message_limits: BTreeMap::new(),
+            admissions: BTreeMap::new(),
+        })
+    }
+
+    /// The policy with the token allowances of the roles (`limits.tokensPerPeriod`, ADR 0081): a
+    /// role absent from `allowances` has none, and a role the policy does not define is ignored.
+    #[must_use]
+    pub fn with_token_allowances(mut self, allowances: BTreeMap<Role, u64>) -> Policy {
+        self.allowances = allowances
+            .into_iter()
+            .filter(|(role, _)| self.roles.contains_key(role))
+            .collect();
+        self
+    }
+
+    /// The same policy with `role`'s **messages per minute** limit (`auth.roles.<role>.limits.
+    /// messagesPerMinute`, ADR 0081, decision 2). A limit, not a permission: it needs no entry in
+    /// `roles` and grants nothing; a role that sets none refuses nothing.
+    #[must_use]
+    pub fn with_messages_per_minute(mut self, role: &str, max: u32) -> Policy {
+        self.message_limits.insert(Role::new(role), max);
+        self
+    }
+
+    /// The same policy with `role`'s **admission** (`auth.roles.<role>.limits.runsAtOnce` and
+    /// `admissionWaitSecs`, ADR 0081, decisions 2 and 4): how many of the person's jobs may be
+    /// unfinished, and how long a message that starts one waits for a slot before it parks. A
+    /// limit, not a permission: a role that sets none admits every job, as before.
+    #[must_use]
+    pub fn with_admission(mut self, role: &str, limit: AdmissionLimit) -> Policy {
+        self.admissions.insert(Role::new(role), limit);
+        self
+    }
+
+    /// The policy with the agent ids of every role replaced by `canonical(id)`, so that a role
+    /// written with an alias of an agent (ADR 0049) grants what it says for the agent. A request
+    /// asks about the canonical id (`App::canonical_agent` of `orch-app`).
+    #[must_use]
+    pub fn with_canonical_agents(mut self, canonical: impl Fn(&AgentId) -> AgentId) -> Policy {
+        for grant in self.roles.values_mut() {
+            let agents = std::mem::replace(&mut grant.agents, AgentScope::All);
+            grant.agents = agents.canonicalized(&canonical);
+        }
+        self
+    }
+
+    /// A policy that grants nothing to anybody.
+    pub fn deny_all() -> Policy {
+        Policy {
+            roles: BTreeMap::new(),
+            default_role: None,
+            allowances: BTreeMap::new(),
+            message_limits: BTreeMap::new(),
+            admissions: BTreeMap::new(),
+        }
+    }
+
+    /// The role names the policy defines.
+    pub fn role_names(&self) -> impl Iterator<Item = &Role> {
+        self.roles.keys()
+    }
+
+    /// The default role, if there is one.
+    pub fn default_role(&self) -> Option<&Role> {
+        self.default_role.as_ref()
+    }
+
+    /// Whether somebody could invoke `agent`, whose audience is `audience`: some role of the
+    /// policy lets its holders invoke it (`agent.invoke` over an agent scope that names it), and
+    /// the audience can let somebody in. For a caller that acts for a person whose roles it does
+    /// not have (a role is a claim of a request's credential, never stored): the question that can
+    /// be asked is whether anyone could, so an agent no role names is refused for everybody.
+    ///
+    /// The values of an audience are names the identity provider gives and the policy does not
+    /// know, so an audience of `"*"` or of values can let somebody in; one that is for
+    /// administrators only ([`AgentAudience::AdminsOnly`]) can only when some role of the policy
+    /// holds `admin`. Whom it lets in is [`Access::allows`]'s to say, with the person's roles.
+    pub fn any_role_may_invoke(&self, agent: &AgentId, audience: &AgentAudience) -> bool {
+        let covered = self
+            .roles
+            .values()
+            .any(|grant| grant.holds(Permission::AgentInvoke) && grant.agents.admits(agent));
+        covered
+            && match audience {
+                AgentAudience::Static | AgentAudience::Everyone | AgentAudience::Roles(_) => true,
+                AgentAudience::AdminsOnly => self
+                    .roles
+                    .values()
+                    .any(|grant| grant.holds(Permission::Admin)),
+            }
+    }
+
+    /// What `who` may do: the union of the grants of the roles they carry that the policy knows,
+    /// or the default role's when none is known.
+    pub fn access<'p>(&'p self, who: &impl Requester) -> Access<'p> {
+        let mut roles: Vec<(&'p Role, &'p RoleGrant)> = who
+            .roles()
+            .into_iter()
+            .filter_map(|role| self.roles.get_key_value(role))
+            .collect();
+        if roles.is_empty()
+            && let Some(role) = &self.default_role
+            && let Some(entry) = self.roles.get_key_value(role)
+        {
+            roles.push(entry);
+        }
+        roles.sort_by(|a, b| a.0.cmp(b.0));
+        roles.dedup_by(|a, b| a.0 == b.0);
+        Access {
+            user: who.user().clone(),
+            claims: who.roles().into_iter().cloned().collect(),
+            roles,
+            allowances: &self.allowances,
+            message_limits: &self.message_limits,
+            admissions: &self.admissions,
+        }
+    }
+
+    /// Whether `who` may use `permission` on `resource`. A convenience for
+    /// [`Access::allows`] when one question is asked.
+    pub fn allows(
+        &self,
+        who: &impl Requester,
+        permission: Permission,
+        resource: &Resource<'_>,
+    ) -> bool {
+        self.access(who).allows(permission, resource)
+    }
+
+    /// [`Access::check`] for one question.
+    ///
+    /// # Errors
+    /// [`Denied`], telling a permission the person lacks from a resource out of its reach.
+    pub fn check(
+        &self,
+        who: &impl Requester,
+        permission: Permission,
+        resource: &Resource<'_>,
+    ) -> Result<(), Denied> {
+        self.access(who).check(permission, resource)
+    }
+}
+
+/// What a request is from: a user, and the roles the credential carried. A [`Principal`] is one;
+/// a bare [`UserId`] is a person whose credential carried no roles (a thread's owner acting in a
+/// test, or through the proxy header), and so has the policy's default role.
+pub trait Requester {
+    /// The person: the key of what they own.
+    fn user(&self) -> &UserId;
+
+    /// The roles the credential carried, as an identity provider spelled them.
+    fn roles(&self) -> Vec<&Role>;
+
+    /// The client the edge stamped on the request ([`Principal::edge_client`]): `None` for a
+    /// requester that is not a request through the edge (a bare [`UserId`], a token, the proxy).
+    fn edge_client(&self) -> Option<&orch_core::EdgeClient> {
+        None
+    }
+}
+
+impl Requester for Principal {
+    fn user(&self) -> &UserId {
+        &self.user
+    }
+
+    fn roles(&self) -> Vec<&Role> {
+        self.roles.iter().collect()
+    }
+
+    fn edge_client(&self) -> Option<&orch_core::EdgeClient> {
+        self.edge_client.as_ref()
+    }
+}
+
+impl Requester for UserId {
+    fn user(&self) -> &UserId {
+        self
+    }
+
+    fn roles(&self) -> Vec<&Role> {
+        Vec::new()
+    }
+}
+
+/// What a permission is used on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resource<'a> {
+    /// A thread of `owner`, or what belongs to it (its log, its files).
+    Thread {
+        /// The thread's owner.
+        owner: &'a UserId,
+    },
+    /// A thread its owner shared, read by somebody else through its link (ADR 0040). `effective`
+    /// is what is served now: the thread's visibility capped by the deployment's.
+    SharedThread {
+        /// `min(visibility, cap)`.
+        effective: Visibility,
+    },
+    /// An agent, with whom it is for (ADR 0045): `agent.read` and `agent.invoke` are asked of an
+    /// agent together with its audience, which the registry's entry holds. Asking only the roles'
+    /// side of the question, before the registry has been asked, is `Access::check_scope`; `orch-app` uses it
+    /// for an agent known by its id alone.
+    Agent {
+        /// The agent's id.
+        id: &'a AgentId,
+        /// Whom the agent is for: [`AgentAudience::Static`] for one of the deployment's own, the
+        /// entry's audience for one a registry lists.
+        audience: &'a AgentAudience,
+    },
+    /// Nothing in particular: the permission itself (`admin`, or the right to start a thread).
+    Anything,
+}
+
+/// Why a permission was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Denied {
+    /// The person's roles do not hold the permission at all. What is asked for does not matter,
+    /// so the answer says nothing about it.
+    Permission(Permission),
+    /// The roles hold the permission, not over this resource: another person's thread, or an
+    /// agent a role's `agents` do not name.
+    OutOfScope(Permission),
+    /// The roles hold the permission over the agent, and the agent's audience leaves the person
+    /// out (ADR 0045). An agent that is for people the person is not one of must look, to a person
+    /// who asks for it by name, like an agent that does not exist: a caller answers this as it
+    /// answers an agent the registry does not list, unless the person already has the agent in a
+    /// thread of their own.
+    Audience(Permission),
+}
+
+/// What one person may do: the grants of their known roles. Built by [`Policy::access`].
+#[derive(Debug, Clone)]
+pub struct Access<'p> {
+    user: UserId,
+    /// Every role the credential carried, known to the policy or not, as the identity provider
+    /// spelled them: what an agent's audience is read against (ADR 0045). Unlike `roles`, which
+    /// holds only the roles the policy maps to permissions.
+    claims: Vec<Role>,
+    roles: Vec<(&'p Role, &'p RoleGrant)>,
+    allowances: &'p BTreeMap<Role, u64>,
+    /// The policy's per-role message limits (ADR 0081): read by
+    /// [`messages_per_minute`](Self::messages_per_minute).
+    message_limits: &'p BTreeMap<Role, u32>,
+    /// The policy's per-role admissions (ADR 0081): read by [`admission`](Self::admission).
+    admissions: &'p BTreeMap<Role, AdmissionLimit>,
+}
+
+impl<'p> Access<'p> {
+    /// The person's id: the e-mail the identity layer authenticated.
+    pub fn user(&self) -> &UserId {
+        &self.user
+    }
+
+    /// The **lowest** `messages_per_minute` among the person's roles that set one (ADR 0081,
+    /// decision 2): the role's limit is a ceiling, so a second role never raises it. `None` when
+    /// no role of the person sets one, and a deployment that sets none refuses nothing.
+    pub fn messages_per_minute(&self) -> Option<u32> {
+        self.roles
+            .iter()
+            .filter_map(|(role, _)| self.message_limits.get(*role).copied())
+            .min()
+    }
+
+    /// The person's **admission** to start a job (ADR 0081, decisions 2 and 4): the lowest
+    /// `runs_at_once` among the person's roles that set one, and the shortest `admission_wait` of
+    /// those roles. A role's limits are a ceiling, so a second role never raises either. `None`
+    /// when no role of the person sets one, and a deployment that sets none behaves as before.
+    pub fn admission(&self) -> Option<AdmissionLimit> {
+        let mut limit: Option<AdmissionLimit> = None;
+        for (role, _) in &self.roles {
+            let Some(role) = self.admissions.get(*role) else {
+                continue;
+            };
+            limit = Some(match limit {
+                None => *role,
+                Some(current) => AdmissionLimit {
+                    runs_at_once: current.runs_at_once.min(role.runs_at_once),
+                    wait: current.wait.min(role.wait),
+                },
+            });
+        }
+        limit
+    }
+
+    /// The roles that count: the known roles the credential carried, or the default role.
+    pub fn roles(&self) -> impl Iterator<Item = &'p Role> + '_ {
+        self.roles.iter().map(|(role, _)| *role)
+    }
+
+    /// Whether nothing at all is granted: no role of the person is known and there is no default
+    /// role (or the roles that count hold no permission).
+    pub fn is_empty(&self) -> bool {
+        self.roles.iter().all(|(_, g)| g.permissions.is_empty())
+    }
+
+    /// Whether any role holds `permission`, over anything.
+    pub fn has(&self, permission: Permission) -> bool {
+        self.roles.iter().any(|(_, g)| g.holds(permission))
+    }
+
+    /// The highest access tier the person may pick for a message to **any** agent (ADR 0061): over
+    /// the roles that hold `agent.invoke`, the highest cap, and none when any of them has no cap.
+    /// A role that cannot start an agent does not lift it. A hint for the screen (`GET /api/me`);
+    /// what is checked when a message is written is [`Access::max_tier_for`].
+    pub fn max_tier(&self) -> Option<AccessTier> {
+        Self::highest(
+            self.roles
+                .iter()
+                .filter(|(_, grant)| grant.holds(Permission::AgentInvoke))
+                .map(|(_, grant)| grant.max_tier),
+        )
+    }
+
+    /// The highest access tier the person may pick for a message to `agent` (ADR 0061): over the
+    /// roles that hold `agent.invoke` **on that agent**, the highest cap, and none (no cap) when
+    /// any of them has none. A role that does not let the person invoke the agent does not lift it.
+    pub fn max_tier_for(&self, agent: &AgentId) -> Option<AccessTier> {
+        Self::highest(
+            self.roles
+                .iter()
+                .filter(|(_, grant)| {
+                    grant.holds(Permission::AgentInvoke) && grant.agents.admits(agent)
+                })
+                .map(|(_, grant)| grant.max_tier),
+        )
+    }
+
+    /// The tokens the person may use in a period (ADR 0081, `limits.tokensPerPeriod`): over the
+    /// roles that hold `agent.invoke`, the highest allowance, and none (no limit) when any of them
+    /// sets none or when there are none. A role that cannot start an agent does not lift it.
+    pub fn tokens_per_period(&self) -> Option<u64> {
+        let mut highest: Option<u64> = None;
+        let mut any = false;
+        for (role, grant) in &self.roles {
+            if !grant.holds(Permission::AgentInvoke) {
+                continue;
+            }
+            any = true;
+            let allowance = *self.allowances.get(*role)?;
+            highest = Some(highest.map_or(allowance, |h| h.max(allowance)));
+        }
+        if any { highest } else { None }
+    }
+
+    /// The highest of some caps, `None` (no cap) when one of them is none, or when there are none.
+    fn highest(caps: impl Iterator<Item = Option<AccessTier>>) -> Option<AccessTier> {
+        let mut highest: Option<AccessTier> = None;
+        for cap in caps {
+            let cap = cap?;
+            highest = Some(highest.map_or(cap, |h| h.max(cap)));
+        }
+        highest
+    }
+
+    /// The scope of `permission` when a role holds it: [`Scope::Own`] for one over threads;
+    /// `None` when no role holds it or it has no scope (see [`Permission::is_scoped`]).
+    pub fn scope(&self, permission: Permission) -> Option<Scope> {
+        (self.has(permission) && permission.is_scoped()).then_some(Scope::Own)
+    }
+
+    /// The agents `permission` (`agent.read` or `agent.invoke`) is about, over every role that
+    /// holds it: no agent when none does.
+    pub fn agents(&self, permission: Permission) -> AgentScope {
+        self.roles
+            .iter()
+            .filter(|(_, g)| g.holds(permission))
+            .fold(AgentScope::Only(BTreeSet::new()), |all, (_, g)| {
+                all.union(g.agents.clone())
+            })
+    }
+
+    /// Every permission held, with its scope when it has one, in the order of [`Permission::ALL`].
+    pub fn permissions(&self) -> Vec<(Permission, Option<Scope>)> {
+        Permission::ALL
+            .into_iter()
+            .filter(|p| self.has(*p))
+            .map(|p| (p, self.scope(p)))
+            .collect()
+    }
+
+    /// Whether the person may use `permission` on `resource`. Any one role may say yes; a
+    /// permission asked of a resource of another kind is no.
+    ///
+    /// **For an agent this is the one rule of ADR 0045, decision 1.4**: some role grants the
+    /// permission over the agent's id, **and** the agent's audience lets the person in
+    /// ([`meets_audience`](Self::meets_audience)). Every check of an agent goes through here.
+    pub fn allows(&self, permission: Permission, resource: &Resource<'_>) -> bool {
+        self.granted(permission, resource) && self.audience_allows(resource)
+    }
+
+    /// Whether some role grants `permission` over `resource` (the roles' half of [`allows`](Self::allows)).
+    fn granted(&self, permission: Permission, resource: &Resource<'_>) -> bool {
+        self.roles
+            .iter()
+            .any(|(_, grant)| self.grant_allows(grant, permission, resource))
+    }
+
+    /// Whether the audience of an agent resource lets the person in; true for every other
+    /// resource, which has none.
+    fn audience_allows(&self, resource: &Resource<'_>) -> bool {
+        match resource {
+            Resource::Agent { audience, .. } => self.meets_audience(audience),
+            Resource::Thread { .. } | Resource::SharedThread { .. } | Resource::Anything => true,
+        }
+    }
+
+    /// Whether `audience` lets the person in (ADR 0045, decision 1.4): it is the deployment's own
+    /// agent's ([`AgentAudience::Static`]), or `"*"`, or it holds one of the values of the roles
+    /// claim the credential carried (byte for byte, whether the policy knows that role or not), or
+    /// a role of the person holds `admin`. An agent with no audience is therefore for
+    /// administrators only.
+    ///
+    /// This is half of [`allows`](Self::allows) and never enough on its own: it says nothing of
+    /// `auth.roles`.
+    pub fn meets_audience(&self, audience: &AgentAudience) -> bool {
+        match audience {
+            AgentAudience::Static | AgentAudience::Everyone => true,
+            AgentAudience::AdminsOnly => self.has(Permission::Admin),
+            AgentAudience::Roles(wanted) => {
+                self.has(Permission::Admin)
+                    || self
+                        .claims
+                        .iter()
+                        .any(|role| wanted.contains(role.as_str()))
+            }
+        }
+    }
+
+    /// [`check`](Self::check) with the roles' half only, for an agent known by its id alone: the
+    /// question that can be asked before the registry is, so that what a role's `agents` refuse is
+    /// refused for every id alike, listed or not. **It never lets a person use an agent a registry
+    /// lists**: when the registry's entry is at hand, ask [`check`](Self::check) with it.
+    ///
+    /// # Errors
+    /// As [`check`](Self::check), without [`Denied::Audience`].
+    pub fn check_scope(&self, permission: Permission, id: &AgentId) -> Result<(), Denied> {
+        self.check(
+            permission,
+            &Resource::Agent {
+                id,
+                audience: &AgentAudience::Static,
+            },
+        )
+    }
+
+    fn grant_allows(
+        &self,
+        grant: &RoleGrant,
+        permission: Permission,
+        resource: &Resource<'_>,
+    ) -> bool {
+        if !grant.holds(permission) {
+            return false;
+        }
+        match (permission, resource) {
+            (
+                Permission::ThreadRead | Permission::ThreadWrite | Permission::ArtifactRead,
+                Resource::Thread { owner },
+            ) => **owner == self.user,
+            // Sharing is the owner's act, over their own thread.
+            (Permission::ThreadShare, Resource::Thread { owner }) => **owner == self.user,
+            // Erasing is the owner's act, over their own thread.
+            (Permission::ThreadDelete, Resource::Thread { owner }) => **owner == self.user,
+            // The link is the grant: any role that reads, at any scope, reads a thread that is
+            // effectively shared with signed-in people or wider. Nothing else is granted over it.
+            (
+                Permission::ThreadRead | Permission::ArtifactRead,
+                Resource::SharedThread { effective },
+            ) => *effective >= Visibility::Internal,
+            // Starting a thread is not about anyone's: it is a thread of the person's own.
+            (Permission::ThreadWrite, Resource::Anything) => true,
+            (Permission::AgentRead | Permission::AgentInvoke, Resource::Agent { id, .. }) => {
+                grant.agents.admits(id)
+            }
+            (Permission::AgentRead | Permission::AgentInvoke, Resource::Anything) => {
+                // "Some agent", as far as the role goes: the listing, then filtered by agent.
+                match &grant.agents {
+                    AgentScope::All => true,
+                    AgentScope::Only(ids) => !ids.is_empty(),
+                }
+            }
+            (Permission::Admin, Resource::Anything) => true,
+            // Adding a server is not about anyone's: it is a server of the person's own.
+            (Permission::ToolsUserAdd, Resource::Anything) => true,
+            // Sharing a prompt is not about anyone's: it is a prompt of the person's own.
+            (Permission::PromptsShare, Resource::Anything) => true,
+            // A permission asked of a resource it is not about.
+            _ => false,
+        }
+    }
+
+    /// [`allows`](Self::allows), saying why not.
+    ///
+    /// # Errors
+    /// [`Denied::Permission`] when no role holds `permission`, [`Denied::OutOfScope`] when
+    /// some does but none over `resource`, and [`Denied::Audience`] when one does and the audience
+    /// of an agent leaves the person out.
+    pub fn check(&self, permission: Permission, resource: &Resource<'_>) -> Result<(), Denied> {
+        if !self.has(permission) {
+            Err(Denied::Permission(permission))
+        } else if !self.granted(permission, resource) {
+            Err(Denied::OutOfScope(permission))
+        } else if !self.audience_allows(resource) {
+            Err(Denied::Audience(permission))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests;
