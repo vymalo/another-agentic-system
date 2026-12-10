@@ -7,6 +7,10 @@ reports, written against the ports only. Roles, permissions and the `Policy` liv
 the rest), so the old paths still compile. The background workers (`ScheduleWorker`, `ThreadSweepWorker`,
 `UsageSweepWorker`, `PurgeWorker`) live in [`orch-workers`](../workers/README.md); `App` implements their traits in
 `src/workers.rs` and they no longer exist as `orch_app::` paths.
+People's own MCP servers live in [`orch-user-tools`](../user-tools/README.md). That covers the add, edit, delete and
+authorize logic, `UserToolRefusal` and `ToolServerInfo`. `App` is their `UserToolHost` in `src/user_tools.rs`. It decides
+who holds `tools.user.add` and maps their errors to `AppError`. The types are still re-exported (`orch_app::AddUserToolServer`,
+`UserToolRefusal`, `ToolServerInfo`, and the rest).
 
 ## Where it sits
 
