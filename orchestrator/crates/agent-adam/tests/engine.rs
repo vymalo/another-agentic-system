@@ -567,6 +567,45 @@ async fn a_level_the_models_do_not_list_is_refused_never_dropped() {
 }
 
 #[tokio::test]
+async fn a_message_with_no_level_keeps_the_models_default() {
+    let world = World::with_profiles(leveled(), |b| b).await;
+    world.mock.push_text("plain");
+    let envelopes = world.send(world.request("m-1", None, "hi")).await;
+    assert_eq!(last_state(&envelopes), Some(AgentTaskState::Completed));
+    let sent = world.mock.requests();
+    // No level was sent by the message: the request carries only what the profile itself sets, never
+    // a level the person did not choose (`high`).
+    assert_ne!(sent[0].reasoning_effort, Some(EngineEffort::High));
+}
+
+#[tokio::test]
+async fn switching_the_model_does_not_carry_a_level_the_new_model_does_not_list() {
+    let world = World::with_profiles(leveled(), |b| b).await;
+    world.mock.push_text("first").push_text("second");
+    let mut first = world.request("m-1", None, "think");
+    first.pick = Some(ModelPick::effort(ReasoningEffort::High));
+    let envelopes = world.send(first).await;
+    let context = envelopes
+        .first()
+        .map(|e| e.context_id.clone())
+        .expect("the run names its conversation");
+    // The next message switches to `fast`, which lists no `high`, and names no level.
+    let mut next = world.request("m-2", Some(&context), "again");
+    next.pick = Some(ModelPick::model("fast").unwrap());
+    let envelopes = world.send(next).await;
+    assert_eq!(last_state(&envelopes), Some(AgentTaskState::Completed));
+    let sent = world.mock.requests();
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[0].reasoning_effort, Some(EngineEffort::High));
+    assert_eq!(sent[1].model.as_str(), "fast");
+    assert_ne!(
+        sent[1].reasoning_effort,
+        Some(EngineEffort::High),
+        "`fast` lists no `high`"
+    );
+}
+
+#[tokio::test]
 async fn what_the_agent_does_not_take_is_refused_never_dropped() {
     let world = World::new(|b| b).await;
     let mut effort = world.request("m-1", None, "hi");
