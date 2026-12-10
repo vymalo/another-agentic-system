@@ -292,6 +292,32 @@ async fn a_default_server_says_loading_eager_for_the_agents_it_is_a_default_of()
     );
 }
 
+/// `defaultFor: ["*"]`: the tools say `loading: "eager"` to every agent, one the deployment never
+/// named included.
+#[tokio::test]
+async fn a_server_that_is_a_default_of_every_agent_says_loading_eager_to_each() {
+    let mut list = servers();
+    list[0].0.default_for = vec![AgentId::new("*")];
+    let r = start(&list, list.clone()).await;
+    for agent in ["plain", "coder"] {
+        let thread = r.h.working_thread(agent).await;
+        r.attach(thread, &["websearch", "docs"]).await;
+        let tools = r
+            .client(thread, agent)
+            .await
+            .list_all_tools()
+            .await
+            .unwrap();
+        let loading = |name: &str| {
+            let tool = tools.iter().find(|t| t.name == name).unwrap();
+            serde_json::to_value(tool.meta.as_ref().unwrap()).unwrap()["thread-tools/v1"]["loading"]
+                .clone()
+        };
+        assert_eq!(loading("websearch__echo"), json!("eager"), "{agent}");
+        assert_eq!(loading("docs__echo"), Value::Null, "{agent}: not a default");
+    }
+}
+
 #[tokio::test]
 async fn the_allow_list_and_the_agent_filter_decide_what_is_offered() {
     // `docs` has an allow-list of `echo`

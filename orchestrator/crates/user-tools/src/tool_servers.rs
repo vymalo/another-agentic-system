@@ -17,6 +17,9 @@ pub const THREAD_TOOLS_KEY: &str = "vymalo.tools";
 
 /// A server the deployment lists, as far as the application needs it (`toolServers` of the
 /// configuration, [`docs/api/config.md`](../../../../docs/api/config.md)).
+/// What a `defaultFor` list holds to say every agent (`toolServers[].defaultFor: ["*"]`).
+pub const EVERY_AGENT: &str = "*";
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct ToolServerInfo {
     /// The id, `^[a-z0-9][a-z0-9-]{0,30}$`: what a thread records and the prefix of the server's
@@ -34,7 +37,8 @@ pub struct ToolServerInfo {
     /// The agents the server may be attached for; `None`: every agent.
     pub agents: Option<Vec<AgentId>>,
     /// The agents whose new threads start with the server attached (`toolServers[].defaultFor`);
-    /// empty: none. Only those [`allows`](Self::allows) admits count.
+    /// empty: none. [`EVERY_AGENT`] among them: every agent, those a registry adds later too. Only
+    /// those [`allows`](Self::allows) admits count.
     pub default_for: Vec<AgentId>,
     /// The longest one call may take.
     pub timeout: Duration,
@@ -65,9 +69,11 @@ impl ToolServerInfo {
     }
 
     /// Whether a new thread that talks to `agent` starts with the server attached: `defaultFor`
-    /// names the agent, and the server may be attached for it.
+    /// names the agent or every agent, and the server may be attached for it.
     pub fn attached_by_default(&self, agent: &AgentId) -> bool {
-        self.default_for.contains(agent) && self.allows(agent)
+        (self.default_for.contains(agent)
+            || self.default_for.iter().any(|a| a.as_str() == EVERY_AGENT))
+            && self.allows(agent)
     }
 
     /// What an agent is told of the server (`attached` of the `thread-tools/v1` message): id,

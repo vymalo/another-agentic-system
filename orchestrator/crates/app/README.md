@@ -88,7 +88,7 @@ failed. The tests are in `tests/person_files.rs`.
 `ToolServerInfo.default_for` (a new field: use `..ToolServerInfo::new(id, name)`) lists the agents whose new threads start
 with the server attached (`toolServers[].defaultFor`). `create_thread_as` adds those servers to the ones the person asked for
 and checks them as one set, in the first commit. `attached_by_default(agent)` is true only for a server `allows` for that
-agent. A fork adds no default. The tests are in `tests/tools.rs`.
+agent. `["*"]` in `defaultFor` is every agent (`EVERY_AGENT`), bounded by `allows`. A fork adds no default. The tests are in `tests/tools.rs`.
 
 ## Stack headroom
 

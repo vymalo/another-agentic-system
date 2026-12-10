@@ -669,7 +669,9 @@ orchestrator:
       tools: [web_search, fetch]
       agents: []
       # Agents whose new threads start with this server attached; the person can detach it. Each must be in `agents` when that
-      # is set. EMPTY: attached to no thread by default (the key is left out of the configuration).
+      # is set. `["*"]` is every agent, those a platform registry adds later included (a person's own agent, a Kombi), bounded
+      # by `agents`; it stands alone, never beside an id. EMPTY: attached to no thread by default (the key is left out of the
+      # configuration).
       defaultFor: []
       timeoutSecs: 60
       # The MCP revision the server speaks: "legacy" (opens with `initialize`) or "2026-07-28" (opens with `server/discover`, no

@@ -116,7 +116,7 @@ pub use host::{Person, UserToolHost};
 pub use refusal::{UserToolError, UserToolRefusal};
 pub use requests::{AddUserToolServer, EditUserToolServer};
 pub use service::{UserToolService, is_own_server_id};
-pub use tool_servers::{THREAD_TOOLS_KEY, ToolServerInfo};
+pub use tool_servers::{EVERY_AGENT, THREAD_TOOLS_KEY, ToolServerInfo};
 pub use view::{OwnReason, OwnServers, OwnToolServer};
 
 /// The longest secret a person may type, in bytes. The broker seals it with the server's URL in a

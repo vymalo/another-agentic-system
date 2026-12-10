@@ -38,6 +38,9 @@ type InternalTokens = (
 /// What `gate.maxAttempts` is when it is not set and the cap allows it (the core's default).
 pub const DEFAULT_MAX_ATTEMPTS: u64 = 3;
 
+/// What `toolServers[].defaultFor` says for every agent: `["*"]`.
+pub const EVERY_AGENT: &str = "*";
+
 /// The shortest HMAC key or webhook secret: 32 bytes, what `openssl rand -hex 32` gives.
 pub const MIN_SECRET_BYTES: usize = 32;
 
@@ -1198,7 +1201,18 @@ impl Checker<'_> {
             if let Some(defaults) = &server.default_for {
                 for (j, agent) in defaults.iter().enumerate() {
                     let agent_at = format!("{at}.defaultFor[{j}]");
-                    if agent.trim().is_empty() || agent.trim() != agent {
+                    if agent.as_str() == EVERY_AGENT {
+                        // `*` is every agent `agents` allows: it needs no id of the list, and it
+                        // cannot be beside one (the list would say the same thing twice, or
+                        // seem to exclude something)
+                        if defaults.len() > 1 {
+                            self.invalid(
+                                &agent_at,
+                                "`*` means every agent and stands alone: remove it or the ids \
+                                 beside it",
+                            );
+                        }
+                    } else if agent.trim().is_empty() || agent.trim() != agent {
                         self.invalid(
                             &agent_at,
                             "an agent id is not empty and has no space around it",
