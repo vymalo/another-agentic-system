@@ -573,8 +573,9 @@ async fn a_message_with_no_level_keeps_the_models_default() {
     let envelopes = world.send(world.request("m-1", None, "hi")).await;
     assert_eq!(last_state(&envelopes), Some(AgentTaskState::Completed));
     let sent = world.mock.requests();
-    // No level was sent by the message: the request carries only what the profile itself sets, never
-    // a level the person did not choose (`high`).
+    // A conversation's first message with no level: the request carries only what the profile itself
+    // sets, never a level the person did not choose (`high`). adam keeps a level a later message
+    // chose for the conversation: that is its rule, and the card says so to the app.
     assert_ne!(sent[0].reasoning_effort, Some(EngineEffort::High));
 }
 
@@ -592,7 +593,13 @@ async fn switching_the_model_does_not_carry_a_level_the_new_model_does_not_list(
     // The next message switches to `fast`, which lists no `high`, and names no level.
     let mut next = world.request("m-2", Some(&context), "again");
     next.pick = Some(ModelPick::model("fast").unwrap());
-    let envelopes = world.send(next).await;
+    let parked = world.send(next).await;
+    // adam asks before it switches the model of a conversation: the run waits for a yes
+    assert_eq!(last_state(&parked), Some(AgentTaskState::InputRequired));
+    assert_eq!(world.mock.requests().len(), 1, "nothing reached `fast` yet");
+    let mut yes = world.request("m-3", Some(&context), "yes");
+    yes.task_id = Some(parked[0].task_id.clone());
+    let envelopes = world.send(yes).await;
     assert_eq!(last_state(&envelopes), Some(AgentTaskState::Completed));
     let sent = world.mock.requests();
     assert_eq!(sent.len(), 2);

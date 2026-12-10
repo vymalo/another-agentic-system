@@ -189,16 +189,15 @@ impl EngineAgentClient {
             });
         }
         let own_levels = own.map(levels).unwrap_or_default();
-        let efforts = choices
-            .iter()
-            .any(|choice| !choice.efforts.is_empty())
-            .then(|| EffortOffer {
-                default: own
-                    .and_then(|profile| profile.reasoning_effort)
-                    .and_then(|level| ReasoningEffort::parse(level.as_str()))
-                    .filter(|level| own_levels.contains(level)),
-                efforts: own_levels.clone(),
-            });
+        let takes_levels =
+            !own_levels.is_empty() || choices.iter().any(|choice| !choice.efforts.is_empty());
+        let efforts = takes_levels.then(|| EffortOffer {
+            default: own
+                .and_then(|profile| profile.reasoning_effort)
+                .and_then(|level| ReasoningEffort::parse(level.as_str()))
+                .filter(|level| own_levels.contains(level)),
+            efforts: own_levels.clone(),
+        });
         let offer = (!choices.is_empty()).then_some(ModelPickOffer {
             choices,
             default,
