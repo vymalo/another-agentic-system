@@ -2,7 +2,7 @@
 
 This is the roadmap of another-agentic-system: the orchestrator, the chat and its web app, the deploy chart, the
 compose stack and the releases. It says where this repository is going, what is left, and where you can help.
-*Checked 2026-11-21; agent-team recounted 2026-11-27; per-repository gaps read 2026-11-28; releases, scenarios and milestone counts read 2026-12-09.*
+*Checked 2026-11-21; agent-team recounted 2026-11-27; per-repository gaps read 2026-11-28; releases, scenarios and milestone counts read 2026-12-09; the crate split 2026-12-10.*
 
 The other repositories of the family keep their own roadmaps:
 [another-adam-rs](https://github.com/vymalo/another-adam-rs/blob/main/ROADMAP.md),
@@ -50,7 +50,9 @@ model, GitHub.com, a real identity provider or a real cluster.**
 
 **Built and proven.** The log, dispatcher, A2A client, share, delete, usage ledger, secret stores and artifact stores.
 Also the chart, backups on kind, and the 45 scenarios of `dev/e2e-all.sh` (the Coder E2E workflow ran them green on `main` on 2026-12-08). The
-[features table](README.md#features) has every row.
+[features table](README.md#features) has every row. Since 2026-12-10 the application core is split into crates behind
+narrow traits: `orch-authz`, `orch-workers`, `orch-user-tools` and `orch-schedules`, with no change in behaviour. The
+tests run under nextest, and the pooler run is split in five ([crate view](docs/architecture/05-orchestrator-crates.md)).
 
 | Missing: not started | What it is | Card |
 |---|---|---|
