@@ -8,6 +8,7 @@
 mod access_tier;
 mod agent;
 mod answer;
+mod approvals;
 mod ask;
 mod build;
 mod child_sessions;
@@ -61,6 +62,11 @@ mod verify;
 pub use access_tier::{ACCESS_TIER_EXTENSION, AccessTier, CapRefusal, TierListing, TierOffer};
 pub use agent::{AgentTaskState, AgentUpdate, FileRefusal};
 pub use answer::{AnswerError, AnswerLedger, MAX_ANSWER_BYTES, check_answer};
+pub use approvals::{
+    MAX_TOOL_APPROVAL_ARGUMENT_BYTES, MAX_TOOL_APPROVAL_ID_CHARS, MAX_TOOL_APPROVAL_QUESTION_BYTES,
+    MAX_TOOL_APPROVAL_REASON_CHARS, ToolApprovalAnswered, ToolApprovalAsked, ToolApprovalBy,
+    ToolApprovalDecision, ToolApprovalRefused,
+};
 pub use ask::{
     Ask, AskArtifact, AskFinishedData, AskLimits, AskOutcome, AskRefusal, AskResult,
     AskStartedData, DEFAULT_ASK_DEPTH, DEFAULT_ASK_TIMEOUT_SECS, DEFAULT_MAX_ASKS_PER_JOB,
@@ -105,10 +111,10 @@ pub use event::{
     MessagePurpose, Origin, Preview, ThreadStateData, UserMessageData,
 };
 pub use extension::{
-    FILE_REFS_EXTENSION, KnownExtension, MENTIONS_EXTENSION, PROMPT_STATEMENT_EXTENSION,
-    QUESTIONS_EXTENSION, SCHEDULES_EXTENSION, STEER_EXTENSION, STEPS_EXTENSION,
-    TEXT_STREAM_EXTENSION, THREAD_TOOLS_EXTENSION, UI_CATALOG_EXTENSION, UPLOADS_EXTENSION,
-    USAGE_EXTENSION,
+    APPROVALS_EXTENSION, FILE_REFS_EXTENSION, KnownExtension, MENTIONS_EXTENSION,
+    PROMPT_STATEMENT_EXTENSION, QUESTIONS_EXTENSION, SCHEDULES_EXTENSION, STEER_EXTENSION,
+    STEPS_EXTENSION, TEXT_STREAM_EXTENSION, THREAD_TOOLS_EXTENSION, UI_CATALOG_EXTENSION,
+    UPLOADS_EXTENSION, USAGE_EXTENSION,
 };
 pub use fork::{
     BranchPoint, EditLink, ForkError, ForkHistory, ForkKind, ForkNode, ForkPoint, ForkSource,

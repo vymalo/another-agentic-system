@@ -2748,6 +2748,20 @@ fn agent_input(
                 vec![append(actor, EventBody::QuestionsAsked(asked.clone()))],
             ))
         }
+        // An agent holds a tool call for the person's yes (ADR 0135): data for the client, checked
+        // again at this door whatever adapter sent it; an ask that breaks a bound is dropped (the
+        // status that follows stays the ask in words) and nothing is drawn from it (fail closed).
+        // It moves nothing and looks at no earlier ask: a redelivery is the key's to drop
+        // (`a2a:<run>:approval:<call_id>`, ADR 0135), as for every other event an agent adds.
+        AgentUpdate::ToolApprovalAsked(asked) => {
+            if asked.check().is_err() {
+                return Ok((state, vec![]));
+            }
+            Ok((
+                state,
+                vec![append(actor, EventBody::ToolApprovalAsked(asked.clone()))],
+            ))
+        }
         // What the model thought: logged as it came, bounded again here (the door is checked at the
         // door, whatever adapter sent it). Not an answer and not a summary: it touches nothing else.
         AgentUpdate::Reasoning {

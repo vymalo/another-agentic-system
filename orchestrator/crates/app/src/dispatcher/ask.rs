@@ -268,7 +268,9 @@ impl Answer {
                 // (ADR 0083): only the thread's agent may
                 | AgentUpdate::TrustedRequest(_)
                 // nor a question set: the person's questions are the thread's agent's (ADR 0129)
-                | AgentUpdate::QuestionsAsked(_),
+                | AgentUpdate::QuestionsAsked(_)
+                // nor a tool's approval (ADR 0135): the call it holds is the thread's agent's
+                | AgentUpdate::ToolApprovalAsked(_),
             )
             | None => {}
         }

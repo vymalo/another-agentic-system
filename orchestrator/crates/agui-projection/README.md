@@ -65,6 +65,11 @@ with no set gets the one `text` question (`askId` is the interrupt's id). `Known
 `translate`. `translate` reads a `resume` payload as `{askId, answers}` and gives the surface the answer to check with the
 thread's files (`Translation::answered`). The older `{text}` payload is refused.
 
+## Tool approvals
+
+A `tool_approval_asked` is one `CUSTOM` event named `vymalo.approval` (`CUSTOM_APPROVAL`). Its value is the event's data and
+its time. The interrupt of the same pause is unchanged. The answer is not projected yet.
+
 ## The full description
 
 The owner keeps the full text of this page in a private context repository.

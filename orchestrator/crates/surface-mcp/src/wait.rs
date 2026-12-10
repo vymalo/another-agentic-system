@@ -190,6 +190,8 @@ pub fn describe(event: &Event) -> Option<String> {
         EventBody::TrustedRequest(_) => return None,
         // the questions the agent asked the person, and the answers: the person's business
         EventBody::QuestionsAsked(_) | EventBody::QuestionsAnswered(_) => return None,
+        // a tool call's approval, and who answered it: the person's business (ADR 0135)
+        EventBody::ToolApprovalAsked(_) | EventBody::ToolApprovalAnswered(_) => return None,
         // who may read the conversation, not progress of the job (ADR 0040)
         EventBody::ThreadShared(_) | EventBody::ThreadUnshared(_) => return None,
         // the set of tools attached to the conversation, not progress of the job

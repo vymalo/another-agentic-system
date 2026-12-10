@@ -246,6 +246,9 @@ pub fn reader_event(event: &Event, rules: &ReaderRules) -> Event {
         // the questions an agent asked the person, and their answers, are the owner's alone
         | EventBody::QuestionsAsked(_)
         | EventBody::QuestionsAnswered(_)
+        // the approval of a tool call, its arguments and who answered, are the owner's alone
+        | EventBody::ToolApprovalAsked(_)
+        | EventBody::ToolApprovalAnswered(_)
         | EventBody::ThreadForked(_)
         | EventBody::ThreadShared(_)
         | EventBody::ThreadUnshared(_) => return inert(event),
@@ -515,6 +518,32 @@ mod tests {
                     suggestions: vec!["Run the tests".into()],
                 }),
             ),
+            ev(
+                15,
+                coder(),
+                EventBody::ToolApprovalAsked(
+                    orch_core::ToolApprovalAsked::new(
+                        "call-1",
+                        "write_file",
+                        "Write notes.md?",
+                        None,
+                        true,
+                    )
+                    .unwrap(),
+                ),
+            ),
+            ev(
+                16,
+                owner(),
+                EventBody::ToolApprovalAnswered(
+                    orch_core::ToolApprovalAnswered::new(
+                        "call-1",
+                        orch_core::ToolApprovalDecision::Allow,
+                        orch_core::ToolApprovalBy::Person,
+                    )
+                    .unwrap(),
+                ),
+            ),
         ]
     }
 
@@ -568,6 +597,8 @@ mod tests {
                     | EventBody::TrustedRequest(_)
                     | EventBody::QuestionsAsked(_)
                     | EventBody::QuestionsAnswered(_)
+                    | EventBody::ToolApprovalAsked(_)
+                    | EventBody::ToolApprovalAnswered(_)
             );
             assert_eq!(is_inert(&out), expect_inert, "{:?}", event.kind());
             if !expect_inert {

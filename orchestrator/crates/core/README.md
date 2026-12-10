@@ -86,6 +86,14 @@ required `text` question that stands for an `input_required` with no set.
 `answer_text` is the words that go beside the answer's data part. The checks that need the thread's files are the
 application's (`validate_answers_with`). `check_parts` holds the answer's data part to 16 KiB, not 8.
 
+## Tool approvals (`approvals/v1`, experimental)
+
+A tool call can wait for the person's yes (ADR 0135). `ToolApprovalAsked` is the ask: the call's id, the tool, the question
+and the arguments. `ToolApprovalAnswered` is the decision, `Allow` or `Refuse` with an optional reason, and who gave it:
+`ToolApprovalBy::Person`, or `Mode(name)` for the permission mode that answered for them. Both refuse a value over a
+bound, whole, as `QuestionsAskedData::from_value` does. `AgentUpdate::ToolApprovalAsked` becomes the `tool_approval_asked`
+event. This slice has no producer and no answer path: the kinds are readable first.
+
 ## The full description
 
 The owner keeps the full text of this page in a private context repository.
