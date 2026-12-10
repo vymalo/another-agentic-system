@@ -201,6 +201,10 @@ pub struct ModelChoice {
     /// order. Empty when the card lists none, or lists them badly: the card is then read as before
     /// and the agent's own levels (`reasoning/v1`) stand for this model too.
     pub efforts: Vec<ReasoningEffort>,
+    /// The card said `"efforts": []` beside this choice: the model takes **no** level, so a message
+    /// that picks it and names one is refused (`reasoning_not_offered`), where an absent `efforts`
+    /// leaves the agent's own levels standing. An older orchestrator reads `[]` as absent.
+    pub no_efforts: bool,
 }
 
 /// What `model-pick/v1` offers: the choices and, when the card says so, the agent's default.
@@ -262,6 +266,10 @@ impl ModelPickOffer {
                 label,
                 endpoint,
                 efforts: lenient_efforts(item.get("efforts")),
+                no_efforts: item
+                    .get("efforts")
+                    .and_then(Value::as_array)
+                    .is_some_and(Vec::is_empty),
             });
         }
         let default = match params.get("default") {
@@ -301,13 +309,11 @@ impl ModelPickOffer {
     }
 
     /// The levels a message that picks `model` may name: that choice's own when the card lists
-    /// some, else `None` (the agent's own, `reasoning/v1`, stand).
+    /// some, an empty list when the card says the model takes none (`"efforts": []`), else `None`
+    /// (the agent's own, `reasoning/v1`, stand).
     pub fn efforts_of(&self, model: &ModelId) -> Option<&[ReasoningEffort]> {
-        self.choices
-            .iter()
-            .find(|choice| &choice.id == model)
-            .map(|choice| choice.efforts.as_slice())
-            .filter(|levels| !levels.is_empty())
+        let choice = self.choices.iter().find(|choice| &choice.id == model)?;
+        (!choice.efforts.is_empty() || choice.no_efforts).then_some(choice.efforts.as_slice())
     }
 
     /// The aliases, in order.
@@ -540,6 +546,23 @@ mod tests {
     }
 
     #[test]
+    fn a_level_for_a_model_the_card_says_takes_none_is_refused_where_an_absent_list_is_not() {
+        let card = adam_card();
+        let level = |model: &str| ModelPick {
+            model: Some(ModelId::parse(model).unwrap()),
+            reasoning_effort: Some(ReasoningEffort::Medium),
+        };
+        // `efforts: []`: the model takes none, the agent's own levels do not stand for it
+        let refusal = card.check(&level("none")).unwrap_err();
+        assert_eq!(refusal.code(), "reasoning_not_offered");
+        assert!(refusal.offered().is_empty());
+        // no `efforts`: the agent's own levels stand, as before
+        assert_eq!(card.check(&level("plain")), Ok(()));
+        // and a pick of the model with no level is fine
+        assert_eq!(card.check(&ModelPick::model("none").unwrap()), Ok(()));
+    }
+
+    #[test]
     fn a_card_that_lists_nothing_refuses_a_pick_with_an_empty_offer() {
         let none = PickListings::default();
         let refusal = none.check(&ModelPick::model("fast").unwrap()).unwrap_err();
@@ -634,6 +657,7 @@ mod tests {
                     "choices": [
                         {"id": "deep", "efforts": ["low", "max"]},
                         {"id": "plain"},
+                        {"id": "none", "efforts": []},
                         {"id": "odd", "efforts": ["low", "extreme"]}
                     ],
                     "defaultModel": "own-model",
@@ -666,6 +690,11 @@ mod tests {
         // A choice with none, and one listing a word outside the vocabulary, list no level.
         assert_eq!(offer.efforts_of(&ModelId::parse("plain").unwrap()), None);
         assert_eq!(offer.efforts_of(&ModelId::parse("odd").unwrap()), None);
+        // `efforts: []` is not absent: the model takes none, so no level is allowed for it
+        assert_eq!(
+            offer.efforts_of(&ModelId::parse("none").unwrap()),
+            Some(&[][..])
+        );
         // A badly listed default model or levels never make the card malformed.
         let lenient = ModelPickOffer::from_params(&json!({
             "choices": [{"id": "fast"}],
