@@ -139,10 +139,9 @@ impl<P: Ports> App<P> {
     /// thread whose job runs, which the agent would otherwise refuse only after the turn.
     ///
     /// # Errors
-    /// [`AppError::Unprocessable`] naming the rule, never a file or a type of the person's;
-    /// [`AppError::CardUnavailable`] when the card cannot be read (fail closed: a message is not
-    /// written on a guess). A thread whose agent the directory no longer lists passes: the
-    /// dispatcher says so when it sends.
+    /// [`AppError::Unprocessable`] naming the rule, never a file or a type of the person's. A card
+    /// that cannot be read passes, as does a thread whose agent the directory no longer lists: the
+    /// message is held and the send decides on the live card, as it always did.
     pub(crate) async fn check_card_takes_parts(
         &self,
         thread: &orch_core::ThreadRecord,
@@ -156,9 +155,7 @@ impl<P: Ports> App<P> {
             return Ok(());
         };
         let Some(card) = self.live_card(&endpoint).await else {
-            return Err(AppError::CardUnavailable {
-                agent: agent.clone(),
-            });
+            return Ok(());
         };
         let files = parts.iter().filter_map(|part| match part {
             MessagePart::File { media_type, .. } => Some(media_type.as_str()),
