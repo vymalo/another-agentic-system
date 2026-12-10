@@ -34,7 +34,7 @@ A run may carry `forwardedProps["vymalo.parts"]`: data and the ids of files the 
 run: `Inbound.parts` for a new thread, `Input::UserMessage.parts` for a thread that exists. The setting is
 `Intake.parts` (`chat.parts` of the file, on by default). While it is off a run that names a part is `422
 parts_unavailable`; one that names none is unaffected. A run that makes a fork, or whose message stops the run before it,
-is refused: those hold words only. A retry of a message the log holds attaches and reads no part. The capabilities
+is refused: those hold words only. A message to a thread whose job runs is also refused (`422`, nothing written) when the live card does not take its parts. A retry of a message the log holds attaches and reads no part. The capabilities
 document lists `vymalo.inputModes` for an agent that lists `file-refs/v1`, and `vymalo.partLimits` once parts are on.
 `tests/parts.rs` holds it.
 

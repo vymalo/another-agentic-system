@@ -354,6 +354,14 @@ impl<P: Ports> App<P> {
             && !parts.is_empty()
         {
             Box::pin(self.check_message_parts(who.user(), id, parts)).await?;
+            // While a job runs the message is steered into its task, or held until the turn ends.
+            // An agent that cannot take the parts would refuse it only then, minutes later: it is
+            // refused now, before anything is written, so the person keeps their files and their
+            // words (`file-refs/v1`, `steer/v1`). A thread that is idle sends at once, and the
+            // send says why it was refused.
+            if matches!(thread.state, ThreadState::Queued | ThreadState::Working) {
+                self.check_card_takes_parts(&thread, parts).await?;
+            }
         }
         // The mentions of a message are checked against its text, the registry and the person's
         // roles before the message is written (ADR 0026), and written under the canonical id of

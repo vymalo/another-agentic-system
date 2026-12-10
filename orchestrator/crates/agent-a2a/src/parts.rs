@@ -30,7 +30,7 @@ use std::collections::BTreeSet;
 
 use a2a::Part;
 use orch_core::KnownExtension;
-use orch_ports::{AgentError, SendContent, SendRequest, lists_media_type};
+use orch_ports::{AgentError, SendContent, SendRequest, parts_refusal};
 use serde_json::{Map, Value, json};
 
 /// The media type of the data part that names a person's file.
@@ -52,26 +52,13 @@ pub(crate) fn message_parts(
     if !matches!(req.content, SendContent::Text(_)) {
         return Err(unsupported("only a text message can carry parts"));
     }
-    if !req.files.is_empty() && !extensions.contains(&KnownExtension::FileRefs) {
-        return Err(unsupported("the agent does not list file-refs/v1"));
-    }
-    if req
-        .files
-        .iter()
-        .any(|file| !lists_media_type(input_modes, &file.media_type))
-    {
-        return Err(unsupported(
-            "the agent's input modes do not list the type of a file",
-        ));
-    }
-    let takes_answers = extensions.contains(&KnownExtension::Questions);
-    if req.data.iter().any(|data| {
-        !(lists_media_type(input_modes, &data.media_type)
-            || takes_answers && data.media_type == orch_core::QUESTIONS_ANSWER_MEDIA_TYPE)
-    }) {
-        return Err(unsupported(
-            "the agent's input modes do not list the type of a data part",
-        ));
+    if let Some(why) = parts_refusal(
+        input_modes,
+        extensions,
+        req.files.iter().map(|file| file.media_type.as_str()),
+        req.data.iter().map(|data| data.media_type.as_str()),
+    ) {
+        return Err(unsupported(why));
     }
     tracing::debug!(
         files = req.files.len(),

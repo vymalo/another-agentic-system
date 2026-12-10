@@ -423,7 +423,7 @@ async fn a_deployment_with_no_store_refuses_a_file_and_still_takes_data() {
 #[tokio::test]
 async fn a_steer_carries_its_parts_into_the_running_task() {
     let w = World::new();
-    w.agent.set_extensions("plain", &[KnownExtension::Steer]);
+    takes_parts(&w);
     let app = app_over(&w, MemoryPersonFiles::new());
     let alice_p = person("alice@example.com");
     let id = fresh_id(7);
@@ -452,6 +452,151 @@ async fn a_steer_carries_its_parts_into_the_running_task() {
     stop(running).await;
 }
 
+/// The agent `plain` reads a message for a running task and takes files and the pages' data.
+fn takes_parts(w: &World) {
+    w.agent
+        .set_extensions("plain", &[KnownExtension::Steer, KnownExtension::FileRefs]);
+    w.agent
+        .set_input_modes("plain", &["text/plain", "application/vnd.pages+json"]);
+}
+
+/// Starts a job that works until the test releases it, as Alice, and the file she keeps for it.
+async fn working_with_a_file(
+    app: &Arc<App<Ports>>,
+    id: ThreadId,
+) -> (
+    (CancellationToken, tokio::task::JoinHandle<()>),
+    orch_app::PersonFile,
+) {
+    let alice_p = person("alice@example.com");
+    start_text(app, &alice_p, id, "gate refactor the parser").await;
+    let running = run(app);
+    wait_state_on(app, id, ThreadState::Working).await;
+    let kept = app
+        .store_person_file(&alice_p, id, Some("n.txt"), Some("text/plain"), NOTE)
+        .await
+        .unwrap();
+    (running, kept)
+}
+
+#[tokio::test]
+async fn a_steer_to_an_agent_that_takes_no_files_is_refused_and_nothing_is_written() {
+    // the agent reads a steer and takes the pages' data, and takes no file: no `file-refs/v1`
+    let w = World::new();
+    w.agent.set_extensions("plain", &[KnownExtension::Steer]);
+    w.agent
+        .set_input_modes("plain", &["application/vnd.pages+json"]);
+    let app = app_over(&w, MemoryPersonFiles::new());
+    let id = fresh_id(20);
+    let (running, kept) = working_with_a_file(&app, id).await;
+    let before = user_messages(&app, id).await.len();
+    let alice_p = person("alice@example.com");
+    let refused = app
+        .submit(&alice_p, id, message(vec![part_of(&kept)]), None)
+        .await
+        .unwrap_err();
+    assert!(matches!(refused, AppError::Unprocessable(_)), "{refused:?}");
+    assert!(refused.to_string().contains("file-refs/v1"), "{refused}");
+    // the same agent still takes the pages: only what it cannot read is refused
+    app.submit(&alice_p, id, message(vec![pages()]), None)
+        .await
+        .unwrap();
+    // nothing was written for the file, and the agent was sent no file
+    assert_eq!(user_messages(&app, id).await.len(), before + 1);
+    assert!(
+        w.agent.sends().into_iter().all(|call| match call {
+            Call::Send(call) => call.files.is_empty(),
+            _ => true,
+        }),
+        "a file reached the agent"
+    );
+    w.agent.release_gate();
+    wait_state_on(&app, id, ThreadState::Done).await;
+    stop(running).await;
+}
+
+#[tokio::test]
+async fn a_steer_whose_file_type_the_card_does_not_list_is_refused_naming_no_type() {
+    let w = World::new();
+    takes_parts(&w);
+    w.agent
+        .set_input_modes("plain", &["image/*", "application/vnd.pages+json"]);
+    let app = app_over(&w, MemoryPersonFiles::new());
+    let id = fresh_id(21);
+    let (running, kept) = working_with_a_file(&app, id).await;
+    let before = user_messages(&app, id).await.len();
+    let refused = app
+        .submit(
+            &person("alice@example.com"),
+            id,
+            message(vec![part_of(&kept)]),
+            None,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(refused, AppError::Unprocessable(_)), "{refused:?}");
+    assert!(!refused.to_string().contains("text/plain"), "{refused}");
+    assert_eq!(user_messages(&app, id).await.len(), before);
+    w.agent.release_gate();
+    wait_state_on(&app, id, ThreadState::Done).await;
+    stop(running).await;
+}
+
+#[tokio::test]
+async fn a_steer_naming_a_file_the_person_may_not_read_is_refused_and_nothing_is_written() {
+    let w = World::new();
+    takes_parts(&w);
+    let files = MemoryPersonFiles::new();
+    let app = app_over(&w, files.clone());
+    let id = fresh_id(22);
+    let (running, kept) = working_with_a_file(&app, id).await;
+    // bob's own file, under the very thread id of alice's running thread
+    let meta = orch_ports::ArtifactMeta::of("text/plain", None, b"bob's note");
+    let key = orch_ports::PersonFileKey::new(
+        orch_ports::AccountSegment::of("bob@example.com"),
+        FileId::new(id, meta.sha256),
+    );
+    orch_ports::PersonFiles::put(
+        &files,
+        &key,
+        bytes::Bytes::from_static(b"bob's note"),
+        &meta,
+    )
+    .await
+    .unwrap();
+    let bobs = orch_app::PersonFile {
+        id: *key.id(),
+        sha256: key.id().sha256_hex(),
+        size: meta.size,
+        media_type: "text/plain".into(),
+        filename: None,
+    };
+    let before = user_messages(&app, id).await.len();
+    let refused = app
+        .submit(
+            &person("alice@example.com"),
+            id,
+            message(vec![part_of(&bobs)]),
+            None,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(refused, AppError::Unprocessable(_)), "{refused:?}");
+    assert_eq!(user_messages(&app, id).await.len(), before);
+    // her own file is still taken
+    app.submit(
+        &person("alice@example.com"),
+        id,
+        message(vec![part_of(&kept)]),
+        None,
+    )
+    .await
+    .unwrap();
+    w.agent.release_gate();
+    wait_state_on(&app, id, ThreadState::Done).await;
+    stop(running).await;
+}
+
 async fn start_text(app: &App<Ports>, who: &Principal, id: ThreadId, text: &str) {
     let mut new = plain();
     new.text = text.to_owned();
@@ -468,7 +613,7 @@ async fn start_text(app: &App<Ports>, who: &Principal, id: ThreadId, text: &str)
 #[tokio::test]
 async fn a_message_redelivered_as_the_next_job_keeps_its_parts() {
     let w = World::new();
-    w.agent.set_extensions("plain", &[KnownExtension::Steer]);
+    takes_parts(&w);
     let app = app_over(&w, MemoryPersonFiles::new());
     let alice_p = person("alice@example.com");
     let id = fresh_id(8);

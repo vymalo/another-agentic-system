@@ -260,6 +260,58 @@ impl AgentCardInfo {
     }
 }
 
+/// Why a card does not take a message's typed parts (ADR 0128, `file-refs/v1`), or `None` when it
+/// takes them all. One rule for every place that asks: the A2A adapter before it sends, the
+/// embedded engine's client before it sends, and the application before it writes a message to a
+/// running job. The words name the rule and never a file, an id or a type of the person's.
+///
+/// - every file's type must be listed in `input_modes`, and the card must list `file-refs/v1`;
+/// - every data part's type must be listed too, but the answer to a question set
+///   ([`QUESTIONS_ANSWER_MEDIA_TYPE`](orch_core::QUESTIONS_ANSWER_MEDIA_TYPE)), which a card that
+///   lists `questions/v1` takes whatever its input modes.
+pub fn parts_refusal<'a, S: AsRef<str>>(
+    input_modes: &[S],
+    extensions: &BTreeSet<KnownExtension>,
+    files: impl IntoIterator<Item = &'a str>,
+    data: impl IntoIterator<Item = &'a str>,
+) -> Option<&'static str> {
+    let mut files = files.into_iter().peekable();
+    if files.peek().is_some() && !extensions.contains(&KnownExtension::FileRefs) {
+        return Some("the agent does not list file-refs/v1");
+    }
+    if files.any(|media_type| !lists_media_type(input_modes, media_type)) {
+        return Some("the agent's input modes do not list the type of a file");
+    }
+    let takes_answers = extensions.contains(&KnownExtension::Questions);
+    if data.into_iter().any(|media_type| {
+        !(lists_media_type(input_modes, media_type)
+            || takes_answers && media_type == orch_core::QUESTIONS_ANSWER_MEDIA_TYPE)
+    }) {
+        return Some("the agent's input modes do not list the type of a data part");
+    }
+    None
+}
+
+/// [`parts_refusal`] for a card that **declares** its input modes; a card that lists none is
+/// unknown, not "none", and refuses nothing here. A2A lets a card say no modes at all, and an
+/// agent the orchestrator has always sent parts to keeps taking them: only what a listed mode
+/// leaves out would have been lost or refused at the send anyway. Used at the intake of a steer,
+/// where the card is another party's. The A2A adapter and the embedded client keep
+/// [`parts_refusal`], whose empty list takes nothing: the first as it always did, the second
+/// because the card it checks is its own, and an engine with no input modes reads a file as a
+/// line of text.
+pub fn declared_parts_refusal<'a, S: AsRef<str>>(
+    input_modes: &[S],
+    extensions: &BTreeSet<KnownExtension>,
+    files: impl IntoIterator<Item = &'a str>,
+    data: impl IntoIterator<Item = &'a str>,
+) -> Option<&'static str> {
+    if input_modes.is_empty() {
+        return None;
+    }
+    parts_refusal(input_modes, extensions, files, data)
+}
+
 /// Whether `modes` list `media_type`: the type itself, its `type/*` or `*/*`. Case and the
 /// parameters after a `;` are ignored on both sides. An empty list accepts nothing, and so does a
 /// `media_type` that is not `type/subtype`.
@@ -976,6 +1028,33 @@ pub trait AgentClient: Send + Sync + 'static {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
+    #[test]
+    fn a_card_with_no_input_modes_is_unknown_at_intake_and_none_at_the_send() {
+        use std::collections::BTreeSet;
+
+        use orch_core::KnownExtension;
+
+        use super::{declared_parts_refusal, parts_refusal};
+
+        let none: [&str; 0] = [];
+        let listed = BTreeSet::from([KnownExtension::FileRefs]);
+        let bare = BTreeSet::new();
+        // no list at all: the intake refuses nothing, the send (the adapter's rule) takes none
+        assert_eq!(
+            declared_parts_refusal(&none, &bare, ["image/png"], ["application/json"]),
+            None
+        );
+        assert!(parts_refusal(&none, &bare, ["image/png"], []).is_some());
+        // a list that leaves the type out is a refusal at the intake too
+        assert!(declared_parts_refusal(&["text/plain"], &listed, ["image/png"], []).is_some());
+        assert!(declared_parts_refusal(&["image/*"], &bare, ["image/png"], []).is_some());
+        // and one that lists it, with the extension, is not
+        assert_eq!(
+            declared_parts_refusal(&["image/*"], &listed, ["image/png"], []),
+            None
+        );
+    }
+
     #[test]
     fn input_modes_match_the_type_its_wildcard_and_everything() {
         use super::lists_media_type;

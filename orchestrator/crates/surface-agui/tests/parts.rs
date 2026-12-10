@@ -320,3 +320,123 @@ async fn an_agent_that_does_not_list_the_extension_lists_no_modes() {
     let doc: Value = resp.json().await.unwrap();
     assert!(doc["custom"].get("vymalo.inputModes").is_none(), "{doc}");
 }
+
+/// A thread whose agent works (it waits for the gate), its first run still open.
+async fn working(h: &Harness) -> (String, Stream) {
+    let thread = new_thread_id();
+    let mut open = h
+        .run(
+            "plain",
+            ALICE,
+            &input(&thread, "r1", &[("m1", "gate wait")]),
+        )
+        .await;
+    assert_eq!(open.next(T).await.unwrap().kind(), "RUN_STARTED");
+    h.wait_state(ALICE, &thread, "working").await;
+    (thread, open)
+}
+
+/// A message sent while the agent works, with how it is delivered and its parts.
+fn sent_while_working(thread: &str, run: &str, how: &str, parts: &Value) -> Value {
+    input_with(
+        thread,
+        run,
+        &[("m1", "gate wait"), ("m2", "and this one")],
+        json!({"forwardedProps": {"vymalo.send": how, "vymalo.parts": parts}}),
+    )
+}
+
+/// The thread's user messages: `(delivery, number of parts)`.
+async fn user_messages(h: &Harness, thread: &str) -> Vec<(Option<String>, usize)> {
+    h.events(ALICE, thread)
+        .await
+        .iter()
+        .filter(|e| e["kind"] == "user_message")
+        .map(|e| {
+            (
+                e["data"]["delivery"].as_str().map(str::to_owned),
+                e["data"]["parts"].as_array().map_or(0, Vec::len),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_steer_carries_its_parts_to_an_agent_that_takes_them() {
+    let h = Harness::start_parts(true).await;
+    takes_files(&h);
+    h.agent
+        .set_extensions("plain", &[KnownExtension::FileRefs, KnownExtension::Steer]);
+    let (thread, _open) = working(&h).await;
+    let file = upload(&h, ALICE, &thread).await;
+    let parts = json!([pages(), {"kind": "file", "fileId": file}]);
+    let mut second = h
+        .run(
+            "plain",
+            ALICE,
+            &sent_while_working(&thread, "r2", "steer", &parts),
+        )
+        .await;
+    second.until(|f| f.kind() == "STATE_SNAPSHOT").await;
+    // the log says it was steered, and keeps both parts
+    assert_eq!(
+        user_messages(&h, &thread).await,
+        [(None, 0), (Some("steer".to_owned()), 2)]
+    );
+    // and the running task was sent them in the same message
+    let steer = h
+        .agent
+        .sends()
+        .into_iter()
+        .find_map(|call| match call {
+            Call::Send(call) if call.steer => Some(call),
+            _ => None,
+        })
+        .expect("the steer reached the task");
+    assert_eq!((steer.data.len(), steer.files.len()), (1, 1));
+    h.agent.release_gate();
+}
+
+#[tokio::test]
+async fn a_steer_with_a_file_to_an_agent_that_takes_none_is_refused_whole() {
+    let h = Harness::start_parts(true).await;
+    // the agent reads a steer, and lists no file
+    h.agent.set_extensions("plain", &[KnownExtension::Steer]);
+    h.agent.set_input_modes("plain", &["text/plain"]);
+    let (thread, _open) = working(&h).await;
+    let file = upload(&h, ALICE, &thread).await;
+    let parts = json!([{"kind": "file", "fileId": file}]);
+    for how in ["steer", "interrupt"] {
+        let body = sent_while_working(&thread, "r2", how, &parts);
+        h.refused("plain", Some(ALICE), &body).await.problem(422);
+    }
+    // nothing was written for either: the message is still only the first
+    assert_eq!(user_messages(&h, &thread).await, [(None, 0)]);
+    assert!(
+        h.agent.sends().iter().all(|call| match call {
+            Call::Send(call) => call.files.is_empty() && !call.steer,
+            _ => true,
+        }),
+        "the agent was sent something"
+    );
+    h.agent.release_gate();
+}
+
+#[tokio::test]
+async fn a_stop_and_send_with_parts_is_refused_and_not_dropped() {
+    let h = Harness::start_parts(true).await;
+    takes_files(&h);
+    let (thread, _open) = working(&h).await;
+    let parts = json!([pages()]);
+    let body = sent_while_working(&thread, "r2", "interrupt", &parts);
+    let problem = h.refused("plain", Some(ALICE), &body).await.problem(422);
+    assert!(
+        problem["detail"]
+            .as_str()
+            .unwrap()
+            .contains("stops the run"),
+        "{problem}"
+    );
+    assert_eq!(user_messages(&h, &thread).await, [(None, 0)]);
+    h.agent.release_gate();
+}

@@ -31,7 +31,7 @@ use orch_core::{
 };
 use orch_ports::{
     AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentStream, AgentTransport,
-    PersonStamp, SendContent, SendRequest, TaskHandle, TaskSnapshot,
+    PersonStamp, SendContent, SendRequest, TaskHandle, TaskSnapshot, parts_refusal,
 };
 
 pub use tools::{HostToolCall, HostToolOutcome, HostToolSpec, HostTools, host_tools};
@@ -82,6 +82,23 @@ pub(crate) struct Inner {
 }
 
 impl Inner {
+    /// The extensions the card lists: the same set answers `read_card` and the check of a message's
+    /// parts, so the card and what the client takes never differ.
+    fn extensions(&self) -> std::collections::BTreeSet<KnownExtension> {
+        let mut extensions = std::collections::BTreeSet::from([
+            KnownExtension::Steer,
+            KnownExtension::TextStream,
+            KnownExtension::Steps,
+            KnownExtension::Questions,
+            KnownExtension::Approvals,
+            KnownExtension::Usage,
+        ]);
+        if !self.input_modes.is_empty() {
+            extensions.insert(KnownExtension::FileRefs);
+        }
+        extensions
+    }
+
     /// The run `run` names; an id that is no run's names the nil run, which the engine does not
     /// have.
     fn run_id(&self, run: &str) -> RunId {
@@ -268,6 +285,18 @@ impl EngineAgentClient {
             return Err(AgentError::Unsupported(
                 "the agent on this device does not take an attachment by link".to_owned(),
             ));
+        }
+        // A part the card does not take is refused, as the A2A adapter refuses it (`file-refs/v1`):
+        // the engine would read a file of a type its agent cannot use as a line of text, and the
+        // person's file would go unread without a word. The card is this client's own, so the check
+        // is the card's rule on the card this client lists.
+        if let Some(why) = parts_refusal(
+            &self.inner.input_modes,
+            &self.inner.extensions(),
+            req.files.iter().map(|file| file.media_type.as_str()),
+            req.data.iter().map(|data| data.media_type.as_str()),
+        ) {
+            return Err(AgentError::Unsupported(why.to_owned()));
         }
         // The card lists no access tier and no release, and neither is ever dropped.
         if let Some(tier) = req.tier {
@@ -605,17 +634,7 @@ impl AgentClient for EngineAgentClient {
     async fn read_card(&self, ep: &AgentEndpoint) -> Result<AgentCardInfo, AgentError> {
         self.serves(ep)?;
         let inner = &self.inner;
-        let mut extensions = std::collections::BTreeSet::from([
-            KnownExtension::Steer,
-            KnownExtension::TextStream,
-            KnownExtension::Steps,
-            KnownExtension::Questions,
-            KnownExtension::Approvals,
-            KnownExtension::Usage,
-        ]);
-        if !inner.input_modes.is_empty() {
-            extensions.insert(KnownExtension::FileRefs);
-        }
+        let extensions = inner.extensions();
         Ok(AgentCardInfo {
             name: None,
             description: inner.description.clone(),
