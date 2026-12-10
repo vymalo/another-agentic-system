@@ -172,7 +172,7 @@ toolServers:                  # what a person may attach to a conversation (see 
     bearer: { env: WEBSEARCH_TOKEN }
     tools: [search]
     agents: [chat, researcher]
-    defaultFor: [chat]        # every new chat thread starts with it attached
+    defaultFor: [chat]        # every new chat thread starts with it attached; ["*"]: every agent's new threads
 ```
 
 `orchestrator --print-config` prints the configuration this process would run with (the file, the environment over it,

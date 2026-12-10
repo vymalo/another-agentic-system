@@ -3314,6 +3314,8 @@ pub struct ToolServer {
     pub agents: Option<Vec<String>>,
     /// The ids of the agents whose new threads start with the server attached (default: none). The
     /// person can detach it like any server they attached. Each agent must be one `agents` allows.
+    /// `["*"]` means every agent, those a platform registry adds later included, still only the
+    /// ones `agents` allows; `*` stands alone, never beside an id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(length(min = 1))]
     pub default_for: Option<Vec<String>>,
