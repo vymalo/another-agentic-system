@@ -18,7 +18,7 @@ use bytes::Bytes;
 use orch_core::{EventBody, MessagePart, ThreadId, UserId, check_parts};
 use orch_ports::{
     AccountSegment, ArtifactError, ArtifactMeta, FileId, PersonFileKey, PersonFiles, Ports,
-    ThreadStore, parts_refusal,
+    ThreadStore, declared_parts_refusal,
 };
 
 use super::{App, AttachmentRefusal};
@@ -133,9 +133,10 @@ impl<P: Ports> App<P> {
     }
 
     /// Whether the live card of the thread's agent takes `parts`, read **now** (never cached,
-    /// ADR 0008): the types of its input modes and `file-refs/v1`, by the one rule the adapters
-    /// send under ([`parts_refusal`]). Called for a message to a thread whose job runs, which the
-    /// agent would otherwise refuse only after the turn.
+    /// ADR 0008): the types of its input modes and `file-refs/v1`, by the rule the adapters send
+    /// under ([`declared_parts_refusal`]). A card that lists no input modes is unknown, not "none":
+    /// it is not refused here, and the send decides as it always did. Called for a message to a
+    /// thread whose job runs, which the agent would otherwise refuse only after the turn.
     ///
     /// # Errors
     /// [`AppError::Unprocessable`] naming the rule, never a file or a type of the person's;
@@ -167,7 +168,7 @@ impl<P: Ports> App<P> {
             MessagePart::Data { media_type, .. } => Some(media_type.as_str()),
             MessagePart::File { .. } => None,
         });
-        match parts_refusal(&card.input_modes, &card.extensions, files, data) {
+        match declared_parts_refusal(&card.input_modes, &card.extensions, files, data) {
             None => Ok(()),
             Some(why) => Err(AppError::Unprocessable(why.to_owned())),
         }

@@ -89,7 +89,7 @@ Each refusal comes before the stream. Nothing is written.
 | 400 | | the run also makes a fork (`vymalo.fork`): a fork's first message holds words only. Send the parts in the message after it |
 | 422 | `parts_unavailable` | the deployment set `chat.parts` to `false` |
 | 422 | | a file is not one of the person's files for this thread. The answer is the same for another person's file, another thread's file and a file that does not exist |
-| 422 | | a job runs, and the live card of the agent does not take a part of the message (no `file-refs/v1`, or a type its input modes do not list). The answer says which rule failed and names no file or type. The rule is the one the send applies, so the message is refused now and not after the turn |
+| 422 | | a job runs, and the live card of the agent does not take a part of the message (no `file-refs/v1`, or a type its input modes do not list; a card with no input modes at all is not judged here). The answer says which rule failed and names no file or type. The rule is the one the send applies, so the message is refused now and not after the turn |
 | 422 | | the run is a message that stops the run before it. It holds words only, so its parts would be lost. Send the parts once that run has ended |
 
 A retry of a message the log already holds attaches to it, as every retry does. Its parts are the log's, and the retry's own are not read again.

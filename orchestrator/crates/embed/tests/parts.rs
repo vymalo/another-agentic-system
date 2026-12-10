@@ -115,8 +115,6 @@ async fn a_first_message_hands_the_agent_its_data_and_the_files_the_application_
 async fn a_later_message_carries_its_parts_with_or_without_a_client_id() {
     let agent_id = AgentId::new("helper");
     let agent = ScriptedAgent::new();
-    // the later messages steer a running thread: the card must list the types they carry
-    agent.set_input_modes("helper", &["text/plain", "application/json"]);
     let embed = Embedded::open_with(
         database("later"),
         UserId::new("local@example.invalid"),

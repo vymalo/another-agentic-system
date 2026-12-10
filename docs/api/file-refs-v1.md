@@ -49,7 +49,7 @@ A file reference is this object:
 
 A2A 1.0 carries a data part as a protobuf `Struct`, so `size` arrives as a floating-point number such as `2048.0`. An agent MUST read it as a number, not as an integer.
 
-A **steer** carries the same parts as a new message does. The agent's card is read for it as for any message. While a job runs, the application reads the live card **before it writes** a message that carries parts. A steer an agent cannot take is refused with `422` and nothing is written. The person keeps the message and its files. A **Stop & send** carries words only: a run that makes one and names parts is refused with `422` ([message parts](message-parts-v1.md#refusals)).
+A **steer** carries the same parts as a new message does. The agent's card is read for it as for any message. While a job runs, the application reads the live card **before it writes** a message that carries parts. A steer an agent cannot take is refused with `422` and nothing is written. The person keeps the message and its files. A card that lists no input modes at all is not judged here. It is unknown, not "none", and the send decides as it always did. A **Stop & send** carries words only: a run that makes one and names parts is refused with `422` ([message parts](message-parts-v1.md#refusals)).
 
 ## Refusals
 

@@ -112,7 +112,7 @@ pub use agent::{
     AgentCardInfo, AgentClient, AgentEndpoint, AgentEnvelope, AgentError, AgentStream,
     AgentTransport, AttachmentLinks, IdemKey, MentionInfo, PersonStamp, PresignedLinks,
     SendAttachment, SendContent, SendData, SendFile, SendRequest, TaskHandle, TaskSnapshot,
-    UiSupport, Wire, lists_media_type, parts_refusal,
+    UiSupport, Wire, declared_parts_refusal, lists_media_type, parts_refusal,
 };
 pub use agent_metrics::{AgentMetrics, MeteredAgentClient};
 pub use agent_schedules::{
