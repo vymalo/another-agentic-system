@@ -286,15 +286,17 @@ impl EngineAgentClient {
                 "the agent on this device does not take an attachment by link".to_owned(),
             ));
         }
-        // A part the card does not take is refused, as the A2A adapter refuses it (`file-refs/v1`):
+        // A file the card does not take is refused, as the A2A adapter refuses it (`file-refs/v1`):
         // the engine would read a file of a type its agent cannot use as a line of text, and the
         // person's file would go unread without a word. The card is this client's own, so the check
-        // is the card's rule on the card this client lists.
+        // is the card's rule on the card this client lists. A data part is not judged here: the
+        // engine carries it to the model as JSON whatever the input modes say, and an app that
+        // never listed its type has always sent it.
         if let Some(why) = parts_refusal(
             &self.inner.input_modes,
             &self.inner.extensions(),
             req.files.iter().map(|file| file.media_type.as_str()),
-            req.data.iter().map(|data| data.media_type.as_str()),
+            std::iter::empty::<&str>(),
         ) {
             return Err(AgentError::Unsupported(why.to_owned()));
         }

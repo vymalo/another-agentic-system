@@ -810,6 +810,26 @@ async fn a_steer_carries_its_files_into_the_running_task() {
     );
 }
 
+/// A data part is never judged by the card's input modes: the engine carries it to the model, and an
+/// app that never listed its type has always sent it.
+#[tokio::test]
+async fn a_data_part_is_carried_whatever_the_input_modes_say() {
+    for modes in [&[][..], &["image/*"][..]] {
+        let world = World::taking(|b| b, modes).await;
+        world.mock.push_text("ok");
+        let mut req = world.request("m-1", None, "look");
+        req.data = vec![orch_ports::SendData {
+            media_type: "application/vnd.another.pages+json".to_owned(),
+            data: serde_json::json!({"pages": [1, 2]}),
+        }];
+        let stream = world.client.send_stream(req).await.expect("not refused");
+        tokio::time::timeout(WAIT, stream.map(Result::unwrap).collect::<Vec<_>>())
+            .await
+            .expect("the run ends");
+        assert_eq!(world.mock.requests().len(), 1, "the model was asked");
+    }
+}
+
 /// An agent that takes no files, or not this type, is sent none: the message is refused before the
 /// engine is asked, for a steer as for a first message, and never read without the file.
 #[tokio::test]
