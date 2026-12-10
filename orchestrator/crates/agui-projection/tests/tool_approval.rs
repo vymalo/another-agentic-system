@@ -110,7 +110,8 @@ fn approvals(frames: &[Frame]) -> Vec<&orch_agui_proto::CustomEvent> {
 #[test]
 fn an_ask_is_one_custom_event_with_the_events_data_and_its_time() {
     let frames = project(&paused(false));
-    let [custom] = approvals(&frames).as_slice() else {
+    let found = approvals(&frames);
+    let [custom] = found.as_slice() else {
         panic!("not one vymalo.approval");
     };
     assert_eq!(custom.name, "vymalo.approval");
