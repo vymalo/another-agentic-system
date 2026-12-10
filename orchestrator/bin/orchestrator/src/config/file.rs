@@ -36,10 +36,14 @@ use orch_ports::{ToolProtocol, ToolSecret, ToolServerEndpoint, ToolSigning};
 use secrecy::SecretString;
 use serde_json::{Map, Value};
 
-use super::{
-    AgentTlsFiles, AgentVerifySettings, Args, Config, ConfigError, EndpointSettings,
-    InternalSettings, LogFormat, ModelsSettings, Resolved, Surface, flag, number, parse_surfaces,
-};
+use super::args::Args;
+use super::error::ConfigError;
+use super::models::{EndpointSettings, ModelsSettings};
+use super::root::Config;
+use super::settings::{AgentTlsFiles, AgentVerifySettings, InternalSettings, LogFormat};
+use super::surface::{Surface, parse_surfaces};
+use super::values::{flag, number};
+use super::webhook::Resolved;
 use crate::artifacts::{ArtifactSettings, S3Settings, StoreSettings, UploadLimits};
 use crate::user_tools::UserToolsSettings;
 
@@ -1617,7 +1621,7 @@ fn project(
         provisioner: crate::provisioner::ProvisionerSettings::from_file(valid),
         #[cfg(feature = "provisioner-dac-plane")]
         dac_plane_provisioner: crate::provisioner_dac_plane::Settings::from_file(valid)?,
-        auth: super::AuthSettings::from_file(&c.auth),
+        auth: super::auth::AuthSettings::from_file(&c.auth),
         models: Some(models_of(valid)),
         leaf: leaf_of(&c.leaf),
         tool_servers: tool_servers_of(&c.tool_servers),
@@ -1671,7 +1675,7 @@ fn project(
             .filter(|origin| !origin.is_empty()),
         // checked by the rules: `/` or a path the router nests every route under
         route_prefix: c.route_prefix().to_owned(),
-        chat_parts: super::ChatParts(c.chat.parts),
+        chat_parts: super::webhook::ChatParts(c.chat.parts),
         catalog: c.catalog.clone(),
         // The run routes' own listener (ADR 0084 decision 5), only when the file has the section.
         internal: internal_settings(valid)?,
@@ -2585,7 +2589,7 @@ auth:
     #[test]
     fn without_an_auth_section_the_proxy_header_is_how_requests_are_authenticated() {
         let c = load_file_only(&base(), FILE).unwrap().config;
-        assert_eq!(c.auth, super::super::AuthSettings::default());
+        assert_eq!(c.auth, super::super::auth::AuthSettings::default());
         assert_eq!(c.auth.mode, AuthMode::ProxyHeader);
         // And without a file at all.
         let env = Config::load(

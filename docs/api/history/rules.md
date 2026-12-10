@@ -92,13 +92,14 @@ more, as for every public route.
 
 `ui.history.initialTurns` and `pageTurns` may not exceed `server.history.maxTurns` (the file is refused at startup). Full table: [`config.md`](../config.md).
 
-**A 404 of the history route is not "the thread is not there".** An orchestrator that does not serve the route answers it too, so the web opens the thread by the replay and the
-connect stream says whether the thread is there. **The presence of `ui.history` in `GET /api/config` is the capability.** It is served only by a process that mounts the AG-UI surface on a role that serves routes (`orchestrator/bin/orchestrator/src/config.rs`, `Config::public_config`), so an
-orchestrator without the route, an older one, or a worker leaves it out, and a client falls back to the connect stream from the first event, as it did before.
-**A reader with no session does not learn it.** `GET /api/config` is behind the identity layer, so the web, opened on a public link with no sign-in, reads no configuration
-(not through the signed-in client, which holds a refused request for a sign-in) and does not wait for one: it has the defaults at once, no `ui.history`, and replays the log
-through the public connect route, as it did before; `getPublicSharedThreadHistory` is served, limited and tested for a client that
-knows the route is there, and the web will use it when the configuration has a public twin (not built).
+**A 404 of the history route is not "the thread is not there".** An orchestrator that does not serve the route answers it too.
+So the web opens the thread by the replay, and the connect stream says whether the thread is there.
+**The presence of `ui.history` in `GET /api/config` is the capability.** Only a process that mounts the AG-UI surface on a role that serves routes serves it (`orchestrator/bin/orchestrator/src/config/root.rs`, `Config::public_config`).
+An orchestrator without the route, an older one, or a worker leaves it out. A client then falls back to the connect stream from the first event, as it did before.
+**A reader with no session does not learn it.** `GET /api/config` is behind the identity layer.
+So the web, opened on a public link with no sign-in, reads no configuration. It does not wait for one either. The signed-in client holds a refused request for a sign-in. So the web does not read it through that client.
+It has the defaults at once, with no `ui.history`, and replays the log through the public connect route, as it did before.
+`getPublicSharedThreadHistory` is served, limited and tested for a client that knows the route is there. The web will use it when the configuration has a public twin (not built).
 The `ui.clientCache` key of [ADR 0060](../../architecture/09-architecture-decisions.md) is not built.
 
 **What a read costs** is exposed at `/metrics`: `history_pages_total`, `history_events_folded_total` and `history_fold_seconds_total` (this process's, naming no thread and no person).
