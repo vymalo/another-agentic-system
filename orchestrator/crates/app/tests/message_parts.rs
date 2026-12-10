@@ -330,6 +330,8 @@ async fn a_new_thread_that_names_a_file_it_does_not_have_is_not_made() {
 #[tokio::test]
 async fn a_file_that_is_not_the_size_or_type_the_message_says_is_invalid() {
     let w = World::new();
+    w.agent
+        .set_input_modes("plain", &["image/*", "application/vnd.pages+json"]);
     let app = app_over(&w, MemoryPersonFiles::new());
     let alice_p = person("alice@example.com");
     let thread = fresh_id(6);
@@ -399,6 +401,8 @@ async fn the_owners_limits_are_held_before_the_store_is_asked() {
 #[tokio::test]
 async fn a_deployment_with_no_store_refuses_a_file_and_still_takes_data() {
     let w = World::new();
+    w.agent
+        .set_input_modes("plain", &["text/plain", "application/vnd.pages+json"]);
     let app = w.app(); // `NoPersonFiles`
     let thread = create(&app, &alice(), "plain", "hi").await.id;
     let file = MessagePart::File {

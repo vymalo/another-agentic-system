@@ -805,7 +805,7 @@ async fn a_steer_carries_its_files_into_the_running_task() {
     let last = format!("{:?}", requests[1].messages.last().unwrap());
     assert!(last.contains("and this picture"), "{last}");
     assert!(
-        last.contains(PHOTO_ID),
+        last.contains("image/png"),
         "the file reached the model: {last}"
     );
 }
