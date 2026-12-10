@@ -554,7 +554,7 @@ async fn a_steer_naming_a_file_the_person_may_not_read_is_refused_and_nothing_is
     let meta = orch_ports::ArtifactMeta::of("text/plain", None, b"bob's note");
     let key = orch_ports::PersonFileKey::new(
         orch_ports::AccountSegment::of("bob@example.com"),
-        FileId::new(id, meta.sha256.clone()),
+        FileId::new(id, meta.sha256),
     );
     orch_ports::PersonFiles::put(
         &files,
