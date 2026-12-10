@@ -21,12 +21,12 @@ use std::sync::Arc;
 
 use adam_engine::adam_core::RunId;
 use adam_engine::adam_error::{Classify as _, ErrorClass};
-use adam_engine::adam_model::{ModelProfiles, PromptStatement};
+use adam_engine::adam_model::{ModelProfile, ModelProfiles, PromptStatement};
 use adam_engine::{ConversationId, Delivered, Engine, EngineError, Say, SayPart};
 use orch_core::{
-    CommandsListing, KnownExtension, Listing, LocaleListing, ModelChoice, ModelId, ModelPickOffer,
-    PickListings, QUESTIONS_ANSWER_MEDIA_TYPE, QuestionAnswers, ThreadId, TierListing,
-    history_preamble,
+    CommandsListing, EffortOffer, KnownExtension, Listing, LocaleListing, ModelChoice, ModelId,
+    ModelPickOffer, PickListings, QUESTIONS_ANSWER_MEDIA_TYPE, QuestionAnswers, ReasoningEffort,
+    ThreadId, TierListing, history_preamble,
 };
 use orch_ports::{
     AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentStream, AgentTransport,
@@ -73,6 +73,8 @@ pub(crate) struct Inner {
     name: String,
     description: Option<String>,
     models: Option<ModelPickOffer>,
+    /// The levels of the agent's own model (`reasoning/v1`), when a model the card lists takes one.
+    efforts: Option<EffortOffer>,
     input_modes: Vec<String>,
     signer: Option<Arc<dyn PromptSigner>>,
     runs: Option<Arc<dyn RunFollower>>,
@@ -121,6 +123,7 @@ impl EngineAgentClient {
                 name: name.into(),
                 description: None,
                 models: None,
+                efforts: None,
                 input_modes: Vec::new(),
                 signer: None,
                 runs: None,
@@ -134,6 +137,7 @@ impl EngineAgentClient {
             name: shared.name.clone(),
             description: shared.description.clone(),
             models: shared.models.clone(),
+            efforts: shared.efforts.clone(),
             input_modes: shared.input_modes.clone(),
             signer: shared.signer.clone(),
             runs: shared.runs.clone(),
@@ -153,11 +157,14 @@ impl EngineAgentClient {
 
     /// The models a person may pick (`model-pick/v1`, ADR 0086): every alias of `profiles` (the
     /// profiles given to `EngineBuilder::models`) that is a valid alias, with the profile's endpoint
-    /// label, and `default`, the alias the engine was built with. A message that picks one is sent
-    /// with `Say::with_model`; one the engine cannot bind is refused by it, and the send is
-    /// `Rejected`. No reasoning effort is offered: the engine takes none per message.
+    /// label and the reasoning levels it lists, and `default`, the alias the engine was built with.
+    /// A message that picks one is sent with `Say::with_model`; one the engine cannot bind is
+    /// refused by it, and the send is `Rejected`. The card offers `reasoning/v1` when a listed model
+    /// takes a level: its levels are those of `default`'s profile, and its default that profile's
+    /// own level. A message's level goes with `Say::with_reasoning_effort`.
     #[must_use]
     pub fn with_models(self, profiles: &ModelProfiles, default: &str) -> Self {
+        let own = profiles.profile(default);
         let default = ModelId::parse(default).ok();
         let mut choices: Vec<ModelChoice> = profiles
             .profiles
@@ -167,7 +174,7 @@ impl EngineAgentClient {
                     id: ModelId::parse(alias).ok()?,
                     label: alias.clone(),
                     endpoint: profile.endpoint.clone(),
-                    efforts: Vec::new(),
+                    efforts: levels(profile),
                 })
             })
             .collect();
@@ -181,13 +188,27 @@ impl EngineAgentClient {
                 efforts: Vec::new(),
             });
         }
+        let own_levels = own.map(levels).unwrap_or_default();
+        let efforts = choices
+            .iter()
+            .any(|choice| !choice.efforts.is_empty())
+            .then(|| EffortOffer {
+                default: own
+                    .and_then(|profile| profile.reasoning_effort)
+                    .and_then(|level| ReasoningEffort::parse(level.as_str()))
+                    .filter(|level| own_levels.contains(level)),
+                efforts: own_levels.clone(),
+            });
         let offer = (!choices.is_empty()).then_some(ModelPickOffer {
             choices,
             default,
             default_model: None,
-            default_efforts: Vec::new(),
+            default_efforts: own_levels,
         });
-        self.with(|inner| inner.models = offer)
+        self.with(|inner| {
+            inner.models = offer;
+            inner.efforts = efforts;
+        })
     }
 
     /// The media types a person may attach (`file-refs/v1`): the engine passes a file on by its id
@@ -290,9 +311,31 @@ impl EngineAgentClient {
             // A pick is never dropped (ADR 0086): running the default when another was asked for
             // would be worse than refusing.
             if let Some(effort) = pick.reasoning_effort {
-                return Err(AgentError::Unsupported(format!(
-                    "the agent does not take the reasoning effort '{effort}'"
-                )));
+                // The picked model's levels, else the agent's own. The engine checks the level again
+                // against the model the conversation is on.
+                let levels = match &pick.model {
+                    Some(model) => self
+                        .inner
+                        .models
+                        .as_ref()
+                        .and_then(|offer| offer.efforts_of(model)),
+                    None => self
+                        .inner
+                        .efforts
+                        .as_ref()
+                        .map(|own| own.efforts.as_slice()),
+                };
+                if !levels.is_some_and(|levels| levels.contains(&effort)) {
+                    return Err(AgentError::Unsupported(format!(
+                        "the agent does not take the reasoning effort '{effort}' for this model"
+                    )));
+                }
+                let level = effort.as_str().parse().map_err(|_| {
+                    AgentError::Unsupported(format!(
+                        "the engine does not know the reasoning effort '{effort}'"
+                    ))
+                })?;
+                say = say.with_reasoning_effort(level);
             }
             if let Some(model) = &pick.model {
                 if !self
@@ -388,6 +431,17 @@ impl EngineAgentClient {
             guard,
         ))
     }
+}
+
+/// The reasoning levels `profile` lists, as the card lists them: lowest first, each a word of the
+/// closed vocabulary (`reasoning/v1`).
+fn levels(profile: &ModelProfile) -> Vec<ReasoningEffort> {
+    profile
+        .reasoning_efforts
+        .iter()
+        .flatten()
+        .filter_map(|level| ReasoningEffort::parse(level.as_str()))
+        .collect()
 }
 
 /// The engine's refusal as the port's, decided by its class. Only fixed words are passed on: the
@@ -509,7 +563,10 @@ impl AgentClient for EngineAgentClient {
                     .models
                     .clone()
                     .map_or(Listing::Absent, Listing::Offered),
-                effort: Listing::Absent,
+                effort: inner
+                    .efforts
+                    .clone()
+                    .map_or(Listing::Absent, Listing::Offered),
             },
             commands: CommandsListing::Absent,
             child_sessions: None,

@@ -120,8 +120,10 @@ The crate reads no environment variable (adam-rs's `PgNotify` would read `NOTIFY
   message's reasoning and answer give the live and whole envelopes under the A2A mapping's keys. The picked model
   reaches the model and its usage report; a poll says the same end. A host tool waits for the person's approval, then runs after the
   next message's yes, with the root run id; the client reports its step. The run follower hears the run and the
-  thread. A cancel ends a waiting run, and a steer into it then fails. An effort, an unknown model and a release
-  fail, and nothing reaches the model.
+  thread. A cancel ends a waiting run, and a steer into it then fails. An unknown model and a release fail, and
+  nothing reaches the model. With leveled profiles, the card lists each model's levels and `reasoning/v1`, and a listed
+  level reaches the model. A level the model does not list fails: the picked model's, the agent's own, and, checked by
+  the engine, the one the conversation is on.
 * `tests/questions.rs` (`embedded`): a `questions/v1` round trip, a refused answer with its code, and Not now.
   A fast run that ends before its stream opens still says its answer, read from the store.
 * `tests/parity.rs` (`server`): one echo run through the in-process client, and one through the A2A HTTP adapter.
