@@ -14,6 +14,7 @@
 //! | the reasoning `R` whole, when its stream ends | `Reasoning`, bounded by `MAX_REASONING_BYTES` | `Task("a2a:<run>:reasoning:R")` |
 //! | a step | `Step`, its id `<run>/<step id>` | `Turn("<run>:step:<step id>:<state>")` |
 //! | the run waits on a `questions/v1` set | `QuestionsAsked`, **before** the `input_required` status, once per `ask_id` | `Task("a2a:<run>:questions:<ask id>")` |
+//! | the run waits on a hook's approval of a tool call (`approvals/v1`): the call's id, tool, question and arguments | `ToolApprovalAsked`, **before** the `input_required` status, once per call id; `run` is the run's id, and `arguments_cut` says the arguments are not what runs | `Task("a2a:<run>:approval:<call id>")` |
 //! | a model call's usage report (`usage/v1`): its model, tokens and window | `Usage(Call)`, its step `<run>/<step id>`; a report that fails the door is `UsageRejected` | `Task("a2a:<run>:usage:<call>")`, `Turn("<run>:usage-rejected")` |
 //!
 //! A run that waits (a question, or a hook's approval) is `input_required` with the question as its
@@ -30,8 +31,8 @@ use adam_engine::{EngineEvent, RunEvents, RunInfo, RunState};
 use futures::StreamExt as _;
 use orch_core::{
     AgentTaskState, AgentUpdate, LiveChunk, LiveEnd, LiveKind, MessagePurpose, QuestionsAskedData,
-    StepKind, StepOutput, StepReport, StepState, TokenCounts, UsageCall, UsageUpdate,
-    bound_reasoning,
+    StepKind, StepOutput, StepReport, StepState, TokenCounts, ToolApprovalAsked, UsageCall,
+    UsageUpdate, bound_reasoning,
 };
 use orch_ports::{AgentEnvelope, AgentError, AgentStream, IdemKey};
 
@@ -108,6 +109,8 @@ struct Follow {
     working: bool,
     /// The `ask_id` of the set this stream said, so that a set is said once.
     asked: Option<String>,
+    /// The call whose approval this stream said, so that it is said once.
+    approval_asked: Option<String>,
     /// Held while the stream lives (the host's [`RunFollower`](super::RunFollower)).
     _guard: Option<Box<dyn Send>>,
 }
@@ -196,10 +199,67 @@ fn questions_envelope(info: &RunInfo) -> Option<AgentEnvelope> {
     Some(env)
 }
 
-/// The run's state as the envelopes of a snapshot: the set it waits on, if any, then its status.
+/// The longest string the engine keeps in a step's input (`STEP_INPUT_STRING_MAX_CHARS`): a string
+/// of exactly this many characters that ends in an ellipsis is one the engine cut.
+const ENGINE_CUT_STRING_CHARS: usize = 512;
+
+/// Whether the engine cut `arguments`, or has none to show (`approvals/v1`, guard 6: the arguments
+/// shown are what will run, else the ask says they are not).
+///
+/// The engine marks a cut in two ways: a string past 512 characters is cut to 512 ending in `…`,
+/// and an input past its byte bound is replaced by `{"_cut": true, "bytes": n}`. **Missing
+/// arguments are reported as cut**: the engine sends none both for a call with no arguments and for
+/// a call whose steps carry no input (`StepIo::off`), and nothing in the run's state tells the two
+/// apart. Fail closed: a client that sees `argumentsCut` offers no blind Allow, and the person may
+/// still refuse.
+fn arguments_cut(arguments: Option<&serde_json::Map<String, serde_json::Value>>) -> bool {
+    fn cut_value(value: &serde_json::Value) -> bool {
+        match value {
+            serde_json::Value::String(text) => {
+                text.chars().count() == ENGINE_CUT_STRING_CHARS && text.ends_with('…')
+            }
+            serde_json::Value::Array(items) => items.iter().any(cut_value),
+            serde_json::Value::Object(map) => map.values().any(cut_value),
+            _ => false,
+        }
+    }
+    let Some(map) = arguments else {
+        return true;
+    };
+    map.get("_cut") == Some(&serde_json::Value::Bool(true)) || map.values().any(cut_value)
+}
+
+/// The call the run waits to have approved, as the update the core logs (`approvals/v1`). `None`
+/// for a run that waits on no approval and for an ask that breaks a bound of the contract (fail
+/// closed: the status's words stay the ask).
+fn approval_envelope(info: &RunInfo) -> Option<AgentEnvelope> {
+    let request = info.approval.as_ref()?;
+    let run = info.run.0.to_string();
+    let cut = arguments_cut(request.arguments.as_ref());
+    let asked = ToolApprovalAsked::new(
+        request.call_id.clone(),
+        request.tool.clone(),
+        request.question.clone(),
+        request.arguments.clone(),
+        cut,
+    )
+    .and_then(|asked| asked.with_run(run.clone()))
+    .ok()?;
+    let mut env = envelope(
+        &run,
+        info.conversation.as_str(),
+        IdemKey::Task(format!("a2a:{run}:approval:{}", asked.call_id)),
+    );
+    env.update = Some(AgentUpdate::ToolApprovalAsked(asked));
+    Some(env)
+}
+
+/// The run's state as the envelopes of a snapshot: the set or the call it waits on, if any, then
+/// its status.
 pub(crate) fn snapshot_envelopes(info: &RunInfo) -> Vec<AgentEnvelope> {
     questions_envelope(info)
         .into_iter()
+        .chain(approval_envelope(info))
         .chain(std::iter::once(status(info)))
         .collect()
 }
@@ -387,6 +447,15 @@ impl Follow {
             && self.asked.as_deref() != Some(data.ask_id.as_str())
         {
             self.asked = Some(data.ask_id.clone());
+            self.push(asked);
+        }
+        // Likewise the call a hook holds: the ask, once, before the status that pauses the run.
+        if info.state == RunState::AwaitingApproval
+            && let Some(asked) = approval_envelope(info)
+            && let Some(AgentUpdate::ToolApprovalAsked(data)) = &asked.update
+            && self.approval_asked.as_deref() != Some(data.call_id.as_str())
+        {
+            self.approval_asked = Some(data.call_id.clone());
             self.push(asked);
         }
         if info.state == RunState::Working {
@@ -626,6 +695,7 @@ pub(crate) fn follow(
         reasoning: Vec::new(),
         working: false,
         asked: None,
+        approval_asked: None,
         _guard: guard,
     };
     if started {

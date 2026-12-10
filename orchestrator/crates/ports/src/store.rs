@@ -350,6 +350,23 @@ pub enum OutboxPayload {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tier_cap: Option<orch_core::AccessTier>,
     },
+    /// Delegate the person's decision on a tool call the agent holds (`approvals/v1`, ADR 0135).
+    /// A `delegate` row like an action: the same claim, resume and retry rules apply, and it
+    /// continues the waiting task, never starting one.
+    Approval {
+        /// The call decided.
+        call_id: String,
+        /// Allow or refuse.
+        decision: orch_core::ToolApprovalDecision,
+        /// Selected release channel or revision.
+        release: Option<String>,
+        /// The access tier the answer is sent under, as for [`OutboxPayload::Action`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tier: Option<orch_core::AccessTier>,
+        /// The cap that goes with `tier`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tier_cap: Option<orch_core::AccessTier>,
+    },
     /// Cancel. `job` is the job of the thread the person asked to stop (ADR 0020): a row claimed
     /// after that job ended and the next began is finished without calling the agent. A row
     /// written before the field existed has none and means the thread's current job. (Such a row
@@ -556,6 +573,7 @@ impl OutboxPayload {
         match self {
             OutboxPayload::Delegate { .. }
             | OutboxPayload::Action { .. }
+            | OutboxPayload::Approval { .. }
             | OutboxPayload::Observe { .. } => OutboxKind::Delegate,
             OutboxPayload::Cancel { .. } => OutboxKind::Cancel,
             OutboxPayload::Verify { .. } => OutboxKind::Verify,
@@ -605,6 +623,7 @@ impl OutboxPayload {
             }),
             OutboxPayload::Delegate { .. }
             | OutboxPayload::Action { .. }
+            | OutboxPayload::Approval { .. }
             | OutboxPayload::Cancel { .. }
             | OutboxPayload::Verify { .. }
             | OutboxPayload::Title { .. }

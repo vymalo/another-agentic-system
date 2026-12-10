@@ -76,6 +76,8 @@ earlier key is unchanged.
 is an `Option`, and `into_parts()` gives the target. The public callback of an MCP server treats the state of a link as an
 unknown state. Both testkits gained a case for the link kind.
 
+**Tool approvals (ADR 0135).** `SendContent::Approval { call_id, decision }` and `OutboxPayload::Approval` carry the person's decision to the waiting task by the call's id, never as words. An adapter that cannot send it typed refuses it (`Unsupported`). The scripted agent's `approve` script holds `call-1` as data.
+
 ## See also
 
 [`orch-core`](../core/README.md), [`orch-app`](../app/README.md),

@@ -267,6 +267,7 @@ impl AppError {
             }
             "not_child_thread" => "only a helper session's thread can be closed",
             "no_child_sessions" => "this agent does not run helpers as sessions",
+            "approval_of_helper" => "a helper session's tool call is not answered from this thread",
             _ => "this arrangement cannot be made",
         };
         AppError::Arrangement {
@@ -328,6 +329,20 @@ impl From<TransitionError> for AppError {
             TransitionError::SessionClosesOnStop => AppError::arrangement("session_closes_on_stop"),
             TransitionError::ChildMentions => AppError::arrangement("child_mentions"),
             TransitionError::NotAChild => AppError::arrangement("not_child_thread"),
+            // a tool approval (ADR 0135): each refusal has the code a client acts on, and the
+            // loser of two presses is told who answered
+            e @ TransitionError::ApprovalNotOpen {
+                answered_by: Some(_),
+                ..
+            } => AppError::blocked("approval_answered", e.to_string()),
+            e @ TransitionError::ApprovalNotOpen {
+                answered_by: None, ..
+            } => AppError::blocked("approval_not_waiting", e.to_string()),
+            e @ TransitionError::ApprovalPending { .. } => {
+                AppError::blocked("approval_pending", e.to_string())
+            }
+            TransitionError::ApprovalOfHelper => AppError::arrangement("approval_of_helper"),
+            e @ TransitionError::ApprovalInvalid(_) => AppError::Invalid(e.to_string()),
             TransitionError::ChildSessionRefused(SessionRefusal::TooManyStarts) => {
                 AppError::blocked(
                     "too_many_starts",

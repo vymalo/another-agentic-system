@@ -19,6 +19,7 @@ use jiff::SignedDuration;
 use crate::access_tier::AccessTier;
 use crate::agent::{AgentTaskState, AgentUpdate, FileRefusal};
 use crate::answer::announce;
+use crate::approvals::{AnsweredCall, ToolApprovalAnswered, ToolApprovalBy, ToolApprovalDecision};
 use crate::ask::{self, AskLimits, AskRefusal, AskRequest, AskResult};
 use crate::child_sessions::{self, SessionBy, SessionRefusal, SessionReport, SessionStartOutcome};
 use crate::description::{DescribedBy, DescriptionSource, ThreadDescribedData, check_description};
@@ -210,6 +211,25 @@ pub enum Input {
         tier: Option<AccessTier>,
         /// The cap of the person's role on the agent when no tier could be decided, as for
         /// [`Input::UserMessage`].
+        tier_cap: Option<AccessTier>,
+    },
+    /// The person decided a tool call the agent holds (`approvals/v1`, ADR 0135): the decision on
+    /// the call the job's ledger says waits ([`Job::approval`]), by id. It is not a message and
+    /// carries no text the agent could read as one. Valid only while that call waits, **once**:
+    /// the second press, a retry and the other device are refused (409) with who answered.
+    /// Only a person who may run the thread submits it: the application refuses it for anyone
+    /// else, and for a helper session's thread.
+    Approval {
+        /// Who decided.
+        user: UserId,
+        /// The call decided ([`ToolApprovalAsked::call_id`](crate::ToolApprovalAsked::call_id)).
+        call_id: String,
+        /// Allow or refuse.
+        decision: ToolApprovalDecision,
+        /// The access tier the answer is sent under, as for [`Input::UiAction`]: the application
+        /// sets it from the job's tier, lowered to what the person's role and the live card allow.
+        tier: Option<AccessTier>,
+        /// The cap of the person's role, as for [`Input::UiAction`].
         tier_cap: Option<AccessTier>,
     },
     /// A user message that is in the log already but whose delegation never reached the agent
@@ -677,6 +697,7 @@ impl Input {
             Input::UserMessage { .. } => "user message",
             Input::StopAndSend { .. } => "stop and send",
             Input::UiAction { .. } => "ui action",
+            Input::Approval { .. } => "approval",
             Input::Redeliver { .. } => "redelivery",
             Input::Cancel { .. } => "cancel",
             Input::Agent { .. } => "agent update",
@@ -887,6 +908,18 @@ pub enum Command {
         /// The cap that goes with `tier` ([`Job::tier_cap`]), as for [`Command::Delegate`].
         tier_cap: Option<AccessTier>,
     },
+    /// Hand the person's decision on a held tool call to the agent (outbox kind `delegate`,
+    /// `approvals/v1`): it names the call and carries no text.
+    DelegateApproval {
+        /// The call decided.
+        call_id: String,
+        /// Allow or refuse.
+        decision: ToolApprovalDecision,
+        /// The access tier the answer is sent under, as for [`Command::DelegateAction`].
+        tier: Option<AccessTier>,
+        /// The cap that goes with `tier`.
+        tier_cap: Option<AccessTier>,
+    },
     /// Ask the agent to cancel the running task (outbox kind `cancel`). `job` is the number of
     /// the job the person asked to stop: a row claimed after that job ended and the next began
     /// is finished without touching the agent (ADR 0020).
@@ -1074,6 +1107,45 @@ pub enum TransitionError {
     /// A session was asked of a thread that is no child session's. Nothing was written.
     #[error("this thread is not a helper session")]
     NotAChild,
+    /// An answer to a tool call that does not wait for one (`approvals/v1`, ADR 0135). When the
+    /// call was answered already, `answered_by` says by whom (the loser of two presses hears it);
+    /// the call runs at most once. Nothing was written.
+    #[error("{}", approval_not_open(.call_id, .answered_by))]
+    ApprovalNotOpen {
+        /// The call the answer named.
+        call_id: String,
+        /// Who answered this call, when the job's ledger knows.
+        answered_by: Option<ToolApprovalBy>,
+    },
+    /// A message, a steer or a Stop & send while the agent holds a tool call for the person's
+    /// yes (`approvals/v1`, ADR 0135): the client showed the ask as buttons, so words are never
+    /// read as the answer. Nothing was written; the person answers the call (or stops the job).
+    #[error(
+        "a tool call waits for an answer; answer it, or stop the job, before sending a message"
+    )]
+    ApprovalPending {
+        /// The call that waits.
+        call_id: String,
+    },
+    /// The answer breaks a bound of the contract (the call id, the reason): nothing was written.
+    #[error("the answer to the tool call is invalid: {0}")]
+    ApprovalInvalid(crate::approvals::ToolApprovalRefused),
+    /// An approval for a helper session's thread (ADR 0072): the helper's ask is the helper's, and
+    /// the parent cannot answer for it. Nothing was written.
+    #[error("a helper session's tool call is not answered from this thread")]
+    ApprovalOfHelper,
+}
+
+fn approval_not_open(call_id: &str, answered_by: &Option<ToolApprovalBy>) -> String {
+    match answered_by {
+        Some(ToolApprovalBy::Person) => {
+            format!("the tool call {call_id} was answered already, by a person")
+        }
+        Some(ToolApprovalBy::Mode(mode)) => {
+            format!("the tool call {call_id} was answered already, by the permission mode {mode}")
+        }
+        None => format!("no answer is waited for the tool call {call_id}"),
+    }
 }
 
 impl Classify for TransitionError {
@@ -1082,10 +1154,14 @@ impl Classify for TransitionError {
             TransitionError::Finished { .. }
             | TransitionError::InvalidInState { .. }
             | TransitionError::StopPending
-            | TransitionError::PartsWhileStopping => ErrorClass::Rejected,
+            | TransitionError::PartsWhileStopping
+            | TransitionError::ApprovalNotOpen { .. }
+            | TransitionError::ApprovalPending { .. } => ErrorClass::Rejected,
             TransitionError::TextTooLong { .. }
             | TransitionError::SessionClosesOnStop
             | TransitionError::ChildMentions
+            | TransitionError::ApprovalOfHelper
+            | TransitionError::ApprovalInvalid(_)
             | TransitionError::NotAChild => ErrorClass::Invalid,
             TransitionError::SessionClosed => ErrorClass::Rejected,
             TransitionError::ChildSessionRefused(why) => match why {
@@ -1564,6 +1640,72 @@ fn ui_action(
     cmds
 }
 
+/// The person's decision on the call the job holds (`approvals/v1`, ADR 0135).
+///
+/// The ledger is checked first and inside the commit's version check, so two presses, a retry
+/// and two devices decide the call once: whoever commits second finds it closed and is told who
+/// answered. The answer is valid only on a thread that waits (`blocked`): before the pause is
+/// committed the agent does not wait for it yet, and the call would be sent to a task that does not
+/// continue.
+fn approval(
+    state: ThreadState,
+    job: &mut Job,
+    user: &UserId,
+    call_id: &str,
+    decision: &ToolApprovalDecision,
+    tier: Option<AccessTier>,
+    tier_cap: Option<AccessTier>,
+) -> Result<(ThreadState, Vec<Command>), TransitionError> {
+    // a helper's ask is the helper's: the parent never answers for it
+    if job.child.is_some() {
+        return Err(TransitionError::ApprovalOfHelper);
+    }
+    if job.approval.open.as_deref() != Some(call_id) {
+        return Err(TransitionError::ApprovalNotOpen {
+            call_id: call_id.to_owned(),
+            answered_by: job
+                .approval
+                .answered
+                .as_ref()
+                .filter(|a| a.call_id == call_id)
+                .map(|a| a.by.clone()),
+        });
+    }
+    if state != ThreadState::Blocked {
+        return Err(TransitionError::InvalidInState {
+            state,
+            input: "approval",
+        });
+    }
+    let answered = ToolApprovalAnswered::new(call_id, decision.clone(), ToolApprovalBy::Person)
+        .map_err(TransitionError::ApprovalInvalid)?;
+    job.approval.close();
+    job.approval.answered = Some(AnsweredCall {
+        call_id: call_id.to_owned(),
+        by: ToolApprovalBy::Person,
+    });
+    job.answer.reset();
+    job.hold = None;
+    // as for an action: what continues the task is sent under the tier of the job, lowered to what
+    // the person's role and the card allow now
+    if tier.is_some() || tier_cap.is_some() {
+        job.tier = tier;
+        job.tier_cap = tier_cap;
+    }
+    Ok((
+        ThreadState::Queued,
+        vec![
+            append(Actor::user(user), EventBody::ToolApprovalAnswered(answered)),
+            Command::DelegateApproval {
+                call_id: call_id.to_owned(),
+                decision: decision.clone(),
+                tier: job.tier,
+                tier_cap: job.tier_cap,
+            },
+        ],
+    ))
+}
+
 /// Decides the next state, job and commands for `input` in `snapshot`. Pure: no I/O, no clock.
 pub fn transition(
     snapshot: &Snapshot,
@@ -1571,6 +1713,22 @@ pub fn transition(
 ) -> Result<(Snapshot, Vec<Command>), TransitionError> {
     let mut job = snapshot.job.clone();
     let (state, commands) = decide(snapshot.state, &mut job, input)?;
+    // A call the agent held is held no more once the person stopped the job, its delivery failed,
+    // or its task is over or checked (ADR 0135): nothing is left to answer, and nothing may stay
+    // refusing the person's messages.
+    if matches!(
+        input,
+        Input::Cancel { .. } | Input::DeliveryFailed { .. } | Input::CancelledBeforeStart
+    ) {
+        job.approval.close();
+    }
+    match state {
+        ThreadState::Verifying
+        | ThreadState::Done
+        | ThreadState::Failed
+        | ThreadState::Cancelled => job.approval.close(),
+        ThreadState::Queued | ThreadState::Working | ThreadState::Blocked => {}
+    }
     // A hold explains a `blocked` thread; a thread that is anything else has none.
     match state {
         ThreadState::Blocked => {}
@@ -1873,6 +2031,18 @@ fn decide(
         };
         child_sessions::admits_message(job, matches!(input, Input::StopAndSend { .. }), mentions)?;
     }
+    // Text is never read as an approval once the client showed the ask as one (ADR 0135): while
+    // the job holds a call for the person's yes, a message, a steer and a Stop & send are refused.
+    // A finished thread has no call to answer (the ledger is closed with it), and its message
+    // starts the next job: never refuse that one for a call that cannot be answered.
+    if let Some(call_id) = &job.approval.open
+        && !state.is_terminal()
+        && matches!(input, Input::UserMessage { .. } | Input::StopAndSend { .. })
+    {
+        return Err(TransitionError::ApprovalPending {
+            call_id: call_id.clone(),
+        });
+    }
     match input {
         Input::UserMessage {
             user,
@@ -2071,6 +2241,13 @@ fn decide(
                 Err(TransitionError::Finished { state })
             }
         },
+        Input::Approval {
+            user,
+            call_id,
+            decision,
+            tier,
+            tier_cap,
+        } => approval(state, job, user, call_id, decision, *tier, *tier_cap),
         Input::Cancel { .. } => match state {
             ThreadState::Queued | ThreadState::Working | ThreadState::Blocked => {
                 // The person pressed Stop while a Stop & send was landing: they want it over,
@@ -2751,11 +2928,22 @@ fn agent_input(
         // An agent holds a tool call for the person's yes (ADR 0135): data for the client, checked
         // again at this door whatever adapter sent it; an ask that breaks a bound is dropped (the
         // status that follows stays the ask in words) and nothing is drawn from it (fail closed).
-        // It moves nothing and looks at no earlier ask: a redelivery is the key's to drop
+        // It moves no thread state and looks at no earlier ask: a redelivery is the key's to drop
         // (`a2a:<run>:approval:<call_id>`, ADR 0135), as for every other event an agent adds.
         AgentUpdate::ToolApprovalAsked(asked) => {
             if asked.check().is_err() {
                 return Ok((state, vec![]));
+            }
+            // The job now holds the call: only its answer decides it, once, and a message is
+            // refused meanwhile (ADR 0135). Not for a job that is being stopped (its task is
+            // being cancelled), and not for a call this job answered already (a replay).
+            let answered = job
+                .approval
+                .answered
+                .as_ref()
+                .is_some_and(|a| a.call_id == asked.call_id);
+            if job.after_stop.is_none() && !answered {
+                job.approval.open = Some(asked.call_id.clone());
             }
             Ok((
                 state,
@@ -2843,6 +3031,10 @@ fn agent_input(
             let stopping = job.after_stop.is_some()
                 && matches!(state, ThreadState::Queued | ThreadState::Working);
             let echoing = tier.map(|tier| (actor.clone(), tier));
+            // Any status but the pause says the run went on: a call it held is not held now.
+            if *task != AgentTaskState::InputRequired {
+                job.approval.close();
+            }
             let (next, mut cmds) = if stopping {
                 stopping_status(state, job, actor, *task, detail)?
             } else {
@@ -3480,6 +3672,17 @@ mod tests {
             TransitionError::SessionClosesOnStop,
             TransitionError::ChildMentions,
             TransitionError::NotAChild,
+            TransitionError::ApprovalNotOpen {
+                call_id: "c".into(),
+                answered_by: None,
+            },
+            TransitionError::ApprovalPending {
+                call_id: "c".into(),
+            },
+            TransitionError::ApprovalInvalid(crate::approvals::ToolApprovalRefused::Broken(
+                "x".into(),
+            )),
+            TransitionError::ApprovalOfHelper,
         ];
         for e in errors {
             // Exhaustive: a new variant forces a class decision.
@@ -3487,10 +3690,14 @@ mod tests {
                 TransitionError::Finished { .. }
                 | TransitionError::InvalidInState { .. }
                 | TransitionError::StopPending
-                | TransitionError::PartsWhileStopping => ErrorClass::Rejected,
+                | TransitionError::PartsWhileStopping
+                | TransitionError::ApprovalNotOpen { .. }
+                | TransitionError::ApprovalPending { .. } => ErrorClass::Rejected,
                 TransitionError::TextTooLong { .. }
                 | TransitionError::SessionClosesOnStop
                 | TransitionError::ChildMentions
+                | TransitionError::ApprovalInvalid(_)
+                | TransitionError::ApprovalOfHelper
                 | TransitionError::NotAChild => ErrorClass::Invalid,
                 TransitionError::SessionClosed => ErrorClass::Rejected,
                 TransitionError::AskRefused(AskRefusal::TaskOver) => ErrorClass::Rejected,

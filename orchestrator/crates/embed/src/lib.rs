@@ -60,7 +60,7 @@ use orch_app::{
 use orch_core::client_version::ClientVersion;
 use orch_core::{
     AgentId, AgentTarget, Event, EventKind, Input, MessagePart, ModelPick, Origin, TaskKind,
-    ThreadId, ThreadRecord, UserId,
+    ThreadId, ThreadRecord, ToolApprovalDecision, UserId,
 };
 use orch_ports::{
     AgentClient, ArtifactMeta, ArtifactStore, ChatModel, IdGen, NoArtifacts, NoModel,
@@ -557,6 +557,50 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts, F: Person
             ApplyOutcome::Fenced => {
                 Err(AppError::internal("a commit without a lease was reported as fenced").into())
             }
+        }
+    }
+
+    /// The person's decision on the tool call the thread's agent holds (`approvals/v1`, ADR 0135),
+    /// by the call's id: not a message, so no text can stand for it. Returns the `seq` of the
+    /// `tool_approval_answered` event, which is in the log when this returns; the call is then
+    /// sent to the agent by the dispatcher.
+    ///
+    /// The answer counts once. A second press, a retry after a lost answer and a second device
+    /// find the call closed, and are refused with [`TransitionError::ApprovalNotOpen`](orch_core::TransitionError::ApprovalNotOpen)
+    /// (`AppError::Transition`, class `Rejected`, which is a 409): it says who answered. It carries
+    /// no idempotency key for that reason: a key would turn the loser's refusal into a silent
+    /// duplicate that cannot say who answered. While a call waits, a message is refused with
+    /// [`TransitionError::ApprovalPending`](orch_core::TransitionError::ApprovalPending) (also a
+    /// 409), so text is never read as the answer.
+    ///
+    /// # Errors
+    /// [`EmbedError::App`]: `NotFound` for a thread that is not the person's, the refusals above,
+    /// and `Invalid` for an id or a reason out of the contract's bounds.
+    pub async fn answer_approval(
+        &self,
+        thread: ThreadId,
+        call_id: &str,
+        decision: ToolApprovalDecision,
+    ) -> Result<i64, EmbedError> {
+        self.gate()?;
+        let input = Input::Approval {
+            user: self.person.clone(),
+            call_id: call_id.to_owned(),
+            decision,
+            // set by `submit` from the job's tier and the person's role
+            tier: None,
+            tier_cap: None,
+        };
+        match self.app.submit(&self.person, thread, input, None).await? {
+            ApplyOutcome::Applied { events, .. } => events
+                .into_iter()
+                .find(|e| e.kind() == EventKind::ToolApprovalAnswered)
+                .map(|e| e.seq)
+                .ok_or_else(|| AppError::internal("the answer is missing from its commit").into()),
+            ApplyOutcome::Duplicate | ApplyOutcome::Fenced => Err(AppError::internal(
+                "an answer without a key or a lease was reported as a duplicate or fenced",
+            )
+            .into()),
         }
     }
 

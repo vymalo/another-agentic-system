@@ -753,6 +753,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             // the rows that carry a delegation or a steer fail the job
             OutboxPayload::Delegate { .. }
             | OutboxPayload::Action { .. }
+            | OutboxPayload::Approval { .. }
             | OutboxPayload::Steer { .. } => self.give_up(row, reason, operator, false).await,
             // never here: a stop and a follow are excluded by `wakes`, and the others never call
             // `load`. Listed so that a new variant does not compile until someone decides.
@@ -1201,6 +1202,28 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 None,
                 None,
                 // and no client or subject: nothing is signed for an action
+                None,
+                None,
+            ),
+            // The person's decision on a held call: sent into the task that waits for it, under
+            // the tier of the job, with no catalog, no mentions and no signature (it is no prompt).
+            OutboxPayload::Approval {
+                call_id,
+                decision,
+                release,
+                tier,
+                tier_cap,
+            } => (
+                SendContent::Approval { call_id, decision },
+                release,
+                false,
+                None,
+                Vec::new(),
+                tier,
+                tier_cap,
+                None,
+                None,
+                None,
                 None,
                 None,
             ),

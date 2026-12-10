@@ -16,6 +16,7 @@ use serde_json::Value;
 
 use crate::access_tier::AccessTier;
 use crate::answer::AnswerLedger;
+use crate::approvals::ApprovalLedger;
 use crate::ask::Ask;
 use crate::child_sessions::{ChildLedger, ObservedRound, PendingStart, SessionLedger};
 use crate::description::DescriptionLedger;
@@ -541,6 +542,11 @@ pub struct Job {
     /// to the job: [`Job::next`] forgets it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub observed: Option<ObservedRound>,
+    /// The tool call the agent holds for the person's yes, and the last one answered
+    /// (`approvals/v1`, ADR 0135). Belongs to the job: [`Job::next`] forgets it. A ledger stored
+    /// before the field existed has none.
+    #[serde(skip_serializing_if = "ApprovalLedger::is_empty")]
+    pub approval: ApprovalLedger,
 }
 
 /// The most bytes of text a stopping job holds for the next one ([`Job::after_stop`]): the
@@ -598,6 +604,7 @@ impl Default for Job {
             child: None,
             route: None,
             observed: None,
+            approval: ApprovalLedger::default(),
         }
     }
 }
