@@ -34,6 +34,10 @@ Every input carries `caller` (`sub`, `device` and `kind` of the edge's stamp), `
 
 The call comes from `SendRequest::person` and `TaskHandle::person` (`PersonStamp`). A call with no person, or with no leaf, is `AgentError::NotSent` and nothing reaches the agent. The agent card is still read with a plain `GET`. `tests/compact_wire.rs` runs a test agent that checks the signature with `adam_cose_stream` under the leaf's key and reads the stamp.
 
+## Timeouts
+
+`A2aConfig::default()`: the card read 5 s, the connection 10 s, a quiet response 90 s, and `call_timeout` 75 s. `call_timeout` bounds the opening of a message stream and every unary call. It covers a send to a sleeping cloud agent (ADR 0132). The platform holds the request for up to its 60 s wake. The agent then has 15 s for its first answer.
+
 ## Features and environment
 
 No Cargo features. The crate reads no environment variables; bearer tokens

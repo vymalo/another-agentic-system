@@ -17,7 +17,7 @@
 //! connections at risk are HTTP/1.1 ones to one agent (a plain `http://` agent, as in `compose.yaml` and in a
 //! cluster, or a TLS one that does not negotiate h2). The symptom would be a call that gets no answer while a
 //! task of that agent streams: a `CancelTask` or a `GetTask`, or the opening of the next stream, ending only in
-//! the `call_timeout` (30 s) that bounds them, and the stream itself going on. The card client (`card_http`, a
+//! the `call_timeout` (75 s) that bounds them, and the stream itself going on. The card client (`card_http`, a
 //! pool of its own and whole short responses), the model client (`stream: false`) and the MCP and
 //! credential-broker clients (`pool_max_idle_per_host(0)`: no connection is kept for the next request) are not
 //! exposed. This test is the lock file's half of the fix, in the crate whose client keeps streams open on a pool.
