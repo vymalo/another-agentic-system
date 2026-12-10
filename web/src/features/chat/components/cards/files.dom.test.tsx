@@ -2,13 +2,36 @@
 import { cleanup, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadGolden, THREAD_ID } from "@/features/chat/lib/agui/testing";
+import { fileFrames, refusedFile } from "@/features/chat/lib/file-testing";
 import { TEXT_PREVIEW_BYTES } from "@/features/chat/lib/files";
 import { resetSeq, stubLayout } from "../surface/testing";
-import { artifactFrame, card, HREF, mount, play } from "./files-testing";
+import { artifactFrame, card, HREF, mount, play, SHA } from "./files-testing";
+
+// a file is read through the API (ADR 0133): `reads.answer` is what the next reads get, a PNG unless a test says otherwise
+const reads = vi.hoisted(() => ({
+  answer: undefined as undefined | (() => AsyncGenerator<import("@/lib/api/rpc").FileFrame>),
+  asked: [] as { name: string; args: Record<string, unknown> }[],
+}));
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  apiFiles: (name: string, args: Record<string, unknown>) => {
+    reads.asked.push({ name, args });
+    return (
+      reads.answer ??
+      (() => fileFrames(new Uint8Array([137, 80, 78, 71]), { mediaType: "image/png" }))
+    )();
+  },
+}));
 
 configure({ asyncUtilTimeout: 10_000 });
 beforeAll(stubLayout);
-beforeEach(resetSeq);
+beforeEach(() => {
+  resetSeq();
+  reads.answer = undefined;
+  reads.asked.length = 0;
+  URL.createObjectURL = () => "blob:http://app.test/1";
+  URL.revokeObjectURL = () => undefined;
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -26,14 +49,15 @@ describe("the card of a file the agent made", () => {
     ).toBeTruthy();
     expect(within(card()).getByText("70 bytes · image/png")).toBeTruthy();
 
-    // download: the same route with ?download=1, as a download
-    const download = within(card()).getByRole("link", { name: "Download chart.png" });
-    expect(download.getAttribute("href")).toBe(`${HREF}?download=1`);
-    expect(download.hasAttribute("download")).toBe(true);
+    // download: a button that reads the file and saves it; no link names the file
+    expect(within(card()).getByRole("button", { name: "Download chart.png" })).toBeTruthy();
+    expect(within(card()).queryByRole("link")).toBeNull();
 
-    // the picture: an <img src> of the file's own href, named by its file name
-    const img = within(card()).getByRole("img", { name: "chart.png" }) as HTMLImageElement;
-    expect(img.getAttribute("src")).toBe(HREF);
+    // the picture: an <img src> of an object URL of the file the API read, named by its file name
+    const img = (await within(card()).findByRole("img", { name: "chart.png" })) as HTMLImageElement;
+    expect(img.getAttribute("src")).toBe("blob:http://app.test/1");
+    expect(reads.asked[0]).toMatchObject({ name: "readArtifact", args: { sha256: SHA } });
+    expect(document.querySelector(`[src="${HREF}"], [href="${HREF}"]`)).toBeNull();
     expect(img.getAttribute("referrerpolicy")).toBe("no-referrer");
     // a picture is a picture: no inline markup, no object, no frame
     expect(card().querySelector("svg:not([aria-hidden]), object, embed, iframe")).toBeNull();
@@ -44,10 +68,10 @@ describe("the card of a file the agent made", () => {
     const m = mount();
     await play(m, loadGolden("file"));
     await waitFor(() => expect(card()).toBeTruthy());
-    fireEvent.error(within(card()).getByRole("img", { name: "chart.png" }));
+    fireEvent.error(await within(card()).findByRole("img", { name: "chart.png" }));
     expect(within(card()).getByText(/The image could not be shown/)).toBeTruthy();
     expect(within(card()).queryByRole("img")).toBeNull();
-    expect(within(card()).getByRole("link", { name: /Download/ })).toBeTruthy();
+    expect(within(card()).getByRole("button", { name: /Download/ })).toBeTruthy();
     m.agent.stop();
   });
 
@@ -60,7 +84,7 @@ describe("the card of a file the agent made", () => {
     const m = mount();
     await play(m, frames);
     await waitFor(() => expect(card()).toBeTruthy());
-    expect(within(card()).getByRole("img", { name: "File from the agent" })).toBeTruthy();
+    expect(await within(card()).findByRole("img", { name: "File from the agent" })).toBeTruthy();
     // the card is titled by the artifact's own name instead
     expect(within(card()).getByText("chart", { selector: '[data-slot="file-name"]' })).toBeTruthy();
     m.agent.stop();
@@ -73,7 +97,7 @@ describe("the card of a file the agent made", () => {
       artifactFrame({ kind: "file", name: "huge.bin", mimeType: "application/octet-stream" }, 40),
     ]);
     await waitFor(() => expect(screen.getByText("huge.bin")).toBeTruthy());
-    expect(screen.queryByRole("link", { name: /Download/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Download/ })).toBeNull();
     m.agent.stop();
   });
 
@@ -100,9 +124,7 @@ describe("the card of a file the agent made", () => {
     expect(card().getAttribute("data-preview")).toBe("none");
     expect(within(card()).getByText("3.0 MB · application/zip")).toBeTruthy();
     expect(card().querySelector("img, pre")).toBeNull();
-    expect(
-      within(card()).getByRole("link", { name: "Download export.zip" }).getAttribute("href"),
-    ).toBe(`/api/threads/${THREAD_ID}/artifacts/${sha}?download=1`);
+    expect(within(card()).getByRole("button", { name: "Download export.zip" })).toBeTruthy();
     m.agent.stop();
   });
 
@@ -117,7 +139,8 @@ describe("the card of a file the agent made", () => {
     await play(m, frames);
     await waitFor(() => expect(card()).toBeTruthy());
     expect(within(card()).getByText(hostile, { selector: '[data-slot="file-name"]' })).toBeTruthy();
-    expect(card().querySelectorAll("img")).toHaveLength(1); // the file's own picture
+    await within(card()).findByRole("img"); // the file's own picture
+    expect(card().querySelectorAll("img")).toHaveLength(1);
     m.agent.stop();
   });
 });
@@ -144,29 +167,26 @@ describe("the preview of a text file", () => {
     textFile(),
   ];
 
-  it("is fetched from the file's href, and drawn as text: markup is shown as characters", async () => {
+  it("is read through the file's reference, and drawn as text: markup is shown as characters", async () => {
     const body = '<script>alert(1)</script>\n<img src=x onerror="alert(2)">';
-    const fetcher = vi.fn(async (_input: RequestInfo | URL) => new Response(body));
-    vi.stubGlobal("fetch", fetcher);
+    reads.answer = () => fileFrames(body, { mediaType: "text/plain" });
     const m = mount();
     await play(m, run());
     await waitFor(() => expect(document.querySelector('[data-slot="file-text"]')).toBeTruthy());
     const pre = document.querySelector('[data-slot="file-text"]') as HTMLElement;
     expect(pre.textContent).toBe(body);
     expect(pre.querySelector("script, img")).toBeNull();
-    expect(
-      fetcher.mock.calls.filter(([u]) => String(u).includes(SHA_TEXT)).map(([u]) => String(u)),
-    ).toEqual([`/api/threads/${THREAD_ID}/artifacts/${SHA_TEXT}`]);
+    expect(reads.asked.filter((r) => r.args.sha256 === SHA_TEXT).map((r) => r.name)).toEqual([
+      "readArtifact",
+    ]);
     expect(within(card()).queryByRole("img")).toBeNull();
-    expect(within(card()).getByRole("link", { name: "Download notes.txt" })).toBeTruthy();
+    expect(within(card()).getByRole("button", { name: "Download notes.txt" })).toBeTruthy();
     m.agent.stop();
   });
 
   it("is cut at 64 KiB, and says so", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response("x".repeat(TEXT_PREVIEW_BYTES + 1000))),
-    );
+    reads.answer = () =>
+      fileFrames("x".repeat(TEXT_PREVIEW_BYTES + 1000), { mediaType: "text/plain", piece: 8192 });
     const m = mount();
     await play(m, [...run().slice(0, -1), textFile({ size: TEXT_PREVIEW_BYTES + 1000 })]);
     await waitFor(() => expect(document.querySelector('[data-slot="file-text"]')).toBeTruthy());
@@ -178,16 +198,13 @@ describe("the preview of a text file", () => {
   });
 
   it("a file that cannot be read says so, and keeps its download", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response("no", { status: 404 })),
-    );
+    reads.answer = () => refusedFile("not found");
     const m = mount();
     await play(m, run());
     await waitFor(() =>
       expect(document.querySelector('[data-slot="file-text-error"]')).toBeTruthy(),
     );
-    expect(within(card()).getByRole("link", { name: /Download notes\.txt/ })).toBeTruthy();
+    expect(within(card()).getByRole("button", { name: /Download notes\.txt/ })).toBeTruthy();
     m.agent.stop();
   });
 });

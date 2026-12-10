@@ -26,20 +26,48 @@ pub mod route;
 pub mod testing;
 
 use axum::Router;
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use axum::extract::Request;
+use axum::http::StatusCode;
+use axum::http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE};
 use axum::http::{HeaderName, HeaderValue};
+use axum::middleware::Next;
+use axum::response::IntoResponse;
 use axum::response::Response;
 use cratestack::CodecSet;
 
 pub use auth::{ChatAuth, PRINCIPAL_KEY, PublicAuth, context_of, principal_of};
-pub use forward::{Forwarder, Frame};
+pub use forward::{FileItem, Forwarder, Frame};
 pub use registry::chat_table::{CHAT, ChatProcedures};
 pub use registry::public_table::{PUBLIC, PublicProcedures};
 pub use route::{Route, Verb};
 
-/// The largest request body of `/rpc`: the run route's own, 8 MiB (`orch_surface_agui::MAX_BODY_BYTES`;
-/// a test of `orch-api` holds the two equal).
-pub const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
+/// The largest request body of `/rpc`: 16 MiB, room for a file of the most a deployment keeps (10 MiB,
+/// `orch_app::MAX_ATTACHMENT_BYTES`) sent as CBOR. Only the two uploads may send more than
+/// [`MAX_CALL_BYTES`]; the handler behind a procedure keeps its own, smaller limit too.
+pub const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
+
+/// The largest request body of every procedure but the two uploads: the run route's own 8 MiB
+/// (`orch_surface_agui::MAX_BODY_BYTES`, ADR 0121). A call that declares more is refused with a 413
+/// before it is read.
+pub const MAX_CALL_BYTES: usize = 8 * 1024 * 1024;
+
+/// Refuses a call that declares a body over [`MAX_CALL_BYTES`] unless it is an upload (ADR 0133).
+async fn small_calls(request: Request, next: Next) -> Response {
+    let upload = request
+        .uri()
+        .path()
+        .ends_with("/procedure.uploadAttachment")
+        || request.uri().path().ends_with("/procedure.uploadFile");
+    let declared = request
+        .headers()
+        .get(CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<usize>().ok());
+    if !upload && declared.is_some_and(|length| length > MAX_CALL_BYTES) {
+        return (StatusCode::PAYLOAD_TOO_LARGE, "length limit exceeded").into_response();
+    }
+    next.run(request).await
+}
 
 /// The operations behind the identity layer: every procedure of `schema/chat.cstack`.
 pub mod chat {
@@ -111,6 +139,7 @@ pub fn chat_router(internal: Router) -> Router {
         MAX_BODY_BYTES,
     )
     .layer(axum::middleware::map_response(no_store))
+    .layer(axum::middleware::from_fn(small_calls))
 }
 
 /// The router of `schema/public.cstack`, mounted at `/rpc/...` (the composition nests it under

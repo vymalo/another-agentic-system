@@ -2,7 +2,19 @@
 
 The orchestrator application: the thread service (`App`), the durable
 outbox `Dispatcher` and the `InboxWorker` that applies timers and stored
-reports, written against the ports only.
+reports, written against the ports only. Roles, permissions and the `Policy` live in
+[`orch-authz`](../authz/README.md); this crate re-exports them (`orch_app::Policy`, `Permission`, `Requester`, and
+the rest), so the old paths still compile. The background workers (`ScheduleWorker`, `ThreadSweepWorker`,
+`UsageSweepWorker`, `PurgeWorker`) live in [`orch-workers`](../workers/README.md); `App` implements their traits in
+`src/workers.rs` and they no longer exist as `orch_app::` paths.
+People's own MCP servers live in [`orch-user-tools`](../user-tools/README.md). That covers the add, edit, delete and
+authorize logic, `UserToolRefusal` and `ToolServerInfo`. `App` is their `UserToolHost` in `src/user_tools.rs`. It decides
+who holds `tools.user.add` and maps their errors to `AppError`. The types are still re-exported (`orch_app::AddUserToolServer`,
+`UserToolRefusal`, `ToolServerInfo`, and the rest).
+A person's schedules live in [`orch-schedules`](../schedules/README.md). That covers the request types, the timetable
+checks and the make, list, get and delete logic, with the schedules an agent keeps. `App` is its `ScheduleHost` in
+`src/schedules.rs`. It decides the person's rights, fires a schedule into a thread and maps the errors to `AppError`.
+`NewSchedule` and `TimetableInput` are still re-exported.
 
 ## Where it sits
 
@@ -100,9 +112,9 @@ No Cargo features. The crate reads no environment variables; the binary maps
 `INBOX_PARKED_TTL_SECS` and `INBOX_MAX_ATTEMPTS` onto `InboxConfig` (see
 [`orchestrator`](../../bin/orchestrator/README.md)).
 
-**Schedules (issue #414).** `App::create_schedule`, `list_schedules`, `get_schedule` and `delete_schedule` serve the routes. `ScheduleWorker` (started by the binary) calls `App::fire_due_schedules`, which claims each due schedule and calls `App::fire_into_thread`. That is the one place a firing becomes a message, with origin `Origin::Schedule`. The first firing makes the thread. The refusals are `AppError::Schedule` (a 422 with a code) and `AppError::TooManySchedules`. `docs/api/schedules-v1.md` is the contract.
+**Schedules (issue #414).** `App::create_schedule`, `list_schedules`, `get_schedule` and `delete_schedule` serve the routes. `ScheduleWorker` (in [`orch-workers`](../workers/README.md), started by the binary, driving `App` through the `ScheduleFirer` trait) calls `App::fire_due_schedules`, which claims each due schedule and calls `App::fire_into_thread`. That is the one place a firing becomes a message, with origin `Origin::Schedule`. The first firing makes the thread. The refusals are `AppError::Schedule` (a 422 with a code) and `AppError::TooManySchedules`. `docs/api/schedules-v1.md` is the contract.
 
-**Agent-kept schedules.** `NewSchedule` has a `source: Option<ScheduleSource>` field (breaking for callers that build it). With an agent whose live card lists `schedules/v1`, `create_schedule` makes the schedule at the agent and keeps a row (`ScheduleSource::Agent`). List, get and delete go through the agent. `ScheduleWorker` also calls `App::import_agent_firings` every `ScheduleConfig::agent_poll_interval`. That call tells each finished firing to the schedule's thread with `Input::ScheduleFired`, which starts no job. `Inbound` has a new field `agent_firing` (use `..Inbound::default()`). See [schedules](../../../docs/api/schedules-v1.md).
+**Agent-kept schedules.** `NewSchedule` has a `source: Option<ScheduleSource>` field (breaking for callers that build it). With an agent whose live card lists `schedules/v1`, `create_schedule` makes the schedule at the agent and keeps a row (`ScheduleSource::Agent`). List, get and delete go through the agent. `ScheduleWorker` also calls `App::import_agent_firings` every `ScheduleConfig::agent_poll_interval` (of `orch-workers`). That call tells each finished firing to the schedule's thread with `Input::ScheduleFired`, which starts no job. `Inbound` has a new field `agent_firing` (use `..Inbound::default()`). See [schedules](../../../docs/api/schedules-v1.md).
 
 ## See also
 

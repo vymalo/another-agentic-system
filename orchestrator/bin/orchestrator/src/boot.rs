@@ -36,16 +36,17 @@ use anyhow::Context;
 use axum::Router;
 use orch_agent_a2a::{A2aAgentClient, A2aConfig, FileFetch, install_crypto_provider};
 use orch_api::{ApiConfig, SurfaceRoutes};
-use orch_app::{
-    AgentDirectory, App, Dispatcher, DispatcherConfig, InboxWorker, PurgeConfig, PurgeWorker,
-    ScheduleConfig, ScheduleWorker, UsageSweepConfig, UsageSweepWorker,
-};
+use orch_app::{AgentDirectory, App, Dispatcher, DispatcherConfig, InboxWorker};
 use orch_core::BoxError;
 use orch_credential_broker::{RunLeaseBroker, SharedTokens};
 use orch_ports::{
     AgentTransport, CompositeRegistry, FixedRegistry, PortSet, SystemClock, UuidV7Ids,
 };
 use orch_store_postgres::{PgRunBindings, PgStore, PgWakeup};
+use orch_workers::{
+    PurgeConfig, PurgeWorker, ScheduleConfig, ScheduleWorker, ThreadSweepConfig, ThreadSweepWorker,
+    UsageSweepConfig, UsageSweepWorker,
+};
 use secrecy::ExposeSecret as _;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
@@ -1180,7 +1181,7 @@ fn inbox_worker(cfg: &Config, app: &Arc<App<Stack>>) -> Arc<InboxWorker<Stack>> 
 
 /// The worker's purge sweep over `app`: it erases the files of the threads that were deleted and
 /// whose inline purge did not finish (ADR 0043). It runs until its token is cancelled.
-fn purge_worker(cfg: &Config, app: &Arc<App<Stack>>) -> Arc<PurgeWorker<Stack>> {
+fn purge_worker(cfg: &Config, app: &Arc<App<Stack>>) -> Arc<PurgeWorker<App<Stack>>> {
     PurgeWorker::new(
         Arc::clone(app),
         PurgeConfig::default(),
@@ -1191,14 +1192,14 @@ fn purge_worker(cfg: &Config, app: &Arc<App<Stack>>) -> Arc<PurgeWorker<Stack>> 
 /// The worker's usage retention sweep over `app`: it removes the months of the usage ledger older than
 /// `usage.retentionMonths`, once at start and then every hour (ADR 0065). It runs until its token is
 /// cancelled.
-fn usage_sweep_worker(app: &Arc<App<Stack>>) -> Arc<UsageSweepWorker<Stack>> {
+fn usage_sweep_worker(app: &Arc<App<Stack>>) -> Arc<UsageSweepWorker<App<Stack>>> {
     UsageSweepWorker::new(Arc::clone(app), UsageSweepConfig::default())
 }
 
 /// The worker's thread retention sweep over `app`: it erases the threads idle for longer than
 /// `retention.threads.days`, once at start and then every hour.
-fn thread_sweep_worker(app: &Arc<App<Stack>>) -> Arc<orch_app::ThreadSweepWorker<Stack>> {
-    orch_app::ThreadSweepWorker::new(Arc::clone(app), orch_app::ThreadSweepConfig::default())
+fn thread_sweep_worker(app: &Arc<App<Stack>>) -> Arc<ThreadSweepWorker<App<Stack>>> {
+    ThreadSweepWorker::new(Arc::clone(app), ThreadSweepConfig::default())
 }
 
 /// Marks the process as stopping: `/healthz` and `/readyz` turn 503 and open event streams end

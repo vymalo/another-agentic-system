@@ -91,10 +91,6 @@ for tool in curl jq; do
   command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required and was not found" >&2; exit 2; }
 done
 
-api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-}
-
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
 # run_agui AGENT THREAD TEXT: one run (a message) on a new thread, to its end. Prints the HTTP status.
@@ -173,7 +169,7 @@ expect "the parent thread ends done" "$(wait_state "$parent")" "done"
 # A stack without them goes on after 15 s.
 _deadline=$(( $(date +%s) + 15 ))
 while :; do
-  _after=$(api GET "/api/threads/$parent/export" 2>/dev/null |
+  _after=$(export_json "$parent" 2>/dev/null |
     jq -r '[.events[] | select(.kind == "thread_titled" or .kind == "thread_described") | .kind] | unique | length' 2>/dev/null || echo 0)
   if [ "$_after" = 2 ] || [ "$(date +%s)" -ge "$_deadline" ]; then break; fi
   sleep 1
@@ -182,7 +178,7 @@ echo "     the orchestrator's own title and description after the job: $_after o
 # The helper works on after the parent ended: its round reports and closes the session some seconds later.
 _deadline=$(( $(date +%s) + timeout ))
 while :; do
-  api GET "/api/threads/$parent/export" >"$tmp/parent.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/parent.export.json"
+  export_json "$parent" >"$tmp/parent.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/parent.export.json"
   _closed=$(jq -r '[.events[] | select(.kind == "child_session_closed")] | length' "$tmp/parent.export.json" 2>/dev/null || echo 0)
   if [ "$_closed" -ge 1 ] || [ "$(date +%s)" -ge "$_deadline" ]; then break; fi
   sleep 1
@@ -220,7 +216,7 @@ expect "the person's list has exactly one child of the parent, nested under it" 
 expect "the parent is a top-level thread of the list: not nested, no childOf" \
   "$(jq -r --arg p "$parent" '[.[] | select(.id == $p) | "\(.nestedUnder) \(.childOf)"] | first // ""' "$tmp/rail.json")" "null null"
 
-api GET "/api/threads/$child/export" >"$tmp/child.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/child.export.json"
+export_json "$child" >"$tmp/child.export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/child.export.json"
 expect "the child's log is the round: the job nobody sent, the step, the call, the step done, the one state change (the one-shot session closes), the totals, completed, done" \
   "$(jq -r '[.events[] | if .kind == "agent_status" or .kind == "thread_state" then "\(.kind):\(.data.status // .data.state)" else .kind end] | join(",")' "$tmp/child.export.json")" \
   "job_started,agent_step,model_usage,agent_step,child_session_state,model_usage_total,agent_status:completed,thread_state:done"
@@ -314,6 +310,7 @@ expect "the child's stream: its usage frames, the call and the totals, say count
 # =======================================================================================================================
 echo "== a person drives a session: a second parent, a second user"
 email=${PERSON_EMAIL:-child-sessions-person@example.com}
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 curl -s -o /dev/null --max-time 30 -X DELETE "$mock/__admin/requests" || true
 curl -s -o /dev/null --max-time 30 -X POST "$mock/__admin/scenarios/reset" || true
@@ -340,7 +337,7 @@ msgs() {
 }
 
 # export_of THREAD FILE: the thread's log in FILE
-export_of() { api GET "/api/threads/$1/export" >"$2" 2>/dev/null || echo '{"events":[]}' >"$2"; }
+export_of() { export_json "$1" >"$2" 2>/dev/null || echo '{"events":[]}' >"$2"; }
 
 # wait_for_events THREAD KIND COUNT FILE: waits (up to TIMEOUT seconds) until the thread's log holds COUNT events of KIND; the log is in FILE
 wait_for_events() {

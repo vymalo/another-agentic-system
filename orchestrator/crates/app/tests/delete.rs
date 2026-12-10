@@ -15,7 +15,7 @@ use bytes::Bytes;
 use futures::StreamExt as _;
 use orch_app::{
     AgentScope, App, AppConfig, AppError, Dispatcher, ForkAt, ForkRequest, InboxConfig,
-    InboxWorker, LateSource, Permission, Policy, PurgeConfig, PurgeWorker, RoleGrant,
+    InboxWorker, LateSource, Permission, Policy, RoleGrant,
 };
 use orch_core::{Classify, ErrorClass, ForkKind, NotDeletable, ThreadId, ThreadState, Timer};
 use orch_ports::memory::{
@@ -26,6 +26,7 @@ use orch_ports::{
     InboxPayload, InboxStatus, NewInbox, PortSet, Principal, Role, SystemClock, ThreadListing,
     ThreadStore, Topic, Wakeup,
 };
+use orch_workers::{PurgeConfig, PurgeWorker};
 use support::*;
 use tokio_util::sync::CancellationToken;
 

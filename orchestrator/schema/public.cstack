@@ -12,6 +12,7 @@ transport rpc
 
 import "shared/sharing.cstack"
 import "shared/agui.cstack"
+import "shared/files.cstack"
 
 /// Where a browser signs in.
 type BrowserAuth {
@@ -34,5 +35,11 @@ procedure getPublicSharedThreadHistory(token: String, before: Int?, limit: Int?,
 
 // GET /agui/public/shared/{token}/connect
 procedure connectPublicSharedThread(token: String, lastEventId: Int?, mode: ConnectMode?): AguiFrame[]
+  @allow(true)
+  @stream
+
+// GET /api/public/shared/{token}/artifacts/{sha256}[?download=1]: a file of a public thread, only when
+// `sharing.public.files` says so and only one the thread's log names.
+procedure readPublicSharedArtifact(token: String, sha256: String, download: Boolean?): FileFrame[]
   @allow(true)
   @stream

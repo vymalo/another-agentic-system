@@ -39,61 +39,79 @@
 //! ([`Input::ScheduleFired`]). The key `schedule:<id>:<due>` makes a repeat a no-op, so any number
 //! of replicas may poll and a restart replays nothing.
 
-use std::sync::Arc;
-use std::time::Duration;
-
 use orch_core::report;
 use orch_core::schedule::{Due, due};
 use orch_core::{
-    AgentId, AgentTarget, Input, KnownExtension, MAX_SCHEDULES, Origin, Schedule, ScheduleId,
-    ScheduleRefusal, ScheduleSource, ScheduleSpec, ThreadId, Timestamp, Timetable,
+    AgentId, AgentTarget, Input, KnownExtension, Origin, Schedule, ScheduleId, ScheduleRefusal,
+    ScheduleSource, ThreadId, Timestamp,
 };
 use orch_ports::{
-    AgentClient, AgentEndpoint, AgentScheduleError, AgentWhen, Clock, IdGen, Ports, Principal,
-    Role, ScheduleAnswer, ScheduleCall, ScheduleStore, ScheduleStoreError, ScheduledFiring,
-    ThreadStore,
+    AgentClient, AgentEndpoint, AgentRegistry, Clock, IdGen, Ports, Principal, RegistryError, Role,
+    ScheduleStore, ScheduleStoreError, ScheduledFiring, ThreadStore,
 };
-use tokio_util::sync::CancellationToken;
+use orch_schedules::{
+    NewSchedule, ScheduleError, ScheduleHost, ScheduleService, firing_thread, schedule_store_error,
+};
 
 use crate::App;
 use crate::app::{Creation, Inbound, NewThread, validate_text};
-use crate::authz::{Permission, Requester, Resource};
 use crate::error::AppError;
+use orch_authz::{Permission, Requester, Resource};
 
-/// What a person asks a schedule's timetable to be, before it is checked.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TimetableInput {
-    /// A five-field cron expression, in `zone` (`UTC` when the person gave none).
-    Cron {
-        /// The expression.
-        expr: String,
-        /// `UTC` or an IANA zone name.
-        zone: String,
-    },
-    /// One instant, which must be in the future.
-    At(Timestamp),
-}
-
-/// A request to make a schedule.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NewSchedule {
-    /// The agent the prompt is sent to.
-    pub agent: AgentId,
-    /// What is sent, as the person's message.
-    pub prompt: String,
-    /// When.
-    pub timetable: TimetableInput,
-    /// Who keeps the clock, when the person chose. `None`: the agent when its live card lists
-    /// `schedules/v1`, the orchestrator otherwise. `Some(Agent)` of an agent that does not list it
-    /// is refused ([`ScheduleRefusal::AgentSchedulesNotOffered`]), never quietly kept here.
-    pub source: Option<ScheduleSource>,
+impl From<ScheduleError> for AppError {
+    fn from(error: ScheduleError) -> Self {
+        match error {
+            ScheduleError::Refused(refusal) => AppError::Schedule(refusal),
+            ScheduleError::TooMany { limit } => AppError::TooManySchedules { limit },
+            ScheduleError::NotFound => AppError::NotFound,
+            ScheduleError::Store(error) => AppError::Store(error),
+            ScheduleError::Registry { source } => AppError::RegistryUnavailable { source },
+            ScheduleError::Upstream { agent, source } => AppError::upstream(&agent, source),
+            ScheduleError::Internal(detail) => AppError::internal(detail),
+        }
+    }
 }
 
 fn store_err(e: ScheduleStoreError) -> AppError {
-    match e {
-        ScheduleStoreError::TooMany { limit } => AppError::TooManySchedules { limit },
-        ScheduleStoreError::Exists => AppError::internal("a fresh schedule id was already taken"),
-        other => AppError::Store(orch_ports::StoreError::internal(other)),
+    schedule_store_error(e).into()
+}
+
+impl<P: Ports> ScheduleHost for App<P> {
+    type Store = P::Store;
+    type Agents = P::Agents;
+
+    fn schedule_store(&self) -> &P::Store {
+        self.ports().store()
+    }
+
+    fn agent_client(&self) -> &P::Agents {
+        self.ports().agents()
+    }
+
+    fn clock_now(&self) -> Timestamp {
+        self.ports().clock().now()
+    }
+
+    fn new_id_bytes(&self) -> [u8; 16] {
+        *self.ports().ids().new_id().as_bytes()
+    }
+
+    async fn endpoint_of(&self, agent: &AgentId) -> Result<Option<AgentEndpoint>, RegistryError> {
+        self.ports()
+            .registry()
+            .get(&self.canonical_agent(agent))
+            .await
+            .map(|entry| entry.map(|entry| entry.endpoint))
+    }
+
+    fn provisioned_per_person(&self, agent: &AgentId) -> bool {
+        App::provisioned_per_person(self, agent)
+    }
+
+    async fn offers_schedules(&self, endpoint: &AgentEndpoint) -> bool {
+        self.live_card(endpoint)
+            .await
+            .is_some_and(|card| card.offers(KnownExtension::Schedules))
     }
 }
 
@@ -134,175 +152,12 @@ impl<P: Ports> App<P> {
             }
             Err(_) => return Err(ScheduleRefusal::PromptTooLong.into()),
         }
-        let now = self.ports().clock().now();
-        let timetable = match req.timetable {
-            TimetableInput::Cron { expr, zone } => Timetable::cron(&expr, &zone)?,
-            TimetableInput::At(at) => Timetable::at(at, now)?,
-        };
-        let spec = ScheduleSpec {
-            agent,
-            prompt: req.prompt,
-            timetable,
-        };
-        spec.check()?;
         let mut roles: Vec<String> = who.roles().iter().map(|r| r.as_str().to_owned()).collect();
         roles.sort();
-        let id = ScheduleId::from_entropy(*self.ports().ids().new_id().as_bytes());
-        let mut schedule = Schedule {
-            source: ScheduleSource::Orchestrator,
-            id,
-            owner: who.user().clone(),
-            next_due: spec.timetable.first_due(now),
-            spec,
-            created_at: now,
-            last_fired: None,
-            thread: None,
-            remote: None,
-            roles,
-        };
-        let mut at_agent = None;
-        match req.source {
-            Some(ScheduleSource::Orchestrator) => {}
-            Some(ScheduleSource::Agent) => {
-                at_agent = Some(self.make_at_agent(&entry.endpoint, &schedule).await?);
-            }
-            // the agent when it offers, decided on the card of this call: a card that cannot be
-            // read, or that does not list the extension, is a schedule of the orchestrator's
-            None => {
-                let offered = self
-                    .live_card(&entry.endpoint)
-                    .await
-                    .is_some_and(|card| card.offers(KnownExtension::Schedules));
-                if offered {
-                    match self.make_at_agent(&entry.endpoint, &schedule).await {
-                        Ok(record) => at_agent = Some(record),
-                        // the card changed between the two reads: plain, as it was before
-                        Err(AppError::Schedule(ScheduleRefusal::AgentSchedulesNotOffered)) => {}
-                        Err(e) => return Err(e),
-                    }
-                }
-            }
-        }
-        if let Some(record) = &at_agent {
-            schedule.source = ScheduleSource::Agent;
-            schedule.remote = Some(record.id.clone());
-            schedule.next_due = None;
-        }
-        match self.ports().store().insert_schedule(&schedule).await {
-            Ok(()) => {}
-            Err(e) => {
-                // the agent must not keep a schedule that has no row here: it would fire for no one
-                if let Some(record) = &at_agent {
-                    self.unmake_at_agent(&schedule.spec.agent, &entry.endpoint, &record.id)
-                        .await;
-                }
-                return Err(store_err(e));
-            }
-        }
-        if let Some(record) = at_agent {
-            schedule.next_due = record.next;
-            schedule.last_fired = record.last_fired;
-        }
-        Ok(schedule)
-    }
-
-    /// The schedule, made at the agent through `schedules/v1`.
-    async fn make_at_agent(
-        &self,
-        endpoint: &AgentEndpoint,
-        schedule: &Schedule,
-    ) -> Result<orch_ports::AgentScheduleRecord, AppError> {
-        // a person's own agent (provisioned per person) is not the one the registry lists: the
-        // schedule would be made at the wrong agent, so such an agent offers none
-        if self.provisioned_per_person(&schedule.spec.agent) {
-            return Err(ScheduleRefusal::AgentSchedulesNotOffered.into());
-        }
-        // the rows are capped at MAX_SCHEDULES: check before the agent holds one for nothing
-        let held = self
-            .ports()
-            .store()
-            .list_schedules(&schedule.owner, None)
-            .await
-            .map_err(store_err)?
-            .len();
-        if held >= MAX_SCHEDULES {
-            return Err(AppError::TooManySchedules {
-                limit: MAX_SCHEDULES,
-            });
-        }
-        let when = match &schedule.spec.timetable {
-            Timetable::Cron { expr, zone, .. } => AgentWhen::Cron {
-                expr: expr.clone(),
-                zone: zone.clone(),
-            },
-            Timetable::At(at) => AgentWhen::At(*at),
-        };
-        let call = ScheduleCall::Create {
-            when,
-            prompt: schedule.spec.prompt.clone(),
-        };
-        match self.ports().agents().schedule_call(endpoint, call).await {
-            Ok(ScheduleAnswer::Created(record)) => Ok(record),
-            Ok(_) => Err(AppError::upstream(
-                &schedule.spec.agent,
-                orch_ports::AgentError::protocol("a create was answered as something else"),
-            )),
-            Err(e) => Err(agent_schedule_err(&schedule.spec.agent, e)),
-        }
-    }
-
-    /// Best effort: takes back a schedule the agent made and the store would not keep.
-    async fn unmake_at_agent(&self, agent: &AgentId, endpoint: &AgentEndpoint, remote: &str) {
-        let call = ScheduleCall::Delete {
-            id: remote.to_owned(),
-        };
-        if let Err(e) = self.ports().agents().schedule_call(endpoint, call).await {
-            tracing::warn!(
-                agent = %agent,
-                error = %report(&e),
-                "a schedule made at an agent could not be taken back"
-            );
-        }
-    }
-
-    /// Fills the agent's own `next` and `last_fired` into the rows it keeps: one `list` per agent,
-    /// and only the rows of the caller are looked up in the answer. An agent that cannot answer
-    /// leaves its rows as stored (no `next_due`): a listing never fails for it.
-    async fn merge_agent_state(&self, rows: &mut [Schedule]) {
-        let mut agents: Vec<AgentId> = rows
-            .iter()
-            .filter(|s| s.source == ScheduleSource::Agent)
-            .map(|s| s.spec.agent.clone())
-            .collect();
-        agents.sort();
-        agents.dedup();
-        for agent in agents {
-            let Ok(Some(entry)) = self.resolve_agent(&agent).await else {
-                continue;
-            };
-            let listed = match self
-                .ports()
-                .agents()
-                .schedule_call(&entry.endpoint, ScheduleCall::List)
-                .await
-            {
-                Ok(ScheduleAnswer::Listed(listed)) => listed,
-                Ok(_) => continue,
-                Err(e) => {
-                    tracing::warn!(agent = %agent, error = %report(&e), "listing an agent's schedules failed");
-                    continue;
-                }
-            };
-            for row in rows
-                .iter_mut()
-                .filter(|s| s.source == ScheduleSource::Agent && s.spec.agent == agent)
-            {
-                if let Some(record) = listed.iter().find(|r| Some(&r.id) == row.remote.as_ref()) {
-                    row.next_due = record.next;
-                    row.last_fired = record.last_fired.or(row.last_fired);
-                }
-            }
-        }
+        let req = NewSchedule { agent, ..req };
+        Ok(ScheduleService::new(self)
+            .create(who.user(), roles, &entry.endpoint, req)
+            .await?)
     }
 
     /// The person's schedules, optionally those of one agent.
@@ -312,14 +167,9 @@ impl<P: Ports> App<P> {
         agent: Option<&AgentId>,
     ) -> Result<Vec<Schedule>, AppError> {
         let agent = agent.map(|a| self.canonical_agent(a));
-        let mut rows = self
-            .ports()
-            .store()
-            .list_schedules(who.user(), agent.as_ref())
-            .await
-            .map_err(store_err)?;
-        self.merge_agent_state(&mut rows).await;
-        Ok(rows)
+        Ok(ScheduleService::new(self)
+            .list(who.user(), agent.as_ref())
+            .await?)
     }
 
     /// The person's schedule `id`.
@@ -328,17 +178,7 @@ impl<P: Ports> App<P> {
         who: &impl Requester,
         id: &ScheduleId,
     ) -> Result<Schedule, AppError> {
-        let found = self
-            .ports()
-            .store()
-            .get_schedule(who.user(), id)
-            .await
-            .map_err(store_err)?
-            .ok_or(AppError::NotFound)?;
-        let mut rows = [found];
-        self.merge_agent_state(&mut rows).await;
-        let [found] = rows;
-        Ok(found)
+        Ok(ScheduleService::new(self).get(who.user(), id).await?)
     }
 
     /// Deletes the person's schedule. Its thread and the firings in it stay: they are a conversation.
@@ -352,44 +192,7 @@ impl<P: Ports> App<P> {
         who: &impl Requester,
         id: &ScheduleId,
     ) -> Result<(), AppError> {
-        let row = self
-            .ports()
-            .store()
-            .get_schedule(who.user(), id)
-            .await
-            .map_err(store_err)?
-            .ok_or(AppError::NotFound)?;
-        match (row.source, &row.remote) {
-            (ScheduleSource::Orchestrator, _) => {}
-            (ScheduleSource::Agent, remote) => {
-                let remote = remote.clone().ok_or_else(|| {
-                    AppError::internal("a schedule of an agent has no id at the agent")
-                })?;
-                let entry = self
-                    .resolve_agent(&row.spec.agent)
-                    .await?
-                    .ok_or(ScheduleRefusal::UnknownAgent)?;
-                match self
-                    .ports()
-                    .agents()
-                    .schedule_call(&entry.endpoint, ScheduleCall::Delete { id: remote })
-                    .await
-                {
-                    Ok(_) | Err(AgentScheduleError::Refused(_)) => {}
-                    Err(e) => return Err(agent_schedule_err(&row.spec.agent, e)),
-                }
-            }
-        }
-        match self
-            .ports()
-            .store()
-            .delete_schedule(who.user(), id)
-            .await
-            .map_err(store_err)?
-        {
-            true => Ok(()),
-            false => Err(AppError::NotFound),
-        }
+        Ok(ScheduleService::new(self).delete(who.user(), id).await?)
     }
 
     /// Fires what is due at `now`, at most `limit` schedules. Returns how many it fired.
@@ -495,41 +298,13 @@ impl<P: Ports> App<P> {
     }
 }
 
-/// What a failed call to an agent's schedules is to the person.
-fn agent_schedule_err(agent: &AgentId, e: AgentScheduleError) -> AppError {
-    match e {
-        AgentScheduleError::NotOffered => ScheduleRefusal::AgentSchedulesNotOffered.into(),
-        // the agent's own words are not repeated: they may echo the prompt
-        AgentScheduleError::Refused(_) => ScheduleRefusal::AgentRefused.into(),
-        AgentScheduleError::AtCap(_) => AppError::TooManySchedules {
-            limit: MAX_SCHEDULES,
-        },
-        AgentScheduleError::Malformed { detail } => {
-            AppError::upstream(agent, orch_ports::AgentError::protocol(detail))
-        }
-        AgentScheduleError::Agent(e) => AppError::upstream(agent, e),
-        other => AppError::upstream(agent, orch_ports::AgentError::protocol(other.to_string())),
-    }
-}
-
-/// The id of the thread an agent's schedule tells its firings to: a function of the schedule's id,
-/// so that replicas that find the first firing together make **one** thread.
-fn firing_thread(id: &ScheduleId) -> ThreadId {
-    let n = id.as_str().bytes().skip(2).fold(0u128, |n, b| {
-        n * 36 + u128::from(char::from(b).to_digit(36).unwrap_or(0))
-    });
-    ThreadId(uuid::Uuid::from_u128(
-        0x5c4e_d01e_0000_4000_8000_0000_0000_0000 | n,
-    ))
-}
-
 impl<P: Ports> App<P> {
     /// Reads the firings the agents left as tasks, and tells each finished one to its schedule's
     /// thread (`source: "agent"`). Returns how many it recorded.
     ///
     /// Bounded: at most `rows` schedules, and per agent one card read and a few pages of
     /// `ListTasks` (`since` and later, newest first). A firing older than `since` is not read: the
-    /// window is [`ScheduleConfig::agent_lookback`], so an orchestrator that was down longer loses
+    /// window is `ScheduleConfig::agent_lookback` of `orch-workers`, so an orchestrator that was down longer loses
     /// the firings before the window. An agent that cannot be read this pass is read again the next.
     pub async fn import_agent_firings(&self, since: Timestamp, rows: u32) -> usize {
         let kept = match self.ports().store().agent_schedules(rows).await {
@@ -643,93 +418,6 @@ impl<P: Ports> App<P> {
             Creation::Exists => {
                 self.apply(thread, input, Some(key), None, None).await?;
                 Ok(true)
-            }
-        }
-    }
-}
-
-/// The tunables of the schedule worker.
-#[derive(Debug, Clone)]
-pub struct ScheduleConfig {
-    /// How long the worker waits between passes when nothing was due.
-    pub poll_interval: Duration,
-    /// Schedules fired in one pass.
-    pub batch: u32,
-    /// How often the worker reads the agents' firings (`source: "agent"`): each read is a card
-    /// and a few pages of `ListTasks` per agent that keeps a schedule.
-    pub agent_poll_interval: Duration,
-    /// How far back a read looks for firings. A firing older than this, left unread because the
-    /// orchestrator was down that long, is lost to the thread (the agent still ran it).
-    pub agent_lookback: Duration,
-    /// The most agent-kept schedules one read considers.
-    pub agent_rows: u32,
-}
-
-impl Default for ScheduleConfig {
-    fn default() -> Self {
-        ScheduleConfig {
-            poll_interval: Duration::from_secs(5),
-            batch: 32,
-            agent_poll_interval: Duration::from_secs(30),
-            agent_lookback: Duration::from_secs(24 * 3600),
-            agent_rows: 500,
-        }
-    }
-}
-
-/// Fires the due schedules, over and over, until it is told to stop. Stateless: the due time is a
-/// column, so any number of replicas may run it and a restart loses nothing.
-pub struct ScheduleWorker<P: Ports> {
-    app: Arc<App<P>>,
-    cfg: ScheduleConfig,
-    /// When the agents' firings were last read by this process: a pacing of its own reads, never
-    /// state (a replica that restarts reads at once, and a repeat is a no-op by its key).
-    last_agent_read: tokio::sync::Mutex<Option<std::time::Instant>>,
-}
-
-impl<P: Ports> ScheduleWorker<P> {
-    /// A worker over `app`.
-    pub fn new(app: Arc<App<P>>, cfg: ScheduleConfig) -> Arc<Self> {
-        Arc::new(ScheduleWorker {
-            app,
-            cfg,
-            last_agent_read: tokio::sync::Mutex::new(None),
-        })
-    }
-
-    /// One pass: fires what is due now. Returns how many it fired. Tests call it to step the worker.
-    pub async fn tick(&self) -> usize {
-        let now = self.app.ports().clock().now();
-        let fired = self.app.fire_due_schedules(now, self.cfg.batch).await;
-        let read_agents = {
-            let mut last = self.last_agent_read.lock().await;
-            let due = last.is_none_or(|at| at.elapsed() >= self.cfg.agent_poll_interval);
-            if due {
-                *last = Some(std::time::Instant::now());
-            }
-            due
-        };
-        if read_agents {
-            let lookback = jiff::SignedDuration::try_from(self.cfg.agent_lookback)
-                .unwrap_or(jiff::SignedDuration::from_hours(24));
-            let since = now.checked_sub(lookback).unwrap_or(now);
-            self.app
-                .import_agent_firings(since, self.cfg.agent_rows)
-                .await;
-        }
-        fired
-    }
-
-    /// Runs until `shutdown` is cancelled. A restart looks at once: what came due while the process
-    /// was away fires once, late.
-    pub async fn run(self: Arc<Self>, shutdown: CancellationToken) {
-        while !shutdown.is_cancelled() {
-            if self.tick().await >= self.cfg.batch as usize {
-                continue;
-            }
-            tokio::select! {
-                () = shutdown.cancelled() => break,
-                () = tokio::time::sleep(self.cfg.poll_interval) => {}
             }
         }
     }

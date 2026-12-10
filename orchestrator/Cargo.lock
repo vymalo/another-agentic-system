@@ -2093,9 +2093,9 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "ecdsa"
-version = "0.17.0"
+version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0681a4fc24c767085329728d8dfba959af91228aa4610cca4f8ce317ba46ae0"
+checksum = "b31635845eb6b8be1cc614f7362b617641f5cac177e88da15cc759461c832d53"
 dependencies = [
  "der 0.8.3",
  "digest 0.11.3",
@@ -3796,6 +3796,7 @@ dependencies = [
  "orch-artifacts-fs",
  "orch-auth-header",
  "orch-auth-jwt",
+ "orch-authz",
  "orch-cell",
  "orch-chat-kit",
  "orch-core",
@@ -3830,16 +3831,21 @@ dependencies = [
 name = "orch-app"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "base64 0.22.1",
  "bytes",
  "futures",
  "hmac 0.12.1",
  "jiff 0.2.37",
  "jsonschema",
+ "orch-authz",
  "orch-cell",
  "orch-core",
  "orch-ports",
+ "orch-schedules",
  "orch-thread-token",
+ "orch-user-tools",
+ "orch-workers",
  "proptest",
  "secrecy",
  "serde",
@@ -3948,6 +3954,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "orch-authz"
+version = "0.1.0"
+dependencies = [
+ "orch-core",
+ "orch-ports",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "orch-cell"
 version = "0.1.0"
 dependencies = [
@@ -4040,6 +4056,7 @@ dependencies = [
  "orch-artifacts-fs",
  "orch-artifacts-s3",
  "orch-auth-header",
+ "orch-authz",
  "orch-cell",
  "orch-core",
  "orch-pooler-e2e",
@@ -4195,7 +4212,6 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "orch-sdk",
- "reqwest",
  "serde_json",
  "tokio",
 ]
@@ -4318,6 +4334,17 @@ dependencies = [
  "tokio",
  "tower",
  "tracing",
+]
+
+[[package]]
+name = "orch-schedules"
+version = "0.1.0"
+dependencies = [
+ "orch-core",
+ "orch-ports",
+ "thiserror",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -4479,6 +4506,7 @@ dependencies = [
  "orch-api",
  "orch-app",
  "orch-auth-header",
+ "orch-authz",
  "orch-cell",
  "orch-core",
  "orch-ports",
@@ -4647,6 +4675,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "orch-user-tools"
+version = "0.1.0"
+dependencies = [
+ "orch-cell",
+ "orch-core",
+ "orch-ports",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "orch-window"
 version = "0.1.0"
 dependencies = [
@@ -4659,6 +4699,20 @@ dependencies = [
  "tokio",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "orch-workers"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures",
+ "jiff 0.2.37",
+ "orch-core",
+ "orch-ports",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
@@ -4711,6 +4765,7 @@ dependencies = [
  "orch-thread-token",
  "orch-tools-mcp",
  "orch-window",
+ "orch-workers",
  "rcgen",
  "reqwest",
  "rustls",

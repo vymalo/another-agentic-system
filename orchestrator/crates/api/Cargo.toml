@@ -12,6 +12,7 @@ readme = "README.md"
 orch-cell.workspace = true
 orch-core.workspace = true
 orch-app.workspace = true
+orch-authz.workspace = true
 orch-ports.workspace = true
 orch-prompt-envelope.workspace = true
 orch-rpc.workspace = true
@@ -43,7 +44,8 @@ orch-leaf = { workspace = true, features = ["testkit"] }
 orch-surface-agui.workspace = true
 orch-chat-kit.workspace = true
 orch-log-filter.workspace = true
-# The generated client, against the real router over a loopback listener (`tests/sdk_parity.rs`).
+# The generated client, against the real router over a loopback listener (`tests/sdk_parity.rs`,
+# `tests/sdk_files.rs`).
 orch-sdk.workspace = true
 async-trait.workspace = true
 orch-agui-proto = { workspace = true, features = ["compact"] }

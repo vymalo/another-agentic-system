@@ -56,19 +56,22 @@ describe("a request to the orchestrator in browser mode", () => {
   it("carries Authorization: DPoP and a proof of its method, its URL without the query, and the token's hash", async () => {
     await signInAs(page, ALICE);
     const api = orchestrator();
-    const res = await authenticatedFetch(new Request(URL_OF("/api/threads?limit=5#x")), api.send);
+    const res = await authenticatedFetch(
+      new Request(URL_OF("/rpc/procedure.listThreads?limit=5#x")),
+      api.send,
+    );
     expect(res.status).toBe(200);
     expect(api.seen).toHaveLength(1);
     const claims = claimsOfProof(api.seen[0]?.proof ?? "");
-    expect(claims.htu).toBe(URL_OF("/api/threads"));
+    expect(claims.htu).toBe(URL_OF("/rpc/procedure.listThreads"));
     expect(claims.htm).toBe("GET");
   });
 
   it("is signed anew every time: a proof is never sent twice", async () => {
     await signInAs(page, ALICE);
     const api = orchestrator();
-    await authenticatedFetch(new Request(URL_OF("/api/threads")), api.send);
-    await authenticatedFetch(new Request(URL_OF("/api/threads")), api.send);
+    await authenticatedFetch(new Request(URL_OF("/rpc/procedure.listThreads")), api.send);
+    await authenticatedFetch(new Request(URL_OF("/rpc/procedure.listThreads")), api.send);
     expect(new Set(api.seen.map((s) => s.proof)).size).toBe(2);
   });
 
@@ -111,7 +114,7 @@ describe("a request to the orchestrator in browser mode", () => {
       .session.toCollection()
       .modify({ expiresAt: Date.now() + 5_000 });
     const api = orchestrator();
-    await authenticatedFetch(new Request(URL_OF("/api/me")), api.send);
+    await authenticatedFetch(new Request(URL_OF("/rpc/procedure.getMe")), api.send);
     expect(page.issuer.grants()).toBe(2);
     expect(api.seen[0]?.token).not.toBe(before);
   });
@@ -146,7 +149,7 @@ describe("a request to the orchestrator in browser mode", () => {
           headers: { "WWW-Authenticate": 'DPoP error="invalid_token"' },
         }),
     );
-    const res = await authenticatedFetch(new Request(URL_OF("/api/me")), api.send);
+    const res = await authenticatedFetch(new Request(URL_OF("/rpc/procedure.getMe")), api.send);
     expect(res.status).toBe(401);
     expect(lastRejectedToken()).toBe(api.seen[0]?.token);
     // the next token is a new one, though the old one has time left
@@ -159,7 +162,7 @@ describe("a request to the orchestrator in browser mode", () => {
     await authDb().session.toCollection().modify({ expiresAt: 0 });
     page.issuer.revokeAll();
     const api = orchestrator();
-    const res = await authenticatedFetch(new Request(URL_OF("/api/me")), api.send);
+    const res = await authenticatedFetch(new Request(URL_OF("/rpc/procedure.getMe")), api.send);
     expect(res.status).toBe(401);
     expect(res.headers.get("WWW-Authenticate")).toContain("invalid_token");
     expect(api.seen).toHaveLength(0);
@@ -169,7 +172,9 @@ describe("a request to the orchestrator in browser mode", () => {
     resetSignInNeed();
     const api = orchestrator();
     const outcome = await Promise.race([
-      authenticatedFetch(new Request(URL_OF("/api/me")), api.send).then(() => "answered"),
+      authenticatedFetch(new Request(URL_OF("/rpc/procedure.getMe")), api.send).then(
+        () => "answered",
+      ),
       new Promise((resolve) => setTimeout(() => resolve("waiting"), 100)),
     ]);
     expect(outcome).toBe("waiting");
@@ -182,7 +187,10 @@ describe("a request to the orchestrator in browser mode", () => {
 describe("the public routes and the readers of a share link", () => {
   it("never carry a token and never open IndexedDB", async () => {
     const api = orchestrator(() => new Response("{}", { status: 200 }));
-    for (const path of ["/api/public/shared/abc", "/agui/public/shared/abc/connect"]) {
+    for (const path of [
+      "/public/rpc/procedure.getPublicSharedThread",
+      "/public/rpc/procedure.connectPublicSharedThread",
+    ]) {
       await authenticatedFetch(new Request(URL_OF(path)), api.send);
       await readerFetch(new Request(URL_OF(path)), api.send);
     }
@@ -193,7 +201,7 @@ describe("the public routes and the readers of a share link", () => {
 
   it("answer the signed-in route 401 with nothing sent, and nothing created, for a reader who never signed in", async () => {
     const api = orchestrator();
-    const res = await readerFetch(new Request(URL_OF("/api/shared/abc")), api.send);
+    const res = await readerFetch(new Request(URL_OF("/rpc/procedure.getSharedThread")), api.send);
     expect(res.status).toBe(401);
     expect(api.seen).toHaveLength(0);
     expect(await indexedDB.databases()).toEqual([]);
@@ -203,7 +211,7 @@ describe("the public routes and the readers of a share link", () => {
   it("use the stored session of a reader who is signed in", async () => {
     await signInAs(page, ALICE);
     const api = orchestrator();
-    const res = await readerFetch(new Request(URL_OF("/api/shared/abc")), api.send);
+    const res = await readerFetch(new Request(URL_OF("/rpc/procedure.getSharedThread")), api.send);
     expect(res.status).toBe(200);
     expect(api.seen[0]?.token).not.toBe("");
   });
@@ -214,7 +222,7 @@ describe("a deployment with no sign-in of its own (edge mode)", () => {
     const { setBrowserAuth } = await import("./config");
     setBrowserAuth(null);
     const api = orchestrator(() => new Response("{}", { status: 200 }));
-    await authenticatedFetch(new Request(URL_OF("/api/me")), api.send);
+    await authenticatedFetch(new Request(URL_OF("/rpc/procedure.getMe")), api.send);
     expect(api.seen[0]).toMatchObject({ token: "", proof: "" });
     expect(await indexedDB.databases()).toEqual([]);
   });

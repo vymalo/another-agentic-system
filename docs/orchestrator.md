@@ -17,7 +17,7 @@ Slack, GitHub, webhooks, and more. The way to get that without rewriting the cor
 - In the middle sits one **pure** function: `(state, input) → (next state, commands)`.
 
 Adding a protocol means adding an adapter crate. The state machine does not
-change.
+change. The crates are listed in [core and edge](architecture/05-orchestrator-crates.md) and [adapters](architecture/05-orchestrator-adapters.md).
 
 ## Event flow
 

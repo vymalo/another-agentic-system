@@ -101,6 +101,8 @@ const PRIMITIVES: Record<string, (v: unknown) => boolean> = {
   Int: (v) => typeof v === "number" && Number.isInteger(v),
   Boolean: (v) => typeof v === "boolean",
   Json: (v) => v !== undefined,
+  // a byte string under CBOR, an array of integers under JSON
+  Bytes: (v) => v instanceof Uint8Array || Array.isArray(v),
 };
 
 /** What is wrong with `value` as `ref`, one line each (empty: it is right). */

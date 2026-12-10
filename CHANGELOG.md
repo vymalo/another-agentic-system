@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.33.0](https://github.com/vymalo/another-agentic-system/compare/v0.32.0...v0.33.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** GET /api/threads/{id}/export, the artifact download routes, POST /api/threads/{id}/attachments and /api/files/* are gone. Clients call the procedures of the same names (CBOR for an upload).
+
+### Features
+
+* **api:** the orchestrator serves no REST: the export, the files and the downloads are CrateStack procedures (ADR 0133) ([81553b7](https://github.com/vymalo/another-agentic-system/commit/81553b7bad7d9ca3b1f56345c0763cbe025fa490))
+
+
+### Bug Fixes
+
+* ecdsa 0.17.1 (0.17.0 yanked) and a distroless digest with the fixed libc6 ([#948](https://github.com/vymalo/another-agentic-system/issues/948)) ([36c1339](https://github.com/vymalo/another-agentic-system/commit/36c1339e3a21c16b591a68b50ec3a4c33604103a))
+
+
+### Refactoring
+
+* **app:** split App's single impl into files by concern ([#946](https://github.com/vymalo/another-agentic-system/issues/946)) ([a549d25](https://github.com/vymalo/another-agentic-system/commit/a549d25ee57b5a3b59dfcdda70dfbc64b1ac3494))
+* **authz:** the authorization model is its own crate orch-authz ([#949](https://github.com/vymalo/another-agentic-system/issues/949)) ([708f515](https://github.com/vymalo/another-agentic-system/commit/708f515bc1424eb13a79d822159ea105e53cc6af))
+
+
+### Documentation
+
+* container and component views of the orchestrator crates ([#943](https://github.com/vymalo/another-agentic-system/issues/943)) ([ac3694d](https://github.com/vymalo/another-agentic-system/commit/ac3694dcb8de540306a837a05d2c87a5b9cb50c4))
+
+
+### Build System
+
+* unblock the release, with ecdsa 0.17.1 and a distroless base with libc6 deb13u6 ([#947](https://github.com/vymalo/another-agentic-system/issues/947)) ([de5d417](https://github.com/vymalo/another-agentic-system/commit/de5d417d241746cd7b20d85fe5b32ea46fef36f2))
+
+
+### Continuous Integration
+
+* **orchestrator:** nextest and a partitioned pooler; fix the race and the test it exposed ([#945](https://github.com/vymalo/another-agentic-system/issues/945)) ([675af8c](https://github.com/vymalo/another-agentic-system/commit/675af8cd571d3e7ac44dc18aa61c39d717d186a4))
+
+
+### Chores
+
+* **deploy:** bump web to sha-81553b7 ([c4036da](https://github.com/vymalo/another-agentic-system/commit/c4036da1b5e29106b12c74aa59da30d84f643974))
+
 ## [0.32.0](https://github.com/vymalo/another-agentic-system/compare/v0.31.0...v0.32.0) (2026-12-09)
 
 

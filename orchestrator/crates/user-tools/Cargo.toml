@@ -1,0 +1,23 @@
+[package]
+name = "orch-user-tools"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "People's own MCP servers: request and edit types, validation, the credential and OAuth authorization flow, written against a narrow host trait the application implements."
+readme = "README.md"
+
+[dependencies]
+orch-cell.workspace = true
+orch-core.workspace = true
+orch-ports.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "macros", "rt"] }
+
+[lints]
+workspace = true

@@ -44,6 +44,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$here/auth-header.sh" "$email")
 model=${MOCK_MODEL_URL:-http://127.0.0.1:${MOCK_MODEL_PORT:-8094}}
 model=${model%/}
@@ -69,10 +70,6 @@ trap 'rm -rf "$tmp"' EXIT
 for tool in curl jq; do
   command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required and was not found" >&2; exit 2; }
 done
-
-api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-}
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { echo 'uuid: python3 is missing, so this is a v4 id and recent will not be creation order' >&2; cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
@@ -183,7 +180,7 @@ expect "the fifth ends with the screenshot, shared as a file of the browser's ru
   "$(jq -r '.[4].messages[-1].content | tostring | test("^Shared browser_screenshot-[0-9a-f]{8}[.]png ")' "$tmp/browse.json")" "true"
 
 echo "== the chat thread's log (the export)"
-api GET "/api/threads/$thread/export" >"$tmp/export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/export.json"
+export_json "$thread" >"$tmp/export.json" 2>/dev/null || echo '{"events":[]}' >"$tmp/export.json"
 expect "no ask_started: the chat asked its own sub-agent, not the orchestrator" \
   "$(jq -r '[.events[] | select(.kind == "ask_started")] | length' "$tmp/export.json")" "0"
 # adam-rs ADR 0089 slice C4: a remote subagent's round shares no file, so nothing of the browser's run reaches the chat's thread.

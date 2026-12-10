@@ -10,7 +10,7 @@ mod support;
 
 use std::collections::BTreeSet;
 
-use orch_app::{AgentScope, Permission, Policy, RoleGrant};
+use orch_authz::{AgentScope, Permission, Policy, RoleGrant};
 use orch_core::UserId;
 use orch_ports::Role;
 use rmcp::model::{GetPromptRequestParams, Prompt};

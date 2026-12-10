@@ -47,6 +47,18 @@
 #   rpc_error_detail [FILE]            the detail alone: what the old Problem's `detail` said
 #   rpc_run_to_end THREAD FILE TIMEOUT read a run to its end (see below)
 #   rpc_args ARGS                      the JSON object ARGS write, on stdout
+#   rpc_file FILE [OPTIONS] PROC [ARGS]  a file procedure (exportThread, readArtifact, readSharedArtifact, readPublicSharedArtifact,
+#                                      readFile: a `@stream` of `FileFrame`, ADR 0133). The file's bytes go to FILE (nothing is written
+#                                      when no file came), the first item (the `head`, the `redirect` or the error) in the file RPC_HEAD
+#                                      names, and the status the old route would have answered on stdout (see below)
+#   rpc_cat [OPTIONS] PROC [ARGS]      the same, with the bytes on stdout; status 1 and "rpc: ..." on stderr when no file came (the error
+#                                      item is on stdout, as `curl --fail-with-body` did)
+#   export_json THREAD [OPTIONS]       the export of a thread: the JSON document on stdout (`api GET /api/threads/{id}/export` was this)
+#   read_artifact THREAD SHA [OPTIONS] the bytes of a kept file of a thread on stdout (`GET /api/threads/{id}/artifacts/{sha}`)
+#   read_shared_artifact TOKEN SHA [OPTIONS]   and `GET /api/shared/{token}/artifacts/{sha}`
+#   read_public_artifact TOKEN SHA [OPTIONS]   and `GET /api/public/shared/{token}/artifacts/{sha}` (no identity: -p is implied)
+#   rpc_head_field NAME [FILE]         one member of the head in FILE (stdin when none), as the header of the old route said it:
+#                                      mediaType, contentDisposition, cacheControl, etag, size, location; empty when it has none
 #
 # OPTIONS, before the procedure: `-a LINE` adds one more header line (repeat it for more); `-H LINE` sends LINE (`Authorization: Bearer ...`) instead of the script's `id_header`, as another
 # person; `-p` calls the public schema (rpc_public is `rpc -p`); `-t SECONDS` bounds this call. Give `-H` after `-p` to send a line
@@ -75,8 +87,19 @@
 #     the run drops the ones it holds, or a check that counts a run's frames counts the opening twice. The newer
 #     `STATE_SNAPSHOT` stays: it is the state now.
 #
-# Plain HTTP stays for what is no procedure: /healthz, /readyz, the OAuth callback, `GET /api/threads/{id}/export` (dev/export-thread.sh),
-# the three artifact downloads and `POST /api/threads/{id}/attachments`; a script sends those with curl and `id_header`.
+# A file is a procedure too (ADR 0133). It leaves as a stream of `FileFrame` items and a script asks for the answer as JSON, which
+# writes the whole sequence as one array: a `head` (`mediaType`, `contentDisposition`, `cacheControl`, `etag`, `size`: what the headers
+# of the old route said), the `data` pieces (`Bytes` is an array of integers in JSON), or one `redirect` (`location`, `cacheControl`).
+# `rpc_file` reassembles the bytes (it needs python3 for that) and prints, as `curl -w '%{http_code}'` of the old route did:
+#   200   a head and every byte of it came (when the head has a `size`, the bytes are that many)
+#   302   a redirect: the presigned URL is `location` of the head
+#   the status of the refusal: the HTTP status when it is not 2xx, else the one of the error item's `code` (not_found 404,
+#         invalid_argument and bad_request 400, permission_denied 403, unauthenticated 401, conflict 409, failed_precondition 412,
+#         resource_exhausted 429, unavailable 503; any other code 500)
+#   broken  a stream that holds a head and then an error item, or fewer bytes than its `size`: not a complete file
+# The old route's Problem `code` of a refusal is `rpc_error_code "$RPC_HEAD"`. An upload (`uploadAttachment`, `uploadFile`) needs CBOR, as
+# JSON cannot write a byte string: no script of this directory uploads. Plain HTTP stays for what is no procedure: /healthz, /readyz and
+# the OAuth callback; a script sends those with curl and `id_header`.
 #
 # Needs curl and jq. POSIX sh; source it, do not run it. The names it defines start with `rpc` or `_rpc`.
 
@@ -172,7 +195,7 @@ EOF_RPC_EXTRA
   esac
   _rr_rc=0
   case $_rr_mode in
-    http)
+    http | file)
       if [ -n "${RPC_BODY:-}" ]; then cat "$_rr_file" >"$RPC_BODY" 2>/dev/null || true; fi
       printf '%s' "$RPC_STATUS"
       ;;
@@ -361,4 +384,106 @@ rpc_run_to_end() {
   if [ "$_rt_reopened" = 1 ]; then
     _rpc_compact "$_rt_file"
   fi
+}
+
+# rpc_file FILE [OPTIONS] PROC [ARGS]: see the top of this file. Always returns 0: the status it prints is the answer.
+rpc_file() {
+  _rf_out=$1
+  shift
+  : >"$_rf_out" # no stale bytes of an earlier call stay when this one brings no file
+  _rf_raw=$(mktemp)
+  _rf_status=$(RPC_BODY=$_rf_raw _rpc_run file "$@") || true
+  _rf_head=${RPC_HEAD:-}
+  unset RPC_HEAD
+  [ -n "$_rf_status" ] || _rf_status=000
+  RPC_STATUS=$_rf_status
+  # What kind the first item is: head, redirect, or an error (an item with no `kind`), and the status that says it.
+  _rf_first=$(jq -c 'if type == "array" then (.[0] // {}) else . end | del(.data)' "$_rf_raw" 2>/dev/null || echo '{}')
+  [ -n "$_rf_first" ] || _rf_first='{}'
+  [ -z "$_rf_head" ] || printf '%s\n' "$_rf_first" >"$_rf_head"
+  _rf_kind=$(printf '%s' "$_rf_first" | jq -r '.kind // "error"' 2>/dev/null || echo error)
+  case $_rf_status:$_rf_kind in
+    2??:head)
+      if _rf_bytes "$_rf_raw" "$_rf_out"; then
+        _rf_size=$(printf '%s' "$_rf_first" | jq -r '.size // empty')
+        _rf_got=$(jq '[.[] | select(.kind == "data") | (.data // [])[]] | length' "$_rf_raw")
+        if [ -n "$_rf_size" ] && [ "$_rf_got" != "$_rf_size" ]; then
+          echo "rpc: ${*:-} gave $_rf_got bytes, its head says $_rf_size" >&2
+          _rf_status=broken
+        else
+          _rf_status=200
+        fi
+      else
+        _rf_status=broken
+      fi
+      ;;
+    2??:redirect) _rf_status=302 ;;
+    2??:*)
+      # a 200 whose first item is no head: the refusal before the file opened
+      _rf_status=$(printf '%s' "$_rf_first" | jq -r '
+        {unauthenticated: 401, permission_denied: 403, forbidden: 403, not_found: 404, conflict: 409, aborted: 409,
+         failed_precondition: 412, resource_exhausted: 429, too_many_requests: 429, unavailable: 503, invalid_argument: 400,
+         bad_request: 400}[.code // ""] // 500' 2>/dev/null || echo 500)
+      ;;
+  esac
+  rm -f "$_rf_raw"
+  printf '%s' "$_rf_status"
+}
+
+# _rf_bytes RAW OUT: the bytes of the `data` items of RAW (an array of FileFrame items) into OUT. Fails when an item is an error
+# (a stream that broke after its head), or when there is no head first.
+_rf_bytes() {
+  jq -e 'type == "array" and .[0].kind == "head" and all(.[]; type == "object" and (.kind | IN("head", "data")))' "$1" >/dev/null 2>&1 || return 1
+  jq -c '[.[] | select(.kind == "data") | (.data // [])[]]' "$1" |
+    python3 -I -c 'import sys, json; sys.stdout.buffer.write(bytes(json.load(sys.stdin)))' >"$2"
+}
+
+# rpc_cat [OPTIONS] PROC [ARGS]: see the top of this file.
+rpc_cat() {
+  _rc_tmp=$(mktemp -d)
+  _rc_head=$_rc_tmp/head
+  _rc_code=$(RPC_HEAD=$_rc_head rpc_file "$_rc_tmp/file" "$@") || true
+  _rc_rc=0
+  case $_rc_code in
+    200) cat "$_rc_tmp/file" ;;
+    *)
+      cat "$_rc_head" 2>/dev/null || true
+      echo "rpc: ${*:-} gave no file: $_rc_code $(head -c 300 "$_rc_head" 2>/dev/null)" >&2
+      _rc_rc=1
+      ;;
+  esac
+  rm -rf "$_rc_tmp"
+  return "$_rc_rc"
+}
+
+# rpc_head_field NAME [FILE]
+rpc_head_field() {
+  jq -r --arg n "$1" '.[$n] // empty' "${2:--}" 2>/dev/null || true
+}
+
+export_json() { # export_json THREAD [OPTIONS]
+  _ej_thread=${1:?export_json: no thread}
+  shift
+  rpc_cat "$@" exportThread threadId="$_ej_thread"
+}
+
+read_artifact() { # read_artifact THREAD SHA [OPTIONS]
+  _ra_thread=${1:?read_artifact: no thread}
+  _ra_sha=${2:?read_artifact: no hash}
+  shift 2
+  rpc_cat "$@" readArtifact threadId="$_ra_thread" sha256="$_ra_sha"
+}
+
+read_shared_artifact() { # read_shared_artifact TOKEN SHA [OPTIONS]
+  _rs_token=${1:?read_shared_artifact: no token}
+  _rs_sha=${2:?read_shared_artifact: no hash}
+  shift 2
+  rpc_cat "$@" readSharedArtifact token="$_rs_token" sha256="$_rs_sha"
+}
+
+read_public_artifact() { # read_public_artifact TOKEN SHA [OPTIONS]
+  _rp_token=${1:?read_public_artifact: no token}
+  _rp_sha=${2:?read_public_artifact: no hash}
+  shift 2
+  rpc_cat -p "$@" readPublicSharedArtifact token="$_rp_token" sha256="$_rp_sha"
 }

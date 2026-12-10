@@ -116,6 +116,8 @@ const sidebar = [
       page("architecture/01-introduction-and-goals"),
       page("architecture/03-context-and-scope"),
       page("architecture/05-building-block-view"),
+      page("architecture/05-orchestrator-crates"),
+      page("architecture/05-orchestrator-adapters"),
       page("architecture/06-runtime-view"),
       page("architecture/07-deployment-view"),
       page("orchestrator", "Orchestrator"),

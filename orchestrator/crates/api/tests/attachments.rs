@@ -6,7 +6,7 @@
 //! The rules this file pins, each in the orchestrator and not in a client (ADR 0067, rule 1):
 //!
 //! - the size is checked **before anything is stored**: a body over `artifacts.maxFileBytes` (10
-//!   MiB by default) is a `413` and the store's `put` is never called (the counting store below is
+//!   MiB by default) is refused (a `too_large` of the status class `invalid_argument`, a 400: a procedure keeps no 413) and the store's `put` is never called (the counting store below is
 //!   how that is a count and not a hope), and the very same body is kept when the deployment
 //!   allows it, so the test can tell a limit that works from one that refuses everything;
 //! - the store is addressed by the content's hash, so the same bytes sent twice are one object
@@ -328,7 +328,7 @@ async fn a_body_over_the_limit_is_refused_before_anything_is_stored() {
         )
         .await;
 
-    assert_eq!(resp.status, 413, "{}", String::from_utf8_lossy(&resp.body));
+    assert_eq!(resp.status, 400, "{}", String::from_utf8_lossy(&resp.body));
     let (code, problem) = resp.problem();
     assert_eq!(code, "too_large", "{problem}");
     assert_eq!(
@@ -355,7 +355,7 @@ async fn a_deployment_may_lower_the_ceiling_and_never_raise_it() {
             eleven_mib(),
         )
         .await;
-    assert_eq!(over.status, 413, "{}", String::from_utf8_lossy(&over.body));
+    assert_eq!(over.status, 400, "{}", String::from_utf8_lossy(&over.body));
     assert_eq!(h.bucket.objects(), 0);
 
     let exact = h
@@ -369,7 +369,7 @@ async fn a_deployment_may_lower_the_ceiling_and_never_raise_it() {
         .await;
     assert_eq!(
         exact.status,
-        201,
+        200,
         "{}",
         String::from_utf8_lossy(&exact.body)
     );
@@ -391,9 +391,10 @@ async fn the_same_bytes_are_one_object_and_the_answer_is_its_hash() {
             PNG.to_vec(),
         )
         .await;
+    // a success is 200: the REST statuses 201 and 202 are not part of the procedure's contract
     assert_eq!(
         first.status,
-        201,
+        200,
         "{}",
         String::from_utf8_lossy(&first.body)
     );
@@ -413,10 +414,6 @@ async fn the_same_bytes_are_one_object_and_the_answer_is_its_hash() {
         format!("/api/threads/{thread}/artifacts/{sha}"),
         "the client reads it where every file of a thread is read"
     );
-    assert_eq!(
-        first.header("location"),
-        format!("/api/threads/{thread}/artifacts/{sha}")
-    );
     let key = ArtifactKey::new(thread, hex(&sha));
     assert!(h.bucket.contains(&key));
 
@@ -430,7 +427,7 @@ async fn the_same_bytes_are_one_object_and_the_answer_is_its_hash() {
             PNG.to_vec(),
         )
         .await;
-    assert_eq!(second.status, 201);
+    assert_eq!(second.status, 200);
     assert_eq!(second.json()["sha256"], sha.as_str());
     assert_eq!(h.bucket.objects(), 1, "the content's hash is the key");
     assert_eq!(
@@ -495,7 +492,7 @@ async fn only_the_owner_writes_it_and_only_the_owner_reads_it() {
             b"mine".to_vec(),
         )
         .await;
-    assert_eq!(kept.status, 201);
+    assert_eq!(kept.status, 200);
     let sha = kept.json()["sha256"].as_str().unwrap().to_owned();
     let path = format!("/api/threads/{thread}/artifacts/{sha}");
 
@@ -544,7 +541,7 @@ async fn an_empty_body_and_a_type_that_cannot_be_read_are_refused() {
             thread,
             Some("alice"),
             Some("text/plain"),
-            Some("attachment; filename=\"a\\\"b"),
+            Some("attachment; filename=\" . \""),
             b"x".to_vec(),
         )
         .await;
@@ -562,9 +559,8 @@ fn the_contract_page_exists_and_is_indexed() {
     let page = std::fs::read_to_string(format!("{root}/attachments.md"))
         .expect("docs/api/attachments.md is the contract of this route");
     for member in [
-        "POST /api/threads/{threadId}/attachments",
+        "uploadAttachment",
         "10 MiB",
-        "413",
         "too_large",
         "Content-Disposition",
         "artifact store",

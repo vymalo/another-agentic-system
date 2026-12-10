@@ -6,8 +6,8 @@ chat API **only** this way since 0.18, a hard cutover.
 
 | Module | Schema | Mounted at | Behind |
 |---|---|---|---|
-| `orch_rpc::chat` | `schema/chat.cstack`, 44 procedures | `/rpc/procedure.<name>` | the identity layer |
-| `orch_rpc::public` | `schema/public.cstack`, 4 procedures | `/public/rpc/procedure.<name>` | the public routes' rate limit, no identity |
+| `orch_rpc::chat` | `schema/chat.cstack`, 56 procedures | `/rpc/procedure.<name>` | the identity layer |
+| `orch_rpc::public` | `schema/public.cstack`, 5 procedures | `/public/rpc/procedure.<name>` | the public routes' rate limit, no identity |
 
 ## Where it sits
 
@@ -22,12 +22,13 @@ It depends on [`orch-ports`](../ports/README.md) (the `Principal` it carries) an
 
 Each procedure is a **forwarder**. It turns its arguments back into the request that a handler of the HTTP edge serves. It sends that request to `internal` with `tower::ServiceExt::oneshot`. It turns the answer back into the output.
 
-One table per schema (`CHAT`, `PUBLIC`, in `src/registry.rs`) is the whole mapping, with a row per procedure. A row gives the verb and path of the handler, where `{placeholders}` are arguments of that name. It says which optional arguments are query parameters. It says which are headers: `promptUserSignature` is `Prompt-User-Signature` and `lastEventId` is `Last-Event-ID`. It says whether the argument `body` is the JSON body. A `macro_rules!` writes the 48 methods of the generated `ProcedureRegistry` from it.
+One table per schema (`CHAT`, `PUBLIC`, in `src/registry.rs`) is the whole mapping, with a row per procedure. A row gives the verb and path of the handler, where `{placeholders}` are arguments of that name. It says which optional arguments are query parameters. It says which are headers: `promptUserSignature` is `Prompt-User-Signature` and `lastEventId` is `Last-Event-ID`. It says whether the argument `body` is the JSON body. A `macro_rules!` writes the 61 methods of the generated `ProcedureRegistry` from it.
 
 - **The request.** Path values are escaped as one segment. The query holds the arguments that are not `null`. The body is `args.body` with every `null` object member dropped, at any depth. CrateStack writes an absent optional as `null`, and several REST bodies refuse it. The body is sent as `application/json`.
 - **The caller.** `ChatAuth` reads the `Principal` that the identity layer put in the request's extensions. It carries it in the `CratestackContext`. The one claim `id`, which the schema's `auth Caller` names, is what `@allow(auth() != null)` tests. The whole principal is JSON in the extension `orch.principal`. The forwarder puts it back in the extensions of the request to `internal`, which is the router **in front of** the identity layer. A call with no principal is `Unauthorized`. `PublicAuth` is nobody.
 - **The answer.** A 2xx JSON body is the output: `{}` for a 202 or a 204, and a JSON array for a list. A non-2xx Problem is the error of the same status class. 400 and 413 are `BadRequest`, and 401 and 403 are refusals. 404, 406, 409, 412 (and 426), 415, 422 (`Validation`), 429, 503 and 504 have their own. A 5xx is `Internal`. The Problem's `code` leads the message as `<code>: <detail>`, and is in `details.code` of a 401 or a 403. The Problem's other members are the `details` of the error, whatever the status: `at`, `offset`, `question`, `rule`, `offered`, `limit`, `inUse`, `max`, `reason` and `minClientVersion`. CrateStack 0.23.1 carries them (`CratestackError::with_details`). An error that a stream carries before its first frame has no details.
 - **The streams.** `runAgent` and the three connects ask the handler for `application/cbor-seq` (ADR 0118, `agui/1`). They decode its body incrementally (`orch_agui_proto::compact::Decoder`) and yield each item as it arrives. `[1, id, event]` is `AguiFrame{kind: event}`, `[2, seq]` is `{kind: cursor}` and `[6]` is `{kind: keepalive}`. CrateStack answers a stream before its first item. A refusal from the handler (a 404, a 409, a 422) is therefore the stream's one item. That item is an error with the code and the message. The HTTP status is 200.
+- **Files** (ADR 0133). `exportThread`, `readArtifact`, `readSharedArtifact`, `readFile` and `readPublicSharedArtifact` answer a stream of `FileFrame`. The handler's answer is read as it comes. Its headers (`Content-Type`, `Content-Disposition`, `Cache-Control`, `ETag`, `Content-Length`) become the `head` item. Then come `data` items of at most 256 KiB (`forward::MAX_PIECE_BYTES`). A `3xx` with a `Location` is one `redirect` item. A refusal is the first and only item, as for the AG-UI streams. `uploadAttachment` and `uploadFile` take the argument `data` (`Bytes`) as the raw body of the request. `mediaType` becomes its `Content-Type`, and `filename` the `filename` of its `Content-Disposition`. `Route::upload` and `Route::file` mark these procedures. The file never becomes a JSON value, which keeps a 10 MiB file out of a 10-million-member array. The body of `/rpc` is at most `MAX_BODY_BYTES` (16 MiB), because a file is sent as CBOR.
 - **Headers.** Every answer of the signed-in schema is `Cache-Control: private, no-store` and `X-Robots-Tag: noindex, nofollow`. A stream adds `no-transform` and `X-Accel-Buffering: no`.
 
 ## What the old route had that a procedure does not
@@ -43,7 +44,7 @@ One table per schema (`CHAT`, `PUBLIC`, in `src/registry.rs`) is the whole mappi
 
 `orch_rpc::testing::Client` has the shape of `reqwest::Client`. It sends the calls of the old REST and AG-UI routes as the procedure calls that replaced them. It reads the table of this crate the other way round. It answers as the old route did. A success is `200` with an absent member left out. An error is a Problem. A stream is the SSE that the AG-UI route sent.
 
-The tests of `orch-api` and `orch-surface-agui` use it, so they keep their words and prove their behaviour through `/rpc`. A path that is no procedure's (the export, a download, a path that was removed) is sent as it is. The feature is never enabled in a build.
+The tests of `orch-api` and `orch-surface-agui` use it, so they keep their words and prove their behaviour through `/rpc`. A path that is no procedure's (a path that was removed) is sent as it is. An upload goes as CBOR. A file comes back as the route answered it. That is `200` with the bytes and the head's headers, or `302` with `Location` for a redirect. The feature is never enabled in a build.
 
 ## Tests
 

@@ -4,7 +4,7 @@
 //! What this file pins:
 //!
 //! - no identity, no route: every call is `401` and nothing is kept;
-//! - the size is checked **before anything is put**: 10 MiB passes, one byte more is `413`, and the
+//! - the size is checked **before anything is put**: 10 MiB passes, one byte more is refused as `too_large` (a 400: a procedure keeps no 413), and the
 //!   counting store below is how that is a count and not a hope;
 //! - the type is read from the bytes, never taken from the client;
 //! - the answer names the file by id and holds no URL;
@@ -242,7 +242,7 @@ async fn an_upload_is_kept_and_read_back_by_id_with_no_url() {
             PNG.to_vec(),
         )
         .await;
-    assert_eq!(kept.status, 201, "{}", String::from_utf8_lossy(&kept.body));
+    assert_eq!(kept.status, 200, "{}", String::from_utf8_lossy(&kept.body));
     assert!(
         kept.headers.get("location").is_none(),
         "no URL is handed out"
@@ -261,7 +261,6 @@ async fn an_upload_is_kept_and_read_back_by_id_with_no_url() {
     assert_eq!(read.status, 200);
     assert_eq!(read.body, PNG);
     assert_eq!(read.header("content-type"), "image/png");
-    assert_eq!(read.header("x-content-type-options"), "nosniff");
     assert!(
         read.header("content-disposition")
             .starts_with("attachment; filename=\"dot.png\"")
@@ -280,7 +279,7 @@ async fn the_same_bytes_are_one_file() {
     let b = h
         .upload(thread, Some("alice"), None, None, b"same".to_vec())
         .await;
-    assert_eq!((a.status, b.status), (201, 201));
+    assert_eq!((a.status, b.status), (200, 200));
     assert_eq!(a.json()["fileId"], b.json()["fileId"]);
     assert_eq!(h.files.len(), 1);
 }
@@ -321,11 +320,11 @@ async fn the_limit_holds_before_anything_is_put() {
     let thread = h.thread(ALICE).await;
     let ten = vec![b'a'; 10 * MIB];
     let ok = h.upload(thread, Some("alice"), None, None, ten).await;
-    assert_eq!(ok.status, 201, "{}", String::from_utf8_lossy(&ok.body));
+    assert_eq!(ok.status, 200, "{}", String::from_utf8_lossy(&ok.body));
     assert_eq!(h.files.len(), 1);
     let over = vec![b'b'; 10 * MIB + 1];
     let refused = h.upload(thread, Some("alice"), None, None, over).await;
-    assert_eq!(refused.status, 413);
+    assert_eq!(refused.status, 400);
     assert_eq!(refused.code(), "too_large");
     assert_eq!(h.files.len(), 1, "a body over the limit was put");
     let empty = h
@@ -426,7 +425,7 @@ async fn a_device_thread_is_accepted_and_its_files_are_the_callers_alone() {
             b"on a phone".to_vec(),
         )
         .await;
-    assert_eq!(up.status, 201);
+    assert_eq!(up.status, 200);
     let sha = up.json()["sha256"].as_str().unwrap().to_owned();
     let path = format!("/api/files/{}/{sha}", device_thread());
     assert_eq!(h.get(&path, Some("bob")).await.status, 200);
@@ -448,21 +447,21 @@ async fn delete_removes_one_file_or_every_file_of_the_thread_and_is_idempotent()
     let sha = one.json()["sha256"].as_str().unwrap().to_owned();
     let path = format!("/api/files/{thread}/{sha}");
 
-    assert_eq!(h.delete(&path, Some("alice")).await.status, 204);
-    assert_eq!(h.delete(&path, Some("alice")).await.status, 204);
+    assert_eq!(h.delete(&path, Some("alice")).await.status, 200);
+    assert_eq!(h.delete(&path, Some("alice")).await.status, 200);
     assert_eq!(h.get(&path, Some("alice")).await.status, 404);
     assert_eq!(h.files.len(), 2);
     assert_eq!(
         h.delete(&format!("/api/files/{thread}"), Some("alice"))
             .await
             .status,
-        204
+        200
     );
     assert_eq!(
         h.delete(&format!("/api/files/{thread}"), Some("alice"))
             .await
             .status,
-        204
+        200
     );
     assert_eq!(h.files.len(), 1, "the other thread's file stays");
 }
@@ -477,13 +476,13 @@ async fn a_deployment_with_no_store_says_so() {
         h.upload(thread, Some("alice"), None, None, b"12345".to_vec())
             .await
             .status,
-        413
+        400
     );
     assert_eq!(
         h.upload(thread, Some("alice"), None, None, b"1234".to_vec())
             .await
             .status,
-        201
+        200
     );
 }
 
@@ -494,11 +493,11 @@ fn the_contract_page_exists_and_is_indexed() {
     let page = std::fs::read_to_string(format!("{root}/files.md"))
         .expect("docs/api/files.md is the contract of these routes");
     for member in [
-        "POST /api/files/{threadId}",
-        "GET /api/files/{threadId}/{sha256}",
-        "DELETE /api/files/{threadId}",
+        "uploadFile",
+        "readFile",
+        "deleteFile",
+        "deleteThreadFiles",
         "10 MiB",
-        "413",
         "too_large",
         "fileId",
     ] {

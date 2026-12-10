@@ -5,7 +5,7 @@
 //! store transaction ([`ThreadStore::delete_threads`]): the log, the outbox, the binding, the
 //! watches and the share go with the rows, the thread's timers with them, and one purge row is
 //! written per thread. Then it erases the files ([`ArtifactStore::delete_prefix`]) and finishes the
-//! purge row; when that fails the row stays and [`PurgeWorker`](crate::PurgeWorker) finishes it. The
+//! purge row; when that fails the row stays and `PurgeWorker` of `orch-workers` finishes it. The
 //! log goes before the files, so nothing can reference a file that is missing, and a crash
 //! between the two leaves files that a purge row finishes.
 //!

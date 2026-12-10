@@ -24,7 +24,11 @@ test.describe("catalog version 6: code and files", () => {
     page,
   }) => {
     const hosts = new Set<string>();
-    page.on("request", (r) => hosts.add(new URL(r.url()).host));
+    const files: string[] = [];
+    page.on("request", (r) => {
+      hosts.add(new URL(r.url()).host);
+      if (r.url().includes("procedure.read")) files.push(r.url());
+    });
 
     await startThread(page, "components-code please", "Reviewer");
     const drawn = ui(page);
@@ -55,8 +59,14 @@ test.describe("catalog version 6: code and files", () => {
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
     await expect(drawn.getByRole("list", { name: "Checks" })).toContainText("2 passed");
 
-    const download = drawn.getByRole("link", { name: "Download notes.txt" });
-    await expect(download).toHaveAttribute("href", /\/artifacts\/[0-9a-f]{64}\?download=1$/);
+    // the download is a button that reads the file through the API (ADR 0133) and saves it under its name: no link holds it
+    const download = drawn.getByRole("button", { name: "Download notes.txt" });
+    await expect(download).toBeVisible();
+    expect(await page.locator('[src*="/artifacts/"], [href*="/artifacts/"]').count()).toBe(0);
+    const [saved] = await Promise.all([page.waitForEvent("download"), download.click()]);
+    expect(saved.suggestedFilename()).toBe("notes.txt");
+    expect(files.filter((u) => !/\/rpc\/procedure\.readArtifact$/.test(u))).toEqual([]);
+    expect(files.length).toBeGreaterThan(0);
 
     // the page talks to its own origin only: its API is behind the same server
     expect([...hosts].filter((h) => h !== new URL(page.url()).host)).toEqual([]);

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { allCalls, badge, conversation, resetDb, startThread, threadId } from "./helpers";
+import { allCalls, badge, conversation, exportOf, resetDb, startThread, threadId } from "./helpers";
 
 /**
  * The Choices component and the UI catalog (ADR 0023) end to end: the web sends its catalog with
@@ -115,9 +115,7 @@ test("the catalog goes to the agent once, the Choices is drawn under it, and the
   expect(executions[1]?.inlineCatalogs).toEqual([]);
 
   // the log holds the catalog once, first: it is in the thread's export, attributed to the person
-  const res = await page.request.get(`/api/threads/${threadId(page)}/export`);
-  expect(res.status()).toBe(200);
-  const { events } = (await res.json()) as {
+  const { events } = (await exportOf(page.request, threadId(page))) as {
     events: { kind: string; actor: { type: string }; data: Record<string, unknown> }[];
   };
   expect(events.filter((e) => e.kind === "ui_catalog")).toHaveLength(1);

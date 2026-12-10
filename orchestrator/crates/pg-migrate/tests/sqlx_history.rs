@@ -128,10 +128,19 @@ struct Db {
     name: String,
     admin: tokio_postgres::Config,
     config: tokio_postgres::Config,
+    /// The session that holds this database's lock until the test ends (`OWNED`).
+    _owner: tokio_postgres::Client,
 }
 
 /// The prefix of this suite's databases; the process's id follows it.
 const PREFIX: &str = "pgmigrate_compat_";
+
+/// The session lock a test holds on its database's name while it uses it. nextest runs each test in
+/// a process of its own and several at once, so a database of another process may be in use: the
+/// cleanup drops only those whose lock it can take, which a process that ended no longer holds.
+const OWNED: &str = "SELECT pg_advisory_lock(hashtext($1), hashtext($2))";
+const UNOWNED: &str = "SELECT pg_try_advisory_lock(hashtext($1), hashtext($2))";
+const RELEASE: &str = "SELECT pg_advisory_unlock(hashtext($1), hashtext($2))";
 
 impl Db {
     async fn new() -> Option<Self> {
@@ -140,6 +149,9 @@ impl Db {
         let pid = std::process::id();
         let name = format!("{PREFIX}{pid}_{}", N.fetch_add(1, Ordering::SeqCst));
         let admin: tokio_postgres::Config = url.parse().unwrap();
+        // The lock comes before the database, so a cleanup that sees the database sees it owned.
+        let owner = connect(&admin).await;
+        owner.execute(OWNED, &[&PREFIX, &name]).await.unwrap();
         let conn = connect(&admin).await;
         // What an earlier run of another process left (it was killed before it dropped them).
         let stale: Vec<String> = conn
@@ -154,9 +166,18 @@ impl Db {
             .map(|row| row.get(0))
             .collect();
         for old in stale {
+            let free: bool = conn
+                .query_one(UNOWNED, &[&PREFIX, &old])
+                .await
+                .unwrap()
+                .get(0);
+            if !free {
+                continue; // a test running in another process still uses it
+            }
             let _ = conn
                 .batch_execute(&format!("DROP DATABASE IF EXISTS {old} WITH (FORCE)"))
                 .await;
+            conn.execute(RELEASE, &[&PREFIX, &old]).await.unwrap();
         }
         conn.batch_execute(&format!("CREATE DATABASE {name}"))
             .await
@@ -167,6 +188,7 @@ impl Db {
             name,
             admin,
             config,
+            _owner: owner,
         })
     }
 

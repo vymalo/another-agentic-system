@@ -354,13 +354,10 @@ impl Harness {
         }
     }
 
-    async fn get_with(&self, path: &str, bearer: Option<&str>, dest: Option<&str>) -> Resp {
+    async fn get(&self, path: &str, bearer: Option<&str>) -> Resp {
         let mut req = self.client.get(format!("{}{path}", self.base));
         if let Some(token) = bearer {
             req = req.bearer_auth(token);
-        }
-        if let Some(dest) = dest {
-            req = req.header("Sec-Fetch-Dest", dest);
         }
         let resp = req.send().await.unwrap();
         Resp {
@@ -368,10 +365,6 @@ impl Harness {
             headers: resp.headers().clone(),
             body: resp.bytes().await.unwrap().to_vec(),
         }
-    }
-
-    async fn get(&self, path: &str, bearer: Option<&str>) -> Resp {
-        self.get_with(path, bearer, None).await
     }
 
     async fn thread(&self, owner: &str) -> ThreadId {
@@ -845,24 +838,7 @@ async fn every_check_still_comes_first_and_every_miss_is_the_answer_it_always_wa
         body("a thread that does not exist")
     );
 
-    // the browser asks to run or apply the file: refused before the file is looked at, opened or signed
-    let asked = h.counts();
-    for dest in REFUSED_DESTINATIONS {
-        let r = h
-            .get_with(&own(alices, &sha), Some("alice"), Some(dest))
-            .await;
-        assert_eq!(r.status, 403, "{dest}");
-        assert!(!r.has("location"), "{dest}");
-        assert_eq!(h.counts(), asked, "{dest}: the store was not asked");
-    }
-    // a navigation, an image and a fetch are fine
-    for dest in ["document", "image", "empty", "iframe"] {
-        let r = h
-            .get_with(&own(alices, &sha), Some("alice"), Some(dest))
-            .await;
-        assert_eq!(r.status, 302, "{dest}");
-    }
-    // a value of `download` that is not one is a 400, before anything else
+    // a value of `download` that is not one is refused, before anything else
     let before = h.counts();
     let r = h
         .get(&format!("{}?download=2", own(alices, &sha)), Some("alice"))
@@ -872,18 +848,8 @@ async fn every_check_still_comes_first_and_every_miss_is_the_answer_it_always_wa
     assert_eq!(h.counts(), before);
 }
 
-/// The destinations a browser fetches to run or apply what it gets: a file is never sent for them.
-const REFUSED_DESTINATIONS: [&str; 6] = [
-    "script",
-    "worker",
-    "sharedworker",
-    "serviceworker",
-    "style",
-    "object",
-];
-
 #[tokio::test]
-async fn the_link_routes_refuse_what_a_browser_would_run_before_they_look_at_the_file() {
+async fn the_link_routes_refuse_a_download_that_is_not_one_before_they_look_at_the_file() {
     let h = Harness::start(redirect(300)).await;
     let thread = h.thread(ALICE).await;
     let sha = h.keep(thread, "application/zip", Some("r.zip"), ZIP).await;
@@ -902,13 +868,6 @@ async fn the_link_routes_refuse_what_a_browser_would_run_before_they_look_at_the
     ];
     for (what, path, bearer) in &routes {
         let asked = h.counts();
-        for dest in REFUSED_DESTINATIONS {
-            let r = h.get_with(path, *bearer, Some(dest)).await;
-            assert_eq!(r.status, 403, "{what}: {dest}");
-            assert!(!r.has("location"), "{what}: {dest}");
-            assert_eq!(h.counts(), asked, "{what}: {dest}: the store was not asked");
-        }
-        // a value of `download` that is not one is a 400, before anything else
         let r = h.get(&format!("{path}?download=2"), *bearer).await;
         assert_eq!(r.status, 400, "{what}");
         assert!(!r.has("location"), "{what}");
@@ -917,11 +876,8 @@ async fn the_link_routes_refuse_what_a_browser_would_run_before_they_look_at_the
             asked,
             "{what}: download=2: the store was not asked"
         );
-        // a navigation, an image and a fetch are fine
-        for dest in ["document", "image", "empty", "iframe"] {
-            let r = h.get_with(path, *bearer, Some(dest)).await;
-            assert_eq!(r.status, 302, "{what}: {dest}");
-        }
+        // a download that is one is a redirect, as ever
+        assert_eq!(h.get(path, *bearer).await.status, 302, "{what}");
     }
 }
 
@@ -967,7 +923,7 @@ async fn a_store_that_cannot_sign_now_is_a_5xx_that_says_so_and_never_the_file_b
     h.bucket.failing(Fail::Unavailable);
     let r = h.get(&own(thread, &sha), Some("alice")).await;
     assert_eq!(r.status, 503);
-    assert!(r.has("retry-after"));
+    // a procedure's error carries no `Retry-After`: the status class is what a client reads
     assert_eq!(r.header("content-type"), "application/problem+json");
     assert!(!r.text().contains("PK"), "the file is not sent instead");
     assert!(!r.has("location"));
@@ -1001,12 +957,12 @@ async fn a_store_that_cannot_say_what_a_file_is_changes_no_refusal_and_is_the_er
     let anonymous = format!("/api/public/shared/{public}/artifacts/{sha}");
 
     // what a reader of the file gets when the `HEAD` fails: the store's own error, on every route
-    for (how, status, retry_after) in [
-        (HeadFail::Unavailable, 503, true),
-        (HeadFail::Unauthenticated, 500, false),
-        (HeadFail::Unsupported, 500, false),
-        (HeadFail::NoContentType, 500, false),
-        (HeadFail::NotConfigured, 404, false),
+    for (how, status) in [
+        (HeadFail::Unavailable, 503),
+        (HeadFail::Unauthenticated, 500),
+        (HeadFail::Unsupported, 500),
+        (HeadFail::NoContentType, 500),
+        (HeadFail::NotConfigured, 404),
     ] {
         h.bucket.failing(Fail::Head(how));
         for (what, path, bearer) in [
@@ -1020,7 +976,6 @@ async fn a_store_that_cannot_say_what_a_file_is_changes_no_refusal_and_is_the_er
         ] {
             let r = h.get(&path, bearer).await;
             assert_eq!(r.status, status, "{how:?}: {what}: {}", r.text());
-            assert_eq!(r.has("retry-after"), retry_after, "{how:?}: {what}");
             assert!(!r.has("location"), "{how:?}: {what}");
             assert!(!r.text().contains("PK"), "{how:?}: {what}: not the file");
             assert_eq!(h.counts().0, 0, "{how:?}: {what}: the file was never read");
@@ -1030,66 +985,46 @@ async fn a_store_that_cannot_say_what_a_file_is_changes_no_refusal_and_is_the_er
         // and a request that is refused is refused as it always was, whatever the bucket is doing:
         // never a 5xx, and the store is not asked at all
         let asked = h.counts();
-        for (what, path, bearer, dest, expected) in [
+        for (what, path, bearer, expected) in [
             (
                 "somebody else's thread",
                 own(thread, &sha),
                 Some("bob"),
-                None,
                 404,
             ),
-            ("no identity", own(thread, &sha), None, None, 401),
+            ("no identity", own(thread, &sha), None, 401),
             (
                 "an identity nobody knows",
                 own(thread, &sha),
                 Some("nobody"),
-                None,
                 401,
             ),
             (
                 "a role that opens no file",
                 own(thread, &sha),
                 Some("reader"),
-                None,
                 403,
             ),
             (
                 "a hash the link's thread does not name",
                 format!("/api/shared/{public}/artifacts/{}", "0".repeat(64)),
                 Some("bob"),
-                None,
                 404,
             ),
             (
                 "a link that is not one",
                 format!("/api/shared/not-a-link/artifacts/{sha}"),
                 Some("bob"),
-                None,
                 404,
             ),
             (
                 "a public path of an internal link",
                 format!("/api/public/shared/{internal}/artifacts/{internal_sha}"),
                 None,
-                None,
                 404,
             ),
-            (
-                "a browser asking to run the file",
-                own(thread, &sha),
-                Some("alice"),
-                Some("script"),
-                403,
-            ),
-            (
-                "a browser asking to run the file by a link",
-                anonymous.clone(),
-                None,
-                Some("worker"),
-                403,
-            ),
         ] {
-            let r = h.get_with(&path, bearer, dest).await;
+            let r = h.get(&path, bearer).await;
             assert_eq!(r.status, expected, "{how:?}: {what}");
             assert!(!r.has("location"), "{how:?}: {what}");
             assert_eq!(

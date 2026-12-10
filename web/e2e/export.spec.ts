@@ -47,7 +47,7 @@ test("Export JSON downloads the thread as thread-<id>.json", async ({ page }) =>
 test("a failed export says so and keeps the page usable", async ({ page }) => {
   await startThread(page, "echo hello");
   await expect(badge(page)).toHaveText("Done");
-  await page.route("**/api/threads/*/export", (route) =>
+  await page.route("**/rpc/procedure.exportThread", (route) =>
     route.fulfill({
       status: 503,
       contentType: "application/problem+json",

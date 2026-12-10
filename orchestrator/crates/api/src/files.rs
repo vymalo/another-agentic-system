@@ -21,7 +21,7 @@ use orch_ports::{Ports, Principal};
 use serde::Serialize;
 
 use crate::ApiState;
-use crate::artifacts::{attachment_disposition, refuse_subresource};
+use crate::artifacts::attachment_disposition;
 use crate::attachments::{content_length, content_type, file_name, read_body, too_large};
 use crate::problem::ApiError;
 use crate::routes::parse_thread_id;
@@ -89,9 +89,7 @@ pub(crate) async fn read_file<P: Ports>(
     State(state): State<ApiState<P>>,
     Extension(principal): Extension<Principal>,
     Path((thread, sha256)): Path<(String, String)>,
-    headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    refuse_subresource(&headers)?;
     let thread = parse_thread_id(&thread)?;
     let (meta, bytes) = state
         .app

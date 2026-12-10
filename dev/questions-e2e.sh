@@ -40,6 +40,7 @@ set -eu
 base=${BASE_URL:-http://127.0.0.1:${EDGE_PORT:-8080}}
 base=${base%/}
 email=${AUTH_EMAIL:-dev@example.com}
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 openai=${MOCK_OPENAI_URL:-http://127.0.0.1:${MOCK_OPENAI_PORT:-8091}}
 openai=${openai%/}
@@ -56,10 +57,6 @@ finish() {
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-
-api() { # api METHOD PATH: the body on stdout, non-zero when the status is not 2xx (the resource API)
-  curl --fail-with-body -sS --max-time 60 -X "$1" "$base$2" -H "$id_header"
-}
 
 uuid() { python3 -c 'import os,time;m=time.time_ns()//1000000;print("%08x-%04x-7%03x-%04x-%012x"%(m>>16,m&65535,int.from_bytes(os.urandom(2),"big")&4095,32768|int.from_bytes(os.urandom(2),"big")&16383,int.from_bytes(os.urandom(6),"big")))' 2>/dev/null || { cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-F' 'a-f'; }; }
 
@@ -238,7 +235,7 @@ for word in Postgres Keycloak Compose; do
     *) bad "run 3: the coder's next words do not quote $word" ;;
   esac
 done
-if api GET "/api/threads/$thread/export" > "$tmp/export.json" 2>"$tmp/err"; then
+if export_json "$thread" > "$tmp/export.json" 2>"$tmp/err"; then
   asked=$(jq -r '[.events[] | select(.kind == "questions_asked")] | length' "$tmp/export.json")
   answered=$(jq -c '[.events[] | select(.kind == "questions_answered") | .data] | first // {}' "$tmp/export.json")
   if [ "$asked" = 1 ]; then ok "run 3: the log holds one questions_asked"; else bad "run 3: the log holds $asked questions_asked, want one"; fi
@@ -248,7 +245,7 @@ if api GET "/api/threads/$thread/export" > "$tmp/export.json" 2>"$tmp/err"; then
     bad "run 3: questions_answered is $answered"
   fi
 else
-  bad "run 3: GET /api/threads/$thread/export: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/export.json")"
+  bad "run 3: exportThread $thread: $(head -c 300 "$tmp/err") $(head -c 300 "$tmp/export.json")"
 fi
 reqs=$(requests)
 errors=$(printf '%s' "$reqs" | jq -r '[.[] | select(.status != 200)] | length')

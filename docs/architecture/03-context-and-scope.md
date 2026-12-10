@@ -48,8 +48,10 @@ The chat's user-facing protocol is **AG-UI 1.0**, a pure projection of the event
 served as **CrateStack RPC** ([ADR 0125](09-architecture-decisions.md)): `/rpc/procedure.<name>` behind the identity layer
 (`schema/chat.cstack`). `/public/rpc/procedure.<name>` is behind the public routes' rate limit, with no identity
 (`schema/public.cstack`). Both speak CBOR or JSON, with compact keys for a client that offers them. The four AG-UI streams (`runAgent`
-and the three connects) are `application/cbor-seq` streams of frames. What stays a plain route is what is not a call. That is
-the probes and metrics, the OAuth callback, the client metadata, the thread export and the file downloads. Each inbound surface (AG-UI, later
+and the three connects) are `application/cbor-seq` streams of frames. Since 0.33 the export, the files and the downloads are procedures too
+([ADR 0133](09-architecture-decisions.md)). A file is a stream of `FileFrame`, and an upload is the argument `data`. What stays a plain
+route is what is not a call. That is the probes and metrics, the OAuth callback, the client metadata, the API catalogue, the webhooks
+and `/mcp`. Each inbound surface (AG-UI, later
 A2A) is an adapter crate behind a Cargo feature, and which ones are mounted is configuration
 (`ORCH_SURFACES`, default `agui`). **Built:**
 

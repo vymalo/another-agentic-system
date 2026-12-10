@@ -1,5 +1,6 @@
+import { type FileRead, readFile } from "@/features/chat/lib/file-access";
 import { markdownFilename, threadToMarkdown } from "@/features/chat/lib/thread-markdown";
-import { apiFetch, problemMessage } from "@/lib/api/client";
+import { apiFiles } from "@/lib/api/client";
 import type { ThreadExport } from "@/lib/api/types";
 
 export type ThreadExportFile = { blob: Blob; filename: string };
@@ -25,23 +26,15 @@ export function webRevision(): string | undefined {
 }
 
 /**
- * `GET /api/threads/{id}/export` (plain HTTP, not a procedure: ADR 0125) with the app's session and DPoP proofs, like every
- * other call of the app: it asks as `revision` says the web is, and answers the response or throws an `Error` with the
- * words of the server's refusal.
+ * The export, read through the app's session and DPoP proofs like every other call of the app (`exportThread`, ADR
+ * 0133): it asks as `revision` says the web is, and answers the file or throws an `Error` with the words of the server's
+ * refusal.
  */
-async function getExport(threadId: string): Promise<Response> {
+async function readExport(threadId: string): Promise<FileRead> {
   const revision = webRevision();
-  const res = await apiFetch(`/api/threads/${encodeURIComponent(threadId)}/export`, {
-    headers: { Accept: "application/json", ...(revision ? { "X-Web-Revision": revision } : {}) },
-  });
-  if (res.ok) return res;
-  let problem: unknown;
-  try {
-    problem = await res.json();
-  } catch {
-    problem = undefined;
-  }
-  throw new Error(problemMessage(problem));
+  return readFile(
+    apiFiles("exportThread", { threadId, ...(revision ? { webRevision: revision } : {}) }),
+  );
 }
 
 /**
@@ -50,11 +43,8 @@ async function getExport(threadId: string): Promise<Response> {
  * job, and the builds that made it) as one JSON document. Throws an `Error` with a readable message when the server refuses.
  */
 export async function fetchThreadExport(threadId: string): Promise<ThreadExportFile> {
-  const response = await getExport(threadId);
-  return {
-    blob: await response.blob(),
-    filename: exportFilename(threadId, response.headers.get("content-disposition")),
-  };
+  const { blob, contentDisposition } = await readExport(threadId);
+  return { blob, filename: exportFilename(threadId, contentDisposition ?? null) };
 }
 
 /** How long the object URL of a download stays valid. */
@@ -77,11 +67,11 @@ export function saveFile({ blob, filename }: ThreadExportFile): void {
 }
 
 /**
- * **Export Markdown**: the same `GET /api/threads/{id}/export` as Export JSON, read as a document and written as the Markdown
+ * **Export Markdown**: the same `exportThread` as Export JSON, read as a document and written as the Markdown
  * of docs/api/thread-markdown-v1.md (`threadToMarkdown`, pure): no other request, and nothing in the file the JSON does not hold.
  */
 export async function fetchThreadMarkdown(threadId: string): Promise<ThreadExportFile> {
-  const data = (await (await getExport(threadId)).json()) as ThreadExport;
+  const data = JSON.parse(await (await readExport(threadId)).blob.text()) as ThreadExport;
   return {
     blob: new Blob([threadToMarkdown(data)], { type: "text/markdown;charset=utf-8" }),
     filename: markdownFilename(threadId),

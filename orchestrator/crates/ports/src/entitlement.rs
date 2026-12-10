@@ -24,7 +24,7 @@
 //! # How a lapse is noticed
 //!
 //! Nothing announces it: a **sweep worker** asks, the same shape as the usage retention sweep
-//! (`UsageSweepWorker` in `orchestrator/crates/app/src/usage_sweep.rs`: a pass when the process starts,
+//! (`UsageSweepWorker` in `orchestrator/crates/workers/src/usage_sweep.rs`: a pass when the process starts,
 //! then one every interval, running wherever the dispatcher runs and safe on several replicas because
 //! it only reads and the suspend it then asks for is idempotent). The worker walks the people whose
 //! agents exist, calls [`entitled`](EntitlementSource::entitled) for each, and hands a non-active

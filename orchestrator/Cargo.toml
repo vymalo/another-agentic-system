@@ -44,7 +44,11 @@ orch-pg-connect = { path = "crates/pg-connect" }
 orch-artifacts-fs = { path = "crates/artifacts-fs" }
 orch-artifacts-s3 = { path = "crates/artifacts-s3" }
 orch-svg-clean = { path = "crates/svg-clean" }
+orch-authz = { path = "crates/authz" }
 orch-app = { path = "crates/app" }
+orch-workers = { path = "crates/workers" }
+orch-user-tools = { path = "crates/user-tools" }
+orch-schedules = { path = "crates/schedules" }
 orch-api = { path = "crates/api" }
 orch-surface-agui = { path = "crates/surface-agui" }
 orch-surface-mcp = { path = "crates/surface-mcp" }

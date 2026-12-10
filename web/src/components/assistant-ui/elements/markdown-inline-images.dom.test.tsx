@@ -6,27 +6,41 @@ import {
   useExternalStoreRuntime,
 } from "@assistant-ui/react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ACTIVITY, ACTOR_PART, activityPartName } from "@/features/chat/lib/agui/vymalo";
-import { setBrowserAuth } from "@/lib/auth/config";
+import { fileFrames } from "@/features/chat/lib/file-testing";
 import { AssistantMessage, UserMessage } from "./thread.aui";
 
-// the browser mode fetches a file with the web's own tokens: a request that never answers keeps its line on screen
+// a file is read through the API (ADR 0133): each file answers bytes typed with its own hash, so that the object URL the page
+// makes of it (`blob:test/<type>`) says which file the picture is; a hash that is `hang` never answers
+const reads = vi.hoisted(() => ({ hang: false }));
 vi.mock("@/lib/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/client")>()),
-  apiFetch: () => new Promise<Response>(() => {}),
+  apiFiles: (_name: string, args: { sha256: string }) =>
+    reads.hang
+      ? { [Symbol.asyncIterator]: () => ({ next: () => new Promise<never>(() => {}) }) }
+      : fileFrames(new Uint8Array([137, 80, 78, 71]), {
+          mediaType: `image/png;x-sha=${args.sha256}`,
+        }),
 }));
+
+beforeEach(() => {
+  reads.hang = false;
+  URL.createObjectURL = (blob: Blob | MediaSource) => `blob:test/${(blob as Blob).type}`;
+  URL.revokeObjectURL = () => undefined;
+});
 
 afterEach(() => {
   cleanup();
-  setBrowserAuth(null);
   vi.restoreAllMocks();
 });
 
 const THREAD = "0190a5a5-0000-7000-8000-000000000001";
 const sha = (c: string) => c.repeat(64);
 const href = (hash: string) => `/api/threads/${THREAD}/artifacts/${hash}`;
+/** The object URL the page makes of a file: the mock above types its bytes with the file's hash. */
+const blobOf = (hash: string) => `blob:test/image/png;x-sha=${hash}`;
 
 const data = (type: string, value: Record<string, unknown>) => ({
   type: "data" as const,
@@ -114,15 +128,17 @@ describe("an image of an answer that means a file the agent shared", () => {
     const log = await show([
       screenshots("Here it is:\n\n![Matches list with percentages](shots/4-matches.png)"),
     ]);
-    const img = within(log).getByRole("img", { name: "Matches list with percentages" });
-    expect(img.getAttribute("src")).toBe(href(sha("b")));
+    const img = await within(log).findByRole("img", { name: "Matches list with percentages" });
+    expect(img.getAttribute("src")).toBe(blobOf(sha("b")));
     expect(img.closest("[data-slot='agent-message']")).not.toBeNull();
     expect(log.querySelector("[data-slot='md-image-text']")).toBeNull();
   });
 
   it("is found by its base name when the path is not the one that was shared", async () => {
     const log = await show([screenshots("![List](/work/demo/shots/3-list.png)")]);
-    expect(within(log).getByRole("img", { name: "List" }).getAttribute("src")).toBe(href(sha("a")));
+    expect((await within(log).findByRole("img", { name: "List" })).getAttribute("src")).toBe(
+      blobOf(sha("a")),
+    );
   });
 
   it("does not repeat in the list of files a file that the words show; a file nothing shows stays", async () => {
@@ -153,7 +169,7 @@ describe("an image of an answer that means a file the agent shared", () => {
     expect(log.querySelectorAll("[data-slot='file-card']")).toHaveLength(2);
     // no image anywhere has the agent's path as its source
     for (const img of log.querySelectorAll("img")) {
-      expect(img.getAttribute("src")).toMatch(/^\/api\/threads\/.+\/artifacts\/[0-9a-f]{64}$/);
+      expect(img.getAttribute("src")).toMatch(/^blob:test\/image\/png;x-sha=[0-9a-f]{64}$/);
     }
     expect(log.querySelector("img[src*='9-login']")).toBeNull();
   });
@@ -207,11 +223,11 @@ describe("an image of an answer that means a file the agent shared", () => {
         { type: "text", text: "![second](shots/list.png)" },
       ]),
     ]);
-    expect(within(log).getByRole("img", { name: "first" }).getAttribute("src")).toBe(
-      href(sha("a")),
+    expect((await within(log).findByRole("img", { name: "first" })).getAttribute("src")).toBe(
+      blobOf(sha("a")),
     );
-    expect(within(log).getByRole("img", { name: "second" }).getAttribute("src")).toBe(
-      href(sha("b")),
+    expect((await within(log).findByRole("img", { name: "second" })).getAttribute("src")).toBe(
+      blobOf(sha("b")),
     );
   });
 
@@ -224,7 +240,9 @@ describe("an image of an answer that means a file the agent shared", () => {
       ]),
       assistant("m2", [{ type: "text", text: "As before: ![list](shots/list.png)" }]),
     ]);
-    expect(within(log).getByRole("img", { name: "list" }).getAttribute("src")).toBe(href(sha("a")));
+    expect((await within(log).findByRole("img", { name: "list" })).getAttribute("src")).toBe(
+      blobOf(sha("a")),
+    );
   });
 
   it("an earlier run cannot show a file shared after it", async () => {
@@ -283,14 +301,14 @@ describe("an image of an answer that means a file the agent shared", () => {
         },
       ]),
     ]);
-    expect(within(log).getByRole("img", { name: "spaced" }).getAttribute("src")).toBe(
-      href(sha("a")),
+    expect((await within(log).findByRole("img", { name: "spaced" })).getAttribute("src")).toBe(
+      blobOf(sha("a")),
     );
-    expect(within(log).getByRole("img", { name: "accent" }).getAttribute("src")).toBe(
-      href(sha("b")),
+    expect((await within(log).findByRole("img", { name: "accent" })).getAttribute("src")).toBe(
+      blobOf(sha("b")),
     );
-    expect(within(log).getByRole("img", { name: "second" }).getAttribute("src")).toBe(
-      href(sha("d")),
+    expect((await within(log).findByRole("img", { name: "second" })).getAttribute("src")).toBe(
+      blobOf(sha("d")),
     );
     // the three files the words show are not cards; the other two are
     const cards = [...log.querySelectorAll("[data-slot='file-card'] [data-slot='file-name']")];
@@ -300,7 +318,7 @@ describe("an image of an answer that means a file the agent shared", () => {
   it("a picture that cannot be decoded is a line inside the paragraph, not a paragraph in a paragraph", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const log = await show([screenshots("![Matches](shots/4-matches.png)")]);
-    fireEvent.error(within(log).getByRole("img", { name: "Matches" }));
+    fireEvent.error(await within(log).findByRole("img", { name: "Matches" }));
     const line = await waitFor(() => {
       const el = log.querySelector("[data-slot='file-image-error']");
       expect(el).not.toBeNull();
@@ -314,8 +332,8 @@ describe("an image of an answer that means a file the agent shared", () => {
     );
   });
 
-  it("the line of a picture being fetched, where the web holds its own tokens, is a span too", async () => {
-    setBrowserAuth({ issuer: "https://id.example", clientId: "web", scope: "openid" });
+  it("the line of a picture being read is a span too", async () => {
+    reads.hang = true;
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const log = await show([screenshots("![Matches](shots/4-matches.png)")]);
     const line = await waitFor(() => {

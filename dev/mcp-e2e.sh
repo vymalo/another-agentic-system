@@ -40,6 +40,7 @@ base=${base%/}
 token=${MCP_TOKEN:-dev-mcp-token-0123456789abcdef0123456789}
 email=${AUTH_EMAIL:-dev@example.com}
 # The API wants a bearer token of the mock issuer, not a header (ADR 0033): dev/auth-header.sh prints the header line.
+# shellcheck disable=SC2034 # read by dev/lib/rpc.sh, which sends it with every call
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 # shellcheck disable=SC1091
 . "$(dirname "$0")/lib/rpc.sh"
@@ -245,7 +246,7 @@ seqs_of() { # seqs_of FILE: the seq of each event a response reported, one per l
 job_seqs() { # job_seqs THREAD UPTO: the seqs up to UPTO of the events a wait reports, one per line. The thread's
   # title and description (ADR 0035) are written by the orchestrator's model, often after the job has ended; they count
   # in last_seq, but a wait never reports them, so they are left out here.
-  curl -sS --max-time 30 -H "$id_header" "$base/api/threads/$1/export" 2>/dev/null |
+  export_json "$1" 2>/dev/null |
     jq -r --argjson upto "$2" '.events[] | select(.seq <= $upto and .kind != "thread_titled" and .kind != "thread_described") | .seq'
 }
 call start_job "$(jq -cn --arg agent "$agent_id" '{text: "slow: add a health endpoint", agent: $agent}')"

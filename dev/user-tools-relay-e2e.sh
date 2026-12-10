@@ -13,7 +13,7 @@
 #   docker compose --profile app up -d --build --wait
 #
 # The script speaks AG-UI, as the web does (docs/api/agui.md): one runAgent {agentId} per message, the thread from
-# getThread, its frames from connectThread, mode run, its log from GET /api/threads/{id}/export. The model of
+# getThread, its frames from connectThread, mode run, its log from exportThread. The model of
 # `chat` is `mock-persona` (dev/wiremock/model): a message that carries `[mock:own-search]` selects the script, which calls the tool whose
 # name starts with `u-` and ends with `__web_search` in the list of tools it was offered (the name has a random id, so the script reads it
 # from the request with WireMock's response templating; of several, the last, the newest attached), answers from the result, and says that
@@ -198,7 +198,6 @@ call() {
   echo >>"$tmp/seen"
 }
 field() { jq -r "$1" "$tmp/body" 2>/dev/null || echo unreadable; }
-get() { curl --fail-with-body -sS --max-time 60 -H "$auth" "$base$1"; } # get PATH: a plain route (the export), with the header in $auth; non-zero when the status is not 2xx
 add_body() { # add_body NAME URL AUTH_JSON SECRET
   jq -n --arg name "$1" --arg url "$2" --argjson auth "$3" --arg secret "$4" '{name: $name, url: $url, auth: $auth, secret: $secret}'
 }
@@ -247,7 +246,7 @@ unreadable() {
 # snapshot THREAD NAME: the thread, its export and its frames, saved as $tmp/NAME.thread.json, NAME.export.json and NAME.frames.json
 snapshot() {
   rpc -H "$auth" getThread threadId="$1" >"$tmp/$2.thread.json" 2>"$tmp/err" || unreadable "snapshot $2: getThread $1 failed"
-  get "/api/threads/$1/export" >"$tmp/$2.export.json" 2>"$tmp/err" || unreadable "snapshot $2: GET /api/threads/$1/export failed"
+  export_json "$1" -H "$auth" >"$tmp/$2.export.json" 2>"$tmp/err" || unreadable "snapshot $2: exportThread $1 failed"
   jq -e '.events | type == "array"' "$tmp/$2.export.json" >/dev/null 2>&1 || unreadable "snapshot $2: the export of $1 has no events list"
   rpc_events -H "$auth" connectThread threadId="$1" mode=run 2>"$tmp/err" |
     jq -s '.' >"$tmp/$2.frames.json" 2>/dev/null || unreadable "snapshot $2: the frames of $1 cannot be read"
@@ -256,7 +255,7 @@ snapshot() {
 
 # mark_seq THREAD: sets $since to the last event of the thread's log, so that what comes after is this part's
 mark_seq() {
-  _export=$(get "/api/threads/$1/export" 2>"$tmp/err") || unreadable "GET /api/threads/$1/export failed"
+  _export=$(export_json "$1" -H "$auth" 2>"$tmp/err") || unreadable "exportThread $1 failed"
   since=$(printf '%s' "$_export" | jq -er '[.events[].seq] | max' 2>/dev/null) || unreadable "the export of $1 holds no event"
 }
 
