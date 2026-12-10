@@ -1,0 +1,79 @@
+//! `App` as the application behind the background workers of `orch-workers`: each trait is
+//! implemented by delegating to a method `App` already has, so a worker holds no `App` type.
+
+use async_trait::async_trait;
+use orch_core::{ThreadId, Timestamp, UserId, report};
+use orch_ports::Ports;
+use orch_workers::{FilePurge, IdleRefusal, IdleSweep, ScheduleFirer, UsageSweep};
+
+use crate::{App, AppError};
+
+#[async_trait]
+impl<P: Ports> IdleSweep for App<P> {
+    type Ports = P;
+
+    fn ports(&self) -> &P {
+        App::ports(self)
+    }
+
+    fn retention_days(&self) -> u32 {
+        self.thread_retention_days()
+    }
+
+    async fn erase_idle(&self, owner: &UserId, id: ThreadId) -> Result<usize, IdleRefusal> {
+        match App::erase_idle(self, owner, id).await {
+            Ok(n) => Ok(n),
+            Err(AppError::ThreadActive(_) | AppError::NotFound | AppError::Contended) => {
+                Err(IdleRefusal::Skipped)
+            }
+            Err(e) => Err(IdleRefusal::Failed(report(&e))),
+        }
+    }
+}
+
+impl<P: Ports> UsageSweep for App<P> {
+    type Ports = P;
+
+    fn ports(&self) -> &P {
+        App::ports(self)
+    }
+
+    fn retention_months(&self) -> u32 {
+        self.usage_settings().retention_months
+    }
+
+    fn swept(&self, tasks: u64) {
+        self.usage_swept(tasks);
+    }
+}
+
+#[async_trait]
+impl<P: Ports> FilePurge for App<P> {
+    type Ports = P;
+
+    fn ports(&self) -> &P {
+        App::ports(self)
+    }
+
+    async fn purge_files(&self, thread: ThreadId) {
+        // the sweep knows the thread alone: the person's own files are the inline purge's
+        App::purge_files(self, thread, None).await;
+    }
+}
+
+#[async_trait]
+impl<P: Ports> ScheduleFirer for App<P> {
+    type Ports = P;
+
+    fn ports(&self) -> &P {
+        App::ports(self)
+    }
+
+    async fn fire_due(&self, now: Timestamp, limit: u32) -> usize {
+        self.fire_due_schedules(now, limit).await
+    }
+
+    async fn import_firings(&self, since: Timestamp, rows: u32) -> usize {
+        self.import_agent_firings(since, rows).await
+    }
+}

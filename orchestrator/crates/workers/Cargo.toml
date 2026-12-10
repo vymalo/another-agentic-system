@@ -1,0 +1,26 @@
+[package]
+name = "orch-workers"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Orchestrator background workers: schedule firing, thread and usage retention sweeps and the file purge. Loops and timing only, written against narrow traits the application implements."
+readme = "README.md"
+
+[dependencies]
+orch-core.workspace = true
+orch-ports.workspace = true
+async-trait.workspace = true
+futures.workspace = true
+jiff.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+orch-ports = { workspace = true, features = ["testkit"] }
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

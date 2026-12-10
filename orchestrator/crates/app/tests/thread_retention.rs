@@ -8,14 +8,13 @@ mod support;
 use std::sync::Arc;
 
 use jiff::{SignedDuration, Timestamp};
-use orch_app::{
-    App, AppConfig, DEFAULT_THREAD_RETENTION_DAYS, ThreadSweepConfig, ThreadSweepWorker,
-};
+use orch_app::{App, AppConfig, DEFAULT_THREAD_RETENTION_DAYS};
 use orch_core::{
     Actor, AgentId, AgentTarget, EventBody, ThreadId, ThreadState, UserId, UserMessageData,
 };
 use orch_ports::memory::{FixedClock, MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds};
 use orch_ports::{Commit, NewEvent, NewThreadRecord, PortSet, RefuseAll, ThreadStore};
+use orch_workers::{ThreadSweepConfig, ThreadSweepWorker};
 use support::{alice, bob, directory};
 use uuid::Uuid;
 
@@ -114,7 +113,7 @@ async fn exists(store: &MemoryStore, id: ThreadId) -> bool {
     store.get_thread(None, id).await.unwrap().is_some()
 }
 
-fn worker(app: &Arc<App<Ports>>) -> Arc<ThreadSweepWorker<Ports>> {
+fn worker(app: &Arc<App<Ports>>) -> Arc<ThreadSweepWorker<App<Ports>>> {
     ThreadSweepWorker::new(
         Arc::clone(app),
         ThreadSweepConfig {

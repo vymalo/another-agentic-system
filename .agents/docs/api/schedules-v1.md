@@ -10,7 +10,7 @@ For agents. The page for people is [schedules](../../../docs/api/schedules-v1.md
 | Owner predicate | in each store query, never in a handler | `another_owner_never_reads_or_deletes_it` |
 | Fire once | `claim_schedule`: `UPDATE ... WHERE next_due = $armed` | `concurrent_claims_have_one_winner`, `two_workers_firing_the_same_schedule_make_one_message` |
 | Firing as a message | `App::fire_into_thread` (the one seam) then `post_scheduled` or `create_thread_as`, origin `Origin::Schedule` | `app/tests/schedules.rs` |
-| The worker | `ScheduleWorker` in `app/src/schedules.rs`, started in `bin/orchestrator/src/boot.rs` | `tick()` is driven by the tests through `fire_due_schedules(now, ..)` |
+| The worker | `ScheduleWorker` in `workers/src/schedules.rs` (over the `ScheduleFirer` trait that `App` implements in `app/src/workers.rs`), started in `bin/orchestrator/src/boot.rs` | `tick()` is driven by the tests through `fire_due_schedules(now, ..)` |
 | Agent-kept rows | `ScheduleSource::Agent`, `Schedule.remote`; `store-postgres/migrations/0048_schedules_agent_source.sql` (`remote_id`, `next_due` NULL for them); `ScheduleStore::agent_schedules` | `an_agent_schedule_keeps_its_remote_id_and_is_never_due` |
 | The agent's operations | `AgentClient::schedule_call` and `scheduled_firings` (default `NotOffered`), `agent-a2a/src/schedules.rs`, the card check in `agent-a2a/src/client.rs` | `agent-a2a/tests/schedules.rs` against `FakeAgent` with `FakeSchedules` |
 | Create, list, delete at the agent | `App::create_schedule`, `merge_agent_state`, `delete_schedule` in `app/src/schedules.rs` | `app/tests/schedules.rs` (`an_agent_that_offers...`, `the_card_is_read_on_each_call...`, `the_agents_refusals...`) |

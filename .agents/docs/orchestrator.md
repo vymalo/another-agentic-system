@@ -4,7 +4,7 @@ The page for people: [How the orchestrator works](../../docs/orchestrator.md).
 
 ## Crate layout
 
-**Built.** The workspace (`orchestrator/Cargo.toml`, `members = ["crates/*", "bin/*"]`) has forty-nine
+**Built.** The workspace (`orchestrator/Cargo.toml`, `members = ["crates/*", "bin/*"]`) has fifty
 library crates (two of them test-only, and one a signer for tests) and one binary. Dependencies below are read from the `Cargo.toml` files. Each crate has
 a README with its API, environment and tests; the [workspace README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/README.md#crates)
 has the same map with one line per crate.
@@ -43,7 +43,8 @@ flowchart TB
     svgclean["<b>orch-svg-clean</b><br/>allow-list sanitizer for SVG<br/>quick-xml, served inline"]
   end
   subgraph G_APP["Application: written against the ports"]
-    app["<b>orch-app</b><br/>App: transition + commit loop, event_stream, thread_feed, receive<br/>authorization is enforced here on every read and act (the model moved to orch-authz)<br/>Dispatcher: durable outbox worker, live relay<br/>InboxWorker: timers and stored reports"]
+    app["<b>orch-app</b><br/>App: transition + commit loop, event_stream, thread_feed, receive<br/>authorization is enforced here on every read and act (the model moved to orch-authz)<br/>Dispatcher: durable outbox worker, live relay<br/>InboxWorker: timers and stored reports<br/>implements the traits of orch-workers"]
+    workers["<b>orch-workers</b><br/>schedule worker, thread and usage sweeps, file purge<br/>loops and timing over narrow traits that App implements"]
     authz["<b>orch-authz</b><br/>roles to permissions, always over the person's own threads (ADR 0039)<br/>Policy, Access, Requester; pure, no I/O"]
   end
   subgraph G_EDGE["HTTP edge"]
@@ -103,6 +104,8 @@ flowchart TB
   a2amap --> ports
   app --> ports
   app --> authz
+  app --> workers
+  workers --> ports
   authz --> ports
   api --> app
   api --> rpc

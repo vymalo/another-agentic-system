@@ -3831,6 +3831,7 @@ dependencies = [
 name = "orch-app"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "base64 0.22.1",
  "bytes",
  "futures",
@@ -3842,6 +3843,7 @@ dependencies = [
  "orch-core",
  "orch-ports",
  "orch-thread-token",
+ "orch-workers",
  "proptest",
  "secrecy",
  "serde",
@@ -4675,6 +4677,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "orch-workers"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures",
+ "jiff 0.2.37",
+ "orch-core",
+ "orch-ports",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "orchestrator"
 version = "0.1.0"
 dependencies = [
@@ -4724,6 +4740,7 @@ dependencies = [
  "orch-thread-token",
  "orch-tools-mcp",
  "orch-window",
+ "orch-workers",
  "rcgen",
  "reqwest",
  "rustls",

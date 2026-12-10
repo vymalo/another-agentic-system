@@ -101,6 +101,7 @@ orch-log-filter.workspace = true
 orch-core.workspace = true
 orch-ports.workspace = true
 orch-app.workspace = true
+orch-workers.workspace = true
 orch-api.workspace = true
 orch-surface-agui = { workspace = true, optional = true }
 orch-surface-mcp = { workspace = true, optional = true }

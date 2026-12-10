@@ -12,11 +12,39 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use orch_core::report;
+use async_trait::async_trait;
+use orch_core::{ThreadId, UserId, report};
 use orch_ports::{Clock, Ports, ThreadStore as _};
 use tokio_util::sync::CancellationToken;
 
-use crate::{App, AppError};
+/// Why [`IdleSweep::erase_idle`] erased nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum IdleRefusal {
+    /// The thread works, was deleted meanwhile, or kept changing: not this pass's, and not logged.
+    Skipped,
+    /// The erasure failed; the text is the flattened error, for the log line.
+    Failed(String),
+}
+
+/// What the thread retention sweep needs of the application.
+#[async_trait]
+pub trait IdleSweep: Send + Sync + 'static {
+    /// The ports the sweep reads idle threads and the time from.
+    type Ports: Ports;
+
+    /// The ports.
+    fn ports(&self) -> &Self::Ports;
+
+    /// Days a thread is kept after its last event.
+    fn retention_days(&self) -> u32;
+
+    /// Erases one idle thread through the person's own delete path; returns how many threads went
+    /// (edits and children included).
+    ///
+    /// # Errors
+    /// [`IdleRefusal`].
+    async fn erase_idle(&self, owner: &UserId, id: ThreadId) -> Result<usize, IdleRefusal>;
+}
 
 /// Default of [`ThreadSweepConfig::interval`], seconds: an hour.
 pub const DEFAULT_THREAD_SWEEP_INTERVAL_SECS: u64 = 3600;
@@ -44,14 +72,14 @@ impl Default for ThreadSweepConfig {
 }
 
 /// The thread retention sweep. See the module documentation.
-pub struct ThreadSweepWorker<P: Ports> {
-    app: Arc<App<P>>,
+pub struct ThreadSweepWorker<A: IdleSweep> {
+    app: Arc<A>,
     cfg: ThreadSweepConfig,
 }
 
-impl<P: Ports> ThreadSweepWorker<P> {
-    /// A sweep over `app`, for the retention `AppConfig::thread_retention_days` gives.
-    pub fn new(app: Arc<App<P>>, cfg: ThreadSweepConfig) -> Arc<Self> {
+impl<A: IdleSweep> ThreadSweepWorker<A> {
+    /// A sweep over `app`, for the retention [`IdleSweep::retention_days`] gives.
+    pub fn new(app: Arc<A>, cfg: ThreadSweepConfig) -> Arc<Self> {
         Arc::new(ThreadSweepWorker { app, cfg })
     }
 
@@ -73,7 +101,7 @@ impl<P: Ports> ThreadSweepWorker<P> {
     }
 
     async fn pass(&self, shutdown: &CancellationToken) -> u64 {
-        let days = i64::from(self.app.thread_retention_days());
+        let days = i64::from(self.app.retention_days());
         let now = self.app.ports().clock().now();
         let Ok(before) = now.checked_sub(jiff::SignedDuration::from_hours(24 * days)) else {
             return 0;
@@ -100,9 +128,9 @@ impl<P: Ports> ThreadSweepWorker<P> {
                 match self.app.erase_idle(&thread.owner, thread.id).await {
                     Ok(n) => erased += n as u64,
                     // it works, was deleted meanwhile, or kept changing: not this pass's
-                    Err(AppError::ThreadActive(_) | AppError::NotFound | AppError::Contended) => {}
-                    Err(e) => {
-                        tracing::warn!(error = %report(&e), "a thread could not be erased by the retention sweep");
+                    Err(IdleRefusal::Skipped) => {}
+                    Err(IdleRefusal::Failed(e)) => {
+                        tracing::warn!(error = %e, "a thread could not be erased by the retention sweep");
                     }
                 }
             }
