@@ -567,6 +567,41 @@ async fn a_level_the_models_do_not_list_is_refused_never_dropped() {
 }
 
 #[tokio::test]
+async fn a_level_for_a_model_that_lists_none_is_refused_by_the_card_check_with_nothing_offered() {
+    let profiles = ModelProfiles::parse_json(
+        r#"{ "profiles": {
+            "m": { "reasoningEfforts": ["low", "high"], "reasoningWire": "reasoning_effort" },
+            "plain": {}
+        } }"#,
+    )
+    .unwrap();
+    let world = World::with_profiles(profiles, |b| b).await;
+    let card = world.client.read_card(&world.endpoint()).await.unwrap();
+    let plain = ModelId::parse("plain").unwrap();
+    let models = card.pick.model.offer().expect("model-pick/v1 is offered");
+    assert_eq!(models.efforts_of(&plain), Some([].as_slice()));
+    let refusal = card
+        .pick
+        .check(&ModelPick {
+            model: Some(plain),
+            reasoning_effort: Some(ReasoningEffort::Low),
+        })
+        .expect_err("the dispatcher refuses it, the agent's own levels do not stand for `plain`");
+    assert_eq!(refusal.code(), "reasoning_not_offered");
+    assert!(refusal.offered().is_empty());
+    // the model alone, and the agent's own model with a level it lists, are fine
+    card.pick
+        .check(&ModelPick::model("plain").unwrap())
+        .unwrap();
+    card.pick
+        .check(&ModelPick {
+            model: Some(ModelId::parse("m").unwrap()),
+            reasoning_effort: Some(ReasoningEffort::High),
+        })
+        .unwrap();
+}
+
+#[tokio::test]
 async fn a_message_with_no_level_keeps_the_models_default() {
     let world = World::with_profiles(leveled(), |b| b).await;
     world.mock.push_text("plain");

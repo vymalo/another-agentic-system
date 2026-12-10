@@ -170,11 +170,15 @@ impl EngineAgentClient {
             .profiles
             .iter()
             .filter_map(|(alias, profile)| {
+                let efforts = levels(profile);
                 Some(ModelChoice {
                     id: ModelId::parse(alias).ok()?,
                     label: alias.clone(),
                     endpoint: profile.endpoint.clone(),
-                    efforts: levels(profile),
+                    // the engine refuses a level the profile does not declare: say so on the card, so
+                    // the dispatcher refuses it before the message is written
+                    no_efforts: efforts.is_empty(),
+                    efforts,
                 })
             })
             .collect();
@@ -186,6 +190,7 @@ impl EngineAgentClient {
                 label: default.to_string(),
                 endpoint: None,
                 efforts: Vec::new(),
+                no_efforts: own.is_none_or(|profile| levels(profile).is_empty()),
             });
         }
         let own_levels = own.map(levels).unwrap_or_default();
