@@ -21,9 +21,10 @@ wakeup), and on nothing of `orch-app`. A worker is generic over one narrow trait
 | `PurgeWorker`, `PurgeConfig` | `FilePurge` | `purge_files(thread)` |
 
 Each trait also gives its ports (`type Ports`, `ports()`), where the worker reads the store, the clock and the
-wakeup. `run(shutdown)` loops until the token is cancelled; `tick()` or `sweep()` is one pass, for tests.
+wakeup. `run(shutdown)` loops until the token fires; `tick()` or `sweep()` is one pass, for tests.
 
 ## Tests
 
-None of its own: a worker is proved against a real `App` over the memory ports, in `orch-app`
-(`tests/thread_retention.rs`, `usage_ledger.rs`, `delete.rs`; the schedule firing is tested through `App::fire_due_schedules` in `schedules.rs`). Run `cargo test -p orch-app`.
+None of its own. The tests drive each worker over a real `App` on the memory ports, in `orch-app`:
+`tests/thread_retention.rs`, `usage_ledger.rs` and `delete.rs`. The schedule firing is tested through
+`App::fire_due_schedules` in `schedules.rs`. Run `cargo test -p orch-app`.
