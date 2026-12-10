@@ -89,9 +89,9 @@ application's (`validate_answers_with`). `check_parts` holds the answer's data p
 ## Tool approvals (`approvals/v1`, experimental)
 
 A tool call can wait for the person's yes (ADR 0135). `ToolApprovalAsked` is the ask: the call's id, the tool, the question
-and the arguments. `ToolApprovalAnswered` is the decision, `Allow` or `Refuse` with an optional reason, and who gave it:
-`ToolApprovalBy::Person`, or `Mode(name)` for the permission mode that answered for them. Both refuse a value over a
-bound, whole, as `QuestionsAskedData::from_value` does. `AgentUpdate::ToolApprovalAsked` becomes the `tool_approval_asked`
+and the arguments. `ToolApprovalAnswered` is the decision and who gave it. The decision is `Allow`, or `Refuse` with an optional
+reason. `ToolApprovalBy::Person` is the person, and `Mode(name)` is the permission mode that answered for them. Both refuse
+a value over a bound, whole, as `QuestionsAskedData::from_value` does. `AgentUpdate::ToolApprovalAsked` becomes the `tool_approval_asked`
 event. This slice has no producer and no answer path: the kinds are readable first.
 
 ## The full description

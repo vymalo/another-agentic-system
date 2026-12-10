@@ -23,7 +23,7 @@ can decide the call.
 With this extension the agent says which call it holds, in data. A client draws the tool, the question and the arguments,
 with Allow and Refuse. The answer names the call by its id, and it is not a message.
 
-An agent that does not list the extension is unchanged: the question in words, the answer typed.
+An agent that does not list the extension keeps what it does: the question in words, the answer typed.
 
 ## The flow
 
@@ -82,13 +82,13 @@ The orchestrator logs it as the event kind `tool_approval_asked`. Its data is:
 | `arguments` | an object, at most 16 KiB of JSON | What the call runs with. Absent when the agent sent none. |
 | `argumentsCut` | boolean | The arguments were cut, so they are not what runs. |
 
-A value over a bound is refused as a whole. The orchestrator then logs no ask, and the status stays the only ask.
+The orchestrator refuses a value over a bound as a whole. It then logs no ask, and the status stays the only ask.
 It never cuts a value to fit, because a cut value would show the person something other than what runs.
 
-`argumentsCut` is `true` when the engine cut the arguments (a string of 512 characters that ends in an ellipsis, or no
-arguments for a call that has some). A client disables Allow, or says so, when it is `true`. The orchestrator also sets it
-when it drops the arguments because it does not record step input and output (`ORCH_STEPS_RECORD_IO=false`).
-Redaction by the engine's own `step_io` cannot be detected and is not flagged.
+`argumentsCut` is `true` when the engine cut the arguments. That means a string of 512 characters that ends in an
+ellipsis, or no arguments for a call that has some. A client disables Allow, or says so, when it is `true`. The
+orchestrator also sets it when it drops the arguments because it does not record step input and output
+(`ORCH_STEPS_RECORD_IO=false`). The orchestrator cannot detect redaction by the engine's own `step_io`, so it does not flag it.
 
 Every text of the ask is the agent's words. A client draws it as text and never as markup.
 
@@ -98,7 +98,7 @@ The key of the ask is `a2a:<run>:approval:<callId>`. A resubscribe that delivers
 
 ## 3. The answer
 
-The answer is logged as the event kind `tool_approval_answered`:
+The orchestrator logs the answer as the event kind `tool_approval_answered`:
 
 ```json
 {
@@ -127,7 +127,7 @@ Each guard has a test in the slice that builds the answer.
 2. **Once.** The thread records the call it waits on. The transition checks the answer against it, inside the commit's
    version check. A second press, a retry after a lost answer and two devices at once run the call at most once. The loser
    hears who answered and when (409).
-3. **Text is not an approval.** While a call waits, a message and a steer are refused (409) for an agent that lists the
+3. **Text is not an approval.** While a call waits, the orchestrator refuses a message and a steer (409) for an agent that lists the
    extension. The words `yes` and `no` stay for agents and clients without it.
 4. **A refusal needs no reason.**
 5. **A helper's ask.** Not in this slice. Showing a helper's ask names which helper asks, and the parent cannot answer for it.
