@@ -1511,6 +1511,10 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if $t.defaultFor -}}
 {{- if not (kindIs "slice" $t.defaultFor) -}}{{- fail (printf "%s.defaultFor must be a list of agent ids" $at) -}}{{- end -}}
 {{- $seenDefaults := dict -}}
+{{- /* `*` is every agent, those that appear later too (still only the ones `agents` allows): alone, never beside an id. */ -}}
+{{- if has "*" (toStrings $t.defaultFor) -}}
+{{- if gt (len $t.defaultFor) 1 -}}{{- fail (printf "%s.defaultFor: `*` means every agent and stands alone, remove it or the ids beside it (the orchestrator refuses it at startup)" $at) -}}{{- end -}}
+{{- else -}}
 {{- range $a := $t.defaultFor -}}
 {{- if not (hasKey $names (toString $a)) -}}
 {{- fail (printf "%s.defaultFor: %q is not the id or an alias of an agent in `agents` (the orchestrator refuses it at startup)" $at (toString $a)) -}}
@@ -1520,6 +1524,7 @@ missing identity must fail the render rather than silently serve a link another 
 {{- end -}}
 {{- if hasKey $seenDefaults (toString $a) -}}{{- fail (printf "%s.defaultFor: %q is listed twice" $at (toString $a)) -}}{{- end -}}
 {{- $_ := set $seenDefaults (toString $a) true -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- /* tools: the server's own tool names, `<id>__<tool>` at most 64 characters. */ -}}

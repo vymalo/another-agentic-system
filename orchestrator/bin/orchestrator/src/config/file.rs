@@ -2127,6 +2127,9 @@ fn tool_server_agents(
             ("defaultFor", &server.default_for),
         ] {
             for (j, agent) in agents.iter().flatten().enumerate() {
+                if key == "defaultFor" && agent.as_str() == orch_config::EVERY_AGENT {
+                    continue;
+                }
                 if !known.contains(agent.as_str()) {
                     errors.push(format!(
                         "toolServers[{i}].{key}[{j}]: names no agent of the agents file"

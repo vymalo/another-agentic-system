@@ -166,14 +166,14 @@ esac
 echo "== what the model was sent"
 persona=$(requests mock-persona)
 printf '%s' "$persona" >"$tmp/model.json"
-expect "four model requests: the open, the look, the close and the words" "$(jq -r 'length' "$tmp/model.json")" "4"
-offered=$(jq -r '[.[0].tools // [] | .[].function.name | select(startswith("window_"))] | sort | join(" ")' "$tmp/model.json")
+expect "five model requests: the load, the open, the look, the close and the words" "$(jq -r 'length' "$tmp/model.json")" "5"
+offered=$(jq -r '[.[1].tools // [] | .[].function.name | select(startswith("window_"))] | sort | join(" ")' "$tmp/model.json")
 expect "the model was offered the four window tools" "$offered" "window_act window_close window_look window_open"
 # the content of the last message of request N (a tool result), and the call the last assistant message of request N made
 result_of() { jq -r --argjson n "$1" '[.[$n].messages[] | select(.role == "tool") | .content] | last // empty' "$tmp/model.json"; }
 call_of() { jq -r --argjson n "$1" '[.[$n].messages[] | select(.role == "assistant" and (.tool_calls // []) != []) | .tool_calls[0].function] | last // {}' "$tmp/model.json"; }
 
-opened=$(result_of 1)
+opened=$(result_of 2)
 win=$(printf '%s' "$opened" | jq -r '.window // empty' 2>/dev/null || true)
 case $win in
   w-*) ok "the result of window_open names a window ($win)" ;;
@@ -185,15 +185,15 @@ case $frame_url in
   *) bad "its frame is not an artifact reference (frame.url: '$frame_url')" ;;
 esac
 expect "the first call was window_open on the public address" \
-  "$(call_of 1 | jq -r '[.name, (.arguments | fromjson | .url)] | join(" ")')" "window_open http://93.184.216.34/"
+  "$(call_of 2 | jq -r '[.name, (.arguments | fromjson | .url)] | join(" ")')" "window_open http://93.184.216.34/"
 expect "the second call was window_look on that window" \
-  "$(call_of 2 | jq -r '[.name, (.arguments | fromjson | .window)] | join(" ")')" "window_look $win"
-looked=$(result_of 2)
+  "$(call_of 3 | jq -r '[.name, (.arguments | fromjson | .window)] | join(" ")')" "window_look $win"
+looked=$(result_of 3)
 expect "window_look gave a frame back, the one of the window (the same reference: a look changes nothing)" \
   "$(printf '%s' "$looked" | jq -r '.frame.url // empty' 2>/dev/null || true)" "$frame_url"
 expect "the third call was window_close on the same window" \
-  "$(call_of 3 | jq -r '[.name, (.arguments | fromjson | .window)] | join(" ")')" "window_close $win"
-expect "window_close answered closed" "$(result_of 3 | jq -c '.' 2>/dev/null || true)" '{"closed":true}'
+  "$(call_of 4 | jq -r '[.name, (.arguments | fromjson | .window)] | join(" ")')" "window_close $win"
+expect "window_close answered closed" "$(result_of 4 | jq -c '.' 2>/dev/null || true)" '{"closed":true}'
 no_bytes=$(printf '%s' "$persona" | grep -c 'base64' || true)
 expect "no frame was sent to the model as bytes (no base64 in what it was sent)" "$no_bytes" "0"
 

@@ -41,9 +41,9 @@ pub use error::{ConfigError, ErrorKind, render};
 pub use price::{MAX_PRICE_MICROS, PriceError, parse_price};
 pub use reserved::{REMOVED, RESERVED, Removed, Reserved, removed, reserved};
 pub use rules::{
-    CLIENT_METADATA_RESERVED_PATHS, DEFAULT_MAX_ATTEMPTS, MAX_ICON_BYTES, MAX_PROMPT_BYTES,
-    MIN_SECRET_BYTES, Prompts, Secrets, ToolServerSecrets, UserSecretKeyValue, Validated,
-    ValidatedArtifacts, ValidatedDatabase, ValidatedUserSecrets,
+    CLIENT_METADATA_RESERVED_PATHS, DEFAULT_MAX_ATTEMPTS, EVERY_AGENT, MAX_ICON_BYTES,
+    MAX_PROMPT_BYTES, MIN_SECRET_BYTES, Prompts, Secrets, ToolServerSecrets, UserSecretKeyValue,
+    Validated, ValidatedArtifacts, ValidatedDatabase, ValidatedUserSecrets,
 };
 pub use secret::{MAX_SECRET_FILE_BYTES, Resolve, Secret};
 pub use shape::{check, schema, schema_text};

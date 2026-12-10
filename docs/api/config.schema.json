@@ -2178,7 +2178,7 @@
           "description": "A bearer token the server wants, sent as `Authorization: Bearer <value>` on the orchestrator's own requests."
         },
         "defaultFor": {
-          "description": "The ids of the agents whose new threads start with the server attached (default: none). The person can detach it like any server they attached. Each agent must be one `agents` allows.",
+          "description": "The ids of the agents whose new threads start with the server attached (default: none). The person can detach it like any server they attached. Each agent must be one `agents` allows. `[\"*\"]` means every agent, those a platform registry adds later included, still only the ones `agents` allows; `*` stands alone, never beside an id.",
           "items": {
             "type": "string"
           },

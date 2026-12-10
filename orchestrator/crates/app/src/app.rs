@@ -716,6 +716,11 @@ impl<P: Ports> App<P> {
             let every_name = |listed: Vec<AgentId>| {
                 let mut names: Vec<AgentId> = Vec::new();
                 for id in listed {
+                    // `*` is every agent, not a name to resolve
+                    if id.as_str() == orch_user_tools::EVERY_AGENT {
+                        names.push(id);
+                        continue;
+                    }
                     let canonical = agents.canonical(&id);
                     for name in std::iter::once(canonical.clone())
                         .chain(agents.aliases_of(&canonical))
