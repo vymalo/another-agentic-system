@@ -28,11 +28,11 @@ An adam agent leaves its **own** model out of `choices`, so a client cannot name
 
 - `defaultModel`: the alias of the agent's own model. It is **not** a choice and **never a pick**: a message that means it names no model, and one that names it is still `422 model_not_offered`. It is not `default`, which stays one of the `choices` (a `default` that is no choice makes the listing malformed).
 - `defaultEfforts`: the levels the own model takes, in the card's order.
-- `efforts` beside a choice's `id`: the levels that model takes; `[]` says it takes none, and leaving it out says the agent's own levels stand for it.
+- `efforts` beside a choice's `id`: the levels that model takes. `[]` says it takes none. Leaving it out says the agent's own levels stand for it.
 
 A member that is badly formed is read as absent and never spoils the card. `GET /api/agents` lists them in the agent's `pick`: `defaultModel`, `defaultEfforts`, and `efforts` on each `models` item, each omitted when the card lists none.
 
-**The effort of a picked model.** A message that picks a model whose choice lists `efforts` may name only one of those levels (else `422 reasoning_not_offered` with `offered` the model's levels). A choice with `"efforts": []` takes **no** level: a message that picks it and names one is refused the same way, with `offered: []`. A pick of a model whose choice has no `efforts` member, and a message that picks no model, are checked against `reasoning/v1` as before (an orchestrator that predates `[]` reads it as no member). `reasoning/v1` must still be listed for a level to be sent at all.
+**The effort of a picked model.** A message that picks a model whose choice lists `efforts` may name only one of those levels (else `422 reasoning_not_offered` with `offered` the model's levels). A choice with `"efforts": []` takes **no** level: a message that picks it and names one is refused the same way, with `offered: []`. A pick of a model whose choice has no `efforts` member is checked against `reasoning/v1` as before. So is a message that picks no model. An orchestrator that predates `[]` reads it as no member. `reasoning/v1` must still be listed for a level to be sent at all.
 
 ## The message
 
