@@ -62,6 +62,7 @@ pub use orch_authz::{
     Access, AdmissionLimit, AgentScope, Denied, Permission, Policy, PolicyError, Requester,
     Resource, RoleGrant, Scope, built_in_roles,
 };
+pub use orch_schedules::{NewSchedule, TimetableInput};
 pub use orch_user_tools::{
     AddUserToolServer, AuthorizationOutcome, EditUserToolServer, MAX_CALLBACK_CODE_BYTES,
     MAX_USER_SECRET_BYTES, OAuthCallback, OwnReason, OwnServers, OwnToolServer,
@@ -74,7 +75,6 @@ pub use provisioning::{OUTER_SLACK, PrivateProvisioning, Provisioning};
 pub use reader::{
     ReaderAudience, ReaderRules, SharedThreadView, THE_OWNER, inert, reader_event, reader_thread,
 };
-pub use schedules::{NewSchedule, TimetableInput};
 pub use share_link::{
     MAC_LEN, MIN_SECRET_BYTES, OpenedToken, ShareKeyError, ShareKeys, TOKEN_CHARS,
 };
