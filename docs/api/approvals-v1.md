@@ -81,6 +81,7 @@ The orchestrator logs it as the event kind `tool_approval_asked`. Its data is:
 | `question` | at most 4096 bytes | What the agent asks, in words. |
 | `arguments` | an object, at most 16 KiB of JSON | What the call runs with. Absent when the agent sent none. |
 | `argumentsCut` | boolean | The arguments were cut, so they are not what runs. |
+| `run` | string, optional | The run the call belongs to, so a client that follows the run need not find it in the log. |
 
 The orchestrator refuses a value over a bound as a whole. It then logs no ask, and the status stays the only ask.
 It never cuts a value to fit, because a cut value would show the person something other than what runs.

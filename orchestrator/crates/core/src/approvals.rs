@@ -63,6 +63,10 @@ pub struct ToolApprovalAsked {
     /// a client disables Allow or says so.
     #[serde(default)]
     pub arguments_cut: bool,
+    /// The run the call belongs to, as the agent names it, so a client that follows the run does
+    /// not have to find it in the log. Absent when the agent names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
 }
 
 // The arguments are JSON read from text, and a JSON number cannot be NaN, so equality is
@@ -87,9 +91,20 @@ impl ToolApprovalAsked {
             question: question.into(),
             arguments,
             arguments_cut,
+            run: None,
         };
         asked.check()?;
         Ok(asked)
+    }
+
+    /// The same ask, naming the run the call belongs to.
+    ///
+    /// # Errors
+    /// [`ToolApprovalRefused::Broken`] when the run is over a bound.
+    pub fn with_run(mut self, run: impl Into<String>) -> Result<Self, ToolApprovalRefused> {
+        self.run = Some(run.into());
+        self.check()?;
+        Ok(self)
     }
 
     /// Reads an ask an adapter was sent (the JSON of the event's `data`) and checks it. One that
@@ -112,6 +127,9 @@ impl ToolApprovalAsked {
     pub fn check(&self) -> Result<(), ToolApprovalRefused> {
         one_line_id("callId", &self.call_id)?;
         one_line_id("tool", &self.tool)?;
+        if let Some(run) = &self.run {
+            one_line_id("run", run)?;
+        }
         if self.question.len() > MAX_TOOL_APPROVAL_QUESTION_BYTES {
             return Err(broken("question is over 4096 bytes"));
         }
