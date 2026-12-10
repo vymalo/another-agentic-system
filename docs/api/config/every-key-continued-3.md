@@ -42,7 +42,7 @@ This page is part of [The orchestrator's configuration file](../config.md).
 deprecation: they describe one process, not the deployment, and a control plane and its workers share one file. They
 win over the file and log at `info`, not `warn`.
 
-**Inventory** (verified 2026-10-02 against `orchestrator/bin/orchestrator/src/config.rs` at `9dddfc1`, every
+**Inventory** (verified 2026-10-02 against `orchestrator/bin/orchestrator/src/config.rs` at `9dddfc1`, now `config/args.rs`, every
 `#[arg(env = …)]`, and `logging.rs`): 52 variables are declared as flags with an environment fallback (one of them,
 `HOSTNAME`, hidden), and `RUST_LOG` is read by `EnvFilter`: 53 names. 51 map to a key above; `HOSTNAME` and `RUST_LOG`
 do not. No other crate of `orchestrator/` reads the environment outside tests and test helpers.

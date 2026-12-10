@@ -93,7 +93,7 @@ more, as for every public route.
 `ui.history.initialTurns` and `pageTurns` may not exceed `server.history.maxTurns` (the file is refused at startup). Full table: [`config.md`](../config.md).
 
 **A 404 of the history route is not "the thread is not there".** An orchestrator that does not serve the route answers it too, so the web opens the thread by the replay and the
-connect stream says whether the thread is there. **The presence of `ui.history` in `GET /api/config` is the capability.** It is served only by a process that mounts the AG-UI surface on a role that serves routes (`orchestrator/bin/orchestrator/src/config.rs`, `Config::public_config`), so an
+connect stream says whether the thread is there. **The presence of `ui.history` in `GET /api/config` is the capability.** It is served only by a process that mounts the AG-UI surface on a role that serves routes (`orchestrator/bin/orchestrator/src/config/root.rs`, `Config::public_config`), so an
 orchestrator without the route, an older one, or a worker leaves it out, and a client falls back to the connect stream from the first event, as it did before.
 **A reader with no session does not learn it.** `GET /api/config` is behind the identity layer, so the web, opened on a public link with no sign-in, reads no configuration
 (not through the signed-in client, which holds a refused request for a sign-in) and does not wait for one: it has the defaults at once, no `ui.history`, and replays the log
