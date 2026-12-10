@@ -24,7 +24,10 @@ use jiff::{SignedDuration, Timestamp};
 use orch_core::{Classify, ErrorClass, UserId};
 use uuid::Uuid;
 
-use crate::{OAuthState, PendingAuthorizationError, PendingAuthorizations, UserToolServerId};
+use crate::{
+    LinkProvider, OAuthState, PendingAuthorizationError, PendingAuthorizations, PendingTarget,
+    UserToolServerId,
+};
 
 /// How long a case may take before it fails.
 const CASE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -84,7 +87,7 @@ pub async fn a_put_state_is_taken_once_with_its_owner_and_server<S: PendingAutho
             .expect("take")
             .expect("the state is pending");
         assert_eq!(taken.owner(), &owner);
-        assert_eq!(taken.server(), &server);
+        assert_eq!(taken.server(), Some(&server));
         assert!(
             store.take(&state, at(2)).await.expect("take").is_none(),
             "nothing is returned twice"
@@ -132,7 +135,7 @@ pub async fn another_state_never_matches<S: PendingAuthorizations>(store: S) {
         }
         let taken = store.take(&pending, at(2)).await.expect("take");
         assert!(
-            taken.is_some_and(|t| t.owner() == &owner && t.server() == &server),
+            taken.is_some_and(|t| t.owner() == &owner && t.server() == Some(&server)),
             "the pending state was not used up by the others"
         );
     })
@@ -257,19 +260,19 @@ pub async fn a_later_put_for_a_server_replaces_the_earlier_one<S: PendingAuthori
             .await
             .expect("take")
             .expect("pending");
-        assert_eq!((taken.owner(), taken.server()), (&alice, &x));
+        assert_eq!((taken.owner(), taken.server()), (&alice, Some(&x)));
         let taken = store
             .take(&other_server, at(2))
             .await
             .expect("take")
             .expect("pending");
-        assert_eq!((taken.owner(), taken.server()), (&alice, &y));
+        assert_eq!((taken.owner(), taken.server()), (&alice, Some(&y)));
         let taken = store
             .take(&other_owner, at(2))
             .await
             .expect("take")
             .expect("pending");
-        assert_eq!((taken.owner(), taken.server()), (&bob, &x));
+        assert_eq!((taken.owner(), taken.server()), (&bob, Some(&x)));
     })
     .await;
 }
@@ -324,7 +327,7 @@ pub async fn the_same_state_put_again_belongs_to_the_later_put<S: PendingAuthori
             .await
             .expect("take")
             .expect("pending");
-        assert_eq!((taken.owner(), taken.server()), (&bob, &y));
+        assert_eq!((taken.owner(), taken.server()), (&bob, Some(&y)));
         assert!(
             store.take(&state, at(2)).await.expect("take").is_none(),
             "and once"
@@ -367,6 +370,58 @@ pub async fn a_put_forgets_the_states_that_have_ended<S: PendingAuthorizations>(
             "a state that has not ended is kept"
         );
         assert!(store.take(&fresh, at(701)).await.expect("take").is_some());
+    })
+    .await;
+}
+
+/// A person's link to an external account is a second kind of target (ADR 0064): kept apart from
+/// the servers of the same person, taken once with its provider and no server, and a later put for
+/// the link replaces only the link's pending state.
+pub async fn a_link_is_a_target_of_its_own_beside_the_servers<S: PendingAuthorizations>(store: S) {
+    within(async {
+        let (alice, mcp, link, later) = (owner(), server("llllllllll"), state(), state());
+        let server_state = state();
+        store
+            .put(&server_state, &alice, &mcp, at(600), at(0))
+            .await
+            .expect("put a server");
+        store
+            .put(&link, &alice, LinkProvider::GitHub, at(600), at(0))
+            .await
+            .expect("put a link");
+        // the later put of the link replaces the link's state, and not the server's
+        store
+            .put(
+                &later,
+                &alice,
+                PendingTarget::Link(LinkProvider::GitHub),
+                at(600),
+                at(1),
+            )
+            .await
+            .expect("put the link again");
+        assert!(
+            store.take(&link, at(2)).await.expect("take").is_none(),
+            "the earlier state of the link was replaced"
+        );
+        let taken = store
+            .take(&later, at(2))
+            .await
+            .expect("take")
+            .expect("the link is pending");
+        assert_eq!(taken.owner(), &alice);
+        assert_eq!(taken.target(), &PendingTarget::Link(LinkProvider::GitHub));
+        assert_eq!(taken.server(), None, "a link names no server");
+        let taken = store
+            .take(&server_state, at(2))
+            .await
+            .expect("take")
+            .expect("the server is still pending");
+        assert_eq!(taken.server(), Some(&mcp));
+        assert!(
+            store.take(&later, at(3)).await.expect("take").is_none(),
+            "nothing is returned twice"
+        );
     })
     .await;
 }

@@ -35,7 +35,7 @@ use jiff::Timestamp;
 use orch_core::UserId;
 use orch_ports::{
     OAuthState, PendingAuthorization, PendingAuthorizationError, PendingAuthorizations,
-    StateDigest, StoreError, UserToolServerId,
+    PendingTarget, StateDigest, StoreError,
 };
 use rusqlite::{OptionalExtension, params};
 
@@ -53,12 +53,12 @@ impl PendingAuthorizations for SqliteStore {
         &self,
         state: &OAuthState,
         owner: &UserId,
-        server: &UserToolServerId,
+        target: impl Into<PendingTarget> + Send,
         expires_at: Timestamp,
         now: Timestamp,
     ) -> Result<(), PendingAuthorizationError> {
         let digest = StateDigest::of(state);
-        let (owner, server) = (owner.as_str().to_owned(), server.as_str().to_owned());
+        let (owner, server) = (owner.as_str().to_owned(), target.into().as_text());
         self.call(move |conn| {
             write(conn, |tx| {
                 // what has ended, and an earlier put of this very state (a state is made once, from
@@ -117,16 +117,16 @@ impl PendingAuthorizations for SqliteStore {
                 if now >= from_db(expires_at)? {
                     return Ok(None);
                 }
-                // a row the table's checks let through is a server id; one that is not (a repair by
-                // hand with the check dropped) is a state nobody can use, and is not copied into a
-                // message
-                let Ok(server) = UserToolServerId::parse(&server) else {
+                // a row the table's checks let through is a server id or a link's provider; one that
+                // is not (a repair by hand with the check dropped) is a state nobody can use, and is
+                // not copied into a message
+                let Some(target) = PendingTarget::parse(&server) else {
                     tracing::warn!(
-                        "a pending authorization names a server that is not a server id"
+                        "a pending authorization names a target that is not a server or a link"
                     );
                     return Ok(None);
                 };
-                Ok(Some(PendingAuthorization::new(UserId::new(&owner), server)))
+                Ok(Some(PendingAuthorization::new(UserId::new(&owner), target)))
             })
         })
         .await
@@ -161,7 +161,7 @@ mod tests {
     use jiff::SignedDuration;
 
     use orch_core::UserId;
-    use orch_ports::{OAuthState, StateDigest};
+    use orch_ports::{OAuthState, StateDigest, UserToolServerId};
 
     use super::*;
     use crate::SqliteStore;

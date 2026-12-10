@@ -255,7 +255,7 @@ async fn enabled_with_secrets_keeps_credentials_sealed_in_a_pool_of_its_own() {
         .await
         .unwrap();
     let taken = tools.pending().take(&state, now).await.unwrap();
-    assert!(taken.is_some_and(|p| p.owner() == &owner() && p.server() == server.id()));
+    assert!(taken.is_some_and(|p| p.owner() == &owner() && p.server() == Some(server.id())));
     assert!(
         tools.pending().take(&state, now).await.unwrap().is_none(),
         "once"

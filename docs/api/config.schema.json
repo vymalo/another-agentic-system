@@ -409,7 +409,8 @@
         "thread.delete",
         "admin",
         "tools.user.add",
-        "prompts.share"
+        "prompts.share",
+        "account.link"
       ],
       "type": "string"
     },

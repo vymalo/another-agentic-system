@@ -502,6 +502,59 @@ fn prompts_share_is_held_by_no_built_in_role() {
     assert!(!Permission::PromptsShare.is_over_agents());
 }
 
+/// ADR 0064: `account.link` is granted to no built-in role, `admin` does not imply it, and a role that
+/// lists it holds it, with no scope and no agents.
+#[test]
+fn account_link_is_held_by_no_built_in_role() {
+    let policy = Policy::default();
+    let a = principal("alice@x.io", &["user"]);
+    let root = principal("root@x.io", &["admin"]);
+    for who in [&a, &root] {
+        assert!(!policy.access(who).has(Permission::AccountLink));
+        assert_eq!(
+            policy.check(who, Permission::AccountLink, &Resource::Anything),
+            Err(Denied::Permission(Permission::AccountLink))
+        );
+    }
+    for grant in [RoleGrant::user(), RoleGrant::admin()] {
+        assert!(!grant.permissions.contains(&Permission::AccountLink));
+    }
+    let linker = Policy::new(
+        BTreeMap::from([
+            (Role::new("user"), RoleGrant::user()),
+            (
+                Role::new("linker"),
+                RoleGrant {
+                    permissions: BTreeSet::from([Permission::AccountLink]),
+                    ..RoleGrant::none()
+                },
+            ),
+        ]),
+        Some(Role::new("user")),
+    )
+    .unwrap();
+    let l = principal("linker@x.io", &["linker"]);
+    assert!(linker.allows(&l, Permission::AccountLink, &Resource::Anything));
+    assert!(!linker.allows(&a, Permission::AccountLink, &Resource::Anything));
+    assert!(
+        !linker.allows(
+            &l,
+            Permission::AccountLink,
+            &thread_of(&UserId::new("linker@x.io"))
+        ),
+        "a link is not about a thread"
+    );
+    assert_eq!(linker.access(&l).scope(Permission::AccountLink), None);
+    assert_eq!(
+        Permission::parse("account.link"),
+        Some(Permission::AccountLink)
+    );
+    assert_eq!(Permission::AccountLink.to_string(), "account.link");
+    assert!(Permission::ALL.contains(&Permission::AccountLink));
+    assert!(!Permission::AccountLink.is_scoped());
+    assert!(!Permission::AccountLink.is_over_agents());
+}
+
 #[test]
 fn an_unknown_role_grants_nothing_and_falls_back_to_the_default_role() {
     let policy = Policy::default();

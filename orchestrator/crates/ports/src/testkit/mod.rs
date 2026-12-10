@@ -4,7 +4,7 @@
 //! [`SecretStore`](crate::SecretStore), [`VaultStore`](crate::VaultStore), [`UsageLedger`](crate::UsageLedger),
 //! [`ThreadSearch`](crate::ThreadSearch),
 //! [`UserToolServerStore`](crate::UserToolServerStore),
-//! [`PendingAuthorizations`](crate::PendingAuthorizations),
+//! [`PendingAuthorizations`](crate::PendingAuthorizations), [`AccountLinks`](crate::AccountLinks),
 //! [`TeamPresetStore`](crate::TeamPresetStore), [`MemoryNoteStore`](crate::MemoryNoteStore),
 //! [`CredentialBroker`](crate::CredentialBroker), [`AgentProvisioner`](crate::AgentProvisioner) and
 //! [`EntitlementSource`](crate::EntitlementSource) and
@@ -17,6 +17,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 pub mod account_erase;
+pub mod account_links;
 pub mod agent_client;
 pub mod artifact_store;
 pub mod authenticator;
@@ -482,6 +483,7 @@ macro_rules! secret_store_conformance {
             a_version_is_never_reused_after_a_delete
             owners_never_see_each_others_material
             a_server_and_its_pending_flow_are_separate_secrets
+            a_link_and_its_pending_flow_are_secrets_of_their_own
             no_error_or_debug_text_shows_a_secret
         );
     };
@@ -910,6 +912,36 @@ macro_rules! memory_note_store_conformance {
     };
 }
 
+/// Generates one `#[tokio::test]` per `AccountLinks` conformance case (ADR 0064). `$make` is an
+/// `async fn() -> Option<S>` returning a fresh store (`None` skips the suite). Each case uses people
+/// and accounts of its own and gives up after 60 s. The calling crate needs `tokio` (with `macros`
+/// and `rt-multi-thread`) as a dev-dependency.
+#[macro_export]
+macro_rules! account_links_conformance {
+    ($make:path) => {
+        $crate::account_links_conformance!(@cases $make;
+            a_link_reads_back_and_a_stranger_has_none
+            an_account_held_by_one_person_is_refused_to_another
+            a_new_account_replaces_the_old_one_and_frees_it
+            needs_relink_marks_only_a_linked_link_of_that_account
+            remove_is_idempotent_and_frees_the_account
+            concurrent_puts_of_one_account_have_one_winner
+            nothing_printed_names_the_person_the_id_or_the_login
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(store) => $crate::testkit::account_links::$case(store).await,
+                    None => eprintln!("skipped: no store of account links available"),
+                }
+            }
+        )*
+    };
+}
+
 /// Generates one `#[tokio::test]` per `PendingAuthorizations` conformance case (ADR 0046, slice 4c).
 /// `$make` is an `async fn() -> Option<S>` returning a fresh store (`None` skips the suite). Each case
 /// uses owners, servers and states of its own and gives up after 60 s. The calling crate needs `tokio`
@@ -957,6 +989,7 @@ macro_rules! pending_authorizations_conformance {
             owners_are_kept_apart
             the_same_state_put_again_belongs_to_the_later_put
             a_put_forgets_the_states_that_have_ended
+            a_link_is_a_target_of_its_own_beside_the_servers
         );
     };
     (@cases $make:path; $($case:ident)*) => {

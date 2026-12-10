@@ -11,13 +11,13 @@ use orch_core::UserId;
 
 use crate::{
     NoPendingAuthorizations, OAuthState, PendingAuthorization, PendingAuthorizationError,
-    PendingAuthorizations, StateDigest, UserToolServerId,
+    PendingAuthorizations, PendingTarget, StateDigest,
 };
 
 #[derive(Debug)]
 struct Entry {
     owner: UserId,
-    server: UserToolServerId,
+    target: PendingTarget,
     expires_at: Timestamp,
 }
 
@@ -25,17 +25,17 @@ struct Entry {
 struct State {
     /// Keyed by the digest of the state: the text of a state is never kept.
     by_digest: HashMap<StateDigest, Entry>,
-    /// The state a server has pending.
-    by_server: HashMap<(UserId, UserToolServerId), StateDigest>,
+    /// The state a target has pending.
+    by_target: HashMap<(UserId, PendingTarget), StateDigest>,
     down: bool,
 }
 
 impl State {
     fn remove(&mut self, digest: &StateDigest) -> Option<Entry> {
         let entry = self.by_digest.remove(digest)?;
-        let key = (entry.owner.clone(), entry.server.clone());
-        if self.by_server.get(&key) == Some(digest) {
-            self.by_server.remove(&key);
+        let key = (entry.owner.clone(), entry.target.clone());
+        if self.by_target.get(&key) == Some(digest) {
+            self.by_target.remove(&key);
         }
         Some(entry)
     }
@@ -96,7 +96,7 @@ impl PendingAuthorizations for MemoryPendingAuthorizations {
         &self,
         state: &OAuthState,
         owner: &UserId,
-        server: &UserToolServerId,
+        target: impl Into<PendingTarget> + Send,
         expires_at: Timestamp,
         now: Timestamp,
     ) -> Result<(), PendingAuthorizationError> {
@@ -111,18 +111,19 @@ impl PendingAuthorizations for MemoryPendingAuthorizations {
                 kept.remove(&digest);
             }
             let digest = StateDigest::of(state);
-            // an earlier put of the same state, and the state this server had pending
+            // an earlier put of the same state, and the state this target had pending
             kept.remove(&digest);
-            let key = (owner.clone(), server.clone());
-            if let Some(earlier) = kept.by_server.get(&key).copied() {
+            let target = target.into();
+            let key = (owner.clone(), target.clone());
+            if let Some(earlier) = kept.by_target.get(&key).copied() {
                 kept.remove(&earlier);
             }
-            kept.by_server.insert(key, digest);
+            kept.by_target.insert(key, digest);
             kept.by_digest.insert(
                 digest,
                 Entry {
                     owner: owner.clone(),
-                    server: server.clone(),
+                    target,
                     expires_at,
                 },
             );
@@ -139,7 +140,7 @@ impl PendingAuthorizations for MemoryPendingAuthorizations {
             Ok(kept
                 .remove(&StateDigest::of(state))
                 .filter(|entry| now < entry.expires_at)
-                .map(|entry| PendingAuthorization::new(entry.owner, entry.server)))
+                .map(|entry| PendingAuthorization::new(entry.owner, entry.target)))
         })
     }
 }

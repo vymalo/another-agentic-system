@@ -58,6 +58,24 @@ platform. The platform keeps the form and counts the agents; a create carries th
 platform, and `cloud_agents_conformance!` is the testkit. `TierSource` answers a person's tier for that limit. `StampTier` reads it from
 the edge's stamp, and `FixedTier` is the test double. Nothing uses them yet.
 
+**Account links (ADR 0064, slice B1b-1).** `AccountLinks` keeps who linked which external account. It holds no secret.
+Its calls are `get`, `put`, `mark_needs_relink` and `remove`. `put` links an account to a person and replaces the link they had
+for that provider. `mark_needs_relink` acts only on the account whose id you give. One person has one link per provider.
+One account links to one person, and a second person who offers it gets `AccountLinkError::AccountTaken`. `LinkProvider` is a
+closed enum with one value, `GitHub`. `ExternalId`, `ExternalLogin` and `AccountLink` print nothing of the person, the id or the
+login. `MemoryAccountLinks` is the in-memory store, `NoAccountLinks` refuses every call, and `account_links_conformance!` is the
+testkit. There is no Postgres adapter yet: the `account_links` table comes with `orch-link-github` in slice 3.
+
+The tokens are not in this port. The `SecretStore` seals them under a second, closed kind of `SecretServer` key.
+`SecretServer::link(provider)` has the text `link:github`, and `link_pending_flow` has `link:github#flow`. The text of every
+earlier key is unchanged.
+
+**Breaking for implementers.** `SecretServer::server_id()` is now an `Option`, because a link's key names no server.
+`PendingAuthorizations::put` takes `target: impl Into<PendingTarget> + Send`, and a `&UserToolServerId` still converts.
+`take` gives a `PendingAuthorization` whose `target()` is a `PendingTarget::Server` or a `PendingTarget::Link`. Its `server()`
+is an `Option`, and `into_parts()` gives the target. The public callback of an MCP server treats the state of a link as an
+unknown state. Both testkits gained a case for the link kind.
+
 **Tool approvals (ADR 0135).** `SendContent::Approval { call_id, decision }` and `OutboxPayload::Approval` carry the person's decision to the waiting task by the call's id, never as words. An adapter that cannot send it typed refuses it (`Unsupported`). The scripted agent's `approve` script holds `call-1` as data.
 
 ## See also

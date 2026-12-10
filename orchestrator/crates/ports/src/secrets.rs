@@ -48,6 +48,7 @@ use std::str::FromStr;
 use orch_core::{BoxError, Classify, ErrorClass, UserId};
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
+use crate::links::LinkProvider;
 use crate::user_tools::{DefinitionError, UserToolServerId};
 
 /// The most bytes of one [`SecretMaterial`]: 16 KiB, more than a token set, a verifier and a client
@@ -146,25 +147,46 @@ impl fmt::Display for SecretVersion {
     }
 }
 
-/// The second half of a secret's key (the first is the owner): the server whose credential it is,
-/// or the pending flow of that server.
+/// The second half of a secret's key (the first is the owner): what the secret is of, and whether it is
+/// the credential or the pending flow.
 ///
-/// The broker keeps two things per server, so there are two slots: the **credential** (the token
-/// set, the key or the client secret, `u-abcdefghij`) and the **pending flow**
-/// (`u-abcdefghij#flow`: the PKCE verifier and the state of an authorization that has begun and not
-/// ended). The text form, which [`Display`](fmt::Display) writes and [`parse`](Self::parse) reads,
-/// is what an adapter hashes into the name of what it creates and binds into what it seals.
+/// It is **closed**: a secret is of one of two kinds (ADR 0064, decision 4), so that a person's link
+/// to an external account is not a tool server and cannot be mistaken for one.
+///
+/// - the person's **own MCP server** ([`UserToolServerId`]): `u-abcdefghij`;
+/// - the person's **link to an account at a provider** ([`LinkProvider`]): `link:github`.
+///
+/// Each has two slots, the **credential** (the token set, the key or the client secret) and the
+/// **pending flow** (`#flow` after the text: the PKCE verifier of an authorization that has begun and
+/// not ended). The text form, which [`Display`](fmt::Display) writes and [`parse`](Self::parse) reads,
+/// is what an adapter hashes into the name of what it creates and binds into what it seals. The text
+/// of every key made before the link kind existed is unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SecretServer {
-    server: UserToolServerId,
+    kind: SecretKind,
     flow: bool,
 }
+
+/// What a [`SecretServer`] is the secret of.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[non_exhaustive]
+pub enum SecretKind {
+    /// A person's own MCP server.
+    Server(UserToolServerId),
+    /// A person's link to an external account.
+    Link(LinkProvider),
+}
+
+/// The prefix of the text of a link's key. A server id begins with `u-`, so the two never collide.
+const LINK_PREFIX: &str = "link:";
+/// The suffix of the text of a pending flow's key.
+const FLOW_SUFFIX: &str = "#flow";
 
 impl SecretServer {
     /// The credential of `server`.
     pub fn credential(server: &UserToolServerId) -> Self {
         SecretServer {
-            server: server.clone(),
+            kind: SecretKind::Server(server.clone()),
             flow: false,
         }
     }
@@ -172,28 +194,67 @@ impl SecretServer {
     /// The pending authorization flow of `server`.
     pub fn pending_flow(server: &UserToolServerId) -> Self {
         SecretServer {
-            server: server.clone(),
+            kind: SecretKind::Server(server.clone()),
             flow: true,
         }
     }
 
-    /// Reads the text form: `u-abcdefghij` or `u-abcdefghij#flow`.
+    /// The tokens of the person's link to `provider`.
+    pub fn link(provider: LinkProvider) -> Self {
+        SecretServer {
+            kind: SecretKind::Link(provider),
+            flow: false,
+        }
+    }
+
+    /// The pending authorization flow of the person's link to `provider`.
+    pub fn link_pending_flow(provider: LinkProvider) -> Self {
+        SecretServer {
+            kind: SecretKind::Link(provider),
+            flow: true,
+        }
+    }
+
+    /// Reads the text form: `u-abcdefghij`, `link:github`, and either with `#flow` after it.
     ///
     /// # Errors
     /// [`DefinitionError::BadId`] for anything else.
     pub fn parse(text: &str) -> Result<Self, DefinitionError> {
-        match text.strip_suffix("#flow") {
-            Some(id) => Ok(Self::pending_flow(&UserToolServerId::parse(id)?)),
-            None => Ok(Self::credential(&UserToolServerId::parse(text)?)),
+        let (body, flow) = match text.strip_suffix(FLOW_SUFFIX) {
+            Some(body) => (body, true),
+            None => (text, false),
+        };
+        let kind = match body.strip_prefix(LINK_PREFIX) {
+            Some(provider) => {
+                SecretKind::Link(LinkProvider::parse(provider).ok_or(DefinitionError::BadId)?)
+            }
+            None => SecretKind::Server(UserToolServerId::parse(body)?),
+        };
+        Ok(SecretServer { kind, flow })
+    }
+
+    /// What this is the secret of.
+    pub fn kind(&self) -> &SecretKind {
+        &self.kind
+    }
+
+    /// The server, when this is a server's secret (and `None` for a link's).
+    pub fn server_id(&self) -> Option<&UserToolServerId> {
+        match &self.kind {
+            SecretKind::Server(id) => Some(id),
+            SecretKind::Link(_) => None,
         }
     }
 
-    /// The server.
-    pub fn server_id(&self) -> &UserToolServerId {
-        &self.server
+    /// The provider, when this is a link's secret (and `None` for a server's).
+    pub fn link_provider(&self) -> Option<LinkProvider> {
+        match &self.kind {
+            SecretKind::Link(provider) => Some(*provider),
+            SecretKind::Server(_) => None,
+        }
     }
 
-    /// Whether this is the pending flow of the server and not its credential.
+    /// Whether this is a pending flow and not the credential.
     pub fn is_pending_flow(&self) -> bool {
         self.flow
     }
@@ -201,11 +262,14 @@ impl SecretServer {
 
 impl fmt::Display for SecretServer {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.flow {
-            write!(f, "{}#flow", self.server)
-        } else {
-            write!(f, "{}", self.server)
+        match &self.kind {
+            SecretKind::Server(id) => write!(f, "{id}")?,
+            SecretKind::Link(provider) => write!(f, "{LINK_PREFIX}{provider}")?,
         }
+        if self.flow {
+            f.write_str(FLOW_SUFFIX)?;
+        }
+        Ok(())
     }
 }
 

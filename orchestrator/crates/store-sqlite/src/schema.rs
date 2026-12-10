@@ -104,6 +104,11 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         description: "tool_approvals",
         sql: include_str!("../migrations/0013_tool_approvals.sql"),
     },
+    Migration {
+        version: 14,
+        description: "pending_link_target",
+        sql: include_str!("../migrations/0014_pending_link_target.sql"),
+    },
 ];
 
 /// The SHA-256 of a migration's text, lowercase hex: the `checksum` column.

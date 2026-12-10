@@ -9,7 +9,7 @@ use jiff::Timestamp;
 use orch_core::UserId;
 use orch_ports::{
     OAuthState, PendingAuthorization, PendingAuthorizationError, PendingAuthorizations,
-    StateDigest, UserToolServerId,
+    PendingTarget, StateDigest,
 };
 
 use crate::codec::to_db;
@@ -37,8 +37,8 @@ const LOCK_NOT_AVAILABLE: &str = "55P03";
 ///   and an ended state's row is removed by the take that finds it, which gives back nothing.
 /// - **[`put`](PendingAuthorizations::put) is one transaction**: it deletes the rows that ended at or
 ///   before the `now` it is given and an earlier put of the same state, then writes the row with
-///   `INSERT … ON CONFLICT (owner, server) DO UPDATE`, so a server has one pending authorization and
-///   the table has at most one row per server of each person.
+///   `INSERT … ON CONFLICT (owner, server) DO UPDATE`, so a target has one pending authorization and
+///   the table has at most one row per target of each person.
 /// - **Every statement is its own `READ COMMITTED` transaction** with [`PENDING_LOCK_TIMEOUT`], as
 ///   the definitions' writes are.
 /// - **A driver's error that carries a row is not kept as the source**: Postgres puts the failing
@@ -89,11 +89,12 @@ impl PendingAuthorizations for PgPendingAuthorizations {
         &self,
         state: &OAuthState,
         owner: &UserId,
-        server: &UserToolServerId,
+        target: impl Into<PendingTarget> + Send,
         expires_at: Timestamp,
         now: Timestamp,
     ) -> Result<(), PendingAuthorizationError> {
         let digest = StateDigest::of(state);
+        let target = target.into().as_text();
         let mut tx = self.begin().await?;
         // what has ended, and an earlier put of this very state (a state is made once, from random
         // bytes, so the second is not a case a caller meets; it must still not fail)
@@ -116,7 +117,7 @@ impl PendingAuthorizations for PgPendingAuthorizations {
         )
         .bind(digest.as_bytes().as_slice())
         .bind(owner.as_str())
-        .bind(server.as_str())
+        .bind(target.as_str())
         .bind(to_db(expires_at))
         .execute(&mut *tx)
         .await;
@@ -156,13 +157,14 @@ impl PendingAuthorizations for PgPendingAuthorizations {
         if now >= expires_at {
             return Ok(None);
         }
-        // a row the table's checks let through is a server id; one that is not (a repair by hand with
-        // the check dropped) is a state nobody can use, and is not copied into a message
-        let Ok(server) = UserToolServerId::parse(&server) else {
-            tracing::warn!("a pending authorization names a server that is not a server id");
+        // a row the table's checks let through is a server id or a link's provider; one that is not
+        // (a repair by hand with the check dropped) is a state nobody can use, and is not copied into
+        // a message
+        let Some(target) = PendingTarget::parse(&server) else {
+            tracing::warn!("a pending authorization names a target that is not a server or a link");
             return Ok(None);
         };
-        Ok(Some(PendingAuthorization::new(UserId::new(&owner), server)))
+        Ok(Some(PendingAuthorization::new(UserId::new(&owner), target)))
     }
 }
 

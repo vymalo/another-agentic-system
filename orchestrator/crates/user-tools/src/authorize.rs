@@ -12,8 +12,8 @@ use orch_cell::Cell;
 use orch_core::{Classify, Timestamp, UserId, report};
 use orch_ports::{
     CredentialBroker, CredentialError, CredentialRef, OAuthState, PendingAuthorizationError,
-    PendingAuthorizations, StoreError, StoredServer, ToolSecret, UserAuth, UserToolPorts,
-    UserToolServer, UserToolServerId, UserToolServerState, UserToolServerStore,
+    PendingAuthorizations, PendingTarget, StoreError, StoredServer, ToolSecret, UserAuth,
+    UserToolPorts, UserToolServer, UserToolServerId, UserToolServerState, UserToolServerStore,
     UserToolServerStoreError,
 };
 
@@ -258,7 +258,12 @@ impl<H: UserToolHost> UserToolService<'_, H> {
                 return AuthorizationOutcome::Unavailable;
             }
         };
-        let (owner, id) = pending.into_parts();
+        let (owner, target) = pending.into_parts();
+        // a state of a person's link to an account (ADR 0064) is completed by the signed-in client on
+        // its own route, never here: to this public callback it is a state it does not know
+        let PendingTarget::Server(id) = target else {
+            return AuthorizationOutcome::InvalidLink;
+        };
         let OAuthCallback {
             code, iss, error, ..
         } = callback;

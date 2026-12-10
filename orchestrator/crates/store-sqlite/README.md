@@ -60,8 +60,9 @@ takes the place of the owner's advisory lock.
   `migrations/0006_user_tool_oauth_pending.sql`) mirror
   [`store-postgres/src/pending_authorizations.rs`](../store-postgres/src/pending_authorizations.rs).
   `take` is one `DELETE … RETURNING` in a transaction, so a state goes to one taker under any race.
-  `put` replaces the server's row and sweeps what has ended in another. Both keep the state's
-  SHA-256, never its text.
+  `put` replaces the target's row and sweeps what has ended in another. Both keep the state's
+  SHA-256, never its text. `0014_pending_link_target.sql` rebuilds the table. A target can now also be a person's
+  link to an account (`link:github`, ADR 0064). It is the SQLite form of Postgres `0051`.
 
 `SqliteWakeup` is in-process broadcast channels (`src/wakeup.rs`).
 
