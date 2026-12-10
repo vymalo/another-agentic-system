@@ -41,7 +41,7 @@ sequenceDiagram
   O->>O: check the ask, record tool_approval_asked, hold the call in the job
   O-->>C: CUSTOM vymalo.approval, then the interrupt of the pause
   C->>O: Allow or Refuse, naming the call
-  O->>O: check it is the call that waits, once; record tool_approval_answered
+  O->>O: check it is the call that waits, once, then record tool_approval_answered
   O->>A: the decision, by the call's id (never words)
   A-->>O: the run goes on
 ```
