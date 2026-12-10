@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use jiff::Timestamp;
-use orch_app::{App, AppConfig, UsageSettings, UsageSweepConfig, UsageSweepWorker};
+use orch_app::{App, AppConfig, UsageSettings};
 use orch_core::{
     Actor, AgentId, AgentTarget, Currency, EventBody, LinePrice, Micros, ModelPrice,
     ModelUsageData, ModelUsageTotalData, PriceTable, ThreadId, ThreadState, TokenCounts, Unpriced,
@@ -18,6 +18,7 @@ use orch_ports::memory::{FixedClock, MemoryStore, MemoryWakeup, ScriptedAgent, S
 use orch_ports::{
     Commit, NewEvent, NewThreadRecord, PortSet, RefuseAll, ThreadStore, UsageLedger as _,
 };
+use orch_workers::{UsageSweepConfig, UsageSweepWorker};
 use support::{alice, bob, directory, eventually};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;

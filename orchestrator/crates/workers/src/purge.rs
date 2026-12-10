@@ -1,5 +1,5 @@
 //! The purge sweep: finishes the erasure of the files of deleted threads that the inline purge of
-//! [`App::delete_thread`] did not (ADR 0043, decision 2).
+//! `App::delete_thread` did not (ADR 0043, decision 2).
 //!
 //! A delete writes one `thread_purges` row per thread in the transaction that deletes the log,
 //! then erases the files and removes the row. When the artifact store was down, or the process died
@@ -14,12 +14,25 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use async_trait::async_trait;
 use futures::StreamExt;
-use orch_core::report;
+use orch_core::{ThreadId, report};
 use orch_ports::{Clock, Ports, ThreadStore, Topic, Wakeup};
 use tokio_util::sync::CancellationToken;
 
-use crate::App;
+/// What the purge sweep needs of the application.
+#[async_trait]
+pub trait FilePurge: Send + Sync + 'static {
+    /// The ports the sweep claims purges, reads the time and hears wakeups from.
+    type Ports: Ports;
+
+    /// The ports.
+    fn ports(&self) -> &Self::Ports;
+
+    /// Erases the files of a deleted thread and finishes its purge row. Idempotent. A failure
+    /// leaves the row for the next pass; nothing is returned.
+    async fn purge_files(&self, thread: ThreadId);
+}
 
 /// Tunables of the purge sweep.
 #[derive(Debug, Clone)]
@@ -49,15 +62,15 @@ impl Default for PurgeConfig {
 }
 
 /// The purge sweep. See the module documentation.
-pub struct PurgeWorker<P: Ports> {
-    app: Arc<App<P>>,
+pub struct PurgeWorker<A: FilePurge> {
+    app: Arc<A>,
     cfg: PurgeConfig,
     owner: String,
 }
 
-impl<P: Ports> PurgeWorker<P> {
+impl<A: FilePurge> PurgeWorker<A> {
     /// `owner` identifies this process in leases (unique per replica).
-    pub fn new(app: Arc<App<P>>, cfg: PurgeConfig, owner: impl Into<String>) -> Arc<Self> {
+    pub fn new(app: Arc<A>, cfg: PurgeConfig, owner: impl Into<String>) -> Arc<Self> {
         Arc::new(PurgeWorker {
             app,
             cfg,
@@ -112,7 +125,7 @@ impl<P: Ports> PurgeWorker<P> {
         };
         let count = claimed.len();
         for thread in claimed {
-            self.app.purge_files(thread, None).await;
+            self.app.purge_files(thread).await;
         }
         count
     }

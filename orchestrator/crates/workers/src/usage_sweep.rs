@@ -20,7 +20,20 @@ use orch_core::{UsageMonth, report};
 use orch_ports::{Clock, Ports, UsageLedger as _};
 use tokio_util::sync::CancellationToken;
 
-use crate::App;
+/// What the usage retention sweep needs of the application.
+pub trait UsageSweep: Send + Sync + 'static {
+    /// The ports the sweep removes months and reads the time from.
+    type Ports: Ports;
+
+    /// The ports.
+    fn ports(&self) -> &Self::Ports;
+
+    /// How many months of the ledger are kept (`usage.retentionMonths`).
+    fn retention_months(&self) -> u32;
+
+    /// A pass removed `tasks` tasks (for the application's counters).
+    fn swept(&self, tasks: u64);
+}
 
 /// Default of [`UsageSweepConfig::interval`], seconds: an hour.
 pub const DEFAULT_USAGE_SWEEP_INTERVAL_SECS: u64 = 3600;
@@ -54,14 +67,14 @@ impl Default for UsageSweepConfig {
 }
 
 /// The usage retention sweep. See the module documentation.
-pub struct UsageSweepWorker<P: Ports> {
-    app: Arc<App<P>>,
+pub struct UsageSweepWorker<A: UsageSweep> {
+    app: Arc<A>,
     cfg: UsageSweepConfig,
 }
 
-impl<P: Ports> UsageSweepWorker<P> {
-    /// A sweep over `app`, for the retention the app's `usage` settings give.
-    pub fn new(app: Arc<App<P>>, cfg: UsageSweepConfig) -> Arc<Self> {
+impl<A: UsageSweep> UsageSweepWorker<A> {
+    /// A sweep over `app`, for the retention [`UsageSweep::retention_months`] gives.
+    pub fn new(app: Arc<A>, cfg: UsageSweepConfig) -> Arc<Self> {
         Arc::new(UsageSweepWorker { app, cfg })
     }
 
@@ -85,7 +98,7 @@ impl<P: Ports> UsageSweepWorker<P> {
     }
 
     async fn pass(&self, shutdown: &CancellationToken) -> u64 {
-        let retention = self.app.usage_settings().retention_months;
+        let retention = self.app.retention_months();
         let current = UsageMonth::of(self.app.ports().clock().now());
         let before = current.first_kept(retention);
         let batch = self.cfg.batch.max(1);
@@ -110,7 +123,7 @@ impl<P: Ports> UsageSweepWorker<P> {
             }
         }
         if removed > 0 {
-            self.app.usage_swept(removed);
+            self.app.swept(removed);
             tracing::info!(
                 first_month_kept = %before,
                 retention_months = retention,

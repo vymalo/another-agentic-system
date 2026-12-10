@@ -39,9 +39,6 @@
 //! ([`Input::ScheduleFired`]). The key `schedule:<id>:<due>` makes a repeat a no-op, so any number
 //! of replicas may poll and a restart replays nothing.
 
-use std::sync::Arc;
-use std::time::Duration;
-
 use orch_core::report;
 use orch_core::schedule::{Due, due};
 use orch_core::{
@@ -53,7 +50,6 @@ use orch_ports::{
     Role, ScheduleAnswer, ScheduleCall, ScheduleStore, ScheduleStoreError, ScheduledFiring,
     ThreadStore,
 };
-use tokio_util::sync::CancellationToken;
 
 use crate::App;
 use crate::app::{Creation, Inbound, NewThread, validate_text};
@@ -529,7 +525,7 @@ impl<P: Ports> App<P> {
     ///
     /// Bounded: at most `rows` schedules, and per agent one card read and a few pages of
     /// `ListTasks` (`since` and later, newest first). A firing older than `since` is not read: the
-    /// window is [`ScheduleConfig::agent_lookback`], so an orchestrator that was down longer loses
+    /// window is `ScheduleConfig::agent_lookback` of `orch-workers`, so an orchestrator that was down longer loses
     /// the firings before the window. An agent that cannot be read this pass is read again the next.
     pub async fn import_agent_firings(&self, since: Timestamp, rows: u32) -> usize {
         let kept = match self.ports().store().agent_schedules(rows).await {
@@ -643,93 +639,6 @@ impl<P: Ports> App<P> {
             Creation::Exists => {
                 self.apply(thread, input, Some(key), None, None).await?;
                 Ok(true)
-            }
-        }
-    }
-}
-
-/// The tunables of the schedule worker.
-#[derive(Debug, Clone)]
-pub struct ScheduleConfig {
-    /// How long the worker waits between passes when nothing was due.
-    pub poll_interval: Duration,
-    /// Schedules fired in one pass.
-    pub batch: u32,
-    /// How often the worker reads the agents' firings (`source: "agent"`): each read is a card
-    /// and a few pages of `ListTasks` per agent that keeps a schedule.
-    pub agent_poll_interval: Duration,
-    /// How far back a read looks for firings. A firing older than this, left unread because the
-    /// orchestrator was down that long, is lost to the thread (the agent still ran it).
-    pub agent_lookback: Duration,
-    /// The most agent-kept schedules one read considers.
-    pub agent_rows: u32,
-}
-
-impl Default for ScheduleConfig {
-    fn default() -> Self {
-        ScheduleConfig {
-            poll_interval: Duration::from_secs(5),
-            batch: 32,
-            agent_poll_interval: Duration::from_secs(30),
-            agent_lookback: Duration::from_secs(24 * 3600),
-            agent_rows: 500,
-        }
-    }
-}
-
-/// Fires the due schedules, over and over, until it is told to stop. Stateless: the due time is a
-/// column, so any number of replicas may run it and a restart loses nothing.
-pub struct ScheduleWorker<P: Ports> {
-    app: Arc<App<P>>,
-    cfg: ScheduleConfig,
-    /// When the agents' firings were last read by this process: a pacing of its own reads, never
-    /// state (a replica that restarts reads at once, and a repeat is a no-op by its key).
-    last_agent_read: tokio::sync::Mutex<Option<std::time::Instant>>,
-}
-
-impl<P: Ports> ScheduleWorker<P> {
-    /// A worker over `app`.
-    pub fn new(app: Arc<App<P>>, cfg: ScheduleConfig) -> Arc<Self> {
-        Arc::new(ScheduleWorker {
-            app,
-            cfg,
-            last_agent_read: tokio::sync::Mutex::new(None),
-        })
-    }
-
-    /// One pass: fires what is due now. Returns how many it fired. Tests call it to step the worker.
-    pub async fn tick(&self) -> usize {
-        let now = self.app.ports().clock().now();
-        let fired = self.app.fire_due_schedules(now, self.cfg.batch).await;
-        let read_agents = {
-            let mut last = self.last_agent_read.lock().await;
-            let due = last.is_none_or(|at| at.elapsed() >= self.cfg.agent_poll_interval);
-            if due {
-                *last = Some(std::time::Instant::now());
-            }
-            due
-        };
-        if read_agents {
-            let lookback = jiff::SignedDuration::try_from(self.cfg.agent_lookback)
-                .unwrap_or(jiff::SignedDuration::from_hours(24));
-            let since = now.checked_sub(lookback).unwrap_or(now);
-            self.app
-                .import_agent_firings(since, self.cfg.agent_rows)
-                .await;
-        }
-        fired
-    }
-
-    /// Runs until `shutdown` is cancelled. A restart looks at once: what came due while the process
-    /// was away fires once, late.
-    pub async fn run(self: Arc<Self>, shutdown: CancellationToken) {
-        while !shutdown.is_cancelled() {
-            if self.tick().await >= self.cfg.batch as usize {
-                continue;
-            }
-            tokio::select! {
-                () = shutdown.cancelled() => break,
-                () = tokio::time::sleep(self.cfg.poll_interval) => {}
             }
         }
     }
