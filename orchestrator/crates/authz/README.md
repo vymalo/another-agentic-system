@@ -1,6 +1,6 @@
 # orch-authz
 
-Roles, permissions and the one question the application asks of them: may this person do this to that
+Roles, permissions and one question: may this person do this to that
 (ADR 0033, ADR 0039, ADR 0040, ADR 0045). **Pure**: no I/O, no clock, no async, no ports. It moved out of
 [`orch-app`](../app/README.md) (`authz.rs`) with no change of behaviour; `orch-app` re-exports every public type, so
 `orch_app::Policy` and the other old paths still compile.
