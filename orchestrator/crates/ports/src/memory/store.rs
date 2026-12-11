@@ -145,6 +145,8 @@ pub struct MemoryStore {
     pub(super) schedules: Arc<Cell<super::schedules::ScheduleShelf>>,
     /// The memory notes and grants (ADR 0091): every person's own.
     pub(super) memory_notes: Arc<Cell<super::notes::NoteShelf>>,
+    /// The devices, push settings and notifications (ADR 0077): every person's own.
+    pub(super) notifications: super::notifications::MemoryNotificationStore,
 }
 
 /// Test hooks of [`ThreadSearch::search_threads`]: a search can be made to fail as an unreachable store

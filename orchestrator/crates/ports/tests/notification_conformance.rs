@@ -130,3 +130,16 @@ fn values_are_short_lines() {
     assert!(DeviceAddress::new("x\n", None).is_err());
     assert!(DeviceKeys::new("a", "").is_err());
 }
+
+// A `MemoryStore` is a `ThreadStore`, so it is a `NotificationStore` too (slice N3): the same suite
+// runs through its delegating implementation, in a module of its own because the macro writes the
+// names of its cases.
+mod through_the_thread_store {
+    use orch_ports::memory::MemoryStore;
+
+    async fn make_store() -> Option<MemoryStore> {
+        Some(MemoryStore::new())
+    }
+
+    orch_ports::notification_store_conformance!(make_store);
+}

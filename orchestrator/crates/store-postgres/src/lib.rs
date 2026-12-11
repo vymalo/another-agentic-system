@@ -40,6 +40,7 @@
 mod codec;
 mod error;
 mod memory_notes;
+mod notifications;
 mod notify;
 mod owner_map;
 mod pending_authorizations;
@@ -56,6 +57,7 @@ mod wakeup;
 
 pub use error::DbFailure;
 pub use memory_notes::{LOCK_TIMEOUT as MEMORY_LOCK_TIMEOUT, MEMORY_OWNER_LOCK_CLASS};
+pub use notifications::{LOCK_TIMEOUT as NOTIFY_LOCK_TIMEOUT, NOTIFY_OWNER_LOCK_CLASS};
 pub use owner_map::{OwnerMove, OwnerRelation, OwnerReport, OwnerUnmapped};
 pub use pending_authorizations::{PENDING_LOCK_TIMEOUT, PgPendingAuthorizations};
 pub use prompts::{

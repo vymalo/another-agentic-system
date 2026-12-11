@@ -1216,6 +1216,67 @@ impl orch_ports::TeamPresetStore for RacyStore {
     }
 }
 
+/// The notifications of a [`ThreadStore`] are the store's own (ADR 0077): this one delegates to its
+/// inner store's.
+impl orch_ports::NotificationStore for RacyStore {
+    delegate! {
+        register_device(
+            owner: &orch_core::UserId,
+            device: orch_ports::NewDevice,
+            at: Timestamp
+        ) -> Result<orch_ports::Registered, orch_ports::NotificationStoreError>;
+        list_devices(owner: &orch_core::UserId)
+            -> Result<Vec<orch_ports::Device>, orch_ports::NotificationStoreError>;
+        update_device(
+            owner: &orch_core::UserId,
+            id: orch_ports::DeviceId,
+            update: orch_ports::DeviceUpdate
+        ) -> Result<orch_ports::Device, orch_ports::NotificationStoreError>;
+        remove_device(owner: &orch_core::UserId, id: orch_ports::DeviceId)
+            -> Result<(), orch_ports::NotificationStoreError>;
+        device_address(owner: &orch_core::UserId, id: orch_ports::DeviceId)
+            -> Result<(orch_ports::Device, orch_ports::DeviceAddress), orch_ports::NotificationStoreError>;
+        mark_device_pushed(
+            owner: &orch_core::UserId,
+            id: orch_ports::DeviceId,
+            at: Timestamp
+        ) -> Result<(), orch_ports::NotificationStoreError>;
+        get_notification_settings(owner: &orch_core::UserId)
+            -> Result<orch_ports::NotificationSettings, orch_ports::NotificationStoreError>;
+        put_notification_settings(
+            owner: &orch_core::UserId,
+            settings: orch_ports::NotificationSettings
+        ) -> Result<(), orch_ports::NotificationStoreError>;
+        get_thread_level(owner: &orch_core::UserId, thread: ThreadId)
+            -> Result<orch_ports::ThreadLevel, orch_ports::NotificationStoreError>;
+        put_thread_level(
+            owner: &orch_core::UserId,
+            thread: ThreadId,
+            level: orch_ports::ThreadLevel
+        ) -> Result<(), orch_ports::NotificationStoreError>;
+        record_notification(
+            owner: &orch_core::UserId,
+            id: orch_ports::NotificationId,
+            intent: &orch_core::NotifyIntent,
+            at: Timestamp
+        ) -> Result<orch_ports::Recorded, orch_ports::NotificationStoreError>;
+        withdraw_notifications(
+            owner: &orch_core::UserId,
+            thread: ThreadId,
+            class: orch_core::NotifyClass
+        ) -> Result<u32, orch_ports::NotificationStoreError>;
+        get_notification(
+            owner: &orch_core::UserId,
+            id: orch_ports::NotificationId,
+            now: Timestamp
+        ) -> Result<Option<orch_ports::Notification>, orch_ports::NotificationStoreError>;
+        erase_thread_notifications(owner: &orch_core::UserId, thread: ThreadId)
+            -> Result<(), orch_ports::NotificationStoreError>;
+        erase_owner_notifications(owner: &orch_core::UserId)
+            -> Result<(), orch_ports::NotificationStoreError>;
+    }
+}
+
 /// The worker looks for the watch and finds none; before it parks the row, the agent pushes and
 /// the commit that carries the watch lands. The row had not been parked yet, so that commit had
 /// nothing to re-arm: the park itself must see the watch and put the row back.

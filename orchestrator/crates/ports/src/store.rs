@@ -1096,13 +1096,15 @@ impl Classify for StoreError {
 /// **It is also the store of a person's prompt library** ([`PromptStore`](crate::PromptStore), ADR 0070), as it is
 /// of their usage ledger and their search index: every `ThreadStore` is one, and an adapter for another database
 /// implements it beside its threads. It is likewise the store of a person's **team presets**
-/// ([`TeamPresetStore`](crate::TeamPresetStore), ADR 0074).
+/// ([`TeamPresetStore`](crate::TeamPresetStore), ADR 0074), and of their **devices, push settings and
+/// notifications** ([`NotificationStore`](crate::NotificationStore), ADR 0077, issue 384).
 pub trait ThreadStore:
     crate::UsageLedger
     + crate::ThreadSearch
     + crate::PromptStore
     + crate::TeamPresetStore
     + crate::ScheduleStore
+    + crate::NotificationStore
     + Send
     + Sync
     + 'static

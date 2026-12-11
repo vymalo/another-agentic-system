@@ -1,8 +1,9 @@
 # Push notifications (v1)
 
 - **Status:** contract proposed 2026-11-19 by [ADR 0077](../architecture/09-architecture-decisions.md)
-  (accepted, the owner's decision: in R1, self-hosted delivery). **Built so far:** the intents of the log (slice N1), and the ports with their in-memory stores and
-  testkits (slice N2). There is no route, adapter or delivery yet. The names, limits and timings
+  (accepted, the owner's decision: in R1, self-hosted delivery). **Built so far:** the intents of the log (slice N1) and the ports with their in-memory stores and
+  testkits (slice N2). The store is built too (slice N3, first part): `NotificationStore` is a supertrait of
+  `ThreadStore`, with Postgres and SQLite implementations. There is no route, adapter or delivery yet. The names, limits and timings
   below are the ADR's proposals; slice N3 adds the routes to [`chat.cstack`](../../orchestrator/schema/chat.cstack) and this page follows
   what is built. Epic: [#384](https://github.com/vymalo/another-agentic-system/issues/384).
 
