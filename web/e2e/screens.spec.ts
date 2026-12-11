@@ -819,7 +819,10 @@ for (const scheme of ["light", "dark"] as const) {
       await page.getByLabel("Most hand-offs for one message").fill("99");
       await page.getByRole("button", { name: "Save changes" }).click();
       await expect(page.getByText(/The most hand-offs for one message is 6 to 20/)).toBeVisible();
-      await page.evaluate(() => window.scrollTo(0, 0));
+      // the refused field sits low in the form: the still shows it and its words, not the top of the page
+      await page
+        .getByLabel("Most hand-offs for one message")
+        .evaluate((el) => el.scrollIntoView({ block: "center" }));
       await shot(page, "teams-form-refused");
     });
 
