@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useLayoutEffect, useState } from "react";
 import { InlineStatus } from "@/components/inline-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -73,8 +73,10 @@ export function ScheduleForm({ agents, agent, onSubmit, onCancel }: Props) {
   }
 
   const bad = problem?.field;
+  // A layout effect, so the focus moves in the commit that shows the refusal: a passive effect runs later, and anything
+  // that reacts to the new text (a screen reader, a test waiting for the alert) can see the old focus for a moment.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new refusal about the same field moves the focus again
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (bad) document.getElementById(`${id}-${bad}`)?.focus();
   }, [bad, id, problem]);
   const errorId = (field: Field) => `${id}-${field}-error`;
