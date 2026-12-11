@@ -1112,6 +1112,12 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if and (or .Values.orchestrator.tasks.title.model .Values.orchestrator.tasks.description.model) (not .Values.orchestrator.tasks.baseUrl) -}}
 {{- fail "orchestrator.tasks.title.model or description.model is set but orchestrator.tasks.baseUrl is empty: a task needs an endpoint, the model gateway" -}}
 {{- end -}}
+{{- if and .Values.orchestrator.tasks.reasoningEffort (not (has (toString .Values.orchestrator.tasks.reasoningEffort) (list "none" "minimal" "low" "medium" "high" "xhigh" "max"))) -}}
+{{- fail (printf "orchestrator.tasks.reasoningEffort must be empty or one of none, minimal, low, medium, high, xhigh, max, got %q" (toString .Values.orchestrator.tasks.reasoningEffort)) -}}
+{{- end -}}
+{{- if and .Values.orchestrator.tasks.reasoningEffort (not .Values.orchestrator.tasks.baseUrl) -}}
+{{- fail "orchestrator.tasks.reasoningEffort is set but orchestrator.tasks.baseUrl is empty: it is a setting of the tasks' endpoint" -}}
+{{- end -}}
 {{- if and .Values.orchestrator.tasks.baseUrl (not $leaf.enabled) -}}
 {{- fail "orchestrator.tasks.baseUrl is set but orchestrator.leaf.enabled is false: the orchestrator signs each utility call with its own leaf (ADR 0126), and a signing proxy is no longer an option" -}}
 {{- end -}}

@@ -68,6 +68,9 @@ pub struct OpenAiConfig {
     /// Whether to honour `HTTP(S)_PROXY` from the environment (off by default: the endpoint is
     /// reached directly).
     pub use_system_proxy: bool,
+    /// The `reasoning.effort` every call names (`none`, `low`, ...). `None` (the default): the
+    /// call has no `reasoning` member and the model's own default applies.
+    pub reasoning_effort: Option<&'static str>,
 }
 
 impl OpenAiConfig {
@@ -77,7 +80,16 @@ impl OpenAiConfig {
             base_url: base_url.into(),
             timeout: Duration::from_secs(20),
             use_system_proxy: false,
+            reasoning_effort: None,
         }
+    }
+
+    /// Sets the `reasoning.effort` of every call. A model that thinks spends the few tokens of a
+    /// title on its thinking, so `Some("none")` is what a task asks of one.
+    #[must_use]
+    pub fn with_reasoning_effort(mut self, effort: Option<&'static str>) -> Self {
+        self.reasoning_effort = effort;
+        self
     }
 
     /// Sets the time one question may take.
@@ -95,6 +107,7 @@ impl fmt::Debug for OpenAiConfig {
             .field("base_url", &"<redacted>")
             .field("timeout", &self.timeout)
             .field("use_system_proxy", &self.use_system_proxy)
+            .field("reasoning_effort", &self.reasoning_effort)
             .finish()
     }
 }
@@ -131,6 +144,7 @@ pub struct OpenAiChat {
 struct Endpoint {
     http: reqwest::Client,
     url: String,
+    reasoning_effort: Option<&'static str>,
 }
 
 impl fmt::Debug for OpenAiChat {
@@ -199,6 +213,7 @@ impl Endpoint {
         Ok(Endpoint {
             http,
             url: format!("{base}/responses"),
+            reasoning_effort: cfg.reasoning_effort,
         })
     }
 }
@@ -211,6 +226,14 @@ struct WireRequest<'a> {
     max_output_tokens: u32,
     stream: bool,
     store: bool,
+    /// Only when the endpoint names an effort: the member is left out otherwise, byte for byte.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning: Option<WireReasoning>,
+}
+
+#[derive(Serialize)]
+struct WireReasoning {
+    effort: &'static str,
 }
 
 #[derive(Deserialize)]
@@ -350,6 +373,7 @@ impl Endpoint {
             max_output_tokens: request.max_tokens,
             stream: false,
             store: false,
+            reasoning: self.reasoning_effort.map(|effort| WireReasoning { effort }),
         };
         let user_signature = sensitive(signed.envelope.as_str())?;
         let binding = sensitive(binding.as_str())?;

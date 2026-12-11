@@ -43,6 +43,9 @@ pub struct EndpointSettings {
     pub base_url_ref: Option<orch_config::SecretRef>,
     /// How long one question may take.
     pub timeout: Duration,
+    /// The `reasoning.effort` every call to the endpoint names (`models.endpoints.<name>.reasoningEffort`);
+    /// `None`: the call names none.
+    pub reasoning_effort: Option<orch_config::ReasoningEffort>,
 }
 
 impl EndpointSettings {
@@ -61,6 +64,7 @@ impl fmt::Debug for EndpointSettings {
         f.debug_struct("EndpointSettings")
             .field("base_url", &self.shown_url())
             .field("timeout", &self.timeout)
+            .field("reasoning_effort", &self.reasoning_effort)
             .finish()
     }
 }
@@ -103,6 +107,7 @@ pub(super) fn model_settings(
                 base_url,
                 base_url_ref: None,
                 timeout,
+                reasoning_effort: None,
             },
         )]),
         tasks: BTreeMap::from([(

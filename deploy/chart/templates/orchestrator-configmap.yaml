@@ -222,6 +222,10 @@ data:
         default:
           baseUrl: {{ . | quote }}
           timeoutSecs: {{ $.Values.model.timeoutSecs }}
+          {{- /* Only when set: an image that does not know `reasoningEffort` would refuse the key (exit 78). */}}
+          {{- with $.Values.orchestrator.tasks.reasoningEffort }}
+          reasoningEffort: {{ . | quote }}
+          {{- end }}
     {{- /* Only with a task model: an empty `tasks:` is null, which the orchestrator refuses (exit 78). */}}
     {{- if or $.Values.orchestrator.tasks.title.model $.Values.orchestrator.tasks.description.model }}
     tasks:

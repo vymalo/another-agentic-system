@@ -312,6 +312,14 @@ check "a title model alone: tasks has the title and no description" cfg_all '^ta
 check "a title model alone: no description task" cfg_lacks '^  description:'
 render
 config_of config.yaml "$cfg"
+check "no reasoning effort by default: the endpoint has no reasoningEffort key (an older image would refuse it)" cfg_lacks 'reasoningEffort'
+render --set orchestrator.tasks.reasoningEffort=none
+config_of config.yaml "$cfg"
+check "orchestrator.tasks.reasoningEffort=none: the tasks' endpoint names it, after its timeout" line_after "$cfg" '^      timeoutSecs: ' 1 '^      reasoningEffort: "none"$'
+check "an effort the gateway does not list as a level is refused" fails renders --set orchestrator.tasks.reasoningEffort=loud
+check "a reasoning effort with no tasks endpoint is refused" fails renders --set orchestrator.tasks.reasoningEffort=none --set 'orchestrator.tasks.baseUrl=' --set 'orchestrator.tasks.title.model=' --set 'orchestrator.tasks.description.model='
+render
+config_of config.yaml "$cfg"
 
 # ---- The model's address from the AWS secret (model.baseUrlFromSecret): off by default, on by values -----------------------
 # Off (the default render, which the pinned orchestrator image reads): the address is the value, in the configuration and in

@@ -69,14 +69,14 @@ pub use types::{
     MAX_UPLOAD_TTL_SECS, MAX_USAGE_PRICED_MODELS, MAX_USAGE_RETENTION_MONTHS, MAX_USER_SECRET_KEYS,
     MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS, Mcp, Models,
     OAUTH_CALLBACK_PATH, Person, PersonAgent, PersonClaim, PersonSigning, PersonSigningKey,
-    PoolValues, Prompt, ProvisionedKind, Provisioner, ProvisionerCredentials, Recompute, Registry,
-    Role, SecretRef, SecretStoreKind, Server, ServerAgentListener, ServerAgentTls,
-    ServerAgentVerify, ServerAgentVerifyRedis, ServerInternal, Sharing, SharingMode, SharingPublic,
-    SharingRateLimit, SplitScope, Steps, SuggestionsTask, Surface, Tasks, ThreadTools, TitleTask,
-    ToolServer, ToolServerProtocol, ToolServerSigning, Ui, UrlRef, Usage, UsageModelPrice,
-    UsagePrices, UsageSandboxPrice, UserSecretKey, UserSecrets, UserSecretsOpenbao, UserSecretsPg,
-    UserToolServers, UserToolServersEgress, UserToolServersOauth, WebhookGeneric, WebhookGithub,
-    Webhooks,
+    PoolValues, Prompt, ProvisionedKind, Provisioner, ProvisionerCredentials, ReasoningEffort,
+    Recompute, Registry, Role, SecretRef, SecretStoreKind, Server, ServerAgentListener,
+    ServerAgentTls, ServerAgentVerify, ServerAgentVerifyRedis, ServerInternal, Sharing,
+    SharingMode, SharingPublic, SharingRateLimit, SplitScope, Steps, SuggestionsTask, Surface,
+    Tasks, ThreadTools, TitleTask, ToolServer, ToolServerProtocol, ToolServerSigning, Ui, UrlRef,
+    Usage, UsageModelPrice, UsagePrices, UsageSandboxPrice, UserSecretKey, UserSecrets,
+    UserSecretsOpenbao, UserSecretsPg, UserToolServers, UserToolServersEgress,
+    UserToolServersOauth, WebhookGeneric, WebhookGithub, Webhooks,
 };
 
 /// The version of the file's format this build reads.

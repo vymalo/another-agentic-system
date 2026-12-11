@@ -2680,6 +2680,36 @@ fn tasks_env() -> Fake {
     minimal_env()
 }
 
+/// `reasoningEffort` of an endpoint is one of the Responses API's levels, and absent unless written.
+#[test]
+fn an_endpoints_reasoning_effort_is_a_level_and_absent_unless_written() {
+    let text = ENDPOINTS.replace(
+        "small: { baseUrl: 'https://small.example.com/v1' }",
+        "small: { baseUrl: 'https://small.example.com/v1', reasoningEffort: none }",
+    );
+    let valid = load(&text, &tasks_env()).unwrap();
+    let endpoints = &valid.config.models.endpoints;
+    assert_eq!(
+        endpoints["small"].reasoning_effort,
+        Some(orch_config::ReasoningEffort::None)
+    );
+    assert_eq!(endpoints["default"].reasoning_effort, None);
+
+    let loud = ENDPOINTS.replace(
+        "small: { baseUrl: 'https://small.example.com/v1' }",
+        "small: { baseUrl: 'https://small.example.com/v1', reasoningEffort: loud }",
+    );
+    let errors = lines(load(&loud, &tasks_env()));
+    let found = errors
+        .iter()
+        .find(|l| l.starts_with("models.endpoints.small.reasoningEffort: "))
+        .unwrap_or_else(|| panic!("the key in {errors:#?}"));
+    assert!(
+        found.contains("not an allowed value (allowed: none, minimal, low"),
+        "{found}"
+    );
+}
+
 #[test]
 fn several_named_endpoints_each_with_its_own_timeout() {
     let valid = load(ENDPOINTS, &tasks_env()).unwrap();

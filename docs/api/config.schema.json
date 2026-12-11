@@ -954,6 +954,10 @@
           "$ref": "#/$defs/UrlRef",
           "description": "The base URL, up to and not including `/responses`, `http` or `https`: written here, or read from `{ env: NAME }` or `{ file: PATH }` when it is kept in a secret store. Replaces `ORCH_MODEL_BASE_URL`."
         },
+        "reasoningEffort": {
+          "$ref": "#/$defs/ReasoningEffort",
+          "description": "The reasoning effort every call to this endpoint asks for, sent as `reasoning.effort` of the Responses call. Absent (the default): the call names none and the model's own default applies. `none` is for a model that thinks unless told not to: a task has a few dozen tokens to answer in (a title gets 32), which a model that thinks spends before it writes a word. An endpoint whose model does not take the level refuses the call, so name it only for a model that does."
+        },
         "timeoutSecs": {
           "default": 20,
           "description": "Seconds one question may take, at least 1 (default 20). Replaces `ORCH_MODEL_TIMEOUT_SECS`.",
@@ -1620,6 +1624,19 @@
           "type": "object"
         }
       ]
+    },
+    "ReasoningEffort": {
+      "description": "A value of the Responses API's `reasoning.effort`, as the model gateway lists them.",
+      "enum": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "type": "string"
     },
     "Recompute": {
       "additionalProperties": false,
