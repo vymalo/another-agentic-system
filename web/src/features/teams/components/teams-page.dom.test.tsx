@@ -1,14 +1,21 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ApiTeamSummary } from "@/lib/api/types";
+import { resetUiConfig } from "@/features/chat/hooks/use-ui-config";
+import type { ApiTeam, ApiTeamSummary } from "@/lib/api/types";
 
 /*
  * `/teams` (ADR 0074): a person's saved team presets. The server enforces everything; the page lists them, says what a
  * deployment without presets or a person without access sees, and deletes one only after a confirmation, at the revision
  * it read.
  */
-const client = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() }));
+const client = vi.hoisted(() => ({
+  GET: vi.fn(),
+  POST: vi.fn(),
+  PUT: vi.fn(),
+  PATCH: vi.fn(),
+  DELETE: vi.fn(),
+}));
 vi.mock("@/lib/api/client", async () => ({
   ...(await vi.importActual<typeof import("@/lib/api/client")>("@/lib/api/client")),
   api: (await import("../../../../mock/rpc-legacy-api")).legacyApi(client),
@@ -44,7 +51,10 @@ const row = (over: Partial<ApiTeamSummary> = {}): ApiTeamSummary => ({
 const listing = (items: ApiTeamSummary[], held = items.length) => ok({ limit: 50, held, items });
 
 beforeEach(() => {
+  resetUiConfig();
   client.GET.mockReset().mockResolvedValue(listing([row()]));
+  client.POST.mockReset();
+  client.PUT.mockReset();
   client.DELETE.mockReset();
 });
 afterEach(cleanup);
@@ -124,6 +134,160 @@ describe("TeamsPage", () => {
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     expect((await within(dialog).findByRole("alert")).textContent).toMatch(/changed since/);
-    await waitFor(() => expect(client.GET.mock.calls.length).toBe(2));
+    // the page also reads the configuration once; the list is read twice
+    await waitFor(() =>
+      expect(client.GET.mock.calls.filter(([path]) => path === "/api/teams")).toHaveLength(2),
+    );
+  });
+});
+
+describe("TeamsPage editor", () => {
+  const TEAMS = {
+    limit: 50,
+    minMembers: 2,
+    maxMembers: 8,
+    maxCharterBytes: 4096,
+    minMaxHandoffs: 6,
+    maxMaxHandoffs: 20,
+    defaultMaxHandoffs: 6,
+    minPushTokens: 4000,
+    maxPushTokens: 100000,
+    defaultPushTokens: 24000,
+  };
+  const full: ApiTeam = {
+    id: "t-abcdefghijkl",
+    revision: "7",
+    updatedAt: "2026-12-05T10:00:00Z",
+    name: "review-crew",
+    title: "Review crew",
+    lead: "boss",
+    members: [
+      { name: "boss", target: { agentId: "chat" }, role: "" },
+      { name: "coder", target: { agentId: "coder" }, role: "" },
+    ],
+    charter: "",
+    maxHandoffs: 6,
+    handoffApproval: "ask",
+    pushTokens: 24000,
+  };
+  const serve = (config: object | null, team: ApiTeam = full) => {
+    client.GET.mockImplementation(async (path: string) => {
+      if (path === "/api/config") return ok(config ? { teams: config } : {});
+      if (path === "/api/agents")
+        return ok([
+          { id: "chat", name: "Chat" },
+          { id: "coder", name: "Coder" },
+        ]);
+      if (path === "/api/registry") return ok({ sources: [] });
+      if (path === "/api/teams/{teamId}") return ok(team);
+      return listing([row()]);
+    });
+  };
+
+  it("offers no editor when the configuration has no `teams`", async () => {
+    serve(null);
+    render(<TeamsPage />);
+    await screen.findByRole("listitem");
+    expect(screen.queryByRole("button", { name: "New team" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Edit/ })).toBeNull();
+  });
+
+  it("makes a team: posts the form, then lists the new row with a notice", async () => {
+    serve(TEAMS);
+    client.POST.mockImplementation(async (_: string, options: { body: { title: string } }) =>
+      ok({ ...full, id: "t-zzzzzzzzzzzz", title: options.body.title, name: "new" }, 201),
+    );
+    render(<TeamsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "New team" }));
+    expect(await screen.findByRole("heading", { name: "New team" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "New" } });
+    await waitFor(() => expect(screen.getAllByLabelText("Agent")[0]).toBeTruthy());
+    const [first, second] = screen.getAllByLabelText("Agent");
+    if (!first || !second) throw new Error("no members");
+    fireEvent.change(first, { target: { value: "chat" } });
+    fireEvent.change(second, { target: { value: "coder" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save team" }));
+    expect(await screen.findByText("Saved “New”.")).toBeTruthy();
+    expect(client.POST).toHaveBeenCalledWith(
+      "/api/teams",
+      expect.objectContaining({
+        body: expect.objectContaining({ name: "new", title: "New", lead: "chat" }),
+      }),
+    );
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getByText("(2 of 50)")).toBeTruthy();
+  });
+
+  it("keeps the form and says a refusal beside its field", async () => {
+    serve(TEAMS);
+    client.POST.mockResolvedValue(
+      refused(422, { code: "member_agent_refused", at: "members.1.agentId" }),
+    );
+    render(<TeamsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "New team" }));
+    fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "New" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save team" }));
+    const words = await screen.findByText(/Member 2: you may not use this agent/);
+    const second = screen.getAllByLabelText("Agent")[1] as HTMLElement;
+    expect(second.getAttribute("aria-describedby")).toBe(words.id);
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("New");
+  });
+
+  it("edits a team: opens it whole, replaces it at the revision it read, and updates the row", async () => {
+    serve(TEAMS);
+    client.PUT.mockImplementation(async (_: string, options: { body: { title: string } }) =>
+      ok({ ...full, title: options.body.title, revision: "8" }),
+    );
+    render(<TeamsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Review crew" }));
+    const title = (await screen.findByLabelText("Title")) as HTMLInputElement;
+    expect(title.value).toBe("Review crew");
+    fireEvent.change(title, { target: { value: "Better crew" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Saved “Better crew”.")).toBeTruthy();
+    expect(client.PUT).toHaveBeenCalledWith("/api/teams/{teamId}", {
+      params: { path: { teamId: "t-abcdefghijkl" } },
+      body: expect.objectContaining({ title: "Better crew", revision: "7", lead: "boss" }),
+    });
+    const item = screen.getByRole("listitem");
+    expect(within(item).getByRole("heading", { name: "Better crew" })).toBeTruthy();
+  });
+
+  it("on a stale revision keeps what was typed and loads the current version on request", async () => {
+    serve(TEAMS);
+    client.PUT.mockResolvedValue(refused(409, { code: "stale_revision" }));
+    render(<TeamsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Review crew" }));
+    fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Mine" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/changed elsewhere/);
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Mine");
+    serve(TEAMS, { ...full, title: "Theirs", revision: "9" });
+    fireEvent.click(screen.getByRole("button", { name: "Load the current version" }));
+    await waitFor(() =>
+      expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Theirs"),
+    );
+    expect(client.PUT).toHaveBeenCalledTimes(1);
+  });
+
+  it("says a team that is gone when it is opened, and reads the list again", async () => {
+    serve(TEAMS);
+    render(<TeamsPage />);
+    const edit = await screen.findByRole("button", { name: "Edit Review crew" });
+    client.GET.mockImplementation(async (path: string) =>
+      path === "/api/teams/{teamId}" ? refused(404) : listing([]),
+    );
+    fireEvent.click(edit);
+    expect(await screen.findByText("This team no longer exists.")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("You have no saved teams yet.")).toBeTruthy());
+  });
+
+  it("closes the form on Cancel without writing", async () => {
+    serve(TEAMS);
+    render(<TeamsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "New team" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("list", { name: "Your teams" })).toBeTruthy();
+    expect(client.POST).not.toHaveBeenCalled();
   });
 });

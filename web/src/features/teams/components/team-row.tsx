@@ -1,6 +1,6 @@
 "use client";
 
-import { Trash2Icon, UsersIcon } from "lucide-react";
+import { PencilIcon, Trash2Icon, UsersIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ApiTeamSummary } from "@/lib/api/types";
@@ -8,10 +8,17 @@ import type { TeamsView } from "../hooks/use-teams";
 import { membersLine, when } from "../lib/teams";
 import { DeleteTeamDialog } from "./delete-team-dialog";
 
-type Props = { team: ApiTeamSummary; actions: Pick<TeamsView, "remove"> };
+type Props = {
+  team: ApiTeamSummary;
+  actions: Pick<TeamsView, "remove">;
+  /** Absent when this deployment offers no editor (its configuration has no `teams`). */
+  onEdit?: () => void;
+  /** Disables Edit while another team is being opened. */
+  busy?: boolean;
+};
 
 /** One preset: its title, its name, how many members, who leads and when it was last saved. */
-export function TeamRow({ team, actions }: Props) {
+export function TeamRow({ team, actions, onEdit, busy }: Props) {
   const [deleting, setDeleting] = useState(false);
   return (
     <li
@@ -39,12 +46,27 @@ export function TeamRow({ team, actions }: Props) {
           </dl>
         </div>
       </div>
-      <div className="flex">
+      <div className="flex gap-1">
+        {onEdit ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="ms-auto"
+            data-opener={`edit:${team.id}`}
+            disabled={busy}
+            aria-label={`Edit ${team.title}`}
+            onClick={onEdit}
+          >
+            <PencilIcon aria-hidden="true" />
+            Edit
+          </Button>
+        ) : null}
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="ms-auto text-destructive hover:text-destructive"
+          className={`${onEdit ? "" : "ms-auto "}text-destructive hover:text-destructive`}
           onClick={() => setDeleting(true)}
         >
           <Trash2Icon aria-hidden="true" />

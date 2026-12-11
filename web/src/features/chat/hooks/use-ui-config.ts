@@ -35,6 +35,24 @@ export type UiConfig = {
    * leaves it out and the web offers none. The numbers are what the server enforces, to bound what the form accepts.
    */
   prompts?: { limit: number; maxVariables: number; maxBodyBytes: number; maxRenderedBytes: number };
+  /**
+   * `teams` of `GET /api/config` (ADR 0074, docs/api/teams-v1.md): **its presence is the capability**, so a deployment without
+   * team presets leaves it out and the web offers no editor. The numbers are what the server enforces.
+   */
+  teams?: TeamsLimits;
+};
+
+export type TeamsLimits = {
+  limit: number;
+  minMembers: number;
+  maxMembers: number;
+  maxCharterBytes: number;
+  minMaxHandoffs: number;
+  maxMaxHandoffs: number;
+  defaultMaxHandoffs: number;
+  minPushTokens: number;
+  maxPushTokens: number;
+  defaultPushTokens: number;
 };
 
 export const DEFAULT_UI_CONFIG: UiConfig = { showDescriptions: true };
@@ -97,6 +115,32 @@ export function promptsOf(value: unknown): UiConfig["prompts"] | undefined {
     : undefined;
 }
 
+const TEAMS_KEYS = [
+  "limit",
+  "minMembers",
+  "maxMembers",
+  "maxCharterBytes",
+  "minMaxHandoffs",
+  "maxMaxHandoffs",
+  "defaultMaxHandoffs",
+  "minPushTokens",
+  "maxPushTokens",
+  "defaultPushTokens",
+] as const satisfies readonly (keyof TeamsLimits)[];
+
+/** `teams` of the configuration, if it names all ten constants as positive whole numbers; else none (no editor). */
+export function teamsOf(value: unknown): UiConfig["teams"] | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const t = value as Record<string, unknown>;
+  const out: Partial<TeamsLimits> = {};
+  for (const key of TEAMS_KEYS) {
+    const n = t[key];
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 1) return undefined;
+    out[key] = n;
+  }
+  return out as TeamsLimits;
+}
+
 /**
  * `ui.languages` of the configuration, if it is an array of the tags this client sends, deduped
  * case-insensitively and never empty; else none (an older orchestrator, and the web offers `DEFAULT_LANGUAGES`).
@@ -129,6 +173,7 @@ function load() {
       const languages = languagesOf(data.ui?.languages);
       const search = searchOf(data.search);
       const prompts = promptsOf(data.prompts);
+      const teams = teamsOf(data.teams);
       set({
         loaded: true,
         config: {
@@ -137,6 +182,7 @@ function load() {
           ...(history ? { history } : {}),
           ...(search ? { search } : {}),
           ...(prompts ? { prompts } : {}),
+          ...(teams ? { teams } : {}),
         },
       });
     })

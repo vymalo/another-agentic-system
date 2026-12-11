@@ -68,7 +68,7 @@ tests run under nextest, and the pooler run is split in five ([crate view](docs/
 | Sign-in and roles | `dev/rbac-e2e.sh` through the real oauth2-proxy, with a mock issuer; a real identity provider has never been used | [sys#294](https://github.com/vymalo/another-agentic-system/issues/294) |
 | Limits per person before a run | Per-role limits and a messages-per-minute refusal only; the rest of the record is not built (ADR 0081) | [sys#282](https://github.com/vymalo/another-agentic-system/issues/282) |
 | Signed prompts | Ports, a statement builder and a test signer; no signing app (ADR 0087) | [sys#294](https://github.com/vymalo/another-agentic-system/issues/294) |
-| Agent-team | The core's ledger, its hand-off gate and the presets API; the web lists presets only | [sys#377](https://github.com/vymalo/another-agentic-system/issues/377) |
+| Agent-team | The core's ledger, hand-off gate and the presets API; the web lists and edits presets | [sys#377](https://github.com/vymalo/another-agentic-system/issues/377) |
 | Push notifications | Intents (N1), ports (N2) and the stores (N3a) are built; no routes or delivery | [sys#384](https://github.com/vymalo/another-agentic-system/issues/384) |
 | Attachments; memory | Attachments: the server half, no control in the web. Memory: the core's types and rules only | [sys#335](https://github.com/vymalo/another-agentic-system/issues/335) |
 | The orchestrator embedded in an application, on SQLite | The SQLite store and a killed application resuming, in CI; local agents and the target builds are not finished (E5) | [sys#382](https://github.com/vymalo/another-agentic-system/issues/382) |
