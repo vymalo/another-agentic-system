@@ -873,6 +873,20 @@ impl Projector {
             // The answer is not projected in this slice: no producer writes one yet, and the frames
             // it will say come with the one that does.
             EventBody::ToolApprovalAnswered(_) => self.pending_error = pending_error,
+            // A team's log (ADR 0074) is not projected yet: its frames (`vymalo.team`,
+            // `vymalo.handoff`, `vymalo.checkpoint`) come with slice T8, and each kind is named
+            // here so that a kind added later cannot pass in silence. The error before it still
+            // explains the `thread_state` that follows.
+            EventBody::TeamFormed(_)
+            | EventBody::TeamMemberAdded(_)
+            | EventBody::TeamMemberRemoved(_)
+            | EventBody::TurnStarted(_)
+            | EventBody::TurnFinished(_)
+            | EventBody::HandoffProposed(_)
+            | EventBody::HandoffDecided(_)
+            | EventBody::FanIn(_)
+            | EventBody::TeamCapped(_)
+            | EventBody::TeamCheckpoint(_) => self.pending_error = pending_error,
             EventBody::JobStarted(d) => self.on_job_started(event, d, &mut out),
             // The UI's catalog is not part of the transcript: the ledger moves, nothing is said,
             // and an `error` before it still explains the `thread_state` that follows.

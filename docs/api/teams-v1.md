@@ -71,6 +71,12 @@ nothing), then for a replace 404 and 409 `stale_revision`, then the values (400 
 A `revision` is a number of one sequence, **never given twice**, a delete included. A write that names a revision the preset is no longer at is **409
 `stale_revision`**: read it again. A deleted preset stays deleted. Creating is `POST` only.
 
+## The log and the bindings of a team thread
+
+A team thread's log holds ten event kinds: `team_formed`, `team_member_added`, `team_member_removed`, `turn_started`, `turn_finished`, `handoff_proposed`, `handoff_decided`, `fan_in`, `team_capped` and `team_checkpoint`. The `data` of each is the fields of the core's `TeamEvent` variant of the same meaning, in camelCase and without its tag. `team_formed` holds the lead and the members, a copy of the preset's. It does not hold the cap, the approval mode or the checkpoint rules. Nothing writes these events yet, and no route reads them.
+
+The store keeps one A2A binding per member of a thread. It names the agent, the context, the task and the task state. The context is the one the agent assigned, adopted once. Two members of a thread never hold one context.
+
 ## The web
 
 The web's **My teams** page (in the account menu, at `/teams`) lists a person's presets with their title, name, lead and member count. It deletes one after a confirmation, at the revision it read.

@@ -249,6 +249,18 @@ pub fn reader_event(event: &Event, rules: &ReaderRules) -> Event {
         // the approval of a tool call, its arguments and who answered, are the owner's alone
         | EventBody::ToolApprovalAsked(_)
         | EventBody::ToolApprovalAnswered(_)
+        // so is a team's log: who handed off to whom, the person's edit of a note and the reasons
+        // of a checkpoint (ADR 0074)
+        | EventBody::TeamFormed(_)
+        | EventBody::TeamMemberAdded(_)
+        | EventBody::TeamMemberRemoved(_)
+        | EventBody::TurnStarted(_)
+        | EventBody::TurnFinished(_)
+        | EventBody::HandoffProposed(_)
+        | EventBody::HandoffDecided(_)
+        | EventBody::FanIn(_)
+        | EventBody::TeamCapped(_)
+        | EventBody::TeamCheckpoint(_)
         | EventBody::ThreadForked(_)
         | EventBody::ThreadShared(_)
         | EventBody::ThreadUnshared(_) => return inert(event),
@@ -544,6 +556,15 @@ mod tests {
                     .unwrap(),
                 ),
             ),
+            ev(
+                17,
+                Actor::system(),
+                orch_core::TeamEvent::Checkpoint {
+                    member: orch_core::MemberName::new("lead").unwrap(),
+                    reason: "paused".into(),
+                }
+                .into_body(),
+            ),
         ]
     }
 
@@ -599,6 +620,7 @@ mod tests {
                     | EventBody::QuestionsAnswered(_)
                     | EventBody::ToolApprovalAsked(_)
                     | EventBody::ToolApprovalAnswered(_)
+                    | EventBody::TeamCheckpoint(_)
             );
             assert_eq!(is_inert(&out), expect_inert, "{:?}", event.kind());
             if !expect_inert {

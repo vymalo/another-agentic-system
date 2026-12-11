@@ -70,6 +70,10 @@ thread's files (`Translation::answered`). The older `{text}` payload is refused.
 A `tool_approval_asked` is one `CUSTOM` event named `vymalo.approval` (`CUSTOM_APPROVAL`). Its value is the event's data and
 its time. The interrupt of the same pause stays as it was. The answer is not projected yet.
 
+## Team events
+
+The ten kinds of a team's log (ADR 0074) are not projected yet. Each has a match arm of its own that says no frame. The web slice adds them.
+
 ## The full description
 
 The owner keeps the full text of this page in a private context repository.

@@ -251,6 +251,16 @@ pub fn fork_cut(events: &[Event], parent: ThreadState, at: ForkPoint) -> Result<
                 | EventKind::QuestionsAnswered
                 | EventKind::ToolApprovalAsked
                 | EventKind::ToolApprovalAnswered
+                | EventKind::TeamFormed
+                | EventKind::TeamMemberAdded
+                | EventKind::TeamMemberRemoved
+                | EventKind::TurnStarted
+                | EventKind::TurnFinished
+                | EventKind::HandoffProposed
+                | EventKind::HandoffDecided
+                | EventKind::FanIn
+                | EventKind::TeamCapped
+                | EventKind::TeamCheckpoint
                 | EventKind::ThreadForked => Err(ForkError::NotAMessage),
             }
         }
@@ -693,6 +703,17 @@ pub fn fork_history(copied: &[Event]) -> ForkHistory {
             // nor is a tool's approval (ADR 0135): the call it names ran, or did not, in the parent
             | EventBody::ToolApprovalAsked(_)
             | EventBody::ToolApprovalAnswered(_)
+            // nor is a team's log (ADR 0074): what a fork's team is, is the fork's own to decide
+            | EventBody::TeamFormed(_)
+            | EventBody::TeamMemberAdded(_)
+            | EventBody::TeamMemberRemoved(_)
+            | EventBody::TurnStarted(_)
+            | EventBody::TurnFinished(_)
+            | EventBody::HandoffProposed(_)
+            | EventBody::HandoffDecided(_)
+            | EventBody::FanIn(_)
+            | EventBody::TeamCapped(_)
+            | EventBody::TeamCheckpoint(_)
             | EventBody::ThreadForked(_) => {}
         }
     }

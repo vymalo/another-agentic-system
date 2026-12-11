@@ -86,6 +86,16 @@ required `text` question that stands for an `input_required` with no set.
 `answer_text` is the words that go beside the answer's data part. The checks that need the thread's files are the
 application's (`validate_answers_with`). `check_parts` holds the answer's data part to 16 KiB, not 8.
 
+## Team events (ADR 0074)
+
+A team thread's log has ten kinds: `team_formed`, `team_member_added`, `team_member_removed`, `turn_started`, `turn_finished`,
+`handoff_proposed`, `handoff_decided`, `fan_in`, `team_capped` and `team_checkpoint`. `TeamEvent::into_body` and
+`TeamEvent::from_body` map between the ledger's event and the log's body. The payload types (`TeamFormedData` and nine more)
+hold the variant's fields, and a test holds each payload to its variant's JSON without the tag. `TeamLedger::replay_log` rebuilds a
+ledger from a thread's events, and skips every other kind. It cannot know the preset's cap, approval or checkpoint rules, which
+`team_formed` does not carry, so the caller applies them. A person's message, a steer and Stop & send are not events and are
+not replayed.
+
 ## Tool approvals (`approvals/v1`, experimental)
 
 A tool call can wait for the person's yes (ADR 0135). `ToolApprovalAsked` is the ask: the call's id, the tool, the question

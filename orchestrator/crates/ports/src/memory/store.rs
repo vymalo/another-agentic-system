@@ -45,6 +45,9 @@ struct ThreadEntry {
     search_ahead: std::collections::BTreeSet<i64>,
     /// The thread's default model and reasoning effort (ADR 0086): the `pick` column of the Postgres store.
     pick: orch_core::ModelPick,
+    /// The A2A binding of each member of a team thread (ADR 0074): the `team_member_bindings` rows,
+    /// which go with the thread as the foreign key of the SQL stores makes them.
+    members: std::collections::BTreeMap<orch_core::MemberName, crate::MemberBinding>,
 }
 
 impl ThreadEntry {
@@ -176,6 +179,18 @@ impl std::fmt::Debug for MemoryStore {
 }
 
 impl MemoryStore {
+    /// Runs `f` on the member bindings of `thread`, or on `None` when the thread does not exist.
+    pub(super) fn with_members<R>(
+        &self,
+        thread: ThreadId,
+        f: impl FnOnce(
+            Option<&mut std::collections::BTreeMap<orch_core::MemberName, crate::MemberBinding>>,
+        ) -> R,
+    ) -> R {
+        self.inner
+            .with(|inner| f(inner.threads.get_mut(&thread).map(|e| &mut e.members)))
+    }
+
     /// An empty store.
     pub fn new() -> Self {
         Self::default()
@@ -708,6 +723,7 @@ fn insert_thread(
             search_fold: search::FOLD_VERSION,
             search_ahead: std::collections::BTreeSet::new(),
             pick: orch_core::ModelPick::default(),
+            members: std::collections::BTreeMap::new(),
         },
     );
     let (mut record, events) =

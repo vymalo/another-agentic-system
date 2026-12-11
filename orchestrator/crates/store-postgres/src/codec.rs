@@ -79,7 +79,7 @@ pub(crate) fn get_ts_opt(row: &PgRow, col: &str) -> Result<Option<Timestamp>, St
     row.try_get::<_, Option<Timestamp>>(col).map_err(store_err)
 }
 
-fn get<'r, T: FromSql<'r>>(row: &'r PgRow, col: &str) -> Result<T, StoreError> {
+pub(crate) fn get<'r, T: FromSql<'r>>(row: &'r PgRow, col: &str) -> Result<T, StoreError> {
     row.try_get(col).map_err(store_err)
 }
 

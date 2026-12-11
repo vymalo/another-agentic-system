@@ -192,6 +192,17 @@ pub fn describe(event: &Event) -> Option<String> {
         EventBody::QuestionsAsked(_) | EventBody::QuestionsAnswered(_) => return None,
         // a tool call's approval, and who answered it: the person's business (ADR 0135)
         EventBody::ToolApprovalAsked(_) | EventBody::ToolApprovalAnswered(_) => return None,
+        // a team's hand-offs and turns (ADR 0074): not described to a waiting caller yet
+        EventBody::TeamFormed(_)
+        | EventBody::TeamMemberAdded(_)
+        | EventBody::TeamMemberRemoved(_)
+        | EventBody::TurnStarted(_)
+        | EventBody::TurnFinished(_)
+        | EventBody::HandoffProposed(_)
+        | EventBody::HandoffDecided(_)
+        | EventBody::FanIn(_)
+        | EventBody::TeamCapped(_)
+        | EventBody::TeamCheckpoint(_) => return None,
         // who may read the conversation, not progress of the job (ADR 0040)
         EventBody::ThreadShared(_) | EventBody::ThreadUnshared(_) => return None,
         // the set of tools attached to the conversation, not progress of the job

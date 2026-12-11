@@ -37,6 +37,12 @@ Migration `0048` adds `remote_id` and the source `agent`: such a row has the age
 Migration `0049_questions` adds the event kinds `questions_asked` and `questions_answered` to the check on `events.kind`.
 Migration `0050_tool_approvals` adds `tool_approval_asked` and `tool_approval_answered` (`approvals/v1`, ADR 0135).
 
+## Team log
+
+Migration `0053_team_log` adds the ten team event kinds to the check on `events.kind` (ADR 0074). It also adds `team_member_bindings`,
+one row per `(thread_id, member)` with a foreign key to `threads`. A unique index keeps a context to one member of a thread.
+`PgStore` implements `TeamBindingStore` on it (`src/team_bindings.rs`).
+
 ## Account links
 
 Migration `0051_pending_link_target` widens the check on `user_tool_oauth_pending.server` (ADR 0064). A pending authorization can

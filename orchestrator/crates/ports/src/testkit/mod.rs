@@ -5,7 +5,8 @@
 //! [`ThreadSearch`](crate::ThreadSearch),
 //! [`UserToolServerStore`](crate::UserToolServerStore),
 //! [`PendingAuthorizations`](crate::PendingAuthorizations), [`AccountLinks`](crate::AccountLinks),
-//! [`TeamPresetStore`](crate::TeamPresetStore), [`MemoryNoteStore`](crate::MemoryNoteStore),
+//! [`TeamPresetStore`](crate::TeamPresetStore), [`TeamBindingStore`](crate::TeamBindingStore),
+//! [`MemoryNoteStore`](crate::MemoryNoteStore),
 //! [`CredentialBroker`](crate::CredentialBroker), [`AgentProvisioner`](crate::AgentProvisioner) and
 //! [`EntitlementSource`](crate::EntitlementSource) and
 //! [`PlatformClientCertificates`](crate::PlatformClientCertificates) implementation must pass it.
@@ -38,6 +39,7 @@ pub mod registry;
 pub mod run_leases;
 pub mod schedules;
 pub mod secret_store;
+pub mod team_bindings;
 pub mod teams;
 pub mod thread_search;
 pub mod thread_store;
@@ -842,6 +844,42 @@ macro_rules! team_preset_store_conformance {
                 match $make().await {
                     Some(store) => $crate::testkit::teams::$case(store).await,
                     None => eprintln!("skipped: no team preset store available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `TeamBindingStore` conformance case (ADR 0074, slice T1d): what
+/// the team's dispatcher relies on from any store of the A2A binding of each member of a team
+/// thread. `$make` is an `async fn() -> Option<S>` returning a fresh store that is also a
+/// `ThreadStore` (`None` skips the suite). Each case makes threads of its own and gives up after 60 s.
+/// The calling crate needs `tokio` (with `macros` and `rt-multi-thread`) as a dev-dependency.
+#[macro_export]
+macro_rules! team_binding_store_conformance {
+    ($make:path) => {
+        $crate::team_binding_store_conformance!(@cases $make;
+            a_bound_member_is_read_back_and_listed_by_name
+            a_thread_that_does_not_exist_takes_no_binding
+            binding_again_is_the_binding_it_has_and_a_member_keeps_its_agent
+            the_context_is_adopted_once
+            an_update_sets_what_it_names_and_leaves_the_rest
+            updating_a_member_that_is_not_bound_is_not_found
+            two_members_of_a_thread_never_share_a_context
+            unbinding_frees_the_name_and_the_context
+            the_bindings_of_one_thread_are_not_the_bindings_of_another
+            erasing_a_thread_erases_its_bindings
+            concurrent_adoptions_of_one_context_have_one_winner
+            concurrent_binds_of_one_member_make_one_binding
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(store) => $crate::testkit::team_bindings::$case(store).await,
+                    None => eprintln!("skipped: no team binding store available"),
                 }
             }
         )*

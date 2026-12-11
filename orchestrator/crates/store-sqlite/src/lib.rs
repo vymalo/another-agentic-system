@@ -76,6 +76,7 @@ mod search;
 /// No schedules: nothing is awake on a device to fire one.
 impl orch_ports::ScheduleStore for SqliteStore {}
 mod store;
+mod team_bindings;
 mod teams;
 mod usage;
 mod user_tool_servers;
