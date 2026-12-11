@@ -706,6 +706,8 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, "usage-page", { full: true });
       await breakdown.getByRole("button", { name: "Day" }).click();
       await expect(breakdown.getByRole("table", { name: "Usage by day" })).toBeVisible();
+      // the click scrolled the button into view, and a still is never of a scrolled page: the whole page is the still
+      await page.evaluate(() => window.scrollTo(0, 0));
       await shot(page, "usage-breakdown-day", { full: true });
     });
 
