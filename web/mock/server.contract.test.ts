@@ -2682,6 +2682,80 @@ describe("who the session is, and what its roles let it do (ADR 0033), as the mo
     }
   });
 
+  it("getMyUsageBreakdown: the caller's own month cut one way, validated against MyUsageBreakdown, never cached, no role needed", async () => {
+    const own = await as("user");
+    // nothing set: no group, of the month and the cut asked
+    const res = await get("/api/me/usage/breakdown?month=2026-10&by=kind", own);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(await expectDocumented("/api/me/usage/breakdown", "get", res)).toEqual({
+      month: "2026-10",
+      by: "kind",
+      groups: [],
+      more: false,
+    });
+    const now = (await (await get("/api/me/usage/breakdown?by=day", own)).json()) as {
+      month: string;
+    };
+    expect(now.month).toBe(new Date().toISOString().slice(0, 7));
+
+    // what a test sets: the answer of a cut, carrying the month asked and cut to the limit
+    const group = (id: string, title?: string) => ({
+      conversation: { id, ...(title ? { title } : {}) },
+      tasks: 1,
+      inputTokens: 10,
+      outputTokens: 5,
+      totalTokens: 15,
+      sandboxCommands: 0,
+      sandboxMilliseconds: 0,
+      unmeasuredTasks: 0,
+    });
+    const set = {
+      month: "x",
+      by: "conversation",
+      groups: [group("a", "First"), group("b")],
+      more: false,
+    };
+    expect(
+      (await send("POST", "/__mock/my-usage-breakdown", own, { conversation: set })).status,
+    ).toBe(204);
+    const all = await get("/api/me/usage/breakdown?month=2026-09&by=conversation", own);
+    expect(await expectDocumented("/api/me/usage/breakdown", "get", all)).toEqual({
+      ...set,
+      month: "2026-09",
+    });
+    const one = (await (
+      await get("/api/me/usage/breakdown?month=2026-09&by=conversation&limit=1", own)
+    ).json()) as { groups: unknown[]; more: boolean };
+    expect(one.groups).toHaveLength(1);
+    expect(one.more).toBe(true);
+    expect((await send("POST", "/__mock/my-usage-breakdown", own, { year: set })).status).toBe(400);
+
+    // no permission gates it
+    expect((await get("/api/me/usage/breakdown?by=day", await as("no-access"))).status).toBe(200);
+    // there is no `owner`: another key is not an argument of the procedure, and is read as if it were not there
+    expect(
+      (await get("/api/me/usage/breakdown?by=day&owner=someone@example.com", own)).status,
+    ).toBe(200);
+    // a missing or unknown cut, a bad month and a bad limit are a 400 (a problem)
+    for (const query of [
+      "",
+      "by=year",
+      "by=day&month=2026-13",
+      "by=day&limit=0",
+      "by=day&limit=201",
+      "by=day&limit=many",
+    ]) {
+      const bad = await problemOf(
+        "/api/me/usage/breakdown",
+        "get",
+        await get(`/api/me/usage/breakdown?${query}`, own),
+        400,
+      );
+      expect(bad.status, query).toBe(400);
+    }
+  });
+
   it("an administrator does not read another's thread, nor change it: 404 on every read, rename, cancel, fork and run", async () => {
     const admin = await as("admin");
     const theirs = await threadOf({}, "echo theirs");

@@ -68,7 +68,7 @@ One row is one route pattern, or one group of procedures. "Standard" is what a t
 
 | Endpoint | Today | Standard, kept | Target for first-party clients |
 |---|---|---|---|
-| `POST /rpc/procedure.<name>` (56 procedures) | JSON, CBOR and compact keys in; the same out; streams as a CBOR sequence | JSON in, JSON out; a stream as SSE with JSON items, which CrateStack 0.23.1 serves for subscriptions only (a gap to close) | the compact signed wire in, verified by a trusted edge or in process; CBOR, CBOR sequence or the answer form out |
+| `POST /rpc/procedure.<name>` (57 procedures) | JSON, CBOR and compact keys in; the same out; streams as a CBOR sequence | JSON in, JSON out; a stream as SSE with JSON items, which CrateStack 0.23.1 serves for subscriptions only (a gap to close) | the compact signed wire in, verified by a trusted edge or in process; CBOR, CBOR sequence or the answer form out |
 | `POST /public/rpc/procedure.<name>` (5 procedures) | the same, no sign-in | JSON | plain CBOR in, since a reader with no account holds no key; CBOR out |
 | `readArtifact`, `readSharedArtifact`, `readPublicSharedArtifact`, `readFile` and `exportThread` (procedures since 0.33, [ADR 0133](../architecture/09-architecture-decisions.md)) | a stream of `FileFrame` over `application/cbor-seq`: a head, then the pieces, or a redirect to a presigned URL | the same (CrateStack's stream form) | the same; the key arrives in the event |
 | `uploadAttachment`, `uploadFile`, `deleteFile`, `deleteThreadFiles` (procedures since 0.33) | the file as `Bytes` in a CBOR call, JSON out | the same | a presigned `PUT` for the bytes, then the key in a procedure; answers in CBOR |

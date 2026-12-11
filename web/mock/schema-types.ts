@@ -25,6 +25,7 @@ type Schemas = {
   EventKind: EventKind;
   Me: Absent<M.Me>;
   MyUsage: Absent<M.MyUsage>;
+  MyUsageBreakdown: Absent<M.MyUsageBreakdown>;
   Prompt: Absent<M.Prompt>;
   PromptList: Absent<M.PromptList>;
   PromptSummary: Absent<M.PromptSummary>;

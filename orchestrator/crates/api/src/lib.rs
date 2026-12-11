@@ -691,6 +691,10 @@ pub fn router_with_surfaces<P: Ports>(
     let me = Router::new()
         .route("/api/me", get(routes::me::<P>))
         .route("/api/me/usage", get(usage::my_usage::<P>))
+        .route(
+            "/api/me/usage/breakdown",
+            get(usage::my_usage_breakdown::<P>),
+        )
         .with_state(state_for_me)
         .layer(timeout);
     // The public routes of a shared thread (ADR 0040): outside the identity layer, so no identity can

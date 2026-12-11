@@ -98,6 +98,8 @@ export type ApiMe = Absent<M.Me>;
 export type ApiPermission = Absent<M.Permission>;
 /** What the caller used in a UTC month, priced (`getMyUsage`, ADR 0065); every amount is a string, never a number. */
 export type ApiMyUsage = Absent<M.MyUsage>;
+/** A month of the caller's usage cut by day, kind, conversation or agent (`getMyUsageBreakdown`, ADR 0065 amended 2026-12-11). */
+export type ApiMyUsageBreakdown = Absent<M.MyUsageBreakdown>;
 export type ApiUsageModelLine = Absent<M.UsageModelLine>;
 export type ApiUsageSandboxLine = Absent<M.UsageSandboxLine>;
 /** How the person's own list shows a thread (`arrangeThread`, ADR 0042): pin, archive, eject or place it. */

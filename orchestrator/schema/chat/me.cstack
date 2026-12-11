@@ -130,6 +130,42 @@ type MyUsage {
   total UsageTotal
 }
 
+/// The thread a conversation group is of. `title` is read from the thread itself, and is absent for a thread that
+/// no longer exists.
+type UsageConversation {
+  id String
+  title String?
+}
+
+/// One group of a breakdown: exactly one of `day` (`YYYY-MM-DD`, UTC), `kind`, `conversation` and `agent` is set, the
+/// one `by` names, except that the tasks of erased threads are the one conversation group with none of them set.
+/// The sandbox time is counted apart from `unmeasuredTasks`: a sandbox that was not measured is not zero.
+type UsageGroup {
+  day String?
+  kind String?
+  conversation UsageConversation?
+  agent String?
+  tasks Int
+  inputTokens Int
+  outputTokens Int
+  totalTokens Int
+  reasoningTokens Int?
+  cachedInputTokens Int?
+  cacheWriteInputTokens Int?
+  sandboxCommands Int
+  sandboxMilliseconds Int
+  unmeasuredTasks Int
+}
+
+/// A month of the caller's usage cut by `day`, `kind`, `conversation` or `agent`. The groups of any cut add up to the
+/// month of `getMyUsage`. At most `limit` groups are returned; `more` says whether others exist.
+type MyUsageBreakdown {
+  month String
+  by String
+  groups UsageGroup[]
+  more Boolean
+}
+
 type SearchConfig {
   maxQueryLength Int
   maxTerms Int
@@ -188,6 +224,10 @@ procedure getMe(): Me
 
 // GET /api/me/usage
 procedure getMyUsage(month: String?): MyUsage
+  @allow(auth() != null)
+
+// GET /api/me/usage/breakdown
+procedure getMyUsageBreakdown(month: String?, by: String, limit: Int?): MyUsageBreakdown
   @allow(auth() != null)
 
 // GET /api/config

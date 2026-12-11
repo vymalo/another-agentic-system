@@ -48,7 +48,16 @@ import {
 import { type BrowserAuthOptions, createIssuer } from "./issuer";
 import { LiveOverlay, type LivePiece } from "./live";
 import { checkAgainstText, checkAgents, type MentionRef, readMentions } from "./mentions";
-import { answerFor, type MyUsage, parseAnswers, readQuery } from "./my-usage";
+import {
+  answerFor,
+  breakdownFor,
+  type MyUsage,
+  type MyUsageBreakdown,
+  parseAnswers,
+  parseBreakdowns,
+  readBreakdownQuery,
+  readQuery,
+} from "./my-usage";
 import {
   type Audience,
   type CatalogRef,
@@ -507,6 +516,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     toolServers: ToolServer[];
     /** What `GET /api/me/usage` answers (ADR 0065) by month, `"*"` for any other: as a test sets it (`POST /__mock/my-usage`). */
     myUsage: Record<string, MyUsage>;
+    /** What `GET /api/me/usage/breakdown` answers by cut (`day`, `kind`, `conversation`, `agent`), as a test sets it (`POST /__mock/my-usage-breakdown`). */
+    myUsageBreakdown: Record<string, MyUsageBreakdown>;
     /** The person's own MCP servers and the deployment's rules for them (ADR 0046; `user-tools.ts`, `POST /__mock/user-tools`). */
     userTools: UserTools;
     /** The person's prompt library, and the shared prompts "of somebody else" a test puts beside it (ADR 0070; `prompts.ts`). */
@@ -552,6 +563,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         sessions: newSessionsConfig(),
         toolServers: [...TOOL_SERVERS],
         myUsage: {},
+        myUsageBreakdown: {},
         userTools: newUserTools(),
         prompts: newShelf(),
         schedules: newScheduleShelf(),
@@ -2120,6 +2132,22 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       registryOf(url.searchParams.has("session") ? session : sessionOf(req)).myUsage = answers;
       return void res.writeHead(204).end();
     }
+    // What `GET /api/me/usage/breakdown` answers for this session: `{ "<day|kind|conversation|agent>": MyUsageBreakdown }`,
+    // the body taken whole; a cut it names none for has no group.
+    if (path === "/__mock/my-usage-breakdown" && method === "POST") {
+      const answers = parseBreakdowns(await readJson(req));
+      if (!answers) {
+        return problem(
+          res,
+          400,
+          "Bad Request",
+          "the body is an object of `day`, `kind`, `conversation` or `agent` to MyUsageBreakdown",
+        );
+      }
+      registryOf(url.searchParams.has("session") ? session : sessionOf(req)).myUsageBreakdown =
+        answers;
+      return void res.writeHead(204).end();
+    }
     // The person's own MCP servers (ADR 0046) as a test sets the deployment's rules for its own session: `enabled`,
     // `credentials`, `issuer`, `denyHosts`, `authorize` and `mark` (see `user-tools.ts`).
     // Prompts "of somebody else" for the session's library (ADR 0070): a list of `{name, title, description?, body, variables?,
@@ -2311,6 +2339,12 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       const asked = readQuery(url.searchParams);
       if ("error" in asked) return problem(res, 400, "Bad Request", asked.error);
       return sendJson(res, 200, answerFor(registryOf(sessionOf(req)).myUsage, asked.month));
+    }
+    // `GET /api/me/usage/breakdown` (`getMyUsageBreakdown`): the same month cut one way; the same rules (own data, no role).
+    if (path === "/api/me/usage/breakdown" && method === "GET") {
+      const asked = readBreakdownQuery(url.searchParams);
+      if ("error" in asked) return problem(res, 400, "Bad Request", asked.error);
+      return sendJson(res, 200, breakdownFor(registryOf(sessionOf(req)).myUsageBreakdown, asked));
     }
     if (
       (path.startsWith("/api/") || path.startsWith("/agui/")) &&

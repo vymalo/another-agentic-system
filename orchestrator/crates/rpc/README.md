@@ -6,7 +6,7 @@ chat API **only** this way since 0.18, a hard cutover.
 
 | Module | Schema | Mounted at | Behind |
 |---|---|---|---|
-| `orch_rpc::chat` | `schema/chat.cstack`, 56 procedures | `/rpc/procedure.<name>` | the identity layer |
+| `orch_rpc::chat` | `schema/chat.cstack`, 57 procedures | `/rpc/procedure.<name>` | the identity layer |
 | `orch_rpc::public` | `schema/public.cstack`, 5 procedures | `/public/rpc/procedure.<name>` | the public routes' rate limit, no identity |
 
 ## Where it sits
