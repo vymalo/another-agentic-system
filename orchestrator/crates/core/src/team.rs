@@ -866,6 +866,66 @@ impl TeamLedger {
                 .is_some_and(|fan| fan.waiting.contains(member))
     }
 
+    /// The running members a person's message steers while their turns run (ADR 0074 decision 12:
+    /// Send steers the running members it mentions, and all of them when it mentions none).
+    ///
+    /// A name that is not a member is ignored. A message that names members but none of them runs
+    /// steers nobody: the caller routes it as a new turn. The members come in the order the
+    /// message named them, each once; with no mention, in name order.
+    pub fn steer_targets(&self, mentions: &[MemberName]) -> Vec<MemberName> {
+        let mut seen = BTreeSet::new();
+        let named: Vec<&MemberName> = mentions
+            .iter()
+            .filter(|name| self.member(name).is_some() && seen.insert(*name))
+            .collect();
+        if named.is_empty() {
+            return self.running.iter().cloned().collect();
+        }
+        named
+            .into_iter()
+            .filter(|name| self.running.contains(*name))
+            .cloned()
+            .collect()
+    }
+
+    /// Records a person's message that steers running turns, and answers who is steered
+    /// ([`TeamLedger::steer_targets`]).
+    ///
+    /// The message is a person's, so it ends a pending hand-off or checkpoint and starts the count
+    /// again. Nothing is routed, and no running turn, fan-out or fan-in is touched: the steered
+    /// members go on and their results still come back.
+    pub fn steer(&mut self, mentions: &[MemberName], max_handoffs: u32) -> Vec<MemberName> {
+        let targets = self.steer_targets(mentions);
+        self.cap = max_handoffs.clamp(MIN_MAX_HANDOFFS, MAX_HANDOFFS_CEILING);
+        self.count = 0;
+        self.pending = None;
+        self.state = if self.fan_in.is_some() {
+            TeamState::FanningIn
+        } else if self.running.is_empty() {
+            TeamState::Idle
+        } else {
+            TeamState::Working
+        };
+        targets
+    }
+
+    /// Stop & send: every running turn is stopped, and the person's next message starts afresh
+    /// (ADR 0074 decision 12). Answers the members whose turns the caller must stop.
+    ///
+    /// A pending hand-off or checkpoint is dropped, and so is a fan-out and the fan-in waiting for
+    /// it: a stopped turn must not make the member that fanned out run on its partial results. The
+    /// count stays until [`TeamLedger::route_person_message`] starts it again. The turns' own
+    /// [`TeamEvent::TurnFinished`] events may still arrive and change nothing. A caller that starts
+    /// a member's next turn before the old one has finished must tell the two apart.
+    pub fn stop_all(&mut self) -> Vec<MemberName> {
+        let stopped: Vec<MemberName> = std::mem::take(&mut self.running).into_iter().collect();
+        self.fan_in = None;
+        self.person_fan_out.clear();
+        self.pending = None;
+        self.state = TeamState::Idle;
+        stopped
+    }
+
     /// Where a person's message goes, and how it is counted.
     ///
     /// A message that names nobody goes to the lead. One that names members goes to each of them
@@ -1163,6 +1223,133 @@ mod tests {
 
     fn name(raw: &str) -> MemberName {
         MemberName::new(raw).unwrap()
+    }
+
+    #[test]
+    fn a_steer_reaches_the_running_members_it_names_or_all_of_them() {
+        let mut ledger = team(&["lead", "coder-a", "coder-b"], None);
+        for who in ["coder-b", "lead"] {
+            ledger.apply(TeamEvent::TurnStarted { member: name(who) });
+        }
+        // No mention, or only a stranger: every running member, by name.
+        assert_eq!(
+            ledger.steer_targets(&[]),
+            vec![name("coder-b"), name("lead")]
+        );
+        assert_eq!(
+            ledger.steer_targets(&[name("nobody")]),
+            vec![name("coder-b"), name("lead")]
+        );
+        // A mention keeps the order named, once, and skips a member that is not running.
+        assert_eq!(
+            ledger.steer_targets(&[name("lead"), name("coder-a"), name("lead"), name("coder-b")]),
+            vec![name("lead"), name("coder-b")]
+        );
+        assert!(ledger.steer_targets(&[name("coder-a")]).is_empty());
+        let idle = team(&["lead", "coder"], None);
+        assert!(idle.steer_targets(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_steer_ends_a_pending_question_and_leaves_the_running_turns_alone() {
+        let mut ledger = team(&["lead", "coder-a", "coder-b"], None);
+        ledger.apply(TeamEvent::TurnStarted {
+            member: name("lead"),
+        });
+        ledger.apply(TeamEvent::HandoffProposed {
+            from: name("lead"),
+            to: vec![name("coder-a"), name("coder-b")],
+        });
+        ledger.apply(TeamEvent::HandoffDecided {
+            decision: HandoffDecision::Approve,
+        });
+        for who in ["coder-a", "coder-b"] {
+            ledger.apply(TeamEvent::TurnStarted { member: name(who) });
+        }
+        assert_eq!(ledger.state(), TeamState::FanningIn);
+        assert_eq!(ledger.count(), 2);
+        let steered = ledger.steer(&[name("coder-a")], 9);
+        assert_eq!(steered, vec![name("coder-a")]);
+        assert_eq!(ledger.count(), 0);
+        assert_eq!(ledger.cap(), 9);
+        assert_eq!(ledger.state(), TeamState::FanningIn);
+        assert_eq!(ledger.running().len(), 3);
+        // The fan-in is still owed: both ends, then the lead gets the results.
+        ledger.apply(TeamEvent::TurnFinished {
+            member: name("coder-a"),
+            outcome: TurnOutcome::Completed,
+        });
+        let command = ledger.apply(TeamEvent::TurnFinished {
+            member: name("coder-b"),
+            outcome: TurnOutcome::Completed,
+        });
+        assert!(matches!(command, Some(TeamCommand::FanIn { .. })));
+    }
+
+    #[test]
+    fn stop_and_send_stops_every_turn_and_drops_what_waited() {
+        let mut ledger = team(&["lead", "coder-a", "coder-b"], None);
+        ledger.apply(TeamEvent::TurnStarted {
+            member: name("lead"),
+        });
+        ledger.apply(TeamEvent::HandoffProposed {
+            from: name("lead"),
+            to: vec![name("coder-a"), name("coder-b")],
+        });
+        ledger.apply(TeamEvent::HandoffDecided {
+            decision: HandoffDecision::Approve,
+        });
+        ledger.apply(TeamEvent::TurnStarted {
+            member: name("coder-a"),
+        });
+        ledger.apply(TeamEvent::TurnStarted {
+            member: name("coder-b"),
+        });
+        let stopped = ledger.stop_all();
+        assert_eq!(
+            stopped,
+            vec![name("coder-a"), name("coder-b"), name("lead")]
+        );
+        assert!(ledger.running().is_empty());
+        assert!(ledger.fan_in().is_none());
+        assert!(ledger.pending().is_none());
+        assert_eq!(ledger.state(), TeamState::Idle);
+        // The stopped turns end late: nothing is owed, so no fan-in turn starts.
+        for who in ["coder-a", "coder-b"] {
+            let command = ledger.apply(TeamEvent::TurnFinished {
+                member: name(who),
+                outcome: TurnOutcome::Stopped,
+            });
+            assert!(command.is_none());
+        }
+        assert_eq!(ledger.state(), TeamState::Idle);
+        assert!(ledger.stop_all().is_empty());
+        // The person's message that follows is routed as usual.
+        assert_eq!(
+            ledger.route_person_message(&[], 6),
+            Floor::Member(name("lead"))
+        );
+    }
+
+    #[test]
+    fn stop_and_send_drops_a_pending_hand_off_and_a_checkpoint() {
+        let mut ledger = team(&["lead", "coder"], None);
+        ledger.apply(TeamEvent::HandoffProposed {
+            from: name("lead"),
+            to: vec![name("coder")],
+        });
+        assert_eq!(ledger.state(), TeamState::AwaitingApproval);
+        assert!(ledger.stop_all().is_empty());
+        assert!(ledger.pending().is_none());
+        assert_eq!(ledger.state(), TeamState::Idle);
+        ledger.apply(TeamEvent::Checkpoint {
+            member: name("coder"),
+            reason: "look".to_owned(),
+        });
+        assert_eq!(ledger.state(), TeamState::AtCheckpoint);
+        ledger.stop_all();
+        assert!(ledger.pending().is_none());
+        assert_eq!(ledger.state(), TeamState::Idle);
     }
 
     #[test]
