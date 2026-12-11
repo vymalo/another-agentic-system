@@ -1,0 +1,519 @@
+//! The ten kinds of a team's log, as the event log stores them (ADR 0074, slice T1d).
+//!
+//! [`TeamEvent`] is the one shape the core folds. The log stores each of its variants as an event
+//! kind of its own (`team_formed`, `team_member_added`, `team_member_removed`, `turn_started`,
+//! `turn_finished`, `handoff_proposed`, `handoff_decided`, `fan_in`, `team_capped`,
+//! `team_checkpoint`), whose `data` is that variant's fields without the tag the kind already
+//! says. The payload types here carry those fields; [`TeamEvent::into_body`] and
+//! [`TeamEvent::from_body`] are the only mapping between the two, and the tests assert that a
+//! payload's JSON is the variant's JSON less its tag, so the shapes cannot drift.
+//!
+//! What a log does not say: the preset's `maxHandoffs`, approval mode and checkpoint rules are not in
+//! `team_formed`, so [`TeamLedger::replay_log`] rebuilds a team that has the default settings. A
+//! person's own message, a steer and Stop & send move the ledger too and are no team event; a
+//! replay never folds them.
+
+use serde::{Deserialize, Serialize};
+
+use super::{HandoffDecision, Member, MemberName, TeamEvent, TeamLedger, TeamRefusal, TurnOutcome};
+use crate::event::{Event, EventBody};
+
+/// Data of `team_formed`: the lead and the members, a copy of the preset's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamFormedData {
+    /// The member an unaddressed message goes to.
+    pub lead: MemberName,
+    /// The members, in the order the preset named them.
+    pub members: Vec<Member>,
+}
+
+/// Data of `team_member_added`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamMemberAddedData {
+    /// The member.
+    pub member: Member,
+}
+
+/// Data of `team_member_removed`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamMemberRemovedData {
+    /// The member's name.
+    pub name: MemberName,
+}
+
+/// Data of `turn_started`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnStartedData {
+    /// The member.
+    pub member: MemberName,
+}
+
+/// Data of `turn_finished`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnFinishedData {
+    /// The member.
+    pub member: MemberName,
+    /// How the turn ended.
+    pub outcome: TurnOutcome,
+}
+
+/// Data of `handoff_proposed`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HandoffProposedData {
+    /// The member that proposed it.
+    pub from: MemberName,
+    /// The members it named, in the order it named them.
+    pub to: Vec<MemberName>,
+}
+
+/// Data of `handoff_decided`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HandoffDecidedData {
+    /// How the pending hand-off was decided.
+    pub decision: HandoffDecision,
+}
+
+/// Data of `fan_in`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FanInData {
+    /// The member that fanned out and now gets the results.
+    pub member: MemberName,
+}
+
+/// Data of `team_capped`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamCappedData {
+    /// The members the refused hand-off named.
+    pub refused: Vec<MemberName>,
+}
+
+/// Data of `team_checkpoint`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamCheckpointData {
+    /// The member.
+    pub member: MemberName,
+    /// Why; blank for a log written before reasons.
+    #[serde(default)]
+    pub reason: String,
+}
+
+impl TeamEvent {
+    /// The log body of this event: the event kind and payload that store it.
+    pub fn into_body(self) -> EventBody {
+        match self {
+            TeamEvent::Formed { lead, members } => {
+                EventBody::TeamFormed(TeamFormedData { lead, members })
+            }
+            TeamEvent::MemberAdded { member } => {
+                EventBody::TeamMemberAdded(TeamMemberAddedData { member })
+            }
+            TeamEvent::MemberRemoved { name } => {
+                EventBody::TeamMemberRemoved(TeamMemberRemovedData { name })
+            }
+            TeamEvent::TurnStarted { member } => EventBody::TurnStarted(TurnStartedData { member }),
+            TeamEvent::TurnFinished { member, outcome } => {
+                EventBody::TurnFinished(TurnFinishedData { member, outcome })
+            }
+            TeamEvent::HandoffProposed { from, to } => {
+                EventBody::HandoffProposed(HandoffProposedData { from, to })
+            }
+            TeamEvent::HandoffDecided { decision } => {
+                EventBody::HandoffDecided(HandoffDecidedData { decision })
+            }
+            TeamEvent::FanIn { member } => EventBody::FanIn(FanInData { member }),
+            TeamEvent::Capped { refused } => EventBody::TeamCapped(TeamCappedData { refused }),
+            TeamEvent::Checkpoint { member, reason } => {
+                EventBody::TeamCheckpoint(TeamCheckpointData { member, reason })
+            }
+        }
+    }
+
+    /// The team event a log body stores, or `None` for a body of any other kind.
+    ///
+    /// Every kind is named, so that a new `EventBody` kind is a compile error here.
+    pub fn from_body(body: &EventBody) -> Option<TeamEvent> {
+        match body {
+            EventBody::TeamFormed(d) => Some(TeamEvent::Formed {
+                lead: d.lead.clone(),
+                members: d.members.clone(),
+            }),
+            EventBody::TeamMemberAdded(d) => Some(TeamEvent::MemberAdded {
+                member: d.member.clone(),
+            }),
+            EventBody::TeamMemberRemoved(d) => Some(TeamEvent::MemberRemoved {
+                name: d.name.clone(),
+            }),
+            EventBody::TurnStarted(d) => Some(TeamEvent::TurnStarted {
+                member: d.member.clone(),
+            }),
+            EventBody::TurnFinished(d) => Some(TeamEvent::TurnFinished {
+                member: d.member.clone(),
+                outcome: d.outcome,
+            }),
+            EventBody::HandoffProposed(d) => Some(TeamEvent::HandoffProposed {
+                from: d.from.clone(),
+                to: d.to.clone(),
+            }),
+            EventBody::HandoffDecided(d) => Some(TeamEvent::HandoffDecided {
+                decision: d.decision.clone(),
+            }),
+            EventBody::FanIn(d) => Some(TeamEvent::FanIn {
+                member: d.member.clone(),
+            }),
+            EventBody::TeamCapped(d) => Some(TeamEvent::Capped {
+                refused: d.refused.clone(),
+            }),
+            EventBody::TeamCheckpoint(d) => Some(TeamEvent::Checkpoint {
+                member: d.member.clone(),
+                reason: d.reason.clone(),
+            }),
+            EventBody::UserMessage(_)
+            | EventBody::AgentMessage(_)
+            | EventBody::AgentReasoning(_)
+            | EventBody::AgentStatus(_)
+            | EventBody::Artifact(_)
+            | EventBody::ThreadState(_)
+            | EventBody::Error(_)
+            | EventBody::UiSurface(_)
+            | EventBody::UiAction(_)
+            | EventBody::CiResult(_)
+            | EventBody::CheckResult(_)
+            | EventBody::Rework(_)
+            | EventBody::JobStarted(_)
+            | EventBody::UiCatalog(_)
+            | EventBody::AgentStep(_)
+            | EventBody::ThreadTitled(_)
+            | EventBody::ThreadForked(_)
+            | EventBody::ThreadDescribed(_)
+            | EventBody::ThreadSuggested(_)
+            | EventBody::ToolsAttached(_)
+            | EventBody::ToolsDetached(_)
+            | EventBody::AskStarted(_)
+            | EventBody::AskFinished(_)
+            | EventBody::ThreadShared(_)
+            | EventBody::ThreadUnshared(_)
+            | EventBody::ModelUsage(_)
+            | EventBody::ModelUsageTotal(_)
+            | EventBody::ChildSessionOpened(_)
+            | EventBody::ChildSessionReported(_)
+            | EventBody::ChildSessionClosed(_)
+            | EventBody::ChildSessionStartAsked(_)
+            | EventBody::ChildSessionStartEnded(_)
+            | EventBody::ChildSessionCloseAsked(_)
+            | EventBody::ChildSessionState(_)
+            | EventBody::TrustedRequest(_)
+            | EventBody::QuestionsAsked(_)
+            | EventBody::QuestionsAnswered(_)
+            | EventBody::ToolApprovalAsked(_)
+            | EventBody::ToolApprovalAnswered(_) => None,
+        }
+    }
+}
+
+impl TeamLedger {
+    /// Rebuilds a ledger from a thread's log: the team events in it, in order, the first of which
+    /// must be `team_formed`. Events of any other kind are skipped.
+    ///
+    /// The ledger has the default settings (see the module's note): a team whose preset set its own
+    /// cap, approval or checkpoint rules is rebuilt with [`TeamLedger::with_approval`] and
+    /// [`TeamLedger::with_checkpoints`] by the caller, who has the preset's copy.
+    ///
+    /// # Errors
+    /// [`TeamRefusal::NotFormed`] when the log holds no team event or starts with another, and what
+    /// [`TeamLedger::formed`] refuses.
+    pub fn replay_log(events: &[Event]) -> Result<Self, TeamRefusal> {
+        let team: Vec<TeamEvent> = events
+            .iter()
+            .filter_map(|event| TeamEvent::from_body(&event.body))
+            .collect();
+        TeamLedger::replay(&team)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use crate::event::{Actor, EventKind};
+    use crate::ids::{AgentId, ThreadId};
+    use jiff::Timestamp;
+    use proptest::prelude::*;
+
+    fn name(raw: &str) -> MemberName {
+        MemberName::new(raw).unwrap()
+    }
+
+    fn member(raw: &str) -> Member {
+        Member::new(raw, AgentId::new("coder"), format!("the {raw}")).unwrap()
+    }
+
+    fn every_event() -> Vec<(TeamEvent, EventKind, &'static str)> {
+        vec![
+            (
+                TeamEvent::Formed {
+                    lead: name("lead"),
+                    members: vec![member("lead"), member("a")],
+                },
+                EventKind::TeamFormed,
+                "team_formed",
+            ),
+            (
+                TeamEvent::MemberAdded {
+                    member: member("b"),
+                },
+                EventKind::TeamMemberAdded,
+                "team_member_added",
+            ),
+            (
+                TeamEvent::MemberRemoved { name: name("b") },
+                EventKind::TeamMemberRemoved,
+                "team_member_removed",
+            ),
+            (
+                TeamEvent::TurnStarted { member: name("a") },
+                EventKind::TurnStarted,
+                "turn_started",
+            ),
+            (
+                TeamEvent::TurnFinished {
+                    member: name("a"),
+                    outcome: TurnOutcome::Failed,
+                },
+                EventKind::TurnFinished,
+                "turn_finished",
+            ),
+            (
+                TeamEvent::HandoffProposed {
+                    from: name("lead"),
+                    to: vec![name("a"), name("b")],
+                },
+                EventKind::HandoffProposed,
+                "handoff_proposed",
+            ),
+            (
+                TeamEvent::HandoffDecided {
+                    decision: HandoffDecision::Edit { note: "x".into() },
+                },
+                EventKind::HandoffDecided,
+                "handoff_decided",
+            ),
+            (
+                TeamEvent::FanIn {
+                    member: name("lead"),
+                },
+                EventKind::FanIn,
+                "fan_in",
+            ),
+            (
+                TeamEvent::Capped {
+                    refused: vec![name("a")],
+                },
+                EventKind::TeamCapped,
+                "team_capped",
+            ),
+            (
+                TeamEvent::Checkpoint {
+                    member: name("a"),
+                    reason: "paused".into(),
+                },
+                EventKind::TeamCheckpoint,
+                "team_checkpoint",
+            ),
+        ]
+    }
+
+    fn event(seq: i64, body: EventBody) -> Event {
+        Event {
+            seq,
+            thread_id: ThreadId(uuid::Uuid::nil()),
+            at: "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap(),
+            actor: Actor::system(),
+            body,
+        }
+    }
+
+    #[test]
+    fn each_event_has_its_kind_and_its_data_is_its_fields_without_the_tag() {
+        for (team, kind, wire) in every_event() {
+            let mut tagged = serde_json::to_value(&team).unwrap();
+            tagged.as_object_mut().unwrap().remove("kind");
+            let body = team.clone().into_body();
+            assert_eq!(body.kind(), kind);
+            assert_eq!(kind.as_str(), wire);
+            // The payload is the variant, less its tag: one shape, not two.
+            assert_eq!(body.data_value(), tagged, "{wire}");
+            assert_eq!(TeamEvent::from_body(&body), Some(team));
+        }
+    }
+
+    #[test]
+    fn an_event_survives_the_wire_and_comes_back_the_same() {
+        for (seq, (team, _, wire)) in (1..).zip(every_event()) {
+            let log = event(seq, team.clone().into_body());
+            let json = serde_json::to_value(&log).unwrap();
+            assert_eq!(json["kind"], wire);
+            let back: Event = serde_json::from_value(json).unwrap();
+            assert_eq!(back, log);
+            assert_eq!(TeamEvent::from_body(&back.body), Some(team));
+        }
+    }
+
+    #[test]
+    fn a_checkpoint_written_before_reasons_reads_with_a_blank_one() {
+        let body = EventBody::from_parts(
+            EventKind::TeamCheckpoint,
+            serde_json::json!({"member": "a"}),
+        )
+        .unwrap();
+        assert_eq!(
+            TeamEvent::from_body(&body),
+            Some(TeamEvent::Checkpoint {
+                member: name("a"),
+                reason: String::new(),
+            })
+        );
+    }
+
+    #[test]
+    fn a_log_of_another_kind_is_not_a_team_event() {
+        assert_eq!(
+            TeamEvent::from_body(&EventBody::UserMessage(crate::event::UserMessageData::new(
+                "hi"
+            ))),
+            None
+        );
+    }
+
+    /// A step of a run the proptest below drives: the events a dispatcher would write.
+    #[derive(Debug, Clone)]
+    enum Step {
+        Start(usize),
+        Finish(usize, TurnOutcome),
+        Propose(usize, Vec<usize>),
+        Decide(u8),
+        Add(usize),
+        Remove(usize),
+        Checkpoint(usize),
+        Cap(Vec<usize>),
+        FanIn(usize),
+    }
+
+    const NAMES: [&str; 5] = ["lead", "a", "b", "c", "d"];
+
+    fn step() -> impl Strategy<Value = Step> {
+        let who = 0..NAMES.len();
+        let outcome = prop_oneof![
+            Just(TurnOutcome::Completed),
+            Just(TurnOutcome::Failed),
+            Just(TurnOutcome::Stopped)
+        ];
+        prop_oneof![
+            who.clone().prop_map(Step::Start),
+            (who.clone(), outcome).prop_map(|(w, o)| Step::Finish(w, o)),
+            (who.clone(), prop::collection::vec(who.clone(), 1..4))
+                .prop_map(|(w, to)| Step::Propose(w, to)),
+            (0u8..6).prop_map(Step::Decide),
+            who.clone().prop_map(Step::Add),
+            who.clone().prop_map(Step::Remove),
+            who.clone().prop_map(Step::Checkpoint),
+            prop::collection::vec(who.clone(), 1..3).prop_map(Step::Cap),
+            who.prop_map(Step::FanIn),
+        ]
+    }
+
+    fn to_event(step: &Step) -> TeamEvent {
+        let n = |i: &usize| name(NAMES[*i]);
+        match step {
+            Step::Start(w) => TeamEvent::TurnStarted { member: n(w) },
+            Step::Finish(w, outcome) => TeamEvent::TurnFinished {
+                member: n(w),
+                outcome: *outcome,
+            },
+            Step::Propose(w, to) => TeamEvent::HandoffProposed {
+                from: n(w),
+                to: to.iter().map(n).collect(),
+            },
+            Step::Decide(k) => TeamEvent::HandoffDecided {
+                decision: match k {
+                    0 => HandoffDecision::Approve,
+                    1 => HandoffDecision::Edit { note: "n".into() },
+                    2 => HandoffDecision::Redirect {
+                        to: vec![name("a")],
+                    },
+                    3 => HandoffDecision::Stop,
+                    4 => HandoffDecision::Auto,
+                    _ => HandoffDecision::Expired,
+                },
+            },
+            Step::Add(w) => TeamEvent::MemberAdded {
+                member: member(NAMES[*w]),
+            },
+            Step::Remove(w) => TeamEvent::MemberRemoved { name: n(w) },
+            Step::Checkpoint(w) => TeamEvent::Checkpoint {
+                member: n(w),
+                reason: "why".into(),
+            },
+            Step::Cap(to) => TeamEvent::Capped {
+                refused: to.iter().map(n).collect(),
+            },
+            Step::FanIn(w) => TeamEvent::FanIn { member: n(w) },
+        }
+    }
+
+    #[test]
+    fn a_log_without_a_formed_team_is_refused() {
+        assert_eq!(
+            TeamLedger::replay_log(&[]).unwrap_err(),
+            TeamRefusal::NotFormed
+        );
+        let only = [event(
+            1,
+            TeamEvent::TurnStarted { member: name("a") }.into_body(),
+        )];
+        assert_eq!(
+            TeamLedger::replay_log(&only).unwrap_err(),
+            TeamRefusal::NotFormed
+        );
+    }
+
+    proptest! {
+        /// Whatever the team did, the ledger rebuilt from the events it wrote, through the log's
+        /// own encoding and with other kinds between them, is the ledger that wrote them.
+        #[test]
+        fn a_replay_of_the_log_equals_the_ledger_that_wrote_it(
+            steps in prop::collection::vec(step(), 0..60)
+        ) {
+            let formed = TeamEvent::Formed {
+                lead: name("lead"),
+                members: vec![member("lead"), member("a"), member("b")],
+            };
+            let TeamEvent::Formed { lead, members } = formed.clone() else { unreachable!() };
+            let mut live = TeamLedger::formed(lead, members, None).unwrap();
+            let mut log = vec![event(1, formed.into_body())];
+            for (seq, step) in (2..).zip(&steps) {
+                let team = to_event(step);
+                live.apply(team.clone());
+                log.push(event(seq, team.into_body()));
+                // A kind of the log that is not the team's, between two that are.
+                log.push(event(seq + 1_000, EventBody::UserMessage(
+                    crate::event::UserMessageData::new("between"),
+                )));
+            }
+            // Through the wire and back, as a store reads it.
+            let json = serde_json::to_string(&log).unwrap();
+            let read: Vec<Event> = serde_json::from_str(&json).unwrap();
+            let replayed = TeamLedger::replay_log(&read).unwrap();
+            prop_assert_eq!(replayed, live);
+        }
+    }
+}

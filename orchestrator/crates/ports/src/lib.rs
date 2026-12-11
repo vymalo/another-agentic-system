@@ -96,6 +96,7 @@ mod schedules;
 mod search;
 mod secrets;
 mod store;
+mod team_bindings;
 mod teams;
 mod tier;
 mod tools;
@@ -207,6 +208,7 @@ pub use store::{
     OutboxItem, OutboxKind, OutboxPayload, OutboxStats, OutboxStatus, Place, SharingChange,
     StoreError, ThreadListing, ThreadStore, list_events_of_kind_filtering,
 };
+pub use team_bindings::{CONTEXT_TAKEN, MEMBER_AGENT_CHANGED, MemberBinding, TeamBindingStore};
 pub use teams::{
     MAX_TEAM_PRESETS, StoredTeamPreset, TEAM_PRESET_PAGE, TeamPresetPage, TeamPresetRevision,
     TeamPresetStore, TeamPresetStoreError, TeamPresetSummary,

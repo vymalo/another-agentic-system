@@ -89,6 +89,11 @@ earlier key is unchanged.
 is an `Option`, and `into_parts()` gives the target. The public callback of an MCP server treats the state of a link as an
 unknown state. Both testkits gained a case for the link kind.
 
+**Member bindings (ADR 0074).** `TeamBindingStore` keeps one A2A binding per `(thread, member)` of a team thread: the agent, the context
+the agent assigned (adopted once, ADR 0055), the task and its state. Two members of a thread never hold one context
+(`Refused("context_taken")`), and a member keeps its agent until it is unbound (`Refused("member_agent_changed")`). It is not a
+supertrait of `ThreadStore`. `MemoryStore`, `PgStore` and `SqliteStore` implement it, and `team_binding_store_conformance!` is its suite.
+
 **Tool approvals (ADR 0135).** `SendContent::Approval { call_id, decision }` and `OutboxPayload::Approval` carry the person's decision to the waiting task by the call's id, never as words. An adapter that cannot send it typed refuses it (`Unsupported`). The scripted agent's `approve` script holds `call-1` as data.
 
 ## See also

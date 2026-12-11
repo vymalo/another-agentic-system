@@ -16,7 +16,7 @@ A thread has one home, fixed when it starts. A deployment's threads live in Post
 
 | Crate | What it is | Port |
 |---|---|---|
-| `orch-store-postgres` | The Postgres store: threads, events, outbox, inbox, `LISTEN/NOTIFY`, embedded migrations. | Implements `ThreadStore`, `Wakeup`, `UserToolServerStore`, `PendingAuthorizations`, `RunBindingStore`, and the prompt, schedule, team, note, search and usage stores. |
+| `orch-store-postgres` | The Postgres store: threads, events, outbox, inbox, `LISTEN/NOTIFY`, embedded migrations. | Implements `ThreadStore`, `Wakeup`, `UserToolServerStore`, `PendingAuthorizations`, `RunBindingStore`, and the prompt, schedule, team (presets and member bindings), note, search and usage stores. |
 | `orch-store-sqlite` | The SQLite store: one file, one process, WAL, a lock file. Used by `orch-embed`, not by the server binary. | Implements `ThreadStore` and its supertraits, `Wakeup`, `UserToolServerStore`, `PendingAuthorizations`. |
 | `orch-pg-connect` | Connects to Postgres on `tokio-postgres` with the same connection string and TLS checks as before sqlx. | None; used by the Postgres store, `orch-secrets-pg` and `orch-agent-adam`. |
 | `orch-pg-migrate` | Applies a crate's migrations and continues the history that sqlx kept. | None; used by the Postgres store, `orch-secrets-pg` and the binary. |

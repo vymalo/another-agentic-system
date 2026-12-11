@@ -22,6 +22,7 @@ mod run_leases;
 mod schedules;
 mod secrets;
 mod store;
+mod team_bindings;
 mod teams;
 mod tier;
 mod tools;

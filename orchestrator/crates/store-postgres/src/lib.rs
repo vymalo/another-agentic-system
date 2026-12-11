@@ -50,6 +50,7 @@ mod schedules;
 mod search;
 pub mod sql;
 mod store;
+mod team_bindings;
 mod teams;
 mod usage;
 mod user_tool_servers;

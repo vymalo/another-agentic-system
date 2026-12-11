@@ -22,6 +22,10 @@ use crate::questions::{QuestionsAnsweredData, QuestionsAskedData};
 use crate::reasoning::AgentReasoningData;
 use crate::share::{ThreadSharedData, ThreadUnsharedData};
 use crate::step::AgentStepData;
+use crate::team::{
+    FanInData, HandoffDecidedData, HandoffProposedData, TeamCappedData, TeamCheckpointData,
+    TeamFormedData, TeamMemberAddedData, TeamMemberRemovedData, TurnFinishedData, TurnStartedData,
+};
 use crate::thread::ThreadState;
 use crate::title::ThreadTitledData;
 use crate::tools::ToolsData;
@@ -125,6 +129,26 @@ pub enum EventKind {
     /// The decision on a held call (`approvals/v1`, ADR 0135), and who gave it: the person, or the
     /// permission mode that answered for them.
     ToolApprovalAnswered,
+    /// The team was formed: the lead and its members, a copy of the preset (ADR 0074).
+    TeamFormed,
+    /// A member was added to the team mid-chat (ADR 0074).
+    TeamMemberAdded,
+    /// A member was removed from the team mid-chat (ADR 0074).
+    TeamMemberRemoved,
+    /// A member's turn started (ADR 0074).
+    TurnStarted,
+    /// A member's turn ended: completed, failed or stopped (ADR 0074).
+    TurnFinished,
+    /// A member proposed a hand-off to one or more members (ADR 0074).
+    HandoffProposed,
+    /// A pending hand-off was decided: by the person, a timer or its expiry (ADR 0074).
+    HandoffDecided,
+    /// The member that fanned out got its turn with the results (ADR 0074).
+    FanIn,
+    /// A hand-off went over `maxHandoffs` and was not routed (ADR 0074).
+    TeamCapped,
+    /// A member asked for a checkpoint, or a preset rule paused the team (ADR 0074).
+    TeamCheckpoint,
 }
 
 impl EventKind {
@@ -170,6 +194,16 @@ impl EventKind {
             EventKind::QuestionsAnswered => "questions_answered",
             EventKind::ToolApprovalAsked => "tool_approval_asked",
             EventKind::ToolApprovalAnswered => "tool_approval_answered",
+            EventKind::TeamFormed => "team_formed",
+            EventKind::TeamMemberAdded => "team_member_added",
+            EventKind::TeamMemberRemoved => "team_member_removed",
+            EventKind::TurnStarted => "turn_started",
+            EventKind::TurnFinished => "turn_finished",
+            EventKind::HandoffProposed => "handoff_proposed",
+            EventKind::HandoffDecided => "handoff_decided",
+            EventKind::FanIn => "fan_in",
+            EventKind::TeamCapped => "team_capped",
+            EventKind::TeamCheckpoint => "team_checkpoint",
         }
     }
 }
@@ -719,6 +753,26 @@ pub enum EventBody {
     ToolApprovalAsked(ToolApprovalAsked),
     /// See [`ToolApprovalAnswered`].
     ToolApprovalAnswered(ToolApprovalAnswered),
+    /// See [`TeamFormedData`].
+    TeamFormed(TeamFormedData),
+    /// See [`TeamMemberAddedData`].
+    TeamMemberAdded(TeamMemberAddedData),
+    /// See [`TeamMemberRemovedData`].
+    TeamMemberRemoved(TeamMemberRemovedData),
+    /// See [`TurnStartedData`].
+    TurnStarted(TurnStartedData),
+    /// See [`TurnFinishedData`].
+    TurnFinished(TurnFinishedData),
+    /// See [`HandoffProposedData`].
+    HandoffProposed(HandoffProposedData),
+    /// See [`HandoffDecidedData`].
+    HandoffDecided(HandoffDecidedData),
+    /// See [`FanInData`].
+    FanIn(FanInData),
+    /// See [`TeamCappedData`].
+    TeamCapped(TeamCappedData),
+    /// See [`TeamCheckpointData`].
+    TeamCheckpoint(TeamCheckpointData),
 }
 
 impl EventBody {
@@ -764,6 +818,16 @@ impl EventBody {
             EventBody::QuestionsAnswered(_) => EventKind::QuestionsAnswered,
             EventBody::ToolApprovalAsked(_) => EventKind::ToolApprovalAsked,
             EventBody::ToolApprovalAnswered(_) => EventKind::ToolApprovalAnswered,
+            EventBody::TeamFormed(_) => EventKind::TeamFormed,
+            EventBody::TeamMemberAdded(_) => EventKind::TeamMemberAdded,
+            EventBody::TeamMemberRemoved(_) => EventKind::TeamMemberRemoved,
+            EventBody::TurnStarted(_) => EventKind::TurnStarted,
+            EventBody::TurnFinished(_) => EventKind::TurnFinished,
+            EventBody::HandoffProposed(_) => EventKind::HandoffProposed,
+            EventBody::HandoffDecided(_) => EventKind::HandoffDecided,
+            EventBody::FanIn(_) => EventKind::FanIn,
+            EventBody::TeamCapped(_) => EventKind::TeamCapped,
+            EventBody::TeamCheckpoint(_) => EventKind::TeamCheckpoint,
         }
     }
 
@@ -809,6 +873,16 @@ impl EventBody {
             EventBody::QuestionsAnswered(d) => serde_json::to_value(d),
             EventBody::ToolApprovalAsked(d) => serde_json::to_value(d),
             EventBody::ToolApprovalAnswered(d) => serde_json::to_value(d),
+            EventBody::TeamFormed(d) => serde_json::to_value(d),
+            EventBody::TeamMemberAdded(d) => serde_json::to_value(d),
+            EventBody::TeamMemberRemoved(d) => serde_json::to_value(d),
+            EventBody::TurnStarted(d) => serde_json::to_value(d),
+            EventBody::TurnFinished(d) => serde_json::to_value(d),
+            EventBody::HandoffProposed(d) => serde_json::to_value(d),
+            EventBody::HandoffDecided(d) => serde_json::to_value(d),
+            EventBody::FanIn(d) => serde_json::to_value(d),
+            EventBody::TeamCapped(d) => serde_json::to_value(d),
+            EventBody::TeamCheckpoint(d) => serde_json::to_value(d),
         };
         // Plain structs of strings/bools/enums always serialise.
         value.unwrap_or(Value::Null)
@@ -876,6 +950,18 @@ impl EventBody {
             EventKind::ToolApprovalAnswered => {
                 EventBody::ToolApprovalAnswered(serde_json::from_value(data)?)
             }
+            EventKind::TeamFormed => EventBody::TeamFormed(serde_json::from_value(data)?),
+            EventKind::TeamMemberAdded => EventBody::TeamMemberAdded(serde_json::from_value(data)?),
+            EventKind::TeamMemberRemoved => {
+                EventBody::TeamMemberRemoved(serde_json::from_value(data)?)
+            }
+            EventKind::TurnStarted => EventBody::TurnStarted(serde_json::from_value(data)?),
+            EventKind::TurnFinished => EventBody::TurnFinished(serde_json::from_value(data)?),
+            EventKind::HandoffProposed => EventBody::HandoffProposed(serde_json::from_value(data)?),
+            EventKind::HandoffDecided => EventBody::HandoffDecided(serde_json::from_value(data)?),
+            EventKind::FanIn => EventBody::FanIn(serde_json::from_value(data)?),
+            EventKind::TeamCapped => EventBody::TeamCapped(serde_json::from_value(data)?),
+            EventKind::TeamCheckpoint => EventBody::TeamCheckpoint(serde_json::from_value(data)?),
         })
     }
 }

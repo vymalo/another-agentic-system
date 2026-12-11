@@ -299,6 +299,16 @@ pub(crate) fn agent_words(body: &EventBody) -> Option<&str> {
         | EventBody::QuestionsAnswered(_)
         | EventBody::ToolApprovalAsked(_)
         | EventBody::ToolApprovalAnswered(_)
+        | EventBody::TeamFormed(_)
+        | EventBody::TeamMemberAdded(_)
+        | EventBody::TeamMemberRemoved(_)
+        | EventBody::TurnStarted(_)
+        | EventBody::TurnFinished(_)
+        | EventBody::HandoffProposed(_)
+        | EventBody::HandoffDecided(_)
+        | EventBody::FanIn(_)
+        | EventBody::TeamCapped(_)
+        | EventBody::TeamCheckpoint(_)
         | EventBody::ThreadForked(_) => return None,
     };
     (!words.trim().is_empty()).then_some(words)
