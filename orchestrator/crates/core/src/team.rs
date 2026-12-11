@@ -33,6 +33,9 @@
 //!
 //! # And the preset a team is saved as
 //!
+//! [`push`] holds what a member is told at the start of its turn: the entries it missed, labelled
+//! and neutralised, within a budget (slice T1c).
+//!
 //! [`read`] holds what `read_thread` hands a member: the page of steps and the summary's cache (slice
 //! T5, core).
 //!
@@ -58,11 +61,17 @@ use crate::ids::AgentId;
 
 mod events;
 mod presets;
+mod push;
 mod read;
 
 pub use events::{
     FanInData, HandoffDecidedData, HandoffProposedData, TeamCappedData, TeamCheckpointData,
     TeamFormedData, TeamMemberAddedData, TeamMemberRemovedData, TurnFinishedData, TurnStartedData,
+};
+pub use push::{
+    BYTES_PER_TOKEN, LINE_CHARS, MAX_ENTRY_BYTES, MAX_LIVE_STATE_BYTES, NEWEST_WHOLE, Push,
+    PushAuthor, PushBudget, PushCursor, PushEntry, PushInput, PushKind, build_push,
+    estimate_tokens, live_state,
 };
 pub use read::{
     MAX_STEPS_PAGE_BYTES, MAX_TEAM_SUMMARY_BYTES, ReadRefusal, StepsCursor, StepsPage, StepsPiece,

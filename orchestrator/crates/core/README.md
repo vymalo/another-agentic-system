@@ -96,6 +96,19 @@ ledger from a thread's events, and skips every other kind. It cannot know the pr
 `team_formed` does not carry, so the caller applies them. A person's message, a steer and Stop & send are not events and are
 not replayed.
 
+## The team push (ADR 0074, slice T1c)
+
+`build_team_push` is the text a member is told at the start of its turn, pure: no store, no model, no clock. It takes a `PushInput`
+(the member, its `MemberHistory`, a `PushCursor` of `delivered_through` and `briefed`, the brief, the `PushEntry` values, the
+`TeamLedger` and a `PushBudget`) and returns a `TeamPush` with the text, its estimated tokens, the cursor to keep once the turn is
+accepted and what it shortened or left out. An agent that keeps its history is given only entries after the cursor, none of its own;
+`orchestrator-sends` gets the history each turn. A label is written by the core from the author and the kind. Text after the first
+line of an entry is indented by two spaces, as a fork's history is, and the other line breaks (a lone carriage return, NEL, the
+Unicode separators) become newlines first. The budget is never exceeded: over it come the notes and results whole, the 8 newest
+whole, one 400-character line for each older entry and a pointer to `read_thread`, then the oldest go. `PushBudget::halved` gives the
+one retry at half the budget. The live state ends the push, at most 1 KiB (`team_live_state`). `estimate_push_tokens` counts a
+quarter of the UTF-8 bytes, rounded up: the repository's `chars / 4`, which is equal for ASCII and never lower elsewhere.
+
 ## Tool approvals (`approvals/v1`, experimental)
 
 A tool call can wait for the person's yes (ADR 0135). `ToolApprovalAsked` is the ask: the call's id, the tool, the question
