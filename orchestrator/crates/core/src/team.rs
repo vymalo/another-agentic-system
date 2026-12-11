@@ -33,6 +33,9 @@
 //!
 //! # And the preset a team is saved as
 //!
+//! [`read`] holds what `read_thread` hands a member: the page of steps and the summary's cache (slice
+//! T5, core).
+//!
 //! [`presets`] holds the other half of ADR 0074 decision 13: the team a person **saves** — a name, a
 //! title, the lead, the members with their optional release and how their history reaches them, a
 //! charter, the cap of hand-offs, when a hand-off waits for the person, the checkpoint rules and the
@@ -54,6 +57,12 @@ use crate::gate::Timer;
 use crate::ids::AgentId;
 
 mod presets;
+mod read;
+
+pub use read::{
+    MAX_STEPS_PAGE_BYTES, MAX_TEAM_SUMMARY_BYTES, ReadRefusal, StepsCursor, StepsPage, StepsPiece,
+    SummaryCache, SummaryRange, page_steps, summary_text,
+};
 
 pub use presets::{
     BadTeamPresetId, CheckpointRules, DEFAULT_PUSH_TOKENS, HandoffApproval, MAX_APPROVAL_SECONDS,
