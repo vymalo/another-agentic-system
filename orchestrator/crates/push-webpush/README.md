@@ -46,9 +46,9 @@ one TLS backend of the process.
 - `tests/conformance.rs`: `push_sender_conformance!` against a mock push service in the process. The mock checks the
   VAPID signature and claims, the headers and the encryption of every push it accepts. It opens each one as a device would.
 - `tests/unifiedpush.rs`: slice N6's test half. Endpoints shaped as a UnifiedPush distributor's (an ntfy-style `up…` path,
-  a self-hosted origin with a port) get the same push as a browser's. The VAPID audience is that origin with its port,
-  `404` and `410` drop the device, `429` retries with its delay, and a private address is refused. The mock stands in
-  for the distributor; no real one is involved.
+  a self-hosted origin with a port) get the same push as a browser's. The VAPID audience is that origin with its port.
+  A `404` or `410` drops the device, a `429` retries with its delay, and the guard refuses a private address. The mock
+  stands in for the distributor, so no real one is needed.
 - `tests/wire.rs`: the headers, the topic, every status, the egress refusals, and that nothing printed holds a key, an
   endpoint or a payload.
 
