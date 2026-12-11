@@ -29,9 +29,9 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
 use orch_core::{
-    ClientKind, Event, ModelTokens, SandboxEntry, SandboxUsage, ThreadId, TokenCounts, UsageChange,
-    UsageMonth, UsageMonthTotals, UsageRow, UsageSource, UsageTaskKey, UserId, usage_change,
-    usage_counted_through,
+    ClientKind, Event, ModelTokens, SandboxEntry, SandboxUsage, ThreadId, TokenCounts,
+    UsageBreakdown, UsageBy, UsageChange, UsageDay, UsageKind, UsageMonth, UsageMonthTotals,
+    UsageRow, UsageSource, UsageTaskKey, UserId, usage_change, usage_counted_through,
 };
 use orch_ports::{StoreError, UsageBackfill, UsageLedger};
 use rusqlite::{Connection, Row, ToSql};
@@ -48,7 +48,7 @@ const CATCH_UP_PAGE: i64 = 500;
 
 /// The columns of `usage_tasks`, in the order [`task_from_row`] reads them.
 const TASK_COLUMNS: &str = "id, owner, thread_id, agent, task, month, source, seq, \
-     sandbox_environment, sandbox_measured, client_kind";
+     sandbox_environment, sandbox_measured, client_kind, day, kind";
 
 /// A count as the `INTEGER` SQLite keeps. Counts are capped at `i64::MAX` before they get here.
 fn db(n: u64) -> i64 {
@@ -249,6 +249,8 @@ fn task_from_row(row: &Row<'_>) -> Result<TaskRow, StoreError> {
     let environment: Option<String> = row.get(8).map_err(store_err)?;
     let measured: bool = row.get(9).map_err(store_err)?;
     let client: Option<String> = row.get(10).map_err(store_err)?;
+    let day: String = get(11)?;
+    let kind: String = get(12)?;
     let client = client
         .map(|word| {
             ClientKind::parse(&word)
@@ -275,6 +277,11 @@ fn task_from_row(row: &Row<'_>) -> Result<TaskRow, StoreError> {
             month: month.parse::<UsageMonth>().map_err(|e| {
                 StoreError::corrupt_with("a usage row has a month that is not one", e)
             })?,
+            day: day.parse::<UsageDay>().map_err(|e| {
+                StoreError::corrupt_with("a usage row has a day that is not one", e)
+            })?,
+            kind: UsageKind::from_word(&kind)
+                .ok_or_else(|| StoreError::corrupt("a usage row has a kind that is not one"))?,
             source: UsageSource::from_word(&source)
                 .ok_or_else(|| StoreError::corrupt("a usage row has a source that is not one"))?,
             seq: row.get(7).map_err(store_err)?,
@@ -360,12 +367,15 @@ fn store(
     let month = row.month.to_string();
     let thread = row.key.thread.0.to_string();
     let client = row.client.map(ClientKind::as_str);
+    let day = row.day.to_string();
+    let kind = row.kind.as_str();
     let id = match stored {
         Some((id, _)) => {
             exec(
                 conn,
                 "UPDATE usage_tasks SET month = ?2, source = ?3, seq = ?4, \
-                 sandbox_environment = ?5, sandbox_measured = ?6, client_kind = ?7 WHERE id = ?1",
+                 sandbox_environment = ?5, sandbox_measured = ?6, client_kind = ?7, \
+                 day = ?8, kind = ?9 WHERE id = ?1",
                 &[
                     &id,
                     &month,
@@ -374,6 +384,8 @@ fn store(
                     &environment,
                     &measured,
                     &client,
+                    &day,
+                    &kind,
                 ],
             )?;
             id
@@ -381,8 +393,8 @@ fn store(
         None => scalar(
             conn,
             "INSERT INTO usage_tasks (owner, thread_id, agent, task, month, source, seq, \
-             sandbox_environment, sandbox_measured, client_kind) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) RETURNING id",
+             sandbox_environment, sandbox_measured, client_kind, day, kind) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) RETURNING id",
             &[
                 &row.owner.as_str(),
                 &thread,
@@ -394,6 +406,8 @@ fn store(
                 &environment,
                 &measured,
                 &client,
+                &day,
+                &kind,
             ],
         )?,
     };
@@ -455,6 +469,28 @@ impl UsageLedger for SqliteStore {
                 &[&owner, &when],
             )?;
             Ok(UsageMonthTotals::of(month, rows.iter()))
+        })
+        .await
+    }
+
+    async fn breakdown(
+        &self,
+        owner: &UserId,
+        month: UsageMonth,
+        by: UsageBy,
+        limit: u32,
+    ) -> Result<UsageBreakdown, StoreError> {
+        let owner = owner.as_str().to_owned();
+        let when = month.to_string();
+        self.call(move |conn| {
+            // `UsageBreakdown::of`, as the in-memory and the Postgres stores make it, over the rows
+            // `month` sums
+            let rows = task_rows(
+                conn,
+                &format!("SELECT {TASK_COLUMNS} FROM usage_tasks WHERE owner = ?1 AND month = ?2"),
+                &[&owner, &when],
+            )?;
+            Ok(UsageBreakdown::of(month, by, rows.iter(), limit))
         })
         .await
     }

@@ -37,6 +37,13 @@ Migration `0048` adds `remote_id` and the source `agent`: such a row has the age
 Migration `0049_questions` adds the event kinds `questions_asked` and `questions_answered` to the check on `events.kind`.
 Migration `0050_tool_approvals` adds `tool_approval_asked` and `tool_approval_answered` (`approvals/v1`, ADR 0135).
 
+## Usage by day and kind
+
+Migration `0054_usage_day_and_kind` adds `usage_tasks.day` (`YYYY-MM-DD`, UTC, inside the row's `month`) and `usage_tasks.kind` (the closed set of
+`orch_core::UsageKind`) for `UsageLedger::breakdown` (ADR 0065, amended 2026-12-11). It backfills both from the log event a row's `seq` names. A row of an erased thread
+goes to the first day of its month, as kind `agent`. The months' totals do not move: a test (`migration_0054_...` in `tests/usage_ledger.rs`) holds the sums equal before and after.
+A row an older build wrote without a day, or moved to another month, is read as the first day of its month.
+
 ## Team log
 
 Migration `0053_team_log` adds the ten team event kinds to the check on `events.kind` (ADR 0074). It also adds `team_member_bindings`,

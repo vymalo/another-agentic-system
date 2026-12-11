@@ -141,6 +141,178 @@ impl TryFrom<String> for UsageMonth {
     }
 }
 
+/// A UTC calendar day, written `YYYY-MM-DD`: the day the ledger counts a task on (ADR 0065, amended
+/// 2026-12-11). Its month is always the task's month.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct UsageDay {
+    year: i16,
+    month: i8,
+    day: i8,
+}
+
+/// Text that is not a day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("not a day: expected YYYY-MM-DD, a real date from the year 0001")]
+pub struct UsageDayError;
+
+impl UsageDay {
+    /// The day `day` of the month `month` of `year`; `None` for a date that does not exist.
+    pub fn new(year: i16, month: i8, day: i8) -> Option<UsageDay> {
+        let valid = (1..=9999).contains(&year) && jiff::civil::Date::new(year, month, day).is_ok();
+        valid.then_some(UsageDay { year, month, day })
+    }
+
+    /// The UTC day `at` falls in. A time before year 1 counts in year 1 (no event has one).
+    pub fn of(at: Timestamp) -> UsageDay {
+        let date = at.to_zoned(TimeZone::UTC).date();
+        if date.year() < 1 {
+            return UsageDay {
+                year: 1,
+                month: 1,
+                day: 1,
+            };
+        }
+        UsageDay {
+            year: date.year().min(9999),
+            month: date.month(),
+            day: date.day(),
+        }
+    }
+
+    /// The first day of `month`.
+    pub const fn first_of(month: UsageMonth) -> UsageDay {
+        UsageDay {
+            year: month.year,
+            month: month.month,
+            day: 1,
+        }
+    }
+
+    /// The day a store's text names for a row counted in `month`: the first day of the month when there
+    /// is none, when it is not a day, or when it is outside the month (a row an older build wrote or
+    /// moved without a day). A row is always on a day of its own month, so the days of a month add up
+    /// to the month.
+    pub fn read(text: Option<&str>, month: UsageMonth) -> UsageDay {
+        text.and_then(|t| t.parse::<UsageDay>().ok())
+            .filter(|day| day.month() == month)
+            .unwrap_or_else(|| UsageDay::first_of(month))
+    }
+
+    /// The month this day is in.
+    pub const fn month(self) -> UsageMonth {
+        UsageMonth {
+            year: self.year,
+            month: self.month,
+        }
+    }
+}
+
+impl fmt::Display for UsageDay {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
+    }
+}
+
+impl FromStr for UsageDay {
+    type Err = UsageDayError;
+
+    /// Exactly `YYYY-MM-DD`: digits and two dashes; nothing else (no sign, no space).
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let b = s.as_bytes();
+        if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+            return Err(UsageDayError);
+        }
+        let digits = |range: std::ops::Range<usize>| -> Option<i16> {
+            let part = &b[range];
+            part.iter()
+                .all(u8::is_ascii_digit)
+                .then(|| part.iter().fold(0_i16, |n, d| n * 10 + i16::from(d - b'0')))
+        };
+        let year = digits(0..4).ok_or(UsageDayError)?;
+        let month = digits(5..7).ok_or(UsageDayError)?;
+        let day = digits(8..10).ok_or(UsageDayError)?;
+        UsageDay::new(
+            year,
+            i8::try_from(month).map_err(|_| UsageDayError)?,
+            i8::try_from(day).map_err(|_| UsageDayError)?,
+        )
+        .ok_or(UsageDayError)
+    }
+}
+
+impl From<UsageDay> for String {
+    fn from(day: UsageDay) -> String {
+        day.to_string()
+    }
+}
+
+impl TryFrom<String> for UsageDay {
+    type Error = UsageDayError;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        text.parse()
+    }
+}
+
+/// The kind of work a row of the ledger counts: a closed set, so a new kind must fail to compile
+/// wherever a kind is matched (ADR 0065, amended 2026-12-11). Another epic adds a line of usage only
+/// through this set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UsageKind {
+    /// The thread's agent: its own task.
+    Agent,
+    /// A sub-agent of the thread's agent. **Reserved**: a task's total covers its sub-agents and
+    /// replaces its calls, so a row of a task cannot hold them apart, and no row has this kind yet.
+    SubAgent,
+    /// An agent a person mentioned and the thread's agent asked (ADR 0026).
+    AskedAgent,
+    /// The model call that titles a thread (ADR 0035). **Reserved** for the slice that counts it.
+    Title,
+    /// The model call that describes a thread (ADR 0035). **Reserved** for the slice that counts it.
+    Description,
+    /// An embedding. **Reserved**.
+    Embedding,
+    /// A memory refinement. **Reserved**.
+    MemoryRefinement,
+    /// Speech. **Reserved**.
+    Speech,
+}
+
+impl UsageKind {
+    /// Every kind, in the order a breakdown lists them.
+    pub const ALL: [UsageKind; 8] = [
+        UsageKind::Agent,
+        UsageKind::SubAgent,
+        UsageKind::AskedAgent,
+        UsageKind::Title,
+        UsageKind::Description,
+        UsageKind::Embedding,
+        UsageKind::MemoryRefinement,
+        UsageKind::Speech,
+    ];
+
+    /// The word a store writes and the API speaks.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            UsageKind::Agent => "agent",
+            UsageKind::SubAgent => "sub_agent",
+            UsageKind::AskedAgent => "asked_agent",
+            UsageKind::Title => "title",
+            UsageKind::Description => "description",
+            UsageKind::Embedding => "embedding",
+            UsageKind::MemoryRefinement => "memory_refinement",
+            UsageKind::Speech => "speech",
+        }
+    }
+
+    /// The kind a word names; `None` for any other text, the case included.
+    pub fn from_word(word: &str) -> Option<UsageKind> {
+        UsageKind::ALL.into_iter().find(|k| k.as_str() == word)
+    }
+}
+
 /// Whose task a row is: the thread, the agent that ran it and the A2A task. The thread's agent and
 /// an asked agent (ADR 0026) are apart by the agent; a task an agent continues under a later ask
 /// is the same task, so it stays the same row, and its total replaces what was counted.
@@ -192,6 +364,11 @@ pub struct UsageRow {
     pub key: UsageTaskKey,
     /// The month it is counted in: the month of the latest event that changed it.
     pub month: UsageMonth,
+    /// The UTC day it is counted on: the day of the latest event that changed it. Its month is
+    /// [`month`](Self::month).
+    pub day: UsageDay,
+    /// The kind of work the task is.
+    pub kind: UsageKind,
     /// Whether it counts calls or holds the task's total.
     pub source: UsageSource,
     /// The `seq` of the last event of the thread folded into the row.
@@ -217,6 +394,10 @@ pub struct UsageChange {
     pub seq: i64,
     /// The UTC month of the event's time.
     pub month: UsageMonth,
+    /// The UTC day of the event's time.
+    pub day: UsageDay,
+    /// The kind of work the event is about.
+    pub kind: UsageKind,
     /// What the event says.
     pub what: UsageWhat,
     /// The kind of client the event names (`clientKind`); `None` when it names none.
@@ -240,13 +421,14 @@ pub enum UsageWhat {
 /// What `event`, an event of a thread of `owner`, changes in the ledger: `None` for every event that
 /// is not a usage event.
 pub fn usage_change(owner: &UserId, event: &Event) -> Option<UsageChange> {
-    let (agent, task, client, what) = match &event.body {
+    let (agent, task, path, client, what) = match &event.body {
         // a round the thread only follows: its parent's totals hold the tokens (ADR 0072)
         EventBody::ModelUsage(d) if !d.counted => return None,
         EventBody::ModelUsageTotal(d) if !d.counted => return None,
         EventBody::ModelUsage(d) => (
             &d.agent,
             &d.task,
+            &d.path,
             d.client_kind,
             UsageWhat::Call(ModelTokens {
                 provider: d.provider.clone(),
@@ -257,6 +439,7 @@ pub fn usage_change(owner: &UserId, event: &Event) -> Option<UsageChange> {
         EventBody::ModelUsageTotal(d) => (
             &d.agent,
             &d.task,
+            &d.path,
             d.client_kind,
             UsageWhat::Total {
                 tokens: d.totals.clone(),
@@ -274,6 +457,14 @@ pub fn usage_change(owner: &UserId, event: &Event) -> Option<UsageChange> {
         },
         seq: event.seq,
         month: UsageMonth::of(event.at),
+        day: UsageDay::of(event.at),
+        // only an asked agent's task is a kind of its own: a task's total covers its sub-agents and
+        // replaces its calls, so a call under a sub-agent's step is the agent's own row's
+        kind: if path.first().is_some_and(|step| step.starts_with("ask-")) {
+            UsageKind::AskedAgent
+        } else {
+            UsageKind::Agent
+        },
         what,
         client,
     })
@@ -323,6 +514,8 @@ impl UsageRow {
             owner: change.owner.clone(),
             key: change.key.clone(),
             month: change.month,
+            day: change.day,
+            kind: change.kind,
             source,
             seq: change.seq,
             tokens: sorted(tokens),
@@ -557,5 +750,156 @@ impl UsageMonthTotals {
             unmeasured.into_values().collect(),
         )
         .with_clients(clients)
+    }
+}
+
+/// How a month of a person's usage is cut (ADR 0065, amended 2026-12-11).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UsageBy {
+    /// By the UTC day a task is counted on.
+    Day,
+    /// By the kind of work.
+    Kind,
+    /// By the conversation (the thread) a task was run in.
+    Conversation,
+    /// By the agent that made the calls.
+    Agent,
+}
+
+impl UsageBy {
+    /// The word the API speaks.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            UsageBy::Day => "day",
+            UsageBy::Kind => "kind",
+            UsageBy::Conversation => "conversation",
+            UsageBy::Agent => "agent",
+        }
+    }
+
+    /// The cut a word names; `None` for any other text.
+    pub fn from_word(word: &str) -> Option<UsageBy> {
+        [
+            UsageBy::Day,
+            UsageBy::Kind,
+            UsageBy::Conversation,
+            UsageBy::Agent,
+        ]
+        .into_iter()
+        .find(|by| by.as_str() == word)
+    }
+}
+
+/// What a group of a breakdown is the group of.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum UsageGroupKey {
+    /// A UTC day.
+    Day(UsageDay),
+    /// A kind of work.
+    Kind(UsageKind),
+    /// A conversation; `None` for the tasks of threads that were erased, which name none (ADR 0043).
+    Conversation(Option<ThreadId>),
+    /// An agent.
+    Agent(String),
+}
+
+/// What the tasks of one group used: how many there were, their tokens over every provider and model
+/// and their sandbox time. Counts only: no title, no content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsageGroup {
+    /// What the group is of.
+    pub key: UsageGroupKey,
+    /// How many tasks.
+    pub tasks: u64,
+    /// Their counts summed over every provider and model. A count past `u64::MAX` stops there.
+    pub tokens: TokenCounts,
+    /// The commands their sandboxes measured.
+    pub sandbox_commands: u64,
+    /// The wall time of those commands, in milliseconds.
+    pub sandbox_milliseconds: u64,
+    /// The tasks whose sandbox was not measured: their time is not zero, it is not known.
+    pub unmeasured_tasks: u64,
+}
+
+/// A month of a person's usage cut one way: the groups of the same rows [`UsageMonthTotals`] sums, so
+/// the groups of any cut add up to the month.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsageBreakdown {
+    /// The month.
+    pub month: UsageMonth,
+    /// How it is cut.
+    pub by: UsageBy,
+    /// The groups: by day oldest first, by kind in the order of [`UsageKind::ALL`], by conversation
+    /// and by agent the one with the most tokens first (then by key). At most the limit asked for.
+    pub groups: Vec<UsageGroup>,
+    /// Whether more groups than the limit exist: `groups` are then the first ones.
+    pub more: bool,
+}
+
+impl UsageBreakdown {
+    /// The breakdown of `rows`, which the caller has chosen: the rows of one person's month. At most
+    /// `limit` groups (a `limit` of 0 is 1).
+    pub fn of<'a>(
+        month: UsageMonth,
+        by: UsageBy,
+        rows: impl IntoIterator<Item = &'a UsageRow>,
+        limit: u32,
+    ) -> UsageBreakdown {
+        let mut groups: BTreeMap<UsageGroupKey, UsageGroup> = BTreeMap::new();
+        for row in rows {
+            let key = match by {
+                UsageBy::Day => UsageGroupKey::Day(row.day),
+                UsageBy::Kind => UsageGroupKey::Kind(row.kind),
+                UsageBy::Conversation => UsageGroupKey::Conversation(
+                    (!row.key.thread.0.is_nil()).then_some(row.key.thread),
+                ),
+                UsageBy::Agent => UsageGroupKey::Agent(row.key.agent.clone()),
+            };
+            let group = groups.entry(key.clone()).or_insert_with(|| UsageGroup {
+                key,
+                tasks: 0,
+                tokens: TokenCounts::default(),
+                sandbox_commands: 0,
+                sandbox_milliseconds: 0,
+                unmeasured_tasks: 0,
+            });
+            group.tasks = group.tasks.saturating_add(1);
+            for line in &row.tokens {
+                group.tokens = plus(&group.tokens, &line.tokens, u64::MAX);
+            }
+            if let Some(sandbox) = &row.sandbox {
+                match &sandbox.usage {
+                    None => group.unmeasured_tasks = group.unmeasured_tasks.saturating_add(1),
+                    Some(entries) => {
+                        for entry in entries {
+                            group.sandbox_commands =
+                                group.sandbox_commands.saturating_add(entry.commands);
+                            group.sandbox_milliseconds = group
+                                .sandbox_milliseconds
+                                .saturating_add(entry.milliseconds);
+                        }
+                    }
+                }
+            }
+        }
+        // a key's own order (a day, a kind of the set) is the order of the map; the others go by tokens
+        let mut groups: Vec<UsageGroup> = groups.into_values().collect();
+        if matches!(by, UsageBy::Conversation | UsageBy::Agent) {
+            groups.sort_by(|a, b| {
+                b.tokens
+                    .total_tokens
+                    .cmp(&a.tokens.total_tokens)
+                    .then_with(|| a.key.cmp(&b.key))
+            });
+        }
+        let limit = limit.max(1) as usize;
+        let more = groups.len() > limit;
+        groups.truncate(limit);
+        UsageBreakdown {
+            month,
+            by,
+            groups,
+            more,
+        }
     }
 }

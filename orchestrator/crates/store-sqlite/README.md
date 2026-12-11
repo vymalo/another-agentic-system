@@ -108,7 +108,7 @@ power loss may lose the last transactions).
 | `SqliteStore::path()` | the file (its real path) |
 | `SqliteStore::forget_usage_ledger()`, `forget_search_index()`, `age_search_index()` | the conformance hooks (see below): **test only**, never a production path |
 | `impl ThreadStore for SqliteStore` | the methods of the port, with the contract of [`orch_ports::store`](../ports/src/store.rs): one transaction per write, the version check and the outbox and inbox fences inside it, the leases, the rail order, forks, child sessions, the purges, and the per-thread rules of the two claims; the commit also writes the ledger and the index. `list_events_of_kind` is overridden (ANR-1717) and says what it costs: the table's primary key is `(thread_id, seq)` and there is **no `(thread_id, kind, seq)` index**, so the statement walks the thread's rows forward and filters the kind, in one round trip and decoding only the rows it keeps — the same scan as the port's provided default, without its pages |
-| `impl UsageLedger for SqliteStore` | `month`, `thread_rows`, `backfill`, `sweep` (ADR 0065) |
+| `impl UsageLedger for SqliteStore` | `month`, `breakdown`, `thread_rows`, `backfill`, `sweep` (ADR 0065). `0017_usage_day_and_kind.sql` adds the UTC day and the kind of work of a row and backfills them from the log, the SQLite form of Postgres `0054` |
 | `impl ThreadSearch for SqliteStore` | `search_threads`, `backfill_search`, `search_backlog` (ADR 0068) |
 | `impl PromptStore for SqliteStore` | `insert_prompt`, `get_prompt`, `list_prompts`, `replace_prompt`, `delete_prompt` (ADR 0070) |
 | `impl TeamPresetStore for SqliteStore` | `insert_team_preset`, `get_team_preset`, `list_team_presets`, `replace_team_preset`, `delete_team_preset` (ADR 0074), migration `0007` |

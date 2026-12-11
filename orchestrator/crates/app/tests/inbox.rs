@@ -1132,6 +1132,12 @@ impl orch_ports::UsageLedger for RacyStore {
     delegate! {
         month(owner: &orch_core::UserId, month: orch_core::UsageMonth)
             -> Result<orch_core::UsageMonthTotals, StoreError>;
+        breakdown(
+            owner: &orch_core::UserId,
+            month: orch_core::UsageMonth,
+            by: orch_core::UsageBy,
+            limit: u32
+        ) -> Result<orch_core::UsageBreakdown, StoreError>;
         thread_rows(owner: &orch_core::UserId, thread: ThreadId)
             -> Result<Vec<orch_core::UsageRow>, StoreError>;
         backfill(after: Option<ThreadId>, limit: u32)

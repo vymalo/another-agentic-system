@@ -23,8 +23,9 @@ use std::time::Instant;
 use deadpool_postgres::Object;
 use orch_core::{
     ClientKind, ClientUsage, ModelTokens, SandboxEntry, SandboxEnvironment, SandboxShape,
-    SandboxUsage, ThreadId, TokenCounts, UnmeasuredSandbox, UsageChange, UsageMonth,
-    UsageMonthTotals, UsageRow, UsageSource, UsageTaskKey, UserId, usage_change,
+    SandboxUsage, ThreadId, TokenCounts, UnmeasuredSandbox, UsageBreakdown, UsageBy, UsageChange,
+    UsageDay, UsageKind, UsageMonth, UsageMonthTotals, UsageRow, UsageSource, UsageTaskKey, UserId,
+    usage_change,
 };
 use orch_ports::{StoreError, UsageBackfill, UsageLedger};
 use tokio_postgres::Row as PgRow;
@@ -211,8 +212,8 @@ pub(crate) async fn forget_threads(
     Ok(())
 }
 
-const TASK_COLUMNS: &str = "id, owner, thread_id, agent, task, month, source, seq, sandbox_environment, sandbox_measured, \
-     client_kind";
+const TASK_COLUMNS: &str = "id, owner, thread_id, agent, task, month, day, kind, source, seq, sandbox_environment, \
+     sandbox_measured, client_kind";
 
 /// The row of a task of a thread that exists, with its id.
 async fn load(
@@ -272,7 +273,14 @@ fn client_kind(word: &str) -> Result<ClientKind, StoreError> {
 fn to_row(task: &PgRow, lines: &[PgRow], entries: &[PgRow]) -> Result<UsageRow, StoreError> {
     let get_err = store_err;
     let source: String = task.try_get("source").map_err(get_err)?;
-    let month: String = task.try_get("month").map_err(get_err)?;
+    let month_text: String = task.try_get("month").map_err(get_err)?;
+    let month = month_text
+        .parse::<UsageMonth>()
+        .map_err(|e| StoreError::corrupt_with("a usage row has a month that is not one", e))?;
+    // a row an older build wrote has no day, and one it moved to another month keeps the old: both are
+    // read as the first day of the month, so a day is always in its row's month (migration `0054`)
+    let day: Option<String> = task.try_get("day").map_err(get_err)?;
+    let kind: String = task.try_get("kind").map_err(get_err)?;
     let environment: Option<String> = task.try_get("sandbox_environment").map_err(get_err)?;
     let measured: bool = task.try_get("sandbox_measured").map_err(get_err)?;
     let client = task
@@ -341,9 +349,10 @@ fn to_row(task: &PgRow, lines: &[PgRow], entries: &[PgRow]) -> Result<UsageRow, 
             agent: task.try_get("agent").map_err(get_err)?,
             task: task.try_get("task").map_err(get_err)?,
         },
-        month: month
-            .parse::<UsageMonth>()
-            .map_err(|e| StoreError::corrupt_with("a usage row has a month that is not one", e))?,
+        month,
+        day: UsageDay::read(day.as_deref(), month),
+        kind: UsageKind::from_word(&kind)
+            .ok_or_else(|| StoreError::corrupt("a usage row has a kind that is not one"))?,
         source: UsageSource::from_word(&source)
             .ok_or_else(|| StoreError::corrupt("a usage row has a source that is not one"))?,
         seq: task.try_get("seq").map_err(get_err)?,
@@ -360,6 +369,61 @@ fn by_task(rows: Vec<PgRow>) -> Result<HashMap<i64, Vec<PgRow>>, StoreError> {
         grouped.entry(id).or_default().push(row);
     }
     Ok(grouped)
+}
+
+/// The rows of `tasks` (rows of [`TASK_COLUMNS`]), in their order, with their lines and sandbox
+/// entries: the lines and the entries of all the tasks at once, so three statements however many
+/// tasks there are.
+async fn rows_of<C>(conn: &mut C, tasks: Vec<PgRow>) -> Result<Vec<UsageRow>, StoreError>
+where
+    C: std::ops::DerefMut<Target = Object>,
+{
+    let mut ids = Vec::with_capacity(tasks.len());
+    let mut measured = Vec::new();
+    for task in &tasks {
+        let id: i64 = task.try_get("id").map_err(store_err)?;
+        if task.try_get("sandbox_measured").map_err(store_err)? {
+            measured.push(id);
+        }
+        ids.push(id);
+    }
+    let mut lines = by_task(if ids.is_empty() {
+        Vec::new()
+    } else {
+        query(
+            "SELECT task_id, provider, model, input_tokens, output_tokens, total_tokens, \
+                 reasoning_tokens, cached_input_tokens, cache_write_input_tokens \
+                 FROM usage_lines WHERE task_id = ANY($1) \
+                 ORDER BY task_id, provider COLLATE \"C\", model COLLATE \"C\"",
+        )
+        .bind(&ids)
+        .fetch_all(&mut **conn)
+        .await
+        .map_err(store_err)?
+    })?;
+    let mut entries = by_task(if measured.is_empty() {
+        Vec::new()
+    } else {
+        query(
+            "SELECT task_id, cpu_millis, memory_bytes, commands, milliseconds \
+             FROM usage_sandbox WHERE task_id = ANY($1) ORDER BY task_id, ord",
+        )
+        .bind(&measured)
+        .fetch_all(&mut **conn)
+        .await
+        .map_err(store_err)?
+    })?;
+    tasks
+        .iter()
+        .zip(&ids)
+        .map(|(task, id)| {
+            to_row(
+                task,
+                &lines.remove(id).unwrap_or_default(),
+                &entries.remove(id).unwrap_or_default(),
+            )
+        })
+        .collect()
 }
 
 /// Writes `row`: a new task, or the task `stored` replaced. Only what differs from `stored` is
@@ -381,7 +445,8 @@ async fn store(
         Some((id, before)) => {
             query(
                 "UPDATE usage_tasks SET month = $2, source = $3, seq = $4, \
-                 sandbox_environment = $5, sandbox_measured = $6, client_kind = $7 WHERE id = $1",
+                 sandbox_environment = $5, sandbox_measured = $6, client_kind = $7, \
+                 day = $8, kind = $9 WHERE id = $1",
             )
             .bind(id)
             .bind(row.month.to_string())
@@ -390,6 +455,8 @@ async fn store(
             .bind(environment.as_deref())
             .bind(measured)
             .bind(row.client.map(ClientKind::as_str))
+            .bind(row.day.to_string())
+            .bind(row.kind.as_str())
             .execute(&mut *conn)
             .await
             .map_err(store_err)?;
@@ -398,8 +465,8 @@ async fn store(
         None => {
             let id = query_scalar(
                 "INSERT INTO usage_tasks (owner, thread_id, agent, task, month, source, seq, \
-                 sandbox_environment, sandbox_measured, client_kind) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id",
+                 sandbox_environment, sandbox_measured, client_kind, day, kind) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id",
             )
             .bind(row.owner.as_str())
             .bind(row.key.thread.0)
@@ -411,6 +478,8 @@ async fn store(
             .bind(environment.as_deref())
             .bind(measured)
             .bind(row.client.map(ClientKind::as_str))
+            .bind(row.day.to_string())
+            .bind(row.kind.as_str())
             .fetch_one(&mut *conn)
             .await
             .map_err(store_err)?;
@@ -652,6 +721,35 @@ impl UsageLedger for PgStore {
         )
     }
 
+    async fn breakdown(
+        &self,
+        owner: &UserId,
+        month: UsageMonth,
+        by: UsageBy,
+        limit: u32,
+    ) -> Result<UsageBreakdown, StoreError> {
+        // The groups are `UsageBreakdown::of`, the function the other stores use, over the rows of the
+        // person's month: the cuts and their order cannot differ between stores, and each cut adds up
+        // to `month` because it is made of the same rows. A person's month is a few thousand tasks at
+        // most, and the rows are read in three statements (the tasks, their lines, their sandbox).
+        let mut conn = self
+            .pool()
+            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            .await
+            .map_err(store_err)?;
+        let tasks = query(format!(
+            "SELECT {TASK_COLUMNS} FROM usage_tasks WHERE owner = $1 AND month = $2"
+        ))
+        .bind(owner.as_str())
+        .bind(month.to_string())
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(store_err)?;
+        let rows = rows_of(&mut conn, tasks).await?;
+        conn.commit().await.map_err(store_err)?;
+        Ok(UsageBreakdown::of(month, by, rows.iter(), limit))
+    }
+
     async fn thread_rows(
         &self,
         owner: &UserId,
@@ -673,55 +771,9 @@ impl UsageLedger for PgStore {
         .fetch_all(&mut *conn)
         .await
         .map_err(store_err)?;
-        // the lines and the sandbox entries of all the tasks at once: three statements however many
-        // tasks the thread has
-        let mut ids = Vec::with_capacity(tasks.len());
-        let mut measured = Vec::new();
-        for task in &tasks {
-            let id: i64 = task.try_get("id").map_err(store_err)?;
-            if task.try_get("sandbox_measured").map_err(store_err)? {
-                measured.push(id);
-            }
-            ids.push(id);
-        }
-        let mut lines = by_task(if ids.is_empty() {
-            Vec::new()
-        } else {
-            query(
-                "SELECT task_id, provider, model, input_tokens, output_tokens, total_tokens, \
-                     reasoning_tokens, cached_input_tokens, cache_write_input_tokens \
-                     FROM usage_lines WHERE task_id = ANY($1) \
-                     ORDER BY task_id, provider COLLATE \"C\", model COLLATE \"C\"",
-            )
-            .bind(&ids)
-            .fetch_all(&mut *conn)
-            .await
-            .map_err(store_err)?
-        })?;
-        let mut entries = by_task(if measured.is_empty() {
-            Vec::new()
-        } else {
-            query(
-                "SELECT task_id, cpu_millis, memory_bytes, commands, milliseconds \
-                 FROM usage_sandbox WHERE task_id = ANY($1) ORDER BY task_id, ord",
-            )
-            .bind(&measured)
-            .fetch_all(&mut *conn)
-            .await
-            .map_err(store_err)?
-        })?;
+        let rows = rows_of(&mut conn, tasks).await?;
         conn.commit().await.map_err(store_err)?;
-        tasks
-            .iter()
-            .zip(&ids)
-            .map(|(task, id)| {
-                to_row(
-                    task,
-                    &lines.remove(id).unwrap_or_default(),
-                    &entries.remove(id).unwrap_or_default(),
-                )
-            })
-            .collect()
+        Ok(rows)
     }
 
     async fn backfill(
