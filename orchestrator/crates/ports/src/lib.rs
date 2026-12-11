@@ -84,6 +84,7 @@ mod links;
 mod lookup;
 mod model;
 mod notes;
+mod notifications;
 mod pending;
 mod person_files;
 mod platform_credentials;
@@ -158,6 +159,12 @@ pub use links::{
 pub use lookup::{HostLookup, LOOKUP_TIMEOUT, LookupFailure, LookupFuture, judge_lookup};
 pub use model::{ChatModel, ChatRequest, ModelError, NoModel};
 pub use notes::{MAX_NOTES, MAX_READ_NOTES, MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
+pub use notifications::{
+    BadValue, Channel, Device, DeviceAddress, DeviceId, DeviceKeys, DeviceLabel, DeviceUpdate,
+    LanguageTag, MAX_DEVICE_LABEL_CHARS, MAX_DEVICES, MAX_LANGUAGE_CHARS, NewDevice, Notification,
+    NotificationId, NotificationSettings, NotificationStore, NotificationStoreError, NotifyLevel,
+    Platform, Push, PushError, PushKind, PushSender, Recorded, Registered, ThreadLevel,
+};
 pub use pending::{
     NoPendingAuthorizations, PendingAuthorization, PendingAuthorizationError,
     PendingAuthorizations, PendingTarget, StateDigest,
