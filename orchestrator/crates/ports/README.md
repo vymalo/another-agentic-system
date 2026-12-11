@@ -67,8 +67,9 @@ person's device or notification is `NotFound` or `None`. The same channel and en
 `(thread, cause, kind)`, and a newer one of the same thread and class supersedes the older ones. A `Push` has ids and
 counts and no word of the thread. `MemoryNotificationStore` and `MemoryPushSender` are the in-memory ones. The sender is also the mock push service.
 `notification_store_conformance!` and `push_sender_conformance!` are the testkits; `tests/notification_kit_catches.rs`
-shows each case failing on a fake that breaks its rule. `NotificationStore` is a plain trait for now. Slice N3 makes it a supertrait
-of `ThreadStore` with the Postgres migration, and adds the routes. Nothing uses the ports yet.
+shows each case failing on a fake that breaks its rule. `NotificationStore` is a supertrait of `ThreadStore` (slice N3):
+`MemoryStore` holds a `MemoryNotificationStore` and delegates to it, and the Postgres and SQLite stores implement it.
+A new implementer of `ThreadStore` must implement it too. The routes and the dispatcher come in a later slice.
 
 **Account links (ADR 0064, slice B1b-1).** `AccountLinks` keeps who linked which external account. It holds no secret.
 Its calls are `get`, `put`, `mark_needs_relink` and `remove`. `put` links an account to a person and replaces the link they had

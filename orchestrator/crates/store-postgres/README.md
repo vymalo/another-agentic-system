@@ -44,6 +44,14 @@ now be for a person's link to an external account (`link:github`). It can still 
 No row is rewritten. `PgPendingAuthorizations` keeps the target as that text. The `account_links` table comes with its adapter, in a later
 slice.
 
+## Push notifications
+
+Migration `0052_notifications` adds `notification_devices`, `notification_settings`, `notification_thread_levels` and
+`notifications` (ADR 0077). `PgStore` implements `NotificationStore` over them, in `src/notifications.rs`. A write takes the
+owner's advisory lock (class `notf`), which keeps the limit of ten devices and the once-only registration. Only
+`device_address` reads a device's address columns. The tables have no foreign key to `threads`: the thread's deletion calls
+`erase_thread_notifications`. `tests/notifications.rs` runs the conformance suite and cannot skip.
+
 ## The full description
 
 The owner keeps the full text of this page in a private context repository.

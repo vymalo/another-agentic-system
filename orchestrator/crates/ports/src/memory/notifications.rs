@@ -470,3 +470,139 @@ impl PushSender for MemoryPushSender {
         })
     }
 }
+
+/// A [`MemoryStore`](super::MemoryStore) is a [`NotificationStore`] like every
+/// [`ThreadStore`](crate::ThreadStore): it holds a [`MemoryNotificationStore`] and delegates to it.
+impl NotificationStore for super::MemoryStore {
+    async fn register_device(
+        &self,
+        owner: &UserId,
+        device: NewDevice,
+        at: Timestamp,
+    ) -> Result<Registered, NotificationStoreError> {
+        self.notifications.register_device(owner, device, at).await
+    }
+
+    async fn list_devices(&self, owner: &UserId) -> Result<Vec<Device>, NotificationStoreError> {
+        self.notifications.list_devices(owner).await
+    }
+
+    async fn update_device(
+        &self,
+        owner: &UserId,
+        id: DeviceId,
+        update: DeviceUpdate,
+    ) -> Result<Device, NotificationStoreError> {
+        self.notifications.update_device(owner, id, update).await
+    }
+
+    async fn remove_device(
+        &self,
+        owner: &UserId,
+        id: DeviceId,
+    ) -> Result<(), NotificationStoreError> {
+        self.notifications.remove_device(owner, id).await
+    }
+
+    async fn device_address(
+        &self,
+        owner: &UserId,
+        id: DeviceId,
+    ) -> Result<(Device, DeviceAddress), NotificationStoreError> {
+        self.notifications.device_address(owner, id).await
+    }
+
+    async fn mark_device_pushed(
+        &self,
+        owner: &UserId,
+        id: DeviceId,
+        at: Timestamp,
+    ) -> Result<(), NotificationStoreError> {
+        self.notifications.mark_device_pushed(owner, id, at).await
+    }
+
+    async fn get_notification_settings(
+        &self,
+        owner: &UserId,
+    ) -> Result<NotificationSettings, NotificationStoreError> {
+        self.notifications.get_notification_settings(owner).await
+    }
+
+    async fn put_notification_settings(
+        &self,
+        owner: &UserId,
+        settings: NotificationSettings,
+    ) -> Result<(), NotificationStoreError> {
+        self.notifications
+            .put_notification_settings(owner, settings)
+            .await
+    }
+
+    async fn get_thread_level(
+        &self,
+        owner: &UserId,
+        thread: ThreadId,
+    ) -> Result<ThreadLevel, NotificationStoreError> {
+        self.notifications.get_thread_level(owner, thread).await
+    }
+
+    async fn put_thread_level(
+        &self,
+        owner: &UserId,
+        thread: ThreadId,
+        level: ThreadLevel,
+    ) -> Result<(), NotificationStoreError> {
+        self.notifications
+            .put_thread_level(owner, thread, level)
+            .await
+    }
+
+    async fn record_notification(
+        &self,
+        owner: &UserId,
+        id: NotificationId,
+        intent: &NotifyIntent,
+        at: Timestamp,
+    ) -> Result<Recorded, NotificationStoreError> {
+        self.notifications
+            .record_notification(owner, id, intent, at)
+            .await
+    }
+
+    async fn withdraw_notifications(
+        &self,
+        owner: &UserId,
+        thread: ThreadId,
+        class: NotifyClass,
+    ) -> Result<u32, NotificationStoreError> {
+        self.notifications
+            .withdraw_notifications(owner, thread, class)
+            .await
+    }
+
+    async fn get_notification(
+        &self,
+        owner: &UserId,
+        id: NotificationId,
+        now: Timestamp,
+    ) -> Result<Option<Notification>, NotificationStoreError> {
+        self.notifications.get_notification(owner, id, now).await
+    }
+
+    async fn erase_thread_notifications(
+        &self,
+        owner: &UserId,
+        thread: ThreadId,
+    ) -> Result<(), NotificationStoreError> {
+        self.notifications
+            .erase_thread_notifications(owner, thread)
+            .await
+    }
+
+    async fn erase_owner_notifications(
+        &self,
+        owner: &UserId,
+    ) -> Result<(), NotificationStoreError> {
+        self.notifications.erase_owner_notifications(owner).await
+    }
+}

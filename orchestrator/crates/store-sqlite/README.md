@@ -39,6 +39,9 @@ takes the place of the owner's advisory lock.
 - **The team presets** (`src/teams.rs`, `migrations/0007_user_team_presets.sql`) mirror
   [`store-postgres/src/teams.rs`](../store-postgres/src/teams.rs). One counter holds the revisions.
   Every statement carries the owner predicate. The one writer keeps the limit of fifty.
+- **Push notifications** (`src/notifications.rs`, `migrations/0015_notifications.sql`) mirror
+  [`store-postgres/src/notifications.rs`](../store-postgres/src/notifications.rs). The one writer keeps the limit of ten
+  devices. Only `device_address` reads a device's address columns.
 - **People's own MCP servers** (`src/user_tool_servers.rs`, `migrations/0005_user_tool_servers.sql`)
   mirror [`store-postgres/src/user_tool_servers.rs`](../store-postgres/src/user_tool_servers.rs).
   The transaction makes the limit of eight atomic: nobody comes between the id, the count and the

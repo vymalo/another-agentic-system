@@ -164,6 +164,7 @@ pub use notifications::{
     LanguageTag, MAX_DEVICE_LABEL_CHARS, MAX_DEVICES, MAX_LANGUAGE_CHARS, NewDevice, Notification,
     NotificationId, NotificationSettings, NotificationStore, NotificationStoreError, NotifyLevel,
     Platform, Push, PushError, PushKind, PushSender, Recorded, Registered, ThreadLevel,
+    notify_kind_word, parse_notify_kind,
 };
 pub use pending::{
     NoPendingAuthorizations, PendingAuthorization, PendingAuthorizationError,

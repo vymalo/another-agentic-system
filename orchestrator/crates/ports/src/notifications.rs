@@ -516,6 +516,49 @@ impl NotificationStoreError {
     }
 }
 
+impl NotificationStoreError {
+    /// Attaches the lower error to an [`Unavailable`](NotificationStoreError::Unavailable) or an
+    /// [`Internal`](NotificationStoreError::Internal); any other error is returned unchanged.
+    #[must_use]
+    pub fn with_source(self, source: impl Into<BoxError>) -> Self {
+        match self {
+            NotificationStoreError::Unavailable { detail, .. } => {
+                NotificationStoreError::Unavailable {
+                    detail,
+                    source: Some(source.into()),
+                }
+            }
+            NotificationStoreError::Internal { detail, .. } => NotificationStoreError::Internal {
+                detail,
+                source: Some(source.into()),
+            },
+            other => other,
+        }
+    }
+}
+
+/// The word of a notification's kind in a column and on the wire (`docs/api/notifications-v1.md`).
+pub const fn notify_kind_word(kind: NotifyKind) -> &'static str {
+    match kind {
+        NotifyKind::NeedsYou => "needs_you",
+        NotifyKind::Done => "done",
+        NotifyKind::Failed => "failed",
+        NotifyKind::PullRequest => "pull_request",
+    }
+}
+
+/// The kind named `word`, exactly: the inverse of [`notify_kind_word`].
+pub fn parse_notify_kind(word: &str) -> Option<NotifyKind> {
+    [
+        NotifyKind::NeedsYou,
+        NotifyKind::Done,
+        NotifyKind::Failed,
+        NotifyKind::PullRequest,
+    ]
+    .into_iter()
+    .find(|kind| notify_kind_word(*kind) == word)
+}
+
 impl Classify for NotificationStoreError {
     fn class(&self) -> ErrorClass {
         match self {
@@ -532,7 +575,7 @@ impl Classify for NotificationStoreError {
 /// A person's devices, settings and notifications.
 ///
 /// The methods carry `_device`, `_notification` and `_level` because the supertraits of a thread
-/// store share one namespace on the adapters (slice N3 makes this a supertrait of `ThreadStore`).
+/// store share one namespace on the adapters (it is a supertrait of `ThreadStore`, slice N3).
 pub trait NotificationStore: Send + Sync + 'static {
     /// Registers a device for `owner` at `at`: see [`NewDevice`]. At [`MAX_DEVICES`] a new address
     /// is [`TooManyDevices`](NotificationStoreError::TooManyDevices); an address already held is
