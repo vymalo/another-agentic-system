@@ -77,6 +77,17 @@ A team thread's log holds ten event kinds: `team_formed`, `team_member_added`, `
 
 The store keeps one A2A binding per member of a thread. It names the agent, the context, the task and the task state. The context is the one the agent assigned, adopted once. Two members of a thread never hold one context.
 
+## The push
+
+At the start of a turn the orchestrator tells a member what it missed (`orch_core::build_team_push`, pure). This is a rule of the core, not a route: a client sees it only as the text a member receives.
+
+- **What.** Final messages, hand-off notes, fan-in results and checkpoint reasons, and changes of the brief. Nothing else.
+- **Order and cursor.** Entries come oldest first, after the member's `delivered_through` cursor, never twice and never the member's own. The brief is whole on the first turn; later turns carry only its changes. A member with `history: orchestrator-sends` is told the history on every turn instead.
+- **Labels.** Each entry starts with its author: `person`, `team` or `@member`, then `[note]`, `[result]`, `[checkpoint]` or `[brief]` for anything but a plain message. The core writes the label, never the text. Every line of a text after its first gets two spaces of indent. Every other way of ending a line becomes a newline first. So no line of a text reads as a label or closes the fence.
+- **Budget.** The push never costs more than `pushTokens`, under the deployment's ceiling. A token is estimated as a quarter of a byte, rounded up. Over it, no model is asked. Notes and results stay whole (16 KiB at most), so do the 8 newest entries. Each older entry becomes one line of at most 400 characters, and a pointer names `read_thread`. If that is still over, the oldest lines go first, then the oldest whole entries, and the last note is cut.
+- **Live state.** The push ends with one line of at most 1 KiB: who runs, the hand-offs spent and what waits.
+- **Retry.** When an agent refuses a turn for its context length, the orchestrator tries once more at half the budget.
+
 ## The web
 
 The web's **My teams** page (in the account menu, at `/teams`) lists a person's presets with their title, name, lead and member count. It deletes one after a confirmation, at the revision it read.

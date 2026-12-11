@@ -594,7 +594,7 @@ fn safe_name(name: &str) -> String {
 }
 
 /// `text` cut to at most `max` bytes at a character boundary, ending in `…` when cut.
-fn cut_with_ellipsis(text: &str, max: usize) -> String {
+pub(crate) fn cut_with_ellipsis(text: &str, max: usize) -> String {
     const ELLIPSIS: &str = "…";
     if text.len() <= max {
         return text.to_owned();
@@ -608,7 +608,7 @@ fn cut_with_ellipsis(text: &str, max: usize) -> String {
 
 /// One entry as the preamble writes it: `name: text`, every further line of the text indented by
 /// two spaces, so that no line of an entry can be taken for the fence or for another entry.
-fn render_entry(entry: &HistoryEntry) -> String {
+pub(crate) fn render_entry(entry: &HistoryEntry) -> String {
     let mut out = format!("{}:", entry.name);
     for (i, line) in entry.text.lines().enumerate() {
         let line = line.trim_end();
