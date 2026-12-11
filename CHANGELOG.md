@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.0](https://github.com/vymalo/another-agentic-system/compare/v0.38.0...v0.39.0) (2026-12-11)
+
+
+### Features
+
+* **core:** read_thread pages steps at 10 KiB with a cursor, and a summary is cut, framed and cached by range ([#377](https://github.com/vymalo/another-agentic-system/issues/377) slice T5, core) ([#981](https://github.com/vymalo/another-agentic-system/issues/981)) ([870b01d](https://github.com/vymalo/another-agentic-system/commit/870b01d1cb0fdff4feb5d5a1db14cf63d8317d8f))
+
 ## [0.38.0](https://github.com/vymalo/another-agentic-system/compare/v0.37.0...v0.38.0) (2026-12-11)
 
 
