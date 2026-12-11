@@ -220,6 +220,28 @@ describe("SchedulesPage", () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it("moves the focus in the same commit that shows the refusal, not a tick later", async () => {
+    client.GET.mockResolvedValue(listing([]));
+    client.POST.mockResolvedValueOnce(
+      refused(422, { code: "unknown_agent", at: "agent", detail: "unused" }),
+    );
+    render(<SchedulesPage />);
+    await screen.findByLabelText("Prompt");
+    typeInto("Prompt", "go");
+    typeInto("Cron expression", "0 9 * * *");
+    // what the page's focus is the moment the alert enters the DOM (a mutation callback runs before any passive effect)
+    const seen = new Promise<Element | null>((resolve) => {
+      const watch = new MutationObserver(() => {
+        if (!document.querySelector('[role="alert"]')) return;
+        watch.disconnect();
+        resolve(document.activeElement);
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add schedule" }));
+    expect(await seen).toBe(screen.getByLabelText("Agent"));
+  });
+
   it("names the `at` field when the instant is refused as past", async () => {
     client.GET.mockResolvedValue(listing([]));
     client.POST.mockResolvedValueOnce(refused(422, { code: "at_in_past", at: "timetable.at" }));
