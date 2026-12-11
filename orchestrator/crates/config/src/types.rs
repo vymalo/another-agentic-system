@@ -1681,10 +1681,54 @@ pub struct Endpoint {
     #[serde(default = "default_model_timeout_secs")]
     #[schemars(range(min = 1))]
     pub timeout_secs: u64,
+    /// The reasoning effort every call to this endpoint asks for, sent as `reasoning.effort` of
+    /// the Responses call. Absent (the default): the call names none and the model's own default
+    /// applies. `none` is for a model that thinks unless told not to: a task has a few dozen
+    /// tokens to answer in (a title gets 32), which a model that thinks spends before it writes
+    /// a word. An endpoint whose model does not take the level refuses the call, so name it only
+    /// for a model that does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_effort: Option<ReasoningEffort>,
 }
 
 fn default_model_timeout_secs() -> u64 {
     20
+}
+
+/// A value of the Responses API's `reasoning.effort`, as the model gateway lists them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ReasoningEffort {
+    /// The model does not think.
+    None,
+    /// The least thinking that is not none.
+    Minimal,
+    /// Low.
+    Low,
+    /// Medium.
+    Medium,
+    /// High.
+    High,
+    /// Higher than high.
+    Xhigh,
+    /// The most.
+    Max,
+}
+
+impl ReasoningEffort {
+    /// The word on the wire, as the file writes it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Minimal => "minimal",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Xhigh => "xhigh",
+            Self::Max => "max",
+        }
+    }
 }
 
 /// The utility tasks: what the orchestrator asks a model for on its own account, each with the

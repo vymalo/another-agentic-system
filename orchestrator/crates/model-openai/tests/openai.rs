@@ -351,6 +351,30 @@ async fn the_request_is_a_non_streaming_responses_call_with_both_headers_and_no_
     assert_eq!(stub.authorization.get(), None);
 }
 
+/// A model that thinks spends the 32 tokens of a title before it writes a word, so an endpoint can name the effort
+/// every call asks for. The test above is the other half: without one, the body has no `reasoning` member at all.
+#[tokio::test]
+async fn an_endpoint_that_names_an_effort_sends_it_as_reasoning_effort() {
+    let (stub, base) = serve("/v1").await;
+    let cfg = OpenAiConfig::new(base)
+        .with_timeout(Duration::from_secs(5))
+        .with_reasoning_effort(Some("none"));
+    let m = OpenAiChat::new([(ENDPOINT.to_owned(), cfg)], signing()).unwrap();
+    assert_eq!(m.complete(&question()).await.unwrap(), "A title");
+    assert_eq!(
+        stub.body.with(|state| state.clone().unwrap()),
+        json!({
+            "model": "mock-title",
+            "instructions": "Reply with a short title.",
+            "input": "Title this: how do I fix the build?",
+            "max_output_tokens": 24,
+            "stream": false,
+            "store": false,
+            "reasoning": {"effort": "none"}
+        })
+    );
+}
+
 #[tokio::test]
 async fn a_request_with_no_envelope_or_no_binding_is_not_sent() {
     let (stub, base) = serve("/v1").await;

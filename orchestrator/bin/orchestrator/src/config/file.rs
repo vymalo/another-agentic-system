@@ -1950,6 +1950,7 @@ fn models_of(valid: &Validated) -> ModelsSettings {
                         UrlRef::Literal(_) => None,
                     },
                     timeout: Duration::from_secs(e.timeout_secs),
+                    reasoning_effort: e.reasoning_effort,
                 },
             ))
         })
@@ -3411,7 +3412,7 @@ agents: { file: agents.yaml }
 models:
   endpoints:
     default: { baseUrl: 'http://mock-model:8080/v1', timeoutSecs: 9 }
-    small: { baseUrl: 'http://small:8080/v1/', timeoutSecs: 4 }
+    small: { baseUrl: 'http://small:8080/v1/', timeoutSecs: 4, reasoningEffort: none }
 tasks:
   title: { endpoint: small, model: small-model, system: { inline: 'Be brief.' }, maxTokens: 16, language: english }
   description:
@@ -3499,6 +3500,14 @@ server: { history: { maxTurns: 30, maxPageBytes: 1048576 } }
         );
         let endpoints = &loaded.config.models.endpoints;
         assert_eq!(endpoints["small"].base_url, "http://small:8080/v1");
+        assert_eq!(
+            endpoints["small"].reasoning_effort,
+            Some(orch_config::ReasoningEffort::None)
+        );
+        assert_eq!(
+            endpoints["default"].reasoning_effort, None,
+            "an endpoint that names none asks for none"
+        );
         let merged = loaded.merged.unwrap();
         assert!(merged.contains("showDescriptions: false"), "{merged}");
         assert!(merged.contains("maxChars: 200"), "{merged}");

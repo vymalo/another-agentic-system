@@ -510,8 +510,13 @@ orchestrator:
   # no model key and sends no bearer, each call carries the person's signed prompt, and a thread whose message carried no signed
   # prompt gets no title. A signing proxy (a sidecar signer on a loopback address) is refused, as are tasks without `leaf.enabled`.
   # `title.model` and `description.model` are the model's name there; empty: that task is off. A task needs `baseUrl`.
+  # `reasoningEffort` is the `reasoning.effort` every one of these calls asks for (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`,
+  # `max`); empty: the call names none and the model's own default applies. A model that thinks spends the 32 tokens of a title on its
+  # thinking before it writes a word, so `none` is what a task asks of one; the gateway must list the level for the model. Set it only
+  # for an image that reads `models.endpoints.<name>.reasoningEffort` (an older one refuses the key and does not start).
   tasks:
     baseUrl: ""
+    reasoningEffort: ""
     title:
       model: ""
     description:

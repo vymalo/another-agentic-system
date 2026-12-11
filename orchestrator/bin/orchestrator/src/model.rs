@@ -29,7 +29,9 @@ impl ConfiguredModel {
         let endpoints = settings.endpoints.iter().map(|(name, endpoint)| {
             // No key and no bearer (ADR 0123, ADR 0126): the endpoint is the model gateway, a call is signed in
             // process with the orchestrator's own leaf, and it carries the person's signed prompt.
-            let cfg = OpenAiConfig::new(endpoint.base_url.clone()).with_timeout(endpoint.timeout);
+            let cfg = OpenAiConfig::new(endpoint.base_url.clone())
+                .with_timeout(endpoint.timeout)
+                .with_reasoning_effort(endpoint.reasoning_effort.map(|e| e.as_str()));
             (name.clone(), cfg)
         });
         if signing.is_none() {
@@ -46,6 +48,9 @@ impl ConfiguredModel {
                 task = kind.as_str(),
                 endpoint = %task.endpoint,
                 url = %endpoint.map(EndpointSettings::shown_url).unwrap_or_default(),
+                reasoning_effort = endpoint
+                    .and_then(|e| e.reasoning_effort)
+                    .map_or("the model's own", |e| e.as_str()),
                 model = %task.model,
                 max_tokens = task.max_tokens,
                 guidance = if task.guidance.is_some() { "configured" } else { "the core's" },

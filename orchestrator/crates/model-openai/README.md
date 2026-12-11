@@ -33,10 +33,12 @@ the dispatcher asks for the utility tasks (a thread's title and description,
 | Item | What |
 |---|---|
 | `OpenAiChat::new(impl IntoIterator<Item = (String, OpenAiConfig)>) -> Result<_, BuildError>` | implements `ChatModel` over the endpoints it is given, by name; installs the `rustls` crypto provider if none is installed. **A request names its endpoint** (`ChatRequest.endpoint`); a name the adapter does not hold is `ModelError::NotConfigured` and nothing is sent anywhere (the configuration checks that every task names an endpoint, so that is a bug, never a configuration outcome). No endpoints is a model that holds none. `endpoint_names()` lists them. Cheap to clone (the endpoints, each with its own HTTP client and timeout, are shared) |
-| `OpenAiConfig::new(base_url)`, `.with_timeout(Duration)` | `base_url` is up to and not including `/responses` (`http://127.0.0.1:8090/openai/v1`; a trailing slash is fine); `timeout` covers connecting and answering together (20 s); `use_system_proxy` is off by default |
+| `OpenAiConfig::new(base_url)`, `.with_timeout(Duration)`, `.with_reasoning_effort(Option<&'static str>)` | `base_url` is up to and not including `/responses` (`http://127.0.0.1:8090/openai/v1`; a trailing slash is fine); `timeout` covers connecting and answering together (20 s); `use_system_proxy` is off by default; `reasoning_effort` is `None` by default, and then the body has no `reasoning` member |
 | `BuildError` | `BadBaseUrl` (not `http://` or `https://`), `Http` (the TLS backend did not start); each names the endpoint, by its name, never a URL |
 
-The request is `{"model", "instructions", "input", "max_output_tokens", "stream": false, "store": false}`.
+The request is `{"model", "instructions", "input", "max_output_tokens", "stream": false, "store": false}`, and
+`"reasoning": {"effort": ...}` when the endpoint names an effort (`models.endpoints.<name>.reasoningEffort`): a model
+that thinks spends the few tokens of a title on its thinking unless the call says `none`.
 The text is read from the `output` items of type `message`, in the parts of type `output_text`.
 
 How an answer maps to the port's errors (`Classify`):
@@ -65,5 +67,5 @@ Offline: an in-process `axum` stub of the endpoint, over real HTTP. No environme
   adapter says: the exact request body, both headers byte for byte and no `Authorization` header, a request with no
   envelope or binding not sent, the two 403 codes told apart from each other and from a plain refusal, an answer with no
   text (several shapes) is a retryable protocol error, the wait asked for passed on and bounded, a refusal's words cut,
-  a redirect not followed, a timeout and a port nobody listens on, an answer over the bound not read, a bad base URL
+  a named reasoning effort sent as `reasoning.effort` (and none sent when none is named), a redirect not followed, a timeout and a port nobody listens on, an answer over the bound not read, a bad base URL
   refused when the adapter is built, `Debug` redacting the address, and several endpoints.
