@@ -56,6 +56,8 @@ pub struct Seen {
 #[derive(Default)]
 struct State_ {
     behaviour: HashMap<String, Behaviour>,
+    /// The VAPID audience a path expects, where it is not `AUDIENCE` (a distributor's origin).
+    audience: HashMap<String, String>,
     accepted: HashMap<String, Vec<Seen>>,
     requests: usize,
 }
@@ -107,6 +109,15 @@ impl Mock {
         });
     }
 
+    /// The VAPID audience (RFC 8292 section 2: the origin of the endpoint) the mock demands for
+    /// this address. Without a call, it is `AUDIENCE`.
+    pub fn expect_audience(&self, address: &DeviceAddress, audience: &str) {
+        let path = path_of(address);
+        self.state.with(|s| {
+            s.audience.insert(path, audience.to_owned());
+        });
+    }
+
     pub fn accepted(&self, address: &DeviceAddress) -> Vec<Seen> {
         let path = path_of(address);
         self.state
@@ -120,7 +131,7 @@ impl Mock {
 
 const AUDIENCE: &str = "https://push.example.test";
 
-fn verify_vapid(shared: &Shared, value: &str) -> Result<(), String> {
+fn verify_vapid(shared: &Shared, value: &str, audience: &str) -> Result<(), String> {
     let rest = value.strip_prefix("vapid ").ok_or("scheme")?;
     let (t, k) = rest.split_once(", k=").ok_or("shape")?;
     let t = t.strip_prefix("t=").ok_or("t")?;
@@ -143,7 +154,7 @@ fn verify_vapid(shared: &Shared, value: &str) -> Result<(), String> {
     let claims: serde_json::Value = serde_json::from_slice(&b64(claims)).unwrap();
     let now = jiff::Timestamp::now().as_second();
     let exp = claims["exp"].as_i64().ok_or("exp")?;
-    if claims["aud"] != AUDIENCE || claims["sub"] != SUBJECT || exp <= now || exp > now + 24 * 3600
+    if claims["aud"] != audience || claims["sub"] != SUBJECT || exp <= now || exp > now + 24 * 3600
     {
         return Err(format!("claims {claims}"));
     }
@@ -157,9 +168,15 @@ async fn handle(
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let path = format!("/{path}");
-    let behaviour = shared.state.with(|s| {
+    let (behaviour, audience) = shared.state.with(|s| {
         s.requests += 1;
-        s.behaviour.get(&path).cloned()
+        (
+            s.behaviour.get(&path).cloned(),
+            s.audience
+                .get(&path)
+                .cloned()
+                .unwrap_or_else(|| AUDIENCE.to_owned()),
+        )
     });
     let respond = |status: u16, retry: Option<String>| {
         let mut out = HeaderMap::new();
@@ -182,7 +199,11 @@ async fn handle(
                 if text("content-encoding").as_deref() != Some("aes128gcm") {
                     return Err("content-encoding".into());
                 }
-                verify_vapid(&shared, &text("authorization").ok_or("no authorization")?)?;
+                verify_vapid(
+                    &shared,
+                    &text("authorization").ok_or("no authorization")?,
+                    &audience,
+                )?;
                 let ttl: u64 = text("ttl").ok_or("no ttl")?.parse().map_err(|_| "ttl")?;
                 let urgency = text("urgency").ok_or("no urgency")?;
                 if !["very-low", "low", "normal", "high"].contains(&urgency.as_str()) {
