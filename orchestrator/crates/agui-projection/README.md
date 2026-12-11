@@ -72,7 +72,7 @@ its time. The interrupt of the same pause stays as it was. The answer is not pro
 
 ## Team events
 
-The ten kinds of a team's log (ADR 0074) are not projected yet: each is matched by name and says no frame. The web slice adds them.
+The ten kinds of a team's log (ADR 0074) are not projected yet. Each has a match arm of its own that says no frame. The web slice adds them.
 
 ## The full description
 
