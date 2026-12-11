@@ -6,6 +6,7 @@ import {
   ChevronsUpDownIcon,
   LogOutIcon,
   ScrollTextIcon,
+  UsersIcon,
   WrenchIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -37,6 +38,7 @@ export const USAGE_LABEL = "Usage";
 export const TOOL_SERVERS_LABEL = "My tool servers";
 export const PROMPTS_LABEL = "My prompts";
 export const SCHEDULES_LABEL = "My schedules";
+export const TEAMS_LABEL = "My teams";
 export const LANGUAGE_LABEL = "Language";
 
 /** Whether this deployment has a sign-in to end; it is known once the page has asked (`useBrowserAuth`). */
@@ -178,6 +180,13 @@ export function AccountMenu() {
             <Link href="/schedules" className="text-foreground no-underline">
               <CalendarClockIcon aria-hidden="true" />
               {SCHEDULES_LABEL}
+            </Link>
+          </DropdownMenuItem>
+          {/* a deployment without team presets answers the page in words (a 404 of the list) */}
+          <DropdownMenuItem asChild>
+            <Link href="/teams" className="text-foreground no-underline">
+              <UsersIcon aria-hidden="true" />
+              {TEAMS_LABEL}
             </Link>
           </DropdownMenuItem>
           {person && holds(person, "tools.user.add") ? (

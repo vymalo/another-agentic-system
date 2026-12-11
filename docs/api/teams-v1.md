@@ -70,3 +70,7 @@ nothing), then for a replace 404 and 409 `stale_revision`, then the values (400 
 
 A `revision` is a number of one sequence, **never given twice**, a delete included. A write that names a revision the preset is no longer at is **409
 `stale_revision`**: read it again. A deleted preset stays deleted. Creating is `POST` only.
+
+## The web
+
+The web's **My teams** page (in the account menu, at `/teams`) lists a person's presets with their title, name, lead and member count. It deletes one after a confirmation, at the revision it read. The editor and the picker at a new chat are not built yet.
