@@ -27,32 +27,35 @@ configuration key builds a `WebPushSender` yet (slice N3b).
 
 ## What is chosen here
 
-`Urgency` is `high` for `needs_you` and `normal` for the rest. The `Topic` is 24 octets of an HKDF output keyed with the
-device's authentication secret over the thread and the class, so a push service cannot read a thread from it or link
-two devices. The plaintext is padded to a multiple of 256 octets (RFC 8188 allows zero padding after the delimiter), so
-the length does not tell a `needs_you` from a `done`. A token lives 12 hours (RFC 8292 allows 24).
+`Urgency` is `high` for `needs_you` and `normal` for the rest. The `Topic` is 24 octets of an HKDF output over the
+thread and the class. Its key is the device's authentication secret, so a push service cannot read a thread from it or
+link two devices. The plaintext is padded to a multiple of 256 octets, which RFC 8188 allows after the delimiter. So the
+length does not tell a `needs_you` from a `done`. A token lives 12 hours (RFC 8292 allows 24).
 
 ## Dependencies
 
-`p256` 0.14 and `hkdf` 0.13 (RustCrypto: ECDH, ECDSA and HKDF), on `sha2` 0.11, which `p256` already needs; `aes-gcm`
-(the sealed secrets' cipher), `reqwest` with rustls on aws-lc-rs (the one TLS backend of the process) and `getrandom`.
+`p256` 0.14 and `hkdf` 0.13 (RustCrypto) do ECDH, ECDSA and HKDF, on `sha2` 0.11, which `p256` already needs. The crate
+also uses `aes-gcm` (the sealed secrets' cipher), `reqwest` with rustls on aws-lc-rs and `getrandom`. That rustls is the
+one TLS backend of the process.
 `hkdf` is the only crate the lock file gains. All are `MIT OR Apache-2.0`, which `deny.toml` allows.
 
 ## Tests
 
 - `tests/rfc8291.rs`: RFC 8291's example (section 5, Appendix A) encrypts to the RFC's bytes and decrypts to its
   plaintext. The RFC's keys are *test-only*.
-- `tests/conformance.rs`: `push_sender_conformance!` against a mock push service in the process, which checks the VAPID
-  signature and claims, the headers and the encryption of every push it accepts, and opens it as a device would.
+- `tests/conformance.rs`: `push_sender_conformance!` against a mock push service in the process. The mock checks the
+  VAPID signature and claims, the headers and the encryption of every push it accepts. It opens each one as a device would.
 - `tests/wire.rs`: the headers, the topic, every status, the egress refusals, and that nothing printed holds a key, an
   endpoint or a payload.
 
 ## Verified and unverified (2026-12-11)
 
-*Verified 2026-12-11* by reading the RFC texts at rfc-editor.org: RFC 8291 sections 3.3, 3.4, 4 and 5 and Appendix A;
-RFC 8292 sections 2 and 3; RFC 8030 sections 5.2 to 5.4. The RFC's example request says `Content-Length: 145`, but the
-body it prints is 144 octets; the test asserts 144. *Unverified*: what a given vendor's push service answers beyond the
-RFCs' `201`, `404`, `410`, `413` and `429`, and whether Web Push works in the desktop application's webview.
+*Verified 2026-12-11* by reading the RFC texts at rfc-editor.org. They are RFC 8291 sections 3.3 to 5 with Appendix A,
+RFC 8292 sections 2 and 3, and RFC 8030 sections 5.2 to 5.4. The RFC's example request says
+`Content-Length: 145`, but the body it prints is 144 octets; the test asserts 144.
+
+*Unverified*: what a vendor's push service answers beyond the RFCs' `201`, `404`, `410`, `413` and `429`. Also
+unverified: whether Web Push works in the desktop application's webview.
 
 ## See also
 
