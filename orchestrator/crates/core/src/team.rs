@@ -241,6 +241,8 @@ pub enum Pending {
     Checkpoint {
         /// The member that asked.
         member: MemberName,
+        /// Why, in the member's words or the preset rule's, at most [`MAX_REASON_BYTES`].
+        reason: String,
     },
 }
 
@@ -300,10 +302,13 @@ pub enum TeamEvent {
         /// The members it named.
         refused: Vec<MemberName>,
     },
-    /// A member asked for a checkpoint.
+    /// A member asked for a checkpoint, or a preset rule paused the team.
     Checkpoint {
         /// The member.
         member: MemberName,
+        /// Why, at most [`MAX_REASON_BYTES`]; blank for a log written before reasons.
+        #[serde(default)]
+        reason: String,
     },
 }
 
@@ -402,6 +407,9 @@ pub enum Floor {
 /// The most bytes a hand-off note may have (ADR 0074 amendment A3); a larger one goes into a file
 /// the note names.
 pub const MAX_NOTE_BYTES: usize = 8 * 1024;
+
+/// The most bytes a checkpoint's reason may have (ADR 0074 decision 11); a longer one is cut.
+pub const MAX_REASON_BYTES: usize = 512;
 
 /// The most bytes of one member's result a fan-in turn is given, then cut (ADR 0074 decision 6).
 pub const MAX_RESULT_BYTES: usize = 16 * 1024;
@@ -503,6 +511,39 @@ pub fn turn_handoff(
         Some(call) => Ok(Some(call.clone())),
         None => trailing_handoff(final_message),
     }
+}
+
+/// The reason of a checkpoint a final message asks for: its **last non-blank line** is
+/// `[checkpoint: <reason>]` (ADR 0074 decision 11). A line that only contains one, or an empty
+/// reason, asks for nothing. The reason is cut at [`MAX_REASON_BYTES`], on a character boundary.
+pub fn trailing_checkpoint(message: &str) -> Option<String> {
+    let line = message.lines().rev().find(|l| !l.trim().is_empty())?.trim();
+    let inner = line.strip_prefix("[checkpoint:")?.strip_suffix(']')?.trim();
+    if inner.is_empty() || inner.contains(['[', ']']) {
+        return None;
+    }
+    Some(cut_reason(inner))
+}
+
+/// The one checkpoint of a turn: the first `checkpoint(reason)` tool call if there is one (the tool
+/// wins over the line, as for a hand-off), else the trailing line of the final message.
+pub fn turn_checkpoint<S: AsRef<str>>(tool_calls: &[S], final_message: &str) -> Option<String> {
+    let called = tool_calls
+        .iter()
+        .map(|r| r.as_ref().trim())
+        .find(|r| !r.is_empty());
+    match called {
+        Some(reason) => Some(cut_reason(reason)),
+        None => trailing_checkpoint(final_message),
+    }
+}
+
+fn cut_reason(reason: &str) -> String {
+    let mut end = reason.len().min(MAX_REASON_BYTES);
+    while !reason.is_char_boundary(end) {
+        end -= 1;
+    }
+    reason[..end].to_owned()
 }
 
 /// What a fanned-out member ended with: the part of the fan-in turn that is its own.
@@ -621,6 +662,7 @@ pub struct TeamLedger {
     approval: HandoffApproval,
     expiry_seconds: u32,
     proposal: u32,
+    checkpoints: CheckpointRules,
 }
 
 impl TeamLedger {
@@ -662,6 +704,7 @@ impl TeamLedger {
             approval: HandoffApproval::Ask,
             expiry_seconds: DEFAULT_APPROVAL_EXPIRY_SECONDS,
             proposal: 0,
+            checkpoints: CheckpointRules::default(),
         })
     }
 
@@ -672,6 +715,39 @@ impl TeamLedger {
         self.approval = approval;
         self.expiry_seconds = expiry_seconds.max(1);
         self
+    }
+
+    /// The same team with its preset's checkpoint rules.
+    #[must_use]
+    pub fn with_checkpoints(mut self, rules: CheckpointRules) -> Self {
+        self.checkpoints = rules;
+        self
+    }
+
+    /// The checkpoint the rule "pause after `<member>`" asks for when `member`'s turn ended with
+    /// `outcome`, if it asks for one. Only a completed turn pauses; a failed or stopped one is
+    /// already the person's to read. The caller writes the event, and only when no hand-off or
+    /// fan-in follows the turn.
+    pub fn checkpoint_after(&self, member: &MemberName, outcome: TurnOutcome) -> Option<TeamEvent> {
+        (outcome == TurnOutcome::Completed
+            && self.member(member).is_some()
+            && self.checkpoints.after.contains(member.as_str()))
+        .then(|| TeamEvent::Checkpoint {
+            member: member.clone(),
+            reason: format!("paused after {}", member.as_str()),
+        })
+    }
+
+    /// The checkpoint the rule "pause before a pull request" asks for, when the turn `member` is
+    /// about to start merges branches or opens a pull request. The caller knows that; the ledger
+    /// only holds the rule.
+    pub fn checkpoint_before_pull_request(&self, member: &MemberName) -> Option<TeamEvent> {
+        (self.checkpoints.before_pull_request && self.member(member).is_some()).then(|| {
+            TeamEvent::Checkpoint {
+                member: member.clone(),
+                reason: format!("paused before {} opens a pull request", member.as_str()),
+            }
+        })
     }
 
     /// The hand-off proposals so far; the timers of a proposal name its number.
@@ -899,8 +975,8 @@ impl TeamLedger {
                 Some(TeamCommand::Capped { refused })
             }
 
-            TeamEvent::Checkpoint { member } => {
-                self.pending = Some(Pending::Checkpoint { member });
+            TeamEvent::Checkpoint { member, reason } => {
+                self.pending = Some(Pending::Checkpoint { member, reason });
                 self.state = TeamState::AtCheckpoint;
                 None
             }
@@ -1087,6 +1163,78 @@ mod tests {
 
     fn name(raw: &str) -> MemberName {
         MemberName::new(raw).unwrap()
+    }
+
+    #[test]
+    fn a_checkpoint_line_or_call_gives_a_cut_reason() {
+        assert_eq!(
+            trailing_checkpoint("done\n\n[checkpoint: review the plan]\n").as_deref(),
+            Some("review the plan")
+        );
+        assert_eq!(trailing_checkpoint("[checkpoint: early]\nthen more"), None);
+        assert_eq!(trailing_checkpoint("[checkpoint:  ]"), None);
+        assert_eq!(trailing_checkpoint("[checkpoint: a] and [b]"), None);
+        let long = format!("[checkpoint: {}]", "é".repeat(MAX_REASON_BYTES));
+        let cut = trailing_checkpoint(&long).unwrap();
+        assert!(cut.len() <= MAX_REASON_BYTES);
+        assert_eq!(
+            turn_checkpoint(&["from the tool"], "[checkpoint: x]").as_deref(),
+            Some("from the tool")
+        );
+        assert_eq!(
+            turn_checkpoint::<&str>(&[], "[checkpoint: x]").as_deref(),
+            Some("x")
+        );
+        assert_eq!(turn_checkpoint(&["  "], "plain"), None);
+    }
+
+    #[test]
+    fn the_rules_pause_after_a_member_and_before_a_pull_request() {
+        let ledger = TeamLedger::formed(name("lead"), vec![member("lead"), member("coder")], None)
+            .unwrap()
+            .with_checkpoints(CheckpointRules {
+                after: BTreeSet::from(["coder".to_owned()]),
+                before_pull_request: true,
+            });
+        let coder = name("coder");
+        assert!(
+            ledger
+                .checkpoint_after(&name("lead"), TurnOutcome::Completed)
+                .is_none()
+        );
+        assert!(
+            ledger
+                .checkpoint_after(&coder, TurnOutcome::Failed)
+                .is_none()
+        );
+        let event = ledger
+            .checkpoint_after(&coder, TurnOutcome::Completed)
+            .unwrap();
+        let mut at = ledger.clone();
+        at.apply(event);
+        assert_eq!(at.state(), TeamState::AtCheckpoint);
+        assert!(matches!(
+            at.pending(),
+            Some(Pending::Checkpoint { reason, .. }) if reason == "paused after coder"
+        ));
+        assert!(
+            ledger
+                .checkpoint_before_pull_request(&name("lead"))
+                .is_some()
+        );
+        assert!(
+            ledger
+                .checkpoint_before_pull_request(&name("nobody"))
+                .is_none()
+        );
+        let plain =
+            TeamLedger::formed(name("lead"), vec![member("lead"), member("coder")], None).unwrap();
+        assert!(
+            plain
+                .checkpoint_after(&coder, TurnOutcome::Completed)
+                .is_none()
+        );
+        assert!(plain.checkpoint_before_pull_request(&coder).is_none());
     }
 
     #[test]
