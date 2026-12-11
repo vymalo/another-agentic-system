@@ -71,6 +71,12 @@ flowchart LR
 | `orch-credential-broker` | Keeps the credentials of a person's MCP servers, runs OAuth with PKCE and refresh, and lends short leases. | Implements `CredentialBroker` and `RunLeases`; uses `SecretStore` and `UserToolServerStore`. |
 | `orch-platform-credentials-openbao` | The orchestrator's workload certificate from an OpenBao PKI, renewed before it expires. | Implements `PlatformClientCertificates`. |
 
+## Push senders
+
+| Crate | What it is | Port |
+|---|---|---|
+| `orch-push-webpush` | Sends one push to a Web Push or UnifiedPush endpoint: VAPID, `aes128gcm`, `TTL`, `Urgency` and `Topic`. Behind the feature `push-webpush`, off by default; no route or dispatcher uses it yet. | Implements `PushSender`. |
+
 ## Platform adapters
 
 These crates talk to another-agentic-platform, the optional agent host, or to dac-plane.

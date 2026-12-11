@@ -3,7 +3,7 @@
 - **Status:** contract proposed 2026-11-19 by [ADR 0077](../architecture/09-architecture-decisions.md)
   (accepted, the owner's decision: in R1, self-hosted delivery). **Built so far:** the intents of the log (slice N1) and the ports with their in-memory stores and
   testkits (slice N2). The store is built too (slice N3, first part): `NotificationStore` is a supertrait of
-  `ThreadStore`, with Postgres and SQLite implementations. There is no route, adapter or delivery yet. The names, limits and timings
+  `ThreadStore`, with Postgres and SQLite implementations. The Web Push sender is built too (slice N4, `orch-push-webpush`, feature `push-webpush`). There is no route or delivery yet. The names, limits and timings
   below are the ADR's proposals; slice N3 adds the routes to [`chat.cstack`](../../orchestrator/schema/chat.cstack) and this page follows
   what is built. Epic: [#384](https://github.com/vymalo/another-agentic-system/issues/384).
 
@@ -68,6 +68,23 @@ Every route needs a signed-in person and `thread.read`. A device, a setting or a
 An endpoint must be `https` and pass the egress guard of
 [ADR 0046](../architecture/09-architecture-decisions.md) (no private address),
 else `422 invalid_endpoint`. Endpoints, keys, tokens and topics are sealed and never returned.
+
+## The Web Push request
+
+The `webpush` and `unifiedpush` channels send one `POST` to the device's endpoint. The body is the payload above,
+encrypted with `aes128gcm` (RFC 8291) and padded to a multiple of 256 octets. The headers:
+
+| Header | Value |
+|---|---|
+| `Content-Encoding` | `aes128gcm` |
+| `TTL` | the push's lifetime in seconds |
+| `Urgency` | `high` for `needs_you`, else `normal` (RFC 8030) |
+| `Topic` | 32 characters, a keyed hash of the thread and the class; the same thread and class collapse on the device |
+| `Authorization` | `vapid t=<token>, k=<public key>`: an ES256 token for the endpoint's origin, valid 12 hours (RFC 8292) |
+
+A `201` is delivered. A `404` or `410` drops the device. A `408`, `429`, `5xx` or a failed connection is retried, after
+`Retry-After` when it is in seconds. Any other status is not retried. The sender judges the endpoint again with the egress
+guard, at the connection, and sends nothing to a private address.
 
 ## Presence
 
