@@ -1,6 +1,8 @@
 use std::future::Future;
 
-use orch_core::{ThreadId, UsageMonth, UsageMonthTotals, UsageRow, UserId};
+use orch_core::{
+    ThreadId, UsageBreakdown, UsageBy, UsageMonth, UsageMonthTotals, UsageRow, UserId,
+};
 
 use crate::store::StoreError;
 
@@ -51,6 +53,19 @@ pub trait UsageLedger: Send + Sync + 'static {
         owner: &UserId,
         month: UsageMonth,
     ) -> impl Future<Output = Result<UsageMonthTotals, StoreError>> + Send;
+
+    /// What `owner` used in `month`, cut by `by` (day, kind, conversation or agent): the groups of the
+    /// same rows [`month`](Self::month) sums, so the groups of any cut add up to the month. At most
+    /// `limit` groups (a `limit` of 0 is 1); [`UsageBreakdown::more`] says whether there were more.
+    /// The tasks of erased threads are the one conversation group that names no thread. Counts only:
+    /// a title is the caller's to read from the thread. Another person's rows are never in it.
+    fn breakdown(
+        &self,
+        owner: &UserId,
+        month: UsageMonth,
+        by: UsageBy,
+        limit: u32,
+    ) -> impl Future<Output = Result<UsageBreakdown, StoreError>> + Send;
 
     /// The rows of one thread of `owner`, ordered by agent and task: the person's breakdown of one
     /// conversation. Empty for a thread that is not the owner's, that does not exist, or that was

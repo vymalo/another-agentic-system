@@ -6,9 +6,9 @@ use std::time::Duration;
 use jiff::{SignedDuration, Timestamp};
 use orch_core::{
     EditLink, Event, EventBody, EventKind, ForkKind, ForkNode, ForkedFrom, Job, NONCE_LEN,
-    RankError, ThreadId, ThreadRecord, ThreadShare, ThreadState, UsageChange, UsageMonth,
-    UsageMonthTotals, UsageRow, UsageTaskKey, UserId, between, search, spread, usage_change,
-    usage_counted_through,
+    RankError, ThreadId, ThreadRecord, ThreadShare, ThreadState, UsageBreakdown, UsageBy,
+    UsageChange, UsageMonth, UsageMonthTotals, UsageRow, UsageTaskKey, UserId, between, search,
+    spread, usage_change, usage_counted_through,
 };
 
 use crate::{
@@ -1069,7 +1069,9 @@ fn delete(
         .cloned()
         .collect();
     for key in named {
-        if let Some(row) = inner.ledger.rows.remove(&key) {
+        if let Some(mut row) = inner.ledger.rows.remove(&key) {
+            // the row keeps the usage and forgets the thread, as the other stores do: the nil id
+            row.key.thread = ThreadId(uuid::Uuid::nil());
             inner.ledger.erased.push(row);
         }
     }
@@ -2219,6 +2221,23 @@ impl UsageLedger for MemoryStore {
             Ok(UsageMonthTotals::of(
                 month,
                 inner.ledger.month_of(owner, month),
+            ))
+        })
+    }
+
+    async fn breakdown(
+        &self,
+        owner: &UserId,
+        month: UsageMonth,
+        by: UsageBy,
+        limit: u32,
+    ) -> Result<UsageBreakdown, StoreError> {
+        self.inner.with(|inner| {
+            Ok(UsageBreakdown::of(
+                month,
+                by,
+                inner.ledger.month_of(owner, month),
+                limit,
             ))
         })
     }

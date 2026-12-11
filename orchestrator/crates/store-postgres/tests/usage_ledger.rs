@@ -21,7 +21,7 @@ use orch_core::{
 use orch_ports::{
     Commit, CommitOutcome, NewEvent, NewThreadRecord, ThreadStore, UsageBackfill, UsageLedger,
 };
-use orch_store_postgres::PgStore;
+use orch_store_postgres::{PgPool, PgStore};
 use support::TestDb;
 use tracing::instrument::WithSubscriber as _;
 use tracing_subscriber::layer::{Context, Layer, SubscriberExt as _};
@@ -635,6 +635,270 @@ async fn migration_0046_gives_the_rows_a_client_kind_and_keeps_what_was_there() 
         month.clients.first().map(|c| c.kind),
         Some(Some(orch_core::ClientKind::Agent))
     );
+}
+
+/// Migration 0054 on a database at 0053 that holds a person's usage, with the log behind it: every
+/// month's totals are equal before and after, each row takes the UTC day and the kind of the log event
+/// it was last changed by, a row whose thread was erased is placed on the first day of its month, and a
+/// write by a build that predates the migration is not refused and is read inside its month
+/// (ADR 0065, amended 2026-12-11).
+#[tokio::test]
+async fn migration_0054_gives_the_rows_a_day_and_a_kind_and_the_months_do_not_move() {
+    let db = db_or_skip!();
+    let pool = db.pool("orch-test-upgrade", 4).await;
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("orch-migrations-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    for entry in std::fs::read_dir(&source).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if name.as_str() < "0054" {
+            std::fs::copy(&path, dir.join(&name)).unwrap();
+        }
+    }
+    history::migrate_dir(&pool, &dir).await;
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    // a thread whose log holds, as a build before the migration wrote them: a call on the 15th, a total
+    // of the same task late on the 31st (UTC, which is already the next day in a zone east of it), an
+    // asked agent's total on the 3rd of March, and a call that crossed from January into February
+    let thread = ThreadId(Uuid::now_v7());
+    query(
+        "INSERT INTO threads (id, owner, title, agent_id, state, version, last_seq, created_at, \
+         updated_at, rail_rank) VALUES ($1, 'alice@example.com', 't', 'coder', 'done', 1, 5, now(), now(), 'i')",
+    )
+    .bind(thread.0)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let at = |text: &str| -> Timestamp { text.parse().unwrap() };
+    let mut ask = total("t3", vec![glm(1, 1)], None);
+    if let EventBody::ModelUsageTotal(d) = &mut ask.body {
+        d.agent = "reviewer".into();
+        d.path = vec!["ask-1".into()];
+    }
+    let mut events = vec![
+        (1, at("2026-01-15T10:00:00Z"), message()),
+        (
+            2,
+            at("2026-01-15T10:00:00Z"),
+            call("t1", "c1", counts(10, 2)),
+        ),
+        (
+            3,
+            at("2026-01-31T23:30:00Z"),
+            total("t1", vec![glm(12, 3)], None),
+        ),
+        (4, at("2026-03-03T08:00:00Z"), ask),
+        (
+            5,
+            at("2026-02-01T00:00:10Z"),
+            call("t2", "c1", counts(4, 4)),
+        ),
+    ];
+    for (seq, when, event) in &mut events {
+        event.at = *when;
+        query(
+            "INSERT INTO events (thread_id, seq, at, kind, actor, data) VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(thread.0)
+        .bind(*seq)
+        .bind(event.at)
+        .bind(event.body.kind().as_str())
+        .bind(serde_json::to_value(&event.actor).unwrap())
+        .bind(event.body.data_value())
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    // the rows an older build left: the row of a task is in the month of its last event
+    let row = |owner: &'static str,
+               thread: Option<Uuid>,
+               agent: &'static str,
+               task: &'static str,
+               month: &'static str,
+               seq: i64,
+               tokens: i64| {
+        let pool = pool.clone();
+        async move {
+            let id: i64 = query_scalar(
+                "INSERT INTO usage_tasks (owner, thread_id, agent, task, month, source, seq) \
+                 VALUES ($1, $2, $3, $4, $5, 'total', $6) RETURNING id",
+            )
+            .bind(owner)
+            .bind(thread)
+            .bind(agent)
+            .bind(task)
+            .bind(month)
+            .bind(seq)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            query(
+                "INSERT INTO usage_lines (task_id, provider, model, input_tokens, output_tokens, total_tokens) \
+                 VALUES ($1, 'openai', 'glm', $2, 0, $2)",
+            )
+            .bind(id)
+            .bind(tokens)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+    row(
+        "alice@example.com",
+        Some(thread.0),
+        "coder",
+        "t1",
+        "2026-01",
+        3,
+        15,
+    )
+    .await;
+    row(
+        "alice@example.com",
+        Some(thread.0),
+        "reviewer",
+        "t3",
+        "2026-03",
+        4,
+        2,
+    )
+    .await;
+    row(
+        "alice@example.com",
+        Some(thread.0),
+        "coder",
+        "t2",
+        "2026-02",
+        5,
+        8,
+    )
+    .await;
+    // the task of a thread that was erased: no thread, no log
+    row("alice@example.com", None, "coder", "t9", "2026-01", 1, 40).await;
+    // and another person's
+    row(
+        "bob@example.com",
+        Some(Uuid::now_v7()),
+        "coder",
+        "t1",
+        "2026-01",
+        1,
+        900,
+    )
+    .await;
+
+    let sums = |pool: PgPool| async move {
+        query_as::<(String, String, i64, i64, i64)>(
+            "SELECT t.owner, t.month, count(DISTINCT t.id), COALESCE(SUM(l.total_tokens), 0)::bigint, \
+             COALESCE(SUM(l.input_tokens), 0)::bigint \
+             FROM usage_tasks t LEFT JOIN usage_lines l ON l.task_id = t.id \
+             GROUP BY t.owner, t.month ORDER BY t.owner, t.month",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    let before = sums(pool.clone()).await;
+    assert_eq!(before.len(), 4);
+
+    let store = PgStore::from_pool(pool.clone());
+    store.migrate().await.unwrap();
+    assert_eq!(sums(pool.clone()).await, before, "no month moved");
+    let jan_totals = store.month(&alice(), jan()).await.unwrap();
+    assert_eq!(jan_totals.tasks, 2);
+    assert_eq!(jan_totals.models, vec![glm(55, 0)]);
+
+    let placed: Vec<(String, String, String, String)> = query_as(
+        "SELECT task, month, day, kind FROM usage_tasks WHERE owner = 'alice@example.com' \
+         ORDER BY month, task",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let placed: Vec<(&str, &str, &str, &str)> = placed
+        .iter()
+        .map(|(a, b, c, d)| (a.as_str(), b.as_str(), c.as_str(), d.as_str()))
+        .collect();
+    assert_eq!(
+        placed,
+        [
+            // the day of the event the row was last changed by
+            ("t1", "2026-01", "2026-01-31", "agent"),
+            // the erased thread's: no log left, the first of its month, a kind that is not known
+            ("t9", "2026-01", "2026-01-01", "agent"),
+            ("t2", "2026-02", "2026-02-01", "agent"),
+            ("t3", "2026-03", "2026-03-03", "asked_agent"),
+        ]
+    );
+
+    // by day, every cut of January adds up to the month
+    let by_day = store
+        .breakdown(&alice(), jan(), orch_core::UsageBy::Day, 100)
+        .await
+        .unwrap();
+    assert_eq!(
+        by_day
+            .groups
+            .iter()
+            .map(|g| g.tokens.total_tokens)
+            .sum::<u64>(),
+        55
+    );
+
+    // a build that predates the migration writes a row with neither column, and one that moves a row to
+    // another month without moving its day: neither is refused, and the row is read inside its month
+    query(
+        "INSERT INTO usage_tasks (owner, thread_id, agent, task, month, source, seq) \
+         VALUES ('alice@example.com', $1, 'coder', 'old', '2026-04', 'calls', 9)",
+    )
+    .bind(Uuid::now_v7())
+    .execute(&pool)
+    .await
+    .unwrap();
+    query("UPDATE usage_tasks SET day = '2026-04-20' WHERE task = 'old'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    query("UPDATE usage_tasks SET month = '2026-05' WHERE task = 'old'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let may = UsageMonth::new(2026, 5).unwrap();
+    let in_may = store
+        .breakdown(&alice(), may, orch_core::UsageBy::Day, 100)
+        .await
+        .unwrap();
+    let days: Vec<String> = in_may
+        .groups
+        .iter()
+        .map(|g| match &g.key {
+            orch_core::UsageGroupKey::Day(d) => d.to_string(),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(days, ["2026-05-01"]);
+
+    // the table refuses a kind outside the set and a day that is not written as one
+    for sql in [
+        "UPDATE usage_tasks SET kind = 'toaster' WHERE task = 'old'",
+        "UPDATE usage_tasks SET kind = 'Agent' WHERE task = 'old'",
+        "UPDATE usage_tasks SET day = '2026-5-02' WHERE task = 'old'",
+        "UPDATE usage_tasks SET day = '2026-02-30x' WHERE task = 'old'",
+        "UPDATE usage_tasks SET day = '2026-13-01' WHERE task = 'old'",
+    ] {
+        assert!(query(sql).execute(&pool).await.is_err(), "{sql}");
+    }
+    // the eight words go in
+    for word in orch_core::UsageKind::ALL {
+        query("UPDATE usage_tasks SET kind = $1 WHERE task = 'old'")
+            .bind(word.as_str())
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
 }
 
 /// Migration 0023 on a database that has run 0001 to 0022 and holds threads with usage in their

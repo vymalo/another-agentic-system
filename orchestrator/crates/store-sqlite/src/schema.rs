@@ -119,6 +119,11 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         description: "team_log",
         sql: include_str!("../migrations/0016_team_log.sql"),
     },
+    Migration {
+        version: 17,
+        description: "usage_day_and_kind",
+        sql: include_str!("../migrations/0017_usage_day_and_kind.sql"),
+    },
 ];
 
 /// The SHA-256 of a migration's text, lowercase hex: the `checksum` column.

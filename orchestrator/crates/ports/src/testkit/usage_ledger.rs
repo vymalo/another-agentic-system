@@ -9,8 +9,9 @@ use jiff::{SignedDuration, Timestamp};
 use orch_core::{
     Actor, AgentId, AgentTarget, Classify, ErrorClass, EventBody, ForkKind, ModelTokens,
     ModelUsageData, ModelUsageTotalData, SandboxEntry, SandboxEnvironment, SandboxShape,
-    SandboxUsage, ThreadId, ThreadState, TokenCounts, UnmeasuredSandbox, UsageMonth,
-    UsageMonthTotals, UsageRow, UsageSource, UsageTaskKey, UserId, UserMessageData, usage_change,
+    SandboxUsage, ThreadId, ThreadState, TokenCounts, UnmeasuredSandbox, UsageBreakdown, UsageBy,
+    UsageDay, UsageGroupKey, UsageKind, UsageMonth, UsageMonthTotals, UsageRow, UsageSource,
+    UsageTaskKey, UserId, UserMessageData, usage_change,
 };
 use uuid::Uuid;
 
@@ -465,6 +466,231 @@ pub async fn the_month_is_the_utc_month_of_the_latest_event_that_changed_the_row
     assert_eq!((totals.tasks, totals.models), (1, vec![glm(30, 5)]));
     let rows = store.thread_rows(&alice(), thread_id(1)).await.unwrap();
     assert_eq!(rows[0].month, feb);
+}
+
+/// The `path` of a usage event: `["ask-1"]` is an asked agent's.
+fn on_path(mut event: NewEvent, path: &[&str]) -> NewEvent {
+    let path = path.iter().map(|p| (*p).to_owned()).collect();
+    match &mut event.body {
+        EventBody::ModelUsage(d) => d.path = path,
+        EventBody::ModelUsageTotal(d) => d.path = path,
+        _ => unreachable!("a usage event"),
+    }
+    event
+}
+
+fn day(text: &str) -> UsageDay {
+    text.parse().unwrap()
+}
+
+/// A row is counted on the UTC day of the latest event that changed it, and has the kind of its
+/// task: the thread's agent, or an asked agent (the path of its events names `ask-<n>`). A day is
+/// always in the row's month.
+pub async fn a_row_is_counted_on_a_day_and_has_a_kind<S: LogAndLedger>(store: S) {
+    let v = open(&store, &alice(), 1).await;
+    let v = append(
+        &store,
+        1,
+        v,
+        vec![
+            call_at(at(0), "coder", "t1", "c1", counts(10, 2)),
+            on_path(
+                total_at(at(5), "reviewer", "t2", vec![glm(3, 1)], None),
+                &["ask-1"],
+            ),
+        ],
+    )
+    .await;
+    // the next day, in UTC: the task's row moves to the day of its latest event, whole
+    let next_day: Timestamp = "2026-01-16T00:00:01Z".parse().unwrap();
+    append(
+        &store,
+        1,
+        v,
+        vec![call_at(next_day, "coder", "t1", "c2", counts(5, 1))],
+    )
+    .await;
+    let rows = store.thread_rows(&alice(), thread_id(1)).await.unwrap();
+    let seen: Vec<(String, UsageKind, String)> = rows
+        .iter()
+        .map(|r| (r.key.agent.clone(), r.kind, r.day.to_string()))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (
+                "coder".to_owned(),
+                UsageKind::Agent,
+                "2026-01-16".to_owned()
+            ),
+            (
+                "reviewer".to_owned(),
+                UsageKind::AskedAgent,
+                "2026-01-15".to_owned()
+            ),
+        ]
+    );
+    assert!(rows.iter().all(|r| r.day.month() == r.month));
+}
+
+/// One thread of three tasks over two days, an erased thread, and another person's usage: every cut of
+/// the month adds up to the month, and nothing of the other person is in any.
+async fn breakdown_fixture<S: LogAndLedger>(store: &S) {
+    let v1 = open(store, &alice(), 1).await;
+    append(
+        store,
+        1,
+        v1,
+        vec![
+            total_at(at(0), "coder", "t1", vec![glm(100, 20)], None),
+            on_path(
+                total_at(at(1), "reviewer", "t2", vec![glm(3, 1)], None),
+                &["ask-1"],
+            ),
+        ],
+    )
+    .await;
+    let v2 = open(store, &alice(), 2).await;
+    let next_day: Timestamp = "2026-01-16T09:00:00Z".parse().unwrap();
+    append(
+        store,
+        2,
+        v2,
+        vec![total_at(next_day, "coder", "t1", vec![glm(7, 1)], None)],
+    )
+    .await;
+    let v3 = open(store, &alice(), 3).await;
+    let v3 = append(
+        store,
+        3,
+        v3,
+        vec![total_at(at(2), "coder", "t1", vec![glm(40, 0)], None)],
+    )
+    .await;
+    store
+        .delete_threads(&alice(), &[(thread_id(3), v3)], at(60))
+        .await
+        .unwrap();
+    let vb = open(store, &bob(), 4).await;
+    append(
+        store,
+        4,
+        vb,
+        vec![total_at(at(3), "coder", "t1", vec![glm(9_000, 0)], None)],
+    )
+    .await;
+}
+
+fn group_tokens(by: &UsageBreakdown) -> Vec<(UsageGroupKey, u64, u64)> {
+    by.groups
+        .iter()
+        .map(|g| (g.key.clone(), g.tasks, g.tokens.total_tokens))
+        .collect()
+}
+
+/// A month is cut by day, kind, conversation and agent, and each cut adds up to the month's totals.
+pub async fn a_breakdown_cuts_the_month_four_ways_and_each_cut_adds_up_to_the_month<
+    S: LogAndLedger,
+>(
+    store: S,
+) {
+    breakdown_fixture(&store).await;
+    let totals = month_of(&store, &alice(), jan()).await;
+    assert_eq!(totals.tasks, 4);
+    let month_tokens: u64 = totals.models.iter().map(|m| m.tokens.total_tokens).sum();
+    assert_eq!(month_tokens, 120 + 4 + 8 + 40);
+
+    let cut = |by| {
+        let store = &store;
+        async move { store.breakdown(&alice(), jan(), by, 100).await.unwrap() }
+    };
+    let by_day = cut(UsageBy::Day).await;
+    assert_eq!(
+        group_tokens(&by_day),
+        [
+            (UsageGroupKey::Day(day("2026-01-15")), 3, 164),
+            (UsageGroupKey::Day(day("2026-01-16")), 1, 8),
+        ]
+    );
+    let by_kind = cut(UsageBy::Kind).await;
+    assert_eq!(
+        group_tokens(&by_kind),
+        [
+            (UsageGroupKey::Kind(UsageKind::Agent), 3, 168),
+            (UsageGroupKey::Kind(UsageKind::AskedAgent), 1, 4),
+        ]
+    );
+    let by_agent = cut(UsageBy::Agent).await;
+    assert_eq!(
+        group_tokens(&by_agent),
+        [
+            (UsageGroupKey::Agent("coder".into()), 3, 168),
+            (UsageGroupKey::Agent("reviewer".into()), 1, 4),
+        ]
+    );
+    let by_thread = cut(UsageBy::Conversation).await;
+    assert_eq!(
+        group_tokens(&by_thread),
+        [
+            (UsageGroupKey::Conversation(Some(thread_id(1))), 2, 124),
+            // the erased thread's usage stays, naming no thread
+            (UsageGroupKey::Conversation(None), 1, 40),
+            (UsageGroupKey::Conversation(Some(thread_id(2))), 1, 8),
+        ]
+    );
+    for by in [by_day, by_kind, by_agent, by_thread] {
+        assert_eq!(by.month, jan());
+        assert!(!by.more);
+        assert_eq!(by.groups.iter().map(|g| g.tasks).sum::<u64>(), totals.tasks);
+        assert_eq!(
+            by.groups.iter().map(|g| g.tokens.total_tokens).sum::<u64>(),
+            month_tokens,
+            "{:?}",
+            by.by
+        );
+    }
+    // a month in which nothing was used has no groups, and the other person's is theirs
+    let feb = UsageMonth::new(2026, 2).unwrap();
+    assert!(
+        store
+            .breakdown(&alice(), feb, UsageBy::Day, 100)
+            .await
+            .unwrap()
+            .groups
+            .is_empty()
+    );
+    let bobs = store
+        .breakdown(&bob(), jan(), UsageBy::Agent, 100)
+        .await
+        .unwrap();
+    assert_eq!(
+        group_tokens(&bobs),
+        [(UsageGroupKey::Agent("coder".into()), 1, 9_000)]
+    );
+}
+
+/// A breakdown answers at most the limit of groups, the ones with the most tokens first, and says
+/// that more exist.
+pub async fn a_breakdown_stops_at_its_limit_and_says_there_is_more<S: LogAndLedger>(store: S) {
+    breakdown_fixture(&store).await;
+    let top = store
+        .breakdown(&alice(), jan(), UsageBy::Conversation, 2)
+        .await
+        .unwrap();
+    assert_eq!(
+        group_tokens(&top),
+        [
+            (UsageGroupKey::Conversation(Some(thread_id(1))), 2, 124),
+            (UsageGroupKey::Conversation(None), 1, 40),
+        ]
+    );
+    assert!(top.more);
+    let all = store
+        .breakdown(&alice(), jan(), UsageBy::Conversation, 3)
+        .await
+        .unwrap();
+    assert_eq!(all.groups.len(), 3);
+    assert!(!all.more);
 }
 
 /// One person's usage is never in another's month or breakdown.

@@ -88,14 +88,25 @@ before.)
 The orchestrator's own model calls (thread titles, descriptions) are not reported here.
 
 **What becomes of the figures after the log** ([ADR 0065](../../architecture/09-architecture-decisions.md)). The `model_usage` and
-`model_usage_total` events are also folded, in the transaction that logs them, into the **usage ledger of the people**: one row per task,
-in the UTC month of the latest event that changed it, which outlives the thread. A total replaces the task's counts and its `sandbox`
-whole (the rule of section 4, never added to the calls or to an earlier total), and a call adds only while the task has no total. A
-person reads their month, **priced with the table of the deployment** (`usage.prices`, [`config.md`](../config/sharing.md#usage)), at
-`GET /api/me/usage?month=YYYY-MM` ([`getMyUsage`](../../../orchestrator/schema/chat.cstack)): the tokens per provider and model, the sandbox time per shape with the
-price of each line, and a total that says whether it is complete. A `sandbox` that was **not measured** (section 5: `local`,
-`devcontainer`) is never priced and makes the total incomplete: not measured is not zero. Prices are not in the ledger and not in this
-contract: they are the deployment's, applied when the month is read.
+`model_usage_total` events are also folded into the **usage ledger of the people**. The fold runs in the transaction that logs them.
+The ledger keeps one row per task, in the UTC month and on the UTC day of the latest event that changed it. The row outlives the thread.
+A total replaces the task's counts and its `sandbox` whole, by the rule of section 4. It is never added to the calls or to an earlier total.
+A call adds only while the task has no total.
+
+A person reads their month at `GET /api/me/usage?month=YYYY-MM` ([`getMyUsage`](../../../orchestrator/schema/chat.cstack)), **priced with
+the table of the deployment** (`usage.prices`, [`config.md`](../config/sharing.md#usage)). The answer holds the tokens per provider and model.
+It holds the sandbox time per shape, with the price of each line. It ends with a total that says whether it is complete. A `sandbox` that was
+**not measured** (section 5: `local`, `devcontainer`) is never priced and makes the total incomplete: not measured is not zero. Prices are
+not in the ledger and not in this contract. They are the deployment's, applied when the month is read.
+
+**The kind of work and the day** (ADR 0065, amended 2026-12-11). Each row also holds a UTC day and a kind of work. The kinds are a closed set:
+`agent` (the thread's agent), `sub_agent`, `asked_agent`, `title`, `description`, `embedding`, `memory_refinement` and `speech`. A task is
+`asked_agent` when the `path` of its events starts with `ask-`. Every other task is `agent`. The other kinds are **reserved**: no row has one
+yet. A task's total covers its sub-agents and replaces its calls, so a row cannot hold a sub-agent apart.
+
+The store reads a person's month cut by day, by kind, by conversation or by agent (`UsageLedger::breakdown`). Each cut adds up to the month.
+A task counts whole on the day of its latest event. A task that runs past midnight UTC therefore moves to the later day. The HTTP route for
+the breakdowns is a later change.
 
 ## Verified and unverified (2026-12-05, `urgency`)
 

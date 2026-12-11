@@ -53,6 +53,13 @@ usage events (`client_kind`). `usage_change`, `UsageRow` and `UsageMonthTotals::
 so an older log or ledger reads as none and nothing migrates. A struct literal outside this workspace needs the new member:
 `edge: None`, `client_kind: None`, `client: None` or `clients: Vec::new()`.
 
+**`UsageDay`, `UsageKind` and `UsageBreakdown` (ADR 0065, amended 2026-12-11, additive):** a `UsageRow` and a `UsageChange` gain `day` and `kind`. `day` is the UTC day of the
+latest event that changed the row. `kind` is a closed set (`UsageKind`): `agent`, `sub_agent`, `asked_agent`, `title`, `description`, `embedding`, `memory_refinement`, `speech`.
+`usage_change` gives `asked_agent` to an event whose `path` starts with `ask-`, and `agent` to every other. The other kinds are reserved.
+`UsageBreakdown::of(month, by, rows, limit)` cuts a month's rows by `UsageBy` (`day`, `kind`, `conversation`, `agent`) into `UsageGroup`s.
+The groups of any cut add up to `UsageMonthTotals::of` over the same rows. A struct literal of `UsageRow` or `UsageChange` outside this workspace needs the two new members.
+The tests are `tests/usage_breakdown.rs`.
+
 **Schedules (issue #414, additive).** `schedule` holds the pure rules of a person's schedules. `Timetable` is a
 
 **File refs.** `KnownExtension::FileRefs` (`FILE_REFS_EXTENSION`, `file-refs/v1`): a card that lists it takes a person's files by id. `KnownExtension::ALL` now holds ten.

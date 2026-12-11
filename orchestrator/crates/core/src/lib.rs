@@ -269,7 +269,8 @@ pub use usage::{
     UsageLedger, UsageTotals, UsageUpdate,
 };
 pub use usage_record::{
-    ClientUsage, MAX_LEDGER_COUNT, SandboxShape, UnmeasuredSandbox, UsageChange, UsageMonth,
+    ClientUsage, MAX_LEDGER_COUNT, SandboxShape, UnmeasuredSandbox, UsageBreakdown, UsageBy,
+    UsageChange, UsageDay, UsageDayError, UsageGroup, UsageGroupKey, UsageKind, UsageMonth,
     UsageMonthError, UsageMonthTotals, UsageRow, UsageSource, UsageTaskKey, UsageWhat,
     usage_change, usage_counted_through,
 };

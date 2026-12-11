@@ -104,6 +104,11 @@ supertrait of `ThreadStore`. `MemoryStore`, `PgStore` and `SqliteStore` implemen
 
 **`Principal.edge_client` (ADR 0119, additive):** the client the edge stamped on the request, set only by the edge-stamp authenticator (`orch-auth-edge`); `Principal::of` has none. A `Principal { .. }` literal outside this workspace needs `edge_client: None`. The usage ledger conformance case `the_month_is_split_by_the_kind_of_client` holds every store to the split by client.
 
+**`UsageLedger::breakdown` (ADR 0065, amended 2026-12-11, a new required method):** `breakdown(owner, month, by, limit)` returns the person's month cut by day, kind, conversation or agent (`orch_core::UsageBreakdown`).
+The groups of a cut add up to `month`. The tasks of erased threads are the one conversation group that names no thread. An implementer of `UsageLedger` outside this workspace adds the method.
+`MemoryStore` now clears the thread of an erased thread's rows, as the SQL stores do.
+Three conformance cases hold every store to it: `a_row_is_counted_on_a_day_and_has_a_kind`, `a_breakdown_cuts_the_month_four_ways_and_each_cut_adds_up_to_the_month` and `a_breakdown_stops_at_its_limit_and_says_there_is_more`.
+
 ## The full description
 
 The owner keeps the full text of this page in a private context repository.
