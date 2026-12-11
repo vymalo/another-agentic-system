@@ -2168,6 +2168,7 @@ dependencies = [
  "digest 0.11.3",
  "ff",
  "group",
+ "hkdf",
  "hybrid-array",
  "rand_core 0.10.1",
  "sec1",
@@ -2675,6 +2676,15 @@ name = "hex"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+
+[[package]]
+name = "hkdf"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4aaa26c720c68b866f2c96ef5c1264b3e6f473fe5d4ce61cd44bbe913e553018"
+dependencies = [
+ "hmac 0.13.0",
+]
 
 [[package]]
 name = "hmac"
@@ -4337,6 +4347,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "orch-push-webpush"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm",
+ "axum",
+ "base64 0.22.1",
+ "getrandom 0.3.4",
+ "hkdf",
+ "jiff 0.2.37",
+ "orch-cell",
+ "orch-core",
+ "orch-ports",
+ "orch-push-webpush",
+ "p256",
+ "reqwest",
+ "rustls",
+ "serde_json",
+ "sha2 0.11.0",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "orch-registry-platform"
 version = "0.1.0"
 dependencies = [
@@ -4794,6 +4831,7 @@ dependencies = [
  "orch-ports",
  "orch-provisioner-dac-plane",
  "orch-provisioner-platform",
+ "orch-push-webpush",
  "orch-registry-platform",
  "orch-rpc",
  "orch-secrets-openbao",

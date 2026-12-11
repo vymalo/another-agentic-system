@@ -150,4 +150,4 @@ flowchart LR
 | `orchestrator` (`bin/`) | The composition root. It has no logic of its own: it reads the configuration, picks one implementation for each port, and runs the roles named by `ORCH_ROLE`. | Chooses the implementation of every port. |
 
 Cargo features switch the optional crates on. The defaults enable the surfaces, the tool relay, the platform registry and provisioner, both artifact stores, both secret stores and the three auth modes.
-`agent-local` (local adam-rs agents), `provisioner-dac-plane` and `window-fake` are off by default.
+`agent-local` (local adam-rs agents), `provisioner-dac-plane`, `window-fake` and `push-webpush` (the Web Push sender) are off by default.

@@ -61,10 +61,18 @@ fn at(secs: i64) -> Timestamp {
         .expect("a timestamp")
 }
 
+/// The keys of every address a case makes: the user agent's public key and authentication secret
+/// of RFC 8291, Appendix A (*test-only*: published in the RFC, the private half too). A sender that
+/// encrypts (Web Push) needs keys that are keys, and the mock push service of its fixture the
+/// private half, to read what it was sent. Nothing else in the cases depends on their value.
+const DEVICE_PUBLIC_KEY: &str =
+    "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
+const DEVICE_AUTH_SECRET: &str = "BTBZMqHH6r4Tts7J_aSIgg";
+
 fn address(text: &str) -> DeviceAddress {
     DeviceAddress::new(
         &format!("https://push.example.test/{text}/{}", Uuid::now_v7()),
-        Some(DeviceKeys::new("p256dh-key", "auth-secret").expect("keys")),
+        Some(DeviceKeys::new(DEVICE_PUBLIC_KEY, DEVICE_AUTH_SECRET).expect("keys")),
     )
     .expect("an address")
 }
@@ -123,7 +131,7 @@ pub async fn a_device_registers_and_its_address_is_for_the_dispatcher<S: Notific
         let (seen, held) = store.device_address(&a, id).await.expect("address");
         assert_eq!(seen, registered.device);
         assert_eq!(held.primary(), primary);
-        assert_eq!(held.keys().expect("keys").auth(), "auth-secret");
+        assert_eq!(held.keys().expect("keys").auth(), DEVICE_AUTH_SECRET);
     })
     .await;
 }
