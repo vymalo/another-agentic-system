@@ -19,8 +19,9 @@ use orch_agent_adam::adam_engine::adam_llm_agent::{
     Decision as PluginDecision, HookResult, HookedCall, Plugin,
 };
 use orch_agent_adam::adam_engine::adam_model::{
-    DynModel, MockModel, ModelProfile, ModelProfiles, ModelResponse,
-    ReasoningEffort as EngineEffort, ToolCall,
+    DynModel, InputModalities, MockModel, ModelClient, ModelDelta, ModelError, ModelJobs,
+    ModelProfile, ModelProfiles, ModelRequest, ModelResponse, ReasoningEffort as EngineEffort,
+    Serves, ToolCall, Wire,
 };
 use orch_agent_adam::adam_engine::{Engine, EngineBuilder};
 use orch_agent_adam::adam_store_sqlite::SqliteStore;
@@ -67,9 +68,76 @@ fn profiles() -> ModelProfiles {
     profiles
 }
 
+/// The scripted model behind a gate. The engine's live pieces are best effort: a subscriber gets
+/// what the run said since it last changed state, so a run that finishes before the stream is
+/// attached says its words whole and no live piece. Held, the model answers only after
+/// [`World::send`] has the stream, which is what a test of the live pieces needs on a loaded host.
+struct Gated {
+    inner: Arc<MockModel>,
+    open: tokio::sync::watch::Sender<bool>,
+}
+
+impl Gated {
+    async fn through(&self) {
+        let mut open = self.open.subscribe();
+        // `wait_for` returns at once when the gate is open; the sender outlives every receiver.
+        let _ = open.wait_for(|open| *open).await;
+    }
+}
+
+#[async_trait]
+impl ModelClient for Gated {
+    async fn complete(&self, req: ModelRequest) -> Result<ModelResponse, ModelError> {
+        self.through().await;
+        self.inner.complete(req).await
+    }
+
+    async fn stream(
+        &self,
+        req: ModelRequest,
+    ) -> Result<futures::stream::BoxStream<'static, Result<ModelDelta, ModelError>>, ModelError>
+    {
+        self.through().await;
+        self.inner.stream(req).await
+    }
+
+    fn wire(&self) -> Wire {
+        self.inner.wire()
+    }
+
+    fn endpoint(&self) -> Option<&str> {
+        self.inner.endpoint()
+    }
+
+    fn provider(&self) -> Option<&str> {
+        self.inner.provider()
+    }
+
+    fn context_window(&self, model: &str) -> Option<u64> {
+        self.inner.context_window(model)
+    }
+
+    fn input_modalities(&self, model: &str) -> InputModalities {
+        self.inner.input_modalities(model)
+    }
+
+    fn profile(&self, model: &str) -> Option<&ModelProfile> {
+        self.inner.profile(model)
+    }
+
+    fn serves(&self, model: &str) -> Serves {
+        self.inner.serves(model)
+    }
+
+    fn jobs(&self) -> Option<&dyn ModelJobs> {
+        self.inner.jobs()
+    }
+}
+
 struct World {
     _dir: tempfile::TempDir,
     mock: Arc<MockModel>,
+    gate: tokio::sync::watch::Sender<bool>,
     client: EngineAgentClient,
 }
 
@@ -101,7 +169,11 @@ impl World {
         let dir = tempfile::tempdir().unwrap();
         let store: DynStore = Arc::new(SqliteStore::open(dir.path().join("agent.sqlite")).unwrap());
         let mock = Arc::new(MockModel::new());
-        let model: DynModel = mock.clone();
+        let (gate, _) = tokio::sync::watch::channel(true);
+        let model: DynModel = Arc::new(Gated {
+            inner: mock.clone(),
+            open: gate.clone(),
+        });
         let engine = build(
             Engine::builder(store, agent(dir.path()), model, "m")
                 .models(profiles.clone())
@@ -121,8 +193,15 @@ impl World {
         Self {
             _dir: dir,
             mock,
+            gate,
             client,
         }
+    }
+
+    /// The model waits until [`send`](Self::send) holds the stream of the run, so none of the run's
+    /// live pieces is said before anyone listens.
+    fn hold_the_model(&self) {
+        self.gate.send_replace(false);
     }
 
     fn endpoint(&self) -> AgentEndpoint {
@@ -158,6 +237,7 @@ impl World {
 
     async fn send(&self, req: SendRequest) -> Vec<AgentEnvelope> {
         let stream = self.client.send_stream(req).await.unwrap();
+        self.gate.send_replace(true);
         tokio::time::timeout(WAIT, stream.map(Result::unwrap).collect::<Vec<_>>())
             .await
             .expect("the stream ended in time")
@@ -202,6 +282,8 @@ async fn the_card_lists_the_models_and_what_the_engine_takes() {
 #[tokio::test]
 async fn reasoning_and_the_answer_reach_the_envelopes_of_a_remote_agent_and_the_pick_the_model() {
     let world = World::new(|b| b).await;
+    // live pieces are best effort: a run done before the stream is attached has none
+    world.hold_the_model();
     let mut answer = ModelResponse::text("Paris.");
     answer.reasoning = Some("The capital of France.".to_owned());
     world.mock.push_response(answer);
@@ -221,7 +303,10 @@ async fn reasoning_and_the_answer_reach_the_envelopes_of_a_remote_agent_and_the_
     assert!(envelopes.iter().all(|e| e.task_id == run));
 
     // the run says it works before its first piece, as an A2A agent does
-    let first_live = envelopes.iter().position(|e| e.live.is_some()).unwrap();
+    let first_live = envelopes
+        .iter()
+        .position(|e| e.live.is_some())
+        .unwrap_or_else(|| panic!("no live piece: {envelopes:#?}"));
     assert!(
         envelopes[..first_live]
             .iter()
