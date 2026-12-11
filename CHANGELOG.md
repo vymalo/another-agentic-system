@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.37.0](https://github.com/vymalo/another-agentic-system/compare/v0.36.0...v0.37.0) (2026-12-11)
+
+
+### Features
+
+* **identity:** sign who the person is for agents, and publish the keys ([#279](https://github.com/vymalo/another-agentic-system/issues/279) slice 2) ([#973](https://github.com/vymalo/another-agentic-system/issues/973)) ([67a820b](https://github.com/vymalo/another-agentic-system/commit/67a820b64e9bbbe74b8177a5d56a0803d2ac32a1))
+* **ports:** the push notification ports, in-memory stores and testkits ([#384](https://github.com/vymalo/another-agentic-system/issues/384) slice N2) ([#975](https://github.com/vymalo/another-agentic-system/issues/975)) ([70e9f3c](https://github.com/vymalo/another-agentic-system/commit/70e9f3c50066ef7198c8a9ef4480fcb2ecf9189e))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-67a820b ([dd0447c](https://github.com/vymalo/another-agentic-system/commit/dd0447c47fa3e1b5a4383ce612a834391ec3f79d))
+
 ## [0.36.0](https://github.com/vymalo/another-agentic-system/compare/v0.35.0...v0.36.0) (2026-12-10)
 
 
