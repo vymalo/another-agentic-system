@@ -108,8 +108,7 @@ The store reads a person's month cut by day, by kind, by conversation or by agen
 A task counts whole on the day of its latest event. A task that runs past midnight UTC therefore moves to the later day.
 
 **The breakdown route** (`getMyUsageBreakdown`, ADR 0065 amended 2026-12-11). A person reads the same month cut one way at
-`GET /api/me/usage/breakdown?month=YYYY-MM&by=day|kind|conversation|agent&limit=N`. It follows `getMyUsage`: it is the caller's own data, it
-has no owner parameter, it asks for an identity and no role, and its answer is never cached (`Cache-Control: no-store`).
+`GET /api/me/usage/breakdown?month=YYYY-MM&by=day|kind|conversation|agent&limit=N`. It follows `getMyUsage`. It is the caller's own data and has no owner parameter. It asks for an identity and no role. Its answer is never cached (`Cache-Control: no-store`).
 
 | Query key | Meaning |
 |---|---|
