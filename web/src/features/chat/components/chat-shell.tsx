@@ -370,7 +370,14 @@ function Chat({ threadId }: { threadId: string | null }) {
           ready: threadId === null || (known && loaded && !snapshot.replaying),
         }}
         inputRef={composerRef}
-        usage={<UsageRing usage={snapshot.usage} />}
+        usage={
+          <UsageRing
+            usage={snapshot.usage}
+            {...(thread && threadId !== null && thread.id === threadId
+              ? { month: { threadId: thread.id, owned: me !== null && thread.owner === me.user } }
+              : {})}
+          />
+        }
         mentions={child || !known ? undefined : { agents: mentionable, store: mentionsStore }}
         commands={child || !known ? undefined : commands}
         toolbar={

@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
+import { uuidv7 } from "../src/lib/uuid";
 import {
   animationsDone,
   badge,
@@ -129,3 +130,110 @@ test("the ring and its details have no accessibility violations", async ({ page 
   );
   expect(serious).toEqual([]);
 });
+
+/*
+ * This conversation's month (ADR 0065 amended 2026-12-11, epic 338 slice 3): the ring's details also say what the
+ * thread used in the UTC month and its share of the person's tokens, read from the caller's own breakdown
+ * (`/api/me/usage/breakdown`, the mock's `POST /__mock/my-usage-breakdown`). Each test has a mock session of its own.
+ */
+const ORIGIN = "http://127.0.0.1:3000";
+
+async function sessionOf(context: import("@playwright/test").BrowserContext) {
+  const session = `usage-thread-${uuidv7()}`;
+  await context.addCookies([{ name: "mock-registry", value: session, url: ORIGIN }]);
+  return session;
+}
+
+async function setBreakdowns(session: string, answers: unknown) {
+  const res = await fetch(`${MOCK_URL}/__mock/my-usage-breakdown?session=${session}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(answers),
+  });
+  expect(res.status).toBe(204);
+}
+
+const group = (over: Record<string, unknown>) => ({
+  tasks: 1,
+  inputTokens: 0,
+  outputTokens: 0,
+  totalTokens: 0,
+  sandboxCommands: 0,
+  sandboxMilliseconds: 0,
+  unmeasuredTasks: 0,
+  ...over,
+});
+
+/** A thread that has run, and the month's breakdown it is in: 12 % of 10,000 tokens, with a sandbox. */
+async function threadWithMonth(page: Page, context: import("@playwright/test").BrowserContext) {
+  const session = await sessionOf(context);
+  await startThread(page, "usage count the tokens");
+  await expect(badge(page)).toHaveText("Done");
+  const id = threadOf(page);
+  await setBreakdowns(session, {
+    conversation: {
+      month: "x",
+      by: "conversation",
+      more: false,
+      groups: [
+        group({ conversation: { id: "t-other", title: "Another" }, totalTokens: 8_800 }),
+        group({
+          conversation: { id, title: "This one" },
+          tasks: 3,
+          inputTokens: 800,
+          outputTokens: 400,
+          totalTokens: 1_200,
+          sandboxCommands: 7,
+          sandboxMilliseconds: 200_000,
+        }),
+      ],
+    },
+    kind: {
+      month: "x",
+      by: "kind",
+      more: false,
+      groups: [group({ kind: "agent", totalTokens: 10_000 })],
+    },
+  });
+}
+
+test("the details say what the conversation used this month and its share of it", async ({
+  page,
+  context,
+}) => {
+  await threadWithMonth(page, context);
+  await ring(page).click();
+  const month = details(page).getByRole("region", { name: "This conversation this month" });
+  await expect(month).toContainText("12 % of your tokens this month");
+  await expect(month).toContainText("1,200 (800 in, 400 out)");
+  await expect(month).toContainText("3 min 20 s");
+  await expect(month).toContainText("7 commands");
+  // the ring's own tables are still there
+  await expect(details(page).getByRole("table", { name: "This thread, by model" })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+});
+
+test("a conversation the month does not count says so", async ({ page, context }) => {
+  await sessionOf(context);
+  await startThread(page, "usage count the tokens");
+  await expect(badge(page)).toHaveText("Done");
+  await ring(page).click();
+  await expect(details(page)).toContainText("Nothing of it is counted this month.");
+});
+
+for (const scheme of ["light", "dark"] as const) {
+  test.describe(`${scheme} colours`, () => {
+    test.use({ colorScheme: scheme, contextOptions: { reducedMotion: "reduce" } });
+    test("the month in the details has no accessibility violations", async ({ page, context }) => {
+      await threadWithMonth(page, context);
+      await ring(page).click();
+      await expect(details(page)).toContainText("of your tokens this month");
+      await animationsDone(page);
+      const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+      const serious = results.violations.filter(
+        (v) => v.impact === "serious" || v.impact === "critical",
+      );
+      expect(serious).toEqual([]);
+    });
+  });
+}

@@ -13,6 +13,7 @@ import {
   type ThreadUsage,
   type UsageGroup,
 } from "@/features/chat/lib/usage";
+import { ThreadMonth } from "./thread-month";
 
 const number = new Intl.NumberFormat("en-US");
 const n = (v: number) => number.format(v);
@@ -37,9 +38,17 @@ const C = 2 * Math.PI * R;
  * The thread's token usage (ADR 0056), beside the send button: a ring that fills with how full the
  * context of the agent's latest call is (neutral below 80 %, amber from 80 %, red from 95 %; no fill
  * when the call said no window), and a popover with the thread's totals per model and the calls of
- * the agent, of each sub-agent and of each asked agent apart. Nothing when the thread has no usage.
+ * the agent, of each sub-agent and of each asked agent apart, then what the thread used in the month and its share of
+ * the person's tokens when the thread is theirs (`month`). Nothing when the thread has no usage.
  */
-export function UsageRing({ usage }: { usage: ThreadUsage }) {
+export function UsageRing({
+  usage,
+  month,
+}: {
+  usage: ThreadUsage;
+  /** The thread and whether it is the person's own: the details then add what it used this month (`ThreadMonth`). */
+  month?: { threadId: string; owned: boolean };
+}) {
   const names = useAgentNames();
   const s = useMemo(() => summarize(usage), [usage]);
   const [open, setOpen] = useState(false);
@@ -115,6 +124,7 @@ export function UsageRing({ usage }: { usage: ThreadUsage }) {
             counts: g.counts,
           }))}
         />
+        {month ? <ThreadMonth threadId={month.threadId} owned={month.owned} /> : null}
       </PopoverContent>
     </Popover>
   );
