@@ -680,9 +680,23 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
     expect(res.status).toBe(200);
     const search = { maxQueryLength: 200, maxTerms: 8 };
     const prompts = { limit: 100, maxVariables: 8, maxBodyBytes: 16384, maxRenderedBytes: 32768 };
+    // ADR 0074: the capability of team presets, with the constants of docs/api/teams-v1.md
+    const teams = {
+      limit: 50,
+      minMembers: 2,
+      maxMembers: 8,
+      maxCharterBytes: 4096,
+      minMaxHandoffs: 6,
+      maxMaxHandoffs: 20,
+      defaultMaxHandoffs: 6,
+      minPushTokens: 4000,
+      maxPushTokens: 100_000,
+      defaultPushTokens: 24_000,
+    };
     expect(await expectDocumented("/api/config", "get", res)).toEqual({
       search,
       prompts,
+      teams,
       ui: { showDescriptions: true, languages, history },
     });
     const cookie = { Cookie: "mock-registry=config-test" };
@@ -693,12 +707,14 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
     expect(await off.json()).toEqual({
       search,
       prompts,
+      teams,
       ui: { showDescriptions: false, languages, history },
     });
     // another session keeps its own
     expect(await (await fetch(`${base}/api/config`)).json()).toEqual({
       search,
       prompts,
+      teams,
       ui: { showDescriptions: true, languages, history },
     });
   });

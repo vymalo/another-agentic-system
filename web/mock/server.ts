@@ -112,6 +112,13 @@ import {
   type SessionsConfig,
 } from "./sessions";
 import {
+  addTeam,
+  handleTeams,
+  newShelf as newTeamShelf,
+  TEAMS_CONFIG,
+  type Shelf as TeamShelf,
+} from "./teams";
+import {
   type CardTiers,
   readOffer,
   readTierProp,
@@ -506,6 +513,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     prompts: Shelf;
     /** The person's schedules (issue #414; `schedules.ts`, `POST /__mock/schedules`). */
     schedules: ScheduleShelf;
+    /** The person's team presets (ADR 0074; `teams.ts`, `POST /__mock/teams`). */
+    teams: TeamShelf;
     /** The deployment's cap on sharing (`sharing.mode`, ADR 0040); what `/api/me` says is the cap for a role that may share. */
     sharing: Sharing;
     /** The lowest client version this deployment serves (`server.minClientVersion`); `null`: none, and the header is never read. */
@@ -546,6 +555,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         userTools: newUserTools(),
         prompts: newShelf(),
         schedules: newScheduleShelf(),
+        teams: newTeamShelf(),
         sharing: "internal",
         minClient: null,
         signedIn: true,
@@ -2143,6 +2153,29 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       }
       return void res.writeHead(204).end();
     }
+    // The session's team presets (ADR 0074), as a test sets them: `{ enabled?: false, items?: [{ name, title, lead, members, charter,
+    // maxHandoffs, pushTokens, id?, revision?, updatedAt? }] }`. `enabled: false` is a deployment without presets: the routes are a 404 and
+    // `GET /api/config` has no `teams`.
+    if (path === "/__mock/teams" && method === "POST") {
+      const shelf = registryOf(url.searchParams.has("session") ? session : sessionOf(req)).teams;
+      const body = (await readJson(req).catch(() => undefined)) as
+        | { enabled?: boolean; items?: unknown[] }
+        | undefined;
+      if (!body || typeof body !== "object")
+        return problem(res, 400, "Bad Request", "the body is a JSON object");
+      if (body.enabled === false) shelf.enabled = false;
+      for (const item of body.items ?? []) {
+        if (!addTeam(shelf, item, new Date())) {
+          return problem(
+            res,
+            400,
+            "Bad Request",
+            "an item is a team: its input, and optionally `id`, `revision`",
+          );
+        }
+      }
+      return void res.writeHead(204).end();
+    }
     if (path === "/__mock/schedules/fire" && method === "POST") {
       const shelf = registryOf(sessionOf(req)).schedules;
       const schedule = shelf.items.find((x) => x.id === url.searchParams.get("id"));
@@ -2369,13 +2402,37 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       );
       if (answered) return reply(res, answered);
     }
+    // A person's team presets (ADR 0074, docs/api/teams-v1.md): their owner's alone (`teams.ts`).
+    if (path === "/api/teams" || path.startsWith("/api/teams/")) {
+      const me = meOf(req);
+      const raw = await readBytes(req);
+      let body: unknown;
+      try {
+        body = raw.length === 0 ? undefined : JSON.parse(raw.toString("utf8"));
+      } catch {
+        body = undefined;
+      }
+      const answered = handleTeams(
+        registryOf(sessionOf(req)).teams,
+        { agents: holds(me, "agent.invoke") ? listedAgents(req).map((a) => a.id) : [] },
+        {
+          method,
+          rest: path.slice("/api/teams".length),
+          search: url.searchParams,
+          contentType: req.headers["content-type"],
+          body,
+        },
+        new Date(),
+      );
+      if (answered) return reply(res, answered);
+    }
     if (path === "/api/agents" && method === "GET") {
       if (!holds(meOf(req), "agent.read")) return forbid(res, "agent.read");
       return sendJson(res, 200, listedAgents(req));
     }
     // `GET /api/config` (`getConfig`, ADR 0034): the public subset, every `ui` key with its value
     if (path === "/api/config" && method === "GET") {
-      const { showDescriptions, history, languages } = registryOf(sessionOf(req));
+      const { showDescriptions, history, languages, teams } = registryOf(sessionOf(req));
       return sendJson(res, 200, {
         // the capability: this server serves `searchThreads` (ADR 0068)
         search: { maxQueryLength: MAX_QUERY_LENGTH, maxTerms: MAX_TERMS },
@@ -2386,6 +2443,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
           maxBodyBytes: PROMPT_MAX_BODY_BYTES,
           maxRenderedBytes: PROMPT_MAX_RENDERED_BYTES,
         },
+        // the capability: this server serves team presets (ADR 0074); a deployment without them leaves it out
+        ...(teams.enabled ? { teams: TEAMS_CONFIG } : {}),
         ui: {
           showDescriptions,
           languages,

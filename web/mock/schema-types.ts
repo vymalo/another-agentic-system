@@ -29,6 +29,9 @@ type Schemas = {
   PromptList: Absent<M.PromptList>;
   PromptSummary: Absent<M.PromptSummary>;
   Schedule: Absent<M.Schedule>;
+  Team: Absent<M.Team>;
+  TeamInput: Absent<M.TeamInput>;
+  TeamMember: Absent<M.TeamMember>;
   ScheduleList: Absent<M.ScheduleList>;
   SharedThread: Absent<M.SharedThread>;
   Thread: Absent<M.Thread>;

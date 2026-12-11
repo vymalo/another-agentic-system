@@ -746,6 +746,84 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, "schedules-scheduled-message");
     });
 
+    // the person's team presets (ADR 0074): two saved teams, and the form; the dates are fixed, so the stills do not move
+    async function teamsSession(context: BrowserContext, items: unknown[]) {
+      const session = `screens-teams-${uuidv7()}`;
+      const res = await fetch(`${MOCK_URL}/__mock/teams?session=${session}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: `mock-registry=${session}` },
+        body: JSON.stringify({ items }),
+      });
+      expect(res.status).toBe(204);
+      await context.addCookies([
+        { name: "mock-registry", value: session, url: "http://127.0.0.1:3000" },
+      ]);
+    }
+    const TEAMS = [
+      {
+        id: "t-aaaaaaaaaaaa",
+        revision: "1",
+        updatedAt: "2026-12-04T09:30:00Z",
+        name: "docs-crew",
+        title: "Docs crew",
+        lead: "writer",
+        members: [
+          { name: "writer", target: { agentId: "adam" }, role: "Drafts the page" },
+          { name: "checker", target: { agentId: "reviewer" }, role: "Checks every claim" },
+        ],
+        charter: "Keep each page short and plain.",
+        maxHandoffs: 6,
+        pushTokens: 24_000,
+      },
+      {
+        id: "t-bbbbbbbbbbbb",
+        revision: "2",
+        updatedAt: "2026-12-06T16:10:00Z",
+        name: "release-desk",
+        title: "Release desk",
+        lead: "lead",
+        members: [
+          { name: "lead", target: { agentId: "adam" }, role: "" },
+          { name: "tester", target: { agentId: "verifier" }, role: "Runs the checks" },
+          { name: "reader", target: { agentId: "reviewer" }, role: "" },
+        ],
+        charter: "",
+        maxHandoffs: 10,
+        pushTokens: 24_000,
+      },
+    ];
+
+    test("teams: the list and the delete dialog", async ({ page, context }) => {
+      await teamsSession(context, TEAMS);
+      await page.goto("/teams");
+      await expect(page.locator('[data-slot="team-row"]')).toHaveCount(2);
+      await shot(page, "teams-page");
+      await page
+        .locator('[data-slot="team-row"]')
+        .first()
+        .getByRole("button", { name: "Delete" })
+        .click();
+      await expect(page.getByRole("alertdialog")).toBeVisible();
+      await shot(page, "teams-delete");
+    });
+
+    test("teams: the form, and a refusal beside its field", async ({ page, context }) => {
+      await teamsSession(context, TEAMS);
+      await page.goto("/teams");
+      await page.getByRole("button", { name: "Edit Docs crew" }).click();
+      await expect(page.locator('[data-slot="team-form"]')).toBeVisible();
+      await expect(page.getByLabel("Agent").first()).toHaveValue("adam");
+      // the form is taller than a phone: the whole page is the still
+      await shot(page, "teams-form", { full: true });
+
+      await page.getByLabel("Most hand-offs for one message").fill("99");
+      await page.getByRole("button", { name: "Save changes" }).click();
+      await expect(page.getByText(/The most hand-offs for one message is 6 to 20/)).toBeVisible();
+      // the refused field sits low in the form, and a still is never of a scrolled page: the whole page is the still
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await shot(page, "teams-form-refused", { full: true });
+    });
+
     // the person's own MCP servers (ADR 0046): one ready, one that wants a sign-in, one whose address the deployment now refuses
     test("my tool servers: the page, Connect and the picker", async ({ page, context }) => {
       const session = `screens-tools-${uuidv7()}`;
