@@ -132,6 +132,11 @@ The ledger keeps no title. For the conversation cut the orchestrator reads each 
 the caller's own. The tasks of erased threads are **one** group with no `conversation` member and no other member: they have no thread and no
 title. A thread that cannot be read has an `id` and no `title`. No content is in an answer.
 
+**The Usage page** (`/usage`, `web/src/features/me`) draws this route under the month's models and sandbox. A person chooses a cut:
+conversation (the first), agent, kind of work or day. The page shows the cut as a table of tokens and sandbox time, with no chart, and keeps the
+cut when the month changes. A conversation with a title links to its thread. The group of erased threads is drawn as "Deleted conversations", and a
+thread with no readable title as "Untitled conversation". When `more` is true the page says that only the groups listed are shown.
+
 ## Verified and unverified (2026-12-05, `urgency`)
 
 - *Verified 2026-12-05* by reading adam-rs at `677692c1`. The sources are `crates/adam-a2a-runtime/src/usage.rs` (`urgency_report` and its

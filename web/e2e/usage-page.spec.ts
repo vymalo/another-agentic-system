@@ -14,12 +14,30 @@ const ORIGIN = "http://127.0.0.1:3000";
 
 type Answers = Record<string, unknown>;
 
-const test = base.extend<{ answers: (answers: Answers) => Promise<void> }>({
-  answers: async ({ context }, use) => {
+const test = base.extend<{
+  session: string;
+  answers: (answers: Answers) => Promise<void>;
+  breakdowns: (answers: Answers) => Promise<void>;
+}>({
+  session: async ({ context }, use) => {
     const session = `usage-${uuidv7()}`;
     await context.addCookies([{ name: "mock-registry", value: session, url: ORIGIN }]);
+    await use(session);
+  },
+  answers: async ({ session }, use) => {
     await use(async (answers) => {
       const res = await fetch(`${MOCK_URL}/__mock/my-usage?session=${session}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(answers),
+      });
+      expect(res.status).toBe(204);
+    });
+  },
+  // `POST /__mock/my-usage-breakdown`: the answer of each cut (`day`, `kind`, `conversation`, `agent`)
+  breakdowns: async ({ session }, use) => {
+    await use(async (answers) => {
+      const res = await fetch(`${MOCK_URL}/__mock/my-usage-breakdown?session=${session}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(answers),
@@ -101,6 +119,60 @@ const INCOMPLETE = {
   },
 };
 
+const GROUP = {
+  tasks: 2,
+  inputTokens: 1_000,
+  outputTokens: 234,
+  totalTokens: 1_234,
+  sandboxCommands: 5,
+  sandboxMilliseconds: 125_000,
+  unmeasuredTasks: 0,
+};
+
+/** The four cuts of one month: the erased threads are the conversation group with no `conversation`. */
+const CUTS = {
+  conversation: {
+    month: NOW,
+    by: "conversation",
+    more: false,
+    groups: [
+      {
+        ...GROUP,
+        totalTokens: 900_000,
+        conversation: { id: "t-1", title: "Plan the trip to Lisbon" },
+      },
+      { ...GROUP, totalTokens: 40_000, conversation: { id: "t-2" } },
+      { ...GROUP, tasks: 3, totalTokens: 1_500 },
+    ],
+  },
+  agent: {
+    month: NOW,
+    by: "agent",
+    more: false,
+    groups: [{ ...GROUP, totalTokens: 941_500, agent: "adam-coder", unmeasuredTasks: 1 }],
+  },
+  kind: {
+    month: NOW,
+    by: "kind",
+    more: false,
+    groups: [
+      { ...GROUP, kind: "agent" },
+      { ...GROUP, kind: "title", totalTokens: 300 },
+    ],
+  },
+  day: {
+    month: NOW,
+    by: "day",
+    more: false,
+    groups: [
+      { ...GROUP, day: `${NOW}-01` },
+      { ...GROUP, day: `${NOW}-02`, totalTokens: 5_000 },
+    ],
+  },
+};
+
+const breakdown = (page: Page) => page.getByRole("region", { name: "Breakdown" });
+
 const total = (page: Page) => page.getByRole("region", { name: "Total" });
 
 test("lists models, sandbox and total", async ({ page, answers }) => {
@@ -130,6 +202,84 @@ test("lists models, sandbox and total", async ({ page, answers }) => {
   await expect(row).toContainText("1 h 12 min");
   await expect(row).toContainText("0.250000 EUR");
   await expectNoHorizontalScroll(page);
+});
+
+test("the breakdown reads each cut as a table, the erased threads as one plain group", async ({
+  page,
+  answers,
+  breakdowns,
+}) => {
+  await answers({ "*": COMPLETE });
+  await breakdowns(CUTS);
+  await page.goto("/usage");
+  // by conversation first: a title links to its thread, an untitled one is named plainly, erased threads are one group
+  const table = breakdown(page).getByRole("table", { name: "Usage by conversation" });
+  await expect(table.getByRole("link", { name: "Plan the trip to Lisbon" })).toHaveAttribute(
+    "href",
+    "/threads/t-1",
+  );
+  await expect(table.getByRole("link", { name: "Untitled conversation" })).toBeVisible();
+  const erased = table.getByRole("row", { name: /Deleted conversations/ });
+  await expect(erased).toContainText("3 tasks");
+  await expect(erased.getByRole("link")).toHaveCount(0);
+  await expect(table.getByRole("row", { name: /Plan the trip/ })).toContainText("900,000");
+  await expect(table.getByRole("row", { name: /Plan the trip/ })).toContainText("2 min 5 s");
+  await expectNoHorizontalScroll(page);
+
+  await breakdown(page).getByRole("button", { name: "Agent" }).click();
+  const agents = breakdown(page).getByRole("table", { name: "Usage by agent" });
+  await expect(agents.getByRole("row", { name: /adam-coder/ })).toContainText(
+    "1 task not measured",
+  );
+  await breakdown(page).getByRole("button", { name: "Kind of work" }).click();
+  const kinds = breakdown(page).getByRole("table", { name: "Usage by kind of work" });
+  await expect(kinds).toContainText("Thread title");
+  await breakdown(page).getByRole("button", { name: "Day" }).click();
+  const days = breakdown(page).getByRole("table", { name: "Usage by day" });
+  await expect(days).toContainText(`${NOW}-02`);
+  await expectNoHorizontalScroll(page);
+});
+
+test("an empty breakdown says nothing was used, and the cut stays when the month moves", async ({
+  page,
+  answers,
+}) => {
+  await answers({ "*": COMPLETE });
+  await page.goto("/usage");
+  await expect(breakdown(page).getByText("Nothing was used this month.")).toBeVisible();
+  await breakdown(page).getByRole("button", { name: "Day" }).click();
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await expect(page.getByText(monthLabel(BEFORE), { exact: true })).toBeVisible();
+  await expect(breakdown(page).getByRole("button", { name: "Day" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
+test("a breakdown that fails is said in words and can be tried again", async ({
+  page,
+  answers,
+  breakdowns,
+}) => {
+  await answers({ "*": COMPLETE });
+  await breakdowns(CUTS);
+  let fail = true;
+  await page.route("**/rpc/procedure.getMyUsageBreakdown", (route) =>
+    fail
+      ? route.fulfill({
+          status: 503,
+          contentType: "application/problem+json",
+          body: JSON.stringify({ title: "Unavailable", status: 503, detail: "the cut is down" }),
+        })
+      : route.continue(),
+  );
+  await page.goto("/usage");
+  await expect(page.getByRole("alert").filter({ hasText: "the cut is down" })).toBeVisible();
+  // the month above it is still drawn
+  await expect(total(page)).toContainText("3.391593 EUR");
+  fail = false;
+  await breakdown(page).getByRole("button", { name: "Try again" }).click();
+  await expect(breakdown(page).getByRole("table", { name: "Usage by conversation" })).toBeVisible();
 });
 
 test("an incomplete month says at least and names the unpriced lines", async ({
@@ -271,6 +421,21 @@ for (const scheme of ["light", "dark"] as const) {
       await page.getByRole("button", { name: "Previous month" }).click();
       await expect(total(page)).toContainText("At least");
       expect(await serious(page)).toEqual([]);
+    });
+
+    test("axe: each cut of the breakdown has no serious violations", async ({
+      page,
+      answers,
+      breakdowns,
+    }) => {
+      await answers({ "*": COMPLETE });
+      await breakdowns(CUTS);
+      await page.goto("/usage");
+      for (const name of ["Conversation", "Agent", "Kind of work", "Day"]) {
+        await breakdown(page).getByRole("button", { name, exact: true }).click();
+        await expect(breakdown(page).getByRole("table")).toBeVisible();
+        expect(await serious(page)).toEqual([]);
+      }
     });
 
     test("axe: an empty month has no serious violations", async ({ page, answers }) => {

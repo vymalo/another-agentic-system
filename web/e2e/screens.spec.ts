@@ -652,6 +652,47 @@ for (const scheme of ["light", "dark"] as const) {
         }),
       });
       expect(hook.status).toBe(204);
+      // the breakdown of the month: by conversation (one thread with no title, and the erased ones as one group) and by day
+      const group = (over: object) => ({
+        tasks: 2,
+        inputTokens: 40_000,
+        outputTokens: 8_000,
+        totalTokens: 48_000,
+        sandboxCommands: 12,
+        sandboxMilliseconds: 600_000,
+        unmeasuredTasks: 0,
+        ...over,
+      });
+      const cuts = await fetch(`${MOCK_URL}/__mock/my-usage-breakdown?session=${session}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conversation: {
+            month: "x",
+            by: "conversation",
+            more: false,
+            groups: [
+              group({
+                totalTokens: 1_300_000,
+                tasks: 5,
+                conversation: { id: "t-1", title: "Plan the trip to Lisbon" },
+              }),
+              group({ totalTokens: 48_200, conversation: { id: "t-2" } }),
+              group({ totalTokens: 9_100, tasks: 3, sandboxMilliseconds: 0, sandboxCommands: 0 }),
+            ],
+          },
+          day: {
+            month: "x",
+            by: "day",
+            more: false,
+            groups: [
+              group({ day: "2026-12-02", totalTokens: 900_000 }),
+              group({ day: "2026-12-03", totalTokens: 457_300, unmeasuredTasks: 1 }),
+            ],
+          },
+        }),
+      });
+      expect(cuts.status).toBe(204);
       await context.addCookies([
         { name: "mock-registry", value: session, url: "http://127.0.0.1:3000" },
       ]);
@@ -659,7 +700,13 @@ for (const scheme of ["light", "dark"] as const) {
       await page.clock.setFixedTime(PINNED_AT);
       await page.goto("/usage");
       await expect(page.getByRole("region", { name: "Total" })).toContainText("At least");
-      await shot(page, "usage-page");
+      const breakdown = page.getByRole("region", { name: "Breakdown" });
+      await expect(breakdown.getByRole("table", { name: "Usage by conversation" })).toBeVisible();
+      // the page is taller than the screen now: the still is of all of it
+      await shot(page, "usage-page", { full: true });
+      await breakdown.getByRole("button", { name: "Day" }).click();
+      await expect(breakdown.getByRole("table", { name: "Usage by day" })).toBeVisible();
+      await shot(page, "usage-breakdown-day", { full: true });
     });
 
     // the person's schedules (issue #414): a repeating one that has fired, one that has not, and a one-time one that is done;
