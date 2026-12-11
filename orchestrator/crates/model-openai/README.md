@@ -36,9 +36,9 @@ the dispatcher asks for the utility tasks (a thread's title and description,
 | `OpenAiConfig::new(base_url)`, `.with_timeout(Duration)`, `.with_reasoning_effort(Option<&'static str>)` | `base_url` is up to and not including `/responses` (`http://127.0.0.1:8090/openai/v1`; a trailing slash is fine); `timeout` covers connecting and answering together (20 s); `use_system_proxy` is off by default; `reasoning_effort` is `None` by default, and then the body has no `reasoning` member |
 | `BuildError` | `BadBaseUrl` (not `http://` or `https://`), `Http` (the TLS backend did not start); each names the endpoint, by its name, never a URL |
 
-The request is `{"model", "instructions", "input", "max_output_tokens", "stream": false, "store": false}`, and
-`"reasoning": {"effort": ...}` when the endpoint names an effort (`models.endpoints.<name>.reasoningEffort`): a model
-that thinks spends the few tokens of a title on its thinking unless the call says `none`.
+The request is `{"model", "instructions", "input", "max_output_tokens", "stream": false, "store": false}`.
+It also has `"reasoning": {"effort": ...}` when the endpoint names an effort (`models.endpoints.<name>.reasoningEffort`).
+A model that thinks spends the few tokens of a title on its thinking unless the call says `none`.
 The text is read from the `output` items of type `message`, in the parts of type `output_text`.
 
 How an answer maps to the port's errors (`Classify`):
@@ -63,9 +63,10 @@ the caller decides by the error's class.
 
 Offline: an in-process `axum` stub of the endpoint, over real HTTP. No environment variables.
 
-* `tests/openai.rs`: the `ChatModel` conformance suite of `orch-ports` (`chat_model_conformance!`), and what only this
-  adapter says: the exact request body, both headers byte for byte and no `Authorization` header, a request with no
-  envelope or binding not sent, the two 403 codes told apart from each other and from a plain refusal, an answer with no
-  text (several shapes) is a retryable protocol error, the wait asked for passed on and bounded, a refusal's words cut,
-  a named reasoning effort sent as `reasoning.effort` (and none sent when none is named), a redirect not followed, a timeout and a port nobody listens on, an answer over the bound not read, a bad base URL
-  refused when the adapter is built, `Debug` redacting the address, and several endpoints.
+* `tests/openai.rs`: the `ChatModel` conformance suite of `orch-ports` (`chat_model_conformance!`).
+  It also holds what only this adapter says. The exact request body. Both headers byte for byte, and no `Authorization` header.
+  A request with no envelope or binding is not sent. The two 403 codes are told apart from each other and from a plain refusal.
+  An answer with no text (several shapes) is a retryable protocol error. The wait asked for is passed on and bounded.
+  A refusal's words are cut. A redirect is not followed. A timeout and a port nobody listens on. An answer over the bound is
+  not read. A bad base URL is refused when the adapter is built. `Debug` redacts the address. Several endpoints.
+* The same file checks the reasoning effort: a named one goes out as `reasoning.effort`, and with none named the body has no such member.
