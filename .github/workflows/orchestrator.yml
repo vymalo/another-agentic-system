@@ -213,6 +213,8 @@ jobs:
       # binary hosting an echo agent, and the roles splitting the work) against the database.
       - run: cargo clippy -p orchestrator --features agent-local --all-targets --locked -- -D warnings
       - run: cargo clippy -p orchestrator --features window-fake --bins --locked -- -D warnings
+      # The Web Push sender (ADR 0077, slice N4) is a Cargo feature of the binary, off by default and not wired yet: lint it on.
+      - run: cargo clippy -p orchestrator --features push-webpush --bins --locked -- -D warnings
 
   test:
     runs-on: ubuntu-latest

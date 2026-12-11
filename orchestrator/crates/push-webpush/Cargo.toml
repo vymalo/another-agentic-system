@@ -1,0 +1,44 @@
+[package]
+name = "orch-push-webpush"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "PushSender over Web Push (RFC 8030, RFC 8291, RFC 8292): VAPID, aes128gcm, TTL, Urgency and Topic. Serves Web Push and UnifiedPush."
+readme = "README.md"
+
+[features]
+# A way to point the sender at a mock push service on a plain-HTTP local port, for tests. Never on in the binary.
+testkit = []
+
+[dependencies]
+orch-core.workspace = true
+orch-ports.workspace = true
+aes-gcm.workspace = true
+base64.workspace = true
+getrandom.workspace = true
+hkdf = "0.13"
+jiff.workspace = true
+p256 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "arithmetic"] }
+reqwest.workspace = true
+rustls.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time", "net"] }
+tracing.workspace = true
+url.workspace = true
+zeroize.workspace = true
+# The hash `hkdf` 0.13 and `p256` 0.14 are built on (digest 0.11): the workspace's own `sha2` is 0.10.
+sha2_011 = { package = "sha2", version = "0.11" }
+
+[dev-dependencies]
+orch-push-webpush = { path = ".", features = ["testkit"] }
+orch-ports = { workspace = true, features = ["testkit"] }
+orch-cell.workspace = true
+axum.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net"] }
+uuid.workspace = true
+
+[lints]
+workspace = true

@@ -92,6 +92,10 @@ agent-local = ["dep:orch-agent-adam", "orch-agent-adam/server"]
 # adapter exists. It needs the thread-tools surface; the tools are then on that endpoint and `GET /api/config`
 # says `windows`.
 window-fake = ["surface-thread-tools", "dep:orch-window"]
+# The Web Push sender (`PushSender` over RFC 8030, 8291 and 8292, ADR 0077, slice N4 of issue 384): VAPID, `aes128gcm`, `TTL`, `Urgency`
+# and `Topic`; it serves Web Push and UnifiedPush. **Off by default.** It is linked and not wired: no route, dispatcher or configuration
+# key uses it yet (slice N3b), so turning it on changes nothing the process does.
+push-webpush = ["dep:orch-push-webpush"]
 
 [dependencies]
 orch-cell.workspace = true
@@ -125,6 +129,7 @@ orch-provisioner-dac-plane = { workspace = true, optional = true }
 orch-platform-credentials-openbao = { workspace = true, optional = true }
 orch-artifacts-fs = { workspace = true, optional = true }
 orch-artifacts-s3 = { workspace = true, optional = true }
+orch-push-webpush = { workspace = true, optional = true }
 orch-secrets-pg = { workspace = true, optional = true }
 orch-secrets-openbao = { workspace = true, optional = true }
 orch-credential-broker.workspace = true
