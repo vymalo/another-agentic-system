@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.38.0](https://github.com/vymalo/another-agentic-system/compare/v0.37.0...v0.38.0) (2026-12-11)
+
+
+### Features
+
+* **core:** a team checkpoint has a reason, a line or a call asks for it, and the preset rules pause ([#377](https://github.com/vymalo/another-agentic-system/issues/377) slice T4, core) ([#977](https://github.com/vymalo/another-agentic-system/issues/977)) ([053ba83](https://github.com/vymalo/another-agentic-system/commit/053ba83aee1d8a55268156ce04bd3a7120379aa0))
+* **core:** Send steers the running members it names and Stop & send stops them all ([#377](https://github.com/vymalo/another-agentic-system/issues/377) slice T6, core) ([#980](https://github.com/vymalo/another-agentic-system/issues/980)) ([6f6cfd3](https://github.com/vymalo/another-agentic-system/commit/6f6cfd33879a48627d89c47d9f18634926348d63))
+* **orchestrator:** a model endpoint can name the reasoning effort of its calls ([#978](https://github.com/vymalo/another-agentic-system/issues/978)) ([5675f69](https://github.com/vymalo/another-agentic-system/commit/5675f693a1039f0af27429ebd3976895bd0f0e37))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-5675f69 ([a06f6ad](https://github.com/vymalo/another-agentic-system/commit/a06f6ada2d41fd359e1e4e574430b849df279c1e))
+* **deploy:** bump orchestrator to sha-879d370 ([0f5a294](https://github.com/vymalo/another-agentic-system/commit/0f5a2944fcd7f785f22ed85f6466763f84e86524))
+
 ## [0.37.0](https://github.com/vymalo/another-agentic-system/compare/v0.36.0...v0.37.0) (2026-12-11)
 
 
