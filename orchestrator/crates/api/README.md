@@ -76,6 +76,11 @@ is the `404` problem. `tests/agent_router.rs` holds it.
 the edge stamped or `unknown`, never the device ([ADR 0119](../../../docs/architecture/09-architecture-decisions.md)).
 `tests/usage.rs` holds the split.
 
+`GET /api/me/usage/breakdown?month=&by=day|kind|conversation|agent&limit=` cuts the same month one way (`getMyUsageBreakdown`). It has no
+owner parameter, asks for an identity and no role, and is never cached. `by` is required, `limit` is 1 to 200 (50 when absent). A
+conversation's title is read from the thread, only from the caller's own, and the tasks of erased threads are one group with no
+thread. `tests/usage.rs` holds it.
+
 ## Features and environment
 
 No Cargo features. The crate reads no environment variables; `AUTH_DEV_USER` is

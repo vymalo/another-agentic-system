@@ -65,3 +65,62 @@ export function answerFor(answers: Record<string, MyUsage>, month: string): MyUs
   const own = answers[month] ?? answers["*"];
   return own ? { ...own, month } : emptyUsage(month);
 }
+
+export type MyUsageBreakdown = components["schemas"]["MyUsageBreakdown"];
+
+const CUTS = ["day", "kind", "conversation", "agent"] as const;
+const MAX_LIMIT = 200;
+
+/**
+ * The query of `GET /api/me/usage/breakdown` (`getMyUsageBreakdown`, ADR 0065 amended 2026-12-11): `by` (required),
+ * `month` (the current UTC month when absent) and `limit` (1 to 200), and no other key, `owner` included.
+ */
+export function readBreakdownQuery(
+  params: URLSearchParams,
+  now: Date = new Date(),
+): { month: string; by: (typeof CUTS)[number]; limit: number | undefined } | { error: string } {
+  for (const key of new Set(params.keys())) {
+    if (key !== "month" && key !== "by" && key !== "limit") {
+      return { error: `\`${key}\` is not a parameter of this route` };
+    }
+  }
+  for (const key of ["month", "by", "limit"]) {
+    if (params.getAll(key).length > 1) return { error: `\`${key}\` is given more than once` };
+  }
+  const by = CUTS.find((cut) => cut === params.get("by"));
+  if (!by) return { error: "`by` is `day`, `kind`, `conversation` or `agent`" };
+  const month = params.get("month") ?? utcMonth(now);
+  if (!MONTH.test(month)) return { error: "`month` is `YYYY-MM`" };
+  const text = params.get("limit");
+  if (text === null) return { month, by, limit: undefined };
+  const limit = /^[0-9]{1,9}$/.test(text) ? Number(text) : 0;
+  if (limit < 1 || limit > MAX_LIMIT)
+    return { error: `\`limit\` is a number from 1 to ${MAX_LIMIT}` };
+  return { month, by, limit };
+}
+
+/** What a session holds for the breakdown, as `POST /__mock/my-usage-breakdown` sets it: the body, or `null`. */
+export function parseBreakdowns(body: unknown): Record<string, MyUsageBreakdown> | null {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
+  const answers = body as Record<string, MyUsageBreakdown>;
+  for (const key of Object.keys(answers))
+    if (!(CUTS as readonly string[]).includes(key)) return null;
+  return answers;
+}
+
+/** The answer for a cut: the session's own for it, carrying the month asked and cut to `limit`, else no group. */
+export function breakdownFor(
+  answers: Record<string, MyUsageBreakdown>,
+  query: { month: string; by: string; limit: number | undefined },
+): MyUsageBreakdown {
+  const own = answers[query.by];
+  if (!own) return { month: query.month, by: query.by, groups: [], more: false };
+  const limit = query.limit ?? 50;
+  return {
+    ...own,
+    month: query.month,
+    by: query.by,
+    groups: own.groups.slice(0, limit),
+    more: own.more || own.groups.length > limit,
+  };
+}

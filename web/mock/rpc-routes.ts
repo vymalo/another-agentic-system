@@ -129,6 +129,16 @@ export const ROUTES: readonly Route[] = [
   },
   {
     schema: "chat",
+    name: "getMyUsageBreakdown",
+    stream: false,
+    verb: "GET",
+    path: "/api/me/usage/breakdown",
+    query: ["month", "by", "limit"],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
     name: "getConfig",
     stream: false,
     verb: "GET",
@@ -766,6 +776,7 @@ export const BOOL_ARGS: Readonly<Record<string, readonly string[]>> = {
 
 export const INT_ARGS: Readonly<Record<string, readonly string[]>> = {
   listThreads: ["limit"],
+  getMyUsageBreakdown: ["limit"],
   getThreadHistory: ["before", "limit", "since", "after"],
   getSharedThreadHistory: ["before", "limit", "since", "after"],
   getPublicSharedThreadHistory: ["before", "limit", "since", "after"],

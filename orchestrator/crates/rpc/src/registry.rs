@@ -223,6 +223,7 @@ pub mod chat_table {
         unary get_agent_capabilities = "getAgentCapabilities" Get "/agui/agents/{agentId}/capabilities" query [] headers [] body false;
         unary get_me = "getMe" Get "/api/me" query [] headers [] body false;
         unary get_my_usage = "getMyUsage" Get "/api/me/usage" query ["month"] headers [] body false;
+        unary get_my_usage_breakdown = "getMyUsageBreakdown" Get "/api/me/usage/breakdown" query ["month", "by", "limit"] headers [] body false;
         unary get_config = "getConfig" Get "/api/config" query [] headers [] body false;
         unary list_prompts = "listPrompts" Get "/api/prompts" query ["scope", "cursor"] headers [] body false;
         unary create_prompt = "createPrompt" Post "/api/prompts" query [] headers [] body true;

@@ -16,6 +16,7 @@ const page = resolve(here, "api/reference.md");
 const WHAT = {
   getMe: "Reads the signed-in person: identity, roles, permissions and agents.",
   getMyUsage: "Reads the person's usage for a month.",
+  getMyUsageBreakdown: "Reads the person's usage for a month cut by day, kind, conversation or agent.",
   getConfig: "Reads the deployment's configuration that a client needs.",
   listAgents: "Lists the agents the person may target.",
   getRegistry: "Reads the state of the agent registry's sources.",

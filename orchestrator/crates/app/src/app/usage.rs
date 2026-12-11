@@ -11,18 +11,37 @@
 //! the tokens are kept, the member is counted as `sandbox_invalid`. The counter names no thread and
 //! no agent; a debug line says which thread.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use orch_core::{
-    PriceTable, PricedMonth, ThreadId, UsageInvalid, UsageMonth, UsageUpdate, UserId, price_month,
+    PriceTable, PricedMonth, ThreadId, UsageBreakdown, UsageBy, UsageGroupKey, UsageInvalid,
+    UsageMonth, UsageUpdate, UserId, price_month,
 };
-use orch_ports::{Clock, Ports, UsageLedger};
+use orch_ports::{Clock, Ports, ThreadStore, UsageLedger};
 
 use super::App;
 use crate::AppError;
 
 /// The default of [`UsageSettings::retention_months`]: two years.
 pub const DEFAULT_USAGE_RETENTION_MONTHS: u32 = 24;
+
+/// How many groups a breakdown holds when the caller names no limit.
+pub const DEFAULT_USAGE_BREAKDOWN_LIMIT: u32 = 50;
+
+/// The most groups a breakdown may be asked for.
+pub const MAX_USAGE_BREAKDOWN_LIMIT: u32 = 200;
+
+/// A month of a person's usage cut one way, with the title of each conversation it names (ADR 0065,
+/// amended 2026-12-11). The ledger keeps no title: each one is read from the thread itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsageBreakdownView {
+    /// The groups, from the ledger.
+    pub breakdown: UsageBreakdown,
+    /// The title of each thread a conversation group names, for the threads that exist and are the
+    /// person's own. A thread that was erased has none, and is not here.
+    pub titles: HashMap<ThreadId, String>,
+}
 
 /// The settings of the usage ledger (ADR 0065): `usage` of the configuration file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,6 +148,42 @@ impl<P: Ports> App<P> {
         let month = month.unwrap_or_else(|| UsageMonth::of(self.ports.clock().now()));
         let totals = self.ports.store().month(owner, month).await?;
         Ok(price_month(self.cfg.usage.prices.as_ref(), &totals))
+    }
+
+    /// What `owner` used in `month` (the current UTC month when `None`), cut by `by`, at most `limit`
+    /// groups (`None`: [`DEFAULT_USAGE_BREAKDOWN_LIMIT`]; a limit past [`MAX_USAGE_BREAKDOWN_LIMIT`] is
+    /// that). For the conversation cut, the title of each thread is read from the thread, and only from
+    /// one that is `owner`'s own. Counts only otherwise: no content.
+    ///
+    /// # Errors
+    ///
+    /// [`AppError::Store`] when the ledger or a thread cannot be read.
+    pub async fn usage_breakdown(
+        &self,
+        owner: &UserId,
+        month: Option<UsageMonth>,
+        by: UsageBy,
+        limit: Option<u32>,
+    ) -> Result<UsageBreakdownView, AppError> {
+        let month = month.unwrap_or_else(|| UsageMonth::of(self.ports.clock().now()));
+        let limit = limit
+            .unwrap_or(DEFAULT_USAGE_BREAKDOWN_LIMIT)
+            .clamp(1, MAX_USAGE_BREAKDOWN_LIMIT);
+        let breakdown = self
+            .ports
+            .store()
+            .breakdown(owner, month, by, limit)
+            .await?;
+        let mut titles = HashMap::new();
+        for group in &breakdown.groups {
+            if let UsageGroupKey::Conversation(Some(id)) = group.key
+                && let Some(thread) = self.ports.store().get_thread(None, id).await?
+                && thread.owner == *owner
+            {
+                titles.insert(id, thread.title);
+            }
+        }
+        Ok(UsageBreakdownView { breakdown, titles })
     }
 
     /// The retention sweep removed `tasks` tasks.

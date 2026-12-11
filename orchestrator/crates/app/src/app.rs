@@ -54,7 +54,10 @@ mod clients;
 pub use clients::ClientStats;
 mod usage;
 pub(crate) use usage::sandbox_rejection;
-pub use usage::{DEFAULT_USAGE_RETENTION_MONTHS, UsageDrop, UsageSettings, UsageStats};
+pub use usage::{
+    DEFAULT_USAGE_BREAKDOWN_LIMIT, DEFAULT_USAGE_RETENTION_MONTHS, MAX_USAGE_BREAKDOWN_LIMIT,
+    UsageBreakdownView, UsageDrop, UsageSettings, UsageStats,
+};
 
 use crate::dispatcher::FileLimits;
 use crate::provisioning::{PrivateProvisioning, Provisioning};

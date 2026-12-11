@@ -105,8 +105,33 @@ not in the ledger and not in this contract. They are the deployment's, applied w
 yet. A task's total covers its sub-agents and replaces its calls, so a row cannot hold a sub-agent apart.
 
 The store reads a person's month cut by day, by kind, by conversation or by agent (`UsageLedger::breakdown`). Each cut adds up to the month.
-A task counts whole on the day of its latest event. A task that runs past midnight UTC therefore moves to the later day. The HTTP route for
-the breakdowns is a later change.
+A task counts whole on the day of its latest event. A task that runs past midnight UTC therefore moves to the later day.
+
+**The breakdown route** (`getMyUsageBreakdown`, ADR 0065 amended 2026-12-11). A person reads the same month cut one way at
+`GET /api/me/usage/breakdown?month=YYYY-MM&by=day|kind|conversation|agent&limit=N`. It follows `getMyUsage`: it is the caller's own data, it
+has no owner parameter, it asks for an identity and no role, and its answer is never cached (`Cache-Control: no-store`).
+
+| Query key | Meaning |
+|---|---|
+| `by` | Required. `day`, `kind`, `conversation` or `agent`. Any other word is a 400. |
+| `month` | `YYYY-MM`, UTC. The current month when absent. A malformed month is a 400. |
+| `limit` | Whole number from 1 to 200, 50 when absent. Any other number is a 400. |
+
+The answer is `{month, by, groups, more}`. `more` is true when groups beyond `limit` exist. Each group holds `tasks`, the token counts of
+`getMyUsage`'s client lines summed over every provider and model, `sandboxCommands`, `sandboxMilliseconds` and `unmeasuredTasks`. A task whose
+sandbox was not measured is counted in `unmeasuredTasks` and adds no time: not measured is not zero. The groups of any cut add up to the month
+of `getMyUsage`. A group names what it is a group of in one member, the one `by` names:
+
+| `by` | Member | Order of the groups |
+|---|---|---|
+| `day` | `day`: `YYYY-MM-DD`, UTC | oldest first |
+| `kind` | `kind`: one of the eight words above | the order of the list above |
+| `conversation` | `conversation`: `{id, title?}` | most tokens first, then by id |
+| `agent` | `agent`: the agent's id | most tokens first, then by id |
+
+The ledger keeps no title. For the conversation cut the orchestrator reads each `title` from the thread itself, and only from a thread that is
+the caller's own. The tasks of erased threads are **one** group with no `conversation` member and no other member: they have no thread and no
+title. A thread that cannot be read has an `id` and no `title`. No content is in an answer.
 
 ## Verified and unverified (2026-12-05, `urgency`)
 

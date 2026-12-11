@@ -53,6 +53,10 @@ impl Contract {
         orch_rpc::testing::conforms("MyUsage", instance);
     }
 
+    fn breakdown(&self, instance: &Value) {
+        orch_rpc::testing::conforms("MyUsageBreakdown", instance);
+    }
+
     fn problem(&self, instance: &Value) {
         orch_rpc::testing::conforms_problem(instance);
     }
@@ -212,6 +216,22 @@ impl Harness {
         body
     }
 
+    /// The breakdown for `path` as `token`, a 200 that fits the contract.
+    async fn breakdown(&self, path: &str, token: &str) -> Value {
+        let r = self.get(path, Some(token)).await;
+        assert_eq!(
+            r.status,
+            200,
+            "{path}: {}",
+            String::from_utf8_lossy(&r.body)
+        );
+        assert!(r.content_type.starts_with("application/json"));
+        assert_eq!(r.cache_control, "private, no-store");
+        let body = r.json();
+        self.contract.breakdown(&body);
+        body
+    }
+
     /// A 400 problem of the contract.
     async fn bad_request(&self, path: &str, token: &str) {
         let r = self.get(path, Some(token)).await;
@@ -230,8 +250,26 @@ impl Harness {
     }
 
     /// A thread of `owner` whose log holds `events`.
-    async fn thread(&self, owner: &str, events: Vec<NewEvent>) {
+    async fn thread(&self, owner: &str, events: Vec<NewEvent>) -> ThreadId {
+        self.titled(owner, "t", events).await
+    }
+
+    /// A thread of `owner` called `title`, whose log holds `events`.
+    async fn titled(&self, owner: &str, title: &str, events: Vec<NewEvent>) -> ThreadId {
+        self.in_state(owner, title, ThreadState::Working, events)
+            .await
+    }
+
+    /// A thread of `owner` called `title`, in `state`, whose log holds `events`.
+    async fn in_state(
+        &self,
+        owner: &str,
+        title: &str,
+        state: ThreadState,
+        events: Vec<NewEvent>,
+    ) -> ThreadId {
         let owner = UserId::new(owner);
+        let id = ThreadId(Uuid::now_v7());
         let mut all = vec![NewEvent {
             at: NOW.parse().unwrap(),
             actor: Actor::user(&owner),
@@ -242,9 +280,9 @@ impl Harness {
         self.store
             .create_thread(
                 NewThreadRecord {
-                    id: ThreadId(Uuid::now_v7()),
+                    id,
                     owner,
-                    title: "t".into(),
+                    title: title.into(),
                     description: None,
                     target: AgentTarget {
                         agent_id: AgentId::new("coder"),
@@ -256,7 +294,7 @@ impl Harness {
                     now: NOW.parse().unwrap(),
                 },
                 Commit {
-                    new_state: ThreadState::Working,
+                    new_state: state,
                     job: None,
                     events: all,
                     outbox: Vec::new(),
@@ -275,6 +313,7 @@ impl Harness {
             )
             .await
             .unwrap();
+        id
     }
 }
 
@@ -772,4 +811,257 @@ async fn a_person_whose_roles_grant_nothing_reads_their_own_usage() {
     .await;
     let body = h.usage("/api/me/usage", "roleless").await;
     assert_eq!(body["models"][0]["inputTokens"], 5);
+}
+
+// ---- the breakdown (`getMyUsageBreakdown`, ADR 0065 amended 2026-12-11) --------------------------
+
+/// Two threads of Alice, one of Bob, tasks on three days of October.
+async fn busy() -> (Harness, ThreadId, ThreadId) {
+    let h = Harness::start(priced()).await;
+    let first = h
+        .titled(
+            ALICE,
+            "Plan the move",
+            vec![
+                total(
+                    "2026-10-03T09:00:00Z",
+                    "t1",
+                    vec![line("glm-5.3", counts(100, 50))],
+                    None,
+                ),
+                total(
+                    "2026-10-04T09:00:00Z",
+                    "t2",
+                    vec![line("glm-5.3", counts(10, 5))],
+                    None,
+                ),
+            ],
+        )
+        .await;
+    let second = h
+        .titled(
+            ALICE,
+            "Fix the build",
+            vec![total(
+                "2026-10-04T10:00:00Z",
+                "t3",
+                vec![line("glm-5.3", counts(1000, 500))],
+                None,
+            )],
+        )
+        .await;
+    h.thread(
+        BOB,
+        vec![total(
+            "2026-10-03T09:00:00Z",
+            "t9",
+            vec![line("glm-5.3", counts(7, 7))],
+            None,
+        )],
+    )
+    .await;
+    (h, first, second)
+}
+
+#[tokio::test]
+async fn a_month_cut_by_day_is_the_callers_own_and_in_date_order() {
+    let (h, _, _) = busy().await;
+    let body = h
+        .breakdown("/api/me/usage/breakdown?month=2026-10&by=day", "alice")
+        .await;
+    assert_eq!(
+        body,
+        sparse!({
+            "month": "2026-10",
+            "by": "day",
+            "groups": [
+                {"day": "2026-10-03", "tasks": 1, "inputTokens": 100, "outputTokens": 50, "totalTokens": 150,
+                 "sandboxCommands": 0, "sandboxMilliseconds": 0, "unmeasuredTasks": 0},
+                {"day": "2026-10-04", "tasks": 2, "inputTokens": 1010, "outputTokens": 505, "totalTokens": 1515,
+                 "sandboxCommands": 0, "sandboxMilliseconds": 0, "unmeasuredTasks": 0},
+            ],
+            "more": false,
+        })
+    );
+}
+
+#[tokio::test]
+async fn the_conversation_cut_names_each_thread_by_the_title_the_thread_holds() {
+    let (h, first, second) = busy().await;
+    let body = h
+        .breakdown(
+            "/api/me/usage/breakdown?month=2026-10&by=conversation",
+            "alice",
+        )
+        .await;
+    let groups = body["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 2);
+    // most tokens first
+    assert_eq!(
+        groups[0]["conversation"],
+        json!({"id": second.0.to_string(), "title": "Fix the build"})
+    );
+    assert_eq!(
+        groups[1]["conversation"],
+        json!({"id": first.0.to_string(), "title": "Plan the move"})
+    );
+    assert_eq!(groups[1]["tasks"], 2);
+}
+
+#[tokio::test]
+async fn the_kind_and_agent_cuts_add_up_to_the_month() {
+    let (h, _, _) = busy().await;
+    let month = h.usage("/api/me/usage?month=2026-10", "alice").await;
+    for by in ["day", "kind", "conversation", "agent"] {
+        let body = h
+            .breakdown(
+                &format!("/api/me/usage/breakdown?month=2026-10&by={by}"),
+                "alice",
+            )
+            .await;
+        let groups = body["groups"].as_array().unwrap();
+        let tasks: u64 = groups.iter().map(|g| g["tasks"].as_u64().unwrap()).sum();
+        let tokens: u64 = groups
+            .iter()
+            .map(|g| g["totalTokens"].as_u64().unwrap())
+            .sum();
+        assert_eq!(tasks, month["tasks"].as_u64().unwrap(), "{by}");
+        assert_eq!(tokens, 1665, "{by}");
+    }
+    let kinds = h
+        .breakdown("/api/me/usage/breakdown?month=2026-10&by=kind", "alice")
+        .await;
+    assert_eq!(kinds["groups"][0]["kind"], "agent");
+    let agents = h
+        .breakdown("/api/me/usage/breakdown?month=2026-10&by=agent", "alice")
+        .await;
+    assert_eq!(agents["groups"][0]["agent"], "coder");
+}
+
+#[tokio::test]
+async fn a_limit_keeps_the_first_groups_and_says_there_are_more() {
+    let (h, _, second) = busy().await;
+    let body = h
+        .breakdown(
+            "/api/me/usage/breakdown?month=2026-10&by=conversation&limit=1",
+            "alice",
+        )
+        .await;
+    assert_eq!(body["groups"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        body["groups"][0]["conversation"]["id"],
+        second.0.to_string()
+    );
+    assert_eq!(body["more"], true);
+}
+
+#[tokio::test]
+async fn the_month_defaults_to_the_current_one_and_an_empty_month_has_no_groups() {
+    let (h, _, _) = busy().await;
+    let now = h
+        .breakdown("/api/me/usage/breakdown?by=kind", "alice")
+        .await;
+    assert_eq!(now["month"], "2026-10");
+    assert_eq!(now["groups"].as_array().unwrap().len(), 1);
+    let empty = h
+        .breakdown("/api/me/usage/breakdown?month=2026-01&by=kind", "alice")
+        .await;
+    assert_eq!(empty["groups"], json!([]));
+    assert_eq!(empty["more"], false);
+}
+
+#[tokio::test]
+async fn a_thread_of_another_person_is_in_no_cut_and_no_title_is_read_from_it() {
+    let (h, _, _) = busy().await;
+    let bob = h
+        .breakdown(
+            "/api/me/usage/breakdown?month=2026-10&by=conversation",
+            "bob",
+        )
+        .await;
+    let groups = bob["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0]["totalTokens"], 14);
+    assert_eq!(groups[0]["conversation"]["title"], "t");
+}
+
+#[tokio::test]
+async fn a_bad_cut_month_or_limit_is_a_400() {
+    let (h, _, _) = busy().await;
+    for bad in [
+        "by=year",
+        "by=",
+        "by=Day",
+        "month=2026-10",
+        "by=day&month=2026-13",
+        "by=day&limit=0",
+        "by=day&limit=-1",
+        "by=day&limit=many",
+        "by=day&limit=201",
+    ] {
+        h.bad_request(&format!("/api/me/usage/breakdown?{bad}"), "alice")
+            .await;
+    }
+}
+
+#[tokio::test]
+async fn the_breakdown_asks_for_a_credential_and_answers_a_person_with_no_role() {
+    let h = Harness::with_policy(priced(), Policy::deny_all()).await;
+    let path = "/api/me/usage/breakdown?by=day";
+    assert_eq!(h.get(path, None).await.status, 401);
+    assert_eq!(h.get(path, Some("not-a-token")).await.status, 401);
+    let body = h.breakdown(path, "roleless").await;
+    assert_eq!(body["groups"], json!([]));
+}
+
+#[tokio::test]
+async fn an_erased_thread_is_one_group_that_names_no_thread() {
+    let (h, _, second) = busy().await;
+    let first = h
+        .in_state(
+            ALICE,
+            "Done",
+            ThreadState::Done,
+            vec![
+                total(
+                    "2026-10-05T09:00:00Z",
+                    "d1",
+                    vec![line("glm-5.3", counts(100, 50))],
+                    None,
+                ),
+                total(
+                    "2026-10-06T09:00:00Z",
+                    "d2",
+                    vec![line("glm-5.3", counts(10, 5))],
+                    None,
+                ),
+            ],
+        )
+        .await;
+    let erased = h
+        .client
+        .delete(format!("{}/api/threads/{}", h.base, first.0))
+        .bearer_auth("alice")
+        .send()
+        .await
+        .unwrap();
+    assert!(erased.status().is_success(), "{}", erased.status());
+    let body = h
+        .breakdown(
+            "/api/me/usage/breakdown?month=2026-10&by=conversation",
+            "alice",
+        )
+        .await;
+    let groups = body["groups"].as_array().unwrap();
+    // the live threads and the one group of the erased thread
+    assert_eq!(groups.len(), 3);
+    assert_eq!(groups[0]["conversation"]["id"], second.0.to_string());
+    // the erased thread's two tasks: no thread, no title
+    let erased: Vec<_> = groups
+        .iter()
+        .filter(|group| group.get("conversation").is_none())
+        .collect();
+    assert_eq!(erased.len(), 1);
+    assert_eq!(erased[0]["tasks"], 2);
+    assert_eq!(erased[0]["totalTokens"], 165);
 }

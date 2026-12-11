@@ -7,6 +7,10 @@
 //! caller's threads and nobody else's, ADR 0039). Like `GET /api/me` it asks only for an identity: a
 //! person whose roles grant nothing reads their own usage too.
 //!
+//! `GET /api/me/usage/breakdown?month=YYYY-MM&by=day|kind|conversation|agent&limit=N` is the same
+//! month cut one way (ADR 0065, amended 2026-12-11): the same rules, no owner parameter, and the
+//! title of a conversation read from the thread itself, never from the ledger.
+//!
 //! The pricing is `orch_core::price_month` (integers, no floating point); this module only writes the
 //! answer: every amount is a **string with exactly six decimals**, never a JSON number.
 
@@ -15,9 +19,10 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
+use orch_app::{DEFAULT_USAGE_BREAKDOWN_LIMIT, MAX_USAGE_BREAKDOWN_LIMIT, UsageBreakdownView};
 use orch_core::{
     ClientKind, ClientUsage, LinePrice, ModelKey, ModelTokens, PricedMonth, SandboxShape,
-    TokenCounts, UnmeasuredSandbox, UsageMonth,
+    TokenCounts, UnmeasuredSandbox, UsageBy, UsageGroup, UsageGroupKey, UsageMonth,
 };
 use orch_ports::{Ports, Principal};
 use serde::{Deserialize, Serialize};
@@ -52,6 +57,137 @@ pub(crate) async fn my_usage<P: Ports>(
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(response)
+}
+
+/// The query of `GET /api/me/usage/breakdown`: `month`, `by` (required) and `limit`, and nothing else.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BreakdownQuery {
+    month: Option<String>,
+    by: Option<String>,
+    limit: Option<i64>,
+}
+
+/// `GET /api/me/usage/breakdown`.
+pub(crate) async fn my_usage_breakdown<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    ApiQuery(query): ApiQuery<BreakdownQuery>,
+) -> Result<Response, ApiError> {
+    let month = query
+        .month
+        .map(|text| text.parse::<UsageMonth>())
+        .transpose()
+        .map_err(|_| Problem::bad_request("month must be written YYYY-MM, such as 2026-10"))?;
+    let by = query
+        .by
+        .as_deref()
+        .and_then(UsageBy::from_word)
+        .ok_or_else(|| Problem::bad_request("by must be day, kind, conversation or agent"))?;
+    let limit = query
+        .limit
+        .map(|limit| {
+            u32::try_from(limit)
+                .ok()
+                .filter(|limit| (1..=MAX_USAGE_BREAKDOWN_LIMIT).contains(limit))
+                .ok_or_else(|| {
+                    Problem::bad_request(format!(
+                        "limit must be a whole number from 1 to {MAX_USAGE_BREAKDOWN_LIMIT} \
+                     ({DEFAULT_USAGE_BREAKDOWN_LIMIT} when absent)"
+                    ))
+                })
+        })
+        .transpose()?;
+    let view = state
+        .app
+        .usage_breakdown(&principal.user, month, by, limit)
+        .await?;
+    let mut response = Json(MyUsageBreakdown::of(&view)).into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
+}
+
+/// Contract `MyUsageBreakdown`.
+#[derive(Serialize)]
+struct MyUsageBreakdown<'a> {
+    month: String,
+    by: &'static str,
+    groups: Vec<GroupLine<'a>>,
+    more: bool,
+}
+
+/// Contract `UsageGroup`: the member `by` names is set, the others are absent. The tasks of erased
+/// threads set none.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GroupLine<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    day: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    conversation: Option<ConversationLine<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agent: Option<&'a str>,
+    tasks: u64,
+    #[serde(flatten)]
+    tokens: &'a TokenCounts,
+    sandbox_commands: u64,
+    sandbox_milliseconds: u64,
+    unmeasured_tasks: u64,
+}
+
+/// Contract `UsageConversation`.
+#[derive(Serialize)]
+struct ConversationLine<'a> {
+    id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<&'a str>,
+}
+
+impl<'a> MyUsageBreakdown<'a> {
+    fn of(view: &'a UsageBreakdownView) -> Self {
+        let breakdown = &view.breakdown;
+        MyUsageBreakdown {
+            month: breakdown.month.to_string(),
+            by: breakdown.by.as_str(),
+            groups: breakdown
+                .groups
+                .iter()
+                .map(|group| group_line(group, view))
+                .collect(),
+            more: breakdown.more,
+        }
+    }
+}
+
+fn group_line<'a>(group: &'a UsageGroup, view: &'a UsageBreakdownView) -> GroupLine<'a> {
+    let mut line = GroupLine {
+        day: None,
+        kind: None,
+        conversation: None,
+        agent: None,
+        tasks: group.tasks,
+        tokens: &group.tokens,
+        sandbox_commands: group.sandbox_commands,
+        sandbox_milliseconds: group.sandbox_milliseconds,
+        unmeasured_tasks: group.unmeasured_tasks,
+    };
+    match &group.key {
+        UsageGroupKey::Day(day) => line.day = Some(day.to_string()),
+        UsageGroupKey::Kind(kind) => line.kind = Some(kind.as_str()),
+        UsageGroupKey::Conversation(Some(id)) => {
+            line.conversation = Some(ConversationLine {
+                id: id.0.to_string(),
+                title: view.titles.get(id).map(String::as_str),
+            });
+        }
+        UsageGroupKey::Conversation(None) => {}
+        UsageGroupKey::Agent(agent) => line.agent = Some(agent),
+    }
+    line
 }
 
 /// Contract `MyUsage`.
