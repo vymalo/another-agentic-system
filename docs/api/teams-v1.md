@@ -77,4 +77,6 @@ The web's **My teams** page (in the account menu, at `/teams`) lists a person's 
 
 It also makes and edits a preset in a form, offered when `getConfig` has `teams`, whose constants the form shows. The form has every field of a preset. Each member has an agent, name, role, release and history. The rest are the lead, charter, approval, pause rules, cap, history budget and summary. It checks only that a number is a whole number. Every other refusal is the server's, shown beside the field its `at` names. A save is `POST`, or `PUT` at the revision the form was opened at. A 409 `stale_revision` keeps what was typed and offers the current version; it is never sent again with a newer revision.
 
+The web's mock server (`web/mock/teams.ts`) holds the same rules and serves `teams` in `getConfig`. A test sets it with `POST /__mock/teams`, and `web/e2e/team.spec.ts` runs the page against it.
+
 The picker at a new chat is not built yet.
