@@ -5,7 +5,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { InlineStatus, LoadingStatus } from "@/components/inline-status";
 import { Button } from "@/components/ui/button";
+import { UsageBreakdown } from "@/features/me/components/usage-breakdown";
 import { useMyUsage } from "@/features/me/hooks/use-my-usage";
+import type { UsageCut } from "@/features/me/hooks/use-my-usage-breakdown";
+import { duration, n, plural } from "@/features/me/lib/format";
 import { currentMonth, monthLabel, nextMonth, previousMonth } from "@/features/me/lib/month";
 import { readAnswer } from "@/features/me/lib/usage-answer";
 import { openSignIn } from "@/lib/api/session";
@@ -17,22 +20,6 @@ import type { ApiMyUsage, ApiUsageModelLine, ApiUsageSandboxLine } from "@/lib/a
  * is never parsed into a number, so nothing is rounded or lost. A total that is not complete is "at least", and the page
  * names what it leaves out.
  */
-
-const number = new Intl.NumberFormat("en-US");
-const n = (v: number) => number.format(v);
-const plural = (count: number, one: string, many = `${one}s`) =>
-  `${n(count)} ${count === 1 ? one : many}`;
-
-/** Milliseconds as the two largest units that matter: `1 h 12 min`, `3 min 20 s`, `45 s`, `850 ms`. */
-function duration(ms: number): string {
-  if (ms < 1000) return `${n(ms)} ms`;
-  const s = Math.round(ms / 1000);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  if (h > 0) return `${n(h)} h ${m} min`;
-  if (m > 0) return `${m} min ${s % 60} s`;
-  return `${s} s`;
-}
 
 const trimmed = (v: number) => String(Number(v.toFixed(2)));
 
@@ -289,7 +276,17 @@ function SandboxTable({
   );
 }
 
-function Month({ usage, partial }: { usage: ApiMyUsage; partial: boolean }) {
+function Month({
+  usage,
+  partial,
+  cut,
+  onCut,
+}: {
+  usage: ApiMyUsage;
+  partial: boolean;
+  cut: UsageCut;
+  onCut: (cut: UsageCut) => void;
+}) {
   return (
     <div className="flex flex-col gap-6">
       {partial ? (
@@ -311,6 +308,7 @@ function Month({ usage, partial }: { usage: ApiMyUsage; partial: boolean }) {
         </h2>
         <SandboxTable lines={usage.sandbox} currency={usage.currency} />
       </section>
+      <UsageBreakdown month={usage.month} cut={cut} onCut={onCut} />
     </div>
   );
 }
@@ -324,6 +322,8 @@ function Month({ usage, partial }: { usage: ApiMyUsage; partial: boolean }) {
 export function UsagePage() {
   const now = currentMonth();
   const [month, setMonth] = useState(now);
+  // the cut of the breakdown stays when the month moves
+  const [cut, setCut] = useState<UsageCut>("conversation");
   const read = useMyUsage(month);
   const before = previousMonth(month);
   const after = nextMonth(month);
@@ -377,7 +377,9 @@ export function UsagePage() {
         <p className="text-xs text-muted-foreground">Months are UTC calendar months.</p>
       </header>
       {read.status === "loading" || stale ? <LoadingStatus>Loading usage</LoadingStatus> : null}
-      {answer !== null && !stale ? <Month usage={answer.usage} partial={answer.partial} /> : null}
+      {answer !== null && !stale ? (
+        <Month usage={answer.usage} partial={answer.partial} cut={cut} onCut={setCut} />
+      ) : null}
       {read.status === "ready" && answer === null ? (
         <InlineStatus
           tone="error"

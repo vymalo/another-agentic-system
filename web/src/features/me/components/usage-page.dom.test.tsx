@@ -22,6 +22,11 @@ vi.mock("@/features/me/hooks/use-my-usage", () => ({
   },
 }));
 
+// the breakdown has its own tests (usage-breakdown.dom.test.tsx): here it only has to be on the page, under the month
+vi.mock("@/features/me/hooks/use-my-usage-breakdown", () => ({
+  useMyUsageBreakdown: () => ({ status: "loading", reload: vi.fn() }),
+}));
+
 const session = vi.hoisted(() => ({ openSignIn: vi.fn(() => "popup" as const) }));
 vi.mock("@/lib/api/session", () => ({ openSignIn: session.openSignIn }));
 
