@@ -73,4 +73,8 @@ A `revision` is a number of one sequence, **never given twice**, a delete includ
 
 ## The web
 
-The web's **My teams** page (in the account menu, at `/teams`) lists a person's presets with their title, name, lead and member count. It deletes one after a confirmation, at the revision it read. The editor and the picker at a new chat are not built yet.
+The web's **My teams** page (in the account menu, at `/teams`) lists a person's presets with their title, name, lead and member count. It deletes one after a confirmation, at the revision it read.
+
+It also makes and edits a preset in a form, offered when `getConfig` has `teams`, whose constants the form shows. The form has the title, name, members (agent, name, role, release and history), lead, charter, approval, pause rules, the cap, the history budget and the summary. It checks only that a number is a whole number. Every other refusal is the server's, shown beside the field its `at` names. A save is `POST`, or `PUT` at the revision the form was opened at. A 409 `stale_revision` keeps what was typed and offers the current version; it is never sent again with a newer revision.
+
+The picker at a new chat is not built yet.

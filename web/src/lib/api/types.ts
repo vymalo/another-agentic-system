@@ -140,6 +140,9 @@ export type ApiCreateSchedule = Absent<M.CreateScheduleRequest>;
 /** A person's team presets (ADR 0074, docs/api/teams-v1.md): a saved team, and the summary the list gives. */
 export type ApiTeamSummary = Absent<M.TeamSummary>;
 export type ApiTeamList = Absent<M.TeamList>;
+export type ApiTeam = Absent<M.Team>;
+export type ApiTeamInput = Absent<M.TeamInput>;
+export type ApiTeamMember = Absent<M.TeamMember>;
 /** `searchThreads` (ADR 0068, docs/api/thread-search-v1.md): a person's own threads found by their words. */
 export type ApiThreadSearchPage = Absent<M.ThreadSearchPage>;
 export type ApiThreadHit = Absent<M.ThreadHit>;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, problemMessage } from "@/lib/api/client";
-import type { ApiTeamSummary } from "@/lib/api/types";
+import type { ApiTeam, ApiTeamInput, ApiTeamSummary } from "@/lib/api/types";
+import { type Context, type Failure, failureOf, readFailureOf } from "../lib/editor";
 import { deleteFailure, type Problem } from "../lib/teams";
 
 /*
@@ -30,20 +31,46 @@ export type TeamsState =
   | { status: "error"; message: string };
 
 export type DeleteResult = { ok: true } | { ok: false; message: string };
+export type WriteResult = { ok: true; value: ApiTeam } | { ok: false; failure: Failure };
+export type ReadResult =
+  | { ok: true; value: ApiTeam }
+  | { ok: false; failure: { message: string; reread: boolean; gone: boolean } };
+
+const summaryOf = (t: ApiTeam): ApiTeamSummary => ({
+  id: t.id,
+  name: t.name,
+  title: t.title,
+  lead: t.lead,
+  memberCount: t.members.length,
+  revision: t.revision,
+  updatedAt: t.updatedAt,
+});
 
 export type TeamsView = {
   state: TeamsState;
   reload: () => void;
   /** A preset that is already gone is deleted. Only if it is still at `revision`. */
   remove: (team: ApiTeamSummary) => Promise<DeleteResult>;
+  /** The whole preset (`getTeam`), which the editor opens on. */
+  get: (id: string) => Promise<ReadResult>;
+  /** `createTeam`: the server's refusals are said in words, with where they point. */
+  create: (input: ApiTeamInput, ctx: Context) => Promise<WriteResult>;
+  /** `replaceTeam` at `revision`, the one the form was opened at. A stale one is refused, never overwritten. */
+  replace: (
+    id: string,
+    revision: string,
+    input: ApiTeamInput,
+    ctx: Context,
+  ) => Promise<WriteResult>;
 };
 
-const problemOf = (error: unknown, status: number): Problem => {
-  const e = (error ?? {}) as { code?: unknown; detail?: unknown };
+const problemOf = (error: unknown, status: number): Problem & { at?: string } => {
+  const e = (error ?? {}) as { code?: unknown; detail?: unknown; at?: unknown };
   return {
     status,
     ...(typeof e.code === "string" ? { code: e.code } : {}),
     ...(typeof e.detail === "string" ? { detail: e.detail } : {}),
+    ...(typeof e.at === "string" ? { at: e.at } : {}),
   };
 };
 
@@ -147,5 +174,74 @@ export function useTeams(): TeamsView {
     [load],
   );
 
-  return { state, reload: load, remove };
+  /** A write answers with the preset as it is now, which replaces its row. */
+  const put = useCallback((team: ApiTeam) => {
+    // a read that began before this write may carry what it changed: it is dropped when it answers
+    settled.current = ++asked.current;
+    const row = summaryOf(team);
+    setState((s) => {
+      if (s.status !== "ready") return s;
+      const known = s.items.some((x) => x.id === row.id);
+      const items = known
+        ? s.items.map((x) => (x.id === row.id ? row : x))
+        : [...s.items, row].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      return { ...s, items, held: known ? s.held : s.held + 1 };
+    });
+  }, []);
+
+  const failedWrite = useCallback(
+    (problem: Problem, ctx: Context): { ok: false; failure: Failure } => {
+      const failure = failureOf(problem, ctx);
+      if (failure.reread) load();
+      return { ok: false, failure };
+    },
+    [load],
+  );
+
+  const get = useCallback<TeamsView["get"]>(async (id) => {
+    try {
+      const { data, response } = await api.getTeam({ teamId: id });
+      if (data) return { ok: true, value: data };
+      return { ok: false, failure: readFailureOf({ status: response.status }) };
+    } catch {
+      return { ok: false, failure: readFailureOf({ status: 0 }) };
+    }
+  }, []);
+
+  const create = useCallback<TeamsView["create"]>(
+    async (input, ctx) => {
+      try {
+        const { data, error, response } = await api.createTeam({ body: input as never });
+        if (data) {
+          put(data);
+          return { ok: true, value: data };
+        }
+        return failedWrite(problemOf(error, response.status), ctx);
+      } catch {
+        return failedWrite({ status: 0 }, ctx);
+      }
+    },
+    [failedWrite, put],
+  );
+
+  const replace = useCallback<TeamsView["replace"]>(
+    async (id, revision, input, ctx) => {
+      try {
+        const { data, error, response } = await api.replaceTeam({
+          teamId: id,
+          body: { ...input, revision } as never,
+        });
+        if (data) {
+          put(data);
+          return { ok: true, value: data };
+        }
+        return failedWrite(problemOf(error, response.status), ctx);
+      } catch {
+        return failedWrite({ status: 0 }, ctx);
+      }
+    },
+    [failedWrite, put],
+  );
+
+  return { state, reload: load, remove, get, create, replace };
 }
