@@ -54,10 +54,14 @@ CMD ["sh", "-c", "pnpm gen:api && pnpm screens"]
 
 # The Caddy binary, built here and not taken from the image: Caddy 2.11.9 (the newest 2.x, 2026-11-16) still links
 # golang.org/x/net v0.60.0, which has the fixable HIGH CVE-2026-78661 (fixed in v0.62.0), so the module is replaced by
-# v0.62.0 with xcaddy. Drop the `--replace` when a Caddy release carries x/net v0.62.0 or later. The builder image is the
-# same release as the runtime's, by tag and digest.
+# v0.62.0 with xcaddy. Drop the `--replace` when a Caddy release carries x/net v0.62.0 or later. It also links
+# github.com/klauspost/compress v1.20.1, which has the fixable HIGH CVE-2026-116591 (zstd denial of service, fixed in
+# v1.20.2; found by Trivy on 2026-12-11), so that module is replaced by v1.20.5, the newest v1.20 patch. Drop that
+# `--replace` too once a Caddy release carries v1.20.2 or later. The builder image is the same release as the runtime's,
+# by tag and digest.
 FROM caddy:2.11.9-builder-alpine@sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac305ee41e11405873e5931f37 AS caddy
-RUN xcaddy build v2.11.9 --replace golang.org/x/net=golang.org/x/net@v0.62.0 --output /usr/bin/caddy
+RUN xcaddy build v2.11.9 --replace golang.org/x/net=golang.org/x/net@v0.62.0 \
+    --replace github.com/klauspost/compress=github.com/klauspost/compress@v1.20.5 --output /usr/bin/caddy
 
 # The runtime is Caddy serving the export (web/Caddyfile): no Node, no node_modules. The same Caddy release as the chart's edge,
 # pinned by tag and digest, with the `caddy` binary of the stage above and the Alpine packages upgraded (busybox, libcrypto3,
