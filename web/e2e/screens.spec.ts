@@ -1377,14 +1377,50 @@ for (const scheme of ["light", "dark"] as const) {
     });
 
     // last: its thread is one more row in the list of the screens after it (only sharing's, which makes its own)
-    test("usage: the token ring beside Send, amber, and its details", async ({ page }) => {
+    test("usage: the token ring beside Send, amber, and its details", async ({ page, context }) => {
+      // the details also say what the conversation used this month: a session of its own is answered with the month's cuts
+      const session = `screens-ring-${uuidv7()}`;
+      await context.addCookies([
+        { name: "mock-registry", value: session, url: "http://127.0.0.1:3000" },
+      ]);
       // `Summarize …`: the agent's last call fills 82 % of the window; a sub-agent and an asked agent spent too
       await startThread(page, "Summarize the release notes for the next version");
       await expect(badge(page)).toHaveText("Done", { timeout: 20_000 });
+      const id = new URL(page.url()).pathname.split("/").pop() ?? "";
+      const month = (by: string, groups: unknown[]) => ({ month: "x", by, groups, more: false });
+      const line = {
+        tasks: 1,
+        inputTokens: 0,
+        outputTokens: 0,
+        sandboxCommands: 0,
+        sandboxMilliseconds: 0,
+        unmeasuredTasks: 0,
+      };
+      const cuts = await fetch(`${MOCK_URL}/__mock/my-usage-breakdown?session=${session}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conversation: month("conversation", [
+            {
+              ...line,
+              conversation: { id, title: "Release notes" },
+              tasks: 3,
+              inputTokens: 96_000,
+              outputTokens: 24_000,
+              totalTokens: 120_000,
+              sandboxCommands: 14,
+              sandboxMilliseconds: 252_000,
+            },
+          ]),
+          kind: month("kind", [{ ...line, kind: "agent", totalTokens: 1_000_000 }]),
+        }),
+      });
+      expect(cuts.status).toBe(204);
       const ring = page.getByRole("button", { name: /^Token usage:/ });
       await expect(ring).toHaveAttribute("data-level", "warn");
       await ring.click();
       await expect(page.getByRole("dialog", { name: "Token usage" })).toBeVisible();
+      await expect(page.getByText("12 % of your tokens this month")).toBeVisible();
       await animationsDone(page);
       await shot(page, "usage-ring");
       await page.keyboard.press("Escape");

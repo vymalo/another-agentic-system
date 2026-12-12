@@ -35,7 +35,7 @@ An agent that does not list the extension reports nothing, and the screen shows 
 |---|---|
 | **Agent** | Lists the extension. When a request activated it: after every completed model call, one **call report**; when the task ends, its **totals** in the task's metadata, with the **sandbox** its commands used when it ran any in an environment. Nothing when not activated. |
 | **Orchestrator** | Activates it only when the live card lists it. Logs each valid call report once (`model_usage`), attributes it to the agent or to the sub-agent step it names, logs the task's totals when it ends (`model_usage_total`, with the `sandbox` when it is valid), and projects both to AG-UI. Drops an invalid report and counts it; drops an invalid `sandbox` alone and counts it, keeping the totals beside it; never fails a task over one. |
-| **Screen** | A ring: how full the context of the agent's **latest** call is (`inputTokens / contextWindow`), and on demand the thread's totals per model, the agent and each sub-agent apart. |
+| **Screen** | A ring: how full the context of the agent's **latest** call is (`inputTokens / contextWindow`), and on demand the thread's totals per model, the agent and each sub-agent apart, then what the conversation used this month and its share of the month ([usage in the conversation](usage-v1/6-the-conversations-month.md)). |
 
 ## The flow
 
