@@ -1,9 +1,11 @@
 //! The `CloudAgents` port: a person's own cloud agents on the platform (ADR 0131). Create, list and
 //! delete, each for one owner and never another.
 //!
-//! **The platform is the record.** An implementation keeps the form in the agent it makes, so a list
-//! reads back the kind, the title, the description and the tool servers. The orchestrator keeps no
-//! copy.
+//! **The platform keeps the running agent; the orchestrator keeps a row.** An implementation keeps the
+//! form in the agent it makes, so a list reads back the kind, the title, the description and the tool
+//! servers. The orchestrator also keeps one row per agent in its own table `cloud_agents`
+//! ([`CloudAgentStore`](crate::CloudAgentStore), ADR 0131, decision 3), so a row with no platform agent
+//! is listed as `failed` and the person can delete it. The orchestrator never counts the agents.
 //!
 //! **The platform counts.** A create carries the person's limit when the deployment has one, and the
 //! implementation refuses at that limit with [`CloudAgentsError::Limit`]. Without a limit it sends none;
