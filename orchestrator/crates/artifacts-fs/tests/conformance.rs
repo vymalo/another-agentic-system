@@ -47,6 +47,15 @@ impl ArtifactStore for Held {
         self.store.delete_prefix(thread).await
     }
 
+    async fn list_older(
+        &self,
+        before: jiff::Timestamp,
+        after: Option<ArtifactKey>,
+        limit: u32,
+    ) -> Result<Vec<orch_ports::ArtifactListing>, ArtifactError> {
+        self.store.list_older(before, after, limit).await
+    }
+
     // the calls of ADR 0058 are forwarded too, so that the directory's own answer is what is tested
     // and not the defaults of this wrapper
 

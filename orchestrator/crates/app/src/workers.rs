@@ -5,7 +5,8 @@ use async_trait::async_trait;
 use orch_core::{ThreadId, Timestamp, UserId, report};
 use orch_ports::Ports;
 use orch_workers::{
-    FilePurge, FileSweep, IdleRefusal, IdleSweep, InboxSweep, ScheduleFirer, UsageSweep,
+    FilePurge, FileSweep, IdleRefusal, IdleSweep, InboxSweep, OrphanSweep, ScheduleFirer,
+    UsageSweep,
 };
 
 use crate::{App, AppError};
@@ -70,6 +71,18 @@ impl<P: Ports> FileSweep for App<P> {
 
     fn files_retention_days(&self) -> Option<u32> {
         self.retention().files_days
+    }
+}
+
+impl<P: Ports> OrphanSweep for App<P> {
+    type Ports = P;
+
+    fn ports(&self) -> &P {
+        App::ports(self)
+    }
+
+    fn orphan_files_retention_days(&self) -> Option<u32> {
+        self.retention().orphan_files_days
     }
 }
 

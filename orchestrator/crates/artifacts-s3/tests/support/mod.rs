@@ -310,6 +310,11 @@ async fn handle(State(stub): State<Stub>, request: Request) -> Response {
             let Some(object) = stub.object(&source) else {
                 return xml(StatusCode::NOT_FOUND, "NoSuchKey");
             };
+            // a copy is a new object: S3 gives it the time of the copy, not of its source
+            let object = Object {
+                modified: http_date_now(),
+                ..object
+            };
             stub.objects.with(|state| state.insert(key, object));
             Response::builder()
                 .status(StatusCode::OK)
@@ -470,7 +475,10 @@ fn list(stub: &Stub, query: &str) -> Response {
         })
     };
     let prefix = param("prefix").unwrap_or_default();
-    let after = param("continuation-token").unwrap_or_default();
+    // a page continues after the token, a listing starts after `start-after`: the later of the two
+    let after = param("continuation-token")
+        .unwrap_or_default()
+        .max(param("start-after").unwrap_or_default());
     let keys: Vec<String> = stub
         .keys()
         .into_iter()
@@ -489,9 +497,22 @@ fn list(stub: &Stub, query: &str) -> Response {
         ));
     }
     for key in page {
-        let size = stub.object(key).map_or(0, |o| o.body.len());
+        let object = stub.object(key);
+        let size = object.as_ref().map_or(0, |o| o.body.len());
+        // S3 lists the time as ISO 8601; the object's own, as it was put
+        let modified = object
+            .and_then(|o| jiff::fmt::rfc2822::parse(&o.modified).ok())
+            .map_or_else(
+                || "2025-01-01T00:00:00.000Z".to_owned(),
+                |zoned| {
+                    zoned
+                        .timestamp()
+                        .strftime("%Y-%m-%dT%H:%M:%S.000Z")
+                        .to_string()
+                },
+            );
         body.push_str(&format!(
-            "<Contents><Key>{key}</Key><LastModified>2025-01-01T00:00:00.000Z</LastModified>\
+            "<Contents><Key>{key}</Key><LastModified>{modified}</LastModified>\
              <ETag>\"d41d8cd98f00b204e9800998ecf8427e\"</ETag><Size>{size}</Size></Contents>"
         ));
     }
