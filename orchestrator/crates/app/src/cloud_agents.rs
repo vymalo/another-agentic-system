@@ -21,7 +21,7 @@
 //! erases the provisioner, and the application holds the service in
 //! [`AppConfig`](crate::AppConfig).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
@@ -163,6 +163,54 @@ impl From<CloudAgentRefusal> for AppError {
     }
 }
 
+/// A cloud agent as its owner sees it: what the list shows, with the instructions and the model, so
+/// that an edit opens from the entry. The list is the owner's alone, so this exposes nothing new.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CloudAgentView {
+    /// Its id, which is its name on the platform.
+    pub id: CloudAgentId,
+    /// Its kind.
+    pub kind: CloudAgentKind,
+    /// The title it is listed with.
+    pub title: String,
+    /// What it does, in one line.
+    pub description: String,
+    /// Its instructions, Markdown.
+    pub instructions: String,
+    /// The id of its model.
+    pub model: String,
+    /// The ids of the tool servers it has on every new thread.
+    pub tool_servers: BTreeSet<String>,
+    /// Where it is.
+    pub state: CloudAgentState,
+}
+
+impl CloudAgentView {
+    fn of(id: CloudAgentId, form: &CloudAgentForm, state: CloudAgentState) -> Self {
+        CloudAgentView {
+            id,
+            kind: form.kind,
+            title: form.title.clone(),
+            description: form.description.clone(),
+            instructions: form.instructions.clone(),
+            model: form.model.clone(),
+            tool_servers: form.tool_servers.clone(),
+            state,
+        }
+    }
+}
+
+impl fmt::Debug for CloudAgentView {
+    /// The id, the kind and the state; never the person's text.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CloudAgentView")
+            .field("id", &self.id)
+            .field("kind", &self.kind)
+            .field("state", &self.state)
+            .finish_non_exhaustive()
+    }
+}
+
 /// The service behind the three procedures. Cheap to clone.
 #[derive(Clone)]
 pub struct CloudAgentService {
@@ -182,12 +230,12 @@ trait Erased: Send + Sync {
         stamp: Option<&'a str>,
         form: &'a CloudAgentForm,
         draw: CloudAgentDraw,
-    ) -> BoxFuture<'a, Result<CloudAgentRecord, AppError>>;
+    ) -> BoxFuture<'a, Result<CloudAgentView, AppError>>;
 
     fn list<'a>(
         &'a self,
         who: &'a Principal,
-    ) -> BoxFuture<'a, Result<Vec<CloudAgentRecord>, AppError>>;
+    ) -> BoxFuture<'a, Result<Vec<CloudAgentView>, AppError>>;
 
     fn delete<'a>(&'a self, who: &'a Principal, id: &'a str)
     -> BoxFuture<'a, Result<(), AppError>>;
@@ -197,7 +245,7 @@ trait Erased: Send + Sync {
         who: &'a Principal,
         id: &'a str,
         form: &'a CloudAgentForm,
-    ) -> BoxFuture<'a, Result<CloudAgentRecord, AppError>>;
+    ) -> BoxFuture<'a, Result<CloudAgentView, AppError>>;
 
     fn offer(&self) -> CloudAgentOfferView;
 }
@@ -248,7 +296,7 @@ impl CloudAgentService {
         stamp: Option<&str>,
         form: &CloudAgentForm,
         draw: CloudAgentDraw,
-    ) -> Result<CloudAgentRecord, AppError> {
+    ) -> Result<CloudAgentView, AppError> {
         self.inner.create(who, stamp, form, draw).await
     }
 
@@ -256,7 +304,7 @@ impl CloudAgentService {
     ///
     /// # Errors
     /// As [`create`](Self::create).
-    pub async fn list(&self, who: &Principal) -> Result<Vec<CloudAgentRecord>, AppError> {
+    pub async fn list(&self, who: &Principal) -> Result<Vec<CloudAgentView>, AppError> {
         self.inner.list(who).await
     }
 
@@ -271,7 +319,7 @@ impl CloudAgentService {
         who: &Principal,
         id: &str,
         form: &CloudAgentForm,
-    ) -> Result<CloudAgentRecord, AppError> {
+    ) -> Result<CloudAgentView, AppError> {
         self.inner.update(who, id, form).await
     }
 
@@ -358,7 +406,7 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
         stamp: Option<&str>,
         form: &CloudAgentForm,
         draw: CloudAgentDraw,
-    ) -> Result<CloudAgentRecord, AppError> {
+    ) -> Result<CloudAgentView, AppError> {
         check_form(form, &self.settings.offer).map_err(CloudAgentRefusal::Invalid)?;
         let owner = Provisioning::owner_of(&who.user);
         let account = AccountId::of_user(&who.user).map_err(|_| AppError::Provisioning {
@@ -399,7 +447,7 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
             .create(&owner, &account, &id, form, limit)
             .await
         {
-            Ok(record) => Ok(record),
+            Ok(record) => Ok(CloudAgentView::of(id, form, record.state)),
             Err(error) => {
                 // Nothing is on the platform: the row goes, so the person is not left with a `failed`
                 // agent they never saw.
@@ -419,7 +467,7 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
         }
     }
 
-    async fn list(&self, who: &Principal) -> Result<Vec<CloudAgentRecord>, AppError> {
+    async fn list(&self, who: &Principal) -> Result<Vec<CloudAgentView>, AppError> {
         let owner = Provisioning::owner_of(&who.user);
         let rows = self.store.list(&who.user).await.map_err(store_error)?;
         if rows.is_empty() {
@@ -436,12 +484,13 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
         Ok(rows
             .into_iter()
             .map(|row| {
-                platform.remove(&row.id).unwrap_or_else(|| {
-                    // No agent on the platform for this row: the person can delete it.
-                    let mut record = CloudAgentRecord::starting(row.id.clone(), &row.form);
-                    record.state = CloudAgentState::Failed;
-                    record
-                })
+                // The text is the row's (the platform's list holds no instructions and no model); the
+                // state is the platform's. No agent there for this row: it is `failed`, and the person
+                // can delete it.
+                let state = platform
+                    .remove(&row.id)
+                    .map_or(CloudAgentState::Failed, |record| record.state);
+                CloudAgentView::of(row.id, &row.form, state)
             })
             .collect())
     }
@@ -481,7 +530,7 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
         who: &Principal,
         id: &str,
         form: &CloudAgentForm,
-    ) -> Result<CloudAgentRecord, AppError> {
+    ) -> Result<CloudAgentView, AppError> {
         let owner = Provisioning::owner_of(&who.user);
         let id = CloudAgentId::parse(id)
             .ok()
@@ -506,17 +555,16 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
             }])
             .into());
         }
-        let record = match self.platform.update(&owner, &id, form).await {
-            Ok(record) => record,
+        let state = match self.platform.update(&owner, &id, form).await {
+            Ok(record) => record.state,
             Err(error) => return Err(platform_error(error)),
         };
-        // The platform has the new form; the row follows. A row that fails to follow is repaired by the
-        // person's next update, and the platform is the truth the list reads.
+        // The platform has the new form; the row follows, and the list reads the row.
         self.store
             .update(&who.user, &id, form)
             .await
             .map_err(store_error)?;
-        Ok(record)
+        Ok(CloudAgentView::of(id, form, state))
     }
 
     fn offer(&self) -> CloudAgentOfferView {
@@ -560,14 +608,14 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Erased for Service<S, C,
         stamp: Option<&'a str>,
         form: &'a CloudAgentForm,
         draw: CloudAgentDraw,
-    ) -> BoxFuture<'a, Result<CloudAgentRecord, AppError>> {
+    ) -> BoxFuture<'a, Result<CloudAgentView, AppError>> {
         Box::pin(Service::create(self, who, stamp, form, draw))
     }
 
     fn list<'a>(
         &'a self,
         who: &'a Principal,
-    ) -> BoxFuture<'a, Result<Vec<CloudAgentRecord>, AppError>> {
+    ) -> BoxFuture<'a, Result<Vec<CloudAgentView>, AppError>> {
         Box::pin(Service::list(self, who))
     }
 
@@ -584,7 +632,7 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Erased for Service<S, C,
         who: &'a Principal,
         id: &'a str,
         form: &'a CloudAgentForm,
-    ) -> BoxFuture<'a, Result<CloudAgentRecord, AppError>> {
+    ) -> BoxFuture<'a, Result<CloudAgentView, AppError>> {
         Box::pin(Service::update(self, who, id, form))
     }
 

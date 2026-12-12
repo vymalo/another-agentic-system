@@ -104,3 +104,7 @@ These sections of it are not on this page:
 - API at a glance
 - What changed with the driver
 - Tests
+
+## Cloud agents
+
+Migration `0059_cloud_agents` adds the table `cloud_agents` and `PgCloudAgents` implements `CloudAgentStore` over it (`src/cloud_agents.rs`, ADR 0131). A row has the agent's id (its name on the platform, the key), the person (`owner`), the kind, the form (`jsonb`, it holds their instructions, so it is never logged) and the time. `lock` takes `pg_advisory_xact_lock(CLOUD_AGENT_OWNER_LOCK_CLASS, hashtext(owner))` in a transaction it holds open, with `SET LOCAL lock_timeout` as the wait: a replica that cannot take it in time gets `CloudAgentStoreError::Busy`. Dropping the guard rolls the transaction back and frees the lock. The tests are in `tests/cloud_agents.rs`, and two of them run two pools.

@@ -218,9 +218,13 @@ async fn a_person_makes_lists_edits_and_deletes_their_own_agent() {
     let id = made.body["id"].as_str().unwrap().to_owned();
     assert_eq!(id.len(), 33);
 
+    assert_eq!(made.body["instructions"], "You help.\n");
+    assert_eq!(made.body["model"], "m1");
     let list = api.call("ana", "GET", "/api/cloud-agents", None).await;
     assert_eq!(list.status, 200);
     assert!(list.no_store());
+    assert_eq!(list.body[0]["instructions"], "You help.\n");
+    assert_eq!(list.body[0]["model"], "m1");
     assert_eq!(list.body.as_array().unwrap().len(), 1);
     assert_eq!(list.body[0]["id"], id.as_str());
     // nobody else's
@@ -240,6 +244,8 @@ async fn a_person_makes_lists_edits_and_deletes_their_own_agent() {
     assert_eq!(updated.status, 200, "{:?}", updated.body);
     assert_eq!(updated.body["id"], id.as_str());
     assert_eq!(updated.body["title"], "Renamed");
+    let list = api.call("ana", "GET", "/api/cloud-agents", None).await;
+    assert_eq!(list.body[0]["instructions"], "You help.\n");
 
     let gone = api
         .call("ana", "DELETE", &format!("/api/cloud-agents/{id}"), None)

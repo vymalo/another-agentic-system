@@ -5,7 +5,7 @@
 //!
 //! | Route | Procedure | Success |
 //! |---|---|---|
-//! | `GET /api/cloud-agents` | `listMyCloudAgents` | 200 `[{id, kind, title, description, toolServers, state}]` |
+//! | `GET /api/cloud-agents` | `listMyCloudAgents` | 200 `[{id, kind, title, description, instructions, model, toolServers, state}]` |
 //! | `GET /api/cloud-agents/offer` | `getCloudAgentOffer` | 200 `{kinds, models: [{id, label}], toolServers: [{id, name}]}` |
 //! | `POST /api/cloud-agents` | `createCloudAgent` | 201 the agent, in state `starting` |
 //! | `PUT /api/cloud-agents/{id}` | `updateCloudAgent` | 200 the agent |
@@ -28,9 +28,9 @@ use axum::extract::{Path, Request, State};
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use orch_app::CloudAgentOfferView;
+use orch_app::{CloudAgentOfferView, CloudAgentView};
 use orch_core::CloudAgentForm;
-use orch_ports::{CloudAgentRecord, Ports, Principal};
+use orch_ports::{Ports, Principal};
 use serde::Serialize;
 
 use crate::ApiState;
@@ -83,17 +83,21 @@ struct AgentView<'a> {
     kind: &'static str,
     title: &'a str,
     description: &'a str,
+    instructions: &'a str,
+    model: &'a str,
     tool_servers: Vec<&'a str>,
     state: &'static str,
 }
 
 impl<'a> AgentView<'a> {
-    fn of(record: &'a CloudAgentRecord) -> Self {
+    fn of(record: &'a CloudAgentView) -> Self {
         AgentView {
             id: record.id.as_str(),
             kind: record.kind.as_str(),
             title: &record.title,
             description: &record.description,
+            instructions: &record.instructions,
+            model: &record.model,
             tool_servers: record.tool_servers.iter().map(String::as_str).collect(),
             state: record.state.as_str(),
         }

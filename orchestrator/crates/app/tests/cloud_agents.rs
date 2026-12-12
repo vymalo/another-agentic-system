@@ -593,3 +593,36 @@ async fn the_offer_lists_kinds_models_and_tool_servers_with_their_labels() {
     );
     assert_eq!(bare.offer().models[0].label, "m1");
 }
+
+#[tokio::test]
+async fn a_listed_entry_carries_the_instructions_and_the_model_of_the_create_and_of_an_update() {
+    let r = rig();
+    let made = r
+        .service
+        .create(&who("ann"), None, &form("One"), draw(1))
+        .await
+        .unwrap();
+    assert_eq!(made.instructions, "You help.\n");
+    assert_eq!(made.model, "m1");
+    let listed = r.service.list(&who("ann")).await.unwrap();
+    assert_eq!(listed[0].instructions, "You help.\n");
+    assert_eq!(listed[0].model, "m1");
+
+    let mut new = form("One");
+    new.instructions = "You help differently.\n\nWith lines.".to_owned();
+    let updated = r
+        .service
+        .update(&who("ann"), made.id.as_str(), &new)
+        .await
+        .unwrap();
+    assert_eq!(updated.instructions, new.instructions);
+    let listed = r.service.list(&who("ann")).await.unwrap();
+    assert_eq!(listed[0].instructions, new.instructions);
+
+    // a failed row (no agent on the platform) still carries them, so it can be edited or read
+    let owner = orch_app::Provisioning::owner_of(&UserId::new("ann"));
+    r.platform.delete(&owner, &made.id).await.unwrap();
+    let listed = r.service.list(&who("ann")).await.unwrap();
+    assert_eq!(listed[0].state, CloudAgentState::Failed);
+    assert_eq!(listed[0].instructions, new.instructions);
+}
