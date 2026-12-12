@@ -10,8 +10,8 @@ store: [the embedded build](embedded.md). No default feature: a consumer names t
 
 An **adapter** of the `AgentClient` port in [`orch-ports`](../ports/README.md), next to
 [`orch-agent-a2a`](../agent-a2a/README.md). A remote agent stays a plain A2A agent behind that crate; this one
-reaches an agent with no card URL and no network hop, for an `AGENTS_FILE` entry
-with `transport: local`. It is the **only** crate that depends on adam-rs's runtime, A2A
+is the other way to reach an agent, with no card URL and no network hop, for an `AGENTS_FILE` entry
+with `transport: local`. It is the **only** crate of the workspace that depends on adam-rs's runtime, A2A
 task backend and store crates (git dependencies pinned to one commit sha in `orchestrator/Cargo.toml`), and the
 [binary](../../bin/orchestrator/README.md) links it only with its Cargo feature `agent-local`, off by default
 ([ADR 0007](../../../docs/architecture/09-architecture-decisions.md), amended by ADR 0015). No adam type appears
@@ -49,7 +49,7 @@ let stop = CancellationToken::new();
 tokio::spawn(async move { agents.run(stop).await });
 ```
 
-`JournalSweep` purges finished runs after `retention.agentJournalDays`; `on_removed` feeds `retention_removed_total`.
+`JournalSweep` purges finished runs after `retention.agentJournalDays`, counted.
 
 ## How the server build's client behaves
 

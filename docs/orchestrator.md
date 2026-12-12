@@ -168,7 +168,7 @@ The edge binds it to the person's account, so it is personal data. It stays in t
 ## What the retention sweeps count
 
 The sweeps of [ADR 0094](architecture/09-architecture-decisions.md) share one counter on `/metrics`: `retention_removed_total{class}`.
-It counts the rows, runs and objects each sweep of this process removed. `class` is its only label, and every class is listed from the
+It counts the rows, runs and objects each sweep of this process removed. `class` is its only label, and each class has a sample from the
 start, at `0` before its first removal. It names no thread, person, agent or path. Like the other counters it starts at `0` on every
 start. Each sweep also logs one line with a count when it removed anything, and never a row. The keys are in the
 [configuration reference](api/config/sharing.md).
