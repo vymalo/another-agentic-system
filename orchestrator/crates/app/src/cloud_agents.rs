@@ -28,8 +28,9 @@ use std::time::Duration;
 
 use futures::future::BoxFuture;
 use orch_core::{
-    AccountId, CloudAgentErrorCode, CloudAgentForm, CloudAgentId, CloudAgentOffer, CloudAgentState,
-    ErrorClass, FormIssue, ID_SUFFIX_CHARS, TierLimits, Timestamp, check_form, report,
+    AccountId, CloudAgentErrorCode, CloudAgentForm, CloudAgentId, CloudAgentKind, CloudAgentOffer,
+    CloudAgentState, ErrorClass, FormIssue, FormRule, ID_SUFFIX_CHARS, TierLimits, Timestamp,
+    check_form, report,
 };
 use orch_ports::{
     CLOUD_AGENT_LOCK_WAIT, CloudAgentRecord, CloudAgentStore, CloudAgentStoreError, CloudAgents,
@@ -48,6 +49,40 @@ pub struct CloudAgentSettings {
     pub limits: Option<TierLimits>,
     /// How long a create or a delete waits for the person's other one.
     pub lock_wait: Duration,
+    /// The label of each model, by id; a model with none is shown by its id.
+    pub model_labels: BTreeMap<String, String>,
+    /// The name of each tool server, by id; one with none is shown by its id.
+    pub tool_server_names: BTreeMap<String, String>,
+}
+
+/// A model of the offer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OfferedModel {
+    /// The id a form names.
+    pub id: String,
+    /// What the app shows.
+    pub label: String,
+}
+
+/// A tool server of the offer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OfferedToolServer {
+    /// The id a form names.
+    pub id: String,
+    /// What the app shows.
+    pub name: String,
+}
+
+/// What the deployment offers a form (`getCloudAgentOffer`, ADR 0131 decision 11): a read of the
+/// configuration, no call to the platform.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CloudAgentOfferView {
+    /// The kinds a person may make.
+    pub kinds: Vec<CloudAgentKind>,
+    /// The models, by id.
+    pub models: Vec<OfferedModel>,
+    /// The tool servers, by id.
+    pub tool_servers: Vec<OfferedToolServer>,
 }
 
 impl CloudAgentSettings {
@@ -57,6 +92,8 @@ impl CloudAgentSettings {
             offer,
             limits,
             lock_wait: CLOUD_AGENT_LOCK_WAIT,
+            model_labels: BTreeMap::new(),
+            tool_server_names: BTreeMap::new(),
         }
     }
 }
@@ -154,6 +191,15 @@ trait Erased: Send + Sync {
 
     fn delete<'a>(&'a self, who: &'a Principal, id: &'a str)
     -> BoxFuture<'a, Result<(), AppError>>;
+
+    fn update<'a>(
+        &'a self,
+        who: &'a Principal,
+        id: &'a str,
+        form: &'a CloudAgentForm,
+    ) -> BoxFuture<'a, Result<CloudAgentRecord, AppError>>;
+
+    fn offer(&self) -> CloudAgentOfferView;
 }
 
 /// What a create draws from outside: the time and 16 random bytes for the id's suffix.
@@ -212,6 +258,26 @@ impl CloudAgentService {
     /// As [`create`](Self::create).
     pub async fn list(&self, who: &Principal) -> Result<Vec<CloudAgentRecord>, AppError> {
         self.inner.list(who).await
+    }
+
+    /// Changes the agent `id` of `who` to `form` (ADR 0131, decision 11), under the person's lock.
+    ///
+    /// # Errors
+    /// [`CloudAgentRefusal::NotFound`] for an id that is not the caller's,
+    /// [`CloudAgentRefusal::Invalid`] for a form that breaks a rule or has another kind than the
+    /// agent's, and as [`create`](Self::create).
+    pub async fn update(
+        &self,
+        who: &Principal,
+        id: &str,
+        form: &CloudAgentForm,
+    ) -> Result<CloudAgentRecord, AppError> {
+        self.inner.update(who, id, form).await
+    }
+
+    /// What the deployment offers a form: a read of the configuration.
+    pub fn offer(&self) -> CloudAgentOfferView {
+        self.inner.offer()
     }
 
     /// Deletes the agent `id` of `who`.
@@ -409,6 +475,84 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
     }
 }
 
+impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
+    async fn update(
+        &self,
+        who: &Principal,
+        id: &str,
+        form: &CloudAgentForm,
+    ) -> Result<CloudAgentRecord, AppError> {
+        let owner = Provisioning::owner_of(&who.user);
+        let id = CloudAgentId::parse(id)
+            .ok()
+            .filter(|id| id.owner() == owner.as_str())
+            .ok_or(CloudAgentRefusal::NotFound)?;
+        check_form(form, &self.settings.offer).map_err(CloudAgentRefusal::Invalid)?;
+        let _lock = self
+            .store
+            .lock(&who.user, self.settings.lock_wait)
+            .await
+            .map_err(store_error)?;
+        let rows = self.store.list(&who.user).await.map_err(store_error)?;
+        let row = rows
+            .iter()
+            .find(|row| row.id == id)
+            .ok_or(CloudAgentRefusal::NotFound)?;
+        // The kind of an agent does not change.
+        if row.form.kind != form.kind {
+            return Err(CloudAgentRefusal::Invalid(vec![FormIssue {
+                field: "kind".to_owned(),
+                rule: FormRule::NotOffered,
+            }])
+            .into());
+        }
+        let record = match self.platform.update(&owner, &id, form).await {
+            Ok(record) => record,
+            Err(error) => return Err(platform_error(error)),
+        };
+        // The platform has the new form; the row follows. A row that fails to follow is repaired by the
+        // person's next update, and the platform is the truth the list reads.
+        self.store
+            .update(&who.user, &id, form)
+            .await
+            .map_err(store_error)?;
+        Ok(record)
+    }
+
+    fn offer(&self) -> CloudAgentOfferView {
+        let settings = &self.settings;
+        CloudAgentOfferView {
+            kinds: settings.offer.kinds.iter().copied().collect(),
+            models: settings
+                .offer
+                .models
+                .iter()
+                .map(|id| OfferedModel {
+                    id: id.clone(),
+                    label: settings
+                        .model_labels
+                        .get(id)
+                        .cloned()
+                        .unwrap_or_else(|| id.clone()),
+                })
+                .collect(),
+            tool_servers: settings
+                .offer
+                .tool_servers
+                .iter()
+                .map(|id| OfferedToolServer {
+                    id: id.clone(),
+                    name: settings
+                        .tool_server_names
+                        .get(id)
+                        .cloned()
+                        .unwrap_or_else(|| id.clone()),
+                })
+                .collect(),
+        }
+    }
+}
+
 impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Erased for Service<S, C, T> {
     fn create<'a>(
         &'a self,
@@ -433,5 +577,18 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Erased for Service<S, C,
         id: &'a str,
     ) -> BoxFuture<'a, Result<(), AppError>> {
         Box::pin(Service::delete(self, who, id))
+    }
+
+    fn update<'a>(
+        &'a self,
+        who: &'a Principal,
+        id: &'a str,
+        form: &'a CloudAgentForm,
+    ) -> BoxFuture<'a, Result<CloudAgentRecord, AppError>> {
+        Box::pin(Service::update(self, who, id, form))
+    }
+
+    fn offer(&self) -> CloudAgentOfferView {
+        Service::offer(self)
     }
 }

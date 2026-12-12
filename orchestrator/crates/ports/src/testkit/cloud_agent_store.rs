@@ -114,3 +114,30 @@ pub async fn a_waiting_lock_takes_the_place_when_the_first_ends<S: CloudAgentSto
     let (got, ()) = tokio::join!(waiting, release);
     assert!(got);
 }
+
+/// An update replaces the form of the owner's row and keeps its id and time; another person's update
+/// changes nothing and says so.
+pub async fn an_update_replaces_the_form_of_the_owners_row_alone<S: CloudAgentStore>(s: S) {
+    s.insert(&person(1), &id(1, "aaaaaa"), &form("One"), at(1))
+        .await
+        .unwrap();
+    assert!(
+        !s.update(&person(2), &id(1, "aaaaaa"), &form("Taken"))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !s.update(&person(1), &id(1, "zzzzzz"), &form("Absent"))
+            .await
+            .unwrap()
+    );
+    assert!(
+        s.update(&person(1), &id(1, "aaaaaa"), &form("Two"))
+            .await
+            .unwrap()
+    );
+    let rows = s.list(&person(1)).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].form.title, "Two");
+    assert_eq!(rows[0].created_at, at(1));
+}

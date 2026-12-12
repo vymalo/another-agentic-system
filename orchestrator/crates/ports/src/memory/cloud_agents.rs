@@ -106,6 +106,26 @@ impl CloudAgents for MemoryCloudAgents {
         }))
     }
 
+    async fn update(
+        &self,
+        owner: &AgentOwner,
+        id: &CloudAgentId,
+        form: &CloudAgentForm,
+    ) -> Result<CloudAgentRecord, CloudAgentsError> {
+        self.down()?;
+        self.state.with(|s| {
+            let (kept, _) = s
+                .agents
+                .get_mut(&(owner.clone(), id.clone()))
+                .ok_or(CloudAgentsError::NotFound)?;
+            if kept.kind != form.kind {
+                return Err(CloudAgentsError::Invalid);
+            }
+            *kept = form.clone();
+            Ok(CloudAgentRecord::starting(id.clone(), form))
+        })
+    }
+
     async fn delete(&self, owner: &AgentOwner, id: &CloudAgentId) -> Result<(), CloudAgentsError> {
         self.down()?;
         self.state.with(|s| {

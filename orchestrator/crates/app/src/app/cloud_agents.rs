@@ -1,0 +1,88 @@
+//! The three procedures of a person's own cloud agents, and the two of decision 11, as methods of the
+//! application (ADR 0131): the HTTP handlers call these and nothing else. See
+//! [`CloudAgentService`] for the rules.
+
+use orch_core::CloudAgentForm;
+use orch_ports::{Clock, CloudAgentRecord, IdGen, Ports, Principal};
+
+use super::App;
+use crate::cloud_agents::{
+    CloudAgentDraw, CloudAgentOfferView, CloudAgentRefusal, CloudAgentService,
+};
+use crate::error::AppError;
+
+impl<P: Ports> App<P> {
+    /// Whether the deployment offers cloud agents (`cloudAgents` is configured).
+    pub fn cloud_agents_enabled(&self) -> bool {
+        self.cfg.cloud_agents.is_some()
+    }
+
+    fn cloud_agent_service(&self) -> Result<&CloudAgentService, AppError> {
+        self.cfg
+            .cloud_agents
+            .as_ref()
+            .ok_or_else(|| CloudAgentRefusal::Off.into())
+    }
+
+    /// `createCloudAgent`: makes an agent of `who` from `form` on the platform, answering at once with
+    /// the agent `Starting` (ADR 0131). Any signed-in person may; no role is needed.
+    ///
+    /// `stamp` is the edge's tier header of this request, when the edge authenticated it.
+    ///
+    /// # Errors
+    /// [`CloudAgentRefusal`] inside [`AppError::CloudAgent`], and the store's failures.
+    pub async fn create_cloud_agent(
+        &self,
+        who: &Principal,
+        stamp: Option<&str>,
+        form: &CloudAgentForm,
+    ) -> Result<CloudAgentRecord, AppError> {
+        let service = self.cloud_agent_service()?;
+        let draw = CloudAgentDraw {
+            now: self.ports().clock().now(),
+            entropy: self.ports().ids().new_token_bytes(),
+        };
+        service.create(who, stamp, form, draw).await
+    }
+
+    /// `listMyCloudAgents`: the caller's own agents, with the platform's state of each.
+    ///
+    /// # Errors
+    /// As [`create_cloud_agent`](Self::create_cloud_agent).
+    pub async fn list_my_cloud_agents(
+        &self,
+        who: &Principal,
+    ) -> Result<Vec<CloudAgentRecord>, AppError> {
+        self.cloud_agent_service()?.list(who).await
+    }
+
+    /// `updateCloudAgent`: changes the caller's agent `id` to `form` (ADR 0131, decision 11).
+    ///
+    /// # Errors
+    /// As [`CloudAgentService::update`], and [`CloudAgentRefusal::Off`] with no section.
+    pub async fn update_cloud_agent(
+        &self,
+        who: &Principal,
+        id: &str,
+        form: &CloudAgentForm,
+    ) -> Result<CloudAgentRecord, AppError> {
+        self.cloud_agent_service()?.update(who, id, form).await
+    }
+
+    /// `getCloudAgentOffer`: what the deployment offers a form.
+    ///
+    /// # Errors
+    /// [`CloudAgentRefusal::Off`] with no section.
+    pub fn cloud_agent_offer(&self) -> Result<CloudAgentOfferView, AppError> {
+        Ok(self.cloud_agent_service()?.offer())
+    }
+
+    /// `deleteCloudAgent`: deletes the caller's agent `id`. Another person's id is
+    /// [`CloudAgentRefusal::NotFound`].
+    ///
+    /// # Errors
+    /// As [`create_cloud_agent`](Self::create_cloud_agent).
+    pub async fn delete_cloud_agent(&self, who: &Principal, id: &str) -> Result<(), AppError> {
+        self.cloud_agent_service()?.delete(who, id).await
+    }
+}

@@ -82,6 +82,21 @@ impl CloudAgentStore for MemoryCloudAgentStore {
         })
     }
 
+    async fn update(
+        &self,
+        owner: &UserId,
+        id: &CloudAgentId,
+        form: &CloudAgentForm,
+    ) -> Result<bool, CloudAgentStoreError> {
+        self.up()?;
+        Ok(self.state.with(|s| {
+            s.rows
+                .get_mut(&(owner.clone(), id.clone()))
+                .map(|(kept, _)| *kept = form.clone())
+                .is_some()
+        }))
+    }
+
     async fn list(&self, owner: &UserId) -> Result<Vec<StoredCloudAgent>, CloudAgentStoreError> {
         self.up()?;
         let mut rows: Vec<StoredCloudAgent> = self.state.with(|s| {
