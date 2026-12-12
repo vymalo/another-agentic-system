@@ -69,6 +69,7 @@ flowchart LR
 | `orch-secrets-pg` | A person's secrets in the orchestrator's Postgres, sealed with AES-256-GCM, with key rotation. | Implements `SecretStore` and `VaultStore`. |
 | `orch-secrets-openbao` | A person's secrets in an OpenBao or Vault KV v2 mount. | Implements `SecretStore`. |
 | `orch-credential-broker` | Keeps the credentials of a person's MCP servers, runs OAuth with PKCE and refresh, and lends short leases. | Implements `CredentialBroker` and `RunLeases`; uses `SecretStore` and `UserToolServerStore`. |
+| `orch-link-github` | Links a person's GitHub account with the user authorization of a GitHub App, PKCE and expiring tokens. It revokes the grant at GitHub on unlink. | Implements `LinkFlow`; uses `SecretStore`, `PendingAuthorizations` and `AccountLinks`. |
 | `orch-platform-credentials-openbao` | The orchestrator's workload certificate from an OpenBao PKI, renewed before it expires. | Implements `PlatformClientCertificates`. |
 
 ## Push senders

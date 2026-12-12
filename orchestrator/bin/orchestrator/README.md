@@ -36,6 +36,8 @@ Running it, the container image, configuration and shutdown are documented in
 [`orchestrator/README.md`](../../README.md); the design is in
 [`docs/orchestrator.md`](../../../docs/orchestrator.md).
 
+`links.rs` builds the flow that links a person's GitHub account ([`orch-link-github`](../../crates/link-github/README.md), `LinkFlow`). It runs only when `links.github` is configured. It seals the tokens in the store `secrets` names. It keeps the link rows and the pending authorizations in the thread store's Postgres. Only `all` and `control-plane` build the flow. Every role reads the link rows, so an agent that lists `identity/v1` is told the account a person linked.
+
 The person's files (ADR 0128, amended) sit beside the artifacts. `ConfiguredFiles` builds the `PersonFiles` adapter over the
 same directory or bucket, with the same credentials and prefix, in a `files/` folder. It has no setting of its own. With no
 `artifacts` section, every call to it is refused.

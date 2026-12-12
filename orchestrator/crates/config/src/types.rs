@@ -183,6 +183,11 @@ pub struct Config {
     /// serves the public keys.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<Person>,
+    /// The external accounts a person may link (ADR 0064): today GitHub, through the GitHub App's user
+    /// authorization. Absent: nothing can be linked, `GET /api/me/links` says `available: false` and the
+    /// other procedures of the links answer 404. It needs the `secrets` section, which seals the tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub links: Option<Links>,
     /// Sharing a thread by a revocable link (ADR 0040): the cap on what a deployment allows, the
     /// secret the links are made with, what a public reader may see. Absent: nothing can be
     /// shared (`mode: disabled`).
@@ -2834,6 +2839,62 @@ pub struct PersonAgent {
 pub enum PersonClaim {
     /// The GitHub account the person linked (`links.github` of the assertion).
     Github,
+}
+
+/// The most redirect addresses `links.github.redirectUris` lists.
+pub const MAX_LINK_REDIRECT_URIS: usize = 8;
+/// The address of GitHub's web side when `links.github.webUrl` is not set.
+pub const DEFAULT_GITHUB_WEB_URL: &str = "https://github.com";
+/// The address of GitHub's API when `links.github.apiUrl` is not set.
+pub const DEFAULT_GITHUB_API_URL: &str = "https://api.github.com";
+
+/// The accounts a person may link to their own (ADR 0064). **Off unless a provider is named.**
+///
+/// A person authorizes the GitHub App in their browser, and the orchestrator keeps the tokens sealed in
+/// the store of `secrets`, so that a coder can ask GitHub whether the person may touch a repository. The
+/// section needs `secrets`. It is read by every role that serves routes; a worker opens nothing for it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Links {
+    /// GitHub, through the user authorization of a GitHub App. Absent: GitHub cannot be linked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github: Option<LinksGithub>,
+}
+
+/// The GitHub App a person authorizes to link their account (ADR 0064, decision 4). It is the same App as
+/// the coder's: the orchestrator holds its client secret, the coder its private key. In the App's
+/// settings, "Expiring user authorization tokens" stays on, and `redirectUris` are listed as callback URLs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LinksGithub {
+    /// The App's client id: 1 to 128 characters, no space or control character (`Iv1.example`).
+    #[schemars(length(min = 1, max = 128))]
+    pub client_id: String,
+    /// The App's client secret, a secret by reference. It is sent to GitHub in the token exchange and
+    /// the revocation, and is in no response, log or table.
+    pub client_secret: SecretRef,
+    /// GitHub's web address, where the person authorizes and the code is exchanged (default
+    /// `https://github.com`). Set it for GitHub Enterprise Server and for a test mock. An `http` or
+    /// `https` URL with a host, no credentials, query or fragment, and no trailing slash.
+    #[serde(default = "default_github_web_url")]
+    pub web_url: String,
+    /// GitHub's API address, where the person's account is read and a grant is revoked (default
+    /// `https://api.github.com`). The same shape as `webUrl`.
+    #[serde(default = "default_github_api_url")]
+    pub api_url: String,
+    /// The pages of the client the browser may come back to, 1 to 8: `https`, or `http` on a loopback IP
+    /// literal (a desktop app's listener). A request to start a link names one of them, exactly. Each
+    /// is also a callback URL of the GitHub App.
+    #[schemars(length(min = 1, max = 8))]
+    pub redirect_uris: Vec<String>,
+}
+
+fn default_github_web_url() -> String {
+    DEFAULT_GITHUB_WEB_URL.to_owned()
+}
+
+fn default_github_api_url() -> String {
+    DEFAULT_GITHUB_API_URL.to_owned()
 }
 
 /// What a deployment allows a thread to be shared as (ADR 0040): the **cap** on every thread's

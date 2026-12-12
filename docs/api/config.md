@@ -214,6 +214,7 @@ These sections are on pages of their own:
 - [userToolServers](config/usertoolservers.md)
 - [sharing](config/sharing.md)
 - [person](config/person.md)
+- [links](config/links.md)
 - [toolServers](config/toolservers.md)
 - [The edge's stamp](config/the-edge-s-stamp.md)
 - [Roles and permissions](config/roles-and-permissions.md)

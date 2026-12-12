@@ -237,7 +237,9 @@ impl UserToolsSettings {
 /// # Errors
 /// The words for the operator, naming the key.
 #[cfg(feature = "secrets-openbao")]
-fn openbao_settings(valid: &orch_config::Validated) -> Result<Option<OpenBaoSettings>, String> {
+pub(crate) fn openbao_settings(
+    valid: &orch_config::Validated,
+) -> Result<Option<OpenBaoSettings>, String> {
     let Some(section) = valid
         .config
         .secrets

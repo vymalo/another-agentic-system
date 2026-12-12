@@ -6,7 +6,7 @@ chat API **only** this way since 0.18, a hard cutover.
 
 | Module | Schema | Mounted at | Behind |
 |---|---|---|---|
-| `orch_rpc::chat` | `schema/chat.cstack`, 57 procedures | `/rpc/procedure.<name>` | the identity layer |
+| `orch_rpc::chat` | `schema/chat.cstack`, 61 procedures | `/rpc/procedure.<name>` | the identity layer |
 | `orch_rpc::public` | `schema/public.cstack`, 5 procedures | `/public/rpc/procedure.<name>` | the public routes' rate limit, no identity |
 
 ## Where it sits
@@ -22,7 +22,7 @@ It depends on [`orch-ports`](../ports/README.md) (the `Principal` it carries) an
 
 Each procedure is a **forwarder**. It turns its arguments back into the request that a handler of the HTTP edge serves. It sends that request to `internal` with `tower::ServiceExt::oneshot`. It turns the answer back into the output.
 
-One table per schema (`CHAT`, `PUBLIC`, in `src/registry.rs`) is the whole mapping, with a row per procedure. A row gives the verb and path of the handler, where `{placeholders}` are arguments of that name. It says which optional arguments are query parameters. It says which are headers: `promptUserSignature` is `Prompt-User-Signature` and `lastEventId` is `Last-Event-ID`. It says whether the argument `body` is the JSON body. A `macro_rules!` writes the 61 methods of the generated `ProcedureRegistry` from it.
+One table per schema (`CHAT`, `PUBLIC`, in `src/registry.rs`) is the whole mapping, with a row per procedure. A row gives the verb and path of the handler, where `{placeholders}` are arguments of that name. It says which optional arguments are query parameters. It says which are headers: `promptUserSignature` is `Prompt-User-Signature` and `lastEventId` is `Last-Event-ID`. It says whether the argument `body` is the JSON body. A `macro_rules!` writes the 66 methods of the generated `ProcedureRegistry` from it.
 
 - **The request.** Path values are escaped as one segment. The query holds the arguments that are not `null`. The body is `args.body` with every `null` object member dropped, at any depth. CrateStack writes an absent optional as `null`, and several REST bodies refuse it. The body is sent as `application/json`.
 - **The caller.** `ChatAuth` reads the `Principal` that the identity layer put in the request's extensions. It carries it in the `CratestackContext`. The one claim `id`, which the schema's `auth Caller` names, is what `@allow(auth() != null)` tests. The whole principal is JSON in the extension `orch.principal`. The forwarder puts it back in the extensions of the request to `internal`, which is the router **in front of** the identity layer. A call with no principal is `Unauthorized`. `PublicAuth` is nobody.

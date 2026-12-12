@@ -35,7 +35,9 @@ pub use app::{
     NewThread, Received, RetentionSettings, SharedRead, SiblingView, StartChildSession,
     ThreadExport,
 };
-pub use app::{AttachmentRefusal, PersonFile, StoredAttachment};
+pub use app::{
+    AttachmentRefusal, LinkFlows, LinkSettings, LinkView, MyLinks, PersonFile, StoredAttachment,
+};
 pub use app::{
     DEFAULT_USAGE_BREAKDOWN_LIMIT, DEFAULT_USAGE_RETENTION_MONTHS, DeleteStats, DownloadMode,
     DownloadModeError, HistorySettings, HistoryStats, IdentitySettings, JobFiles, LateSource,

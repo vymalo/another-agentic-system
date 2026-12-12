@@ -133,6 +133,7 @@ orch-push-webpush = { workspace = true, optional = true }
 orch-secrets-pg = { workspace = true, optional = true }
 orch-secrets-openbao = { workspace = true, optional = true }
 orch-credential-broker.workspace = true
+orch-link-github.workspace = true
 orch-auth-header = { workspace = true, optional = true }
 orch-auth-edge = { workspace = true, optional = true }
 orch-auth-jwt = { workspace = true, optional = true }

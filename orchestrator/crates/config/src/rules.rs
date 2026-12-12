@@ -21,12 +21,13 @@ use crate::tree::child;
 use crate::types::{
     ArtifactDownloads, ArtifactStoreKind, Artifacts, Auth, AuthMode, AuthPermission, AuthScope,
     AuthScopes, CloudAgentKindName, CloudAgents, Config, Database, Environment,
-    INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, LogFormat, MAX_PERSON_ASSERTION_TTL_SECS,
-    MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS, MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS,
-    MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH,
-    Person, Prompt, Provisioner, ProvisionerCredentials, RetentionAge, RetentionFiles, SecretRef,
-    SecretStoreKind, ServerAgentVerify, SharingMode, Surface, ToolServer, ToolServerSigning,
-    UrlRef, UserSecrets, UserToolServers,
+    INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, Links, LogFormat, MAX_LINK_REDIRECT_URIS,
+    MAX_PERSON_ASSERTION_TTL_SECS, MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS,
+    MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS, MIN_PERSON_ASSERTION_TTL_SECS,
+    MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, Person, Prompt, Provisioner,
+    ProvisionerCredentials, RetentionAge, RetentionFiles, SecretRef, SecretStoreKind,
+    ServerAgentVerify, SharingMode, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets,
+    UserToolServers,
 };
 
 /// The tokens of the run routes: the orchestrator's own, each agent's, the meter's, the injector's.
@@ -88,6 +89,8 @@ pub struct Secrets {
     /// `person.signing.keys`, in the order of the file, each a PKCS#8 PEM private key; empty without
     /// the section.
     pub person_signing_keys: Vec<PersonSigningKeyValue>,
+    /// `links.github.clientSecret`; `None` without the section.
+    pub links_github_client_secret: Option<Secret>,
     /// `sharing.secret`.
     pub sharing_secret: Option<Secret>,
     /// `sharing.previousSecret`.
@@ -768,6 +771,9 @@ impl Checker<'_> {
         self.hosts("threadTools.allowedHosts", tools.allowed_hosts.as_deref());
         if let Some(person) = &cfg.person {
             self.person(cfg, person);
+        }
+        if let Some(links) = &cfg.links {
+            self.links(cfg, links);
         }
 
         // sharing (ADR 0040): a key that does nothing is an error, as ADR 0034 asks
@@ -2315,6 +2321,18 @@ impl Checker<'_> {
             ),
             None => (None, Vec::new()),
         };
+        let links_github_client_secret = match cfg.links.as_ref().and_then(|l| l.github.as_ref()) {
+            Some(github) => {
+                let secret = self.resolve(&github.client_secret, "links.github.clientSecret", true);
+                if let Some(secret) = &secret
+                    && secret.expose().trim().is_empty()
+                {
+                    self.invalid("links.github.clientSecret", "the secret is empty");
+                }
+                secret
+            }
+            None => None,
+        };
         let user_secret_keys = match &cfg.secrets {
             Some(section) => self.user_secret_keys(section),
             None => Vec::new(),
@@ -2362,6 +2380,7 @@ impl Checker<'_> {
             sharing_previous_secret,
             person_subject_key,
             person_signing_keys,
+            links_github_client_secret,
             s3_access_key_id,
             s3_secret_access_key,
             model_base_urls,
@@ -3133,6 +3152,58 @@ impl Checker<'_> {
         }
     }
 
+    /// `links` (ADR 0064): GitHub needs the store that seals the tokens, a client id, the two addresses
+    /// of GitHub and the pages the browser may come back to. The client secret is resolved with the
+    /// secrets.
+    fn links(&mut self, cfg: &Config, links: &Links) {
+        let Some(github) = &links.github else {
+            return;
+        };
+        if cfg.secrets.is_none() {
+            self.invalid(
+                "links",
+                "needs the secrets section: the tokens of a linked account are kept sealed there",
+            );
+        }
+        let id = &github.client_id;
+        if !(1..=128).contains(&id.len()) || id.chars().any(|c| c.is_whitespace() || c.is_control())
+        {
+            self.invalid(
+                "links.github.clientId",
+                "expected 1 to 128 characters, none a space or a control character",
+            );
+        }
+        for (key, url) in [
+            ("links.github.webUrl", &github.web_url),
+            ("links.github.apiUrl", &github.api_url),
+        ] {
+            if !is_base_url(url) || url.ends_with('/') {
+                self.invalid(
+                    key,
+                    "expected an http:// or https:// URL with a host, without credentials, query, fragment or trailing slash",
+                );
+            }
+        }
+        let uris = &github.redirect_uris;
+        if uris.is_empty() || uris.len() > MAX_LINK_REDIRECT_URIS {
+            self.invalid(
+                "links.github.redirectUris",
+                format!("expected 1 to {MAX_LINK_REDIRECT_URIS} addresses"),
+            );
+        }
+        for (i, uri) in uris.iter().enumerate() {
+            let at = format!("links.github.redirectUris[{i}]");
+            if !is_redirect_uri(uri) {
+                self.invalid(
+                    &at,
+                    "expected an https URL, or an http URL on 127.0.0.1 or [::1] with a port, with no credentials or fragment",
+                );
+            } else if uris[..i].contains(uri) {
+                self.invalid(&at, "is listed twice");
+            }
+        }
+    }
+
     /// Resolves the keys of `secrets.pg`: each is 64 hexadecimal characters. A key that does not
     /// resolve is an error naming its reference; one that does and is not a key is an error that
     /// says what a key is, and never what it read.
@@ -3827,6 +3898,32 @@ fn is_allowed_origin(raw: &str) -> bool {
 
 /// The base URL of the thread tools: an http(s) URL with a host, optionally a port and a path
 /// prefix, and no credentials, query or fragment.
+/// A redirect address of a client (ADR 0046's `RedirectUri` rule, which the port checks again): `https`, or
+/// `http` on a loopback IP literal with a port; a host, no credentials, no fragment, at most 2 KiB.
+fn is_redirect_uri(raw: &str) -> bool {
+    if raw.len() > 2048 {
+        return false;
+    }
+    let Ok(url) = Url::parse(raw) else {
+        return false;
+    };
+    let loopback = match url.host() {
+        Some(Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(Host::Ipv6(ip)) => ip.is_loopback(),
+        _ => false,
+    };
+    let scheme_ok = match url.scheme() {
+        "https" => true,
+        "http" => loopback && url.port().is_some_and(|p| p != 0),
+        _ => false,
+    };
+    scheme_ok
+        && url.has_host()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.fragment().is_none()
+}
+
 fn is_base_url(raw: &str) -> bool {
     Url::parse(raw.trim()).is_ok_and(|u| {
         matches!(u.scheme(), "http" | "https")

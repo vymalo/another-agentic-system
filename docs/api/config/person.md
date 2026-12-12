@@ -19,11 +19,11 @@ The section needs `threadTools.url` and `threadTools.secret`, because the keys a
 | `person.assertionTtlSecs` | 60 to 3600, `300`. Seconds an assertion lives | none | now |
 | `person.agents.<id>.claims` | A list, today only `github`. What the agent may be told beyond the pseudonym, when its card asks. **An agent that is not named gets the pseudonym only** | none | now |
 
-`person.subjectKey` and each `person.signing.keys[].key` are two more of the secrets of the contract, which `the_secrets_are_the_twenty_four_the_contract_names` in `crates/config/tests/schema.rs` lists. A key that is not usable stops the process at startup with an error that names the key and never its text.
+`person.subjectKey` and each `person.signing.keys[].key` are two more of the secrets of the contract, which `the_secrets_are_the_twenty_five_the_contract_names` in `crates/config/tests/schema.rs` lists. A key that is not usable stops the process at startup with an error that names the key and never its text.
 
 To rotate a signing key, add the new key to `keys`, make it `current`, and deploy. Agents fetch the keys again within minutes. Take the old key out after the longest assertion it signed has expired, which is `assertionTtlSecs` later.
 
-Not built yet, in the later slices of [ADR 0064](../../architecture/09-architecture-decisions.md): the `links` section for the GitHub adapter and the lease key of each agent.
+The accounts a person links are the [`links`](links.md) section. Not built yet, in the last slice of [ADR 0064](../../architecture/09-architecture-decisions.md): the lease key of each agent.
 
 ```yaml
 person:

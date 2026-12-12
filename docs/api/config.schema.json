@@ -1202,6 +1202,58 @@
       ],
       "type": "string"
     },
+    "Links": {
+      "additionalProperties": false,
+      "description": "The accounts a person may link to their own (ADR 0064). **Off unless a provider is named.** A person authorizes the GitHub App in their browser, and the orchestrator keeps the tokens sealed in the store of `secrets`, so that a coder can ask GitHub whether the person may touch a repository. The section needs `secrets`. It is read by every role that serves routes; a worker opens nothing for it.",
+      "properties": {
+        "github": {
+          "$ref": "#/$defs/LinksGithub",
+          "description": "GitHub, through the user authorization of a GitHub App. Absent: GitHub cannot be linked."
+        }
+      },
+      "type": "object"
+    },
+    "LinksGithub": {
+      "additionalProperties": false,
+      "description": "The GitHub App a person authorizes to link their account (ADR 0064, decision 4). It is the same App as the coder's: the orchestrator holds its client secret, the coder its private key. In the App's settings, \"Expiring user authorization tokens\" stays on, and `redirectUris` are listed as callback URLs.",
+      "properties": {
+        "apiUrl": {
+          "default": "https://api.github.com",
+          "description": "GitHub's API address, where the person's account is read and a grant is revoked (default `https://api.github.com`). The same shape as `webUrl`.",
+          "type": "string"
+        },
+        "clientId": {
+          "description": "The App's client id: 1 to 128 characters, no space or control character (`Iv1.example`).",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "clientSecret": {
+          "$ref": "#/$defs/SecretRef",
+          "description": "The App's client secret, a secret by reference. It is sent to GitHub in the token exchange and the revocation, and is in no response, log or table."
+        },
+        "redirectUris": {
+          "description": "The pages of the client the browser may come back to, 1 to 8: `https`, or `http` on a loopback IP literal (a desktop app's listener). A request to start a link names one of them, exactly. Each is also a callback URL of the GitHub App.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+        },
+        "webUrl": {
+          "default": "https://github.com",
+          "description": "GitHub's web address, where the person authorizes and the code is exchanged (default `https://github.com`). Set it for GitHub Enterprise Server and for a test mock. An `http` or `https` URL with a host, no credentials, query or fragment, and no trailing slash.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "clientId",
+        "clientSecret",
+        "redirectUris"
+      ],
+      "type": "object"
+    },
     "Log": {
       "additionalProperties": false,
       "description": "Logging. The filter is `log.filter` (default `info,rmcp=off`: `rmcp=off`, the MCP library, is added to a filter that does not name `rmcp`); `RUST_LOG` still wins while it is set, and is deprecated.",
@@ -2970,6 +3022,10 @@
         "source": "none"
       },
       "description": "The orchestrator's own signing leaf (ADR 0126): where its certificate comes from, so that it can sign the calls it makes in its own name. Absent: no leaf, nothing is signed, and readiness depends on none."
+    },
+    "links": {
+      "$ref": "#/$defs/Links",
+      "description": "The external accounts a person may link (ADR 0064): today GitHub, through the GitHub App's user authorization. Absent: nothing can be linked, `GET /api/me/links` says `available: false` and the other procedures of the links answer 404. It needs the `secrets` section, which seals the tokens."
     },
     "log": {
       "$ref": "#/$defs/Log",

@@ -185,6 +185,10 @@ pub struct Config {
     /// section and with it off (and always from the environment alone: the section has no variable).
     /// Its `Debug` shows the hosts of the lists and the ids of the keys, never a key.
     pub user_tools: Option<UserToolsSettings>,
+    /// `links` of the configuration file (ADR 0064): `Some` only when `links.github` is configured, and
+    /// then what the composition root builds the flow that links a person's GitHub account from. `None`
+    /// without the section (it has no variable). Its `Debug` shows no key and no secret.
+    pub links: Option<crate::links::LinksSettings>,
     /// `provisioner` of the configuration file: a person's own agents on the platform. `None`
     /// without the section (it has no variable), and then nothing changes. Redacted in `Debug`.
     pub provisioner: Option<ProvisionerSettings>,
@@ -331,6 +335,7 @@ impl fmt::Debug for Config {
             .field("log_format", &self.log_format)
             .field("artifacts", &self.artifacts)
             .field("user_tools", &self.user_tools)
+            .field("links", &self.links)
             .field("provisioner", &self.provisioner);
         #[cfg(feature = "agent-local")]
         debug.field("agent_local_concurrency", &self.agent_local_concurrency);
@@ -849,6 +854,7 @@ impl Config {
             log_filter,
             artifacts: resolved.artifacts,
             user_tools: resolved.user_tools,
+            links: resolved.links,
             provisioner: resolved.provisioner,
             #[cfg(feature = "provisioner-dac-plane")]
             dac_plane_provisioner: resolved.dac_plane_provisioner,

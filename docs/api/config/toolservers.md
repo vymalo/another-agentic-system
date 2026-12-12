@@ -40,7 +40,7 @@ It is **the nineteenth in the schema**, counting the ones that later changes add
 * `server.internal.meter` (ADR 0108), the twenty-first;
 * `server.internal.injector` (ADR 0084, amended 2026-11-30), the twenty-second.
 
-The test `the_secrets_are_the_twenty_four_the_contract_names` keeps the list, and it is the authority.
+The test `the_secrets_are_the_twenty_five_the_contract_names` keeps the list, and it is the authority.
 A server's `bearer` and each of its `headers` are two of the **fourteen** secrets of the contract.
 They are the ten of ADR 0032, the two here and the two of `sharing`.
 Each is a reference, resolved at startup. An error names the key and the variable or path, never a value. `--print-config` prints the reference.

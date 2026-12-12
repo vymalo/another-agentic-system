@@ -664,6 +664,16 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
         &store,
     )
     .await?;
+    // The accounts a person may link (ADR 0064): built only when `links.github` is configured, and only by a
+    // process that serves routes (`all`, `control-plane`). A worker builds nothing for them.
+    let links = crate::links::build_for_role(
+        cfg.role,
+        cfg.links.as_ref(),
+        &cfg.database_url,
+        cfg.database_direct_url.as_deref(),
+        &store,
+    )
+    .await?;
     // A person's own agents (ANR-806): built from the file here, so that a bad `provisioner` section
     // stops the process at startup (78) and not at a person's first message, and handed to the
     // application, whose message path makes or resumes the agent before it dispatches.
@@ -672,6 +682,15 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
         allow(unused_mut)
     )]
     let mut app_config = cfg.app_config();
+    app_config.links = links;
+    // A message to an agent that lists `identity/v1` tells it which account the person linked, read now from
+    // the link rows (ADR 0064); with no `links.github` no link can exist and none is read.
+    if cfg.links.is_some() {
+        app_config.identity = app_config
+            .identity
+            .take()
+            .map(|identity| identity.with_links(crate::links::link_source(&store)));
+    }
     #[cfg(feature = "provisioner-platform")]
     if let Some(settings) = &cfg.provisioner {
         app_config.provisioning = Some(crate::provisioner::provisioning(settings)?);

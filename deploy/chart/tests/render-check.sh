@@ -133,6 +133,9 @@ check "every role is scope own" cfg_has '^      scope: own$'
 # ADR 0043: a deployment that lists its roles does not get thread.delete by itself, so the chart's roles list it
 check "both roles hold thread.delete, so a person can erase their own threads (ADR 0043)" \
   sh -c "[ \"\$(grep -Ec '^ +- thread\\.delete\$' \"$cfg\")\" -eq 2 ]"
+# ADR 0064, decision 5: a person may start the link of their own GitHub account; the permission does nothing until `links` is set
+check "both roles hold account.link, so a person may link their GitHub account (ADR 0064)" \
+  sh -c "[ \"\$(grep -Ec '^ +- account\\.link\$' \"$cfg\")\" -eq 2 ]"
 check "agui and thread-tools are mounted" cfg_has '^    - agui$'
 check "thread-tools is mounted" cfg_has '^    - thread-tools$'
 check "no MCP or webhook surface" cfg_lacks '(^|[ -])(mcp|webhook-generic|webhook-github)([^a-z]|$)'

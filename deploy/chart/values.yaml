@@ -82,14 +82,15 @@ auth:
   signingClients: []
   # `auth.roles` of the orchestrator (docs/api/config.md, "Roles and permissions"). Nobody reads another
   # person's thread: a scope of `any` is refused by this chart (templates/_validate.tpl). `admin` is an
-  # operational name that holds `user`'s rights and the `admin` permission.
+  # operational name that holds `user`'s rights and the `admin` permission. `account.link` lets a person start the link
+  # of their own GitHub account (ADR 0064, decision 5); it does nothing while the orchestrator has no `links` section.
   roles:
     user:
-      permissions: [agent.read, agent.invoke, thread.read, thread.write, thread.delete, artifact.read]
+      permissions: [agent.read, agent.invoke, thread.read, thread.write, thread.delete, artifact.read, account.link]
       scope: own
       agents: ["*"]
     admin:
-      permissions: [agent.read, agent.invoke, thread.read, thread.write, thread.delete, artifact.read, admin]
+      permissions: [agent.read, agent.invoke, thread.read, thread.write, thread.delete, artifact.read, account.link, admin]
       scope: own
       agents: ["*"]
   # `auth.mode` of the orchestrator: how a request says who sent it (docs/api/config.md, "The edge's stamp"; ADR 0119).

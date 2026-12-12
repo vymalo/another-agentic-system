@@ -44,8 +44,10 @@ pub use sessions::{ChildCloseState, StartChildSession};
 mod share;
 pub use share::{AGENT_NAME_WAIT, SharedRead};
 mod identity;
+mod links;
 mod uploads;
 pub use identity::{IdentitySettings, LinkSource};
+pub use links::{LinkFlows, LinkSettings, LinkView, MyLinks};
 pub use uploads::{
     JobFiles, UploadCaller, UploadRefusal, UploadRequest, UploadSettings, UploadSettingsError,
     UploadSlot,
@@ -198,6 +200,9 @@ pub struct AppConfig {
     /// configuration): the claims each agent may be given and, when linking is configured, the store
     /// the person's link is read from at every send. `None` (the default) signs no assertion.
     pub identity: Option<IdentitySettings>,
+    /// The accounts a person may link (ADR 0064: `links` of the configuration): the flow that does it.
+    /// `None` (the default) links nothing; the routes of the links then say so.
+    pub links: Option<LinkSettings>,
     /// How the download routes send a file (ADR 0058 A1: `artifacts.s3.downloads`): streamed
     /// through the orchestrator (the default) or redirected to a presigned `GET`. A redirect
     /// happens only while the artifact store can sign ([`App::redirect_ttl`]).
@@ -289,6 +294,7 @@ impl Default for AppConfig {
             history: HistorySettings::default(),
             uploads: None,
             identity: None,
+            links: None,
             downloads: DownloadMode::Stream,
             user_tool_redirect: None,
             usage: UsageSettings::default(),

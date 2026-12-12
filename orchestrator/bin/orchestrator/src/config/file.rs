@@ -1636,6 +1636,7 @@ fn project(
         artifacts: artifact_settings(valid)?,
         // People's own MCP servers (ADR 0046): the egress policy and the keys, only when enabled.
         user_tools: UserToolsSettings::from_file(valid).map_err(document)?,
+        links: crate::links::LinksSettings::from_file(valid).map_err(document)?,
         provisioner: crate::provisioner::ProvisionerSettings::from_file(valid),
         #[cfg(feature = "provisioner-dac-plane")]
         dac_plane_provisioner: crate::provisioner_dac_plane::Settings::from_file(valid)?,
@@ -5444,6 +5445,84 @@ artifacts:
             assert!(
                 lines[0].contains("cannot read the configuration file"),
                 "{lines:?}"
+            );
+        }
+    }
+
+    /// `links` (ADR 0064) as the service reads it: off without `links.github`, and then the GitHub App, the
+    /// pages the browser may come back to and the keys of `secrets` that seal the tokens.
+    mod links {
+        use super::*;
+
+        const KEY: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+        const CLIENT_SECRET: &str = "test-only-github-client-secret";
+
+        const SECTION: &str = "\
+secrets:
+  store: pg
+  pg:
+    keys:
+      - { id: k1, key: { env: LK1 } }
+    current: k1
+links:
+  github:
+    clientId: Iv1.test-only
+    clientSecret: { env: GITHUB_CLIENT_SECRET }
+    redirectUris:
+      - https://chat.example.test/settings/connections/github
+";
+
+        fn pairs<'a>() -> Vec<(&'a str, &'a str)> {
+            let mut pairs = base();
+            pairs.extend([("LK1", KEY), ("GITHUB_CLIENT_SECRET", CLIENT_SECRET)]);
+            pairs
+        }
+
+        fn load(section: &str) -> Result<Loaded, ConfigError> {
+            load_file_only(&pairs(), &format!("{FILE}{section}"))
+        }
+
+        #[test]
+        fn a_file_without_the_section_links_nothing() {
+            assert!(load("").unwrap().config.links.is_none());
+        }
+
+        #[cfg(feature = "secrets-pg")]
+        #[test]
+        fn the_section_becomes_the_settings_of_the_flow_and_nothing_is_printed() {
+            let loaded = load(SECTION).unwrap();
+            let links = loaded.config.links.as_ref().unwrap();
+            assert_eq!(links.github.client_id, "Iv1.test-only");
+            assert_eq!(links.github.web_url, "https://github.com");
+            assert_eq!(links.github.api_url, "https://api.github.com");
+            assert_eq!(links.github.redirect_uris.len(), 1);
+            assert!(links.keyring.is_some(), "the sealed keys are the file's");
+            let shown = format!("{:?} {:?}", loaded.config, loaded.merged);
+            assert!(!shown.contains(CLIENT_SECRET), "{shown}");
+            assert!(!shown.contains(KEY), "{shown}");
+        }
+
+        #[cfg(feature = "secrets-pg")]
+        #[test]
+        fn it_needs_the_secrets_section_and_a_client_secret_that_resolves() {
+            let without = SECTION.split("links:").nth(1).unwrap();
+            let errors = lines(load(&format!("links:{without}")));
+            assert_eq!(
+                errors,
+                [
+                    "links: needs the secrets section: the tokens of a linked account are kept sealed there"
+                ]
+            );
+            let errors = lines(load_file_only(
+                &base(),
+                &format!("{FILE}{}", SECTION.replace("LK1", "NOT_SET")),
+            ));
+            assert!(
+                errors
+                    .iter()
+                    .any(|l| l.starts_with("links.github.clientSecret: ")
+                        || l.starts_with("secrets.pg.keys[0].key: ")),
+                "{errors:?}"
             );
         }
     }
