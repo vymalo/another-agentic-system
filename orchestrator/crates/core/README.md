@@ -105,6 +105,12 @@ ledger from a thread's events, and skips every other kind. It cannot know the pr
 `team_formed` does not carry, so the caller applies them. A person's message, a steer and Stop & send are not events and are
 not replayed.
 
+`TeamLedger::decide(proposal, decision)` is what the log gains when **the person** answers the hand-off that waits: a
+`handoff_decided` and, when a redirect goes over the cap, a `team_capped`. It refuses a number that is not the waiting one
+(`DecideRefusal::Stale`), nothing waiting, `auto` and `expired` (a timer's), a blank or over-long edit and a bad redirect, and it
+changes nothing: the events are what changes the ledger. `Input::TeamDecided` appends them in any thread state, and `handoff_proposed`
+carries its `proposal` number, the member's `note` and the timers' seconds (`TeamLedger::proposed_body`).
+
 ## The team push (ADR 0074, slice T1c)
 
 `build_team_push` builds the text a member is told at the start of its turn. It is pure: no store, no model, no clock. Its `PushInput`

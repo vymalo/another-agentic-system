@@ -244,6 +244,7 @@ pub mod chat_table {
         unary get_team = "getTeam" Get "/api/teams/{teamId}" query [] headers [] body false;
         unary replace_team = "replaceTeam" Put "/api/teams/{teamId}" query [] headers [] body true;
         unary delete_team = "deleteTeam" Delete "/api/teams/{teamId}" query ["revision"] headers [] body false;
+        unary decide_handoff = "decideHandoff" Post "/api/threads/{threadId}/handoffs/{proposal}" query [] headers [] body true;
         unary delete_account = "deleteAccount" Delete "/api/accounts/{account}" query ["confirm"] headers [] body false;
         unary list_my_links = "listMyLinks" Get "/api/me/links" query [] headers [] body false;
         unary start_github_link = "startGithubLink" Post "/api/me/links/github" query [] headers [] body true;

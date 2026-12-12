@@ -668,6 +668,12 @@ async fn threads_belong_to_their_owner_and_not_even_an_administrator_reads_anoth
             format!("/api/threads/{alices}/session/close"),
             Some("{}"),
         ),
+        // a team's hand-off is answered by the owner alone (ADR 0074)
+        (
+            reqwest::Method::POST,
+            format!("/api/threads/{alices}/handoffs/1"),
+            Some(r#"{"decision":"approve"}"#),
+        ),
         (
             reqwest::Method::POST,
             format!("/api/threads/{alices}/sessions"),
@@ -716,6 +722,12 @@ async fn threads_belong_to_their_owner_and_not_even_an_administrator_reads_anoth
             reqwest::Method::POST,
             format!("/api/threads/{alices}/session/close"),
             Some("{}"),
+        ),
+        // a team's hand-off is answered by the owner alone (ADR 0074)
+        (
+            reqwest::Method::POST,
+            format!("/api/threads/{alices}/handoffs/1"),
+            Some(r#"{"decision":"approve"}"#),
         ),
         (
             reqwest::Method::POST,

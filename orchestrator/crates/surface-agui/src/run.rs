@@ -478,6 +478,7 @@ fn carrying(mut input: Input, catalog: &mut Option<UiCatalogData>) -> Input {
         | Input::CloseSession { .. }
         | Input::SessionCloseFailed { .. }
         | Input::RoundSent { .. }
+        | Input::TeamDecided { .. }
         | Input::ScheduleFired { .. } => {}
     }
     input
@@ -574,6 +575,7 @@ fn key_of(thread: ThreadId, input: &Input) -> Option<String> {
         | Input::CloseSession { .. }
         | Input::SessionCloseFailed { .. }
         | Input::RoundSent { .. }
+        | Input::TeamDecided { .. }
         | Input::ScheduleFired { .. } => None,
     }
 }

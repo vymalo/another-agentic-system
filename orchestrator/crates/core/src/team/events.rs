@@ -15,7 +15,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{HandoffDecision, Member, MemberName, TeamEvent, TeamLedger, TeamRefusal, TurnOutcome};
+use super::{
+    HandoffApproval, HandoffDecision, Member, MemberName, TeamEvent, TeamLedger, TeamRefusal,
+    TurnOutcome,
+};
 use crate::event::{Event, EventBody};
 
 /// Data of `team_formed`: the lead and the members, a copy of the preset's.
@@ -70,6 +73,27 @@ pub struct HandoffProposedData {
     pub from: MemberName,
     /// The members it named, in the order it named them.
     pub to: Vec<MemberName>,
+    /// The number of this hand-off in the thread, from 1: the ledger's own count
+    /// ([`TeamLedger::proposal`]) after it took the proposal, and the `n` of `decideHandoff`. Absent
+    /// (0) in a log written before numbers; a reader then counts the `handoff_proposed` events.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub proposal: u32,
+    /// What the member said to them, at most [`MAX_NOTE_BYTES`](super::MAX_NOTE_BYTES), as the
+    /// member wrote it: **data the person reads, never an instruction to the orchestrator**.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// Seconds from the proposal until the preset's `after` timer sends it on, when the preset says
+    /// `after` ([`Timer::HandoffAuto`](crate::Timer::HandoffAuto)): what a client counts down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_after: Option<u32>,
+    /// Seconds from the proposal until it expires and the floor goes back to the person
+    /// ([`Timer::HandoffExpiry`](crate::Timer::HandoffExpiry), `teams.approvalExpiry`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_after: Option<u32>,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// Data of `handoff_decided`.
@@ -125,7 +149,16 @@ impl TeamEvent {
                 EventBody::TurnFinished(TurnFinishedData { member, outcome })
             }
             TeamEvent::HandoffProposed { from, to } => {
-                EventBody::HandoffProposed(HandoffProposedData { from, to })
+                // The ledger's event holds neither the number nor the note: a writer that has
+                // them builds the body with `TeamLedger::proposed_body`.
+                EventBody::HandoffProposed(HandoffProposedData {
+                    from,
+                    to,
+                    proposal: 0,
+                    note: None,
+                    auto_after: None,
+                    expires_after: None,
+                })
             }
             TeamEvent::HandoffDecided { decision } => {
                 EventBody::HandoffDecided(HandoffDecidedData { decision })
@@ -221,6 +254,39 @@ impl TeamEvent {
 }
 
 impl TeamLedger {
+    /// The log body of a `handoff_proposed` the ledger has **just taken** (call it after
+    /// [`TeamLedger::apply`] of the proposal, so that [`TeamLedger::proposal`] is the number of
+    /// this one): the proposal, its number and the member's note. A proposal the ledger did not
+    /// take (not a member, a name that is none, over the cap) writes no `handoff_proposed`.
+    ///
+    /// # Errors
+    /// [`HandOffRefusal::NoteTooLong`] over [`MAX_NOTE_BYTES`](super::MAX_NOTE_BYTES).
+    pub fn proposed_body(
+        &self,
+        from: MemberName,
+        to: Vec<MemberName>,
+        note: &str,
+    ) -> Result<EventBody, super::HandOffRefusal> {
+        if note.len() > super::MAX_NOTE_BYTES {
+            return Err(super::HandOffRefusal::NoteTooLong(note.len()));
+        }
+        Ok(EventBody::HandoffProposed(HandoffProposedData {
+            from,
+            to,
+            proposal: self.proposal(),
+            note: (!note.is_empty()).then(|| note.to_owned()),
+            auto_after: match self.approval {
+                HandoffApproval::After { seconds } => Some(u32::from(seconds)),
+                HandoffApproval::Ask | HandoffApproval::Auto => None,
+            },
+            expires_after: matches!(
+                self.approval,
+                HandoffApproval::Ask | HandoffApproval::After { .. }
+            )
+            .then_some(self.expiry_seconds),
+        }))
+    }
+
     /// Rebuilds a ledger from a thread's log: the team events in it, in order, the first of which
     /// must be `team_formed`. Events of any other kind are skipped.
     ///
@@ -366,6 +432,62 @@ mod tests {
             assert_eq!(back, log);
             assert_eq!(TeamEvent::from_body(&back.body), Some(team));
         }
+    }
+
+    #[test]
+    fn a_proposal_carries_its_number_and_note_and_an_older_one_reads_without() {
+        let mut ledger = TeamLedger::formed(
+            name("lead"),
+            vec![member("lead"), member("a"), member("b")],
+            None,
+        )
+        .unwrap();
+        ledger.apply(TeamEvent::TurnStarted {
+            member: name("lead"),
+        });
+        ledger.apply(TeamEvent::HandoffProposed {
+            from: name("lead"),
+            to: vec![name("a")],
+        });
+        let body = ledger
+            .proposed_body(name("lead"), vec![name("a")], "review the diff")
+            .unwrap();
+        assert_eq!(
+            body.data_value(),
+            serde_json::json!({"from": "lead", "to": ["a"], "proposal": 1, "note": "review the diff", "expiresAfter": 1800})
+        );
+        // The ledger folds it as it folded the proposal: the number and the note are the log's.
+        assert_eq!(
+            TeamEvent::from_body(&body),
+            Some(TeamEvent::HandoffProposed {
+                from: name("lead"),
+                to: vec![name("a")]
+            })
+        );
+        // No note says nothing of one; a note over the bound is refused.
+        let bare = ledger
+            .proposed_body(name("lead"), vec![name("a")], "")
+            .unwrap();
+        assert_eq!(
+            bare.data_value(),
+            serde_json::json!({"from": "lead", "to": ["a"], "proposal": 1, "expiresAfter": 1800})
+        );
+        let big = "x".repeat(super::super::MAX_NOTE_BYTES + 1);
+        assert!(
+            ledger
+                .proposed_body(name("lead"), vec![name("a")], &big)
+                .is_err()
+        );
+        // A log written before numbers has neither.
+        let old = EventBody::from_parts(
+            EventKind::HandoffProposed,
+            serde_json::json!({"from": "lead", "to": ["a"]}),
+        )
+        .unwrap();
+        let EventBody::HandoffProposed(data) = old else {
+            panic!("not a proposal");
+        };
+        assert_eq!((data.proposal, data.note), (0, None));
     }
 
     #[test]

@@ -6847,3 +6847,201 @@ describe("erasing a person's own account (ADR 0098), as the mock does it", () =>
     expect(links.github.state).toBe("unlinked");
   });
 });
+
+describe("answering a team's hand-off (ADR 0074, amended 2026-12-12), as the mock does it", () => {
+  type Decided = components["schemas"]["HandoffDecided"];
+  /** A session of its own, so that what one test seeds is not in another's list. */
+  type Who = { Cookie: string; key: string };
+
+  const ONE = "/api/threads/{threadId}/handoffs/{proposal}";
+  let sessions = 0;
+  async function session(me = "user"): Promise<Who> {
+    const name = `handoff-${++sessions}`;
+    const key = `team-${sessions}@example.com`;
+    expect((await post(`/__mock/config?me=${me}&user=${key}&session=${name}`)).status).toBe(204);
+    return { Cookie: `mock-registry=${name}`, key };
+  }
+  const send = (method: string, p: string, who: Who, body?: unknown) =>
+    fetch(base + p, {
+      method,
+      headers: { "Content-Type": "application/json", Cookie: who.Cookie },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  async function seed(who: Who, body: Record<string, unknown> = {}): Promise<string> {
+    const res = await send("POST", "/__mock/team-thread", who, body);
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { threadId: string }).threadId;
+  }
+  const answer = (who: Who, thread: string, n: number | string, body: unknown) =>
+    send("POST", `/api/threads/${thread}/handoffs/${n}`, who, body);
+  const problemOf = async (res: Response, status: number, code?: string) => {
+    expect(res.status).toBe(status);
+    const body = (await expectDocumented(ONE, "post", res)) as { code?: string };
+    expect(body.code).toBe(code);
+    return body;
+  };
+  /** The frames of the thread, up to the card that says the `n`th thing about the hand-off (or the end of the stream). */
+  const stream = async (who: Who, thread: string, cardsWanted = 1) => {
+    let seen = 0;
+    return frames(
+      await connect(base, thread, { mode: "run", headers: { Cookie: who.Cookie } }),
+      (f) =>
+        f.event.type === "ACTIVITY_SNAPSHOT" &&
+        f.event.activityType === "vymalo.handoff" &&
+        ++seen >= cardsWanted,
+    );
+  };
+  const cards = (list: Frame[]) =>
+    list
+      .map((f) => f.event)
+      .filter((e) => e.type === "ACTIVITY_SNAPSHOT" && e.activityType === "vymalo.handoff");
+
+  it("shows a hand-off that waits as a card and an interrupt with reason handoff, and no schema", async () => {
+    const who = await session();
+    const thread = await seed(who, { note: "do <b>this</b>", autoAfter: 30 });
+    const list = await validated(await stream(who, thread, 99), "hand-off");
+    const [card] = cards(list);
+    expect(card).toMatchObject({
+      messageId: "handoff-1",
+      replace: true,
+      content: {
+        proposal: 1,
+        from: "lead",
+        to: ["a", "b"],
+        note: "do <b>this</b>",
+        state: "pending",
+        autoAfter: 30,
+        expiresAfter: 1800,
+      },
+    });
+    const end = list.at(-1)?.event as {
+      type: string;
+      outcome: { type: string; interrupts: Record<string, unknown>[] };
+    };
+    expect(end.type).toBe("RUN_FINISHED");
+    expect(end.outcome.type).toBe("interrupt");
+    const [interrupt] = end.outcome.interrupts;
+    expect(interrupt).toMatchObject({ reason: "handoff", message: "@lead hands off to @a, @b" });
+    expect(interrupt).not.toHaveProperty("responseSchema");
+    expect(interrupt).not.toHaveProperty("metadata");
+  });
+
+  it("approves, and says the card again with how it ended", async () => {
+    const who = await session();
+    const thread = await seed(who);
+    const res = await answer(who, thread, 1, { decision: "approve" });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    const done = (await expectDocumented(ONE, "post", res)) as Decided;
+    expect(done).toEqual({ proposal: 1, decision: "approve", to: ["a", "b"], capped: false });
+    const list = await validated(await stream(who, thread, 2), "approved");
+    const said = cards(list);
+    expect(said).toHaveLength(2);
+    expect(said[1]).toMatchObject({
+      messageId: "handoff-1",
+      content: { state: "approved", decision: { kind: "approve" } },
+    });
+  });
+
+  it("edits, redirects and stops, each with what it says", async () => {
+    const who = await session();
+    const edit = await seed(who);
+    const edited = (await expectDocumented(
+      ONE,
+      "post",
+      await answer(who, edit, 1, { decision: "edit", note: "only the parser" }),
+    )) as Decided;
+    expect(edited).toEqual({ proposal: 1, decision: "edit", to: ["a", "b"], capped: false });
+    expect(cards(await stream(who, edit, 2))[1]).toMatchObject({
+      content: { state: "edited", note: "only the parser" },
+    });
+    const redirect = await seed(who);
+    const redirected = (await expectDocumented(
+      ONE,
+      "post",
+      await answer(who, redirect, 1, { decision: "redirect", to: ["b"] }),
+    )) as Decided;
+    expect(redirected).toEqual({ proposal: 1, decision: "redirect", to: ["b"], capped: false });
+    expect(cards(await stream(who, redirect, 2))[1]).toMatchObject({
+      content: { state: "redirected", to: ["b"] },
+    });
+    const stop = await seed(who);
+    const stopped = (await expectDocumented(
+      ONE,
+      "post",
+      await answer(who, stop, 1, { decision: "stop" }),
+    )) as Decided;
+    expect(stopped).toEqual({ proposal: 1, decision: "stop", to: [], capped: false });
+    expect(cards(await stream(who, stop, 2))[1]).toMatchObject({ content: { state: "stopped" } });
+  });
+
+  it("is the owner's alone: another person's thread is a 404 that tells nothing", async () => {
+    const owner = await session();
+    const stranger = await session();
+    const thread = await seed(owner);
+    const theirs = await problemOf(await answer(stranger, thread, 1, { decision: "approve" }), 404);
+    const nowhere = await problemOf(
+      await answer(stranger, newId(), 1, { decision: "approve" }),
+      404,
+    );
+    expect(theirs).toEqual(nowhere);
+    // nothing was decided
+    expect((await answer(owner, thread, 1, { decision: "approve" })).status).toBe(200);
+  });
+
+  it("refuses with the codes of the orchestrator, and a repeat finds nothing waiting", async () => {
+    const who = await session();
+    const thread = await seed(who);
+    await problemOf(await answer(who, thread, 2, { decision: "approve" }), 409, "stale_handoff");
+    for (const to of [[], ["lead"], ["ghost"], ["a", "a"]]) {
+      await problemOf(
+        await answer(who, thread, 1, { decision: "redirect", to }),
+        422,
+        "bad_redirect",
+      );
+    }
+    const ok = await answer(who, thread, 1, { decision: "approve" });
+    expect(ok.status).toBe(200);
+    await problemOf(await answer(who, thread, 1, { decision: "stop" }), 409, "no_pending_handoff");
+    // a thread with no team
+    const plain = newId();
+    const run = await fetch(`${base}/agui/agents/adam`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+        Cookie: who.Cookie,
+      },
+      body: JSON.stringify({
+        threadId: plain,
+        runId: "run-1",
+        messages: [{ id: "m-1", role: "user", content: "hello" }],
+      }),
+    });
+    await frames(run);
+    await problemOf(await answer(who, plain, 1, { decision: "approve" }), 422, "not_team_thread");
+  });
+
+  it("refuses an answer a person cannot give with a 400 that quotes nothing", async () => {
+    const who = await session();
+    const thread = await seed(who);
+    const secret = "SECRET-NOTE-WORDS";
+    for (const body of [
+      { decision: "auto" },
+      { decision: "approve", note: secret },
+      { decision: "stop", to: ["a"] },
+      { decision: "edit" },
+      { decision: "edit", note: "  " },
+      { decision: "edit", note: "x".repeat(8 * 1024 + 1) },
+      { decision: "redirect" },
+      { note: secret },
+    ]) {
+      const res = await answer(who, thread, 1, body);
+      expect(res.status).toBe(400);
+      expect(await res.clone().text()).not.toContain(secret);
+      await expectDocumented(ONE, "post", res);
+    }
+    // none of them decided it
+    expect((await answer(who, thread, 1, { decision: "stop" })).status).toBe(200);
+  });
+});
