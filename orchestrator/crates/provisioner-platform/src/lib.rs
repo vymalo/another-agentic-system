@@ -34,12 +34,14 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;
-use orch_core::{AccountId, BoxError};
+use orch_core::{
+    AccountId, BoxError, CloudAgentForm, CloudAgentId, CloudAgentKind, CloudAgentState,
+};
 use orch_ports::{
-    AgentKind, AgentOwner, AgentProvisioner, AgentState, BlockedReason, Clock,
-    PlatformClientCertificate, PlatformClientCertificates, PlatformCredentials,
-    PlatformCredentialsError, PlatformToken, PlatformTokenFuture, ProvisionError, ProvisionedAgent,
-    SystemClock,
+    AgentKind, AgentOwner, AgentProvisioner, AgentState, BlockedReason, Clock, CloudAgentRecord,
+    CloudAgents, CloudAgentsError, PlatformClientCertificate, PlatformClientCertificates,
+    PlatformCredentials, PlatformCredentialsError, PlatformToken, PlatformTokenFuture,
+    ProvisionError, ProvisionedAgent, SystemClock,
 };
 use reqwest::header::{AUTHORIZATION, ETAG, HeaderValue, IF_MATCH, IF_NONE_MATCH};
 use reqwest::{Method, StatusCode};
@@ -74,6 +76,17 @@ impl fmt::Debug for PlatformAuth {
     }
 }
 
+/// A model a person may pick for a cloud agent, mapped to the platform's endpoint and alias.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CloudAgentModel {
+    /// The id a person's form names (`cloudAgents.models[].id`).
+    pub id: String,
+    /// The platform's `ModelEndpoint` by name (`model.endpoint` of the platform's form).
+    pub endpoint: String,
+    /// The alias the endpoint serves (`model.model` of the platform's form).
+    pub model: String,
+}
+
 /// How to reach the Platform API.
 #[derive(Clone)]
 pub struct PlatformConfig {
@@ -88,6 +101,8 @@ pub struct PlatformConfig {
     pub server_ca_pem: Option<String>,
     /// The agent form of each kind, without `name`, `owner`, `account` and `suspend`.
     pub forms: HashMap<AgentKind, Value>,
+    /// The models a cloud agent's form may name (ADR 0131), by the id the person's form carries.
+    pub cloud_agent_models: Vec<CloudAgentModel>,
     /// How long one request may take.
     pub timeout: Duration,
     /// How long [`ensure_ready`](AgentProvisioner::ensure_ready) waits for `ready`.
@@ -132,6 +147,7 @@ impl PlatformConfig {
             auth,
             server_ca_pem: None,
             forms: HashMap::new(),
+            cloud_agent_models: Vec::new(),
             timeout: Duration::from_secs(5),
             ready_timeout: Duration::from_secs(120),
             poll_interval: Duration::from_secs(2),
@@ -144,6 +160,15 @@ impl PlatformConfig {
     #[must_use]
     pub fn with_form(mut self, kind: AgentKind, form: Value) -> Self {
         self.forms.insert(kind, form);
+        self
+    }
+
+    /// Sets the models a cloud agent's form may name (ADR 0131). The form of a cloud agent is
+    /// [`with_form`](Self::with_form) of [`AgentKind::Folder`]: the deployment's defaults, which the
+    /// person's instructions, model, title and description are merged into.
+    #[must_use]
+    pub fn with_cloud_agent_models(mut self, models: Vec<CloudAgentModel>) -> Self {
+        self.cloud_agent_models = models;
         self
     }
 
@@ -330,6 +355,7 @@ pub struct PlatformProvisioner {
     auth: PlatformAuth,
     clock: Arc<dyn Clock>,
     forms: HashMap<AgentKind, Value>,
+    cloud_agent_models: Vec<CloudAgentModel>,
     ready_timeout: Duration,
     poll_interval: Duration,
 }
@@ -387,6 +413,7 @@ impl PlatformProvisioner {
             auth: cfg.auth,
             clock: cfg.clock,
             forms: cfg.forms,
+            cloud_agent_models: cfg.cloud_agent_models,
             ready_timeout: cfg.ready_timeout,
             poll_interval: cfg.poll_interval,
         })
@@ -775,5 +802,271 @@ impl AgentProvisioner for PlatformProvisioner {
             }
         }
         Err(raced())
+    }
+}
+
+/// The registry tag that keeps one of a cloud agent's tool servers: `tool-<id>`. The tool servers
+/// are the orchestrator's (ADR 0024), not the platform's, so the platform form carries them only as
+/// tags, which a list reads back.
+const TOOL_TAG: &str = "tool-";
+
+/// The platform's refusal of a call, as the port says it.
+fn cloud_error(e: ProvisionError) -> CloudAgentsError {
+    match e {
+        ProvisionError::Refused => CloudAgentsError::Refused,
+        ProvisionError::Invalid => CloudAgentsError::Invalid,
+        ProvisionError::Unavailable { source } => CloudAgentsError::Unavailable { source },
+        // The other errors are those of waiting for readiness, which a cloud agent call never does.
+        other => CloudAgentsError::unavailable(other),
+    }
+}
+
+/// The slug of a problem body (`urn:vymalo:agents:problem:<slug>`).
+fn slug_of(body: &Value) -> Option<&str> {
+    body.get("type")?
+        .as_str()?
+        .strip_prefix("urn:vymalo:agents:problem:")
+}
+
+impl PlatformProvisioner {
+    /// The platform's form of the cloud agent `id`: the deployment's folder form with the person's
+    /// parts merged in. The audience is never set (administrators only in the platform's registry):
+    /// a person's own agents are listed to them through the orchestrator alone.
+    fn cloud_agent_form(
+        &self,
+        owner: &AgentOwner,
+        account: &AccountId,
+        id: &CloudAgentId,
+        form: &CloudAgentForm,
+    ) -> Result<Value, CloudAgentsError> {
+        if form.kind != CloudAgentKind::Folder || id.owner() != owner.as_str() {
+            return Err(CloudAgentsError::Invalid);
+        }
+        let model = self
+            .cloud_agent_models
+            .iter()
+            .find(|m| m.id == form.model)
+            .ok_or(CloudAgentsError::Invalid)?;
+        let mut body = self
+            .forms
+            .get(&AgentKind::Folder)
+            .cloned()
+            .ok_or(CloudAgentsError::Invalid)?;
+        let object = body.as_object_mut().ok_or(CloudAgentsError::Invalid)?;
+        object.remove("audience");
+        object.insert("name".into(), json!(id.as_str()));
+        object.insert("owner".into(), json!(owner.as_str()));
+        object.insert("account".into(), json!(account.as_str()));
+        object.insert("suspend".into(), json!(false));
+        object.insert("title".into(), json!(form.title));
+        object.insert("description".into(), json!(form.description));
+        object.insert(
+            "tags".into(),
+            json!(
+                form.tool_servers
+                    .iter()
+                    .map(|t| format!("{TOOL_TAG}{t}"))
+                    .collect::<Vec<_>>()
+            ),
+        );
+        object.insert(
+            "model".into(),
+            json!({"endpoint": model.endpoint, "model": model.model}),
+        );
+        let agent = object
+            .entry("agent")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .ok_or(CloudAgentsError::Invalid)?;
+        agent.insert("kind".into(), json!("folder"));
+        let files = agent
+            .entry("files")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .ok_or(CloudAgentsError::Invalid)?;
+        files.insert("instructions.md".into(), json!(form.instructions));
+        Ok(body)
+    }
+
+    /// The record of one row of the owner's list, or `None` for an agent that is not a cloud agent
+    /// of this owner (the owner's coder, for one).
+    fn cloud_agent_record(
+        owner: &AgentOwner,
+        row: &Value,
+    ) -> Result<Option<CloudAgentRecord>, CloudAgentsError> {
+        let Some(id) = row
+            .get("name")
+            .and_then(Value::as_str)
+            .and_then(|n| CloudAgentId::parse(n).ok())
+            .filter(|id| id.owner() == owner.as_str())
+        else {
+            return Ok(None);
+        };
+        let Some(kind) = row
+            .get("kind")
+            .and_then(Value::as_str)
+            .and_then(CloudAgentKind::parse)
+        else {
+            return Ok(None);
+        };
+        let state =
+            match parse_state(row.get("state").and_then(Value::as_str)).map_err(cloud_error)? {
+                AgentState::Saving => CloudAgentState::Starting,
+                // A blocked agent is waited for like a saving one, unless its reason will not pass.
+                AgentState::Blocked => {
+                    if terminal_reason(row).is_some() {
+                        CloudAgentState::Failed
+                    } else {
+                        CloudAgentState::Starting
+                    }
+                }
+                AgentState::Ready | AgentState::Degraded => CloudAgentState::Ready,
+                AgentState::Suspended => CloudAgentState::Sleeping,
+                AgentState::Deleting => CloudAgentState::Deleting,
+            };
+        let text = |key: &str| {
+            row.get(key)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let tool_servers = row
+            .get("tags")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter_map(|t| t.strip_prefix(TOOL_TAG))
+            .map(str::to_owned)
+            .collect();
+        Ok(Some(CloudAgentRecord {
+            id,
+            kind,
+            title: text("title"),
+            description: text("description"),
+            tool_servers,
+            state,
+        }))
+    }
+}
+
+impl CloudAgents for PlatformProvisioner {
+    async fn create(
+        &self,
+        owner: &AgentOwner,
+        account: &AccountId,
+        id: &CloudAgentId,
+        form: &CloudAgentForm,
+        limit: Option<u32>,
+    ) -> Result<CloudAgentRecord, CloudAgentsError> {
+        let body = self.cloud_agent_form(owner, account, id, form)?;
+        let mut headers = vec![(IF_NONE_MATCH, HeaderValue::from_static("*"))];
+        if let Some(limit) = limit {
+            headers.push((
+                reqwest::header::HeaderName::from_static("owner-agent-limit"),
+                HeaderValue::from(limit),
+            ));
+        }
+        let response = self
+            .send(
+                Method::PUT,
+                self.url(owner, id.as_str()).map_err(cloud_error)?,
+                &headers,
+                Some(&body),
+            )
+            .await
+            .map_err(cloud_error)?;
+        match response.status() {
+            StatusCode::CREATED | StatusCode::OK => {
+                Ok(CloudAgentRecord::starting(id.clone(), form))
+            }
+            StatusCode::CONFLICT => {
+                let problem: Value = response.json().await.unwrap_or(Value::Null);
+                match slug_of(&problem) {
+                    Some("owner-limit") => {
+                        let number = |key: &str| {
+                            problem
+                                .get(key)
+                                .and_then(Value::as_u64)
+                                .and_then(|n| u32::try_from(n).ok())
+                        };
+                        // The platform counted: its numbers are the ones to show. Unreadable ones
+                        // fall back on the limit that was sent.
+                        let limit = number("limit").or(limit).unwrap_or(0);
+                        Err(CloudAgentsError::Limit {
+                            limit,
+                            in_use: number("agentCount").unwrap_or(limit),
+                        })
+                    }
+                    Some("already-exists") => Err(CloudAgentsError::Exists),
+                    // An agent managed by GitOps is not ours to write: retrying cannot help.
+                    Some("managed-by-gitops") => Err(CloudAgentsError::Invalid),
+                    _ => Err(CloudAgentsError::unavailable(
+                        "the platform answered 409 for a reason this build cannot treat as made",
+                    )),
+                }
+            }
+            other => Err(cloud_error(Self::unexpected(other))),
+        }
+    }
+
+    async fn list(&self, owner: &AgentOwner) -> Result<Vec<CloudAgentRecord>, CloudAgentsError> {
+        let mut url = self.base.clone();
+        url.path_segments_mut()
+            .map_err(|()| CloudAgentsError::Invalid)?
+            .pop_if_empty()
+            .extend(["v1", "owners", owner.as_str(), "agents"]);
+        let response = self
+            .send(Method::GET, url, &[], None)
+            .await
+            .map_err(cloud_error)?;
+        if response.status() != StatusCode::OK {
+            return Err(cloud_error(Self::unexpected(response.status())));
+        }
+        let body: Value = response
+            .json()
+            .await
+            .map_err(|e| CloudAgentsError::unavailable(e.without_url()))?;
+        let rows = body
+            .get("agents")
+            .and_then(Value::as_array)
+            .ok_or_else(|| CloudAgentsError::unavailable("a list this build cannot read"))?;
+        let mut records = Vec::new();
+        for row in rows {
+            records.extend(Self::cloud_agent_record(owner, row)?);
+        }
+        Ok(records)
+    }
+
+    async fn delete(&self, owner: &AgentOwner, id: &CloudAgentId) -> Result<(), CloudAgentsError> {
+        // The id carries its owner: another owner's id is nobody's here, and nothing is asked.
+        if id.owner() != owner.as_str() {
+            return Err(CloudAgentsError::NotFound);
+        }
+        for _ in 0..MAX_RACES {
+            let Some(seen) = self.get(owner, id.as_str()).await.map_err(cloud_error)? else {
+                return Err(CloudAgentsError::NotFound);
+            };
+            if seen.state == AgentState::Deleting {
+                return Ok(());
+            }
+            let etag = seen.etag.ok_or_else(|| cloud_error(raced()))?;
+            let response = self
+                .send(
+                    Method::DELETE,
+                    self.url(owner, id.as_str()).map_err(cloud_error)?,
+                    &[(IF_MATCH, etag)],
+                    None,
+                )
+                .await
+                .map_err(cloud_error)?;
+            match response.status() {
+                StatusCode::OK | StatusCode::ACCEPTED | StatusCode::NO_CONTENT => return Ok(()),
+                StatusCode::NOT_FOUND => return Err(CloudAgentsError::NotFound),
+                StatusCode::PRECONDITION_FAILED | StatusCode::CONFLICT => {}
+                other => return Err(cloud_error(Self::unexpected(other))),
+            }
+        }
+        Err(cloud_error(raced()))
     }
 }
