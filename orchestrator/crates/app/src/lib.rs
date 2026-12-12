@@ -29,9 +29,10 @@ mod workers;
 pub use app::{
     AGENT_NAME_WAIT, AgentDescription, AgentList, App, AppConfig, ApplyOutcome, BranchView,
     Branches, ChildCloseState, ChildSessionDrop, ChildSessionStats, ClientStats, Creation,
-    DEFAULT_MAX_EXPORT_BYTES, DEFAULT_MAX_EXPORT_EVENTS, DEFAULT_THREAD_RETENTION_DAYS, FeedItem,
-    FirstMessage, ForkAt, ForkRequest, Forked, Inbound, NewThread, Received, SharedRead,
-    SiblingView, StartChildSession, ThreadExport,
+    DEFAULT_MAX_EXPORT_BYTES, DEFAULT_MAX_EXPORT_EVENTS, DEFAULT_RETENTION_DAYS,
+    DEFAULT_THREAD_RETENTION_DAYS, FeedItem, FirstMessage, ForkAt, ForkRequest, Forked, Inbound,
+    NewThread, Received, RetentionSettings, SharedRead, SiblingView, StartChildSession,
+    ThreadExport,
 };
 pub use app::{AttachmentRefusal, PersonFile, StoredAttachment};
 pub use app::{

@@ -28,6 +28,14 @@ secret goes is "a secret is a reference: `{ env: NAME }` or `{ file: PATH }`"; a
 only. `tests/config.rs::no_error_carries_a_value` feeds a recognisable secret into every kind of mistake and asserts it
 is in no message.
 
+## Retention
+
+`retention` (ADR 0094) has one key per class of data. `retention.threads.days` is 1 to 36500. `agentJournalDays`, `inboxDays`,
+`orphanFilesDays` and `filesDays` are a `RetentionAge`: a number of days from 1 to 36500, or `forever` (`RetentionAge::Forever`),
+and 90 days when absent. `sweepIntervalSecs` is 1 to 86400 and defaults to 600. An age that is neither is a shape error at the key,
+which quotes nothing. `inboxDays` below `INBOX_REDELIVERY_FLOOR_DAYS` (7) is a rule error while `webhook-github` or
+`webhook-generic` is mounted, and it names the senders. The tests are `tests/retention.rs`.
+
 ## Removed keys
 
 `models.endpoints.<name>.apiKey` (and `ORCH_MODEL_API_KEY`) were removed (ADR 0123): the orchestrator's own model calls carry the

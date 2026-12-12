@@ -1472,13 +1472,137 @@ pub const DEFAULT_THREAD_RETENTION_DAYS: u64 = 90;
 /// The most `retention.threads.days` may be: a hundred years.
 pub const MAX_THREAD_RETENTION_DAYS: u64 = 36_500;
 
-/// What the orchestrator keeps and for how long.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// The default age of every class of data `retention` names (ADR 0094, the owner's decision of
+/// 2026-11-24): ninety days.
+pub const DEFAULT_RETENTION_DAYS: u64 = 90;
+/// The most an age of `retention` may be: a hundred years.
+pub const MAX_RETENTION_DAYS: u64 = 36_500;
+/// The default of `retention.sweepIntervalSecs` (ADR 0094, decision 3): ten minutes.
+pub const DEFAULT_SWEEP_INTERVAL_SECS: u64 = 600;
+/// The most `retention.sweepIntervalSecs` may be: a day.
+pub const MAX_SWEEP_INTERVAL_SECS: u64 = 86_400;
+/// The floor of `retention.inboxDays` while a webhook sender is enabled (ADR 0094, decision 5): the
+/// built-in bound, in days, for the redelivery window of `webhook-github` and `webhook-generic`.
+/// The window of GitHub is not verified yet, so the bound is a deliberately safe one.
+pub const INBOX_REDELIVERY_FLOOR_DAYS: u64 = 7;
+
+/// How long a class of data is kept (ADR 0094): a number of days, 1 to 36500, or `forever`. `0` is
+/// not a value, and an absent key is [`DEFAULT_RETENTION_DAYS`] days.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RetentionAge {
+    /// Kept this many days (1 to 36500).
+    Days(u64),
+    /// Never removed by age: the only way to keep a class for ever.
+    Forever,
+}
+
+impl RetentionAge {
+    /// The number of days, or `None` for `forever`.
+    #[must_use]
+    pub const fn days(self) -> Option<u64> {
+        match self {
+            RetentionAge::Days(days) => Some(days),
+            RetentionAge::Forever => None,
+        }
+    }
+}
+
+impl Default for RetentionAge {
+    fn default() -> Self {
+        RetentionAge::Days(DEFAULT_RETENTION_DAYS)
+    }
+}
+
+impl Serialize for RetentionAge {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            RetentionAge::Days(days) => serializer.serialize_u64(*days),
+            RetentionAge::Forever => serializer.serialize_str("forever"),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for RetentionAge {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Days(u64),
+            Word(String),
+        }
+        // the schema pass has refused every other value; a message never quotes one
+        match Raw::deserialize(deserializer)? {
+            Raw::Days(days) if (1..=MAX_RETENTION_DAYS).contains(&days) => {
+                Ok(RetentionAge::Days(days))
+            }
+            Raw::Word(word) if word == "forever" => Ok(RetentionAge::Forever),
+            _ => Err(serde::de::Error::custom(
+                "an age is 1 to 36500 days, or forever",
+            )),
+        }
+    }
+}
+
+impl JsonSchema for RetentionAge {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "RetentionAge".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "description": "How long a class is kept: a whole number of days, 1 to 36500, or `forever`. `0` is not a value. Absent: 90 days.",
+            "oneOf": [
+                { "type": "integer", "minimum": 1, "maximum": MAX_RETENTION_DAYS },
+                { "const": "forever" }
+            ]
+        })
+    }
+}
+
+/// What the orchestrator keeps and for how long (ADR 0094). Every age is a number of days or
+/// `forever`; an absent key is 90 days.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Retention {
     /// The threads of the people.
     #[serde(default)]
     pub threads: ThreadRetention,
+    /// Finished runs of the local agents, with their journals (`orch_agent_runs`,
+    /// `orch_agent_journal`), older than this.
+    #[serde(default)]
+    pub agent_journal_days: RetentionAge,
+    /// Inbox rows `applied`, `expired` or `dead` older than this, and the watches that go with them.
+    /// Below 7 days it is refused while `webhook-github` or `webhook-generic` is mounted: a late
+    /// redelivery would look new.
+    #[serde(default)]
+    pub inbox_days: RetentionAge,
+    /// Objects of the artifact store that no artifact names, older than this.
+    #[serde(default)]
+    pub orphan_files_days: RetentionAge,
+    /// The files of a thread whose last activity is older than this.
+    #[serde(default)]
+    pub files_days: RetentionAge,
+    /// Seconds a sweep sleeps between two passes, 1 to 86400 (default 600).
+    #[serde(default = "default_sweep_interval_secs")]
+    #[schemars(range(min = 1, max = 86400))]
+    pub sweep_interval_secs: u64,
+}
+
+fn default_sweep_interval_secs() -> u64 {
+    DEFAULT_SWEEP_INTERVAL_SECS
+}
+
+impl Default for Retention {
+    fn default() -> Self {
+        Retention {
+            threads: ThreadRetention::default(),
+            agent_journal_days: RetentionAge::default(),
+            inbox_days: RetentionAge::default(),
+            orphan_files_days: RetentionAge::default(),
+            files_days: RetentionAge::default(),
+            sweep_interval_secs: DEFAULT_SWEEP_INTERVAL_SECS,
+        }
+    }
 }
 
 /// The retention of threads: a thread with no active job whose last event is older than `days` is

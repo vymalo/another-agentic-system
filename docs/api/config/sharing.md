@@ -43,9 +43,25 @@ archiving and reordering are not events, so they never keep a thread alive. A th
 again at the next pass. The section is optional and **an absent section changes nothing about a file that was valid** beyond the
 default below: 90 days are kept. The file is read once at startup, so a change is a restart.
 
+The other keys are the classes of [ADR 0094](../../architecture/09-architecture-decisions.md), one key each. The owner decided on
+2026-11-24 that every class has an open-source default of 90 days. An age is a whole number of days from 1 to 36500. The word
+`forever` keeps a class for ever, and nothing else does. `0`, a negative number, a decimal, a quoted number and any other word are
+refused at startup (exit 78), naming the key and quoting nothing. A deployment that sets nothing loses its finished inbox rows after 90
+days, where today they are kept for ever.
+
 | Key | Type, default | Replaces | When |
 |---|---|---|---|
 | `retention.threads.days` | 1 to 36500, `90`. Days a thread is kept after its last event. A sweep runs once at start and then every hour, in every process that runs workers (`all` and `worker`), reads 100 threads at a time oldest first and logs one line with the count when it erased any (no person, no thread). Several replicas may run it | — | now |
+| `retention.inboxDays` | 1 to 36500 or `forever`, `90`. Days a finished inbox row (`applied`, `expired`, `dead`) is kept after it last changed, and the watches of a thread with no live job that has been idle as long. A row that is `pending`, `parked` or `inflight` is never removed. **Below 7 days it is refused (exit 78) when `webhook-github` or `webhook-generic` is mounted**, and the error names the senders: a shorter age would let a late redelivery look new. `forever` always starts | — | now (ADR 0094, R1 to R3) |
+| `retention.sweepIntervalSecs` | 1 to 86400, `600`. Seconds the inbox sweep rests between two passes. A pass removes at most 500 rows at a time, oldest first. It runs in every process that runs workers (`all` and `worker`); replicas skip the rows another one holds | — | now (R2) |
+| `retention.agentJournalDays` | 1 to 36500 or `forever`, `90`. Days a finished run of the local agents is kept, with its journal | — | read now; **no sweep yet** (R4) |
+| `retention.filesDays` | 1 to 36500 or `forever`, `90`. Days after the last activity of a thread before its files go | — | read now; **no sweep yet** (R5) |
+| `retention.orphanFilesDays` | 1 to 36500 or `forever`, `90`. Days an object that no artifact names is kept | — | read now; **no sweep yet** (R6) |
+
+The inbox sweep cuts at now less the age and removes only finished rows last changed before the cut. A redelivery whose row is still
+there is a duplicate; one whose row has gone is a new message. That is why the age has a floor. The built-in floor is 7 days for both
+senders. It is a deliberately safe bound. The redelivery window of GitHub is not verified yet, and the one of a CI system is its own.
+A sweep logs one line with two counts when it removed anything, and no row, key or person.
 
 ### `usage`
 

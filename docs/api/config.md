@@ -139,8 +139,13 @@ person:                       # who the person is, as an agent is told it (see "
 sharing:                      # a thread shared by a revocable link (see "sharing"); absent: nothing is shared
   mode: internal
   secret: { file: /run/secrets/sharing }
-retention:                    # how long threads are kept (see "retention"); absent: 90 days
+retention:                    # how long data is kept (see "retention"); absent: 90 days for every class
   threads: { days: 90 }
+  inboxDays: 90               # a number of days, or forever; not below 7 while a webhook is mounted
+  agentJournalDays: 90
+  filesDays: 90
+  orphanFilesDays: 90
+  sweepIntervalSecs: 600
 usage:                        # the usage ledger of the people (see "usage"); absent: 24 months kept, nothing priced
   retentionMonths: 24
   prices:

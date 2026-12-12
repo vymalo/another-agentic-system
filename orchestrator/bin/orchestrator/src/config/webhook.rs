@@ -81,6 +81,8 @@ pub(super) struct Resolved {
     pub(super) usage: orch_app::UsageSettings,
     /// `retention.threads.days`.
     pub(super) thread_retention_days: u32,
+    /// `retention.*` other than `threads` (ADR 0094).
+    pub(super) retention: orch_app::RetentionSettings,
     /// `sharing` (ADR 0040), built from the file; disabled without the section.
     pub(super) sharing: SharingSettings,
     /// `person` (ADR 0064): the issuer of the assertion and the rule of what each agent is told.

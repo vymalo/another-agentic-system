@@ -103,6 +103,10 @@ macro_rules! thread_store_conformance {
             a_replayed_commit_arms_no_second_timer inbox_retry_complete_and_release
             create_thread_arms_timers_and_watches watches_are_first_come
             inbox_counts_only_the_claims_that_failed
+            finished_inbox_rows_older_than_the_age_go_and_the_rest_stay
+            the_inbox_sweep_takes_one_batch_at_a_time
+            inbox_sweepers_at_once_remove_each_row_once
+            idle_watches_go_and_the_watches_of_a_live_job_stay
             inbox_only_commit_finishes_the_row_and_leaves_the_thread_alone
             verify_rows_are_unordered_and_keep_their_task_on_the_row
             ask_rows_are_unordered_and_keep_their_task_on_the_row ask_events_roundtrip

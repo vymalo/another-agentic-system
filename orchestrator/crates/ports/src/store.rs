@@ -1740,6 +1740,29 @@ pub trait ThreadStore:
         now: Timestamp,
     ) -> impl Future<Output = Result<u32, StoreError>> + Send;
 
+    /// The inbox sweep (ADR 0094): deletes up to `limit` rows that are `applied`, `expired` or
+    /// `dead` and whose `updated_at` is earlier than `before`; a row of any other status, and a
+    /// finished row that is not older, stay. Returns how many it deleted. It is safe to repeat
+    /// and to run on several replicas at once: a row is claimed by one statement and deleted once,
+    /// and a row somebody else holds is left for the next pass. A deleted row is forgotten: a
+    /// delivery with its `(source, idempotency_key)` is stored as new, which is why the age has a
+    /// floor (`retention.inboxDays`).
+    fn delete_finished_inbox(
+        &self,
+        before: Timestamp,
+        limit: u32,
+    ) -> impl Future<Output = Result<u32, StoreError>> + Send;
+
+    /// The watches sweep (ADR 0094): deletes up to `limit` watches whose thread has no live job
+    /// (its state is not `queued`, `working` or `verifying`) and whose `updated_at` is earlier
+    /// than `before`. A watch of a live job, and one of a thread touched since `before`, stay.
+    /// Returns how many it deleted. Safe to repeat and to run on several replicas at once.
+    fn delete_idle_watches(
+        &self,
+        before: Timestamp,
+        limit: u32,
+    ) -> impl Future<Output = Result<u32, StoreError>> + Send;
+
     /// On shutdown: sets `lease_until = now` for inbox rows leased to `owner` so another
     /// replica claims them immediately, and refunds the released claim (it did not fail, so it
     /// does not count against the attempt limit). Returns the count.

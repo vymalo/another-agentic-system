@@ -211,6 +211,8 @@ pub struct AppConfig {
     /// How many days a thread with no active job is kept after its last event before the retention
     /// sweep erases it (`retention.threads.days`; default [`DEFAULT_THREAD_RETENTION_DAYS`]).
     pub thread_retention_days: u32,
+    /// How long the other classes of data are kept (`retention.*`, ADR 0094).
+    pub retention: RetentionSettings,
     /// A person's own agents (ANR-806): when set, a message to an agent of a provisioned kind makes
     /// or resumes the person's agent and waits for it to be ready **before** the request that
     /// starts the agent's work is written (a message, a Stop & send, an action on a card, a first
@@ -226,6 +228,38 @@ pub struct AppConfig {
 
 /// The default of [`AppConfig::thread_retention_days`]: ninety days.
 pub const DEFAULT_THREAD_RETENTION_DAYS: u32 = 90;
+
+/// The default age of every class of [`RetentionSettings`] (ADR 0094): ninety days.
+pub const DEFAULT_RETENTION_DAYS: u32 = 90;
+
+/// How long the classes of data of ADR 0094 are kept: the `retention` section of the configuration
+/// other than `retention.threads.days`. A class is kept for `Some(days)` after its last change, or
+/// for ever when `None` (`forever`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RetentionSettings {
+    /// `retention.agentJournalDays`: finished runs of the local agents, with their journals.
+    pub agent_journal_days: Option<u32>,
+    /// `retention.inboxDays`: finished inbox rows, and the watches of an idle thread.
+    pub inbox_days: Option<u32>,
+    /// `retention.orphanFilesDays`: objects that no artifact names.
+    pub orphan_files_days: Option<u32>,
+    /// `retention.filesDays`: the files of a thread idle for this long.
+    pub files_days: Option<u32>,
+    /// `retention.sweepIntervalSecs`: how long a sweep waits between two passes.
+    pub sweep_interval: Duration,
+}
+
+impl Default for RetentionSettings {
+    fn default() -> Self {
+        RetentionSettings {
+            agent_journal_days: Some(DEFAULT_RETENTION_DAYS),
+            inbox_days: Some(DEFAULT_RETENTION_DAYS),
+            orphan_files_days: Some(DEFAULT_RETENTION_DAYS),
+            files_days: Some(DEFAULT_RETENTION_DAYS),
+            sweep_interval: Duration::from_secs(600),
+        }
+    }
+}
 
 impl Default for AppConfig {
     fn default() -> Self {
@@ -253,6 +287,7 @@ impl Default for AppConfig {
             user_tool_redirect: None,
             usage: UsageSettings::default(),
             thread_retention_days: DEFAULT_THREAD_RETENTION_DAYS,
+            retention: RetentionSettings::default(),
             provisioning: None,
             private_provisioning: None,
         }

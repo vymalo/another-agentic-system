@@ -179,6 +179,13 @@ fn map_error(instance: &str, schema_path: &str, kind: &ValidationErrorKind) -> V
     if schema_path.starts_with("/$defs/Prompt") {
         return vec![ConfigError::new(path, ErrorKind::NotAPrompt)];
     }
+    // Likewise an age that is neither a number of days nor `forever`.
+    if schema_path.starts_with("/$defs/RetentionAge") {
+        return vec![ConfigError::invalid(
+            path,
+            "an age is a whole number of days from 1 to 36500, or forever",
+        )];
+    }
     // Likewise a URL that is neither text nor a reference.
     if schema_path.starts_with("/$defs/UrlRef") {
         return vec![ConfigError::new(path, ErrorKind::NotAUrlOrRef)];

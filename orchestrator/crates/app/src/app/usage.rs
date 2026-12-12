@@ -127,6 +127,11 @@ impl<P: Ports> App<P> {
         self.cfg.thread_retention_days
     }
 
+    /// How long the classes of data of ADR 0094 are kept (`retention.*`, other than threads).
+    pub fn retention(&self) -> &crate::RetentionSettings {
+        &self.cfg.retention
+    }
+
     /// The settings of the usage ledger: how long it keeps a month, and the prices.
     pub fn usage_settings(&self) -> &UsageSettings {
         &self.cfg.usage

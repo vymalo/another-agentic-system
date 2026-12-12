@@ -2531,7 +2531,7 @@ impl ThreadStore for SqliteStore {
                    attempts = attempts + 1, updated_at = ?1 \
                  WHERE id IN (SELECT id FROM c) RETURNING id, source, idempotency_key, kind, \
                    payload, correlation, status, available_at, attempts, refunded, lease_owner, \
-                   lease_until, parked_at, last_error, created_at",
+                   lease_until, parked_at, last_error, created_at, updated_at",
                 &[&now, &owner, &until, &i64::from(limit)],
                 inbox_from_row,
             )?;
@@ -2668,6 +2668,43 @@ impl ThreadStore for SqliteStore {
                 "UPDATE inbox SET status = 'expired', updated_at = ?2 \
                  WHERE status = 'parked' AND parked_at <= ?1",
                 &[&to_db(parked_at_or_before)?, &to_db(now)?],
+            )
+            .map(|n| u32::try_from(n).unwrap_or(u32::MAX))
+        })
+        .await
+    }
+
+    async fn delete_finished_inbox(
+        &self,
+        before: Timestamp,
+        limit: u32,
+    ) -> Result<u32, StoreError> {
+        let before = to_db(before)?;
+        self.call(move |conn| {
+            // One writer at a time on SQLite: the select and the delete are one statement
+            exec(
+                conn,
+                "DELETE FROM inbox WHERE id IN ( \
+                   SELECT id FROM inbox \
+                   WHERE status IN ('applied', 'expired', 'dead') AND updated_at < ?1 \
+                   ORDER BY updated_at, id LIMIT ?2)",
+                &[&before, &i64::from(limit)],
+            )
+            .map(|n| u32::try_from(n).unwrap_or(u32::MAX))
+        })
+        .await
+    }
+
+    async fn delete_idle_watches(&self, before: Timestamp, limit: u32) -> Result<u32, StoreError> {
+        let before = to_db(before)?;
+        self.call(move |conn| {
+            exec(
+                conn,
+                "DELETE FROM watches WHERE key IN ( \
+                   SELECT w.key FROM watches w JOIN threads t ON t.id = w.thread_id \
+                   WHERE t.state NOT IN ('queued', 'working', 'verifying') AND t.updated_at < ?1 \
+                   ORDER BY w.key LIMIT ?2)",
+                &[&before, &i64::from(limit)],
             )
             .map(|n| u32::try_from(n).unwrap_or(u32::MAX))
         })
