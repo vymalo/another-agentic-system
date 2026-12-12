@@ -207,6 +207,15 @@
 #                     once) and keeps a fork whole, with its own copy of the files; a
 #                     second delete is 404; a model's late reply for a deleted thread
 #                     is dropped and counted (needs docker: it reads the artifact volume)
+#   account           deleting an account erases the person (ADR 0098, issue 294): a    account-e2e.sh
+#                     person without account.delete is 403, another person's account is
+#                     404, a wrong confirmation is 400 and a thread that works is 409
+#                     account_busy, each touching nothing; the erase removes the threads
+#                     (404 at once), their files (the volume), the share link, the MCP
+#                     servers with their sealed secrets and every row of the database,
+#                     says what it cannot erase, a second call is 404, another person's
+#                     data is untouched, and no secret is in an answer or the log
+#                     (needs docker: it reads the artifact volume and the database)
 #   share             sharing a thread by a revocable link (ADR 0040) through the real   share-e2e.sh
 #                     edge: the owner shares as internal, a second signed-in user reads it
 #                     (no owner, no e-mail, step input and output) and every write by them
@@ -326,7 +335,7 @@ base=${base%/}
 . "$here/lib/rpc.sh"
 export BASE_URL="$base"
 
-all="greeting agents questions cards tools steer reasoning mentions browser usage usage-ledger tier tier-real pick pick-real commands locale locale-real child-sessions title description suggestions fork rail search prompts prompt-envelope schedules agent-schedules delete share sub registry rbac user-tools user-tools-relay windows coder workspace artifact verify verifier mcp ci folder"
+all="greeting agents questions cards tools steer reasoning mentions browser usage usage-ledger tier tier-real pick pick-real commands locale locale-real child-sessions title description suggestions fork rail search prompts prompt-envelope schedules agent-schedules delete account share sub registry rbac user-tools user-tools-relay windows coder workspace artifact verify verifier mcp ci folder"
 # shellcheck disable=SC2086 # the list is words on purpose
 [ "$#" -gt 0 ] || set -- $all
 for s in "$@"; do
@@ -600,6 +609,7 @@ for s in "$@"; do
     agent-schedules) run agent-schedules sh "$here/agent-schedules-e2e.sh" ;;
     prompt-envelope) run prompt-envelope sh "$here/prompt-envelope-e2e.sh" ;;
     delete) run delete sh "$here/delete-e2e.sh" ;;
+    account) run account sh "$here/account-e2e.sh" ;;
     share) run share sh "$here/share-e2e.sh" ;;
     sub) run sub sh "$here/sub-e2e.sh" ;;
     registry) run registry sh "$here/registry-e2e.sh" ;;

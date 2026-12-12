@@ -1254,6 +1254,11 @@ fn the_dev_configuration_files_are_valid_for_every_role_they_are_used_with() {
         ("WEBSEARCH_TENANT", "dev-tenant-5c1f0a7e"),
         // The key that seals the credentials of people's own MCP servers (`secrets.pg` of dev/orchestrator.yaml).
         ("USER_SECRETS_KEY", USER_SECRETS_KEY),
+        // The key of the pseudonym of an erased account's counts (`account.erase` of dev/orchestrator.yaml, ADR 0098).
+        (
+            "ACCOUNT_PSEUDONYM_KEY",
+            "dev-account-pseudonym-key-0123456789abcdef0123456789abcdef",
+        ),
     ];
     let routes = [
         (
@@ -1294,6 +1299,7 @@ fn the_dev_configuration_files_are_valid_for_every_role_they_are_used_with() {
                 && !out.stdout.contains("dev-sharing-secret")
                 && !out.stdout.contains("dev-tenant-5c1f0a7e")
                 && !out.stdout.contains(USER_SECRETS_KEY)
+                && !out.stdout.contains("dev-account-pseudonym-key")
         );
         // A worker (the split profile) reads the same file and is not given the routes' secrets.
         let mut env = secrets.to_vec();

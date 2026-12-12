@@ -107,7 +107,6 @@ when a run waits for them or ends. What this repository must build for it:
 - A second client forks, edits and regenerates safely (sys#336 slices 1, 2).
 - The chat contract cannot break silently: CI fails on an incompatible change to `orchestrator/schema/chat.cstack` or the
   AG-UI goldens without a version note (new ticket).
-- Delete my account ([sys#294](https://github.com/vymalo/another-agentic-system/issues/294)): procedure built, dialog left.
 - Backups that restore: one restore of a live database into a new cluster returns a seeded thread. They passed on kind
   and were never restored on a real deployment ([sys#151](https://github.com/vymalo/another-agentic-system/issues/151)).
 - **Agent-team** (sys#377, ADR 0074), **A2UI v1.0** (sys#380, ADR 0075; built on mocks, 7 of 7 slices on 2026-11-21)
@@ -157,7 +156,7 @@ repository, which holds the live list of its tickets. M6 to M11 are milestones o
 | **M1: A coder that is safe for many people** | In production, one person's run cannot read, change or act on another person's work, or reach the coder's secrets | [sys#273](https://github.com/vymalo/another-agentic-system/issues/273), 5 of 13 tickets closed; here: sys#278 (agree ADR 0064), sys#279 (the person assertion and GitHub linking), sys#280 (prove the whole chain on mocks) |
 | **M2: Usage and limits per person** | Know what each person uses, in model tokens and sandbox time, and refuse a run before it starts when the person is over their limit or has too many runs at once | [sys#274](https://github.com/vymalo/another-agentic-system/issues/274), 4 of 5 closed; left: [sys#282](https://github.com/vymalo/another-agentic-system/issues/282) |
 | **M4: Scale and operations** | The databases, the dispatcher and the run pods hold about 200 runs at once at peak, and someone is told before they run out | [sys#276](https://github.com/vymalo/another-agentic-system/issues/276), 1 of 4 closed; sys#290, sys#291, sys#292 |
-| **M5: Data protection and trust** | Let people delete their data, and keep a deployment that is open to many people from being abused | [sys#277](https://github.com/vymalo/another-agentic-system/issues/277); neither "Delete my account" (sys#294) nor the abuse controls (sys#295) is done |
+| **M5: Data protection and trust** | Let people delete their data, and keep a deployment that is open to many people from being abused | [sys#277](https://github.com/vymalo/another-agentic-system/issues/277); "Delete my account" (sys#294) is built; the abuse controls (sys#295) are not done |
 | **M6 to M11** | Durable work primitives, sleep and wake, an inspector, agent conversations, sandboxed execution, operations | [sys#402](https://github.com/vymalo/another-agentic-system/issues/402) to [sys#407](https://github.com/vymalo/another-agentic-system/issues/407); M6 has 3 of 6 gaps ticked, M7 to M11 none |
 
 ## Good first issues

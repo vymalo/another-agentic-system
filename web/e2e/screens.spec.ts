@@ -603,6 +603,27 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, "account-menu");
     });
 
+    // deleting the account (ADR 0098): the dialog that warns and asks for the key, and what it says once the account is erased
+    test("delete account dialog", async ({ page }, info) => {
+      const person = await aPerson(page, info, { me: "eraser", user: "ada@example.com" });
+      await makeThread(person, "echo a chat of this account");
+      await page.goto("/");
+      await expect(agentPicker(page)).toBeVisible();
+      await openThreadList(page);
+      await page.getByRole("button", { name: /^Account: / }).click();
+      await page.getByRole("menuitem", { name: "Delete my account" }).click();
+      const box = page.getByRole("alertdialog", { name: "Delete your account?" });
+      await expect(box).toBeVisible();
+      await expect(box.getByRole("textbox")).toBeFocused();
+      await shot(page, "delete-account-dialog");
+      await box.getByRole("textbox").fill("ada@example.com");
+      await box.getByRole("button", { name: "Delete my account" }).click();
+      await expect(
+        page.getByRole("alertdialog", { name: "Your account is deleted" }),
+      ).toBeVisible();
+      await shot(page, "delete-account-erased");
+    });
+
     // the usage page (ADR 0065): a month with a model and a sandbox shape the deployment does not price, so the total reads "at least"
     test("usage page", async ({ page, context }) => {
       const session = `screens-usage-${uuidv7()}`;
