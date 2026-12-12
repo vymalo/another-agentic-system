@@ -16,11 +16,11 @@ wakeup), and on nothing of `orch-app`. A worker is generic over one narrow trait
 | Worker | Trait it needs | What the trait asks of the application |
 |---|---|---|
 | `ScheduleWorker`, `ScheduleConfig` | `ScheduleFirer` | `fire_due(now, limit)`, `import_firings(since, rows)` |
-| `ThreadSweepWorker`, `ThreadSweepConfig` | `IdleSweep` | `retention_days()`, `erase_idle(owner, id)`, refusing with `IdleRefusal` |
+| `ThreadSweepWorker`, `ThreadSweepConfig` | `IdleSweep` | `retention_days()`, `erase_idle(owner, id)`, refusing with `IdleRefusal`, `erased(threads)` |
 | `UsageSweepWorker`, `UsageSweepConfig` | `UsageSweep` | `retention_months()`, `swept(tasks)` |
-| `InboxSweepWorker`, `InboxSweepConfig` | `InboxSweep` | `inbox_retention_days()`, `None` for `forever` |
-| `FileSweepWorker`, `FileSweepConfig` | `FileSweep` | `files_retention_days()`, `None` for `forever` |
-| `OrphanSweepWorker`, `OrphanSweepConfig` | `OrphanSweep` | `orphan_files_retention_days()`, `None` for `forever` |
+| `InboxSweepWorker`, `InboxSweepConfig` | `InboxSweep` | `inbox_retention_days()`, `None` for `forever`, `removed(class, n)` |
+| `FileSweepWorker`, `FileSweepConfig` | `FileSweep` | `files_retention_days()`, `None` for `forever`, `removed(files)` |
+| `OrphanSweepWorker`, `OrphanSweepConfig` | `OrphanSweep` | `orphan_files_retention_days()`, `None` for `forever`, `removed(objects)` |
 | `PurgeWorker`, `PurgeConfig` | `FilePurge` | `purge_files(thread)` |
 
 Each trait also gives its ports (`type Ports`, `ports()`), where the worker reads the store, the clock and the

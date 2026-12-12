@@ -1474,7 +1474,10 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
 
     // The local agents' worker (roles that run workers) steps runs beside the dispatcher.
     let host = match &local {
-        Some(local) => local.register(host),
+        Some(local) => local.register(host, {
+            let app = Arc::clone(&app);
+            move |runs| app.retention_removed(orch_core::RetentionClass::AgentJournal, runs)
+        }),
         None => host,
     };
 

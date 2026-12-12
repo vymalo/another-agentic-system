@@ -71,6 +71,8 @@ nothing else, at the root. It has the body limit, tracing and request ids of eve
 stamp or an identity header sent there is never read; each surface's own guard is the only check. Every other path
 is the `404` problem. `tests/agent_router.rs` holds it.
 
+`/metrics` also lists `retention_removed_total{class}`, one sample per class of data a retention sweep removes and no other label (ADR 0094, R8; `tests/sharing.rs` scrapes it).
+
 `GET /api/me/usage` answers the month split by client kind (`clients`). `/metrics` adds `threads_created_total{client}` and
 `user_messages_total{client}`. Once the identity layer accepts a request, its span records `client_kind`. Each says the kind
 the edge stamped or `unknown`, never the device ([ADR 0119](../../../docs/architecture/09-architecture-decisions.md)).

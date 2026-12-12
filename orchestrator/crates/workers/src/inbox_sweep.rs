@@ -20,7 +20,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use orch_core::report;
+use orch_core::{RetentionClass, report};
 use orch_ports::{Clock, Ports, ThreadStore as _};
 use tokio_util::sync::CancellationToken;
 
@@ -34,6 +34,10 @@ pub trait InboxSweep: Send + Sync + 'static {
 
     /// Days a finished row is kept (`retention.inboxDays`); `None` is `forever`.
     fn inbox_retention_days(&self) -> Option<u32>;
+
+    /// A pass removed `n` of `class` ([`Inbox`](RetentionClass::Inbox) or
+    /// [`Watches`](RetentionClass::Watches)), for the application's counters.
+    fn removed(&self, class: RetentionClass, n: u64);
 }
 
 /// Default of [`InboxSweepConfig::interval`], seconds: ten minutes (`retention.sweepIntervalSecs`).
@@ -143,6 +147,8 @@ impl<A: InboxSweep> InboxSweepWorker<A> {
                 break;
             }
         }
+        self.app.removed(RetentionClass::Inbox, rows);
+        self.app.removed(RetentionClass::Watches, watches);
         if rows + watches > 0 {
             tracing::info!(
                 retention_days = days,

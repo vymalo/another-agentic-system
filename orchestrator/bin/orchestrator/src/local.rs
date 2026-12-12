@@ -111,7 +111,11 @@ mod enabled {
 
         /// Adds the agents' worker to `host` in a role that runs workers. The control plane
         /// runs no local runtime and no notifier, so it adds nothing.
-        pub fn register(&self, host: Host) -> Host {
+        pub fn register(
+            &self,
+            host: Host,
+            on_removed: impl Fn(u64) + Send + Sync + 'static,
+        ) -> Host {
             if !self.steps {
                 return host;
             }
@@ -120,7 +124,8 @@ mod enabled {
                 std::sync::Arc::clone(&agents),
                 self.journal_days,
                 self.sweep_interval,
-            );
+            )
+            .on_removed(on_removed);
             host.worker("the local agents", move |stop| async move {
                 agents.run(stop).await.map_err(|e| Box::new(e) as BoxError)
             })
@@ -188,7 +193,11 @@ mod disabled {
         }
 
         /// Unreachable: no value of `Local` exists.
-        pub fn register(&self, _host: Host) -> Host {
+        pub fn register(
+            &self,
+            _host: Host,
+            _on_removed: impl Fn(u64) + Send + Sync + 'static,
+        ) -> Host {
             match *self {}
         }
 

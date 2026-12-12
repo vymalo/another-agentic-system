@@ -165,6 +165,25 @@ The core writes the kind on a usage event from the job's ledger, never from the 
 a kind outside the four as absent, and a reader reads a kind it does not know as absent. The device is a pseudonymous id.
 The edge binds it to the person's account, so it is personal data. It stays in the job ledger, and the export takes it out.
 
+## What the retention sweeps count
+
+The sweeps of [ADR 0094](architecture/09-architecture-decisions.md) share one counter on `/metrics`: `retention_removed_total{class}`.
+It counts the rows, runs and objects each sweep of this process removed. `class` is its only label, and every class is listed from the
+start, at `0` before its first removal. It names no thread, person, agent or path. Like the other counters it starts at `0` on every
+start. Each sweep also logs one line with a count when it removed anything, and never a row. The keys are in the
+[configuration reference](api/config/sharing.md).
+
+| `class` | What it counts | Key |
+|---|---|---|
+| `threads` | Threads erased, edits and child sessions included | `retention.threads.days` |
+| `inbox` | Finished inbox rows removed | `retention.inboxDays` |
+| `watches` | Watches of idle threads removed | `retention.inboxDays` |
+| `agent_journal` | Finished runs of the local agents removed, with their journals | `retention.agentJournalDays` |
+| `files_by_age` | Objects removed from the store for idle threads | `retention.filesDays` |
+| `orphan_files` | Objects removed that no artifact names | `retention.orphanFilesDays` |
+
+A class set to `forever` stays at `0`, and so does `files_by_age` in the `bucket` mode. The `control-plane` role runs no sweep.
+
 ## Design choices
 
 The design choices are:

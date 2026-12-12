@@ -120,7 +120,13 @@ async fn finished_runs_of_every_kind_go_and_an_open_run_stays() {
             false,
         )
         .await;
-        let sweep = JournalSweep::new(Arc::clone(&instance.agents), Some(30), DAY);
+        let counted = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let sweep = JournalSweep::new(Arc::clone(&instance.agents), Some(30), DAY).on_removed({
+            let counted = Arc::clone(&counted);
+            move |runs| {
+                counted.fetch_add(runs, std::sync::atomic::Ordering::Relaxed);
+            }
+        });
 
         // Now: a finished run of today is younger than 30 days, so nothing goes.
         assert_eq!(sweep.pass_at(Timestamp::now()).await, 0, "{backend}");
@@ -146,6 +152,11 @@ async fn finished_runs_of_every_kind_go_and_an_open_run_stays() {
 
         // Again: nothing is left to remove.
         assert_eq!(sweep.pass_at(later).await, 0, "{backend}");
+        assert_eq!(
+            counted.load(std::sync::atomic::Ordering::Relaxed),
+            2,
+            "{backend}: the counter hears of the runs removed, and of no pass that removed none"
+        );
         instance.shutdown().await.unwrap();
     }
 }

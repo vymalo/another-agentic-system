@@ -14,7 +14,8 @@ use bytes::Bytes;
 use jiff::{SignedDuration, Timestamp};
 use orch_app::{App, AppConfig, AppError, DEFAULT_RETENTION_DAYS, RetentionSettings};
 use orch_core::{
-    Actor, AgentId, AgentTarget, EventBody, ThreadId, ThreadState, UserId, UserMessageData,
+    Actor, AgentId, AgentTarget, EventBody, RetentionClass, ThreadId, ThreadState, UserId,
+    UserMessageData,
 };
 use orch_ports::memory::{
     FixedClock, MemoryArtifacts, MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds,
@@ -133,6 +134,15 @@ fn app(w: &World, retention: RetentionSettings) -> Arc<App<Ports>> {
     )
 }
 
+/// What the counter `retention_removed_total{class}` says for `class`.
+fn removed(app: &App<Ports>, class: RetentionClass) -> u64 {
+    app.retention_stats()
+        .removed
+        .into_iter()
+        .find_map(|(c, n)| (c == class).then_some(n))
+        .unwrap()
+}
+
 fn worker(app: &Arc<App<Ports>>) -> Arc<FileSweepWorker<App<Ports>>> {
     FileSweepWorker::new(
         Arc::clone(app),
@@ -241,6 +251,8 @@ async fn an_idle_thread_loses_its_files_and_they_answer_erased() {
     }
     let again = worker(&app).sweep().await;
     assert_eq!((again.threads, again.files), (0, 0), "nothing is left");
+    assert_eq!(removed(&app, RetentionClass::FilesByAge), 3);
+    assert_eq!(removed(&app, RetentionClass::OrphanFiles), 0);
 }
 
 #[tokio::test]

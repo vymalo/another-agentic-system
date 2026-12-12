@@ -35,6 +35,11 @@ and `tests/verifier.rs` hold it.
 
 ## Retention
 
+`App::retention_removed(class, n)` adds to the counter `retention_removed_total{class}` (ADR 0094, R8), and `App::retention_stats()` reads it
+as `RetentionStats`: one entry per `RetentionClass`, in the order of `RetentionClass::ALL`. The sweeps call it through the worker traits
+(`IdleSweep::erased`, `InboxSweep::removed`, `FileSweep::removed`, `OrphanSweep::removed`); the binary calls it for the journal sweep.
+The tests assert the counts in `tests/inbox_retention.rs`, `tests/thread_retention.rs`, `tests/file_retention.rs` and `tests/orphan_retention.rs`.
+
 `AppConfig::retention` (`RetentionSettings`, ADR 0094) holds the ages of the classes other than threads: `inbox_days`,
 `agent_journal_days`, `orphan_files_days` and `files_days`. `None` is `forever`, and the default is 90 days. `files_in_bucket` is `retention.files: bucket` (R7). `FileSweep::files_retention_days` is then `None`, and the binary does not wire the age sweep. It also holds the
 `sweep_interval` between passes. `App` implements `orch_workers::InboxSweep` with `inbox_days` and `orch_workers::FileSweep` with `files_days` and `orch_workers::OrphanSweep` with `orphan_files_days` (the tests are `tests/orphan_retention.rs`). A file the store lacks, of a thread whose files the age sweep erased, is `AppError::FileErased` (`410`, `file_erased`); the tests are `tests/file_retention.rs`. `agent_journal_days` and `sweep_interval` are read by the binary for `orch_agent_adam::JournalSweep`. The tests are `tests/inbox_retention.rs`, which

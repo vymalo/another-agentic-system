@@ -41,6 +41,7 @@ mod questions;
 mod rank;
 mod reasoning;
 mod redact;
+mod retention;
 pub mod schedule;
 pub mod search;
 mod share;
@@ -185,6 +186,7 @@ pub use questions::{
 pub use rank::{MAX_RANK_LEN, RankError, between, is_valid_rank, spread};
 pub use reasoning::{AgentReasoningData, MAX_REASONING_BYTES, bound_reasoning};
 pub use redact::{REDACTED, is_secret_key, redact_text, redact_value};
+pub use retention::RetentionClass;
 pub use schedule::{
     BadScheduleId, Due, MAX_SCHEDULES, Schedule, ScheduleId, ScheduleRefusal, ScheduleSource,
     ScheduleSpec, Timetable,
