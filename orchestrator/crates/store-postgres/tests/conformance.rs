@@ -7,7 +7,9 @@ mod support;
 use std::time::Duration;
 
 use orch_store_postgres::sql::query;
-use orch_store_postgres::{PgPendingAuthorizations, PgStore, PgUserToolServers, PgWakeup};
+use orch_store_postgres::{
+    PgAccountLinks, PgPendingAuthorizations, PgStore, PgUserToolServers, PgWakeup,
+};
 use support::TestDb;
 
 async fn make_store() -> Option<PgStore> {
@@ -36,6 +38,13 @@ async fn make_user_tool_servers() -> Option<PgUserToolServers> {
 async fn make_pending_authorizations() -> Option<PgPendingAuthorizations> {
     let store = TestDb::new().await?.store().await;
     Some(PgPendingAuthorizations::from_pool(store.pool().clone()))
+}
+
+/// Who linked which external account: the table is created by the store's migrations, the adapter
+/// shares the store's pool.
+async fn make_account_links() -> Option<PgAccountLinks> {
+    let store = TestDb::new().await?.store().await;
+    Some(PgAccountLinks::from_pool(store.pool().clone()))
 }
 
 /// Closes the pool, so every later call fails as an unreachable database does.
@@ -95,3 +104,4 @@ orch_ports::pending_authorizations_conformance!(
     make_pending_authorizations,
     breaker = break_pending_authorizations
 );
+orch_ports::account_links_conformance!(make_account_links);

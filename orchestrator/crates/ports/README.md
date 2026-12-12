@@ -83,7 +83,7 @@ for that provider. `mark_needs_relink` acts only on the account whose id you giv
 One account links to one person, and a second person who offers it gets `AccountLinkError::AccountTaken`. `LinkProvider` is a
 closed enum with one value, `GitHub`. `ExternalId`, `ExternalLogin` and `AccountLink` print nothing of the person, the id or the
 login. `MemoryAccountLinks` is the in-memory store, `NoAccountLinks` refuses every call, and `account_links_conformance!` is the
-testkit. There is no Postgres adapter yet: the `account_links` table comes with `orch-link-github` in slice 3.
+testkit. `PgAccountLinks` (`orch-store-postgres`) and `SqliteStore` (`orch-store-sqlite`) implement it, and both run the testkit. The flow that joins the links to GitHub is `orch-link-github`, a later slice.
 
 The tokens are not in this port. The `SecretStore` seals them under a second, closed kind of `SecretServer` key.
 `SecretServer::link(provider)` has the text `link:github`, and `link_pending_flow` has `link:github#flow`. The text of every

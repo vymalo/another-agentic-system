@@ -40,6 +40,10 @@
 //! that have begun, `state → (owner, server, until)` kept as the state's SHA-256 and taken once by
 //! one `DELETE … RETURNING`, in a table beside the log.
 //!
+//! **`AccountLinks`** (ADR 0064, slice 3a of #279, migration `0020`): who linked which external
+//! account, no secret. One row per person and provider, one person per account, kept by the primary
+//! key and a unique index, in a table beside the log.
+//!
 //! # Conformance hooks
 //!
 //! [`SqliteStore::forget_usage_ledger`], [`SqliteStore::forget_search_index`],
@@ -66,6 +70,7 @@
 
 #![forbid(unsafe_code)]
 
+mod account_links;
 mod codec;
 mod error;
 mod notifications;

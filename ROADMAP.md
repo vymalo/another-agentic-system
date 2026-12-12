@@ -56,7 +56,7 @@ tests run under nextest, and the pooler run is split in five ([crate view](docs/
 
 | Missing: not started | What it is | Card |
 |---|---|---|
-| The agent knows who the person is, and a linked GitHub account | ADR 0064, accepted 2026-11-24 (extension `identity/v1`); slices 1 and 2 of 4 of sys#279 built: the account-links port, the closed key kind of the secret and pending stores, the permission `account.link`, the signed assertion, its keys route and the `person` configuration; no lease, link route or GitHub adapter yet | [sys#278](https://github.com/vymalo/another-agentic-system/issues/278), [#279](https://github.com/vymalo/another-agentic-system/issues/279) |
+| The agent knows who the person is, and a linked GitHub account | ADR 0064, accepted 2026-11-24 (extension `identity/v1`); slices 1 and 2 of 4 of sys#279 built, and the link stores of slice 3 (Postgres, SQLite); no lease, link route or GitHub adapter yet | [sys#278](https://github.com/vymalo/another-agentic-system/issues/278), [#279](https://github.com/vymalo/another-agentic-system/issues/279) |
 | A network tier per message | ADR 0062, accepted 2026-11-26; nothing built | ANR-1290 (the ADR) |
 | A model endpoint per thread, for agents that do not sign their calls | ADR 0063; shape still proposed; nothing built | ANR-994 (the ADR) |
 | The admin dashboard in the web | ADR 0045: only its first decision (who may use an agent) is built | no card yet |
