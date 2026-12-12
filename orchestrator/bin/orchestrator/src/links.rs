@@ -24,7 +24,12 @@ use orch_ports::{RedirectUri, ToolSecret};
 /// configured. Its `Debug` shows the addresses and the ids of the keys, never a key or the client secret.
 #[derive(Debug, Clone)]
 pub struct LinksSettings {
-    /// `links.github`, resolved.
+    /// `links.github`, resolved. A build with no secret store refuses `links` when the file is read, so
+    /// nothing reads it there.
+    #[cfg_attr(
+        not(any(feature = "secrets-pg", feature = "secrets-openbao")),
+        allow(dead_code)
+    )]
     pub github: orch_link_github::GithubSettings,
     /// The keys of `secrets.pg`, with `secrets.pg.current` the one that seals.
     #[cfg(feature = "secrets-pg")]
@@ -131,6 +136,7 @@ pub async fn build(
     direct_url: Option<&str>,
     store: &orch_store_postgres::PgStore,
 ) -> anyhow::Result<Option<orch_app::LinkSettings>> {
+    #[cfg(any(feature = "secrets-pg", feature = "secrets-openbao"))]
     use std::sync::Arc;
 
     use orch_store_postgres::{PgAccountLinks, PgPendingAuthorizations};
@@ -185,6 +191,7 @@ pub async fn build(
 }
 
 /// Says once, at startup, that accounts can be linked: never a key, a secret or a URL.
+#[cfg(any(feature = "secrets-pg", feature = "secrets-openbao"))]
 fn announce(settings: &LinksSettings, sealed_in: &str) {
     tracing::info!(
         provider = "github",
