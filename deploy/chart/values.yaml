@@ -380,6 +380,25 @@ orchestrator:
     # no mount is refused) and every path named by one of them (a bundle nothing reads is refused). The files are read at startup
     # and a subPath mount does not follow a change of the object: restart the pod (`podAnnotations`) to take a new bundle.
     caBundles: []
+  # A person's own cloud agents (ADR 0131; docs/api/config/cloud-agents.md). OFF while empty: nothing is rendered and the configuration has
+  # no `cloudAgents` key, so every procedure answers `cloud_agents_off`. The map is written to the configuration as given, and the
+  # orchestrator checks it at start (exit 78 names the key). It needs the `provisioner` above (the chart refuses it without one), whose
+  # URL and credential make the agent on the platform. `forms.folder` is the deployment's defaults for the platform's folder form (it
+  # must hold `idleTimeout`); the person's instructions, model, title and description are merged in. Never set `audience` there: the chart
+  # refuses it, so a person's agent is listed to administrators alone on the platform and to its owner through the orchestrator. No limit
+  # of agents per person unless `limit` is set.
+  #
+  # cloudAgents:
+  #   forms:
+  #     folder: { agent: { kind: folder, files: {} }, idleTimeout: 10m }
+  #   models:
+  #     - { id: m1, label: Model one, endpoint: gateway, model: alias-1 }
+  #   toolServers: [websearch]
+  #   limit:                       # optional; absent: no limit
+  #     tierHeader: x-edge-tier
+  #     tiers: { basic: 2 }
+  #     unknown: 1
+  cloudAgents: {}
   # A person's own `coder` on dac-plane (ADR 0124; docs/api/config/dac-plane-provisioner.md). OFF with an empty `surfaceUrl`: nothing is
   # rendered and the configuration has no `dacPlaneProvisioner` key. **The orchestrator image must be built with
   # `ORCH_FEATURES=provisioner-dac-plane`** (the Dockerfile build arg; the Cargo feature `provisioner-dac-plane` is off by default): a
