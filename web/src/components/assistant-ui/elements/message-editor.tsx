@@ -1,6 +1,14 @@
 "use client";
 
-import { type FC, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import {
+  type FC,
+  type KeyboardEvent,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 
 type Props = {
@@ -29,8 +37,10 @@ export const MessageEditor: FC<Props> = ({ initialText, busy, onSend, onCancel }
   const hintId = useId();
   const canSend = !busy && text.trim() !== "";
 
-  // opens with the focus in the field and the caret after the last word
-  useEffect(() => {
+  // opens with the focus in the field and the caret after the last word. A layout effect, so the focus
+  // moves in the commit that shows the field: a passive effect runs later, and anything that reacts to
+  // the new field (a screen reader, a test waiting for it) can see the old focus for a moment.
+  useLayoutEffect(() => {
     const el = field.current;
     if (!el) return;
     el.focus();
