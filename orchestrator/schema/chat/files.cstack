@@ -36,12 +36,13 @@ procedure exportThread(threadId: String, webRevision: String?): FileFrame[]
   @allow(auth() != null)
   @stream
 
-// GET /api/threads/{threadId}/artifacts/{sha256}[?download=1]
+// GET /api/threads/{threadId}/artifacts/{sha256}[?download=1]. A file that the retention sweep erased for age (ADR 0094,
+// `retention.filesDays`) is the not-found error `file_erased` and, on the legacy route, `410`; the log still names it.
 procedure readArtifact(threadId: String, sha256: String, download: Boolean?): FileFrame[]
   @allow(auth() != null)
   @stream
 
-// GET /api/shared/{token}/artifacts/{sha256}[?download=1]
+// GET /api/shared/{token}/artifacts/{sha256}[?download=1]. An erased file is `file_erased`, as above.
 procedure readSharedArtifact(token: String, sha256: String, download: Boolean?): FileFrame[]
   @allow(auth() != null)
   @stream

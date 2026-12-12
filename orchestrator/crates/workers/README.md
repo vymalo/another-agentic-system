@@ -19,6 +19,7 @@ wakeup), and on nothing of `orch-app`. A worker is generic over one narrow trait
 | `ThreadSweepWorker`, `ThreadSweepConfig` | `IdleSweep` | `retention_days()`, `erase_idle(owner, id)`, refusing with `IdleRefusal` |
 | `UsageSweepWorker`, `UsageSweepConfig` | `UsageSweep` | `retention_months()`, `swept(tasks)` |
 | `InboxSweepWorker`, `InboxSweepConfig` | `InboxSweep` | `inbox_retention_days()`, `None` for `forever` |
+| `FileSweepWorker`, `FileSweepConfig` | `FileSweep` | `files_retention_days()`, `None` for `forever` |
 | `PurgeWorker`, `PurgeConfig` | `FilePurge` | `purge_files(thread)` |
 
 Each trait also gives its ports (`type Ports`, `ports()`), where the worker reads the store, the clock and the
@@ -27,5 +28,5 @@ wakeup. `run(shutdown)` loops until the token fires; `tick()` or `sweep()` is on
 ## Tests
 
 None of its own. The tests drive each worker over a real `App` on the memory ports, in `orch-app`:
-`tests/thread_retention.rs`, `usage_ledger.rs`, `inbox_retention.rs` and `delete.rs`. The schedule firing is tested through
+`tests/thread_retention.rs`, `usage_ledger.rs`, `inbox_retention.rs`, `file_retention.rs` and `delete.rs`. The schedule firing is tested through
 `App::fire_due_schedules` in `schedules.rs`. Run `cargo test -p orch-app`.

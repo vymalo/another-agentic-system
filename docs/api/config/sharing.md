@@ -53,15 +53,22 @@ days, where today they are kept for ever.
 |---|---|---|---|
 | `retention.threads.days` | 1 to 36500, `90`. Days a thread is kept after its last event. A sweep runs once at start and then every hour, in every process that runs workers (`all` and `worker`), reads 100 threads at a time oldest first and logs one line with the count when it erased any (no person, no thread). Several replicas may run it | — | now |
 | `retention.inboxDays` | 1 to 36500 or `forever`, `90`. Days a finished inbox row (`applied`, `expired`, `dead`) is kept after it last changed, and the watches of a thread with no live job that has been idle as long. A row that is `pending`, `parked` or `inflight` is never removed. **Below 7 days it is refused (exit 78) when `webhook-github` or `webhook-generic` is mounted**, and the error names the senders: a shorter age would let a late redelivery look new. `forever` always starts | — | now (ADR 0094, R1 to R3) |
-| `retention.sweepIntervalSecs` | 1 to 86400, `600`. Seconds the inbox sweep and the local journal sweep rest between two passes. A pass removes at most 500 rows at a time, oldest first. It runs in every process that runs workers (`all` and `worker`); replicas skip the rows another one holds | — | now (R2) |
+| `retention.sweepIntervalSecs` | 1 to 86400, `600`. Seconds the inbox sweep, the local journal sweep and the file age sweep rest between two passes. A pass removes at most 500 rows at a time, oldest first. It runs in every process that runs workers (`all` and `worker`); replicas skip the rows another one holds | — | now (R2) |
 | `retention.agentJournalDays` | 1 to 36500 or `forever`, `90`. Days a finished run of the local agents is kept after it last changed, with its journal, for each kind of local agent. A run that is still open is never removed. Only a build with `agent-local` has local agents; the sweep runs in `all` and `worker`, and the store takes at most 500 runs at a time. Replicas skip the rows another one holds | — | now (R4) |
-| `retention.filesDays` | 1 to 36500 or `forever`, `90`. Days after the last activity of a thread before its files go | — | read now; **no sweep yet** (R5) |
+| `retention.filesDays` | 1 to 36500 or `forever`, `90`. Days after the last activity of a thread before its files go. The age counts from the thread, never from the upload, so a conversation that is still used keeps its files. The thread and its log stay, and the log still names each file. A file the sweep removed is answered with `410` and `code: file_erased` by the route that reads it (see below). The sweep runs in `all` and `worker` when an artifact store is configured, reads 100 threads at a time oldest first, and logs one line with two counts when it erased any (no person, no thread, no file). A removal that fails is a warning and is tried again by the next pass | — | now (R5) |
 | `retention.orphanFilesDays` | 1 to 36500 or `forever`, `90`. Days an object that no artifact names is kept | — | read now; **no sweep yet** (R6) |
 
 The inbox sweep cuts at now less the age and removes only finished rows last changed before the cut. A redelivery whose row is still
 there is a duplicate; one whose row has gone is a new message. That is why the age has a floor. The built-in floor is 7 days for both
 senders. It is a deliberately safe bound. The redelivery window of GitHub is not verified yet, and the one of a CI system is its own.
 A sweep logs one line with two counts when it removed anything, and no row, key or person.
+
+The file age sweep marks the files of a thread as erased before it removes them. The mark lives in a table of its own, because the log
+is never rewritten. A file the store no longer holds, in a thread with the mark, gets `410` and `code: file_erased`. The legacy route
+and the three file procedures (`readArtifact`, `readSharedArtifact` and `readPublicSharedArtifact`) say it. A file that
+never was is still `404`. A procedure's client sees a not-found error whose message starts with `file_erased:`, because CrateStack has
+no status for a gone resource. A thread that is used again keeps new files, and loses them again after the age. If a removal fails, the
+mark stays and the next pass removes the files. The files of a child session go with its parent thread.
 
 ### `usage`
 

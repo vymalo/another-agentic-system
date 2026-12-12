@@ -76,6 +76,9 @@ struct Inner {
     fenced_commits: usize,
     /// The `thread_purges` table: threads deleted whose files are still to be erased.
     purges: Vec<Purge>,
+    /// The `thread_files_erased` table (ADR 0094): when each thread's files were marked erased for
+    /// age, and when their removal finished.
+    files_erased: HashMap<ThreadId, FilesErased>,
     /// The usage ledger (ADR 0065), written with the events and kept when a thread is erased.
     ledger: Ledger,
 }
@@ -121,6 +124,12 @@ impl Ledger {
             .chain(&self.erased)
             .filter(move |r| &r.owner == owner && r.month == month)
     }
+}
+
+/// A row of `thread_files_erased` (ADR 0094).
+struct FilesErased {
+    erased_at: Timestamp,
+    finished: bool,
 }
 
 /// A row of `thread_purges` (ADR 0043).
@@ -1081,6 +1090,7 @@ fn delete(
     }
     for id in threads.iter().map(|(id, _)| id).collect::<HashSet<_>>() {
         inner.threads.remove(id);
+        inner.files_erased.remove(id);
         if !inner.purges.iter().any(|p| p.thread == *id) {
             inner.purges.push(Purge {
                 thread: *id,
@@ -1520,6 +1530,88 @@ impl ThreadStore for MemoryStore {
             idle.truncate(limit as usize);
             Ok(idle)
         })
+    }
+
+    async fn idle_threads_with_files(
+        &self,
+        before: Timestamp,
+        after: Option<(Timestamp, ThreadId)>,
+        limit: u32,
+    ) -> Result<Vec<IdleThread>, StoreError> {
+        self.inner.with(|inner| {
+            let mut idle: Vec<IdleThread> = inner
+                .threads
+                .values()
+                .map(|t| &t.record)
+                .filter(|r| {
+                    r.child_of.is_none()
+                        && !matches!(
+                            r.state,
+                            ThreadState::Queued | ThreadState::Working | ThreadState::Verifying
+                        )
+                        && r.updated_at < before
+                        && after.is_none_or(|(at, id)| (r.updated_at, r.id) > (at, id))
+                        && inner
+                            .files_erased
+                            .get(&r.id)
+                            .is_none_or(|m| !m.finished || m.erased_at < r.updated_at)
+                })
+                .map(|r| IdleThread {
+                    id: r.id,
+                    owner: r.owner.clone(),
+                    updated_at: r.updated_at,
+                })
+                .collect();
+            idle.sort_by_key(|t| (t.updated_at, t.id));
+            idle.truncate(limit as usize);
+            Ok(idle)
+        })
+    }
+
+    async fn mark_files_erased(
+        &self,
+        thread: ThreadId,
+        idle_since: Timestamp,
+        now: Timestamp,
+    ) -> Result<bool, StoreError> {
+        self.inner.with(|inner| {
+            let standing = inner.threads.get(&thread).is_some_and(|t| {
+                t.record.updated_at == idle_since
+                    && !matches!(
+                        t.record.state,
+                        ThreadState::Queued | ThreadState::Working | ThreadState::Verifying
+                    )
+            });
+            if standing {
+                inner.files_erased.insert(
+                    thread,
+                    FilesErased {
+                        erased_at: now,
+                        finished: false,
+                    },
+                );
+            }
+            Ok(standing)
+        })
+    }
+
+    async fn finish_files_erased(
+        &self,
+        thread: ThreadId,
+        _now: Timestamp,
+    ) -> Result<(), StoreError> {
+        self.inner.with(|inner| {
+            if let Some(mark) = inner.files_erased.get_mut(&thread) {
+                mark.finished = true;
+            }
+            Ok(())
+        })
+    }
+
+    async fn files_erased(&self, thread: ThreadId) -> Result<bool, StoreError> {
+        Ok(self
+            .inner
+            .with(|inner| inner.files_erased.contains_key(&thread)))
     }
 
     async fn admit_create_thread(

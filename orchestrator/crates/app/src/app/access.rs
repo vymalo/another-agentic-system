@@ -220,8 +220,20 @@ impl<P: Ports> App<P> {
     ) -> Result<(ArtifactMeta, ByteStream), AppError> {
         match self.ports.artifacts().get(key).await {
             Ok(Some(found)) => Ok(found),
-            Ok(None) | Err(ArtifactError::NotConfigured) => Err(AppError::NotFound),
+            Ok(None) => Err(self.missing_file(key).await),
+            Err(ArtifactError::NotConfigured) => Err(AppError::NotFound),
             Err(e) => Err(e.into()),
+        }
+    }
+
+    /// What a file the store does not hold is: [`AppError::FileErased`] when the retention sweep
+    /// erased the files of its thread for age (ADR 0094), else [`AppError::NotFound`]. A store that
+    /// cannot say is the store's error, not a guess.
+    pub(super) async fn missing_file(&self, key: &ArtifactKey) -> AppError {
+        match self.ports.store().files_erased(key.thread()).await {
+            Ok(true) => AppError::FileErased,
+            Ok(false) => AppError::NotFound,
+            Err(e) => e.into(),
         }
     }
 }

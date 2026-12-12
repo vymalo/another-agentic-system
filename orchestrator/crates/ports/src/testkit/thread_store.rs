@@ -6002,6 +6002,136 @@ pub async fn idle_watches_go_and_the_watches_of_a_live_job_stay<S: ThreadStore>(
     assert_eq!(store.get_watch(watch(2).as_str()).await.unwrap(), None);
 }
 
+/// The file age sweep (ADR 0094) reads the idle threads whose files are still to go, marks a
+/// thread's files erased only while the thread stands as it was read, and tells the API that a
+/// thread's files are erased. A thread with a live job, a younger one and one that changed since
+/// its erasure are not offered; an erasure that was marked and not finished is offered again; the
+/// mark goes with the thread.
+pub async fn file_age_sweep_marks_idle_threads_and_only_while_they_stand<S: ThreadStore>(store: S) {
+    for n in 1..=4 {
+        seed(&store, &alice(), n).await;
+    }
+    let touched = |state, secs| {
+        let mut c = commit(state, vec![], vec![]);
+        c.now = at(secs);
+        c
+    };
+    // 1: done at 10 and 4: failed at 20 (idle); 2: working, old (a live job); 3: done at 1000
+    for (n, state, secs) in [
+        (1, ThreadState::Done, 10),
+        (2, ThreadState::Working, 10),
+        (3, ThreadState::Done, 1000),
+        (4, ThreadState::Failed, 20),
+    ] {
+        applied(
+            store
+                .commit(thread_id(n), 1, touched(state, secs))
+                .await
+                .unwrap(),
+        );
+    }
+    let offered = |after, limit| {
+        let store = &store;
+        async move {
+            store
+                .idle_threads_with_files(at(100), after, limit)
+                .await
+                .unwrap()
+        }
+    };
+    let ids = |v: Vec<crate::IdleThread>| v.into_iter().map(|t| t.id).collect::<Vec<_>>();
+
+    // oldest first, a batch at a time after a cursor
+    let first = offered(None, 1).await;
+    assert_eq!(ids(first.clone()), vec![thread_id(1)]);
+    let cursor = first.last().map(|t| (t.updated_at, t.id));
+    assert_eq!(ids(offered(cursor, 10).await), vec![thread_id(4)]);
+
+    // nothing is marked yet
+    assert!(!store.files_erased(thread_id(1)).await.unwrap());
+    // a thread that changed since it was read, and one with a live job, are not marked
+    assert!(
+        !store
+            .mark_files_erased(thread_id(1), at(11), at(200))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !store
+            .mark_files_erased(thread_id(2), at(10), at(200))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !store
+            .mark_files_erased(thread_id(9), at(10), at(200))
+            .await
+            .unwrap()
+    );
+    assert!(!store.files_erased(thread_id(1)).await.unwrap());
+
+    // marked: the API says erased, and until the removal is recorded the thread is offered again
+    assert!(
+        store
+            .mark_files_erased(thread_id(1), at(10), at(200))
+            .await
+            .unwrap()
+    );
+    assert!(store.files_erased(thread_id(1)).await.unwrap());
+    assert_eq!(
+        ids(offered(None, 10).await),
+        vec![thread_id(1), thread_id(4)]
+    );
+    store
+        .finish_files_erased(thread_id(1), at(201))
+        .await
+        .unwrap();
+    store
+        .finish_files_erased(thread_id(1), at(202))
+        .await
+        .unwrap();
+    assert_eq!(ids(offered(None, 10).await), vec![thread_id(4)]);
+    assert!(store.files_erased(thread_id(1)).await.unwrap());
+    // marking again reopens it
+    assert!(
+        store
+            .mark_files_erased(thread_id(1), at(10), at(300))
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        ids(offered(None, 10).await),
+        vec![thread_id(1), thread_id(4)]
+    );
+    store
+        .finish_files_erased(thread_id(1), at(301))
+        .await
+        .unwrap();
+
+    // a thread that changes after its erasure is offered again once it is idle again
+    applied(
+        store
+            .commit(thread_id(1), 2, touched(ThreadState::Done, 400))
+            .await
+            .unwrap(),
+    );
+    assert_eq!(
+        ids(store
+            .idle_threads_with_files(at(500), None, 10)
+            .await
+            .unwrap()),
+        vec![thread_id(4), thread_id(1),]
+    );
+    assert_eq!(ids(offered(None, 10).await), vec![thread_id(4)]);
+
+    // the mark goes with the thread
+    store
+        .delete_threads(&alice(), &[(thread_id(1), 3)], at(600))
+        .await
+        .unwrap();
+    assert!(!store.files_erased(thread_id(1)).await.unwrap());
+}
+
 /// A timer is an inbox row due `after` the commit's time; it is not claimed before that, and is
 /// claimed from then on.
 pub async fn timer_is_claimed_only_when_due<S: ThreadStore>(store: S) {
