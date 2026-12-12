@@ -103,10 +103,10 @@ fn the_only_url_that_may_be_a_reference_is_a_model_endpoints_base_url() {
 /// string of the database, with ADR 0080, the key a tool server's requests are signed with, and,
 /// with ADR 0084, the run routes' own tokens (the orchestrator's and one per agent), with ADR 0046
 /// the token of the OpenBao secret store, with ADR 0108 the token of the operator's meter, with
-/// ADR 0084 (amended 2026-11-30) the injector's token, less the model endpoints' key, which ADR 0123 removed, and, with ADR 0126, the URL of the identity provider's Redis that the agents' signatures are checked against (it holds a password). with ADR 0064, the key a person's pseudonym is made with and the signing keys of the assertion. A twenty-fifth, or a string where one of these is,
+/// ADR 0084 (amended 2026-11-30) the injector's token, less the model endpoints' key, which ADR 0123 removed, and, with ADR 0126, the URL of the identity provider's Redis that the agents' signatures are checked against (it holds a password). with ADR 0064, the key a person's pseudonym is made with and the signing keys of the assertion. with ADR 0064 (slice 3b), the client secret of the GitHub App a person links their account through. A twenty-sixth, or a string where one of these is,
 /// would be a change of the contract, so it fails here first.
 #[test]
-fn the_secrets_are_the_twenty_four_the_contract_names() {
+fn the_secrets_are_the_twenty_five_the_contract_names() {
     assert_eq!(
         secret_fields(&orch_config::schema()),
         [
@@ -114,6 +114,7 @@ fn the_secrets_are_the_twenty_four_the_contract_names() {
             "ArtifactsS3.secretAccessKey",
             "Database.directUrl",
             "Database.url",
+            "LinksGithub.clientSecret",
             "Person.subjectKey",
             "PersonSigningKey.key",
             "Registry.agentToken",

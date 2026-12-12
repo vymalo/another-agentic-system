@@ -83,7 +83,9 @@ for that provider. `mark_needs_relink` acts only on the account whose id you giv
 One account links to one person, and a second person who offers it gets `AccountLinkError::AccountTaken`. `LinkProvider` is a
 closed enum with one value, `GitHub`. `ExternalId`, `ExternalLogin` and `AccountLink` print nothing of the person, the id or the
 login. `MemoryAccountLinks` is the in-memory store, `NoAccountLinks` refuses every call, and `account_links_conformance!` is the
-testkit. `PgAccountLinks` (`orch-store-postgres`) and `SqliteStore` (`orch-store-sqlite`) implement it, and both run the testkit. The flow that joins the links to GitHub is `orch-link-github`, a later slice.
+testkit. `PgAccountLinks` (`orch-store-postgres`) and `SqliteStore` (`orch-store-sqlite`) implement it, and both run the testkit. 
+
+**The link flow (ADR 0064, slice 3).** `LinkFlow` is the port of the flow that links an account: `begin`, `complete`, `unlink` and `status`, each with the provider and `now`. It owes four things. A `state` is the caller's: a foreign one is `UnknownFlow`, and the flow ends. Tokens must expire. One account links to one person. A revoke comes before the delete. No call hands a token out. `LinkFlowError` has no owner, state, code, token, id or login. The one adapter is `orch-link-github`, over the three stores above.
 
 The tokens are not in this port. The `SecretStore` seals them under a second, closed kind of `SecretServer` key.
 `SecretServer::link(provider)` has the text `link:github`, and `link_pending_flow` has `link:github#flow`. The text of every

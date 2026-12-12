@@ -198,7 +198,7 @@ impl IntoResponse for Problem {
 /// Retry-After (seconds) sent with a 503 for a lost optimistic race: the next attempt re-reads.
 const RETRY_AFTER_CONTENDED: u64 = 1;
 /// Retry-After (seconds) sent with a 503 when nothing better is known.
-const RETRY_AFTER_UNAVAILABLE: u64 = 5;
+pub(crate) const RETRY_AFTER_UNAVAILABLE: u64 = 5;
 
 /// What a handler can `?`: an application failure, or a problem already shaped by the API
 /// layer (a malformed query, an unknown route) that must keep its own status.
@@ -252,6 +252,7 @@ fn retry_after_secs(wait: Option<Duration>, default: u64) -> u64 {
 /// | a delete of a thread that works (`AppError::ThreadActive`) | 409 with `code: thread_active` |
 /// | a file the retention sweep erased for age (`AppError::FileErased`, ADR 0094) | 410 with `code: file_erased` |
 /// | a refusal about people's own MCP servers (`AppError::UserTool`, ADR 0046) | 404 off or no such server, 409 `too_many_servers` or `stale_revision`, 422 `credentials_not_kept`, `oauth_not_configured`, `egress_refused`, `tool_server_needs_auth` or `tool_server_unavailable` (an attach of a server of the person's own that is not ready), 400 `url_refused`, 503 `broker_down` or `authorization_unavailable` + `Retry-After: 5`, 503 + `Retry-After: 1` and no code when other requests kept changing the server (`Busy`) |
+/// | a refusal about a person's own links to external accounts (`AppError::Link`, ADR 0064) | 404 when linking is not configured, and 404 `unknown_flow` for a state that is unknown, used, ended or another person's, 409 `account_taken`, 422 `redirect_not_listed`, `no_refresh_token` or `authorization_refused`, 503 `provider_unavailable` or `links_unavailable` + `Retry-After: 5` |
 /// | a limit of the person's role (`AppError::LimitReached`, ADR 0081): a message over `messages_per_minute`, or a job past `runs_at_once` after its `admission_wait` | 429 with `Retry-After` (the seconds until the oldest message leaves the window, or the role's admission wait) and `code: over_limit`, `limit`, `inUse`, `max`; nothing is written and no job fails |
 /// | `Conflict` | 503 + `Retry-After: 1` |
 /// | `Transient` (the store) | 503 + `Retry-After: 5` |
@@ -439,6 +440,11 @@ pub(crate) fn problem_for(err: &AppError) -> (Problem, Option<u64>) {
     // a refusal names no URL, no secret and no other person's data.
     if let AppError::UserTool(refusal) = err {
         return user_tool_problem(refusal);
+    }
+    // A person's own links to external accounts (ADR 0064): a code of their own, and sentences that hold
+    // no state, code, token, id or login.
+    if let AppError::Link(refusal) = err {
+        return crate::links::link_problem(refusal);
     }
     // A person's prompt library (ADR 0070): every refusal has its own code, and names positions and
     // ids and never a word of a prompt or an answer.

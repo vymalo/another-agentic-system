@@ -8,7 +8,7 @@ A leaf. It depends on `cratestack-client` 0.23.1, the client half of CrateStack 
 
 | Module | Schema | Holds |
 |---|---|---|
-| `orch_sdk::chat` | `schema/chat.cstack` | the 44 operations behind the identity layer |
+| `orch_sdk::chat` | `schema/chat.cstack` | the 61 operations behind the identity layer |
 | `orch_sdk::public` | `schema/public.cstack` | the 4 operations with no sign-in |
 
 The schemas share types through `schema/shared/`, so a `SharedThread` or an `AguiFrame` has one shape in both modules.

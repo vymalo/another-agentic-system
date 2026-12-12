@@ -36,6 +36,7 @@ mod extract;
 mod files;
 mod host;
 pub mod limiter;
+mod links;
 mod metrics;
 mod oauth;
 mod problem;
@@ -275,6 +276,8 @@ pub(crate) struct ApiState<P: Ports> {
     pub(crate) rpc: Arc<rpc_metrics::RpcMetrics>,
     /// The brake on starting an OAuth authorization (per person, in this process).
     pub(crate) authorize: Arc<AuthorizeLimiter>,
+    /// The brake on starting the link of an external account (per person, in this process).
+    pub(crate) links: Arc<AuthorizeLimiter>,
     /// The brake on searching (per person, in this process).
     pub(crate) search: Arc<AuthorizeLimiter>,
     /// The searches this process runs at once, for everybody (`search::MAX_CONCURRENT_SEARCHES`).
@@ -292,6 +295,7 @@ impl<P: Ports> Clone for ApiState<P> {
             app: Arc::clone(&self.app),
             rpc: Arc::clone(&self.rpc),
             authorize: Arc::clone(&self.authorize),
+            links: Arc::clone(&self.links),
             search: Arc::clone(&self.search),
             search_slots: Arc::clone(&self.search_slots),
             signing_clients: Arc::clone(&self.signing_clients),
@@ -431,6 +435,7 @@ pub fn health_router<P: Ports>(app: Arc<App<P>>) -> Router {
             app,
             rpc: Arc::default(),
             authorize: Arc::new(AuthorizeLimiter::new(AuthorizeLimits::default())),
+            links: Arc::new(AuthorizeLimiter::new(AuthorizeLimits::default())),
             search: Arc::new(AuthorizeLimiter::new(AuthorizeLimits::default())),
             search_slots: Arc::new(tokio::sync::Semaphore::new(search::MAX_CONCURRENT_SEARCHES)),
             // no resource route is served here
@@ -486,6 +491,7 @@ pub fn router_with_surfaces<P: Ports>(
         app,
         rpc: Arc::default(),
         authorize: Arc::new(AuthorizeLimiter::new(cfg.authorize_limits)),
+        links: Arc::new(AuthorizeLimiter::new(cfg.authorize_limits)),
         search: Arc::new(AuthorizeLimiter::new(cfg.search_limits)),
         search_slots: Arc::new(tokio::sync::Semaphore::new(search::MAX_CONCURRENT_SEARCHES)),
         signing_clients: Arc::from(cfg.signing_clients.clone()),
@@ -614,6 +620,19 @@ pub fn router_with_surfaces<P: Ports>(
                     state.clone(),
                     user_tools::require_enabled::<P>,
                 )),
+        )
+        .merge(
+            // A person's own links to external accounts (ADR 0064): the routes answer for the caller only,
+            // are never kept by a cache, and the body of none of them is ever logged. With no `links`
+            // section they say so (`available: false`, 404).
+            Router::new()
+                .route("/api/me/links", get(links::list::<P>))
+                .route(
+                    "/api/me/links/github",
+                    post(links::start::<P>).delete(links::delete::<P>),
+                )
+                .route("/api/me/links/github/complete", post(links::complete::<P>))
+                .with_state(state.clone()),
         )
         .merge(
             // What a signed-in reader asks of a shared thread: never cached, never indexed, the

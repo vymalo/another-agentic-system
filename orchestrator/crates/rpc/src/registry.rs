@@ -244,6 +244,10 @@ pub mod chat_table {
         unary get_team = "getTeam" Get "/api/teams/{teamId}" query [] headers [] body false;
         unary replace_team = "replaceTeam" Put "/api/teams/{teamId}" query [] headers [] body true;
         unary delete_team = "deleteTeam" Delete "/api/teams/{teamId}" query ["revision"] headers [] body false;
+        unary list_my_links = "listMyLinks" Get "/api/me/links" query [] headers [] body false;
+        unary start_github_link = "startGithubLink" Post "/api/me/links/github" query [] headers [] body true;
+        unary complete_github_link = "completeGithubLink" Post "/api/me/links/github/complete" query [] headers [] body true;
+        unary delete_github_link = "deleteGithubLink" Delete "/api/me/links/github" query ["force"] headers [] body false;
         unary list_tool_servers = "listToolServers" Get "/api/tool-servers" query [] headers [] body false;
         unary list_user_tool_servers = "listUserToolServers" Get "/api/user-tool-servers" query [] headers [] body false;
         unary create_user_tool_server = "createUserToolServer" Post "/api/user-tool-servers" query [] headers [] body true;

@@ -1,0 +1,67 @@
+part of "../chat.cstack"
+
+// A person's own links to external accounts (ADR 0064). Served as procedures, not as REST (the owner's decision of
+// 2026-12-12). A token is never in an argument or an answer: the flow seals it and nothing hands it out.
+
+enum AccountLinkState {
+  unlinked
+  linked
+  needs_relink
+}
+
+/// What a person's link to one provider is now. `available` is false when the deployment links no accounts of
+/// the provider; then `state` is `unlinked`. `id` is the provider's own id of the account and `login` its name,
+/// for display; both are absent when `state` is `unlinked`. `linkedAt` is RFC 3339 text.
+type AccountLinkView {
+  available Boolean
+  state AccountLinkState
+  id Int?
+  login String?
+  linkedAt String?
+}
+
+type MyLinks {
+  github AccountLinkView
+}
+
+/// `redirectUri` is one of the addresses the deployment lists (`links.github.redirectUris`), exactly.
+type StartGithubLinkRequest {
+  redirectUri String
+}
+
+/// `authorizeUrl` carries the `state` and the PKCE challenge: send the person there, and keep nothing of it.
+type StartedGithubLink {
+  authorizeUrl String
+  expiresAt String
+}
+
+/// What GitHub sent the browser back with. Both are one-time values and write-only.
+type CompleteGithubLinkRequest {
+  code String
+  state String
+}
+
+/// `revokedAtGitHub` is false when there was nothing to revoke with, or when `force` removed the link while
+/// GitHub could not be reached.
+type DeletedGithubLink {
+  revokedAtGitHub Boolean
+}
+
+// GET /api/me/links
+procedure listMyLinks(): MyLinks
+  @allow(auth() != null)
+
+// POST /api/me/links/github (201). The permission `account.link`; ten a minute per person. 404 when the
+// deployment links no GitHub accounts, 422 `redirect_not_listed`, 429 `rate_limited`, 503.
+mutation procedure startGithubLink(body: StartGithubLinkRequest): StartedGithubLink
+  @allow(auth() != null)
+
+// POST /api/me/links/github/complete. The caller's own bearer; a `state` that is unknown, used, ended or another
+// person's is one 404 `unknown_flow`. 409 `account_taken`, 422 `no_refresh_token` or `authorization_refused`, 503.
+mutation procedure completeGithubLink(body: CompleteGithubLinkRequest): AccountLinkView
+  @allow(auth() != null)
+
+// DELETE /api/me/links/github?force=. No permission is needed to unlink. 503 when GitHub cannot be reached and
+// `force` is not true: the link stays.
+mutation procedure deleteGithubLink(force: Boolean?): DeletedGithubLink
+  @allow(auth() != null)

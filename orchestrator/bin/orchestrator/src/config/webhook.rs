@@ -65,6 +65,9 @@ pub(super) struct Resolved {
     pub(super) artifacts: Option<ArtifactSettings>,
     /// `userToolServers` and the keys of `secrets`, when the feature is enabled (no variable).
     pub(super) user_tools: Option<UserToolsSettings>,
+    /// `links` (ADR 0064): the GitHub App a person links their account through, with the keys of
+    /// `secrets` that seal the tokens (no variable).
+    pub(super) links: Option<crate::links::LinksSettings>,
     /// `provisioner`, read as the file said it (it has no variable).
     pub(super) provisioner: Option<ProvisionerSettings>,
     #[cfg(feature = "provisioner-dac-plane")]

@@ -8,6 +8,7 @@ mod auth;
 mod boot;
 mod config;
 mod credentials;
+mod links;
 mod local;
 mod logging;
 mod migrate;
