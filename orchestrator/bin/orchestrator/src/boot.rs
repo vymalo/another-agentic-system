@@ -1258,7 +1258,7 @@ impl Drop for MarkStopping {
 ///
 /// | role | components |
 /// |---|---|
-/// | `all` | the HTTP server (control plane), the dispatcher, the inbox worker, the purge sweep, the usage retention sweep, the inbox sweep and the local agents' worker (workers) |
+/// | `all` | the HTTP server (control plane), the dispatcher, the inbox worker, the purge sweep, the usage retention sweep, the inbox sweep and the local agents' worker and journal sweep (workers) |
 /// | `control-plane` | the HTTP server; no dispatcher, no inbox worker, no purge sweep, no usage retention sweep, no inbox sweep, no local agents' worker |
 /// | `worker` | the dispatcher, the inbox worker, the purge sweep, the usage retention sweep, the inbox sweep, the local agents' worker, and the health-only router on `LISTEN_ADDR` |
 ///
