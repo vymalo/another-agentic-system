@@ -73,10 +73,10 @@ its time. The interrupt of the same pause stays as it was. The answer is not pro
 ## Team events
 
 `handoff_proposed` and `handoff_decided` (ADR 0074, amended 2026-12-12) are projected. A hand-off that waits is a `vymalo.handoff` activity
-(`ACTIVITY_HANDOFF`, `handoff-<n>`, `replace: true`, `state: "pending"`) and a pending interrupt with reason `handoff` (`INTERRUPT_HANDOFF`),
-with no response schema and the core's words as its message, never the note. An answer says the same card again with how it ended
-and takes the interrupt away. A person's message ends a hand-off that waits, and the card says `superseded`. `tests/team_handoff.rs`
-holds it. The other eight kinds are not projected yet: each has a match arm of its own that says no frame, and the web slice adds them.
+(`ACTIVITY_HANDOFF`, `handoff-<n>`, `replace: true`, `state: "pending"`). It is also a pending interrupt with reason `handoff` (`INTERRUPT_HANDOFF`).
+That interrupt has no response schema, and its message is the core's words, never the note. An answer says the same card again with how it ended
+and takes the interrupt away. A person's message ends a hand-off that waits, and the card says `superseded`. `tests/team_handoff.rs` holds it.
+The other eight kinds have no frame yet. Each has a match arm of its own, and the web slice adds them.
 
 ## The full description
 
