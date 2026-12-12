@@ -1,0 +1,326 @@
+//! The cloud-agent procedures over real HTTP against the in-memory stack (ADR 0131), through the routes
+//! the procedures forward to: off by default, what each answer says and its code, that a person reaches
+//! their own agents alone, and that no answer is cached.
+#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs, dead_code)]
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use orch_api::ApiConfig;
+use orch_app::{
+    AgentDirectory, App, AppConfig, CloudAgentService, CloudAgentSettings, Policy, RoleGrant,
+};
+use orch_core::{CloudAgentKind, CloudAgentOffer, Tier, TierLimits, UserId};
+use orch_ports::memory::{
+    FixedTier, MemoryAuth, MemoryCloudAgentStore, MemoryCloudAgents, MemoryStore, MemoryWakeup,
+    ScriptedAgent, SeqIds,
+};
+use orch_ports::{FixedRegistry, NoModel, PortSet, Principal, Role, SystemClock};
+use serde_json::{Value, json};
+use tokio::task::JoinHandle;
+
+type Stack = PortSet<
+    MemoryStore,
+    MemoryWakeup,
+    ScriptedAgent,
+    SystemClock,
+    SeqIds,
+    NoModel,
+    FixedRegistry,
+    MemoryAuth,
+>;
+
+fn principal(user: &str) -> Principal {
+    Principal {
+        roles: [Role::new("user")].into_iter().collect(),
+        ..Principal::of(UserId::new(user))
+    }
+}
+
+struct Resp {
+    status: u16,
+    headers: reqwest::header::HeaderMap,
+    body: Value,
+}
+
+impl Resp {
+    fn no_store(&self) -> bool {
+        self.headers
+            .get("cache-control")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.contains("no-store"))
+    }
+
+    fn message(&self) -> String {
+        self.body["detail"].as_str().unwrap_or_default().to_owned()
+    }
+}
+
+struct Api {
+    base: String,
+    client: orch_rpc::testing::Client,
+    server: JoinHandle<()>,
+    platform: MemoryCloudAgents,
+}
+
+impl Drop for Api {
+    fn drop(&mut self) {
+        self.server.abort();
+    }
+}
+
+fn offer() -> CloudAgentOffer {
+    CloudAgentOffer {
+        kinds: BTreeSet::from([CloudAgentKind::Folder]),
+        models: BTreeSet::from(["m1".to_owned()]),
+        tool_servers: BTreeSet::from(["websearch".to_owned()]),
+    }
+}
+
+async fn start(on: bool, limit: bool) -> Api {
+    let auth = MemoryAuth::new();
+    auth.allow("ana", principal("ana-sub"));
+    auth.allow("ben", principal("ben-sub"));
+    let policy = Policy::new(
+        BTreeMap::from([(Role::new("user"), RoleGrant::user())]),
+        Some(Role::new("user")),
+    )
+    .unwrap();
+    let platform = MemoryCloudAgents::new();
+    let cloud_agents = on.then(|| {
+        let limits = limit.then(|| {
+            TierLimits::new(BTreeMap::from([(Tier::parse("none").unwrap(), 1)]), 1).unwrap()
+        });
+        let mut settings = CloudAgentSettings::new(offer(), limits);
+        settings
+            .model_labels
+            .insert("m1".to_owned(), "Model one".to_owned());
+        settings
+            .tool_server_names
+            .insert("websearch".to_owned(), "Web search".to_owned());
+        CloudAgentService::new(
+            MemoryCloudAgentStore::new(),
+            platform.clone(),
+            FixedTier(None),
+            settings,
+        )
+    });
+    let directory = AgentDirectory::new(vec![]);
+    let app: Arc<App<Stack>> = Arc::new(
+        App::new(
+            PortSet {
+                artifacts: orch_ports::NoArtifacts,
+                store: MemoryStore::new(),
+                wakeup: MemoryWakeup::new(),
+                agents: ScriptedAgent::new(),
+                clock: SystemClock,
+                ids: SeqIds::default(),
+                model: NoModel,
+                auth,
+                registry: directory.fixed_registry(),
+                user_tools: orch_ports::NoUserTools::off(),
+                files: orch_ports::NoPersonFiles,
+            },
+            directory,
+            AppConfig {
+                policy,
+                cloud_agents,
+                ..AppConfig::default()
+            },
+        )
+        .expect("a valid gate"),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let router = orch_api::router_with_surfaces(app, ApiConfig::default(), Vec::new());
+    let server = tokio::spawn(async move {
+        axum::serve(listener, router).await.unwrap();
+    });
+    Api {
+        base,
+        client: orch_rpc::testing::Client::new(),
+        server,
+        platform,
+    }
+}
+
+impl Api {
+    async fn call(&self, token: &str, method: &str, path: &str, body: Option<Value>) -> Resp {
+        let mut request = self
+            .client
+            .request(method.parse().unwrap(), format!("{}{path}", self.base))
+            .bearer_auth(token);
+        if let Some(body) = body {
+            request = request.json(&body);
+        }
+        let resp = request.send().await.unwrap();
+        let status = resp.status().as_u16();
+        let headers = resp.headers().clone();
+        let bytes = resp.bytes().await.unwrap();
+        Resp {
+            status,
+            headers,
+            body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        }
+    }
+
+    async fn create(&self, token: &str, form: Value) -> Resp {
+        self.call(token, "POST", "/api/cloud-agents", Some(form))
+            .await
+    }
+}
+
+fn form(title: &str) -> Value {
+    json!({
+        "kind": "folder",
+        "title": title,
+        "description": "One line",
+        "instructions": "You help.\n",
+        "model": "m1",
+        "toolServers": ["websearch"],
+    })
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn with_no_section_every_procedure_is_cloud_agents_off() {
+    let api = start(false, false).await;
+    for (method, path, body) in [
+        ("GET", "/api/cloud-agents", None),
+        ("GET", "/api/cloud-agents/offer", None),
+        ("POST", "/api/cloud-agents", Some(form("x"))),
+        (
+            "PUT",
+            "/api/cloud-agents/k-000000000000000000000000-aaaaaa",
+            Some(form("x")),
+        ),
+        (
+            "DELETE",
+            "/api/cloud-agents/k-000000000000000000000000-aaaaaa",
+            None,
+        ),
+    ] {
+        let resp = api.call("ana", method, path, body).await;
+        assert_eq!(resp.status, 404, "{method} {path}");
+        assert_eq!(resp.body["code"], "cloud_agents_off", "{method} {path}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_person_makes_lists_edits_and_deletes_their_own_agent() {
+    let api = start(true, false).await;
+    let made = api.create("ana", form("One")).await;
+    assert_eq!(made.status, 200, "{:?}", made.body);
+    assert!(made.no_store());
+    assert_eq!(made.body["state"], "starting");
+    assert_eq!(made.body["kind"], "folder");
+    assert_eq!(made.body["title"], "One");
+    assert_eq!(made.body["toolServers"], json!(["websearch"]));
+    let id = made.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(id.len(), 33);
+
+    let list = api.call("ana", "GET", "/api/cloud-agents", None).await;
+    assert_eq!(list.status, 200);
+    assert!(list.no_store());
+    assert_eq!(list.body.as_array().unwrap().len(), 1);
+    assert_eq!(list.body[0]["id"], id.as_str());
+    // nobody else's
+    let other = api.call("ben", "GET", "/api/cloud-agents", None).await;
+    assert_eq!(other.body, json!([]));
+
+    let mut changed = form("Renamed");
+    changed["toolServers"] = json!([]);
+    let updated = api
+        .call(
+            "ana",
+            "PUT",
+            &format!("/api/cloud-agents/{id}"),
+            Some(changed),
+        )
+        .await;
+    assert_eq!(updated.status, 200, "{:?}", updated.body);
+    assert_eq!(updated.body["id"], id.as_str());
+    assert_eq!(updated.body["title"], "Renamed");
+
+    let gone = api
+        .call("ana", "DELETE", &format!("/api/cloud-agents/{id}"), None)
+        .await;
+    assert_eq!(gone.status, 200, "{:?}", gone.body);
+    let list = api.call("ana", "GET", "/api/cloud-agents", None).await;
+    assert_eq!(list.body, json!([]));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn another_persons_id_is_not_found_on_update_and_delete() {
+    let api = start(true, false).await;
+    let id = api.create("ana", form("One")).await.body["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for (method, body) in [("PUT", Some(form("Taken"))), ("DELETE", None)] {
+        let resp = api
+            .call("ben", method, &format!("/api/cloud-agents/{id}"), body)
+            .await;
+        assert_eq!(resp.status, 404, "{method}");
+        assert_eq!(resp.body["code"], "cloud_agent_not_found");
+    }
+    let list = api.call("ana", "GET", "/api/cloud-agents", None).await;
+    assert_eq!(list.body[0]["title"], "One");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_invalid_form_is_422_with_its_field_and_rule() {
+    let api = start(true, false).await;
+    let mut bad = form("");
+    bad["model"] = json!("nope");
+    let resp = api.create("ana", bad).await;
+    assert_eq!(resp.status, 422);
+    assert_eq!(resp.body["code"], "cloud_agent_invalid");
+    assert_eq!(resp.body["field"], "title");
+    assert_eq!(resp.body["rule"], "empty");
+    // a form that is not the form is a 400, in fixed words
+    let resp = api
+        .call("ana", "POST", "/api/cloud-agents", Some(json!({"nope": 1})))
+        .await;
+    assert_eq!(resp.status, 400);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_limit_is_409_with_the_number_and_what_is_in_use() {
+    let api = start(true, true).await;
+    assert_eq!(api.create("ana", form("One")).await.status, 200);
+    let resp = api.create("ana", form("Two")).await;
+    assert_eq!(resp.status, 409, "{:?}", resp.body);
+    assert_eq!(resp.body["code"], "cloud_agent_limit");
+    assert_eq!(resp.body["limit"], 1);
+    assert_eq!(resp.body["inUse"], 1);
+    // the limit sent to the platform was the one of the unknown tier
+    assert_eq!(api.platform.limits_sent(), vec![Some(1), Some(1)]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_offer_is_a_read_of_the_configuration() {
+    let api = start(true, false).await;
+    api.platform.set_unavailable(true);
+    let resp = api
+        .call("ana", "GET", "/api/cloud-agents/offer", None)
+        .await;
+    assert_eq!(resp.status, 200, "{:?}", resp.body);
+    assert!(resp.no_store());
+    assert_eq!(resp.body["kinds"], json!(["folder"]));
+    assert_eq!(
+        resp.body["models"],
+        json!([{"id": "m1", "label": "Model one"}])
+    );
+    assert_eq!(
+        resp.body["toolServers"],
+        json!([{"id": "websearch", "name": "Web search"}])
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_platform_that_is_down_is_503() {
+    let api = start(true, false).await;
+    api.platform.set_unavailable(true);
+    let resp = api.create("ana", form("One")).await;
+    assert_eq!(resp.status, 503);
+}
