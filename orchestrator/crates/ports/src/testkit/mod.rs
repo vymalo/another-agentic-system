@@ -24,6 +24,7 @@ pub mod artifact_store;
 pub mod authenticator;
 pub mod bearer;
 pub mod chat_model;
+pub mod cloud_agent_store;
 pub mod cloud_agents;
 pub mod credential_broker;
 pub mod entitlement;
@@ -1601,6 +1602,26 @@ macro_rules! cloud_agents_conformance {
             #[tokio::test]
             async fn $case() {
                 $crate::testkit::cloud_agents::$case($make()).await;
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `CloudAgentStore` conformance case (ADR 0131). `$make` is a
+/// `fn() -> S` that returns a fresh, empty store.
+#[macro_export]
+macro_rules! cloud_agent_store_conformance {
+    ($make:path) => {
+        $crate::cloud_agent_store_conformance!(@cases $make;
+            a_row_reads_back_for_its_owner_alone an_id_that_exists_is_refused
+            a_delete_is_the_owners_alone the_lock_is_one_at_a_time_per_person
+            a_waiting_lock_takes_the_place_when_the_first_ends);
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test]
+            async fn $case() {
+                $crate::testkit::cloud_agent_store::$case($make()).await;
             }
         )*
     };
