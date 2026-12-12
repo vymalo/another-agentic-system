@@ -269,6 +269,7 @@ fn the_ledger_counts_a_task_under_the_kind_its_latest_event_names() {
         at: "2026-10-03T09:00:00Z".parse().unwrap(),
         actor: Actor::agent(&AgentId::new("coder"), None),
         body: EventBody::ModelUsageTotal(ModelUsageTotalData {
+            kind: None,
             job: 1,
             agent: "coder".into(),
             task: "t1".into(),

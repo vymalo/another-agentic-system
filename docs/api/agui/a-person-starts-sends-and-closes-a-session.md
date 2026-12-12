@@ -89,7 +89,7 @@ stateDiagram-v2
   `{kind: "agent", name: <the agent>}`. The projection puts the event under the subagent the path names while that is open: a
   sub-agent step's `sub-step-<seq>` or an ask's `sub-ask-<n>`. Otherwise it goes under the agent's invocation, else the run. Labels and
   numbers only.
-- **`vymalo.usage_total`.** One per `model_usage_total`, the same way: `value` is `{job, agent, task, path?, totals, sandbox?, by, at}`.
+- **`vymalo.usage_total`.** One per `model_usage_total`, the same way: `value` is `{job, agent, task, path?, totals, sandbox?, by, at}`. A `model_usage_total` that names a `kind` (a small job of the orchestrator's own: a title, a description) is the person's usage in the ledger and gets no frame, and no run counts it.
   `sandbox` is the time the run's commands used in the environment they ran in ([`usage-v1.md`](../usage-v1/5-the-sandbox.md#5-the-sandbox)): present only when
   the agent sent a valid one, `{environment}` alone when nothing was measured (not a zero), and **never part of the run's `usage`**: AG-UI's
   `TokenUsage` has no member for it, so `RUN_FINISHED.usage` is the tokens alone. A client that does not know it loses nothing.

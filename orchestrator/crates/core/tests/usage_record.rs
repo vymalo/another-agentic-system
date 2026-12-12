@@ -81,6 +81,7 @@ fn total_event(
         at: at(time),
         actor: Actor::agent(&AgentId::new(agent), None),
         body: EventBody::ModelUsageTotal(ModelUsageTotalData {
+            kind: None,
             client_kind: None,
             job: 1,
             agent: agent.into(),

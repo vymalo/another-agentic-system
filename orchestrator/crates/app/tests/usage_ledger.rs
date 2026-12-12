@@ -106,6 +106,7 @@ fn total(when: &str, task: &str, model: &str, tokens: TokenCounts) -> NewEvent {
         at: when.parse::<Timestamp>().unwrap(),
         actor: Actor::agent(&AgentId::new("coder"), None),
         body: EventBody::ModelUsageTotal(ModelUsageTotalData {
+            kind: None,
             client_kind: None,
             job: 1,
             agent: "coder".into(),

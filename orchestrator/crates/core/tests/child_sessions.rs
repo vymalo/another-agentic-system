@@ -1239,6 +1239,7 @@ fn uncounted_is_written_only_when_false_and_read_back() {
     );
 
     let total = |counted| ModelUsageTotalData {
+        kind: None,
         client_kind: None,
         job: 1,
         agent: "a".into(),
@@ -1290,6 +1291,7 @@ fn the_ledger_skips_what_is_not_counted() {
     assert!(usage_change(&owner, &event(false)).is_none());
     let total = Event {
         body: EventBody::ModelUsageTotal(ModelUsageTotalData {
+            kind: None,
             client_kind: None,
             job: 1,
             agent: "planner".into(),

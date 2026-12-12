@@ -50,7 +50,8 @@ use crate::title::{ThreadTitledData, TitleSource, TitledBy, check_title, speaks}
 use crate::tools::{ToolsData, changes, normalized};
 use crate::ui::{UiActionData, UiSurfaceData, check_operation_list};
 use crate::ui_catalog::{UiCatalogData, UiDelivery};
-use crate::usage::{UsageUpdate, record_usage};
+use crate::usage::{ModelTokens, UsageUpdate, record_small_job, record_usage};
+use crate::usage_record::UsageKind;
 use crate::verify;
 
 /// Everything that can happen to a thread, already translated to protocol-neutral terms.
@@ -568,6 +569,22 @@ pub enum Input {
         /// What it reported.
         usage: UsageUpdate,
     },
+    /// The tokens a **small job** of the orchestrator spent for the thread's owner (ADR 0065,
+    /// amended 2026-12-12): the model call that titled or described the thread. The dispatcher
+    /// sums the answers it had for the job, and applies this under the job's own id, once. Valid in
+    /// every state, finished or not: tokens spent are spent. Logged as one `model_usage_total` of the
+    /// orchestrator, with the `kind` of work and the job's id as its task, so it is a row of its own
+    /// in the ledger and a total that replaces itself when the job is counted again. Dropped when
+    /// the kind is not a small job, or the id or the counts fail the door. It moves no state, and
+    /// is the dispatcher's alone (a person never submits it).
+    UtilityUsage {
+        /// The kind of work: [`UsageKind::is_small_job`].
+        kind: UsageKind,
+        /// The job's own id, unique within the thread (`title:<outbox row id>`): the ledger's task.
+        task: String,
+        /// The tokens the job spent, one entry per provider and model.
+        totals: Vec<ModelTokens>,
+    },
     /// The parent's agent told of a session (`child-sessions/v1`, ADR 0072), and the child thread
     /// for it exists (`child`). Valid in every state, finished or not, and never moves the
     /// thread: it writes the session's `child_session_opened`, `child_session_reported` and
@@ -727,6 +744,7 @@ impl Input {
             Input::AskFinished { .. } => "ask result",
             Input::AskFailed { .. } => "ask failure",
             Input::AskUsage { .. } => "ask usage",
+            Input::UtilityUsage { .. } => "utility usage",
             Input::ChildSession { .. } => "child session",
             Input::ChildSessionSaid(_) => "child session said",
             Input::RoundStarted { .. } => "round started",
@@ -2623,6 +2641,9 @@ fn decide(
             Ok((state, ask::finished(job, *ask, actor, result)))
         }
         Input::AskFailed { ask, reason, .. } => Ok((state, ask::failed(job, *ask, reason))),
+        Input::UtilityUsage { kind, task, totals } => {
+            Ok(record_small_job(state, job, *kind, task, totals))
+        }
         Input::AskUsage {
             job: of,
             ask,

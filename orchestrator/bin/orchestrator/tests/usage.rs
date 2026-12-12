@@ -167,6 +167,7 @@ fn total(task: &str, input: u64) -> NewEvent {
         at: t0(),
         actor: Actor::agent(&AgentId::new("coder"), None),
         body: EventBody::ModelUsageTotal(ModelUsageTotalData {
+            kind: None,
             client_kind: None,
             job: 1,
             agent: "coder".into(),

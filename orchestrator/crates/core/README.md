@@ -55,7 +55,7 @@ so an older log or ledger reads as none and nothing migrates. A struct literal o
 
 **`UsageDay`, `UsageKind` and `UsageBreakdown` (ADR 0065, amended 2026-12-11, additive):** a `UsageRow` and a `UsageChange` gain `day` and `kind`. `day` is the UTC day of the
 latest event that changed the row. `kind` is a closed set (`UsageKind`): `agent`, `sub_agent`, `asked_agent`, `title`, `description`, `embedding`, `memory_refinement`, `speech`.
-`usage_change` gives `asked_agent` to an event whose `path` starts with `ask-`, and `agent` to every other. The other kinds are reserved.
+`usage_change` gives `asked_agent` to an event whose `path` starts with `ask-`, the kind a small job's total names (`ModelUsageTotalData.kind`, `UsageKind::is_small_job`) to that event, and `agent` to every other. `sub_agent`, `embedding`, `memory_refinement` and `speech` are reserved.
 `UsageBreakdown::of(month, by, rows, limit)` cuts a month's rows by `UsageBy` (`day`, `kind`, `conversation`, `agent`) into `UsageGroup`s.
 The groups of any cut add up to `UsageMonthTotals::of` over the same rows. A struct literal of `UsageRow` or `UsageChange` outside this workspace needs the two new members.
 The tests are `tests/usage_breakdown.rs`.
@@ -141,3 +141,5 @@ These sections of it are not on this page:
 - Tests
 
 **Identity (ADR 0064, slice 2; additive).** `identity` holds the part of `identity/v1` that is not a secret. `IdentityGrant` names the thread, job, agent, caller (`main` or `ask:n`), depth and owner, and may carry the person's GitHub link (`LinkClaim`). Its `Debug` hides the owner and the link. `IdentityPolicy` says which agent may be told which claim (`IdentityClaim`, closed). An agent it does not name is told the pseudonym only. `IDENTITY_EXTENSION` is the URI.
+
+**Small jobs in the usage ledger (ADR 0065, amended 2026-12-12, additive).** `Input::UtilityUsage { kind, task, totals }` is the dispatcher's alone (a person never submits it). In every state it logs one `model_usage_total` of the agent `orchestrator` (`SMALL_JOB_AGENT`) with `ModelUsageTotalData.kind` set, so the job is a row of its own of that kind in the usage of the thread's owner. It moves no state. It is dropped when the kind is not a small job, or the id or counts fail the door. `ModelUsageTotalData` gains `kind: Option<UsageKind>`, written only for a small job, omitted otherwise, and read leniently (a word this build does not know is none). `TokenCounts::saturating_add` sums the calls of one job. A struct literal of `ModelUsageTotalData` outside this workspace needs `kind: None`; a `match` on `Input` needs the new variant. The tests are `tests/usage_small_jobs.rs`.

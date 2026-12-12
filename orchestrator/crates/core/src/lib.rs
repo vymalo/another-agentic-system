@@ -265,8 +265,8 @@ pub use ui_catalog::{
 pub use usage::{
     MAX_SANDBOX_ENTRIES, MAX_TOKEN_COUNT, MAX_USAGE_CALLS_PER_JOB, MAX_USAGE_LABEL_BYTES,
     MAX_USAGE_TASK_BYTES, MAX_USAGE_TOTALS, ModelTokens, ModelUsageData, ModelUsageTotalData,
-    SandboxEntry, SandboxEnvironment, SandboxUsage, TokenCounts, UsageCall, UsageInvalid,
-    UsageLedger, UsageTotals, UsageUpdate,
+    SMALL_JOB_AGENT, SandboxEntry, SandboxEnvironment, SandboxUsage, TokenCounts, UsageCall,
+    UsageInvalid, UsageLedger, UsageTotals, UsageUpdate,
 };
 pub use usage_record::{
     ClientUsage, MAX_LEDGER_COUNT, SandboxShape, UnmeasuredSandbox, UsageBreakdown, UsageBy,

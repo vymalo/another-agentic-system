@@ -38,6 +38,10 @@ pub trait ModelFixture: Send + Sync + 'static {
     /// The next question is answered with `text`.
     fn will_answer(&self, text: &str);
 
+    /// The next question is answered with `text` and the endpoint says the call spent `input`
+    /// tokens in and `output` tokens out (the sum is its total).
+    fn will_answer_spending(&self, text: &str, input: u64, output: u64);
+
     /// The next questions find the endpoint failing (a 5xx, a dropped connection).
     fn will_be_unreachable(&self);
 
@@ -101,6 +105,41 @@ pub async fn the_answer_is_the_models_text<F: ModelFixture>(f: F) {
     assert_eq!(asked.model, "mock-title");
     assert_eq!(asked.system, "Reply with a short title.");
     assert!(asked.user.contains("how do I fix the build?"), "{asked:?}");
+}
+
+/// The answer says the tokens the endpoint said the call spent, and its text is the one `complete`
+/// gives: the person's usage is made of these numbers (ADR 0065).
+pub async fn the_answer_says_the_tokens_the_endpoint_said<F: ModelFixture>(f: F) {
+    f.will_answer_spending("Fix the build", 120, 8);
+    let answer = within(f.model().answer(&question(&f)))
+        .await
+        .expect("an answer");
+    assert_eq!(answer.text.trim(), "Fix the build");
+    let tokens = answer.tokens.expect("the endpoint said its tokens");
+    assert_eq!(
+        (
+            tokens.input_tokens,
+            tokens.output_tokens,
+            tokens.total_tokens
+        ),
+        (120, 8, 128)
+    );
+    // `complete` is the same text
+    f.will_answer_spending("Fix the build", 120, 8);
+    let text = within(f.model().complete(&question(&f)))
+        .await
+        .expect("an answer");
+    assert_eq!(text.trim(), "Fix the build");
+}
+
+/// An endpoint that says no tokens gives an answer with none: a count is never made up.
+pub async fn an_answer_without_tokens_has_none<F: ModelFixture>(f: F) {
+    f.will_answer("Fix the build");
+    let answer = within(f.model().answer(&question(&f)))
+        .await
+        .expect("an answer");
+    assert_eq!(answer.text.trim(), "Fix the build");
+    assert_eq!(answer.tokens, None);
 }
 
 /// A model that is down is a transient failure: asking again can help.

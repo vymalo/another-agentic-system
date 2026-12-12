@@ -31,6 +31,8 @@ const BINDING: &str = "hmFhomFiYWNk_-Zz09";
 #[derive(Clone)]
 enum Mode {
     Answer(String),
+    /// An answer whose body says the tokens of the call: text, input, output.
+    AnswerSpending(String, u64, u64),
     /// 200 with this body, as it is.
     Body(String),
     Down,
@@ -154,6 +156,15 @@ async fn responses(State(stub): State<Arc<Stub>>, headers: HeaderMap, body: Byte
     let mode = stub.mode.with(|state| state.clone());
     match mode {
         Mode::Answer(text) => axum::Json(completion(&text)).into_response(),
+        Mode::AnswerSpending(text, input, output) => {
+            let mut body = completion(&text);
+            body["usage"] = json!({
+                "input_tokens": input, "output_tokens": output, "total_tokens": input + output,
+                "input_tokens_details": {"cached_tokens": 0},
+                "output_tokens_details": {"reasoning_tokens": 3}
+            });
+            axum::Json(body).into_response()
+        }
         Mode::Body(text) => (
             StatusCode::OK,
             [(header::CONTENT_TYPE, "application/json")],
@@ -273,6 +284,10 @@ impl ModelFixture for Fixture {
 
     fn will_answer(&self, text: &str) {
         self.set(Mode::Answer(text.to_owned()));
+    }
+
+    fn will_answer_spending(&self, text: &str, input: u64, output: u64) {
+        self.set(Mode::AnswerSpending(text.to_owned(), input, output));
     }
 
     fn will_be_unreachable(&self) {
@@ -708,4 +723,24 @@ async fn with_no_leaf_nothing_is_sent() {
     let err = waiting.complete(&question()).await.unwrap_err();
     assert!(matches!(err, ModelError::Unreachable { .. }), "{err:?}");
     assert_eq!(stub.hits.load(Ordering::SeqCst), 0, "nothing was sent");
+}
+
+#[tokio::test]
+async fn an_answers_usage_that_does_not_add_up_is_no_tokens_and_the_answer_stands() {
+    let (stub, base) = serve("/v1").await;
+    let model = model(&base, Duration::from_secs(5));
+    let request = question();
+    // a total that is not the sum is an endpoint's mistake, not a number to put in a ledger
+    let mut body = completion("A title");
+    body["usage"] = json!({"input_tokens": 5, "output_tokens": 5, "total_tokens": 99});
+    stub.mode.with(|mode| *mode = Mode::Body(body.to_string()));
+    let answer = model.answer(&request).await.unwrap();
+    assert_eq!(answer.text, "A title");
+    assert_eq!(answer.tokens, None);
+    // and the parts ride along when they are there
+    stub.mode
+        .with(|mode| *mode = Mode::AnswerSpending("A title".to_owned(), 10, 4));
+    let tokens = model.answer(&request).await.unwrap().tokens.unwrap();
+    assert_eq!(tokens.reasoning_tokens, Some(3));
+    assert_eq!(tokens.cached_input_tokens, Some(0));
 }

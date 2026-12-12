@@ -11,7 +11,7 @@
 use std::future::Future;
 use std::time::Duration;
 
-use orch_core::{BoxError, Classify, ErrorClass};
+use orch_core::{BoxError, Classify, ErrorClass, TokenCounts};
 
 /// One question: the endpoint to ask, the model to ask there, the instruction (`system`), the
 /// text to work on (`user`) and how long an answer may be.
@@ -36,6 +36,27 @@ pub struct ChatRequest {
     pub signed_prompt: Option<orch_core::SignedPrompt>,
 }
 
+/// The model's answer: its text and, when the endpoint said, the tokens the call spent.
+///
+/// The tokens are what the endpoint reported for this one call, checked (`total_tokens` is the sum
+/// of the others, no count past 2^53 - 1); an endpoint that said none, or said numbers that do not
+/// pass, leaves them `None`, and the answer is still the answer. They feed the person's usage
+/// (ADR 0065, amended 2026-12-12): a count the endpoint did not give is never made up.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatAnswer {
+    /// The text of the model's first answer.
+    pub text: String,
+    /// The tokens the call spent, when the endpoint said.
+    pub tokens: Option<TokenCounts>,
+}
+
+impl ChatAnswer {
+    /// An answer whose tokens are not known.
+    pub fn without_tokens(text: String) -> Self {
+        ChatAnswer { text, tokens: None }
+    }
+}
+
 /// The model's answer, as text.
 ///
 /// An implementation never stores anything, never retries (the caller decides, by
@@ -49,6 +70,19 @@ pub trait ChatModel: Send + Sync + 'static {
         &self,
         request: &ChatRequest,
     ) -> impl Future<Output = Result<String, ModelError>> + Send;
+
+    /// Asks the model as [`complete`](Self::complete) does and returns its text with the tokens the
+    /// call spent, when the endpoint said. The default is `complete` with no tokens: an adapter that
+    /// reads them overrides it, and `complete` is then its text.
+    ///
+    /// # Errors
+    /// [`ModelError`], as `complete`.
+    fn answer(
+        &self,
+        request: &ChatRequest,
+    ) -> impl Future<Output = Result<ChatAnswer, ModelError>> + Send {
+        async move { self.complete(request).await.map(ChatAnswer::without_tokens) }
+    }
 }
 
 /// Why a model did not answer.

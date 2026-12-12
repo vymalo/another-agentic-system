@@ -158,7 +158,7 @@ pub use links::{
     LinkState, MAX_LOGIN_CHARS, NoAccountLinks, UnknownProvider,
 };
 pub use lookup::{HostLookup, LOOKUP_TIMEOUT, LookupFailure, LookupFuture, judge_lookup};
-pub use model::{ChatModel, ChatRequest, ModelError, NoModel};
+pub use model::{ChatAnswer, ChatModel, ChatRequest, ModelError, NoModel};
 pub use notes::{MAX_NOTES, MAX_READ_NOTES, MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
 pub use notifications::{
     BadValue, Channel, Device, DeviceAddress, DeviceId, DeviceKeys, DeviceLabel, DeviceUpdate,

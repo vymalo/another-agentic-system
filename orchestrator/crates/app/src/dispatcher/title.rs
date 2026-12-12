@@ -36,12 +36,14 @@
 //! * **Every write is fenced** with the row's claim: a worker that lost it writes nothing.
 
 use orch_core::{
-    Event, Input, TaskKind, TaskPrompt, TitleSource, check_task_language, clean_title, task_prompt,
+    Event, Input, TaskKind, TaskPrompt, TitleSource, UsageKind, check_task_language, clean_title,
+    task_prompt,
 };
 use orch_ports::{
     ChatRequest, OutboxFinal, OutboxItem, OutboxPayload, Ports, RunBindings, ThreadStore,
 };
 
+use super::utility::Meter;
 use super::{DispatchError, Dispatcher, Done};
 use crate::{AppError, ApplyOutcome, LateSource, TaskSettings};
 
@@ -73,6 +75,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         if thread.job.title.source() != TitleSource::FirstMessage {
             return self.finish(&row, OutboxFinal::Skipped).await;
         }
+        let mut meter = Meter::default();
         let input = match self.app.task(TaskKind::Title) {
             // titles were switched off since the row was written
             None => Input::TitleDeclined { ask },
@@ -81,12 +84,17 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     .store()
                     .list_events(row.thread_id, 0, TITLE_EVENTS)
                     .await?;
-                match self.title_in_language(&row, task, &events).await? {
+                match self
+                    .title_in_language(&row, task, &events, &mut meter)
+                    .await?
+                {
                     Some(title) => Input::Titled { ask, title },
                     None => Input::TitleDeclined { ask },
                 }
             }
         };
+        // what the model calls cost is the person's usage, whatever the answer came to
+        self.count_small_job(&row, UsageKind::Title, meter).await?;
         let lease = self.lease(&row);
         match self
             .app
@@ -120,6 +128,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         row: &OutboxItem,
         task: &TaskSettings,
         events: &[Event],
+        meter: &mut Meter,
     ) -> Result<Option<String>, DispatchError> {
         let spec = |retry| TaskPrompt {
             kind: TaskKind::Title,
@@ -129,7 +138,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             retry,
         };
         let Some(title) = self
-            .title_from(row, task, task_prompt(&spec(false), events))
+            .title_from(row, task, task_prompt(&spec(false), events), meter)
             .await?
         else {
             return Ok(None);
@@ -143,7 +152,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             "the title is in a script the language rule does not allow; asking once more"
         );
         let Some(title) = self
-            .title_from(row, task, task_prompt(&spec(true), events))
+            .title_from(row, task, task_prompt(&spec(true), events), meter)
             .await?
         else {
             return Ok(None);
@@ -166,6 +175,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         row: &OutboxItem,
         task: &TaskSettings,
         (system, user): (String, String),
+        meter: &mut Meter,
     ) -> Result<Option<String>, DispatchError> {
         let request = ChatRequest {
             endpoint: task.endpoint.clone(),
@@ -182,6 +192,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 task,
                 &request,
                 "the model could not title the thread",
+                meter,
             )
             .await?;
         let title = text.and_then(|text| clean_title(&text));

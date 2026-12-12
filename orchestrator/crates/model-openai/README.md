@@ -40,6 +40,7 @@ The request is `{"model", "instructions", "input", "max_output_tokens", "stream"
 It also has `"reasoning": {"effort": ...}` when the endpoint names an effort (`models.endpoints.<name>.reasoningEffort`).
 A model that thinks spends the few tokens of a title on its thinking unless the call says `none`.
 The text is read from the `output` items of type `message`, in the parts of type `output_text`.
+`ChatModel::answer` also reads the `usage` member (`input_tokens`, `output_tokens`, `total_tokens`, `input_tokens_details.cached_tokens`, `output_tokens_details.reasoning_tokens`) into the answer's `tokens`, for the person's usage (ADR 0065, amended 2026-12-12). A `usage` that is missing, of another shape, or whose total is not the sum is no tokens, and the answer stands: a count is never made up. `complete` is the same text.
 
 How an answer maps to the port's errors (`Classify`):
 
