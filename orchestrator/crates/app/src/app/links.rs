@@ -150,7 +150,10 @@ pub struct MyLinks {
 
 impl<P: Ports> App<P> {
     /// The settings of the links, when the deployment links accounts of `provider`.
-    fn link_flow(&self, provider: LinkProvider) -> Result<&Arc<dyn LinkFlows>, AppError> {
+    pub(super) fn link_flow(
+        &self,
+        provider: LinkProvider,
+    ) -> Result<&Arc<dyn LinkFlows>, AppError> {
         self.cfg
             .links
             .as_ref()

@@ -232,6 +232,27 @@ fn document(line: impl Into<String>) -> ConfigError {
     ConfigError::Document(vec![line.into()])
 }
 
+/// What `account.erase` says (ADR 0098), in the terms of the application: `None` without the section. The
+/// rules of the file have checked the period, the note and the key, so a refusal here is not a path a valid
+/// file takes; it is refused, never ignored. It names no key.
+fn account_erase_settings(
+    valid: &orch_config::Validated,
+) -> Result<Option<orch_app::AccountEraseSettings>, String> {
+    let Some(erase) = valid.config.account.as_ref().and_then(|a| a.erase.as_ref()) else {
+        return Ok(None);
+    };
+    let key = valid
+        .secrets
+        .account_erase_pseudonym_key
+        .as_ref()
+        .ok_or_else(|| "account.erase.pseudonymKeyEnv: required".to_owned())?;
+    let days = u32::try_from(erase.keep_days)
+        .map_err(|_| "account.erase.keepDays: out of range".to_owned())?;
+    orch_app::AccountEraseSettings::new(days, erase.identity_note.clone(), key.expose().as_bytes())
+        .map(Some)
+        .map_err(|e| format!("account.erase: {e}"))
+}
+
 /// The artifact store of a configuration file, and nothing else of it: what
 /// `orchestrator artifacts migrate` runs with (ADR 0058 A5.4).
 #[cfg(all(feature = "artifacts-fs", feature = "artifacts-s3"))]
@@ -1637,6 +1658,7 @@ fn project(
         // People's own MCP servers (ADR 0046): the egress policy and the keys, only when enabled.
         user_tools: UserToolsSettings::from_file(valid).map_err(document)?,
         links: crate::links::LinksSettings::from_file(valid).map_err(document)?,
+        account_erase: account_erase_settings(valid).map_err(document)?,
         provisioner: crate::provisioner::ProvisionerSettings::from_file(valid),
         #[cfg(feature = "provisioner-dac-plane")]
         dac_plane_provisioner: crate::provisioner_dac_plane::Settings::from_file(valid)?,

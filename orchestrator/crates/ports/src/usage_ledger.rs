@@ -1,5 +1,6 @@
 use std::future::Future;
 
+use jiff::Timestamp;
 use orch_core::{
     ThreadId, UsageBreakdown, UsageBy, UsageMonth, UsageMonthTotals, UsageRow, UserId,
 };
@@ -108,6 +109,34 @@ pub trait UsageLedger: Send + Sync + 'static {
     fn sweep(
         &self,
         before: UsageMonth,
+        limit: u32,
+    ) -> impl Future<Output = Result<u64, StoreError>> + Send;
+
+    /// Keeps the counts of an erased account under a pseudonym, until `keep_until` (ADR 0098, decision
+    /// 4): every row of `owner` that **names no thread** (the rows their threads left behind when they
+    /// were erased; a row of a thread that still exists is not touched) gets `pseudonym` as its owner
+    /// and `keep_until` as the time [`sweep_kept`](Self::sweep_kept) deletes it at. Nothing is kept of
+    /// `owner` beside it. Returns how many tasks were changed: `0` for a person with no such row, and
+    /// calling it again changes nothing (the rows are no longer `owner`'s).
+    ///
+    /// A row of the pseudonym is no person's: no read of [`month`](Self::month), [`breakdown`](Self::breakdown)
+    /// or [`thread_rows`](Self::thread_rows) of a real person reaches it, and the month sweep
+    /// ([`sweep`](Self::sweep)) removes it with the others when its month is old enough.
+    fn pseudonymise_erased(
+        &self,
+        owner: &UserId,
+        pseudonym: &str,
+        keep_until: Timestamp,
+    ) -> impl Future<Output = Result<u64, StoreError>> + Send;
+
+    /// The keep sweep (ADR 0098, decision 4): removes the tasks of **every** erased account whose
+    /// `keep_until` is at or before `now`, with their lines and sandbox entries. At most `limit` tasks (a
+    /// `limit` of 0 is 1), the earliest first. Returns how many it removed: fewer than `limit` means none
+    /// is due, and calling it again **changes nothing**. A row with no `keep_until` is never removed by
+    /// it.
+    fn sweep_kept(
+        &self,
+        now: Timestamp,
         limit: u32,
     ) -> impl Future<Output = Result<u64, StoreError>> + Send;
 }

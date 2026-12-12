@@ -36,7 +36,7 @@ use crate::user_tools::SecretBody;
 type ApiResult<T> = Result<T, ApiError>;
 
 /// Runs a write of `App` in a task of its own and waits for it (see the module's docs).
-async fn to_the_end<T, F>(work: F) -> ApiResult<T>
+pub(crate) async fn to_the_end<T, F>(work: F) -> ApiResult<T>
 where
     T: Send + 'static,
     F: std::future::Future<Output = Result<T, AppError>> + Send + 'static,
@@ -53,7 +53,7 @@ where
 }
 
 /// An answer that is the person's own and carries a one-time value: never kept by a cache.
-fn no_store(status: StatusCode, body: impl Serialize) -> Response {
+pub(crate) fn no_store(status: StatusCode, body: impl Serialize) -> Response {
     let mut response = (status, Json(body)).into_response();
     response
         .headers_mut()

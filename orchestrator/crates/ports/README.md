@@ -114,6 +114,8 @@ supertrait of `ThreadStore`. `MemoryStore`, `PgStore` and `SqliteStore` implemen
 
 **`UsageLedger::breakdown` (ADR 0065, amended 2026-12-11, a new required method):** `breakdown(owner, month, by, limit)` returns the person's month cut by day, kind, conversation or agent (`orch_core::UsageBreakdown`).
 The groups of a cut add up to `month`. The tasks of erased threads are the one conversation group that names no thread. An implementer of `UsageLedger` outside this workspace adds the method.
+
+**`UsageLedger::pseudonymise_erased` and `UsageLedger::sweep_kept` (ADR 0098, two new required methods):** `pseudonymise_erased(owner, pseudonym, keep_until)` puts the rows of `owner` that name no thread under `pseudonym`. It marks them to go at `keep_until`. A second call changes nothing. `sweep_kept(now, limit)` removes the rows whose time has come. The months sweep removes them too once their month is old enough. An implementer of `UsageLedger` outside this workspace adds both.
 `MemoryStore` now clears the thread of an erased thread's rows, as the SQL stores do.
 Three conformance cases hold every store to it: `a_row_is_counted_on_a_day_and_has_a_kind`, `a_breakdown_cuts_the_month_four_ways_and_each_cut_adds_up_to_the_month` and `a_breakdown_stops_at_its_limit_and_says_there_is_more`.
 

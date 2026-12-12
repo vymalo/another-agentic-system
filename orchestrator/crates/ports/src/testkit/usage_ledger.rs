@@ -1805,3 +1805,117 @@ pub async fn a_task_that_continues_after_its_row_was_swept_starts_again<S: LogAn
     let totals = month_of(&store, &alice(), jan()).await;
     assert_eq!((totals.tasks, totals.models), (1, vec![glm(50, 5)]));
 }
+
+fn erased_person() -> UserId {
+    UserId::new("erased-0123456789abcdef")
+}
+
+/// An account erase keeps the counts of the erased threads under a pseudonym and nothing under the
+/// person's key (ADR 0098): the rows of a thread that exists stay the person's, another person's are
+/// untouched, and doing it again changes nothing.
+pub async fn pseudonymising_moves_the_rows_of_erased_threads_and_only_those<S: LogAndLedger>(
+    store: S,
+) {
+    let v1 = open(&store, &alice(), 1).await;
+    let v1 = append(&store, 1, v1, vec![call_in(jan(), "t1", 10)]).await;
+    let v2 = open(&store, &alice(), 2).await;
+    append(&store, 2, v2, vec![call_in(jan(), "t2", 20)]).await;
+    let v3 = open(&store, &bob(), 3).await;
+    append(&store, 3, v3, vec![call_in(jan(), "t3", 30)]).await;
+    store
+        .delete_threads(&alice(), &[(thread_id(1), v1)], at(60))
+        .await
+        .unwrap();
+    let bobs = month_of(&store, &bob(), jan()).await;
+
+    let until = at(3600);
+    assert_eq!(
+        store
+            .pseudonymise_erased(&alice(), "erased-0123456789abcdef", until)
+            .await
+            .unwrap(),
+        1,
+        "the one task of the erased thread"
+    );
+
+    let alices = month_of(&store, &alice(), jan()).await;
+    assert_eq!(alices.tasks, 1, "the thread that exists keeps its own");
+    assert_eq!(alices.models, vec![glm(20, 1)]);
+    let kept = month_of(&store, &erased_person(), jan()).await;
+    assert_eq!((kept.tasks, kept.models), (1, vec![glm(10, 1)]));
+    assert_eq!(month_of(&store, &bob(), jan()).await, bobs);
+
+    assert_eq!(
+        store
+            .pseudonymise_erased(&alice(), "erased-0123456789abcdef", until)
+            .await
+            .unwrap(),
+        0,
+        "again changes nothing"
+    );
+    assert_eq!(month_of(&store, &erased_person(), jan()).await.tasks, 1);
+}
+
+/// The keep sweep removes the tasks whose time has come, the earliest first and at most its limit, and
+/// never a row that has no time (ADR 0098).
+pub async fn the_keep_sweep_removes_only_what_is_due<S: LogAndLedger>(store: S) {
+    let v1 = open(&store, &alice(), 1).await;
+    let v1 = append(&store, 1, v1, vec![call_in(jan(), "t1", 10)]).await;
+    let v2 = open(&store, &alice(), 2).await;
+    let v2 = append(&store, 2, v2, vec![call_in(jan(), "t2", 20)]).await;
+    let v3 = open(&store, &bob(), 3).await;
+    append(&store, 3, v3, vec![call_in(jan(), "t3", 30)]).await;
+    store
+        .delete_threads(&alice(), &[(thread_id(1), v1)], at(60))
+        .await
+        .unwrap();
+    store
+        .pseudonymise_erased(&alice(), "erased-0123456789abcdef", at(1000))
+        .await
+        .unwrap();
+    store
+        .delete_threads(&alice(), &[(thread_id(2), v2)], at(61))
+        .await
+        .unwrap();
+    store
+        .pseudonymise_erased(&alice(), "erased-0123456789abcdef", at(2000))
+        .await
+        .unwrap();
+    assert_eq!(month_of(&store, &erased_person(), jan()).await.tasks, 2);
+
+    assert_eq!(store.sweep_kept(at(999), 100).await.unwrap(), 0, "not due");
+    assert_eq!(month_of(&store, &erased_person(), jan()).await.tasks, 2);
+    assert_eq!(store.sweep_kept(at(1000), 100).await.unwrap(), 1, "due now");
+    assert_eq!(month_of(&store, &erased_person(), jan()).await.tasks, 1);
+    assert_eq!(
+        store.sweep_kept(at(5000), 1).await.unwrap(),
+        1,
+        "at most its limit"
+    );
+    assert_eq!(month_of(&store, &erased_person(), jan()).await.tasks, 0);
+    assert_eq!(store.sweep_kept(at(5000), 100).await.unwrap(), 0);
+    assert_eq!(
+        month_of(&store, &bob(), jan()).await.tasks,
+        1,
+        "a row with no time is never swept by it"
+    );
+}
+
+/// The month sweep removes the old rows an account erase kept, too: the shorter of the two periods wins
+/// (ADR 0098, decision 4).
+pub async fn the_month_sweep_removes_old_kept_rows_too<S: LogAndLedger>(store: S) {
+    let old = month(2024, 1);
+    let v1 = open(&store, &alice(), 1).await;
+    let v1 = append(&store, 1, v1, vec![call_in(old, "t1", 10)]).await;
+    store
+        .delete_threads(&alice(), &[(thread_id(1), v1)], at(60))
+        .await
+        .unwrap();
+    store
+        .pseudonymise_erased(&alice(), "erased-0123456789abcdef", at(100_000_000))
+        .await
+        .unwrap();
+    assert_eq!(month_of(&store, &erased_person(), old).await.tasks, 1);
+    assert_eq!(store.sweep(jan(), 100).await.unwrap(), 1);
+    assert_eq!(month_of(&store, &erased_person(), old).await.tasks, 0);
+}

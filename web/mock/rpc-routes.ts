@@ -339,6 +339,16 @@ export const ROUTES: readonly Route[] = [
   },
   {
     schema: "chat",
+    name: "deleteAccount",
+    stream: false,
+    verb: "DELETE",
+    path: "/api/accounts/{account}",
+    query: ["confirm"],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
     name: "listMyLinks",
     stream: false,
     verb: "GET",

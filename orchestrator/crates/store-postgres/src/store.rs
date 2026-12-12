@@ -95,6 +95,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0055_inbox_finished.sql",
         "0056_thread_files_erased.sql",
         "0057_account_links.sql",
+        "0058_usage_kept.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)

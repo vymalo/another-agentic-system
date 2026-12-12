@@ -92,11 +92,16 @@ pub enum Permission {
     /// role gets it once `links.github` is on). Reading one's link and unlinking are not gated by it,
     /// so a person whose permission is taken away can still remove what they linked.
     AccountLink,
+    /// `account.delete`: erase one's own account (ADR 0098): every thread, file, server of one's own,
+    /// prompt and link of the person, keeping only counts for a set time. It takes no scope, and **it is
+    /// granted to no role by default: `admin` does not imply it**; a deployment lists it for the roles it
+    /// chooses. It lets a person erase their own account and never another's: anybody else's is a 404.
+    AccountDelete,
 }
 
 impl Permission {
     /// Every permission, in the order they are listed.
-    pub const ALL: [Permission; 11] = [
+    pub const ALL: [Permission; 12] = [
         Permission::AgentRead,
         Permission::AgentInvoke,
         Permission::ThreadRead,
@@ -108,6 +113,7 @@ impl Permission {
         Permission::ToolsUserAdd,
         Permission::PromptsShare,
         Permission::AccountLink,
+        Permission::AccountDelete,
     ];
 
     /// The name used in the configuration and by `GET /api/me`.
@@ -124,6 +130,7 @@ impl Permission {
             Permission::ToolsUserAdd => "tools.user.add",
             Permission::PromptsShare => "prompts.share",
             Permission::AccountLink => "account.link",
+            Permission::AccountDelete => "account.delete",
         }
     }
 
@@ -869,6 +876,8 @@ impl<'p> Access<'p> {
             (Permission::PromptsShare, Resource::Anything) => true,
             // Linking an account is not about anyone's: it is an account of the person's own.
             (Permission::AccountLink, Resource::Anything) => true,
+            // Erasing an account is not about anyone's: it is the account of the person's own.
+            (Permission::AccountDelete, Resource::Anything) => true,
             // A permission asked of a resource it is not about.
             _ => false,
         }

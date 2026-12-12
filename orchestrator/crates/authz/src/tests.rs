@@ -555,6 +555,51 @@ fn account_link_is_held_by_no_built_in_role() {
     assert!(!Permission::AccountLink.is_over_agents());
 }
 
+/// ADR 0098: `account.delete` is granted to no built-in role, `admin` does not imply it, and a role that
+/// lists it holds it, with no scope and no agents.
+#[test]
+fn account_delete_is_held_by_no_built_in_role() {
+    let policy = Policy::default();
+    let a = principal("alice@x.io", &["user"]);
+    let root = principal("root@x.io", &["admin"]);
+    for who in [&a, &root] {
+        assert!(!policy.access(who).has(Permission::AccountDelete));
+        assert_eq!(
+            policy.check(who, Permission::AccountDelete, &Resource::Anything),
+            Err(Denied::Permission(Permission::AccountDelete))
+        );
+    }
+    for grant in [RoleGrant::user(), RoleGrant::admin()] {
+        assert!(!grant.permissions.contains(&Permission::AccountDelete));
+    }
+    let eraser = Policy::new(
+        BTreeMap::from([
+            (Role::new("user"), RoleGrant::user()),
+            (
+                Role::new("eraser"),
+                RoleGrant {
+                    permissions: BTreeSet::from([Permission::AccountDelete]),
+                    ..RoleGrant::none()
+                },
+            ),
+        ]),
+        Some(Role::new("user")),
+    )
+    .unwrap();
+    let e = principal("eraser@x.io", &["eraser"]);
+    assert!(eraser.allows(&e, Permission::AccountDelete, &Resource::Anything));
+    assert!(!eraser.allows(&a, Permission::AccountDelete, &Resource::Anything));
+    assert_eq!(eraser.access(&e).scope(Permission::AccountDelete), None);
+    assert_eq!(
+        Permission::parse("account.delete"),
+        Some(Permission::AccountDelete)
+    );
+    assert_eq!(Permission::AccountDelete.to_string(), "account.delete");
+    assert!(Permission::ALL.contains(&Permission::AccountDelete));
+    assert!(!Permission::AccountDelete.is_scoped());
+    assert!(!Permission::AccountDelete.is_over_agents());
+}
+
 #[test]
 fn an_unknown_role_grants_nothing_and_falls_back_to_the_default_role() {
     let policy = Policy::default();

@@ -7,7 +7,7 @@ use orch_ports::{
     AgentError, AgentState, ArtifactError, ProvisionError, RegistryError, StoreError,
 };
 
-use crate::app::AttachmentRefusal;
+use crate::app::{AccountRefusal, AttachmentRefusal};
 use crate::prompts::PromptRefusal;
 use crate::sharing::SharingMode;
 use crate::teams::TeamPresetRefusal;
@@ -128,6 +128,10 @@ pub enum AppError {
     /// id or a login. See [`LinkFlowError`](orch_ports::LinkFlowError).
     #[error(transparent)]
     Link(orch_ports::LinkFlowError),
+    /// An account is not erased (ADR 0098): the confirmation is not the person's key, or a thread of
+    /// theirs works. See [`AccountRefusal`].
+    #[error(transparent)]
+    Account(AccountRefusal),
     /// A request about a person's prompt library is refused (ADR 0070): a rule of the page, a name
     /// taken, the limit, a stale revision, no such prompt, an answer that does not fit, a text that
     /// is too long. See [`PromptRefusal`].
@@ -396,6 +400,10 @@ impl Classify for AppError {
             | AppError::NotShared => ErrorClass::Rejected,
             AppError::UserTool(refusal) => refusal.class(),
             AppError::Link(refusal) => refusal.class(),
+            AppError::Account(refusal) => match refusal {
+                AccountRefusal::ConfirmationMismatch => ErrorClass::Invalid,
+                AccountRefusal::Busy { .. } => ErrorClass::Rejected,
+            },
             AppError::Prompt(refusal) => match refusal {
                 PromptRefusal::NotFound => ErrorClass::NotFound,
                 PromptRefusal::Invalid(_) => ErrorClass::Invalid,
@@ -470,6 +478,7 @@ impl Classify for AppError {
             | AppError::Blocked { .. }
             | AppError::UserTool(_)
             | AppError::Link(_)
+            | AppError::Account(_)
             | AppError::Prompt(_)
             | AppError::TeamPreset(_)
             | AppError::Schedule(_)
@@ -576,6 +585,8 @@ mod tests {
             AppError::Link(orch_ports::LinkFlowError::AccountTaken),
             AppError::Link(orch_ports::LinkFlowError::NoRefreshToken),
             AppError::Link(orch_ports::LinkFlowError::ProviderUnavailable),
+            AppError::Account(AccountRefusal::ConfirmationMismatch),
+            AppError::Account(AccountRefusal::Busy { running: 2 }),
             AppError::Prompt(PromptRefusal::NotFound),
             AppError::Prompt(PromptRefusal::NameTaken),
             AppError::Prompt(PromptRefusal::TooMany { limit: 100 }),
@@ -671,6 +682,10 @@ mod tests {
                 | AppError::NotShared => ErrorClass::Rejected,
                 AppError::UserTool(refusal) => refusal.class(),
                 AppError::Link(refusal) => refusal.class(),
+                AppError::Account(refusal) => match refusal {
+                    AccountRefusal::ConfirmationMismatch => ErrorClass::Invalid,
+                    AccountRefusal::Busy { .. } => ErrorClass::Rejected,
+                },
                 AppError::Prompt(refusal) => match refusal {
                     PromptRefusal::NotFound => ErrorClass::NotFound,
                     PromptRefusal::Invalid(_) => ErrorClass::Invalid,

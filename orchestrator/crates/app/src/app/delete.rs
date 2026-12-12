@@ -80,6 +80,12 @@ impl<P: Ports> App<P> {
         self.delete_counters.snapshot()
     }
 
+    /// Counts `n` threads erased by something other than [`delete_thread`](Self::delete_thread): the
+    /// erase of an account (`threads_deleted_total`).
+    pub(super) fn note_deleted(&self, n: u64) {
+        self.delete_counters.deleted.fetch_add(n, Ordering::Relaxed);
+    }
+
     /// How many purge rows there are (threads deleted whose files are not yet erased): the gauge
     /// `thread_purges_pending`, over every replica's rows, whichever process answers.
     ///

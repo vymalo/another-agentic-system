@@ -98,6 +98,16 @@ pub(crate) fn render_deleting(stats: &DeleteStats, pending: Option<u64>) -> Stri
     out
 }
 
+/// What erasing accounts counts (ADR 0098, decision 7): `accounts_erased_total`, the accounts this process
+/// erased. It names nobody, and nothing keeps that a given person was erased.
+pub(crate) fn render_accounts(erased: u64) -> String {
+    format!(
+        "# HELP accounts_erased_total Accounts erased by this process (ADR 0098).\n\
+         # TYPE accounts_erased_total counter\n\
+         accounts_erased_total {erased}\n"
+    )
+}
+
 /// What the token usage reports count (ADR 0056): `usage_reports_dropped_total{reason}`, the reports
 /// this process did not log, `invalid` (they broke the `usage/v1` contract) or `job_limit` (a valid
 /// call report past the job's bound), and the `sandbox` members it left out of totals it did log,
@@ -297,6 +307,7 @@ pub(crate) async fn serve<P: Ports>(State(state): State<ApiState<P>>) -> Respons
                 }
             };
             text.push_str(&render_deleting(&state.app.delete_stats(), pending));
+            text.push_str(&render_accounts(state.app.accounts_erased()));
             text.push_str(&render_usage(&state.app.usage_stats()));
             text.push_str(&render_retention(&state.app.retention_stats()));
             text.push_str(&render_clients(&state.app.client_stats()));
@@ -496,6 +507,16 @@ late_input_dropped_total{source=\"inbox\"} 1
 # TYPE thread_purges_pending gauge
 thread_purges_pending 3
 "
+        );
+    }
+
+    #[test]
+    fn the_erased_accounts_are_counted_and_name_nobody() {
+        assert_eq!(
+            render_accounts(3),
+            "# HELP accounts_erased_total Accounts erased by this process (ADR 0098).\n\
+             # TYPE accounts_erased_total counter\n\
+             accounts_erased_total 3\n"
         );
     }
 

@@ -189,6 +189,11 @@ pub struct Config {
     /// then what the composition root builds the flow that links a person's GitHub account from. `None`
     /// without the section (it has no variable). Its `Debug` shows no key and no secret.
     pub links: Option<crate::links::LinksSettings>,
+    /// `account.erase` of the configuration file (ADR 0098): `Some` only when the section is there, with
+    /// the period the counts are kept, the note about the identity provider and the key of the pseudonym
+    /// (read from the variable the file names). `None` without it: no account is erased. Its `Debug` shows
+    /// no key.
+    pub account_erase: Option<orch_app::AccountEraseSettings>,
     /// `provisioner` of the configuration file: a person's own agents on the platform. `None`
     /// without the section (it has no variable), and then nothing changes. Redacted in `Debug`.
     pub provisioner: Option<ProvisionerSettings>,
@@ -336,6 +341,7 @@ impl fmt::Debug for Config {
             .field("artifacts", &self.artifacts)
             .field("user_tools", &self.user_tools)
             .field("links", &self.links)
+            .field("account_erase", &self.account_erase)
             .field("provisioner", &self.provisioner);
         #[cfg(feature = "agent-local")]
         debug.field("agent_local_concurrency", &self.agent_local_concurrency);
@@ -855,6 +861,7 @@ impl Config {
             artifacts: resolved.artifacts,
             user_tools: resolved.user_tools,
             links: resolved.links,
+            account_erase: resolved.account_erase,
             provisioner: resolved.provisioner,
             #[cfg(feature = "provisioner-dac-plane")]
             dac_plane_provisioner: resolved.dac_plane_provisioner,
@@ -996,6 +1003,8 @@ impl Config {
         if let Some(artifacts) = self.artifacts.as_ref() {
             app.downloads = artifacts.downloads;
         }
+        // Erasing an account (ADR 0098): present only when `account.erase` is in the file.
+        app.account_erase = self.account_erase.clone();
         // Which claims an agent may be told about the person (ADR 0064).
         app.identity = self
             .person

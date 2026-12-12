@@ -188,6 +188,10 @@ pub struct Config {
     /// other procedures of the links answer 404. It needs the `secrets` section, which seals the tokens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub links: Option<Links>,
+    /// What deleting an account does (ADR 0098). Absent: a person cannot delete their account, and
+    /// `deleteAccount` answers 404. Present: the permission `account.delete` lets a role do it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<Account>,
     /// Sharing a thread by a revocable link (ADR 0040): the cap on what a deployment allows, the
     /// secret the links are made with, what a public reader may see. Absent: nothing can be
     /// shared (`mode: disabled`).
@@ -2841,6 +2845,52 @@ pub enum PersonClaim {
     Github,
 }
 
+/// The default of `account.erase.keepDays` (ADR 0098, decision 4; the owner confirmed it on 2026-12-12).
+pub const DEFAULT_ACCOUNT_KEEP_DAYS: u64 = 90;
+/// The most `account.erase.keepDays` may be: a hundred years. The key refuses `0`, and no word stands for
+/// "for ever".
+pub const MAX_ACCOUNT_KEEP_DAYS: u64 = 36_500;
+/// The most characters `account.erase.identityNote` may have.
+pub const MAX_IDENTITY_NOTE_CHARS: usize = 500;
+
+/// What a person's own account is (ADR 0098). The section is **off unless `erase` is named**.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Account {
+    /// Erasing the account. Absent: the account cannot be erased and `deleteAccount` answers 404.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub erase: Option<AccountErase>,
+}
+
+/// Deleting an account erases what a person owns and keeps only counts, for a set time (ADR 0098).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountErase {
+    /// How many days the counts of the usage ledger of an erased person are kept, under a pseudonym that
+    /// is not their key, 1 to 36500 (default 90). `0` is not a value, and nothing means "for ever": a
+    /// deleted person's counts are not kept without an end. The ledger's own `usage.retentionMonths`
+    /// still applies, and the shorter of the two wins.
+    #[serde(default = "default_account_keep_days")]
+    #[schemars(range(min = 1, max = 36500))]
+    pub keep_days: u64,
+    /// Where the operator says a person deletes their account at the identity provider, which this
+    /// system never holds: shown in the answer of `deleteAccount` and in the web's dialog. Plain text,
+    /// at most 500 characters (default empty: the answer says only that the identity provider's account
+    /// is the operator's).
+    #[serde(default)]
+    #[schemars(length(max = 500))]
+    pub identity_note: String,
+    /// The name of the environment variable that holds the secret the pseudonym is made with (a keyed
+    /// hash of the person's key): at least 32 characters. Required. The process does not start when the
+    /// variable is unset or too short (exit 78). Changing it does not change the pseudonyms already made;
+    /// the rows they name are deleted at the end of `keepDays`.
+    pub pseudonym_key_env: String,
+}
+
+fn default_account_keep_days() -> u64 {
+    DEFAULT_ACCOUNT_KEEP_DAYS
+}
+
 /// The most redirect addresses `links.github.redirectUris` lists.
 pub const MAX_LINK_REDIRECT_URIS: usize = 8;
 /// The address of GitHub's web side when `links.github.webUrl` is not set.
@@ -3449,6 +3499,10 @@ pub enum AuthPermission {
     /// Reading one's link and unlinking are not gated by it.
     #[serde(rename = "account.link")]
     AccountLink,
+    /// Erase one's own account (ADR 0098). It takes no scope and **no role holds it unless the file lists it:
+    /// `admin` does not imply it**. It never reaches another person's account.
+    #[serde(rename = "account.delete")]
+    AccountDelete,
 }
 
 impl AuthPermission {
@@ -3466,6 +3520,7 @@ impl AuthPermission {
             AuthPermission::ToolsUserAdd => "tools.user.add",
             AuthPermission::PromptsShare => "prompts.share",
             AuthPermission::AccountLink => "account.link",
+            AuthPermission::AccountDelete => "account.delete",
         }
     }
 }

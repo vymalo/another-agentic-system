@@ -68,6 +68,9 @@ pub(super) struct Resolved {
     /// `links` (ADR 0064): the GitHub App a person links their account through, with the keys of
     /// `secrets` that seal the tokens (no variable).
     pub(super) links: Option<crate::links::LinksSettings>,
+    /// `account.erase` (ADR 0098): how long the counts of an erased account are kept, with the key of the
+    /// pseudonym read from the variable the file names (no variable of its own).
+    pub(super) account_erase: Option<orch_app::AccountEraseSettings>,
     /// `provisioner`, read as the file said it (it has no variable).
     pub(super) provisioner: Option<ProvisionerSettings>,
     #[cfg(feature = "provisioner-dac-plane")]

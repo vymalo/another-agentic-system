@@ -89,6 +89,9 @@ struct Inner {
 struct Ledger {
     rows: HashMap<UsageTaskKey, UsageRow>,
     erased: Vec<UsageRow>,
+    /// The rows an account erase kept under a pseudonym (ADR 0098), each with the time it goes at. No
+    /// read of a person reaches them: their owner is no person.
+    kept: Vec<(UsageRow, Timestamp)>,
 }
 
 impl Ledger {
@@ -122,6 +125,7 @@ impl Ledger {
         self.rows
             .values()
             .chain(&self.erased)
+            .chain(self.kept.iter().map(|(row, _)| row))
             .filter(move |r| &r.owner == owner && r.month == month)
     }
 }
@@ -2476,11 +2480,23 @@ impl UsageLedger for MemoryStore {
                     .filter(|(_, r)| r.month < before)
                     .map(|(i, r)| (r.month, Swept::Erased(i))),
             );
+            old.extend(
+                ledger
+                    .kept
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, (r, _))| r.month < before)
+                    .map(|(i, (r, _))| (r.month, Swept::Kept(i))),
+            );
             old.sort();
             old.truncate(limit.max(1) as usize);
             let mut erased_gone = HashSet::new();
+            let mut kept_gone = HashSet::new();
             for (_, row) in &old {
                 match row {
+                    Swept::Kept(i) => {
+                        kept_gone.insert(*i);
+                    }
                     Swept::Live(key) => {
                         ledger.rows.remove(key);
                     }
@@ -2495,7 +2511,61 @@ impl UsageLedger for MemoryStore {
                 index += 1;
                 keep
             });
+            let mut index = 0;
+            ledger.kept.retain(|_| {
+                let keep = !kept_gone.contains(&index);
+                index += 1;
+                keep
+            });
             Ok(old.len() as u64)
+        })
+    }
+
+    async fn pseudonymise_erased(
+        &self,
+        owner: &UserId,
+        pseudonym: &str,
+        keep_until: Timestamp,
+    ) -> Result<u64, StoreError> {
+        let pseudonym = UserId::new(pseudonym);
+        self.inner.with(|inner| {
+            let ledger = &mut inner.ledger;
+            let mut moved = Vec::new();
+            ledger.erased.retain(|row| {
+                if &row.owner == owner {
+                    let mut row = row.clone();
+                    row.owner = pseudonym.clone();
+                    moved.push((row, keep_until));
+                    false
+                } else {
+                    true
+                }
+            });
+            let changed = moved.len() as u64;
+            ledger.kept.extend(moved);
+            Ok(changed)
+        })
+    }
+
+    async fn sweep_kept(&self, now: Timestamp, limit: u32) -> Result<u64, StoreError> {
+        self.inner.with(|inner| {
+            let kept = &mut inner.ledger.kept;
+            let mut due: Vec<(Timestamp, usize)> = kept
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, until))| *until <= now)
+                .map(|(i, (_, until))| (*until, i))
+                .collect();
+            due.sort();
+            due.truncate(limit.max(1) as usize);
+            let gone: HashSet<usize> = due.iter().map(|(_, i)| *i).collect();
+            let mut index = 0;
+            kept.retain(|_| {
+                let keep = !gone.contains(&index);
+                index += 1;
+                keep
+            });
+            Ok(gone.len() as u64)
         })
     }
 }
@@ -2505,6 +2575,7 @@ impl UsageLedger for MemoryStore {
 enum Swept {
     Live(UsageTaskKey),
     Erased(usize),
+    Kept(usize),
 }
 
 impl ThreadSearch for MemoryStore {

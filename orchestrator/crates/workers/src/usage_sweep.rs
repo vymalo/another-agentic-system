@@ -8,6 +8,9 @@
 //! Several replicas may run it: a batch skips the rows another one holds and removes the others,
 //! and a removal that has been done is not done again.
 //!
+//! The same pass removes the counts an account erase kept for `account.erase.keepDays` once their time has
+//! come ([`UsageLedger::sweep_kept`](orch_ports::UsageLedger::sweep_kept), ADR 0098).
+//!
 //! One line of the log says what a pass removed, when it removed anything: the first month kept,
 //! how many months the retention is, and how many tasks went. It names no person and no content.
 //!
@@ -99,27 +102,36 @@ impl<A: UsageSweep> UsageSweepWorker<A> {
 
     async fn pass(&self, shutdown: &CancellationToken) -> u64 {
         let retention = self.app.retention_months();
-        let current = UsageMonth::of(self.app.ports().clock().now());
+        let now = self.app.ports().clock().now();
+        let current = UsageMonth::of(now);
         let before = current.first_kept(retention);
         let batch = self.cfg.batch.max(1);
         let store = self.app.ports().store();
         let mut removed = 0_u64;
-        for _ in 0..MAX_BATCHES_PER_PASS {
-            match store.sweep(before, batch).await {
-                Ok(n) => {
-                    removed += n;
-                    if n < u64::from(batch) {
+        // The months first, then the counts an account erase kept past their time (ADR 0098, decision 4).
+        for kept in [false, true] {
+            for _ in 0..MAX_BATCHES_PER_PASS {
+                let done = if kept {
+                    store.sweep_kept(now, batch).await
+                } else {
+                    store.sweep(before, batch).await
+                };
+                match done {
+                    Ok(n) => {
+                        removed += n;
+                        if n < u64::from(batch) {
+                            break;
+                        }
+                    }
+                    Err(e) => {
+                        tracing::warn!(error = %report(&e), kept, "the usage retention sweep failed");
                         break;
                     }
                 }
-                Err(e) => {
-                    tracing::warn!(error = %report(&e), "the usage retention sweep failed");
-                    break;
+                tokio::select! {
+                    () = shutdown.cancelled() => break,
+                    () = tokio::time::sleep(self.cfg.pause) => {}
                 }
-            }
-            tokio::select! {
-                () = shutdown.cancelled() => break,
-                () = tokio::time::sleep(self.cfg.pause) => {}
             }
         }
         if removed > 0 {

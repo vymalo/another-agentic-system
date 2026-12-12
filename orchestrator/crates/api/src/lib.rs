@@ -24,6 +24,7 @@
 //!
 //! [ADR 0033]: ../../../docs/decisions/0033-the-orchestrator-is-an-oauth2-resource-server.md
 
+mod account;
 mod artifacts;
 mod attachments;
 mod auth;
@@ -64,7 +65,7 @@ use axum::extract::{DefaultBodyLimit, Request};
 use axum::middleware::from_fn_with_state;
 use axum::response::IntoResponse;
 use axum::routing::Route;
-use axum::routing::{get, patch, post, put};
+use axum::routing::{delete, get, patch, post, put};
 use orch_app::App;
 use orch_ports::Ports;
 use tower::{Layer, Service};
@@ -632,6 +633,14 @@ pub fn router_with_surfaces<P: Ports>(
                     post(links::start::<P>).delete(links::delete::<P>),
                 )
                 .route("/api/me/links/github/complete", post(links::complete::<P>))
+                .with_state(state.clone()),
+        )
+        .merge(
+            // Erasing the caller's own account (ADR 0098): answers for the caller only, is never kept by a
+            // cache, and writes neither the key in its path nor `confirm` in any log. With no
+            // `account.erase` section it is a 404.
+            Router::new()
+                .route("/api/accounts/{account}", delete(account::delete::<P>))
                 .with_state(state.clone()),
         )
         .merge(

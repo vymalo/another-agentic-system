@@ -1,5 +1,44 @@
 {
   "$defs": {
+    "Account": {
+      "additionalProperties": false,
+      "description": "What a person's own account is (ADR 0098). The section is **off unless `erase` is named**.",
+      "properties": {
+        "erase": {
+          "$ref": "#/$defs/AccountErase",
+          "description": "Erasing the account. Absent: the account cannot be erased and `deleteAccount` answers 404."
+        }
+      },
+      "type": "object"
+    },
+    "AccountErase": {
+      "additionalProperties": false,
+      "description": "Deleting an account erases what a person owns and keeps only counts, for a set time (ADR 0098).",
+      "properties": {
+        "identityNote": {
+          "default": "",
+          "description": "Where the operator says a person deletes their account at the identity provider, which this system never holds: shown in the answer of `deleteAccount` and in the web's dialog. Plain text, at most 500 characters (default empty: the answer says only that the identity provider's account is the operator's).",
+          "maxLength": 500,
+          "type": "string"
+        },
+        "keepDays": {
+          "default": 90,
+          "description": "How many days the counts of the usage ledger of an erased person are kept, under a pseudonym that is not their key, 1 to 36500 (default 90). `0` is not a value, and nothing means \"for ever\": a deleted person's counts are not kept without an end. The ledger's own `usage.retentionMonths` still applies, and the shorter of the two wins.",
+          "format": "uint64",
+          "maximum": 36500,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "pseudonymKeyEnv": {
+          "description": "The name of the environment variable that holds the secret the pseudonym is made with (a keyed hash of the person's key): at least 32 characters. Required. The process does not start when the variable is unset or too short (exit 78). Changing it does not change the pseudonyms already made; the rows they name are deleted at the end of `keepDays`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pseudonymKeyEnv"
+      ],
+      "type": "object"
+    },
     "Agents": {
       "additionalProperties": false,
       "description": "The agents of this deployment.",
@@ -410,7 +449,8 @@
         "admin",
         "tools.user.add",
         "prompts.share",
-        "account.link"
+        "account.link",
+        "account.delete"
       ],
       "type": "string"
     },
@@ -2934,6 +2974,10 @@
   "additionalProperties": false,
   "description": "The configuration of the orchestrator (`version: 1`).",
   "properties": {
+    "account": {
+      "$ref": "#/$defs/Account",
+      "description": "What deleting an account does (ADR 0098). Absent: a person cannot delete their account, and `deleteAccount` answers 404. Present: the permission `account.delete` lets a role do it."
+    },
     "agents": {
       "$ref": "#/$defs/Agents",
       "default": {},

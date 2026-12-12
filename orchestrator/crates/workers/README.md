@@ -29,5 +29,5 @@ wakeup. `run(shutdown)` loops until the token fires; `tick()` or `sweep()` is on
 ## Tests
 
 None of its own. The tests drive each worker over a real `App` on the memory ports, in `orch-app`:
-`tests/thread_retention.rs`, `usage_ledger.rs`, `inbox_retention.rs`, `file_retention.rs`, `orphan_retention.rs` and `delete.rs`. The schedule firing is tested through
+`tests/thread_retention.rs`, `usage_ledger.rs`, `inbox_retention.rs`, `file_retention.rs`, `orphan_retention.rs` and `delete.rs`. The usage sweep also removes the counts an account erase kept once their time has come (ADR 0098). The schedule firing is tested through
 `App::fire_due_schedules` in `schedules.rs`. Run `cargo test -p orch-app`.

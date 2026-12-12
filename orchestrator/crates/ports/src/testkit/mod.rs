@@ -620,6 +620,9 @@ macro_rules! usage_ledger_conformance {
             sweeping_again_changes_nothing
             a_sweep_removes_the_old_rows_of_erased_threads_too
             a_task_that_continues_after_its_row_was_swept_starts_again
+            pseudonymising_moves_the_rows_of_erased_threads_and_only_those
+            the_keep_sweep_removes_only_what_is_due
+            the_month_sweep_removes_old_kept_rows_too
         );
     };
     (@cases $make:path; $($case:ident)*) => {
