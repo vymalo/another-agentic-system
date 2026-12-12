@@ -32,7 +32,7 @@ pub(crate) const OUTBOX_COLS: &str = "id, thread_id, kind, payload, status, atte
 /// The columns of `inbox`, in the order [`inbox_from_row`] reads them.
 pub(crate) const INBOX_COLS: &str = "id, source, idempotency_key, kind, payload, correlation, \
      status, available_at, attempts, refunded, lease_owner, lease_until, parked_at, last_error, \
-     created_at";
+     created_at, updated_at";
 
 /// A time as this store keeps it: rounded to the microsecond, so that what is read back is what was
 /// written (SQLite keeps the integer it is given, and a time has more digits than that).
@@ -282,6 +282,7 @@ pub(crate) fn inbox_from_row(row: &Row<'_>) -> Result<InboxItem, StoreError> {
         parked_at: get_ts_opt(row, 12)?,
         last_error: get_text_opt(row, 13)?,
         created_at: get_ts(row, 14)?,
+        updated_at: get_ts(row, 15)?,
     })
 }
 

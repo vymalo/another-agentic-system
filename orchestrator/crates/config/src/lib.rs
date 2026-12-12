@@ -72,7 +72,7 @@ pub use types::{
     MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS, Mcp, Models,
     OAUTH_CALLBACK_PATH, Person, PersonAgent, PersonClaim, PersonSigning, PersonSigningKey,
     PoolValues, Prompt, ProvisionedKind, Provisioner, ProvisionerCredentials, ReasoningEffort,
-    Recompute, Registry, RetentionAge, Role, SecretRef, SecretStoreKind, Server,
+    Recompute, Registry, Retention, RetentionAge, Role, SecretRef, SecretStoreKind, Server,
     ServerAgentListener, ServerAgentTls, ServerAgentVerify, ServerAgentVerifyRedis, ServerInternal,
     Sharing, SharingMode, SharingPublic, SharingRateLimit, SplitScope, Steps, SuggestionsTask,
     Surface, Tasks, ThreadTools, TitleTask, ToolServer, ToolServerProtocol, ToolServerSigning, Ui,

@@ -4,7 +4,7 @@
 use async_trait::async_trait;
 use orch_core::{ThreadId, Timestamp, UserId, report};
 use orch_ports::Ports;
-use orch_workers::{FilePurge, IdleRefusal, IdleSweep, ScheduleFirer, UsageSweep};
+use orch_workers::{FilePurge, IdleRefusal, IdleSweep, InboxSweep, ScheduleFirer, UsageSweep};
 
 use crate::{App, AppError};
 
@@ -44,6 +44,18 @@ impl<P: Ports> UsageSweep for App<P> {
 
     fn swept(&self, tasks: u64) {
         self.usage_swept(tasks);
+    }
+}
+
+impl<P: Ports> InboxSweep for App<P> {
+    type Ports = P;
+
+    fn ports(&self) -> &P {
+        App::ports(self)
+    }
+
+    fn inbox_retention_days(&self) -> Option<u32> {
+        self.retention().inbox_days
     }
 }
 

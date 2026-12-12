@@ -92,6 +92,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0052_notifications.sql",
         "0053_team_log.sql",
         "0054_usage_day_and_kind.sql",
+        "0055_inbox_finished.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -2947,6 +2948,45 @@ impl ThreadStore for PgStore {
         )
         .bind(to_db(parked_at_or_before))
         .bind(to_db(now))
+        .execute(&self.pool)
+        .await
+        .map(|r| u32::try_from(r.rows_affected()).unwrap_or(u32::MAX))
+        .map_err(store_err)
+    }
+
+    async fn delete_finished_inbox(
+        &self,
+        before: Timestamp,
+        limit: u32,
+    ) -> Result<u32, StoreError> {
+        // The oldest finished rows first (the partial index `inbox_finished`), locked without
+        // waiting: a row another replica's sweep holds is left to it, so the replicas never
+        // delete a row twice and never wait for each other.
+        query(
+            "WITH c AS ( \
+               SELECT id FROM inbox \
+               WHERE status IN ('applied', 'expired', 'dead') AND updated_at < $1 \
+               ORDER BY updated_at, id LIMIT $2 FOR UPDATE SKIP LOCKED) \
+             DELETE FROM inbox WHERE id IN (SELECT id FROM c)",
+        )
+        .bind(to_db(before))
+        .bind(i64::from(limit))
+        .execute(&self.pool)
+        .await
+        .map(|r| u32::try_from(r.rows_affected()).unwrap_or(u32::MAX))
+        .map_err(store_err)
+    }
+
+    async fn delete_idle_watches(&self, before: Timestamp, limit: u32) -> Result<u32, StoreError> {
+        query(
+            "WITH c AS ( \
+               SELECT w.key FROM watches w JOIN threads t ON t.id = w.thread_id \
+               WHERE t.state NOT IN ('queued', 'working', 'verifying') AND t.updated_at < $1 \
+               ORDER BY w.key LIMIT $2 FOR UPDATE OF w SKIP LOCKED) \
+             DELETE FROM watches WHERE key IN (SELECT key FROM c)",
+        )
+        .bind(to_db(before))
+        .bind(i64::from(limit))
         .execute(&self.pool)
         .await
         .map(|r| u32::try_from(r.rows_affected()).unwrap_or(u32::MAX))

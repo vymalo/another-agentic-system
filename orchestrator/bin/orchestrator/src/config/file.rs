@@ -1440,6 +1440,22 @@ fn sharing_of(
     ))
 }
 
+/// `retention` of a valid file (ADR 0094) as the application takes it: an age in days, or `None` for
+/// `forever`.
+fn retention_of(r: &orch_config::Retention) -> orch_app::RetentionSettings {
+    let days = |age: orch_config::RetentionAge| {
+        age.days()
+            .map(|d| u32::try_from(d).unwrap_or(orch_app::DEFAULT_RETENTION_DAYS))
+    };
+    orch_app::RetentionSettings {
+        agent_journal_days: days(r.agent_journal_days),
+        inbox_days: days(r.inbox_days),
+        orphan_files_days: days(r.orphan_files_days),
+        files_days: days(r.files_days),
+        sweep_interval: std::time::Duration::from_secs(r.sweep_interval_secs),
+    }
+}
+
 /// `usage` of a valid file (ADR 0065) as the application takes it: the retention of the ledger and the
 /// price table, every price read exactly into millionths of the currency unit by
 /// [`orch_config::parse_price`] (no floating point on the way).
@@ -1650,6 +1666,8 @@ fn project(
         // 1 to 36500, checked by the shape pass
         thread_retention_days: u32::try_from(c.retention.threads.days)
             .unwrap_or(orch_app::DEFAULT_THREAD_RETENTION_DAYS),
+        // each age is 1 to 36500 or `forever`, checked by the shape pass
+        retention: retention_of(&c.retention),
         // Built by `sharing_of`, which can refuse; the defaults stand for a disabled deployment.
         sharing: orch_app::SharingSettings::default(),
         person: None,
@@ -3686,6 +3704,30 @@ tasks:
             "{errors:?}"
         );
         assert!(!errors[0].contains("AAAA"), "{errors:?}");
+    }
+
+    /// ADR 0094: a file with no `retention` section keeps every class 90 days, and one that has it
+    /// reaches the application with `forever` as no age and the rest between passes as seconds.
+    #[test]
+    fn retention_reaches_the_application() {
+        let loaded = load_file_only(&base(), FILE).unwrap();
+        assert_eq!(
+            loaded.config.app_config().retention,
+            orch_app::RetentionSettings::default()
+        );
+        let file = format!(
+            "{FILE}retention:\n  inboxDays: forever\n  agentJournalDays: 30\n  filesDays: 365\n  sweepIntervalSecs: 60\n"
+        );
+        let r = load_file_only(&base(), &file)
+            .unwrap()
+            .config
+            .app_config()
+            .retention;
+        assert_eq!(r.inbox_days, None);
+        assert_eq!(r.agent_journal_days, Some(30));
+        assert_eq!(r.files_days, Some(365));
+        assert_eq!(r.orphan_files_days, Some(90));
+        assert_eq!(r.sweep_interval, std::time::Duration::from_secs(60));
     }
 
     /// ADR 0065: a file with no `usage` section keeps 24 months and prices nothing, and one that has it

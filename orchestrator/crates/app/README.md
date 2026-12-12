@@ -33,6 +33,13 @@ A send the dispatcher starts itself (an ask, a verification) carries the signed 
 read at the send (`App::thread_signed_prompt`, from `Job::signed_prompt`); with none, it carries none. `tests/ask_dispatch.rs`
 and `tests/verifier.rs` hold it.
 
+## Retention
+
+`AppConfig::retention` (`RetentionSettings`, ADR 0094) holds the ages of the classes other than threads: `inbox_days`,
+`agent_journal_days`, `orphan_files_days` and `files_days` (`None` is `forever`, the default is 90 days) and the `sweep_interval`
+between passes. `App` implements `orch_workers::InboxSweep` with `inbox_days`. The tests are `tests/inbox_retention.rs`, which
+runs the sweep over the memory store with a held clock; the thread sweep is in `tests/thread_retention.rs`.
+
 ## Utility calls
 
 A thread's title, description and suggestions are asked of the model with the signed prompt of the thread's latest message

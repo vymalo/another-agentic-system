@@ -1,6 +1,6 @@
 # orch-workers
 
-The orchestrator's background workers: the schedule worker, the thread and usage retention sweeps and the file
+The orchestrator's background workers: the schedule worker, the thread, usage and inbox retention sweeps and the file
 purge sweep. Each is a loop with its timing and tunables. They moved out of [`orch-app`](../app/README.md) with no
 change of behaviour; the old `orch_app::` paths are gone, so import them from here.
 
@@ -18,6 +18,7 @@ wakeup), and on nothing of `orch-app`. A worker is generic over one narrow trait
 | `ScheduleWorker`, `ScheduleConfig` | `ScheduleFirer` | `fire_due(now, limit)`, `import_firings(since, rows)` |
 | `ThreadSweepWorker`, `ThreadSweepConfig` | `IdleSweep` | `retention_days()`, `erase_idle(owner, id)`, refusing with `IdleRefusal` |
 | `UsageSweepWorker`, `UsageSweepConfig` | `UsageSweep` | `retention_months()`, `swept(tasks)` |
+| `InboxSweepWorker`, `InboxSweepConfig` | `InboxSweep` | `inbox_retention_days()`, `None` for `forever` |
 | `PurgeWorker`, `PurgeConfig` | `FilePurge` | `purge_files(thread)` |
 
 Each trait also gives its ports (`type Ports`, `ports()`), where the worker reads the store, the clock and the
@@ -26,5 +27,5 @@ wakeup. `run(shutdown)` loops until the token fires; `tick()` or `sweep()` is on
 ## Tests
 
 None of its own. The tests drive each worker over a real `App` on the memory ports, in `orch-app`:
-`tests/thread_retention.rs`, `usage_ledger.rs` and `delete.rs`. The schedule firing is tested through
+`tests/thread_retention.rs`, `usage_ledger.rs`, `inbox_retention.rs` and `delete.rs`. The schedule firing is tested through
 `App::fire_due_schedules` in `schedules.rs`. Run `cargo test -p orch-app`.

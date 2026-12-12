@@ -36,7 +36,7 @@ macro_rules! outbox_cols {
 macro_rules! inbox_cols {
     () => {
         "id, source, idempotency_key, kind, payload, correlation, status, available_at, \
-         attempts, refunded, lease_owner, lease_until, parked_at, last_error, created_at"
+         attempts, refunded, lease_owner, lease_until, parked_at, last_error, created_at, updated_at"
     };
 }
 
@@ -252,6 +252,7 @@ pub(crate) fn inbox_from_row(row: &PgRow) -> Result<InboxItem, StoreError> {
         parked_at: get_ts_opt(row, "parked_at")?,
         last_error: get(row, "last_error")?,
         created_at: get_ts(row, "created_at")?,
+        updated_at: get_ts(row, "updated_at")?,
     })
 }
 

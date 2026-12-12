@@ -5784,6 +5784,224 @@ pub async fn parked_rows_expire<S: ThreadStore>(store: S) {
     assert!(store.receive(ci_row(3, "d1", 1), at(70)).await.unwrap() == Received::Duplicate);
 }
 
+/// Seven inbox rows, one of each kind the sweep reads, last changed at the times its cases use:
+/// `1` applied at 10, `2` dead at 20, `3` expired at 30 and `4` applied at 1000 are finished; `5`
+/// pending, `6` parked at 50 and `7` inflight are not, however old.
+async fn seed_inbox_of_every_status<S: ThreadStore>(store: &S) {
+    for n in 1..=7 {
+        store
+            .receive(ci_row(n, &format!("d{n}"), 1), t0())
+            .await
+            .unwrap();
+    }
+    assert_eq!(iclaim(store, "a", t0()).await.len(), 7);
+    let finish = |n, outcome, secs| async move {
+        assert!(
+            store
+                .complete_inbox(&ilease(n, "a", 1), outcome, at(secs))
+                .await
+                .unwrap()
+        );
+    };
+    finish(1, InboxFinal::Applied, 10).await;
+    finish(
+        2,
+        InboxFinal::Dead {
+            error: "bad payload".into(),
+        },
+        20,
+    )
+    .await;
+    finish(4, InboxFinal::Applied, 1000).await;
+    assert_eq!(
+        store.park_inbox(&ilease(3, "a", 1), at(1)).await.unwrap(),
+        Parking::Parked
+    );
+    assert_eq!(
+        store.park_inbox(&ilease(6, "a", 1), at(50)).await.unwrap(),
+        Parking::Parked
+    );
+    assert_eq!(store.expire_parked_inbox(at(10), at(30)).await.unwrap(), 1);
+    assert!(
+        store
+            .retry_inbox(&ilease(5, "a", 1), at(5000), "later".into())
+            .await
+            .unwrap()
+    );
+}
+
+async fn inbox_status<S: ThreadStore>(store: &S, n: u128) -> Option<InboxStatus> {
+    store
+        .get_inbox(inbox_id(n))
+        .await
+        .unwrap()
+        .map(|r| r.status)
+}
+
+/// The inbox sweep (ADR 0094) deletes the finished rows (`applied`, `expired`, `dead`) last
+/// changed before the cut, and nothing else: a `pending`, `parked` or `inflight` row stays however
+/// old, a finished row that is not older stays, and the cut is strict. A delivery whose row stays
+/// is still a duplicate; one whose row went is stored as new, which is why the age has a floor.
+pub async fn finished_inbox_rows_older_than_the_age_go_and_the_rest_stay<S: ThreadStore>(store: S) {
+    seed_inbox_of_every_status(&store).await;
+
+    assert_eq!(store.delete_finished_inbox(at(100), 100).await.unwrap(), 3);
+    for gone in 1..=3 {
+        assert_eq!(inbox_status(&store, gone).await, None, "row {gone}");
+    }
+    assert_eq!(inbox_status(&store, 4).await, Some(InboxStatus::Applied));
+    assert_eq!(inbox_status(&store, 5).await, Some(InboxStatus::Pending));
+    assert_eq!(inbox_status(&store, 6).await, Some(InboxStatus::Parked));
+    assert_eq!(inbox_status(&store, 7).await, Some(InboxStatus::Inflight));
+
+    // the sweep is safe to repeat
+    assert_eq!(store.delete_finished_inbox(at(100), 100).await.unwrap(), 0);
+
+    // inside the window a redelivery is a duplicate; outside it, it is new
+    assert_eq!(
+        store.receive(ci_row(14, "d4", 1), at(200)).await.unwrap(),
+        Received::Duplicate
+    );
+    assert_eq!(
+        store.receive(ci_row(11, "d1", 1), at(200)).await.unwrap(),
+        Received::Stored { id: inbox_id(11) }
+    );
+
+    // the cut is strict: a row changed exactly at it stays
+    assert_eq!(store.delete_finished_inbox(at(1000), 100).await.unwrap(), 0);
+    assert_eq!(store.delete_finished_inbox(at(1001), 100).await.unwrap(), 1);
+    assert_eq!(inbox_status(&store, 4).await, None);
+}
+
+/// A pass takes at most `limit` rows, so a first sweep of a large table works in slices.
+pub async fn the_inbox_sweep_takes_one_batch_at_a_time<S: ThreadStore>(store: S) {
+    for n in 1..=5 {
+        store
+            .receive(ci_row(n, &format!("d{n}"), 1), t0())
+            .await
+            .unwrap();
+    }
+    assert_eq!(iclaim(&store, "a", t0()).await.len(), 5);
+    for n in 1..=5 {
+        assert!(
+            store
+                .complete_inbox(&ilease(n, "a", 1), InboxFinal::Applied, at(10))
+                .await
+                .unwrap()
+        );
+    }
+    let mut passes = Vec::new();
+    loop {
+        let n = store.delete_finished_inbox(at(100), 2).await.unwrap();
+        passes.push(n);
+        if n == 0 {
+            break;
+        }
+    }
+    assert_eq!(passes, vec![2, 2, 1, 0]);
+}
+
+/// Sweepers on several replicas at once remove each row once: the counts add up to the rows.
+pub async fn inbox_sweepers_at_once_remove_each_row_once<S: ThreadStore>(store: S) {
+    for n in 1..=40 {
+        store
+            .receive(ci_row(n, &format!("d{n}"), 1), t0())
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        store
+            .claim_inbox("a", t0(), LEASE, 100)
+            .await
+            .unwrap()
+            .len(),
+        40
+    );
+    for n in 1..=40 {
+        assert!(
+            store
+                .complete_inbox(&ilease(n, "a", 1), InboxFinal::Applied, at(10))
+                .await
+                .unwrap()
+        );
+    }
+    let store = Arc::new(store);
+    let mut tasks = Vec::new();
+    for _ in 0..4 {
+        let store = Arc::clone(&store);
+        tasks.push(tokio::spawn(async move {
+            let mut removed = 0;
+            loop {
+                let n = store.delete_finished_inbox(at(100), 5).await.unwrap();
+                if n == 0 {
+                    return removed;
+                }
+                removed += n;
+            }
+        }));
+    }
+    let mut total = 0;
+    for task in tasks {
+        total += task.await.unwrap();
+    }
+    assert_eq!(total, 40, "a row was removed twice or not at all");
+    assert_eq!(store.delete_finished_inbox(at(100), 100).await.unwrap(), 0);
+}
+
+/// The watches sweep (ADR 0094) deletes the watches of a thread with no live job that nobody
+/// touched since the cut. A watch of a running job stays however old, and so does one of a
+/// thread touched since; the sweep is safe to repeat and takes a batch at a time.
+pub async fn idle_watches_go_and_the_watches_of_a_live_job_stay<S: ThreadStore>(store: S) {
+    for n in 1..=4 {
+        seed(&store, &alice(), n).await;
+    }
+    let watching = |state, w: Vec<WatchKey>, secs| {
+        let mut c = commit(state, vec![], vec![]);
+        c.watches = w;
+        c.now = at(secs);
+        c
+    };
+    // 1: done long ago and 4: failed long ago (both idle); 2: working, old (a live job);
+    // 3: done and touched since the cut
+    for (n, state, key, secs) in [
+        (1, ThreadState::Done, 1, 10),
+        (2, ThreadState::Working, 2, 10),
+        (3, ThreadState::Done, 3, 1000),
+        (4, ThreadState::Failed, 4, 20),
+    ] {
+        applied(
+            store
+                .commit(thread_id(n), 1, watching(state, vec![watch(key)], secs))
+                .await
+                .unwrap(),
+        );
+    }
+
+    assert_eq!(store.delete_idle_watches(at(100), 1).await.unwrap(), 1);
+    assert_eq!(store.delete_idle_watches(at(100), 100).await.unwrap(), 1);
+    assert_eq!(store.get_watch(watch(1).as_str()).await.unwrap(), None);
+    assert_eq!(store.get_watch(watch(4).as_str()).await.unwrap(), None);
+    assert_eq!(
+        store.get_watch(watch(2).as_str()).await.unwrap(),
+        Some(thread_id(2))
+    );
+    assert_eq!(
+        store.get_watch(watch(3).as_str()).await.unwrap(),
+        Some(thread_id(3))
+    );
+    // safe to repeat
+    assert_eq!(store.delete_idle_watches(at(100), 100).await.unwrap(), 0);
+    // the job of thread 2 ends: its watch goes once the thread has been idle past the cut
+    applied(
+        store
+            .commit(thread_id(2), 2, watching(ThreadState::Done, vec![], 30))
+            .await
+            .unwrap(),
+    );
+    assert_eq!(store.delete_idle_watches(at(100), 100).await.unwrap(), 1);
+    assert_eq!(store.get_watch(watch(2).as_str()).await.unwrap(), None);
+}
+
 /// A timer is an inbox row due `after` the commit's time; it is not claimed before that, and is
 /// claimed from then on.
 pub async fn timer_is_claimed_only_when_due<S: ThreadStore>(store: S) {

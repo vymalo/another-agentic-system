@@ -18,7 +18,8 @@
 //!   outbox to agents, and the inbox worker, which applies timers and reports to their threads, the
 //!   purge sweep, which finishes the erasure of the files of deleted threads (ADR 0043), and the
 //!   usage retention sweep, which removes the months of the usage ledger older than the retention
-//!   (ADR 0065).
+//!   (ADR 0065), and the inbox sweep, which removes the finished inbox rows and the idle watches
+//!   older than `retention.inboxDays` (ADR 0094).
 //!
 //! Every component is a future that ends when its `CancellationToken` is cancelled. [`run`]
 //! registers them with [`adam_host::Host`], the supervisor every adam-rs host shares: it starts
@@ -44,8 +45,8 @@ use orch_ports::{
 };
 use orch_store_postgres::{PgRunBindings, PgStore, PgWakeup};
 use orch_workers::{
-    PurgeConfig, PurgeWorker, ScheduleConfig, ScheduleWorker, ThreadSweepConfig, ThreadSweepWorker,
-    UsageSweepConfig, UsageSweepWorker,
+    InboxSweepConfig, InboxSweepWorker, PurgeConfig, PurgeWorker, ScheduleConfig, ScheduleWorker,
+    ThreadSweepConfig, ThreadSweepWorker, UsageSweepConfig, UsageSweepWorker,
 };
 use secrecy::ExposeSecret as _;
 use tokio::net::TcpListener;
@@ -1213,6 +1214,16 @@ fn usage_sweep_worker(app: &Arc<App<Stack>>) -> Arc<UsageSweepWorker<App<Stack>>
 
 /// The worker's thread retention sweep over `app`: it erases the threads idle for longer than
 /// `retention.threads.days`, once at start and then every hour.
+/// The worker's inbox sweep over `app` (ADR 0094): the finished inbox rows and the idle watches older
+/// than `retention.inboxDays`, once at start and then every `retention.sweepIntervalSecs`.
+fn inbox_sweep_worker(app: &Arc<App<Stack>>) -> Arc<InboxSweepWorker<App<Stack>>> {
+    let cfg = InboxSweepConfig {
+        interval: app.retention().sweep_interval,
+        ..InboxSweepConfig::default()
+    };
+    InboxSweepWorker::new(Arc::clone(app), cfg)
+}
+
 fn thread_sweep_worker(app: &Arc<App<Stack>>) -> Arc<ThreadSweepWorker<App<Stack>>> {
     ThreadSweepWorker::new(Arc::clone(app), ThreadSweepConfig::default())
 }
@@ -1247,9 +1258,9 @@ impl Drop for MarkStopping {
 ///
 /// | role | components |
 /// |---|---|
-/// | `all` | the HTTP server (control plane), the dispatcher, the inbox worker, the purge sweep, the usage retention sweep and the local agents' worker (workers) |
-/// | `control-plane` | the HTTP server; no dispatcher, no inbox worker, no purge sweep, no usage retention sweep, no local agents' worker |
-/// | `worker` | the dispatcher, the inbox worker, the purge sweep, the usage retention sweep, the local agents' worker, and the health-only router on `LISTEN_ADDR` |
+/// | `all` | the HTTP server (control plane), the dispatcher, the inbox worker, the purge sweep, the usage retention sweep, the inbox sweep and the local agents' worker (workers) |
+/// | `control-plane` | the HTTP server; no dispatcher, no inbox worker, no purge sweep, no usage retention sweep, no inbox sweep, no local agents' worker |
+/// | `worker` | the dispatcher, the inbox worker, the purge sweep, the usage retention sweep, the inbox sweep, the local agents' worker, and the health-only router on `LISTEN_ADDR` |
 ///
 /// The local agents' worker exists only in a build with the feature `agent-local`, and only
 /// when `AGENTS_FILE` lists a `transport: local` agent (see [`crate::local`]).
@@ -1385,6 +1396,14 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
     let host = host.worker("the thread retention sweep", move |stop| async move {
         let _mark = mark;
         thread_sweep.run(stop).await;
+        Ok(())
+    });
+
+    let inbox_sweep = inbox_sweep_worker(&app);
+    let mark = MarkStopping(Arc::clone(&app));
+    let host = host.worker("the inbox retention sweep", move |stop| async move {
+        let _mark = mark;
+        inbox_sweep.run(stop).await;
         Ok(())
     });
 

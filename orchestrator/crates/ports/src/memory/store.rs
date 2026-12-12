@@ -274,6 +274,7 @@ impl MemoryStore {
                     row.status = InboxStatus::Applied;
                     row.lease_owner = None;
                     row.lease_until = None;
+                    row.updated_at = commit.now;
                 }
                 return Ok(CommitOutcome::Applied {
                     thread: record,
@@ -486,6 +487,7 @@ fn write_commit(
         }) {
             row.status = InboxStatus::Pending;
             row.available_at = commit.now;
+            row.updated_at = commit.now;
             row.parked_at = None;
             // Parking was a wait, not a failure: the claims so far do not count.
             row.refunded = row.attempts;
@@ -518,6 +520,7 @@ fn write_commit(
         row.status = InboxStatus::Applied;
         row.lease_owner = None;
         row.lease_until = None;
+        row.updated_at = commit.now;
     }
     if let (Some(lease), Some(outcome)) = (&commit.lease, commit.finishes_outbox.clone())
         && let Some(row) = leased(inner, lease)
@@ -588,6 +591,7 @@ fn new_row(new: NewInbox, available_at: Timestamp, now: Timestamp) -> InboxItem 
         parked_at: None,
         last_error: None,
         created_at: now,
+        updated_at: now,
     }
 }
 
@@ -1996,6 +2000,7 @@ impl ThreadStore for MemoryStore {
                 row.lease_owner = Some(owner.to_owned());
                 row.lease_until = Some(add(now, lease));
                 row.attempts += 1;
+                row.updated_at = now;
                 claimed.push(row.clone());
             }
             Ok(claimed)
@@ -2016,6 +2021,7 @@ impl ThreadStore for MemoryStore {
             row.lease_until = None;
             // Either way the claim ends without a failure: it does not count against the limit.
             row.refunded = row.attempts;
+            row.updated_at = now;
             if watched {
                 row.status = InboxStatus::Pending;
                 row.available_at = now;
@@ -2051,11 +2057,12 @@ impl ThreadStore for MemoryStore {
         &self,
         lease: &InboxLease,
         outcome: InboxFinal,
-        _now: Timestamp,
+        now: Timestamp,
     ) -> Result<bool, StoreError> {
         self.inner.with(|inner| {
             Ok(held_inbox(inner, lease)
                 .map(|r| {
+                    r.updated_at = now;
                     match outcome {
                         InboxFinal::Applied => r.status = InboxStatus::Applied,
                         InboxFinal::Dead { error } => {
@@ -2073,7 +2080,7 @@ impl ThreadStore for MemoryStore {
     async fn expire_parked_inbox(
         &self,
         parked_at_or_before: Timestamp,
-        _now: Timestamp,
+        now: Timestamp,
     ) -> Result<u32, StoreError> {
         self.inner.with(|inner| {
             let mut n = 0;
@@ -2082,6 +2089,7 @@ impl ThreadStore for MemoryStore {
                     && r.parked_at.is_some_and(|at| at <= parked_at_or_before)
             }) {
                 row.status = InboxStatus::Expired;
+                row.updated_at = now;
                 n += 1;
             }
             Ok(n)
@@ -2095,11 +2103,60 @@ impl ThreadStore for MemoryStore {
                 r.status == InboxStatus::Inflight && r.lease_owner.as_deref() == Some(owner)
             }) {
                 row.lease_until = Some(now);
+                row.updated_at = now;
                 // Handed back, not failed: this claim does not count against the attempt limit.
                 row.refunded += 1;
                 n += 1;
             }
             Ok(n)
+        })
+    }
+
+    async fn delete_finished_inbox(
+        &self,
+        before: Timestamp,
+        limit: u32,
+    ) -> Result<u32, StoreError> {
+        self.inner.with(|inner| {
+            let mut left = limit;
+            let before_len = inner.inbox.len();
+            inner.inbox.retain(|r| {
+                let finished = matches!(
+                    r.status,
+                    InboxStatus::Applied | InboxStatus::Expired | InboxStatus::Dead
+                ) && r.updated_at < before;
+                if finished && left > 0 {
+                    left -= 1;
+                    false
+                } else {
+                    true
+                }
+            });
+            Ok(u32::try_from(before_len - inner.inbox.len()).unwrap_or(u32::MAX))
+        })
+    }
+
+    async fn delete_idle_watches(&self, before: Timestamp, limit: u32) -> Result<u32, StoreError> {
+        self.inner.with(|inner| {
+            let mut idle: Vec<String> = inner
+                .watches
+                .iter()
+                .filter(|(_, thread)| {
+                    inner.threads.get(thread).is_some_and(|t| {
+                        !matches!(
+                            t.record.state,
+                            ThreadState::Queued | ThreadState::Working | ThreadState::Verifying
+                        ) && t.record.updated_at < before
+                    })
+                })
+                .map(|(key, _)| key.clone())
+                .collect();
+            idle.sort();
+            idle.truncate(limit as usize);
+            for key in &idle {
+                inner.watches.remove(key);
+            }
+            Ok(u32::try_from(idle.len()).unwrap_or(u32::MAX))
         })
     }
 

@@ -162,6 +162,9 @@ pub struct InboxItem {
     pub last_error: Option<String>,
     /// When it was received.
     pub created_at: Timestamp,
+    /// When the row last changed: its claim, park, retry, expiry or finish. The inbox sweep
+    /// (ADR 0094) counts the age of a finished row from here.
+    pub updated_at: Timestamp,
 }
 
 /// The payload of a row could not be read.

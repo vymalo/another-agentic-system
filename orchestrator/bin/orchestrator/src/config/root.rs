@@ -207,6 +207,9 @@ pub struct Config {
     pub usage: orch_app::UsageSettings,
     /// `retention.threads.days`: days a thread is kept after its last event (default 90).
     pub thread_retention_days: u32,
+    /// `retention.*` other than `threads` (ADR 0094): the ages of the inbox, the local journal and
+    /// the files, and how long a sweep rests between passes. Each is 90 days unless set.
+    pub retention: orch_app::RetentionSettings,
     /// `sharing.rateLimit`: the limits of the public routes, built whenever the process serves
     /// routes (a deployment that is not `public` never reaches them, but they stand guard).
     pub public_limits: orch_api::PublicLimits,
@@ -851,6 +854,7 @@ impl Config {
             dac_plane_provisioner: resolved.dac_plane_provisioner,
             usage: resolved.usage,
             thread_retention_days: resolved.thread_retention_days,
+            retention: resolved.retention,
             sharing: resolved.sharing,
             person: resolved.person,
             public_limits: resolved.public_limits,
@@ -947,6 +951,7 @@ impl Config {
             sharing: self.sharing.clone(),
             usage: self.usage.clone(),
             thread_retention_days: self.thread_retention_days,
+            retention: self.retention,
             // The ingest's limits (ADR 0032); without an `artifacts` section there is no store and
             // they are never reached.
             files: self
