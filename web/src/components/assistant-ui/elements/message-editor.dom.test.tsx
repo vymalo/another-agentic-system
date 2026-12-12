@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MessageEditor } from "./message-editor";
 
@@ -27,6 +28,37 @@ describe("the inline editor of a message", () => {
     expect(field.value).toBe("echo first");
     expect(document.activeElement).toBe(field);
     expect([field.selectionStart, field.selectionEnd]).toEqual([10, 10]);
+  });
+
+  it("moves the focus in the same commit that shows the field", async () => {
+    let show: () => void = () => {};
+    const Host = () => {
+      const [on, setOn] = useState(false);
+      show = () => setOn(true);
+      return on ? (
+        <MessageEditor initialText="echo first" busy={false} onSend={vi.fn()} onCancel={vi.fn()} />
+      ) : null;
+    };
+    render(<Host />);
+    // what the focus is the moment the field enters the DOM (a mutation callback runs before any passive effect)
+    const seen = new Promise<Element | null>((resolve) => {
+      const watch = new MutationObserver(() => {
+        if (!document.querySelector("textarea")) return;
+        watch.disconnect();
+        resolve(document.activeElement);
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+    });
+    // outside act(), so React commits on its own schedule, as it does for a click in the app
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const was = env.IS_REACT_ACT_ENVIRONMENT;
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      show();
+      expect(await seen).toBe(screen.getByRole("textbox", { name: "What you said" }));
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = was;
+    }
   });
 
   it("says its keys, and the field is described by them", () => {
