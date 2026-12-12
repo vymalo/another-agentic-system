@@ -147,6 +147,19 @@ async fn write(
         return problem(StatusCode::BAD_REQUEST, "invalid-request");
     };
     p.bodies.with(|b| b.push(form.clone()));
+    if let Some(tag) = headers.get(header::IF_MATCH).and_then(|v| v.to_str().ok()) {
+        return p.agents.with(|agents| match agents.get_mut(&name) {
+            Some(a) if a.owner == owner => {
+                if format!("\"{}-{}\"", a.uid, a.generation) != tag {
+                    return problem(StatusCode::PRECONDITION_FAILED, "stale");
+                }
+                a.form = form;
+                a.generation += 1;
+                (StatusCode::OK, "{}").into_response()
+            }
+            _ => problem(StatusCode::NOT_FOUND, "not-found"),
+        });
+    }
     if headers
         .get(header::IF_NONE_MATCH)
         .and_then(|v| v.to_str().ok())
@@ -558,4 +571,41 @@ async fn an_answer_that_quotes_the_form_puts_no_text_of_the_person_in_an_error()
             assert!(!text.contains(needle), "{slug}: {text}");
         }
     }
+}
+
+/// The replace of the stand-in: `If-Match` needed, stale is `412`, the form is kept as sent.
+#[tokio::test]
+async fn an_update_replaces_the_form_of_the_same_agent_and_never_another_owners() {
+    let (p, platform) = rig();
+    p.create(&owner(1), &account(1), &id(1, "aaaaaa"), &form("Old"), None)
+        .await
+        .unwrap();
+    let mut changed = form("New");
+    changed.instructions = "You help differently.\n".to_owned();
+    let record = p
+        .update(&owner(1), &account(1), &id(1, "aaaaaa"), &changed)
+        .await
+        .unwrap();
+    assert_eq!(record.id, id(1, "aaaaaa"));
+    let sent = platform.bodies.with(|b| b.last().unwrap().clone());
+    assert_eq!(sent["title"], "New");
+    assert_eq!(
+        sent["agent"]["files"]["instructions.md"],
+        "You help differently.\n"
+    );
+    assert!(sent.get("audience").is_none());
+    assert_eq!(p.list(&owner(1)).await.unwrap()[0].title, "New");
+    // Another owner's id, and an absent one.
+    platform.requests.with(|r| r.clear());
+    let err = p
+        .update(&owner(2), &account(2), &id(1, "aaaaaa"), &changed)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CloudAgentsError::NotFound), "{err:?}");
+    assert!(platform.requests.with(|r| r.is_empty()));
+    let err = p
+        .update(&owner(1), &account(1), &id(1, "zzzzzz"), &changed)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CloudAgentsError::NotFound), "{err:?}");
 }

@@ -950,6 +950,63 @@ impl PlatformProvisioner {
     }
 }
 
+impl PlatformProvisioner {
+    /// Replaces the owner's cloud agent `id` with the form `form` (ADR 0131, decision 11): the
+    /// platform's `PUT` is create-or-replace, so this reads the agent for its `ETag` and writes the
+    /// same merged folder form with `If-Match`. The id, and so the name, never changes; a sleeping
+    /// agent stays asleep. Another owner's id is `NotFound` without a request, and the platform
+    /// answers `404` for it anyway.
+    ///
+    /// An inherent method until the `CloudAgents` trait has an `update` (it lands with the
+    /// procedures); the trait's impl is then a one-line call to this.
+    ///
+    /// # Errors
+    /// [`CloudAgentsError::NotFound`], [`CloudAgentsError::Invalid`] for a form the deployment does
+    /// not offer, and the platform's failures.
+    pub async fn update(
+        &self,
+        owner: &AgentOwner,
+        account: &AccountId,
+        id: &CloudAgentId,
+        form: &CloudAgentForm,
+    ) -> Result<CloudAgentRecord, CloudAgentsError> {
+        if id.owner() != owner.as_str() {
+            return Err(CloudAgentsError::NotFound);
+        }
+        let mut body = self.cloud_agent_form(owner, account, id, form)?;
+        for _ in 0..MAX_RACES {
+            let Some(seen) = self.get(owner, id.as_str()).await.map_err(cloud_error)? else {
+                return Err(CloudAgentsError::NotFound);
+            };
+            if seen.state == AgentState::Deleting {
+                return Err(CloudAgentsError::NotFound);
+            }
+            let etag = seen.etag.ok_or_else(|| cloud_error(raced()))?;
+            if let Some(object) = body.as_object_mut() {
+                object.insert("suspend".into(), json!(seen.state == AgentState::Suspended));
+            }
+            let response = self
+                .send(
+                    Method::PUT,
+                    self.url(owner, id.as_str()).map_err(cloud_error)?,
+                    &[(IF_MATCH, etag)],
+                    Some(&body),
+                )
+                .await
+                .map_err(cloud_error)?;
+            match response.status() {
+                StatusCode::OK | StatusCode::CREATED => {
+                    return Ok(CloudAgentRecord::starting(id.clone(), form));
+                }
+                StatusCode::NOT_FOUND => return Err(CloudAgentsError::NotFound),
+                StatusCode::PRECONDITION_FAILED | StatusCode::CONFLICT => {}
+                other => return Err(cloud_error(Self::unexpected(other))),
+            }
+        }
+        Err(cloud_error(raced()))
+    }
+}
+
 impl CloudAgents for PlatformProvisioner {
     async fn create(
         &self,
