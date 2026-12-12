@@ -1053,6 +1053,27 @@ async fn deleting_a_shared_thread_ends_every_link_at_once_and_erases_its_files()
     for hidden in [ALICE, BOB, "127.0.0.1", token.as_str(), id.as_str()] {
         assert!(!text.contains(hidden), "{hidden} is in /metrics");
     }
+    // the retention counter (ADR 0094): the class is its one label, and every class is listed
+    let classes = [
+        "threads",
+        "inbox",
+        "watches",
+        "agent_journal",
+        "files_by_age",
+        "orphan_files",
+    ];
+    let samples: Vec<&str> = text
+        .lines()
+        .filter(|l| l.starts_with("retention_removed_total{"))
+        .collect();
+    assert_eq!(samples.len(), classes.len(), "{text}");
+    for (sample, class) in samples.iter().zip(classes) {
+        assert_eq!(
+            *sample,
+            format!("retention_removed_total{{class=\"{class}\"}} 0"),
+            "{text}"
+        );
+    }
 }
 
 // ---- the rate limit ------------------------------------------------------------------------------

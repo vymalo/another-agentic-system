@@ -2,7 +2,7 @@
 //! implemented by delegating to a method `App` already has, so a worker holds no `App` type.
 
 use async_trait::async_trait;
-use orch_core::{ThreadId, Timestamp, UserId, report};
+use orch_core::{RetentionClass, ThreadId, Timestamp, UserId, report};
 use orch_ports::Ports;
 use orch_workers::{
     FilePurge, FileSweep, IdleRefusal, IdleSweep, InboxSweep, OrphanSweep, ScheduleFirer,
@@ -21,6 +21,10 @@ impl<P: Ports> IdleSweep for App<P> {
 
     fn retention_days(&self) -> u32 {
         self.thread_retention_days()
+    }
+
+    fn erased(&self, threads: u64) {
+        self.retention_removed(RetentionClass::Threads, threads);
     }
 
     async fn erase_idle(&self, owner: &UserId, id: ThreadId) -> Result<usize, IdleRefusal> {
@@ -60,6 +64,10 @@ impl<P: Ports> InboxSweep for App<P> {
     fn inbox_retention_days(&self) -> Option<u32> {
         self.retention().inbox_days
     }
+
+    fn removed(&self, class: RetentionClass, n: u64) {
+        self.retention_removed(class, n);
+    }
 }
 
 impl<P: Ports> FileSweep for App<P> {
@@ -78,6 +86,10 @@ impl<P: Ports> FileSweep for App<P> {
             retention.files_days
         }
     }
+
+    fn removed(&self, files: u64) {
+        self.retention_removed(RetentionClass::FilesByAge, files);
+    }
 }
 
 impl<P: Ports> OrphanSweep for App<P> {
@@ -89,6 +101,10 @@ impl<P: Ports> OrphanSweep for App<P> {
 
     fn orphan_files_retention_days(&self) -> Option<u32> {
         self.retention().orphan_files_days
+    }
+
+    fn removed(&self, objects: u64) {
+        self.retention_removed(RetentionClass::OrphanFiles, objects);
     }
 }
 

@@ -53,6 +53,9 @@ pub trait OrphanSweep: Send + Sync + 'static {
 
     /// Days an object no artifact names is kept (`retention.orphanFilesDays`); `None` is `forever`.
     fn orphan_files_retention_days(&self) -> Option<u32>;
+
+    /// A pass removed `objects` objects (for the application's counters).
+    fn removed(&self, objects: u64);
 }
 
 /// Default of [`OrphanSweepConfig::interval`], seconds: ten minutes (`retention.sweepIntervalSecs`).
@@ -185,6 +188,7 @@ impl<A: OrphanSweep> OrphanSweepWorker<A> {
             }
         }
         if done.removed > 0 {
+            self.app.removed(done.removed);
             tracing::info!(
                 retention_days = days,
                 removed = done.removed,

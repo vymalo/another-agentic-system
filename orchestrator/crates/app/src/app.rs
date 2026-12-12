@@ -52,6 +52,8 @@ pub use uploads::{
 };
 mod clients;
 pub use clients::ClientStats;
+mod retention_counters;
+pub use retention_counters::RetentionStats;
 mod usage;
 pub(crate) use usage::sandbox_rejection;
 pub use usage::{
@@ -650,6 +652,7 @@ pub struct App<P: Ports> {
     sharing_counters: SharingCounters,
     delete_counters: DeleteCounters,
     usage_counters: UsageCounters,
+    retention_counters: retention_counters::RetentionCounters,
     client_counters: ClientCounters,
     echo_counters: EchoCounters,
     child_session_counters: ChildSessionCounters,
@@ -799,6 +802,7 @@ impl<P: Ports> App<P> {
             sharing_counters: SharingCounters::default(),
             delete_counters: DeleteCounters::default(),
             usage_counters: UsageCounters::default(),
+            retention_counters: retention_counters::RetentionCounters::default(),
             client_counters: ClientCounters::default(),
             echo_counters: EchoCounters::default(),
             child_session_counters: ChildSessionCounters::default(),

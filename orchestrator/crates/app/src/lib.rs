@@ -26,6 +26,7 @@ pub mod tier;
 mod user_tools;
 mod workers;
 
+pub use app::RetentionStats;
 pub use app::{
     AGENT_NAME_WAIT, AgentDescription, AgentList, App, AppConfig, ApplyOutcome, BranchView,
     Branches, ChildCloseState, ChildSessionDrop, ChildSessionStats, ClientStats, Creation,

@@ -33,6 +33,8 @@ refuses a message with parts sent while a stop is pending (`TransitionError::Par
 `file_refs` also returns the files of `user_message` parts, so a fork copies them. The text stays the person's words only. A
 struct literal outside this workspace needs `parts: Vec::new()`.
 
+`RetentionClass` is the six classes of data the retention sweeps remove, the label of `retention_removed_total` (ADR 0094).
+
 ## Features and environment
 
 None. (`regex` is a dependency for the redaction filter: pure, no I/O.)

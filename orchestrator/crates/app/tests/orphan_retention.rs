@@ -13,8 +13,8 @@ use bytes::Bytes;
 use jiff::{SignedDuration, Timestamp};
 use orch_app::{App, AppConfig, RetentionSettings};
 use orch_core::{
-    Actor, AgentId, AgentTarget, ArtifactData, EventBody, FileRef, ThreadId, ThreadState, UserId,
-    UserMessageData,
+    Actor, AgentId, AgentTarget, ArtifactData, EventBody, FileRef, RetentionClass, ThreadId,
+    ThreadState, UserId, UserMessageData,
 };
 use orch_ports::memory::{
     FixedClock, MemoryArtifacts, MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds,
@@ -160,6 +160,15 @@ fn app(w: &World, retention: RetentionSettings) -> Arc<App<Ports>> {
     )
 }
 
+/// What the counter `retention_removed_total{class}` says for `class`.
+fn removed(app: &App<Ports>, class: RetentionClass) -> u64 {
+    app.retention_stats()
+        .removed
+        .into_iter()
+        .find_map(|(c, n)| (c == class).then_some(n))
+        .unwrap()
+}
+
 fn worker(app: &Arc<App<Ports>>) -> Arc<OrphanSweepWorker<App<Ports>>> {
     OrphanSweepWorker::new(
         Arc::clone(app),
@@ -281,6 +290,8 @@ async fn an_upload_never_named_goes_after_the_age_and_a_named_object_stays() {
         "an object younger than the age is never touched"
     );
     assert_eq!(worker(&app).sweep().await.removed, 0, "nothing is left");
+    assert_eq!(removed(&app, RetentionClass::OrphanFiles), 1);
+    assert_eq!(removed(&app, RetentionClass::FilesByAge), 0);
 }
 
 #[tokio::test]

@@ -11,8 +11,8 @@ use std::sync::Arc;
 use jiff::{SignedDuration, Timestamp};
 use orch_app::{App, AppConfig, DEFAULT_RETENTION_DAYS, RetentionSettings};
 use orch_core::{
-    Actor, AgentId, AgentTarget, CiConclusion, CiProvider, CiReport, EventBody, ThreadId,
-    ThreadState, UserMessageData, WatchKey,
+    Actor, AgentId, AgentTarget, CiConclusion, CiProvider, CiReport, EventBody, RetentionClass,
+    ThreadId, ThreadState, UserMessageData, WatchKey,
 };
 use orch_ports::memory::{FixedClock, MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds};
 use orch_ports::{
@@ -69,6 +69,15 @@ fn app(store: &MemoryStore, retention: RetentionSettings) -> Arc<App<Ports>> {
         )
         .expect("a valid configuration"),
     )
+}
+
+/// What the counter `retention_removed_total{class}` says for `class`.
+fn removed(app: &App<Ports>, class: RetentionClass) -> u64 {
+    app.retention_stats()
+        .removed
+        .into_iter()
+        .find_map(|(c, n)| (c == class).then_some(n))
+        .unwrap()
 }
 
 fn worker(app: &Arc<App<Ports>>) -> Arc<InboxSweepWorker<App<Ports>>> {
@@ -245,6 +254,9 @@ async fn finished_rows_past_the_age_go_and_everything_else_stays() {
         0,
         "a second sweep removes nothing"
     );
+    assert_eq!(removed(&app, RetentionClass::Inbox), 3);
+    assert_eq!(removed(&app, RetentionClass::Watches), 0);
+    assert_eq!(removed(&app, RetentionClass::Threads), 0);
 }
 
 #[tokio::test]
@@ -297,4 +309,6 @@ async fn the_watches_of_an_idle_thread_go_with_the_inbox_age_and_a_live_jobs_sta
         "a younger thread keeps its watch"
     );
     assert_eq!(worker(&app).sweep().await, 0);
+    assert_eq!(removed(&app, RetentionClass::Watches), 2);
+    assert_eq!(removed(&app, RetentionClass::Inbox), 0);
 }

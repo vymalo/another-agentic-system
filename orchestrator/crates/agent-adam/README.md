@@ -49,7 +49,7 @@ let stop = CancellationToken::new();
 tokio::spawn(async move { agents.run(stop).await });
 ```
 
-`JournalSweep` purges finished runs after `retention.agentJournalDays`.
+`JournalSweep` purges finished runs after `retention.agentJournalDays`, counted.
 
 ## How the server build's client behaves
 

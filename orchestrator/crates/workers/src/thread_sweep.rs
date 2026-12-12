@@ -38,6 +38,9 @@ pub trait IdleSweep: Send + Sync + 'static {
     /// Days a thread is kept after its last event.
     fn retention_days(&self) -> u32;
 
+    /// A pass erased `threads` threads (for the application's counters).
+    fn erased(&self, threads: u64);
+
     /// Erases one idle thread through the person's own delete path; returns how many threads went
     /// (edits and children included).
     ///
@@ -139,6 +142,7 @@ impl<A: IdleSweep> ThreadSweepWorker<A> {
             }
         }
         if erased > 0 {
+            self.app.erased(erased);
             tracing::info!(
                 retention_days = days,
                 threads = erased,

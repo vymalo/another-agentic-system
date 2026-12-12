@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 use jiff::Timestamp;
 use orch_app::{
     ChildSessionStats, ClientStats, DeleteStats, HistoryStats, LoadStats, PoolReading,
-    SharingStats, TierStats, UsageStats,
+    RetentionStats, SharingStats, TierStats, UsageStats,
 };
 use orch_ports::{OutboxStats, Ports};
 
@@ -121,6 +121,24 @@ pub(crate) fn render_usage(stats: &UsageStats) -> String {
          usage_tasks_swept_total {}\n",
         stats.tasks_swept
     ));
+    out
+}
+
+/// What the retention sweeps removed (ADR 0094): `retention_removed_total{class}`, the class one of
+/// `threads`, `inbox`, `watches`, `agent_journal`, `files_by_age` and `orphan_files`. Every class
+/// is listed, at `0` before its first removal. The class is the only label: no thread, person,
+/// agent or path.
+pub(crate) fn render_retention(stats: &RetentionStats) -> String {
+    let mut out = String::from(
+        "# HELP retention_removed_total Rows, runs and objects removed by this process's retention sweeps, by class of data.\n\
+         # TYPE retention_removed_total counter\n",
+    );
+    for (class, n) in stats.removed {
+        out.push_str(&format!(
+            "retention_removed_total{{class=\"{}\"}} {n}\n",
+            class.as_str()
+        ));
+    }
     out
 }
 
@@ -280,6 +298,7 @@ pub(crate) async fn serve<P: Ports>(State(state): State<ApiState<P>>) -> Respons
             };
             text.push_str(&render_deleting(&state.app.delete_stats(), pending));
             text.push_str(&render_usage(&state.app.usage_stats()));
+            text.push_str(&render_retention(&state.app.retention_stats()));
             text.push_str(&render_clients(&state.app.client_stats()));
             text.push_str(&render_tier(&state.app.tier_stats()));
             text.push_str(&render_child_sessions(&state.app.child_session_stats()));
@@ -559,6 +578,24 @@ shared_reads_total{visibility=\"public\"} 9
              # HELP usage_tasks_swept_total Tasks of the usage ledger removed by this process's retention sweep (ADR 0065).\n\
              # TYPE usage_tasks_swept_total counter\n\
              usage_tasks_swept_total 17\n"
+        );
+    }
+
+    #[test]
+    fn the_retention_counter_has_the_class_label_alone() {
+        let text = render_retention(&orch_app::RetentionStats {
+            removed: orch_core::RetentionClass::ALL.map(|c| (c, c.index() as u64)),
+        });
+        assert_eq!(
+            text,
+            "# HELP retention_removed_total Rows, runs and objects removed by this process's retention sweeps, by class of data.\n\
+             # TYPE retention_removed_total counter\n\
+             retention_removed_total{class=\"threads\"} 0\n\
+             retention_removed_total{class=\"inbox\"} 1\n\
+             retention_removed_total{class=\"watches\"} 2\n\
+             retention_removed_total{class=\"agent_journal\"} 3\n\
+             retention_removed_total{class=\"files_by_age\"} 4\n\
+             retention_removed_total{class=\"orphan_files\"} 5\n"
         );
     }
 

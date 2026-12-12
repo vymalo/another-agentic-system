@@ -21,11 +21,21 @@ use tokio_util::sync::CancellationToken;
 use crate::LocalAgents;
 
 /// The sweep of the local agents' journal. See the module documentation.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct JournalSweep {
     agents: Arc<LocalAgents>,
     days: Option<u32>,
     interval: Duration,
+    on_removed: Option<Arc<dyn Fn(u64) + Send + Sync>>,
+}
+
+impl std::fmt::Debug for JournalSweep {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("JournalSweep")
+            .field("days", &self.days)
+            .field("interval", &self.interval)
+            .finish_non_exhaustive()
+    }
 }
 
 impl JournalSweep {
@@ -36,7 +46,16 @@ impl JournalSweep {
             agents,
             days,
             interval,
+            on_removed: None,
         }
+    }
+
+    /// Calls `f` with the number of runs each pass removed, when it removed any (the counter of
+    /// the retention sweeps).
+    #[must_use]
+    pub fn on_removed(mut self, f: impl Fn(u64) + Send + Sync + 'static) -> Self {
+        self.on_removed = Some(Arc::new(f));
+        self
     }
 
     /// Runs until `stop` is cancelled: a pass now, then one every interval.
@@ -63,6 +82,9 @@ impl JournalSweep {
         match self.agents.purge_finished(before).await {
             Ok(0) => 0,
             Ok(runs) => {
+                if let Some(f) = &self.on_removed {
+                    f(runs);
+                }
                 tracing::info!(
                     retention_days = days,
                     runs,

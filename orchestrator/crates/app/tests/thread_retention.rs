@@ -10,7 +10,8 @@ use std::sync::Arc;
 use jiff::{SignedDuration, Timestamp};
 use orch_app::{App, AppConfig, DEFAULT_THREAD_RETENTION_DAYS};
 use orch_core::{
-    Actor, AgentId, AgentTarget, EventBody, ThreadId, ThreadState, UserId, UserMessageData,
+    Actor, AgentId, AgentTarget, EventBody, RetentionClass, ThreadId, ThreadState, UserId,
+    UserMessageData,
 };
 use orch_ports::memory::{FixedClock, MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds};
 use orch_ports::{Commit, NewEvent, NewThreadRecord, PortSet, RefuseAll, ThreadStore};
@@ -113,6 +114,15 @@ async fn exists(store: &MemoryStore, id: ThreadId) -> bool {
     store.get_thread(None, id).await.unwrap().is_some()
 }
 
+/// What the counter `retention_removed_total{class}` says for `class`.
+fn removed(app: &App<Ports>, class: RetentionClass) -> u64 {
+    app.retention_stats()
+        .removed
+        .into_iter()
+        .find_map(|(c, n)| (c == class).then_some(n))
+        .unwrap()
+}
+
 fn worker(app: &Arc<App<Ports>>) -> Arc<ThreadSweepWorker<App<Ports>>> {
     ThreadSweepWorker::new(
         Arc::clone(app),
@@ -147,6 +157,8 @@ async fn the_default_retention_is_ninety_days() {
     }
     assert_eq!(worker(&app).sweep().await, 0, "nothing is left to erase");
     assert_eq!(app.delete_stats().threads_deleted, 3);
+    assert_eq!(removed(&app, RetentionClass::Threads), 3);
+    assert_eq!(removed(&app, RetentionClass::Inbox), 0);
 }
 
 #[tokio::test]

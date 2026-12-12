@@ -43,6 +43,9 @@ pub trait FileSweep: Send + Sync + 'static {
     /// Days a thread keeps its files after its last activity (`retention.filesDays`); `None` is
     /// `forever`.
     fn files_retention_days(&self) -> Option<u32>;
+
+    /// A pass removed `files` objects (for the application's counters).
+    fn removed(&self, files: u64);
 }
 
 /// Default of [`FileSweepConfig::interval`], seconds: ten minutes (`retention.sweepIntervalSecs`).
@@ -154,6 +157,9 @@ impl<A: FileSweep> FileSweepWorker<A> {
                 () = shutdown.cancelled() => break,
                 () = tokio::time::sleep(self.cfg.pause) => {}
             }
+        }
+        if done.files > 0 {
+            self.app.removed(done.files);
         }
         if done.threads > 0 {
             tracing::info!(
