@@ -6,9 +6,10 @@ use std::collections::BTreeSet;
 use orch_core::{Classify, report};
 use orch_ports::CredentialBroker;
 use orch_ports::{
-    CredentialError, EgressPolicy, EgressTarget, MIN_SCRUBBABLE_SECRET_BYTES, StoreError,
-    StoredServer, ToolSecret, UserAuth, UserToolPorts, UserToolServer, UserToolServerId,
-    UserToolServerState, UserToolServerStore, UserToolServerStoreError, UserToolsMode, last4_of,
+    CredentialError, EgressPolicy, EgressTarget, MIN_SCRUBBABLE_SECRET_BYTES, ServerRevision,
+    StoreError, StoredServer, ToolSecret, UserAuth, UserToolPorts, UserToolServer,
+    UserToolServerId, UserToolServerState, UserToolServerStore, UserToolServerStoreError,
+    UserToolsMode, last4_of,
 };
 
 use crate::host::{Person, UserToolHost};
@@ -423,18 +424,31 @@ impl<H: UserToolHost> UserToolService<'_, H> {
     ///
     /// # Errors
     /// [`UserToolRefusal::Off`], [`UserToolRefusal::NotFound`] (also the second time),
-    /// [`UserToolRefusal::CredentialsUnavailable`], [`UserToolError::Store`].
+    /// [`UserToolRefusal::StaleRevision`] when `expected` is given and the definition is at another
+    /// revision (nothing is revoked or deleted), [`UserToolRefusal::CredentialsUnavailable`],
+    /// [`UserToolError::Store`].
+    ///
+    /// `expected` is the revision the person's last read gave. The check is made on the definition as
+    /// read here, before the revoke: an edit that lands between that read and the delete is not seen
+    /// (the port deletes "whatever its revision"). A definition that does not read back has no
+    /// revision to compare and is deleted by its id.
     pub async fn delete_user_tool_server(
         &self,
         who: &Person<'_>,
         id: &str,
+        expected: Option<ServerRevision>,
     ) -> Result<(), UserToolError> {
         let mode = self.enabled_user_tools()?;
         let id = parse_id(id)?;
         let ports = self.user_tools();
         let owner = who.user();
         let holds_credential = match ports.servers().get(owner, &id).await {
-            Ok(Some(stored)) => stored.server().auth().needs_credential(),
+            Ok(Some(stored)) => {
+                if expected.is_some_and(|revision| revision != stored.revision()) {
+                    return Err(UserToolRefusal::StaleRevision.into());
+                }
+                stored.server().auth().needs_credential()
+            }
             Ok(None) => return Err(UserToolRefusal::NotFound.into()),
             // by its id: the kind is not known, so whatever credential there is goes too
             Err(UserToolServerStoreError::Corrupt(_)) => true,

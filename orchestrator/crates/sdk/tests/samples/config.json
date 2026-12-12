@@ -19,6 +19,9 @@
     "maxQueryLength": 200,
     "maxTerms": 8
   },
+  "userToolServers": {
+    "enabled": true
+  },
   "prompts": {
     "limit": 100,
     "maxVariables": 16,

@@ -697,6 +697,7 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
       search,
       prompts,
       teams,
+      userToolServers: { enabled: true },
       ui: { showDescriptions: true, languages, history },
     });
     const cookie = { Cookie: "mock-registry=config-test" };
@@ -708,6 +709,7 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
       search,
       prompts,
       teams,
+      userToolServers: { enabled: true },
       ui: { showDescriptions: false, languages, history },
     });
     // another session keeps its own
@@ -715,6 +717,7 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
       search,
       prompts,
       teams,
+      userToolServers: { enabled: true },
       ui: { showDescriptions: true, languages, history },
     });
   });
@@ -5639,6 +5642,64 @@ describe("people's own MCP servers (ADR 0046), as the mock does them", () => {
     await problemOf(ONE, "delete", await send("DELETE", `${LIST}/${server.id}`, who), 404);
   });
 
+  it("deleteUserToolServer with a revision deletes only a server still at it, and a stale one is a 409 that keeps it", async () => {
+    const who = await session();
+    const server = await add(who, bearer("Bear"));
+    const patched = await send("PATCH", `${LIST}/${server.id}`, who, { name: "Bear 2" });
+    const second = ((await patched.json()) as { revision: string }).revision;
+    expect(second).not.toBe(server.revision);
+    // the revision the first read gave is stale: the existing refusal, and nothing is removed
+    await problemOf(
+      ONE,
+      "delete",
+      await send("DELETE", `${LIST}/${server.id}?revision=${server.revision}`, who),
+      409,
+      "stale_revision",
+    );
+    expect((await listing(who)).servers).toHaveLength(1);
+    // a revision that is not the digits of a listing is a 400
+    await problemOf(
+      ONE,
+      "delete",
+      await send("DELETE", `${LIST}/${server.id}?revision=x`, who),
+      400,
+    );
+    // another person's server is a 404 whatever the revision
+    const other = await session();
+    await problemOf(
+      ONE,
+      "delete",
+      await send("DELETE", `${LIST}/${server.id}?revision=${second}`, other),
+      404,
+    );
+    // the current revision deletes
+    const gone = await send("DELETE", `${LIST}/${server.id}?revision=${second}`, who);
+    expect(gone.status).toBe(200);
+    expect(await expectDocumented(ONE, "delete", gone)).toBeUndefined();
+    expect((await listing(who)).servers).toEqual([]);
+    // without a revision it is what it was
+    const plain = await add(who, bearer("Plain"));
+    expect((await send("DELETE", `${LIST}/${plain.id}`, who)).status).toBe(200);
+  });
+
+  it("getConfig says whether people's own servers are on, per deployment", async () => {
+    const on = await session();
+    const res = await send("GET", "/api/config", on);
+    const config = (await expectDocumented("/api/config", "get", res)) as {
+      userToolServers?: { enabled: boolean };
+    };
+    expect(config.userToolServers).toEqual({ enabled: true });
+    const off = await session("tool-maker", { enabled: false });
+    const none = (await expectDocumented(
+      "/api/config",
+      "get",
+      await send("GET", "/api/config", off),
+    )) as { userToolServers?: { enabled: boolean } };
+    expect(none.userToolServers).toEqual({ enabled: false });
+    // the routes are what it says
+    await problemOf(LIST, "get", await send("GET", LIST, off), 404);
+  });
+
   it("listToolServers has the person's own servers after the deployment's, with their status; the deployment's have none", async () => {
     const who = await session();
     const ready = await add(who, bearer("Beta"));
@@ -5653,8 +5714,17 @@ describe("people's own MCP servers (ADR 0046), as the mock does them", () => {
       own: true,
       status: "needs_auth",
       reason: "not_connected",
+      authKind: "oauth2",
     });
-    expect(list[4]).toEqual({ id: ready.id, name: "Beta", own: true, status: "ready" });
+    expect(list[4]).toEqual({
+      id: ready.id,
+      name: "Beta",
+      own: true,
+      status: "ready",
+      authKind: "bearer",
+    });
+    // the deployment's servers have no kind: it is the person's own definition's
+    expect(list.slice(0, 3).every((s) => s.authKind === undefined)).toBe(true);
     // no URL, header or credential of a person's server is in it
     expect(JSON.stringify(list)).not.toMatch(/example\.com|X-Api-Key|secret/i);
   });

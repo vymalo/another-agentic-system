@@ -311,6 +311,7 @@ export function ownToolServers(tools: UserTools, can: boolean): ToolServer[] {
     own: true,
     status: s.status,
     ...(s.reason ? { reason: s.reason } : {}),
+    authKind: s.auth.kind,
   }));
 }
 
@@ -533,11 +534,25 @@ export function updateUserToolServer(
   return { status: 200, body: shown(tools, can, server) };
 }
 
-/** Needs no permission: a person whose permission was taken away can still remove what they added. */
-export function deleteUserToolServer(tools: UserTools, id: string): Reply {
+/**
+ * Needs no permission: a person whose permission was taken away can still remove what they added. `revision` is the
+ * query's, as the listing gave it: a server that changed since is a 409 `stale_revision` and stays.
+ */
+export function deleteUserToolServer(tools: UserTools, id: string, revision?: string): Reply {
   if (!tools.config.enabled) return OFF;
+  if (revision !== undefined && !/^[0-9]+$/.test(revision)) {
+    return problem(400, "Bad Request", "`revision` is the revision the listing gave");
+  }
   const at = tools.servers.findIndex((s) => s.server.id === id);
   if (at < 0) return NOT_FOUND;
+  if (revision !== undefined && revision !== tools.servers[at]?.server.revision) {
+    return problem(
+      409,
+      "Conflict",
+      "the server changed since it was read; read it again",
+      "stale_revision",
+    );
+  }
   tools.servers.splice(at, 1);
   for (const [s, flow] of tools.flows) if (flow.id === id) tools.flows.delete(s);
   return { status: 204 };

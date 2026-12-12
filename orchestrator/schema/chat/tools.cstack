@@ -32,7 +32,8 @@ enum UserToolState {
 }
 
 /// `agents` is a list of agent ids, absent when the server is for every agent. `own` is only ever
-/// true.
+/// true. `authKind` is how one of the person's own servers authenticates, and is absent for the
+/// deployment's: it carries no header name, no scope, no client and no URL (`UserToolServer` has them).
 type ToolServer {
   id String
   name String
@@ -42,6 +43,7 @@ type ToolServer {
   own Boolean?
   status ToolServerStatus?
   reason ToolServerReason?
+  authKind ToolAuthKind?
 }
 
 /// `scopes` is a list of text, absent when there are none.
@@ -121,8 +123,8 @@ mutation procedure createUserToolServer(body: CreateUserToolServerRequest): User
 mutation procedure updateUserToolServer(serverId: String, body: UpdateUserToolServerRequest): UserToolServer
   @allow(auth() != null)
 
-// DELETE /api/user-tool-servers/{serverId} (204)
-mutation procedure deleteUserToolServer(serverId: String): NoContent
+// DELETE /api/user-tool-servers/{serverId}?revision= (204); a revision the server is no longer at is a 409 `stale_revision`
+mutation procedure deleteUserToolServer(serverId: String, revision: String?): NoContent
   @allow(auth() != null)
 
 // POST /api/user-tool-servers/{serverId}/authorize (no body)

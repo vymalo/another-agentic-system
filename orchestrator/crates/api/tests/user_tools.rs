@@ -515,6 +515,17 @@ impl Harness {
         self.checked(resp, "delete", "/api/user-tool-servers/{serverId}")
     }
 
+    /// `DELETE ...?revision=` with the text as it is written, valid or not.
+    async fn delete_at(&self, token: &str, id: &str, revision: &str) -> Resp {
+        self.json(
+            reqwest::Method::DELETE,
+            &format!("/api/user-tool-servers/{id}?revision={revision}"),
+            token,
+            None,
+        )
+        .await
+    }
+
     async fn list(&self, token: &str) -> Resp {
         let resp = self
             .json(reqwest::Method::GET, "/api/user-tool-servers", token, None)
@@ -634,8 +645,8 @@ async fn a_none_server_goes_through_its_whole_life() {
         r.json(),
         json!([
             {"id": "docs", "name": "Documentation"},
-            {"id": again["id"], "name": "again", "own": true, "status": "ready"},
-            {"id": added["id"], "name": "Docs", "own": true, "status": "ready"},
+            {"id": again["id"], "name": "again", "own": true, "status": "ready", "authKind": "none"},
+            {"id": added["id"], "name": "Docs", "own": true, "status": "ready", "authKind": "none"},
         ])
     );
 
@@ -1061,6 +1072,115 @@ async fn an_edit_on_a_stale_revision_is_a_409_and_writes_nothing() {
     // the listing's revision is the one to send back
     let listed = h.list("alice").await.json()["servers"][0]["revision"].clone();
     assert_eq!(listed, r.json()["revision"]);
+}
+
+#[tokio::test]
+async fn a_delete_on_a_stale_revision_is_a_409_and_removes_nothing() {
+    let h = Harness::full().await;
+    let added = h.add("alice", bearer("keyed")).await;
+    let id = id_of(&added);
+    let first = added["revision"].as_str().unwrap().to_owned();
+    let r = h.patch("alice", &id, json!({"name": "renamed"})).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    let second = r.json()["revision"].as_str().unwrap().to_owned();
+    assert_ne!(first, second);
+
+    // the first revision is stale: the existing refusal, and the server and its key stay
+    let r = h.delete_at("alice", &id, &first).await;
+    assert_eq!(r.status, 409, "{}", r.text());
+    assert_eq!(r.code().as_deref(), Some("stale_revision"));
+    assert_eq!(
+        h.list("alice").await.json()["servers"][0]["name"],
+        "renamed"
+    );
+    assert_eq!(h.secrets.len(), 1, "nothing was revoked");
+
+    // a revision that is not the digits of a listing is a 400, and writes nothing either
+    for bad in ["x", "", "-1", "+1"] {
+        let r = h.delete_at("alice", &id, bad).await;
+        assert_eq!(r.status, 400, "{bad:?}: {}", r.text());
+    }
+    assert_eq!(
+        h.list("alice").await.json()["servers"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // somebody else's server is a 404 whatever the revision says
+    assert_eq!(h.delete_at("bob", &id, &second).await.status, 404);
+
+    // the current revision deletes, and a second delete is a 404 as before
+    let r = h.delete_at("alice", &id, &second).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert!(
+        h.list("alice").await.json()["servers"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(h.secrets.is_empty(), "the key went with the server");
+    assert_eq!(h.delete_at("alice", &id, &second).await.status, 404);
+
+    // without a revision the delete is what it always was
+    let again = h.add("alice", none("plain")).await;
+    assert_eq!(h.delete("alice", &id_of(&again)).await.status, 200);
+}
+
+#[tokio::test]
+async fn the_picker_names_the_kind_of_each_own_server_and_nothing_else_of_its_auth() {
+    let h = Harness::full().await;
+    let none = h.add("alice", none("a none")).await;
+    let bearer = h.add("alice", bearer("b bearer")).await;
+    let keyed = h.add("alice", api_key("c keyed")).await;
+    let r = h.picker("alice").await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    let kinds: Vec<(String, String)> = r.json().as_array().unwrap()[1..]
+        .iter()
+        .map(|s| {
+            (
+                s["id"].as_str().unwrap().to_owned(),
+                s["authKind"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        vec![
+            (id_of(&none), "none".to_owned()),
+            (id_of(&bearer), "bearer".to_owned()),
+            (id_of(&keyed), "api_key".to_owned()),
+        ]
+    );
+    // the deployment's server has no such member, and no answer holds a URL, header or secret
+    assert!(r.json()[0].get("authKind").is_none());
+    let text = r.text();
+    for leak in [URL, "X-Api-Key", TOKEN, KEY] {
+        assert!(!text.contains(leak), "the picker holds {leak}: {text}");
+    }
+}
+
+#[tokio::test]
+async fn the_public_config_says_whether_people_s_own_servers_are_on() {
+    for (h, enabled) in [(Harness::full().await, true), (Harness::off().await, false)] {
+        let r = h
+            .json(reqwest::Method::GET, "/api/config", "alice", None)
+            .await;
+        assert_eq!(r.status, 200, "{}", r.text());
+        assert_eq!(
+            r.json()["userToolServers"],
+            json!({"enabled": enabled}),
+            "{}",
+            r.text()
+        );
+    }
+    // a deployment that keeps no credentials still has the feature on
+    let h = Harness::without_credentials().await;
+    let r = h
+        .json(reqwest::Method::GET, "/api/config", "alice", None)
+        .await;
+    assert_eq!(r.json()["userToolServers"], json!({"enabled": true}));
 }
 
 #[tokio::test]

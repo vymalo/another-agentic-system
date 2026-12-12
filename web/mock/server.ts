@@ -2377,7 +2377,12 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       if (!own[2] && method === "PATCH") {
         return reply(res, updateUserToolServer(tools, can, id, await readBody(req)));
       }
-      if (!own[2] && method === "DELETE") return reply(res, deleteUserToolServer(tools, id));
+      if (!own[2] && method === "DELETE") {
+        return reply(
+          res,
+          deleteUserToolServer(tools, id, url.searchParams.get("revision") ?? undefined),
+        );
+      }
       if (own[2] && method === "POST") {
         const port = (server.address() as { port: number } | null)?.port ?? 4010;
         return reply(
@@ -2479,6 +2484,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         },
         // the capability: this server serves team presets (ADR 0074); a deployment without them leaves it out
         ...(teams.enabled ? { teams: TEAMS_CONFIG } : {}),
+        // whether people's own tool servers are on (ADR 0046): the routes are a 404 when not
+        userToolServers: { enabled: registryOf(sessionOf(req)).userTools.config.enabled },
         ui: {
           showDescriptions,
           languages,

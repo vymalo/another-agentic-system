@@ -30,7 +30,7 @@ of a call, the error table: `RelayTools`, behind the binary's feature `tool-rela
   It is in the same commit as the person's own choice and as their `tools_attached`. The person detaches it like any other. A fork
   keeps the set it copied and adds no default. `defaultFor: ["*"]` names every agent (those a registry adds later too), within the server's `agents`. The picker reads
   [`GET /api/tool-servers`](../../../orchestrator/schema/chat.cstack) (`listToolServers`): id, name, description, icon and the agents it is for, never
-  a URL or a credential. A thread that is not the caller's is a 404, whatever their roles
+  a URL or a credential. A person's own server also has `status`, `reason` and `authKind` ([`userToolServers`](../config/usertoolservers.md#usertoolservers)). A thread that is not the caller's is a 404, whatever their roles
   ([ADR 0039](../../architecture/09-architecture-decisions.md)); a role without `thread.write` gets a 403 `forbidden`. A server a deployment stops listing stays attached to the threads that have
   it, is not told to the agent and can be detached.
 - **Icons are `data:` URIs from the configuration only.** The relay never fetches an icon from a URL and drops the icons an

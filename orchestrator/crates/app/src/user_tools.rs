@@ -4,7 +4,7 @@
 //! The routes call the methods here and nothing else.
 
 use orch_core::{Timestamp, UserId};
-use orch_ports::{Clock, IdGen, Ports, RedirectUri};
+use orch_ports::{Clock, IdGen, Ports, RedirectUri, ServerRevision};
 use orch_user_tools::{
     AddUserToolServer, AuthorizationOutcome, AuthorizeLocks, EditUserToolServer, OAuthCallback,
     OwnServers, OwnToolServer, Person, StartedAuthorization, UserToolError, UserToolHost,
@@ -145,14 +145,16 @@ impl<P: Ports> App<P> {
     ///
     /// # Errors
     /// [`UserToolRefusal::Off`], [`UserToolRefusal::NotFound`] (also the second time),
+    /// [`UserToolRefusal::StaleRevision`] when `expected` is given and the server has changed,
     /// [`UserToolRefusal::CredentialsUnavailable`], [`AppError::Store`].
     pub async fn delete_user_tool_server(
         &self,
         who: &impl Requester,
         id: &str,
+        expected: Option<ServerRevision>,
     ) -> Result<(), AppError> {
         Ok(UserToolService::new(self)
-            .delete_user_tool_server(&self.person(who), id)
+            .delete_user_tool_server(&self.person(who), id, expected)
             .await?)
     }
 

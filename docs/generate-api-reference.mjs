@@ -24,7 +24,7 @@ const WHAT = {
   listUserToolServers: "Lists the person's own tool servers.",
   createUserToolServer: "Adds a tool server of the person's own.",
   updateUserToolServer: "Changes one of the person's tool servers.",
-  deleteUserToolServer: "Removes one of the person's tool servers.",
+  deleteUserToolServer: "Removes one of the person's tool servers, if it is still at the revision the client read.",
   authorizeUserToolServer: "Returns the URL where the person signs in to one of their tool servers.",
   listSchedules: "Lists the person's schedules.",
   createSchedule: "Makes a schedule: a prompt sent to an agent at chosen times.",

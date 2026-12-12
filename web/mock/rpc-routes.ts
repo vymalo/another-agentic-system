@@ -383,7 +383,7 @@ export const ROUTES: readonly Route[] = [
     stream: false,
     verb: "DELETE",
     path: "/api/user-tool-servers/{serverId}",
-    query: [],
+    query: ["revision"],
     headers: [],
     body: false,
   },
