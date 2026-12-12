@@ -85,7 +85,7 @@ before.)
 | valid `totals` beside an invalid `sandbox` | `model_usage_total` as above, **without** `sandbox`; counted in `usage_reports_dropped_total{reason="sandbox_invalid"}` | the same without `sandbox` |
 | an asked agent's (ADR 0026) reports and totals | the same, on the ask's task, with the path `["ask-<n>"]` | under the ask's sub-run (`sub-ask-<n>`), and left out of the asking run's `RUN_FINISHED.usage`: AG-UI's own rule, an agent invoked as a separate run reports its own usage |
 
-The orchestrator's own model calls (thread titles, descriptions) are not reported here.
+The orchestrator's own model calls (thread titles, descriptions) are not reported by an agent here. [Small jobs](7-small-jobs.md) counts them.
 
 **What becomes of the figures after the log** ([ADR 0065](../../architecture/09-architecture-decisions.md)). The `model_usage` and
 `model_usage_total` events are also folded into the **usage ledger of the people**. The fold runs in the transaction that logs them.
@@ -101,8 +101,11 @@ not in the ledger and not in this contract. They are the deployment's, applied w
 
 **The kind of work and the day** (ADR 0065, amended 2026-12-11). Each row also holds a UTC day and a kind of work. The kinds are a closed set:
 `agent` (the thread's agent), `sub_agent`, `asked_agent`, `title`, `description`, `embedding`, `memory_refinement` and `speech`. A task is
-`asked_agent` when the `path` of its events starts with `ask-`. Every other task is `agent`. The other kinds are **reserved**: no row has one
-yet. A task's total covers its sub-agents and replaces its calls, so a row cannot hold a sub-agent apart.
+`asked_agent` when the `path` of its events starts with `ask-`. A `model_usage_total` that names a `kind` of small job has that kind. Every other task is
+`agent`. `sub_agent`, `embedding`, `memory_refinement` and `speech` are **reserved**: no row has one yet. A task's total covers its sub-agents and
+replaces its calls, so a row cannot hold a sub-agent apart.
+
+**Small jobs** (ADR 0065, amended 2026-12-12) are a title and a description the orchestrator asks a model for. They count for the thread's owner as rows of their own: [small jobs](7-small-jobs.md).
 
 The store reads a person's month cut by day, by kind, by conversation or by agent (`UsageLedger::breakdown`). Each cut adds up to the month.
 A task counts whole on the day of its latest event. A task that runs past midnight UTC therefore moves to the later day.

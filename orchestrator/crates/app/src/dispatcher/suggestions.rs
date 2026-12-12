@@ -32,6 +32,7 @@ use orch_ports::{
     ChatRequest, OutboxFinal, OutboxItem, OutboxPayload, Ports, RunBindings, ThreadStore,
 };
 
+use super::utility::Meter;
 use super::{DispatchError, Dispatcher, Done};
 use crate::{AppError, ApplyOutcome, LateSource, TaskSettings};
 
@@ -199,6 +200,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 task,
                 &request,
                 "the model could not suggest what to say next",
+                // suggestions are not a kind of the ledger's closed set: nothing is counted
+                &mut Meter::default(),
             )
             .await?;
         let suggestions = text

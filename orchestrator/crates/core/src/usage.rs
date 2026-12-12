@@ -40,6 +40,7 @@ use crate::gate::Job;
 use crate::step::MAX_STEP_ID_BYTES;
 use crate::thread::ThreadState;
 use crate::transition::{Command, append};
+use crate::usage_record::UsageKind;
 
 /// Most call reports one job logs; past it a report is dropped and counted (`Job.usage`).
 pub const MAX_USAGE_CALLS_PER_JOB: u32 = 10_000;
@@ -148,6 +149,30 @@ impl TokenCounts {
             return Err(UsageInvalid::TotalNotSum);
         }
         Ok(())
+    }
+
+    /// These counts and `other`'s added: every count stops at [`MAX_TOKEN_COUNT`], and a part
+    /// (reasoning, cached) is unknown until one of the two says it. The sum of two calls of one
+    /// small job.
+    #[must_use]
+    pub fn saturating_add(&self, other: &TokenCounts) -> TokenCounts {
+        let add = |x: u64, y: u64| x.saturating_add(y).min(MAX_TOKEN_COUNT);
+        let part = |x: Option<u64>, y: Option<u64>| match (x, y) {
+            (Some(x), Some(y)) => Some(add(x, y)),
+            (Some(n), None) | (None, Some(n)) => Some(n.min(MAX_TOKEN_COUNT)),
+            (None, None) => None,
+        };
+        TokenCounts {
+            input_tokens: add(self.input_tokens, other.input_tokens),
+            output_tokens: add(self.output_tokens, other.output_tokens),
+            total_tokens: add(self.total_tokens, other.total_tokens),
+            reasoning_tokens: part(self.reasoning_tokens, other.reasoning_tokens),
+            cached_input_tokens: part(self.cached_input_tokens, other.cached_input_tokens),
+            cache_write_input_tokens: part(
+                self.cache_write_input_tokens,
+                other.cache_write_input_tokens,
+            ),
+        }
     }
 
     /// The counts of an entry (`inputTokens`, `outputTokens`, `totalTokens` required, the parts
@@ -588,6 +613,27 @@ pub struct ModelUsageTotalData {
         deserialize_with = "crate::edge_client::lenient_kind"
     )]
     pub client_kind: Option<ClientKind>,
+    /// The kind of work of a **small job** the orchestrator ran for the thread (`title`,
+    /// `description`, ...: [`UsageKind::is_small_job`]), whose `task` is the job's own id and whose
+    /// `agent` is the orchestrator's. Only the core writes it ([`Input::UtilityUsage`]); an agent's
+    /// total names none, and is of the kind its path says. Omitted for an agent's total and in
+    /// every log written before the member existed; a word this build does not know reads as none.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient_work_kind"
+    )]
+    pub kind: Option<UsageKind>,
+}
+
+/// Reads the `kind` of a total: a word this build does not know is none, never a log that cannot
+/// be read.
+fn lenient_work_kind<'de, D>(deserializer: D) -> Result<Option<UsageKind>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let word = Option::<String>::deserialize(deserializer)?;
+    Ok(word.as_deref().and_then(UsageKind::from_word))
 }
 
 fn counted_by_default() -> bool {
@@ -716,9 +762,51 @@ pub(crate) fn record_usage(
                 sandbox: sandbox.cloned(),
                 counted,
                 client_kind,
+                kind: None,
             })
         }
     };
+    (state, vec![append(actor, body)])
+}
+
+/// What the orchestrator calls its own small jobs in the ledger (`agent` of their totals): the
+/// actor of every event it writes itself.
+pub const SMALL_JOB_AGENT: &str = "orchestrator";
+
+/// The `model_usage_total` of a **small job** of the thread (`Input::UtilityUsage`): the tokens a
+/// model call of the orchestrator's own spent for the person (a title, a description), under the
+/// job's own id `task`. Valid in every state: tokens spent are spent, and nothing moves. Dropped,
+/// logging nothing, for a `kind` that is not a small job, an id or counts that fail the door again,
+/// or no counts at all. Never fails and never panics.
+pub(crate) fn record_small_job(
+    state: ThreadState,
+    job: &Job,
+    kind: UsageKind,
+    task: &str,
+    totals: &[ModelTokens],
+) -> (ThreadState, Vec<Command>) {
+    let door = UsageTotals {
+        task: task.to_owned(),
+        totals: totals.to_vec(),
+        sandbox: None,
+        sandbox_rejected: None,
+    };
+    if !kind.is_small_job() || totals.is_empty() || door.check().is_err() {
+        return (state, Vec::new());
+    }
+    let actor = Actor::system();
+    let body = EventBody::ModelUsageTotal(ModelUsageTotalData {
+        job: job.number,
+        agent: SMALL_JOB_AGENT.to_owned(),
+        task: task.to_owned(),
+        path: Vec::new(),
+        totals: totals.to_vec(),
+        sandbox: None,
+        counted: true,
+        // the small job is the thread's, never an edge client's request
+        client_kind: None,
+        kind: Some(kind),
+    });
     (state, vec![append(actor, body)])
 }
 
@@ -1262,6 +1350,7 @@ mod tests {
     #[test]
     fn an_event_with_a_sandbox_reads_back_the_shape_it_was_written_in() {
         let data = ModelUsageTotalData {
+            kind: None,
             client_kind: None,
             job: 1,
             agent: "coder".into(),
@@ -1292,6 +1381,7 @@ mod tests {
         );
         // and without one, the member is not written at all
         let bare = ModelUsageTotalData {
+            kind: None,
             sandbox: None,
             ..data
         };

@@ -27,6 +27,10 @@ impl ModelFixture for Scripted {
         self.0.then_answer(text);
     }
 
+    fn will_answer_spending(&self, text: &str, input: u64, output: u64) {
+        self.0.then_answer_spending(text, input, output);
+    }
+
     fn will_be_unreachable(&self) {
         self.0.then(ModelStep::Unreachable);
     }

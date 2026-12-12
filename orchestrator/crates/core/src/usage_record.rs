@@ -268,13 +268,14 @@ pub enum UsageKind {
     SubAgent,
     /// An agent a person mentioned and the thread's agent asked (ADR 0026).
     AskedAgent,
-    /// The model call that titles a thread (ADR 0035). **Reserved** for the slice that counts it.
+    /// The model call that titles a thread (ADR 0035): a small job, counted for the thread's owner.
     Title,
-    /// The model call that describes a thread (ADR 0035). **Reserved** for the slice that counts it.
+    /// The model call that describes a thread (ADR 0035): a small job, counted for the thread's
+    /// owner.
     Description,
-    /// An embedding. **Reserved**.
+    /// An embedding. **Reserved**: nothing in the orchestrator embeds yet.
     Embedding,
-    /// A memory refinement. **Reserved**.
+    /// A memory refinement. **Reserved**: the orchestrator has none yet.
     MemoryRefinement,
     /// Speech. **Reserved**.
     Speech,
@@ -304,6 +305,20 @@ impl UsageKind {
             UsageKind::Embedding => "embedding",
             UsageKind::MemoryRefinement => "memory_refinement",
             UsageKind::Speech => "speech",
+        }
+    }
+
+    /// Whether the kind is a **small job**: a model call the orchestrator makes for the person's
+    /// thread, written as a total of its own under the job's id (`Input::UtilityUsage`), and not
+    /// the usage of an agent's task.
+    pub const fn is_small_job(self) -> bool {
+        match self {
+            UsageKind::Agent | UsageKind::SubAgent | UsageKind::AskedAgent => false,
+            UsageKind::Title
+            | UsageKind::Description
+            | UsageKind::Embedding
+            | UsageKind::MemoryRefinement
+            | UsageKind::Speech => true,
         }
     }
 
@@ -421,7 +436,7 @@ pub enum UsageWhat {
 /// What `event`, an event of a thread of `owner`, changes in the ledger: `None` for every event that
 /// is not a usage event.
 pub fn usage_change(owner: &UserId, event: &Event) -> Option<UsageChange> {
-    let (agent, task, path, client, what) = match &event.body {
+    let (agent, task, path, client, what, small_job) = match &event.body {
         // a round the thread only follows: its parent's totals hold the tokens (ADR 0072)
         EventBody::ModelUsage(d) if !d.counted => return None,
         EventBody::ModelUsageTotal(d) if !d.counted => return None,
@@ -435,6 +450,7 @@ pub fn usage_change(owner: &UserId, event: &Event) -> Option<UsageChange> {
                 model: d.model.clone(),
                 tokens: d.tokens,
             }),
+            None,
         ),
         EventBody::ModelUsageTotal(d) => (
             &d.agent,
@@ -445,6 +461,7 @@ pub fn usage_change(owner: &UserId, event: &Event) -> Option<UsageChange> {
                 tokens: d.totals.clone(),
                 sandbox: d.sandbox.clone(),
             },
+            d.kind.filter(|kind| kind.is_small_job()),
         ),
         _ => return None,
     };
@@ -460,11 +477,14 @@ pub fn usage_change(owner: &UserId, event: &Event) -> Option<UsageChange> {
         day: UsageDay::of(event.at),
         // only an asked agent's task is a kind of its own: a task's total covers its sub-agents and
         // replaces its calls, so a call under a sub-agent's step is the agent's own row's
-        kind: if path.first().is_some_and(|step| step.starts_with("ask-")) {
-            UsageKind::AskedAgent
-        } else {
-            UsageKind::Agent
-        },
+        // a small job names its own kind (a title, a description); the others are the agent's
+        kind: small_job.unwrap_or_else(|| {
+            if path.first().is_some_and(|step| step.starts_with("ask-")) {
+                UsageKind::AskedAgent
+            } else {
+                UsageKind::Agent
+            }
+        }),
         what,
         client,
     })

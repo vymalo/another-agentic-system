@@ -69,6 +69,7 @@ fn total(seq: i64, time: &str, agent: &str, task: &str, path: &[&str]) -> Event 
         at: at(time),
         actor: Actor::agent(&AgentId::new(agent), None),
         body: EventBody::ModelUsageTotal(ModelUsageTotalData {
+            kind: None,
             client_kind: None,
             job: 1,
             agent: agent.into(),

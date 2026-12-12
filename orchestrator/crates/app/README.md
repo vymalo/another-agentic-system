@@ -39,6 +39,8 @@ A thread's title, description and suggestions are asked of the model with the si
 (`App::post_message` and `stop_and_send` take it as a trailing `Option<SignedPrompt>`). A thread with none makes no call
 (one debug line, no value); an expired prompt is skipped silently and a refused one logs one warning (ADR 0123).
 
+**Small jobs count for the person (ADR 0065, amended 2026-12-12).** The title and description calls ask the model through `ChatModel::answer` and sum the tokens of every answer that came back (`Meter`). Before the job's own commit, `Dispatcher::count_small_job` applies one `Input::UtilityUsage` of the kind `title` or `description` under the job's id `<kind>:<outbox row id>` and the key `usage:<kind>:<outbox row id>`. The ledger then holds a row of its own, of that kind, for the thread's owner. A job is counted once, a failed call counts nothing, a declined answer still counts, and a model that reports no tokens writes nothing. Suggestions are not counted: they are not a kind of the ledger's set. A crash between the usage commit and the job's commit leaves the tokens counted and the retried row's second call uncounted: the count errs low. `tests/small_jobs_usage.rs` holds it.
+
 ## A person's files
 
 `App::store_person_file`, `read_person_file`, `delete_person_file` and `delete_person_files` serve `/api/files/...` (ADR 0128,

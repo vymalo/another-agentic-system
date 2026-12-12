@@ -3650,6 +3650,7 @@ async fn migration_0020_upgrades_a_database_that_holds_a_log() {
         counted: true,
     }));
     let totals = EventBody::ModelUsageTotal(orch_core::ModelUsageTotalData {
+        kind: None,
         client_kind: None,
         job: 1,
         agent: "coder".into(),

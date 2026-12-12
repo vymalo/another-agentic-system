@@ -14,7 +14,7 @@ use orch_core::{
     AskStartedData, Caller, DescribedBy, ErrorData, Event, EventBody, ModelTokens, ModelUsageData,
     ModelUsageTotalData, SandboxEntry, SandboxEnvironment, SandboxUsage, StepKind, StepPhase,
     StepState, ThreadDescribedData, ThreadState, ThreadStateData, ThreadTitledData, Timestamp,
-    TitledBy, TokenCounts, UserId, UserMessageData,
+    TitledBy, TokenCounts, UsageKind, UserId, UserMessageData,
 };
 use serde_json::{Value, json};
 use support::log::{meta, thread_id};
@@ -99,6 +99,7 @@ fn total(seq: i64, task: &str, path: &[&str], input: u64, output: u64) -> Event 
         seq,
         plain(),
         EventBody::ModelUsageTotal(ModelUsageTotalData {
+            kind: None,
             client_kind: None,
             job: 1,
             agent: "plain".into(),
@@ -588,4 +589,62 @@ fn the_jobs_run_keeps_its_usage_when_a_description_and_a_title_land_after_it() {
             .collect();
         assert_eq!(said, live_said, "from cursor {cursor}");
     }
+}
+
+/// The small job of the orchestrator's own (a title, a description): one `model_usage_total` of kind
+/// `kind` under the job's own id.
+fn small_job(seq: i64, kind: UsageKind, task: &str, input: u64, output: u64) -> Event {
+    ev(
+        seq,
+        Actor::system(),
+        EventBody::ModelUsageTotal(ModelUsageTotalData {
+            kind: Some(kind),
+            client_kind: None,
+            job: 1,
+            agent: "orchestrator".into(),
+            task: task.into(),
+            path: vec![],
+            totals: vec![ModelTokens {
+                provider: None,
+                model: "small".into(),
+                tokens: counts(input, output),
+            }],
+            sandbox: None,
+            counted: true,
+        }),
+    )
+}
+
+#[test]
+fn a_small_job_is_the_ledgers_and_not_the_agents_run_usage() {
+    // the title lands while the run is open: the run's usage and the customs are the agent's alone
+    let with = vec![
+        user(1, "go"),
+        status(2, AgentStatus::Working, None),
+        call(3, "t1", "c1", &[], 100, 10),
+        small_job(4, UsageKind::Title, "title:r1", 7_000, 70),
+        total(5, "t1", &[], 300, 30),
+        small_job(6, UsageKind::Description, "description:r2", 9_000, 90),
+        status(7, AgentStatus::Completed, None),
+        thread(8, ThreadState::Done),
+        small_job(9, UsageKind::Description, "description:r3", 9_000, 90),
+    ];
+    let frames = project(&with);
+    let got = lines(&frames);
+    assert!(
+        got.contains(&"RUN_FINISHED run-1 success usage=[m:300/30]  id:8".to_owned()),
+        "{got:#?}"
+    );
+    assert_eq!(customs(&frames, "vymalo.usage_total").len(), 1, "{got:#?}");
+    assert!(
+        got.iter().all(|l| !l.contains("orchestrator")),
+        "no frame names the orchestrator's small job: {got:#?}"
+    );
+    // and the log without them is projected to the same frames, the ids of the others unchanged
+    let without: Vec<Event> = with
+        .iter()
+        .filter(|e| !matches!(&e.body, EventBody::ModelUsageTotal(d) if d.kind.is_some()))
+        .cloned()
+        .collect();
+    assert_eq!(lines(&project(&without)), got);
 }

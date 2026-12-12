@@ -10,6 +10,8 @@ testkit and in-memory implementations.
 `ChatRequest` carries the person's `SignedPrompt` (envelope and binding) and no run id; `ModelError` has `PromptExpired` and
 `PromptInvalid` for the gateway's two 403 refusals (ADR 0123).
 
+**`ChatModel::answer` and `ChatAnswer` (ADR 0065, amended 2026-12-12, additive).** `answer` returns the text with the tokens the endpoint said the call spent (`ChatAnswer { text, tokens: Option<TokenCounts> }`), for the person's usage. It is **provided**: the default is `complete` with no tokens, so an implementer outside this workspace keeps compiling and counts nothing. `orch-model-openai` overrides it. A count the endpoint did not give is never made up. `ScriptedModel` gains `then_answer_spending(text, input, output)` and `ModelStep::Counted` (a new variant: a `match` on `ModelStep` needs it). `ModelFixture` (the `ChatModel` testkit) has a new required method `will_answer_spending` and two cases, `the_answer_says_the_tokens_the_endpoint_said` and `an_answer_without_tokens_has_none`. The usage-ledger testkit has a new case, `small_jobs_are_rows_of_their_own_for_the_threads_owner`.
+
 
 The **ports** of the ports-and-adapters split
 ([ADR 0009](../../../docs/architecture/09-architecture-decisions.md),

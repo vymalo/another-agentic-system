@@ -35,9 +35,9 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use orch_core::BoxError;
+use orch_core::{BoxError, TokenCounts};
 use orch_leaf::{CALL_TTL, STREAM_HEADER, SignError, Signing, sign_call};
-use orch_ports::{ChatModel, ChatRequest, ModelError};
+use orch_ports::{ChatAnswer, ChatModel, ChatRequest, ModelError};
 use reqwest::StatusCode;
 use reqwest::header::{CONTENT_TYPE, HeaderName, HeaderValue, RETRY_AFTER};
 use serde::{Deserialize, Serialize};
@@ -240,6 +240,56 @@ struct WireReasoning {
 struct WireResponse {
     #[serde(default)]
     output: Vec<WireItem>,
+    /// What the call spent, when the endpoint says. Read leniently: a member of the wrong shape is
+    /// no usage, never a refused answer.
+    #[serde(default, deserialize_with = "lenient_usage")]
+    usage: Option<WireUsage>,
+}
+
+#[derive(Deserialize)]
+struct WireUsage {
+    input_tokens: u64,
+    output_tokens: u64,
+    total_tokens: Option<u64>,
+    input_tokens_details: Option<WireInputDetails>,
+    output_tokens_details: Option<WireOutputDetails>,
+}
+
+#[derive(Deserialize)]
+struct WireInputDetails {
+    cached_tokens: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct WireOutputDetails {
+    reasoning_tokens: Option<u64>,
+}
+
+/// A `usage` member of any shape reads: the one that fits is kept, anything else is none.
+fn lenient_usage<'de, D>(deserializer: D) -> Result<Option<WireUsage>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(value.and_then(|v| serde_json::from_value(v).ok()))
+}
+
+impl WireUsage {
+    /// The counts, when they pass the door (`total_tokens` the sum, no count past 2^53 - 1): the
+    /// endpoint's mistake is no number in a person's usage.
+    fn counts(self) -> Option<TokenCounts> {
+        let counts = TokenCounts {
+            input_tokens: self.input_tokens,
+            output_tokens: self.output_tokens,
+            total_tokens: self
+                .total_tokens
+                .unwrap_or_else(|| self.input_tokens.saturating_add(self.output_tokens)),
+            reasoning_tokens: self.output_tokens_details.and_then(|d| d.reasoning_tokens),
+            cached_input_tokens: self.input_tokens_details.and_then(|d| d.cached_tokens),
+            cache_write_input_tokens: None,
+        };
+        counts.check().ok().map(|()| counts)
+    }
 }
 
 #[derive(Deserialize)]
@@ -341,19 +391,23 @@ async fn read_body(mut response: reqwest::Response) -> Result<Vec<u8>, ModelErro
 
 impl ChatModel for OpenAiChat {
     async fn complete(&self, request: &ChatRequest) -> Result<String, ModelError> {
+        self.answer(request).await.map(|answer| answer.text)
+    }
+
+    async fn answer(&self, request: &ChatRequest) -> Result<ChatAnswer, ModelError> {
         let Some(endpoint) = self.endpoints.get(&request.endpoint) else {
             return Err(ModelError::NotConfigured);
         };
-        endpoint.complete(request, self.signing.as_ref()).await
+        endpoint.answer(request, self.signing.as_ref()).await
     }
 }
 
 impl Endpoint {
-    async fn complete(
+    async fn answer(
         &self,
         request: &ChatRequest,
         signing: Option<&Signing>,
-    ) -> Result<String, ModelError> {
+    ) -> Result<ChatAnswer, ModelError> {
         // No signed prompt, no call: the endpoint would refuse it, and nothing is held that could
         // stand in for it (ADR 0123).
         let Some(signed) = request.signed_prompt.as_ref() else {
@@ -447,6 +501,7 @@ impl Endpoint {
         }
         let parsed: WireResponse = serde_json::from_slice(&bytes)
             .map_err(|_| ModelError::protocol("the model's answer is not a Responses answer"))?;
+        let tokens = parsed.usage.and_then(WireUsage::counts);
         let text: String = parsed
             .output
             .into_iter()
@@ -458,6 +513,6 @@ impl Endpoint {
         if text.is_empty() {
             return Err(ModelError::protocol("the model's answer has no text"));
         }
-        Ok(text)
+        Ok(ChatAnswer { text, tokens })
     }
 }

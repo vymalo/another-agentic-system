@@ -469,6 +469,7 @@ fn carrying(mut input: Input, catalog: &mut Option<UiCatalogData>) -> Input {
         | Input::AskFinished { .. }
         | Input::AskFailed { .. }
         | Input::AskUsage { .. }
+        | Input::UtilityUsage { .. }
         | Input::ChildSession { .. }
         | Input::ChildSessionSaid(_)
         | Input::RoundStarted { .. }
@@ -564,6 +565,7 @@ fn key_of(thread: ThreadId, input: &Input) -> Option<String> {
         | Input::AskFinished { .. }
         | Input::AskFailed { .. }
         | Input::AskUsage { .. }
+        | Input::UtilityUsage { .. }
         | Input::ChildSession { .. }
         | Input::ChildSessionSaid(_)
         | Input::RoundStarted { .. }

@@ -977,6 +977,11 @@ impl Projector {
                 self.on_model_usage(event, d, &mut out);
                 self.pending_error = pending_error;
             }
+            // a small job of the orchestrator's own (a title, a description) is the person's usage
+            // in the ledger (ADR 0065), not the agent's: the run and its usage are the agent's alone
+            EventBody::ModelUsageTotal(d) if d.kind.is_some() => {
+                self.pending_error = pending_error;
+            }
             EventBody::ModelUsageTotal(d) => {
                 self.on_model_usage_total(event, d, &mut out);
                 self.pending_error = pending_error;

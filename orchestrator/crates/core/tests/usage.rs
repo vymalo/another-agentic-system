@@ -264,6 +264,7 @@ fn totals_are_a_model_usage_total_and_are_never_capped() {
     assert_eq!(
         bodies(&cmds),
         vec![&EventBody::ModelUsageTotal(ModelUsageTotalData {
+            kind: None,
             client_kind: None,
             job: 1,
             agent: "coder".into(),

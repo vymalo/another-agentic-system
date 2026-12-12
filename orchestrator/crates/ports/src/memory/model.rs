@@ -5,13 +5,17 @@ use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::{ChatModel, ChatRequest, ModelError};
+use orch_core::TokenCounts;
+
+use crate::{ChatAnswer, ChatModel, ChatRequest, ModelError};
 
 /// What the scripted model does with the next question.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModelStep {
     /// Answer with this text.
     Answer(String),
+    /// Answer with this text and say the call spent these tokens.
+    Counted(String, TokenCounts),
     /// Fail as an unreachable endpoint does (transient).
     Unreachable,
     /// Fail as a rate limited one does.
@@ -88,6 +92,20 @@ impl ScriptedModel {
         self.then(ModelStep::Answer(text.to_owned()))
     }
 
+    /// The next question is answered with `text`, and the answer says the call spent `input`
+    /// tokens in and `output` out.
+    pub fn then_answer_spending(&self, text: &str, input: u64, output: u64) -> &Self {
+        self.then(ModelStep::Counted(
+            text.to_owned(),
+            TokenCounts {
+                input_tokens: input,
+                output_tokens: output,
+                total_tokens: input + output,
+                ..TokenCounts::default()
+            },
+        ))
+    }
+
     /// Every question the model was asked, oldest first.
     pub fn calls(&self) -> Vec<ChatRequest> {
         self.inner.with(|state| state.calls.clone())
@@ -96,6 +114,10 @@ impl ScriptedModel {
 
 impl ChatModel for ScriptedModel {
     async fn complete(&self, request: &ChatRequest) -> Result<String, ModelError> {
+        self.answer(request).await.map(|answer| answer.text)
+    }
+
+    async fn answer(&self, request: &ChatRequest) -> Result<ChatAnswer, ModelError> {
         let step = self.inner.with(|inner| {
             if inner
                 .endpoints
@@ -111,7 +133,11 @@ impl ChatModel for ScriptedModel {
                 .unwrap_or_else(|| inner.otherwise.clone()))
         })?;
         match step {
-            ModelStep::Answer(text) => Ok(text),
+            ModelStep::Answer(text) => Ok(ChatAnswer::without_tokens(text)),
+            ModelStep::Counted(text, tokens) => Ok(ChatAnswer {
+                text,
+                tokens: Some(tokens),
+            }),
             ModelStep::Unreachable => Err(ModelError::unreachable("scripted outage")),
             ModelStep::RateLimited => Err(ModelError::RateLimited {
                 retry_after: Some(Duration::from_secs(1)),

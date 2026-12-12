@@ -183,5 +183,6 @@ These sections are on pages of their own:
 
 - [5. The sandbox](usage-v1/5-the-sandbox.md#5-the-sandbox)
 - [6. What the orchestrator does](usage-v1/5-the-sandbox.md#6-what-the-orchestrator-does)
+- [Small jobs: titles and descriptions in a person's usage](usage-v1/7-small-jobs.md)
 - [Verified and unverified (2026-10-27, `sandbox`)](usage-v1/5-the-sandbox.md#verified-and-unverified-2026-10-27-sandbox)
 - [Verified and unverified (2026-10-08)](usage-v1/5-the-sandbox.md#verified-and-unverified-2026-10-08)

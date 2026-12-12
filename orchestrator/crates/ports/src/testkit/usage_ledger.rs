@@ -136,6 +136,7 @@ fn total_at(
         at: when,
         actor: Actor::agent(&AgentId::new(agent), None),
         body: EventBody::ModelUsageTotal(ModelUsageTotalData {
+            kind: None,
             client_kind: None,
             job: 1,
             agent: agent.into(),
@@ -531,6 +532,154 @@ pub async fn a_row_is_counted_on_a_day_and_has_a_kind<S: LogAndLedger>(store: S)
         ]
     );
     assert!(rows.iter().all(|r| r.day.month() == r.month));
+}
+
+/// One small job of the orchestrator's own (a title, a description): a `model_usage_total` that names
+/// its `kind` of work, of the agent `orchestrator`, under the job's id.
+fn small_job_at(
+    when: Timestamp,
+    kind: UsageKind,
+    task: &str,
+    totals: Vec<ModelTokens>,
+) -> NewEvent {
+    NewEvent {
+        at: when,
+        actor: Actor::system(),
+        body: EventBody::ModelUsageTotal(ModelUsageTotalData {
+            kind: Some(kind),
+            client_kind: None,
+            job: 1,
+            agent: "orchestrator".into(),
+            task: task.into(),
+            path: Vec::new(),
+            totals,
+            sandbox: None,
+            counted: true,
+        }),
+        idempotency_key: Some(format!("usage:{task}")),
+    }
+}
+
+/// The small jobs of a person's thread are rows of their own, of their own kind, in the usage of the
+/// thread's owner and no one else's (ADR 0065, amended 2026-12-12): a title and a description beside
+/// the agent's task, a job that is written again is counted once, another person's jobs are apart,
+/// and every cut of the month adds up to the month with them in it.
+pub async fn small_jobs_are_rows_of_their_own_for_the_threads_owner<S: LogAndLedger>(store: S) {
+    let v = open(&store, &alice(), 1).await;
+    let other = open(&store, &bob(), 2).await;
+    let v = append(
+        &store,
+        1,
+        v,
+        vec![
+            call_at(at(0), "coder", "t1", "c1", counts(1000, 100)),
+            small_job_at(at(1), UsageKind::Title, "title:r1", vec![glm(120, 8)]),
+            small_job_at(
+                at(2),
+                UsageKind::Description,
+                "description:r2",
+                vec![glm(900, 40)],
+            ),
+        ],
+    )
+    .await;
+    // the same job written again under its key, as a retry writes it, is a duplicate: nothing is written
+    let retry = commit(vec![small_job_at(
+        at(3),
+        UsageKind::Title,
+        "title:r1",
+        vec![glm(120, 8)],
+    )]);
+    assert!(matches!(
+        store.commit(thread_id(1), v, retry).await.unwrap(),
+        CommitOutcome::Duplicate
+    ));
+    // and written again under another key, its total replaces itself: the job still counts once
+    let mut again = small_job_at(at(3), UsageKind::Title, "title:r1", vec![glm(120, 8)]);
+    again.idempotency_key = None;
+    append(&store, 1, v, vec![again]).await;
+    append(
+        &store,
+        2,
+        other,
+        vec![small_job_at(
+            at(1),
+            UsageKind::Title,
+            "title:r9",
+            vec![glm(7, 1)],
+        )],
+    )
+    .await;
+
+    let rows = store.thread_rows(&alice(), thread_id(1)).await.unwrap();
+    let seen: Vec<(String, String, UsageKind, u64)> = rows
+        .iter()
+        .map(|r| {
+            (
+                r.key.agent.clone(),
+                r.key.task.clone(),
+                r.kind,
+                r.tokens[0].tokens.total_tokens,
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("coder", "t1", UsageKind::Agent, 1100),
+            (
+                "orchestrator",
+                "description:r2",
+                UsageKind::Description,
+                940
+            ),
+            ("orchestrator", "title:r1", UsageKind::Title, 128),
+        ]
+        .map(|(agent, task, kind, total)| (agent.to_owned(), task.to_owned(), kind, total))
+    );
+    // the month holds the three tasks of the owner, and not the other person's title
+    let jan_month = jan();
+    assert_eq!(month_of(&store, &alice(), jan_month).await.tasks, 3);
+    assert_eq!(month_of(&store, &bob(), jan_month).await.tasks, 1);
+    let kinds = store
+        .breakdown(&alice(), jan_month, UsageBy::Kind, 50)
+        .await
+        .unwrap();
+    let by_kind: Vec<(UsageGroupKey, u64)> = kinds
+        .groups
+        .iter()
+        .map(|g| (g.key.clone(), g.tokens.total_tokens))
+        .collect();
+    assert_eq!(
+        by_kind,
+        [
+            (UsageGroupKey::Kind(UsageKind::Agent), 1100),
+            (UsageGroupKey::Kind(UsageKind::Title), 128),
+            (UsageGroupKey::Kind(UsageKind::Description), 940),
+        ]
+    );
+    // every cut adds up to the month, the small jobs in it
+    for by in [
+        UsageBy::Day,
+        UsageBy::Kind,
+        UsageBy::Conversation,
+        UsageBy::Agent,
+    ] {
+        let cut = store.breakdown(&alice(), jan_month, by, 50).await.unwrap();
+        let sum: u64 = cut.groups.iter().map(|g| g.tokens.total_tokens).sum();
+        assert_eq!(sum, 1100 + 128 + 940, "{by:?}");
+    }
+    let by_agent = store
+        .breakdown(&alice(), jan_month, UsageBy::Agent, 50)
+        .await
+        .unwrap();
+    assert!(
+        by_agent
+            .groups
+            .iter()
+            .any(|g| g.key == UsageGroupKey::Agent("orchestrator".to_owned()) && g.tasks == 2),
+        "the orchestrator's own jobs are a line of their own: {by_agent:?}"
+    );
 }
 
 /// One thread of three tasks over two days, an erased thread, and another person's usage: every cut of

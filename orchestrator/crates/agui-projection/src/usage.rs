@@ -249,6 +249,7 @@ mod tests {
 
     fn total(task: &str, entries: &[(&str, u64, u64)], path: &[&str]) -> ModelUsageTotalData {
         ModelUsageTotalData {
+            kind: None,
             client_kind: None,
             job: 1,
             agent: "coder".into(),

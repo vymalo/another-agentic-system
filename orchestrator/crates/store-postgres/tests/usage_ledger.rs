@@ -105,6 +105,7 @@ fn total(task: &str, totals: Vec<ModelTokens>, sandbox: Option<SandboxUsage>) ->
         at: t0(),
         actor: Actor::agent(&AgentId::new("coder"), None),
         body: EventBody::ModelUsageTotal(ModelUsageTotalData {
+            kind: None,
             client_kind: None,
             job: 1,
             agent: "coder".into(),

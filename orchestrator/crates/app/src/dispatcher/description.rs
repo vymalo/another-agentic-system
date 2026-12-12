@@ -26,13 +26,14 @@
 //! * **Every write is fenced** with the row's claim: a worker that lost it writes nothing.
 
 use orch_core::{
-    DescriptionSource, Event, Input, TaskKind, TaskPrompt, check_task_language, clean_description,
-    messages_since_description, task_prompt,
+    DescriptionSource, Event, Input, TaskKind, TaskPrompt, UsageKind, check_task_language,
+    clean_description, messages_since_description, task_prompt,
 };
 use orch_ports::{
     ChatRequest, OutboxFinal, OutboxItem, OutboxPayload, Ports, RunBindings, ThreadStore,
 };
 
+use super::utility::Meter;
 use super::{DispatchError, Dispatcher, Done};
 use crate::{AppError, ApplyOutcome, LateSource, TaskSettings};
 
@@ -67,6 +68,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         if thread.job.description.source() == DescriptionSource::User {
             return self.finish(&row, OutboxFinal::Skipped).await;
         }
+        let mut meter = Meter::default();
         let input = match self.app.task(TaskKind::Description) {
             // descriptions were switched off since the row was written
             None => Input::DescriptionDeclined { job },
@@ -83,7 +85,13 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     Input::DescriptionDeclined { job }
                 } else {
                     match self
-                        .description_in_language(&row, task, &events, thread.description.as_deref())
+                        .description_in_language(
+                            &row,
+                            task,
+                            &events,
+                            thread.description.as_deref(),
+                            &mut meter,
+                        )
                         .await?
                     {
                         Some(description) => Input::Described { job, description },
@@ -92,6 +100,9 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 }
             }
         };
+        // what the model calls cost is the person's usage, whatever the answer came to
+        self.count_small_job(&row, UsageKind::Description, meter)
+            .await?;
         let lease = self.lease(&row);
         match self
             .app
@@ -155,6 +166,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         task: &TaskSettings,
         events: &[Event],
         previous: Option<&str>,
+        meter: &mut Meter,
     ) -> Result<Option<String>, DispatchError> {
         let spec = |retry| TaskPrompt {
             kind: TaskKind::Description,
@@ -164,7 +176,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             retry,
         };
         let Some(description) = self
-            .description_from(row, task, events, spec(false))
+            .description_from(row, task, events, spec(false), meter)
             .await?
         else {
             return Ok(None);
@@ -177,7 +189,10 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             script = ?wrong.script,
             "the description is in a script the language rule does not allow; asking once more"
         );
-        let Some(description) = self.description_from(row, task, events, spec(true)).await? else {
+        let Some(description) = self
+            .description_from(row, task, events, spec(true), meter)
+            .await?
+        else {
             return Ok(None);
         };
         if let Err(wrong) = check_task_language(task.language, events, &description) {
@@ -199,6 +214,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         task: &TaskSettings,
         events: &[Event],
         spec: TaskPrompt<'_>,
+        meter: &mut Meter,
     ) -> Result<Option<String>, DispatchError> {
         let (system, user) = task_prompt(&spec, events);
         let request = ChatRequest {
@@ -216,6 +232,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 task,
                 &request,
                 "the model could not describe the thread",
+                meter,
             )
             .await?;
         let description = text.and_then(|text| clean_description(&text, task.max_chars));

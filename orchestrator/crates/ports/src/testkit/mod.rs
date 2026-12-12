@@ -273,6 +273,7 @@ macro_rules! chat_model_conformance {
             a_refused_credential_is_unauthenticated the_credential_is_never_in_an_error
             an_expired_prompt_is_its_own_error an_invalid_prompt_is_its_own_error
             an_unknown_endpoint_is_not_configured
+            the_answer_says_the_tokens_the_endpoint_said an_answer_without_tokens_has_none
         );
     };
     (@cases $make:path; $($case:ident)*) => {
@@ -596,6 +597,7 @@ macro_rules! usage_ledger_conformance {
             a_month_sums_the_threads_and_models_of_a_person
             the_month_is_the_utc_month_of_the_latest_event_that_changed_the_row
             a_row_is_counted_on_a_day_and_has_a_kind
+            small_jobs_are_rows_of_their_own_for_the_threads_owner
             a_breakdown_cuts_the_month_four_ways_and_each_cut_adds_up_to_the_month
             a_breakdown_stops_at_its_limit_and_says_there_is_more
             people_are_kept_apart a_refused_commit_counts_nothing
