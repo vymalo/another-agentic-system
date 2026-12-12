@@ -36,8 +36,8 @@ and `tests/verifier.rs` hold it.
 ## Retention
 
 `AppConfig::retention` (`RetentionSettings`, ADR 0094) holds the ages of the classes other than threads: `inbox_days`,
-`agent_journal_days`, `orphan_files_days` and `files_days` (`None` is `forever`, the default is 90 days) and the `sweep_interval`
-between passes. `App` implements `orch_workers::InboxSweep` with `inbox_days`. The tests are `tests/inbox_retention.rs`, which
+`agent_journal_days`, `orphan_files_days` and `files_days`. `None` is `forever`, and the default is 90 days. It also holds the
+`sweep_interval` between passes. `App` implements `orch_workers::InboxSweep` with `inbox_days`. The tests are `tests/inbox_retention.rs`, which
 runs the sweep over the memory store with a held clock; the thread sweep is in `tests/thread_retention.rs`.
 
 ## Utility calls

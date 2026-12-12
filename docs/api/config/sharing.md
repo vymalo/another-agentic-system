@@ -44,8 +44,8 @@ again at the next pass. The section is optional and **an absent section changes 
 default below: 90 days are kept. The file is read once at startup, so a change is a restart.
 
 The other keys are the classes of [ADR 0094](../../architecture/09-architecture-decisions.md), one key each. The owner decided on
-2026-11-24 that every class has an open-source default of 90 days. An age is a whole number of days from 1 to 36500, or the word
-`forever`, which is the only way to keep a class for ever. `0`, a negative number, a decimal, a quoted number and any other word are
+2026-11-24 that every class has an open-source default of 90 days. An age is a whole number of days from 1 to 36500. The word
+`forever` keeps a class for ever, and nothing else does. `0`, a negative number, a decimal, a quoted number and any other word are
 refused at startup (exit 78), naming the key and quoting nothing. A deployment that sets nothing loses its finished inbox rows after 90
 days, where today they are kept for ever.
 
@@ -60,7 +60,7 @@ days, where today they are kept for ever.
 
 The inbox sweep cuts at now less the age and removes only finished rows last changed before the cut. A redelivery whose row is still
 there is a duplicate; one whose row has gone is a new message. That is why the age has a floor. The built-in floor is 7 days for both
-senders, a deliberately safe bound: the redelivery window of GitHub is not verified yet, and the one of a CI system is its own.
+senders. It is a deliberately safe bound. The redelivery window of GitHub is not verified yet, and the one of a CI system is its own.
 A sweep logs one line with two counts when it removed anything, and no row, key or person.
 
 ### `usage`
