@@ -31,6 +31,28 @@ const SESSION_KINDS: readonly string[] = [
 const isSessionKind = (kind: string): boolean => SESSION_KINDS.includes(kind);
 export type Frame = { id?: number; event: Ev };
 
+/** The eight kinds of a team's log (ADR 0074) that say no frame yet: the hand-off's two are the projection's. */
+const TEAM_QUIET: ReadonlySet<string> = new Set([
+  "team_formed",
+  "team_member_added",
+  "team_member_removed",
+  "turn_started",
+  "turn_finished",
+  "fan_in",
+  "team_capped",
+  "team_checkpoint",
+]);
+
+/** What a hand-off's card says, as the last event left it. */
+type HandoffCard = {
+  proposal: number;
+  from: string;
+  to: string[];
+  note?: string;
+  autoAfter?: number;
+  expiresAfter?: number;
+};
+
 /** The verification gate a thread's job runs under (ADR 0018): `require` is in the order of the sources. */
 export type GateInfo = {
   require: CheckSource[];
@@ -427,7 +449,13 @@ export class Projector {
     message?: string;
     sub: string;
     questions?: QuestionSet;
+    /** A hand-off's interrupt (ADR 0074): answered by `decideHandoff`, so it has no questions and no schema. */
+    handoff?: true;
   } | null = null;
+  /** The team's hand-off that waits for the person (ADR 0074): what its card said last. */
+  private handoff: HandoffCard | null = null;
+  /** How many `handoff_proposed` events the log has had: the number of a proposal written before numbers. */
+  private handoffsSeen = 0;
   private failure: { message: string; code: string } | null = null;
   private lastWasError = false;
   private openText: { id: string; said: string } | null = null;
@@ -1090,6 +1118,83 @@ export class Projector {
     }
   }
 
+  /**
+   * A team's hand-off waits for the person (ADR 0074, `vymalo.handoff`): its card, `state: "pending"`, and the interrupt the run
+   * ends in, with reason `handoff` and the core's words (member names, never the note, which is the member's text).
+   */
+  private onHandoffProposed(e: Event, out: Ev[]) {
+    this.handoffsSeen += 1;
+    const opened = this.ensureRun(e, out);
+    const d = e.data as unknown as Record<string, unknown>;
+    const proposal =
+      typeof d.proposal === "number" && d.proposal > 0 ? d.proposal : this.handoffsSeen;
+    const to = Array.isArray(d.to) ? (d.to as string[]) : [];
+    const open: HandoffCard = {
+      proposal,
+      from: String(d.from),
+      to,
+      ...(typeof d.note === "string" ? { note: d.note } : {}),
+      ...(typeof d.autoAfter === "number" ? { autoAfter: d.autoAfter } : {}),
+      ...(typeof d.expiresAfter === "number" ? { expiresAfter: d.expiresAfter } : {}),
+    };
+    out.push(this.handoffCard(open, "pending", e));
+    this.interrupt = {
+      id: `int-${e.seq}`,
+      reason: "handoff",
+      message: `@${open.from} hands off to ${to.map((n) => `@${n}`).join(", ")}`,
+      sub: "",
+      handoff: true,
+    };
+    this.handoff = open;
+    if (opened) this.settle(out);
+  }
+
+  /** The hand-off that waited was answered, by the person or a timer: the same card again, and the interrupt gone. */
+  private onHandoffDecided(e: Event, out: Ev[]) {
+    const open = this.handoff;
+    if (!open) return;
+    this.handoff = null;
+    if (this.interrupt?.reason === "handoff") this.interrupt = null;
+    // the thread leaves `blocked` as it does when the person answers; the run stays open until the
+    // `thread_state` of what the decision started
+    if (this.state === "blocked") this.state = "queued";
+    const opened = this.ensureRun(e, out);
+    const decision = (e.data as unknown as { decision: Record<string, unknown> }).decision;
+    const kind = String(decision.kind);
+    const word: Record<string, string> = {
+      approve: "approved",
+      edit: "edited",
+      redirect: "redirected",
+      stop: "stopped",
+      auto: "auto",
+      expired: "expired",
+    };
+    const next: HandoffCard = { ...open };
+    if (kind === "redirect" && Array.isArray(decision.to)) next.to = decision.to as string[];
+    if (kind === "edit" && typeof decision.note === "string") next.note = decision.note;
+    out.push(this.handoffCard(next, word[kind] ?? kind, e, decision));
+    if (opened) this.settle(out);
+  }
+
+  /** The `vymalo.handoff` card of a hand-off in a state: one id for its whole life. */
+  private handoffCard(
+    open: HandoffCard,
+    state: string,
+    e: Event,
+    decision?: Record<string, unknown>,
+  ): Ev {
+    return this.card(e, `handoff-${open.proposal}`, "vymalo.handoff", {
+      proposal: open.proposal,
+      from: open.from,
+      to: open.to,
+      ...(open.note !== undefined ? { note: open.note } : {}),
+      state,
+      ...(open.autoAfter !== undefined ? { autoAfter: open.autoAfter } : {}),
+      ...(open.expiresAfter !== undefined ? { expiresAfter: open.expiresAfter } : {}),
+      ...(decision !== undefined ? { decision } : {}),
+    });
+  }
+
   /** Closes a run an ask event opened at once, by the state the thread is in: nothing follows it. */
   private settle(out: Ev[]) {
     if (this.state === "queued" || this.state === "working" || this.state === "verifying") return;
@@ -1511,6 +1616,8 @@ export class Projector {
       e.kind !== "ask_finished" &&
       e.kind !== "model_usage" &&
       e.kind !== "model_usage_total" &&
+      e.kind !== "handoff_proposed" &&
+      e.kind !== "handoff_decided" &&
       !isSessionKind(e.kind)
     ) {
       this.interrupt = null;
@@ -1666,6 +1773,24 @@ export class Projector {
     const runId = this.run?.runId ?? "";
     if (this.state === "blocked" && this.interrupt && !this.lastWasError) {
       const i = this.interrupt;
+      // a team's hand-off is answered by a procedure: no questions, no schema (ADR 0074)
+      if (i.handoff) {
+        return {
+          type: "RUN_FINISHED",
+          threadId,
+          runId,
+          outcome: {
+            type: "interrupt",
+            interrupts: [
+              {
+                id: i.id,
+                reason: i.reason,
+                ...(i.message !== undefined ? { message: i.message } : {}),
+              },
+            ],
+          },
+        };
+      }
       // the agent's own set, or the one `text` question of a wait with none
       const set = i.questions ?? (textAsk(i.id, i.message) as QuestionSet);
       return {
@@ -1724,6 +1849,9 @@ export class Projector {
       if (ref) this.catalog.observe(ref);
       return [];
     }
+    // The rest of a team's log (ADR 0074) says no frame yet, and opens no run (`vymalo.team` and
+    // `vymalo.checkpoint` come with the web slice).
+    if (TEAM_QUIET.has(e.kind)) return [];
     // Who may read the thread is not part of the transcript (ADR 0040): the log moves, nothing is said
     // (no frame, so no resume point). A reader's copy of an event it may not see is such an event.
     if (e.kind === "thread_shared" || e.kind === "thread_unshared") return [];
@@ -1772,6 +1900,8 @@ export class Projector {
       e.kind !== "user_message" &&
       e.kind !== "thread_state" &&
       e.kind !== "thread_suggested" &&
+      e.kind !== "handoff_proposed" &&
+      e.kind !== "handoff_decided" &&
       !isSessionKind(e.kind)
     ) {
       this.openRun(e, out);
@@ -1805,6 +1935,11 @@ export class Projector {
         const delivery = str(e.data.delivery);
         if (delivery === "interrupt") this.stopping = true;
         this.openRun(e, out, superseding);
+        // a person's message ends a hand-off that waited (ADR 0074 decision 4): its card says so
+        if (this.handoff) {
+          out.push(this.handoffCard(this.handoff, "superseded", e));
+          this.handoff = null;
+        }
         const messageId = str(e.data.messageId) ?? `evt-${e.seq}`;
         if (!audience.skipUserMessageIds?.has(messageId)) {
           // the references as the log stores them, none when the message mentions nobody (ADR 0026)
@@ -2172,6 +2307,14 @@ export class Projector {
           replace: false,
           metadata: actorMeta(e),
         });
+        break;
+      }
+      case "handoff_proposed": {
+        this.onHandoffProposed(e, out);
+        break;
+      }
+      case "handoff_decided": {
+        this.onHandoffDecided(e, out);
         break;
       }
       case "rework": {

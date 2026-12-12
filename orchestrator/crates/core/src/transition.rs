@@ -44,6 +44,7 @@ use crate::reasoning::{AgentReasoningData, bound_reasoning};
 use crate::share::{ShareLevel, ShareNonce, ThreadSharedData, ThreadUnsharedData};
 use crate::step::{StepReport, StepSource, record_step};
 use crate::suggestions::{ThreadSuggestedData, check_suggestions};
+use crate::team::TeamEvent;
 use crate::thread::ThreadState;
 use crate::thread_tools::Caller;
 use crate::title::{ThreadTitledData, TitleSource, TitledBy, check_title, speaks};
@@ -380,6 +381,18 @@ pub enum Input {
         user: UserId,
         /// The new title.
         title: String,
+    },
+    /// The owner answered the hand-off that waits for them (ADR 0074 decision 10, amended
+    /// 2026-12-12). Valid in every state: the answer is the person's, and the team's own ledger,
+    /// not the job's, says whether anything waited. The caller replayed the ledger from the log and
+    /// took the events from [`TeamLedger::decide`](crate::TeamLedger::decide), so each one is
+    /// accepted by it: a `handoff_decided` and, when a redirect went over the cap, a `team_capped`.
+    /// Nothing else moves: routing the hand-off is the dispatcher's, which reads the log.
+    TeamDecided {
+        /// Who answered: the thread's owner.
+        user: UserId,
+        /// What the log gains, in order.
+        events: Vec<TeamEvent>,
     },
     /// The owner shared the thread, widened or narrowed the share, or made a new link
     /// (ADR 0040). Valid in every state, finished or not: a thread is shared as a conversation,
@@ -728,6 +741,7 @@ impl Input {
             Input::VerifierFailed { .. } => "verifier failure",
             Input::TimerFired(_) => "timer",
             Input::Rename { .. } => "rename",
+            Input::TeamDecided { .. } => "team decision",
             Input::Share { .. } => "share",
             Input::Unshare { .. } => "unshare",
             Input::Titled { .. } => "title",
@@ -2762,6 +2776,21 @@ fn decide(
                 ],
             ))
         }
+        // Valid in every state: the answer is the person's, and the job has nothing to say of it.
+        Input::TeamDecided { user, events } => Ok((
+            state,
+            events
+                .iter()
+                .map(|event| {
+                    // the person's own answer is theirs; a cap it ran into is the core's
+                    let actor = match event {
+                        TeamEvent::HandoffDecided { .. } => Actor::user(user),
+                        _ => Actor::system(),
+                    };
+                    append(actor, event.clone().into_body())
+                })
+                .collect(),
+        )),
         // Valid in every state: a share is of the conversation, and touches nothing of the job.
         Input::Share { user, level, nonce } => Ok((
             state,

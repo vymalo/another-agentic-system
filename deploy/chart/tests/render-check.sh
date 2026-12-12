@@ -2987,6 +2987,23 @@ refused_says "serviceAccount.name must be a DNS-1123 name" "a service account na
 refused_says "moved to orchestrator.serviceAccount" "the provisioner's old service account key" -f "$prov_values" --set orchestrator.provisioner.serviceAccount.name=orchestrator
 refused_says "token.expirationSeconds must be 600 to 86400" "a projected token that lives 60 seconds" -f "$prov_values" --set orchestrator.provisioner.token.expirationSeconds=60
 refused_says "token.audience must be one word" "an empty token audience" -f "$prov_values" --set orchestrator.provisioner.token.audience=
+# ---- A person's own cloud agents (ADR 0131): off by default, passed through when the value is set -----------------------------
+ca_values="$chart/tests/cloud-agents.values.yaml"
+render -f "$prov_values"
+config_of config.yaml "$cfg"
+check "cloud agents off by default: the config has no cloudAgents key and the render says nothing of it" sh -c "! grep -Eq 'cloudAgents' '$cfg' '$out'"
+check "values.yaml: orchestrator.cloudAgents is empty by default" sh -c "awk '/^  cloudAgents:/{print \$2; exit}' \"$chart/values.yaml\" | grep -qx '{}'"
+render -f "$prov_values" -f "$ca_values"
+config_of config.yaml "$cfg"
+check "cloud agents on, no limit set: the section is the value as given, with no limit key (no limit by default)" cfg_all '^cloudAgents:$' '^  forms:$' '^    folder:$' '^      idleTimeout: 10m$' '^  models:$' '^    id: m1$' '^  - endpoint: gateway$'
+check "cloud agents on, no limit set: the config has no limit and no tier header" sh -c "! grep -Eq '^  limit:|tierHeader' '$cfg'"
+check "cloud agents on: the provisioner is still there and every secret key of the configuration is still a reference" sh -c "grep -Eq '^provisioner:\$' '$cfg' && test -z \"\$(plain_secret_in_config)\""
+render -f "$prov_values" -f "$ca_values" --set-json 'orchestrator.cloudAgents.limit={"tierHeader":"x-edge-tier","tiers":{"basic":2},"unknown":1}'
+config_of config.yaml "$cfg"
+check "cloud agents on with a limit: the optional limit is written as given" cfg_all '^  limit:$' '^    tierHeader: x-edge-tier$' '^      basic: 2$' '^    unknown: 1$'
+refused_says "orchestrator.cloudAgents needs orchestrator.provisioner.url" "cloud agents with no provisioner" -f "$ca_values"
+refused_says "sets audience" "a cloud agent form that sets an audience (the example once showed everyone)" -f "$prov_values" -f "$ca_values" --set-json 'orchestrator.cloudAgents.forms.folder.audience=["*"]'
+refused_says "orchestrator.cloudAgents must be a map" "cloud agents that are not a map" -f "$prov_values" --set 'orchestrator.cloudAgents=on'
 # ---- The orchestrator's own service account and signing leaf (ADR 0126) ---------------------------------------------------------
 render
 config_of config.yaml "$cfg"

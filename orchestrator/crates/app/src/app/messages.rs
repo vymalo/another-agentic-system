@@ -312,6 +312,9 @@ impl<P: Ports> App<P> {
             // nonce, which only `share_thread` and its siblings do (ADR 0040).
             | Input::Share { .. }
             | Input::Unshare { .. }
+            // The answer to a hand-off is checked against the team's ledger, which only
+            // `decide_handoff` replays (ADR 0074)
+            | Input::TeamDecided { .. }
             // What an agent said of its sessions is the dispatcher's to apply (ADR 0072)
             | Input::ChildSession { .. }
             | Input::ChildSessionSaid(_)

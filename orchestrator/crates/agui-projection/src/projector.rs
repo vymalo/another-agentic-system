@@ -52,13 +52,14 @@ use orch_core::{
     AskStartedData, Caller, CheckResult, CheckSource, CheckStatus, ChildSessionCloseAskedData,
     ChildSessionClosedData, ChildSessionOpenedData, ChildSessionReportedData,
     ChildSessionStartAskedData, ChildSessionStartEndedData, ChildSessionStateData, CiReport,
-    Delivery, ErrorData, Event, EventBody, ForkedFrom, GatePolicy, JobStartedData, JobView,
-    MAX_SURFACE_BYTES, MessagePurpose, ModelUsageData, ModelUsageTotalData, Preview, QuestionsSet,
-    Recognised, ReworkData, SessionBy, SessionOutcome, SessionState, StartOutcomeKind, StepKind,
-    StepPhase, SurfaceOp, ThreadDescribedData, ThreadForkedData, ThreadId, ThreadState,
-    ThreadSuggestedData, ThreadTitledData, ToolApprovalAsked, ToolsData, TrustedRequestData,
-    UiActionData, UiCatalogLedger, UiSurfaceData, UiVersion, UserId, UserMessageData,
-    recognise_artifact, serialized_len, text_set,
+    Delivery, ErrorData, Event, EventBody, ForkedFrom, GatePolicy, HandoffDecidedData,
+    HandoffDecision, HandoffProposedData, JobStartedData, JobView, MAX_SURFACE_BYTES,
+    MessagePurpose, ModelUsageData, ModelUsageTotalData, Preview, QuestionsSet, Recognised,
+    ReworkData, SessionBy, SessionOutcome, SessionState, StartOutcomeKind, StepKind, StepPhase,
+    SurfaceOp, ThreadDescribedData, ThreadForkedData, ThreadId, ThreadState, ThreadSuggestedData,
+    ThreadTitledData, ToolApprovalAsked, ToolsData, TrustedRequestData, UiActionData,
+    UiCatalogLedger, UiSurfaceData, UiVersion, UserId, UserMessageData, recognise_artifact,
+    serialized_len, text_set,
 };
 use serde_json::{Value, json};
 
@@ -68,13 +69,14 @@ use crate::translate::{KnownThread, SurfaceDialect, ThreadView};
 use crate::usage::{UsageFold, ask_number};
 use crate::vocab::{
     A2UI_OPERATIONS_KEY, ACTIVITY_A2UI_SURFACE, ACTIVITY_ACTION, ACTIVITY_ARTIFACT, ACTIVITY_ASK,
-    ACTIVITY_CHECK, ACTIVITY_CI, ACTIVITY_ERROR, ACTIVITY_FORK, ACTIVITY_JOB, ACTIVITY_REWORK,
-    ACTIVITY_SESSION, ACTIVITY_SESSION_START, ACTIVITY_STATUS, ACTIVITY_STEP, ACTIVITY_SUGGESTIONS,
-    ACTIVITY_TOOLS, ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY, CODE_AGENT_FAILED,
-    CODE_ASK_FAILED, CODE_ASK_TIMED_OUT, CODE_CHECKS_FAILED, CODE_DELIVERY_FAILED,
-    CODE_SESSION_FAILED, CODE_STEP_FAILED, CODE_VERIFIER_FAILED, CUSTOM_APPROVAL, CUSTOM_USAGE,
-    CUSTOM_USAGE_TOTAL, SESSION_KEY, WHEN_KEY, actor_metadata, message_metadata, problem_metadata,
-    questions_metadata, response_schema, status_content, user_message_metadata,
+    ACTIVITY_CHECK, ACTIVITY_CI, ACTIVITY_ERROR, ACTIVITY_FORK, ACTIVITY_HANDOFF, ACTIVITY_JOB,
+    ACTIVITY_REWORK, ACTIVITY_SESSION, ACTIVITY_SESSION_START, ACTIVITY_STATUS, ACTIVITY_STEP,
+    ACTIVITY_SUGGESTIONS, ACTIVITY_TOOLS, ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY,
+    CODE_AGENT_FAILED, CODE_ASK_FAILED, CODE_ASK_TIMED_OUT, CODE_CHECKS_FAILED,
+    CODE_DELIVERY_FAILED, CODE_SESSION_FAILED, CODE_STEP_FAILED, CODE_VERIFIER_FAILED,
+    CUSTOM_APPROVAL, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL, INTERRUPT_HANDOFF, SESSION_KEY, WHEN_KEY,
+    actor_metadata, message_metadata, problem_metadata, questions_metadata, response_schema,
+    status_content, user_message_metadata,
 };
 
 /// Characters of a commit hash a card shows (`shortSha`).
@@ -240,6 +242,17 @@ fn read_op(op: &Value) -> Option<ReadOp<'_>> {
         op,
         dialect,
     })
+}
+
+/// A hand-off that waits for the person (ADR 0074): its card's fields, as the last event said them.
+#[derive(Debug, Clone)]
+struct OpenHandoff {
+    proposal: u32,
+    from: String,
+    to: Vec<String>,
+    note: Option<String>,
+    auto_after: Option<u32>,
+    expires_after: Option<u32>,
 }
 
 /// A wait for the user that no run has answered yet.
@@ -436,6 +449,12 @@ pub struct Projector {
     /// `trusted_request`, ADR 0083): a card is not a surface, and an action may name one of these
     /// (the receipt). Cleared with the surfaces when a new job begins: an old card is not acted on.
     trusted_cards: BTreeSet<String>,
+    /// The hand-off that waits for the person (ADR 0074): what its card said last, so the answer
+    /// says it again as the same card.
+    handoff: Option<OpenHandoff>,
+    /// How many `handoff_proposed` events the log has had: the number of a proposal written
+    /// before numbers.
+    handoffs_seen: u32,
     /// The set an agent asked and no status has made an interrupt of yet (`questions_asked`,
     /// ADR 0129): it comes before the `input_required` status of the same message.
     asked: Option<QuestionsSet>,
@@ -625,6 +644,8 @@ impl Projector {
             run_ids: BTreeSet::new(),
             surfaces: BTreeMap::new(),
             trusted_cards: BTreeSet::new(),
+            handoff: None,
+            handoffs_seen: 0,
             asked: None,
             catalog: UiCatalogLedger::default(),
             job_number: 1,
@@ -873,17 +894,17 @@ impl Projector {
             // The answer is not projected in this slice: no producer writes one yet, and the frames
             // it will say come with the one that does.
             EventBody::ToolApprovalAnswered(_) => self.pending_error = pending_error,
-            // A team's log (ADR 0074) is not projected yet: its frames (`vymalo.team`,
-            // `vymalo.handoff`, `vymalo.checkpoint`) come with slice T8, and each kind is named
-            // here so that a kind added later cannot pass in silence. The error before it still
-            // explains the `thread_state` that follows.
+            // A hand-off is a card and an interrupt (ADR 0074, `vymalo.handoff`). The rest of a
+            // team's log is not projected yet: its frames (`vymalo.team`, `vymalo.checkpoint`) come
+            // with slice T8, and each kind is named here so that a kind added later cannot pass in
+            // silence. The error before it still explains the `thread_state` that follows.
+            EventBody::HandoffProposed(d) => self.on_handoff_proposed(event, d, &mut out),
+            EventBody::HandoffDecided(d) => self.on_handoff_decided(event, d, &mut out),
             EventBody::TeamFormed(_)
             | EventBody::TeamMemberAdded(_)
             | EventBody::TeamMemberRemoved(_)
             | EventBody::TurnStarted(_)
             | EventBody::TurnFinished(_)
-            | EventBody::HandoffProposed(_)
-            | EventBody::HandoffDecided(_)
             | EventBody::FanIn(_)
             | EventBody::TeamCapped(_)
             | EventBody::TeamCheckpoint(_) => self.pending_error = pending_error,
@@ -1048,6 +1069,10 @@ impl Projector {
             .clone()
             .unwrap_or_else(|| format!("run-{}", ev.seq));
         self.open_run(run_id.clone(), true, out);
+        // A person's message ends a hand-off that waited (ADR 0074 decision 4): its card says so.
+        if let Some(open) = self.handoff.take() {
+            out.push(Self::handoff_card(&open, "superseded", None, None, ev).into());
+        }
         self.message_ids.insert(message_id.clone());
         // The log's `user_message` says which run the message opened and what words it carried
         // (ADR 0082): a resend attaches to that run, and only if it repeats those words.
@@ -1971,6 +1996,139 @@ impl Projector {
         if opened {
             self.settle(ev, out);
         }
+    }
+
+    /// A hand-off waits for the person (ADR 0074 decision 10, amended 2026-12-12): the `vymalo.handoff`
+    /// card, `state: "pending"`, and the interrupt the run ends in, with reason `handoff`. The thread
+    /// is blocked by the `thread_state` the team's writer appends, as for any wait; a proposal that
+    /// arrives when the thread is blocked already opens a run and closes it in the interrupt, like any
+    /// late event.
+    fn on_handoff_proposed(
+        &mut self,
+        ev: &Event,
+        d: &HandoffProposedData,
+        out: &mut Vec<agui::Event>,
+    ) {
+        self.handoffs_seen = self.handoffs_seen.saturating_add(1);
+        let opened = self.ensure_run(ev, out);
+        let to: Vec<String> = d.to.iter().map(|n| n.as_str().to_owned()).collect();
+        let open = OpenHandoff {
+            proposal: if d.proposal > 0 {
+                d.proposal
+            } else {
+                self.handoffs_seen
+            },
+            from: d.from.as_str().to_owned(),
+            to,
+            note: d.note.clone(),
+            auto_after: d.auto_after,
+            expires_after: d.expires_after,
+        };
+        self.message_ids
+            .insert(format!("handoff-{}", open.proposal));
+        out.push(Self::handoff_card(&open, "pending", None, None, ev).into());
+        // The words are the core's: names the core checked, never the note (untrusted text).
+        let names: Vec<String> = open.to.iter().map(|n| format!("@{n}")).collect();
+        self.interrupt = Some(PendingInterrupt {
+            id: format!("int-{}", ev.seq),
+            reason: INTERRUPT_HANDOFF,
+            message: Some(format!("@{} hands off to {}", open.from, names.join(", "))),
+            subagent: None,
+            questions: None,
+        });
+        self.handoff = Some(open);
+        if opened {
+            self.settle(ev, out);
+        }
+    }
+
+    /// The hand-off that waited was answered, by the person or by a timer: the same card again,
+    /// with how it ended, and the interrupt gone. A decision with no hand-off waiting says nothing.
+    fn on_handoff_decided(
+        &mut self,
+        ev: &Event,
+        d: &HandoffDecidedData,
+        out: &mut Vec<agui::Event>,
+    ) {
+        let pending_error = self.pending_error.take();
+        let Some(mut open) = self.handoff.take() else {
+            self.pending_error = pending_error;
+            return;
+        };
+        if self
+            .interrupt
+            .as_ref()
+            .is_some_and(|i| i.reason == INTERRUPT_HANDOFF)
+        {
+            self.interrupt = None;
+        }
+        // The thread leaves `blocked` as it does when the person answers: the run the answer opens
+        // stays open until the `thread_state` of what the decision started (the team's writer
+        // appends it: working for a hand-off that goes, done for one that does not).
+        if self.state == ThreadState::Blocked {
+            self.state = ThreadState::Queued;
+        }
+        let opened = self.ensure_run(ev, out);
+        let state = match &d.decision {
+            HandoffDecision::Approve => "approved",
+            HandoffDecision::Edit { .. } => "edited",
+            HandoffDecision::Redirect { to } => {
+                open.to = to.iter().map(|n| n.as_str().to_owned()).collect();
+                "redirected"
+            }
+            HandoffDecision::Stop => "stopped",
+            HandoffDecision::Auto => "auto",
+            HandoffDecision::Expired => "expired",
+        };
+        let edited = match &d.decision {
+            HandoffDecision::Edit { note } => Some(note.as_str()),
+            _ => None,
+        };
+        out.push(Self::handoff_card(&open, state, edited, Some(&d.decision), ev).into());
+        self.pending_error = pending_error;
+        if opened {
+            self.settle(ev, out);
+        }
+    }
+
+    /// The `vymalo.handoff` card of `open` in `state`: `replace: true`, one id for the hand-off's
+    /// whole life (`handoff-<n>`). `edited` is the person's own note, which the decision carries.
+    fn handoff_card(
+        open: &OpenHandoff,
+        state: &str,
+        edited: Option<&str>,
+        decision: Option<&HandoffDecision>,
+        ev: &Event,
+    ) -> ActivitySnapshotEvent {
+        let mut content = Metadata::new();
+        content.insert("proposal".to_owned(), Value::from(open.proposal));
+        content.insert("from".to_owned(), Value::from(open.from.as_str()));
+        content.insert("to".to_owned(), json!(open.to));
+        if let Some(note) = edited.or(open.note.as_deref()) {
+            content.insert("note".to_owned(), Value::from(note));
+        }
+        content.insert("state".to_owned(), Value::from(state));
+        if let Some(seconds) = open.auto_after {
+            content.insert("autoAfter".to_owned(), Value::from(seconds));
+        }
+        if let Some(seconds) = open.expires_after {
+            content.insert("expiresAfter".to_owned(), Value::from(seconds));
+        }
+        if let Some(decision) = decision {
+            content.insert(
+                "decision".to_owned(),
+                serde_json::to_value(decision).unwrap_or(Value::Null),
+            );
+        }
+        content.insert(AT_KEY.to_owned(), at_of(ev));
+        let mut snapshot = ActivitySnapshotEvent::new(
+            format!("handoff-{}", open.proposal),
+            ACTIVITY_HANDOFF,
+            content,
+        );
+        snapshot.replace = Some(true);
+        snapshot.base.metadata = Some(actor_metadata(&ev.actor));
+        snapshot
     }
 
     /// A tool call that waits for the person's yes (`approvals/v1`, ADR 0135): one `CUSTOM`

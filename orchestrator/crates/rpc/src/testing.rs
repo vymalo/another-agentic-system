@@ -47,7 +47,7 @@ use crate::route::Route;
 /// Drops the `null` members of a value, as a procedure's answer reaches a test (see the module's notes).
 pub use crate::route::strip_nulls;
 
-/// The arguments that are integers, which a query string or a header writes as text:
+/// The arguments that are integers, which a path, a query string or a header writes as text:
 /// `(procedure, argument)`.
 const INTS: &[(&str, &str)] = &[
     ("getThreadHistory", "before"),
@@ -64,6 +64,7 @@ const INTS: &[(&str, &str)] = &[
     ("getPublicSharedThreadHistory", "after"),
     ("listThreads", "limit"),
     ("getMyUsageBreakdown", "limit"),
+    ("decideHandoff", "proposal"),
     ("connectThread", "lastEventId"),
     ("connectSharedThread", "lastEventId"),
     ("connectPublicSharedThread", "lastEventId"),
@@ -486,7 +487,7 @@ fn is_argument_header(name: &HeaderName) -> bool {
         .any(|(_, header)| name.as_str().eq_ignore_ascii_case(header))
 }
 
-/// The path parameters, when `route` serves `method` at the path of `segments`.
+/// The path parameters (a number where the schema says an integer), when `route` serves `method` at the path of `segments`.
 fn matches(route: &Route, method: &Method, segments: &[&str]) -> Option<Map<String, Value>> {
     if route.verb.method() != *method {
         return None;
@@ -501,10 +502,8 @@ fn matches(route: &Route, method: &Method, segments: &[&str]) -> Option<Map<Stri
             if got.is_empty() {
                 return None;
             }
-            args.insert(
-                name.to_owned(),
-                Value::String(percent_decode_str(got).decode_utf8_lossy().into_owned()),
-            );
+            let text = percent_decode_str(got).decode_utf8_lossy().into_owned();
+            args.insert(name.to_owned(), typed(route.name, name, &text));
         } else if want != got {
             return None;
         }

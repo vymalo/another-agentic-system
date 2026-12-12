@@ -288,6 +288,26 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- fail (printf "orchestrator.agents.registry.url must be an http or https URL with a host, no credential, query or fragment, got %q" $reg.url) -}}
 {{- end -}}
 {{- end -}}
+{{- /* A person's own cloud agents (ADR 0131): a map, only with the provisioner (a cloud agent is made through it), and no form sets an
+       audience (a person's agent is for administrators alone on the platform; its owner reaches it through the orchestrator). */ -}}
+{{- $ca := .Values.orchestrator.cloudAgents -}}
+{{- if not (kindIs "invalid" $ca) -}}
+{{- if not (kindIs "map" $ca) -}}
+{{- fail "orchestrator.cloudAgents must be a map (empty: off)" -}}
+{{- end -}}
+{{- if $ca -}}
+{{- if not (and (kindIs "map" .Values.orchestrator.provisioner) .Values.orchestrator.provisioner.url) -}}
+{{- fail "orchestrator.cloudAgents needs orchestrator.provisioner.url: a cloud agent is made on the platform through the provisioner" -}}
+{{- end -}}
+{{- if kindIs "map" $ca.forms -}}
+{{- range $kind, $form := $ca.forms -}}
+{{- if and (kindIs "map" $form) (hasKey $form "audience") -}}
+{{- fail (printf "orchestrator.cloudAgents.forms.%s sets audience: leave it out, a person's agent must not be listed to everyone" (toString $kind)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- /* A person's own agents on the platform (ADR 0022, ANR-806, ANR-1655): the two halves go together, the kinds are the closed set the
        orchestrator compiles, every kind has exactly one form, and the credential is the deployment's workload certificate. */ -}}
 {{- $prov := .Values.orchestrator.provisioner -}}
