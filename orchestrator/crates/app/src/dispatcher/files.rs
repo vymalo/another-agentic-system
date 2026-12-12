@@ -346,7 +346,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// Deletes the object under `key` that a refused upload left in the bucket, unless a file of
     /// this thread uses the key: the delegation has kept the content, or the log holds (or, for a
     /// log too long to read whole, may hold) an artifact with that hash. A failure to read the log
-    /// or to delete is logged and leaves the object (an orphan is the sweep's, not a reason to
+    /// or to delete is logged and leaves the object (an orphan is the orphan sweep's, ADR 0094, not a reason to
     /// break a reference).
     async fn discard_refused(&self, ctx: &Ctx, key: &ArtifactKey) {
         let thread = ctx.thread;

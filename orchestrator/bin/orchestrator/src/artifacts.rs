@@ -281,8 +281,23 @@ impl ArtifactStore for ConfiguredArtifacts {
         }
     }
 
-    // The optional calls of the port (ADR 0058) are forwarded like the rest: a default here would
-    // hide the S3 store's from the application.
+    // The optional calls of the port (ADR 0058, and the listing of ADR 0094) are forwarded like
+    // the rest: a default here would hide the S3 store's from the application.
+
+    async fn list_older(
+        &self,
+        before: jiff::Timestamp,
+        after: Option<ArtifactKey>,
+        limit: u32,
+    ) -> Result<Vec<orch_ports::ArtifactListing>, ArtifactError> {
+        match self {
+            ConfiguredArtifacts::Off(off) => off.list_older(before, after, limit).await,
+            #[cfg(feature = "artifacts-fs")]
+            ConfiguredArtifacts::Fs(fs) => fs.list_older(before, after, limit).await,
+            #[cfg(feature = "artifacts-s3")]
+            ConfiguredArtifacts::S3(s3) => s3.list_older(before, after, limit).await,
+        }
+    }
 
     fn can_presign(&self) -> bool {
         match self {

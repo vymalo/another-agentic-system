@@ -24,8 +24,8 @@ use orch_core::ThreadId;
 use sha2::{Digest, Sha256};
 
 use crate::{
-    ArtifactError, ArtifactHead, ArtifactKey, ArtifactMeta, ArtifactStore, ByteStream,
-    MAX_PRESIGN_TTL, PresignedGet, PresignedPut, ResponseOverrides, stream_of,
+    ArtifactError, ArtifactHead, ArtifactKey, ArtifactListing, ArtifactMeta, ArtifactStore,
+    ByteStream, MAX_PRESIGN_TTL, PresignedGet, PresignedPut, ResponseOverrides, stream_of,
 };
 
 /// The header that carries the checksum the upload was signed for (S3's name, a hex value).
@@ -62,6 +62,9 @@ struct Stored {
     bytes: Bytes,
     /// When the bucket got it, for an upload; a plain `put` has no time.
     modified: Option<Timestamp>,
+    /// When the store last kept it, for a listing ([`ArtifactStore::list_older`]): a put, an upload
+    /// or a copy sets it; a plain put takes the wall clock, [`MemoryArtifacts::put_at`] says.
+    kept_at: Timestamp,
 }
 
 type Objects = HashMap<ArtifactKey, Stored>;
@@ -171,6 +174,34 @@ impl MemoryArtifacts {
                     meta,
                     bytes,
                     modified: Some(at),
+                    kept_at: at,
+                },
+            )
+        });
+        Ok(())
+    }
+
+    /// [`put`](ArtifactStore::put) with the time the store says it kept the file at, for a test of
+    /// an age: [`list_older`](ArtifactStore::list_older) reads it.
+    ///
+    /// # Errors
+    /// As [`put`](ArtifactStore::put).
+    pub fn put_at(
+        &self,
+        key: &ArtifactKey,
+        bytes: Bytes,
+        meta: &ArtifactMeta,
+        at: Timestamp,
+    ) -> Result<(), ArtifactError> {
+        meta.check(key, &bytes)?;
+        self.objects.with(|state| {
+            state.insert(
+                *key,
+                Stored {
+                    meta: meta.clone(),
+                    bytes,
+                    modified: None,
+                    kept_at: at,
                 },
             )
         });
@@ -236,6 +267,7 @@ impl ArtifactStore for MemoryArtifacts {
                     meta: meta.clone(),
                     bytes,
                     modified: None,
+                    kept_at: Timestamp::now(),
                 },
             )
         });
@@ -262,7 +294,9 @@ impl ArtifactStore for MemoryArtifacts {
     async fn copy(&self, from: &ArtifactKey, to: &ArtifactKey) -> Result<(), ArtifactError> {
         from.check_copy_to(to)?;
         self.objects.with(|objects| {
-            let found = objects.get(from).cloned().ok_or(ArtifactError::NotFound)?;
+            let mut found = objects.get(from).cloned().ok_or(ArtifactError::NotFound)?;
+            // a copy is a new object: it was kept now, whatever the age of its source
+            found.kept_at = Timestamp::now();
             objects.insert(*to, found);
             Ok(())
         })
@@ -274,6 +308,35 @@ impl ArtifactStore for MemoryArtifacts {
             objects.retain(|key, _| key.thread() != thread);
             Ok((before - objects.len()) as u64)
         })
+    }
+
+    async fn list_older(
+        &self,
+        before: Timestamp,
+        after: Option<ArtifactKey>,
+        limit: u32,
+    ) -> Result<Vec<ArtifactListing>, ArtifactError> {
+        let after = after.map(|key| key.to_string());
+        Ok(self.objects.with(|state| {
+            let mut found: Vec<(String, ArtifactListing)> = state
+                .iter()
+                .filter(|(_, stored)| stored.kept_at < before)
+                .map(|(key, stored)| {
+                    (
+                        key.to_string(),
+                        ArtifactListing {
+                            key: *key,
+                            size: stored.bytes.len() as u64,
+                            last_modified: stored.kept_at,
+                        },
+                    )
+                })
+                .filter(|(text, _)| after.as_ref().is_none_or(|after| text > after))
+                .collect();
+            found.sort_by(|a, b| a.0.cmp(&b.0));
+            found.truncate(limit as usize);
+            found.into_iter().map(|(_, listing)| listing).collect()
+        }))
     }
 
     fn can_presign(&self) -> bool {

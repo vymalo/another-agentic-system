@@ -53,8 +53,8 @@ use object_store::{
 };
 use orch_core::ThreadId;
 use orch_ports::{
-    ArtifactError, ArtifactHead, ArtifactKey, ArtifactMeta, ArtifactStore, ByteStream,
-    MAX_PRESIGN_TTL, PresignedGet, PresignedPut, ResponseOverrides,
+    ArtifactError, ArtifactHead, ArtifactKey, ArtifactListing, ArtifactMeta, ArtifactStore,
+    ByteStream, MAX_PRESIGN_TTL, PresignedGet, PresignedPut, ResponseOverrides,
 };
 use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use secrecy::{ExposeSecret as _, SecretString};
@@ -489,6 +489,63 @@ impl ArtifactStore for S3Artifacts {
             .try_fold(0u64, |n, _| futures::future::ready(Ok(n + 1)))
             .await
             .map_err(|e| map_error(e, "removed"))
+    }
+
+    async fn list_older(
+        &self,
+        before: jiff::Timestamp,
+        after: Option<ArtifactKey>,
+        limit: u32,
+    ) -> Result<Vec<ArtifactListing>, ArtifactError> {
+        // The listing of `[<prefix>/]threads/`, in the bucket's order (the keys' text, byte by
+        // byte), from the object after `after` (S3's `start-after`). It stops at `limit` objects
+        // that are old enough, so a bucket of young objects is read, not collected.
+        let prefix: Path = self
+            .prefix
+            .iter()
+            .map(String::as_str)
+            .chain(["threads"])
+            .collect();
+        let mut listing = match after {
+            Some(after) => self
+                .store
+                .list_with_offset(Some(&prefix), &self.path_of(&after)),
+            None => self.store.list(Some(&prefix)),
+        };
+        let mut out = Vec::new();
+        while out.len() < limit as usize {
+            let object = match listing.try_next().await {
+                Ok(Some(object)) => object,
+                Ok(None) => break,
+                Err(e) => return Err(map_error(e, "listed")),
+            };
+            // `LastModified` is the server's word for when the object was last written or copied
+            let Ok(kept) = jiff::Timestamp::new(
+                object.last_modified.timestamp(),
+                i32::try_from(object.last_modified.timestamp_subsec_nanos()).unwrap_or(0),
+            ) else {
+                continue;
+            };
+            if kept >= before {
+                continue;
+            }
+            // `threads/<uuid>/<hash>` under the prefix; any other name is not an object of ours
+            let parts: Vec<_> = object
+                .location
+                .parts()
+                .skip(self.prefix.len())
+                .map(|part| part.as_ref().to_owned())
+                .collect();
+            let Ok(key) = ArtifactKey::parse(&parts.join("/")) else {
+                continue;
+            };
+            out.push(ArtifactListing {
+                key,
+                size: object.size,
+                last_modified: kept,
+            });
+        }
+        Ok(out)
     }
 
     fn can_presign(&self) -> bool {

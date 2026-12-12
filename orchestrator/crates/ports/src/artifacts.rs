@@ -359,6 +359,19 @@ pub struct ArtifactHead {
     pub last_modified: Option<Timestamp>,
 }
 
+/// One object of a listing ([`ArtifactStore::list_older`]): its key, its size and when the store
+/// last kept it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ArtifactListing {
+    /// The key the object is kept under.
+    pub key: ArtifactKey,
+    /// The size in bytes, as the store holds it.
+    pub size: u64,
+    /// When the store last kept the object: the time of its upload, of the put that wrote it or of
+    /// the copy that made it. Always known for an object a listing returns.
+    pub last_modified: Timestamp,
+}
+
 /// A file as a stream of pieces. A piece that fails ends the stream: the reader got a prefix and
 /// must not take it for the file.
 pub type ByteStream = Pin<Box<dyn Stream<Item = Result<Bytes, ArtifactError>> + Send>>;
@@ -454,6 +467,38 @@ pub trait ArtifactStore: Send + Sync + 'static {
         &self,
         thread: ThreadId,
     ) -> impl Future<Output = Result<u64, ArtifactError>> + Send;
+
+    /// The objects of the store that were last kept **before** `before`, in key order (the order of
+    /// the key's text), strictly after the key `after` (all of them from the start when `None`), at
+    /// most `limit` of them: the read of the orphan sweep (ADR 0094, `retention.orphanFilesDays`). A
+    /// caller pages by passing the last key it was given.
+    ///
+    /// The time is when the store last **kept** the object: a put, a presigned upload or a copy (a
+    /// copy is a new object and has the time of the copy, not of its source). A put of content the
+    /// store already holds may keep the first time (the directory store writes nothing then), so a
+    /// caller never takes the time as proof that nobody is about to name the object. It is the
+    /// store's own clock: S3's `LastModified`, the modification time of a file of the directory
+    /// store.
+    ///
+    /// **An object whose time the store cannot tell is never returned**: an age decision on an
+    /// unknown time fails closed. A name in the store that is not a key (a temporary file, a
+    /// foreign object) is not returned either. The listing names objects; it never reads them.
+    ///
+    /// The default says "not supported" ([`ArtifactError::Unsupported`]) and the sweep then removes
+    /// nothing (ADR 0009).
+    ///
+    /// # Errors
+    /// [`ArtifactError::Unsupported`] for a store that cannot; [`ArtifactError::NotConfigured`] for
+    /// [`NoArtifacts`]; the store's own errors otherwise.
+    fn list_older(
+        &self,
+        before: Timestamp,
+        after: Option<ArtifactKey>,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<ArtifactListing>, ArtifactError>> + Send {
+        let _ = (before, after, limit);
+        async { Err(ArtifactError::Unsupported) }
+    }
 
     /// Whether this store can hand out presigned uploads ([`presign_put`](Self::presign_put)) and
     /// downloads ([`presign_get`](Self::presign_get)) and say what a file is without reading it
@@ -690,6 +735,15 @@ impl ArtifactStore for NoArtifacts {
     }
 
     async fn delete_prefix(&self, _thread: ThreadId) -> Result<u64, ArtifactError> {
+        Err(ArtifactError::NotConfigured)
+    }
+
+    async fn list_older(
+        &self,
+        _before: Timestamp,
+        _after: Option<ArtifactKey>,
+        _limit: u32,
+    ) -> Result<Vec<ArtifactListing>, ArtifactError> {
         Err(ArtifactError::NotConfigured)
     }
 }

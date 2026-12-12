@@ -316,6 +316,9 @@ macro_rules! artifact_store_conformance {
             delete_prefix_twice_is_the_same_as_once
             delete_prefix_removes_a_thread_of_many_files
             read_prefix_is_the_start_of_the_file read_prefix_of_a_missing_file_is_none
+            a_listing_by_age_names_the_files_kept_before_a_time
+            a_listing_pages_in_key_order_after_a_cursor
+            a_copy_is_kept_now
         );
     };
     (@cases $make:path; $($case:ident)*) => {

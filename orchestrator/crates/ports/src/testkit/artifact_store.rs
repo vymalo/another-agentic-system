@@ -615,6 +615,125 @@ pub async fn delete_prefix_removes_a_thread_of_many_files<S: ArtifactStore>(stor
     .await;
 }
 
+/// Every key of `threads` the store lists as kept before `before`, read in pages of `page`.
+async fn listed<S: ArtifactStore>(
+    store: &S,
+    before: jiff::Timestamp,
+    threads: &[ThreadId],
+    page: u32,
+) -> Vec<crate::ArtifactListing> {
+    let mut all = Vec::new();
+    let mut after = None;
+    loop {
+        let got = store
+            .list_older(before, after, page)
+            .await
+            .expect("a listing");
+        assert!(got.len() <= page as usize, "a page is at most the limit");
+        let Some(last) = got.last() else { break };
+        after = Some(last.key);
+        all.extend(
+            got.into_iter()
+                .filter(|l| threads.contains(&l.key.thread())),
+        );
+    }
+    all
+}
+
+/// A listing by age names a file kept before a time and not one kept after it, with its size, and
+/// says nothing of a file that is not there. The time is the store's own: the case uses an hour
+/// either side of now, so a store whose clock is a little off still agrees.
+pub async fn a_listing_by_age_names_the_files_kept_before_a_time<S: ArtifactStore>(store: S) {
+    within(async {
+        let mine = thread();
+        let (key, meta, bytes) = file(mine, noise(900, 61), "text/plain", None);
+        store.put(&key, bytes, &meta).await.expect("put");
+        let now = jiff::Timestamp::now();
+        let hour = jiff::SignedDuration::from_hours(1);
+
+        let later = listed(&store, now + hour, &[mine], 100).await;
+        assert_eq!(later.len(), 1, "the file was kept before an hour from now");
+        assert_eq!(later[0].key, key);
+        assert_eq!(later[0].size, 900);
+        assert!(later[0].last_modified < now + hour);
+
+        let earlier = listed(&store, now - hour, &[mine], 100).await;
+        assert!(earlier.is_empty(), "the file was not kept an hour ago");
+
+        store.delete(&key).await.expect("delete");
+        assert!(listed(&store, now + hour, &[mine], 100).await.is_empty());
+    })
+    .await;
+}
+
+/// A listing is in the order of the keys' text, a page ends at its limit, the next starts strictly
+/// after the cursor, and paging through reads every file once.
+pub async fn a_listing_pages_in_key_order_after_a_cursor<S: ArtifactStore>(store: S) {
+    within(async {
+        let (one, two) = (thread(), thread());
+        let mut keys = Vec::new();
+        for (owner, seed) in [(one, 71u64), (one, 73), (two, 75), (two, 77), (one, 79)] {
+            let (key, meta, bytes) = file(owner, noise(80, seed), "text/plain", None);
+            store.put(&key, bytes, &meta).await.expect("put");
+            keys.push(key);
+        }
+        keys.sort_by_key(ToString::to_string);
+        let before = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(1);
+        for page in [1u32, 2, 5, 100] {
+            let got: Vec<_> = listed(&store, before, &[one, two], page)
+                .await
+                .into_iter()
+                .map(|l| l.key)
+                .collect();
+            assert_eq!(got, keys, "page of {page}");
+        }
+        // a cursor that is a key of the store starts after it; one that is not, after its place
+        let first = store
+            .list_older(before, Some(keys[1]), 100)
+            .await
+            .expect("a listing");
+        assert!(
+            first
+                .iter()
+                .all(|l| l.key.to_string() > keys[1].to_string())
+        );
+        assert!(first.iter().any(|l| l.key == keys[2]));
+        assert!(first.iter().all(|l| l.key != keys[1]));
+        assert!(
+            store
+                .list_older(before, None, 0)
+                .await
+                .expect("a listing")
+                .is_empty()
+        );
+    })
+    .await;
+}
+
+/// A copy is a new object: it is not as old as what it was made from, which is what lets a sweep by
+/// age leave the copy a fork has made and not yet committed. (The case cannot age the original, so
+/// it checks the copy is listed with a time of its own, not before the time the case began.)
+pub async fn a_copy_is_kept_now<S: ArtifactStore>(store: S) {
+    within(async {
+        let (from, to) = (thread(), thread());
+        let (key, meta, bytes) = file(from, noise(200, 81), "text/plain", None);
+        store.put(&key, bytes.clone(), &meta).await.expect("put");
+        let began = jiff::Timestamp::now() - jiff::SignedDuration::from_secs(5);
+        let copy = meta.key(to);
+        store.copy(&key, &copy).await.expect("copy");
+        let before = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(1);
+        let got = listed(&store, before, &[from, to], 100).await;
+        let copied: Vec<_> = got.iter().filter(|l| l.key == copy).collect();
+        assert_eq!(copied.len(), 1, "the copy is listed once");
+        assert!(
+            copied[0].last_modified >= began,
+            "kept at {}, the case began at {began}",
+            copied[0].last_modified
+        );
+    })
+    .await;
+}
+
 /// The first bytes of a file are the start of the file: all of it when it is shorter, an exact
 /// prefix when it is longer, and none for an empty one. The ingest of an upload reads this to sniff
 /// the type; a store that asks for a range answers the same as one that reads the stream.

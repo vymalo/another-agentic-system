@@ -20,7 +20,8 @@
 //!   usage retention sweep, which removes the months of the usage ledger older than the retention
 //!   (ADR 0065), and the inbox sweep, which removes the finished inbox rows and the idle watches
 //!   older than `retention.inboxDays`, and the file age sweep, which removes the files of a thread idle
-//!   past `retention.filesDays` where an artifact store is configured (ADR 0094).
+//!   past `retention.filesDays`, and the orphan sweep, which removes the objects no artifact names
+//!   older than `retention.orphanFilesDays`, both where an artifact store is configured (ADR 0094).
 //!
 //! Every component is a future that ends when its `CancellationToken` is cancelled. [`run`]
 //! registers them with [`adam_host::Host`], the supervisor every adam-rs host shares: it starts
@@ -46,9 +47,9 @@ use orch_ports::{
 };
 use orch_store_postgres::{PgRunBindings, PgStore, PgWakeup};
 use orch_workers::{
-    FileSweepConfig, FileSweepWorker, InboxSweepConfig, InboxSweepWorker, PurgeConfig, PurgeWorker,
-    ScheduleConfig, ScheduleWorker, ThreadSweepConfig, ThreadSweepWorker, UsageSweepConfig,
-    UsageSweepWorker,
+    FileSweepConfig, FileSweepWorker, InboxSweepConfig, InboxSweepWorker, OrphanSweepConfig,
+    OrphanSweepWorker, PurgeConfig, PurgeWorker, ScheduleConfig, ScheduleWorker, ThreadSweepConfig,
+    ThreadSweepWorker, UsageSweepConfig, UsageSweepWorker,
 };
 use secrecy::ExposeSecret as _;
 use tokio::net::TcpListener;
@@ -1236,6 +1237,16 @@ fn file_sweep_worker(app: &Arc<App<Stack>>) -> Arc<FileSweepWorker<App<Stack>>> 
     FileSweepWorker::new(Arc::clone(app), cfg)
 }
 
+/// The worker's orphan sweep over `app` (ADR 0094, `retention.orphanFilesDays`): the objects no
+/// artifact names, once at start and then every `retention.sweepIntervalSecs`.
+fn orphan_sweep_worker(app: &Arc<App<Stack>>) -> Arc<OrphanSweepWorker<App<Stack>>> {
+    let cfg = OrphanSweepConfig {
+        interval: app.retention().sweep_interval,
+        ..OrphanSweepConfig::default()
+    };
+    OrphanSweepWorker::new(Arc::clone(app), cfg)
+}
+
 fn thread_sweep_worker(app: &Arc<App<Stack>>) -> Arc<ThreadSweepWorker<App<Stack>>> {
     ThreadSweepWorker::new(Arc::clone(app), ThreadSweepConfig::default())
 }
@@ -1270,9 +1281,9 @@ impl Drop for MarkStopping {
 ///
 /// | role | components |
 /// |---|---|
-/// | `all` | the HTTP server (control plane), the dispatcher, the inbox worker, the purge sweep, the usage retention sweep, the inbox sweep, the file age sweep and the local agents' worker and journal sweep (workers) |
-/// | `control-plane` | the HTTP server; no dispatcher, no inbox worker, no purge sweep, no usage retention sweep, no inbox sweep, no file age sweep, no local agents' worker |
-/// | `worker` | the dispatcher, the inbox worker, the purge sweep, the usage retention sweep, the inbox sweep, the file age sweep, the local agents' worker, and the health-only router on `LISTEN_ADDR` |
+/// | `all` | the HTTP server (control plane), the dispatcher, the inbox worker, the purge sweep, the usage retention sweep, the inbox sweep, the file age sweep, the orphan sweep and the local agents' worker and journal sweep (workers) |
+/// | `control-plane` | the HTTP server; no dispatcher, no inbox worker, no purge sweep, no usage retention sweep, no inbox sweep, no file age sweep, no orphan sweep, no local agents' worker |
+/// | `worker` | the dispatcher, the inbox worker, the purge sweep, the usage retention sweep, the inbox sweep, the file age sweep, the orphan sweep, the local agents' worker, and the health-only router on `LISTEN_ADDR` |
 ///
 /// The local agents' worker exists only in a build with the feature `agent-local`, and only
 /// when `AGENTS_FILE` lists a `transport: local` agent (see [`crate::local`]).
@@ -1426,6 +1437,19 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
         host.worker("the file age retention sweep", move |stop| async move {
             let _mark = mark;
             file_sweep.run(stop).await;
+            Ok(())
+        })
+    } else {
+        host
+    };
+
+    // The orphan sweep, likewise, runs only where there is a store to sweep (ADR 0094, slice R6).
+    let host = if cfg.artifacts.is_some() {
+        let orphan_sweep = orphan_sweep_worker(&app);
+        let mark = MarkStopping(Arc::clone(&app));
+        host.worker("the orphan file retention sweep", move |stop| async move {
+            let _mark = mark;
+            orphan_sweep.run(stop).await;
             Ok(())
         })
     } else {

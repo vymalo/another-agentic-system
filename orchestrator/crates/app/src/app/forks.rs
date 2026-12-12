@@ -337,8 +337,9 @@ impl<P: Ports> App<P> {
         // files by hash, a file's key holds the thread of the event that is read, and in the fork
         // that is the fork's own id (ADR 0043, decision 8). A copy that fails fails the fork and
         // nothing is committed. An orphan copy, of a fork that then fails to commit, is left: it
-        // is under a thread that does not exist and nothing refers to it; the sweep of orphans is
-        // future work (adam-rs #157 names the purge, open question 46).
+        // is under a thread that does not exist and nothing refers to it; the orphan sweep removes it
+        // once it is older than `retention.orphanFilesDays` (ADR 0094), and a copy is kept now,
+        // so it is never as old as the file it copies.
         self.copy_files_to_fork(parent_id, id, copied(&events, cut))
             .await?;
         // The person's own files go the same way, by the account of the person who forks (ADR 0128,

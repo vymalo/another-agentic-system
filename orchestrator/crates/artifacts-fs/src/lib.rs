@@ -29,6 +29,13 @@
 //! no `..`, separator or absolute path to escape with. The root itself is trusted: a symbolic link
 //! placed under it by someone who can write to it is followed.
 //!
+//! **A listing by age** ([`ArtifactStore::list_older`], the orphan sweep of ADR 0094) reads the
+//! modification time of the **meta file**, not of the bytes: a copy is a hard link, so its bytes
+//! carry the time of their source, while its meta is written new. A put of content the directory
+//! already holds writes nothing, so it keeps the time of the first put: the sweep does not rely on
+//! the time to protect a file being handed over again, it leaves the objects of a thread whose job
+//! runs. A meta that cannot be read leaves the object out of the listing.
+//!
 //! **A directory can be moved into another store** ([`migrate`], ADR 0058 A5.4): the files of the volume
 //! are read, vetted and put through [`ArtifactStore::put`] under the same keys, with the volume
 //! opened read-only ([`FsArtifacts::open_read_only`]).
@@ -50,9 +57,11 @@ use std::path::{Path, PathBuf};
 
 use bytes::Bytes;
 use futures::StreamExt as _;
+use jiff::Timestamp;
 use orch_core::ThreadId;
 use orch_ports::{
-    ArtifactError, ArtifactKey, ArtifactMeta, ArtifactStore, ByteStream, CHUNK_BYTES,
+    ArtifactError, ArtifactKey, ArtifactListing, ArtifactMeta, ArtifactStore, ByteStream,
+    CHUNK_BYTES,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -419,6 +428,96 @@ impl ArtifactStore for FsArtifacts {
             link_or_copy(&src_blob, &dir, &to.sha256_hex(), to.sha256()).await?;
         }
         sync_dir(&dir).await.map_err(fail)
+    }
+
+    async fn list_older(
+        &self,
+        before: Timestamp,
+        after: Option<ArtifactKey>,
+        limit: u32,
+    ) -> Result<Vec<ArtifactListing>, ArtifactError> {
+        let fail = |source| io_error("the files could not be listed", source);
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let threads = self.root.join(THREADS_DIR);
+        let after_text = after.map(|key| key.to_string());
+        let after_thread = after.map(|key| key.thread().to_string());
+        // the thread directories, in the order of their names (a UUID's text is the key's text)
+        let mut names = Vec::new();
+        let mut dirs = match tokio::fs::read_dir(&threads).await {
+            Ok(dirs) => dirs,
+            Err(e) if not_found(&e) => return Ok(Vec::new()),
+            Err(e) => return Err(fail(e)),
+        };
+        while let Some(entry) = dirs.next_entry().await.map_err(fail)? {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if after_thread.as_ref().is_some_and(|after| name < *after) {
+                continue;
+            }
+            if Uuid::parse_str(&name).is_ok_and(|id| id.hyphenated().to_string() == name) {
+                names.push(name);
+            }
+        }
+        names.sort();
+        let mut out = Vec::new();
+        for name in names {
+            let mut hashes = Vec::new();
+            let mut files = match tokio::fs::read_dir(threads.join(&name)).await {
+                Ok(files) => files,
+                // a thread erased while the listing runs
+                Err(e) if not_found(&e) => continue,
+                Err(e) => return Err(fail(e)),
+            };
+            while let Some(entry) = files.next_entry().await.map_err(fail)? {
+                let file = entry.file_name().to_string_lossy().into_owned();
+                if is_hash_name(&file) {
+                    hashes.push(file);
+                }
+            }
+            hashes.sort();
+            for hash in hashes {
+                let Ok(key) = ArtifactKey::parse(&format!("{THREADS_DIR}/{name}/{hash}")) else {
+                    continue;
+                };
+                if after_text
+                    .as_ref()
+                    .is_some_and(|after| key.to_string() <= *after)
+                {
+                    continue;
+                }
+                let (blob, sidecar) = self.paths_of(&key);
+                // an object whose meta or bytes are gone (a delete or a thread's erasure in
+                // progress) is not one; a time that cannot be read is not an age
+                let (Ok(meta_file), Ok(blob_file)) = (
+                    tokio::fs::symlink_metadata(&sidecar).await,
+                    tokio::fs::symlink_metadata(&blob).await,
+                ) else {
+                    continue;
+                };
+                if !meta_file.file_type().is_file() || !blob_file.file_type().is_file() {
+                    continue;
+                }
+                let Some(kept) = meta_file
+                    .modified()
+                    .ok()
+                    .and_then(|t| Timestamp::try_from(t).ok())
+                else {
+                    continue;
+                };
+                if kept < before {
+                    out.push(ArtifactListing {
+                        key,
+                        size: blob_file.len(),
+                        last_modified: kept,
+                    });
+                    if out.len() >= limit as usize {
+                        return Ok(out);
+                    }
+                }
+            }
+        }
+        Ok(out)
     }
 
     async fn delete_prefix(&self, thread: ThreadId) -> Result<u64, ArtifactError> {
