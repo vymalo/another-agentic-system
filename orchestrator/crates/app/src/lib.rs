@@ -31,9 +31,9 @@ pub use app::{
     AGENT_NAME_WAIT, AgentDescription, AgentList, App, AppConfig, ApplyOutcome, BranchView,
     Branches, ChildCloseState, ChildSessionDrop, ChildSessionStats, ClientStats, Creation,
     DEFAULT_MAX_EXPORT_BYTES, DEFAULT_MAX_EXPORT_EVENTS, DEFAULT_RETENTION_DAYS,
-    DEFAULT_THREAD_RETENTION_DAYS, FeedItem, FirstMessage, ForkAt, ForkRequest, Forked, Inbound,
-    NewThread, Received, RetentionSettings, SharedRead, SiblingView, StartChildSession,
-    ThreadExport,
+    DEFAULT_THREAD_RETENTION_DAYS, FeedItem, FirstMessage, ForkAt, ForkRequest, Forked,
+    HandoffAnswered, Inbound, NewThread, Received, RetentionSettings, SharedRead, SiblingView,
+    StartChildSession, ThreadExport,
 };
 pub use app::{
     AccountEraseSettings, AccountEraseSettingsError, AccountErased, AccountRefusal, MAX_KEEP_DAYS,

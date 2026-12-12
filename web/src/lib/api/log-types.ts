@@ -48,7 +48,17 @@ export type EventKind =
   | "child_session_start_ended"
   | "child_session_close_asked"
   | "child_session_state"
-  | "trusted_request";
+  | "trusted_request"
+  | "team_formed"
+  | "team_member_added"
+  | "team_member_removed"
+  | "turn_started"
+  | "turn_finished"
+  | "handoff_proposed"
+  | "handoff_decided"
+  | "fan_in"
+  | "team_capped"
+  | "team_checkpoint";
 
 export type EventData = {
   text?: string;

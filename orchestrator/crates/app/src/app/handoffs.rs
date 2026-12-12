@@ -1,0 +1,201 @@
+//! The person answers a team's hand-off (ADR 0074 decision 10, amended 2026-12-12): `decideHandoff`.
+//!
+//! # Who may
+//!
+//! **The thread's owner**, and nobody else: the thread is read for writing (`thread.write` over a
+//! thread that is the person's own, ADR 0039), so another person's thread, a shared reader's
+//! included, is a 404 and not a 403. A hand-off is the owner's to approve because it spends their
+//! tokens and their access tier.
+//!
+//! # The order of the checks
+//!
+//! The thread (404), whether it is a team's (422 `not_team_thread`), then the ledger the log gives:
+//! whether a hand-off waits (409 `no_pending_handoff`) and is the number the person answered (409
+//! `stale_handoff`), then the answer itself (400, or 422 `bad_redirect`). Nothing is written for a
+//! refusal. The answer is written with the idempotency key `handoff-decided:<n>`, so a second answer
+//! to one hand-off, and a timer that decided it first, are a `stale_handoff` as well.
+//!
+//! The text of a note is never logged here, and the number is the only thing the metric of a
+//! refusal could name.
+
+use orch_core::{
+    EventKind, HandoffDecision, Input, MemberName, Pending, TeamEvent, TeamLedger, ThreadId,
+};
+use orch_ports::{Ports, ThreadStore};
+
+use super::{App, ApplyOutcome};
+use crate::{AppError, Requester};
+
+/// The kinds of a team's log, the ten the ledger folds.
+const TEAM_KINDS: [EventKind; 10] = [
+    EventKind::TeamFormed,
+    EventKind::TeamMemberAdded,
+    EventKind::TeamMemberRemoved,
+    EventKind::TurnStarted,
+    EventKind::TurnFinished,
+    EventKind::HandoffProposed,
+    EventKind::HandoffDecided,
+    EventKind::FanIn,
+    EventKind::TeamCapped,
+    EventKind::TeamCheckpoint,
+];
+
+/// How many events one read of a kind takes.
+const PAGE: u32 = 500;
+
+/// What a person's answer to a hand-off did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HandoffAnswered {
+    /// The number of the hand-off.
+    pub proposal: u32,
+    /// What was written: the person's decision as the ledger took it.
+    pub decision: HandoffDecision,
+    /// The members the hand-off goes to now: the proposal's, or the redirect's; none for a stop.
+    pub to: Vec<MemberName>,
+    /// Whether the answer ran into the cap, and the floor is the person's (`team_capped` follows).
+    pub capped: bool,
+}
+
+impl<P: Ports> App<P> {
+    /// The person approves, edits, redirects or stops the hand-off numbered `proposal` of the team
+    /// thread `thread`. See the module's notes for the order of the checks.
+    ///
+    /// # Errors
+    /// [`AppError::NotFound`] for a thread that is not the person's, [`AppError::Forbidden`] without
+    /// `thread.write`, [`AppError::Arrangement`] `not_team_thread` and `bad_redirect`,
+    /// [`AppError::Blocked`] `no_pending_handoff` and `stale_handoff`, [`AppError::Invalid`] for an
+    /// answer a person cannot give or a note that is blank or over 8 KiB.
+    pub async fn decide_handoff(
+        &self,
+        who: &impl Requester,
+        thread: ThreadId,
+        proposal: u32,
+        decision: HandoffDecision,
+    ) -> Result<HandoffAnswered, AppError> {
+        let record = self.writable_thread(&self.access(who), thread).await?;
+        // `for_writing` is the owner's scope; this says it again where the rule is stated.
+        if &record.owner != who.user() {
+            return Err(AppError::NotFound);
+        }
+        let (events, proposed_at) = self.team_events(thread).await?;
+        if !events.iter().any(|e| matches!(e, TeamEvent::Formed { .. })) {
+            return Err(AppError::arrangement("not_team_thread"));
+        }
+        let ledger = TeamLedger::replay(&events)
+            .map_err(|e| AppError::internal(format!("a team's log does not replay: {e}")))?;
+        // A person's message ends a hand-off that waits (decision 4). It is no team event, so the
+        // replay cannot see it: the log says it, as a `user_message` after the proposal.
+        let spoke = match self
+            .ports
+            .store()
+            .latest_events(thread, EventKind::UserMessage, 1)
+            .await?
+            .first()
+        {
+            Some(message) => proposed_at.is_some_and(|at| message.seq > at),
+            None => false,
+        };
+        if spoke {
+            return Err(refused(orch_core::DecideRefusal::NothingPending));
+        }
+        let to = match (ledger.pending(), &decision) {
+            (Some(Pending::Handoff { .. }), HandoffDecision::Redirect { to: other }) => {
+                other.clone()
+            }
+            (Some(Pending::Handoff { .. }), HandoffDecision::Stop) => Vec::new(),
+            (Some(Pending::Handoff { to, .. }), _) => to.clone(),
+            _ => Vec::new(),
+        };
+        let written = ledger.decide(proposal, decision.clone()).map_err(refused)?;
+        let capped = written
+            .iter()
+            .any(|e| matches!(e, TeamEvent::Capped { .. }));
+        let input = Input::TeamDecided {
+            user: who.user().clone(),
+            events: written,
+        };
+        let key = format!("handoff-decided:{proposal}");
+        match self.apply(thread, input, Some(key), None, None).await? {
+            ApplyOutcome::Applied { .. } => {}
+            // somebody answered, or a timer decided, between the replay and the write
+            ApplyOutcome::Duplicate => {
+                return Err(AppError::blocked(
+                    "stale_handoff",
+                    "that hand-off was answered already",
+                ));
+            }
+            ApplyOutcome::Fenced => {
+                return Err(AppError::internal(
+                    "a commit without a lease was reported as fenced",
+                ));
+            }
+        }
+        // the number and how it ended: never a note, which is the member's or the person's text
+        tracing::info!(
+            thread = %thread,
+            proposal,
+            capped,
+            "a person answered a team's hand-off"
+        );
+        Ok(HandoffAnswered {
+            proposal,
+            decision,
+            to: if capped { Vec::new() } else { to },
+            capped,
+        })
+    }
+
+    /// The team events of `thread`'s log, in order: one indexed read of each kind, merged by `seq`.
+    /// With them the `seq` of the last `handoff_proposed`.
+    async fn team_events(
+        &self,
+        thread: ThreadId,
+    ) -> Result<(Vec<TeamEvent>, Option<i64>), AppError> {
+        let store = self.ports.store();
+        let mut found: Vec<orch_core::Event> = Vec::new();
+        for kind in TEAM_KINDS {
+            let mut after = 0;
+            loop {
+                let page = store.list_events_of_kind(thread, kind, after, PAGE).await?;
+                let full = page.len() == PAGE as usize;
+                if let Some(last) = page.last() {
+                    after = last.seq;
+                }
+                found.extend(page);
+                if !full {
+                    break;
+                }
+            }
+        }
+        found.sort_by_key(|e| e.seq);
+        let proposed_at = found
+            .iter()
+            .filter(|e| e.kind() == EventKind::HandoffProposed)
+            .map(|e| e.seq)
+            .max();
+        let team = found
+            .iter()
+            .filter_map(|e| TeamEvent::from_body(&e.body))
+            .collect();
+        Ok((team, proposed_at))
+    }
+}
+
+/// What a person is told for an answer the ledger did not take.
+fn refused(refusal: orch_core::DecideRefusal) -> AppError {
+    use orch_core::DecideRefusal as R;
+    match refusal {
+        R::NothingPending => AppError::blocked(
+            "no_pending_handoff",
+            "no hand-off waits for an answer: it was answered, it expired, or you wrote to the team",
+        ),
+        R::Stale { .. } => AppError::blocked(
+            "stale_handoff",
+            "that is not the hand-off that waits: read the thread again",
+        ),
+        R::BadRedirect => AppError::arrangement("bad_redirect"),
+        R::NotAPersonDecision | R::BlankNote | R::NoteTooLong(_) => {
+            AppError::Invalid(refusal.to_string())
+        }
+    }
+}

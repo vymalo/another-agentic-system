@@ -45,6 +45,8 @@ type Schemas = {
   ToolServer: Absent<M.ToolServer>;
   UserToolAuthorization: Absent<M.UserToolAuthorization>;
   AccountErased: Absent<M.AccountErased>;
+  HandoffAnswer: Absent<M.HandoffAnswer>;
+  HandoffDecided: Absent<M.HandoffDecided>;
   AccountLinkView: Absent<M.AccountLinkView>;
   DeletedGithubLink: Absent<M.DeletedGithubLink>;
   StartedGithubLink: Absent<M.StartedGithubLink>;

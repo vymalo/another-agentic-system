@@ -281,6 +281,10 @@ impl AppError {
             }
             "not_child_thread" => "only a helper session's thread can be closed",
             "no_child_sessions" => "this agent does not run helpers as sessions",
+            "not_team_thread" => "only a team's thread has hand-offs",
+            "bad_redirect" => {
+                "a redirect names members of the team, each once, and not the member that handed off"
+            }
             "approval_of_helper" => "a helper session's tool call is not answered from this thread",
             _ => "this arrangement cannot be made",
         };

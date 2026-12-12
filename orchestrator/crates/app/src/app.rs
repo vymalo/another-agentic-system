@@ -39,6 +39,8 @@ mod threads;
 mod tools;
 pub use history::{HistorySettings, HistoryStats};
 pub use load::{LoadStats, PoolProbe, PoolReading, SubscriberGuard};
+mod handoffs;
+pub use handoffs::HandoffAnswered;
 mod sessions;
 pub use sessions::{ChildCloseState, StartChildSession};
 mod share;

@@ -46,6 +46,7 @@ import {
   THREAD_TOOLS_URI,
   TOOL_SERVERS,
 } from "./fixtures";
+import { decide as decideHandoff, parseAnswer as parseHandoffAnswer } from "./handoffs";
 import {
   DEFAULT_LIMITS,
   type HistoryLimits,
@@ -2024,6 +2025,16 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       thread.owner = owner;
       return void res.writeHead(204).end();
     }
+    // `POST /__mock/team-thread`: a team's thread of the session's person, with a hand-off that waits for them (ADR 0074): a lead and
+    // coders `a` and `b`, the lead's hand-off to both (`proposal` 1, a note, the timers' seconds), and the thread blocked on it. The
+    // body, all optional: `{ note, to: [member], autoAfter, expiresAfter, members: [name] }`. The answer is `{threadId, proposal}`.
+    // Nothing of the mock writes these events by itself, as nothing of the orchestrator does yet.
+    if (path === "/__mock/team-thread" && method === "POST") {
+      const asked = (await readBody(req)) ?? {};
+      const seed = seedTeamThread(meOf(req).user, asked as Record<string, unknown>);
+      if ("error" in seed) return problem(res, 400, "Bad Request", seed.error);
+      return sendJson(res, 201, seed);
+    }
     // A finished thread of `?turns=<n>` turns (1 to 2000, default 200) made at once: for measuring what it costs to open a
     // long conversation. It belongs to the session's person; the answer is `{threadId, turns, lastSeq}`. Every turn is
     // the person's message and what the coder did (`longThreadTurn`), one minute after the one before.
@@ -2693,6 +2704,18 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     if (bare && method === "DELETE")
       return deleteThread(req, res, decodeURIComponent(bare[1] ?? ""));
 
+    // the owner answers a team's hand-off that waits (ADR 0074, `handoffs.ts`)
+    const handoffRoute = /^\/api\/threads\/([^/]+)\/handoffs\/([^/]+)$/.exec(path);
+    if (handoffRoute) {
+      if (method !== "POST") return problem(res, 404, "Not found");
+      return answerHandoff(
+        req,
+        res,
+        decodeURIComponent(handoffRoute[1] ?? ""),
+        decodeURIComponent(handoffRoute[2] ?? ""),
+      );
+    }
+
     // a person starts a helper session of a thread, or closes the one a child thread is (ADR 0072)
     const sessionRoute = /^\/api\/threads\/([^/]+)\/(sessions|session\/close)$/.exec(path);
     if (sessionRoute) {
@@ -3227,6 +3250,119 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     registry.myUsage = {};
     registry.myUsageBreakdown = {};
     return reply(res, accountErased(registry.account, doomed.size, hadUsage, Date.now()));
+  }
+
+  /** The thread `POST /__mock/team-thread` makes: the person's message, the team, the lead's hand-off and the block. */
+  function seedTeamThread(
+    owner: string,
+    asked: Record<string, unknown>,
+  ): { threadId: string; proposal: number } | { error: string } {
+    const members = Array.isArray(asked.members) ? asked.members : ["lead", "a", "b"];
+    if (
+      members.length < 2 ||
+      members.length > 8 ||
+      members.some((m) => typeof m !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(m))
+    ) {
+      return { error: "members is two to eight member names" };
+    }
+    const names = members as string[];
+    const lead = names[0] ?? "lead";
+    const to = Array.isArray(asked.to) ? asked.to : names.slice(1, 3);
+    if (
+      to.length === 0 ||
+      to.some((m) => typeof m !== "string" || m === lead || !names.includes(m))
+    ) {
+      return { error: "to is members of the team other than the lead" };
+    }
+    const now = Date.now();
+    const created: Thread = {
+      id: uuidv7(now),
+      owner,
+      title: "Build the parser and the command line",
+      target: { agentId: "adam" },
+      state: "queued",
+      createdAt: new Date(now).toISOString(),
+      updatedAt: new Date(now).toISOString(),
+      lastSeq: 0,
+    };
+    addThread(created);
+    events.set(created.id, []);
+    const person: Actor = { type: "user", name: owner };
+    const orchestrator: Actor = { type: "system", name: "orchestrator" };
+    append(created.id, "user_message", person, {
+      text: "build the parser and the command line",
+      messageId: "team-1",
+      runId: "team-run-1",
+    });
+    append(created.id, "team_formed", orchestrator, {
+      lead,
+      members: names.map((name) => ({
+        name,
+        agentId: "adam",
+        role: `the ${name}`,
+        history: "agent-keeps",
+      })),
+    } as unknown as Event["data"]);
+    append(created.id, "turn_started", orchestrator, { member: lead });
+    append(created.id, "handoff_proposed", { type: "agent", name: "adam" }, {
+      from: lead,
+      to,
+      proposal: 1,
+      ...(typeof asked.note === "string"
+        ? { note: asked.note }
+        : { note: "Take the parser and the command line, then report what you changed." }),
+      ...(typeof asked.autoAfter === "number" ? { autoAfter: asked.autoAfter } : {}),
+      expiresAfter: typeof asked.expiresAfter === "number" ? asked.expiresAfter : 1800,
+    } as unknown as Event["data"]);
+    setState(created, "blocked");
+    append(created.id, "thread_state", orchestrator, { state: "blocked" });
+    return { threadId: created.id, proposal: 1 };
+  }
+
+  /**
+   * `POST /api/threads/{id}/handoffs/{n}` (`decideHandoff`, ADR 0074): the owner answers the hand-off that waits. The body and the
+   * number are read first, as the route does, then the thread (another's is a 404), then the ledger the log gives (`handoffs.ts`).
+   * An answer is `handoff_decided` by the caller, and `team_capped` by the orchestrator when a redirect goes over the cap.
+   */
+  async function answerHandoff(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    id: string,
+    number: string,
+  ) {
+    if (!/^[0-9]{1,10}$/.test(number) || Number(number) > 0xffff_ffff) {
+      return problem(res, 400, "Bad Request", "a hand-off number is a whole number", "bad_request");
+    }
+    const parsed = parseHandoffAnswer(await readBody(req));
+    if ("refusal" in parsed) return reply(res, parsed.refusal);
+    const thread = accessible(req, res, id, true);
+    if (!thread) return;
+    const taken = decideHandoff(events.get(thread.id) ?? [], Number(number), parsed);
+    if ("refusal" in taken) return reply(res, taken.refusal);
+    for (const e of taken.events) {
+      append(
+        thread.id,
+        e.kind,
+        e.by === "person"
+          ? { type: "user", name: meOf(req).user }
+          : { type: "system", name: "orchestrator" },
+        e.data as Event["data"],
+      );
+    }
+    // What the dispatcher slice will do, stood in for here so that a thread does not stay open for ever: the members that get the
+    // hand-off start their turns and the thread works; a hand-off that does not go gives the floor back to the person.
+    const orchestrator: Actor = { type: "system", name: "orchestrator" };
+    if (taken.answer.to.length === 0) {
+      setState(thread, "done");
+      append(thread.id, "thread_state", orchestrator, { state: "done" });
+    } else {
+      for (const member of taken.answer.to) {
+        append(thread.id, "turn_started", orchestrator, { member } as Event["data"]);
+      }
+      setState(thread, "working");
+      append(thread.id, "thread_state", orchestrator, { state: "working" });
+    }
+    return reply(res, { status: 200, body: taken.answer });
   }
 
   /** The 422 `child_thread`: what is never done to the thread of a helper session (a fork, a share). */

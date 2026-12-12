@@ -339,6 +339,16 @@ export const ROUTES: readonly Route[] = [
   },
   {
     schema: "chat",
+    name: "decideHandoff",
+    stream: false,
+    verb: "POST",
+    path: "/api/threads/{threadId}/handoffs/{proposal}",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
+    schema: "chat",
     name: "deleteAccount",
     stream: false,
     verb: "DELETE",
@@ -800,7 +810,10 @@ export function argsOf(
   header: (name: string) => string | null,
   body: unknown,
 ): Args {
-  const args: Args = { ...params };
+  const args: Args = {};
+  // a path value is text; the schema says which are numbers
+  for (const [name, v] of Object.entries(params))
+    args[name] = isInt(route, name, v) ? Number(v) : v;
   for (const name of route.query) {
     const v = query.get(name);
     if (v === null) continue;
@@ -826,6 +839,7 @@ export const BOOL_ARGS: Readonly<Record<string, readonly string[]>> = {
 };
 
 export const INT_ARGS: Readonly<Record<string, readonly string[]>> = {
+  decideHandoff: ["proposal"],
   listThreads: ["limit"],
   getMyUsageBreakdown: ["limit"],
   getThreadHistory: ["before", "limit", "since", "after"],

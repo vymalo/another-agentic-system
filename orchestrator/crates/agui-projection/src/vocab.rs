@@ -101,6 +101,20 @@ pub const ACTIVITY_SESSION_START: &str = "vymalo.sessionStart";
 /// frame; the agent never does.
 pub const ACTIVITY_TRUSTED_REQUEST: &str = "vymalo.trustedRequest";
 
+/// Activity type of a hand-off that waits for the person, or was answered (`vymalo.handoff`, ADR 0074
+/// decision 10, amended 2026-12-12). Its id is `handoff-<n>` for the hand-off numbered `n`, and it
+/// `replace`s: the same card says `state: "pending"` and later how it ended. The content is
+/// `{proposal, from, to, note?, state, autoAfter?, expiresAfter?, decision?, at}`. `from` and every name
+/// in `to` are member names the core checked; `note` is the proposing member's text, bounded to 8 KiB,
+/// and **untrusted**: a client shows it as plain text and never as markup, a link or an action. The
+/// answer is the procedure `decideHandoff`, not a `resume`.
+pub const ACTIVITY_HANDOFF: &str = "vymalo.handoff";
+
+/// The reason of the interrupt a pending hand-off makes (`RUN_FINISHED`, `outcome.type: "interrupt"`):
+/// the interrupt has no `responseSchema` and no questions. Its `message` is the core's own words, with
+/// member names only and never the note.
+pub const INTERRUPT_HANDOFF: &str = "handoff";
+
 /// Metadata member of a session's `SUBAGENT_STARTED`: the id of the child thread that holds its log.
 pub const CHILD_THREAD_KEY: &str = "vymalo.childThread";
 
