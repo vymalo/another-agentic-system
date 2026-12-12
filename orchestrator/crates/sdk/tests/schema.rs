@@ -8,14 +8,18 @@ use std::collections::BTreeSet;
 
 use orch_sdk::{CborCodec, ClientConfig, CratestackClient, Url, chat, public};
 
-/// The 57 operations of `chat.cstack`, behind the identity layer.
-const CHAT: [&str; 57] = [
+/// The 61 operations of `chat.cstack`, behind the identity layer.
+const CHAT: [&str; 61] = [
     "getMe",
     "getMyUsage",
     "getMyUsageBreakdown",
     "getConfig",
     "listAgents",
     "getRegistry",
+    "listMyLinks",
+    "startGithubLink",
+    "completeGithubLink",
+    "deleteGithubLink",
     "listToolServers",
     "listUserToolServers",
     "createUserToolServer",
@@ -270,6 +274,7 @@ fn a_write_is_a_mutation_and_a_read_is_not() {
         "getConfig",
         "listAgents",
         "getRegistry",
+        "listMyLinks",
         "listToolServers",
         "listUserToolServers",
         "listSchedules",

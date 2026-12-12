@@ -23,6 +23,7 @@ auth:
       - thread.write
       - thread.delete
       - artifact.read
+      - account.link
       - admin
       scope: own
     user:
@@ -35,4 +36,5 @@ auth:
       - thread.write
       - thread.delete
       - artifact.read
+      - account.link
       scope: own

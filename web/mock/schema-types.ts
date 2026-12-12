@@ -44,6 +44,10 @@ type Schemas = {
   ThreadTools: Absent<M.ThreadTools>;
   ToolServer: Absent<M.ToolServer>;
   UserToolAuthorization: Absent<M.UserToolAuthorization>;
+  AccountLinkView: Absent<M.AccountLinkView>;
+  DeletedGithubLink: Absent<M.DeletedGithubLink>;
+  StartedGithubLink: Absent<M.StartedGithubLink>;
+  MyLinks: Absent<M.MyLinks>;
   UserToolServer: Absent<M.UserToolServer>;
   UserToolServers: Absent<M.UserToolServers>;
 };

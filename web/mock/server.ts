@@ -46,6 +46,15 @@ import {
   type Window,
 } from "./history";
 import { type BrowserAuthOptions, createIssuer } from "./issuer";
+import {
+  completeGithubLink,
+  configure as configureLinks,
+  deleteGithubLink,
+  type Links,
+  listMyLinks,
+  newLinks,
+  startGithubLink,
+} from "./links";
 import { LiveOverlay, type LivePiece } from "./live";
 import { checkAgainstText, checkAgents, type MentionRef, readMentions } from "./mentions";
 import {
@@ -520,6 +529,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     myUsageBreakdown: Record<string, MyUsageBreakdown>;
     /** The person's own MCP servers and the deployment's rules for them (ADR 0046; `user-tools.ts`, `POST /__mock/user-tools`). */
     userTools: UserTools;
+    /** The person's link to GitHub and the deployment's rules for it (ADR 0064; `links.ts`, `POST /__mock/links`). */
+    links: Links;
     /** The person's prompt library, and the shared prompts "of somebody else" a test puts beside it (ADR 0070; `prompts.ts`). */
     prompts: Shelf;
     /** The person's schedules (issue #414; `schedules.ts`, `POST /__mock/schedules`). */
@@ -565,6 +576,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         myUsage: {},
         myUsageBreakdown: {},
         userTools: newUserTools(),
+        links: newLinks(),
         prompts: newShelf(),
         schedules: newScheduleShelf(),
         teams: newTeamShelf(),
@@ -2259,6 +2271,14 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       fireSchedule(shelf, schedule.id, thread.id, now);
       return sendJson(res, 200, { threadId: thread.id });
     }
+    if (path === "/__mock/links" && method === "POST") {
+      const refusal = configureLinks(
+        registryOf(url.searchParams.has("session") ? session : sessionOf(req)).links,
+        await readJson(req).catch(() => undefined),
+      );
+      if (refusal) return problem(res, 400, "Bad Request", refusal);
+      return void res.writeHead(204).end();
+    }
     if (path === "/__mock/user-tools" && method === "POST") {
       const refusal = configureUserTools(
         registryOf(url.searchParams.has("session") ? session : sessionOf(req)).userTools,
@@ -2279,6 +2299,27 @@ export function createMockServer(options: MockOptions = {}): http.Server {
           issuer ?? "https://auth.mock-issuer.example",
           url.searchParams.get("decline") === "1",
         ),
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+      });
+      return void res.end();
+    }
+    // A stand-in for GitHub's consent page (ADR 0064): the browser of the person is sent here by `authorizeUrl`, and back to the
+    // client's page with a `code` and the `state`, as the real one would. `?code=` picks what GitHub gave (`links.ts` lists the
+    // codes that reach each refusal); `?deny=1`: the person said no, and GitHub sends `error=access_denied` and no code.
+    if (path === "/__mock/github/authorize" && method === "GET") {
+      const state = url.searchParams.get("state") ?? "";
+      let back: URL;
+      try {
+        back = new URL(url.searchParams.get("redirect_uri") ?? "");
+      } catch {
+        return problem(res, 400, "Bad Request", "redirect_uri is a URL");
+      }
+      if (url.searchParams.get("deny") === "1") back.searchParams.set("error", "access_denied");
+      else back.searchParams.set("code", url.searchParams.get("code") ?? "mock-code");
+      back.searchParams.set("state", state);
+      res.writeHead(302, {
+        Location: back.toString(),
         "Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",
       });
@@ -2368,6 +2409,30 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         "your roles do not grant access to this API",
         "no_access",
       );
+    }
+    // A person's links to external accounts (ADR 0064): `account.link` to start, no permission to list, complete or unlink.
+    if (path === "/api/me/links" || path.startsWith("/api/me/links/")) {
+      const links = registryOf(sessionOf(req)).links;
+      if (path === "/api/me/links" && method === "GET") return reply(res, listMyLinks(links));
+      if (path === "/api/me/links/github" && method === "POST") {
+        const port = (server.address() as { port: number } | null)?.port ?? 4010;
+        return reply(
+          res,
+          startGithubLink(
+            links,
+            holds(meOf(req), "account.link"),
+            await readBody(req),
+            `http://127.0.0.1:${port}`,
+            Date.now(),
+          ),
+        );
+      }
+      if (path === "/api/me/links/github/complete" && method === "POST") {
+        return reply(res, completeGithubLink(links, await readBody(req), Date.now()));
+      }
+      if (path === "/api/me/links/github" && method === "DELETE") {
+        return reply(res, deleteGithubLink(links, url.searchParams.get("force") === "true"));
+      }
     }
     // People's own MCP servers (ADR 0046): `tools.user.add` for a change, no permission to read or to delete.
     if (path === "/api/user-tool-servers" && (method === "GET" || method === "POST")) {

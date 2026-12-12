@@ -74,6 +74,7 @@ const BOOLS: &[(&str, &str)] = &[
     ("readArtifact", "download"),
     ("readSharedArtifact", "download"),
     ("readPublicSharedArtifact", "download"),
+    ("deleteGithubLink", "force"),
 ];
 
 /// A client with the methods of `reqwest::Client` that the tests use.

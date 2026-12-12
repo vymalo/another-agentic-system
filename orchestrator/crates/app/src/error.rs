@@ -122,6 +122,12 @@ pub enum AppError {
     /// credentials, a broker that cannot keep one now. See [`UserToolRefusal`].
     #[error(transparent)]
     UserTool(UserToolRefusal),
+    /// A request about a person's own links to external accounts is refused (ADR 0064): linking is not
+    /// configured, a redirect address that is not listed, a flow that is not the caller's, an account
+    /// another person holds, a provider that cannot be reached. None holds a state, a code, a token, an
+    /// id or a login. See [`LinkFlowError`](orch_ports::LinkFlowError).
+    #[error(transparent)]
+    Link(orch_ports::LinkFlowError),
     /// A request about a person's prompt library is refused (ADR 0070): a rule of the page, a name
     /// taken, the limit, a stale revision, no such prompt, an answer that does not fit, a text that
     /// is too long. See [`PromptRefusal`].
@@ -389,6 +395,7 @@ impl Classify for AppError {
             | AppError::FileErased
             | AppError::NotShared => ErrorClass::Rejected,
             AppError::UserTool(refusal) => refusal.class(),
+            AppError::Link(refusal) => refusal.class(),
             AppError::Prompt(refusal) => match refusal {
                 PromptRefusal::NotFound => ErrorClass::NotFound,
                 PromptRefusal::Invalid(_) => ErrorClass::Invalid,
@@ -462,6 +469,7 @@ impl Classify for AppError {
             | AppError::Arrangement { .. }
             | AppError::Blocked { .. }
             | AppError::UserTool(_)
+            | AppError::Link(_)
             | AppError::Prompt(_)
             | AppError::TeamPreset(_)
             | AppError::Schedule(_)
@@ -563,6 +571,11 @@ mod tests {
             }),
             AppError::UserTool(UserToolRefusal::AuthorizationUnavailable),
             AppError::UserTool(UserToolRefusal::Busy),
+            AppError::Link(orch_ports::LinkFlowError::NotConfigured),
+            AppError::Link(orch_ports::LinkFlowError::UnknownFlow),
+            AppError::Link(orch_ports::LinkFlowError::AccountTaken),
+            AppError::Link(orch_ports::LinkFlowError::NoRefreshToken),
+            AppError::Link(orch_ports::LinkFlowError::ProviderUnavailable),
             AppError::Prompt(PromptRefusal::NotFound),
             AppError::Prompt(PromptRefusal::NameTaken),
             AppError::Prompt(PromptRefusal::TooMany { limit: 100 }),
@@ -657,6 +670,7 @@ mod tests {
                 | AppError::FileErased
                 | AppError::NotShared => ErrorClass::Rejected,
                 AppError::UserTool(refusal) => refusal.class(),
+                AppError::Link(refusal) => refusal.class(),
                 AppError::Prompt(refusal) => match refusal {
                     PromptRefusal::NotFound => ErrorClass::NotFound,
                     PromptRefusal::Invalid(_) => ErrorClass::Invalid,

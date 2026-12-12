@@ -100,3 +100,7 @@ These sections of it are not on this page:
 
 - API at a glance
 - Tests
+
+## A person's own links (ADR 0064)
+
+`src/links.rs` holds the handlers behind the procedures `listMyLinks` (`GET /api/me/links`), `startGithubLink` (`POST /api/me/links/github`), `completeGithubLink` (`POST /api/me/links/github/complete`) and `deleteGithubLink` (`DELETE /api/me/links/github`). They are served as procedures, not as REST. The owner decided so on 2026-12-12. The handlers stay unmounted, like every other handler of the chat API. `start` is limited to ten a minute per person in each process. `complete` and `delete` run in a task of their own, so a client that hangs up cannot leave a link half done. The bodies carry a one-time `code` and `state`, so they are read without serde's messages and every refusal of a body is a fixed sentence. Every answer is `no-store`. `AppError::Link` is a 404 (`unknown_flow` or not configured), 409 `account_taken`, 422 (`redirect_not_listed`, `no_refresh_token`, `authorization_refused`) or 503 with `Retry-After`. The tests are in `tests/links.rs`.

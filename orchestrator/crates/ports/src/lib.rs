@@ -80,6 +80,7 @@ mod egress;
 mod entitlement;
 mod inbox;
 mod key_provider;
+mod link_flow;
 mod links;
 mod lookup;
 mod model;
@@ -153,6 +154,7 @@ pub use inbox::{
 pub use key_provider::{
     KeyFormatError, KeyProofError, KeyProver, KeyProvider, MAX_KEY_BYTES, NoKeyProver, check_format,
 };
+pub use link_flow::{LinkFlow, LinkFlowError, LinkRemoved, LinkStart};
 pub use links::{
     AccountLink, AccountLinkError, AccountLinks, BadLogin, ExternalId, ExternalLogin, LinkProvider,
     LinkState, MAX_LOGIN_CHARS, NoAccountLinks, UnknownProvider,

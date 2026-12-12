@@ -1,7 +1,7 @@
 # A2A extension: identity (v1)
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/identity/v1`
-- **Status:** ⚠️ partial · accepted 2026-11-24 ([ADR 0064](../architecture/09-architecture-decisions.md)). **Slice 2 of 4 is built:** the signed assertion, the keys at `GET /identity/v1/jwks.json`, the `person` section of the configuration, and the send. **Not built yet:** the lease of the person's GitHub token, the routes that link an account, the account store and the GitHub adapter. Until those exist, no assertion carries `links`.
+- **Status:** ⚠️ partial · accepted 2026-11-24 ([ADR 0064](../architecture/09-architecture-decisions.md)). **Slice 2 of 4 is built:** the signed assertion, the keys at `GET /identity/v1/jwks.json`, the `person` section of the configuration, and the send. **The first part of slice 3 is built:** the account store, the GitHub adapter and the procedures that link an account (the [`links`](config/links.md) section). A deployment that sets `links` and names an agent with `claims: [github]` now sends `links.github`. **Not built yet:** the lease of the person's GitHub token.
 - **Defined by:** the orchestrator. **Used by:** agents that must know who the person is, the coder first.
 - **Not the `person` member of [`thread-tools/v1`](thread-tools-v1/the-message.md#the-person-member).** That member is what the person said in the thread. This extension is who the person is.
 

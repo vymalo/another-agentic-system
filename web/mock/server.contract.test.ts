@@ -6412,3 +6412,255 @@ describe("a person's prompt library (ADR 0070, docs/api/prompts-v1.md), as the m
     await refused(LIST, "get", await send("GET", LIST, await as("no-access")), 403, "no_access");
   });
 });
+
+describe("a person's links to external accounts (ADR 0064), as the mock does them", () => {
+  type View = components["schemas"]["AccountLinkView"];
+  type Listing = components["schemas"]["MyLinks"];
+  type Started = components["schemas"]["StartedGithubLink"];
+  type Deleted = components["schemas"]["DeletedGithubLink"];
+
+  const LIST = "/api/me/links";
+  const START = "/api/me/links/github";
+  const COMPLETE = "/api/me/links/github/complete";
+  const REDIRECT = "https://chat.example.test/settings/connections/github";
+  /** What GitHub sent back: one-time values, in no answer. */
+  const CODE = "test-only-one-time-code";
+
+  let sessions = 0;
+  /** A session of its own, as the web carries it (a cookie): who it is, and the deployment's rules for the links. */
+  async function session(me = "linker", rules: Record<string, unknown> = {}) {
+    const name = `links-${++sessions}`;
+    expect((await post(`/__mock/config?me=${me}&session=${name}`)).status).toBe(204);
+    if (Object.keys(rules).length > 0) {
+      expect((await post(`/__mock/links?session=${name}`, rules)).status).toBe(204);
+    }
+    return { Cookie: `mock-registry=${name}` };
+  }
+  const send = (method: string, p: string, headers: Record<string, string>, body?: unknown) =>
+    fetch(base + p, {
+      method,
+      headers: { "Content-Type": "application/json", ...headers },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  /** The answer is documented, never cached, and holds neither the code nor the state it was sent. */
+  async function ok<T>(
+    template: string,
+    method: string,
+    res: Response,
+    secrets: string[] = [],
+  ): Promise<T> {
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    const text = await res.clone().text();
+    for (const secret of secrets) expect(text).not.toContain(secret);
+    return (await expectDocumented(template, method, res)) as T;
+  }
+  const refused = async (
+    template: string,
+    method: string,
+    res: Response,
+    status: number,
+    code?: string,
+    secrets: string[] = [],
+  ) => {
+    expect(res.status).toBe(status);
+    const text = await res.clone().text();
+    for (const secret of secrets) expect(text).not.toContain(secret);
+    const body = (await expectDocumented(template, method, res)) as { code?: string };
+    expect(body.code).toBe(code);
+    return res;
+  };
+  /** Starts a link and answers the `state` of its URL. */
+  async function started(who: Record<string, string>): Promise<{ state: string; url: string }> {
+    const answer = await ok<Started>(
+      START,
+      "post",
+      await send("POST", START, who, { redirectUri: REDIRECT }),
+    );
+    const url = new URL(answer.authorizeUrl);
+    return { state: url.searchParams.get("state") ?? "", url: answer.authorizeUrl };
+  }
+
+  it("listMyLinks: unlinked, then linked, the caller's own, and readable without the permission", async () => {
+    const who = await session("user");
+    const none = await ok<Listing>(LIST, "get", await send("GET", LIST, who));
+    expect(none.github).toEqual({ available: true, state: "unlinked" });
+    const linker = await session();
+    const flow = await started(linker);
+    const linked = await ok<View>(
+      COMPLETE,
+      "post",
+      await send("POST", COMPLETE, linker, { code: CODE, state: flow.state }),
+      [CODE, flow.state],
+    );
+    expect(linked).toMatchObject({
+      available: true,
+      state: "linked",
+      id: 583231,
+      login: "octocat",
+    });
+    const listed = await ok<Listing>(LIST, "get", await send("GET", LIST, linker));
+    expect(listed.github).toEqual(linked);
+    // another session is another person
+    expect((await ok<Listing>(LIST, "get", await send("GET", LIST, who))).github.state).toBe(
+      "unlinked",
+    );
+  });
+
+  it("a deployment that links nothing says so, and its other procedures are a 404", async () => {
+    const who = await session("linker", { available: false });
+    const none = await ok<Listing>(LIST, "get", await send("GET", LIST, who));
+    expect(none.github).toEqual({ available: false, state: "unlinked" });
+    await refused(START, "post", await send("POST", START, who, { redirectUri: REDIRECT }), 404);
+    await refused(
+      COMPLETE,
+      "post",
+      await send("POST", COMPLETE, who, { code: CODE, state: "x".repeat(22) }),
+      404,
+    );
+    await refused(START, "delete", await send("DELETE", START, who), 404);
+  });
+
+  it("startGithubLink needs account.link, names a page the deployment lists, and gives a URL that carries the state", async () => {
+    const plain = await session("user");
+    await refused(
+      START,
+      "post",
+      await send("POST", START, plain, { redirectUri: REDIRECT }),
+      403,
+      "forbidden",
+    );
+    const who = await session();
+    await refused(
+      START,
+      "post",
+      await send("POST", START, who, { redirectUri: "https://evil.example.test/cb" }),
+      422,
+      "redirect_not_listed",
+    );
+    await refused(START, "post", await send("POST", START, who, {}), 400);
+    const flow = await started(who);
+    expect(flow.state.length).toBeGreaterThanOrEqual(16);
+    expect(new URL(flow.url).pathname).toBe("/__mock/github/authorize");
+  });
+
+  it("startGithubLink is limited to ten a minute per person", async () => {
+    const who = await session();
+    for (let i = 0; i < 10; i++) {
+      expect((await send("POST", START, who, { redirectUri: REDIRECT })).status).toBe(200);
+    }
+    // a procedure's answer carries no `Retry-After` (docs/api/chat-rpc.md): the code is what a client reads
+    const limited = await send("POST", START, who, { redirectUri: REDIRECT });
+    await refused(START, "post", limited, 429, "rate_limited");
+  });
+
+  it("completeGithubLink: a state is used once, and a second start voids the first", async () => {
+    const who = await session();
+    const first = await started(who);
+    const second = await started(who);
+    await refused(
+      COMPLETE,
+      "post",
+      await send("POST", COMPLETE, who, { code: CODE, state: first.state }),
+      404,
+      "unknown_flow",
+      [CODE, first.state],
+    );
+    await ok<View>(
+      COMPLETE,
+      "post",
+      await send("POST", COMPLETE, who, { code: CODE, state: second.state }),
+    );
+    await refused(
+      COMPLETE,
+      "post",
+      await send("POST", COMPLETE, who, { code: CODE, state: second.state }),
+      404,
+      "unknown_flow",
+    );
+  });
+
+  it("completeGithubLink answers each refusal of the flow with its status and code, and echoes nothing it was sent", async () => {
+    for (const [code, status, name] of [
+      ["mock-denied", 422, "authorization_refused"],
+      ["mock-taken", 409, "account_taken"],
+      ["mock-no-refresh", 422, "no_refresh_token"],
+      ["mock-down", 503, "provider_unavailable"],
+    ] as const) {
+      const who = await session();
+      const flow = await started(who);
+      await refused(
+        COMPLETE,
+        "post",
+        await send("POST", COMPLETE, who, { code, state: flow.state }),
+        status,
+        name,
+        [flow.state],
+      );
+      expect((await ok<Listing>(LIST, "get", await send("GET", LIST, who))).github.state).toBe(
+        "unlinked",
+      );
+    }
+  });
+
+  it("GitHub's stand-in page sends the browser back with the state and a code, or with an error", async () => {
+    const who = await session();
+    const flow = await started(who);
+    const url = new URL(flow.url);
+    const back = await globalThis.fetch(url, { redirect: "manual" });
+    expect(back.status).toBe(302);
+    const location = new URL(back.headers.get("location") ?? "");
+    expect(`${location.origin}${location.pathname}`).toBe(REDIRECT);
+    expect(location.searchParams.get("state")).toBe(flow.state);
+    expect(location.searchParams.get("code")).toBeTruthy();
+    url.searchParams.set("deny", "1");
+    const denied = new URL(
+      (await globalThis.fetch(url, { redirect: "manual" })).headers.get("location") ?? "",
+    );
+    expect(denied.searchParams.get("error")).toBe("access_denied");
+    expect(denied.searchParams.get("code")).toBeNull();
+  });
+
+  it("deleteGithubLink needs no permission, revokes, and force removes it while GitHub is down", async () => {
+    const who = await session();
+    const flow = await started(who);
+    await ok<View>(
+      COMPLETE,
+      "post",
+      await send("POST", COMPLETE, who, { code: CODE, state: flow.state }),
+    );
+    const gone = await ok<Deleted>(START, "delete", await send("DELETE", START, who));
+    expect(gone).toEqual({ revokedAtGitHub: true });
+    expect((await ok<Listing>(LIST, "get", await send("GET", LIST, who))).github.state).toBe(
+      "unlinked",
+    );
+    // GitHub down: the link stays, unless forced
+    const again = await started(who);
+    await ok<View>(
+      COMPLETE,
+      "post",
+      await send("POST", COMPLETE, who, { code: CODE, state: again.state }),
+    );
+    await rulesFor(who, { githubDown: true });
+    await refused(START, "delete", await send("DELETE", START, who), 503, "provider_unavailable");
+    expect((await ok<Listing>(LIST, "get", await send("GET", LIST, who))).github.state).toBe(
+      "linked",
+    );
+    const forced = await ok<Deleted>(
+      START,
+      "delete",
+      await send("DELETE", `${START}?force=true`, who),
+    );
+    expect(forced).toEqual({ revokedAtGitHub: false });
+    // a person without the permission can still unlink what they linked
+    const plain = await session("user");
+    expect(await ok<Deleted>(START, "delete", await send("DELETE", START, plain))).toEqual({
+      revokedAtGitHub: false,
+    });
+  });
+
+  const rulesFor = async (who: Record<string, string>, body: unknown) =>
+    expect((await post(`/__mock/links?session=${who.Cookie?.split("=")[1]}`, body)).status).toBe(
+      204,
+    );
+});
