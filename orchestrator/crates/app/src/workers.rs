@@ -70,7 +70,13 @@ impl<P: Ports> FileSweep for App<P> {
     }
 
     fn files_retention_days(&self) -> Option<u32> {
-        self.retention().files_days
+        // in the bucket's mode the age is the bucket's: no age, so a pass removes nothing
+        let retention = self.retention();
+        if retention.files_in_bucket {
+            None
+        } else {
+            retention.files_days
+        }
     }
 }
 

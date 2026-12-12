@@ -1452,6 +1452,7 @@ fn retention_of(r: &orch_config::Retention) -> orch_app::RetentionSettings {
         inbox_days: days(r.inbox_days),
         orphan_files_days: days(r.orphan_files_days),
         files_days: days(r.files_days),
+        files_in_bucket: r.files == orch_config::RetentionFiles::Bucket,
         sweep_interval: std::time::Duration::from_secs(r.sweep_interval_secs),
     }
 }
@@ -3727,6 +3728,7 @@ tasks:
         assert_eq!(r.agent_journal_days, Some(30));
         assert_eq!(r.files_days, Some(365));
         assert_eq!(r.orphan_files_days, Some(90));
+        assert!(!r.files_in_bucket);
         assert_eq!(r.sweep_interval, std::time::Duration::from_secs(60));
     }
 

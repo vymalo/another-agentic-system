@@ -500,6 +500,25 @@ pub trait ArtifactStore: Send + Sync + 'static {
         async { Err(ArtifactError::Unsupported) }
     }
 
+    /// Whether the bucket the store keeps files in has a **readable lifecycle rule**: a rule of the
+    /// bucket that expires objects by itself. The read of the lifecycle mode of ADR 0094
+    /// (`retention.files: bucket`), where the orchestrator runs no age sweep for files and refuses
+    /// to start when this is not `Ok(true)`.
+    ///
+    /// Only the existence of a rule is asked, never what it says: the operator owns the rule. A
+    /// bucket with no rule at all is `Ok(false)`.
+    ///
+    /// The default says "not supported" ([`ArtifactError::Unsupported`]), so a store that has no
+    /// bucket (the directory store) never lets the mode start.
+    ///
+    /// # Errors
+    /// [`ArtifactError::Unsupported`] for a store that has no lifecycle rules;
+    /// [`ArtifactError::NotConfigured`] for [`NoArtifacts`]; [`ArtifactError::Unauthenticated`]
+    /// when the credentials may not read the rule; the store's own errors otherwise.
+    fn has_lifecycle_rule(&self) -> impl Future<Output = Result<bool, ArtifactError>> + Send {
+        async { Err(ArtifactError::Unsupported) }
+    }
+
     /// Whether this store can hand out presigned uploads ([`presign_put`](Self::presign_put)) and
     /// downloads ([`presign_get`](Self::presign_get)) and say what a file is without reading it
     /// ([`head`](Self::head)): the deployment offers `uploads/v1` only if it can, and redirects a
@@ -744,6 +763,10 @@ impl ArtifactStore for NoArtifacts {
         _after: Option<ArtifactKey>,
         _limit: u32,
     ) -> Result<Vec<ArtifactListing>, ArtifactError> {
+        Err(ArtifactError::NotConfigured)
+    }
+
+    async fn has_lifecycle_rule(&self) -> Result<bool, ArtifactError> {
         Err(ArtifactError::NotConfigured)
     }
 }

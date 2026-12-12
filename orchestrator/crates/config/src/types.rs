@@ -1559,6 +1559,29 @@ impl JsonSchema for RetentionAge {
     }
 }
 
+/// Who ages the files of idle threads out (`retention.files`, ADR 0094, decision 2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum RetentionFiles {
+    /// The orchestrator's own age sweep, by `retention.filesDays`. The default.
+    #[default]
+    Orchestrator,
+    /// The bucket's lifecycle rule. The orchestrator runs no age sweep for files (the orphan sweep
+    /// still runs) and refuses to start when it cannot read an enabled rule on the bucket. Needs
+    /// `artifacts.store: s3`; `retention.filesDays` is then not used.
+    Bucket,
+}
+
+impl RetentionFiles {
+    /// The name used in the file.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            RetentionFiles::Orchestrator => "orchestrator",
+            RetentionFiles::Bucket => "bucket",
+        }
+    }
+}
+
 /// What the orchestrator keeps and for how long (ADR 0094). Every age is a number of days or
 /// `forever`; an absent key is 90 days.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -1582,6 +1605,11 @@ pub struct Retention {
     /// The files of a thread whose last activity is older than this.
     #[serde(default)]
     pub files_days: RetentionAge,
+    /// Who removes the files of idle threads: `orchestrator` (the default, its age sweep by
+    /// `filesDays`) or `bucket` (the bucket's lifecycle rule; startup is refused when the bucket
+    /// has no enabled rule). The orphan sweep is always the orchestrator's.
+    #[serde(default)]
+    pub files: RetentionFiles,
     /// Seconds a sweep sleeps between two passes, 1 to 86400 (default 600).
     #[serde(default = "default_sweep_interval_secs")]
     #[schemars(range(min = 1, max = 86400))]
@@ -1600,6 +1628,7 @@ impl Default for Retention {
             inbox_days: RetentionAge::default(),
             orphan_files_days: RetentionAge::default(),
             files_days: RetentionAge::default(),
+            files: RetentionFiles::default(),
             sweep_interval_secs: DEFAULT_SWEEP_INTERVAL_SECS,
         }
     }

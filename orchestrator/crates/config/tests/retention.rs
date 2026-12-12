@@ -7,7 +7,7 @@ mod support;
 
 use orch_config::{
     DEFAULT_RETENTION_DAYS, DEFAULT_SWEEP_INTERVAL_SECS, INBOX_REDELIVERY_FLOOR_DAYS,
-    MAX_RETENTION_DAYS, RetentionAge,
+    MAX_RETENTION_DAYS, RetentionAge, RetentionFiles,
 };
 use support::{Fake, lines, load};
 
@@ -140,9 +140,96 @@ fn the_sweep_interval_is_a_positive_number_of_seconds() {
 
 #[test]
 fn a_key_that_is_not_one_of_the_classes_is_unknown() {
-    // the lifecycle-rule mode of ADR 0094 (slice R7) is not built: no key stands for it yet
-    let line = only(&with("  files: bucket\n"));
-    assert!(line.starts_with("retention.files: "), "{line}");
+    let line = only(&with("  logsDays: 3\n"));
+    assert!(line.starts_with("retention.logsDays: "), "{line}");
+}
+
+const S3: &str = "\
+artifacts:
+  store: s3
+  s3:
+    bucket: orchestrator-files
+    accessKeyId: { env: S3_ACCESS_KEY_ID }
+    secretAccessKey: { env: S3_SECRET_ACCESS_KEY }
+";
+
+const FS: &str = "\
+artifacts:
+  store: fs
+  fs: { root: files }
+";
+
+fn s3_env() -> Fake {
+    env()
+        .env("S3_ACCESS_KEY_ID", "AKIDEXAMPLE")
+        .env("S3_SECRET_ACCESS_KEY", "s3cr3t-access-key")
+}
+
+/// ADR 0094, slice R7: `retention.files` says who ages files out; unset is the orchestrator.
+#[test]
+fn files_are_aged_out_by_the_orchestrator_unless_the_bucket_is_named() {
+    assert_eq!(RetentionFiles::default(), RetentionFiles::Orchestrator);
+    for text in [MINIMAL.to_owned(), with("  files: orchestrator\n")] {
+        let r = load(&text, &env()).unwrap().config.retention;
+        assert_eq!(r.files, RetentionFiles::Orchestrator);
+    }
+    let bucket = format!("{MINIMAL}{S3}retention:\n  files: bucket\n");
+    let r = load(&bucket, &s3_env()).unwrap().config.retention;
+    assert_eq!(r.files, RetentionFiles::Bucket);
+    assert_eq!(r.files.as_str(), "bucket");
+    // the age of files is kept as written; the bucket mode just does not use it
+    let both = format!("{MINIMAL}{S3}retention:\n  files: bucket\n  filesDays: 30\n");
+    let r = load(&both, &s3_env()).unwrap().config.retention;
+    assert_eq!(r.files_days, RetentionAge::Days(30));
+}
+
+#[test]
+fn a_bad_files_mode_is_refused_naming_the_key_and_the_values() {
+    for bad in ["sweep", "Bucket", "SECRETVALUE"] {
+        let line = only(&with(&format!("  files: {bad}\n")));
+        assert!(line.starts_with("retention.files: "), "{line}");
+        assert!(line.contains("orchestrator, bucket"), "{line}");
+        assert!(!line.contains("SECRETVALUE"), "{line}");
+    }
+}
+
+#[test]
+fn a_files_mode_that_is_not_text_is_refused_at_its_key() {
+    for bad in ["true", "90", "[bucket]"] {
+        let found = lines(load(&with(&format!("  files: {bad}\n")), &env()));
+        assert!(!found.is_empty(), "{bad}");
+        assert!(
+            found.iter().all(|l| l.starts_with("retention.files: ")),
+            "{found:?}"
+        );
+    }
+}
+
+#[test]
+fn the_bucket_mode_needs_a_bucket() {
+    let want = |text: String, env: &Fake| {
+        let line = only_with(&text, env);
+        assert!(line.starts_with("retention.files: "), "{line}");
+        assert!(line.contains("artifacts.store: s3"), "{line}");
+    };
+    // no store, and a directory
+    want(with("  files: bucket\n"), &env());
+    want(
+        format!("{MINIMAL}{FS}retention:\n  files: bucket\n"),
+        &env(),
+    );
+    // the directory and no store start in the default mode
+    load(
+        &format!("{MINIMAL}{FS}retention:\n  files: orchestrator\n"),
+        &env(),
+    )
+    .unwrap();
+}
+
+fn only_with(text: &str, env: &Fake) -> String {
+    let mut found = lines(load(text, env));
+    assert_eq!(found.len(), 1, "{found:?}");
+    found.remove(0)
 }
 
 #[test]

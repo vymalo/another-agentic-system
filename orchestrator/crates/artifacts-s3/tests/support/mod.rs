@@ -85,6 +85,8 @@ pub struct Stub {
     seen: Arc<Cell<Vec<Seen>>>,
     mode: Arc<Cell<Mode>>,
     checksums: Arc<Cell<Checksums>>,
+    /// The body of the bucket's lifecycle configuration; `None` is a bucket with no rule.
+    lifecycle: Arc<Cell<Option<String>>>,
     pub addr: SocketAddr,
 }
 
@@ -100,6 +102,7 @@ impl Stub {
                 enforce: true,
                 report: true,
             })),
+            lifecycle: Arc::default(),
             addr,
         };
         let app = Router::new().fallback(handle).with_state(stub.clone());
@@ -119,6 +122,17 @@ impl Stub {
 
     pub fn set_checksums(&self, checksums: Checksums) {
         self.checksums.with(|state| *state = checksums);
+    }
+
+    /// Gives the bucket a lifecycle configuration with one rule of this status (`Enabled` or
+    /// `Disabled`), as S3 would answer `GetBucketLifecycleConfiguration`.
+    pub fn set_lifecycle_rule(&self, status: &str) {
+        let body = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><LifecycleConfiguration><Rule><ID>expire</ID>\
+             <Filter><Prefix></Prefix></Filter><Status>{status}</Status>\
+             <Expiration><Days>90</Days></Expiration></Rule></LifecycleConfiguration>"
+        );
+        self.lifecycle.with(|state| *state = Some(body));
     }
 
     pub fn seen(&self) -> Vec<Seen> {
@@ -280,6 +294,19 @@ async fn handle(State(stub): State<Stub>, request: Request) -> Response {
                 if jiff::Timestamp::now().as_second() <= at.timestamp().as_second() + expires => {}
             _ => return xml(StatusCode::FORBIDDEN, "AccessDenied"),
         }
+    }
+    if parts.method == Method::GET
+        && path.trim_end_matches('/') == format!("/{BUCKET}")
+        && query_param(&query, "lifecycle").is_some()
+    {
+        return match stub.lifecycle.with(|state| state.clone()) {
+            Some(body) => Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, "application/xml")
+                .body(Body::from(body))
+                .unwrap(),
+            None => xml(StatusCode::NOT_FOUND, "NoSuchLifecycleConfiguration"),
+        };
     }
     if parts.method == Method::GET && path.trim_end_matches('/') == format!("/{BUCKET}") {
         return list(&stub, &query);

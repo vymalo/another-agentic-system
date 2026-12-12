@@ -24,9 +24,9 @@ use crate::types::{
     INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, LogFormat, MAX_PERSON_ASSERTION_TTL_SECS,
     MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS, MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS,
     MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH,
-    Person, Prompt, Provisioner, ProvisionerCredentials, RetentionAge, SecretRef, SecretStoreKind,
-    ServerAgentVerify, SharingMode, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets,
-    UserToolServers,
+    Person, Prompt, Provisioner, ProvisionerCredentials, RetentionAge, RetentionFiles, SecretRef,
+    SecretStoreKind, ServerAgentVerify, SharingMode, Surface, ToolServer, ToolServerSigning,
+    UrlRef, UserSecrets, UserToolServers,
 };
 
 /// The tokens of the run routes: the orchestrator's own, each agent's, the meter's, the injector's.
@@ -854,6 +854,21 @@ impl Checker<'_> {
                     ),
                 );
             }
+        }
+
+        // retention.files (ADR 0094, decision 2): the lifecycle rule is the bucket's, so only the S3
+        // store has one to read; a directory or no store would never start
+        if cfg.retention.files == RetentionFiles::Bucket
+            && !cfg
+                .artifacts
+                .as_ref()
+                .is_some_and(|a| a.store == ArtifactStoreKind::S3)
+        {
+            self.invalid(
+                "retention.files",
+                "bucket needs artifacts.store: s3, a bucket with a lifecycle rule; \
+                 use orchestrator for a directory or no store",
+            );
         }
 
         self.tool_servers(&cfg.tool_servers);

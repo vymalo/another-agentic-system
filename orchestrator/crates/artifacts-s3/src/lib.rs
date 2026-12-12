@@ -88,6 +88,9 @@ const RESPONSE_CONTENT_TYPE: &str = "response-content-type";
 const HEAD_URL_TTL: Duration = Duration::from_secs(60);
 /// How many times a `HEAD` is tried, and how long before the second try (doubled for the third).
 const HEAD_ATTEMPTS: u32 = 3;
+/// The most of a lifecycle configuration the store reads: S3 allows 1000 rules of well under a
+/// kilobyte each; a longer answer is not one.
+const LIFECYCLE_MAX_BYTES: usize = 4 * 1024 * 1024;
 const HEAD_BACKOFF: Duration = Duration::from_millis(250);
 
 /// What the store is built from.
@@ -548,6 +551,55 @@ impl ArtifactStore for S3Artifacts {
         Ok(out)
     }
 
+    async fn has_lifecycle_rule(&self) -> Result<bool, ArtifactError> {
+        // `GetBucketLifecycleConfiguration`: a `GET` of the bucket with the subresource
+        // `lifecycle`, signed for the internal endpoint like the `HEAD` of `head`. `object_store`
+        // has no call for it. Only whether an enabled rule exists is read, never what it says.
+        let options = SignedUrlOptions::default().with_query([("lifecycle", "")]);
+        let url = self
+            .store
+            .signed_url_opts(Method::GET, &Path::default(), HEAD_URL_TTL, &options)
+            .await
+            .map_err(|e| map_error(e, "read"))?;
+        let mut response = self.http.get(url).send().await.map_err(|e| {
+            // the URL carries the signature: it is not kept in the error
+            ArtifactError::unavailable("the bucket's lifecycle rule could not be read")
+                .with_source(e.without_url())
+        })?;
+        let status = response.status();
+        if matches!(
+            status,
+            reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN
+        ) {
+            return Err(ArtifactError::Unauthenticated);
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|e| {
+            ArtifactError::unavailable("the bucket's lifecycle rule could not be read")
+                .with_source(e.without_url())
+        })? {
+            if body.len() + chunk.len() > LIFECYCLE_MAX_BYTES {
+                return Err(ArtifactError::unavailable(
+                    "the bucket's lifecycle configuration is too long to read",
+                ));
+            }
+            body.extend_from_slice(&chunk);
+        }
+        let text = String::from_utf8_lossy(&body);
+        if status.is_success() {
+            return Ok(has_enabled_rule(&text));
+        }
+        // a bucket with no rule answers 404 with this code; any other 404 (no bucket) is no answer
+        if status == reqwest::StatusCode::NOT_FOUND
+            && text.contains("<Code>NoSuchLifecycleConfiguration</Code>")
+        {
+            return Ok(false);
+        }
+        Err(ArtifactError::unavailable(format!(
+            "the bucket's lifecycle rule could not be read (HTTP {status})"
+        )))
+    }
+
     fn can_presign(&self) -> bool {
         self.signer.is_some()
     }
@@ -730,6 +782,15 @@ impl ArtifactStore for S3Artifacts {
     }
 }
 
+/// Whether a `LifecycleConfiguration` document holds a rule whose status is `Enabled`. A rule that
+/// is `Disabled` expires nothing, so it is no rule here. The content of a rule is not read.
+fn has_enabled_rule(document: &str) -> bool {
+    document
+        .split("</Rule>")
+        .filter(|rule| rule.contains("<Rule>") || rule.contains("<Rule "))
+        .any(|rule| rule.contains("<Status>Enabled</Status>"))
+}
+
 /// What the headers of a `HEAD` say of the object. The size is required; the rest is whatever the
 /// server says, and a header it says badly is not said at all. An object that names **another hash
 /// than its key** is [`ArtifactError::Corrupt`], as for [`ArtifactStore::get`]: one that names none
@@ -833,6 +894,22 @@ mod tests {
         ] {
             assert_eq!(head(given), None, "{given:?}");
         }
+    }
+
+    #[test]
+    fn only_an_enabled_rule_is_a_rule() {
+        let rule = |status: &str| {
+            format!(
+                "<LifecycleConfiguration><Rule><ID>a</ID><Status>{status}</Status>\
+                 <Expiration><Days>90</Days></Expiration></Rule></LifecycleConfiguration>"
+            )
+        };
+        assert!(has_enabled_rule(&rule("Enabled")));
+        assert!(!has_enabled_rule(&rule("Disabled")));
+        assert!(!has_enabled_rule("<LifecycleConfiguration/>"));
+        assert!(!has_enabled_rule(""));
+        let two = format!("{}{}", rule("Disabled"), rule("Enabled"));
+        assert!(has_enabled_rule(&two));
     }
 
     #[test]

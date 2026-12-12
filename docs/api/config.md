@@ -144,6 +144,7 @@ retention:                    # how long data is kept (see "retention"); absent:
   inboxDays: 90               # a number of days, or forever; not below 7 while a webhook is mounted
   agentJournalDays: 90
   filesDays: 90
+  files: orchestrator         # or bucket: the bucket's lifecycle rule ages files out (needs artifacts.store: s3)
   orphanFilesDays: 90
   sweepIntervalSecs: 600
 usage:                        # the usage ledger of the people (see "usage"); absent: 24 months kept, nothing priced

@@ -642,6 +642,14 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     let artifacts = ConfiguredArtifacts::build(cfg.artifacts.as_ref())
         .await
         .map_err(ConfigError::Artifacts)?;
+    // `retention.files: bucket` (ADR 0094, decision 2): the bucket's lifecycle rule ages files out, so
+    // a process that would sweep them starts only if it can read an enabled rule. A control plane
+    // sweeps nothing and does not ask.
+    if cfg.role.runs_workers() && cfg.app_config().retention.files_in_bucket {
+        crate::artifacts::require_lifecycle_rule(&artifacts)
+            .await
+            .map_err(ConfigError::Artifacts)?;
+    }
     // A person's files sit beside them, in the same store (ADR 0128, amended).
     let files = ConfiguredFiles::beside(&artifacts);
     // People's own MCP servers (ADR 0046): built only when `userToolServers.enabled`, and only by a
@@ -1237,6 +1245,13 @@ fn file_sweep_worker(app: &Arc<App<Stack>>) -> Arc<FileSweepWorker<App<Stack>>> 
     FileSweepWorker::new(Arc::clone(app), cfg)
 }
 
+/// Whether the file age sweep is wired: there is a store to sweep, and `retention.files` does not
+/// leave the age to the bucket's lifecycle rule (ADR 0094, decision 2). The orphan sweep is wired
+/// by the store alone: only the orchestrator knows which keys an artifact names.
+fn runs_file_age_sweep(has_store: bool, retention: &orch_app::RetentionSettings) -> bool {
+    has_store && !retention.files_in_bucket
+}
+
 /// The worker's orphan sweep over `app` (ADR 0094, `retention.orphanFilesDays`): the objects no
 /// artifact names, once at start and then every `retention.sweepIntervalSecs`.
 fn orphan_sweep_worker(app: &Arc<App<Stack>>) -> Arc<OrphanSweepWorker<App<Stack>>> {
@@ -1430,8 +1445,9 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
         Ok(())
     });
 
-    // The file age sweep runs only where there is a store to sweep (ADR 0094, slice R5).
-    let host = if cfg.artifacts.is_some() {
+    // The file age sweep runs only where there is a store to sweep (ADR 0094, slice R5), and not
+    // when the bucket's lifecycle rule does it (slice R7).
+    let host = if runs_file_age_sweep(cfg.artifacts.is_some(), app.retention()) {
         let file_sweep = file_sweep_worker(&app);
         let mark = MarkStopping(Arc::clone(&app));
         host.worker("the file age retention sweep", move |stop| async move {
@@ -1491,8 +1507,23 @@ mod tests {
 
     use std::net::SocketAddr;
 
-    use super::{api_catalog, run_route_tokens, tombstone_retention};
+    use super::{api_catalog, run_route_tokens, runs_file_age_sweep, tombstone_retention};
     use crate::config::InternalSettings;
+
+    /// ADR 0094, slice R7: the file age sweep is wired where there is a store and the orchestrator is
+    /// the one that ages files out; in the bucket's mode it is not, with or without a store.
+    #[test]
+    fn the_file_age_sweep_is_not_wired_when_the_bucket_ages_files_out() {
+        let by_orchestrator = orch_app::RetentionSettings::default();
+        let by_bucket = orch_app::RetentionSettings {
+            files_in_bucket: true,
+            ..orch_app::RetentionSettings::default()
+        };
+        assert!(runs_file_age_sweep(true, &by_orchestrator));
+        assert!(!runs_file_age_sweep(false, &by_orchestrator));
+        assert!(!runs_file_age_sweep(true, &by_bucket));
+        assert!(!runs_file_age_sweep(false, &by_bucket));
+    }
 
     fn settings(meter: Option<&str>) -> InternalSettings {
         settings_with(meter, None)
