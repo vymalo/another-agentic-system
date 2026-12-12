@@ -93,18 +93,24 @@ The same provisioner also implements the [`CloudAgents`](../ports/src/cloud_agen
 ([ADR 0131](../../../docs/architecture/09-architecture-decisions.md)): a person makes, lists and deletes
 folder agents named `k-<owner>-<suffix>`, through the same owner routes. `AgentKind::Folder` is the kind of their form.
 
-* **create** is `PUT /v1/owners/{owner}/agents/{id}` with `If-None-Match: *`. The body is the deployment's
-  `with_form(AgentKind::Folder, ..)` (the `cloudAgents.forms.folder` defaults) with the person's parts merged in:
-  `name`, `owner`, `account`, `suspend: false`, `title`, `description`, `model` (the form's model id looked up in
-  `with_cloud_agent_models`, which gives the platform's endpoint and alias), `tags` (one `tool-<id>` per tool server,
-  which a list reads back) and `agent.files["instructions.md"]`. **`audience` is never sent**, even when the
-  deployment's defaults carry one: the platform then lists the agent to administrators alone, and a person's own agents
-  are listed to them through the orchestrator. `Owner-Agent-Limit: n` is sent only when the port passes a limit; a
-  `409 owner-limit` is `CloudAgentsError::Limit` with the platform's own `limit` and `agentCount`, `already-exists` is
-  `Exists`. A model the deployment does not offer, a coder, or an id of another owner is `Invalid`, before any request.
-* **list** is `GET /v1/owners/{owner}/agents`, kept to the names that are a cloud agent id of this owner (the owner's
-  `coder-<owner>` is not one). State: `saving` and a `blocked` that may pass are `Starting`; `ready` and `degraded` are
-  `Ready`; `suspended` is `Sleeping`; `deleting` is `Deleting`; a `blocked` whose condition cannot pass is `Failed`.
+* **create** is `PUT /v1/owners/{owner}/agents/{id}` with `If-None-Match: *`.
+  * The body starts from the deployment's `with_form(AgentKind::Folder, ..)`, the `cloudAgents.forms.folder` defaults.
+  * The person's parts are merged in: `name`, `owner`, `account`, `suspend: false`, `title` and `description`.
+  * `model` is the form's model id, looked up in `with_cloud_agent_models` for the platform's endpoint and alias.
+  * `tags` holds one `tool-<id>` per tool server, which a list reads back; `agent.files["instructions.md"]` holds the
+    instructions.
+  * **The adapter never sends `audience`**, even when the deployment's defaults carry one. The platform then lists the
+    agent to administrators alone. A person sees their own agents through the orchestrator.
+  * The adapter sends `Owner-Agent-Limit: n` only when the port passes a limit.
+  * A `409 owner-limit` is `CloudAgentsError::Limit` with the platform's own `limit` and `agentCount`. `already-exists`
+    is `Exists`.
+  * A model the deployment does not offer, a coder, or an id of another owner is `Invalid`, before any request.
+* **list** is `GET /v1/owners/{owner}/agents`, kept to the names that are a cloud agent id of this owner. The owner's
+  `coder-<owner>` is not one. The states:
+  * `saving`, and a `blocked` that may pass, are `Starting`;
+  * `ready` and `degraded` are `Ready`;
+  * `suspended` is `Sleeping`, and `deleting` is `Deleting`;
+  * a `blocked` whose condition cannot pass is `Failed`.
 * **delete** reads the agent for its `ETag`, then `DELETE` with `If-Match`. Another owner's id is `NotFound` without a
   request, and the routes answer `404` for it anyway.
 
@@ -160,9 +166,12 @@ time bound and two reads); look-alike conditions (`RuntimeReady` `True` with `Na
 a `Degraded` agent waited for until it is ready, and `NotReady { last: Degraded }` when it stays so.
 
 `tests/cloud_agents.rs` runs the port's `cloud_agents_conformance!` against a stand-in that adds the owner's list, the
-`Owner-Agent-Limit` header and `409 owner-limit`. It also checks the form that is sent (the defaults kept, the person's parts
-merged in, no `audience`), the header only when a limit is passed, the platform's own limit and count shown, the state mapping,
-the coder left out of a list, another owner's id never asked of the platform, and no text of the person in any error.
+`Owner-Agent-Limit` header and `409 owner-limit`. It also checks:
+
+* the form the adapter sends: the defaults kept, the person's parts merged in, no `audience`;
+* the header only when a limit is passed, and the platform's own limit and count shown;
+* the state mapping, and the coder left out of a list;
+* another owner's id never asked of the platform, and no text of the person in any error.
 
 `tests/mtls.rs` runs the certificate mode against a **real TLS listener** (`rustls` with a `WebPkiClientVerifier` over a root
 minted in the test, behind an owner-routes stand-in, served by `axum::serve` over a listener that records what it saw): the
