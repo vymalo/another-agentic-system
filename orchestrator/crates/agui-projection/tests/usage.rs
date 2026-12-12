@@ -89,6 +89,8 @@ fn call(seq: i64, task: &str, call: &str, path: &[&str], input: u64, output: u64
             context_window: Some(1000),
             billing_id: None,
             response_id: None,
+            tools_bytes: None,
+            tools_tokens: None,
             counted: true,
         })),
     )
@@ -253,6 +255,32 @@ fn a_calls_response_id_rides_the_custom_as_response_id_and_is_in_no_total() {
             .get("responseId")
             .is_none()
     );
+}
+
+#[test]
+fn a_calls_tool_list_size_rides_the_custom_and_is_in_no_total() {
+    // `toolsBytes` and `toolsTokens`: what the agent's tool list weighed in the call. The value is the event's data, so a call
+    // that has them says them, a call that has none says no such member, and the task's totals carry none.
+    let mut sized = call(2, "t1", "c1", &[], 100, 10);
+    if let EventBody::ModelUsage(d) = &mut sized.body {
+        d.tools_bytes = Some(12_113);
+        d.tools_tokens = Some(3_029);
+    }
+    let frames = project(&[
+        user(1, "go"),
+        sized,
+        call(3, "t1", "c2", &[], 50, 5),
+        total(4, "t1", &[], 150, 15),
+        status(5, AgentStatus::Completed, None),
+        thread(6, ThreadState::Done),
+    ]);
+    let calls = customs(&frames, "vymalo.usage");
+    assert_eq!(calls[0]["toolsBytes"], 12_113);
+    assert_eq!(calls[0]["toolsTokens"], 3_029);
+    let plain = calls[1].as_object().unwrap();
+    assert!(plain.get("toolsBytes").is_none() && plain.get("toolsTokens").is_none());
+    let totals = &customs(&frames, "vymalo.usage_total")[0];
+    assert!(totals.as_object().unwrap().get("toolsBytes").is_none());
 }
 
 #[test]

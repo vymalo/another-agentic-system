@@ -115,6 +115,8 @@ fn call_at(when: Timestamp, agent: &str, task: &str, id: &str, tokens: TokenCoun
             context_window: None,
             billing_id: None,
             response_id: None,
+            tools_bytes: None,
+            tools_tokens: None,
             counted: true,
         })),
         idempotency_key: Some(format!("usage:{agent}:{task}:{id}")),

@@ -3647,6 +3647,8 @@ async fn migration_0020_upgrades_a_database_that_holds_a_log() {
         context_window: Some(131_072),
         billing_id: None,
         response_id: None,
+        tools_bytes: None,
+        tools_tokens: None,
         counted: true,
     }));
     let totals = EventBody::ModelUsageTotal(orch_core::ModelUsageTotalData {

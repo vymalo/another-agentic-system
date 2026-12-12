@@ -1365,6 +1365,8 @@ async fn drive(shared: Arc<Shared>, task: String, text: String, resumed: bool) {
                     context_window: Some(window),
                     billing_id: None,
                     response_id: None,
+                    tools_bytes: None,
+                    tools_tokens: None,
                 })
             };
             let usage = |key: String, update: orch_core::UsageUpdate| {
