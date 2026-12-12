@@ -14,6 +14,8 @@
 //!   Its table is made by the same migrations.
 //! - [`PgPendingAuthorizations`]: the OAuth authorizations of those servers that have begun and whose
 //!   callback has not come, by the SHA-256 of the `state`, taken once. Same migrations.
+//! - [`PgAccountLinks`]: who linked which external account (ADR 0064), one row per person and
+//!   provider, one person per account. No secret. Same migrations.
 //!
 //! - The usage ledger of the people ([`UsageLedger`](orch_ports::UsageLedger), ADR 0065) is implemented
 //!   by [`PgStore`] too: it is written in the transaction that appends a `model_usage` or
@@ -37,6 +39,7 @@
 //! # }
 //! ```
 
+mod account_links;
 mod codec;
 mod error;
 mod memory_notes;
@@ -56,6 +59,7 @@ mod usage;
 mod user_tool_servers;
 mod wakeup;
 
+pub use account_links::{ACCOUNT_LINKS_LOCK_TIMEOUT, PgAccountLinks};
 pub use error::DbFailure;
 pub use memory_notes::{LOCK_TIMEOUT as MEMORY_LOCK_TIMEOUT, MEMORY_OWNER_LOCK_CLASS};
 pub use notifications::{LOCK_TIMEOUT as NOTIFY_LOCK_TIMEOUT, NOTIFY_OWNER_LOCK_CLASS};

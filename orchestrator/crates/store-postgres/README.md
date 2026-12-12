@@ -72,8 +72,19 @@ one row per `(thread_id, member)` with a foreign key to `threads`. A unique inde
 
 Migration `0051_pending_link_target` widens the check on `user_tool_oauth_pending.server` (ADR 0064). A pending authorization can
 now be for a person's link to an external account (`link:github`). It can still be for an MCP server (`u-` and ten characters).
-No row is rewritten. `PgPendingAuthorizations` keeps the target as that text. The `account_links` table comes with its adapter, in a later
-slice.
+No row is rewritten. `PgPendingAuthorizations` keeps the target as that text.
+
+Migration `0057_account_links` adds the table `account_links` and `PgAccountLinks` implements `AccountLinks` over it
+(`src/account_links.rs`, ADR 0064, slice 3a of sys#279). A row has the person (`owner`), the provider, the provider's id of the
+account, its login, the state (`linked` or `needs_relink`) and two times. It holds no token: the tokens are sealed in the secret store.
+Two keys are the port's rules. `PRIMARY KEY (owner, provider)` keeps one link per person and provider. `UNIQUE (provider, external_id)`
+keeps one account to one person: a second person who offers it fails the constraint, and the adapter reads that as `AccountTaken`.
+Of any number of people who link one account at once, the index lets one through. `put` is one `INSERT … ON CONFLICT (owner, provider) DO UPDATE`,
+and `mark_needs_relink` is one `UPDATE` that names the owner, the provider, the account and the state `linked`.
+Every statement binds its values and names the owner. The id is stored as the signed number with the same bits. There is no foreign key and no
+link to `threads`: deleting a thread leaves a link alone. The column is named `owner`, so `orch_owner_move()` moves it with the other tables.
+A write waits two seconds for a lock (`ACCOUNT_LINKS_LOCK_TIMEOUT`). `tests/account_links.rs` has the cases of this adapter, and
+`tests/conformance.rs` runs `account_links_conformance!`. The binary wires no link store yet: that comes with the routes.
 
 ## Push notifications
 

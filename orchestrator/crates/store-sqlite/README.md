@@ -28,6 +28,7 @@ root of ADR 0076 decision 4 will.
 | `TeamPresetStore` (ADR 0074) | **built** (migration `0007`), green on `team_preset_store_conformance!` in `tests/team_presets.rs` (no skip; the suite needs no hook, and the one writing transaction keeps the limit of fifty) |
 | `UserToolServerStore` (ADR 0046) | **built** (migration `0005`), green on `user_tool_server_store_conformance!` (no skip; the suite needs no hook, and the races are kept by the one writing transaction) |
 | `Wakeup` | **built** (`SqliteWakeup`, in-process broadcast channels: one file belongs to one process, so no `LISTEN`/`NOTIFY`), green on `wakeup_conformance!` (no skip) |
+| `AccountLinks` (ADR 0064) | **built** (slice 3a of sys#279, migration `0020`), green on `account_links_conformance!` (`tests/account_links.rs`, no skip) |
 | `PendingAuthorizations` (ADR 0046) | **built** (slice 4c, migration `0006`), green on `pending_authorizations_conformance!` with its `breaker` hook (no skip; the 32 takers of one state are serialised by the one connection) |
 
 Each table below mirrors its Postgres twin. In every one, a SQLite transaction (`BEGIN IMMEDIATE`)
@@ -68,6 +69,10 @@ takes the place of the owner's advisory lock.
   `put` replaces the target's row and sweeps what has ended in another. Both keep the state's
   SHA-256, never its text. `0014_pending_link_target.sql` rebuilds the table. A target can now also be a person's
   link to an account (`link:github`, ADR 0064). It is the SQLite form of Postgres `0051`.
+- **The account links** (`src/account_links.rs`, `migrations/0020_account_links.sql`) mirror
+  [`store-postgres/src/account_links.rs`](../store-postgres/src/account_links.rs). The table holds no token. The id of an account is
+  stored as the signed number with the same bits. The table refuses an empty owner, an unknown provider or state, and a login that is
+  empty, over 100 characters or has a control character.
 
 `SqliteWakeup` is in-process broadcast channels (`src/wakeup.rs`).
 
@@ -113,6 +118,7 @@ power loss may lose the last transactions).
 | `impl PromptStore for SqliteStore` | `insert_prompt`, `get_prompt`, `list_prompts`, `replace_prompt`, `delete_prompt` (ADR 0070) |
 | `impl TeamPresetStore for SqliteStore` | `insert_team_preset`, `get_team_preset`, `list_team_presets`, `replace_team_preset`, `delete_team_preset` (ADR 0074), migration `0007` |
 | `impl UserToolServerStore for SqliteStore` | `insert`, `get`, `list`, `replace`, `set_state`, `delete` (ADR 0046): the limit of eight and the compare and swap of a revision, each kept by one `BEGIN IMMEDIATE` transaction |
+| `impl AccountLinks for SqliteStore` | `get`, `put`, `mark_needs_relink`, `remove` (ADR 0064): one row per person and provider, one person per account by `UNIQUE (provider, external_id)`; `put` is one `INSERT … ON CONFLICT (owner, provider) DO UPDATE` |
 | `impl PendingAuthorizations for SqliteStore` | `put`, `take` (ADR 0046, slice 4c): the state as its SHA-256, taken once by one `DELETE … RETURNING`, the server's earlier state replaced by one `INSERT … ON CONFLICT` |
 | `schema::MIGRATIONS_TABLE` | `schema_migrations`. Not `sqlx`'s `_sqlx_migrations`: a SQLite file of this store has no history to continue, and naming the table after `sqlx` would claim one |
 
