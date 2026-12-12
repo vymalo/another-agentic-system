@@ -73,9 +73,39 @@ A `revision` is a number of one sequence, **never given twice**, a delete includ
 
 ## The log and the bindings of a team thread
 
-A team thread's log holds ten event kinds: `team_formed`, `team_member_added`, `team_member_removed`, `turn_started`, `turn_finished`, `handoff_proposed`, `handoff_decided`, `fan_in`, `team_capped` and `team_checkpoint`. The `data` of each is the fields of the core's `TeamEvent` variant of the same meaning, in camelCase and without its tag. `team_formed` holds the lead and the members, a copy of the preset's. It does not hold the cap, the approval mode or the checkpoint rules. Nothing writes these events yet, and no route reads them.
+A team thread's log holds ten event kinds: `team_formed`, `team_member_added`, `team_member_removed`, `turn_started`, `turn_finished`, `handoff_proposed`, `handoff_decided`, `fan_in`, `team_capped` and `team_checkpoint`. The `data` of each is the fields of the core's `TeamEvent` variant of the same meaning, in camelCase and without its tag. `team_formed` holds the lead and the members, a copy of the preset's. It does not hold the cap, the approval mode or the checkpoint rules. `handoff_proposed` also holds the hand-off's `proposal` number and the member's `note`, and `handoff_decided` is what a person's answer writes ([Answering a hand-off](#answering-a-hand-off)). Nothing else writes these events yet.
 
 The store keeps one A2A binding per member of a thread. It names the agent, the context, the task and the task state. The context is the one the agent assigned, adopted once. Two members of a thread never hold one context.
+
+## Answering a hand-off
+
+A member's hand-off waits for the person unless the preset says `after` or `auto`. **Only the thread's owner answers it.** Anyone else, an administrator and the reader of a shared thread included, gets the 404 of a thread that is not theirs.
+
+The procedure is `decideHandoff(threadId, proposal, body)`. `proposal` is the number of the hand-off, from 1, which the `vymalo.handoff` card and the `handoff_proposed` event carry. The body is `{decision, note?, to?}`:
+
+| `decision` | Also | The hand-off |
+|---|---|---|
+| `approve` | nothing | goes to the members it named, with the member's note |
+| `edit` | `note`, not blank, at most 8 KiB | goes with the person's note in place of the member's |
+| `redirect` | `to`, member names, each once, not the proposer | goes to these members instead |
+| `stop` | nothing | does not go, and the floor is the person's |
+
+The answer is 200 with `{proposal, decision, to, capped}`. `to` lists the members that get the hand-off now, and none for `stop`. `capped` is true when a redirect to more members went over `maxHandoffs`: nothing is routed, and the core writes `team_capped` after the decision. Nothing in a body can name an access tier. A hand-off never raises the tier of the message that started the chain.
+
+| Status and `code` | Meaning |
+|---|---|
+| 400 | An answer a person cannot give (`auto`, `expired`), a note with `approve` or `stop`, members with anything but `redirect`, a blank or over-long note, or a number that is not a number. The problem quotes none of the words sent |
+| 404 | The thread is not the caller's, or does not exist |
+| 422 `not_team_thread` | The thread has no team |
+| 422 `bad_redirect` | `to` is empty, names a member twice, a stranger, or the proposer |
+| 409 `no_pending_handoff` | No hand-off waits: it was answered, it expired, or a message of the person ended it |
+| 409 `stale_handoff` | `proposal` is not the hand-off that waits, or an answer or a timer won the race. Read the thread again |
+
+**What is written.** One `handoff_decided{decision}` event by the caller, as one commit with the idempotency key `handoff-decided:<n>`. Whoever decides hand-off `n` first, the person or a timer, wins, and the other gets `stale_handoff`. A refusal (`stop`) is logged like an approval. A person's note is data in the log, never in a metric or a log line.
+
+**What a client sees.** The `vymalo.handoff` card and the interrupt with reason `handoff` ([the AG-UI binding](agui/outbound-log-event-ag-ui-continued-2.md)). **The note is the member's text.** A client shows it as plain text, never as markup, a link or something to run, and the buttons are its own. The interrupt's words hold member names only. A hand-off that no longer waits stays a card that says how it ended.
+
+**Not built yet.** Nothing writes `handoff_proposed` yet, and a decision does not start the members' turns: both come with the dispatcher slice. The web draws no card yet.
 
 ## The push
 

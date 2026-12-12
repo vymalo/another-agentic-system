@@ -61,6 +61,10 @@ impl fmt::Display for AgentOwner {
 pub enum AgentKind {
     /// A coding agent (a task to a pull request).
     Coder,
+    /// A folder agent: adam-agent serving a person's own instructions (ADR 0131). A person has
+    /// many, so one is named by its cloud agent id, not by [`AgentKind::agent_name`]; the
+    /// provisioner's per-owner calls are not what makes it, [`CloudAgents`](crate::CloudAgents) is.
+    Folder,
 }
 
 impl AgentKind {
@@ -68,6 +72,7 @@ impl AgentKind {
     pub fn prefix(self) -> &'static str {
         match self {
             AgentKind::Coder => "coder",
+            AgentKind::Folder => "folder",
         }
     }
 

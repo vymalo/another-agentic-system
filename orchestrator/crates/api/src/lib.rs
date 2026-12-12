@@ -36,6 +36,7 @@ pub mod cors;
 mod export;
 mod extract;
 mod files;
+mod handoffs;
 mod host;
 pub mod limiter;
 mod links;
@@ -536,6 +537,10 @@ pub fn router_with_surfaces<P: Ports>(
         .route(
             "/api/threads/{thread_id}/session/close",
             post(routes::close_child_session::<P>),
+        )
+        .route(
+            "/api/threads/{thread_id}/handoffs/{proposal}",
+            post(handoffs::decide::<P>),
         )
         .route(
             "/api/threads/{thread_id}/fork",

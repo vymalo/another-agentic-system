@@ -98,3 +98,41 @@ mutation procedure replaceTeam(teamId: String, body: ReplaceTeamRequest): Team
 // DELETE /api/teams/{teamId} (204)
 mutation procedure deleteTeam(teamId: String, revision: String?): NoContent
   @allow(auth() != null)
+
+// A hand-off a team's member proposes waits for the person (ADR 0074 decision 10, amended 2026-12-12). The
+// person is the thread's owner and nobody else. `proposal` is the number the card `vymalo.handoff` and the
+// interrupt with reason `handoff` name; the person answers the one that waits.
+
+enum HandoffChoice {
+  approve
+  edit
+  redirect
+  stop
+}
+
+/// `decision` is the person's answer. `to` is a list of member names, so it stays JSON. `edit` takes `note`: the words the receiving members are given in
+/// place of the member's own, at most 8 KiB, not blank. `redirect` takes `to`: member names, each once,
+/// not the member that proposed it. `stop` refuses the hand-off and gives the floor back to the person.
+/// Any other member is a 400, and so is a note with `approve` or `stop`.
+type HandoffAnswer {
+  decision HandoffChoice
+  note String?
+  to Json?
+}
+
+/// What was written. `to` holds the members the hand-off goes to now: the proposal's, the redirect's, none for
+/// `stop` and none when `capped`. `capped` is true when a redirect to more members went over `maxHandoffs`:
+/// nothing is routed and the floor is the person's.
+type HandoffDecided {
+  proposal Int
+  decision HandoffChoice
+  to String[]
+  capped Boolean
+}
+
+// POST /api/threads/{threadId}/handoffs/{proposal}. 404 for a thread that is not the caller's; 422
+// `not_team_thread` and `bad_redirect`; 409 `no_pending_handoff` (it was answered, expired or a message of the
+// person ended it) and `stale_handoff` (`proposal` is not the one that waits, or somebody answered first);
+// 400 for an answer a person cannot give. The answer is logged as `handoff_decided`, by the caller.
+mutation procedure decideHandoff(threadId: String, proposal: Int, body: HandoffAnswer): HandoffDecided
+  @allow(auth() != null)

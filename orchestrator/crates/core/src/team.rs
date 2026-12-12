@@ -376,6 +376,39 @@ impl HandoffDecision {
     }
 }
 
+/// Why the person's answer to a hand-off was not taken (ADR 0074 decision 10, amended 2026-12-12).
+///
+/// Nothing was written for any of these. The first two are the answers of a hand-off that moved on
+/// while the person looked at it, which a client reads again and shows.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum DecideRefusal {
+    /// No hand-off waits: it was decided, expired, dropped by a person's message, or never made.
+    #[error("no hand-off waits for an answer")]
+    NothingPending,
+    /// The number is not the hand-off that waits: it is an older one, already answered.
+    #[error("hand-off {asked} is not the one that waits (it is {current})")]
+    Stale {
+        /// The number the person answered.
+        asked: u32,
+        /// The number of the hand-off that waits.
+        current: u32,
+    },
+    /// `auto` and `expired` are what the timers write; a person answers `approve`, `edit`,
+    /// `redirect` or `stop`.
+    #[error("only a timer decides a hand-off by auto or expiry")]
+    NotAPersonDecision,
+    /// An edit with no words in it.
+    #[error("an edited note has words in it")]
+    BlankNote,
+    /// The edited note was over [`MAX_NOTE_BYTES`].
+    #[error("an edited note is {0} bytes, over the 8 KiB it may have; put the rest in a file")]
+    NoteTooLong(usize),
+    /// A redirect to nobody, to a name twice, to the member that proposed it, or to a name that is
+    /// not a member.
+    #[error("a redirect names members of the team, each once, and not the member that handed off")]
+    BadRedirect,
+}
+
 /// What the fold asks the caller to do, when an event changes the routing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TeamCommand {
@@ -1066,6 +1099,69 @@ impl TeamLedger {
         }
     }
 
+    /// What the log gains when **the person** answers the hand-off numbered `proposal`: the
+    /// `handoff_decided` event, and `team_capped` after it when a redirect to more members goes over
+    /// the cap (the ledger then routes nothing, as [`TeamLedger::apply`] does for it). The caller
+    /// writes the events in order, in one commit, as the person's own.
+    ///
+    /// The ledger is not changed: it folds the events when they are read back. A hand-off never
+    /// carries a tier, so no answer can raise one.
+    ///
+    /// # Errors
+    /// [`DecideRefusal`]: nothing waits, `proposal` is not the number that waits, the answer is one
+    /// a timer gives, an edit is blank or over [`MAX_NOTE_BYTES`], or a redirect is not to members
+    /// other than the proposer, each once.
+    pub fn decide(
+        &self,
+        proposal: u32,
+        decision: HandoffDecision,
+    ) -> Result<Vec<TeamEvent>, DecideRefusal> {
+        let Some(Pending::Handoff { from, .. }) = &self.pending else {
+            return Err(DecideRefusal::NothingPending);
+        };
+        if proposal != self.proposal {
+            return Err(DecideRefusal::Stale {
+                asked: proposal,
+                current: self.proposal,
+            });
+        }
+        match &decision {
+            HandoffDecision::Auto | HandoffDecision::Expired => {
+                return Err(DecideRefusal::NotAPersonDecision);
+            }
+            HandoffDecision::Approve | HandoffDecision::Stop => {}
+            HandoffDecision::Edit { note } => {
+                if note.trim().is_empty() {
+                    return Err(DecideRefusal::BlankNote);
+                }
+                if note.len() > MAX_NOTE_BYTES {
+                    return Err(DecideRefusal::NoteTooLong(note.len()));
+                }
+            }
+            HandoffDecision::Redirect { to } => {
+                let distinct: BTreeSet<&MemberName> = to.iter().collect();
+                let ok = !to.is_empty()
+                    && distinct.len() == to.len()
+                    && to
+                        .iter()
+                        .all(|name| name != from && self.member(name).is_some());
+                if !ok {
+                    return Err(DecideRefusal::BadRedirect);
+                }
+            }
+        }
+        let mut events = vec![TeamEvent::HandoffDecided {
+            decision: decision.clone(),
+        }];
+        let mut after = self.clone();
+        if let Some(TeamCommand::Capped { refused }) =
+            after.apply(TeamEvent::HandoffDecided { decision })
+        {
+            events.push(TeamEvent::Capped { refused });
+        }
+        Ok(events)
+    }
+
     fn remove(&mut self, name: &MemberName) -> Option<TeamCommand> {
         self.members.retain(|m| &m.name != name);
         self.running.remove(name);
@@ -1246,6 +1342,187 @@ mod tests {
 
     fn name(raw: &str) -> MemberName {
         MemberName::new(raw).unwrap()
+    }
+
+    fn waiting(cap: Option<u32>) -> TeamLedger {
+        let mut ledger = team(&["lead", "coder-a", "coder-b"], cap);
+        ledger.apply(TeamEvent::TurnStarted {
+            member: name("lead"),
+        });
+        ledger.apply(TeamEvent::HandoffProposed {
+            from: name("lead"),
+            to: vec![name("coder-a")],
+        });
+        assert_eq!(ledger.state(), TeamState::AwaitingApproval);
+        ledger
+    }
+
+    #[test]
+    fn the_person_answers_the_hand_off_that_waits_and_the_ledger_folds_the_answer() {
+        for decision in [
+            HandoffDecision::Approve,
+            HandoffDecision::Edit {
+                note: "look at the tests first".into(),
+            },
+            HandoffDecision::Redirect {
+                to: vec![name("coder-b")],
+            },
+            HandoffDecision::Stop,
+        ] {
+            let mut ledger = waiting(None);
+            let events = ledger.decide(1, decision.clone()).unwrap();
+            assert_eq!(
+                events,
+                vec![TeamEvent::HandoffDecided {
+                    decision: decision.clone()
+                }]
+            );
+            // `decide` changes nothing: the events are what changes the ledger.
+            assert_eq!(ledger.state(), TeamState::AwaitingApproval);
+            for event in events {
+                ledger.apply(event);
+            }
+            let after = if decision == HandoffDecision::Stop {
+                TeamState::Idle
+            } else {
+                TeamState::Working
+            };
+            assert_eq!(ledger.state(), after, "{decision:?}");
+            assert!(ledger.pending().is_none());
+        }
+    }
+
+    #[test]
+    fn an_answer_to_a_hand_off_that_moved_on_is_refused() {
+        let mut ledger = waiting(None);
+        assert_eq!(
+            ledger.decide(2, HandoffDecision::Approve),
+            Err(DecideRefusal::Stale {
+                asked: 2,
+                current: 1
+            })
+        );
+        assert_eq!(
+            ledger.decide(0, HandoffDecision::Approve),
+            Err(DecideRefusal::Stale {
+                asked: 0,
+                current: 1
+            })
+        );
+        // Answered once, it is answered: the second answer finds nothing waiting.
+        for event in ledger.decide(1, HandoffDecision::Approve).unwrap() {
+            ledger.apply(event);
+        }
+        assert_eq!(
+            ledger.decide(1, HandoffDecision::Stop),
+            Err(DecideRefusal::NothingPending)
+        );
+        // So does a team that never proposed, and one whose person spoke over it.
+        assert_eq!(
+            team(&["lead", "coder-a"], None).decide(1, HandoffDecision::Approve),
+            Err(DecideRefusal::NothingPending)
+        );
+        let mut spoken = waiting(None);
+        spoken.steer(&[], 6);
+        assert_eq!(
+            spoken.decide(1, HandoffDecision::Approve),
+            Err(DecideRefusal::NothingPending)
+        );
+    }
+
+    #[test]
+    fn only_a_timer_decides_by_auto_or_expiry_and_an_edit_has_words() {
+        let ledger = waiting(None);
+        for timer in [HandoffDecision::Auto, HandoffDecision::Expired] {
+            assert_eq!(
+                ledger.decide(1, timer),
+                Err(DecideRefusal::NotAPersonDecision)
+            );
+        }
+        for blank in ["", "  \n\t "] {
+            assert_eq!(
+                ledger.decide(1, HandoffDecision::Edit { note: blank.into() }),
+                Err(DecideRefusal::BlankNote)
+            );
+        }
+        let big = "n".repeat(MAX_NOTE_BYTES + 1);
+        assert_eq!(
+            ledger.decide(1, HandoffDecision::Edit { note: big }),
+            Err(DecideRefusal::NoteTooLong(MAX_NOTE_BYTES + 1))
+        );
+        let whole = "n".repeat(MAX_NOTE_BYTES);
+        assert!(
+            ledger
+                .decide(1, HandoffDecision::Edit { note: whole })
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn a_redirect_names_other_members_each_once() {
+        let ledger = waiting(None);
+        for to in [
+            vec![],
+            vec![name("lead")],
+            vec![name("nobody")],
+            vec![name("coder-b"), name("coder-b")],
+        ] {
+            assert_eq!(
+                ledger.decide(1, HandoffDecision::Redirect { to }),
+                Err(DecideRefusal::BadRedirect)
+            );
+        }
+        assert!(
+            ledger
+                .decide(
+                    1,
+                    HandoffDecision::Redirect {
+                        to: vec![name("coder-b"), name("coder-a")]
+                    }
+                )
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn a_redirect_over_the_cap_is_logged_with_the_cap_that_stopped_it() {
+        // Cap 6: three spent by a fan-out, two by this proposal; a redirect to five goes over.
+        let mut ledger = team(&["lead", "a", "b", "c", "d", "e"], None);
+        ledger.apply(TeamEvent::TurnStarted {
+            member: name("lead"),
+        });
+        ledger.apply(TeamEvent::HandoffProposed {
+            from: name("lead"),
+            to: vec![name("a"), name("b"), name("c")],
+        });
+        for event in ledger.decide(1, HandoffDecision::Approve).unwrap() {
+            ledger.apply(event);
+        }
+        for who in ["a", "b", "c"] {
+            ledger.apply(TeamEvent::TurnFinished {
+                member: name(who),
+                outcome: TurnOutcome::Completed,
+            });
+        }
+        ledger.apply(TeamEvent::TurnStarted {
+            member: name("lead"),
+        });
+        ledger.apply(TeamEvent::HandoffProposed {
+            from: name("lead"),
+            to: vec![name("a"), name("b")],
+        });
+        assert_eq!(ledger.count(), 5);
+        let all: Vec<MemberName> = ["a", "b", "c", "d", "e"].map(name).to_vec();
+        let events = ledger
+            .decide(2, HandoffDecision::Redirect { to: all.clone() })
+            .unwrap();
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[1], TeamEvent::Capped { refused: all });
+        for event in events {
+            ledger.apply(event);
+        }
+        assert_eq!(ledger.state(), TeamState::Capped);
+        assert_eq!(ledger.count(), 3);
     }
 
     #[test]

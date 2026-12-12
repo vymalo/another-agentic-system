@@ -244,6 +244,7 @@ pub mod chat_table {
         unary get_team = "getTeam" Get "/api/teams/{teamId}" query [] headers [] body false;
         unary replace_team = "replaceTeam" Put "/api/teams/{teamId}" query [] headers [] body true;
         unary delete_team = "deleteTeam" Delete "/api/teams/{teamId}" query ["revision"] headers [] body false;
+        unary decide_handoff = "decideHandoff" Post "/api/threads/{threadId}/handoffs/{proposal}" query [] headers [] body true;
         unary delete_account = "deleteAccount" Delete "/api/accounts/{account}" query ["confirm"] headers [] body false;
         unary list_my_cloud_agents = "listMyCloudAgents" Get "/api/cloud-agents" query [] headers [] body false;
         unary get_cloud_agent_offer = "getCloudAgentOffer" Get "/api/cloud-agents/offer" query [] headers [] body false;
