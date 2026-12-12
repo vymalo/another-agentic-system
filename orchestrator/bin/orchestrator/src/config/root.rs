@@ -194,6 +194,9 @@ pub struct Config {
     /// (read from the variable the file names). `None` without it: no account is erased. Its `Debug` shows
     /// no key.
     pub account_erase: Option<orch_app::AccountEraseSettings>,
+    /// `cloudAgents` of the configuration file (ADR 0131): the offer of the forms, the labels and the
+    /// optional limit by tier. `None` without the section: every procedure answers `cloud_agents_off`.
+    pub cloud_agents: Option<crate::cloud_agents::CloudAgentsSettings>,
     /// `provisioner` of the configuration file: a person's own agents on the platform. `None`
     /// without the section (it has no variable), and then nothing changes. Redacted in `Debug`.
     pub provisioner: Option<ProvisionerSettings>,
@@ -342,6 +345,7 @@ impl fmt::Debug for Config {
             .field("user_tools", &self.user_tools)
             .field("links", &self.links)
             .field("account_erase", &self.account_erase)
+            .field("cloud_agents", &self.cloud_agents)
             .field("provisioner", &self.provisioner);
         #[cfg(feature = "agent-local")]
         debug.field("agent_local_concurrency", &self.agent_local_concurrency);
@@ -862,6 +866,7 @@ impl Config {
             user_tools: resolved.user_tools,
             links: resolved.links,
             account_erase: resolved.account_erase,
+            cloud_agents: resolved.cloud_agents,
             provisioner: resolved.provisioner,
             #[cfg(feature = "provisioner-dac-plane")]
             dac_plane_provisioner: resolved.dac_plane_provisioner,
