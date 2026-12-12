@@ -82,6 +82,8 @@ struct Presign {
 pub struct MemoryArtifacts {
     objects: Arc<Cell<Objects>>,
     presign: Option<Presign>,
+    /// What the bucket answers to "is there a lifecycle rule?": `None` is a store that cannot say.
+    lifecycle_rule: Option<bool>,
 }
 
 impl MemoryArtifacts {
@@ -100,7 +102,17 @@ impl MemoryArtifacts {
                 enforce_checksums: true,
                 report_checksums: true,
             }),
+            lifecycle_rule: None,
         }
+    }
+
+    /// The bucket this store plays has (`true`) or has not (`false`) a lifecycle rule
+    /// ([`ArtifactStore::has_lifecycle_rule`]). Without this the store cannot say, like the
+    /// directory store.
+    #[must_use]
+    pub fn with_lifecycle_rule(mut self, present: bool) -> Self {
+        self.lifecycle_rule = Some(present);
+        self
     }
 
     /// The bucket takes bytes that do not match the signed checksum (a server that does not enforce
@@ -308,6 +320,10 @@ impl ArtifactStore for MemoryArtifacts {
             objects.retain(|key, _| key.thread() != thread);
             Ok((before - objects.len()) as u64)
         })
+    }
+
+    async fn has_lifecycle_rule(&self) -> Result<bool, ArtifactError> {
+        self.lifecycle_rule.ok_or(ArtifactError::Unsupported)
     }
 
     async fn list_older(

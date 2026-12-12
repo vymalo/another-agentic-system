@@ -406,3 +406,23 @@ async fn many_objects_are_judged_in_batches_across_threads() {
     assert!(strays.iter().all(|key| !kept(&w, key)));
     assert!(named.iter().all(|key| kept(&w, key)));
 }
+
+/// ADR 0094, slice R7: the orphan sweep is always the orchestrator's, in the bucket's mode too: only
+/// it knows which keys an artifact names.
+#[tokio::test]
+async fn the_orphan_sweep_still_runs_in_the_bucket_mode() {
+    let w = world();
+    let id = thread(&w, ThreadState::Done, vec![names("kept")]).await;
+    let named = object(&w, id, "kept", 200);
+    let stray = object(&w, id, "stray", 200);
+    let app = app(
+        &w,
+        RetentionSettings {
+            files_in_bucket: true,
+            ..RetentionSettings::default()
+        },
+    );
+    assert_eq!(worker(&app).sweep().await.removed, 1);
+    assert!(!kept(&w, &stray));
+    assert!(kept(&w, &named));
+}

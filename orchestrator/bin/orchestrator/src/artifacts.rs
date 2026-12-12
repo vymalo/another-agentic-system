@@ -21,6 +21,31 @@ use orch_ports::{
 };
 use secrecy::SecretString;
 
+/// The check of `retention.files: bucket` (ADR 0094, decision 2): the orchestrator runs no age sweep
+/// for files then, so it starts only when the bucket has a lifecycle rule that does the work. A
+/// store that cannot say, a bucket without an enabled rule and a bucket that cannot be read all
+/// refuse the start. Only whether a rule exists is asked, never what it says.
+///
+/// # Errors
+/// The words for the operator, naming the key and never a credential.
+pub async fn require_lifecycle_rule<S: ArtifactStore>(store: &S) -> Result<(), String> {
+    const KEY: &str = "retention.files";
+    match store.has_lifecycle_rule().await {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(format!(
+            "{KEY}: bucket needs an enabled lifecycle rule on the bucket, and it has none; add the rule \
+             or use orchestrator"
+        )),
+        Err(ArtifactError::Unsupported | ArtifactError::NotConfigured) => Err(format!(
+            "{KEY}: bucket needs a store that can tell whether the bucket has a lifecycle rule, and \
+             this one cannot; use orchestrator"
+        )),
+        Err(e) => Err(format!(
+            "{KEY}: bucket needs a readable lifecycle rule, and the bucket's could not be read: {e}"
+        )),
+    }
+}
+
 /// What `artifacts` of the configuration file says, in the terms of this process. (A build with
 /// neither store feature reads none of it: the configuration refuses a store it lacks.)
 #[cfg_attr(
@@ -299,6 +324,16 @@ impl ArtifactStore for ConfiguredArtifacts {
         }
     }
 
+    async fn has_lifecycle_rule(&self) -> Result<bool, ArtifactError> {
+        match self {
+            ConfiguredArtifacts::Off(off) => off.has_lifecycle_rule().await,
+            #[cfg(feature = "artifacts-fs")]
+            ConfiguredArtifacts::Fs(fs) => fs.has_lifecycle_rule().await,
+            #[cfg(feature = "artifacts-s3")]
+            ConfiguredArtifacts::S3(s3) => s3.has_lifecycle_rule().await,
+        }
+    }
+
     fn can_presign(&self) -> bool {
         match self {
             ConfiguredArtifacts::Off(off) => off.can_presign(),
@@ -490,6 +525,37 @@ mod tests {
     use futures::StreamExt as _;
 
     use super::*;
+
+    /// ADR 0094, slice R7: `retention.files: bucket` starts only on a bucket with a readable,
+    /// enabled lifecycle rule; every other answer refuses and the words name the key.
+    #[tokio::test]
+    async fn the_bucket_mode_starts_only_with_a_readable_rule() {
+        let with_rule = orch_ports::memory::MemoryArtifacts::new().with_lifecycle_rule(true);
+        require_lifecycle_rule(&with_rule).await.unwrap();
+
+        let refused = |words: String| {
+            assert!(words.starts_with("retention.files: "), "{words}");
+            words
+        };
+        let without = orch_ports::memory::MemoryArtifacts::new().with_lifecycle_rule(false);
+        let words = refused(require_lifecycle_rule(&without).await.unwrap_err());
+        assert!(words.contains("has none"), "{words}");
+
+        // a store that cannot say (the directory store, the plain memory store) never starts the mode
+        let cannot = orch_ports::memory::MemoryArtifacts::new();
+        let words = refused(require_lifecycle_rule(&cannot).await.unwrap_err());
+        assert!(words.contains("cannot"), "{words}");
+        let none = ConfiguredArtifacts::Off(NoArtifacts);
+        refused(require_lifecycle_rule(&none).await.unwrap_err());
+    }
+
+    /// The error a refusal becomes at startup is a configuration error: exit 78, not a restart loop.
+    #[test]
+    fn a_refused_bucket_mode_is_a_configuration_error() {
+        let words = "retention.files: bucket needs an enabled lifecycle rule".to_owned();
+        let error = anyhow::Error::from(crate::config::ConfigError::Artifacts(words));
+        assert_eq!(crate::exit_code(&error), 78);
+    }
 
     fn settings(store: StoreSettings) -> ArtifactSettings {
         ArtifactSettings {

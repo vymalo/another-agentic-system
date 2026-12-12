@@ -1013,6 +1013,62 @@ async fn erasing_with_a_refused_key_or_a_failing_server_removes_nothing_and_show
     assert_eq!(stub.keys().len(), 1, "nothing was removed");
 }
 
+/// ADR 0094, `retention.files: bucket`: the store reads whether the bucket has a lifecycle rule and
+/// nothing else of it. It is one signed `GET` of the bucket with the `lifecycle` subresource.
+#[tokio::test]
+async fn a_bucket_with_an_enabled_lifecycle_rule_says_so_and_one_without_says_not() {
+    let stub = Stub::start().await;
+    let store = S3Artifacts::new(config(&stub)).unwrap();
+
+    assert!(
+        !store.has_lifecycle_rule().await.unwrap(),
+        "no configuration is no rule"
+    );
+    stub.set_lifecycle_rule("Disabled");
+    assert!(
+        !store.has_lifecycle_rule().await.unwrap(),
+        "a disabled rule expires nothing"
+    );
+    stub.set_lifecycle_rule("Enabled");
+    assert!(store.has_lifecycle_rule().await.unwrap());
+
+    let seen = stub.seen();
+    assert_eq!(seen.len(), 3);
+    for request in seen {
+        assert_eq!(request.method, reqwest::Method::GET);
+        assert!(request.query.contains("lifecycle="), "{}", request.query);
+        assert_eq!(request.access_key_id.as_deref(), Some(ACCESS_KEY_ID));
+    }
+}
+
+#[tokio::test]
+async fn a_lifecycle_rule_that_cannot_be_read_is_an_error_and_shows_no_credential() {
+    let stub = Stub::start().await;
+    let wrong = config(&stub).with_credentials(
+        SecretString::from("AKIDWRONGEXAMPLE"),
+        SecretString::from("wrong-secret-access-key-987654321"),
+    );
+    let refused = S3Artifacts::new(wrong)
+        .unwrap()
+        .has_lifecycle_rule()
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(refused, ArtifactError::Unauthenticated),
+        "{refused}"
+    );
+
+    let store = S3Artifacts::new(config(&stub)).unwrap();
+    stub.set_mode(Mode::Fail(reqwest::StatusCode::INTERNAL_SERVER_ERROR));
+    let down = store.has_lifecycle_rule().await.unwrap_err();
+    assert!(matches!(down, ArtifactError::Unavailable { .. }), "{down}");
+    let shown = format!("{down} {down:?}");
+    assert!(
+        !shown.contains(SECRET_ACCESS_KEY) && !shown.contains("X-Amz-Signature"),
+        "{shown}"
+    );
+}
+
 #[tokio::test]
 async fn refused_credentials_are_unauthenticated_and_shown_nowhere() {
     let stub = Stub::start().await;

@@ -207,6 +207,18 @@ async fn erasing_a_thread_removes_its_directory_with_what_a_crashed_put_left_and
 }
 
 #[cfg(unix)]
+/// A directory has no bucket and so no lifecycle rule: it cannot say, and `retention.files: bucket`
+/// (ADR 0094) never starts on it.
+#[tokio::test]
+async fn a_directory_cannot_say_whether_it_has_a_lifecycle_rule() {
+    let dir = TempDir::new().unwrap();
+    let store = FsArtifacts::open(dir.path()).await.unwrap();
+    assert!(matches!(
+        store.has_lifecycle_rule().await,
+        Err(ArtifactError::Unsupported)
+    ));
+}
+
 #[tokio::test]
 async fn files_are_private_to_the_owner() {
     use std::os::unix::fs::PermissionsExt as _;

@@ -245,6 +245,9 @@ pub struct RetentionSettings {
     pub orphan_files_days: Option<u32>,
     /// `retention.filesDays`: the files of a thread idle for this long.
     pub files_days: Option<u32>,
+    /// `retention.files: bucket`: the bucket's lifecycle rule ages files out, so the orchestrator
+    /// runs no age sweep for them (ADR 0094, decision 2). The orphan sweep is not affected.
+    pub files_in_bucket: bool,
     /// `retention.sweepIntervalSecs`: how long a sweep waits between two passes.
     pub sweep_interval: Duration,
 }
@@ -256,6 +259,7 @@ impl Default for RetentionSettings {
             inbox_days: Some(DEFAULT_RETENTION_DAYS),
             orphan_files_days: Some(DEFAULT_RETENTION_DAYS),
             files_days: Some(DEFAULT_RETENTION_DAYS),
+            files_in_bucket: false,
             sweep_interval: Duration::from_secs(600),
         }
     }

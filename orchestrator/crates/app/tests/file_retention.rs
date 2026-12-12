@@ -401,3 +401,28 @@ async fn deleting_a_thread_takes_its_mark_with_it() {
     app.delete_thread(&alice_principal(), thread).await.unwrap();
     assert!(!w.store.files_erased(thread).await.unwrap());
 }
+
+/// ADR 0094, slice R7: with `retention.files: bucket` the bucket's lifecycle rule ages files out, so a
+/// pass of this sweep removes nothing, however old the thread is.
+#[tokio::test]
+async fn in_the_bucket_mode_no_age_sweep_removes_a_file() {
+    let w = world();
+    let (thread, sha) = thread_with_file(&w, ThreadState::Done, 4000).await;
+    let bucket = app(
+        &w,
+        RetentionSettings {
+            files_in_bucket: true,
+            ..RetentionSettings::default()
+        },
+    );
+    assert_eq!(worker(&bucket).sweep().await.threads, 0);
+    read(&bucket, thread, &sha).await.unwrap();
+
+    // the same thread under the orchestrator's own sweep is erased
+    let own = app(&w, RetentionSettings::default());
+    assert_eq!(worker(&own).sweep().await.threads, 1);
+    assert!(matches!(
+        read(&own, thread, &sha).await,
+        Err(AppError::FileErased)
+    ));
+}
