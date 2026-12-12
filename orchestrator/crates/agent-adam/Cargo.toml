@@ -26,6 +26,7 @@ server = [
   "dep:adam-postgres",
   "dep:a2a-lf",
   "dep:deadpool-postgres",
+  "dep:jiff",
   "dep:serde",
   "dep:thiserror",
   "dep:tokio-postgres",

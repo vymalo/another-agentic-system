@@ -36,6 +36,8 @@ mod echo;
 mod engine;
 #[cfg(feature = "server")]
 mod error;
+#[cfg(feature = "server")]
+mod sweep;
 
 #[cfg(feature = "testkit")]
 pub mod testkit;
@@ -46,6 +48,8 @@ pub use agents::{DIRECT_CONNECTIONS, LocalAgents, LocalKind, LocalOptions, PoolT
 pub use client::LocalAgentClient;
 #[cfg(feature = "server")]
 pub use error::LocalAgentsError;
+#[cfg(feature = "server")]
+pub use sweep::JournalSweep;
 
 #[cfg(feature = "embedded")]
 pub use adam_engine;

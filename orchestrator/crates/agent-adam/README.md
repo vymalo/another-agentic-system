@@ -49,6 +49,8 @@ let stop = CancellationToken::new();
 tokio::spawn(async move { agents.run(stop).await });
 ```
 
+`JournalSweep` purges finished runs after `retention.agentJournalDays`.
+
 ## How the server build's client behaves
 
 * **Endpoints.** It serves `AgentTransport::Local` only: an A2A endpoint is `Unsupported`; a local endpoint of a
@@ -108,6 +110,7 @@ The crate reads no environment variable (adam-rs's `PgNotify` would read `NOTIFY
   prefix and no `adam_` table exists (a session of its own listens on both prefixes' channels); the orchestrator's
   tables (migrated by `orch-store-postgres` on its own pool over the schema's URL), adam's default prefix and ours
   coexist in one schema; the migration is idempotent, alone and under six concurrent replicas.
+* `tests/journal_sweep.rs`: `JournalSweep`.
 * `tests/errors.rs` (Postgres): a server's error with a `DETAIL` that quotes a row, kept by `LocalAgentsError`, says
   the message and the SQLSTATE and nothing of the row, in its chain and in its `Debug`; a connection string that does
   not parse, or a database that cannot be reached, is a transient error that holds neither the string nor its

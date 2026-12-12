@@ -214,6 +214,8 @@ pub struct LocalAgents {
     /// The store [`migrate`](Self::migrate) runs on: the journal's own, unless a direct connection
     /// was given for it.
     migrations: DynStore,
+    /// The journal's own store (its pool, never the direct one): what the retention sweep calls.
+    store: DynStore,
     notify: Option<PgNotify>,
     steps: bool,
     entries: Arc<HashMap<String, Entry>>,
@@ -423,7 +425,8 @@ impl LocalAgents {
             .collect();
         LocalAgents {
             runtime,
-            migrations: store,
+            migrations: Arc::clone(&store),
+            store,
             notify,
             steps: opts.steps,
             entries: Arc::new(entries),
@@ -437,6 +440,36 @@ impl LocalAgents {
             .migrate()
             .await
             .map_err(LocalAgentsError::store)
+    }
+
+    /// The names of the hosted kinds, in order: the `agent` of a run in the journal.
+    pub fn kinds(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.entries.keys().cloned().collect();
+        names.sort();
+        names
+    }
+
+    /// Deletes the finished (done or failed) runs of every hosted kind last updated before
+    /// `before`, with their journals, through the store's `purge_finished` (ADR 0094, slice R4).
+    /// Returns how many runs went. A run that is still open is never touched.
+    ///
+    /// The store deletes a batch of runs at a time, so one call holds no long lock, and two
+    /// replicas that call it at once each take the rows they could lock (nothing is removed twice).
+    /// A kind whose purge fails stops the call with that error; the kinds before it are done, and
+    /// the next call repeats the sweep, which is idempotent.
+    pub async fn purge_finished(
+        &self,
+        before: orch_core::Timestamp,
+    ) -> Result<u64, LocalAgentsError> {
+        let mut removed = 0_u64;
+        for kind in self.kinds() {
+            removed += self
+                .store
+                .purge_finished(&kind, adam_core::Timestamp(before))
+                .await
+                .map_err(LocalAgentsError::store)?;
+        }
+        Ok(removed)
     }
 
     /// The task backend of a hosted kind, for a test that serves it over A2A HTTP and compares that path with

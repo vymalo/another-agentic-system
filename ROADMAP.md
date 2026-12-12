@@ -73,7 +73,7 @@ tests run under nextest, and the pooler run is split in five ([crate view](docs/
 | Attachments; memory | Attachments: the server half, no control in the web. Memory: the core's types and rules only | [sys#335](https://github.com/vymalo/another-agentic-system/issues/335) |
 | The orchestrator embedded in an application, on SQLite | The SQLite store and a killed application resuming, in CI; local agents and the target builds are not finished (E5) | [sys#382](https://github.com/vymalo/another-agentic-system/issues/382) |
 | The SQL adapters keep their rules in the database | Slices P0 and P1 merged on 2026-11-27; the rest of ADR 0107 is open | ANR-1149 |
-| Retention | Idle threads, inbox rows and watches go after 90 days; files and the journal are not swept (ADR 0094) | no card yet |
+| Retention | Idle threads, inbox rows, watches and finished local-agent runs go after 90 days; files are not swept (ADR 0094) | no card yet |
 | Releases | `release.yml` has run to success on tags: `v0.11.0` to `v0.13.0`, `v0.16.0` to `v0.18.0`, `v0.20.0` to `v0.24.0`, and `v0.30.0`, published 2026-12-08 with its images and chart. It failed on `v0.14.0`, `v0.15.0`, `v0.19.0`, `v0.25.0`, `v0.28.0` and `v0.29.0` (ADR 0106). Read from the releases and the workflow runs on 2026-12-09 | no card yet |
 | Desktop and mobile apps | An unsigned Linux bundle is built in CI; the mobile release has not succeeded | no card yet |
 

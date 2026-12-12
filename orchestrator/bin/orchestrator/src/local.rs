@@ -27,7 +27,7 @@ mod enabled {
     use anyhow::Context as _;
     use orch_agent_a2a::A2aAgentClient;
     use orch_agent_adam::{
-        LocalAgentClient, LocalAgents, LocalAgentsError, LocalKind, LocalOptions,
+        JournalSweep, LocalAgentClient, LocalAgents, LocalAgentsError, LocalKind, LocalOptions,
     };
     use orch_core::BoxError;
     use orch_core::{Classify as _, ErrorClass};
@@ -53,6 +53,9 @@ mod enabled {
     pub struct Local {
         agents: std::sync::Arc<LocalAgents>,
         steps: bool,
+        /// `retention.agentJournalDays` and `retention.sweepIntervalSecs` (ADR 0094).
+        journal_days: Option<u32>,
+        sweep_interval: Duration,
     }
 
     impl Local {
@@ -101,6 +104,8 @@ mod enabled {
             Ok(Some(Local {
                 agents: std::sync::Arc::new(agents),
                 steps,
+                journal_days: cfg.retention.agent_journal_days,
+                sweep_interval: cfg.retention.sweep_interval,
             }))
         }
 
@@ -111,8 +116,17 @@ mod enabled {
                 return host;
             }
             let agents = std::sync::Arc::clone(&self.agents);
+            let sweep = JournalSweep::new(
+                std::sync::Arc::clone(&agents),
+                self.journal_days,
+                self.sweep_interval,
+            );
             host.worker("the local agents", move |stop| async move {
                 agents.run(stop).await.map_err(|e| Box::new(e) as BoxError)
+            })
+            .worker("the local agents' journal sweep", move |stop| async move {
+                sweep.run(stop).await;
+                Ok(())
             })
         }
 
