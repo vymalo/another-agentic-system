@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.41.0](https://github.com/vymalo/another-agentic-system/compare/v0.40.0...v0.41.0) (2026-12-12)
+
+
+### Features
+
+* **orchestrator:** usage reports carry the size of the tool list ([#1017](https://github.com/vymalo/another-agentic-system/issues/1017)) ([6e5566a](https://github.com/vymalo/another-agentic-system/commit/6e5566abbd89bbf15d99f01f4672e7e1d297cb7d))
+
 ## [0.40.0](https://github.com/vymalo/another-agentic-system/compare/v0.39.0...v0.40.0) (2026-12-12)
 
 
