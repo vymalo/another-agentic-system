@@ -6,11 +6,12 @@ import {
   ChevronsUpDownIcon,
   LogOutIcon,
   ScrollTextIcon,
+  Trash2Icon,
   UsersIcon,
   WrenchIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ThemeMenu, ThemeRadioGroup } from "@/components/theme/theme-menu";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +32,7 @@ import { canSignOut, signOutNow } from "@/lib/api/session";
 import { useBrowserAuth } from "@/lib/auth/use-browser-auth";
 import { languageName } from "@/lib/language";
 import { useLanguage } from "@/lib/use-language";
+import { DELETE_ACCOUNT_LABEL, DeleteAccountDialog } from "./delete-account-dialog";
 
 /** The words, one place: the menu, the no-access screen and the tests read them. */
 export const SIGN_OUT_LABEL = "Sign out";
@@ -100,6 +102,10 @@ export function AccountMenu() {
   // the library is offered when the deployment has one (`prompts` of the configuration): owning prompts needs no permission
   const hasPrompts = usePromptsConfig() !== undefined;
   const [leaving, setLeaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  // the dialog opens once the menu has closed: the menu moves the focus as it goes (to its own box, then to its button),
+  // and a dialog that opened before would have lost the focus it took
+  const toDialog = useRef(false);
   const person = me.status === "ready" ? me.me : null;
   // while `/api/me` is on its way: nothing, rather than a placeholder that turns into the person
   if (me.status === "loading") return null;
@@ -151,6 +157,12 @@ export function AccountMenu() {
           side="top"
           align="start"
           className="w-(--radix-dropdown-menu-trigger-width)"
+          onCloseAutoFocus={(event) => {
+            if (!toDialog.current) return;
+            toDialog.current = false;
+            event.preventDefault();
+            setDeleting(true);
+          }}
         >
           {email ? (
             <>
@@ -200,6 +212,18 @@ export function AccountMenu() {
           <DropdownMenuSeparator />
           <ThemeRadioGroup />
           <LanguageRadioGroup />
+          {/* the capability is the permission `GET /api/me` lists (ADR 0098): no role holds it by default, and the procedure refuses whoever lacks it */}
+          {person && holds(person, "account.delete") ? (
+            <DropdownMenuItem
+              className="text-destructive focus:text-destructive [&_svg]:text-destructive"
+              onSelect={() => {
+                toDialog.current = true;
+              }}
+            >
+              <Trash2Icon aria-hidden="true" />
+              {DELETE_ACCOUNT_LABEL}
+            </DropdownMenuItem>
+          ) : null}
           {signOut ? <DropdownMenuSeparator /> : null}
           {signOut ? (
             <DropdownMenuItem
@@ -214,6 +238,9 @@ export function AccountMenu() {
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
+      {person && deleting ? (
+        <DeleteAccountDialog user={person.user} onClose={() => setDeleting(false)} />
+      ) : null}
     </div>
   );
 }

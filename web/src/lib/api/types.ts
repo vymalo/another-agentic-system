@@ -96,6 +96,8 @@ export type ApiAgent = Absent<M.Agent>;
 export type ApiMention = Mention;
 export type ApiMe = Absent<M.Me>;
 export type ApiPermission = Absent<M.Permission>;
+/** What erasing the caller's own account says it did and could not do (`deleteAccount`, ADR 0098). */
+export type ApiAccountErased = Absent<M.AccountErased>;
 /** What the caller used in a UTC month, priced (`getMyUsage`, ADR 0065); every amount is a string, never a number. */
 export type ApiMyUsage = Absent<M.MyUsage>;
 /** A month of the caller's usage cut by day, kind, conversation or agent (`getMyUsageBreakdown`, ADR 0065 amended 2026-12-11). */

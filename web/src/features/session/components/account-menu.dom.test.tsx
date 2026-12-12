@@ -222,4 +222,23 @@ describe("the no-access screen's Sign out", () => {
     expect(go).toHaveBeenCalledWith("/oauth2/sign_out?rd=%2F");
     expect(screen.getByRole("button", { name: SIGN_OUT_LABEL })).toHaveProperty("disabled", true);
   });
+
+  it("offers Delete my account only to a person whose roles hold account.delete, and opens the dialog with the key", async () => {
+    render(<AccountMenu />, { wrapper: TooltipProvider });
+    const menu = await openMenu();
+    expect(menu.textContent).not.toContain("Delete my account");
+    cleanup();
+    state.me = {
+      status: "ready",
+      me: { ...ME, permissions: [{ permission: "account.delete" }] },
+    };
+    render(<AccountMenu />, { wrapper: TooltipProvider });
+    await openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete my account" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete your account?" });
+    expect(dialog.textContent).toContain("ada@example.com");
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("textbox", { name: /Type the key/ })),
+    );
+  });
 });
