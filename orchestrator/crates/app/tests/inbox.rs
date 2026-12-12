@@ -1069,6 +1069,12 @@ impl ThreadStore for RacyStore {
         purges_pending() -> Result<u64, StoreError>;
         delete_finished_inbox(before: orch_core::Timestamp, limit: u32) -> Result<u32, StoreError>;
         delete_idle_watches(before: orch_core::Timestamp, limit: u32) -> Result<u32, StoreError>;
+        idle_threads_with_files(before: orch_core::Timestamp, after: Option<(orch_core::Timestamp, ThreadId)>, limit: u32)
+            -> Result<Vec<orch_ports::IdleThread>, StoreError>;
+        mark_files_erased(thread: ThreadId, idle_since: orch_core::Timestamp, now: orch_core::Timestamp)
+            -> Result<bool, StoreError>;
+        finish_files_erased(thread: ThreadId, now: orch_core::Timestamp) -> Result<(), StoreError>;
+        files_erased(thread: ThreadId) -> Result<bool, StoreError>;
         idle_threads(before: orch_core::Timestamp, after: Option<(orch_core::Timestamp, ThreadId)>, limit: u32)
             -> Result<Vec<orch_ports::IdleThread>, StoreError>;
         fork_thread(new: orch_ports::NewThreadRecord, origin: orch_ports::ForkOrigin, first: orch_ports::Commit)

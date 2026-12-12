@@ -250,6 +250,7 @@ fn retry_after_secs(wait: Option<Duration>, default: u64) -> u64 {
 /// | a person who spent the token allowance of their roles for the month (`AppError::AllowanceSpent`, ADR 0081) | 403 with `code: allowance_spent` |
 /// | a share above the cap (`AppError::OverCap`), a new link for a thread that is not shared (`AppError::NotShared`) | 409 with `code: over_cap`, `code: not_shared` |
 /// | a delete of a thread that works (`AppError::ThreadActive`) | 409 with `code: thread_active` |
+/// | a file the retention sweep erased for age (`AppError::FileErased`, ADR 0094) | 410 with `code: file_erased` |
 /// | a refusal about people's own MCP servers (`AppError::UserTool`, ADR 0046) | 404 off or no such server, 409 `too_many_servers` or `stale_revision`, 422 `credentials_not_kept`, `oauth_not_configured`, `egress_refused`, `tool_server_needs_auth` or `tool_server_unavailable` (an attach of a server of the person's own that is not ready), 400 `url_refused`, 503 `broker_down` or `authorization_unavailable` + `Retry-After: 5`, 503 + `Retry-After: 1` and no code when other requests kept changing the server (`Busy`) |
 /// | a limit of the person's role (`AppError::LimitReached`, ADR 0081): a message over `messages_per_minute`, or a job past `runs_at_once` after its `admission_wait` | 429 with `Retry-After` (the seconds until the oldest message leaves the window, or the role's admission wait) and `code: over_limit`, `limit`, `inUse`, `max`; nothing is written and no job fails |
 /// | `Conflict` | 503 + `Retry-After: 1` |
@@ -495,6 +496,13 @@ pub(crate) fn problem_for(err: &AppError) -> (Problem, Option<u64>) {
             return (
                 Problem::new(StatusCode::CONFLICT, "the thread is not shared")
                     .with_code("not_shared"),
+                None,
+            );
+        }
+        // A file the retention sweep erased for age (ADR 0094): the log still names it.
+        AppError::FileErased => {
+            return (
+                Problem::new(StatusCode::GONE, err.to_string()).with_code("file_erased"),
                 None,
             );
         }
@@ -1019,6 +1027,7 @@ mod tests {
                 "over_cap",
             ),
             (AppError::NotShared, 409, "not_shared"),
+            (AppError::FileErased, 410, "file_erased"),
             (
                 AppError::ThreadActive(orch_core::NotDeletable::Active(ThreadState::Working)),
                 409,

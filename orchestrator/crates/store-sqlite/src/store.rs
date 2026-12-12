@@ -1889,6 +1889,93 @@ impl ThreadStore for SqliteStore {
         .await
     }
 
+    async fn idle_threads_with_files(
+        &self,
+        before: Timestamp,
+        after: Option<(Timestamp, ThreadId)>,
+        limit: u32,
+    ) -> Result<Vec<IdleThread>, StoreError> {
+        let before = to_db(before)?;
+        let (after_at, after_id) = match after {
+            Some((at, id)) => (to_db(at)?, id.0.to_string()),
+            None => (i64::MIN, String::new()),
+        };
+        self.call(move |conn| {
+            rows(
+                conn,
+                "SELECT t.id, t.owner, t.updated_at FROM threads t \
+                 LEFT JOIN thread_files_erased m ON m.thread_id = t.id \
+                 WHERE t.child_of IS NULL AND t.state NOT IN ('queued', 'working', 'verifying') \
+                   AND t.updated_at < ?1 \
+                   AND (m.thread_id IS NULL OR m.purged_at IS NULL OR m.erased_at < t.updated_at) \
+                   AND (t.updated_at > ?2 OR (t.updated_at = ?2 AND t.id > ?3)) \
+                 ORDER BY t.updated_at, t.id LIMIT ?4",
+                &[&before, &after_at, &after_id, &i64::from(limit)],
+                |row| {
+                    Ok(IdleThread {
+                        id: ThreadId(parse_id(&row.get::<_, String>(0).map_err(store_err)?)?),
+                        owner: UserId::new(&row.get::<_, String>(1).map_err(store_err)?),
+                        updated_at: from_db(row.get::<_, i64>(2).map_err(store_err)?)?,
+                    })
+                },
+            )
+        })
+        .await
+    }
+
+    async fn mark_files_erased(
+        &self,
+        thread: ThreadId,
+        idle_since: Timestamp,
+        now: Timestamp,
+    ) -> Result<bool, StoreError> {
+        let id = thread.0.to_string();
+        let (idle_since, now) = (to_db(idle_since)?, to_db(now)?);
+        self.call(move |conn| {
+            exec(
+                conn,
+                "INSERT INTO thread_files_erased (thread_id, erased_at, purged_at) \
+                 SELECT id, ?3, NULL FROM threads \
+                 WHERE id = ?1 AND updated_at = ?2 AND state NOT IN ('queued', 'working', 'verifying') \
+                 ON CONFLICT (thread_id) DO UPDATE SET erased_at = excluded.erased_at, purged_at = NULL",
+                &[&id, &idle_since, &now],
+            )
+            .map(|n| n > 0)
+        })
+        .await
+    }
+
+    async fn finish_files_erased(
+        &self,
+        thread: ThreadId,
+        now: Timestamp,
+    ) -> Result<(), StoreError> {
+        let id = thread.0.to_string();
+        let now = to_db(now)?;
+        self.call(move |conn| {
+            exec(
+                conn,
+                "UPDATE thread_files_erased SET purged_at = ?2 WHERE thread_id = ?1",
+                &[&id, &now],
+            )
+            .map(|_| ())
+        })
+        .await
+    }
+
+    async fn files_erased(&self, thread: ThreadId) -> Result<bool, StoreError> {
+        let id = thread.0.to_string();
+        self.call(move |conn| {
+            scalar(
+                conn,
+                "SELECT count(*) FROM thread_files_erased WHERE thread_id = ?1",
+                &[&id],
+            )
+            .map(|n| n > 0)
+        })
+        .await
+    }
+
     async fn finish_purge(&self, thread: ThreadId) -> Result<(), StoreError> {
         let id = thread.0.to_string();
         self.call(move |conn| {

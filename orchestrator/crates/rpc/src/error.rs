@@ -69,7 +69,7 @@ fn message(code: Option<&str>, detail: &str) -> String {
 /// The error a non-2xx answer of the handlers becomes.
 ///
 /// 400 is a bad request; 422 a validation error; 401 and 403 refusals (with the code in `details`);
-/// 404, 409 and 412 their own; 406 and 415 theirs; 413 a bad request (the body was too large); 429
+/// 404, 409 and 412 their own, and 410 a 404 that keeps its code; 406 and 415 theirs; 413 a bad request (the body was too large); 429
 /// too many requests; 503 and 504 unavailable; anything else a 4xx a client sent is a bad request
 /// and a 5xx is internal.
 pub(crate) fn from_answer(status: StatusCode, body: &[u8]) -> CratestackError {
@@ -94,7 +94,9 @@ pub(crate) fn from_answer(status: StatusCode, body: &[u8]) -> CratestackError {
                 CratestackError::Forbidden(text)
             }
         }
-        404 => CratestackError::NotFound(text),
+        // CrateStack has no `Gone`: a file the retention sweep erased (`file_erased`, ADR 0094) is
+        // the not-found class, and its code tells it from a file that never was
+        404 | 410 => CratestackError::NotFound(text),
         406 => CratestackError::NotAcceptable(text),
         409 => CratestackError::Conflict(text),
         412 | 426 => CratestackError::PreconditionFailed(text),
@@ -181,6 +183,13 @@ mod tests {
         assert_eq!(error.public_message(), "thread_active: it did not work");
         let error = from_answer(StatusCode::CONFLICT, &problem(409, None));
         assert_eq!(error.public_message(), "it did not work");
+    }
+
+    #[test]
+    fn a_gone_file_is_a_not_found_that_keeps_its_code() {
+        let error = from_answer(StatusCode::GONE, &problem(410, Some("file_erased")));
+        assert_eq!(error.status_code(), StatusCode::NOT_FOUND);
+        assert_eq!(error.public_message(), "file_erased: it did not work");
     }
 
     #[test]

@@ -19,7 +19,8 @@
 //!   purge sweep, which finishes the erasure of the files of deleted threads (ADR 0043), and the
 //!   usage retention sweep, which removes the months of the usage ledger older than the retention
 //!   (ADR 0065), and the inbox sweep, which removes the finished inbox rows and the idle watches
-//!   older than `retention.inboxDays` (ADR 0094).
+//!   older than `retention.inboxDays`, and the file age sweep, which removes the files of a thread idle
+//!   past `retention.filesDays` where an artifact store is configured (ADR 0094).
 //!
 //! Every component is a future that ends when its `CancellationToken` is cancelled. [`run`]
 //! registers them with [`adam_host::Host`], the supervisor every adam-rs host shares: it starts
@@ -45,8 +46,9 @@ use orch_ports::{
 };
 use orch_store_postgres::{PgRunBindings, PgStore, PgWakeup};
 use orch_workers::{
-    InboxSweepConfig, InboxSweepWorker, PurgeConfig, PurgeWorker, ScheduleConfig, ScheduleWorker,
-    ThreadSweepConfig, ThreadSweepWorker, UsageSweepConfig, UsageSweepWorker,
+    FileSweepConfig, FileSweepWorker, InboxSweepConfig, InboxSweepWorker, PurgeConfig, PurgeWorker,
+    ScheduleConfig, ScheduleWorker, ThreadSweepConfig, ThreadSweepWorker, UsageSweepConfig,
+    UsageSweepWorker,
 };
 use secrecy::ExposeSecret as _;
 use tokio::net::TcpListener;
@@ -1224,6 +1226,16 @@ fn inbox_sweep_worker(app: &Arc<App<Stack>>) -> Arc<InboxSweepWorker<App<Stack>>
     InboxSweepWorker::new(Arc::clone(app), cfg)
 }
 
+/// The worker's file age sweep over `app` (ADR 0094, `retention.filesDays`): the files of a thread idle
+/// for longer than the age, once at start and then every `retention.sweepIntervalSecs`.
+fn file_sweep_worker(app: &Arc<App<Stack>>) -> Arc<FileSweepWorker<App<Stack>>> {
+    let cfg = FileSweepConfig {
+        interval: app.retention().sweep_interval,
+        ..FileSweepConfig::default()
+    };
+    FileSweepWorker::new(Arc::clone(app), cfg)
+}
+
 fn thread_sweep_worker(app: &Arc<App<Stack>>) -> Arc<ThreadSweepWorker<App<Stack>>> {
     ThreadSweepWorker::new(Arc::clone(app), ThreadSweepConfig::default())
 }
@@ -1258,9 +1270,9 @@ impl Drop for MarkStopping {
 ///
 /// | role | components |
 /// |---|---|
-/// | `all` | the HTTP server (control plane), the dispatcher, the inbox worker, the purge sweep, the usage retention sweep, the inbox sweep and the local agents' worker and journal sweep (workers) |
-/// | `control-plane` | the HTTP server; no dispatcher, no inbox worker, no purge sweep, no usage retention sweep, no inbox sweep, no local agents' worker |
-/// | `worker` | the dispatcher, the inbox worker, the purge sweep, the usage retention sweep, the inbox sweep, the local agents' worker, and the health-only router on `LISTEN_ADDR` |
+/// | `all` | the HTTP server (control plane), the dispatcher, the inbox worker, the purge sweep, the usage retention sweep, the inbox sweep, the file age sweep and the local agents' worker and journal sweep (workers) |
+/// | `control-plane` | the HTTP server; no dispatcher, no inbox worker, no purge sweep, no usage retention sweep, no inbox sweep, no file age sweep, no local agents' worker |
+/// | `worker` | the dispatcher, the inbox worker, the purge sweep, the usage retention sweep, the inbox sweep, the file age sweep, the local agents' worker, and the health-only router on `LISTEN_ADDR` |
 ///
 /// The local agents' worker exists only in a build with the feature `agent-local`, and only
 /// when `AGENTS_FILE` lists a `transport: local` agent (see [`crate::local`]).
@@ -1406,6 +1418,19 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
         inbox_sweep.run(stop).await;
         Ok(())
     });
+
+    // The file age sweep runs only where there is a store to sweep (ADR 0094, slice R5).
+    let host = if cfg.artifacts.is_some() {
+        let file_sweep = file_sweep_worker(&app);
+        let mark = MarkStopping(Arc::clone(&app));
+        host.worker("the file age retention sweep", move |stop| async move {
+            let _mark = mark;
+            file_sweep.run(stop).await;
+            Ok(())
+        })
+    } else {
+        host
+    };
 
     // The local agents' worker (roles that run workers) steps runs beside the dispatcher.
     let host = match &local {

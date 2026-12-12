@@ -1213,6 +1213,48 @@ pub trait ThreadStore:
         limit: u32,
     ) -> impl Future<Output = Result<Vec<IdleThread>, StoreError>> + Send;
 
+    /// The file age sweep (ADR 0094, `retention.filesDays`): threads whose files are still to be
+    /// erased for age. As [`idle_threads`](Self::idle_threads) (idle since `before`, top-level, no
+    /// live job, oldest first, strictly after the `after` position), but only a thread whose files
+    /// have not been erased since it last changed: one with no mark, one whose erasure was marked
+    /// and never finished, and one that changed after its last erasure.
+    fn idle_threads_with_files(
+        &self,
+        before: Timestamp,
+        after: Option<(Timestamp, ThreadId)>,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<IdleThread>, StoreError>> + Send;
+
+    /// Marks the files of `thread` as erased, as of `now`, **before** they go: the mark is what the
+    /// API answers `410` from while the store still holds a file or has just lost it. It is made
+    /// only when the thread still stands as the sweep read it: its `updated_at` is `idle_since` and
+    /// it has no live job. Returns `false`, and marks nothing, when it does not (the thread is
+    /// active again, or was deleted). Marking again sets the time again and reopens the erasure
+    /// ([`finish_files_erased`](Self::finish_files_erased) has not run for it). The log is not
+    /// rewritten, and the mark goes with the thread's row.
+    fn mark_files_erased(
+        &self,
+        thread: ThreadId,
+        idle_since: Timestamp,
+        now: Timestamp,
+    ) -> impl Future<Output = Result<bool, StoreError>> + Send;
+
+    /// Records that the files of `thread` were removed from the artifact store, so a later pass
+    /// leaves the thread alone until it changes. Idempotent.
+    fn finish_files_erased(
+        &self,
+        thread: ThreadId,
+        now: Timestamp,
+    ) -> impl Future<Output = Result<(), StoreError>> + Send;
+
+    /// Whether the files of `thread` were marked erased for age
+    /// ([`mark_files_erased`](Self::mark_files_erased)). A file of such a thread that the store no
+    /// longer holds is erased, not missing.
+    fn files_erased(
+        &self,
+        thread: ThreadId,
+    ) -> impl Future<Output = Result<bool, StoreError>> + Send;
+
     /// Claims up to `limit` threads whose files are still to be erased (a `thread_purges` row that
     /// no worker holds, or whose lease has lapsed), oldest deletion first: sets the lease to
     /// `now + lease` for `owner` and counts the attempt. Concurrent claimers never get the same

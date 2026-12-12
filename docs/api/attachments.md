@@ -136,7 +136,7 @@ That procedure checks what the old route checked ([ADR 0032](../architecture/09-
 `artifact.read` over the thread, which the thread's owner holds and nobody else does. Another person gets the same
 `404` as for a file that does not exist — **uploading does not widen who can read it**. The `download` argument, the
 inline types and the safe type of a file are in [`uploads-v1.md`](uploads-v1/downloads-a1.md#downloads-a1) and
-[`chat.cstack`](../../orchestrator/schema/chat.cstack). Deleting the thread erases its prefix, this upload included (ADR 0043). The key is
+[`chat.cstack`](../../orchestrator/schema/chat.cstack). Deleting the thread erases its prefix, this upload included (ADR 0043). A thread idle past `retention.filesDays` loses its files too, and `readArtifact` then answers `file_erased` for them ([ADR 0094](../architecture/09-architecture-decisions.md)). The key is
 per thread and content: one thread can never read another's file by its hash.
 
 ## Client recipe
