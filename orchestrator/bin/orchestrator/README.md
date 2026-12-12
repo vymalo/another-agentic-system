@@ -148,3 +148,5 @@ These sections of it are not on this page:
 ## `person` (ADR 0064, slice 2)
 
 `config/person.rs` builds the `IdentityIssuer` from a valid `person` section and refuses a key that is no Ed25519 key at startup, naming the key. The issuer goes to the A2A adapter (`a2a_config`), the policy to `AppConfig.identity`, and the public keys to the thread-tools surface (`thread_tools_routes`). Its `Debug` shows key ids and never a key.
+
+`cloud_agents.rs` reads `cloudAgents` (ADR 0131) into an offer, the labels of the models and tool servers and the optional limit by tier, and builds the service of a person's own cloud agents over `PgCloudAgents` and `StampTier`. Only `all` and `control-plane` build it. The platform adapter is the one function `platform()`, which answers `Unwired` (every call is the platform being unavailable) until `orch-provisioner-platform` implements `CloudAgents`.

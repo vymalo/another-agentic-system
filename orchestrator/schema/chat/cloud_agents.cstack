@@ -46,13 +46,15 @@ type CloudAgentForm {
   toolServers String[]
 }
 
-/// A cloud agent as its owner's list shows it, with no instructions and no model. `id` is its name on the
-/// platform.
+/// A cloud agent as its owner's list shows it, with its instructions and its model, so an edit opens from the
+/// entry. The list is the owner's alone. `id` is its name on the platform.
 type CloudAgent {
   id String
   kind CloudAgentKind
   title String
   description String
+  instructions String
+  model String
   toolServers String[]
   state CloudAgentState
 }

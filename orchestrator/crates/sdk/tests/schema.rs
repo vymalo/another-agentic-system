@@ -281,6 +281,8 @@ fn a_write_is_a_mutation_and_a_read_is_not() {
         "listAgents",
         "getRegistry",
         "listMyLinks",
+        "listMyCloudAgents",
+        "getCloudAgentOffer",
         "listToolServers",
         "listUserToolServers",
         "listSchedules",

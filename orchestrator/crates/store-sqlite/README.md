@@ -152,3 +152,7 @@ These sections of it are not on this page:
 - The bundled SQLite
 - Tests
 - Environment variables
+
+## Cloud agents
+
+Migration `0022_cloud_agents` adds the table `cloud_agents`, the SQLite form of Postgres `0059`, and `SqliteStore` implements `CloudAgentStore` over it (`src/cloud_agents.rs`, ADR 0131). The person's lock is a mutex of this process, because the lock file lets one process write the file. The tests are `tests/cloud_agents.rs`, on the testkit.

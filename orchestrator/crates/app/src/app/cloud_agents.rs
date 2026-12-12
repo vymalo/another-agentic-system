@@ -3,11 +3,11 @@
 //! [`CloudAgentService`] for the rules.
 
 use orch_core::CloudAgentForm;
-use orch_ports::{Clock, CloudAgentRecord, IdGen, Ports, Principal};
+use orch_ports::{Clock, IdGen, Ports, Principal};
 
 use super::App;
 use crate::cloud_agents::{
-    CloudAgentDraw, CloudAgentOfferView, CloudAgentRefusal, CloudAgentService,
+    CloudAgentDraw, CloudAgentOfferView, CloudAgentRefusal, CloudAgentService, CloudAgentView,
 };
 use crate::error::AppError;
 
@@ -36,7 +36,7 @@ impl<P: Ports> App<P> {
         who: &Principal,
         stamp: Option<&str>,
         form: &CloudAgentForm,
-    ) -> Result<CloudAgentRecord, AppError> {
+    ) -> Result<CloudAgentView, AppError> {
         let service = self.cloud_agent_service()?;
         let draw = CloudAgentDraw {
             now: self.ports().clock().now(),
@@ -52,7 +52,7 @@ impl<P: Ports> App<P> {
     pub async fn list_my_cloud_agents(
         &self,
         who: &Principal,
-    ) -> Result<Vec<CloudAgentRecord>, AppError> {
+    ) -> Result<Vec<CloudAgentView>, AppError> {
         self.cloud_agent_service()?.list(who).await
     }
 
@@ -65,7 +65,7 @@ impl<P: Ports> App<P> {
         who: &Principal,
         id: &str,
         form: &CloudAgentForm,
-    ) -> Result<CloudAgentRecord, AppError> {
+    ) -> Result<CloudAgentView, AppError> {
         self.cloud_agent_service()?.update(who, id, form).await
     }
 
