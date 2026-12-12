@@ -405,3 +405,191 @@ async fn two_creates_of_one_person_at_once_are_one_after_the_other() {
     }
     assert_eq!(r.store.rows(), 2);
 }
+
+#[tokio::test]
+async fn an_update_changes_the_agent_and_its_row_and_keeps_the_id() {
+    let r = rig();
+    let made = r
+        .service
+        .create(&who("ann"), None, &form("One"), draw(1))
+        .await
+        .unwrap();
+    let mut new = form("Renamed");
+    new.tool_servers = BTreeSet::new();
+    let updated = r
+        .service
+        .update(&who("ann"), made.id.as_str(), &new)
+        .await
+        .unwrap();
+    assert_eq!(updated.id, made.id);
+    assert_eq!(updated.title, "Renamed");
+    let listed = r.service.list(&who("ann")).await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, made.id);
+    assert_eq!(listed[0].title, "Renamed");
+    let row = r.store.list(&UserId::new("ann")).await.unwrap().remove(0);
+    assert_eq!(row.id, made.id);
+    assert_eq!(row.form, new);
+    assert_eq!(r.store.rows(), 1);
+}
+
+#[tokio::test]
+async fn an_update_is_checked_as_a_create_is_and_never_changes_the_kind() {
+    let r = rig();
+    let made = r
+        .service
+        .create(&who("ann"), None, &form("One"), draw(1))
+        .await
+        .unwrap();
+    let mut bad = form("");
+    bad.model = "nope".to_owned();
+    let CloudAgentRefusal::Invalid(issues) = refusal(
+        r.service
+            .update(&who("ann"), made.id.as_str(), &bad)
+            .await
+            .unwrap_err(),
+    ) else {
+        panic!("not invalid");
+    };
+    assert_eq!(issues.len(), 2);
+    // Another kind: `kind` is invalid (here the deployment offers only folders, so it is not offered;
+    // with coder offered it is the agent's kind that decides).
+    let mut coder = form("One");
+    coder.kind = CloudAgentKind::Coder;
+    let CloudAgentRefusal::Invalid(issues) = refusal(
+        r.service
+            .update(&who("ann"), made.id.as_str(), &coder)
+            .await
+            .unwrap_err(),
+    ) else {
+        panic!("not invalid");
+    };
+    assert_eq!(issues[0].field, "kind");
+    assert_eq!(r.service.list(&who("ann")).await.unwrap()[0].title, "One");
+}
+
+#[tokio::test]
+async fn the_kind_of_an_agent_is_kept_when_the_deployment_offers_both() {
+    let store = MemoryCloudAgentStore::new();
+    let mut both = offer();
+    both.kinds.insert(CloudAgentKind::Coder);
+    let service = CloudAgentService::new(
+        store,
+        MemoryCloudAgents::new(),
+        FixedTier(None),
+        CloudAgentSettings::new(both, None),
+    );
+    let made = service
+        .create(&who("ann"), None, &form("One"), draw(1))
+        .await
+        .unwrap();
+    let mut coder = form("One");
+    coder.kind = CloudAgentKind::Coder;
+    let CloudAgentRefusal::Invalid(issues) = refusal(
+        service
+            .update(&who("ann"), made.id.as_str(), &coder)
+            .await
+            .unwrap_err(),
+    ) else {
+        panic!("not invalid");
+    };
+    assert_eq!(
+        (issues[0].field.as_str(), issues[0].rule),
+        ("kind", FormRule::NotOffered)
+    );
+}
+
+#[tokio::test]
+async fn another_owners_or_an_absent_agent_is_not_found_on_update() {
+    let r = rig();
+    let made = r
+        .service
+        .create(&who("ann"), None, &form("One"), draw(1))
+        .await
+        .unwrap();
+    for (person, id) in [("bob", made.id.as_str()), ("ann", "x")] {
+        let err = refusal(
+            r.service
+                .update(&who(person), id, &form("Taken"))
+                .await
+                .unwrap_err(),
+        );
+        assert_eq!(err, CloudAgentRefusal::NotFound);
+    }
+    assert_eq!(r.service.list(&who("ann")).await.unwrap()[0].title, "One");
+}
+
+#[tokio::test]
+async fn an_update_runs_under_the_lock_and_a_down_platform_changes_nothing() {
+    let r = rig();
+    let made = r
+        .service
+        .create(&who("ann"), None, &form("One"), draw(1))
+        .await
+        .unwrap();
+    {
+        let _held = r
+            .store
+            .lock(&UserId::new("ann"), Duration::from_secs(1))
+            .await
+            .unwrap();
+        let err = refusal(
+            r.service
+                .update(&who("ann"), made.id.as_str(), &form("Two"))
+                .await
+                .unwrap_err(),
+        );
+        assert_eq!(err, CloudAgentRefusal::Busy);
+    }
+    r.platform.set_unavailable(true);
+    let err = refusal(
+        r.service
+            .update(&who("ann"), made.id.as_str(), &form("Two"))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err, CloudAgentRefusal::Unavailable);
+    r.platform.set_unavailable(false);
+    let row = r.store.list(&UserId::new("ann")).await.unwrap().remove(0);
+    assert_eq!(row.form.title, "One");
+}
+
+#[tokio::test]
+async fn the_offer_lists_kinds_models_and_tool_servers_with_their_labels() {
+    let mut settings = CloudAgentSettings::new(offer(), None);
+    settings
+        .model_labels
+        .insert("m1".to_owned(), "Model one".to_owned());
+    settings
+        .tool_server_names
+        .insert("websearch".to_owned(), "Web search".to_owned());
+    let service = CloudAgentService::new(
+        MemoryCloudAgentStore::new(),
+        MemoryCloudAgents::new(),
+        FixedTier(None),
+        settings,
+    );
+    let view = service.offer();
+    assert_eq!(view.kinds, [CloudAgentKind::Folder]);
+    assert_eq!(view.models.len(), 1);
+    assert_eq!(
+        (view.models[0].id.as_str(), view.models[0].label.as_str()),
+        ("m1", "Model one")
+    );
+    assert_eq!(view.tool_servers.len(), 1);
+    assert_eq!(
+        (
+            view.tool_servers[0].id.as_str(),
+            view.tool_servers[0].name.as_str()
+        ),
+        ("websearch", "Web search")
+    );
+    // A model with no label is shown by its id.
+    let bare = CloudAgentService::new(
+        MemoryCloudAgentStore::new(),
+        MemoryCloudAgents::new(),
+        FixedTier(None),
+        CloudAgentSettings::new(offer(), None),
+    );
+    assert_eq!(bare.offer().models[0].label, "m1");
+}

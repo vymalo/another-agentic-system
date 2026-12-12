@@ -178,3 +178,42 @@ pub async fn an_existing_id_is_kept_and_an_absent_one_is_not_found<C: CloudAgent
     let err = c.delete(&owner(1), &id(1, "zzzzzz")).await.unwrap_err();
     assert!(matches!(err, CloudAgentsError::NotFound), "{err:?}");
 }
+
+/// An update changes the form the list reads back and keeps the id; another owner's agent, an absent
+/// one and another kind are refused, and change nothing.
+pub async fn an_update_changes_the_form_and_keeps_the_id<C: CloudAgents>(c: C) {
+    c.create(&owner(1), &account(1), &id(1, "aaaaaa"), &form("One"), None)
+        .await
+        .unwrap();
+    let mut new = form("Renamed");
+    new.description = "Another line".to_owned();
+    new.tool_servers = BTreeSet::new();
+    let record = c.update(&owner(1), &id(1, "aaaaaa"), &new).await.unwrap();
+    assert_eq!(record.id, id(1, "aaaaaa"));
+    assert_eq!(record.title, "Renamed");
+    let list = c.list(&owner(1)).await.unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].id, id(1, "aaaaaa"));
+    assert_eq!(list[0].title, "Renamed");
+    assert_eq!(list[0].description, "Another line");
+    assert!(list[0].tool_servers.is_empty());
+
+    let err = c
+        .update(&owner(2), &id(1, "aaaaaa"), &form("Taken"))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CloudAgentsError::NotFound), "{err:?}");
+    let err = c
+        .update(&owner(1), &id(1, "zzzzzz"), &form("Absent"))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CloudAgentsError::NotFound), "{err:?}");
+    let mut other_kind = form("Coder");
+    other_kind.kind = CloudAgentKind::Coder;
+    let err = c
+        .update(&owner(1), &id(1, "aaaaaa"), &other_kind)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CloudAgentsError::Invalid), "{err:?}");
+    assert_eq!(c.list(&owner(1)).await.unwrap()[0].title, "Renamed");
+}

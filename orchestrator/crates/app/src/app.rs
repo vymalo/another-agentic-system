@@ -44,6 +44,7 @@ pub use sessions::{ChildCloseState, StartChildSession};
 mod share;
 pub use share::{AGENT_NAME_WAIT, SharedRead};
 mod account;
+mod cloud_agents;
 mod identity;
 mod links;
 mod uploads;
@@ -212,6 +213,10 @@ pub struct AppConfig {
     /// counts are kept, the note about the identity provider, the key of the pseudonym. `None` (the
     /// default) erases no account; `deleteAccount` then answers 404.
     pub account_erase: Option<AccountEraseSettings>,
+    /// A person's own cloud agents (ADR 0131: `cloudAgents` of the configuration): the service that
+    /// makes, lists and deletes them. `None` (the default) offers none; the three procedures then
+    /// answer `cloud_agents_off`.
+    pub cloud_agents: Option<crate::CloudAgentService>,
     /// How the download routes send a file (ADR 0058 A1: `artifacts.s3.downloads`): streamed
     /// through the orchestrator (the default) or redirected to a presigned `GET`. A redirect
     /// happens only while the artifact store can sign ([`App::redirect_ttl`]).
@@ -305,6 +310,7 @@ impl Default for AppConfig {
             identity: None,
             links: None,
             account_erase: None,
+            cloud_agents: None,
             downloads: DownloadMode::Stream,
             user_tool_redirect: None,
             usage: UsageSettings::default(),

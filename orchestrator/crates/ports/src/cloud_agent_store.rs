@@ -122,6 +122,18 @@ pub trait CloudAgentStore: Send + Sync + 'static {
         at: Timestamp,
     ) -> impl Future<Output = Result<(), CloudAgentStoreError>> + Send;
 
+    /// Replaces the form of the owner's row `id`, keeping its id and its time; `false` when the owner
+    /// has none.
+    ///
+    /// # Errors
+    /// The store's failures.
+    fn update(
+        &self,
+        owner: &UserId,
+        id: &CloudAgentId,
+        form: &CloudAgentForm,
+    ) -> impl Future<Output = Result<bool, CloudAgentStoreError>> + Send;
+
     /// The owner's rows, oldest first, then by id.
     ///
     /// # Errors
