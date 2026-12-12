@@ -62,6 +62,10 @@ pub enum AppError {
     /// A new link for a thread that is not shared (ADR 0040).
     #[error("the thread is not shared")]
     NotShared,
+    /// A file of a thread whose files the retention sweep erased for age (ADR 0094,
+    /// `retention.filesDays`). The log still names the file; the file is gone for good.
+    #[error("the file was erased: its thread was idle past the retention")]
+    FileErased,
     /// The request is invalid.
     #[error("{0}")]
     Invalid(String),
@@ -382,6 +386,7 @@ impl Classify for AppError {
             | AppError::Blocked { .. }
             | AppError::OverCap { .. }
             | AppError::ThreadActive(_)
+            | AppError::FileErased
             | AppError::NotShared => ErrorClass::Rejected,
             AppError::UserTool(refusal) => refusal.class(),
             AppError::Prompt(refusal) => match refusal {
@@ -447,6 +452,7 @@ impl Classify for AppError {
             | AppError::OverCap { .. }
             | AppError::NotShared
             | AppError::ThreadActive(_)
+            | AppError::FileErased
             | AppError::Invalid(_)
             | AppError::Answer(_)
             | AppError::Finished
@@ -648,6 +654,7 @@ mod tests {
                 | AppError::Blocked { .. }
                 | AppError::OverCap { .. }
                 | AppError::ThreadActive(_)
+                | AppError::FileErased
                 | AppError::NotShared => ErrorClass::Rejected,
                 AppError::UserTool(refusal) => refusal.class(),
                 AppError::Prompt(refusal) => match refusal {

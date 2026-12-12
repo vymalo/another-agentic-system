@@ -810,6 +810,37 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
     await expectDocumented("/api/threads/{threadId}/artifacts/{sha256}", "get", bad);
   });
 
+  it("artifact: a file the age sweep erased is `file_erased`, a not-found error whose code tells it from a file that never was (ADR 0094)", async () => {
+    const { threadId } = await startThread("file make a chart", "reviewer");
+    await waitForState(threadId, ["done"]);
+    const doc = (await (await fetch(`${base}/api/threads/${threadId}/export`)).json()) as {
+      events: { kind: string; data: { file?: { sha256: string } } }[];
+    };
+    const sha = doc.events.find((e) => e.kind === "artifact")?.data.file?.sha256 ?? "";
+    const path = `/api/threads/${threadId}/artifacts/${sha}`;
+    expect((await fetch(base + path)).status).toBe(200);
+
+    expect(
+      (await fetch(`${base}/__mock/erase-files?thread=${threadId}`, { method: "POST" })).status,
+    ).toBe(204);
+    const gone = await fetch(base + path);
+    // CrateStack has no `Gone`: the orchestrator's procedure edge is a not-found error that keeps the code
+    expect(gone.status).toBe(404);
+    const problem = (await expectDocumented(
+      "/api/threads/{threadId}/artifacts/{sha256}",
+      "get",
+      gone,
+    )) as {
+      code?: string;
+    };
+    expect(problem.code).toBe("file_erased");
+    // the log still names the file: the export is not rewritten
+    const after = (await (
+      await fetch(`${base}/api/threads/${threadId}/export`)
+    ).json()) as typeof doc;
+    expect(after.events.find((e) => e.kind === "artifact")?.data.file?.sha256).toBe(sha);
+  });
+
   it("artifact: the three kinds of kept file of the `files` scenario, each served as its preview says", async () => {
     const { threadId } = await startThread("files make some", "reviewer");
     await waitForState(threadId, ["done"]);

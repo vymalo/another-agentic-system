@@ -93,6 +93,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0053_team_log.sql",
         "0054_usage_day_and_kind.sql",
         "0055_inbox_finished.sql",
+        "0056_thread_files_erased.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -2182,6 +2183,86 @@ impl ThreadStore for PgStore {
             .collect()
     }
 
+    async fn idle_threads_with_files(
+        &self,
+        before: Timestamp,
+        after: Option<(Timestamp, ThreadId)>,
+        limit: u32,
+    ) -> Result<Vec<IdleThread>, StoreError> {
+        let (after_at, after_id) = match after {
+            Some((at, id)) => (Some(to_db(at)), Some(id.0)),
+            None => (None, None),
+        };
+        let rows = query(
+            "SELECT t.id, t.owner, t.updated_at FROM threads t \
+             LEFT JOIN thread_files_erased m ON m.thread_id = t.id \
+             WHERE t.child_of IS NULL AND t.state NOT IN ('queued', 'working', 'verifying') \
+               AND t.updated_at < $1 \
+               AND (m.thread_id IS NULL OR m.purged_at IS NULL OR m.erased_at < t.updated_at) \
+               AND ($2::timestamptz IS NULL OR (t.updated_at, t.id) > ($2, $3::uuid)) \
+             ORDER BY t.updated_at, t.id LIMIT $4",
+        )
+        .bind(to_db(before))
+        .bind(after_at)
+        .bind(after_id)
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(store_err)?;
+        rows.iter()
+            .map(|row| {
+                Ok(IdleThread {
+                    id: ThreadId(row.try_get::<_, uuid::Uuid>("id").map_err(store_err)?),
+                    owner: UserId::new(&row.try_get::<_, String>("owner").map_err(store_err)?),
+                    updated_at: get_ts(row, "updated_at")?,
+                })
+            })
+            .collect()
+    }
+
+    async fn mark_files_erased(
+        &self,
+        thread: ThreadId,
+        idle_since: Timestamp,
+        now: Timestamp,
+    ) -> Result<bool, StoreError> {
+        let marked = query(
+            "INSERT INTO thread_files_erased (thread_id, erased_at, purged_at) \
+             SELECT id, $3, NULL FROM threads \
+             WHERE id = $1 AND updated_at = $2 AND state NOT IN ('queued', 'working', 'verifying') \
+             ON CONFLICT (thread_id) DO UPDATE SET erased_at = EXCLUDED.erased_at, purged_at = NULL",
+        )
+        .bind(thread.0)
+        .bind(to_db(idle_since))
+        .bind(to_db(now))
+        .execute(&self.pool)
+        .await
+        .map_err(store_err)?;
+        Ok(marked.rows_affected() > 0)
+    }
+
+    async fn finish_files_erased(
+        &self,
+        thread: ThreadId,
+        now: Timestamp,
+    ) -> Result<(), StoreError> {
+        query("UPDATE thread_files_erased SET purged_at = $2 WHERE thread_id = $1")
+            .bind(thread.0)
+            .bind(to_db(now))
+            .execute(&self.pool)
+            .await
+            .map(|_| ())
+            .map_err(store_err)
+    }
+
+    async fn files_erased(&self, thread: ThreadId) -> Result<bool, StoreError> {
+        query_scalar("SELECT EXISTS (SELECT 1 FROM thread_files_erased WHERE thread_id = $1)")
+            .bind(thread.0)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(store_err)
+    }
+
     async fn finish_purge(&self, thread: ThreadId) -> Result<(), StoreError> {
         query("DELETE FROM thread_purges WHERE thread_id = $1")
             .bind(thread.0)
@@ -3074,7 +3155,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 55);
+        assert_eq!(migrator.migrations().len(), 56);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and

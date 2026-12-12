@@ -646,6 +646,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
 
   /** The refusal the next answer of a thread gets, as a test asked for it (`POST /__mock/refuse-next-answer`). */
   const refuseNext = new Map<string, Refusal>();
+  /** The threads whose files the age sweep erased, as a test asked for it (`POST /__mock/erase-files`; ADR 0094). */
+  const erasedFiles = new Set<string>();
   const reset = () => {
     writing.clear();
     for (const r of runs.values()) clearTimeout(r.timer);
@@ -667,6 +669,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     registries.clear();
     sessions.reset();
     refuseNext.clear();
+    erasedFiles.clear();
   };
 
   // ---- helpers -------------------------------------------------------------------------
@@ -1739,6 +1742,14 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       refuseNext.set(thread, { code, detail, ...(question ? { question } : {}) });
       return void res.writeHead(204).end();
     }
+    // `POST /__mock/erase-files?thread=`: the retention sweep erased that thread's files (ADR 0094, `retention.filesDays`): the log
+    // still names them, and reading one is `410` `file_erased` (the procedure's client reads it as a not-found error with that code).
+    if (path === "/__mock/erase-files" && method === "POST") {
+      const thread = url.searchParams.get("thread");
+      if (!thread) return problem(res, 400, "Bad request", "thread is needed");
+      erasedFiles.add(thread);
+      return void res.writeHead(204).end();
+    }
     if (path === "/__mock/drop-streams" && method === "POST") {
       const only = url.searchParams.get("thread");
       for (const [id, set] of viewers) {
@@ -2551,6 +2562,15 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       const file = FILES.get(decodeURIComponent(artifact[2] ?? ""));
       if (!thread || !file) return problem(res, 404, "Not found");
       if (thread.owner !== me.user) return problem(res, 404, "Not found");
+      if (erasedFiles.has(thread.id)) {
+        return problem(
+          res,
+          410,
+          "Gone",
+          "the file was erased: its thread was idle past the retention",
+          "file_erased",
+        );
+      }
       const download = url.searchParams.get("download");
       if (download !== null && !["0", "1", "true", "false"].includes(download)) {
         return problem(res, 400, "Bad Request", "download must be 1");

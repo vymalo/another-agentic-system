@@ -56,6 +56,8 @@ const CODES: Readonly<Record<number, string>> = {
   403: "permission_denied",
   404: "not_found",
   409: "conflict",
+  // CrateStack has no status for a gone resource: the orchestrator turns a 410 into a not-found error that keeps its code
+  410: "not_found",
   422: "invalid_argument",
   429: "resource_exhausted",
   503: "unavailable",

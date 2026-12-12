@@ -161,8 +161,8 @@ This covers the export, the files an agent handed over, and a person's own files
 | Procedure | Kind | What it does | Arguments | Result |
 |---|---|---|---|---|
 | `exportThread` | stream | Streams a thread as one JSON file: its job, binding and whole log. | `threadId`: `String`, `webRevision?`: `String` | stream of `FileFrame` |
-| `readArtifact` | stream | Streams a file an agent handed over to a thread the person may read. | `threadId`: `String`, `sha256`: `String`, `download?`: `Boolean` | stream of `FileFrame` |
-| `readSharedArtifact` | stream | Streams a file of a thread shared with the signed-in person. | `token`: `String`, `sha256`: `String`, `download?`: `Boolean` | stream of `FileFrame` |
+| `readArtifact` | stream | Streams a file an agent handed over to a thread the person may read, or says `file_erased` when the age sweep removed it. | `threadId`: `String`, `sha256`: `String`, `download?`: `Boolean` | stream of `FileFrame` |
+| `readSharedArtifact` | stream | Streams a file of a thread shared with the signed-in person, or says `file_erased` when the age sweep removed it. | `token`: `String`, `sha256`: `String`, `download?`: `Boolean` | stream of `FileFrame` |
 | `uploadAttachment` | mutation | Keeps a file the person sends to one of their threads, and returns its reference. | `threadId`: `String`, `data`: `Bytes`, `mediaType?`: `String`, `filename?`: `String` | `Attachment` |
 | `uploadFile` | mutation | Keeps a file the person attaches to a message, and returns its id. | `threadId`: `String`, `data`: `Bytes`, `mediaType?`: `String`, `filename?`: `String` | `PersonFile` |
 | `readFile` | stream | Streams one of the person's own files. | `threadId`: `String`, `sha256`: `String` | stream of `FileFrame` |
@@ -179,4 +179,4 @@ Called at `/public/rpc/procedure.<name>`, with no identity. Schema: [`public.cst
 | `getPublicSharedThread` | query | Reads a thread shared with a public link. | `token`: `String` | `SharedThread` |
 | `getPublicSharedThreadHistory` | query | Reads a page of the history of a thread shared with a public link. | `token`: `String`, `before?`: `Int`, `limit?`: `Int`, `since?`: `Int`, `after?`: `Int` | `HistoryPage` |
 | `connectPublicSharedThread` | stream | Follows a thread shared with a public link and streams its frames. | `token`: `String`, `lastEventId?`: `Int`, `mode?`: `ConnectMode` | stream of `AguiFrame` |
-| `readPublicSharedArtifact` | stream | Streams a file of a thread shared with a public link. | `token`: `String`, `sha256`: `String`, `download?`: `Boolean` | stream of `FileFrame` |
+| `readPublicSharedArtifact` | stream | Streams a file of a thread shared with a public link, or says `file_erased` when the age sweep removed it. | `token`: `String`, `sha256`: `String`, `download?`: `Boolean` | stream of `FileFrame` |

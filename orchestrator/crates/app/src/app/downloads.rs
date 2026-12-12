@@ -114,12 +114,14 @@ impl<P: Ports> App<P> {
     /// headers a redirected download is signed with.
     ///
     /// # Errors
+    /// [`AppError::FileErased`] for a file of a thread whose files the age sweep erased, else
     /// [`AppError::NotFound`] for a file the store does not hold; [`AppError::Artifacts`] when the
     /// store fails, or holds an object that says no type.
     pub async fn readable_meta(&self, file: &ReadableFile) -> Result<ArtifactMeta, AppError> {
         let head = match self.ports.artifacts().head(&file.key).await {
             Ok(Some(head)) => head,
-            Ok(None) | Err(ArtifactError::NotConfigured) => return Err(AppError::NotFound),
+            Ok(None) => return Err(self.missing_file(&file.key).await),
+            Err(ArtifactError::NotConfigured) => return Err(AppError::NotFound),
             // a store that can sign can say what it holds (the contract of `can_presign`)
             Err(ArtifactError::Unsupported) => {
                 return Err(AppError::internal(
@@ -173,7 +175,8 @@ impl<P: Ports> App<P> {
     /// The file's meta and its content as a stream, never held whole.
     ///
     /// # Errors
-    /// [`AppError::NotFound`] for a file the store does not hold (or no store at all);
+    /// [`AppError::FileErased`] for a file of a thread whose files the age sweep erased,
+    /// [`AppError::NotFound`] for another file the store does not hold (or no store at all);
     /// [`AppError::Artifacts`] when the store fails.
     pub async fn open_readable(
         &self,

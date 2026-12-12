@@ -1,15 +1,20 @@
-//! Background workers of the orchestrator: the schedule worker, the thread, usage and inbox
-//! retention sweeps and the file purge sweep. Each is a loop with its timing and its tunables, written
+//! Background workers of the orchestrator: the schedule worker, the thread, usage, inbox
+//! and file age retention sweeps and the file purge sweep. Each is a loop with its timing and its tunables, written
 //! against one narrow trait ([`ScheduleFirer`], [`IdleSweep`], [`UsageSweep`], [`FilePurge`]) that
 //! the application (`orch-app`) implements by delegating to its own methods. No worker holds the
 //! application, and none knows its types.
 
+mod file_sweep;
 mod inbox_sweep;
 mod purge;
 mod schedules;
 mod thread_sweep;
 mod usage_sweep;
 
+pub use file_sweep::{
+    DEFAULT_FILE_SWEEP_BATCH, DEFAULT_FILE_SWEEP_INTERVAL_SECS, DEFAULT_FILE_SWEEP_PAUSE_MS,
+    FileSweep, FileSweepConfig, FileSweepOutcome, FileSweepWorker,
+};
 pub use inbox_sweep::{
     DEFAULT_INBOX_SWEEP_BATCH, DEFAULT_INBOX_SWEEP_INTERVAL_SECS, DEFAULT_INBOX_SWEEP_PAUSE_MS,
     InboxSweep, InboxSweepConfig, InboxSweepWorker,

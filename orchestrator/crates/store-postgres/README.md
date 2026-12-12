@@ -37,6 +37,14 @@ Migration `0048` adds `remote_id` and the source `agent`: such a row has the age
 Migration `0049_questions` adds the event kinds `questions_asked` and `questions_answered` to the check on `events.kind`.
 Migration `0050_tool_approvals` adds `tool_approval_asked` and `tool_approval_answered` (`approvals/v1`, ADR 0135).
 
+## The file age sweep
+
+Migration `0056_thread_files_erased` adds `thread_files_erased (thread_id, erased_at, purged_at)`, one row per thread whose files the
+age sweep erased (ADR 0094, slice R5); it goes with the thread (`ON DELETE CASCADE`). `PgStore::idle_threads_with_files` reads the idle
+threads whose files are still to go. `mark_files_erased` sets the mark only while the thread has the `updated_at` the sweep read
+and no live job. `finish_files_erased` records the removal. `files_erased` is what the API reads to answer "erased". The case is
+`file_age_sweep_marks_idle_threads_and_only_while_they_stand` of the conformance suite.
+
 ## The inbox sweep
 
 Migration `0055_inbox_finished` adds the partial index `inbox_finished ON inbox (updated_at) WHERE status IN ('applied', 'expired', 'dead')`
