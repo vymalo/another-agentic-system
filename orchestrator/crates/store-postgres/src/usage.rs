@@ -21,6 +21,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::Instant;
 
 use deadpool_postgres::Object;
+use jiff::Timestamp;
 use orch_core::{
     ClientKind, ClientUsage, ModelTokens, SandboxEntry, SandboxEnvironment, SandboxShape,
     SandboxUsage, ThreadId, TokenCounts, UnmeasuredSandbox, UsageBreakdown, UsageBy, UsageChange,
@@ -30,7 +31,7 @@ use orch_core::{
 use orch_ports::{StoreError, UsageBackfill, UsageLedger};
 use tokio_postgres::Row as PgRow;
 
-use crate::codec::{enum_str, event_from_row, parse_enum};
+use crate::codec::{enum_str, event_from_row, parse_enum, to_db};
 use crate::error::{SqlError, store_err};
 use crate::sql::{query, query_scalar};
 use crate::store::PgStore;
@@ -871,6 +872,44 @@ impl UsageLedger for PgStore {
              ORDER BY month LIMIT $2 FOR UPDATE SKIP LOCKED)",
         )
         .bind(before.to_string())
+        .bind(i64::from(limit.max(1)))
+        .execute(self.pool())
+        .await
+        .map_err(store_err)?
+        .rows_affected();
+        Ok(removed)
+    }
+
+    async fn pseudonymise_erased(
+        &self,
+        owner: &UserId,
+        pseudonym: &str,
+        keep_until: Timestamp,
+    ) -> Result<u64, StoreError> {
+        // One statement, so a person's rows change together or not at all. Only the rows that name no
+        // thread: a thread that exists (one made since the erase began) keeps its own usage.
+        let changed = query(
+            "UPDATE usage_tasks SET owner = $2, keep_until = $3 \
+             WHERE owner = $1 AND thread_id IS NULL",
+        )
+        .bind(owner.as_str())
+        .bind(pseudonym)
+        .bind(to_db(keep_until))
+        .execute(self.pool())
+        .await
+        .map_err(store_err)?
+        .rows_affected();
+        Ok(changed)
+    }
+
+    async fn sweep_kept(&self, now: Timestamp, limit: u32) -> Result<u64, StoreError> {
+        // The same shape as `sweep`: one statement, the earliest first, `SKIP LOCKED`.
+        let removed = query(
+            "DELETE FROM usage_tasks WHERE id IN (SELECT id FROM usage_tasks \
+             WHERE keep_until IS NOT NULL AND keep_until <= $1 \
+             ORDER BY keep_until LIMIT $2 FOR UPDATE SKIP LOCKED)",
+        )
+        .bind(to_db(now))
         .bind(i64::from(limit.max(1)))
         .execute(self.pool())
         .await

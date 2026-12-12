@@ -17,10 +17,10 @@
 //! name, the limit). `replace`: the preset (404), the revision (409), the values, the members'
 //! agents, then the store (the name). Nothing here logs or quotes a word of a preset.
 
-use orch_core::{AgentId, TeamPreset, TeamPresetError, TeamPresetId, TeamPresetInput};
+use orch_core::{AgentId, TeamPreset, TeamPresetError, TeamPresetId, TeamPresetInput, UserId};
 use orch_ports::{
-    Clock, IdGen, Ports, StoredTeamPreset, TeamPresetPage, TeamPresetRevision, TeamPresetStore,
-    TeamPresetStoreError,
+    Clock, IdGen, Ports, StoredTeamPreset, TEAM_PRESET_PAGE, TeamPresetPage, TeamPresetRevision,
+    TeamPresetStore, TeamPresetStoreError,
 };
 
 use crate::app::App;
@@ -105,6 +105,36 @@ fn store_error(error: TeamPresetStoreError) -> AppError {
 }
 
 impl<P: Ports> App<P> {
+    /// Deletes every team preset the person owns (ADR 0098). Idempotent. Returns how many went.
+    ///
+    /// # Errors
+    /// [`AppError::Store`] when the store cannot be reached: the call is made again.
+    pub(crate) async fn erase_team_presets_of(&self, owner: &UserId) -> Result<u64, AppError> {
+        let store = self.ports().store();
+        let mut found = 0;
+        loop {
+            let page = store
+                .list_team_presets(owner, None, TEAM_PRESET_PAGE as u32)
+                .await
+                .map_err(store_error)?;
+            if page.items.is_empty() {
+                return Ok(found);
+            }
+            let mut gone = 0;
+            for item in &page.items {
+                match store.delete_team_preset(owner, &item.id, None).await {
+                    Ok(()) => gone += 1,
+                    Err(TeamPresetStoreError::NotFound) => {}
+                    Err(e) => return Err(store_error(e)),
+                }
+            }
+            found += gone;
+            if gone == 0 {
+                return Ok(found);
+            }
+        }
+    }
+
     /// Whether every member's agent is one `who` may use; the first that is not is refused by
     /// position.
     async fn check_member_agents(

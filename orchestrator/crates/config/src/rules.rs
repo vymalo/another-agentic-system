@@ -19,17 +19,19 @@ use crate::error::{ConfigError, ErrorKind};
 use crate::secret::{MAX_SECRET_FILE_BYTES, Resolve, Secret};
 use crate::tree::child;
 use crate::types::{
-    ArtifactDownloads, ArtifactStoreKind, Artifacts, Auth, AuthMode, AuthPermission, AuthScope,
-    AuthScopes, CloudAgentKindName, CloudAgents, Config, Database, Environment,
-    INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, Links, LogFormat, MAX_LINK_REDIRECT_URIS,
-    MAX_PERSON_ASSERTION_TTL_SECS, MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS,
-    MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS, MIN_PERSON_ASSERTION_TTL_SECS,
-    MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, Person, Prompt, Provisioner,
-    ProvisionerCredentials, RetentionAge, RetentionFiles, SecretRef, SecretStoreKind,
-    ServerAgentVerify, SharingMode, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets,
-    UserToolServers,
+    AccountErase, ArtifactDownloads, ArtifactStoreKind, Artifacts, Auth, AuthMode, AuthPermission,
+    AuthScope, AuthScopes, CloudAgentKindName, CloudAgents, Config, Database, Environment,
+    INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, Links, LogFormat, MAX_ACCOUNT_KEEP_DAYS,
+    MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS, MAX_PERSON_ASSERTION_TTL_SECS,
+    MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS, MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS,
+    MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH,
+    Person, Prompt, Provisioner, ProvisionerCredentials, RetentionAge, RetentionFiles, SecretRef,
+    SecretStoreKind, ServerAgentVerify, SharingMode, Surface, ToolServer, ToolServerSigning,
+    UrlRef, UserSecrets, UserToolServers,
 };
 
+/// The fewest characters of the key `account.erase.pseudonymKeyEnv` names.
+const MIN_PSEUDONYM_KEY_CHARS: usize = 32;
 /// The tokens of the run routes: the orchestrator's own, each agent's, the meter's, the injector's.
 type InternalTokens = (
     Option<Secret>,
@@ -91,6 +93,8 @@ pub struct Secrets {
     pub person_signing_keys: Vec<PersonSigningKeyValue>,
     /// `links.github.clientSecret`; `None` without the section.
     pub links_github_client_secret: Option<Secret>,
+    /// The variable `account.erase.pseudonymKeyEnv` names, read; `None` without the section.
+    pub account_erase_pseudonym_key: Option<Secret>,
     /// `sharing.secret`.
     pub sharing_secret: Option<Secret>,
     /// `sharing.previousSecret`.
@@ -774,6 +778,9 @@ impl Checker<'_> {
         }
         if let Some(links) = &cfg.links {
             self.links(cfg, links);
+        }
+        if let Some(erase) = cfg.account.as_ref().and_then(|a| a.erase.as_ref()) {
+            self.account_erase(erase);
         }
 
         // sharing (ADR 0040): a key that does nothing is an error, as ADR 0034 asks
@@ -2333,6 +2340,28 @@ impl Checker<'_> {
             }
             None => None,
         };
+        let account_erase_pseudonym_key = match cfg.account.as_ref().and_then(|a| a.erase.as_ref())
+        {
+            Some(erase) => {
+                let secret = self.resolve(
+                    &SecretRef::Env(erase.pseudonym_key_env.clone()),
+                    "account.erase.pseudonymKeyEnv",
+                    true,
+                );
+                if let Some(secret) = &secret
+                    && secret.expose().len() < MIN_PSEUDONYM_KEY_CHARS
+                {
+                    self.invalid(
+                        "account.erase.pseudonymKeyEnv",
+                        format!(
+                            "the variable must hold a key of at least {MIN_PSEUDONYM_KEY_CHARS} characters"
+                        ),
+                    );
+                }
+                secret
+            }
+            None => None,
+        };
         let user_secret_keys = match &cfg.secrets {
             Some(section) => self.user_secret_keys(section),
             None => Vec::new(),
@@ -2381,6 +2410,7 @@ impl Checker<'_> {
             person_subject_key,
             person_signing_keys,
             links_github_client_secret,
+            account_erase_pseudonym_key,
             s3_access_key_id,
             s3_secret_access_key,
             model_base_urls,
@@ -3149,6 +3179,38 @@ impl Checker<'_> {
                     self.invalid(format!("person.agents.{id}.claims"), "lists a claim twice");
                 }
             }
+        }
+    }
+
+    /// `account.erase` (ADR 0098): how long the counts are kept, the note about the identity provider, and
+    /// the name of the variable that holds the key of the pseudonym (read with the secrets).
+    fn account_erase(&mut self, erase: &AccountErase) {
+        if !(1..=MAX_ACCOUNT_KEEP_DAYS).contains(&erase.keep_days) {
+            self.invalid(
+                "account.erase.keepDays",
+                format!(
+                    "expected 1 to {MAX_ACCOUNT_KEEP_DAYS} days: 0 is not a value, and the counts of an erased person are not kept for ever"
+                ),
+            );
+        }
+        if erase.identity_note.chars().count() > MAX_IDENTITY_NOTE_CHARS
+            || erase.identity_note.chars().any(char::is_control)
+        {
+            self.invalid(
+                "account.erase.identityNote",
+                format!("expected at most {MAX_IDENTITY_NOTE_CHARS} characters of plain text, none a control character"),
+            );
+        }
+        let name = &erase.pseudonym_key_env;
+        let is_name = !name.is_empty()
+            && name.len() <= 128
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && !name.starts_with(|c: char| c.is_ascii_digit());
+        if !is_name {
+            self.invalid(
+                "account.erase.pseudonymKeyEnv",
+                "expected the name of an environment variable: letters, digits and underscores, not starting with a digit",
+            );
         }
     }
 

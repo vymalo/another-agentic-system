@@ -74,6 +74,8 @@ Migration `0051_pending_link_target` widens the check on `user_tool_oauth_pendin
 now be for a person's link to an external account (`link:github`). It can still be for an MCP server (`u-` and ten characters).
 No row is rewritten. `PgPendingAuthorizations` keeps the target as that text.
 
+Migration `0058_usage_kept` adds `usage_tasks.keep_until` and a partial index on it (ADR 0098). `pseudonymise_erased` puts the rows of an erased person that name no thread under a pseudonym, and sets the time. `sweep_kept` deletes the rows whose time has come, in batches, with `SKIP LOCKED`.
+
 Migration `0057_account_links` adds the table `account_links` and `PgAccountLinks` implements `AccountLinks` over it
 (`src/account_links.rs`, ADR 0064, slice 3a of sys#279). A row has the person (`owner`), the provider, the provider's id of the
 account, its login, the state (`linked` or `needs_relink`) and two times. It holds no token: the tokens are sealed in the secret store.

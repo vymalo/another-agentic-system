@@ -36,6 +36,10 @@ pub use app::{
     ThreadExport,
 };
 pub use app::{
+    AccountEraseSettings, AccountEraseSettingsError, AccountErased, AccountRefusal, MAX_KEEP_DAYS,
+    MIN_PSEUDONYM_KEY_BYTES,
+};
+pub use app::{
     AttachmentRefusal, LinkFlows, LinkSettings, LinkView, MyLinks, PersonFile, StoredAttachment,
 };
 pub use app::{

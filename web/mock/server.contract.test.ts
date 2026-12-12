@@ -6664,3 +6664,186 @@ describe("a person's links to external accounts (ADR 0064), as the mock does the
       204,
     );
 });
+
+describe("erasing a person's own account (ADR 0098), as the mock does it", () => {
+  type Erased = components["schemas"]["AccountErased"];
+  type Thread = components["schemas"]["Thread"];
+  /** A session of its own: the cookie it carries, and the key of the person it is. */
+  type Who = { Cookie: string; key: string };
+
+  const ONE = "/api/accounts/{account}";
+  const path = (account: string, confirm: string | null = account) =>
+    `/api/accounts/${encodeURIComponent(account)}${confirm === null ? "" : `?confirm=${encodeURIComponent(confirm)}`}`;
+
+  let sessions = 0;
+  /** A session of its own that is `me` and a person of its own (`?user=`), with the deployment's rules for the account. */
+  async function session(me = "eraser", rules: Record<string, unknown> = {}): Promise<Who> {
+    const name = `account-${++sessions}`;
+    const key = `${me}-${sessions}@example.com`;
+    expect((await post(`/__mock/config?me=${me}&user=${key}&session=${name}`)).status).toBe(204);
+    if (Object.keys(rules).length > 0) {
+      expect((await post(`/__mock/account?session=${name}`, rules)).status).toBe(204);
+    }
+    return { Cookie: `mock-registry=${name}`, key };
+  }
+  const send = (method: string, p: string, who: Who) =>
+    fetch(base + p, {
+      method,
+      headers: { "Content-Type": "application/json", Cookie: who.Cookie },
+    });
+  const erase = (who: Who, account = who.key, confirm: string | null = account) =>
+    send("DELETE", path(account, confirm), who);
+  async function threadOf(who: Who, text: string, agent = "adam") {
+    const threadId = newId();
+    const res = await fetch(`${base}/agui/agents/${agent}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+        Cookie: who.Cookie,
+      },
+      body: JSON.stringify({
+        threadId,
+        runId: "run-1",
+        messages: [{ id: "m-1", role: "user", content: text }],
+      }),
+    });
+    expect(res.status).toBe(200);
+    if (agent === "adam") await frames(res);
+    else await frames(res, (f) => f.event.type === "RUN_STARTED");
+    return threadId;
+  }
+  const refused = async (res: Response, status: number, code?: string, keys: string[] = []) => {
+    expect(res.status).toBe(status);
+    const text = await res.clone().text();
+    // the key of an account is in no answer
+    for (const key of keys) expect(text).not.toContain(key);
+    const body = (await expectDocumented(ONE, "delete", res)) as { code?: string };
+    expect(body.code).toBe(code);
+  };
+
+  it("erases the caller's threads, says what it cannot erase, and the second call is a 404", async () => {
+    const who = await session();
+    const other = await session();
+    const mine = await threadOf(who, "hello");
+    const theirs = await threadOf(other, "hello");
+    const res = await erase(who);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(await res.clone().text()).not.toContain(who.key);
+    const answer = (await expectDocumented(ONE, "delete", res)) as Erased;
+    expect(answer.status).toBe("erasing");
+    expect(answer.threadsErased).toBe(1);
+    expect(answer.filesPending).toBe(0);
+    expect(answer.keptUntil).toBeUndefined();
+    expect(answer.notErased).toEqual([
+      "backups",
+      "agent_store",
+      "model_provider",
+      "identity_provider",
+    ]);
+    // nothing is left of the caller's, and somebody else's is whole
+    expect((await send("GET", `/api/threads/${mine}`, who)).status).toBe(404);
+    expect((await send("GET", `/api/threads/${theirs}`, other)).status).toBe(200);
+    await refused(await erase(who), 404, undefined, [who.key]);
+  });
+
+  it("keeps the counts of the usage for ninety days, and says until when", async () => {
+    const who = await session();
+    await threadOf(who, "hello");
+    const name = who.Cookie.split("=")[1];
+    expect(
+      (
+        await post(`/__mock/my-usage?session=${name}`, {
+          "*": { month: "2026-10", tasks: 1, models: [], sandbox: [], total: { complete: true } },
+        })
+      ).status,
+    ).toBe(204);
+    const before = Date.now();
+    const answer = (await expectDocumented(ONE, "delete", await erase(who))) as Erased;
+    const until = Date.parse(answer.keptUntil ?? "");
+    expect(until).toBeGreaterThanOrEqual(before + 90 * 86_400_000 - 1000);
+    expect(until).toBeLessThanOrEqual(Date.now() + 90 * 86_400_000 + 1000);
+  });
+
+  it("says what the operator says of the identity provider, when it says anything", async () => {
+    const who = await session("eraser", { identityNote: "Delete the account at the provider." });
+    await threadOf(who, "hello");
+    const answer = (await expectDocumented(ONE, "delete", await erase(who))) as Erased;
+    expect(answer.identityNote).toBe("Delete the account at the provider.");
+  });
+
+  it("needs account.delete, whatever account it names, and no built-in role holds it", async () => {
+    for (const me of ["user", "admin"]) {
+      const who = await session(me);
+      await refused(await erase(who), 403, "forbidden", [who.key]);
+      await refused(await erase(who, "someone@else.test"), 403, "forbidden");
+    }
+    const who = await session("eraser");
+    const profile = (await (await send("GET", "/api/me", who)).json()) as {
+      permissions: { permission: string }[];
+    };
+    expect(profile.permissions).toContainEqual({ permission: "account.delete" });
+  });
+
+  it("is a 404 for another person's account, and for a deployment that erases none", async () => {
+    const who = await session();
+    const mine = await threadOf(who, "hello");
+    await refused(await erase(who, "someone@else.test"), 404, undefined, ["someone@else.test"]);
+    expect((await send("GET", `/api/threads/${mine}`, who)).status).toBe(200);
+    const off = await session("eraser", { enabled: false });
+    await refused(await erase(off), 404, undefined, [off.key]);
+  });
+
+  it("refuses a confirmation that is not the key, and touches nothing", async () => {
+    const who = await session();
+    const id = await threadOf(who, "hello");
+    for (const confirm of [null, "", "eraser", "other@example.com"]) {
+      await refused(await erase(who, who.key, confirm), 400, "confirmation_mismatch", [who.key]);
+    }
+    expect((await send("GET", `/api/threads/${id}`, who)).status).toBe(200);
+  });
+
+  it("refuses with 409 account_busy while a thread works, and erases once it has stopped", async () => {
+    const who = await session();
+    const idle = await threadOf(who, "hello");
+    const working = await threadOf(who, "slow task", "reviewer");
+    const waiting = async (states: Thread["state"][]) => {
+      for (let i = 0; i < 300; i++) {
+        const got = (await (await send("GET", `/api/threads/${working}`, who)).json()) as Thread;
+        if (states.includes(got.state)) return got;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      throw new Error(`never ${states.join("|")}`);
+    };
+    await waiting(["working"]);
+    const res = await erase(who);
+    expect(res.status).toBe(409);
+    const busy = (await expectDocumented(ONE, "delete", res)) as { code?: string; detail?: string };
+    expect(busy.code).toBe("account_busy");
+    expect(busy.detail).toContain("1 of your threads");
+    expect((await send("GET", `/api/threads/${idle}`, who)).status).toBe(200);
+    expect((await send("POST", `/api/threads/${working}/cancel`, who)).status).toBe(200);
+    await waiting(["cancelled"]);
+    const answer = (await expectDocumented(ONE, "delete", await erase(who))) as Erased;
+    expect(answer.threadsErased).toBe(2);
+  });
+
+  it("revokes the link at GitHub first: a provider that is down stops the erase with a 503", async () => {
+    const who = await session("eraser");
+    const name = who.Cookie.split("=")[1];
+    const one = await threadOf(who, "hello");
+    expect(
+      (await post(`/__mock/links?session=${name}`, { link: {}, githubDown: true })).status,
+    ).toBe(204);
+    await refused(await erase(who), 503, "provider_unavailable");
+    expect((await send("GET", `/api/threads/${one}`, who)).status).toBe(200);
+    expect((await post(`/__mock/links?session=${name}`, { githubDown: false })).status).toBe(204);
+    const answer = (await expectDocumented(ONE, "delete", await erase(who))) as Erased;
+    expect(answer.threadsErased).toBe(1);
+    const links = (await (await send("GET", "/api/me/links", who)).json()) as {
+      github: { state: string };
+    };
+    expect(links.github.state).toBe("unlinked");
+  });
+});

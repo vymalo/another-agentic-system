@@ -19,7 +19,10 @@ use tracing::Span;
 pub const REDACTED: &str = "…";
 
 /// The prefixes after which the next path segment is a share token.
-const TOKEN_PREFIXES: [&str; 5] = [
+const TOKEN_PREFIXES: [&str; 6] = [
+    // not a token, but a person's key (ADR 0098): `DELETE /api/accounts/{account}?confirm=` names the
+    // account in its path and again in its query, and a log keeps neither
+    "/api/accounts/",
     "/s/",
     "/api/shared/",
     "/api/public/shared/",
@@ -65,7 +68,9 @@ pub fn redact_uri_under(uri: &Uri, prefix: &str) -> String {
 fn redact(path: &str, query: Option<&str>) -> String {
     let shown = redact_path(path);
     match query {
-        Some(_) if path == crate::oauth::CALLBACK_PATH => format!("{shown}?{REDACTED}"),
+        Some(_) if path == crate::oauth::CALLBACK_PATH || path.starts_with("/api/accounts/") => {
+            format!("{shown}?{REDACTED}")
+        }
         Some(query) => format!("{shown}?{query}"),
         None => shown.into_owned(),
     }
@@ -117,6 +122,7 @@ mod tests {
     #[test]
     fn the_token_segment_of_every_link_path_is_taken_out() {
         for (path, want) in [
+            ("/api/accounts/alice@example.com", "/api/accounts/…"),
             ("/s/TOKEN", "/s/…"),
             ("/s/TOKEN/", "/s/…/"),
             ("/api/shared/TOKEN", "/api/shared/…"),
@@ -179,6 +185,25 @@ mod tests {
         // another route keeps its query
         let uri: Uri = "/api/user-tool-servers?code=1".parse().unwrap();
         assert_eq!(redact_uri(&uri), "/api/user-tool-servers?code=1");
+    }
+
+    #[test]
+    fn the_key_of_an_account_and_its_confirmation_are_never_shown() {
+        let uri: Uri = "/api/accounts/alice%40example.com?confirm=alice%40example.com"
+            .parse()
+            .unwrap();
+        let shown = redact_uri(&uri);
+        assert_eq!(shown, "/api/accounts/…?…");
+        assert!(
+            !shown.contains("alice") && !shown.contains("example"),
+            "{shown}"
+        );
+        let under = redact_uri_under(&uri, "/chat");
+        assert_eq!(under, "/api/accounts/…?…", "outside the prefix, as it is");
+        let uri: Uri = "/chat/api/accounts/alice%40example.com?confirm=alice%40example.com"
+            .parse()
+            .unwrap();
+        assert_eq!(redact_uri_under(&uri, "/chat"), "/chat/api/accounts/…?…");
     }
 
     #[test]

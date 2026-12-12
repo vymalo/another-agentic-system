@@ -1151,6 +1151,9 @@ impl orch_ports::UsageLedger for RacyStore {
         backfill(after: Option<ThreadId>, limit: u32)
             -> Result<orch_ports::UsageBackfill, StoreError>;
         sweep(before: orch_core::UsageMonth, limit: u32) -> Result<u64, StoreError>;
+        pseudonymise_erased(owner: &orch_core::UserId, pseudonym: &str, keep_until: Timestamp)
+            -> Result<u64, StoreError>;
+        sweep_kept(now: Timestamp, limit: u32) -> Result<u64, StoreError>;
     }
 }
 

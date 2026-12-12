@@ -20,6 +20,14 @@ import { catalogDigest } from "../src/features/chat/lib/a2ui/catalog/digest";
 import { isInterfaceTag } from "../src/features/locale/lib/locale";
 import { DEFAULT_LANGUAGES } from "../src/lib/language";
 import { uuidv7 } from "../src/lib/uuid";
+import {
+  type AccountConfig,
+  erased as accountErased,
+  configure as configureAccount,
+  newAccount,
+  nothingLeft as nothingLeftOfAccount,
+  refuse as refuseAccountErase,
+} from "./account";
 import { COMMANDS_URI, readCommands } from "./commands";
 import { conformArgs } from "./cstack-schema";
 import { FILES, fileHeaders } from "./files";
@@ -531,6 +539,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     userTools: UserTools;
     /** The person's link to GitHub and the deployment's rules for it (ADR 0064; `links.ts`, `POST /__mock/links`). */
     links: Links;
+    /** Whether the deployment erases accounts, and what it says of the identity provider (ADR 0098; `account.ts`, `POST /__mock/account`). */
+    account: AccountConfig;
     /** The person's prompt library, and the shared prompts "of somebody else" a test puts beside it (ADR 0070; `prompts.ts`). */
     prompts: Shelf;
     /** The person's schedules (issue #414; `schedules.ts`, `POST /__mock/schedules`). */
@@ -577,6 +587,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         myUsageBreakdown: {},
         userTools: newUserTools(),
         links: newLinks(),
+        account: newAccount(),
         prompts: newShelf(),
         schedules: newScheduleShelf(),
         teams: newTeamShelf(),
@@ -2304,6 +2315,14 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       });
       return void res.end();
     }
+    if (path === "/__mock/account" && method === "POST") {
+      const refusal = configureAccount(
+        registryOf(url.searchParams.has("session") ? session : sessionOf(req)).account,
+        await readBody(req),
+      );
+      if (refusal) return problem(res, 400, "Bad Request", refusal);
+      return void res.writeHead(204).end();
+    }
     // A stand-in for GitHub's consent page (ADR 0064): the browser of the person is sent here by `authorizeUrl`, and back to the
     // client's page with a `code` and the `state`, as the real one would. `?code=` picks what GitHub gave (`links.ts` lists the
     // codes that reach each refusal); `?deny=1`: the person said no, and GitHub sends `error=access_denied` and no code.
@@ -2408,6 +2427,16 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         "Forbidden",
         "your roles do not grant access to this API",
         "no_access",
+      );
+    }
+    // Erasing the caller's own account (ADR 0098): `account.delete`, the account named is the caller's, a confirmation, no job.
+    const accountPath = /^\/api\/accounts\/([^/]+)$/.exec(path);
+    if (accountPath && method === "DELETE") {
+      return eraseAccount(
+        req,
+        res,
+        decodeURIComponent(accountPath[1] ?? ""),
+        url.searchParams.get("confirm"),
       );
     }
     // A person's links to external accounts (ADR 0064): `account.link` to start, no permission to list, complete or unlink.
@@ -3124,6 +3153,80 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       sessions.forget(gone);
     }
     res.writeHead(204).end();
+  }
+
+  /**
+   * `DELETE /api/accounts/{account}?confirm=` (`deleteAccount`, ADR 0098): erases everything the session holds of the
+   * caller (their threads with the log, the files and the shares, their link, servers, prompts, schedules and teams) and
+   * keeps the counts of their usage, without a name, for ninety days. The checks come first and touch nothing
+   * (`account.ts`); a second call finds nothing left and is a 404.
+   */
+  function eraseAccount(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    accountKey: string,
+    confirm: string | null,
+  ) {
+    const me = meOf(req);
+    const registry = registryOf(sessionOf(req));
+    const mine = [...threads.values()].filter((t) => t.owner === me.user);
+    const refusal = refuseAccountErase(
+      registry.account,
+      {
+        user: me.user,
+        may: holds(me, "account.delete"),
+        working: mine.filter((t) => isActiveState(t.state)).length,
+        linked: registry.links.link !== null,
+        githubDown: registry.links.config.githubDown,
+      },
+      accountKey,
+      confirm,
+    );
+    if (refusal) return reply(res, refusal);
+    const hadUsage = Object.keys(registry.myUsage).length > 0;
+    const hadAny =
+      mine.length > 0 ||
+      hadUsage ||
+      registry.links.link !== null ||
+      registry.prompts.own.size > 0 ||
+      registry.schedules.items.length > 0 ||
+      registry.teams.items.length > 0 ||
+      registry.userTools.servers.length > 0;
+    if (!hadAny) return reply(res, nothingLeftOfAccount());
+    const doomed = new Set(mine.map((t) => t.id));
+    // what stood beside a thread of the caller's: forks of other people stand alone, as a delete of a thread leaves them
+    for (const other of threads.values()) {
+      if (doomed.has(other.id)) continue;
+      if (other.forkedFrom?.threadId !== undefined && doomed.has(other.forkedFrom.threadId)) {
+        other.forkedFrom = { seq: other.forkedFrom.seq, kind: other.forkedFrom.kind };
+        links.delete(other.id);
+      }
+    }
+    for (const gone of doomed) {
+      clearTimeout(runs.get(gone)?.timer);
+      for (const v of [...(viewers.get(gone) ?? [])]) closeViewer(v);
+      viewers.delete(gone);
+      writing.delete(gone);
+      threads.delete(gone);
+      events.delete(gone);
+      shares.delete(gone);
+      runs.delete(gone);
+      gates.delete(gone);
+      links.delete(gone);
+      rail.delete(gone);
+      sessions.forget(gone);
+    }
+    registry.links.link = null;
+    registry.links.flows.clear();
+    // the person's own, and not what "somebody else" shared with them, nor the deployment's rules
+    registry.prompts.own.clear();
+    registry.schedules.items = [];
+    registry.teams.items = [];
+    registry.userTools.servers = [];
+    registry.userTools.flows.clear();
+    registry.myUsage = {};
+    registry.myUsageBreakdown = {};
+    return reply(res, accountErased(registry.account, doomed.size, hadUsage, Date.now()));
   }
 
   /** The 422 `child_thread`: what is never done to the thread of a helper session (a fork, a share). */

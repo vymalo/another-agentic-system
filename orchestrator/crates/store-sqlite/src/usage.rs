@@ -28,6 +28,7 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
+use jiff::Timestamp;
 use orch_core::{
     ClientKind, Event, ModelTokens, SandboxEntry, SandboxUsage, ThreadId, TokenCounts,
     UsageBreakdown, UsageBy, UsageChange, UsageDay, UsageKind, UsageMonth, UsageMonthTotals,
@@ -37,7 +38,7 @@ use orch_ports::{StoreError, UsageBackfill, UsageLedger};
 use rusqlite::{Connection, Row, ToSql};
 
 use crate::SqliteStore;
-use crate::codec::{event_from_row, parse_enum};
+use crate::codec::{event_from_row, parse_enum, to_db};
 use crate::error::store_err;
 use crate::store::{
     dynamic_exec, exec, parse_id, placeholders, row_opt, rows, scalar, texts, write,
@@ -601,6 +602,48 @@ impl UsageLedger for SqliteStore {
                     "DELETE FROM usage_tasks WHERE id IN (SELECT id FROM usage_tasks \
                      WHERE month < ?1 ORDER BY month, id LIMIT ?2)",
                     &[&before, &limit],
+                )
+            })?;
+            Ok(u64::try_from(removed).unwrap_or(0))
+        })
+        .await
+    }
+
+    async fn pseudonymise_erased(
+        &self,
+        owner: &UserId,
+        pseudonym: &str,
+        keep_until: Timestamp,
+    ) -> Result<u64, StoreError> {
+        let owner = owner.as_str().to_owned();
+        let pseudonym = pseudonym.to_owned();
+        let until = to_db(keep_until)?;
+        self.call(move |conn| {
+            // Only the rows that name no thread (see the port).
+            let changed = write(conn, |tx| {
+                exec(
+                    tx,
+                    "UPDATE usage_tasks SET owner = ?2, keep_until = ?3 \
+                     WHERE owner = ?1 AND thread_id IS NULL",
+                    &[&owner, &pseudonym, &until],
+                )
+            })?;
+            Ok(u64::try_from(changed).unwrap_or(0))
+        })
+        .await
+    }
+
+    async fn sweep_kept(&self, now: Timestamp, limit: u32) -> Result<u64, StoreError> {
+        let now = to_db(now)?;
+        let limit = i64::from(limit.max(1));
+        self.call(move |conn| {
+            let removed = write(conn, |tx| {
+                exec(
+                    tx,
+                    "DELETE FROM usage_tasks WHERE id IN (SELECT id FROM usage_tasks \
+                     WHERE keep_until IS NOT NULL AND keep_until <= ?1 \
+                     ORDER BY keep_until, id LIMIT ?2)",
+                    &[&now, &limit],
                 )
             })?;
             Ok(u64::try_from(removed).unwrap_or(0))

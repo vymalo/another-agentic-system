@@ -107,7 +107,7 @@ when a run waits for them or ends. What this repository must build for it:
 - A second client forks, edits and regenerates safely (sys#336 slices 1, 2).
 - The chat contract cannot break silently: CI fails on an incompatible change to `orchestrator/schema/chat.cstack` or the
   AG-UI goldens without a version note (new ticket).
-- Delete my account ([sys#294](https://github.com/vymalo/another-agentic-system/issues/294)).
+- Delete my account ([sys#294](https://github.com/vymalo/another-agentic-system/issues/294)): procedure built, dialog left.
 - Backups that restore: one restore of a live database into a new cluster returns a seeded thread. They passed on kind
   and were never restored on a real deployment ([sys#151](https://github.com/vymalo/another-agentic-system/issues/151)).
 - **Agent-team** (sys#377, ADR 0074), **A2UI v1.0** (sys#380, ADR 0075; built on mocks, 7 of 7 slices on 2026-11-21)

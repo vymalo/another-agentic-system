@@ -68,6 +68,10 @@ They are:
 
 The same test asserts that the `ui` section reaches no secret reference.
 
+## The `account` section (ADR 0098)
+
+`account.erase` has three keys. `keepDays` is 1 to 36500, default 90, and `0` is not a value. `identityNote` is text of at most 500 characters. `pseudonymKeyEnv` is the name of the variable that holds the key the pseudonym is made with, at least 32 characters. The key is read with the secrets and is in no `Debug`. It is a name and not a `SecretRef`, so it is not one of the secrets the contract counts. The section is off when absent. `tests/account.rs` tests it.
+
 ## The `chat` section
 
 `Chat` is the optional `chat` section (ADR 0128, [`config.md`](../../../docs/api/config/agents.md)). `chat.parts` is `true` by

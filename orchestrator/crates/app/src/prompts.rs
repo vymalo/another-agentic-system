@@ -24,13 +24,14 @@
 
 use std::collections::BTreeSet;
 
+use orch_core::UserId;
 use orch_core::prompt::{
     AnswerRefusal, PromptAudience, PromptDefinition, PromptError, PromptId, PromptInput,
     RenderError, render, validate_answers,
 };
 use orch_ports::{
-    Clock, IdGen, PromptPage, PromptRevision, PromptScope, PromptStore, PromptStoreError,
-    PromptViewer, StoredPrompt,
+    Clock, IdGen, PROMPT_PAGE, PromptPage, PromptRevision, PromptScope, PromptStore,
+    PromptStoreError, PromptViewer, StoredPrompt,
 };
 use serde_json::Value;
 
@@ -175,6 +176,43 @@ fn viewer(who: &impl Requester) -> PromptViewer {
 }
 
 impl<P: orch_ports::Ports> App<P> {
+    /// Deletes every prompt the person owns, with the shares each holds (ADR 0098): the ones shared
+    /// with them are another person's and stay. Idempotent. Returns how many went.
+    ///
+    /// # Errors
+    /// [`AppError::Store`] when the store cannot be reached: the call is made again.
+    pub(crate) async fn erase_prompts_of(&self, owner: &UserId) -> Result<u64, AppError> {
+        let store = self.ports().store();
+        let viewer = PromptViewer {
+            user: owner.clone(),
+            roles: BTreeSet::new(),
+        };
+        let mut found = 0;
+        loop {
+            // always the first page: what went is no longer there
+            let page = store
+                .list_prompts(&viewer, PromptScope::Mine, None, PROMPT_PAGE as u32)
+                .await
+                .map_err(store_error)?;
+            if page.items.is_empty() {
+                return Ok(found);
+            }
+            let mut gone = 0;
+            for item in &page.items {
+                match store.delete_prompt(owner, &item.id, None).await {
+                    Ok(()) => gone += 1,
+                    Err(PromptStoreError::NotFound) => {}
+                    Err(e) => return Err(store_error(e)),
+                }
+            }
+            found += gone;
+            // a page that deleted nothing would be read again for ever
+            if gone == 0 {
+                return Ok(found);
+            }
+        }
+    }
+
     /// Whether the person holds `prompts.share`.
     fn may_share_prompts(&self, who: &impl Requester) -> bool {
         self.access(who)
