@@ -20,12 +20,13 @@ use crate::secret::{MAX_SECRET_FILE_BYTES, Resolve, Secret};
 use crate::tree::child;
 use crate::types::{
     ArtifactDownloads, ArtifactStoreKind, Artifacts, Auth, AuthMode, AuthPermission, AuthScope,
-    AuthScopes, CloudAgentKindName, CloudAgents, Config, Database, Environment, LeafSourceKind,
-    LogFormat, MAX_PERSON_ASSERTION_TTL_SECS, MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS,
-    MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS, MIN_PERSON_ASSERTION_TTL_SECS,
-    MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, Person, Prompt, Provisioner,
-    ProvisionerCredentials, SecretRef, SecretStoreKind, ServerAgentVerify, SharingMode, Surface,
-    ToolServer, ToolServerSigning, UrlRef, UserSecrets, UserToolServers,
+    AuthScopes, CloudAgentKindName, CloudAgents, Config, Database, Environment,
+    INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, LogFormat, MAX_PERSON_ASSERTION_TTL_SECS,
+    MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS, MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS,
+    MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH,
+    Person, Prompt, Provisioner, ProvisionerCredentials, RetentionAge, SecretRef, SecretStoreKind,
+    ServerAgentVerify, SharingMode, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets,
+    UserToolServers,
 };
 
 /// The tokens of the run routes: the orchestrator's own, each agent's, the meter's, the injector's.
@@ -831,6 +832,28 @@ impl Checker<'_> {
                 "webhooks.github",
                 "required when server.surfaces mounts webhook-github",
             );
+        }
+
+        // retention.inboxDays (ADR 0094, decision 5): an age shorter than the redelivery window of an
+        // enabled sender would turn a late redelivery into a new message, so it is a startup error
+        if let RetentionAge::Days(days) = cfg.retention.inbox_days
+            && days < INBOX_REDELIVERY_FLOOR_DAYS
+        {
+            let senders: Vec<&str> = [Surface::WebhookGithub, Surface::WebhookGeneric]
+                .into_iter()
+                .filter(|s| mounts(*s))
+                .map(Surface::as_str)
+                .collect();
+            if !senders.is_empty() {
+                self.invalid(
+                    "retention.inboxDays",
+                    format!(
+                        "below the redelivery window of {} ({INBOX_REDELIVERY_FLOOR_DAYS} days): a late \
+                         redelivery would look new; raise it or write forever",
+                        senders.join(", ")
+                    ),
+                );
+            }
         }
 
         self.tool_servers(&cfg.tool_servers);

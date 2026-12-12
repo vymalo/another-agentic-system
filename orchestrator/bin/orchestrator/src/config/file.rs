@@ -4074,6 +4074,30 @@ webhooks:
         );
     }
 
+    /// ADR 0094, slice R1: an inbox age below the redelivery floor of a mounted webhook sender stops
+    /// the start, naming the sender; `forever` and the default start, and the ages reach no secret.
+    #[cfg(feature = "surface-webhook")]
+    #[test]
+    fn an_inbox_age_below_the_floor_stops_the_start_naming_the_sender() {
+        let pairs = [
+            ("ORCH_CONFIG_FILE", "/etc/orch/config.yaml"),
+            ("DATABASE_URL", "postgres://u:pw@db/orch"),
+            ("CODER_A2A_TOKEN", "tok-123"),
+            ("WEBHOOK_GENERIC_SECRETS", KEY),
+            ("GH_ONE", KEY),
+        ];
+        let with = |retention: &str| format!("{WEBHOOKS}retention: {{ {retention} }}\n");
+        let errors = lines(load_file_only(&pairs, &with("inboxDays: 3")));
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].starts_with("retention.inboxDays: "), "{errors:?}");
+        assert!(errors[0].contains("webhook-github"), "{errors:?}");
+        assert!(errors[0].contains("webhook-generic"), "{errors:?}");
+        for ok in ["inboxDays: forever", "inboxDays: 90", "inboxDays: 7"] {
+            load_file_only(&pairs, &with(ok)).unwrap();
+        }
+        load_file_only(&pairs, WEBHOOKS).unwrap();
+    }
+
     #[cfg(feature = "surface-webhook")]
     #[test]
     fn errors_of_the_rules_the_binary_has_always_had_name_keys_and_carry_no_value() {
