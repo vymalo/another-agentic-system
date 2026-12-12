@@ -154,7 +154,11 @@ for _a in "$agent" "$chat"; do
 done
 
 # A run id made of letters only (a digit would be a word of its own): every word below starts with it, so nothing else matches.
-run=$(uuid | tr -d - | cut -c1-12 | tr '0-9' 'g-p')
+# It starts with `q`, so that no word of the run starts with `ne`, the fragment of the middle-of-a-word check below: a run id
+# that began with `ne` (hex digits 7 and e become `n` and `e`, one run in 256) made that check match all three threads (sys#434).
+# The last hex digits of the id are the random ones: the first are a v7 id's clock.
+run=q$(uuid | tr -d - | cut -c22-32 | tr '0-9' 'g-p')
+mid=ne
 common="${run}common"
 t1=$(uuid7 1)
 t2=$(uuid7 2)
@@ -168,10 +172,14 @@ expect "getConfig says search is served, and what it bounds" \
   "$(printf '%s' "$cfg" | jq -c '.search')" '{"maxQueryLength":200,"maxTerms":8}'
 
 echo "== four threads: three with a word of their own and one in common, one on the chat agent"
-expect "thread one is accepted" "$(say "$t1" "Search e2e ${run}one $common Café cœur and the Straße")" "200"
-expect "thread two is accepted" "$(say "$t2" "Search e2e ${run}two $common orchard")" "200"
-expect "thread three is accepted" "$(say "$t3" "Search e2e ${run}three $common harbour and ${run}tide")" "200"
-expect "thread four, on the chat agent, is accepted" "$(say "$t4" "Search e2e ${run}four hello" "$chat")" "200"
+m1="Search e2e ${run}one $common Café cœur and the Straße"
+m2="Search e2e ${run}two $common orchard"
+m3="Search e2e ${run}three $common harbour and ${run}tide"
+m4="Search e2e ${run}four hello"
+expect "thread one is accepted" "$(say "$t1" "$m1")" "200"
+expect "thread two is accepted" "$(say "$t2" "$m2")" "200"
+expect "thread three is accepted" "$(say "$t3" "$m3")" "200"
+expect "thread four, on the chat agent, is accepted" "$(say "$t4" "$m4" "$chat")" "200"
 n=0
 for t in "$t1" "$t2" "$t3" "$t4"; do
   n=$((n + 1))
@@ -199,12 +207,18 @@ expect "COEUR finds cœur" "$(ids_of "$(lookup "$(jq -n --arg q "${run}one COEUR
 expect "strasse finds Straße" "$(ids_of "$(lookup "$(jq -n --arg q "${run}one strasse" '{q: $q}')")")" "$t1"
 expect "two words of one message find it" "$(ids_of "$(lookup "$(jq -n --arg q "${run}three ${run}tide" '{q: $q}')")")" "$t3"
 expect "one word of each of two messages does not" "$(ids_of "$(lookup "$(jq -n --arg q "${run}one ${run}two" '{q: $q}')")")" ""
-page=$(lookup "$(jq -n --arg q "ne ${common}" '{q: $q}')" || true)
+# The fragment is from the middle of `${run}one` (so it is a real mid-word one) and, by the run id's first letter, from no word start.
+page=$(lookup "$(jq -n --arg q "$mid ${common}" '{q: $q}')" || true)
 expect "the middle of a word is not a prefix" "$(ids_of "$page")" ""
 if [ -n "$(ids_of "$page")" ]; then
   # A re-run hides a failure here (sys#434): say what matched. The terms are what the server searched, the marked words are what
   # in each hit made it match, so a word the index should not hold, or a substring match, shows up in the log.
-  echo "     query 'ne ${common}', terms: $(printf '%s' "$page" | jq -c '.query.terms')"
+  echo "     query '$mid ${common}', terms: $(printf '%s' "$page" | jq -c '.query.terms')"
+  echo "     the rule (docs/api/thread-search-v1.md): a word is a run of letters, marks and numbers; its key is its NFKD form without marks, in lower case, and a term matches a key it begins"
+  echo "     run id '$run'; the words of this script's messages that begin with '$mid', as the rule cuts them (an empty list means the index holds a word that this script never said):"
+  for _m in "$m1" "$m2" "$m3" "$m4"; do
+    echo "       $(printf '%s' "$_m" | tr -cs '[:alnum:]' '\n' | tr '[:upper:]' '[:lower:]' | grep "^$mid" | tr '\n' ' ')<- ${_m%% "$common"*}"
+  done
   printf '%s' "$page" | jq -r --argjson ours "$mine" '
     .results[] | select(.thread.id as $i | $ours | index($i)) | . as $r
     | .hits[] | "     thread \($r.thread.id) \(.field) seq=\(.seq // "-") role=\(.role // "-") marked=\([.snippet.matches[]? as $m | .snippet.text[$m.start:$m.end]] | join("|")) text=\(.snippet.text)"' || true
