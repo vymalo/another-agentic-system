@@ -629,7 +629,7 @@ async fn off_is_a_feature_that_is_absent_for_every_call_and_no_port_is_touched()
             .await
             .unwrap_err(),
         rig.app
-            .delete_user_tool_server(&alice(), "u-abcdefghij")
+            .delete_user_tool_server(&alice(), "u-abcdefghij", None)
             .await
             .unwrap_err(),
     ] {
@@ -1043,7 +1043,7 @@ async fn a_definition_that_cannot_be_taken_back_stays_added_and_can_be_deleted()
     assert_eq!(listed.len(), 1);
     assert_eq!(status_of(&listed[0]), ("needs_auth", Some("not_connected")));
     rig.app
-        .delete_user_tool_server(&alice(), listed[0].id().as_str())
+        .delete_user_tool_server(&alice(), listed[0].id().as_str(), None)
         .await
         .unwrap();
     assert!(rig.listed(&alice()).await.is_empty());
@@ -1069,7 +1069,7 @@ async fn nobody_lists_or_touches_another_persons_servers() {
     assert!(is(&error, &UserToolRefusal::NotFound), "{error:?}");
     let error = rig
         .app
-        .delete_user_tool_server(&bob(), id)
+        .delete_user_tool_server(&bob(), id, None)
         .await
         .unwrap_err();
     assert!(is(&error, &UserToolRefusal::NotFound), "{error:?}");
@@ -1084,7 +1084,7 @@ async fn nobody_lists_or_touches_another_persons_servers() {
     ] {
         let error = rig
             .app
-            .delete_user_tool_server(&bob(), id)
+            .delete_user_tool_server(&bob(), id, None)
             .await
             .unwrap_err();
         assert!(is(&error, &UserToolRefusal::NotFound), "{id}: {error:?}");
@@ -1174,7 +1174,7 @@ async fn without_the_permission_the_servers_are_unavailable_not_permitted() {
         .unwrap_err();
     assert!(matches!(error, AppError::Forbidden { .. }), "{error:?}");
     rig.app
-        .delete_user_tool_server(&demoted, listed[0].id().as_str())
+        .delete_user_tool_server(&demoted, listed[0].id().as_str(), None)
         .await
         .unwrap();
     assert!(rig.listed(&alice()).await.is_empty());
@@ -1203,7 +1203,7 @@ async fn a_server_the_lists_refuse_today_is_unavailable_egress_refused_and_can_s
         ("unavailable", Some("egress_refused"))
     );
     strict
-        .delete_user_tool_server(&alice(), added.id().as_str())
+        .delete_user_tool_server(&alice(), added.id().as_str(), None)
         .await
         .unwrap();
 }
@@ -1253,7 +1253,7 @@ async fn a_credential_kind_in_a_deployment_that_lost_its_secrets_is_unavailable_
         .unwrap_err();
     assert!(is(&error, &UserToolRefusal::NoCredentials), "{error:?}");
     rig.app
-        .delete_user_tool_server(&alice(), stranded.id().as_str())
+        .delete_user_tool_server(&alice(), stranded.id().as_str(), None)
         .await
         .unwrap();
     assert!(rig.listed(&alice()).await.is_empty());
@@ -1288,7 +1288,7 @@ async fn a_row_that_does_not_read_back_is_reported_and_deleted_by_its_id() {
     );
     // deleting by id needs no read: the credential goes (the kind is not known), then the row
     rig.app
-        .delete_user_tool_server(&alice(), keyed.id().as_str())
+        .delete_user_tool_server(&alice(), keyed.id().as_str(), None)
         .await
         .unwrap();
     assert_eq!(
@@ -1334,6 +1334,54 @@ async fn edited(
     edit: EditUserToolServer,
 ) -> Result<OwnToolServer, AppError> {
     rig.app.edit_user_tool_server(who, id.as_str(), edit).await
+}
+
+#[tokio::test]
+async fn a_delete_at_a_stale_revision_revokes_and_deletes_nothing() {
+    let rig = Rig::full();
+    let added = rig.add(&alice(), bearer("k", URL, SENTINEL)).await;
+    let stale = added.revision();
+    let renamed = edited(
+        &rig,
+        &alice(),
+        added.id(),
+        EditUserToolServer {
+            name: Some("renamed".into()),
+            ..edit()
+        },
+    )
+    .await
+    .unwrap();
+    assert_ne!(renamed.revision(), stale);
+
+    let error = rig
+        .app
+        .delete_user_tool_server(&alice(), added.id().as_str(), Some(stale))
+        .await
+        .unwrap_err();
+    assert!(is(&error, &UserToolRefusal::StaleRevision), "{error:?}");
+    assert_eq!(rig.listed(&alice()).await.len(), 1, "the server stays");
+    assert!(
+        rig.broker
+            .calls()
+            .iter()
+            .all(|c| !matches!(c, Call::Revoke { .. })),
+        "the credential stays: {:?}",
+        rig.broker.calls()
+    );
+
+    // the current revision deletes, and revokes
+    rig.app
+        .delete_user_tool_server(&alice(), added.id().as_str(), Some(renamed.revision()))
+        .await
+        .unwrap();
+    assert!(rig.listed(&alice()).await.is_empty());
+    assert!(
+        rig.broker
+            .calls()
+            .iter()
+            .any(|c| matches!(c, Call::Revoke { .. }))
+    );
 }
 
 #[tokio::test]
@@ -1696,7 +1744,7 @@ async fn a_failed_revoke_after_the_move_says_so_and_leaves_the_server_added() {
     // the delete forgets what is left
     rig.broker.brain.with(|state| state.fail_revoke = false);
     rig.app
-        .delete_user_tool_server(&alice(), added.id().as_str())
+        .delete_user_tool_server(&alice(), added.id().as_str(), None)
         .await
         .unwrap();
     assert!(rig.broker.sealed().is_empty());
@@ -2050,7 +2098,7 @@ async fn editing_a_server_that_is_gone_is_not_found() {
     let rig = Rig::full();
     let added = rig.add(&alice(), none("a", URL)).await;
     rig.app
-        .delete_user_tool_server(&alice(), added.id().as_str())
+        .delete_user_tool_server(&alice(), added.id().as_str(), None)
         .await
         .unwrap();
     let error = edited(
@@ -2258,7 +2306,7 @@ async fn deleting_revokes_first_when_the_server_holds_a_credential_then_deletes(
     let keyed = rig.add(&alice(), bearer("k", URL, SENTINEL)).await;
     let docs = rig.add(&alice(), none("docs", URL)).await;
     rig.app
-        .delete_user_tool_server(&alice(), keyed.id().as_str())
+        .delete_user_tool_server(&alice(), keyed.id().as_str(), None)
         .await
         .unwrap();
     assert_eq!(
@@ -2274,14 +2322,14 @@ async fn deleting_revokes_first_when_the_server_holds_a_credential_then_deletes(
     // a server that wants none has no credential to revoke
     let calls = rig.broker.calls().len();
     rig.app
-        .delete_user_tool_server(&alice(), docs.id().as_str())
+        .delete_user_tool_server(&alice(), docs.id().as_str(), None)
         .await
         .unwrap();
     assert_eq!(rig.broker.calls().len(), calls);
     // the second time it is not there
     let error = rig
         .app
-        .delete_user_tool_server(&alice(), docs.id().as_str())
+        .delete_user_tool_server(&alice(), docs.id().as_str(), None)
         .await
         .unwrap_err();
     assert!(is(&error, &UserToolRefusal::NotFound), "{error:?}");
@@ -2294,7 +2342,7 @@ async fn a_failed_revoke_aborts_the_delete_and_the_server_stays() {
     rig.broker.brain.with(|state| state.fail_revoke = true);
     let error = rig
         .app
-        .delete_user_tool_server(&alice(), keyed.id().as_str())
+        .delete_user_tool_server(&alice(), keyed.id().as_str(), None)
         .await
         .unwrap_err();
     assert!(
@@ -2307,7 +2355,7 @@ async fn a_failed_revoke_aborts_the_delete_and_the_server_stays() {
     // it goes when the broker is back
     rig.broker.brain.with(|state| state.fail_revoke = false);
     rig.app
-        .delete_user_tool_server(&alice(), keyed.id().as_str())
+        .delete_user_tool_server(&alice(), keyed.id().as_str(), None)
         .await
         .unwrap();
 }

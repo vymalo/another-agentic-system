@@ -210,11 +210,18 @@ type UiConfig {
   history HistoryConfig?
 }
 
+/// `enabled` is whether this deployment has people's own tool servers on: when it is false every
+/// `/api/user-tool-servers` route is a 404.
+type UserToolServersConfig {
+  enabled Boolean
+}
+
 type PublicConfig {
   search SearchConfig?
   prompts PromptsConfig?
   teams TeamsConfig?
   windows WindowsConfig?
+  userToolServers UserToolServersConfig?
   ui UiConfig
 }
 

@@ -47,7 +47,7 @@ use axum::Extension;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{FromRequest, Path, Request, State};
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use orch_app::{
@@ -262,6 +262,17 @@ fn parse_add(mut body: Map<String, Value>) -> Result<AddUserToolServer, Problem>
     })
 }
 
+/// A revision as the listing gave it. The schema says `^[0-9]+$`; `u64::from_str` also takes a
+/// leading plus.
+fn parse_revision(text: &str) -> Result<ServerRevision, Problem> {
+    let digits = !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+    digits
+        .then(|| text.parse::<u64>().ok())
+        .flatten()
+        .map(ServerRevision::new)
+        .ok_or_else(|| Problem::bad_request("`revision` is the revision the listing gave"))
+}
+
 fn parse_edit(mut body: Map<String, Value>) -> Result<EditUserToolServer, Problem> {
     if body
         .keys()
@@ -274,15 +285,7 @@ fn parse_edit(mut body: Map<String, Value>) -> Result<EditUserToolServer, Proble
     let auth = body.remove("auth").map(parse_auth).transpose()?;
     let secret = text(&mut body, "secret")?.map(ToolSecret::new);
     let revision = text(&mut body, "revision")?
-        .map(|text| {
-            // the schema says `^[0-9]+$`; `u64::from_str` also takes a leading plus
-            let digits = !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
-            digits
-                .then(|| text.parse::<u64>().ok())
-                .flatten()
-                .map(ServerRevision::new)
-                .ok_or_else(|| Problem::bad_request("`revision` is the revision the listing gave"))
-        })
+        .map(|text| parse_revision(&text))
         .transpose()?;
     Ok(EditUserToolServer {
         name,
@@ -534,17 +537,34 @@ fn rate_limited(limited: Limited) -> Response {
     response
 }
 
+/// The `revision` of a `DELETE`'s query: the first one, as the listing gave it; absent is `None`. A
+/// member this route does not take is ignored, as for the other routes of the API.
+fn revision_query(uri: &Uri) -> Result<Option<ServerRevision>, Problem> {
+    uri.query()
+        .and_then(|query| {
+            url::form_urlencoded::parse(query.as_bytes())
+                .find(|(name, _)| name == "revision")
+                .map(|(_, value)| value.into_owned())
+        })
+        .map(|value| parse_revision(&value))
+        .transpose()
+}
+
 /// `DELETE /api/user-tool-servers/{id}` (`deleteUserToolServer`): deletes a server of the caller's own
 /// and forgets its credential (see [`orch_app::App::delete_user_tool_server`]). **Needs no
 /// `tools.user.add`**: a person whose permission was taken away can still remove what they added.
 /// 204; 404 for an id that is not the caller's and for the second delete; 503 `broker_down` when the
-/// credential could not be revoked (the server stays, and they try again).
+/// credential could not be revoked (the server stays, and they try again). The optional query
+/// `revision` is the one the listing gave: a server that changed since is 409 `stale_revision`, and
+/// nothing is revoked or deleted. Without it the server is deleted whatever its revision.
 pub(crate) async fn delete<P: Ports>(
     State(state): State<ApiState<P>>,
     Extension(principal): Extension<Principal>,
     Path(id): Path<String>,
+    uri: Uri,
 ) -> ApiResult<StatusCode> {
+    let expected = revision_query(&uri)?;
     let app = Arc::clone(&state.app);
-    to_the_end(async move { app.delete_user_tool_server(&principal, &id).await }).await?;
+    to_the_end(async move { app.delete_user_tool_server(&principal, &id, expected).await }).await?;
     Ok(StatusCode::NO_CONTENT)
 }

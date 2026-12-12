@@ -56,6 +56,7 @@ GET /api/config
 → 200 application/json
 { "search": { "maxQueryLength": 200, "maxTerms": 8 },
   "prompts": { "limit": 100, "maxVariables": 8, "maxBodyBytes": 16384, "maxRenderedBytes": 32768 },
+  "userToolServers": { "enabled": true },
   "ui": { "showDescriptions": true,
           "languages": ["en-GB", "fr-FR", "gsw-CH", "fur-IT"],
           "history": { "initialTurns": 12, "pageTurns": 20, "maxTurns": 100, "projection": 2, "windowed": true } } }
@@ -69,6 +70,9 @@ GET /api/config
 - `prompts` is **not configuration either**: it is the capability of the build ([ADR 0070](../../architecture/09-architecture-decisions.md)). Its presence says this orchestrator serves the prompt library
   ([`prompts-v1.md`](../prompts-v1.md)); an older one leaves it out and a client then offers no library. There is no switch to turn it off. `limit` (prompts per person and per page), `maxVariables`,
   `maxBodyBytes` and `maxRenderedBytes` are what the server enforces.
+- `userToolServers` is the file's [`userToolServers.enabled`](usertoolservers.md#usertoolservers), as the one member `enabled`. It is always there and is `true` or `false`.
+  When it is `false`, every `/api/user-tool-servers` route is a 404 and a client draws no "My tool servers" screen. A server that does not send the member is older than the member: read it as unknown, not as off.
+  The permission to add a server is still `tools.user.add` in [`GET /api/me`](roles-and-permissions.md#roles-and-permissions).
 - `windows` is **not configuration either**, and is **absent** unless this process serves the window tools ([ADR 0092](../../architecture/09-architecture-decisions.md) decision 8,
   [`windows-v1.md`](../windows-v1.md)): `{ "adapters": ["fake"] }`, the adapters it has. Today the only one is `fake`, in a build with the Cargo feature `window-fake` (off in the image that ships), so a
   client draws no window feature where the member is missing. It has no key in the file.

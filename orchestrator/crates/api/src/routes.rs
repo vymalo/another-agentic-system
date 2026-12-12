@@ -579,6 +579,10 @@ pub(crate) struct ToolServerView {
     /// Why it is not `ready`: a closed list of codes.
     #[serde(skip_serializing_if = "Option::is_none")]
     reason: Option<&'static str>,
+    /// `none`, `bearer`, `api_key` or `oauth2`: of the person's own servers only. Never a header
+    /// name, a scope, a client or a URL.
+    #[serde(skip_serializing_if = "Option::is_none", rename = "authKind")]
+    auth_kind: Option<&'static str>,
 }
 
 impl ToolServerView {
@@ -592,6 +596,7 @@ impl ToolServerView {
             own: Some(true),
             status: Some(server.status().as_str()),
             reason: server.reason().map(orch_app::OwnReason::as_str),
+            auth_kind: Some(server.auth().kind()),
         }
     }
 }
@@ -626,6 +631,7 @@ pub(crate) async fn list_tool_servers<P: Ports>(
             own: None,
             status: None,
             reason: None,
+            auth_kind: None,
         })
         .collect();
     match state.app.list_own_tool_servers(&principal).await {
@@ -716,6 +722,15 @@ pub(crate) struct PublicConfigView<'a> {
     search: crate::search::SearchCapability,
     prompts: crate::prompts::PromptsCapability,
     teams: crate::teams::TeamsCapability,
+    /// Whether people's own tool servers are on (ADR 0046): the routes are a 404 when they are not.
+    #[serde(rename = "userToolServers")]
+    user_tool_servers: UserToolServersCapability,
+}
+
+/// `userToolServers` of `GET /api/config`: always present, and `enabled` is what the routes do.
+#[derive(Serialize)]
+pub(crate) struct UserToolServersCapability {
+    enabled: bool,
 }
 
 pub(crate) async fn public_config<P: Ports>(
@@ -726,6 +741,9 @@ pub(crate) async fn public_config<P: Ports>(
         search: crate::search::SearchCapability::default(),
         prompts: crate::prompts::PromptsCapability::default(),
         teams: crate::teams::TeamsCapability::default(),
+        user_tool_servers: UserToolServersCapability {
+            enabled: state.app.user_tool_servers_enabled(),
+        },
     };
     Json(serde_json::to_value(view).unwrap_or(serde_json::Value::Null))
 }

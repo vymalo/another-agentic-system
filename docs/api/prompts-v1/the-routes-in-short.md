@@ -73,4 +73,5 @@ and was not run against this server.
 ## API gaps found
 
 None new. This page closes one gap of [ADR 0067](../../architecture/09-architecture-decisions.md): `deletePrompt`
-takes an optional `revision`, which `deleteUserToolServer` still does not.
+takes an optional `revision`. `deleteUserToolServer` takes one too since 2026-12-12
+([`userToolServers`](../config/usertoolservers.md#usertoolservers)).

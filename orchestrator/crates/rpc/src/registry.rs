@@ -248,7 +248,7 @@ pub mod chat_table {
         unary list_user_tool_servers = "listUserToolServers" Get "/api/user-tool-servers" query [] headers [] body false;
         unary create_user_tool_server = "createUserToolServer" Post "/api/user-tool-servers" query [] headers [] body true;
         unary update_user_tool_server = "updateUserToolServer" Patch "/api/user-tool-servers/{serverId}" query [] headers [] body true;
-        unary delete_user_tool_server = "deleteUserToolServer" Delete "/api/user-tool-servers/{serverId}" query [] headers [] body false;
+        unary delete_user_tool_server = "deleteUserToolServer" Delete "/api/user-tool-servers/{serverId}" query ["revision"] headers [] body false;
         unary authorize_user_tool_server = "authorizeUserToolServer" Post "/api/user-tool-servers/{serverId}/authorize" query [] headers [] body false;
         unary list_threads = "listThreads" Get "/api/threads" query ["limit", "before", "branches", "order", "archived"] headers [] body false;
         unary get_thread = "getThread" Get "/api/threads/{threadId}" query [] headers [] body false;

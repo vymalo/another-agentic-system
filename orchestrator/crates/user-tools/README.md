@@ -30,7 +30,8 @@ is a `UserToolError`; `orch-app` maps it to `AppError` and keeps the error class
 
 `UserToolService` has `list_own_tool_servers`, `check_own_attach`, `owns_user_tool_server`, `add_user_tool_server`,
 `edit_user_tool_server`, `delete_user_tool_server`, `authorize_user_tool_server` and
-`finish_user_tool_authorization`. The crate docs give the order of writes around the broker.
+`finish_user_tool_authorization`. `delete_user_tool_server` takes an optional `ServerRevision`: a server at another
+revision is `StaleRevision` and nothing is revoked. The crate docs give the order of writes around the broker.
 
 ## Tests
 

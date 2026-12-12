@@ -145,6 +145,8 @@ for (const scheme of ["light", "dark"] as const) {
       const child = await inChild(page, true, "hold screens");
       await expect(childState(page)).toHaveText("Working");
       await expect(bannerOf(page)).toContainText("Stays open");
+      // "Working" comes with the round's first step; the still is of the held round, after its second
+      await expect(conversation(page).getByText(/Round 1\W+2 steps/)).toBeVisible();
       await shot(page, "sessions-child");
 
       await bannerOf(page).getByRole("button", { name: "Close planner" }).click();
