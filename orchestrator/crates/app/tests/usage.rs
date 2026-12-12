@@ -138,6 +138,8 @@ async fn a_user_cannot_submit_an_asked_agents_usage() {
             context_window: None,
             billing_id: None,
             response_id: None,
+            tools_bytes: None,
+            tools_tokens: None,
         }),
     };
     let err = app.submit(&alice(), t.id, forged, None).await.unwrap_err();

@@ -57,6 +57,8 @@ fn call(seq: i64, time: &str, agent: &str, task: &str, path: &[&str]) -> Event {
             context_window: None,
             billing_id: None,
             response_id: None,
+            tools_bytes: None,
+            tools_tokens: None,
             counted: true,
         })),
     }

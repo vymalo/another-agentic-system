@@ -84,6 +84,8 @@ async fn spend(w: &World, owner: &UserId, total: u64) -> ThreadId {
                 context_window: None,
                 billing_id: None,
                 response_id: None,
+                tools_bytes: None,
+                tools_tokens: None,
                 counted: true,
             })),
             idempotency_key: None,

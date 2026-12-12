@@ -1115,6 +1115,8 @@ fn usage_inputs() -> Vec<Input> {
                 context_window: None,
                 billing_id: None,
                 response_id: None,
+                tools_bytes: None,
+                tools_tokens: None,
             })),
         },
         Input::Agent {
@@ -1214,6 +1216,8 @@ fn uncounted_is_written_only_when_false_and_read_back() {
         context_window: None,
         billing_id: None,
         response_id: None,
+        tools_bytes: None,
+        tools_tokens: None,
         counted,
     };
     assert!(
@@ -1283,6 +1287,8 @@ fn the_ledger_skips_what_is_not_counted() {
             context_window: None,
             billing_id: None,
             response_id: None,
+            tools_bytes: None,
+            tools_tokens: None,
             counted,
         })),
     };

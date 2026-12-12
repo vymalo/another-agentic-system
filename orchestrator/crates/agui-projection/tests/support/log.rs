@@ -256,6 +256,8 @@ pub fn usage_update(task: &str, n: usize, step: Option<String>, total: bool) -> 
             context_window: Some(1000),
             billing_id: None,
             response_id: None,
+            tools_bytes: None,
+            tools_tokens: None,
         })
     }
 }

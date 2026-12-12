@@ -30,6 +30,8 @@ fn call(call: &str, step: Option<&str>) -> UsageCall {
         context_window: Some(131_072),
         billing_id: None,
         response_id: None,
+        tools_bytes: None,
+        tools_tokens: None,
     }
 }
 
@@ -156,6 +158,8 @@ fn a_call_report_is_a_model_usage_of_the_agent_and_moves_nothing() {
                 context_window: Some(131_072),
                 billing_id: None,
                 response_id: None,
+                tools_bytes: None,
+                tools_tokens: None,
                 counted: true,
             }))
         );

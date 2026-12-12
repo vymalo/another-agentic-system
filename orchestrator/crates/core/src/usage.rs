@@ -362,6 +362,13 @@ pub struct UsageCall {
     /// the context. Treated like `billingId`: a label that does not pass the door is left out. A
     /// call's own, never part of a task's totals.
     pub response_id: Option<String>,
+    /// The bytes of the tool list the call sent, as JSON (`toolsBytes` of the report), when the
+    /// agent says: what a client cannot see of an agent that loads its tools on demand. Read apart
+    /// like `billingId`: a value that is no count is left out, never a reason to drop the call.
+    pub tools_bytes: Option<u64>,
+    /// An estimate of the tokens of that tool list (`toolsTokens` of the report), when the agent
+    /// says. An estimate: the provider's count of the prompt does not split the tools out.
+    pub tools_tokens: Option<u64>,
 }
 
 impl UsageCall {
@@ -384,6 +391,8 @@ impl UsageCall {
             // read apart, as the sandbox is: a fault in the newer member never loses the tokens
             billing_id: label(entry, "billingId").ok().flatten(),
             response_id: label(entry, "responseId").ok().flatten(),
+            tools_bytes: optional_count(entry, "toolsBytes").ok().flatten(),
+            tools_tokens: optional_count(entry, "toolsTokens").ok().flatten(),
         };
         report.check()?;
         Ok(report)
@@ -421,7 +430,13 @@ impl UsageCall {
         {
             return Err(UsageInvalid::BadText);
         }
-        if self.context_window.is_some_and(|n| n > MAX_TOKEN_COUNT) {
+        if self
+            .context_window
+            .into_iter()
+            .chain(self.tools_bytes)
+            .chain(self.tools_tokens)
+            .any(|n| n > MAX_TOKEN_COUNT)
+        {
             return Err(UsageInvalid::BadCount);
         }
         self.tokens.check()
@@ -563,6 +578,13 @@ pub struct ModelUsageData {
     /// every log written before the member existed. A call's own: no totals carry it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub response_id: Option<String>,
+    /// The bytes of the tool list the call sent, as JSON, when the agent said: omitted when it did
+    /// not and in every log written before the member existed. A call's own: no totals carry it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools_bytes: Option<u64>,
+    /// An estimate of the tokens of that tool list, when the agent said (same rules as `toolsBytes`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools_tokens: Option<u64>,
     /// Whether the usage ledger counts this call (ADR 0065). `false` for a call of a round this
     /// thread only follows, whose tokens its parent's totals hold (ADR 0072); omitted when `true`
     /// and in every log written before the member existed.
@@ -742,6 +764,8 @@ pub(crate) fn record_usage(
                 context_window: call.context_window,
                 billing_id: call.billing_id.clone(),
                 response_id: call.response_id.clone(),
+                tools_bytes: call.tools_bytes,
+                tools_tokens: call.tools_tokens,
                 counted,
                 client_kind,
             }))
@@ -1413,6 +1437,8 @@ mod tests {
             context_window: Some(100),
             billing_id: None,
             response_id: None,
+            tools_bytes: None,
+            tools_tokens: None,
             counted: true,
         };
         let wire = serde_json::to_value(&data).unwrap();
@@ -1505,6 +1531,52 @@ mod tests {
                 .get("responseId")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn the_size_of_the_tool_list_is_kept_when_the_report_has_it_and_left_out_when_it_is_no_count() {
+        let parsed = |extra: Value| {
+            let mut entry = json!({"call": "c1", "model": "m", "inputTokens": 5,
+                                   "outputTokens": 2, "totalTokens": 7});
+            entry
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            UsageCall::parse("t1", &entry).unwrap()
+        };
+        let sized = parsed(json!({"toolsBytes": 12113, "toolsTokens": 3029}));
+        assert_eq!(
+            (sized.tools_bytes, sized.tools_tokens),
+            (Some(12113), Some(3029))
+        );
+        let none = parsed(json!({}));
+        assert_eq!((none.tools_bytes, none.tools_tokens), (None, None));
+        // a text, a negative number: left out, and the call and its tokens are taken
+        let bad = parsed(json!({"toolsBytes": "big", "toolsTokens": -1}));
+        assert_eq!((bad.tools_bytes, bad.tools_tokens), (None, None));
+        assert_eq!(bad.tokens.total_tokens, 7);
+    }
+
+    #[test]
+    fn an_event_with_a_tool_list_size_writes_it_in_camel_case_and_omits_it_when_absent() {
+        let mut data: ModelUsageData = serde_json::from_value(json!({
+            "job": 1, "agent": "coder", "task": "t1", "call": "c1", "model": "m",
+            "inputTokens": 5, "outputTokens": 2, "totalTokens": 7,
+            "toolsBytes": 12113, "toolsTokens": 3029
+        }))
+        .unwrap();
+        let written = serde_json::to_value(&data).unwrap();
+        assert_eq!(
+            (
+                written["toolsBytes"].clone(),
+                written["toolsTokens"].clone()
+            ),
+            (json!(12113), json!(3029))
+        );
+        data.tools_bytes = None;
+        data.tools_tokens = None;
+        let written = serde_json::to_value(&data).unwrap();
+        assert!(written.get("toolsBytes").is_none() && written.get("toolsTokens").is_none());
     }
 
     #[test]

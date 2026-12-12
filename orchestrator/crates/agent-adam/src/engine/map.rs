@@ -350,6 +350,10 @@ pub(crate) fn usage(run: &str, conversation: &str, usage: UsageEvent) -> AgentEn
         billing_id: usage.usage.billing_id,
         // The engine's report at the pinned adam-rs names no response id.
         response_id: None,
+        // What the call's tool list weighed, as the engine measured it: the client cannot see the tools
+        // of an agent that loads them on demand.
+        tools_bytes: usage.usage.tools_bytes,
+        tools_tokens: usage.usage.tools_tokens,
     };
     if call.billing_id.is_some() && call.check().is_err() {
         call.billing_id = None;
@@ -730,7 +734,36 @@ pub(crate) fn follow(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    use super::Collected;
+    use adam_engine::adam_model::Usage;
+    use adam_engine::adam_runtime::UsageEvent;
+    use orch_core::{AgentUpdate, UsageUpdate};
+
+    use super::{Collected, usage};
+
+    /// What the engine measured of the call's tool list reaches the call report, which carries it to the thread's log.
+    #[test]
+    fn the_size_of_the_calls_tool_list_reaches_the_report() {
+        let event = UsageEvent::new(
+            "c1",
+            "m",
+            Usage::new(10, 2).with_tools_size(Some((12_113, 3_029))),
+        );
+        let envelope = usage("run", "conversation", event);
+        let Some(AgentUpdate::Usage(UsageUpdate::Call(call))) = envelope.update else {
+            panic!("a call report");
+        };
+        assert_eq!(
+            (call.tools_bytes, call.tools_tokens),
+            (Some(12_113), Some(3_029))
+        );
+        let event = UsageEvent::new("c2", "m", Usage::new(10, 2));
+        let Some(AgentUpdate::Usage(UsageUpdate::Call(call))) =
+            usage("run", "conversation", event).update
+        else {
+            panic!("a call report");
+        };
+        assert_eq!((call.tools_bytes, call.tools_tokens), (None, None));
+    }
 
     #[test]
     fn pieces_build_the_text_an_overlap_is_trimmed_and_a_gap_is_lost() {
