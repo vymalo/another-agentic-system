@@ -60,4 +60,10 @@ GitHub, the broker or an agent that cannot be reached gives 503, before any thre
 
 The key is in no log line. The request log writes the path and the query of this route as `…`. The orchestrator counts erased accounts in `accounts_erased_total` and names nobody.
 
-Not built yet: the web's confirmation dialog, the end-to-end scenario, and the erase of a person's memory notes. Nothing writes those notes yet.
+#### The web and the end-to-end scenario
+
+The web offers **Delete my account** in the account menu, only to a person whose roles hold `account.delete`, as `getMe` lists it. The dialog says that the erase cannot be undone and asks the person to type their key again. It shows `confirmation_mismatch` and `account_busy` in words. When the erase goes through, it lists what was erased and what was not, shows `identityNote`, and signs the person out. The key is shown only to the person who owns it, and nothing the person typed outlives the dialog.
+
+`dev/account-e2e.sh` runs the whole erase against the stack on its mocks. It checks the volume, the database, the other person's data, the refusals and the log. The stack has no GitHub authorisation server, so the revoke of the link is covered by the tests of `orchestrator/crates/app/tests/account.rs` and not by that script.
+
+Not built yet: the erase of a person's memory notes. Nothing writes those notes yet.

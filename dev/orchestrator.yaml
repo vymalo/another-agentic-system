@@ -175,6 +175,16 @@ userToolServers:
     allowHttp: true
     allow: [mock-mcp-search, "*.strangers.test"]
 
+# Deleting an account (ADR 0098, docs/api/config/account.md, dev/account-e2e.sh): a person who holds `account.delete` (the role `eraser` below; no other
+# role does) erases everything of theirs with `deleteAccount`. The counts of their usage stay, under a pseudonym made with the key `ACCOUNT_PSEUDONYM_KEY`
+# (a dummy of compose.yaml), for `keepDays`. Every role checks the section, so every role gets the variable. Take the section out and the procedure is
+# a 404; the role below still parses.
+account:
+  erase:
+    keepDays: 90
+    identityNote: Delete your account at the identity provider of this stack, if it has one.
+    pseudonymKeyEnv: ACCOUNT_PSEUDONYM_KEY
+
 # The MCP server: Claude Code, opencode or dev/mcp-e2e.sh reach it through the `edge`, which does not put it behind oauth2-proxy: the
 # server authenticates a static bearer token itself. The token is named by mcp-tokens.yaml and belongs to dev@example.com with the
 # role `user` (one of `auth.roles` below), so the jobs it starts are in that user's chat. `Host` values are the edge's own address
@@ -204,6 +214,8 @@ webhooks:
 #   chat-only  a user limited to the agent `chat`: Adam and the researcher answer it 403
 #   tool-maker a user who also holds `tools.user.add` (ADR 0046): adds, edits and re-keys MCP servers of their own. No other role does: a
 #              deployment gives the permission to the roles it chooses, and `admin` does not imply it (dev/user-tools-e2e.sh)
+#   eraser     a user who also holds `tools.user.add` (a person with a server to erase) and `account.delete` (ADR 0098): erases their own account. No
+#              other role does (dev/account-e2e.sh)
 #   prompt-sharer a user who also holds `prompts.share` (ADR 0070): shares a prompt of their own with roles. No other role does: `admin` does not
 #              imply it (dev/prompts-e2e.sh)
 # Each lists `thread.share` (ADR 0040) and `thread.delete` (ADR 0043): a role that lists its permissions does not get them by itself, and
@@ -230,4 +242,5 @@ auth:
     admin: { permissions: [agent.read, agent.invoke, thread.read, thread.write, thread.share, thread.delete, artifact.read, admin], scope: own, agents: ["*"] }
     chat-only: { permissions: [agent.read, agent.invoke, thread.read, thread.write, thread.share, thread.delete, artifact.read], scope: own, agents: [chat] }
     tool-maker: { permissions: [agent.read, agent.invoke, thread.read, thread.write, thread.share, thread.delete, artifact.read, tools.user.add], scope: own, agents: ["*"] }
+    eraser: { permissions: [agent.read, agent.invoke, thread.read, thread.write, thread.share, thread.delete, artifact.read, tools.user.add, account.delete], scope: own, agents: ["*"] }
     prompt-sharer: { permissions: [agent.read, agent.invoke, thread.read, thread.write, thread.share, thread.delete, artifact.read, prompts.share], scope: own, agents: ["*"] }

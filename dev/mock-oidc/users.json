@@ -96,6 +96,18 @@
         "user"
       ]
     },
+    "eraser@example.com": {
+      "name": "Eraser",
+      "roles": [
+        "eraser"
+      ]
+    },
+    "eraser-2@example.com": {
+      "name": "Eraser Two",
+      "roles": [
+        "eraser"
+      ]
+    },
     "prompts@example.com": {
       "name": "Prompts Sharer",
       "roles": [
