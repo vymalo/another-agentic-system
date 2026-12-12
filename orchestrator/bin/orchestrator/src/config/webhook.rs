@@ -71,6 +71,8 @@ pub(super) struct Resolved {
     /// `account.erase` (ADR 0098): how long the counts of an erased account are kept, with the key of the
     /// pseudonym read from the variable the file names (no variable of its own).
     pub(super) account_erase: Option<orch_app::AccountEraseSettings>,
+    /// `cloudAgents`, read as the file said it (it has no variable).
+    pub(super) cloud_agents: Option<crate::cloud_agents::CloudAgentsSettings>,
     /// `provisioner`, read as the file said it (it has no variable).
     pub(super) provisioner: Option<ProvisionerSettings>,
     #[cfg(feature = "provisioner-dac-plane")]
