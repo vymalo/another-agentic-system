@@ -30,7 +30,7 @@ A store that cannot answer refuses the person too (503 `kill_switch_unavailable`
 
 The person's key is in the body, never in the path. `reason` is 1 to 500 characters.
 
-- **An operator is never stopped.** A person whose roles hold `admin` passes the check, whatever blocks name them. That keeps the operators from locking each other out: no sequence of calls leaves a deployment with no operator who can start work, list or lift a block. To stop an operator, take the role away at the identity provider.
+- **An operator is never stopped.** A person whose roles hold `admin` passes the check, whatever blocks name them. That keeps the operators from locking each other out. No sequence of calls leaves a deployment with no operator who can start work, list or lift a block. To stop an operator, take the role away at the identity provider.
 - **No self-block.** An operator who names their own key gets 400.
 - **Remove the section** and the switch is off again, with every block kept in the store.
 
