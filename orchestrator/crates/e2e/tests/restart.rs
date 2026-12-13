@@ -21,13 +21,11 @@ async fn crash_scenario(backend: Backend, release_before_restart: bool, resubscr
                 resubscribe,
                 ..FakeAgentOptions::default()
             },
-            // the process dies and the new one takes the row over when the lease lapses
-            lapsing_leases: true,
             ..Setup::default()
         },
     )
     .await;
-    let first = world.instance("orch-1").await;
+    let mut first = world.instance("orch-1").await;
     let chat = world.chat(&first);
     let id = chat.create_thread("plain", "gate crash", None).await;
     chat.wait_state(&id, "working").await;
@@ -37,8 +35,10 @@ async fn crash_scenario(backend: Backend, release_before_restart: bool, resubscr
     })
     .await;
 
-    // The process dies mid-stream: nothing is released, its lease has to expire.
-    first.kill();
+    // The process dies mid-stream: nothing is released. Its claims are lapsed by hand, once no
+    // heartbeat of it can run, so the new process takes them over at once.
+    first.crash().await;
+    world.lapse_leases("orch-1").await;
     if release_before_restart {
         world.plain.release_gate();
     }
@@ -121,15 +121,8 @@ async fn a_graceful_shutdown_hands_the_thread_over_immediately(backend: Backend)
 /// The agent sends messages, the process dies while the task waits at its gate, and the new process
 /// finishes it: what the agent already said is not said again.
 async fn agent_messages_are_not_duplicated_across_a_crash(backend: Backend) {
-    let world = World::with(
-        backend,
-        Setup {
-            lapsing_leases: true,
-            ..Setup::default()
-        },
-    )
-    .await;
-    let first = world.instance("orch-1").await;
+    let world = World::with(backend, Setup::default()).await;
+    let mut first = world.instance("orch-1").await;
     let chat = world.chat(&first);
     let id = chat
         .create_thread("plain", "messages gate crash", None)
@@ -146,7 +139,8 @@ async fn agent_messages_are_not_duplicated_across_a_crash(backend: Backend) {
         ]
     );
 
-    first.kill();
+    first.crash().await;
+    world.lapse_leases("orch-1").await;
     let second = world.instance("orch-2").await;
     let chat = world.chat(&second);
     // The new instance re-attaches to the still-running task before the gate opens.

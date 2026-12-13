@@ -24,7 +24,7 @@ use orch_ports::{
     ThreadStore, UuidV7Ids, Wakeup,
 };
 use orch_store_postgres::{PgStore, PgWakeup};
-use orch_testsupport::{crashing_dispatcher, eventually, fast_dispatcher};
+use orch_testsupport::{eventually, fast_dispatcher};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -96,10 +96,6 @@ struct World {
     db: Db,
     local: LocalWorld,
     a2a: A2aAgentClient,
-    /// Whether a dispatcher's lease lapses within a second: for the test that kills a process and has
-    /// another take its row over. Otherwise a worker that is alive cannot lose its row to a slow
-    /// machine, which would leave the log a takeover leaves.
-    lapsing_leases: bool,
 }
 
 enum Db {
@@ -109,10 +105,10 @@ enum Db {
 
 impl World {
     async fn start(backend: Backend) -> Self {
-        Self::with(backend, false).await
+        Self::with(backend).await
     }
 
-    async fn with(backend: Backend, lapsing_leases: bool) -> Self {
+    async fn with(backend: Backend) -> Self {
         let (db, local) = match backend {
             Backend::Memory => (
                 Db::Memory(MemoryStore::new(), MemoryWakeup::new()),
@@ -143,7 +139,6 @@ impl World {
                 ..A2aConfig::default()
             })
             .unwrap(),
-            lapsing_leases,
         }
     }
 
@@ -156,6 +151,16 @@ impl World {
             entry("Echo", AgentEndpoint::local(AgentId::new("echo"), "echo")),
             entry("Scripted", scripted_endpoint(SCRIPTED)),
         ])
+    }
+
+    /// Lapses the claims of `owner`, the process that died ([`Instance::crash`]), so another takes
+    /// them over at once: what a graceful stop does, without the stop.
+    async fn lapse_leases(&self, owner: &str) {
+        let now = orch_core::Timestamp::now();
+        match &self.db {
+            Db::Memory(store, _) => store.release_leases(owner, now).await.unwrap(),
+            Db::Postgres(db) => db.store().await.release_leases(owner, now).await.unwrap(),
+        };
     }
 
     /// A new orchestrator process: its own pools, its local agents, its dispatcher.
@@ -178,11 +183,7 @@ impl World {
             }
         };
         let stop = CancellationToken::new();
-        let cfg = if self.lapsing_leases {
-            crashing_dispatcher()
-        } else {
-            fast_dispatcher()
-        };
+        let cfg = fast_dispatcher();
         let dispatcher = match &app {
             AnyApp::Memory(app) => spawn_dispatcher(app, cfg, owner, &stop),
             AnyApp::Postgres(app) => spawn_dispatcher(app, cfg, owner, &stop),
@@ -311,6 +312,13 @@ impl Instance {
         self.local.kill();
     }
 
+    /// [`Instance::kill`], and returns only once the dispatcher is gone, so no heartbeat of it can
+    /// renew a lease afterwards.
+    async fn crash(&mut self) {
+        self.kill();
+        let _ = (&mut self.dispatcher).await;
+    }
+
     async fn shutdown(self) {
         self.stop.cancel();
         let _ = tokio::time::timeout(Duration::from_secs(10), self.dispatcher).await;
@@ -375,7 +383,7 @@ async fn echo_through_the_dispatcher(backend: Backend) {
 }
 
 async fn restart_mid_task_finishes_with_no_gap_and_no_duplicate(backend: Backend) {
-    let world = World::with(backend, true).await;
+    let world = World::start(backend).await;
     let mut first = world.instance("orch-1").await;
     let id = first.create(SCRIPTED, "gate crash").await;
     first.wait_state(id, ThreadState::Working).await;
@@ -387,8 +395,10 @@ async fn restart_mid_task_finishes_with_no_gap_and_no_duplicate(backend: Backend
     .await;
     let before = first.events(id).await;
 
-    // The process dies mid-task: nothing is released, both leases have to expire.
-    first.kill();
+    // The process dies mid-task: nothing is released. The dispatcher's claims are lapsed by hand,
+    // once no heartbeat of it can run; the local worker's own lease still expires by itself.
+    first.crash().await;
+    world.lapse_leases("orch-1").await;
     let second = world.instance("orch-2").await;
     // The new process steps the run again (it waits at the gate) and its dispatcher re-attaches.
     eventually("the second process at the gate", || async {
