@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.42.0](https://github.com/vymalo/another-agentic-system/compare/v0.41.0...v0.42.0) (2026-12-13)
+
+
+### Features
+
+* **orchestrator:** invite-only sign-up gate, off by default (sys[#295](https://github.com/vymalo/another-agentic-system/issues/295)) ([#1032](https://github.com/vymalo/another-agentic-system/issues/1032)) ([530e158](https://github.com/vymalo/another-agentic-system/commit/530e15845e98737a93d1252ed469576d29588b60))
+
+
+### Tests
+
+* **orchestrator:** stop three tests racing a lease release and a stalled lease ([#1034](https://github.com/vymalo/another-agentic-system/issues/1034)) ([c460142](https://github.com/vymalo/another-agentic-system/commit/c460142a96478cd3a61194ec12f5cfa9b938819b))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-530e158 ([faadd6e](https://github.com/vymalo/another-agentic-system/commit/faadd6e5febedf5258ed3db329d397317dd0908d))
+* **deploy:** bump orchestrator to sha-7a71bae ([78843f0](https://github.com/vymalo/another-agentic-system/commit/78843f07203c2032b5016247ec0d162245e6de33))
+* **deploy:** bump web to sha-530e158 ([6b43443](https://github.com/vymalo/another-agentic-system/commit/6b4344331924918584d08dcfbace45e5e2de4133))
+
 ## [0.41.0](https://github.com/vymalo/another-agentic-system/compare/v0.40.0...v0.41.0) (2026-12-13)
 
 
