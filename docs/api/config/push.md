@@ -19,7 +19,7 @@ The section needs the Cargo feature `push-webpush`, which is **off by default**.
 | `push.webPush.vapidPrivateKey` | **secret**. The VAPID private key: the 32 octets of a P-256 private scalar as base64url without padding, as `npx web-push generate-vapid-keys` prints it. The public half is derived from it and served to the web | now |
 | `push.webPush.subject` | The contact of RFC 8292 section 2.1: a `mailto:` or an `https:` URI of at most 256 characters, none a control character or a double quote | now |
 
-`push.addressKey` and `push.webPush.vapidPrivateKey` are two more of the secrets of the contract, which `the_secrets_are_the_twenty_seven_the_contract_names` in `crates/config/tests/schema.rs` lists. A secret that does not resolve, or is not a key, stops the process at startup with an error that names the key and never its text. Changing the VAPID key makes every browser subscription refuse the next push, so the web subscribes again.
+`push.addressKey` and `push.webPush.vapidPrivateKey` are two more of the secrets of the contract, which `the_secrets_are_the_twenty_seven_the_contract_names` in `crates/config/tests/schema.rs` lists. A secret that does not resolve stops the process at startup. So does one that is not a key. The error names the key and never its text. Changing the VAPID key makes every browser subscription refuse the next push, so the web subscribes again.
 
 Not built yet: the ntfy and APNs channels (`push.ntfy`, `push.apns`), and the dispatcher that sends.
 

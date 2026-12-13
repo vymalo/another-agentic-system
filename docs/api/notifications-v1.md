@@ -1,9 +1,9 @@
 # Push notifications (v1)
 
 - **Status:** contract proposed 2026-11-19 by [ADR 0077](../architecture/09-architecture-decisions.md)
-  (accepted, the owner's decision: in R1, self-hosted delivery). **Built so far:** the intents of the log (slice N1), the ports with their in-memory stores and
-  testkits (slice N2), the stores (slice N3a: `NotificationStore` is a supertrait of `ThreadStore`, with Postgres and SQLite implementations), the Web Push sender
-  (slice N4, `orch-push-webpush`, feature `push-webpush`) and **the devices of a person** (slice N3b): the procedures `listMyDevices`, `registerDevice` and `deleteDevice`, the
+  (accepted, the owner's decision: in R1, self-hosted delivery). **Built so far:** the intents of the log (slice N1), and the ports with their in-memory stores and
+  testkits (slice N2). The stores are built (slice N3a): `NotificationStore` is a supertrait of `ThreadStore`, with Postgres and SQLite implementations. So is the Web Push sender
+  (slice N4, `orch-push-webpush`, feature `push-webpush`). **The devices of a person** are built too (slice N3b). They are the procedures `listMyDevices`, `registerDevice` and `deleteDevice`, the
   [`push`](config/push.md) configuration and `notifications` in `getConfig`. **Not built:** the settings routes, the test push, presence, the dispatcher that sends, ntfy and APNs. The names, limits and timings
   below are the ADR's proposals; this page follows what is built. Epic: [#384](https://github.com/vymalo/another-agentic-system/issues/384).
 
@@ -73,8 +73,8 @@ An endpoint must be `https` and pass the egress guard of
 [ADR 0046](../architecture/09-architecture-decisions.md) (no private address),
 else `422 invalid_endpoint`. Endpoints, keys, tokens and topics are sealed and never returned.
 
-**Where an address lives (the owner's decision of 2026-12-12).** The application seals the address in the secret store, under the key `device:<id>`, and the
-notification store keeps only a keyed digest of `(person, channel, address)`, which it uses to tell that an address is registered already. The notification store never sees an
+**Where an address lives (the owner's decision of 2026-12-12).** The application seals the address in the secret store, under the key `device:<id>`.
+The notification store keeps only a keyed digest of `(person, channel, address)`. It uses the digest to tell that an address is registered already. The notification store never sees an
 address. A registration writes the device first and seals second, so a device with no sealed address is one the dispatcher drops. A removal erases the sealed address first. Erasing an account erases the sealed addresses
 of its devices, then the rows.
 

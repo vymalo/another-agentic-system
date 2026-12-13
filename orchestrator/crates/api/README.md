@@ -107,7 +107,7 @@ These sections of it are not on this page:
 
 ## A person's own push devices (ADR 0077)
 
-`src/devices.rs` holds the handlers behind the procedures `listMyDevices` (`GET /api/me/devices`), `registerDevice` (`POST /api/me/devices`) and `deleteDevice` (`DELETE /api/me/devices/{deviceId}`), served as procedures (ADR 0133). The body of a registration holds an endpoint and two keys, so it is read without serde's messages, an unknown member is refused without being named, and every refusal of a body is a fixed sentence. No answer holds an address. `AppError::Device` is a 404 `notifications_disabled`, 409 `too_many_devices`, 422 (`invalid_endpoint`, `channel_unavailable`) or 503 `notifications_unavailable` with `Retry-After`. `getConfig` gains `notifications: {channels, vapidPublicKey}` when the deployment sends push. The tests are in `tests/devices.rs`.
+`src/devices.rs` holds the handlers behind the procedures `listMyDevices` (`GET /api/me/devices`), `registerDevice` (`POST /api/me/devices`) and `deleteDevice` (`DELETE /api/me/devices/{deviceId}`), served as procedures (ADR 0133). The body of a registration holds an endpoint and two keys. It is read without serde's messages. An unknown member is refused without being named. Every refusal of a body is a fixed sentence. No answer holds an address. `AppError::Device` is a 404 `notifications_disabled`, 409 `too_many_devices`, 422 (`invalid_endpoint`, `channel_unavailable`) or 503 `notifications_unavailable` with `Retry-After`. `getConfig` gains `notifications: {channels, vapidPublicKey}` when the deployment sends push. The tests are in `tests/devices.rs`.
 
 ## Erasing an account (ADR 0098)
 

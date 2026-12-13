@@ -93,8 +93,8 @@ A write waits two seconds for a lock (`ACCOUNT_LINKS_LOCK_TIMEOUT`). `tests/acco
 Migration `0052_notifications` adds `notification_devices`, `notification_settings`, `notification_thread_levels` and
 `notifications` (ADR 0077). `PgStore` implements `NotificationStore` over them, in `src/notifications.rs`. A write takes the
 owner's advisory lock (class `notf`), which keeps the limit of ten devices and the once-only registration. Migration
-`0059_notification_device_digest` replaces the address columns of `notification_devices` with `address_digest`, a keyed digest: **the store
-never holds an address**, the application seals it in the secret store. It dropped the old rows, of which none could exist (no route wrote a
+`0059_notification_device_digest` replaces the address columns of `notification_devices` with `address_digest`, a keyed digest. **The store
+never holds an address.** The application seals it in the secret store. It dropped the old rows, of which none could exist (no route wrote a
 device before). The tables have no foreign key to `threads`: the thread's deletion calls
 `erase_thread_notifications`. `tests/notifications.rs` runs the conformance suite and cannot skip.
 

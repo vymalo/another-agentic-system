@@ -68,8 +68,8 @@ the edge's stamp, and `FixedTier` is the test double. Nothing uses them yet.
 `MAX_DEVICES`), their settings, a level per thread, and the notifications that `orch_core::fold_notifications` makes. `PushSender`
 hands one `Push` to one channel's service and answers `Ok`, `PushError::Gone` (drop the device), `PushError::Retry` (with the
 service's own wait) or `PushError::Refused`. A device's address is a `DeviceAddress`. It is wiped when dropped and silent in `Debug`.
-It is not a field of `Device`, and **the store never sees it** (slice N3b, the owner's decision of 2026-12-12): the application seals it in the
-`SecretStore` under `SecretServer::device(id)` (`DeviceAddress::to_material`), and the store keeps an `AddressDigest`, a keyed digest of
+It is not a field of `Device`, and **the store never sees it** (slice N3b, the owner's decision of 2026-12-12). The application seals it in the
+`SecretStore` under `SecretServer::device(id)` (`DeviceAddress::to_material`). The store keeps an `AddressDigest`: a keyed digest of
 `(person, channel, address)` that the application makes. Every store call takes the person, and another
 person's device or notification is `NotFound` or `None`. The same channel and digest again is the same device. The store keeps one notification per
 `(thread, cause, kind)`, and a newer one of the same thread and class supersedes the older ones. A `Push` has ids and
