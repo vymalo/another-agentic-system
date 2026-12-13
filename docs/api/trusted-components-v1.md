@@ -6,18 +6,20 @@ sidebarTitle: "trusted-components/v1"
 
 - **Status:** ⚠️ partial · **proposed 2026-11-21** ([ADR 0083](../architecture/09-architecture-decisions.md)).
   The orchestrator's half is built: it reads the card, logs `trusted_request` and projects the
-  `vymalo.trustedRequest` card. The web's half is built too (2026-11-21, the same day): it draws the
-  card, its frame and its form for `McpCredential`, calls the API with the person's own credentials and
-  answers with the receipt (`web/src/features/trusted/`, `web/README.md` "Trusted components"). Only
-  `McpCredential` is built, because it is the only component whose API exists (ADR 0046).
-  **Both gaps the web half found are closed (2026-11-21):** the receipt is an action whose `surfaceId`
-  is the card's `messageId` (`trusted-<seq>`), and the orchestrator now accepts an action that names a
-  trusted card of the thread — with no surface check and no dialect check, because a card is not a
-  surface (`agui-projection/src/translate.rs`); an id that is neither a surface nor a card is still
+  `vymalo.trustedRequest` card. The web's half is built too (2026-11-21). It draws the
+  card, its frame and its form for `McpCredential`. It calls the API with the person's own credentials and
+  answers with the receipt (`web/src/features/trusted/`, `web/README.md` "Trusted components").
+  **Two components are built, the two whose API exists:** `McpCredential` (ADR 0046) and, since 2026-12-13,
+  `ApiKeyCreate` (`createApiKey`, [§7](#7-apikeycreate)). The owner accepted ADR 0083 on 2026-12-12 and ruled that
+  the orchestrator issues the keys. `ModelServer`, `SecretGenerate` and `SecretCollect` wait for a route or a store.
+  **Both gaps the web half found are closed (2026-11-21).** The receipt is an action whose `surfaceId`
+  is the card's `messageId` (`trusted-<seq>`). The orchestrator now accepts an action that names a
+  trusted card of the thread. It makes no surface check and no dialect check, because a card is not a
+  surface (`agui-projection/src/translate.rs`). An id that is neither a surface nor a card is still
   `InputError::UnknownSurface` (422, fail closed). And `carry.rs::draws` counts `vymalo.trustedRequest`
   as a turn's output, as the web's `drawsPart` does.
-  **The web's half is proven on its own mock server, and the orchestrator's acceptance of the receipt on
-  its in-memory surface harness**: no live orchestrator drew a card, and no live agent received a receipt.
+  **The web's half is proven on its own mock server.** The orchestrator's acceptance of the receipt is proven
+  on its in-memory surface harness. No live orchestrator drew a card, and no live agent received a receipt.
 - **A2A extension:** `https://agents.vymalo.com/a2a/extensions/trusted-components/v1`.
 - **Who writes it:** this system. **Who serves it:** the agent, by asking; the client, by drawing.
 
@@ -37,7 +39,7 @@ The agent lists the extension with the components it may ask for:
     "extensions": [
       {
         "uri": "https://agents.vymalo.com/a2a/extensions/trusted-components/v1",
-        "params": { "components": ["McpCredential"] }
+        "params": { "components": ["McpCredential", "ApiKeyCreate"] }
       }
     ]
   }
@@ -51,8 +53,8 @@ The orchestrator reads it exactly as every other extension ([ADR 0008](../archit
 - `params` must be `{components: [...]}`, a non-empty array of strings. A card that lists it with
   anything else offers nothing (fail closed);
 - a component this build does not draw is ignored. The ADR names five (`ApiKeyCreate`,
-  `McpCredential`, `ModelServer`, `SecretGenerate`, `SecretCollect`); this build knows one, and a card
-  that names only the other four offers nothing;
+  `McpCredential`, `ModelServer`, `SecretGenerate`, `SecretCollect`); this build knows two, and a card
+  that names only the other three offers nothing;
 - a name listed twice keeps its first entry. Unknown members of `params` are ignored.
 
 `McpCredential` is a person's own MCP server credential (ADR 0046): the client calls
@@ -218,5 +220,64 @@ sequenceDiagram
   C->>API: POST /api/user-tool-servers (the person's credentials)
   API-->>C: the server and its id (never the secret back)
   C->>O: ui_action with the receipt in context
+  O->>A: the action, the receipt only
+```
+
+## 7. `ApiKeyCreate`
+
+`ApiKeyCreate` is an API key that **the orchestrator makes** for the person (the owner's decision of 2026-12-12).
+The client calls `createApiKey` with the person's own credentials. The agent never sees the key.
+
+**The request.** `{component: "ApiKeyCreate", hints: {name?, scopes?, expiresInDays?}}`, with the bounds of §3.
+The hints are suggestions the person edits and confirms. The client ticks only the scopes the person holds.
+
+**Who confirms.** The person does, in the client's own card. The agent cannot press the button, change the words
+or read the form. The API repeats every check: the permission `apikey.create` (no role holds it by default),
+and the cap on the scopes.
+
+**What the orchestrator does** (`createApiKey`, `orchestrator/schema/chat/apikeys.cstack`):
+
+- It draws 256 random bits and writes them as `ak_` and 43 base64url characters.
+- It keeps **only the SHA-256 digest** and the last four characters. No column can hold the key.
+- It answers the key **once**, in the 201 of the call that made it. `listMyApiKeys` never returns it.
+- It never logs the key. The request log records the method and the path, and no body or answer.
+- Revoking (`revokeApiKey`) deletes the row. A key cannot be read back, so a lost key is replaced and revoked.
+
+**What a key may hold.**
+
+| Rule | Value |
+|---|---|
+| Scopes | permission names the person holds now, 1 to 32. Never `apikey.create` (a key does not make keys) and never `account.delete`. Anything else is 422 `scope_not_grantable` |
+| Expiry | required: `expiresInDays` 1 to 90, 30 when absent. The agent's hint may name up to 3650; the client shows at most 90 |
+| Count | at most 10 keys that are still good per person. The eleventh is 409 `too_many_api_keys`. Expired keys are removed first |
+| Name | 1 to 80 characters, no control character |
+
+The three procedures answer 404 `api_keys_disabled` where the deployment keeps no store (an embedding with none).
+The binary keeps one wherever it serves routes.
+
+**What the client shows.** The key is masked, revealed for 20 seconds on request, and copied to the clipboard on
+request. The client clears the clipboard 60 seconds after a copy. The key lives in the card's own state and leaves it
+when the person says they saved it.
+
+**The receipt.** `{status: "created", id, name, scopes, last4}`, where `last4` is the four characters the API
+answered. `version` and `where` stay absent: they belong to the vault's components.
+
+**Not built.** No authenticator accepts these keys yet. A key is made, listed and revoked, and accepting one as a
+credential is a later slice with its own decision.
+
+```mermaid
+sequenceDiagram
+  accTitle: Interaction: the client makes an API key for the person
+  accDescr: A sequence diagram, between Agent, Orchestrator, Client, Orchestrator API.
+  autonumber
+  participant A as Agent
+  participant O as Orchestrator
+  participant C as Client
+  participant API as Orchestrator API
+  A-->>O: Message metadata {component: ApiKeyCreate, hints}
+  O->>C: ACTIVITY_SNAPSHOT vymalo.trustedRequest
+  C->>API: createApiKey (the person's credentials)
+  API-->>C: the key, once, and its id and last4
+  C->>O: ui_action with the receipt, never the key
   O->>A: the action, the receipt only
 ```

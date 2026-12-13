@@ -11,8 +11,9 @@
 //! Both halves fail closed (ADR 0008): a card that lists the extension with `params` that are not
 //! `{components: [...]}` offers nothing, and a request that names a component this build does not
 //! draw, or carries hints out of bounds, is not read at all. The set of components is closed
-//! (ADR 0004): only [`TrustedComponent::McpCredential`], whose API exists (ADR 0046), is known
-//! today.
+//! (ADR 0004): [`TrustedComponent::McpCredential`], whose API exists (ADR 0046), and
+//! [`TrustedComponent::ApiKeyCreate`], whose API the orchestrator serves (ADR 0083, the owner's decision
+//! of 2026-12-12), are known today.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -25,26 +26,35 @@ pub const TRUSTED_COMPONENTS_EXTENSION: &str =
 /// A trusted component a client may be asked to draw. Closed (ADR 0004, ADR 0083 decision 1): the
 /// compiler lists every match a new component has to reach.
 ///
-/// Only [`TrustedComponent::McpCredential`] is built (ADR 0046's `POST /api/user-tool-servers`):
-/// the other four components the ADR names (`ApiKeyCreate`, `ModelServer`, `SecretGenerate`,
-/// `SecretCollect`) have no route or store yet, so this build cannot draw them and a request for
-/// one is ignored, never approximated.
+/// Two are built: [`TrustedComponent::McpCredential`] (ADR 0046's `POST /api/user-tool-servers`) and
+/// [`TrustedComponent::ApiKeyCreate`] (`createApiKey`). The other three the ADR names (`ModelServer`,
+/// `SecretGenerate`, `SecretCollect`) have no route or store yet, so this build cannot draw them and a
+/// request for one is ignored, never approximated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TrustedComponent {
     /// A person's own MCP server credential (ADR 0046): the client calls
     /// `POST /api/user-tool-servers` with the person's credentials, and the secret is write-only.
     #[serde(rename = "McpCredential")]
     McpCredential,
+    /// An API key of the person's own, made by the orchestrator (ADR 0083): the client calls
+    /// `createApiKey` with the person's credentials, shows the key once on the device, and the agent
+    /// receives a receipt that never holds it.
+    #[serde(rename = "ApiKeyCreate")]
+    ApiKeyCreate,
 }
 
 impl TrustedComponent {
     /// Every component this build can draw.
-    pub const ALL: [TrustedComponent; 1] = [TrustedComponent::McpCredential];
+    pub const ALL: [TrustedComponent; 2] = [
+        TrustedComponent::McpCredential,
+        TrustedComponent::ApiKeyCreate,
+    ];
 
     /// The wire name of the component, as a card lists it and a request names it.
     pub const fn as_str(self) -> &'static str {
         match self {
             TrustedComponent::McpCredential => "McpCredential",
+            TrustedComponent::ApiKeyCreate => "ApiKeyCreate",
         }
     }
 
@@ -293,7 +303,8 @@ mod tests {
             "mcpcredential",
             "Mcp-Credential",
             " McpCredential",
-            "ApiKeyCreate",
+            "apikeycreate",
+            "ApiKeyCreate ",
             "ModelServer",
             "SecretGenerate",
             "SecretCollect",
@@ -305,28 +316,43 @@ mod tests {
             serde_json::to_value(TrustedComponent::McpCredential).unwrap(),
             json!("McpCredential")
         );
+        assert_eq!(
+            TrustedComponent::from_name("ApiKeyCreate"),
+            Some(TrustedComponent::ApiKeyCreate)
+        );
+        assert_eq!(
+            serde_json::to_value(TrustedComponent::ApiKeyCreate).unwrap(),
+            json!("ApiKeyCreate")
+        );
     }
 
     #[test]
     fn a_card_lists_the_components_it_may_ask_for() {
         let offer = TrustedComponentsOffer::from_params(&json!({
-            "components": ["McpCredential", "ApiKeyCreate", "McpCredential"],
+            "components": ["McpCredential", "ApiKeyCreate", "McpCredential", "ModelServer"],
             "later": "ignored"
         }))
         .unwrap();
-        assert_eq!(offer.components(), [TrustedComponent::McpCredential]);
+        assert_eq!(
+            offer.components(),
+            [
+                TrustedComponent::McpCredential,
+                TrustedComponent::ApiKeyCreate
+            ]
+        );
         assert!(offer.offers(TrustedComponent::McpCredential));
+        assert!(offer.offers(TrustedComponent::ApiKeyCreate));
         assert_eq!(
             serde_json::to_value(&offer).unwrap(),
-            json!({"components": ["McpCredential"]})
+            json!({"components": ["McpCredential", "ApiKeyCreate"]})
         );
     }
 
     #[test]
     fn a_card_that_lists_only_components_this_build_cannot_draw_offers_nothing() {
         for params in [
-            json!({"components": ["ApiKeyCreate"]}),
-            json!({"components": ["ApiKeyCreate", "ModelServer"]}),
+            json!({"components": ["ModelServer"]}),
+            json!({"components": ["SecretGenerate", "ModelServer"]}),
             json!({"components": []}),
             json!({}),
             json!({"components": "McpCredential"}),
@@ -423,7 +449,7 @@ mod tests {
         for bad in [
             json!({}),
             json!({"hints": {}}),
-            json!({"component": "ApiKeyCreate", "hints": {}}),
+            json!({"component": "ModelServer", "hints": {}}),
             json!({"component": "McpCredential"}),
             json!({"component": "McpCredential", "hints": []}),
             json!({"component": "McpCredential", "hints": {"scopes": ["bad scope"]}}),

@@ -316,8 +316,8 @@ fn a_later_question_on_the_same_task_is_a_second_request() {
 #[test]
 fn a_trusted_request_this_build_does_not_draw_is_not_read() {
     for entry in [
-        // a component with no API yet (the ADR's other four)
-        json!({"component": "ApiKeyCreate", "hints": {}}),
+        // a component with no API yet (the ADR's other three)
+        json!({"component": "ModelServer", "hints": {}}),
         // no hints
         json!({"component": "McpCredential"}),
         // hints out of bounds

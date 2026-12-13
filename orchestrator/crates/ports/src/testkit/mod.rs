@@ -20,6 +20,7 @@
 pub mod account_erase;
 pub mod account_links;
 pub mod agent_client;
+pub mod api_keys;
 pub mod artifact_store;
 pub mod authenticator;
 pub mod bearer;
@@ -1061,6 +1062,35 @@ macro_rules! account_links_conformance {
                 match $make().await {
                     Some(store) => $crate::testkit::account_links::$case(store).await,
                     None => eprintln!("skipped: no store of account links available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `ApiKeys` conformance case (ADR 0083). `$make` is an
+/// `async fn() -> Option<S>` returning a fresh store (`None` skips the suite). Each case uses people of
+/// its own and gives up after 60 s. The calling crate needs `tokio` (with `macros` and
+/// `rt-multi-thread`) as a dev-dependency.
+#[macro_export]
+macro_rules! api_keys_conformance {
+    ($make:path) => {
+        $crate::api_keys_conformance!(@cases $make;
+            a_key_reads_back_and_a_stranger_sees_none
+            a_stranger_cannot_revoke_and_a_revoked_key_is_gone
+            the_cap_counts_only_keys_still_good
+            concurrent_inserts_keep_no_more_than_the_cap
+            erase_owner_removes_only_that_owners_keys
+            nothing_printed_names_the_owner_or_the_digest
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(store) => $crate::testkit::api_keys::$case(store).await,
+                    None => eprintln!("skipped: no store of API keys available"),
                 }
             }
         )*

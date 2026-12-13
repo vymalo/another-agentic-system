@@ -3,6 +3,7 @@
 
 mod account_erase;
 mod agent;
+mod api_keys;
 mod artifacts;
 mod auth;
 mod cloud_agent_store;
@@ -36,6 +37,7 @@ pub use agent::{
     AnswerFault, Call, STREAM_PIECES, ScriptedAgent, SendCall, VerdictScript, stream_id,
     stream_text,
 };
+pub use api_keys::MemoryApiKeys;
 pub use artifacts::{Download, MemoryArtifacts};
 pub use auth::MemoryAuth;
 pub use cloud_agent_store::MemoryCloudAgentStore;

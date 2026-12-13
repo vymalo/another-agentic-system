@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { parseTrustedRequest } from "@/features/chat/lib/agui/vymalo";
 import { isDrawn, shownName } from "../lib/receipt";
+import { ApiKeyCreateCard } from "./api-key-create";
 import { TrustedFallback, TrustedFrame } from "./chrome";
 import { McpCredentialCard } from "./mcp-credential";
 
@@ -11,7 +12,7 @@ import { McpCredentialCard } from "./mcp-credential";
  * `vymalo.trustedRequest` activity: the client's own card, in its own chrome, and a receipt for the agent. Nothing
  * here comes from a surface, so nothing an agent draws can produce it.
  *
- * Only `McpCredential` is drawn (ADR 0046). Every other name is **words and a link**, never a plain form (decision 6):
+ * `McpCredential` (ADR 0046) and `ApiKeyCreate` (`createApiKey`) are drawn. Every other name is **words and a link**, never a plain form (decision 6):
  * the client does not guess at an interface it does not have.
  */
 export function TrustedRequestCard({ data }: { data: unknown }) {
@@ -20,6 +21,7 @@ export function TrustedRequestCard({ data }: { data: unknown }) {
   const drawn = isDrawn(request.component);
   // the frame's own title: what the card is when this build draws it, and what it is otherwise
   let title = "Something the agent asked this app to show";
+  let blind: string | undefined;
   let body: ReactNode;
   if (!drawn) {
     body = (
@@ -38,11 +40,17 @@ export function TrustedRequestCard({ data }: { data: unknown }) {
       </TrustedFallback>
     );
   } else {
-    title = "A key only you can see";
-    body = <McpCredentialCard card={request.card} hints={request.hints} actor={request.actor} />;
+    if (request.component === "ApiKeyCreate") {
+      title = "An API key only you can see";
+      blind = "The agent can’t see this. This app makes the key and shows it to you once.";
+      body = <ApiKeyCreateCard card={request.card} hints={request.hints} actor={request.actor} />;
+    } else {
+      title = "A key only you can see";
+      body = <McpCredentialCard card={request.card} hints={request.hints} actor={request.actor} />;
+    }
   }
   return (
-    <TrustedFrame actor={request.actor} title={title}>
+    <TrustedFrame actor={request.actor} title={title} blind={blind}>
       {body}
     </TrustedFrame>
   );

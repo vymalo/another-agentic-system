@@ -90,7 +90,7 @@ mod tests {
     }
 
     #[test]
-    fn the_adrs_card_lists_five_and_this_build_draws_the_one_it_has() {
+    fn the_adrs_card_lists_five_and_this_build_draws_the_two_it_has() {
         let card = card_with(vec![entry(
             TRUSTED_COMPONENTS_EXTENSION,
             Some(json!({"components": [
@@ -98,7 +98,13 @@ mod tests {
             ]})),
         )]);
         let offer = trusted_components_from_card(&card).unwrap();
-        assert_eq!(offer.components(), [TrustedComponent::McpCredential]);
+        assert_eq!(
+            offer.components(),
+            [
+                TrustedComponent::ApiKeyCreate,
+                TrustedComponent::McpCredential
+            ]
+        );
     }
 
     #[test]
@@ -131,7 +137,7 @@ mod tests {
                 "a component this build cannot draw",
                 card_with(vec![entry(
                     TRUSTED_COMPONENTS_EXTENSION,
-                    Some(json!({"components": ["ApiKeyCreate"]})),
+                    Some(json!({"components": ["ModelServer"]})),
                 )]),
             ),
             (

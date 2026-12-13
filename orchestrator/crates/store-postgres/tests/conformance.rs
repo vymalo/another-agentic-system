@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use orch_store_postgres::sql::query;
 use orch_store_postgres::{
-    PgAccountLinks, PgPendingAuthorizations, PgStore, PgUserToolServers, PgWakeup,
+    PgAccountLinks, PgApiKeys, PgPendingAuthorizations, PgStore, PgUserToolServers, PgWakeup,
 };
 use support::TestDb;
 
@@ -45,6 +45,13 @@ async fn make_pending_authorizations() -> Option<PgPendingAuthorizations> {
 async fn make_account_links() -> Option<PgAccountLinks> {
     let store = TestDb::new().await?.store().await;
     Some(PgAccountLinks::from_pool(store.pool().clone()))
+}
+
+/// The keys people made: the table is created by the store's migrations, the adapter shares the
+/// store's pool.
+async fn make_api_keys() -> Option<PgApiKeys> {
+    let store = TestDb::new().await?.store().await;
+    Some(PgApiKeys::from_pool(store.pool().clone()))
 }
 
 /// Closes the pool, so every later call fails as an unreachable database does.
@@ -105,3 +112,4 @@ orch_ports::pending_authorizations_conformance!(
     breaker = break_pending_authorizations
 );
 orch_ports::account_links_conformance!(make_account_links);
+orch_ports::api_keys_conformance!(make_api_keys);

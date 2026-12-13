@@ -42,6 +42,7 @@
 //! ```
 
 mod account_links;
+mod api_keys;
 mod cloud_agents;
 mod codec;
 mod error;
@@ -63,6 +64,7 @@ mod user_tool_servers;
 mod wakeup;
 
 pub use account_links::{ACCOUNT_LINKS_LOCK_TIMEOUT, PgAccountLinks};
+pub use api_keys::{API_KEYS_LOCK_TIMEOUT, PgApiKeys};
 pub use cloud_agents::{CLOUD_AGENT_OWNER_LOCK_CLASS, CloudAgentLock, PgCloudAgents};
 pub use error::DbFailure;
 pub use memory_notes::{LOCK_TIMEOUT as MEMORY_LOCK_TIMEOUT, MEMORY_OWNER_LOCK_CLASS};

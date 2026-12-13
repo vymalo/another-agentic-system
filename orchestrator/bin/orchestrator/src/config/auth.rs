@@ -129,6 +129,7 @@ pub(super) fn policy_of(auth: &orch_config::Auth) -> Policy {
         orch_config::AuthPermission::PromptsShare => Permission::PromptsShare,
         orch_config::AuthPermission::AccountLink => Permission::AccountLink,
         orch_config::AuthPermission::AccountDelete => Permission::AccountDelete,
+        orch_config::AuthPermission::ApiKeyCreate => Permission::ApiKeyCreate,
     };
     let tier = |t: orch_config::AuthTier| match t {
         orch_config::AuthTier::Plan => orch_core::AccessTier::Plan,

@@ -192,6 +192,7 @@ struct Found {
     prompts: u64,
     presets: u64,
     devices: u64,
+    keys: u64,
     counts: u64,
 }
 
@@ -205,6 +206,7 @@ impl Found {
             && self.prompts == 0
             && self.presets == 0
             && self.devices == 0
+            && self.keys == 0
             && self.counts == 0
     }
 }
@@ -283,6 +285,7 @@ impl<P: Ports> App<P> {
         let prompts = self.erase_prompts_of(user).await?;
         let presets = self.erase_team_presets_of(user).await?;
         let devices = self.erase_devices_of(user).await?;
+        let keys = self.erase_api_keys_of(user).await?;
         let counts = self
             .ports
             .store()
@@ -297,6 +300,7 @@ impl<P: Ports> App<P> {
             prompts,
             presets,
             devices,
+            keys,
             counts,
         };
 

@@ -258,6 +258,9 @@ pub mod chat_table {
         unary list_my_devices = "listMyDevices" Get "/api/me/devices" query [] headers [] body false;
         unary register_device = "registerDevice" Post "/api/me/devices" query [] headers [] body true;
         unary delete_device = "deleteDevice" Delete "/api/me/devices/{deviceId}" query [] headers [] body false;
+        unary list_my_api_keys = "listMyApiKeys" Get "/api/me/api-keys" query [] headers [] body false;
+        unary create_api_key = "createApiKey" Post "/api/me/api-keys" query [] headers [] body true;
+        unary revoke_api_key = "revokeApiKey" Delete "/api/me/api-keys/{keyId}" query [] headers [] body false;
         unary list_tool_servers = "listToolServers" Get "/api/tool-servers" query [] headers [] body false;
         unary list_user_tool_servers = "listUserToolServers" Get "/api/user-tool-servers" query [] headers [] body false;
         unary create_user_tool_server = "createUserToolServer" Post "/api/user-tool-servers" query [] headers [] body true;

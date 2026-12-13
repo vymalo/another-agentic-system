@@ -693,6 +693,14 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     )]
     let mut app_config = cfg.app_config();
     app_config.links = links;
+    // The API keys a person may make (ADR 0083, `ApiKeyCreate`): kept as digests in the thread store's own
+    // pool, and only by a process that serves routes. The permission `apikey.create`, which no role holds by
+    // default, is what lets a person make one.
+    if cfg.role.runs_control_plane() {
+        app_config.api_keys = Some(orch_app::ApiKeySettings::new(
+            orch_store_postgres::PgApiKeys::from_pool(store.pool().clone()),
+        ));
+    }
     #[cfg(feature = "push-webpush")]
     {
         app_config.devices = devices;

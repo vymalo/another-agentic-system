@@ -3,7 +3,7 @@ import { componentNames, OWN_CATALOG } from "@/features/chat/lib/a2ui/catalog";
 import { VOCABULARY } from "@/features/chat/lib/a2ui/limits";
 import { prepareSurface } from "@/features/chat/lib/a2ui/prepare";
 import type { ApiUserToolServer } from "@/lib/api/types";
-import { isDrawn, keyTakers, receiptOf, rekeyBody, shownName } from "./receipt";
+import { apiKeyReceiptOf, isDrawn, keyTakers, receiptOf, rekeyBody, shownName } from "./receipt";
 
 /*
  * The trusted component's pure half (ADR 0083): the components this build draws, the receipt that reaches the agent,
@@ -25,9 +25,10 @@ const server = (over: Partial<ApiUserToolServer> = {}): ApiUserToolServer => ({
 });
 
 describe("the components this build draws", () => {
-  it("draws McpCredential and nothing else, so every other name is words and a link", () => {
+  it("draws McpCredential and ApiKeyCreate and nothing else, so every other name is words and a link", () => {
     expect(isDrawn("McpCredential")).toBe(true);
-    for (const name of ["ApiKeyCreate", "ModelServer", "SecretGenerate", "SecretCollect"]) {
+    expect(isDrawn("ApiKeyCreate")).toBe(true);
+    for (const name of ["ModelServer", "SecretGenerate", "SecretCollect"]) {
       expect(isDrawn(name)).toBe(false);
     }
     // matched exactly, as the contract matches it
@@ -106,5 +107,24 @@ describe("a name from an agent", () => {
   it("is one short line: control characters become ?, and it is cut", () => {
     expect(shownName("Mcp\nCredential")).toBe("Mcp?Credential");
     expect(shownName("x".repeat(80))).toHaveLength(40);
+  });
+});
+
+describe("the receipt of an API key", () => {
+  it("is the id, the name, the scopes and the last4 the API answered, and has no member for the key", () => {
+    const receipt = apiKeyReceiptOf({
+      id: "k1",
+      name: "CI",
+      scopes: ["agent.read", "agent.read", "thread.read"],
+      last4: "ab12",
+    });
+    expect(receipt).toEqual({
+      status: "created",
+      id: "k1",
+      name: "CI",
+      scopes: ["agent.read", "thread.read"],
+      last4: "ab12",
+    });
+    expect(Object.keys(receipt).sort()).toEqual(["id", "last4", "name", "scopes", "status"]);
   });
 });

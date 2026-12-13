@@ -74,6 +74,8 @@ takes the place of the owner's advisory lock.
   stored as the signed number with the same bits. The table refuses an empty owner, an unknown provider or state, and a login that is
   empty, over 100 characters or has a control character.
 
+- **The API keys** (`src/api_keys.rs`, `migrations/0024_api_keys.sql`) mirror [`store-postgres/src/api_keys.rs`](../store-postgres/src/api_keys.rs). The table holds a digest and the last four characters, never a key. `tests/api_keys.rs` runs `api_keys_conformance!`.
+
 `SqliteWakeup` is in-process broadcast channels (`src/wakeup.rs`).
 
 ## Conformance hooks

@@ -37,6 +37,10 @@ pub use app::{
     StartChildSession, ThreadExport,
 };
 pub use app::{
+    API_KEY_PREFIX, ApiKeyRefusal, ApiKeyRequest, ApiKeySettings, ApiKeyStore, CreatedApiKey,
+    DEFAULT_API_KEY_DAYS, MAX_ACTIVE_API_KEYS, MAX_API_KEY_DAYS,
+};
+pub use app::{
     AccountEraseSettings, AccountEraseSettingsError, AccountErased, AccountRefusal, MAX_KEEP_DAYS,
     MIN_PSEUDONYM_KEY_BYTES,
 };

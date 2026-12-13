@@ -331,6 +331,7 @@ fn cloud_agent_problem(refusal: &orch_app::CloudAgentRefusal) -> (Problem, Optio
 /// | a refusal about people's own MCP servers (`AppError::UserTool`, ADR 0046) | 404 off or no such server, 409 `too_many_servers` or `stale_revision`, 422 `credentials_not_kept`, `oauth_not_configured`, `egress_refused`, `tool_server_needs_auth` or `tool_server_unavailable` (an attach of a server of the person's own that is not ready), 400 `url_refused`, 503 `broker_down` or `authorization_unavailable` + `Retry-After: 5`, 503 + `Retry-After: 1` and no code when other requests kept changing the server (`Busy`) |
 /// | a refusal about a person's own links to external accounts (`AppError::Link`, ADR 0064) | 404 when linking is not configured, and 404 `unknown_flow` for a state that is unknown, used, ended or another person's, 409 `account_taken`, 422 `redirect_not_listed`, `no_refresh_token` or `authorization_refused`, 503 `provider_unavailable` or `links_unavailable` + `Retry-After: 5` |
 /// | a refusal about a person's own push devices (`AppError::Device`, ADR 0077) | 404 `notifications_disabled`, 409 `too_many_devices`, 422 `invalid_endpoint` or `channel_unavailable`, 503 `notifications_unavailable` + `Retry-After: 5` |
+/// | a refusal about a person's own API keys (`AppError::ApiKey`, ADR 0083) | 404 `api_keys_disabled`, 409 `too_many_api_keys`, 422 `scope_not_grantable`, 503 `api_keys_unavailable` + `Retry-After: 5` |
 /// | a refusal to erase an account (`AppError::Account`, ADR 0098) | 400 `confirmation_mismatch` (nothing was touched), 409 `account_busy` (a thread of the person works) |
 /// | a limit of the person's role (`AppError::LimitReached`, ADR 0081): a message over `messages_per_minute`, or a job past `runs_at_once` after its `admission_wait` | 429 with `Retry-After` (the seconds until the oldest message leaves the window, or the role's admission wait) and `code: over_limit`, `limit`, `inUse`, `max`; nothing is written and no job fails |
 /// | a cloud-agent call refused (`AppError::CloudAgent`, ADR 0131) | 404 `cloud_agents_off` (no `cloudAgents` section) or `cloud_agent_not_found` (another person's id included), 422 `cloud_agent_invalid` with `field` and `rule`, 409 `cloud_agent_limit` with `limit` and `inUse` or `cloud_agent_busy` (the person's other create or delete held the lock for 30 s), 503 + `Retry-After: 5` when the platform is unavailable, 500 when it refused the orchestrator |
@@ -535,6 +536,10 @@ pub(crate) fn problem_for(err: &AppError) -> (Problem, Option<u64>) {
     // label.
     if let AppError::Device(refusal) = err {
         return crate::devices::device_problem(refusal);
+    }
+    // A person's own API keys (ADR 0083): a code of their own, and sentences that hold no key or name.
+    if let AppError::ApiKey(refusal) = err {
+        return crate::api_keys::api_key_problem(refusal);
     }
     // Erasing an account (ADR 0098): a confirmation that is not the key, a job that works. The sentences
     // hold no key and no title; a busy account says how many threads work and no more.

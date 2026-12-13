@@ -17,10 +17,13 @@ import { TOOLS_HREF } from "../lib/receipt";
 export function TrustedFrame({
   actor,
   title,
+  blind = "The agent can’t see this. You type it here, and this app saves it for you.",
   children,
 }: {
   actor: ApiActor | undefined;
   title: string;
+  /** The client's own sentence under the title: what the agent cannot see, and what this app does. */
+  blind?: string;
   children: ReactNode;
 }) {
   return (
@@ -39,7 +42,7 @@ export function TrustedFrame({
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <p className="text-sm font-medium">{title}</p>
           <p data-slot="trusted-blind" className="text-[0.8125rem] text-muted-foreground">
-            The agent can’t see this. You type it here, and this app saves it for you.
+            {blind}
           </p>
         </div>
         <ActorLabel actor={actor} />
@@ -50,20 +53,29 @@ export function TrustedFrame({
 }
 
 /** The words of a card this build does not draw, or cannot draw here, with the screen that does it. */
-export function TrustedFallback({ children }: { children: ReactNode }) {
+export function TrustedFallback({
+  children,
+  link = true,
+}: {
+  children: ReactNode;
+  /** False where no screen does it by hand (an API key has none): the words stand alone. */
+  link?: boolean;
+}) {
   return (
     <div className="flex flex-col gap-1.5 text-[0.8125rem] [overflow-wrap:anywhere]">
       {children}
-      <p>
-        You can add a tool server yourself on{" "}
-        <Link
-          href={TOOLS_HREF}
-          className="underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          My tool servers
-        </Link>
-        .
-      </p>
+      {link ? (
+        <p>
+          You can add a tool server yourself on{" "}
+          <Link
+            href={TOOLS_HREF}
+            className="underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            My tool servers
+          </Link>
+          .
+        </p>
+      ) : null}
     </div>
   );
 }

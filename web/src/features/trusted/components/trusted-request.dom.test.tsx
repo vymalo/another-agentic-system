@@ -264,8 +264,8 @@ describe("a trusted request the client draws", () => {
 
 describe("a card this build cannot draw", () => {
   it("is words and a link, never a form", async () => {
-    await draw({ component: "ApiKeyCreate", hints: {} });
-    expect(card().textContent).toContain("ApiKeyCreate");
+    await draw({ component: "ModelServer", hints: {} });
+    expect(card().textContent).toContain("ModelServer");
     expect(card().textContent).toMatch(/this version does not have/);
     const link = screen.getByRole("link", { name: "My tool servers" });
     expect(link.getAttribute("href")).toBe("/tools");
@@ -290,6 +290,120 @@ describe("a card this build cannot draw", () => {
     });
     await draw();
     await waitFor(() => expect(card().textContent).toMatch(/keeps no credentials/));
+    expect(screen.queryByRole("form")).toBeNull();
+  });
+});
+
+describe("ApiKeyCreate, the key the orchestrator makes", () => {
+  const KEY = "ak_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaZ9x1";
+  const MADE = {
+    id: "0198c2d4-0000-7000-8000-000000000111",
+    key: KEY,
+    name: "CI pipeline",
+    scopes: ["agent.read", "thread.read"],
+    last4: "9x1".padStart(4, "Z"),
+    createdAt: "2027-01-15T08:00:00Z",
+    expiresAt: "2027-02-14T08:00:00Z",
+  };
+  const REQUEST = {
+    component: "ApiKeyCreate",
+    hints: {
+      name: "CI pipeline",
+      scopes: ["agent.read", "thread.read", "admin", "apikey.create"],
+      expiresInDays: 400,
+    },
+  };
+
+  beforeEach(() => {
+    person.current = {
+      status: "ready",
+      me: me(["thread.read", "thread.write", "agent.read", "apikey.create", "account.delete"]),
+    };
+  });
+
+  it("draws the client's card, ticks only what the person holds and never a forbidden scope", async () => {
+    await draw(REQUEST);
+    expect(card().textContent).toMatch(/This app makes the key and shows it to you once/);
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("CI pipeline");
+    // the person holds thread.read and agent.read (apikey.create and account.delete are never offered; admin is not held)
+    const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
+    expect(boxes.map((b) => b.id.split("-scope-")[1])).toEqual([
+      "thread.read",
+      "thread.write",
+      "agent.read",
+    ]);
+    expect(boxes.filter((b) => b.checked).length).toBe(2);
+    expect((screen.getByLabelText("Lasts") as HTMLSelectElement).value).toBe("90");
+    expect(client.POST).not.toHaveBeenCalled();
+  });
+
+  it("makes the key, shows it once, and the receipt that reaches the agent holds no key", async () => {
+    client.POST.mockResolvedValue(answer(201, MADE));
+    const { send } = await draw(REQUEST);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Make the key" }));
+    });
+    await waitFor(() => expect(client.POST).toHaveBeenCalledTimes(1));
+    const [path, options] = client.POST.mock.calls[0] ?? [];
+    expect(path).toBe("/api/me/api-keys");
+    expect(options.body).toEqual({
+      name: "CI pipeline",
+      scopes: ["agent.read", "thread.read"],
+      expiresInDays: 90,
+    });
+
+    // masked until revealed
+    const shown = await screen.findByText(/•{12}/);
+    expect(shown.textContent).not.toContain(KEY);
+    fireEvent.click(screen.getByRole("button", { name: "Reveal for 20 seconds" }));
+    expect(card().textContent).toContain(KEY);
+    // nothing has reached the agent yet
+    expect(send).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "I saved it" }));
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    const action = send.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(action).toEqual({
+      name: "submit",
+      surfaceId: "trusted-3",
+      sourceComponentId: "ApiKeyCreate",
+      context: {
+        status: "created",
+        id: MADE.id,
+        name: "CI pipeline",
+        scopes: ["agent.read", "thread.read"],
+        last4: MADE.last4,
+      },
+    });
+    expect(JSON.stringify(action)).not.toContain(KEY);
+    // gone from the card, and from the page
+    expect(document.body.textContent).not.toContain(KEY);
+  });
+
+  it("shows a refusal in the problem's words and makes no receipt", async () => {
+    client.POST.mockResolvedValue(
+      refused(409, {
+        title: "Conflict",
+        detail: "a person has at most 10 API keys that are still good",
+      }),
+    );
+    const { send } = await draw(REQUEST);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Make the key" }));
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toContain("at most 10 API keys"),
+    );
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("is words alone, with no link and no form, for a person whose roles do not let them make keys", async () => {
+    person.current = { status: "ready", me: me(["thread.read", "thread.write"]) };
+    await draw(REQUEST);
+    expect(card().textContent).toMatch(/Your roles do not let you make API keys/);
+    expect(screen.queryByRole("link")).toBeNull();
     expect(screen.queryByRole("form")).toBeNull();
   });
 });

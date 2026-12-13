@@ -25,6 +25,7 @@
 //! [ADR 0033]: ../../../docs/decisions/0033-the-orchestrator-is-an-oauth2-resource-server.md
 
 mod account;
+mod api_keys;
 mod artifacts;
 mod attachments;
 mod auth;
@@ -667,6 +668,18 @@ pub fn router_with_surfaces<P: Ports>(
                     get(devices::list::<P>).post(devices::register::<P>),
                 )
                 .route("/api/me/devices/{deviceId}", delete(devices::delete::<P>))
+                .with_state(state.clone()),
+        )
+        .merge(
+            // A person's own API keys (ADR 0083): the routes answer for the caller only and are never kept by a
+            // cache. The one answer that holds a key is the 201 of the creation, and no body or answer is logged.
+            // With no store they are a 404 `api_keys_disabled`.
+            Router::new()
+                .route(
+                    "/api/me/api-keys",
+                    get(api_keys::list::<P>).post(api_keys::create::<P>),
+                )
+                .route("/api/me/api-keys/{keyId}", delete(api_keys::revoke::<P>))
                 .with_state(state.clone()),
         )
         .merge(

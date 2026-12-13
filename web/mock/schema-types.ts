@@ -50,6 +50,9 @@ type Schemas = {
   AccountLinkView: Absent<M.AccountLinkView>;
   DeviceView: Absent<M.DeviceView>;
   MyDevices: Absent<M.MyDevices>;
+  ApiKeyView: Absent<M.ApiKeyView>;
+  CreatedApiKey: Absent<M.CreatedApiKey>;
+  MyApiKeys: Absent<M.MyApiKeys>;
   RegisteredDevice: Absent<M.RegisteredDevice>;
   PublicConfig: Absent<M.PublicConfig>;
   DeletedGithubLink: Absent<M.DeletedGithubLink>;

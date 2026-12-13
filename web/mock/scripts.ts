@@ -3851,6 +3851,52 @@ export function scriptFor(text: string): {
         ],
       };
     }
+    case "trusted-key": {
+      // `ApiKeyCreate` (ADR 0083): the agent asks for an API key and waits. The person's answer is a `ui_action` whose
+      // `context` is the receipt (id, name, scopes, last4); the scripted agent echoes it, so a test can read what
+      // reached it (and that no key did)
+      return {
+        start: [
+          working,
+          {
+            kind: "agent_message",
+            data: {
+              messageId: nextMessageId(),
+              final: true,
+              text: "Your pipeline needs an API key. Make it here: I won't see it.",
+            },
+          },
+          {
+            kind: "trusted_request",
+            data: {
+              component: "ApiKeyCreate",
+              hints: {
+                name: "CI pipeline",
+                scopes: ["agent.read", "thread.read"],
+                expiresInDays: 30,
+              },
+            },
+          },
+          {
+            kind: "agent_status",
+            data: { status: "input_required", detail: "Waiting for your API key" },
+          },
+          { kind: "thread_state", data: { state: "blocked" }, setState: "blocked", system: true },
+        ],
+        resume: (_answer, context) => [
+          working,
+          {
+            kind: "agent_message",
+            data: {
+              messageId: nextMessageId(),
+              final: true,
+              text: `Receipt: ${JSON.stringify(context ?? {})}`,
+            },
+          },
+          ...finish(`made ${String(context?.name ?? "a key")}`),
+        ],
+      };
+    }
     case "describe":
     case "describe-long":
     case "Plan": // plain words, for the screenshots and the e2e of descriptions

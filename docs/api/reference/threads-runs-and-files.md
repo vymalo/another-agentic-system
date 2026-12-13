@@ -10,7 +10,7 @@ The second part of the [chat API reference](../reference.md), which says how a c
 
 ## Threads
 
-Threads and what a person does to them, and the search over them. Schema: [`chat/threads.cstack`](../../../orchestrator/schema/chat/threads.cstack).
+Threads, what a person does to them, and search. Schema: [`chat/threads.cstack`](../../../orchestrator/schema/chat/threads.cstack).
 
 | Procedure | Kind | What it does | Arguments | Result |
 |---|---|---|---|---|
@@ -40,7 +40,7 @@ Sharing a thread by a link that can be revoked, and reading a thread shared with
 
 ## AG-UI
 
-Running an agent and following a thread live, its history, and an agent's capabilities. Schema: [`chat/agui.cstack`](../../../orchestrator/schema/chat/agui.cstack).
+Running an agent, following a thread live, its history and an agent's capabilities. Schema: [`chat/agui.cstack`](../../../orchestrator/schema/chat/agui.cstack).
 
 | Procedure | Kind | What it does | Arguments | Result |
 |---|---|---|---|---|
@@ -53,7 +53,7 @@ Running an agent and following a thread live, its history, and an agent's capabi
 
 ## Files
 
-This covers the export, the files an agent handed over, and a person's own files. A file leaves as a stream of `FileFrame`. It comes in as `Bytes`. Schema: [`chat/files.cstack`](../../../orchestrator/schema/chat/files.cstack).
+The export, the files an agent handed over, and a person's own files. A file leaves as `FileFrame` and comes in as `Bytes`. Schema: [`chat/files.cstack`](../../../orchestrator/schema/chat/files.cstack).
 
 | Procedure | Kind | What it does | Arguments | Result |
 |---|---|---|---|---|

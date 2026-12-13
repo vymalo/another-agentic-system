@@ -139,6 +139,10 @@ pub enum AppError {
     /// address, a key or a label. See [`DeviceRefusal`](crate::DeviceRefusal).
     #[error(transparent)]
     Device(crate::DeviceRefusal),
+    /// A request about a person's own API keys is refused (ADR 0083): the deployment keeps none, a scope the
+    /// person may not give, ten keys already. None holds a key, a digest or a name.
+    #[error(transparent)]
+    ApiKey(crate::ApiKeyRefusal),
     /// An account is not erased (ADR 0098): the confirmation is not the person's key, or a thread of
     /// theirs works. See [`AccountRefusal`].
     #[error(transparent)]
@@ -416,6 +420,7 @@ impl Classify for AppError {
             AppError::UserTool(refusal) => refusal.class(),
             AppError::Link(refusal) => refusal.class(),
             AppError::Device(refusal) => refusal.class(),
+            AppError::ApiKey(refusal) => refusal.class(),
             AppError::Account(refusal) => match refusal {
                 AccountRefusal::ConfirmationMismatch => ErrorClass::Invalid,
                 AccountRefusal::Busy { .. } => ErrorClass::Rejected,
@@ -496,6 +501,7 @@ impl Classify for AppError {
             | AppError::UserTool(_)
             | AppError::Link(_)
             | AppError::Device(_)
+            | AppError::ApiKey(_)
             | AppError::Account(_)
             | AppError::CloudAgent(_)
             | AppError::Prompt(_)
@@ -712,6 +718,7 @@ mod tests {
                 AppError::UserTool(refusal) => refusal.class(),
                 AppError::Link(refusal) => refusal.class(),
                 AppError::Device(refusal) => refusal.class(),
+                AppError::ApiKey(refusal) => refusal.class(),
                 AppError::Account(refusal) => match refusal {
                     AccountRefusal::ConfirmationMismatch => ErrorClass::Invalid,
                     AccountRefusal::Busy { .. } => ErrorClass::Rejected,
