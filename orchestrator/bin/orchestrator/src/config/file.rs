@@ -4432,6 +4432,11 @@ cloudAgents:
         );
         assert_eq!(settings.model_labels["m1"], "Model one");
         assert_eq!(settings.tool_server_names["websearch"], "Web search");
+        assert!(settings.folder_form.is_some());
+        assert_eq!(
+            settings.platform_models,
+            [("m1".to_owned(), "gateway".to_owned(), "alias-1".to_owned())]
+        );
         // no limit unless the deployment sets one
         assert!(settings.limits.is_none());
 

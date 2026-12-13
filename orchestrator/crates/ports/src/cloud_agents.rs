@@ -152,7 +152,7 @@ pub trait CloudAgents: Send + Sync + 'static {
         owner: &AgentOwner,
     ) -> impl Future<Output = Result<Vec<CloudAgentRecord>, CloudAgentsError>> + Send;
 
-    /// Changes the owner's agent `id` to `form` (ADR 0131, decision 11): the same agent, the same id,
+    /// Changes the owner's agent `id`, charged to `account`, to `form` (ADR 0131, decision 11): the same agent, the same id,
     /// the new title, description, instructions, model and tool servers. The kind never changes: a
     /// form of another kind is [`CloudAgentsError::Invalid`]. Answers the agent as the list shows it.
     ///
@@ -162,6 +162,7 @@ pub trait CloudAgents: Send + Sync + 'static {
     fn update(
         &self,
         owner: &AgentOwner,
+        account: &AccountId,
         id: &CloudAgentId,
         form: &CloudAgentForm,
     ) -> impl Future<Output = Result<CloudAgentRecord, CloudAgentsError>> + Send;

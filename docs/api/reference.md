@@ -96,15 +96,15 @@ Erasing a person's own account. Only the person can; it keeps only counts, witho
 
 ## Cloud agents
 
-A person's own cloud agents on the platform (the app calls them Kombis). Off unless the deployment sets `cloudAgents`. Schema: [`chat/cloud_agents.cstack`](../../orchestrator/schema/chat/cloud_agents.cstack).
+A person's own cloud agents. Off unless the deployment sets `cloudAgents`. Schema: [`chat/cloud_agents.cstack`](../../orchestrator/schema/chat/cloud_agents.cstack).
 
 | Procedure | Kind | What it does | Arguments | Result |
 |---|---|---|---|---|
-| `listMyCloudAgents` | query | Lists the person's own cloud agents, with the platform's state of each. | none | `CloudAgent[]` |
-| `getCloudAgentOffer` | query | Says which kinds, models and tool servers the deployment offers a cloud agent's form. | none | `CloudAgentOffer` |
-| `createCloudAgent` | mutation | Makes a cloud agent of the person's own and answers it at once, in state starting. | `body`: `CloudAgentForm` | `CloudAgent` |
-| `updateCloudAgent` | mutation | Changes the person's cloud agent; it keeps its id and its threads. | `id`: `String`, `body`: `CloudAgentForm` | `CloudAgent` |
-| `deleteCloudAgent` | mutation | Deletes the person's cloud agent. | `id`: `String` | `NoContent` (`{}`) |
+| `listMyCloudAgents` | query | Lists the person's cloud agents. | none | `CloudAgent[]` |
+| `getCloudAgentOffer` | query | Says what a cloud agent's form may name. | none | `CloudAgentOffer` |
+| `createCloudAgent` | mutation | Makes a cloud agent; it starts at once. | `body`: `CloudAgentForm` | `CloudAgent` |
+| `updateCloudAgent` | mutation | Changes a cloud agent; it keeps its id. | `id`: `String`, `body`: `CloudAgentForm` | `CloudAgent` |
+| `deleteCloudAgent` | mutation | Deletes a cloud agent. | `id`: `String` | `NoContent` (`{}`) |
 
 ## Schedules
 
