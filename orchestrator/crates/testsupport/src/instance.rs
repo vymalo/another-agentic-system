@@ -313,6 +313,18 @@ impl TestInstance {
         }
     }
 
+    /// [`kill`](Self::kill), and returns only once the dispatcher and the server are gone, so no
+    /// worker of this process renews a lease after this returns. A test that then lapses the
+    /// leases by hand (`World::lapse_leases`) needs that: a heartbeat that ran in between would
+    /// give the row a fresh lease.
+    pub async fn crash(&mut self) {
+        self.kill();
+        if let Some(dispatcher) = self.dispatcher.take() {
+            let _ = dispatcher.await;
+        }
+        let _ = (&mut self.server).await;
+    }
+
     /// Stops the dispatcher gracefully (it releases its leases) and the server.
     pub async fn shutdown(mut self) {
         self.shutdown.cancel();

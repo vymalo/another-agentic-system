@@ -770,6 +770,18 @@ impl World {
         }
     }
 
+    /// Makes the claims `owner` holds lapse now, what the passing of a lease's time does to the rows
+    /// of a process that died ([`TestInstance::crash`]), so another process takes them over at once.
+    /// A test that needs a takeover uses this with the long lease, instead of a lease that lapses
+    /// in under a second and is lost by a healthy worker whenever the machine stalls for that long.
+    pub async fn lapse_leases(&self, owner: &str) {
+        let now = orch_core::Timestamp::now();
+        match &self.db {
+            Db::Memory { store, .. } => store.release_leases(owner, now).await.unwrap(),
+            Db::Postgres(db) => db.store().await.release_leases(owner, now).await.unwrap(),
+        };
+    }
+
     /// Starts an orchestrator instance (API + dispatcher) named `owner`.
     pub async fn instance(&self, owner: &str) -> TestInstance {
         self.instance_with(owner, true).await
