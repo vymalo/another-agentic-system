@@ -3296,6 +3296,13 @@ pub struct Auth {
     /// replaces both.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roles: Option<BTreeMap<String, AuthRole>>,
+    /// The limits of every role that declares no `limits` block of its own (issue #282): a
+    /// conservative set an operator turns on with one section and changes by key. Absent (the
+    /// default): such a role enforces nothing, as before. Present, even as `{}`: each of its roles
+    /// is held to these limits, a key left out taking the default of [`AuthDefaultLimits`]. A role
+    /// that declares its own `limits` block is not touched by this section.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_limits: Option<AuthDefaultLimits>,
 }
 
 /// How DPoP proofs are checked (`auth.dpop`, RFC 9449, ADR 0054).
@@ -3472,6 +3479,77 @@ impl Default for AuthLimits {
             tokens_per_period: None,
             model_calls_in_flight: DEFAULT_RUNS_AT_ONCE,
             admission_wait_secs: None,
+        }
+    }
+}
+
+/// The default of [`AuthDefaultLimits::runs_at_once`].
+pub const DEFAULT_LIMITS_RUNS_AT_ONCE: u32 = 2;
+
+/// The default of [`AuthDefaultLimits::messages_per_minute`].
+pub const DEFAULT_LIMITS_MESSAGES_PER_MINUTE: u32 = 20;
+
+/// The default of [`AuthDefaultLimits::tokens_per_period`].
+pub const DEFAULT_LIMITS_TOKENS_PER_PERIOD: u64 = 2_000_000;
+
+fn default_limits_runs_at_once() -> u32 {
+    DEFAULT_LIMITS_RUNS_AT_ONCE
+}
+
+fn default_limits_messages_per_minute() -> u32 {
+    DEFAULT_LIMITS_MESSAGES_PER_MINUTE
+}
+
+fn default_limits_tokens_per_period() -> u64 {
+    DEFAULT_LIMITS_TOKENS_PER_PERIOD
+}
+
+/// The conservative limits `auth.defaultLimits` gives a role with no `limits` block of its own
+/// (issue #282). They are the same limits as [`AuthLimits`], enforced the same way and refused with
+/// the same problem codes; only the defaults differ: a key left out here is a number, not "no
+/// limit". The section as a whole is off until it is written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AuthDefaultLimits {
+    /// The person's jobs that have not finished. Default 2.
+    #[serde(default = "default_limits_runs_at_once")]
+    #[schemars(range(min = 1), default = "default_limits_runs_at_once")]
+    pub runs_at_once: u32,
+    /// The person's messages in the last minute. Default 20.
+    #[serde(default = "default_limits_messages_per_minute")]
+    #[schemars(range(min = 1), default = "default_limits_messages_per_minute")]
+    pub messages_per_minute: u32,
+    /// The person's tokens in the UTC calendar month, from the usage ledger. Default 2000000.
+    #[serde(default = "default_limits_tokens_per_period")]
+    #[schemars(range(min = 1), default = "default_limits_tokens_per_period")]
+    pub tokens_per_period: u64,
+    /// Seconds a run waits for a slot before it parks. Absent: [`DEFAULT_ADMISSION_WAIT_SECS`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1))]
+    pub admission_wait_secs: Option<u64>,
+}
+
+impl Default for AuthDefaultLimits {
+    fn default() -> Self {
+        Self {
+            runs_at_once: DEFAULT_LIMITS_RUNS_AT_ONCE,
+            messages_per_minute: DEFAULT_LIMITS_MESSAGES_PER_MINUTE,
+            tokens_per_period: DEFAULT_LIMITS_TOKENS_PER_PERIOD,
+            admission_wait_secs: None,
+        }
+    }
+}
+
+impl AuthDefaultLimits {
+    /// These limits as the [`AuthLimits`] a role without its own block is held to.
+    #[must_use]
+    pub fn as_limits(&self) -> AuthLimits {
+        AuthLimits {
+            runs_at_once: self.runs_at_once,
+            messages_per_minute: Some(self.messages_per_minute),
+            tokens_per_period: Some(self.tokens_per_period),
+            admission_wait_secs: self.admission_wait_secs,
+            ..AuthLimits::default()
         }
     }
 }

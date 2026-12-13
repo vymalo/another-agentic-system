@@ -111,3 +111,76 @@ fn a_text_a_fraction_and_an_unknown_key_are_refused() {
         assert!(!errors.is_empty(), "{body} should be refused");
     }
 }
+
+fn with_defaults(body: &str) -> String {
+    format!("{MINIMAL}auth:\n  defaultLimits:{body}")
+}
+
+#[test]
+fn a_file_with_no_default_limits_loads_and_renders_as_before() {
+    let valid = load(MINIMAL, &env()).unwrap();
+    assert!(valid.config.auth.default_limits.is_none());
+    let json = serde_json::to_value(valid.config.effective()).unwrap();
+    assert!(json["auth"].get("defaultLimits").is_none());
+}
+
+#[test]
+fn an_empty_default_limits_section_is_the_conservative_defaults() {
+    let valid = load(&with_defaults(" {}\n"), &env()).unwrap();
+    let limits = valid.config.auth.default_limits.unwrap();
+    assert_eq!(limits, orch_config::AuthDefaultLimits::default());
+    assert_eq!(limits.runs_at_once, 2);
+    assert_eq!(limits.messages_per_minute, 20);
+    assert_eq!(limits.tokens_per_period, 2_000_000);
+    assert_eq!(limits.admission_wait_secs, None);
+    let as_limits = limits.as_limits();
+    assert_eq!(as_limits.messages_per_minute, Some(20));
+    assert_eq!(as_limits.tokens_per_period, Some(2_000_000));
+}
+
+#[test]
+fn every_default_limits_key_is_read_and_a_key_left_out_keeps_its_default() {
+    let valid = load(
+        &with_defaults(
+            "\n    runsAtOnce: 1\n    messagesPerMinute: 6\n    tokensPerPeriod: 100\n    \
+             admissionWaitSecs: 3\n",
+        ),
+        &env(),
+    )
+    .unwrap();
+    let limits = valid.config.auth.default_limits.unwrap();
+    assert_eq!(
+        (
+            limits.runs_at_once,
+            limits.messages_per_minute,
+            limits.tokens_per_period,
+            limits.admission_wait_secs
+        ),
+        (1, 6, 100, Some(3))
+    );
+    let valid = load(&with_defaults("\n    messagesPerMinute: 6\n"), &env()).unwrap();
+    assert_eq!(valid.config.auth.default_limits.unwrap().runs_at_once, 2);
+}
+
+#[test]
+fn a_bad_default_limit_is_refused_naming_its_key() {
+    for key in [
+        "runsAtOnce",
+        "messagesPerMinute",
+        "tokensPerPeriod",
+        "admissionWaitSecs",
+    ] {
+        for bad in ["0", "-1", "many", "1.5"] {
+            let errors = lines(load(
+                &with_defaults(&format!(" {{ {key}: {bad} }}\n")),
+                &env(),
+            ));
+            assert!(
+                errors.iter().any(|l| l.contains(key)),
+                "{key}: {bad} should be refused: {errors:?}"
+            );
+        }
+    }
+    let errors = lines(load(&with_defaults(" { perHour: 2 }\n"), &env()));
+    assert!(!errors.is_empty());
+}
