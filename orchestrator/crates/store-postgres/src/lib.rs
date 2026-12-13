@@ -55,6 +55,7 @@ mod prompts;
 mod run_leases;
 mod schedules;
 mod search;
+mod signup;
 pub mod sql;
 mod store;
 mod team_bindings;
@@ -76,6 +77,7 @@ pub use prompts::{
 };
 pub use run_leases::PgRunBindings;
 pub use schedules::SCHEDULE_OWNER_LOCK_CLASS;
+pub use signup::PgSignupInvites;
 pub use sql::{PgPool, PoolStats};
 pub use store::{MIGRATIONS_TABLE, PgStore};
 pub use teams::{LOCK_TIMEOUT as TEAM_LOCK_TIMEOUT, TEAM_OWNER_LOCK_CLASS};

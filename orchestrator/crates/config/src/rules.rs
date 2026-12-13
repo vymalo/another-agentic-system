@@ -23,11 +23,12 @@ use crate::types::{
     AuthScope, AuthScopes, CloudAgentKindName, CloudAgents, Config, Database, Environment,
     INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, Links, LogFormat, MAX_ACCOUNT_KEEP_DAYS,
     MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS, MAX_PERSON_ASSERTION_TTL_SECS,
-    MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS, MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS,
-    MAX_VAPID_SUBJECT_CHARS, MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS,
-    MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, Person, Prompt, Provisioner, ProvisionerCredentials,
-    Push, RetentionAge, RetentionFiles, SecretRef, SecretStoreKind, ServerAgentVerify, SharingMode,
-    Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets, UserToolServers,
+    MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS, MAX_SIGNUP_INVITE_DAYS, MAX_UPLOAD_BYTES_LIMIT,
+    MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS, MIN_PERSON_ASSERTION_TTL_SECS,
+    MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, Person, Prompt, Provisioner,
+    ProvisionerCredentials, Push, RetentionAge, RetentionFiles, SecretRef, SecretStoreKind,
+    ServerAgentVerify, SharingMode, Signup, Surface, ToolServer, ToolServerSigning, UrlRef,
+    UserSecrets, UserToolServers,
 };
 
 /// The fewest characters of the key `account.erase.pseudonymKeyEnv` names.
@@ -788,6 +789,9 @@ impl Checker<'_> {
         }
         if let Some(erase) = cfg.account.as_ref().and_then(|a| a.erase.as_ref()) {
             self.account_erase(erase);
+        }
+        if let Some(signup) = &cfg.signup {
+            self.signup(cfg, signup);
         }
 
         // sharing (ADR 0040): a key that does nothing is an error, as ADR 0034 asks
@@ -3206,6 +3210,25 @@ impl Checker<'_> {
 
     /// `account.erase` (ADR 0098): how long the counts are kept, the note about the identity provider, and
     /// the name of the variable that holds the key of the pseudonym (read with the secrets).
+    /// `signup` (issue #295): an invitation names an e-mail address and the person redeeming it is matched by
+    /// their key, so the key must be the address. A deployment whose people are named by the provider's `sub`
+    /// would lock out everybody who is not an operator, so the file is refused.
+    fn signup(&mut self, cfg: &Config, signup: &Signup) {
+        if !(1..=MAX_SIGNUP_INVITE_DAYS).contains(&signup.invite_days) {
+            self.invalid(
+                "signup.inviteDays",
+                format!("expected 1 to {MAX_SIGNUP_INVITE_DAYS} days"),
+            );
+        }
+        if reads_sub(&cfg.auth) {
+            self.invalid(
+                "signup",
+                "needs people named by their e-mail address: an invitation is for an address, and \
+                 with auth.jwt.userClaim sub (or the edge) a person's key is never one",
+            );
+        }
+    }
+
     fn account_erase(&mut self, erase: &AccountErase) {
         if !(1..=MAX_ACCOUNT_KEEP_DAYS).contains(&erase.keep_days) {
             self.invalid(

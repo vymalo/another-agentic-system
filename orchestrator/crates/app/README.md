@@ -164,3 +164,7 @@ These sections of it are not on this page:
 ## A person's own cloud agents (ADR 0131)
 
 `CloudAgentService` (`src/cloud_agents.rs`) is behind the five cloud-agent procedures: [the cloud agents page](cloud-agents.md) has it.
+
+## The sign-up gate
+
+[The page](signup.md).

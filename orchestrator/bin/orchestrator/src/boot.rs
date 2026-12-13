@@ -701,6 +701,17 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
             orch_store_postgres::PgApiKeys::from_pool(store.pool().clone()),
         ));
     }
+    // The sign-up gate (issue #295): present only when the file has a `signup` section, and kept in the thread
+    // store's own pool, by a process that serves routes. Without the section nothing is read and no answer
+    // changes.
+    if let Some(signup) = cfg.signup.as_ref()
+        && cfg.role.runs_control_plane()
+    {
+        app_config.signup = Some(orch_app::SignupSettings::new(
+            orch_store_postgres::PgSignupInvites::from_pool(store.pool().clone()),
+            signup.invite_days,
+        ));
+    }
     #[cfg(feature = "push-webpush")]
     {
         app_config.devices = devices;

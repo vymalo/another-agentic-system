@@ -41,6 +41,7 @@ pub mod registry;
 pub mod run_leases;
 pub mod schedules;
 pub mod secret_store;
+pub mod signup;
 pub mod team_bindings;
 pub mod teams;
 pub mod thread_search;
@@ -1091,6 +1092,36 @@ macro_rules! api_keys_conformance {
                 match $make().await {
                     Some(store) => $crate::testkit::api_keys::$case(store).await,
                     None => eprintln!("skipped: no store of API keys available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `SignupInvites` conformance case (issue #295). `$make` is an
+/// `async fn() -> Option<S>` returning a fresh store (`None` skips the suite). Each case uses people of
+/// its own and gives up after 60 s. The calling crate needs `tokio` (with `macros` and
+/// `rt-multi-thread`) as a dev-dependency.
+#[macro_export]
+macro_rules! signup_conformance {
+    ($make:path) => {
+        $crate::signup_conformance!(@cases $make;
+            an_invitation_admits_only_its_person_and_only_once
+            concurrent_redemptions_admit_exactly_once
+            expired_revoked_and_unknown_invitations_admit_nobody
+            a_revoke_ends_the_admission_and_is_recorded
+            the_cap_counts_only_open_invitations
+            erase_person_removes_only_what_names_that_person
+            nothing_printed_names_the_person_or_the_digest
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(store) => $crate::testkit::signup::$case(store).await,
+                    None => eprintln!("skipped: no store of invitations available"),
                 }
             }
         )*

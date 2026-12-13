@@ -53,6 +53,7 @@ mod rpc_metrics;
 mod schedules;
 mod search;
 mod shared;
+mod signup;
 pub mod sse;
 mod teams;
 pub mod trace;
@@ -680,6 +681,22 @@ pub fn router_with_surfaces<P: Ports>(
                     get(api_keys::list::<P>).post(api_keys::create::<P>),
                 )
                 .route("/api/me/api-keys/{keyId}", delete(api_keys::revoke::<P>))
+                .with_state(state.clone()),
+        )
+        .merge(
+            // The sign-up gate (issue #295): an operator's invitations and a person's redemption. Never kept by a
+            // cache; the one answer that holds a token is the 201 of the issue, and no body or answer is logged.
+            // With no `signup` section they are a 404 `signup_disabled`.
+            Router::new()
+                .route(
+                    "/api/admin/invitations",
+                    get(signup::list::<P>).post(signup::create::<P>),
+                )
+                .route(
+                    "/api/admin/invitations/{invitationId}",
+                    delete(signup::revoke::<P>),
+                )
+                .route("/api/me/invitation", post(signup::redeem::<P>))
                 .with_state(state.clone()),
         )
         .merge(

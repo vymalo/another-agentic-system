@@ -98,6 +98,7 @@ mod route;
 mod schedules;
 mod search;
 mod secrets;
+mod signup;
 mod store;
 mod team_bindings;
 mod teams;
@@ -211,6 +212,10 @@ pub use search::{
 pub use secrets::{
     MAX_SECRET_BYTES, MaterialTooLarge, NoSecrets, SecretError, SecretKind, SecretMaterial,
     SecretServer, SecretStore, SecretVersion,
+};
+pub use signup::{
+    Invitation, InvitationId, MAX_INVITE_EMAIL_CHARS, MAX_LISTED_INVITATIONS, MAX_OPEN_INVITATIONS,
+    NewInvitation, SignupError, SignupInvites,
 };
 pub use store::{
     Admission, AgentBinding, ArchivedFilter, Arrangement, BindingUpdate, ChildThread, ClaimOrder,

@@ -104,3 +104,7 @@ These sections of it are not on this page:
 ## `person` (ADR 0064, slice 2)
 
 `Config.person` holds the issuer, the subject key and the signing keys (1 to 8, one current). It also holds the lifetime (60 to 3600 seconds) and the claims of each agent. The rules are in `Checker::person`. It needs `threadTools`. The issuer is a base URL without a trailing slash. Key ids are unique. The subject key is at least 32 bytes and is not another purpose's key. Each signing key is a PKCS#8 PEM block. `Secrets.person_subject_key` and `person_signing_keys` hold the resolved values. `tests/person.rs` lists each refusal.
+
+## The `signup` section (issue #295)
+
+`Signup` is `{ mode, inviteDays }`. Absent: the gate is off. Written, even as `{}`: `invite_only` for 14 days. The rules refuse `inviteDays` outside 1 to 90 and a deployment whose people are named by `sub` or by the edge, because an invitation is for an e-mail address. `tests/signup.rs` has the cases.

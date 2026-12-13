@@ -130,3 +130,7 @@ These sections of it are not on this page:
 - 500 for anything else.
 
 The handlers pass no tier stamp yet (the `Principal` carries none), so a deployment with `cloudAgents.limit` gives everybody the `unknown` limit. The tests are in `tests/cloud_agents.rs`.
+
+## The sign-up gate (issue #295)
+
+`src/signup.rs` holds the handlers behind `createInvitation` (`POST /api/admin/invitations`), `listInvitations` (`GET /api/admin/invitations`), `revokeInvitation` (`DELETE /api/admin/invitations/{invitationId}`) and `redeemInvitation` (`POST /api/me/invitation`). The first three need `admin`. The token is in the answer of `createInvitation` and in no other. No body or answer is logged, and every answer is `no-store`. The codes are `signup_disabled` (404), `signup_closed` (403, from the gate when a person starts a run), `invitation_invalid` (403), `too_many_invitations` (409) and `signup_unavailable` (503). `tests/signup.rs` runs them over HTTP. The contract is [`docs/api/signup.md`](../../../docs/api/signup.md).

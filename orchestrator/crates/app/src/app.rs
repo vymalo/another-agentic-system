@@ -51,6 +51,7 @@ mod cloud_agents;
 mod devices;
 mod identity;
 mod links;
+mod signup;
 mod uploads;
 pub use account::{
     AccountEraseSettings, AccountEraseSettingsError, AccountErased, AccountRefusal, MAX_KEEP_DAYS,
@@ -66,6 +67,10 @@ pub use devices::{
 };
 pub use identity::{IdentitySettings, LinkSource};
 pub use links::{LinkFlows, LinkSettings, LinkView, MyLinks};
+pub use signup::{
+    CreatedInvitation, DEFAULT_INVITE_DAYS, INVITE_TOKEN_PREFIX, InvitationState, MAX_INVITE_DAYS,
+    SignupRefusal, SignupSettings, SignupStore,
+};
 pub use uploads::{
     JobFiles, UploadCaller, UploadRefusal, UploadRequest, UploadSettings, UploadSettingsError,
     UploadSlot,
@@ -228,6 +233,10 @@ pub struct AppConfig {
     /// Where the API keys people make are kept (ADR 0083, `ApiKeyCreate`). `None` (the default) keeps none;
     /// the procedures of the keys then answer 404 `api_keys_disabled`.
     pub api_keys: Option<ApiKeySettings>,
+    /// The sign-up gate (issue #295: `signup` of the configuration): where the invitations are kept and how
+    /// long one lasts. `None` (the default) gates nothing, reads no store and changes no answer; the
+    /// procedures of the gate then answer 404 `signup_disabled`.
+    pub signup: Option<SignupSettings>,
     /// What deleting an account does here (ADR 0098: `account.erase` of the configuration): how long the
     /// counts are kept, the note about the identity provider, the key of the pseudonym. `None` (the
     /// default) erases no account; `deleteAccount` then answers 404.
@@ -330,6 +339,7 @@ impl Default for AppConfig {
             links: None,
             devices: None,
             api_keys: None,
+            signup: None,
             account_erase: None,
             cloud_agents: None,
             downloads: DownloadMode::Stream,

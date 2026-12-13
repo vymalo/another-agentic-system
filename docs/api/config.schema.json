@@ -2321,6 +2321,33 @@
       },
       "type": "object"
     },
+    "Signup": {
+      "additionalProperties": false,
+      "description": "The sign-up gate (issue #295). The section as a whole is off until it is written.",
+      "properties": {
+        "inviteDays": {
+          "default": 14,
+          "description": "How many days an invitation can be redeemed after it is issued, 1 to 90 (default 14).",
+          "format": "uint32",
+          "maximum": 90,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "mode": {
+          "$ref": "#/$defs/SignupMode",
+          "default": "invite_only",
+          "description": "How people are let in. Default `invite_only`, the only value."
+        }
+      },
+      "type": "object"
+    },
+    "SignupMode": {
+      "description": "How the sign-up gate lets people in (`signup.mode`). One value today; the field is a closed enum so that another way in (a waitlist, a check by the operator's own system) is a new variant that fails to compile where it is not handled, and a new ADR.",
+      "enum": [
+        "invite_only"
+      ],
+      "type": "string"
+    },
     "SplitScope": {
       "additionalProperties": false,
       "description": "A scope for reading (`thread.read`, `artifact.read`) and one for writing (`thread.write`).",
@@ -3224,6 +3251,10 @@
         "mode": "disabled"
       },
       "description": "Sharing a thread by a revocable link (ADR 0040): the cap on what a deployment allows, the secret the links are made with, what a public reader may see. Absent: nothing can be shared (`mode: disabled`)."
+    },
+    "signup": {
+      "$ref": "#/$defs/Signup",
+      "description": "The sign-up gate (issue #295): who may use the product at all. **Off unless the section is written**: absent, nobody is gated and nothing changes. Present, even as `{}`: a person who was not invited gets 403 `signup_closed` before any thread or run is made."
     },
     "steps": {
       "$ref": "#/$defs/Steps",
