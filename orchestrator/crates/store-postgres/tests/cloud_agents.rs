@@ -10,7 +10,6 @@ mod support;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use orch_core::UserId;
 use orch_ports::testkit::cloud_agent_store as kit;
 use orch_ports::{CloudAgentStore, CloudAgentStoreError};
 use orch_store_postgres::sql::{query, query_scalar};
@@ -65,13 +64,14 @@ async fn the_lock_holds_across_two_pools() {
     };
     let one = store_in(&db).await;
     let two = store_in(&db).await;
+    let people = kit::People::fresh();
     let held = one
-        .lock(&kit::person(1), Duration::from_secs(1))
+        .lock(&people.of(1), Duration::from_secs(1))
         .await
         .unwrap();
     let started = Instant::now();
     let err = two
-        .lock(&kit::person(1), Duration::from_millis(400))
+        .lock(&people.of(1), Duration::from_millis(400))
         .await
         .err()
         .unwrap();
@@ -79,13 +79,13 @@ async fn the_lock_holds_across_two_pools() {
     assert!(started.elapsed() >= Duration::from_millis(350));
     // another person is free on the other replica
     drop(
-        two.lock(&kit::person(2), Duration::from_millis(400))
+        two.lock(&people.of(2), Duration::from_millis(400))
             .await
             .unwrap(),
     );
     drop(held);
     drop(
-        two.lock(&kit::person(1), Duration::from_secs(1))
+        two.lock(&people.of(1), Duration::from_secs(1))
             .await
             .unwrap(),
     );
@@ -102,7 +102,7 @@ async fn two_writes_of_one_person_at_once_are_serialised() {
     let stores = [store_in(&db).await, store_in(&db).await];
     let inside = Arc::new(Mutex::new(0u32));
     let overlaps = Arc::new(Mutex::new(0u32));
-    let person = UserId::new("serialised");
+    let person = kit::People::fresh().of(1);
     let mut tasks = Vec::new();
     for n in 0..6usize {
         let store = stores[n % 2].clone();
