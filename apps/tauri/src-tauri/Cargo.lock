@@ -43,7 +43,7 @@ dependencies = [
 
 [[package]]
 name = "another-agentic-desktop"
-version = "0.40.0"
+version = "0.41.0"
 dependencies = [
  "serde_json",
  "tauri",
