@@ -109,7 +109,7 @@ A decision that sends the hand-off on also starts the members' turns ([Routing](
 
 ## Writing, timing and routing a hand-off
 
-What the orchestrator writes when a member's turn ends, what its timers decide, and where an approved hand-off goes are on their own page: [Hand-offs of a team](team-handoffs-v1.md).
+These have their own page: the write at the end of a member's turn, the timers, and the routing of an approved hand-off: [Hand-offs of a team](team-handoffs-v1.md).
 
 ## The push
 
