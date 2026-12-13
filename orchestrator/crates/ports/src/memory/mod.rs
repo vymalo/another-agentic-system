@@ -6,6 +6,7 @@ mod agent;
 mod api_keys;
 mod artifacts;
 mod auth;
+mod blocks;
 mod cloud_agent_store;
 mod cloud_agents;
 mod entitlement;
@@ -41,6 +42,7 @@ pub use agent::{
 pub use api_keys::MemoryApiKeys;
 pub use artifacts::{Download, MemoryArtifacts};
 pub use auth::MemoryAuth;
+pub use blocks::MemoryPersonBlocks;
 pub use cloud_agent_store::MemoryCloudAgentStore;
 pub use cloud_agents::MemoryCloudAgents;
 pub use entitlement::MemoryEntitlement;

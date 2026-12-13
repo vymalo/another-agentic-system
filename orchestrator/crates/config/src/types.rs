@@ -203,6 +203,12 @@ pub struct Config {
     /// invited gets 403 `signup_closed` before any thread or run is made.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signup: Option<Signup>,
+    /// The kill switch (issue #295): an operator can stop one person from starting new work. **Off unless
+    /// the section is written**: absent, no store is read, nobody is stopped and the procedures answer 404
+    /// `kill_switch_disabled`. Present, even as `{}`: a person with a standing block gets 403
+    /// `person_blocked` before any thread, message or fork is written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kill_switch: Option<KillSwitch>,
     /// Sharing a thread by a revocable link (ADR 0040): the cap on what a deployment allows, the
     /// secret the links are made with, what a public reader may see. Absent: nothing can be
     /// shared (`mode: disabled`).
@@ -2903,6 +2909,13 @@ impl Default for Signup {
         }
     }
 }
+
+/// The kill switch (issue #295). The section as a whole is off until it is written, and it has no key
+/// today: the section's presence is the switch. It is a struct, not a flag, so that a key can be added
+/// without changing the file's shape.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KillSwitch {}
 
 /// The most characters `account.erase.identityNote` may have.
 pub const MAX_IDENTITY_NOTE_CHARS: usize = 500;

@@ -247,6 +247,7 @@ impl<P: Ports> App<P> {
         ) {
             self.may_invoke(&access, &thread).await?;
             // the sign-up gate (issue #295): nothing when the deployment has none
+            self.check_block(&access, who).await?;
             self.check_signup(&access, who).await?;
             self.check_allowance(&access, who.user()).await?;
         }

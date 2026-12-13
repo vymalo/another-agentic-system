@@ -148,6 +148,10 @@ pub enum AppError {
     /// digest or a token.
     #[error(transparent)]
     Signup(crate::SignupRefusal),
+    /// A request about the kill switch is refused (issue #295): the deployment has none, the person is
+    /// blocked, a block stands already. None holds a person or a reason.
+    #[error(transparent)]
+    Block(crate::BlockRefusal),
     /// An account is not erased (ADR 0098): the confirmation is not the person's key, or a thread of
     /// theirs works. See [`AccountRefusal`].
     #[error(transparent)]
@@ -427,6 +431,7 @@ impl Classify for AppError {
             AppError::Device(refusal) => refusal.class(),
             AppError::ApiKey(refusal) => refusal.class(),
             AppError::Signup(refusal) => refusal.class(),
+            AppError::Block(refusal) => refusal.class(),
             AppError::Account(refusal) => match refusal {
                 AccountRefusal::ConfirmationMismatch => ErrorClass::Invalid,
                 AccountRefusal::Busy { .. } => ErrorClass::Rejected,
@@ -509,6 +514,7 @@ impl Classify for AppError {
             | AppError::Device(_)
             | AppError::ApiKey(_)
             | AppError::Signup(_)
+            | AppError::Block(_)
             | AppError::Account(_)
             | AppError::CloudAgent(_)
             | AppError::Prompt(_)
@@ -727,6 +733,7 @@ mod tests {
                 AppError::Device(refusal) => refusal.class(),
                 AppError::ApiKey(refusal) => refusal.class(),
                 AppError::Signup(refusal) => refusal.class(),
+                AppError::Block(refusal) => refusal.class(),
                 AppError::Account(refusal) => match refusal {
                     AccountRefusal::ConfirmationMismatch => ErrorClass::Invalid,
                     AccountRefusal::Busy { .. } => ErrorClass::Rejected,

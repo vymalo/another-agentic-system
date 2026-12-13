@@ -24,6 +24,7 @@ pub mod api_keys;
 pub mod artifact_store;
 pub mod authenticator;
 pub mod bearer;
+pub mod blocks;
 pub mod chat_model;
 pub mod cloud_agent_store;
 pub mod cloud_agents;
@@ -1126,6 +1127,35 @@ macro_rules! signup_conformance {
                 match $make().await {
                     Some(store) => $crate::testkit::signup::$case(store).await,
                     None => eprintln!("skipped: no store of invitations available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `PersonBlocks` conformance case (issue #295). `$make` is an
+/// `async fn() -> Option<S>` returning a fresh store (`None` skips the suite). Each case uses people of
+/// its own and gives up after 60 s. The calling crate needs `tokio` (with `macros` and
+/// `rt-multi-thread`) as a dev-dependency.
+#[macro_export]
+macro_rules! blocks_conformance {
+    ($make:path) => {
+        $crate::blocks_conformance!(@cases $make;
+            a_block_stops_its_person_only_and_stands_once
+            concurrent_blocks_of_one_person_write_exactly_one
+            a_lift_ends_the_block_and_is_recorded
+            the_list_is_newest_first
+            erase_person_removes_every_block_of_that_person
+            nothing_printed_names_the_person_or_the_reason
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(store) => $crate::testkit::blocks::$case(store).await,
+                    None => eprintln!("skipped: no store of blocks available"),
                 }
             }
         )*

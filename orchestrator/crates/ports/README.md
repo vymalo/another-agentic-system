@@ -135,3 +135,5 @@ These sections of it are not on this page:
 ## A person's own cloud agents (ADR 0131)
 
 The ports of a person's own cloud agents, their audience and their changes are on [their page](cloud-agents.md).
+
+**Kill-switch blocks (issue #295).** `PersonBlocks` keeps the blocks of the kill switch. A row has the person stopped, who blocked them, when and why. Once lifted, it also has who lifted it, when and why. A person has at most one standing block, and `block` is one atomic step. `lift` keeps the row. `MemoryPersonBlocks` is the in-memory store and `blocks_conformance!` is the testkit. `PgPersonBlocks` and `SqliteStore` implement it and run the testkit.

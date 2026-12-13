@@ -72,6 +72,7 @@
 
 mod account_links;
 mod api_keys;
+mod blocks;
 mod cloud_agents;
 mod codec;
 mod error;

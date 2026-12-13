@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use orch_store_postgres::sql::query;
 use orch_store_postgres::{
-    PgAccountLinks, PgApiKeys, PgPendingAuthorizations, PgSignupInvites, PgStore,
+    PgAccountLinks, PgApiKeys, PgPendingAuthorizations, PgPersonBlocks, PgSignupInvites, PgStore,
     PgUserToolServers, PgWakeup,
 };
 use support::TestDb;
@@ -123,3 +123,12 @@ async fn make_signup_invites() -> Option<PgSignupInvites> {
 }
 
 orch_ports::signup_conformance!(make_signup_invites);
+
+/// The blocks of the kill switch: the table is created by the store's migrations, the adapter shares the
+/// store's pool.
+async fn make_person_blocks() -> Option<PgPersonBlocks> {
+    let store = TestDb::new().await?.store().await;
+    Some(PgPersonBlocks::from_pool(store.pool().clone()))
+}
+
+orch_ports::blocks_conformance!(make_person_blocks);

@@ -30,6 +30,7 @@ mod artifacts;
 mod attachments;
 mod auth;
 mod authorize_limit;
+mod blocks;
 pub mod catalog;
 mod checkpoints;
 pub mod client_version;
@@ -702,6 +703,18 @@ pub fn router_with_surfaces<P: Ports>(
                     delete(signup::revoke::<P>),
                 )
                 .route("/api/me/invitation", post(signup::redeem::<P>))
+                .with_state(state.clone()),
+        )
+        .merge(
+            // The kill switch (issue #295): an operator stops one person from starting new work. Never kept by a
+            // cache; the person's key is in a body, never a path. With no `killSwitch` section they are a 404
+            // `kill_switch_disabled`.
+            Router::new()
+                .route(
+                    "/api/admin/blocks",
+                    get(blocks::list::<P>).post(blocks::block::<P>),
+                )
+                .route("/api/admin/blocks/lift", post(blocks::lift::<P>))
                 .with_state(state.clone()),
         )
         .merge(

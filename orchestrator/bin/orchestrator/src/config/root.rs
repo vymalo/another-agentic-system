@@ -202,6 +202,10 @@ pub struct Config {
     /// root builds the sign-up gate from it, with the store of invitations. `None` without it (it has no
     /// variable): nobody is gated and nothing changes.
     pub signup: Option<orch_config::Signup>,
+    /// `killSwitch` of the configuration file (issue #295): `Some` only when the section is there. The
+    /// composition root builds the kill switch from it, with the store of blocks. `None` without it (it has
+    /// no variable): nobody can be stopped and nothing changes.
+    pub kill_switch: Option<orch_config::KillSwitch>,
     /// `cloudAgents` of the configuration file (ADR 0131): the offer of the forms, the labels and the
     /// optional limit by tier. `None` without the section: every procedure answers `cloud_agents_off`.
     pub cloud_agents: Option<crate::cloud_agents::CloudAgentsSettings>,
@@ -355,6 +359,7 @@ impl fmt::Debug for Config {
             .field("push", &self.push)
             .field("account_erase", &self.account_erase)
             .field("signup", &self.signup)
+            .field("kill_switch", &self.kill_switch)
             .field("cloud_agents", &self.cloud_agents)
             .field("provisioner", &self.provisioner);
         #[cfg(feature = "agent-local")]
@@ -878,6 +883,7 @@ impl Config {
             push: resolved.push,
             account_erase: resolved.account_erase,
             signup: resolved.signup,
+            kill_switch: resolved.kill_switch,
             cloud_agents: resolved.cloud_agents,
             provisioner: resolved.provisioner,
             #[cfg(feature = "provisioner-dac-plane")]

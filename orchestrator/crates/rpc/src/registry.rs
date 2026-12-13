@@ -266,6 +266,9 @@ pub mod chat_table {
         unary list_invitations = "listInvitations" Get "/api/admin/invitations" query [] headers [] body false;
         unary revoke_invitation = "revokeInvitation" Delete "/api/admin/invitations/{invitationId}" query [] headers [] body false;
         unary redeem_invitation = "redeemInvitation" Post "/api/me/invitation" query [] headers [] body true;
+        unary block_person = "blockPerson" Post "/api/admin/blocks" query [] headers [] body true;
+        unary unblock_person = "unblockPerson" Post "/api/admin/blocks/lift" query [] headers [] body true;
+        unary list_blocks = "listBlocks" Get "/api/admin/blocks" query [] headers [] body false;
         unary list_tool_servers = "listToolServers" Get "/api/tool-servers" query [] headers [] body false;
         unary list_user_tool_servers = "listUserToolServers" Get "/api/user-tool-servers" query [] headers [] body false;
         unary create_user_tool_server = "createUserToolServer" Post "/api/user-tool-servers" query [] headers [] body true;
