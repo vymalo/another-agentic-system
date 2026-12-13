@@ -48,6 +48,10 @@ type Schemas = {
   HandoffAnswer: Absent<M.HandoffAnswer>;
   HandoffDecided: Absent<M.HandoffDecided>;
   AccountLinkView: Absent<M.AccountLinkView>;
+  DeviceView: Absent<M.DeviceView>;
+  MyDevices: Absent<M.MyDevices>;
+  RegisteredDevice: Absent<M.RegisteredDevice>;
+  PublicConfig: Absent<M.PublicConfig>;
   DeletedGithubLink: Absent<M.DeletedGithubLink>;
   StartedGithubLink: Absent<M.StartedGithubLink>;
   MyLinks: Absent<M.MyLinks>;

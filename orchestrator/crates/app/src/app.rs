@@ -46,12 +46,17 @@ pub use sessions::{ChildCloseState, StartChildSession};
 mod share;
 pub use share::{AGENT_NAME_WAIT, SharedRead};
 mod account;
+mod devices;
 mod identity;
 mod links;
 mod uploads;
 pub use account::{
     AccountEraseSettings, AccountEraseSettingsError, AccountErased, AccountRefusal, MAX_KEEP_DAYS,
     MIN_PSEUDONYM_KEY_BYTES,
+};
+pub use devices::{
+    AddressVault, DeviceRefusal, DeviceRegistration, DeviceSettings, DeviceSubscription,
+    NotificationsPublic, SealedByStore, VaultError, address_digest,
 };
 pub use identity::{IdentitySettings, LinkSource};
 pub use links::{LinkFlows, LinkSettings, LinkView, MyLinks};
@@ -210,6 +215,10 @@ pub struct AppConfig {
     /// The accounts a person may link (ADR 0064: `links` of the configuration): the flow that does it.
     /// `None` (the default) links nothing; the routes of the links then say so.
     pub links: Option<LinkSettings>,
+    /// Push devices (ADR 0077: `push` of the configuration): where their addresses are sealed, the key of
+    /// their digests and what the web is told. `None` (the default) takes no device; the procedures of the
+    /// devices then answer 404 `notifications_disabled`.
+    pub devices: Option<DeviceSettings>,
     /// What deleting an account does here (ADR 0098: `account.erase` of the configuration): how long the
     /// counts are kept, the note about the identity provider, the key of the pseudonym. `None` (the
     /// default) erases no account; `deleteAccount` then answers 404.
@@ -306,6 +315,7 @@ impl Default for AppConfig {
             uploads: None,
             identity: None,
             links: None,
+            devices: None,
             account_erase: None,
             downloads: DownloadMode::Stream,
             user_tool_redirect: None,

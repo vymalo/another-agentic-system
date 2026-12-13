@@ -1,5 +1,5 @@
 //! `NotificationStore` over Postgres: a person's devices, push settings and notifications (ADR 0077,
-//! migration `0052`).
+//! migrations `0052` and `0059`).
 //!
 //! The tables are `notification_devices`, `notification_settings`, `notification_thread_levels` and
 //! `notifications`, **beside the log**: no event records one and there is no foreign key to
@@ -7,8 +7,10 @@
 //!
 //! - **The owner predicate is in every statement.** A device or a notification of another person is
 //!   `NotFound` or `None`, the same as one that never existed.
-//! - **A device's address is read by one statement only**: `device_address`. Every other statement
-//!   names the columns it selects, so a listing cannot carry an endpoint, a token, a topic or a key.
+//! - **The store never holds an address** (migration `0059`, the owner's decision of 2026-12-12): the
+//!   application seals it in the secret store and gives this store a keyed digest of it, which is all
+//!   the once-only registration needs. A listing cannot carry an endpoint, a token, a topic or a key
+//!   because the table has no column for one.
 //! - **The limit of ten devices, the once-only registration and the collapse of notifications are
 //!   kept under a lock of the owner**, taken first by every write that needs one:
 //!   `pg_advisory_xact_lock(NOTIFY_OWNER_LOCK_CLASS, hashtext(owner))`. The class is `notf`, a key
@@ -21,8 +23,8 @@ use std::time::Duration;
 use jiff::Timestamp;
 use orch_core::{ErrorClass, NotifyClass, NotifyIntent, NotifyKind, ThreadId, UserId};
 use orch_ports::{
-    Channel, Device, DeviceAddress, DeviceId, DeviceKeys, DeviceLabel, DeviceUpdate, LanguageTag,
-    MAX_DEVICES, NewDevice, Notification, NotificationId, NotificationSettings, NotificationStore,
+    AddressDigest, Channel, Device, DeviceId, DeviceLabel, DeviceUpdate, LanguageTag, MAX_DEVICES,
+    NewDevice, Notification, NotificationId, NotificationSettings, NotificationStore,
     NotificationStoreError, NotifyLevel, Platform, Recorded, Registered, ThreadLevel,
     notify_kind_word, parse_notify_kind,
 };
@@ -44,24 +46,11 @@ pub const NOTIFY_OWNER_LOCK_CLASS: i32 = 0x6e6f_7466;
 
 /// The constraint names of the migration.
 const DEVICE_PRIMARY_KEY: &str = "notification_devices_pk";
-const DEVICE_ADDRESS: &str = "notification_devices_address_per_owner";
+const DEVICE_DIGEST: &str = "notification_devices_digest_per_owner";
 const NOTIFICATION_PRIMARY_KEY: &str = "notifications_pk";
 
 /// A device as a read returns it: never its address.
 type DeviceRow = (Uuid, String, String, String, Timestamp, Option<Timestamp>);
-
-/// A device and its address columns: what only `device_address` reads.
-type AddressRow = (
-    Uuid,
-    String,
-    String,
-    String,
-    Timestamp,
-    Option<Timestamp>,
-    String,
-    Option<String>,
-    Option<String>,
-);
 
 const DEVICE_COLUMNS: &str = "id, channel, platform, label, created_at, last_push_at";
 
@@ -127,29 +116,26 @@ impl NotificationStore for PgStore {
         at: Timestamp,
     ) -> Result<Registered, NotificationStoreError> {
         let mut tx = self.begin_notification_write_locked(owner).await?;
-        let (key_p256dh, key_auth) = key_columns(device.address.keys());
-        // The address first: a device that holds it is updated, whatever the count.
+        // The digest first: a device that holds it is updated, whatever the count.
         let held: Option<Uuid> = query_scalar(
             "SELECT id FROM notification_devices \
-             WHERE owner = $1 AND channel = $2 AND address = $3",
+             WHERE owner = $1 AND channel = $2 AND address_digest = $3",
         )
         .bind(owner.as_str())
         .bind(device.channel.as_str())
-        .bind(device.address.primary())
+        .bind(device.digest.as_str())
         .fetch_optional(&mut *tx)
         .await
         .map_err(db_err)?;
         if let Some(id) = held {
             let row: DeviceRow = query_as(format!(
-                "UPDATE notification_devices SET platform = $3, label = $4, key_p256dh = $5, \
-                   key_auth = $6 WHERE id = $1 AND owner = $2 RETURNING {DEVICE_COLUMNS}"
+                "UPDATE notification_devices SET platform = $3, label = $4 \
+                 WHERE id = $1 AND owner = $2 RETURNING {DEVICE_COLUMNS}"
             ))
             .bind(id)
             .bind(owner.as_str())
             .bind(device.platform.as_str())
             .bind(device.label.as_str())
-            .bind(key_p256dh)
-            .bind(key_auth)
             .fetch_one(&mut *tx)
             .await
             .map_err(db_err)?;
@@ -182,17 +168,15 @@ impl NotificationStore for PgStore {
         }
         let inserted: Result<DeviceRow, SqlError> = query_as(format!(
             "INSERT INTO notification_devices \
-               (id, owner, channel, platform, label, address, key_p256dh, key_auth, created_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING {DEVICE_COLUMNS}"
+               (id, owner, channel, platform, label, address_digest, created_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING {DEVICE_COLUMNS}"
         ))
         .bind(device.id.0)
         .bind(owner.as_str())
         .bind(device.channel.as_str())
         .bind(device.platform.as_str())
         .bind(device.label.as_str())
-        .bind(device.address.primary())
-        .bind(key_p256dh)
-        .bind(key_auth)
+        .bind(device.digest.as_str())
         .bind(to_db(at))
         .fetch_one(&mut *tx)
         .await;
@@ -200,7 +184,7 @@ impl NotificationStore for PgStore {
             Ok(row) => row,
             Err(err)
                 if is_unique_violation(&err, Some(DEVICE_PRIMARY_KEY))
-                    || is_unique_violation(&err, Some(DEVICE_ADDRESS)) =>
+                    || is_unique_violation(&err, Some(DEVICE_DIGEST)) =>
             {
                 abandon(tx).await;
                 return Err(NotificationStoreError::Taken);
@@ -246,31 +230,21 @@ impl NotificationStore for PgStore {
             return Err(NotificationStoreError::NotFound);
         };
         let label = update.label.as_ref().map(DeviceLabel::as_str);
-        let (new_address, key_p256dh, key_auth) = match &update.address {
-            Some(address) => {
-                let (p, a) = key_columns(address.keys());
-                (Some(address.primary()), p, a)
-            }
-            None => (None, None, None),
-        };
+        let new_digest = update.digest.as_ref().map(AddressDigest::as_str);
         let updated: Result<DeviceRow, SqlError> = query_as(format!(
             "UPDATE notification_devices SET label = COALESCE($3, label), \
-               address = COALESCE($4, address), \
-               key_p256dh = CASE WHEN $4::text IS NULL THEN key_p256dh ELSE $5 END, \
-               key_auth = CASE WHEN $4::text IS NULL THEN key_auth ELSE $6 END \
+               address_digest = COALESCE($4, address_digest) \
              WHERE id = $1 AND owner = $2 RETURNING {DEVICE_COLUMNS}"
         ))
         .bind(id.0)
         .bind(owner.as_str())
         .bind(label)
-        .bind(new_address)
-        .bind(key_p256dh)
-        .bind(key_auth)
+        .bind(new_digest)
         .fetch_one(&mut *tx)
         .await;
         let row = match updated {
             Ok(row) => row,
-            Err(err) if is_unique_violation(&err, Some(DEVICE_ADDRESS)) => {
+            Err(err) if is_unique_violation(&err, Some(DEVICE_DIGEST)) => {
                 abandon(tx).await;
                 return Err(NotificationStoreError::Taken);
             }
@@ -297,33 +271,20 @@ impl NotificationStore for PgStore {
         gone.map(|_| ()).ok_or(NotificationStoreError::NotFound)
     }
 
-    async fn device_address(
+    async fn get_device(
         &self,
         owner: &UserId,
         id: DeviceId,
-    ) -> Result<(Device, DeviceAddress), NotificationStoreError> {
-        let row: Option<AddressRow> = query_as(format!(
-            "SELECT {DEVICE_COLUMNS}, address, key_p256dh, key_auth \
-             FROM notification_devices WHERE id = $1 AND owner = $2"
+    ) -> Result<Device, NotificationStoreError> {
+        let row: Option<DeviceRow> = query_as(format!(
+            "SELECT {DEVICE_COLUMNS} FROM notification_devices WHERE id = $1 AND owner = $2"
         ))
         .bind(id.0)
         .bind(owner.as_str())
         .fetch_optional(self.pool())
         .await
         .map_err(db_err)?;
-        let Some((uuid, channel, platform, label, created_at, last_push_at, primary, p256dh, auth)) =
-            row
-        else {
-            return Err(NotificationStoreError::NotFound);
-        };
-        let keys = match (p256dh, auth) {
-            (Some(p256dh), Some(auth)) => Some(DeviceKeys::new(&p256dh, &auth).map_err(corrupt)?),
-            (None, None) => None,
-            _ => return Err(corrupt_row()),
-        };
-        let address = DeviceAddress::new(&primary, keys).map_err(corrupt)?;
-        let device = device_of((uuid, channel, platform, label, created_at, last_push_at))?;
-        Ok((device, address))
+        device_of(row.ok_or(NotificationStoreError::NotFound)?)
     }
 
     async fn mark_device_pushed(
@@ -598,13 +559,6 @@ fn class_words(class: NotifyClass) -> Vec<&'static str> {
     .filter(|kind| kind.class() == class)
     .map(notify_kind_word)
     .collect()
-}
-
-fn key_columns(keys: Option<&DeviceKeys>) -> (Option<&str>, Option<&str>) {
-    match keys {
-        Some(keys) => (Some(keys.p256dh()), Some(keys.auth())),
-        None => (None, None),
-    }
 }
 
 /// Ends a transaction that wrote nothing, which releases the locks it holds at once.

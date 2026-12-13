@@ -1,0 +1,244 @@
+//! Push devices, in the composition root (ADR 0077, slice N3b of issue 384, ADR 0009): the one place that
+//! knows which adapter stands behind the secret store that seals a device's address, that reads the VAPID key
+//! and that chooses between them from the configuration (`push` and `secrets`) and the role. The application
+//! sees one vault and no adapter.
+//!
+//! | `push` | `secrets` | addresses sealed in |
+//! |---|---|---|
+//! | absent | any | nothing is built, nothing is opened |
+//! | present | `store: pg` | a sealed table of Postgres (a pool of its own) |
+//! | present | `store: openbao` | a KV v2 mount of OpenBao |
+//!
+//! `push` needs `secrets` (the file's rules refuse it without), so there is no third row, and it needs the Cargo
+//! feature `push-webpush`: a build without it refuses the section when the file is read (exit 78) and never
+//! ignores it. The deployment's `userToolServers` and `links` are **not** needed: push shares the sealed
+//! store's keys and nothing else.
+//!
+//! **Which roles build the vault.** Only a process that serves routes (`all`, `control-plane`), where the
+//! procedures of the devices are. A `worker` opens no pool and no secret store for them. The dispatcher that
+//! sends (slice N3c, not built) reads the addresses through the same vault.
+//!
+//! **What is never shown.** `Debug` of the settings shows the subject and the ids of nothing secret: no key,
+//! no digest key, no address.
+
+#[cfg(feature = "push-webpush")]
+mod enabled {
+    use adam_host::Role;
+    use orch_ports::Channel;
+    use secrecy::{ExposeSecret, SecretString};
+
+    /// What `push` (and `secrets`) say, in the terms of this process: present only when `push` is configured.
+    #[derive(Clone)]
+    pub struct PushSettings {
+        /// The key of the address digests (`push.addressKey`), read.
+        address_key: SecretString,
+        /// The VAPID private key (`push.webPush.vapidPrivateKey`), read.
+        vapid_private_key: SecretString,
+        /// The contact of the VAPID token (`push.webPush.subject`).
+        subject: String,
+        /// The keys of `secrets.pg`, with `secrets.pg.current` the one that seals.
+        #[cfg(feature = "secrets-pg")]
+        keyring: Option<orch_secrets_pg::Keyring>,
+        /// `secrets.openbao`, with the token read.
+        #[cfg(feature = "secrets-openbao")]
+        openbao: Option<crate::user_tools::OpenBaoSettings>,
+    }
+
+    impl std::fmt::Debug for PushSettings {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.debug_struct("PushSettings")
+                .field("subject", &self.subject)
+                .finish_non_exhaustive()
+        }
+    }
+
+    impl PushSettings {
+        /// The settings of a valid file, or `None` when `push` is absent.
+        ///
+        /// The file's rules have checked the shapes, so an error here is not a path a valid file takes: it is
+        /// refused, never ignored.
+        ///
+        /// # Errors
+        /// The words for the operator, naming the key.
+        pub fn from_file(valid: &orch_config::Validated) -> Result<Option<Self>, String> {
+            let Some(push) = valid.config.push.as_ref() else {
+                return Ok(None);
+            };
+            let address_key = valid
+                .secrets
+                .push_address_key
+                .as_ref()
+                .ok_or_else(|| "push.addressKey: required".to_owned())?;
+            let web = push
+                .web_push
+                .as_ref()
+                .ok_or_else(|| "push.webPush: required".to_owned())?;
+            let vapid = valid
+                .secrets
+                .push_vapid_private_key
+                .as_ref()
+                .ok_or_else(|| "push.webPush.vapidPrivateKey: required".to_owned())?;
+            // the key must make a P-256 key, and the subject a VAPID subject: checked here, at startup, and
+            // never at a person's first registration
+            orch_push_webpush::Vapid::from_private_key(vapid.expose(), &web.subject)
+                .map_err(|e| format!("push.webPush: {e}"))?;
+            #[cfg(feature = "secrets-pg")]
+            let keyring = match valid.config.secrets.as_ref().and_then(|s| s.pg.as_ref()) {
+                Some(pg) => Some(
+                    crate::user_tools::keyring(pg, &valid.secrets.user_secret_keys)
+                        .map_err(|e| e.to_string())?,
+                ),
+                None => None,
+            };
+            #[cfg(feature = "secrets-openbao")]
+            let openbao = crate::user_tools::openbao_settings(valid)?;
+            Ok(Some(PushSettings {
+                address_key: SecretString::from(address_key.expose().to_owned()),
+                vapid_private_key: SecretString::from(vapid.expose().to_owned()),
+                subject: web.subject.clone(),
+                #[cfg(feature = "secrets-pg")]
+                keyring,
+                #[cfg(feature = "secrets-openbao")]
+                openbao,
+            }))
+        }
+
+        /// What the web is told (`getConfig`): the channels and the VAPID public key, derived from the
+        /// private one.
+        fn public(&self) -> anyhow::Result<orch_app::NotificationsPublic> {
+            let vapid = orch_push_webpush::Vapid::from_private_key(
+                self.vapid_private_key.expose_secret(),
+                &self.subject,
+            )
+            .map_err(|e| crate::config::ConfigError::Invalid {
+                var: "push.webPush",
+                reason: e.to_string(),
+            })?;
+            Ok(orch_app::NotificationsPublic {
+                channels: vec![Channel::WebPush, Channel::UnifiedPush],
+                vapid_public_key: Some(vapid.public_key().to_owned()),
+            })
+        }
+    }
+
+    /// [`build`] for the role of this process: the vault where the process serves routes, nothing where it
+    /// does not.
+    ///
+    /// # Errors
+    /// As [`build`].
+    pub async fn build_for_role(
+        role: Role,
+        settings: Option<&PushSettings>,
+        database_url: &str,
+        direct_url: Option<&str>,
+    ) -> anyhow::Result<Option<orch_app::DeviceSettings>> {
+        let Some(settings) = settings else {
+            return Ok(None);
+        };
+        if !role.runs_control_plane() {
+            tracing::info!(
+                role = %role,
+                "push is configured, and this process serves no routes: the control plane takes devices, so \
+                 it builds nothing for them"
+            );
+            return Ok(None);
+        }
+        build(settings, database_url, direct_url).await
+    }
+
+    /// Builds the devices' settings: the addresses are sealed in the store `secrets` names (a pool of its own
+    /// for the sealed Postgres table, so that a lock held in it never keeps a connection of the thread
+    /// store).
+    ///
+    /// # Errors
+    /// The secret store's database being down (exit 69, as the thread store's), a statement it refuses or its
+    /// migrations not matching this build (exit 1), and a configuration error (exit 78) for a vault that
+    /// cannot be built.
+    #[allow(unused_variables)]
+    pub async fn build(
+        settings: &PushSettings,
+        database_url: &str,
+        direct_url: Option<&str>,
+    ) -> anyhow::Result<Option<orch_app::DeviceSettings>> {
+        #[cfg(any(feature = "secrets-pg", feature = "secrets-openbao"))]
+        use std::sync::Arc;
+
+        #[cfg(feature = "secrets-pg")]
+        if let Some(keyring) = &settings.keyring {
+            use anyhow::Context as _;
+            use orch_secrets_pg::PgSecretStore;
+
+            let secrets = PgSecretStore::connect(database_url, keyring.clone())
+                .await
+                .context("cannot connect the secret store to Postgres (secrets)")?;
+            // Idempotent and serialised by the migrator's advisory lock: every replica, the broker of people's
+            // own servers and the links may run it at boot.
+            match direct_url {
+                Some(direct) => PgSecretStore::migrate_direct(direct).await,
+                None => secrets.migrate().await,
+            }
+            .context("cannot apply the migrations of the secret store (secrets)")?;
+            announce("Postgres (secrets.store pg)");
+            return Ok(Some(orch_app::DeviceSettings::new(
+                Arc::new(orch_app::SealedByStore(secrets)),
+                settings.address_key.expose_secret().as_bytes().to_vec(),
+                settings.public()?,
+            )));
+        }
+
+        #[cfg(feature = "secrets-openbao")]
+        if let Some(bao) = &settings.openbao {
+            let secrets = crate::user_tools::openbao_store(bao)?;
+            announce("OpenBao (secrets.store openbao)");
+            return Ok(Some(orch_app::DeviceSettings::new(
+                Arc::new(orch_app::SealedByStore(secrets)),
+                settings.address_key.expose_secret().as_bytes().to_vec(),
+                settings.public()?,
+            )));
+        }
+
+        // not a path a valid file takes: `push` needs `secrets`, and a store this build lacks was refused
+        // when the file was read
+        Err(crate::config::ConfigError::Invalid {
+            var: "push",
+            reason: "the addresses have nowhere to be sealed: the secrets section is absent or its store is not in this build"
+                .to_owned(),
+        }
+        .into())
+    }
+
+    /// Says once, at startup, that devices can be registered: never a key, an address or a URL.
+    #[cfg(any(feature = "secrets-pg", feature = "secrets-openbao"))]
+    fn announce(sealed_in: &str) {
+        tracing::info!(
+            channels = "webpush, unifiedpush",
+            "people may register push devices (push); the addresses are sealed in {sealed_in}"
+        );
+    }
+}
+
+#[cfg(feature = "push-webpush")]
+pub use enabled::{PushSettings, build_for_role};
+
+/// A build without the Cargo feature `push-webpush`: the section is refused when the file is read, so
+/// this type has no value and nothing is built.
+#[cfg(not(feature = "push-webpush"))]
+#[derive(Debug, Clone)]
+pub enum PushSettings {}
+
+#[cfg(not(feature = "push-webpush"))]
+impl PushSettings {
+    /// `None` without `push`; with it, the words for the operator.
+    ///
+    /// # Errors
+    /// The words for the operator, naming the key.
+    pub fn from_file(valid: &orch_config::Validated) -> Result<Option<Self>, String> {
+        if valid.config.push.is_some() {
+            return Err(
+                "push: needs the Cargo feature \"push-webpush\", which this build does not have (ADR 0077)"
+                    .to_owned(),
+            );
+        }
+        Ok(None)
+    }
+}

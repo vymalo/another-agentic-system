@@ -1,0 +1,51 @@
+# The orchestrator's configuration file: push
+
+This page is part of [The orchestrator's configuration file](../config.md).
+
+## Every key (continued)
+
+### `push`
+
+*Built 2026-12-12 ([ADR 0077](../../architecture/09-architecture-decisions.md), slice N3b of [#384](https://github.com/vymalo/another-agentic-system/issues/384)).* The push devices of the people. The section is optional. **Without it no device can be registered.** The procedures of the devices then answer 404 `notifications_disabled`, and `getConfig` has no `notifications` member.
+
+A device's address is a capability to push to that device. It is an endpoint, a token or a topic, with the Web Push keys. The orchestrator **seals it in the store that [`secrets`](every-key-continued-2.md) names** and keeps only a keyed digest of it beside the device. The digest tells that an address is registered already. The notification store never sees an address. The section needs `secrets`. A process that serves routes (`all`, `control-plane`) builds the vault. A `worker` builds nothing for it.
+
+The section needs the Cargo feature `push-webpush`, which is **off by default**. A build without it refuses the section when the file is read (exit 78) and never ignores it.
+
+| Key | Type, default | When |
+|---|---|---|
+| `push.addressKey` | **secret**. The key the digest of a device's address is made with (HMAC-SHA-256), at least 32 bytes. It is not the key of another purpose: `threadTools.secret`, `sharing.secret` and `person.subjectKey` are refused here. **Changing it makes every registered device new**, so the people register their devices again | now |
+| `push.webPush` | The Web Push channel (RFC 8030, 8291, 8292). It serves the browsers and the UnifiedPush distributors. The only channel today, and so required | now |
+| `push.webPush.vapidPrivateKey` | **secret**. The VAPID private key: the 32 octets of a P-256 private scalar as base64url without padding, as `npx web-push generate-vapid-keys` prints it. The public half is derived from it and served to the web | now |
+| `push.webPush.subject` | The contact of RFC 8292 section 2.1: a `mailto:` or an `https:` URI of at most 256 characters, none a control character or a double quote | now |
+
+`push.addressKey` and `push.webPush.vapidPrivateKey` are two more of the secrets of the contract, which `the_secrets_are_the_twenty_seven_the_contract_names` in `crates/config/tests/schema.rs` lists. A secret that does not resolve stops the process at startup. So does one that is not a key. The error names the key and never its text. Changing the VAPID key makes every browser subscription refuse the next push, so the web subscribes again.
+
+Not built yet: the ntfy and APNs channels (`push.ntfy`, `push.apns`), and the dispatcher that sends.
+
+```yaml
+secrets:
+  store: pg
+  pg:
+    keys: [{ id: k1, key: { file: /run/secrets/user-secrets-key } }]
+    current: k1
+push:
+  addressKey: { file: /run/secrets/push-address-key }
+  webPush:
+    vapidPrivateKey: { file: /run/secrets/push-vapid-key }
+    subject: mailto:operator@example.com
+```
+
+#### The procedures
+
+The devices are served as [CrateStack procedures](../chat-rpc.md), not as REST ([ADR 0133](../../architecture/09-architecture-decisions.md)). The REST paths below are the handlers behind them. Each needs `thread.read`. The full contract is [`notifications-v1.md`](../notifications-v1.md).
+
+| Procedure | Handler | Does |
+|---|---|---|
+| `listMyDevices` | `GET /api/me/devices` | Lists the caller's devices, oldest first. Never an address |
+| `registerDevice` | `POST /api/me/devices` | Takes the channel, the platform, a label and the subscription. Answers `{id}`. The same address again is the same device |
+| `deleteDevice` | `DELETE /api/me/devices/{deviceId}` | Erases the sealed address, then the device. A device of another person is a 404 |
+
+The refusals have these codes: `notifications_disabled` (404), `too_many_devices` (409, the eleventh), `invalid_endpoint` and `channel_unavailable` (422), and `notifications_unavailable` (503). An endpoint must be `https` and pass the egress guard of [ADR 0046](../../architecture/09-architecture-decisions.md), which refuses a private address.
+
+`getConfig` gains `notifications: {channels, vapidPublicKey}` when the section is set. The web gives `vapidPublicKey` to `PushManager.subscribe` as the `applicationServerKey`.

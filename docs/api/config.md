@@ -215,6 +215,7 @@ These sections are on pages of their own:
 - [sharing](config/sharing.md)
 - [person](config/person.md)
 - [links](config/links.md)
+- [push](config/push.md)
 - [account](config/account.md)
 - [toolServers](config/toolservers.md)
 - [The edge's stamp](config/the-edge-s-stamp.md)

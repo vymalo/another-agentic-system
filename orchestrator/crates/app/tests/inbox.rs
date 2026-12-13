@@ -1251,8 +1251,8 @@ impl orch_ports::NotificationStore for RacyStore {
         ) -> Result<orch_ports::Device, orch_ports::NotificationStoreError>;
         remove_device(owner: &orch_core::UserId, id: orch_ports::DeviceId)
             -> Result<(), orch_ports::NotificationStoreError>;
-        device_address(owner: &orch_core::UserId, id: orch_ports::DeviceId)
-            -> Result<(orch_ports::Device, orch_ports::DeviceAddress), orch_ports::NotificationStoreError>;
+        get_device(owner: &orch_core::UserId, id: orch_ports::DeviceId)
+            -> Result<orch_ports::Device, orch_ports::NotificationStoreError>;
         mark_device_pushed(
             owner: &orch_core::UserId,
             id: orch_ports::DeviceId,

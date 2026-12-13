@@ -911,15 +911,15 @@ macro_rules! team_binding_store_conformance {
 macro_rules! notification_store_conformance {
     ($make:path) => {
         $crate::notification_store_conformance!(@cases $make;
-            a_device_registers_and_its_address_is_for_the_dispatcher
-            the_same_address_is_the_same_device
+            a_device_registers_and_is_read_without_an_address
+            the_same_digest_is_the_same_device
             a_person_never_reads_or_changes_anothers_device
             at_most_ten_devices_per_person
             concurrent_registrations_never_pass_the_limit
-            concurrent_registrations_of_one_address_make_one_device
+            concurrent_registrations_of_one_digest_make_one_device
             devices_list_oldest_first
             a_device_is_renamed_rotated_marked_and_removed
-            nothing_printed_holds_an_address_or_a_key
+            nothing_printed_holds_the_digest_or_the_person
             settings_default_round_trip_and_are_the_persons_own
             a_thread_level_inherits_until_set
             a_notification_reads_back_for_its_owner_only

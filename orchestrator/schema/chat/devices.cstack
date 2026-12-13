@@ -1,0 +1,77 @@
+part of "../chat.cstack"
+
+// A person's own push devices (ADR 0077, `docs/api/notifications-v1.md`). Served as procedures, not as REST (ADR 0133).
+// A device's address (an endpoint, a token, a topic, the Web Push keys) is a capability to push to the device: it is
+// sealed by the application, and no answer of any procedure carries it. A deployment that sends no push answers each
+// procedure 404 `notifications_disabled`.
+
+enum DeviceChannel {
+  webpush
+  unifiedpush
+  ntfy
+  apns
+}
+
+enum DevicePlatform {
+  web
+  android
+  ios
+  desktop
+}
+
+/// The two keys of a Web Push subscription, base64url, as `PushSubscription.toJSON()` gives them.
+type WebPushKeys {
+  p256dh String
+  auth String
+}
+
+/// A Web Push subscription as the browser gives it. The `endpoint` must be `https` and pass the egress guard (no
+/// private address), else 422 `invalid_endpoint`.
+type WebPushSubscription {
+  endpoint String
+  keys WebPushKeys
+}
+
+/// `subscription` is required for `webpush` and `unifiedpush`. `token` is for `apns`. This build takes the Web
+/// Push channels only: any other is 422 `channel_unavailable`. `label` is 1 to 80 characters. The same address
+/// again, by the same person, is the same device: its label and keys are updated and its id is kept.
+type RegisterDeviceRequest {
+  channel DeviceChannel
+  platform DevicePlatform
+  label String
+  subscription WebPushSubscription?
+  token String?
+}
+
+type RegisteredDevice {
+  id String
+}
+
+/// What a person sees of a device: never an endpoint, a key, a token or a topic. `createdAt` and `lastPushAt` are RFC
+/// 3339 text.
+type DeviceView {
+  id String
+  channel DeviceChannel
+  platform DevicePlatform
+  label String
+  createdAt String
+  lastPushAt String?
+}
+
+type MyDevices {
+  devices DeviceView[]
+}
+
+// GET /api/me/devices. Oldest first. The permission `thread.read`. 404 `notifications_disabled`.
+procedure listMyDevices(): MyDevices
+  @allow(auth() != null)
+
+// POST /api/me/devices (201 {id}). The permission `thread.read`. 404 `notifications_disabled`, 409 `too_many_devices`
+// (the eleventh), 422 `invalid_endpoint` or `channel_unavailable`, 503 `notifications_unavailable`.
+mutation procedure registerDevice(body: RegisterDeviceRequest): RegisteredDevice
+  @allow(auth() != null)
+
+// DELETE /api/me/devices/{deviceId} (204): consent withdrawn for that device, and its sealed address erased. A
+// device of another person is a 404, whoever asks.
+mutation procedure deleteDevice(deviceId: String): NoContent
+  @allow(auth() != null)

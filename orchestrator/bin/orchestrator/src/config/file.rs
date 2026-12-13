@@ -1658,6 +1658,7 @@ fn project(
         // People's own MCP servers (ADR 0046): the egress policy and the keys, only when enabled.
         user_tools: UserToolsSettings::from_file(valid).map_err(document)?,
         links: crate::links::LinksSettings::from_file(valid).map_err(document)?,
+        push: crate::push::PushSettings::from_file(valid).map_err(document)?,
         account_erase: account_erase_settings(valid).map_err(document)?,
         provisioner: crate::provisioner::ProvisionerSettings::from_file(valid),
         #[cfg(feature = "provisioner-dac-plane")]
@@ -5544,6 +5545,98 @@ links:
                     .iter()
                     .any(|l| l.starts_with("links.github.clientSecret: ")
                         || l.starts_with("secrets.pg.keys[0].key: ")),
+                "{errors:?}"
+            );
+        }
+    }
+
+    /// `push` (ADR 0077) as the service reads it: off without the section, and then the key of the digests,
+    /// the VAPID identity and the keys of `secrets` that seal the addresses. A build without the Cargo
+    /// feature `push-webpush` refuses the section.
+    mod push {
+        use super::*;
+
+        const KEY: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+        const ADDRESS_KEY: &str = "test-only-address-key-0123456789abcdef";
+        /// Made up and test-only: 32 octets as base64url.
+        const VAPID: &str = "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA";
+
+        const SECTION: &str = "\
+secrets:
+  store: pg
+  pg:
+    keys:
+      - { id: k1, key: { env: LK1 } }
+    current: k1
+push:
+  addressKey: { env: PUSH_ADDRESS_KEY }
+  webPush:
+    vapidPrivateKey: { env: PUSH_VAPID_KEY }
+    subject: mailto:ops@example.test
+";
+
+        fn pairs<'a>() -> Vec<(&'a str, &'a str)> {
+            let mut pairs = base();
+            pairs.extend([
+                ("LK1", KEY),
+                ("PUSH_ADDRESS_KEY", ADDRESS_KEY),
+                ("PUSH_VAPID_KEY", VAPID),
+            ]);
+            pairs
+        }
+
+        fn load(section: &str) -> Result<Loaded, ConfigError> {
+            load_file_only(&pairs(), &format!("{FILE}{section}"))
+        }
+
+        #[test]
+        fn a_file_without_the_section_sends_no_push() {
+            assert!(load("").unwrap().config.push.is_none());
+        }
+
+        #[cfg(all(feature = "push-webpush", feature = "secrets-pg"))]
+        #[test]
+        fn the_section_becomes_the_settings_of_the_vault_and_nothing_is_printed() {
+            let loaded = load(SECTION).unwrap();
+            assert!(loaded.config.push.is_some());
+            let shown = format!("{:?} {:?}", loaded.config, loaded.merged);
+            assert!(!shown.contains(ADDRESS_KEY), "{shown}");
+            assert!(!shown.contains(VAPID), "{shown}");
+            assert!(!shown.contains(KEY), "{shown}");
+        }
+
+        // the section's secrets are in `secrets.store: pg`: a build without that store refuses the file for it first
+        #[cfg(all(not(feature = "push-webpush"), feature = "secrets-pg"))]
+        #[test]
+        fn a_build_without_the_feature_refuses_the_section() {
+            let errors = lines(load(SECTION));
+            assert!(
+                errors
+                    .iter()
+                    .any(|l| l.starts_with("push: needs the Cargo feature \"push-webpush\"")),
+                "{errors:?}"
+            );
+        }
+
+        #[cfg(feature = "push-webpush")]
+        #[test]
+        fn it_needs_the_secrets_section_and_keys_that_resolve() {
+            let without = SECTION.split("push:").nth(1).unwrap();
+            let errors = lines(load(&format!("push:{without}")));
+            assert_eq!(
+                errors,
+                [
+                    "push: needs the secrets section: the addresses of the devices are kept sealed there"
+                ]
+            );
+            let errors = lines(load_file_only(
+                &base(),
+                &format!("{FILE}{}", SECTION.replace("PUSH_VAPID_KEY", "NOT_SET")),
+            ));
+            assert!(
+                errors
+                    .iter()
+                    .any(|l| l.starts_with("push.webPush.vapidPrivateKey: ")),
                 "{errors:?}"
             );
         }

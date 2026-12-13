@@ -725,6 +725,19 @@ pub(crate) struct PublicConfigView<'a> {
     /// Whether people's own tool servers are on (ADR 0046): the routes are a 404 when they are not.
     #[serde(rename = "userToolServers")]
     user_tool_servers: UserToolServersCapability,
+    /// What the web needs to subscribe to push (ADR 0077): the channels and the VAPID public key. Absent when
+    /// the deployment sends no push.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    notifications: Option<NotificationsView<'a>>,
+}
+
+/// `notifications` of `GET /api/config`: never a secret, the public key of the VAPID pair.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NotificationsView<'a> {
+    channels: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    vapid_public_key: Option<&'a str>,
 }
 
 /// `userToolServers` of `GET /api/config`: always present, and `enabled` is what the routes do.
@@ -744,6 +757,13 @@ pub(crate) async fn public_config<P: Ports>(
         user_tool_servers: UserToolServersCapability {
             enabled: state.app.user_tool_servers_enabled(),
         },
+        notifications: state
+            .app
+            .notifications_public()
+            .map(|public| NotificationsView {
+                channels: public.channels.iter().map(|c| c.as_str()).collect(),
+                vapid_public_key: public.vapid_public_key.as_deref(),
+            }),
     };
     Json(serde_json::to_value(view).unwrap_or(serde_json::Value::Null))
 }
