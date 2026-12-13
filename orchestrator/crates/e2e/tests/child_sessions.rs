@@ -94,8 +94,8 @@ async fn world_with_events(backend: Backend, events: bool) -> World {
                 child_session_events: events,
                 ..FakeAgentOptions::default()
             },
-            // a process that dies leaves its claim to lapse
-            lapsing_leases: true,
+            // the lease is long: a worker that is alive keeps its row, however long the machine
+            // stalls. A test that kills a process lapses its claims by hand (`World::lapse_leases`).
             ..Setup::default()
         },
     )
@@ -366,7 +366,7 @@ async fn news_that_breaks_the_contract_creates_nothing(backend: Backend) {
 
 async fn a_card_that_drops_the_uri_makes_the_follow_fail(backend: Backend) {
     let world = world_with_events(backend, false).await;
-    let first = world.instance("orch-1").await;
+    let mut first = world.instance("orch-1").await;
     let chat = world.chat(&first);
     let id = chat
         .create_thread("plain", "child-sessions planner gate", None)
@@ -379,7 +379,8 @@ async fn a_card_that_drops_the_uri_makes_the_follow_fail(backend: Backend) {
     })
     .await;
     // the process dies; the agent redeploys without the extension; another process follows on
-    first.kill();
+    first.crash().await;
+    world.lapse_leases("orch-1").await;
     world.plain.set_child_sessions(None);
     let second = world.instance("orch-2").await;
     let chat = world.chat(&second);
@@ -394,7 +395,7 @@ async fn a_card_that_drops_the_uri_makes_the_follow_fail(backend: Backend) {
 
 async fn a_restart_while_a_round_runs_leaves_no_duplicates(backend: Backend) {
     let world = world_with_events(backend, false).await;
-    let first = world.instance("orch-1").await;
+    let mut first = world.instance("orch-1").await;
     let chat = world.chat(&first);
     let id = chat
         .create_thread("plain", "child-sessions planner gate", None)
@@ -406,7 +407,8 @@ async fn a_restart_while_a_round_runs_leaves_no_duplicates(backend: Backend) {
         (world.plain.rpc_count("subscribe_to_task") >= 1).then_some(())
     })
     .await;
-    first.kill();
+    first.crash().await;
+    world.lapse_leases("orch-1").await;
     let second = world.instance("orch-2").await;
     let chat = world.chat(&second);
     // the new process takes the row over when the lease lapses, and follows the same task

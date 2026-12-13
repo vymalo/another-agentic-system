@@ -101,17 +101,22 @@ async fn worlds() -> Vec<(&'static str, LocalWorld)> {
 #[tokio::test]
 async fn finished_runs_of_every_kind_go_and_an_open_run_stays() {
     for (backend, world) in worlds().await {
-        let instance = world.instance(LocalWorld::options("sweeper")).await;
-        let client = &instance.client;
-        let echoed = start(client, echo_endpoint(), "hello", "m-echo", true).await;
+        // The finished runs are made by a process that is stopped first: a stream shows a run's
+        // end when its step commits, the worker releases the lease a moment later, and a sweep
+        // that met the row in that moment would skip it (`SKIP LOCKED`).
+        let writer = world.instance(LocalWorld::options("writer")).await;
+        let echoed = start(&writer.client, echo_endpoint(), "hello", "m-echo", true).await;
         let scripted = start(
-            client,
+            &writer.client,
             scripted_endpoint("scripted"),
             "echo hi",
             "m-scr",
             true,
         )
         .await;
+        writer.shutdown().await.unwrap();
+        let instance = world.instance(LocalWorld::options("sweeper")).await;
+        let client = &instance.client;
         let open = start(
             client,
             scripted_endpoint("scripted"),
@@ -183,11 +188,15 @@ async fn forever_removes_nothing() {
 #[tokio::test]
 async fn two_sweeps_at_once_remove_each_run_once() {
     for (backend, world) in worlds().await {
-        let first = world.instance(LocalWorld::options("first")).await;
-        let second = world.instance(LocalWorld::options("second")).await;
+        // The runs are made by a process that is stopped before the sweeps start. A stream shows a
+        // run's end when the step commits, and the worker releases its lease a moment later; that
+        // release locks the row, and the sweep skips a locked row (`SKIP LOCKED`), so a sweep that
+        // began in that moment left the run to the next pass and the two together removed five.
+        // `shutdown` returns once every step has committed and released.
+        let writer = world.instance(LocalWorld::options("writer")).await;
         for i in 0..6 {
             start(
-                &first.client,
+                &writer.client,
                 echo_endpoint(),
                 "hello",
                 &format!("m-{i}"),
@@ -195,6 +204,9 @@ async fn two_sweeps_at_once_remove_each_run_once() {
             )
             .await;
         }
+        writer.shutdown().await.unwrap();
+        let first = world.instance(LocalWorld::options("first")).await;
+        let second = world.instance(LocalWorld::options("second")).await;
         let later = Timestamp::now() + jiff::SignedDuration::from_hours(24 * 60);
         let a = JournalSweep::new(Arc::clone(&first.agents), Some(30), DAY);
         let b = JournalSweep::new(Arc::clone(&second.agents), Some(30), DAY);
