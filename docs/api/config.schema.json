@@ -279,6 +279,10 @@
           "$ref": "#/$defs/AuthBrowser",
           "description": "How the web signs a person in by itself (ADR 0054): its public client of the issuer, served at `GET /api/public/auth` so that the web needs no configuration of its own. Absent (the default), that route is a 404 and the web keeps the edge's cookie. Needs a mode that reads tokens and `dpop`, since the web's tokens are bound to its key."
         },
+        "defaultLimits": {
+          "$ref": "#/$defs/AuthDefaultLimits",
+          "description": "The limits of every role that declares no `limits` block of its own (issue #282): a conservative set an operator turns on with one section and changes by key. Absent (the default): such a role enforces nothing, as before. Present, even as `{}`: each of its roles is held to these limits, a key left out taking the default of [`AuthDefaultLimits`]. A role that declares its own `limits` block is not touched by this section."
+        },
         "defaultRole": {
           "description": "The role of a person none of whose roles is one of `roles`: a valid token whose roles claim holds none that is defined here, or no roles claim at all, and every request of the proxy header, which carries none. It must be one of `roles`. Written `null`, nobody gets a role by default: such a person is refused (403) by everything but `GET /api/me`. Absent, it is `user` when `roles` is absent too (so that a deployment that configures nothing is as it was), and `null` when `roles` is given (a deployment that defines its roles names the default, or has none).",
           "minLength": 1,
@@ -343,6 +347,40 @@
       "required": [
         "clientId"
       ],
+      "type": "object"
+    },
+    "AuthDefaultLimits": {
+      "additionalProperties": false,
+      "description": "The conservative limits `auth.defaultLimits` gives a role with no `limits` block of its own (issue #282). They are the same limits as [`AuthLimits`], enforced the same way and refused with the same problem codes; only the defaults differ: a key left out here is a number, not \"no limit\". The section as a whole is off until it is written.",
+      "properties": {
+        "admissionWaitSecs": {
+          "description": "Seconds a run waits for a slot before it parks. Absent: [`DEFAULT_ADMISSION_WAIT_SECS`].",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "messagesPerMinute": {
+          "default": 20,
+          "description": "The person's messages in the last minute. Default 20.",
+          "format": "uint32",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "runsAtOnce": {
+          "default": 2,
+          "description": "The person's jobs that have not finished. Default 2.",
+          "format": "uint32",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "tokensPerPeriod": {
+          "default": 2000000,
+          "description": "The person's tokens in the UTC calendar month, from the usage ledger. Default 2000000.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
       "type": "object"
     },
     "AuthDpop": {

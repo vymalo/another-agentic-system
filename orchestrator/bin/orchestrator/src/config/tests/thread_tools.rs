@@ -290,3 +290,91 @@ fn a_role_that_declares_limits_admits_its_people_and_one_without_enforces_nothin
         None
     );
 }
+
+/// Issue #282: `auth.defaultLimits` holds a role with no `limits` block to the conservative limits,
+/// a role with its own block keeps it, and the built-in roles are held to them too. Without the
+/// section nothing is enforced.
+#[test]
+fn default_limits_hold_the_roles_that_declare_none() {
+    use std::collections::BTreeMap;
+
+    use orch_app::AdmissionLimit;
+    use orch_core::UserId;
+    use orch_ports::{Principal, Role};
+
+    let role = |limits| orch_config::AuthRole {
+        permissions: vec![orch_config::AuthPermission::AgentInvoke],
+        scope: None,
+        agents: None,
+        max_tier: None,
+        limits,
+    };
+    let roles = BTreeMap::from([
+        ("plain".to_owned(), role(None)),
+        (
+            "own".to_owned(),
+            role(Some(orch_config::AuthLimits {
+                runs_at_once: 9,
+                ..orch_config::AuthLimits::default()
+            })),
+        ),
+    ]);
+    let who = |role: &str| Principal {
+        edge_client: None,
+        user: UserId::new("p@x.io"),
+        email: None,
+        name: None,
+        roles: std::collections::BTreeSet::from([Role::new(role)]),
+        expires_at: None,
+        client_id: None,
+        subject: None,
+    };
+
+    // The section absent: nothing is enforced, as before.
+    let off = policy_of(&orch_config::Auth {
+        roles: Some(roles.clone()),
+        ..orch_config::Auth::default()
+    });
+    let plain = off.access(&who("plain"));
+    assert_eq!(plain.admission(), None);
+    assert_eq!(plain.messages_per_minute(), None);
+    assert_eq!(plain.tokens_per_period(), None);
+
+    // The section present, empty: the conservative defaults.
+    let on = policy_of(&orch_config::Auth {
+        roles: Some(roles),
+        default_limits: Some(orch_config::AuthDefaultLimits::default()),
+        ..orch_config::Auth::default()
+    });
+    let plain = on.access(&who("plain"));
+    assert_eq!(
+        plain.admission(),
+        Some(AdmissionLimit {
+            runs_at_once: orch_config::DEFAULT_LIMITS_RUNS_AT_ONCE,
+            wait: Duration::from_secs(orch_config::DEFAULT_ADMISSION_WAIT_SECS),
+        })
+    );
+    assert_eq!(
+        plain.messages_per_minute(),
+        Some(orch_config::DEFAULT_LIMITS_MESSAGES_PER_MINUTE)
+    );
+    assert_eq!(
+        plain.tokens_per_period(),
+        Some(orch_config::DEFAULT_LIMITS_TOKENS_PER_PERIOD)
+    );
+    // A role with its own block keeps it, whole: no message or token limit comes from the section.
+    let own = on.access(&who("own"));
+    assert_eq!(own.admission().map(|a| a.runs_at_once), Some(9));
+    assert_eq!(own.messages_per_minute(), None);
+    assert_eq!(own.tokens_per_period(), None);
+
+    // The built-in roles, when the file defines none.
+    let built_in = policy_of(&orch_config::Auth {
+        default_limits: Some(orch_config::AuthDefaultLimits {
+            messages_per_minute: 5,
+            ..orch_config::AuthDefaultLimits::default()
+        }),
+        ..orch_config::Auth::default()
+    });
+    assert_eq!(built_in.access(&who("user")).messages_per_minute(), Some(5));
+}
