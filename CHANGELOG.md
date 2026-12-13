@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.41.0](https://github.com/vymalo/another-agentic-system/compare/v0.40.0...v0.41.0) (2026-12-13)
+
+
+### Features
+
+* **orchestrator:** a person's own cloud agents: create, list, edit, delete and the offer ([#1026](https://github.com/vymalo/another-agentic-system/issues/1026)) ([df24563](https://github.com/vymalo/another-agentic-system/commit/df245632bdd3e993e446f92227bc4ccb9873b740))
+* **orchestrator:** a person's push devices, sealed by the app (sys[#384](https://github.com/vymalo/another-agentic-system/issues/384), slice N3b) ([#1027](https://github.com/vymalo/another-agentic-system/issues/1027)) ([173cc84](https://github.com/vymalo/another-agentic-system/commit/173cc840a4c5f1146f98aeb330a9e2fc8136ec83))
+* **orchestrator:** ApiKeyCreate, a trusted component that issues an API key ([#430](https://github.com/vymalo/another-agentic-system/issues/430)) ([#1028](https://github.com/vymalo/another-agentic-system/issues/1028)) ([db40487](https://github.com/vymalo/another-agentic-system/commit/db4048783a6c1800fc4b832453345a62606dcaba))
+* **orchestrator:** auth.defaultLimits, conservative per-person limits off by default (sys[#282](https://github.com/vymalo/another-agentic-system/issues/282)) ([#1030](https://github.com/vymalo/another-agentic-system/issues/1030)) ([7a71bae](https://github.com/vymalo/another-agentic-system/commit/7a71bae33bbbe080aed6dfcbcf7d120b81bf6e19))
+* **orchestrator:** erase a person's own account, served as a procedure (sys[#294](https://github.com/vymalo/another-agentic-system/issues/294)) ([#1021](https://github.com/vymalo/another-agentic-system/issues/1021)) ([02fe79a](https://github.com/vymalo/another-agentic-system/commit/02fe79ab4165a6678a4ef2dfd71fa479c835d519))
+* **orchestrator:** link a person's GitHub account, served as procedures (sys[#279](https://github.com/vymalo/another-agentic-system/issues/279), slice 3b) ([#1018](https://github.com/vymalo/another-agentic-system/issues/1018)) ([928c6ae](https://github.com/vymalo/another-agentic-system/commit/928c6aeaba36889ff40ef95e75285607bb5bffa9))
+* **orchestrator:** the owner approves or refuses a team's hand-off ([#377](https://github.com/vymalo/another-agentic-system/issues/377) T2) ([#1025](https://github.com/vymalo/another-agentic-system/issues/1025)) ([d1ef257](https://github.com/vymalo/another-agentic-system/commit/d1ef25779bd37a7768fc5b32219296565f5e7c7f))
+* **orchestrator:** usage reports carry the size of the tool list ([#1017](https://github.com/vymalo/another-agentic-system/issues/1017)) ([6e5566a](https://github.com/vymalo/another-agentic-system/commit/6e5566abbd89bbf15d99f01f4672e7e1d297cb7d))
+* **provisioner-platform:** a person's own cloud agents on the platform, and the chart value ([#1024](https://github.com/vymalo/another-agentic-system/issues/1024)) ([cfcec26](https://github.com/vymalo/another-agentic-system/commit/cfcec264f42cd7fc512b500ce6b2787cbd3bfbf2))
+* **web:** a dialog to delete my account, and its end-to-end scenario (sys[#294](https://github.com/vymalo/another-agentic-system/issues/294)) ([#1022](https://github.com/vymalo/another-agentic-system/issues/1022)) ([f40003f](https://github.com/vymalo/another-agentic-system/commit/f40003f1ba312dc31d2742a069df6eb260e5b0a0))
+
+
+### Tests
+
+* **web:** the account dialog's contrast is read once its animations end ([#1029](https://github.com/vymalo/another-agentic-system/issues/1029)) ([0353ef8](https://github.com/vymalo/another-agentic-system/commit/0353ef8922222c226de58b5081f763e9c8194769))
+
+
+### Build System
+
+* **orchestrator:** bump the engine pin to adam-rs 94589229 (the engine-process profile) ([#1020](https://github.com/vymalo/another-agentic-system/issues/1020)) ([86b2a34](https://github.com/vymalo/another-agentic-system/commit/86b2a3443e64f7bb3e298618043eb2f57b489cf1))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-02fe79a ([a178bcf](https://github.com/vymalo/another-agentic-system/commit/a178bcf31c0d4fa93490d5c4369077ec0acb04d7))
+* **deploy:** bump orchestrator to sha-173cc84 ([5ebc288](https://github.com/vymalo/another-agentic-system/commit/5ebc288aba0bcf0d7c896b753fee9195a42b300e))
+* **deploy:** bump orchestrator to sha-cfcec26 ([2e03229](https://github.com/vymalo/another-agentic-system/commit/2e03229f42cbaba9940dc9b09c21f089f9d0d254))
+* **deploy:** bump orchestrator to sha-f40003f ([888d20b](https://github.com/vymalo/another-agentic-system/commit/888d20bf2ff77d569384146fe003d8130c1ba753))
+* **deploy:** bump web to sha-02fe79a ([e16e318](https://github.com/vymalo/another-agentic-system/commit/e16e318e1cf34aa9b5bb5522876764d224fc0045))
+* **deploy:** bump web to sha-928c6ae ([99f04e0](https://github.com/vymalo/another-agentic-system/commit/99f04e0a716d3f3510a5d4660cae66078019a558))
+* **deploy:** bump web to sha-d1ef257 ([faef5c0](https://github.com/vymalo/another-agentic-system/commit/faef5c0473274c1512ac77598ff18d8ae16678c1))
+* **deploy:** bump web to sha-db40487 ([157aa74](https://github.com/vymalo/another-agentic-system/commit/157aa749bb17dbc19a4256dd5cd7f3f2f34e1c5f))
+* **deploy:** bump web to sha-f40003f ([1ff49b0](https://github.com/vymalo/another-agentic-system/commit/1ff49b0f8523a33edd0934298d3ff045459e8c2f))
+
 ## [0.40.0](https://github.com/vymalo/another-agentic-system/compare/v0.39.0...v0.40.0) (2026-12-12)
 
 
