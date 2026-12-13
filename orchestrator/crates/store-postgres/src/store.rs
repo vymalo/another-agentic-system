@@ -100,6 +100,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0060_cloud_agents.sql",
         "0061_api_keys.sql",
         "0062_signup_invitations.sql",
+        "0063_notification_presence.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -1272,7 +1273,7 @@ macro_rules! outbox_due {
 /// does (ADR 0026, ADR 0035).
 macro_rules! outbox_thread_rule {
     () => {
-        "(o.kind IN ('cancel', 'verify', 'ask', 'title', 'description', 'suggestions') OR NOT EXISTS ( \
+        "(o.kind IN ('cancel', 'verify', 'ask', 'title', 'description', 'suggestions', 'notify') OR NOT EXISTS ( \
             SELECT 1 FROM outbox p \
             WHERE p.thread_id = o.thread_id AND p.kind = o.kind \
               AND p.ord < o.ord AND p.status IN ('pending', 'inflight')))"
@@ -2782,6 +2783,75 @@ impl ThreadStore for PgStore {
         Ok(true)
     }
 
+    async fn enqueue_outbox(
+        &self,
+        thread: ThreadId,
+        rows: Vec<NewOutbox>,
+        now: Timestamp,
+    ) -> Result<u32, StoreError> {
+        let mut tx = self.begin_commit().await?;
+        // the row's thread must be there, and stays while the rows go in
+        let held = query("SELECT 1 FROM threads WHERE id = $1 FOR KEY SHARE")
+            .bind(thread.0)
+            .fetch_optional(&mut *tx)
+            .await;
+        match held {
+            Ok(Some(_)) => {}
+            Ok(None) => {
+                rollback(tx).await;
+                return Err(StoreError::NotFound);
+            }
+            Err(e) => {
+                rollback(tx).await;
+                return Err(store_err(e));
+            }
+        }
+        let mut written = 0_u64;
+        for row in rows {
+            let payload = match serde_json::to_value(&row.payload) {
+                Ok(payload) => payload,
+                Err(e) => {
+                    rollback(tx).await;
+                    return Err(StoreError::corrupt_with("cannot serialise", e));
+                }
+            };
+            let kind = match enum_str(&row.payload.kind()) {
+                Ok(kind) => kind,
+                Err(e) => {
+                    rollback(tx).await;
+                    return Err(e);
+                }
+            };
+            let inserted = query(
+                "INSERT INTO outbox (id, thread_id, kind, payload, status, next_attempt_at, \
+                 created_at, updated_at) VALUES ($1, $2, $3, $4, 'pending', $5, $5, $5) \
+                 ON CONFLICT (id) DO NOTHING",
+            )
+            .bind(row.id.0)
+            .bind(thread.0)
+            .bind(kind)
+            .bind(payload)
+            .bind(to_db(now))
+            .execute(&mut *tx)
+            .await;
+            match inserted {
+                Ok(done) => written += done.rows_affected(),
+                Err(e) => {
+                    rollback(tx).await;
+                    return Err(store_err(e));
+                }
+            }
+        }
+        if written > 0
+            && let Err(e) = notify_outbox(&mut *tx).await
+        {
+            rollback(tx).await;
+            return Err(e);
+        }
+        tx.commit().await.map_err(store_err)?;
+        Ok(u32::try_from(written).unwrap_or(u32::MAX))
+    }
+
     async fn skip_unsent_delegates(
         &self,
         thread: ThreadId,
@@ -3161,7 +3231,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 62);
+        assert_eq!(migrator.migrations().len(), 63);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and

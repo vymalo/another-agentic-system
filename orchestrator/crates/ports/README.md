@@ -79,7 +79,8 @@ counts and no word of the thread. `MemoryNotificationStore` and `MemoryPushSende
 `notification_store_conformance!` and `push_sender_conformance!` are the testkits; `tests/notification_kit_catches.rs`
 shows each case failing on a fake that breaks its rule. `NotificationStore` is a supertrait of `ThreadStore` (slice N3):
 `MemoryStore` holds a `MemoryNotificationStore` and delegates to it, and the Postgres and SQLite stores implement it.
-A new implementer of `ThreadStore` must implement it too. The device procedures are in `orch-app` and `orch-api`; the dispatcher comes in a later slice.
+Presence (slice N3c): `renew_presence`, `clear_presence` and `is_present` keep the lease of a device on a thread (`PRESENCE_LEASE` 45 s, `PRESENCE_RENEW` 20 s) in the store. A stream and the dispatcher may then be on different replicas. A device that is not the owner's is `NotFound` and writes nothing. `OutboxKind::Notify` and `OutboxPayload::Notify` (two ids) are the row of one push. `ThreadStore::enqueue_outbox` writes rows without touching the thread.
+A new implementer of `ThreadStore` must implement it too. The device procedures are in `orch-app` and `orch-api`, and the dispatcher is in `orch-app`.
 
 **Account links (ADR 0064, slice B1b-1).** `AccountLinks` keeps who linked which external account. It holds no secret.
 Its calls are `get`, `put`, `mark_needs_relink` and `remove`. `put` links an account to a person and replaces the link they had

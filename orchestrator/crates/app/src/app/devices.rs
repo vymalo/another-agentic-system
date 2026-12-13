@@ -36,7 +36,7 @@ use orch_core::{Classify, ErrorClass, UserId};
 use orch_ports::{
     AddressDigest, BadValue, Channel, Clock, Device, DeviceAddress, DeviceId, DeviceKeys,
     DeviceLabel, EgressPolicy, IdGen, NewDevice, NotificationStore, NotificationStoreError,
-    Platform, Ports, SecretError, SecretServer, SecretStore,
+    Platform, Ports, Push, PushError, PushSender, SecretError, SecretServer, SecretStore,
 };
 use secrecy::{ExposeSecret, SecretSlice};
 use sha2::Sha256;
@@ -88,6 +88,39 @@ pub trait AddressVault: Send + Sync + 'static {
 
     /// Erases the address of device `id` of `owner`. Idempotent.
     fn erase<'a>(&'a self, owner: &'a UserId, id: DeviceId) -> Boxed<'a, Result<(), VaultError>>;
+}
+
+/// How the dispatcher hands a push to a channel's service: [`PushSender`], object safe, so that the
+/// application does not carry the adapter's type. Every [`Delivering`] is one.
+pub trait PushDelivery: Send + Sync + 'static {
+    /// Whether this sender speaks `channel` (as [`PushSender::serves`]).
+    fn serves(&self, channel: Channel) -> bool;
+
+    /// Hands `push` to the service of `address` (as [`PushSender::send`]). It never logs or returns the
+    /// address.
+    fn deliver<'a>(
+        &'a self,
+        address: &'a DeviceAddress,
+        push: &'a Push,
+    ) -> Boxed<'a, Result<(), PushError>>;
+}
+
+/// A [`PushDelivery`] over a [`PushSender`].
+#[derive(Debug, Clone)]
+pub struct Delivering<S>(pub S);
+
+impl<S: PushSender> PushDelivery for Delivering<S> {
+    fn serves(&self, channel: Channel) -> bool {
+        self.0.serves(channel)
+    }
+
+    fn deliver<'a>(
+        &'a self,
+        address: &'a DeviceAddress,
+        push: &'a Push,
+    ) -> Boxed<'a, Result<(), PushError>> {
+        Box::pin(self.0.send(address, push))
+    }
 }
 
 /// An [`AddressVault`] over a [`SecretStore`].
@@ -177,6 +210,7 @@ pub struct NotificationsPublic {
 #[derive(Clone)]
 pub struct DeviceSettings {
     vault: Arc<dyn AddressVault>,
+    delivery: Option<Arc<dyn PushDelivery>>,
     digest_key: SecretSlice<u8>,
     public: NotificationsPublic,
 }
@@ -190,9 +224,23 @@ impl DeviceSettings {
     ) -> Self {
         DeviceSettings {
             vault,
+            delivery: None,
             digest_key: SecretSlice::from(digest_key),
             public,
         }
+    }
+
+    /// The sender the dispatcher hands pushes to (ADR 0077, slice N3c). Without one the dispatcher sends
+    /// nothing: a `notify` row is finished as skipped, and a person's devices are still registered.
+    #[must_use]
+    pub fn with_delivery(mut self, delivery: Arc<dyn PushDelivery>) -> Self {
+        self.delivery = Some(delivery);
+        self
+    }
+
+    /// The sender of pushes, when there is one.
+    pub fn delivery(&self) -> Option<&Arc<dyn PushDelivery>> {
+        self.delivery.as_ref()
     }
 
     /// The vault, for the dispatcher that reads an address to send to.
@@ -296,6 +344,12 @@ impl<P: Ports> App<P> {
         } else {
             Err(AppError::missing_permission(Permission::ThreadRead))
         }
+    }
+
+    /// The push configuration, when the deployment has one: what the fan-out, the presence and the
+    /// dispatcher's `notify` path read.
+    pub(crate) fn device_settings_opt(&self) -> Option<&DeviceSettings> {
+        self.cfg.devices.as_ref()
     }
 
     /// What the web is told about push (`getConfig`): `None` when the deployment sends none.

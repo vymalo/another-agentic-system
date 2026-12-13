@@ -102,6 +102,8 @@ never holds an address.** The application seals it in the secret store. It dropp
 device before). The tables have no foreign key to `threads`: the thread's deletion calls
 `erase_thread_notifications`. `tests/notifications.rs` runs the conformance suite and cannot skip.
 
+Migration `0063_notification_presence` adds the outbox kind `notify` (the `outbox_kind_check` constraint). It adds `notification_presence` too: a lease of a device on a thread, with `(device, thread)` as the key and `lapses_at` as its end. A renewal sweeps the person's lapsed leases and takes no owner lock. A device's removal deletes its leases, as the erasure of a thread and of a person do. `enqueue_outbox` inserts outbox rows for a thread with no event and no version bump, and leaves a row whose id is held.
+
 ## The full description
 
 The owner keeps the full text of this page in a private context repository.

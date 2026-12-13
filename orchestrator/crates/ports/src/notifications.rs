@@ -35,10 +35,17 @@
 //! superseded notification is still read by its id until it expires, but the dispatcher sends no
 //! push for it.
 //!
+//! # Presence
+//!
+//! A client that shows a thread opens its connect stream with the device's id. While the stream is
+//! open the device holds a lease on the thread ([`renew_presence`](NotificationStore::renew_presence)),
+//! which the dispatcher reads ([`is_present`](NotificationStore::is_present)) and which lapses by
+//! itself. The lease is in the store, never in a process: the stream may be on one replica and the
+//! dispatcher on another (ADR 0001).
+//!
 //! # Not here
 //!
-//! The wire of each channel, the presence check and the retry timing are the adapters' and the
-//! dispatcher's. The routes are slice N3's.
+//! The wire of each channel and the retry timing are the adapters' and the dispatcher's.
 
 use std::fmt;
 use std::future::Future;
@@ -58,6 +65,13 @@ pub const MAX_DEVICES: usize = 10;
 
 /// The longest device label, in characters.
 pub const MAX_DEVICE_LABEL_CHARS: usize = 80;
+
+/// How long an open connect stream keeps a thread quiet on its device: the lease of a presence
+/// (`docs/api/notifications-v1.md`, 45 s).
+pub const PRESENCE_LEASE: Duration = Duration::from_secs(45);
+
+/// How often an open stream renews its presence: 20 s, so a lease survives two lost renewals.
+pub const PRESENCE_RENEW: Duration = Duration::from_secs(20);
 
 /// The longest language tag of the settings, in characters.
 pub const MAX_LANGUAGE_CHARS: usize = 35;
@@ -764,6 +778,41 @@ pub trait NotificationStore: Send + Sync + 'static {
         id: NotificationId,
         now: Timestamp,
     ) -> impl Future<Output = Result<Option<Notification>, NotificationStoreError>> + Send;
+
+    /// Says that the owner's device `device` has `thread` open until `until`: a lease, which a stream
+    /// renews while it is open ([`PRESENCE_LEASE`], [`PRESENCE_RENEW`]). Asking again moves the lease
+    /// to the new `until`. The leases of the owner that lapsed at or before `now` are dropped by the
+    /// same call, so the table of a person who opens and closes threads does not grow.
+    ///
+    /// A `device` that is not the owner's is [`NotFound`](NotificationStoreError::NotFound), the same
+    /// as one that never was: the route ignores it. Nothing is written for it.
+    fn renew_presence(
+        &self,
+        owner: &UserId,
+        device: DeviceId,
+        thread: ThreadId,
+        until: Timestamp,
+        now: Timestamp,
+    ) -> impl Future<Output = Result<(), NotificationStoreError>> + Send;
+
+    /// Ends the presence of `device` on `thread` now: the stream closed. Idempotent, and the same
+    /// for a device that is not the owner's.
+    fn clear_presence(
+        &self,
+        owner: &UserId,
+        device: DeviceId,
+        thread: ThreadId,
+    ) -> impl Future<Output = Result<(), NotificationStoreError>> + Send;
+
+    /// Whether the owner's `device` has `thread` open at `now`: a lease that has not lapsed (`until`
+    /// after `now`). Another person's device, and one that never was, are `false`.
+    fn is_present(
+        &self,
+        owner: &UserId,
+        device: DeviceId,
+        thread: ThreadId,
+        now: Timestamp,
+    ) -> impl Future<Output = Result<bool, NotificationStoreError>> + Send;
 
     /// Erases the owner's notifications and thread level of `thread`: the thread is deleted.
     fn erase_thread_notifications(

@@ -21,7 +21,9 @@ The section needs the Cargo feature `push-webpush`, which is **off by default**.
 
 `push.addressKey` and `push.webPush.vapidPrivateKey` are two more of the secrets of the contract, which `the_secrets_are_the_twenty_seven_the_contract_names` in `crates/config/tests/schema.rs` lists. A secret that does not resolve stops the process at startup. So does one that is not a key. The error names the key and never its text. Changing the VAPID key makes every browser subscription refuse the next push, so the web subscribes again.
 
-Not built yet: the ntfy and APNs channels (`push.ntfy`, `push.apns`), and the dispatcher that sends.
+**The dispatcher that sends** (slice N3c) is built. It runs in a process that runs workers (`all`, `worker`), which builds the same vault and the Web Push sender from `push.webPush`. A process that serves routes (`all`, `control-plane`) builds it for the devices and the presence of the streams. A `worker` therefore needs the `push` section, `secrets` and its keys as well. A worker without `push` finishes a `notify` row as skipped and sends nothing. There is no new key.
+
+Not built yet: the ntfy and APNs channels (`push.ntfy`, `push.apns`).
 
 ```yaml
 secrets:

@@ -51,6 +51,7 @@ mod cloud_agents;
 mod devices;
 mod identity;
 mod links;
+mod notify;
 mod signup;
 mod uploads;
 pub use account::{
@@ -62,11 +63,14 @@ pub use api_keys::{
     DEFAULT_API_KEY_DAYS, MAX_ACTIVE_API_KEYS, MAX_API_KEY_DAYS,
 };
 pub use devices::{
-    AddressVault, DeviceRefusal, DeviceRegistration, DeviceSettings, DeviceSubscription,
-    NotificationsPublic, SealedByStore, VaultError, address_digest,
+    AddressVault, Delivering, DeviceRefusal, DeviceRegistration, DeviceSettings,
+    DeviceSubscription, NotificationsPublic, PushDelivery, SealedByStore, VaultError,
+    address_digest,
 };
 pub use identity::{IdentitySettings, LinkSource};
 pub use links::{LinkFlows, LinkSettings, LinkView, MyLinks};
+pub(crate) use notify::notification_ttl;
+pub use notify::{PresenceGuard, Told, notify_row_id};
 pub use signup::{
     CreatedInvitation, DEFAULT_INVITE_DAYS, INVITE_TOKEN_PREFIX, InvitationState, MAX_INVITE_DAYS,
     SignupRefusal, SignupSettings, SignupStore,

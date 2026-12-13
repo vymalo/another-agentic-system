@@ -98,7 +98,8 @@ async fn delegated_texts(w: &World, id: ThreadId) -> Vec<String> {
             | OutboxPayload::Observe { .. }
             | OutboxPayload::Steer { .. }
             | OutboxPayload::SessionStart { .. }
-            | OutboxPayload::SessionClose { .. } => None,
+            | OutboxPayload::SessionClose { .. }
+            | OutboxPayload::Notify { .. } => None,
         })
         .collect()
 }

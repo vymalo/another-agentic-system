@@ -42,7 +42,7 @@ takes the place of the owner's advisory lock.
   Every statement carries the owner predicate. The one writer keeps the limit of fifty.
 - **Push notifications** (`src/notifications.rs`, `migrations/0015_notifications.sql`) mirror
   [`store-postgres/src/notifications.rs`](../store-postgres/src/notifications.rs). The one writer keeps the limit of ten
-  devices. Migration `0022_notification_device_digest` keeps a keyed digest of the address and no address: the application seals it in the secret store.
+  devices. Migration `0022_notification_device_digest` keeps a keyed digest of the address and no address: the application seals it in the secret store. Migration `0025_notification_presence` rebuilds `outbox` for the kind `notify` and adds `notification_presence`, the leases of presence.
 - **People's own MCP servers** (`src/user_tool_servers.rs`, `migrations/0005_user_tool_servers.sql`)
   mirror [`store-postgres/src/user_tool_servers.rs`](../store-postgres/src/user_tool_servers.rs).
   The transaction makes the limit of eight atomic: nobody comes between the id, the count and the

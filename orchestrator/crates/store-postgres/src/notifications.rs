@@ -260,8 +260,15 @@ impl NotificationStore for PgStore {
         owner: &UserId,
         id: DeviceId,
     ) -> Result<(), NotificationStoreError> {
+        // The leases of the device go in the same statement. A renewal that raced it can leave one
+        // behind for at most the length of a lease, and the next renewal of the person sweeps it.
         let gone: Option<Uuid> = query_scalar(
-            "DELETE FROM notification_devices WHERE id = $1 AND owner = $2 RETURNING id",
+            "WITH gone AS ( \
+               DELETE FROM notification_devices WHERE id = $1 AND owner = $2 RETURNING id), \
+             leases AS ( \
+               DELETE FROM notification_presence \
+               WHERE device = $1 AND owner = $2 AND EXISTS (SELECT 1 FROM gone)) \
+             SELECT id FROM gone",
         )
         .bind(id.0)
         .bind(owner.as_str())
@@ -506,6 +513,81 @@ impl NotificationStore for PgStore {
         row.map(notification_of).transpose()
     }
 
+    async fn renew_presence(
+        &self,
+        owner: &UserId,
+        device: DeviceId,
+        thread: ThreadId,
+        until: Timestamp,
+        now: Timestamp,
+    ) -> Result<(), NotificationStoreError> {
+        // No owner lock: a lease is a hint, written every twenty seconds by every open stream, and
+        // nothing here counts or collapses. The sweep spares the pair it is about to write.
+        query(
+            "DELETE FROM notification_presence \
+             WHERE owner = $1 AND lapses_at <= $2 AND NOT (device = $3 AND thread = $4)",
+        )
+        .bind(owner.as_str())
+        .bind(to_db(now))
+        .bind(device.0)
+        .bind(thread.0)
+        .execute(self.pool())
+        .await
+        .map_err(db_err)?;
+        let written = query(
+            "INSERT INTO notification_presence (owner, device, thread, lapses_at) \
+             SELECT $1::text, d.id, $3::uuid, $4::timestamptz FROM notification_devices d WHERE d.id = $2 AND d.owner = $1 \
+             ON CONFLICT (device, thread) DO UPDATE SET lapses_at = EXCLUDED.lapses_at",
+        )
+        .bind(owner.as_str())
+        .bind(device.0)
+        .bind(thread.0)
+        .bind(to_db(until))
+        .execute(self.pool())
+        .await
+        .map_err(db_err)?;
+        if written.rows_affected() == 0 {
+            return Err(NotificationStoreError::NotFound);
+        }
+        Ok(())
+    }
+
+    async fn clear_presence(
+        &self,
+        owner: &UserId,
+        device: DeviceId,
+        thread: ThreadId,
+    ) -> Result<(), NotificationStoreError> {
+        query("DELETE FROM notification_presence WHERE owner = $1 AND device = $2 AND thread = $3")
+            .bind(owner.as_str())
+            .bind(device.0)
+            .bind(thread.0)
+            .execute(self.pool())
+            .await
+            .map(|_| ())
+            .map_err(db_err)
+    }
+
+    async fn is_present(
+        &self,
+        owner: &UserId,
+        device: DeviceId,
+        thread: ThreadId,
+        now: Timestamp,
+    ) -> Result<bool, NotificationStoreError> {
+        query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM notification_presence \
+             WHERE owner = $1 AND device = $2 AND thread = $3 AND lapses_at > $4)",
+        )
+        .bind(owner.as_str())
+        .bind(device.0)
+        .bind(thread.0)
+        .bind(to_db(now))
+        .fetch_one(self.pool())
+        .await
+        .map_err(db_err)
+    }
+
     async fn erase_thread_notifications(
         &self,
         owner: &UserId,
@@ -515,6 +597,7 @@ impl NotificationStore for PgStore {
         for statement in [
             "DELETE FROM notifications WHERE owner = $1 AND thread = $2",
             "DELETE FROM notification_thread_levels WHERE owner = $1 AND thread = $2",
+            "DELETE FROM notification_presence WHERE owner = $1 AND thread = $2",
         ] {
             query(statement)
                 .bind(owner.as_str())
@@ -535,6 +618,7 @@ impl NotificationStore for PgStore {
             "DELETE FROM notifications WHERE owner = $1",
             "DELETE FROM notification_thread_levels WHERE owner = $1",
             "DELETE FROM notification_settings WHERE owner = $1",
+            "DELETE FROM notification_presence WHERE owner = $1",
             "DELETE FROM notification_devices WHERE owner = $1",
         ] {
             query(statement)

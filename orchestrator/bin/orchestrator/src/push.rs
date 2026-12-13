@@ -14,9 +14,10 @@
 //! ignores it. The deployment's `userToolServers` and `links` are **not** needed: push shares the sealed
 //! store's keys and nothing else.
 //!
-//! **Which roles build the vault.** Only a process that serves routes (`all`, `control-plane`), where the
-//! procedures of the devices are. A `worker` opens no pool and no secret store for them. The dispatcher that
-//! sends (slice N3c, not built) reads the addresses through the same vault.
+//! **Which roles build the vault.** A process that serves routes (`all`, `control-plane`), where the
+//! procedures of the devices and the presence of the streams are, and a process that runs workers (`all`,
+//! `worker`), where the dispatcher sends and reads the sealed addresses. Nothing else opens a pool or a
+//! secret store for them.
 //!
 //! **What is never shown.** `Debug` of the settings shows the subject and the ids of nothing secret: no key,
 //! no digest key, no address.
@@ -121,6 +122,27 @@ mod enabled {
         }
     }
 
+    impl PushSettings {
+        /// The sender of pushes: Web Push over the VAPID key, which also speaks UnifiedPush. Its egress guard
+        /// judges the address again at the connection.
+        #[cfg(any(feature = "secrets-pg", feature = "secrets-openbao"))]
+        fn delivery(&self) -> anyhow::Result<std::sync::Arc<dyn orch_app::PushDelivery>> {
+            let invalid = |reason: String| crate::config::ConfigError::Invalid {
+                var: "push.webPush",
+                reason,
+            };
+            let vapid = orch_push_webpush::Vapid::from_private_key(
+                self.vapid_private_key.expose_secret(),
+                &self.subject,
+            )
+            .map_err(|e| invalid(e.to_string()))?;
+            let sender =
+                orch_push_webpush::WebPushSender::new(vapid, orch_ports::EgressPolicy::new())
+                    .map_err(|e| invalid(e.to_string()))?;
+            Ok(std::sync::Arc::new(orch_app::Delivering(sender)))
+        }
+    }
+
     /// [`build`] for the role of this process: the vault where the process serves routes, nothing where it
     /// does not.
     ///
@@ -135,11 +157,13 @@ mod enabled {
         let Some(settings) = settings else {
             return Ok(None);
         };
-        if !role.runs_control_plane() {
+        // The control plane takes the devices and the presence of the streams; a worker runs the dispatcher
+        // that sends, and reads the sealed addresses through the same vault.
+        if !role.runs_control_plane() && !role.runs_workers() {
             tracing::info!(
                 role = %role,
-                "push is configured, and this process serves no routes: the control plane takes devices, so \
-                 it builds nothing for them"
+                "push is configured, and this process serves no routes and runs no dispatcher: it builds \
+                 nothing for devices"
             );
             return Ok(None);
         }
@@ -179,22 +203,28 @@ mod enabled {
             }
             .context("cannot apply the migrations of the secret store (secrets)")?;
             announce("Postgres (secrets.store pg)");
-            return Ok(Some(orch_app::DeviceSettings::new(
-                Arc::new(orch_app::SealedByStore(secrets)),
-                settings.address_key.expose_secret().as_bytes().to_vec(),
-                settings.public()?,
-            )));
+            return Ok(Some(
+                orch_app::DeviceSettings::new(
+                    Arc::new(orch_app::SealedByStore(secrets)),
+                    settings.address_key.expose_secret().as_bytes().to_vec(),
+                    settings.public()?,
+                )
+                .with_delivery(settings.delivery()?),
+            ));
         }
 
         #[cfg(feature = "secrets-openbao")]
         if let Some(bao) = &settings.openbao {
             let secrets = crate::user_tools::openbao_store(bao)?;
             announce("OpenBao (secrets.store openbao)");
-            return Ok(Some(orch_app::DeviceSettings::new(
-                Arc::new(orch_app::SealedByStore(secrets)),
-                settings.address_key.expose_secret().as_bytes().to_vec(),
-                settings.public()?,
-            )));
+            return Ok(Some(
+                orch_app::DeviceSettings::new(
+                    Arc::new(orch_app::SealedByStore(secrets)),
+                    settings.address_key.expose_secret().as_bytes().to_vec(),
+                    settings.public()?,
+                )
+                .with_delivery(settings.delivery()?),
+            ));
         }
 
         // not a path a valid file takes: `push` needs `secrets`, and a store this build lacks was refused

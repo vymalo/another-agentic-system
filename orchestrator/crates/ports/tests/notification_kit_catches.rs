@@ -30,6 +30,10 @@ enum Break {
     SettingsAreShared,
     /// A device of another person is answered.
     DeviceIgnoresTheOwner,
+    /// A lease never lapses.
+    PresenceNeverLapses,
+    /// A renewal takes any device, the person's or not.
+    PresenceIgnoresTheOwner,
 }
 
 struct Fake {
@@ -198,6 +202,51 @@ impl NotificationStore for Fake {
         self.inner.get_notification(owner, id, now).await
     }
 
+    async fn renew_presence(
+        &self,
+        owner: &UserId,
+        device: DeviceId,
+        thread: ThreadId,
+        until: Timestamp,
+        now: Timestamp,
+    ) -> Result<(), NotificationStoreError> {
+        if self.how == Break::PresenceIgnoresTheOwner {
+            // Whoever asks, the device's person gets the lease.
+            return self
+                .inner
+                .renew_presence(owner, device, thread, until, now)
+                .await
+                .or(Ok(()));
+        }
+        self.inner
+            .renew_presence(owner, device, thread, until, now)
+            .await
+    }
+
+    async fn clear_presence(
+        &self,
+        owner: &UserId,
+        device: DeviceId,
+        thread: ThreadId,
+    ) -> Result<(), NotificationStoreError> {
+        self.inner.clear_presence(owner, device, thread).await
+    }
+
+    async fn is_present(
+        &self,
+        owner: &UserId,
+        device: DeviceId,
+        thread: ThreadId,
+        now: Timestamp,
+    ) -> Result<bool, NotificationStoreError> {
+        let now = if self.how == Break::PresenceNeverLapses {
+            Timestamp::UNIX_EPOCH
+        } else {
+            now
+        };
+        self.inner.is_present(owner, device, thread, now).await
+    }
+
     async fn erase_thread_notifications(
         &self,
         owner: &UserId,
@@ -230,6 +279,28 @@ async fn the_control_store_passes_the_cases_the_fakes_break() {
     kit::a_withdrawal_supersedes_and_counts(Fake::new(b)).await;
     kit::settings_default_round_trip_and_are_the_persons_own(Fake::new(b)).await;
     kit::a_person_never_reads_or_changes_anothers_device(Fake::new(b)).await;
+    kit::presence_is_a_lease_of_a_device_on_a_thread(Fake::new(b)).await;
+    kit::presence_is_never_of_anothers_device(Fake::new(b)).await;
+}
+
+#[tokio::test]
+async fn a_store_whose_lease_never_lapses_fails_the_presence_case() {
+    assert!(
+        goes_red(kit::presence_is_a_lease_of_a_device_on_a_thread(Fake::new(
+            Break::PresenceNeverLapses
+        )))
+        .await
+    );
+}
+
+#[tokio::test]
+async fn a_store_that_renews_for_any_device_fails_the_presence_owner_case() {
+    assert!(
+        goes_red(kit::presence_is_never_of_anothers_device(Fake::new(
+            Break::PresenceIgnoresTheOwner
+        )))
+        .await
+    );
 }
 
 #[tokio::test]

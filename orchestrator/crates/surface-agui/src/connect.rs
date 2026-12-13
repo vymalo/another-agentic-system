@@ -28,7 +28,7 @@ use orch_api::sse::{
 };
 use orch_api::{ApiError, ApiQuery, Problem, PublicAccess, parse_thread_id, too_many_streams};
 use orch_app::{FeedItem, SharedRead};
-use orch_ports::{Clock, Ports, Principal};
+use orch_ports::{Clock, DeviceId, Ports, Principal};
 use serde::Deserialize;
 
 use crate::State as SurfaceState;
@@ -67,6 +67,20 @@ fn cursor_of(headers: &HeaderMap) -> Result<i64, Problem> {
     })
 }
 
+/// The header that names the caller's device (`docs/api/notifications-v1.md`, *Presence*): while the
+/// stream is open, that device gets no push for the thread.
+const DEVICE_HEADER: &str = "x-vymalo-device";
+
+/// The device `X-Vymalo-Device` names: a UUID. An absent header, one that is not text and one that is not
+/// a UUID are no device, and the stream is opened as it would be without. Whether the device is the
+/// caller's is the store's to say ([`App::keep_present`](orch_app::App::keep_present)); a device that is
+/// not is ignored, never refused, so that the header cannot tell a person whose devices exist.
+fn device_of(headers: &HeaderMap) -> Option<DeviceId> {
+    let text = headers.get(DEVICE_HEADER)?.to_str().ok()?.trim();
+    // a device id is a UUID, as a thread id is: the one parser reads both
+    parse_thread_id(text).ok().map(|id| DeviceId(id.0))
+}
+
 pub(crate) async fn connect<P: Ports>(
     State(state): State<SurfaceState<P>>,
     Extension(principal): Extension<Principal>,
@@ -101,9 +115,14 @@ pub(crate) async fn connect<P: Ports>(
     // and the deployment's lifetime (ADR 0082): the client reconnects with `Last-Event-ID` and a
     // fresh token, and is shown what it missed.
     let budget = stream_budget(&principal, state.app.ports().clock().now(), state.lifetime);
+    // The stream holds the device's presence while it is open, and ends it when it is dropped.
+    let presence = match device_of(&headers) {
+        Some(device) => state.app.keep_present(&principal, thread, device).await,
+        None => None,
+    };
     let frames = hold(
         bounded(frames(connect, live), budget),
-        state.app.open_subscriber(),
+        (presence, state.app.open_subscriber()),
     );
     let response = respond(format, frames, state.keepalive);
     Ok((stream_headers(), response).into_response())
@@ -260,4 +279,50 @@ fn frames(connect: Connect, live: BoxStream<'static, FeedItem>) -> impl Stream<I
             }
         }
     })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use axum::http::{HeaderMap, HeaderValue};
+
+    use super::device_of;
+
+    fn headers(value: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert("X-Vymalo-Device", HeaderValue::from_str(value).unwrap());
+        headers
+    }
+
+    #[test]
+    fn the_header_names_a_device_by_its_uuid_and_nothing_else_is_a_device() {
+        let id = "0190f2a4-7b3c-7000-8000-00000000d0d0";
+        assert_eq!(
+            device_of(&headers(id)).map(|d| d.to_string()).as_deref(),
+            Some(id)
+        );
+        assert_eq!(
+            device_of(&headers(&format!("  {id} ")))
+                .map(|d| d.to_string())
+                .as_deref(),
+            Some(id),
+            "surrounding spaces are not part of the id"
+        );
+        assert!(
+            device_of(&HeaderMap::new()).is_none(),
+            "no header, no device"
+        );
+        for bad in [
+            "",
+            "   ",
+            "laptop",
+            "0190f2a4",
+            "0190f2a4-7b3c-7000-8000-00000000d0dz",
+        ] {
+            assert!(
+                device_of(&headers(bad)).is_none(),
+                "`{bad}` is no device id"
+            );
+        }
+    }
 }

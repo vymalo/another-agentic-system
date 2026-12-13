@@ -235,6 +235,10 @@ pub enum OutboxKind {
     /// thread's binding: the asked agent is not the worker. **Unordered**: it waits behind neither
     /// the thread's delegation (the asking agent is running inside it) nor another ask.
     Ask,
+    /// Send one push of one notification to one device (ADR 0077, slice N3c). **Unordered**, as an
+    /// ask: it waits behind nothing of the thread, and the thread waits for nothing of it. It holds
+    /// two ids and no word of the thread; see [`OutboxPayload::Notify`].
+    Notify,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -565,6 +569,16 @@ pub enum OutboxPayload {
         /// Cancel the working round first.
         cancel: bool,
     },
+    /// Send one push of one notification to one device (ADR 0077, slice N3c of issue 384): the
+    /// outbox row of a device that is allowed to hear of it. **Two ids and nothing else**: the
+    /// notification says what it is about and when it expires, the device's sealed address says
+    /// where it goes, and neither is copied into the row. The thread is the notification's.
+    Notify {
+        /// The notification ([`NotificationId`](crate::NotificationId)).
+        notification: Uuid,
+        /// The device ([`DeviceId`](crate::DeviceId)) of the thread's owner.
+        device: Uuid,
+    },
 }
 
 impl OutboxPayload {
@@ -584,6 +598,7 @@ impl OutboxPayload {
             | OutboxPayload::SessionStart { .. }
             | OutboxPayload::SessionClose { .. } => OutboxKind::Steer,
             OutboxPayload::Ask { .. } => OutboxKind::Ask,
+            OutboxPayload::Notify { .. } => OutboxKind::Notify,
         }
     }
 
@@ -632,7 +647,8 @@ impl OutboxPayload {
             | OutboxPayload::Observe { .. }
             | OutboxPayload::SessionStart { .. }
             | OutboxPayload::SessionClose { .. }
-            | OutboxPayload::Ask { .. } => None,
+            | OutboxPayload::Ask { .. }
+            | OutboxPayload::Notify { .. } => None,
         }
     }
 }
@@ -1677,6 +1693,21 @@ pub trait ThreadStore:
         lease: &Lease,
         now: Timestamp,
     ) -> impl Future<Output = Result<bool, StoreError>> + Send;
+
+    /// Inserts `rows` into the outbox of `thread` as `pending`, due at `now`, **without touching the
+    /// thread**: no event, no version bump, no `updated_at`. It is how a row that no event of the log
+    /// causes (a push of a notification, ADR 0077) gets in. A row whose id is held already is left as
+    /// it is, so asking again for the same ids is a no-op; the count is the rows written. The caller
+    /// decides what the row's id is, so that a repeat is the same row.
+    ///
+    /// # Errors
+    /// [`StoreError::NotFound`] when the thread does not exist; nothing is written.
+    fn enqueue_outbox(
+        &self,
+        thread: ThreadId,
+        rows: Vec<NewOutbox>,
+        now: Timestamp,
+    ) -> impl Future<Output = Result<u32, StoreError>> + Send;
 
     /// Marks the thread's not-yet-sent messages (`delegate` and `steer` rows, `sent_at` is null) as
     /// `skipped`: those `pending`, and those `inflight` whose lease expired before `now`. A round
