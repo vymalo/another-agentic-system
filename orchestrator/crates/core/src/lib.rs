@@ -226,14 +226,15 @@ pub use team::{
     MAX_NAME_CHARS, MAX_PUSH_TOKENS, MAX_REASON_BYTES, MAX_RESULT_BYTES, MAX_ROLE_CHARS,
     MAX_STEPS_PAGE_BYTES, MAX_TEAM_PRESETS, MAX_TEAM_SUMMARY_BYTES, MAX_TEAM_TITLE_CHARS,
     MIN_APPROVAL_SECONDS, MIN_MAX_HANDOFFS, MIN_MEMBERS, MIN_PUSH_TOKENS, Member, MemberHistory,
-    MemberName, MemberResult, PAGE as TEAM_PRESET_PAGE, Pending, ReadRefusal, StepsCursor,
-    StepsPage, StepsPiece, SummaryCache, SummaryRange, TeamCappedData, TeamCheckpointData,
-    TeamCommand, TeamEvent, TeamFormedData, TeamLedger, TeamMember, TeamMemberAddedData,
-    TeamMemberInput, TeamMemberRemovedData, TeamPreset, TeamPresetError, TeamPresetId,
-    TeamPresetInput, TeamRefusal, TeamState, TurnEnd, TurnFinishedData, TurnOutcome, TurnRefusal,
-    TurnStartedData, WrittenEvent, WrittenTurn, fan_in_results, fan_out_branches, member_branch,
-    member_results, page_steps, routed_note, summary_text, trailing_checkpoint, trailing_handoff,
-    turn_checkpoint, turn_handoff, validate as validate_team_preset,
+    MemberName, MemberResult, PAGE as TEAM_PRESET_PAGE, Pending, ReadRefusal, RoutedTask,
+    RoutedTurn, StepsCursor, StepsPage, StepsPiece, SummaryCache, SummaryRange, TeamCappedData,
+    TeamCheckpointData, TeamCommand, TeamEvent, TeamFormedData, TeamLedger, TeamMember,
+    TeamMemberAddedData, TeamMemberInput, TeamMemberRemovedData, TeamPreset, TeamPresetError,
+    TeamPresetId, TeamPresetInput, TeamRefusal, TeamState, TurnEnd, TurnFinishedData, TurnOutcome,
+    TurnRefusal, TurnStartedData, WrittenEvent, WrittenTurn, fan_in_results, fan_out_branches,
+    member_branch, member_results, page_steps, routed_note, routed_turns, summary_text,
+    trailing_checkpoint, trailing_handoff, turn_checkpoint, turn_handoff,
+    validate as validate_team_preset,
 };
 pub use thread::{AgentInfo, AgentSource, AgentTarget, Releases, ThreadRecord, ThreadState};
 pub use thread_tools::{

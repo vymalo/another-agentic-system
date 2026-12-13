@@ -24,8 +24,9 @@
 //! * a hand-off to a stranger, to the member itself, or with a note over 8 KiB writes no proposal,
 //!   and the floor is the person's.
 //!
-//! It writes nothing that routes: it does not start a turn, arm a timer or write `fan_in`. The
-//! command it returns is for the slices that do. **A hand-off carries no tier**: no type here has a
+//! It routes only what no person decides: under `auto` the members the hand-off goes to get a
+//! `turn_started`, and the last member of a fan-out to end writes `fan_in`. Timers are armed by the
+//! commit, and a person's or a timer's decision routes in its own commit (`route.rs`). **A hand-off carries no tier**: no type here has a
 //! field for one, so the member that receives it runs at the tier the thread has.
 
 use super::{
@@ -201,6 +202,21 @@ impl TeamLedger {
             outcome: turn.outcome,
         });
 
+        // The last member of a fan-out to end hands the floor to the member that fanned out: its
+        // `fan_in` is written in the commit of this `turn_finished`, so no replica can miss it.
+        if let Some(TeamCommand::FanIn { from, .. }) = &command
+            && self.member(from).is_some()
+        {
+            let event = TeamEvent::FanIn {
+                member: from.clone(),
+            };
+            self.apply(event.clone());
+            events.push(WrittenEvent {
+                actor: by_system.clone(),
+                body: event.into_body(),
+            });
+        }
+
         let fate = if fanned {
             if asked.is_some() {
                 HandoffFate::InResult
@@ -225,14 +241,27 @@ impl TeamLedger {
                     body,
                 });
                 if matches!(self.approval, HandoffApproval::Auto) {
-                    // The ledger decided it by itself; the log says so for every other reader.
+                    // The ledger decided it by itself; the log says so for every other reader,
+                    // and the members it goes to start their turns in the same commit.
                     events.push(WrittenEvent {
-                        actor: by_system,
+                        actor: by_system.clone(),
                         body: TeamEvent::HandoffDecided {
                             decision: HandoffDecision::Auto,
                         }
                         .into_body(),
                     });
+                    if let Some(TeamCommand::Route { to, .. }) = &proposed {
+                        for member in to {
+                            let started = TeamEvent::TurnStarted {
+                                member: member.clone(),
+                            };
+                            self.apply(started.clone());
+                            events.push(WrittenEvent {
+                                actor: by_system.clone(),
+                                body: started.into_body(),
+                            });
+                        }
+                    }
                 }
                 command = proposed;
                 HandoffFate::Proposed(self.proposal)

@@ -63,6 +63,7 @@ mod events;
 mod presets;
 mod push;
 mod read;
+mod route;
 mod writer;
 
 pub use events::{
@@ -79,6 +80,7 @@ pub use read::{
     MAX_STEPS_PAGE_BYTES, MAX_TEAM_SUMMARY_BYTES, ReadRefusal, StepsCursor, StepsPage, StepsPiece,
     SummaryCache, SummaryRange, page_steps, summary_text,
 };
+pub use route::{RoutedTask, RoutedTurn, routed_turns};
 pub use writer::{
     HandoffFate, TurnEnd, TurnRefusal, WrittenEvent, WrittenTurn, member_results, routed_note,
 };

@@ -2801,29 +2801,49 @@ fn decide(
             ))
         }
         // Valid in every state: the answer is the person's, and the job has nothing to say of it.
-        Input::TeamDecided { user, events } => Ok((
-            state,
-            events
+        // A decision that routes also starts turns (`turn_started`): a thread that this hand-off
+        // blocked works again.
+        Input::TeamDecided { user, events } => {
+            let mut cmds: Vec<Command> = events
                 .iter()
                 .map(|event| {
-                    // the person's own answer is theirs; a cap it ran into is the core's
+                    // the person's own answer is theirs; a cap it ran into, and the turns it
+                    // starts, are the core's
                     let actor = match event {
                         TeamEvent::HandoffDecided { .. } => Actor::user(user),
                         _ => Actor::system(),
                     };
                     append(actor, event.clone().into_body())
                 })
-                .collect(),
-        )),
+                .collect();
+            let next = routed_state(state, job, events);
+            if next != state {
+                cmds.push(entered(next));
+            }
+            Ok((next, cmds))
+        }
         // Valid in every state: the log said the hand-off still waited when the timer fired.
-        Input::TeamTimed { events } => Ok((
-            state,
-            events
+        Input::TeamTimed { events } => {
+            let kept: Vec<TeamEvent> = events
                 .iter()
-                .filter(|event| matches!(event, TeamEvent::HandoffDecided { .. }))
+                .filter(|event| {
+                    matches!(
+                        event,
+                        TeamEvent::HandoffDecided { .. } | TeamEvent::TurnStarted { .. }
+                    )
+                })
+                .cloned()
+                .collect();
+            let mut cmds: Vec<Command> = kept
+                .iter()
                 .map(|event| append(Actor::system(), event.clone().into_body()))
-                .collect(),
-        )),
+                .collect();
+            let next = routed_state(state, job, &kept);
+            if next != state {
+                cmds.push(entered(next));
+            }
+            Ok((next, cmds))
+        }
         // Valid in every state: the events are the team's own, written by its ledger.
         Input::TeamTurnEnded { events, waits } => {
             let mut cmds: Vec<Command> = events
@@ -2864,6 +2884,22 @@ fn decide(
                 Command::ClearSharing,
             ],
         )),
+    }
+}
+
+/// The state after events that may route (ADR 0074, amended 2026-12-13): a thread that a hand-off
+/// blocked works again once a decision starts a turn. A thread blocked for another reason (a held
+/// verification, a tool call that waits for the person) stays as it is, and so does one that is in
+/// any other state. A decision that starts no turn (`stop`, `expired`) changes nothing.
+fn routed_state(state: ThreadState, job: &Job, events: &[TeamEvent]) -> ThreadState {
+    let starts = events
+        .iter()
+        .any(|event| matches!(event, TeamEvent::TurnStarted { .. }));
+    if starts && state == ThreadState::Blocked && job.hold.is_none() && job.approval.open.is_none()
+    {
+        ThreadState::Working
+    } else {
+        state
     }
 }
 

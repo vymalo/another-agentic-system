@@ -149,7 +149,9 @@ fn the_presets_after_mode_is_in_the_event_and_auto_writes_its_decision() {
         [
             EventKind::TurnFinished,
             EventKind::HandoffProposed,
-            EventKind::HandoffDecided
+            EventKind::HandoffDecided,
+            // the member it goes to starts in the same commit
+            EventKind::TurnStarted
         ]
     );
     assert_eq!(written.events[2].actor, Actor::system());
@@ -195,9 +197,9 @@ fn a_fanned_out_member_keeps_its_request_in_its_result() {
     assert_eq!(d.handoff.as_ref().unwrap().to, [name("lead")]);
     append(&mut log, &written);
 
-    // the second to end completes the fan-in: the command names both, nothing is written for it
+    // the second to end completes the fan-in: the command names both, and its `fan_in` is written with it
     let written = ledger(&log).end_turn(ends("b", "b is done")).unwrap();
-    assert_eq!(kinds(&written), [EventKind::TurnFinished]);
+    assert_eq!(kinds(&written), [EventKind::TurnFinished, EventKind::FanIn]);
     let Some(TeamCommand::FanIn { from, results }) = &written.command else {
         panic!("a fan-in")
     };
