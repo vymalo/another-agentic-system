@@ -257,7 +257,8 @@ pub fn item_of(entry: &RegistryEntry) -> Value {
     match &entry.audience {
         AgentAudience::Everyone => item["audience"] = json!(["*"]),
         AgentAudience::Roles(roles) => item["audience"] = json!(roles.iter().collect::<Vec<_>>()),
-        AgentAudience::AdminsOnly => {}
+        // The platform writes none for a person's own agent; the consumer reads it from the name.
+        AgentAudience::AdminsOnly | AgentAudience::Owner(_) => {}
         AgentAudience::Static => panic!("a registry's agent is not a static one"),
     }
     item

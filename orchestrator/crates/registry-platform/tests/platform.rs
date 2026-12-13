@@ -8,7 +8,7 @@ mod support;
 use std::time::Duration;
 
 use orch_core::AgentSource;
-use orch_ports::{AgentAudience, AgentRegistry, AgentTransport};
+use orch_ports::{AgentAudience, AgentOwner, AgentRegistry, AgentTransport};
 use orch_registry_platform::{BuildError, PlatformConfig, PlatformRegistry};
 use secrecy::SecretString;
 use serde_json::json;
@@ -123,6 +123,30 @@ async fn an_entry_carries_the_audience_of_its_item_and_an_item_without_one_is_fo
     // `get` agrees with `list`
     let got = registry.get(&agent_id("some")).await.unwrap().unwrap();
     assert_eq!(got.audience, audience_of("some"));
+}
+
+#[tokio::test]
+async fn a_cloud_agent_is_listed_for_its_owner_alone_whatever_its_item_says() {
+    let server = Server::start().await;
+    let id = "k-0123456789abcdef01234567-ab12cd";
+    let mut everyone = item(id, "My Kombi");
+    everyone["audience"] = json!(["*"]);
+    server.set_items(vec![everyone, item("coder", "Coder")]);
+    let registry = registry_for(&server);
+    let listing = registry.list().await;
+    let kombi = listing
+        .entries
+        .iter()
+        .find(|e| e.id().as_str() == id)
+        .unwrap();
+    assert_eq!(
+        kombi.audience,
+        AgentAudience::Owner(AgentOwner::new("0123456789abcdef01234567").unwrap())
+    );
+    // The name is the item's title.
+    assert_eq!(kombi.name, "My Kombi");
+    let got = registry.get(&agent_id(id)).await.unwrap().unwrap();
+    assert_eq!(got.audience, kombi.audience);
 }
 
 #[tokio::test]

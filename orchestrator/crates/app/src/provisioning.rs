@@ -31,7 +31,6 @@ use orch_ports::{
     AgentKind, AgentOwner, AgentProvisioner, AgentState, ProvisionError, ProvisionedAgent,
     ProvisionedRoute, account_of,
 };
-use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 use tokio::time::Instant;
 
@@ -49,10 +48,6 @@ pub const OUTER_SLACK: Duration = Duration::from_secs(10);
 /// therefore always delivers its own outcome (`NotReady` with the bound) before the caller is cut,
 /// and only a caller that joined a flight is ever cut at its deadline.
 const CUT_MARGIN: Duration = Duration::from_secs(1);
-
-/// Characters of the owner key: 24 hex digits (96 bits of the person's hash), so that the longest
-/// agent name, `coder-<owner>`, stays under the platform's 40.
-const OWNER_HEX_CHARS: usize = 24;
 
 trait ErasedProvisioner: Send + Sync {
     fn ensure_ready<'a>(
@@ -218,24 +213,9 @@ impl Provisioning {
         self.ready_timeout
     }
 
-    /// The owner key of a person: 24 hex digits of the SHA-256 of their user id. The same person
-    /// always has the same key, two people never do, and the key names nobody (an e-mail is not
-    /// a legal key and is not the platform's business).
-    ///
-    /// The key is an unsalted hash of the user id: a stable pseudonym, **not a secret**. It is a
-    /// function of the id the identity provider gives, so a deployment that changes which claim
-    /// names a person (`sub`, an e-mail) moves every person to a new key, and so to a new agent;
-    /// the old ones are left where they are (ADR 0103).
+    /// The owner key of a person ([`AgentOwner::of`]).
     pub fn owner_of(user: &UserId) -> AgentOwner {
-        let digest = Sha256::digest(user.as_str().as_bytes());
-        let hex: String = digest
-            .iter()
-            .flat_map(|b| [b >> 4, b & 0x0f])
-            .take(OWNER_HEX_CHARS)
-            .map(|n| char::from_digit(u32::from(n), 16).unwrap_or('0'))
-            .collect();
-        // 24 characters of 0-9a-f always fit the rule.
-        AgentOwner::new(hex).unwrap_or_else(|_| unreachable!("hex digits are a legal owner key"))
+        AgentOwner::of(user)
     }
 
     /// The kind the deployment provisions for a thread aimed at an agent known by `names` (its id

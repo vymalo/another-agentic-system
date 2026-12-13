@@ -23,7 +23,7 @@ use std::sync::Arc;
 
 use orch_core::{AgentId, AgentSource, BoxError, Classify, ErrorClass};
 
-use crate::AgentEndpoint;
+use crate::{AgentEndpoint, AgentOwner};
 
 /// The most distinct values an audience may hold (`agent-registry/v1`, section *Audience*).
 pub const MAX_AUDIENCE_VALUES: usize = 32;
@@ -35,7 +35,7 @@ pub const AUDIENCE_EVERYONE: &str = "*";
 /// Whom an agent is for (ADR 0045, decision 1): the `audience` of a registry item, which the
 /// application reads against the roles claim of the person who asks.
 ///
-/// Four cases that are never confused, because a bare list of texts could not tell them apart
+/// Five cases that are never confused, because a bare list of texts could not tell them apart
 /// (an empty one would have to mean either "nobody" or "everybody"):
 ///
 /// | Variant | Whose agent | Who may use it |
@@ -44,6 +44,7 @@ pub const AUDIENCE_EVERYONE: &str = "*";
 /// | [`AdminsOnly`](Self::AdminsOnly) | a registry's, with *none* | people whose roles hold `admin` |
 /// | [`Everyone`](Self::Everyone) | a registry's, `["*"]` | whoever `auth.roles` lets |
 /// | [`Roles`](Self::Roles) | a registry's, with values | people whose roles claim holds one, and administrators |
+/// | [`Owner`](Self::Owner) | a person's own cloud agent | that person only, administrators included out |
 ///
 /// Whoever builds one from the contract's text uses [`AgentAudience::from_values`], which is the
 /// contract's *Shape* and *Malformed* as a function: a value outside the grammar, more than
@@ -63,6 +64,9 @@ pub enum AgentAudience {
     /// These values: the people whose roles claim holds one of them (byte for byte), and the
     /// administrators.
     Roles(AudienceRoles),
+    /// A person's own cloud agent (ADR 0131, amendment 12): only the person whose owner key it
+    /// names, and nobody else. Administrators are not let in.
+    Owner(AgentOwner),
 }
 
 /// A set of 1 to [`MAX_AUDIENCE_VALUES`] role names that a registry item names as its audience:
@@ -670,7 +674,9 @@ mod tests {
                 let result = AgentAudience::from_values(&values);
                 let ok = distinct.iter().all(|v| well_formed(v)) && distinct.len() <= 32;
                 match result {
-                    AgentAudience::Static => prop_assert!(false, "a registry never builds a static audience"),
+                    AgentAudience::Static | AgentAudience::Owner(_) => {
+                        prop_assert!(false, "a list of values never builds this audience")
+                    }
                     AgentAudience::AdminsOnly => prop_assert!(
                         !ok || distinct.is_empty() || (distinct.contains("*") && distinct.len() > 1),
                         "{distinct:?}"
