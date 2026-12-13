@@ -45,6 +45,7 @@ use crate::share::{ShareLevel, ShareNonce, ThreadSharedData, ThreadUnsharedData}
 use crate::step::{StepReport, StepSource, record_step};
 use crate::suggestions::{ThreadSuggestedData, check_suggestions};
 use crate::team::TeamEvent;
+use crate::team::WrittenEvent;
 use crate::thread::ThreadState;
 use crate::thread_tools::Caller;
 use crate::title::{ThreadTitledData, TitleSource, TitledBy, check_title, speaks};
@@ -394,6 +395,18 @@ pub enum Input {
         /// What the log gains, in order.
         events: Vec<TeamEvent>,
     },
+    /// A team member's turn ended and the writer folded it (ADR 0074, amended 2026-12-13). Valid
+    /// in every state: the events were taken from
+    /// [`TeamLedger::end_turn`](crate::TeamLedger::end_turn), which replayed the log, so each is
+    /// accepted by the ledger. When `waits`, a hand-off waits for the person and a thread that is
+    /// queued or working blocks (`thread_state{blocked}`). Nothing is routed: a turn is started by
+    /// the dispatcher, which reads the log.
+    TeamTurnEnded {
+        /// What the log gains, in order.
+        events: Vec<WrittenEvent>,
+        /// Whether a hand-off now waits for the person.
+        waits: bool,
+    },
     /// The owner shared the thread, widened or narrowed the share, or made a new link
     /// (ADR 0040). Valid in every state, finished or not: a thread is shared as a conversation,
     /// not as a job. The caller has checked everything this input does not know: that `user`
@@ -742,6 +755,7 @@ impl Input {
             Input::TimerFired(_) => "timer",
             Input::Rename { .. } => "rename",
             Input::TeamDecided { .. } => "team decision",
+            Input::TeamTurnEnded { .. } => "team turn",
             Input::Share { .. } => "share",
             Input::Unshare { .. } => "unshare",
             Input::Titled { .. } => "title",
@@ -2791,6 +2805,18 @@ fn decide(
                 })
                 .collect(),
         )),
+        // Valid in every state: the events are the team's own, written by its ledger.
+        Input::TeamTurnEnded { events, waits } => {
+            let mut cmds: Vec<Command> = events
+                .iter()
+                .map(|w| append(w.actor.clone(), w.body.clone()))
+                .collect();
+            if *waits && matches!(state, ThreadState::Queued | ThreadState::Working) {
+                cmds.push(entered(ThreadState::Blocked));
+                return Ok((ThreadState::Blocked, cmds));
+            }
+            Ok((state, cmds))
+        }
         // Valid in every state: a share is of the conversation, and touches nothing of the job.
         Input::Share { user, level, nonce } => Ok((
             state,

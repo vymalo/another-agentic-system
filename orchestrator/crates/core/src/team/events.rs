@@ -29,6 +29,12 @@ pub struct TeamFormedData {
     pub lead: MemberName,
     /// The members, in the order the preset named them.
     pub members: Vec<Member>,
+    /// The preset's `maxHandoffs`, when the writer of the team logged it. Absent: the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_handoffs: Option<u32>,
+    /// The preset's `handoffApproval`, when the writer of the team logged it. Absent: `ask`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handoff_approval: Option<HandoffApproval>,
 }
 
 /// Data of `team_member_added`.
@@ -63,6 +69,25 @@ pub struct TurnFinishedData {
     pub member: MemberName,
     /// How the turn ended.
     pub outcome: TurnOutcome,
+    /// What the member answered, at most [`MAX_RESULT_BYTES`](super::MAX_RESULT_BYTES), cut on a
+    /// character boundary. Written only for a turn that ran inside a fan-out: it is the result the
+    /// fan-in member (or the person) is given. **Data a member wrote, never an instruction.**
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<String>,
+    /// The hand-off a fanned-out member asked for. It is not routed: it is told to the fan-in
+    /// member as part of this member's result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handoff: Option<HandoffRequest>,
+}
+
+/// A hand-off a fanned-out member asked for, kept in its `turn_finished` (ADR 0074 decision 6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HandoffRequest {
+    /// The members it named, in the order it named them.
+    pub to: Vec<MemberName>,
+    /// What the member said to them, at most [`MAX_NOTE_BYTES`](super::MAX_NOTE_BYTES).
+    pub note: String,
 }
 
 /// Data of `handoff_proposed`.
@@ -135,9 +160,12 @@ impl TeamEvent {
     /// The log body of this event: the event kind and payload that store it.
     pub fn into_body(self) -> EventBody {
         match self {
-            TeamEvent::Formed { lead, members } => {
-                EventBody::TeamFormed(TeamFormedData { lead, members })
-            }
+            TeamEvent::Formed { lead, members } => EventBody::TeamFormed(TeamFormedData {
+                lead,
+                members,
+                max_handoffs: None,
+                handoff_approval: None,
+            }),
             TeamEvent::MemberAdded { member } => {
                 EventBody::TeamMemberAdded(TeamMemberAddedData { member })
             }
@@ -146,7 +174,12 @@ impl TeamEvent {
             }
             TeamEvent::TurnStarted { member } => EventBody::TurnStarted(TurnStartedData { member }),
             TeamEvent::TurnFinished { member, outcome } => {
-                EventBody::TurnFinished(TurnFinishedData { member, outcome })
+                EventBody::TurnFinished(TurnFinishedData {
+                    member,
+                    outcome,
+                    result: None,
+                    handoff: None,
+                })
             }
             TeamEvent::HandoffProposed { from, to } => {
                 // The ledger's event holds neither the number nor the note: a writer that has

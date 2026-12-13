@@ -151,9 +151,31 @@ impl<P: Ports> App<P> {
         &self,
         thread: ThreadId,
     ) -> Result<(Vec<TeamEvent>, Option<i64>), AppError> {
+        let found = self.team_log(thread, false).await?;
+        let proposed_at = found
+            .iter()
+            .filter(|e| e.kind() == EventKind::HandoffProposed)
+            .map(|e| e.seq)
+            .max();
+        let team = found
+            .iter()
+            .filter_map(|e| TeamEvent::from_body(&e.body))
+            .collect();
+        Ok((team, proposed_at))
+    }
+
+    /// The events of `thread`'s log a team is folded from, in order of `seq`: one indexed read of
+    /// each of the ten team kinds, and of `user_message` when `with_messages` (the person's
+    /// message starts the count again, so the writer reads it).
+    pub(super) async fn team_log(
+        &self,
+        thread: ThreadId,
+        with_messages: bool,
+    ) -> Result<Vec<orch_core::Event>, AppError> {
         let store = self.ports.store();
         let mut found: Vec<orch_core::Event> = Vec::new();
-        for kind in TEAM_KINDS {
+        let messages = with_messages.then_some(EventKind::UserMessage);
+        for kind in TEAM_KINDS.into_iter().chain(messages) {
             let mut after = 0;
             loop {
                 let page = store.list_events_of_kind(thread, kind, after, PAGE).await?;
@@ -168,16 +190,7 @@ impl<P: Ports> App<P> {
             }
         }
         found.sort_by_key(|e| e.seq);
-        let proposed_at = found
-            .iter()
-            .filter(|e| e.kind() == EventKind::HandoffProposed)
-            .map(|e| e.seq)
-            .max();
-        let team = found
-            .iter()
-            .filter_map(|e| TeamEvent::from_body(&e.body))
-            .collect();
-        Ok((team, proposed_at))
+        Ok(found)
     }
 }
 

@@ -101,11 +101,11 @@ A team thread's log has ten kinds: `team_formed`, `team_member_added`, `team_mem
 `handoff_proposed`, `handoff_decided`, `fan_in`, `team_capped` and `team_checkpoint`. `TeamEvent::into_body` and
 `TeamEvent::from_body` map between the ledger's event and the log's body. The payload types (`TeamFormedData` and nine more)
 hold the variant's fields, and a test holds each payload to its variant's JSON without the tag. `TeamLedger::replay_log` rebuilds a
-ledger from a thread's events, and skips every other kind. It cannot know the preset's cap, approval or checkpoint rules, which
-`team_formed` does not carry, so the caller applies them. A person's message, a steer and Stop & send are not events and are
-not replayed.
+ledger from a thread's events, and skips every other kind. It reads neither the preset's settings nor a person's message: `replay_for_writing` does (see below).
 
 `TeamLedger::decide(proposal, decision)` is what the log gains when **the person** answers the hand-off that waits. That is a `handoff_decided` and, when a redirect goes over the cap, a `team_capped`. It changes nothing: the events are what changes the ledger. It refuses a number that is not the waiting one (`DecideRefusal::Stale`) and nothing waiting. It refuses `auto` and `expired`, which a timer writes, a blank or over-long edit and a bad redirect. `Input::TeamDecided` appends the events in any thread state. `handoff_proposed` carries its `proposal` number, the member's `note` and the timers' seconds (`TeamLedger::proposed_body`).
+
+**The writer (amended 2026-12-13).** `TeamLedger::end_turn(TurnEnd)` takes the end of a member's turn and answers a `WrittenTurn`: the events to append in order, the command the fold asked for, what became of the hand-off (`HandoffFate`) and whether one waits. A turn in a fan-out writes its `result` and `handoff` in `turn_finished` and proposes nothing. Another completed turn that hands off writes `handoff_proposed` (and, under `auto`, `handoff_decided`); over the cap it writes `team_capped`. A turn that does not run is `TurnRefusal::NotRunning`. `TeamLedger::replay_for_writing` rebuilds the ledger from the log: `team_formed` may carry `maxHandoffs` and `handoffApproval`, and each `user_message` is `person_spoke` (count to zero, nothing waits). `routed_note` is the note a hand-off goes with (the person's edit, else the member's), and `member_results` the results a fan-in member is given. `Input::TeamTurnEnded` appends the events in any state and blocks a queued or working thread when a hand-off waits. No type holds a tier. `tests/team_writer.rs` holds it.
 
 ## The team push (ADR 0074, slice T1c)
 
