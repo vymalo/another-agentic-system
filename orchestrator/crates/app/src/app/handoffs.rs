@@ -41,6 +41,9 @@ const TEAM_KINDS: [EventKind; 10] = [
     EventKind::TeamCheckpoint,
 ];
 
+/// How many times a write that holds only if the thread has not moved is tried again.
+pub(super) const ATTEMPTS: usize = 16;
+
 /// How many events one read of a kind takes.
 const PAGE: u32 = 500;
 
@@ -73,77 +76,77 @@ impl<P: Ports> App<P> {
         proposal: u32,
         decision: HandoffDecision,
     ) -> Result<HandoffAnswered, AppError> {
-        let record = self.writable_thread(&self.access(who), thread).await?;
-        // `for_writing` is the owner's scope; this says it again where the rule is stated.
-        if &record.owner != who.user() {
-            return Err(AppError::NotFound);
-        }
-        let (events, proposed_at) = self.team_events(thread).await?;
-        if !events.iter().any(|e| matches!(e, TeamEvent::Formed { .. })) {
-            return Err(AppError::arrangement("not_team_thread"));
-        }
-        let ledger = TeamLedger::replay(&events)
-            .map_err(|e| AppError::internal(format!("a team's log does not replay: {e}")))?;
-        // A person's message ends a hand-off that waits (decision 4). It is no team event, so the
-        // replay cannot see it: the log says it, as a `user_message` after the proposal.
-        let spoke = match self
-            .ports
-            .store()
-            .latest_events(thread, EventKind::UserMessage, 1)
-            .await?
-            .first()
-        {
-            Some(message) => proposed_at.is_some_and(|at| message.seq > at),
-            None => false,
-        };
-        if spoke {
-            return Err(refused(orch_core::DecideRefusal::NothingPending));
-        }
-        let to = match (ledger.pending(), &decision) {
-            (Some(Pending::Handoff { .. }), HandoffDecision::Redirect { to: other }) => {
-                other.clone()
+        for _ in 0..ATTEMPTS {
+            let record = self.writable_thread(&self.access(who), thread).await?;
+            // `for_writing` is the owner's scope; this says it again where the rule is stated.
+            if &record.owner != who.user() {
+                return Err(AppError::NotFound);
             }
-            (Some(Pending::Handoff { .. }), HandoffDecision::Stop) => Vec::new(),
-            (Some(Pending::Handoff { to, .. }), _) => to.clone(),
-            _ => Vec::new(),
-        };
-        let written = ledger.decide(proposal, decision.clone()).map_err(refused)?;
-        let capped = written
-            .iter()
-            .any(|e| matches!(e, TeamEvent::Capped { .. }));
-        let input = Input::TeamDecided {
-            user: who.user().clone(),
-            events: written,
-        };
-        let key = format!("handoff-decided:{proposal}");
-        match self.apply(thread, input, Some(key), None, None).await? {
-            ApplyOutcome::Applied { .. } => {}
-            // somebody answered, or a timer decided, between the replay and the write
-            ApplyOutcome::Duplicate => {
-                return Err(AppError::blocked(
-                    "stale_handoff",
-                    "that hand-off was answered already",
-                ));
+            // The version is read before the log: the write below holds only if nobody committed
+            // since, so a message of the person that raced this answer is never missed.
+            let seen = record.version;
+            let log = self.team_log(thread, true).await?;
+            // A person's message ends a hand-off that waits (decision 4); the replay folds each
+            // `user_message` so, and says `no_pending_handoff` for it.
+            let ledger =
+                TeamLedger::replay_for_writing(&log, orch_core::DEFAULT_APPROVAL_EXPIRY_SECONDS)
+                    .map_err(|e| match e {
+                        TeamRefusal::NotFormed => AppError::arrangement("not_team_thread"),
+                        other => {
+                            AppError::internal(format!("a team's log does not replay: {other}"))
+                        }
+                    })?;
+            let to = match (ledger.pending(), &decision) {
+                (Some(Pending::Handoff { .. }), HandoffDecision::Redirect { to: other }) => {
+                    other.clone()
+                }
+                (Some(Pending::Handoff { .. }), HandoffDecision::Stop) => Vec::new(),
+                (Some(Pending::Handoff { to, .. }), _) => to.clone(),
+                _ => Vec::new(),
+            };
+            // the decision and, when it sends the hand-off on, the turns it starts: one commit
+            let written = ledger
+                .decide_and_route(proposal, decision.clone())
+                .map_err(refused)?;
+            let capped = written
+                .iter()
+                .any(|e| matches!(e, TeamEvent::Capped { .. }));
+            let input = Input::TeamDecided {
+                user: who.user().clone(),
+                events: written,
+            };
+            let key = format!("handoff-decided:{proposal}");
+            match self.apply_unmoved(thread, seen, input, key, None).await? {
+                None => continue,
+                Some(ApplyOutcome::Applied { .. }) => {}
+                // somebody answered, or a timer decided, between the replay and the write
+                Some(ApplyOutcome::Duplicate) => {
+                    return Err(AppError::blocked(
+                        "stale_handoff",
+                        "that hand-off was answered already",
+                    ));
+                }
+                Some(ApplyOutcome::Fenced) => {
+                    return Err(AppError::internal(
+                        "a commit without a lease was reported as fenced",
+                    ));
+                }
             }
-            ApplyOutcome::Fenced => {
-                return Err(AppError::internal(
-                    "a commit without a lease was reported as fenced",
-                ));
-            }
+            // the number and how it ended: never a note, which is the member's or the person's text
+            tracing::info!(
+                thread = %thread,
+                proposal,
+                capped,
+                "a person answered a team's hand-off"
+            );
+            return Ok(HandoffAnswered {
+                proposal,
+                decision,
+                to: if capped { Vec::new() } else { to },
+                capped,
+            });
         }
-        // the number and how it ended: never a note, which is the member's or the person's text
-        tracing::info!(
-            thread = %thread,
-            proposal,
-            capped,
-            "a person answered a team's hand-off"
-        );
-        Ok(HandoffAnswered {
-            proposal,
-            decision,
-            to: if capped { Vec::new() } else { to },
-            capped,
-        })
+        Err(AppError::Contended)
     }
 
     /// A timer of a hand-off fired (`Timer::HandoffAuto`, `Timer::HandoffExpiry`): decides the
@@ -159,76 +162,72 @@ impl<P: Ports> App<P> {
     /// lost finds its key taken and completes its row. A restart loses nothing: the row is in the
     /// inbox, and a row that was applied already replays to a stale timer.
     ///
-    /// Nothing is routed and the thread's state does not change here: a decision of `auto` is
-    /// routed, and an expiry is answered, by the slice that starts the members' turns.
+    /// A decision of `auto` also writes the `turn_started` of the members it goes to, in the same
+    /// commit, and the write holds only if the thread has not moved since the log was read: a message
+    /// of the person that raced the timer is seen on the next read, and the decision is not written
+    /// over it. An expiry routes nothing and leaves the thread blocked for the person.
     pub(crate) async fn fire_handoff_timer(
         &self,
         thread: ThreadId,
         timer: Timer,
         lease: &InboxLease,
     ) -> Result<super::ApplyOutcome, AppError> {
-        let log = self.team_log(thread, true).await?;
-        let due = match TeamLedger::replay_for_writing(
-            &log,
-            orch_core::DEFAULT_APPROVAL_EXPIRY_SECONDS,
-        ) {
-            Ok(ledger) => ledger.due(timer).map(|event| (ledger.proposal(), event)),
-            // not a team's thread, or one that was deleted: the timer is stale
-            Err(TeamRefusal::NotFormed) => None,
-            Err(other) => {
-                return Err(AppError::internal(format!(
-                    "a team's log does not replay: {other}"
-                )));
-            }
-        };
-        let Some((proposal, event)) = due else {
-            // stale: the core folds a hand-off timer to nothing, and the row is completed. A
-            // deleted thread is a `NotFound` the inbox worker already handles.
-            return self
-                .apply_from_inbox(thread, Input::TimerFired(timer), lease)
-                .await;
-        };
-        let how = match &event {
-            TeamEvent::HandoffDecided {
-                decision: HandoffDecision::Expired,
-            } => "expired",
-            _ => "auto",
-        };
-        let input = Input::TeamTimed {
-            events: vec![event],
-        };
-        let key = format!("handoff-decided:{proposal}");
-        let outcome = self
-            .apply_from_inbox_keyed(thread, input, key, lease)
-            .await?;
-        // the number and how it ended: never a note, which is the member's or the person's text
-        tracing::info!(
-            thread = %thread,
-            proposal,
-            how,
-            repeat = matches!(outcome, super::ApplyOutcome::Duplicate),
-            "a timer decided a team's hand-off"
-        );
-        Ok(outcome)
-    }
-
-    /// The team events of `thread`'s log, in order: one indexed read of each kind, merged by `seq`.
-    /// With them the `seq` of the last `handoff_proposed`.
-    async fn team_events(
-        &self,
-        thread: ThreadId,
-    ) -> Result<(Vec<TeamEvent>, Option<i64>), AppError> {
-        let found = self.team_log(thread, false).await?;
-        let proposed_at = found
-            .iter()
-            .filter(|e| e.kind() == EventKind::HandoffProposed)
-            .map(|e| e.seq)
-            .max();
-        let team = found
-            .iter()
-            .filter_map(|e| TeamEvent::from_body(&e.body))
-            .collect();
-        Ok((team, proposed_at))
+        for _ in 0..ATTEMPTS {
+            let Some(record) = self.ports.store().get_thread(None, thread).await? else {
+                // a deleted thread: the inbox worker handles the `NotFound`
+                return self
+                    .apply_from_inbox(thread, Input::TimerFired(timer), lease)
+                    .await;
+            };
+            let seen = record.version;
+            let log = self.team_log(thread, true).await?;
+            let due = match TeamLedger::replay_for_writing(
+                &log,
+                orch_core::DEFAULT_APPROVAL_EXPIRY_SECONDS,
+            ) {
+                Ok(ledger) => ledger
+                    .due_and_route(timer)
+                    .map(|events| (ledger.proposal(), events)),
+                // not a team's thread, or one that was deleted: the timer is stale
+                Err(TeamRefusal::NotFormed) => None,
+                Err(other) => {
+                    return Err(AppError::internal(format!(
+                        "a team's log does not replay: {other}"
+                    )));
+                }
+            };
+            let Some((proposal, events)) = due else {
+                // stale: the core folds a hand-off timer to nothing, and the row is completed.
+                return self
+                    .apply_from_inbox(thread, Input::TimerFired(timer), lease)
+                    .await;
+            };
+            let how = match events.first() {
+                Some(TeamEvent::HandoffDecided {
+                    decision: HandoffDecision::Expired,
+                }) => "expired",
+                _ => "auto",
+            };
+            let key = format!("handoff-decided:{proposal}");
+            // the write holds only if nobody committed since the log was read
+            let outcome = match self
+                .apply_unmoved(thread, seen, Input::TeamTimed { events }, key, Some(lease))
+                .await?
+            {
+                None => continue,
+                Some(outcome) => outcome,
+            };
+            // the number and how it ended: never a note, which is the member's or the person's text
+            tracing::info!(
+                thread = %thread,
+                proposal,
+                how,
+                repeat = matches!(outcome, super::ApplyOutcome::Duplicate),
+                "a timer decided a team's hand-off"
+            );
+            return Ok(outcome);
+        }
+        Err(AppError::Contended)
     }
 
     /// The events of `thread`'s log a team is folded from, in order of `seq`: one indexed read of

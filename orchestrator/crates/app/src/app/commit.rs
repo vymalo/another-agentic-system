@@ -445,22 +445,34 @@ impl<P: Ports> App<P> {
             .await
     }
 
-    /// [`apply_from_inbox`](Self::apply_from_inbox) under a key of the input's own rather than the
-    /// row's: a hand-off's timer and the person's answer write the same key
-    /// (`handoff-decided:<n>`), so whoever is second is a repeat and its row is still completed.
-    pub(crate) async fn apply_from_inbox_keyed(
+    /// [`apply`](Self::apply) of an input that was decided from the thread's log, **only if the
+    /// thread has not moved since `seen`**, the version the caller read before it read the log.
+    /// A commit of anyone else in between (a person's message, a timer, another worker) changes the
+    /// version, and then nothing is written: the caller reads the log again and decides again
+    /// (`None`). With `inbox`, the same commit finishes the row; a `Moved` leaves it.
+    pub(crate) async fn apply_unmoved(
         &self,
         thread: ThreadId,
+        seen: i64,
         input: Input,
         key: String,
-        lease: &InboxLease,
-    ) -> Result<ApplyOutcome, AppError> {
+        inbox: Option<&InboxLease>,
+    ) -> Result<Option<ApplyOutcome>, AppError> {
+        let mut moved = false;
         let claim = Claim {
-            inbox: Some(lease),
+            inbox,
             ..Claim::default()
         };
-        self.apply_fenced(thread, input, Some(key), None, claim)
-            .await
+        let outcome = Box::pin(self.commit_loop(thread, Some(key), None, claim, |record| {
+            if record.version == seen {
+                Ok(Some(Cow::Borrowed(&input)))
+            } else {
+                moved = true;
+                Ok(None)
+            }
+        }))
+        .await?;
+        Ok((!moved).then_some(outcome))
     }
 
     async fn apply_fenced(

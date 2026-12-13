@@ -105,32 +105,11 @@ The answer is 200 with `{proposal, decision, to, capped}`. `to` lists the member
 
 **What a client sees.** The `vymalo.handoff` card and the interrupt with reason `handoff` ([the AG-UI binding](agui/outbound-log-event-ag-ui-continued-2.md)). **The note is the member's text.** A client shows it as plain text, never as markup, a link or something to run, and the buttons are its own. The interrupt's words hold member names only. A hand-off that no longer waits stays a card that says how it ended.
 
-**Not built yet.** A decision does not start the members' turns. The web draws no card yet.
+A decision that sends the hand-off on also starts the members' turns ([Routing](team-handoffs-v1.md#routing-an-approved-hand-off)). The web draws no card yet.
 
-## Writing a hand-off
+## Writing, timing and routing a hand-off
 
-When a member's turn ends, the orchestrator writes it in one commit under the key `team-turn:<member>:<turn>` (`App::end_team_turn`). No route serves this: the dispatcher calls it, never a person. Notes and results live in the log, in no other table.
-
-- **A turn in a fan-out** writes `turn_finished` with its `result` and any `handoff` it asked for. That request is told to the member that fans in, as part of the result. It is never proposed.
-- **Any other completed turn** that called `hand_off`, or whose last line begins with `@member`, writes `turn_finished` and then `handoff_proposed`. The event holds the number, the note and the timers' seconds. The tool wins over the line. The thread blocks. Under `auto` the system also writes `handoff_decided{auto}`.
-- **Over `maxHandoffs`** the core writes `team_capped` and no proposal.
-- **No hand-off** is written for a failed or stopped turn. None is written for a name that is no member, for the member itself, or for a note over 8 KiB. The floor is the person's.
-- **A turn that does not run** writes nothing: a turn that ended, or was written already, is 409 `turn_not_running` inside the orchestrator.
-
-The count starts again at each `user_message`. A person's own fan-out is not in the log, so the writer does not know it.
-
-**A hand-off carries no tier.** Neither the event nor the writer's input has a field for one, so the member that receives it runs at the tier the thread has. Nothing here starts a turn or writes `fan_in`: that comes in the last slice.
-
-## The timers of a hand-off
-
-The commit that writes `handoff_proposed` arms its timers as inbox rows: `HandoffExpiry` `expiresAfter` seconds out, and `HandoffAuto` `autoAfter` seconds out when the preset says `after`. Under `auto` the proposal is decided in the same commit, so none is armed.
-
-**The log decides; a timer is only a wake-up.** It holds a proposal number. When it fires, the orchestrator replays the team's log and asks whether that proposal still waits.
-
-- **It waits.** The system writes `handoff_decided{auto}` or `{expired}` under the key `handoff-decided:<n>`, the key of a person's answer. The thread stays blocked, and after an expiry the floor is the person's. Nothing is routed yet.
-- **It does not wait.** The person answered, the other timer decided, a message of the person ended it, or a later proposal replaced it. The timer is stale: its row is finished and nothing is written.
-
-So a person's answer cancels both timers, and two replicas, a restart or a redelivery write one decision. The expiry is 30 minutes; the key `teams.approvalExpiry` is not built.
+What the orchestrator writes when a member's turn ends, what its timers decide, and where an approved hand-off goes are on their own page: [Hand-offs of a team](team-handoffs-v1.md).
 
 ## The push
 

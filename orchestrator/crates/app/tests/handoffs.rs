@@ -90,7 +90,9 @@ async fn the_owner_approves_and_the_log_says_who_and_what() {
         panic!("not a decision");
     };
     assert_eq!(data.decision, HandoffDecision::Approve);
-    assert_eq!(events(&app, &alice(), thread).await.len(), before + 1);
+    // the decision and a `turn_started` for each of the two members it goes to
+    assert_eq!(events(&app, &alice(), thread).await.len(), before + 3);
+    assert_eq!(of_kind(&app, thread, EventKind::TurnStarted).await.len(), 3);
 }
 
 #[tokio::test]

@@ -474,3 +474,155 @@ async fn a_timer_of_a_thread_that_is_not_a_team_or_is_gone_changes_nothing() {
         assert_eq!(done.status, InboxStatus::Applied, "{done:?}");
     }
 }
+
+/// The state the thread's last `thread_state` event says.
+async fn last_state(rig: &Rig, thread: ThreadId) -> orch_core::ThreadState {
+    rig.app
+        .list_events(&alice(), thread, 0, 500)
+        .await
+        .unwrap()
+        .into_iter()
+        .rev()
+        .find_map(|e| match e.body {
+            EventBody::ThreadState(s) => Some(s.state),
+            _ => None,
+        })
+        .expect("a state was logged")
+}
+
+#[tokio::test]
+async fn the_after_timer_routes_the_hand_off_and_the_thread_works_again() {
+    let rig = Rig::new();
+    let worker = rig.worker("w1");
+    let thread = rig.team(HandoffApproval::After { seconds: 20 }).await;
+    rig.hand_off(thread, "t1").await;
+    assert_eq!(
+        last_state(&rig, thread).await,
+        orch_core::ThreadState::Blocked
+    );
+    assert!(rig.app.routed_team_turns(thread).await.unwrap().is_empty());
+
+    rig.advance(20);
+    assert_eq!(worker.tick().await, 1);
+    let turns = rig.app.routed_team_turns(thread).await.unwrap();
+    assert_eq!(turns.len(), 1);
+    assert_eq!(turns[0].member, name("a"));
+    assert_eq!(turns[0].task.text(), "take it");
+    assert_eq!(
+        last_state(&rig, thread).await,
+        orch_core::ThreadState::Working
+    );
+
+    // the expiry and a late answer route nothing more
+    rig.advance(EXPIRY);
+    worker.tick().await;
+    let late = rig
+        .app
+        .decide_handoff(&alice(), thread, 1, HandoffDecision::Approve)
+        .await
+        .unwrap_err();
+    assert!(matches!(&late, AppError::Blocked { .. }), "{late:?}");
+    assert_eq!(rig.app.routed_team_turns(thread).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn an_expiry_routes_nothing_and_leaves_the_floor_to_the_person() {
+    let rig = Rig::new();
+    let worker = rig.worker("w1");
+    let thread = rig.team(HandoffApproval::Ask).await;
+    rig.hand_off(thread, "t1").await;
+    rig.advance(EXPIRY);
+    assert_eq!(worker.tick().await, 1);
+    assert!(rig.app.routed_team_turns(thread).await.unwrap().is_empty());
+    assert_eq!(
+        last_state(&rig, thread).await,
+        orch_core::ThreadState::Blocked
+    );
+}
+
+#[tokio::test]
+async fn a_message_of_the_person_that_came_first_routes_nothing_when_the_timer_fires() {
+    let rig = Rig::new();
+    let worker = rig.worker("w1");
+    let thread = rig.team(HandoffApproval::After { seconds: 20 }).await;
+    rig.hand_off(thread, "t1").await;
+    rig.app
+        .post_message(&alice(), thread, "never mind, I will".to_owned(), None)
+        .await
+        .unwrap();
+    rig.advance(20);
+    worker.tick().await;
+    assert!(rig.app.routed_team_turns(thread).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn the_persons_answer_routes_once_with_their_note_and_a_second_answer_routes_nothing() {
+    let rig = Rig::new();
+    let thread = rig.team(HandoffApproval::Ask).await;
+    rig.hand_off(thread, "t1").await;
+    rig.app
+        .decide_handoff(
+            &alice(),
+            thread,
+            1,
+            HandoffDecision::edit("my own words").unwrap(),
+        )
+        .await
+        .unwrap();
+    let again = rig
+        .app
+        .decide_handoff(&alice(), thread, 1, HandoffDecision::Approve)
+        .await
+        .unwrap_err();
+    assert!(matches!(&again, AppError::Blocked { .. }), "{again:?}");
+    let turns = rig.app.routed_team_turns(thread).await.unwrap();
+    assert_eq!(turns.len(), 1);
+    assert_eq!(turns[0].task.text(), "my own words");
+    assert_eq!(
+        last_state(&rig, thread).await,
+        orch_core::ThreadState::Working
+    );
+}
+
+#[tokio::test]
+async fn auto_routes_in_the_commit_of_the_turn_and_the_last_fanned_out_member_writes_the_fan_in() {
+    let rig = Rig::new();
+    let thread = rig.team(HandoffApproval::Auto).await;
+    let to_both = |who: &str, message: &str| TurnEnd {
+        member: name(who),
+        outcome: TurnOutcome::Completed,
+        final_message: message.to_owned(),
+        tool_handoffs: Vec::new(),
+    };
+    rig.app
+        .end_team_turn(thread, "t1", to_both("lead", "split\n@a @b one each"))
+        .await
+        .unwrap();
+    let turns = rig.app.routed_team_turns(thread).await.unwrap();
+    assert_eq!(turns.len(), 2);
+    rig.app
+        .end_team_turn(thread, "t2", to_both("a", "found it"))
+        .await
+        .unwrap();
+    assert_eq!(rig.app.routed_team_turns(thread).await.unwrap().len(), 1);
+    rig.app
+        .end_team_turn(thread, "t3", to_both("b", "fixed it"))
+        .await
+        .unwrap();
+    let turns = rig.app.routed_team_turns(thread).await.unwrap();
+    assert_eq!(turns.len(), 1);
+    assert_eq!(turns[0].member, name("lead"));
+    let told = turns[0].task.text();
+    assert!(
+        told.contains("found it") && told.contains("fixed it"),
+        "{told}"
+    );
+    // the same end again writes nothing and a stale member's turn is refused
+    let again = rig
+        .app
+        .end_team_turn(thread, "t3", to_both("b", "fixed it"))
+        .await
+        .unwrap_err();
+    assert!(matches!(&again, AppError::Blocked { .. }), "{again:?}");
+    assert_eq!(rig.app.routed_team_turns(thread).await.unwrap().len(), 1);
+}
