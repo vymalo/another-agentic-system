@@ -1,0 +1,52 @@
+part of "../chat.cstack"
+
+// A person's own API keys (ADR 0083, `ApiKeyCreate`, `docs/api/trusted-components-v1.md`). Served as procedures, not as REST (ADR 0133).
+// The orchestrator makes the key and shows it ONCE, in the answer of `createApiKey`; it keeps only a digest and the last four
+// characters, so no other answer carries it. A deployment that keeps no keys answers each procedure 404 `api_keys_disabled`.
+// No authenticator accepts these keys yet: they are issued, listed and revoked.
+
+/// `scopes` are permission names, each one the person holds now, none of `apikey.create` or `account.delete` (422
+/// `scope_not_grantable`), 1 to 32 of them. `name` is 1 to 80 characters. `expiresInDays` is 1 to 90 (default 30).
+type CreateApiKeyRequest {
+  name String
+  scopes String[]
+  expiresInDays Int?
+}
+
+/// What a person sees of a key: never the key. `createdAt` and `expiresAt` are RFC 3339 text.
+type ApiKeyView {
+  id String
+  name String
+  scopes String[]
+  last4 String
+  createdAt String
+  expiresAt String
+}
+
+/// The key as a view and, this once, `key` itself: `ak_` and 43 characters. It is in no other answer.
+type CreatedApiKey {
+  id String
+  key String
+  name String
+  scopes String[]
+  last4 String
+  createdAt String
+  expiresAt String
+}
+
+type MyApiKeys {
+  keys ApiKeyView[]
+}
+
+// GET /api/me/api-keys. Newest first. The permission `thread.read`. 404 `api_keys_disabled`.
+procedure listMyApiKeys(): MyApiKeys
+  @allow(auth() != null)
+
+// POST /api/me/api-keys (201). The permission `apikey.create`, which no role holds by default. 404 `api_keys_disabled`, 409
+// `too_many_api_keys` (the eleventh that is still good), 422 `scope_not_grantable`, 503 `api_keys_unavailable`.
+mutation procedure createApiKey(body: CreateApiKeyRequest): CreatedApiKey
+  @allow(auth() != null)
+
+// DELETE /api/me/api-keys/{keyId} (204): the key is deleted. A key of another person is a 404, whoever asks.
+mutation procedure revokeApiKey(keyId: String): NoContent
+  @allow(auth() != null)

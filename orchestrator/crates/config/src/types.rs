@@ -3547,6 +3547,10 @@ pub enum AuthPermission {
     /// `admin` does not imply it**. It never reaches another person's account.
     #[serde(rename = "account.delete")]
     AccountDelete,
+    /// Make an API key of one's own (ADR 0083, `ApiKeyCreate`). It takes no scope and **no role holds it unless
+    /// the file lists it: `admin` does not imply it**. Listing and revoking one's own keys are not gated by it.
+    #[serde(rename = "apikey.create")]
+    ApiKeyCreate,
 }
 
 impl AuthPermission {
@@ -3565,6 +3569,7 @@ impl AuthPermission {
             AuthPermission::PromptsShare => "prompts.share",
             AuthPermission::AccountLink => "account.link",
             AuthPermission::AccountDelete => "account.delete",
+            AuthPermission::ApiKeyCreate => "apikey.create",
         }
     }
 }

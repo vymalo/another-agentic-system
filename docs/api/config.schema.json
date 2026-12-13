@@ -450,7 +450,8 @@
         "tools.user.add",
         "prompts.share",
         "account.link",
-        "account.delete"
+        "account.delete",
+        "apikey.create"
       ],
       "type": "string"
     },

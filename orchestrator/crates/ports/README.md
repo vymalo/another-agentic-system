@@ -87,6 +87,8 @@ closed enum with one value, `GitHub`. `ExternalId`, `ExternalLogin` and `Account
 login. `MemoryAccountLinks` is the in-memory store, `NoAccountLinks` refuses every call, and `account_links_conformance!` is the
 testkit. `PgAccountLinks` (`orch-store-postgres`) and `SqliteStore` (`orch-store-sqlite`) implement it, and both run the testkit. 
 
+**API keys (ADR 0083, `ApiKeyCreate`).** `ApiKeys` keeps the keys a person made for themselves: the SHA-256 digest, the last four characters, the name, the scopes and two times. No column holds a key. `insert` removes the person's expired keys, counts the rest and refuses past the cap. `revoke` deletes. `MemoryApiKeys` is the in-memory store and `api_keys_conformance!` is the testkit. `PgApiKeys` and `SqliteStore` implement it and run the testkit.
+
 **The link flow (ADR 0064, slice 3).** `LinkFlow` is the port of the flow that links an account: `begin`, `complete`, `unlink` and `status`, each with the provider and `now`. It owes four things. A `state` is the caller's: a foreign one is `UnknownFlow`, and the flow ends. Tokens must expire. One account links to one person. A revoke comes before the delete. No call hands a token out. `LinkFlowError` has no owner, state, code, token, id or login. The one adapter is `orch-link-github`, over the three stores above.
 
 The tokens are not in this port. The `SecretStore` seals them under a second, closed kind of `SecretServer` key.

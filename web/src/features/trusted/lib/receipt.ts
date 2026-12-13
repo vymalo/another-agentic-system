@@ -6,13 +6,13 @@ import type { ApiUpdateUserToolServer, ApiUserToolServer } from "@/lib/api/types
  * agent names one and the **client** draws it, with its own chrome. Nothing of it is a catalog component: the agent
  * cannot draw it, cannot change its words and never sees what the person types into it.
  *
- * This build draws one, `McpCredential` (a person's own MCP server credential, ADR 0046), because it is the only one
- * of the ADR's five whose API exists. A name outside the list is drawn as **words and a link**, never as a form
+ * This build draws two of the ADR's five, the ones whose API exists: `McpCredential` (a person's own MCP server
+ * credential, ADR 0046) and `ApiKeyCreate` (an API key the orchestrator makes, `createApiKey`). A name outside the list is drawn as **words and a link**, never as a form
  * (decision 6): a component this build does not have is not approximated.
  */
 
 /** The components this build draws. A card that asks for another one is words and a link. */
-export const TRUSTED_COMPONENTS = ["McpCredential"] as const;
+export const TRUSTED_COMPONENTS = ["McpCredential", "ApiKeyCreate"] as const;
 export type TrustedComponent = (typeof TRUSTED_COMPONENTS)[number];
 
 export const isDrawn = (name: string): name is TrustedComponent =>
@@ -35,6 +35,8 @@ export type Receipt = {
   id: string;
   name: string;
   scopes?: string[];
+  /** Only for an API key: the four characters `createApiKey` answered, never cut from the key on the device. */
+  last4?: string;
 };
 
 /** The receipt of a server the API answered for: the person's own server, never a value of the secret. */
@@ -51,6 +53,36 @@ export function receiptOf(
     ...(kept.length > 0 ? { scopes: kept } : {}),
   };
 }
+
+/**
+ * The receipt of an API key the orchestrator made (`ApiKeyCreate`): the id, the name, the scopes and the `last4` **the
+ * API answered**. The key itself is not an argument: it cannot reach a receipt.
+ */
+export function apiKeyReceiptOf(made: {
+  id: string;
+  name: string;
+  scopes: readonly string[];
+  last4: string;
+}): Receipt {
+  return {
+    status: "created",
+    id: made.id,
+    name: made.name,
+    scopes: [...new Set(made.scopes)],
+    last4: made.last4,
+  };
+}
+
+/** The permissions a key may never hold, whoever asks (`orchestrator/crates/app/src/app/api_keys.rs`). */
+export const NEVER_FOR_A_KEY: readonly string[] = ["apikey.create", "account.delete"];
+
+/** The most days a key lasts, and the days it lasts when the agent suggests none. */
+export const MAX_KEY_DAYS = 90;
+export const DEFAULT_KEY_DAYS = 30;
+
+/** How long a key stays revealed, and how long it stays on the clipboard (ADR 0083, `ApiKeyCreate`). */
+export const REVEAL_MS = 20_000;
+export const CLIPBOARD_MS = 60_000;
 
 /**
  * A new key for a server the person already has: the secret and the `revision` it was read at, and nothing else — the

@@ -53,6 +53,7 @@ export type ProfileName =
   | "capped"
   | "tool-maker"
   | "linker"
+  | "key-maker"
   | "eraser"
   | "prompt-sharer"
   | "no-access";
@@ -74,6 +75,7 @@ export type ProfileName =
  * - `capped`: the `user` role with `maxTier: edits` (ADR 0061): it picks up to `edits`; an agent whose default is `auto` runs its messages under `edits`.
  * - `tool-maker`: the `user` role and one that holds `tools.user.add` (ADR 0046: no built-in role does), so the person adds MCP servers of their own.
  * - `eraser`: the `user` role and one that holds `account.delete` (ADR 0098: no built-in role does), so the person erases their own account.
+ * - `key-maker`: the `user` role and one that holds `apikey.create` (ADR 0083: no built-in role does), so the person makes API keys of their own.
  * - `linker`: the `user` role and one that holds `account.link` (ADR 0064: no built-in role does), so the person links their GitHub account.
  * - `prompt-sharer`: the `user` role and one that holds `prompts.share` (ADR 0070: no built-in role does), so the person shares prompts with roles.
  * - `no-access`: a valid identity whose roles grant nothing; every route but `/api/me` is a 403.
@@ -188,6 +190,23 @@ export const PROFILES: Record<ProfileName, Me> = {
       { permission: "thread.delete" },
       { permission: "artifact.read", scope: "own" },
       { permission: "account.delete" },
+    ],
+    agents: { read: ["*"], invoke: ["*"] },
+  },
+  "key-maker": {
+    user: "key-maker@example.com",
+    email: "key-maker@example.com",
+    name: "Kim Keymaker",
+    roles: ["key-maker", "user"],
+    permissions: [
+      { permission: "agent.read" },
+      { permission: "agent.invoke" },
+      { permission: "thread.read", scope: "own" },
+      { permission: "thread.write", scope: "own" },
+      { permission: "thread.share" },
+      { permission: "thread.delete" },
+      { permission: "artifact.read", scope: "own" },
+      { permission: "apikey.create" },
     ],
     agents: { read: ["*"], invoke: ["*"] },
   },

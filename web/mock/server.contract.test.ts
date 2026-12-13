@@ -7046,6 +7046,112 @@ describe("answering a team's hand-off (ADR 0074, amended 2026-12-12), as the moc
   });
 });
 
+describe("a person's API keys (ADR 0083, ApiKeyCreate), as the mock does them", () => {
+  type Listing = components["schemas"]["MyApiKeys"];
+  type Created = components["schemas"]["CreatedApiKey"];
+
+  const LIST = "/api/me/api-keys";
+  const ONE = "/api/me/api-keys/{keyId}";
+
+  let sessions = 0;
+  /** A session of its own: who it is, and whether the deployment keeps keys. */
+  async function session(me = "key-maker", rules: Record<string, unknown> = { enabled: true }) {
+    const name = `api-keys-${++sessions}`;
+    expect((await post(`/__mock/config?me=${me}&session=${name}`)).status).toBe(204);
+    expect((await post(`/__mock/api-keys?session=${name}`, rules)).status).toBe(204);
+    return { Cookie: `mock-registry=${name}` };
+  }
+  const send = (method: string, p: string, headers: Record<string, string>, body?: unknown) =>
+    fetch(base + p, {
+      method,
+      headers: { "Content-Type": "application/json", ...headers },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  const make = (over: Record<string, unknown> = {}) => ({
+    name: "CI",
+    scopes: ["agent.read", "thread.read"],
+    expiresInDays: 7,
+    ...over,
+  });
+  async function ok<T>(template: string, method: string, res: Response): Promise<T> {
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    return (await expectDocumented(template, method, res)) as T;
+  }
+  const refused = async (
+    template: string,
+    method: string,
+    res: Response,
+    status: number,
+    code?: string,
+  ) => {
+    expect(res.status).toBe(status);
+    const body = (await expectDocumented(template, method, res)) as { code?: string };
+    expect(body.code).toBe(code);
+  };
+
+  it("createApiKey answers the key once, listMyApiKeys never does, and revokeApiKey deletes", async () => {
+    const who = await session();
+    const made = await ok<Created>(LIST, "post", await send("POST", LIST, who, make()));
+    expect(made.key).toMatch(/^ak_[A-Za-z0-9_-]{43}$/);
+    expect(made.last4).toBe(made.key.slice(-4));
+    expect(made.scopes).toEqual(["agent.read", "thread.read"]);
+    const listing = await send("GET", LIST, who);
+    expect(await listing.clone().text()).not.toContain(made.key);
+    const listed = await ok<Listing>(LIST, "get", listing);
+    expect(listed.keys).toHaveLength(1);
+    expect(listed.keys[0]).toMatchObject({ id: made.id, name: "CI", last4: made.last4 });
+    expect(Object.keys(listed.keys[0] ?? {})).not.toContain("key");
+    await ok(ONE, "delete", await send("DELETE", `${LIST}/${made.id}`, who));
+    expect((await ok<Listing>(LIST, "get", await send("GET", LIST, who))).keys).toEqual([]);
+    await refused(ONE, "delete", await send("DELETE", `${LIST}/${made.id}`, who), 404);
+    await refused(ONE, "delete", await send("DELETE", `${LIST}/not-an-id`, who), 404);
+  });
+
+  it("a person without apikey.create is a 403, and a deployment with no keys a 404 api_keys_disabled", async () => {
+    const plain = await session("user");
+    await refused(LIST, "post", await send("POST", LIST, plain, make()), 403, "forbidden");
+    const off = await session("key-maker", { enabled: false });
+    await refused(LIST, "get", await send("GET", LIST, off), 404, "api_keys_disabled");
+    await refused(LIST, "post", await send("POST", LIST, off, make()), 404, "api_keys_disabled");
+    const nobody = await session("no-access");
+    await refused(LIST, "get", await send("GET", LIST, nobody), 403, "no_access");
+  });
+
+  it("scopes are capped at what the person holds, and never apikey.create or account.delete", async () => {
+    const who = await session();
+    for (const scope of ["admin", "nonsense", "apikey.create", "account.delete"]) {
+      await refused(
+        LIST,
+        "post",
+        await send("POST", LIST, who, make({ scopes: ["agent.read", scope] })),
+        422,
+        "scope_not_grantable",
+      );
+    }
+    for (const bad of [
+      { scopes: [] },
+      { name: " " },
+      { expiresInDays: 0 },
+      { expiresInDays: 91 },
+      { scopes: ["has space"] },
+    ]) {
+      expect((await send("POST", LIST, who, make(bad))).status).toBe(400);
+    }
+    expect((await ok<Listing>(LIST, "get", await send("GET", LIST, who))).keys).toEqual([]);
+  });
+
+  it("the eleventh key that is still good is a 409 too_many_api_keys, and a store that is down a 503", async () => {
+    const who = await session();
+    for (let n = 0; n < 10; n++) {
+      await ok<Created>(LIST, "post", await send("POST", LIST, who, make({ name: `k${n}` })));
+    }
+    await refused(LIST, "post", await send("POST", LIST, who, make()), 409, "too_many_api_keys");
+    const down = await session("key-maker", { enabled: true, down: true });
+    await refused(LIST, "get", await send("GET", LIST, down), 503, "api_keys_unavailable");
+  });
+});
+
 describe("a person's push devices (ADR 0077), as the mock does them", () => {
   type Listing = components["schemas"]["MyDevices"];
   type Registered = components["schemas"]["RegisteredDevice"];

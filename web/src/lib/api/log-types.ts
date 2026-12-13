@@ -146,7 +146,7 @@ export type EventData = {
   closing?: boolean;
   closeAsked?: boolean;
   report?: "done" | "failed" | "canceled" | "blocked";
-  component?: "McpCredential";
+  component?: "McpCredential" | "ApiKeyCreate";
   hints?: {
     name?: string;
     scopes?: string[];

@@ -97,11 +97,17 @@ pub enum Permission {
     /// granted to no role by default: `admin` does not imply it**; a deployment lists it for the roles it
     /// chooses. It lets a person erase their own account and never another's: anybody else's is a 404.
     AccountDelete,
+    /// `apikey.create`: make an API key of one's own (ADR 0083, `ApiKeyCreate`). It takes no scope (a key is
+    /// the person's own), and **it is granted to no role by default: `admin` does not imply it**; a
+    /// deployment lists it for the roles it chooses. A key holds only permissions its maker holds when it
+    /// is made, and never this one. Listing and revoking one's own keys are not gated by it, so a person
+    /// whose permission is taken away can still revoke what they made.
+    ApiKeyCreate,
 }
 
 impl Permission {
     /// Every permission, in the order they are listed.
-    pub const ALL: [Permission; 12] = [
+    pub const ALL: [Permission; 13] = [
         Permission::AgentRead,
         Permission::AgentInvoke,
         Permission::ThreadRead,
@@ -114,6 +120,7 @@ impl Permission {
         Permission::PromptsShare,
         Permission::AccountLink,
         Permission::AccountDelete,
+        Permission::ApiKeyCreate,
     ];
 
     /// The name used in the configuration and by `GET /api/me`.
@@ -131,6 +138,7 @@ impl Permission {
             Permission::PromptsShare => "prompts.share",
             Permission::AccountLink => "account.link",
             Permission::AccountDelete => "account.delete",
+            Permission::ApiKeyCreate => "apikey.create",
         }
     }
 
@@ -878,6 +886,8 @@ impl<'p> Access<'p> {
             (Permission::AccountLink, Resource::Anything) => true,
             // Erasing an account is not about anyone's: it is the account of the person's own.
             (Permission::AccountDelete, Resource::Anything) => true,
+            // Making a key is not about anyone's: it is a key of the person's own.
+            (Permission::ApiKeyCreate, Resource::Anything) => true,
             // A permission asked of a resource it is not about.
             _ => false,
         }

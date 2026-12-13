@@ -88,6 +88,8 @@ link to `threads`: deleting a thread leaves a link alone. The column is named `o
 A write waits two seconds for a lock (`ACCOUNT_LINKS_LOCK_TIMEOUT`). `tests/account_links.rs` has the cases of this adapter, and
 `tests/conformance.rs` runs `account_links_conformance!`. The binary wires no link store yet: that comes with the routes.
 
+Migration `0060_api_keys` adds the table `api_keys` and `PgApiKeys` implements `ApiKeys` over it (`src/api_keys.rs`, ADR 0083). A row holds the SHA-256 digest of a key and its last four characters, never the key. `insert` takes the person's advisory lock, deletes their expired keys, counts the rest and inserts, so the cap holds with many writers. `tests/conformance.rs` runs `api_keys_conformance!`. The binary builds it where it serves routes.
+
 ## Push notifications
 
 Migration `0052_notifications` adds `notification_devices`, `notification_settings`, `notification_thread_levels` and

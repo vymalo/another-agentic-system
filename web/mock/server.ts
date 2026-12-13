@@ -28,6 +28,14 @@ import {
   nothingLeft as nothingLeftOfAccount,
   refuse as refuseAccountErase,
 } from "./account";
+import {
+  type ApiKeys,
+  configure as configureApiKeys,
+  createApiKey,
+  listMyApiKeys,
+  newApiKeys,
+  revokeApiKey,
+} from "./apikeys";
 import { COMMANDS_URI, readCommands } from "./commands";
 import { conformArgs } from "./cstack-schema";
 import {
@@ -551,6 +559,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     links: Links;
     /** The person's push devices and whether the deployment sends push (ADR 0077; `devices.ts`, `POST /__mock/devices`). */
     devices: Devices;
+    /** The person's API keys and whether the deployment keeps any (ADR 0083; `apikeys.ts`, `POST /__mock/api-keys`). */
+    apiKeys: ApiKeys;
     /** Whether the deployment erases accounts, and what it says of the identity provider (ADR 0098; `account.ts`, `POST /__mock/account`). */
     account: AccountConfig;
     /** The person's prompt library, and the shared prompts "of somebody else" a test puts beside it (ADR 0070; `prompts.ts`). */
@@ -600,6 +610,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         userTools: newUserTools(),
         links: newLinks(),
         devices: newDevices(),
+        apiKeys: newApiKeys(),
         account: newAccount(),
         prompts: newShelf(),
         schedules: newScheduleShelf(),
@@ -2321,6 +2332,14 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       if (refusal) return problem(res, 400, "Bad Request", refusal);
       return void res.writeHead(204).end();
     }
+    if (path === "/__mock/api-keys" && method === "POST") {
+      const refusal = configureApiKeys(
+        registryOf(url.searchParams.has("session") ? session : sessionOf(req)).apiKeys,
+        await readJson(req).catch(() => undefined),
+      );
+      if (refusal) return problem(res, 400, "Bad Request", refusal);
+      return void res.writeHead(204).end();
+    }
     if (path === "/__mock/user-tools" && method === "POST") {
       const refusal = configureUserTools(
         registryOf(url.searchParams.has("session") ? session : sessionOf(req)).userTools,
@@ -2506,6 +2525,28 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       const device = /^\/api\/me\/devices\/([^/]+)$/.exec(path);
       if (device && method === "DELETE") {
         return reply(res, deleteDevice(devices, may, decodeURIComponent(device[1] ?? "")));
+      }
+    }
+    // A person's API keys (ADR 0083): `apikey.create` to make one, `thread.read` to list and to revoke.
+    if (path === "/api/me/api-keys" || path.startsWith("/api/me/api-keys/")) {
+      const keys = registryOf(sessionOf(req)).apiKeys;
+      const me = meOf(req);
+      const may = holds(me, "thread.read");
+      if (path === "/api/me/api-keys" && method === "GET")
+        return reply(res, listMyApiKeys(keys, may));
+      if (path === "/api/me/api-keys" && method === "POST") {
+        return reply(
+          res,
+          createApiKey(
+            keys,
+            me.permissions.map((p) => p.permission),
+            await readBody(req),
+          ),
+        );
+      }
+      const key = /^\/api\/me\/api-keys\/([^/]+)$/.exec(path);
+      if (key && method === "DELETE") {
+        return reply(res, revokeApiKey(keys, may, decodeURIComponent(key[1] ?? "")));
       }
     }
     // People's own MCP servers (ADR 0046): `tools.user.add` for a change, no permission to read or to delete.

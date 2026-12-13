@@ -46,6 +46,7 @@ pub use sessions::{ChildCloseState, StartChildSession};
 mod share;
 pub use share::{AGENT_NAME_WAIT, SharedRead};
 mod account;
+mod api_keys;
 mod devices;
 mod identity;
 mod links;
@@ -53,6 +54,10 @@ mod uploads;
 pub use account::{
     AccountEraseSettings, AccountEraseSettingsError, AccountErased, AccountRefusal, MAX_KEEP_DAYS,
     MIN_PSEUDONYM_KEY_BYTES,
+};
+pub use api_keys::{
+    API_KEY_PREFIX, ApiKeyRefusal, ApiKeyRequest, ApiKeySettings, ApiKeyStore, CreatedApiKey,
+    DEFAULT_API_KEY_DAYS, MAX_ACTIVE_API_KEYS, MAX_API_KEY_DAYS,
 };
 pub use devices::{
     AddressVault, DeviceRefusal, DeviceRegistration, DeviceSettings, DeviceSubscription,
@@ -219,6 +224,9 @@ pub struct AppConfig {
     /// their digests and what the web is told. `None` (the default) takes no device; the procedures of the
     /// devices then answer 404 `notifications_disabled`.
     pub devices: Option<DeviceSettings>,
+    /// Where the API keys people make are kept (ADR 0083, `ApiKeyCreate`). `None` (the default) keeps none;
+    /// the procedures of the keys then answer 404 `api_keys_disabled`.
+    pub api_keys: Option<ApiKeySettings>,
     /// What deleting an account does here (ADR 0098: `account.erase` of the configuration): how long the
     /// counts are kept, the note about the identity provider, the key of the pseudonym. `None` (the
     /// default) erases no account; `deleteAccount` then answers 404.
@@ -316,6 +324,7 @@ impl Default for AppConfig {
             identity: None,
             links: None,
             devices: None,
+            api_keys: None,
             account_erase: None,
             downloads: DownloadMode::Stream,
             user_tool_redirect: None,

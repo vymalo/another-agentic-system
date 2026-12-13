@@ -40,6 +40,7 @@
 //! ```
 
 mod account_links;
+mod api_keys;
 mod codec;
 mod error;
 mod memory_notes;
@@ -60,6 +61,7 @@ mod user_tool_servers;
 mod wakeup;
 
 pub use account_links::{ACCOUNT_LINKS_LOCK_TIMEOUT, PgAccountLinks};
+pub use api_keys::{API_KEYS_LOCK_TIMEOUT, PgApiKeys};
 pub use error::DbFailure;
 pub use memory_notes::{LOCK_TIMEOUT as MEMORY_LOCK_TIMEOUT, MEMORY_OWNER_LOCK_CLASS};
 pub use notifications::{LOCK_TIMEOUT as NOTIFY_LOCK_TIMEOUT, NOTIFY_OWNER_LOCK_CLASS};

@@ -71,6 +71,7 @@
 #![forbid(unsafe_code)]
 
 mod account_links;
+mod api_keys;
 mod codec;
 mod error;
 mod notifications;
