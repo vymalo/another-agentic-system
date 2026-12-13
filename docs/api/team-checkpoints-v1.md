@@ -27,7 +27,7 @@ The reason is the member's text, cut at 512 bytes on a character boundary. It is
 | Offered | to the agent the conversation is addressed to (`main`), on a team thread, for the job the token names, while exactly one member of that agent runs a turn that is not in a fan-out |
 | A call that is not offered | a result with `isError` that says why, never `-32602`: `no member of yours has a turn running`, `this conversation has no team`, a fan-out |
 
-The tool's face is `TeamTools` in `orch-surface-thread-tools`, a provider the binary adds beside `ask_agent`. The guard of the endpoint accepts a token only for the thread's addressed agent, so a member of another agent cannot call it until the dispatcher slice mints and accepts the tokens of members.
+The tool's face is `TeamTools` in `orch-surface-thread-tools`, a provider the binary adds beside `ask_agent`. The guard of the endpoint accepts a token only for the thread's addressed agent. A member of another agent cannot call the tool until the dispatcher slice mints and accepts the tokens of members.
 
 ## Answering a checkpoint
 
