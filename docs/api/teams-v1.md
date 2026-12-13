@@ -112,9 +112,9 @@ The answer is 200 with `{proposal, decision, to, capped}`. `to` lists the member
 When a member's turn ends, the orchestrator writes it in one commit under the key `team-turn:<member>:<turn>` (`App::end_team_turn`). No route serves this: the dispatcher calls it, never a person. Notes and results live in the log, in no other table.
 
 - **A turn in a fan-out** writes `turn_finished` with its `result` and any `handoff` it asked for. That request is told to the member that fans in, as part of the result. It is never proposed.
-- **Any other completed turn** whose last line begins with `@member`, or that called `hand_off`, writes `turn_finished` and then `handoff_proposed`, with the number, the note and the timers' seconds. The tool wins over the line. The thread blocks. Under `auto` the system also writes `handoff_decided{auto}`.
+- **Any other completed turn** that called `hand_off`, or whose last line begins with `@member`, writes `turn_finished` and then `handoff_proposed`. The event holds the number, the note and the timers' seconds. The tool wins over the line. The thread blocks. Under `auto` the system also writes `handoff_decided{auto}`.
 - **Over `maxHandoffs`** the core writes `team_capped` and no proposal.
-- **No hand-off** is written for a name that is no member, for the member itself, for a note over 8 KiB, or for a failed or stopped turn. The floor is the person's.
+- **No hand-off** is written for a failed or stopped turn. None is written for a name that is no member, for the member itself, or for a note over 8 KiB. The floor is the person's.
 - **A turn that does not run** writes nothing: a turn that ended, or was written already, is 409 `turn_not_running` inside the orchestrator.
 
 The count starts again at each `user_message`. A person's own fan-out is not in the log, so the writer does not know it.
