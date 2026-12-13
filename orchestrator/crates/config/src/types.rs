@@ -198,6 +198,11 @@ pub struct Config {
     /// `deleteAccount` answers 404. Present: the permission `account.delete` lets a role do it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<Account>,
+    /// The sign-up gate (issue #295): who may use the product at all. **Off unless the section is
+    /// written**: absent, nobody is gated and nothing changes. Present, even as `{}`: a person who was not
+    /// invited gets 403 `signup_closed` before any thread or run is made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signup: Option<Signup>,
     /// Sharing a thread by a revocable link (ADR 0040): the cap on what a deployment allows, the
     /// secret the links are made with, what a public reader may see. Absent: nothing can be
     /// shared (`mode: disabled`).
@@ -2856,6 +2861,49 @@ pub const DEFAULT_ACCOUNT_KEEP_DAYS: u64 = 90;
 /// The most `account.erase.keepDays` may be: a hundred years. The key refuses `0`, and no word stands for
 /// "for ever".
 pub const MAX_ACCOUNT_KEEP_DAYS: u64 = 36_500;
+/// The default of [`Signup::invite_days`].
+pub const DEFAULT_SIGNUP_INVITE_DAYS: u32 = 14;
+
+/// The most days an invitation may last (`signup.inviteDays`).
+pub const MAX_SIGNUP_INVITE_DAYS: u32 = 90;
+
+fn default_signup_invite_days() -> u32 {
+    DEFAULT_SIGNUP_INVITE_DAYS
+}
+
+/// How the sign-up gate lets people in (`signup.mode`). One value today; the field is a closed enum so
+/// that another way in (a waitlist, a check by the operator's own system) is a new variant that fails to
+/// compile where it is not handled, and a new ADR.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SignupMode {
+    /// A person is admitted by redeeming an invitation an operator issued for their address.
+    #[default]
+    InviteOnly,
+}
+
+/// The sign-up gate (issue #295). The section as a whole is off until it is written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Signup {
+    /// How people are let in. Default `invite_only`, the only value.
+    #[serde(default)]
+    pub mode: SignupMode,
+    /// How many days an invitation can be redeemed after it is issued, 1 to 90 (default 14).
+    #[serde(default = "default_signup_invite_days")]
+    #[schemars(range(min = 1, max = 90), default = "default_signup_invite_days")]
+    pub invite_days: u32,
+}
+
+impl Default for Signup {
+    fn default() -> Self {
+        Signup {
+            mode: SignupMode::InviteOnly,
+            invite_days: DEFAULT_SIGNUP_INVITE_DAYS,
+        }
+    }
+}
+
 /// The most characters `account.erase.identityNote` may have.
 pub const MAX_IDENTITY_NOTE_CHARS: usize = 500;
 

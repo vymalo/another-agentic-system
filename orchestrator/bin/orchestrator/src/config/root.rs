@@ -198,6 +198,10 @@ pub struct Config {
     /// (read from the variable the file names). `None` without it: no account is erased. Its `Debug` shows
     /// no key.
     pub account_erase: Option<orch_app::AccountEraseSettings>,
+    /// `signup` of the configuration file (issue #295): `Some` only when the section is there. The composition
+    /// root builds the sign-up gate from it, with the store of invitations. `None` without it (it has no
+    /// variable): nobody is gated and nothing changes.
+    pub signup: Option<orch_config::Signup>,
     /// `cloudAgents` of the configuration file (ADR 0131): the offer of the forms, the labels and the
     /// optional limit by tier. `None` without the section: every procedure answers `cloud_agents_off`.
     pub cloud_agents: Option<crate::cloud_agents::CloudAgentsSettings>,
@@ -350,6 +354,7 @@ impl fmt::Debug for Config {
             .field("links", &self.links)
             .field("push", &self.push)
             .field("account_erase", &self.account_erase)
+            .field("signup", &self.signup)
             .field("cloud_agents", &self.cloud_agents)
             .field("provisioner", &self.provisioner);
         #[cfg(feature = "agent-local")]
@@ -872,6 +877,7 @@ impl Config {
             links: resolved.links,
             push: resolved.push,
             account_erase: resolved.account_erase,
+            signup: resolved.signup,
             cloud_agents: resolved.cloud_agents,
             provisioner: resolved.provisioner,
             #[cfg(feature = "provisioner-dac-plane")]

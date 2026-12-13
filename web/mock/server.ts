@@ -2527,6 +2527,24 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         return reply(res, deleteDevice(devices, may, decodeURIComponent(device[1] ?? "")));
       }
     }
+    // The sign-up gate (issue #295): the mock models a deployment with no `signup` section, so each of the four
+    // procedures is a 404 `signup_disabled`, as the orchestrator answers it.
+    if (
+      path === "/api/admin/invitations" ||
+      path.startsWith("/api/admin/invitations/") ||
+      path === "/api/me/invitation"
+    ) {
+      return reply(res, {
+        status: 404,
+        type: "application/problem+json",
+        body: {
+          title: "Not found",
+          status: 404,
+          detail: "sign-up is not gated on this deployment",
+          code: "signup_disabled",
+        },
+      });
+    }
     // A person's API keys (ADR 0083): `apikey.create` to make one, `thread.read` to list and to revoke.
     if (path === "/api/me/api-keys" || path.startsWith("/api/me/api-keys/")) {
       const keys = registryOf(sessionOf(req)).apiKeys;

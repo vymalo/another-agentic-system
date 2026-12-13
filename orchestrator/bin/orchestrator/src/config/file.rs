@@ -1660,6 +1660,7 @@ fn project(
         links: crate::links::LinksSettings::from_file(valid).map_err(document)?,
         push: crate::push::PushSettings::from_file(valid).map_err(document)?,
         account_erase: account_erase_settings(valid).map_err(document)?,
+        signup: valid.config.signup.clone(),
         cloud_agents: crate::cloud_agents::CloudAgentsSettings::from_file(valid)
             .map_err(document)?,
         provisioner: crate::provisioner::ProvisionerSettings::from_file(valid),

@@ -143,6 +143,11 @@ pub enum AppError {
     /// person may not give, ten keys already. None holds a key, a digest or a name.
     #[error(transparent)]
     ApiKey(crate::ApiKeyRefusal),
+    /// A request about the sign-up gate is refused (issue #295): the deployment has none, the person is
+    /// not admitted, an invitation cannot be used, too many are open. None holds an address, a person, a
+    /// digest or a token.
+    #[error(transparent)]
+    Signup(crate::SignupRefusal),
     /// An account is not erased (ADR 0098): the confirmation is not the person's key, or a thread of
     /// theirs works. See [`AccountRefusal`].
     #[error(transparent)]
@@ -421,6 +426,7 @@ impl Classify for AppError {
             AppError::Link(refusal) => refusal.class(),
             AppError::Device(refusal) => refusal.class(),
             AppError::ApiKey(refusal) => refusal.class(),
+            AppError::Signup(refusal) => refusal.class(),
             AppError::Account(refusal) => match refusal {
                 AccountRefusal::ConfirmationMismatch => ErrorClass::Invalid,
                 AccountRefusal::Busy { .. } => ErrorClass::Rejected,
@@ -502,6 +508,7 @@ impl Classify for AppError {
             | AppError::Link(_)
             | AppError::Device(_)
             | AppError::ApiKey(_)
+            | AppError::Signup(_)
             | AppError::Account(_)
             | AppError::CloudAgent(_)
             | AppError::Prompt(_)
@@ -719,6 +726,7 @@ mod tests {
                 AppError::Link(refusal) => refusal.class(),
                 AppError::Device(refusal) => refusal.class(),
                 AppError::ApiKey(refusal) => refusal.class(),
+                AppError::Signup(refusal) => refusal.class(),
                 AppError::Account(refusal) => match refusal {
                     AccountRefusal::ConfirmationMismatch => ErrorClass::Invalid,
                     AccountRefusal::Busy { .. } => ErrorClass::Rejected,

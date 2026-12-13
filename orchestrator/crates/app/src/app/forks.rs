@@ -178,7 +178,8 @@ impl<P: Ports> App<P> {
         });
         self.validate_target(&access, &target).await?;
         if replacement.is_some() {
-            // a fork that starts with a new message starts an agent: the allowance applies
+            // a fork that starts with a new message starts an agent: the gate and the allowance apply
+            self.check_signup(&access, who).await?;
             self.check_allowance(&access, who.user()).await?;
         }
         // The parent as it was when read: its state and its log up to `last_seq` agree, whatever

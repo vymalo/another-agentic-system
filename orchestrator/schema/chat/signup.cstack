@@ -1,0 +1,67 @@
+part of "../chat.cstack"
+
+// The sign-up gate (issue #295; the `signup` section of the configuration). Served as procedures, not as REST (ADR 0133).
+// OFF unless the section is written: a deployment with no gate answers each procedure 404 `signup_disabled`, and a person who is
+// signed in is let through as before. With the gate on, a person who was not invited is refused 403 `signup_closed` when they start
+// a thread, send a message or fork, before anything is written.
+//
+// An operator (the permission `admin`) issues an invitation for one e-mail address. The orchestrator makes the token and shows it
+// ONCE, in the answer of `createInvitation`; it keeps only a digest. The operator hands the token to the invitee. The invitee signs
+// in as that address and redeems it: both the token and the signed-in key must match, the token is single use and expires.
+
+/// `state` is `open`, `redeemed`, `revoked` or `expired`. `issuedBy` and `revokedBy` are the operators' keys. `redeemedAt`,
+/// `revokedAt` and `revokedBy` are absent until they happen. Times are RFC 3339 text. Never the token.
+type InvitationView {
+  id String
+  email String
+  issuedBy String
+  issuedAt String
+  expiresAt String
+  state String
+  redeemedAt String?
+  revokedAt String?
+  revokedBy String?
+}
+
+type Invitations {
+  invitations InvitationView[]
+}
+
+/// `email` is an address: text, one `@`, no space, at most 254 characters; it is kept lower-cased.
+type CreateInvitationRequest {
+  email String
+}
+
+/// The invitation and, this once, `token`: `inv_`, 32 hexadecimal characters, `.` and 43 characters (80 in all). It is in no other
+/// answer.
+type CreatedInvitation {
+  id String
+  email String
+  token String
+  issuedAt String
+  expiresAt String
+}
+
+type RedeemInvitationRequest {
+  token String
+}
+
+// POST /api/admin/invitations (201). The permission `admin`. 404 `signup_disabled`, 409 `too_many_invitations` (1000 open), 400 for a
+// bad address, 503 `signup_unavailable`.
+mutation procedure createInvitation(body: CreateInvitationRequest): CreatedInvitation
+  @allow(auth() != null)
+
+// GET /api/admin/invitations. The newest 500, with where each stands. The permission `admin`. 404 `signup_disabled`.
+procedure listInvitations(): Invitations
+  @allow(auth() != null)
+
+// DELETE /api/admin/invitations/{invitationId} (204): the invitation ends and, with it, the admission it gave. The row stays, with who
+// revoked it and when. The permission `admin`. 404 for an id that is not one, never was, or was revoked already; 404 `signup_disabled`.
+mutation procedure revokeInvitation(invitationId: String): NoContent
+  @allow(auth() != null)
+
+// POST /api/me/invitation (204): the caller is admitted. Any signed-in person. 403 `invitation_invalid` for every way it can fail (a
+// wrong, spent, expired or revoked token, or an invitation for another address) so that a caller cannot tell them apart. 404
+// `signup_disabled`, 503 `signup_unavailable`.
+mutation procedure redeemInvitation(body: RedeemInvitationRequest): NoContent
+  @allow(auth() != null)

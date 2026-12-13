@@ -90,6 +90,8 @@ A write waits two seconds for a lock (`ACCOUNT_LINKS_LOCK_TIMEOUT`). `tests/acco
 
 Migration `0061_api_keys` adds the table `api_keys` and `PgApiKeys` implements `ApiKeys` over it (`src/api_keys.rs`, ADR 0083). A row holds the SHA-256 digest of a key and its last four characters, never the key. `insert` takes the person's advisory lock, deletes their expired keys, counts the rest and inserts, so the cap holds with many writers. `tests/conformance.rs` runs `api_keys_conformance!`. The binary builds it where it serves routes.
 
+Migration `0062_signup_invitations` adds the tables `signup_invitations` and `signup_admissions`, and `PgSignupInvites` implements `SignupInvites` over them (`src/signup.rs`, issue #295). A row holds the SHA-256 digest of a token, never the token. `redeem` is one statement (a conditional `UPDATE` feeding the `INSERT` of the admission), so of many callers one wins. `signup_admissions.owner` is named `owner`, so the owner-key migration moves it. `tests/conformance.rs` runs `signup_conformance!`. The binary builds it when the file has a `signup` section.
+
 ## Push notifications
 
 Migration `0052_notifications` adds `notification_devices`, `notification_settings`, `notification_thread_levels` and

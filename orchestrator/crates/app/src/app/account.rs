@@ -285,7 +285,9 @@ impl<P: Ports> App<P> {
         let prompts = self.erase_prompts_of(user).await?;
         let presets = self.erase_team_presets_of(user).await?;
         let devices = self.erase_devices_of(user).await?;
-        let keys = self.erase_api_keys_of(user).await?;
+        // the keys and the sign-up invitations that name the person: both are rows the person's own account
+        // owns, and the count is the one the "nothing to erase" check reads
+        let keys = self.erase_api_keys_of(user).await? + self.erase_signup_of(user).await?;
         let counts = self
             .ports
             .store()

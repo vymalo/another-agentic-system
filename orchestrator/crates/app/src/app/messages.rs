@@ -246,6 +246,8 @@ impl<P: Ports> App<P> {
                 | Input::Approval { .. }
         ) {
             self.may_invoke(&access, &thread).await?;
+            // the sign-up gate (issue #295): nothing when the deployment has none
+            self.check_signup(&access, who).await?;
             self.check_allowance(&access, who.user()).await?;
         }
         // A message to a helper session's thread (ADR 0072, S3) is refused by the core before
