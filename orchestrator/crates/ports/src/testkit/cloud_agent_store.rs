@@ -16,6 +16,13 @@ pub fn person(n: u8) -> UserId {
     UserId::new(&format!("person-{n}"))
 }
 
+/// A person no other case names, for the lock cases: an adapter's lock can reach past its store (a
+/// Postgres advisory lock is one per database, and a shared test database runs other cases, in other
+/// schemas, at the same time), so a case that waits on a lock must not share its owner.
+pub fn lone_person() -> UserId {
+    UserId::new(&format!("lock-{}@test", uuid::Uuid::now_v7().simple()))
+}
+
 /// The id `suffix` of the agent of owner key `n`.
 pub fn id(n: u8, suffix: &str) -> CloudAgentId {
     CloudAgentId::new(&format!("{n:024x}"), suffix).unwrap()
@@ -91,22 +98,24 @@ pub async fn a_delete_is_the_owners_alone<S: CloudAgentStore>(s: S) {
 /// lock is free, and a dropped lock is free again.
 pub async fn the_lock_is_one_at_a_time_per_person<S: CloudAgentStore>(s: S) {
     let wait = Duration::from_millis(300);
-    let first = s.lock(&person(1), wait).await.unwrap();
+    let (one, two) = (lone_person(), lone_person());
+    let first = s.lock(&one, wait).await.unwrap();
     let started = std::time::Instant::now();
-    let err = s.lock(&person(1), wait).await.err().unwrap();
+    let err = s.lock(&one, wait).await.err().unwrap();
     assert!(matches!(err, CloudAgentStoreError::Busy), "{err:?}");
     assert!(started.elapsed() >= wait - Duration::from_millis(50));
     // Somebody else does not wait.
-    let other = s.lock(&person(2), wait).await.unwrap();
+    let other = s.lock(&two, wait).await.unwrap();
     drop(other);
     drop(first);
-    drop(s.lock(&person(1), wait).await.unwrap());
+    drop(s.lock(&one, wait).await.unwrap());
 }
 
 /// A lock waits for the one before it and takes the place when that one ends.
 pub async fn a_waiting_lock_takes_the_place_when_the_first_ends<S: CloudAgentStore>(s: S) {
-    let first = s.lock(&person(1), Duration::from_secs(5)).await.unwrap();
-    let waiting = async { s.lock(&person(1), Duration::from_secs(10)).await.is_ok() };
+    let one = lone_person();
+    let first = s.lock(&one, Duration::from_secs(5)).await.unwrap();
+    let waiting = async { s.lock(&one, Duration::from_secs(10)).await.is_ok() };
     let release = async {
         tokio::time::sleep(Duration::from_millis(200)).await;
         drop(first);
