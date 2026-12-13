@@ -12,8 +12,6 @@ testkit and in-memory implementations.
 
 **The inbox sweep (ADR 0094, slices R2 and R3, breaking for implementers of `ThreadStore`).** Two new required methods. `delete_finished_inbox(before, limit)` deletes up to `limit` inbox rows that are `applied`, `expired` or `dead` and last changed before the cut. `delete_idle_watches(before, limit)` deletes the watches of a thread with no live job that was idle before it. Both return the count. Both are safe to repeat and safe on several replicas at once. `InboxItem` has a new field `updated_at` (breaking for code that builds an `InboxItem`). The store testkit has four new cases: `finished_inbox_rows_older_than_the_age_go_and_the_rest_stay`, `the_inbox_sweep_takes_one_batch_at_a_time`, `inbox_sweepers_at_once_remove_each_row_once` and `idle_watches_go_and_the_watches_of_a_live_job_stay`.
 
-**`AgentAudience::Owner` and `AgentOwner::of` (ADR 0131, amendment 12, additive).** A person's own cloud agent has the audience `Owner(AgentOwner)`: only the person with that owner key meets it. `AgentOwner::of(&UserId)` is the owner key of a person, moved here from `Provisioning::owner_of` with the same bytes. A `match` on `AgentAudience` needs the new arm.
-
 **`ChatModel::answer` and `ChatAnswer` (ADR 0065, amended 2026-12-12, additive).** `answer` returns the text with the tokens the endpoint said the call spent (`ChatAnswer { text, tokens: Option<TokenCounts> }`), for the person's usage. It is **provided**: the default is `complete` with no tokens, so an implementer outside this workspace keeps compiling and counts nothing. `orch-model-openai` overrides it. A count the endpoint did not give is never made up. `ScriptedModel` gains `then_answer_spending(text, input, output)` and `ModelStep::Counted` (a new variant: a `match` on `ModelStep` needs it). `ModelFixture` (the `ChatModel` testkit) has a new required method `will_answer_spending` and two cases, `the_answer_says_the_tokens_the_endpoint_said` and `an_answer_without_tokens_has_none`. The usage-ledger testkit has a new case, `small_jobs_are_rows_of_their_own_for_the_threads_owner`.
 
 
@@ -59,12 +57,6 @@ It is built from an `AccountSegment` and a `FileId` (`file-<thread>-<sha256>`, w
 `NoPersonFiles` refuses every call (`NotConfigured`). `MemoryPersonFiles` is the in-memory store. `person_files_conformance!`
 is the testkit. The account segment and the id have test vectors that the model gateway shares. The port is in
 the `Ports` bundle as `Ports::Files` (`PortSet`'s tenth type parameter `F`, default `NoPersonFiles`, and its field `files`). The routes of `orch-api` and the delete, the erase and the fork of `orch-app` call it. The directory and S3 adapters are `FsPersonFiles` in `orch-artifacts-fs` and `S3PersonFiles` in `orch-artifacts-s3`.
-
-**A person's own cloud agents (ADR 0131, additive).** `CloudAgents` makes, lists and deletes the cloud agents of one owner on the
-platform. The platform keeps the form and counts the agents; a create carries the person's limit only when the deployment has one.
-`CloudAgentsError` has a class for every variant: `Limit { limit, in_use }` is `Rejected`. `MemoryCloudAgents` is the in-memory
-platform, and `cloud_agents_conformance!` is the testkit. `TierSource` answers a person's tier for that limit. `StampTier` reads it from
-the edge's stamp, and `FixedTier` is the test double. Nothing uses them yet.
 
 **Push notifications (ADR 0077, slice N2 of sys#384).** Two ports. `NotificationStore` keeps a person's devices (at most ten,
 `MAX_DEVICES`), their settings, a level per thread, and the notifications that `orch_core::fold_notifications` makes. `PushSender`
@@ -142,4 +134,4 @@ These sections of it are not on this page:
 
 ## A person's own cloud agents (ADR 0131)
 
-`CloudAgents` is the platform's side: `create`, `list`, `update` and `delete` for one owner, never another. The platform keeps the running agent and counts the agents; a create carries the limit when the deployment has one. `update(owner, account, id, form)` changes an agent, keeps its id and refuses another kind (`Invalid`). `CloudAgentStore` is the orchestrator's own row of each agent (`insert`, `update`, `list`, `delete`). It also holds the lock of one person's writes. `lock(owner, wait)` answers a guard that frees the lock when dropped, or `Busy` past `wait` (30 s, `CLOUD_AGENT_LOCK_WAIT`). `TierSource` says which tier a person is on; `StampTier` reads the edge's stamp. The memory adapters are `MemoryCloudAgents`, `MemoryCloudAgentStore` and `FixedTier`. The testkits are `cloud_agents_conformance!` and `cloud_agent_store_conformance!`. `PgCloudAgents` (`orch-store-postgres`) and `SqliteStore` (`orch-store-sqlite`) implement the store and run its testkit.
+The ports of a person's own cloud agents, their audience and their changes are on [their page](cloud-agents.md).
