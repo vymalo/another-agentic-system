@@ -42,8 +42,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::time::Duration;
 
-use orch_core::{AccessTier, AgentId, UserId, Visibility};
-use orch_ports::{AgentAudience, Principal, Role};
+use orch_core::{AccessTier, AgentId, CloudAgentId, UserId, Visibility};
+use orch_ports::{AgentAudience, AgentOwner, Principal, Role};
 
 /// What a role may be granted. The names follow the platform's vocabulary
 /// (`another-agentic-platform` `docs/architecture/08-security.md`, section 52).
@@ -474,13 +474,17 @@ impl Policy {
     /// administrators only ([`AgentAudience::AdminsOnly`]) can only when some role of the policy
     /// holds `admin`. Whom it lets in is [`Access::allows`]'s to say, with the person's roles.
     pub fn any_role_may_invoke(&self, agent: &AgentId, audience: &AgentAudience) -> bool {
-        let covered = self
-            .roles
-            .values()
-            .any(|grant| grant.holds(Permission::AgentInvoke) && grant.agents.admits(agent));
+        // An owner's agent is not named by a role's `agents`: any role that invokes is enough.
+        let owned = matches!(audience, AgentAudience::Owner(_));
+        let covered = self.roles.values().any(|grant| {
+            grant.holds(Permission::AgentInvoke) && (owned || grant.agents.admits(agent))
+        });
         covered
             && match audience {
-                AgentAudience::Static | AgentAudience::Everyone | AgentAudience::Roles(_) => true,
+                AgentAudience::Static
+                | AgentAudience::Everyone
+                | AgentAudience::Roles(_)
+                | AgentAudience::Owner(_) => true,
                 AgentAudience::AdminsOnly => self
                     .roles
                     .values()
@@ -788,6 +792,16 @@ impl<'p> Access<'p> {
 
     /// Whether some role grants `permission` over `resource` (the roles' half of [`allows`](Self::allows)).
     fn granted(&self, permission: Permission, resource: &Resource<'_>) -> bool {
+        // A person's own cloud agent is for its owner by its audience (ADR 0131, amendment 12):
+        // the roles' `agents` scope is not asked, any role holding the permission is enough.
+        if let Resource::Agent {
+            audience: AgentAudience::Owner(_),
+            ..
+        } = resource
+            && matches!(permission, Permission::AgentRead | Permission::AgentInvoke)
+        {
+            return self.has(permission);
+        }
         self.roles
             .iter()
             .any(|(_, grant)| self.grant_allows(grant, permission, resource))
@@ -814,6 +828,8 @@ impl<'p> Access<'p> {
         match audience {
             AgentAudience::Static | AgentAudience::Everyone => true,
             AgentAudience::AdminsOnly => self.has(Permission::Admin),
+            // The owner and nobody else: no administrator bypass.
+            AgentAudience::Owner(owner) => AgentOwner::of(&self.user) == *owner,
             AgentAudience::Roles(wanted) => {
                 self.has(Permission::Admin)
                     || self
@@ -832,6 +848,17 @@ impl<'p> Access<'p> {
     /// # Errors
     /// As [`check`](Self::check), without [`Denied::Audience`].
     pub fn check_scope(&self, permission: Permission, id: &AgentId) -> Result<(), Denied> {
+        // A cloud agent's id is not named by any role's `agents`: its audience keeps it to its
+        // owner, so only the permission is asked here.
+        if matches!(permission, Permission::AgentRead | Permission::AgentInvoke)
+            && CloudAgentId::parse(id.as_str()).is_ok()
+        {
+            return if self.has(permission) {
+                Ok(())
+            } else {
+                Err(Denied::Permission(permission))
+            };
+        }
         self.check(
             permission,
             &Resource::Agent {

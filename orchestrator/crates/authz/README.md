@@ -23,9 +23,15 @@ configuration. Fail closed: a role the policy does not name grants nothing.
 | `AdmissionLimit` | the admission limits of a role |
 | `Policy`, `PolicyError` | role name to `RoleGrant`, the default role, the admissions; `new`, the `with_*` builders, `deny_all()`, `access(&who)`, `allows`, `check` |
 | `built_in_roles()` | the built-in `user` and `admin` grants |
-| `Access<'p>` | a person's grants, the union over their roles; `Access::allows` and `Access::check` are where a check is made; `check_scope` asks the roles' half only, for an agent known by its id |
+| `Access<'p>` | a person's grants, the union over their roles; `Access::allows` and `Access::check` are where a check is made; `check_scope` asks the roles' half only, for an agent known by its id; for a cloud agent's id it asks the permission alone |
 | `Denied` | `Permission` (403), `OutOfScope` and `Audience` (404): told apart so that an existence never leaks |
 | `Requester` | the seam: `user()`, `roles()`, `edge_client()`; implemented for `Principal` and `UserId` |
+
+## A person's own cloud agent (ADR 0131, amendment 12)
+
+Its audience is `AgentAudience::Owner`. `meets_audience` lets in the person whose owner key it names, and no one else.
+An administrator who is not the owner is not let in. A role's `agents` list is not asked for such an agent.
+Any role that holds `agent.read` or `agent.invoke` is enough. The audience keeps the agent to its owner.
 
 ## Tests
 

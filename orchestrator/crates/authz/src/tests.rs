@@ -1463,6 +1463,8 @@ mod audience_properties {
             AgentAudience::Static | AgentAudience::Everyone => true,
             AgentAudience::AdminsOnly => is_admin,
             AgentAudience::Roles(wanted) => is_admin || claims.iter().any(|c| wanted.contains(c)),
+            // Never generated here; the owner's rule has its own tests.
+            AgentAudience::Owner(_) => false,
         };
         granted && met
     }
@@ -1559,4 +1561,148 @@ mod audience_properties {
             }
         }
     }
+}
+
+// ---- a person's own cloud agent: its audience is its owner (ADR 0131, amendment 12) ----
+
+/// The id of a cloud agent whose owner is `email`, and its audience.
+fn kombi_of(email: &str) -> (AgentId, AgentAudience) {
+    let owner = AgentOwner::of(&user(email));
+    let id = CloudAgentId::new(owner.as_str(), "abc123").unwrap();
+    (AgentId::new(id.as_str()), AgentAudience::Owner(owner))
+}
+
+/// A policy whose `user` role invokes `chat` only, and whose `admin` role holds everything.
+fn narrow_policy() -> Policy {
+    Policy::new(
+        BTreeMap::from([
+            (
+                Role::new("user"),
+                RoleGrant {
+                    agents: AgentScope::from_patterns(["chat"]),
+                    ..RoleGrant::user()
+                },
+            ),
+            (Role::new("admin"), RoleGrant::admin()),
+        ]),
+        None,
+    )
+    .unwrap()
+}
+
+#[test]
+fn the_owner_meets_an_owner_audience_and_nobody_else_does() {
+    let (_, audience) = kombi_of("ann@x.io");
+    let policy = narrow_policy();
+    assert!(
+        policy
+            .access(&principal("ann@x.io", &["user"]))
+            .meets_audience(&audience)
+    );
+    assert!(
+        !policy
+            .access(&principal("bob@x.io", &["user"]))
+            .meets_audience(&audience)
+    );
+    // An administrator who is not the owner is not let in.
+    assert!(
+        !policy
+            .access(&principal("root@x.io", &["admin"]))
+            .meets_audience(&audience)
+    );
+    // An administrator who is the owner is.
+    assert!(
+        policy
+            .access(&principal("ann@x.io", &["admin"]))
+            .meets_audience(&audience)
+    );
+}
+
+#[test]
+fn the_owner_invokes_their_agent_whatever_the_agents_of_their_role_say() {
+    let (id, audience) = kombi_of("ann@x.io");
+    let policy = narrow_policy();
+    let ann = principal("ann@x.io", &["user"]);
+    for permission in [Permission::AgentInvoke, Permission::AgentRead] {
+        assert!(may(&policy, &ann, permission, id.as_str(), &audience));
+    }
+    // The scope still binds every other agent.
+    assert!(!may(
+        &policy,
+        &ann,
+        Permission::AgentInvoke,
+        "coder",
+        &AgentAudience::Everyone
+    ));
+    // Another person, and an administrator, are refused for the audience, not the scope.
+    for other in [
+        principal("bob@x.io", &["user"]),
+        principal("root@x.io", &["admin"]),
+    ] {
+        assert!(!may(
+            &policy,
+            &other,
+            Permission::AgentInvoke,
+            id.as_str(),
+            &audience
+        ));
+        assert_eq!(
+            policy.access(&other).check(
+                Permission::AgentInvoke,
+                &Resource::Agent {
+                    id: &id,
+                    audience: &audience
+                }
+            ),
+            Err(Denied::Audience(Permission::AgentInvoke))
+        );
+    }
+}
+
+#[test]
+fn the_owner_without_the_permission_is_refused() {
+    let (id, audience) = kombi_of("ann@x.io");
+    let policy = Policy::new(
+        BTreeMap::from([(Role::new("guest"), RoleGrant::none())]),
+        None,
+    )
+    .unwrap();
+    let ann = principal("ann@x.io", &["guest"]);
+    assert!(!may(
+        &policy,
+        &ann,
+        Permission::AgentInvoke,
+        id.as_str(),
+        &audience
+    ));
+}
+
+#[test]
+fn check_scope_asks_only_the_permission_of_a_cloud_agents_id() {
+    let (id, _) = kombi_of("ann@x.io");
+    let policy = narrow_policy();
+    let bob = principal("bob@x.io", &["user"]);
+    assert_eq!(
+        policy
+            .access(&bob)
+            .check_scope(Permission::AgentInvoke, &id),
+        Ok(())
+    );
+    assert_eq!(
+        policy
+            .access(&bob)
+            .check_scope(Permission::AgentInvoke, &AgentId::new("coder")),
+        Err(Denied::OutOfScope(Permission::AgentInvoke))
+    );
+    let guest = Policy::new(
+        BTreeMap::from([(Role::new("guest"), RoleGrant::none())]),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        guest
+            .access(&principal("bob@x.io", &["guest"]))
+            .check_scope(Permission::AgentInvoke, &id),
+        Err(Denied::Permission(Permission::AgentInvoke))
+    );
 }

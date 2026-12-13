@@ -8,7 +8,10 @@
 use std::fmt;
 use std::future::Future;
 
-use orch_core::{AccountId, BoxError, Classify, ErrorClass};
+use orch_core::{AccountId, BoxError, Classify, ErrorClass, UserId};
+use sha2::{Digest, Sha256};
+
+const OWNER_HEX_CHARS: usize = 24;
 
 /// The longest an owner key is, in characters: the agent's name is `<kind>-<owner>` and a name is
 /// at most 40.
@@ -41,6 +44,26 @@ impl AgentOwner {
         } else {
             Err(InvalidAgentOwner)
         }
+    }
+
+    /// The owner key of a person: 24 hex digits of the SHA-256 of their user id. The same person
+    /// always has the same key, two people never do, and the key names nobody (an e-mail is not
+    /// a legal key and is not the platform's business).
+    ///
+    /// The key is an unsalted hash of the user id: a stable pseudonym, **not a secret**. It is a
+    /// function of the id the identity provider gives, so a deployment that changes which claim
+    /// names a person (`sub`, an e-mail) moves every person to a new key, and so to a new agent;
+    /// the old ones are left where they are (ADR 0103).
+    pub fn of(user: &UserId) -> AgentOwner {
+        let digest = Sha256::digest(user.as_str().as_bytes());
+        let hex: String = digest
+            .iter()
+            .flat_map(|b| [b >> 4, b & 0x0f])
+            .take(OWNER_HEX_CHARS)
+            .map(|n| char::from_digit(u32::from(n), 16).unwrap_or('0'))
+            .collect();
+        // 24 characters of 0-9a-f always fit the rule.
+        AgentOwner::new(hex).unwrap_or_else(|_| unreachable!("hex digits are a legal owner key"))
     }
 
     /// The key.
@@ -338,6 +361,29 @@ pub trait AgentProvisioner: Send + Sync + 'static {
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// The derivation as `Provisioning::owner_of` had it before it moved here.
+    fn old_owner_of(user: &UserId) -> String {
+        let digest = Sha256::digest(user.as_str().as_bytes());
+        digest
+            .iter()
+            .flat_map(|b| [b >> 4, b & 0x0f])
+            .take(24)
+            .map(|n| char::from_digit(u32::from(n), 16).unwrap_or('0'))
+            .collect()
+    }
+
+    #[test]
+    fn owner_of_a_person_keeps_the_key_it_always_had() {
+        for user in ["ann", "bob", "sub|123", "a@b.example", "", "Ünï"] {
+            let user = UserId::new(user);
+            assert_eq!(AgentOwner::of(&user).as_str(), old_owner_of(&user));
+        }
+        assert_ne!(
+            AgentOwner::of(&UserId::new("ann")),
+            AgentOwner::of(&UserId::new("bob"))
+        );
+    }
 
     #[derive(Debug)]
     struct Outer(std::io::Error);

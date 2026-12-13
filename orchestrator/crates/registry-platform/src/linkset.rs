@@ -23,8 +23,8 @@
 //! Two rules are this reader's own, for safety: an `href` that carries a user name or password is
 //! skipped (the card URL is shown to every user), and a title is cut at 200 characters.
 
-use orch_core::is_valid_agent_id;
-use orch_ports::AgentAudience;
+use orch_core::{CloudAgentId, is_valid_agent_id};
+use orch_ports::{AgentAudience, AgentOwner};
 use serde_json::Value;
 use url::Url;
 
@@ -53,7 +53,8 @@ pub struct Item {
     pub title: String,
     /// The labels, as given; empty when the item has none or they were malformed.
     pub tags: Vec<String>,
-    /// Whom the agent is for: never [`AgentAudience::Static`]. An item with no `audience`, an
+    /// Whom the agent is for: never [`AgentAudience::Static`]. An item whose service id is a
+    /// cloud agent's has [`AgentAudience::Owner`], whatever its `audience` says. An item with no `audience`, an
     /// empty one or a malformed one has [`AgentAudience::AdminsOnly`].
     pub audience: AgentAudience,
 }
@@ -212,7 +213,15 @@ fn read_item(item: &Value) -> Result<(Item, AudienceRead), &'static str> {
         Some(_) => return Err("the title is not a string"),
     };
     let tags = item.get("tags").and_then(read_tags).unwrap_or_default();
-    let (audience, audience_read) = read_audience(item.get("audience"));
+    let (audience, audience_read) = match CloudAgentId::parse(&service)
+        .ok()
+        .and_then(|id| AgentOwner::new(id.owner()).ok())
+    {
+        // A person's own cloud agent is for its owner whatever the item says (ADR 0131,
+        // amendment 12): its audience is not the platform's to write, nor ours to report.
+        Some(owner) => (AgentAudience::Owner(owner), AudienceRead::Unset),
+        None => read_audience(item.get("audience")),
+    };
     Ok((
         Item {
             service,
@@ -321,6 +330,38 @@ mod tests {
                     audience: AgentAudience::AdminsOnly,
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn a_cloud_agents_item_is_for_its_owner_whatever_its_audience_says() {
+        let id = "k-0123456789abcdef01234567-ab12cd";
+        let owner = AgentOwner::new("0123456789abcdef01234567").unwrap();
+        let mut everyone = item(id);
+        everyone["audience"] = json!(["*"]);
+        let mut roles = item("k-0123456789abcdef01234567-ab12ce");
+        roles["audience"] = json!(["agent.use:x"]);
+        let mut broken = item("k-0123456789abcdef01234567-ab12cf");
+        broken["audience"] = json!(["*", "x"]);
+        let none = item("k-0123456789abcdef01234567-ab12cg");
+        let document = parse(&doc(json!([everyone, roles, broken, none]))).unwrap();
+        for item in &document.items {
+            assert_eq!(
+                item.audience,
+                AgentAudience::Owner(owner.clone()),
+                "{}",
+                item.service
+            );
+        }
+        // A malformed audience of such an item is nobody's business: it is not reported.
+        assert!(document.malformed_audience.is_empty());
+        // Another name is read as before.
+        let other = parse(&doc(json!([item("k-short"), item("coder")]))).unwrap();
+        assert!(
+            other
+                .items
+                .iter()
+                .all(|i| i.audience == AgentAudience::AdminsOnly)
         );
     }
 

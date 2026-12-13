@@ -957,3 +957,117 @@ async fn find_agent_asks_the_audience_and_not_the_roles() {
     assert!(!found(&chatter, "nowhere").await);
     assert!(found(&admin(), "fresh").await);
 }
+
+// ---------------------------------------------------------------- a person's own cloud agent
+
+/// The cloud agent of `who`, as the platform registry lists it: its audience is its owner.
+fn kombi(who: &Principal, suffix: &str) -> RegistryEntry {
+    let owner = orch_ports::AgentOwner::of(&who.user);
+    let id = orch_core::CloudAgentId::new(owner.as_str(), suffix).unwrap();
+    entry(id.as_str(), AgentAudience::Owner(owner))
+}
+
+/// A policy whose `user` role names no agent but `plain`, and whose `admin` role holds all.
+fn narrow() -> AppConfig {
+    let policy = Policy::new(
+        BTreeMap::from([
+            (
+                Role::new("user"),
+                RoleGrant {
+                    agents: AgentScope::from_patterns(["plain"]),
+                    ..RoleGrant::user()
+                },
+            ),
+            (Role::new("admin"), RoleGrant::admin()),
+        ]),
+        None,
+    )
+    .unwrap();
+    AppConfig {
+        policy,
+        ..AppConfig::default()
+    }
+}
+
+#[tokio::test]
+async fn the_owner_of_a_cloud_agent_meets_it_and_nobody_else_does_not_even_an_administrator() {
+    let w = World::new();
+    let ann = person("ann@example.com", &["user"]);
+    let bob = person("bob@example.com", &["user"]);
+    let mine = kombi(&ann, "abc123");
+    let id = mine.endpoint.id.as_str().to_owned();
+    let registry = MemoryRegistry::new();
+    registry.add(entry("open", AgentAudience::Everyone));
+    registry.add(mine);
+    let app = app_over(&w, &registry, narrow());
+
+    // listed for the owner only, though no role names it
+    assert_eq!(
+        ids(&app.list_agents(&ann).await.unwrap()),
+        ["plain", id.as_str()]
+    );
+    assert_eq!(ids(&app.list_agents(&bob).await.unwrap()), ["plain"]);
+    assert_eq!(
+        ids(&app.list_agents(&admin()).await.unwrap()),
+        ["coder", "plain", "open"],
+        "an administrator is not the owner"
+    );
+    // the default agent of an administrator is not another person's
+    registry.add(kombi(&admin(), "zzzzzz"));
+    assert_ne!(app.default_agent(&admin()).await.unwrap().as_str(), id);
+    assert_eq!(app.default_agent(&bob).await.unwrap().as_str(), "plain");
+
+    // one agent: the same answer as for an unlisted id
+    for other in [&bob, &admin()] {
+        assert!(
+            app.describe_agent(other, &AgentId::new(&id))
+                .await
+                .unwrap()
+                .is_none()
+        );
+        let said = invalid(
+            app.create_thread(other, new_thread(&id, "echo hi"))
+                .await
+                .unwrap_err(),
+        );
+        assert_eq!(said, unknown(&id));
+    }
+    assert!(
+        app.describe_agent(&ann, &AgentId::new(&id))
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn the_owner_starts_a_thread_on_their_cloud_agent_and_it_is_dispatched_to_it() {
+    let w = World::new();
+    let ann = person("ann@example.com", &["user"]);
+    let mine = kombi(&ann, "abc123");
+    let id = mine.endpoint.id.as_str().to_owned();
+    let registry = MemoryRegistry::new();
+    registry.add(mine);
+    let app = app_over(&w, &registry, narrow());
+    let token = CancellationToken::new();
+    let dispatcher =
+        tokio::spawn(Dispatcher::new(Arc::clone(&app), fast(), "d1").run(token.clone()));
+
+    let t = app
+        .create_thread(&ann, new_thread(&id, "echo hi"))
+        .await
+        .unwrap();
+    eventually("the turn to finish", || async {
+        (w.store.get_thread(None, t.id).await.unwrap().unwrap().state == ThreadState::Done)
+            .then_some(())
+    })
+    .await;
+    token.cancel();
+    dispatcher.await.unwrap();
+    let record = w.store.get_thread(None, t.id).await.unwrap().unwrap();
+    assert_eq!(record.target.agent_id.as_str(), id);
+    // a follow-up goes the same way
+    app.post_message(&ann, t.id, "echo more".to_owned(), None)
+        .await
+        .unwrap();
+}

@@ -93,6 +93,9 @@ stateDiagram-v2
   reader of the roles claim (ADR 0045, *Implemented 2026-10-16*). `agent_token`
   (`AGENT_REGISTRY_AGENT_TOKEN`) is one deployment-wide bearer sent to every agent the registry
   lists, until authentication to the agents is decided (open question 11).
+- **A person's own cloud agent is for its owner** (ADR 0131, amendment 12). An item whose service id is a cloud
+  agent's id (`k-<owner>-<suffix>`) gets `AgentAudience::Owner(<owner>)`. The item's own `audience` is ignored.
+  It is not reported either. The name in the list is the item's title.
 
 ## API at a glance
 
