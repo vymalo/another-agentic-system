@@ -21,7 +21,7 @@ The file is refused (exit 78) when people are named by the provider's `sub` or b
 
 ## What the gate refuses
 
-A person who has not redeemed an invitation, and whose roles do not hold `admin`, gets 403 `signup_closed` when they start a thread, send a message, answer or fork. The check runs before anything is written and before any agent is asked. It reads the person's key from the authenticated credential, so no header or body of the request changes it. Reading the person's own data and redeeming an invitation are not refused.
+A person gets 403 `signup_closed` when they start a thread, send a message, answer or fork. That holds for anyone who has not redeemed an invitation and whose roles lack `admin`. The check runs before anything is written and before any agent is asked. It reads the person's key from the authenticated credential, so no header or body of the request changes it. Reading the person's own data and redeeming an invitation are not refused.
 
 A store that cannot answer refuses the person too (503 `signup_unavailable`). The gate never lets someone through because it could not look.
 
