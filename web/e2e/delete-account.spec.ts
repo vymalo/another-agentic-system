@@ -133,10 +133,14 @@ for (const scheme of ["light", "dark"] as const) {
     await keyField(page).fill("not-the-key");
     await dialog(page).getByRole("button", { name: "Delete my account" }).click();
     await expect(dialog(page).getByRole("alert")).toBeVisible();
+    // the button comes back from its waiting state with a transition: read its colours at rest
+    await animationsDone(page);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await keyField(page).fill(person.user);
     await dialog(page).getByRole("button", { name: "Delete my account" }).click();
     await expect(dialog(page)).toHaveAccessibleName("Your account is deleted");
+    // the confirmation is a dialog of its own that fades in: a contrast read mid-fade is of a colour never at rest
+    await animationsDone(page);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   });
 }
