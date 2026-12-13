@@ -71,16 +71,8 @@ fn ids(frames: &[Frame]) -> Vec<i64> {
 /// the client reconnects to another replica with the last id it saw and is sent exactly what
 /// it missed: the run opened again, then the rest, without a gap or a repeat.
 async fn a_client_reconnects_to_another_replica_after_its_replica_dies(backend: Backend) {
-    // a replica dies and the other one takes its row over when the lease lapses
-    let world = World::with(
-        backend,
-        Setup {
-            lapsing_leases: true,
-            ..Setup::default()
-        },
-    )
-    .await;
-    let a = world.instance("orch-a").await;
+    let world = World::with(backend, Setup::default()).await;
+    let mut a = world.instance("orch-a").await;
     let chat_a = world.chat(&a);
     let thread = thread_id(1);
 
@@ -101,8 +93,10 @@ async fn a_client_reconnects_to_another_replica_after_its_replica_dies(backend: 
     assert_eq!(kind(&held[0]), "RUN_STARTED");
     assert_eq!(ids(&held), [1, 2, 3, 4]);
 
-    // The replica dies: nothing is released, and the client's connection breaks.
-    a.kill();
+    // The replica dies: nothing is released, and the client's connection breaks. Its claims are
+    // lapsed by hand, once no heartbeat of it can run, so the other replica takes them over at once.
+    a.crash().await;
+    world.lapse_leases("orch-a").await;
     assert!(viewer.next_frame(WAIT).await.is_none());
     assert!(viewer.ended(), "the connection broke");
 

@@ -602,13 +602,11 @@ async fn a_crash_in_the_middle_of_a_verification_gives_one_verdict(backend: Back
     let world = World::with(
         backend,
         Setup {
-            // the second instance takes the row over when the first one's lease lapses
-            lapsing_leases: true,
             ..reviewed(VerifierScript::GatedPass, Duration::from_secs(3600))
         },
     )
     .await;
-    let first = world.instance("orch-1").await;
+    let mut first = world.instance("orch-1").await;
     let node = world.node("inbox-1").await;
     let chat = world.chat(&first);
     let thread = chat
@@ -641,7 +639,8 @@ async fn a_crash_in_the_middle_of_a_verification_gives_one_verdict(backend: Back
     );
 
     // The process dies; the verifier finishes its task in the meantime.
-    first.kill();
+    first.crash().await;
+    world.lapse_leases("orch-1").await;
     reviewer.release_gate();
     let second = world.instance("orch-2").await;
     let chat = world.chat(&second);
