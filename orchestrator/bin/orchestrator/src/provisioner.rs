@@ -185,6 +185,16 @@ pub fn provisioning(settings: &ProvisionerSettings) -> Result<orch_app::Provisio
 pub fn build(
     settings: &ProvisionerSettings,
 ) -> Result<orch_provisioner_platform::PlatformProvisioner, ConfigError> {
+    build_with_cloud_agents(settings, None)
+}
+
+/// [`build`], and with `cloud` the form of a person's own cloud agent and the models a form may name
+/// (ADR 0131): the adapter that is both the provisioner and the `CloudAgents` of the procedures.
+#[cfg(feature = "provisioner-platform")]
+pub fn build_with_cloud_agents(
+    settings: &ProvisionerSettings,
+    cloud: Option<&crate::cloud_agents::CloudAgentsSettings>,
+) -> Result<orch_provisioner_platform::PlatformProvisioner, ConfigError> {
     use std::sync::Arc;
 
     use orch_platform_credentials_openbao::{OpenBaoClientCertificates, OpenBaoPkiConfig};
@@ -268,6 +278,24 @@ pub fn build(
             orch_config::ProvisionedKind::Coder => AgentKind::Coder,
         };
         config = config.with_form(kind, form.clone());
+    }
+    if let Some(cloud) = cloud {
+        if let Some(form) = &cloud.folder_form {
+            config = config.with_form(AgentKind::Folder, form.clone());
+        }
+        config = config.with_cloud_agent_models(
+            cloud
+                .platform_models
+                .iter()
+                .map(
+                    |(id, endpoint, model)| orch_provisioner_platform::CloudAgentModel {
+                        id: id.clone(),
+                        endpoint: endpoint.clone(),
+                        model: model.clone(),
+                    },
+                )
+                .collect(),
+        );
     }
     let provisioner =
         PlatformProvisioner::new(config).map_err(|e| invalid("provisioner.url", e))?;

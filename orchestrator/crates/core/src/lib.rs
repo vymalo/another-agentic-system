@@ -96,7 +96,8 @@ pub use child_sessions::{
 };
 pub use cloud_agent::{
     BadCloudAgentId, BadTier, CloudAgentErrorCode, CloudAgentForm, CloudAgentId, CloudAgentKind,
-    CloudAgentOffer, CloudAgentState, FormIssue, FormRule, Tier, TierLimits, ZeroLimit, check_form,
+    CloudAgentOffer, CloudAgentState, FormIssue, FormRule, ID_OWNER_CHARS, ID_SUFFIX_CHARS, Tier,
+    TierLimits, ZeroLimit, check_form,
 };
 pub use commands::{COMMANDS_EXTENSION, CommandSpec, CommandsListing, CommandsOffer};
 pub use delete::{NotDeletable, deletable};

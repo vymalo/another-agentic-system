@@ -74,6 +74,7 @@ mod artifacts;
 mod auth;
 mod bundle;
 mod clock;
+mod cloud_agent_store;
 mod cloud_agents;
 mod credentials;
 mod egress;
@@ -134,6 +135,9 @@ pub use auth::{
 };
 pub use bundle::{NoUserTools, PortSet, Ports, UserToolPorts, UserTools, UserToolsMode};
 pub use clock::{Clock, IdGen, SystemClock, UuidV7Ids};
+pub use cloud_agent_store::{
+    CLOUD_AGENT_LOCK_WAIT, CloudAgentStore, CloudAgentStoreError, StoredCloudAgent,
+};
 pub use cloud_agents::{CloudAgentRecord, CloudAgents, CloudAgentsError};
 pub use credentials::{
     ACCOUNT_TOMBSTONE, CredentialBroker, CredentialError, CredentialLease, CredentialRef,

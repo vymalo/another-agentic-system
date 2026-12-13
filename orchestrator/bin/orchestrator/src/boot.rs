@@ -705,6 +705,14 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
             .take()
             .map(|identity| identity.with_links(crate::links::link_source(&store)));
     }
+    // A person's own cloud agents (ADR 0131): built only when `cloudAgents` is configured, and only by a
+    // process that serves routes.
+    app_config.cloud_agents = crate::cloud_agents::build_for_role(
+        cfg.role,
+        cfg.cloud_agents.as_ref(),
+        cfg.provisioner.as_ref(),
+        &store,
+    )?;
     #[cfg(feature = "provisioner-platform")]
     if let Some(settings) = &cfg.provisioner {
         app_config.provisioning = Some(crate::provisioner::provisioning(settings)?);

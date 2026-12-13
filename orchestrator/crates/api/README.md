@@ -114,3 +114,15 @@ These sections of it are not on this page:
 `src/handoffs.rs` holds the handler behind the procedure `decideHandoff` (`POST /api/threads/{id}/handoffs/{n}`), the owner's answer to a team's hand-off (ADR 0074). It is served as a procedure and the handler stays unmounted, like the others. The body is read without serde's messages, so no refusal quotes a note. A note goes only with `edit` and members only with `redirect`. The refusals are a 404, a 422 (`not_team_thread`, `bad_redirect`), a 409 (`no_pending_handoff`, `stale_handoff`) or a fixed-sentence 400. The tests are in `tests/handoffs.rs`.
 
 `src/account.rs` holds the handler behind the procedure `deleteAccount` (`DELETE /api/accounts/{account}?confirm=`). It is served as a procedure, not as REST: the owner decided so on 2026-12-12, and the ADR's REST route is the handler behind it. The handler stays unmounted, like every other handler of the chat API. The erase runs in a task of its own, so a client that hangs up cannot leave an account half erased. Every answer is `no-store`. `AppError::Account` is a 400 `confirmation_mismatch` or a 409 `account_busy`. The request log writes the path and the query of the route as `…`, so the key is in no log line. `accounts_erased_total` counts the erased accounts and names nobody. The tests are in `tests/account.rs`.
+
+## A person's own cloud agents (ADR 0131)
+
+`src/cloud_agents.rs` holds the handlers behind the procedures `listMyCloudAgents` (`GET /api/cloud-agents`), `getCloudAgentOffer` (`GET /api/cloud-agents/offer`), `createCloudAgent` (`POST /api/cloud-agents`), `updateCloudAgent` (`PUT /api/cloud-agents/{id}`) and `deleteCloudAgent` (`DELETE /api/cloud-agents/{id}`). The handlers stay unmounted, like every other handler of the chat API. A create, an update and a delete run in a task of their own. Every answer is `no-store`. `AppError::CloudAgent` answers one of these:
+
+- 404 `cloud_agents_off` or `cloud_agent_not_found`.
+- 422 `cloud_agent_invalid`, with `field` and `rule`.
+- 409 `cloud_agent_limit`, with `limit` and `inUse`, or 409 `cloud_agent_busy`.
+- 503 with `Retry-After` when the platform is unavailable.
+- 500 for anything else.
+
+The handlers pass no tier stamp yet (the `Principal` carries none), so a deployment with `cloudAgents.limit` gives everybody the `unknown` limit. The tests are in `tests/cloud_agents.rs`.

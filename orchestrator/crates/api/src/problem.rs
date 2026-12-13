@@ -60,9 +60,13 @@ pub struct ProblemExt {
     #[serde(rename = "minClientVersion", skip_serializing_if = "Option::is_none")]
     pub min_client_version: Option<String>,
     /// `over_limit` (ADR 0081): the name of the limit the person reached
-    /// (`messages_per_minute`).
+    /// (`messages_per_minute`); `cloud_agent_limit` (ADR 0131): its number.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub limit: Option<String>,
+    pub limit: Option<LimitValue>,
+    /// `cloud_agent_invalid` (ADR 0131): the form's field that breaks its rule (`title`,
+    /// `toolServers[websearch]`); `rule` says which.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
     /// `over_limit`: how much of the limit the person used in its window.
     #[serde(rename = "inUse", skip_serializing_if = "Option::is_none")]
     pub in_use: Option<u32>,
@@ -74,6 +78,17 @@ pub struct ProblemExt {
     /// `ahead`) is in the orchestrator's log and never in the response.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+}
+
+/// What `limit` of a problem says: the name of a limit of a role, or the number of a limit of cloud
+/// agents.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum LimitValue {
+    /// `over_limit`: `messages_per_minute`.
+    Name(String),
+    /// `cloud_agent_limit`: how many the person may have.
+    Count(u32),
 }
 
 impl Problem {
@@ -124,6 +139,29 @@ impl Problem {
         self
     }
 
+    /// The same problem saying which field of a form breaks which rule (`cloud_agent_invalid`).
+    #[must_use]
+    pub fn with_field(mut self, field: &str, rule: &str) -> Self {
+        self.ext = Some(Box::new(ProblemExt {
+            field: Some(field.to_owned()),
+            rule: Some(rule.to_owned()),
+            ..ProblemExt::default()
+        }));
+        self
+    }
+
+    /// The same problem naming how many cloud agents the person may have and how many they have
+    /// (`cloud_agent_limit`).
+    #[must_use]
+    pub fn with_cloud_agent_limit(mut self, limit: u32, in_use: u32) -> Self {
+        self.ext = Some(Box::new(ProblemExt {
+            limit: Some(LimitValue::Count(limit)),
+            in_use: Some(in_use),
+            ..ProblemExt::default()
+        }));
+        self
+    }
+
     /// The same problem saying which answer is refused and by which rule.
     #[must_use]
     pub fn with_answer(mut self, question: &str, rule: &str) -> Self {
@@ -140,7 +178,7 @@ impl Problem {
     #[must_use]
     pub fn with_limit(mut self, limit: &str, in_use: u32, max: u32) -> Self {
         self.ext = Some(Box::new(ProblemExt {
-            limit: Some(limit.to_owned()),
+            limit: Some(LimitValue::Name(limit.to_owned())),
             in_use: Some(in_use),
             max: Some(max),
             ..ProblemExt::default()
@@ -230,6 +268,45 @@ fn retry_after_secs(wait: Option<Duration>, default: u64) -> u64 {
     .max(1)
 }
 
+/// The problem of a refusal of the cloud-agent procedures (ADR 0131, decision 6).
+fn cloud_agent_problem(refusal: &orch_app::CloudAgentRefusal) -> (Problem, Option<u64>) {
+    use orch_app::CloudAgentRefusal as R;
+    let detail = refusal.to_string();
+    let coded = |status: StatusCode| {
+        let problem = Problem::new(status, detail.clone());
+        match refusal.code() {
+            Some(code) => problem.with_code(code.as_str()),
+            None => problem,
+        }
+    };
+    match refusal {
+        R::Off | R::NotFound => (coded(StatusCode::NOT_FOUND), None),
+        R::Invalid(issues) => {
+            let problem = coded(StatusCode::UNPROCESSABLE_ENTITY);
+            let problem = match issues.first() {
+                Some(issue) => problem.with_field(&issue.field, issue.rule.as_str()),
+                None => problem,
+            };
+            (problem, None)
+        }
+        R::Limit { limit, in_use } => (
+            coded(StatusCode::CONFLICT).with_cloud_agent_limit(*limit, *in_use),
+            None,
+        ),
+        R::Busy => (coded(StatusCode::CONFLICT), None),
+        R::Unavailable => (
+            coded(StatusCode::SERVICE_UNAVAILABLE),
+            Some(RETRY_AFTER_UNAVAILABLE),
+        ),
+        // the platform refused the orchestrator, or a refusal added later: the deployment's fault,
+        // in fixed words
+        _ => (
+            Problem::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error"),
+            None,
+        ),
+    }
+}
+
 /// The problem an application failure becomes, and the `Retry-After` it carries.
 ///
 /// The status follows the error's class (the design's table):
@@ -256,6 +333,7 @@ fn retry_after_secs(wait: Option<Duration>, default: u64) -> u64 {
 /// | a refusal about a person's own push devices (`AppError::Device`, ADR 0077) | 404 `notifications_disabled`, 409 `too_many_devices`, 422 `invalid_endpoint` or `channel_unavailable`, 503 `notifications_unavailable` + `Retry-After: 5` |
 /// | a refusal to erase an account (`AppError::Account`, ADR 0098) | 400 `confirmation_mismatch` (nothing was touched), 409 `account_busy` (a thread of the person works) |
 /// | a limit of the person's role (`AppError::LimitReached`, ADR 0081): a message over `messages_per_minute`, or a job past `runs_at_once` after its `admission_wait` | 429 with `Retry-After` (the seconds until the oldest message leaves the window, or the role's admission wait) and `code: over_limit`, `limit`, `inUse`, `max`; nothing is written and no job fails |
+/// | a cloud-agent call refused (`AppError::CloudAgent`, ADR 0131) | 404 `cloud_agents_off` (no `cloudAgents` section) or `cloud_agent_not_found` (another person's id included), 422 `cloud_agent_invalid` with `field` and `rule`, 409 `cloud_agent_limit` with `limit` and `inUse` or `cloud_agent_busy` (the person's other create or delete held the lock for 30 s), 503 + `Retry-After: 5` when the platform is unavailable, 500 when it refused the orchestrator |
 /// | `Conflict` | 503 + `Retry-After: 1` |
 /// | `Transient` (the store) | 503 + `Retry-After: 5` |
 /// | the agent registry cannot say whether an agent exists | 503 "the agent registry is unreachable" + `Retry-After: 5` |
@@ -447,6 +525,11 @@ pub(crate) fn problem_for(err: &AppError) -> (Problem, Option<u64>) {
     // no state, code, token, id or login.
     if let AppError::Link(refusal) = err {
         return crate::links::link_problem(refusal);
+    }
+    // A person's own cloud agents (ADR 0131, decision 6): the closed codes. The sentences hold no word of
+    // a form and no id; a failure of the platform is no code of the person's.
+    if let AppError::CloudAgent(refusal) = err {
+        return cloud_agent_problem(refusal);
     }
     // A person's own push devices (ADR 0077): a code of their own, and sentences that hold no address, key or
     // label.

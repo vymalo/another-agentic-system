@@ -11,6 +11,8 @@ readme = "README.md"
 [dependencies]
 orch-core.workspace = true
 orch-ports.workspace = true
+# The map of the owners' locks (no `std::sync` lock, ADR 0115).
+orch-cell.workspace = true
 # SQLite (ADR 0076 decision 3 and its status note of 2026-12-01, sys#382 E2): any `rusqlite` from
 # 0.38 to 0.41, with `bundled` SQLite, so a process links one `sqlite3` with whichever of its crates
 # names one: 0.41 beside adam-rs's `adam-store-sqlite` (adam ADR 0053 decision 2), 0.38 beside Servo.
@@ -31,7 +33,6 @@ tracing.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]
-orch-cell.workspace = true
 orch-ports = { workspace = true, features = ["testkit"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 

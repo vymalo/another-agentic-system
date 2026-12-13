@@ -1660,6 +1660,8 @@ fn project(
         links: crate::links::LinksSettings::from_file(valid).map_err(document)?,
         push: crate::push::PushSettings::from_file(valid).map_err(document)?,
         account_erase: account_erase_settings(valid).map_err(document)?,
+        cloud_agents: crate::cloud_agents::CloudAgentsSettings::from_file(valid)
+            .map_err(document)?,
         provisioner: crate::provisioner::ProvisionerSettings::from_file(valid),
         #[cfg(feature = "provisioner-dac-plane")]
         dac_plane_provisioner: crate::provisioner_dac_plane::Settings::from_file(valid)?,
@@ -4386,6 +4388,71 @@ provisioner:
         }
         #[cfg(not(feature = "provisioner-platform"))]
         assert!(lines(on)[0].contains("provisioner"));
+    }
+
+    #[test]
+    #[cfg(feature = "provisioner-platform")]
+    fn a_cloud_agents_section_is_read_into_an_offer_and_a_limit_and_no_section_is_off() {
+        let section = "\
+auth: { mode: edge }
+provisioner:
+  url: http://platform-api:8080
+  kinds: [coder]
+  forms:
+    coder: { kind: coder }
+  credentials:
+    type: dev-oidc
+    tokenUrl: http://mock-oidc:8080/token
+    clientId: orchestrator
+    clientSecret: { env: PLATFORM_CLIENT_SECRET }
+toolServers:
+  - id: websearch
+    name: Web search
+    url: https://search.example.com/mcp
+cloudAgents:
+  forms:
+    folder: { agent: { kind: folder, files: {} }, audience: ['*'], idleTimeout: 10m }
+  models:
+    - { id: m1, label: Model one, endpoint: gateway, model: alias-1 }
+  toolServers: [websearch]
+";
+        let limit = "  limit: { tierHeader: x-edge-tier, tiers: { gold: 7 }, unknown: 2 }\n";
+        let file =
+            "version: 1\ndatabase: { url: { env: DATABASE_URL } }\nagents:\n  file: agents.yaml\n";
+        let mut pairs = base();
+        pairs.retain(|(k, _)| *k != "THREAD_TOOLS_SECRET");
+        pairs.push(("PLATFORM_CLIENT_SECRET", "hunter2-hunter2"));
+        let off = load_file_only(&pairs, file).unwrap();
+        assert!(off.config.cloud_agents.is_none());
+
+        let on = load_file_only(&pairs, &format!("{file}{section}")).unwrap();
+        let settings = on.config.cloud_agents.as_ref().unwrap();
+        assert_eq!(
+            settings.offer.kinds,
+            std::collections::BTreeSet::from([orch_core::CloudAgentKind::Folder])
+        );
+        assert_eq!(settings.model_labels["m1"], "Model one");
+        assert_eq!(settings.tool_server_names["websearch"], "Web search");
+        assert!(settings.folder_form.is_some());
+        assert_eq!(
+            settings.platform_models,
+            [("m1".to_owned(), "gateway".to_owned(), "alias-1".to_owned())]
+        );
+        // no limit unless the deployment sets one
+        assert!(settings.limits.is_none());
+
+        let limited = load_file_only(&pairs, &format!("{file}{section}{limit}")).unwrap();
+        let limits = limited
+            .config
+            .cloud_agents
+            .as_ref()
+            .unwrap()
+            .limits
+            .as_ref()
+            .unwrap();
+        let gold = orch_core::Tier::parse("gold").unwrap();
+        assert_eq!(limits.limit_for(Some(&gold)), 7);
+        assert_eq!(limits.limit_for(None), 2);
     }
 
     #[test]

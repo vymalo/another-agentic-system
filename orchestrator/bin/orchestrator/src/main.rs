@@ -6,6 +6,7 @@
 mod artifacts;
 mod auth;
 mod boot;
+mod cloud_agents;
 mod config;
 mod credentials;
 mod links;

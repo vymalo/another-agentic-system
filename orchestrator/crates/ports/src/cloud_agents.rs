@@ -1,9 +1,11 @@
 //! The `CloudAgents` port: a person's own cloud agents on the platform (ADR 0131). Create, list and
 //! delete, each for one owner and never another.
 //!
-//! **The platform is the record.** An implementation keeps the form in the agent it makes, so a list
-//! reads back the kind, the title, the description and the tool servers. The orchestrator keeps no
-//! copy.
+//! **The platform keeps the running agent; the orchestrator keeps a row.** An implementation keeps the
+//! form in the agent it makes, so a list reads back the kind, the title, the description and the tool
+//! servers. The orchestrator also keeps one row per agent in its own table `cloud_agents`
+//! ([`CloudAgentStore`](crate::CloudAgentStore), ADR 0131, decision 3), so a row with no platform agent
+//! is listed as `failed` and the person can delete it. The orchestrator never counts the agents.
 //!
 //! **The platform counts.** A create carries the person's limit when the deployment has one, and the
 //! implementation refuses at that limit with [`CloudAgentsError::Limit`]. Without a limit it sends none;
@@ -12,7 +14,8 @@
 //! **What an implementation owes:**
 //! - an owner reaches their own agents alone: another owner's id is [`CloudAgentsError::NotFound`];
 //! - a create of an id that exists is [`CloudAgentsError::Exists`], and changes nothing;
-//! - a delete of an absent agent is [`CloudAgentsError::NotFound`];
+//! - a delete or an update of an absent agent is [`CloudAgentsError::NotFound`];
+//! - an update keeps the id, and a form of another kind than the agent's is [`CloudAgentsError::Invalid`];
 //! - nothing in an error, a log line or a `Debug` holds a person's account or the form's text.
 
 use std::collections::BTreeSet;
@@ -148,6 +151,21 @@ pub trait CloudAgents: Send + Sync + 'static {
         &self,
         owner: &AgentOwner,
     ) -> impl Future<Output = Result<Vec<CloudAgentRecord>, CloudAgentsError>> + Send;
+
+    /// Changes the owner's agent `id`, charged to `account`, to `form` (ADR 0131, decision 11): the same agent, the same id,
+    /// the new title, description, instructions, model and tool servers. The kind never changes: a
+    /// form of another kind is [`CloudAgentsError::Invalid`]. Answers the agent as the list shows it.
+    ///
+    /// # Errors
+    /// [`CloudAgentsError::NotFound`] when the owner has no such agent,
+    /// [`CloudAgentsError::Invalid`] for another kind, and the platform's failures.
+    fn update(
+        &self,
+        owner: &AgentOwner,
+        account: &AccountId,
+        id: &CloudAgentId,
+        form: &CloudAgentForm,
+    ) -> impl Future<Output = Result<CloudAgentRecord, CloudAgentsError>> + Send;
 
     /// Deletes the owner's agent `id`. Its place under the limit is freed once it is gone.
     ///
