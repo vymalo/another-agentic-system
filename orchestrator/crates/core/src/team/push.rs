@@ -466,7 +466,7 @@ fn cut_to_fit(item: &mut Item<'_>, avail: usize) {
 
 /// `text` with every way of ending a line turned into `\n` and every other control character, the
 /// tab apart, into a space.
-fn clean(text: &str) -> String {
+pub(super) fn clean(text: &str) -> String {
     text.replace("\r\n", "\n")
         .chars()
         .map(|c| match c {
@@ -479,7 +479,7 @@ fn clean(text: &str) -> String {
 }
 
 /// `text` on one line of at most [`LINE_CHARS`] characters, ending in `…` when cut.
-fn one_line(text: &str) -> String {
+pub(super) fn one_line(text: &str) -> String {
     let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if flat.chars().count() <= LINE_CHARS {
         return flat;

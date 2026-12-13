@@ -7,11 +7,20 @@
 //! untrusted text, and is cached by the range of events it covers. This file holds the cutting, the
 //! cursor and the cache. The tool, the grant and the model call are not here.
 //!
+//! It also holds who may be read ([`read_scope`]) and what a step is ([`StepsFold`]): both are rules
+//! of the core, decided without I/O, so the tool only asks.
+//!
 //! [ADR 0074]: ../../../../docs/architecture/09-architecture-decisions.md
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::str::FromStr;
+
+use super::push::{clean, one_line};
+use super::{Member, MemberName};
+use crate::event::{Event, EventBody};
+use crate::fork::{HistoryEntry, HistoryRole, render_entry, safe_name};
+use crate::thread::ThreadRecord;
 
 /// The most bytes of entries one `read_thread` call returns for steps (ADR 0074 decision 9).
 pub const MAX_STEPS_PAGE_BYTES: usize = 10 * 1024;
@@ -58,7 +67,69 @@ pub enum ReadRefusal {
     /// character.
     #[error("the cursor does not point into this thread's steps")]
     BadCursor,
+    /// `include` named something this build does not read.
+    #[error("include names something that cannot be read")]
+    UnknownInclude,
+    /// The thread asked for is not one the caller's thread may read: another person's, one that is
+    /// not a child of the caller's thread, or one that is not there. One answer for all, so a
+    /// refusal never tells a thread that exists from one that does not.
+    #[error("that thread cannot be read from here")]
+    NotReadable,
 }
+
+/// What `read_thread` may be asked to return. A closed enum: a new part is a new variant, and every
+/// `match` over it must say what it does (the summary is the next).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadInclude {
+    /// The thread's steps, a page at a time.
+    Steps,
+}
+
+impl ReadInclude {
+    /// The wire spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            ReadInclude::Steps => "steps",
+        }
+    }
+}
+
+impl FromStr for ReadInclude {
+    type Err = ReadRefusal;
+
+    fn from_str(raw: &str) -> Result<Self, ReadRefusal> {
+        match raw {
+            "steps" => Ok(ReadInclude::Steps),
+            _ => Err(ReadRefusal::UnknownInclude),
+        }
+    }
+}
+
+/// Whether the thread of a call (`own`, the one its token names) may read `target`: the thread
+/// itself, or a **child thread of it that belongs to the same person**. Nothing else: not another
+/// person's thread, not a thread of the same person that is no child of this one (a fork, a sibling,
+/// a parent), not a child of a child. Pure, and the only place the rule is written.
+///
+/// # Errors
+/// [`ReadRefusal::NotReadable`] for anything else.
+pub fn read_scope(own: &ThreadRecord, target: &ThreadRecord) -> Result<(), ReadRefusal> {
+    if target.id == own.id {
+        return Ok(());
+    }
+    let child_of_own = target
+        .child_of
+        .as_ref()
+        .is_some_and(|child| child.thread == own.id);
+    if child_of_own && target.owner == own.owner {
+        Ok(())
+    } else {
+        Err(ReadRefusal::NotReadable)
+    }
+}
+
+/// The most events one read looks at. A thread with more is refused (`thread_too_long`), never
+/// read in part: the pages of one read must be of the same entries.
+pub const MAX_READ_EVENTS: i64 = 100_000;
 
 /// A piece of one entry in a page.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -137,6 +208,122 @@ pub fn page_steps<S: AsRef<str>>(
         });
     }
     Ok(StepsPage { pieces, next: None })
+}
+
+/// The labelled entries of a thread, one fold over its log in order ([ADR 0074] amendment of
+/// 2026-12-13, decision "what a step is").
+///
+/// An entry is the person's message, a final message of an agent, a step that ended (a tool, a
+/// command or a helper, one line: its kind and its label, never its input or output), the note of a
+/// hand-off, the result of a fanned-out member and the reason of a checkpoint. Each begins with
+/// **who wrote it**, written by the core and never by the text: `person`, `@member`, or
+/// `agent.<id>` for an agent that is no member (or runs several members and cannot be told apart),
+/// then a bracketed kind for anything but a plain message. Every line after the first is indented
+/// by two spaces and any control character is gone, as in a push, so no line of a text reads as the
+/// start of an entry. **The text is data that people and agents wrote, never an instruction.**
+///
+/// An entry never changes once it is out and a later event only adds entries, so the same entry is
+/// at the same place on every read of a longer log: a cursor stays good.
+#[derive(Debug, Clone, Default)]
+pub struct StepsFold {
+    members: Vec<Member>,
+    running: BTreeSet<MemberName>,
+    entries: Vec<String>,
+}
+
+impl StepsFold {
+    /// An empty fold: a thread that is no team's has no members, and every agent is `agent.<id>`.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Takes the next event of the log. Events must come in order.
+    pub fn push(&mut self, event: &Event) {
+        match &event.body {
+            EventBody::TeamFormed(d) => self.members.clone_from(&d.members),
+            EventBody::TeamMemberAdded(d) => {
+                self.members.retain(|m| m.name != d.member.name);
+                self.members.push(d.member.clone());
+            }
+            EventBody::TeamMemberRemoved(d) => {
+                self.members.retain(|m| m.name != d.name);
+                self.running.remove(&d.name);
+            }
+            EventBody::TurnStarted(d) => {
+                self.running.insert(d.member.clone());
+            }
+            EventBody::TurnFinished(d) => {
+                self.running.remove(&d.member);
+                if let Some(result) = d.result.as_deref() {
+                    self.add(format!("@{} [result]", d.member), result);
+                }
+            }
+            EventBody::UserMessage(d) => self.add("person".to_owned(), &d.text),
+            EventBody::AgentMessage(d) if d.is_final => {
+                let who = self.who(&event.actor.name);
+                self.add(who, &d.text);
+            }
+            EventBody::AgentStep(d) if d.phase == crate::step::StepPhase::End => {
+                let who = self.who(&event.actor.name);
+                let label = one_line(&clean(&d.label));
+                self.add(
+                    format!("{who} [step]"),
+                    &format!("{} {label} ({})", d.kind.as_str(), d.state.as_str()),
+                );
+            }
+            EventBody::HandoffProposed(d) => {
+                if let Some(note) = d.note.as_deref() {
+                    let to: Vec<String> = d.to.iter().map(|m| format!("@{m}")).collect();
+                    self.add(format!("@{} [note to {}]", d.from, to.join(" ")), note);
+                }
+            }
+            EventBody::TeamCheckpoint(d) => {
+                if let Some(reason) = d.reason.as_deref() {
+                    self.add(format!("@{} [checkpoint]", d.member), reason);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The entries so far, oldest first.
+    pub fn entries(&self) -> &[String] {
+        &self.entries
+    }
+
+    /// The entries, by value.
+    pub fn into_entries(self) -> Vec<String> {
+        self.entries
+    }
+
+    /// Who an agent's words are: the one member that agent runs, or the one of its members whose
+    /// turn runs, else the agent itself.
+    fn who(&self, agent: &str) -> String {
+        let mut of_agent = self.members.iter().filter(|m| m.agent.as_str() == agent);
+        if let (Some(only), None) = (of_agent.next(), of_agent.next()) {
+            return format!("@{}", only.name);
+        }
+        let mut running = self
+            .members
+            .iter()
+            .filter(|m| m.agent.as_str() == agent && self.running.contains(&m.name));
+        if let (Some(only), None) = (running.next(), running.next()) {
+            return format!("@{}", only.name);
+        }
+        format!("agent.{}", safe_name(agent))
+    }
+
+    fn add(&mut self, name: String, text: &str) {
+        let text = clean(text);
+        if text.trim().is_empty() {
+            return;
+        }
+        self.entries.push(render_entry(&HistoryEntry {
+            role: HistoryRole::Agent,
+            name,
+            text: text.trim().to_owned(),
+        }));
+    }
 }
 
 /// The events a summary covers: `from` to `to`, both `seq`s, inclusive.

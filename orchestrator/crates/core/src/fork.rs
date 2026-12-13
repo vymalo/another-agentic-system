@@ -574,7 +574,7 @@ impl ForkHistory {
 
 /// A name that is safe on the first line of an entry: no space, no colon, nothing a line of the
 /// fence could start with.
-fn safe_name(name: &str) -> String {
+pub(crate) fn safe_name(name: &str) -> String {
     let name: String = name
         .chars()
         .take(63)
