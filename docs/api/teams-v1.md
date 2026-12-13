@@ -105,7 +105,7 @@ The answer is 200 with `{proposal, decision, to, capped}`. `to` lists the member
 
 **What a client sees.** The `vymalo.handoff` card and the interrupt with reason `handoff` ([the AG-UI binding](agui/outbound-log-event-ag-ui-continued-2.md)). **The note is the member's text.** A client shows it as plain text, never as markup, a link or something to run, and the buttons are its own. The interrupt's words hold member names only. A hand-off that no longer waits stays a card that says how it ended.
 
-**Not built yet.** A decision does not start the members' turns, and no timer is armed. The web draws no card yet.
+**Not built yet.** A decision does not start the members' turns. The web draws no card yet.
 
 ## Writing a hand-off
 
@@ -119,7 +119,18 @@ When a member's turn ends, the orchestrator writes it in one commit under the ke
 
 The count starts again at each `user_message`. A person's own fan-out is not in the log, so the writer does not know it.
 
-**A hand-off carries no tier.** Neither the event nor the writer's input has a field for one, so the member that receives it runs at the tier the thread has. Nothing here starts a turn, arms a timer or writes `fan_in`: those come in the next two slices.
+**A hand-off carries no tier.** Neither the event nor the writer's input has a field for one, so the member that receives it runs at the tier the thread has. Nothing here starts a turn or writes `fan_in`: that comes in the last slice.
+
+## The timers of a hand-off
+
+The commit that writes `handoff_proposed` arms its timers as inbox rows: `HandoffExpiry` `expiresAfter` seconds out, and `HandoffAuto` `autoAfter` seconds out when the preset says `after`. Under `auto` the proposal is decided in the same commit, so none is armed.
+
+**The log decides; a timer is only a wake-up.** It holds a proposal number. When it fires, the orchestrator replays the team's log and asks whether that proposal still waits.
+
+- **It waits.** The system writes `handoff_decided{auto}` or `{expired}` under the key `handoff-decided:<n>`, the key of a person's answer. The thread stays blocked, and after an expiry the floor is the person's. Nothing is routed yet.
+- **It does not wait.** The person answered, the other timer decided, a message of the person ended it, or a later proposal replaced it. The timer is stale: its row is finished and nothing is written.
+
+So a person's answer cancels both timers, and two replicas, a restart or a redelivery write one decision. The expiry is 30 minutes; the key `teams.approvalExpiry` is not built.
 
 ## The push
 

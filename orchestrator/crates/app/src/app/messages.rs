@@ -318,6 +318,7 @@ impl<P: Ports> App<P> {
             // `decide_handoff` replays (ADR 0074)
             | Input::TeamDecided { .. }
             | Input::TeamTurnEnded { .. }
+            | Input::TeamTimed { .. }
             // What an agent said of its sessions is the dispatcher's to apply (ADR 0072)
             | Input::ChildSession { .. }
             | Input::ChildSessionSaid(_)

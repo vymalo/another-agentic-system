@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use futures::StreamExt;
 use jiff::{SignedDuration, Timestamp};
-use orch_core::{Classify, Input, ThreadId, report};
+use orch_core::{Classify, Input, ThreadId, Timer, report};
 use orch_ports::{
     Clock, InboxFinal, InboxItem, InboxLease, InboxPayload, Parking, Ports, StoreError,
     ThreadStore, Topic, Wakeup,
@@ -307,6 +307,12 @@ impl<P: Ports> InboxWorker<P> {
             .decode()
             .map_err(|e| Failure::Permanent(e.to_string()))?;
         let (thread, input) = match payload {
+            // A hand-off's timer is the team's: the log says whether the hand-off still waits, and
+            // the decision is written under the key the person's answer uses.
+            InboxPayload::Timer {
+                thread,
+                timer: timer @ (Timer::HandoffAuto { .. } | Timer::HandoffExpiry { .. }),
+            } => return self.settle(thread, timer, lease).await,
             // A timer names its thread: no watch needed.
             InboxPayload::Timer { thread, timer } => (thread, Input::TimerFired(timer)),
             InboxPayload::CiReport(report) => {
@@ -323,6 +329,18 @@ impl<P: Ports> InboxWorker<P> {
             }
         };
         self.apply(thread, input, lease).await
+    }
+
+    /// A hand-off's timer fired: decide the hand-off if it still waits (see
+    /// [`App::fire_handoff_timer`]).
+    async fn settle(
+        &self,
+        thread: ThreadId,
+        timer: Timer,
+        lease: &InboxLease,
+    ) -> Result<(), Failure> {
+        let result = self.app.fire_handoff_timer(thread, timer, lease).await;
+        self.conclude(thread, result, lease).await
     }
 
     /// No thread watches this row's correlation yet: it waits for one.
@@ -342,7 +360,18 @@ impl<P: Ports> InboxWorker<P> {
         input: Input,
         lease: &InboxLease,
     ) -> Result<(), Failure> {
-        match self.app.apply_from_inbox(thread, input, lease).await {
+        let result = self.app.apply_from_inbox(thread, input, lease).await;
+        self.conclude(thread, result, lease).await
+    }
+
+    /// What became of a row's input: finished, or a failure for the worker's backoff.
+    async fn conclude(
+        &self,
+        thread: ThreadId,
+        result: Result<ApplyOutcome, AppError>,
+        lease: &InboxLease,
+    ) -> Result<(), Failure> {
+        match result {
             Ok(ApplyOutcome::Applied { .. } | ApplyOutcome::Duplicate) => Ok(()),
             Ok(ApplyOutcome::Fenced) => {
                 tracing::warn!("lease lost; the row belongs to another worker now");

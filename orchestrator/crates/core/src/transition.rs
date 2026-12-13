@@ -407,6 +407,15 @@ pub enum Input {
         /// Whether a hand-off now waits for the person.
         waits: bool,
     },
+    /// A timer of a hand-off fired while the hand-off still waited (ADR 0074, amended 2026-12-13).
+    /// Valid in every state. The caller replayed the ledger from the log and took the events from
+    /// [`TeamLedger::due`](crate::TeamLedger::due), so a timer that is stale never gets here: the
+    /// log decides, and the timer is only the wake-up. The decision is the system's, not a
+    /// person's. Nothing else moves: routing is the dispatcher's, which reads the log.
+    TeamTimed {
+        /// What the log gains: one `handoff_decided`, `auto` or `expired`.
+        events: Vec<TeamEvent>,
+    },
     /// The owner shared the thread, widened or narrowed the share, or made a new link
     /// (ADR 0040). Valid in every state, finished or not: a thread is shared as a conversation,
     /// not as a job. The caller has checked everything this input does not know: that `user`
@@ -756,6 +765,7 @@ impl Input {
             Input::Rename { .. } => "rename",
             Input::TeamDecided { .. } => "team decision",
             Input::TeamTurnEnded { .. } => "team turn",
+            Input::TeamTimed { .. } => "team timer",
             Input::Share { .. } => "share",
             Input::Unshare { .. } => "unshare",
             Input::Titled { .. } => "title",
@@ -2805,12 +2815,22 @@ fn decide(
                 })
                 .collect(),
         )),
+        // Valid in every state: the log said the hand-off still waited when the timer fired.
+        Input::TeamTimed { events } => Ok((
+            state,
+            events
+                .iter()
+                .filter(|event| matches!(event, TeamEvent::HandoffDecided { .. }))
+                .map(|event| append(Actor::system(), event.clone().into_body()))
+                .collect(),
+        )),
         // Valid in every state: the events are the team's own, written by its ledger.
         Input::TeamTurnEnded { events, waits } => {
             let mut cmds: Vec<Command> = events
                 .iter()
                 .map(|w| append(w.actor.clone(), w.body.clone()))
                 .collect();
+            cmds.extend(handoff_timers(events));
             if *waits && matches!(state, ThreadState::Queued | ThreadState::Working) {
                 cmds.push(entered(ThreadState::Blocked));
                 return Ok((ThreadState::Blocked, cmds));
@@ -2845,6 +2865,44 @@ fn decide(
             ],
         )),
     }
+}
+
+/// The timers of a hand-off a turn proposed (ADR 0074, amended 2026-12-13): `HandoffExpiry`
+/// after `expiresAfter`, and `HandoffAuto` after `autoAfter` when the preset says `after`. They
+/// are read from the events of the commit, so the log and the timers are written together and
+/// cannot differ. A proposal the same commit decided (`auto`) waits for nobody and arms nothing.
+/// The timers only wake the application: whether the hand-off still waits is the log's to say
+/// (`TeamLedger::due`), so a timer that outlives its proposal is stale and changes nothing.
+fn handoff_timers(events: &[WrittenEvent]) -> Vec<Command> {
+    let decided = events
+        .iter()
+        .any(|w| matches!(w.body, EventBody::HandoffDecided(_)));
+    if decided {
+        return Vec::new();
+    }
+    let mut timers = Vec::new();
+    for written in events {
+        let EventBody::HandoffProposed(proposed) = &written.body else {
+            continue;
+        };
+        if proposed.proposal == 0 {
+            continue;
+        }
+        let proposal = proposed.proposal;
+        if let Some(seconds) = proposed.auto_after {
+            timers.push(Command::Schedule {
+                after: SignedDuration::from_secs(i64::from(seconds)),
+                timer: Timer::HandoffAuto { proposal },
+            });
+        }
+        if let Some(seconds) = proposed.expires_after {
+            timers.push(Command::Schedule {
+                after: SignedDuration::from_secs(i64::from(seconds)),
+                timer: Timer::HandoffExpiry { proposal },
+            });
+        }
+    }
+    timers
 }
 
 /// The agent has said something: when it is words the conversation can be titled by, and the
