@@ -19,6 +19,7 @@ mod profile;
 mod provisioner;
 #[cfg(feature = "provisioner-dac-plane")]
 mod provisioner_dac_plane;
+mod push;
 mod run_bindings;
 mod search;
 mod secrets;

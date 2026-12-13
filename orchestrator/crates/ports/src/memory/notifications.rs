@@ -10,9 +10,10 @@ use orch_cell::Cell;
 use orch_core::{NotifyClass, NotifyIntent, ThreadId, UserId};
 
 use crate::notifications::{
-    Channel, Device, DeviceAddress, DeviceId, DeviceLabel, DeviceUpdate, MAX_DEVICES, NewDevice,
-    Notification, NotificationId, NotificationSettings, NotificationStore, NotificationStoreError,
-    Platform, Push, PushError, PushSender, Recorded, Registered, ThreadLevel,
+    AddressDigest, Channel, Device, DeviceAddress, DeviceId, DeviceLabel, DeviceUpdate,
+    MAX_DEVICES, NewDevice, Notification, NotificationId, NotificationSettings, NotificationStore,
+    NotificationStoreError, Platform, Push, PushError, PushSender, Recorded, Registered,
+    ThreadLevel,
 };
 use crate::testkit::notifications::PushOutcome;
 
@@ -23,7 +24,7 @@ struct DeviceRow {
     channel: Channel,
     platform: Platform,
     label: DeviceLabel,
-    address: DeviceAddress,
+    digest: AddressDigest,
     created_at: Timestamp,
     last_push_at: Option<Timestamp>,
 }
@@ -108,15 +109,12 @@ impl NotificationStore for MemoryNotificationStore {
     ) -> Result<Registered, NotificationStoreError> {
         self.run(|state| {
             let held = state.devices.iter().position(|d| {
-                &d.owner == owner
-                    && d.channel == device.channel
-                    && d.address.primary() == device.address.primary()
+                &d.owner == owner && d.channel == device.channel && d.digest == device.digest
             });
             if let Some(index) = held {
                 let row = &mut state.devices[index];
                 row.platform = device.platform;
                 row.label = device.label;
-                row.address = device.address;
                 return Ok(Registered {
                     device: row.view(),
                     created: false,
@@ -134,7 +132,7 @@ impl NotificationStore for MemoryNotificationStore {
                 channel: device.channel,
                 platform: device.platform,
                 label: device.label,
-                address: device.address,
+                digest: device.digest,
                 created_at: at,
                 last_push_at: None,
             };
@@ -172,13 +170,10 @@ impl NotificationStore for MemoryNotificationStore {
                 .iter()
                 .position(|d| &d.owner == owner && d.id == id)
                 .ok_or(NotificationStoreError::NotFound)?;
-            if let Some(address) = &update.address {
+            if let Some(digest) = &update.digest {
                 let channel = state.devices[index].channel;
                 let clash = state.devices.iter().any(|d| {
-                    &d.owner == owner
-                        && d.id != id
-                        && d.channel == channel
-                        && d.address.primary() == address.primary()
+                    &d.owner == owner && d.id != id && d.channel == channel && d.digest == *digest
                 });
                 if clash {
                     return Err(NotificationStoreError::Taken);
@@ -188,8 +183,8 @@ impl NotificationStore for MemoryNotificationStore {
             if let Some(label) = update.label {
                 row.label = label;
             }
-            if let Some(address) = update.address {
-                row.address = address;
+            if let Some(digest) = update.digest {
+                row.digest = digest;
             }
             Ok(row.view())
         })
@@ -210,17 +205,17 @@ impl NotificationStore for MemoryNotificationStore {
         })
     }
 
-    async fn device_address(
+    async fn get_device(
         &self,
         owner: &UserId,
         id: DeviceId,
-    ) -> Result<(Device, DeviceAddress), NotificationStoreError> {
+    ) -> Result<Device, NotificationStoreError> {
         self.run(|state| {
             state
                 .devices
                 .iter()
                 .find(|d| &d.owner == owner && d.id == id)
-                .map(|d| (d.view(), d.address.clone()))
+                .map(DeviceRow::view)
                 .ok_or(NotificationStoreError::NotFound)
         })
     }
@@ -504,12 +499,12 @@ impl NotificationStore for super::MemoryStore {
         self.notifications.remove_device(owner, id).await
     }
 
-    async fn device_address(
+    async fn get_device(
         &self,
         owner: &UserId,
         id: DeviceId,
-    ) -> Result<(Device, DeviceAddress), NotificationStoreError> {
-        self.notifications.device_address(owner, id).await
+    ) -> Result<Device, NotificationStoreError> {
+        self.notifications.get_device(owner, id).await
     }
 
     async fn mark_device_pushed(

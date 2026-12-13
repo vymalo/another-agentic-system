@@ -42,7 +42,7 @@ takes the place of the owner's advisory lock.
   Every statement carries the owner predicate. The one writer keeps the limit of fifty.
 - **Push notifications** (`src/notifications.rs`, `migrations/0015_notifications.sql`) mirror
   [`store-postgres/src/notifications.rs`](../store-postgres/src/notifications.rs). The one writer keeps the limit of ten
-  devices. Only `device_address` reads a device's address columns.
+  devices. Migration `0022_notification_device_digest` keeps a keyed digest of the address and no address: the application seals it in the secret store.
 - **People's own MCP servers** (`src/user_tool_servers.rs`, `migrations/0005_user_tool_servers.sql`)
   mirror [`store-postgres/src/user_tool_servers.rs`](../store-postgres/src/user_tool_servers.rs).
   The transaction makes the limit of eight atomic: nobody comes between the id, the count and the
@@ -155,4 +155,4 @@ These sections of it are not on this page:
 
 ## Cloud agents
 
-Migration `0022_cloud_agents` adds the table `cloud_agents`, the SQLite form of Postgres `0059`, and `SqliteStore` implements `CloudAgentStore` over it (`src/cloud_agents.rs`, ADR 0131). The person's lock is a mutex of this process, because the lock file lets one process write the file. The tests are `tests/cloud_agents.rs`, on the testkit.
+Migration `0023_cloud_agents` adds the table `cloud_agents`, the SQLite form of Postgres `0060`, and `SqliteStore` implements `CloudAgentStore` over it (`src/cloud_agents.rs`, ADR 0131). The person's lock is a mutex of this process, because the lock file lets one process write the file. The tests are `tests/cloud_agents.rs`, on the testkit.

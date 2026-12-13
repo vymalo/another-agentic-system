@@ -24,10 +24,10 @@ use crate::types::{
     INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, Links, LogFormat, MAX_ACCOUNT_KEEP_DAYS,
     MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS, MAX_PERSON_ASSERTION_TTL_SECS,
     MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS, MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS,
-    MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH,
-    Person, Prompt, Provisioner, ProvisionerCredentials, RetentionAge, RetentionFiles, SecretRef,
-    SecretStoreKind, ServerAgentVerify, SharingMode, Surface, ToolServer, ToolServerSigning,
-    UrlRef, UserSecrets, UserToolServers,
+    MAX_VAPID_SUBJECT_CHARS, MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS,
+    MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, Person, Prompt, Provisioner, ProvisionerCredentials,
+    Push, RetentionAge, RetentionFiles, SecretRef, SecretStoreKind, ServerAgentVerify, SharingMode,
+    Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets, UserToolServers,
 };
 
 /// The fewest characters of the key `account.erase.pseudonymKeyEnv` names.
@@ -93,6 +93,10 @@ pub struct Secrets {
     pub person_signing_keys: Vec<PersonSigningKeyValue>,
     /// `links.github.clientSecret`; `None` without the section.
     pub links_github_client_secret: Option<Secret>,
+    /// `push.addressKey`; `None` without the section.
+    pub push_address_key: Option<Secret>,
+    /// `push.webPush.vapidPrivateKey`; `None` without it.
+    pub push_vapid_private_key: Option<Secret>,
     /// The variable `account.erase.pseudonymKeyEnv` names, read; `None` without the section.
     pub account_erase_pseudonym_key: Option<Secret>,
     /// `sharing.secret`.
@@ -778,6 +782,9 @@ impl Checker<'_> {
         }
         if let Some(links) = &cfg.links {
             self.links(cfg, links);
+        }
+        if let Some(push) = &cfg.push {
+            self.push(cfg, push);
         }
         if let Some(erase) = cfg.account.as_ref().and_then(|a| a.erase.as_ref()) {
             self.account_erase(erase);
@@ -2340,6 +2347,19 @@ impl Checker<'_> {
             }
             None => None,
         };
+        let (push_address_key, push_vapid_private_key) = match &cfg.push {
+            Some(push) => self.push_secrets(
+                push,
+                &[
+                    (&thread_tools_secret, "threadTools.secret"),
+                    (&thread_tools_previous_secret, "threadTools.previousSecret"),
+                    (&sharing_secret, "sharing.secret"),
+                    (&sharing_previous_secret, "sharing.previousSecret"),
+                    (&person_subject_key, "person.subjectKey"),
+                ],
+            ),
+            None => (None, None),
+        };
         let account_erase_pseudonym_key = match cfg.account.as_ref().and_then(|a| a.erase.as_ref())
         {
             Some(erase) => {
@@ -2410,6 +2430,8 @@ impl Checker<'_> {
             person_subject_key,
             person_signing_keys,
             links_github_client_secret,
+            push_address_key,
+            push_vapid_private_key,
             account_erase_pseudonym_key,
             s3_access_key_id,
             s3_secret_access_key,
@@ -3212,6 +3234,90 @@ impl Checker<'_> {
                 "expected the name of an environment variable: letters, digits and underscores, not starting with a digit",
             );
         }
+    }
+
+    /// `push` (ADR 0077): it needs the store that seals the addresses, at least one channel and, for Web
+    /// Push, a contact subject. The keys are resolved with the secrets.
+    fn push(&mut self, cfg: &Config, push: &Push) {
+        if cfg.secrets.is_none() {
+            self.invalid(
+                "push",
+                "needs the secrets section: the addresses of the devices are kept sealed there",
+            );
+        }
+        let Some(web) = &push.web_push else {
+            self.invalid(
+                "push",
+                "names no channel: set push.webPush (the only channel there is)",
+            );
+            return;
+        };
+        let subject = &web.subject;
+        let well_formed = (subject.starts_with("mailto:") || subject.starts_with("https://"))
+            && subject.len() > "mailto:".len()
+            && subject.chars().count() <= MAX_VAPID_SUBJECT_CHARS
+            && !subject.chars().any(|c| c.is_control() || c == '"');
+        if !well_formed {
+            self.invalid(
+                "push.webPush.subject",
+                format!(
+                    "expected a mailto: or https: URI of at most {MAX_VAPID_SUBJECT_CHARS} characters, \
+                     none a control character or a double quote"
+                ),
+            );
+        }
+    }
+
+    /// The secrets of `push` (ADR 0077): the key of the address digests, as long as a key and not the key of
+    /// another purpose, and the VAPID private key, 32 octets as base64url. A key that does not resolve is an
+    /// error naming its reference; one that does and is no key says what a key is, never what it read.
+    fn push_secrets(
+        &mut self,
+        push: &Push,
+        others: &[(&Option<Secret>, &str)],
+    ) -> (Option<Secret>, Option<Secret>) {
+        let address = self.resolve(&push.address_key, "push.addressKey", true);
+        if let Some(address) = &address {
+            self.at_least(address, "push.addressKey");
+            for (other, name) in others {
+                if other
+                    .as_ref()
+                    .is_some_and(|o| o.expose() == address.expose())
+                {
+                    self.invalid(
+                        "push.addressKey",
+                        format!(
+                            "is the same as {name}: a digest and another key are not made with one secret"
+                        ),
+                    );
+                }
+            }
+        }
+        let vapid = push.web_push.as_ref().and_then(|web| {
+            let path = "push.webPush.vapidPrivateKey";
+            let secret = self.resolve(&web.vapid_private_key, path, true)?;
+            let text = secret.expose().trim().trim_end_matches('=');
+            let base64url = text
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
+            // 32 octets are 43 characters of base64url without padding
+            if !(base64url && text.len() == 43) {
+                self.invalid(
+                    path,
+                    "the secret is not a VAPID private key: 32 octets as base64url without padding \
+                     (`npx web-push generate-vapid-keys` prints one)",
+                );
+                return None;
+            }
+            if address
+                .as_ref()
+                .is_some_and(|a| a.expose() == secret.expose())
+            {
+                self.invalid(path, "is the same as push.addressKey");
+            }
+            Some(secret)
+        });
+        (address, vapid)
     }
 
     /// `links` (ADR 0064): GitHub needs the store that seals the tokens, a client id, the two addresses

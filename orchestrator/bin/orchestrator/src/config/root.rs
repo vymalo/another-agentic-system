@@ -189,6 +189,10 @@ pub struct Config {
     /// then what the composition root builds the flow that links a person's GitHub account from. `None`
     /// without the section (it has no variable). Its `Debug` shows no key and no secret.
     pub links: Option<crate::links::LinksSettings>,
+    /// `push` of the configuration file (ADR 0077): `Some` only when `push` is configured, and then what the
+    /// composition root builds the sealed device vault from. `None` without the section (it has no variable).
+    /// Its `Debug` shows no key.
+    pub push: Option<crate::push::PushSettings>,
     /// `account.erase` of the configuration file (ADR 0098): `Some` only when the section is there, with
     /// the period the counts are kept, the note about the identity provider and the key of the pseudonym
     /// (read from the variable the file names). `None` without it: no account is erased. Its `Debug` shows
@@ -344,6 +348,7 @@ impl fmt::Debug for Config {
             .field("artifacts", &self.artifacts)
             .field("user_tools", &self.user_tools)
             .field("links", &self.links)
+            .field("push", &self.push)
             .field("account_erase", &self.account_erase)
             .field("cloud_agents", &self.cloud_agents)
             .field("provisioner", &self.provisioner);
@@ -865,6 +870,7 @@ impl Config {
             artifacts: resolved.artifacts,
             user_tools: resolved.user_tools,
             links: resolved.links,
+            push: resolved.push,
             account_erase: resolved.account_erase,
             cloud_agents: resolved.cloud_agents,
             provisioner: resolved.provisioner,

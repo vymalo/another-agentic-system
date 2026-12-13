@@ -33,6 +33,7 @@ pub mod catalog;
 pub mod client_version;
 mod cloud_agents;
 pub mod cors;
+mod devices;
 mod export;
 mod extract;
 mod files;
@@ -654,6 +655,18 @@ pub fn router_with_surfaces<P: Ports>(
                     post(links::start::<P>).delete(links::delete::<P>),
                 )
                 .route("/api/me/links/github/complete", post(links::complete::<P>))
+                .with_state(state.clone()),
+        )
+        .merge(
+            // A person's own push devices (ADR 0077): the routes answer for the caller only, are never kept by a
+            // cache, and the body of a registration (an endpoint and two keys) is never logged. With no `push`
+            // section they are a 404 `notifications_disabled`.
+            Router::new()
+                .route(
+                    "/api/me/devices",
+                    get(devices::list::<P>).post(devices::register::<P>),
+                )
+                .route("/api/me/devices/{deviceId}", delete(devices::delete::<P>))
                 .with_state(state.clone()),
         )
         .merge(

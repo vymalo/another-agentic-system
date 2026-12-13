@@ -4,13 +4,17 @@
 //
 //   node generate-api-reference.mjs           write the page
 //   node generate-api-reference.mjs --check   fail when the page on disk is not what the schemas give (the docs build runs this)
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const schemas = resolve(here, "../orchestrator/schema");
 const page = resolve(here, "api/reference.md");
+// The page is cut in two so neither is over the docs' 2,400-word limit: the schema files below are on the second page, a
+// page in the folder named after the first (docs/api/agui.md and docs/api/agui/ are cut the same way).
+const SECOND = ["chat/threads.cstack", "chat/sharing.cstack", "chat/agui.cstack", "chat/files.cstack", "public.cstack"];
+const secondPage = resolve(here, "api/reference/threads-runs-and-files.md");
 
 // What each procedure does, in one sentence. The schemas hold no descriptions of their own.
 const WHAT = {
@@ -25,6 +29,9 @@ const WHAT = {
   completeGithubLink: "Finishes the link with the code and state GitHub sent the browser back with.",
   deleteGithubLink: "Unlinks the person's GitHub account and revokes the authorization at GitHub.",
   deleteAccount: "Erases the person's own account after a confirmation, and keeps only counts, for a set time.",
+  listMyDevices: "Lists the person's push devices. Never an address.",
+  registerDevice: "Registers a push device from a Web Push subscription and returns its id. The same address again is the same device.",
+  deleteDevice: "Removes a push device and erases its sealed address.",
   listMyCloudAgents: "Lists the person's cloud agents.",
   getCloudAgentOffer: "Says what a cloud agent's form may name.",
   createCloudAgent: "Makes a cloud agent; it starts at once.",
@@ -96,6 +103,7 @@ const GROUPS = {
   "chat/tools.cstack": ["Tool servers", "The deployment's tool servers and the person's own."],
   "chat/links.cstack": ["Linked accounts", "A person's own links to external accounts. Today GitHub. A token is never in an argument or an answer."],
   "chat/account.cstack": ["Account", "Erasing a person's own account. Only the person can; it keeps only counts, without a name, for a set time."],
+  "chat/devices.cstack": ["Push devices", "A person's own push devices. An address is sealed and is never in an answer."],
   "chat/cloud_agents.cstack": ["Cloud agents", "A person's own cloud agents. Off unless the deployment sets `cloudAgents`."],
   "chat/schedules.cstack": ["Schedules", "A person's schedules: a prompt sent to an agent at chosen times."],
   "chat/teams.cstack": ["Teams", "A person's saved teams, and the answer to a team's hand-off."],
@@ -135,18 +143,24 @@ const resultText = (p) =>
 
 const all = [];
 let body = "";
+let second = "";
 for (const file of files()) {
   const group = GROUPS[file];
   if (!group) throw new Error(`no title for ${file}: add it to GROUPS in generate-api-reference.mjs`);
   const list = procedures(file);
   all.push(...list);
-  body += `## ${group[0]}\n\n${group[1]} Schema: [\`${file}\`](../../orchestrator/schema/${file}).\n\n| Procedure | Kind | What it does | Arguments | Result |\n|---|---|---|---|---|\n`;
+  const up = SECOND.includes(file) ? "../../../" : "../../";
+  let section = `## ${group[0]}\n\n${group[1]} Schema: [\`${file}\`](${up}orchestrator/schema/${file}).\n\n| Procedure | Kind | What it does | Arguments | Result |\n|---|---|---|---|---|\n`;
   for (const p of list) {
     if (!WHAT[p.name]) throw new Error(`no description for ${p.name}: add it to WHAT in generate-api-reference.mjs`);
-    body += `| \`${p.name}\` | ${p.kind} | ${cell(WHAT[p.name])} | ${p.args.length ? p.args.map(argText).join(", ") : "none"} | ${resultText(p)} |\n`;
+    section += `| \`${p.name}\` | ${p.kind} | ${cell(WHAT[p.name])} | ${p.args.length ? p.args.map(argText).join(", ") : "none"} | ${resultText(p)} |\n`;
   }
-  body += "\n";
+  section += "\n";
+  if (SECOND.includes(file)) second += section;
+  else body += section;
 }
+const missing = SECOND.filter((f) => !files().includes(f));
+if (missing.length) throw new Error(`SECOND names a schema file the API does not have: ${missing.join(", ")}`);
 const extra = Object.keys(WHAT).filter((n) => !all.some((p) => p.name === n));
 if (extra.length) throw new Error(`description with no procedure: ${extra.join(", ")}`);
 
@@ -195,6 +209,24 @@ The orchestrator serves no other API. A few routes stay plain HTTP because none 
 - \`/mcp\`, for MCP.
 
 ${body.trimEnd()}
+
+## Threads, runs and files
+
+The rest are on [Threads, runs and files](reference/threads-runs-and-files.md). That page has threads, sharing, running an
+agent (AG-UI), files, and the calls with no sign-in.
+`;
+
+const secondText = `---
+title: "Chat API reference: threads, runs and files"
+---
+
+# Chat API reference: threads, runs and files
+
+<!-- Generated by docs/generate-api-reference.mjs from orchestrator/schema. Do not edit: change the schemas, then run \`node docs/generate-api-reference.mjs\`. -->
+
+The second part of the [chat API reference](../reference.md), which says how a call works.
+
+${second.trimEnd()}
 `;
 
 if (process.argv.includes("--check")) {
@@ -204,12 +236,20 @@ if (process.argv.includes("--check")) {
   } catch {
     // missing: reported below
   }
-  if (current !== text) {
-    console.error("docs/api/reference.md is not what orchestrator/schema gives: run `node docs/generate-api-reference.mjs` and commit the result");
+  let currentSecond = "";
+  try {
+    currentSecond = readFileSync(secondPage, "utf8");
+  } catch {
+    // missing: reported below
+  }
+  if (current !== text || currentSecond !== secondText) {
+    console.error("docs/api/reference.md or docs/api/reference/threads-runs-and-files.md is not what orchestrator/schema gives: run `node docs/generate-api-reference.mjs` and commit the result");
     process.exit(1);
   }
   console.log(`docs/api/reference.md matches the schemas (${all.length} procedures)`);
 } else {
+  mkdirSync(dirname(secondPage), { recursive: true });
   writeFileSync(page, text);
-  console.log(`wrote docs/api/reference.md (${all.length} procedures)`);
+  writeFileSync(secondPage, secondText);
+  console.log(`wrote docs/api/reference.md and docs/api/reference/threads-runs-and-files.md (${all.length} procedures)`);
 }

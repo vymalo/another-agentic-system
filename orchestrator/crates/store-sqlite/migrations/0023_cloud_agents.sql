@@ -1,7 +1,7 @@
--- A person's own cloud agents (ADR 0131, decision 3), the SQLite form of Postgres migration 0059: one
+-- A person's own cloud agents (ADR 0131, decision 3), the SQLite form of Postgres migration 0060: one
 -- row per agent, beside the log. The platform keeps the running agent; a row with no agent there is
 -- listed as `failed`, so the person can delete it. See
--- `store-postgres/migrations/0059_cloud_agents.sql` for what each column means.
+-- `store-postgres/migrations/0060_cloud_agents.sql` for what each column means.
 --
 --   form         the person's form as JSON text (`CloudAgentForm`): it holds their instructions, so it is
 --                never logged

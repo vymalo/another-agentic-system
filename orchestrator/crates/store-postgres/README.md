@@ -92,8 +92,10 @@ A write waits two seconds for a lock (`ACCOUNT_LINKS_LOCK_TIMEOUT`). `tests/acco
 
 Migration `0052_notifications` adds `notification_devices`, `notification_settings`, `notification_thread_levels` and
 `notifications` (ADR 0077). `PgStore` implements `NotificationStore` over them, in `src/notifications.rs`. A write takes the
-owner's advisory lock (class `notf`), which keeps the limit of ten devices and the once-only registration. Only
-`device_address` reads a device's address columns. The tables have no foreign key to `threads`: the thread's deletion calls
+owner's advisory lock (class `notf`), which keeps the limit of ten devices and the once-only registration. Migration
+`0059_notification_device_digest` replaces the address columns of `notification_devices` with `address_digest`, a keyed digest. **The store
+never holds an address.** The application seals it in the secret store. It dropped the old rows, of which none could exist (no route wrote a
+device before). The tables have no foreign key to `threads`: the thread's deletion calls
 `erase_thread_notifications`. `tests/notifications.rs` runs the conformance suite and cannot skip.
 
 ## The full description
@@ -107,4 +109,4 @@ These sections of it are not on this page:
 
 ## Cloud agents
 
-Migration `0059_cloud_agents` adds the table `cloud_agents` and `PgCloudAgents` implements `CloudAgentStore` over it (`src/cloud_agents.rs`, ADR 0131). A row has the agent's id, which is its name on the platform and the key. It also has the person (`owner`), the kind, the form and the time. The form is `jsonb` and holds the person's instructions, so it is never logged. `lock` takes `pg_advisory_xact_lock(CLOUD_AGENT_OWNER_LOCK_CLASS, hashtext(owner))` in a transaction it holds open, with `SET LOCAL lock_timeout` as the wait: a replica that cannot take it in time gets `CloudAgentStoreError::Busy`. Dropping the guard rolls the transaction back and frees the lock. The tests are in `tests/cloud_agents.rs`, and two of them run two pools.
+Migration `0060_cloud_agents` adds the table `cloud_agents` and `PgCloudAgents` implements `CloudAgentStore` over it (`src/cloud_agents.rs`, ADR 0131). A row has the agent's id, which is its name on the platform and the key. It also has the person (`owner`), the kind, the form and the time. The form is `jsonb` and holds the person's instructions, so it is never logged. `lock` takes `pg_advisory_xact_lock(CLOUD_AGENT_OWNER_LOCK_CLASS, hashtext(owner))` in a transaction it holds open, with `SET LOCAL lock_timeout` as the wait: a replica that cannot take it in time gets `CloudAgentStoreError::Busy`. Dropping the guard rolls the transaction back and frees the lock. The tests are in `tests/cloud_agents.rs`, and two of them run two pools.

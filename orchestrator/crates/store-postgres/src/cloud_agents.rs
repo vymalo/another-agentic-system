@@ -1,6 +1,6 @@
 //! `CloudAgentStore` over Postgres: the row of each person's cloud agent, and the advisory lock that
 //! makes one person's creates and deletes run one at a time across replicas (ADR 0131, decisions 3 and
-//! 5). The table is `cloud_agents` (migration `0059`), beside the log.
+//! 5). The table is `cloud_agents` (migration `0060`), beside the log.
 //!
 //! - **The lock is `pg_advisory_xact_lock(CLOUD_AGENT_OWNER_LOCK_CLASS, hashtext(owner))`** taken in a
 //!   transaction that the [`CloudAgentLock`] holds open: dropping it rolls the transaction back, which

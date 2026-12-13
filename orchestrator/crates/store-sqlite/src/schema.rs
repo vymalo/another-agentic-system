@@ -146,8 +146,13 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 22,
+        description: "notification_device_digest",
+        sql: include_str!("../migrations/0022_notification_device_digest.sql"),
+    },
+    Migration {
+        version: 23,
         description: "cloud_agents",
-        sql: include_str!("../migrations/0022_cloud_agents.sql"),
+        sql: include_str!("../migrations/0023_cloud_agents.sql"),
     },
 ];
 

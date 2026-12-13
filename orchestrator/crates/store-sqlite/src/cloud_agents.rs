@@ -1,5 +1,5 @@
 //! `CloudAgentStore` over SQLite: the row of each person's cloud agent (ADR 0131, decision 3), the
-//! SQLite form of `store-postgres/src/cloud_agents.rs`. The table is `cloud_agents` (migration `0022`).
+//! SQLite form of `store-postgres/src/cloud_agents.rs`. The table is `cloud_agents` (migration `0023`).
 //!
 //! - **The lock is a mutex of the process, one per person.** One process writes a SQLite file (the
 //!   lock file refuses a second), so a lock of the process is the lock a replica set takes in

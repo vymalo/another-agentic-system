@@ -68,6 +68,9 @@ pub(super) struct Resolved {
     /// `links` (ADR 0064): the GitHub App a person links their account through, with the keys of
     /// `secrets` that seal the tokens (no variable).
     pub(super) links: Option<crate::links::LinksSettings>,
+    /// `push` (ADR 0077): the key of the address digests and the VAPID identity, with the keys of `secrets`
+    /// that seal the addresses (no variable).
+    pub(super) push: Option<crate::push::PushSettings>,
     /// `account.erase` (ADR 0098): how long the counts of an erased account are kept, with the key of the
     /// pseudonym read from the variable the file names (no variable of its own).
     pub(super) account_erase: Option<orch_app::AccountEraseSettings>,

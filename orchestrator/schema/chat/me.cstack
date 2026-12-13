@@ -216,12 +216,21 @@ type UserToolServersConfig {
   enabled Boolean
 }
 
+/// Push notifications (ADR 0077), present only when the deployment sends push. `channels` are the channels it takes
+/// devices of. `vapidPublicKey` is the `applicationServerKey` of `PushManager.subscribe`, base64url; present when a
+/// Web Push channel is.
+type NotificationsConfig {
+  channels DeviceChannel[]
+  vapidPublicKey String?
+}
+
 type PublicConfig {
   search SearchConfig?
   prompts PromptsConfig?
   teams TeamsConfig?
   windows WindowsConfig?
   userToolServers UserToolServersConfig?
+  notifications NotificationsConfig?
   ui UiConfig
 }
 

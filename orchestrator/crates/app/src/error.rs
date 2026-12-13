@@ -134,6 +134,11 @@ pub enum AppError {
     /// [`CloudAgentRefusal`].
     #[error(transparent)]
     CloudAgent(CloudAgentRefusal),
+    /// A request about a person's own push devices is refused (ADR 0077): the deployment sends no push, a
+    /// channel it does not take, an endpoint the egress guard refuses, ten devices already. None holds an
+    /// address, a key or a label. See [`DeviceRefusal`](crate::DeviceRefusal).
+    #[error(transparent)]
+    Device(crate::DeviceRefusal),
     /// An account is not erased (ADR 0098): the confirmation is not the person's key, or a thread of
     /// theirs works. See [`AccountRefusal`].
     #[error(transparent)]
@@ -410,6 +415,7 @@ impl Classify for AppError {
             | AppError::NotShared => ErrorClass::Rejected,
             AppError::UserTool(refusal) => refusal.class(),
             AppError::Link(refusal) => refusal.class(),
+            AppError::Device(refusal) => refusal.class(),
             AppError::Account(refusal) => match refusal {
                 AccountRefusal::ConfirmationMismatch => ErrorClass::Invalid,
                 AccountRefusal::Busy { .. } => ErrorClass::Rejected,
@@ -489,6 +495,7 @@ impl Classify for AppError {
             | AppError::Blocked { .. }
             | AppError::UserTool(_)
             | AppError::Link(_)
+            | AppError::Device(_)
             | AppError::Account(_)
             | AppError::CloudAgent(_)
             | AppError::Prompt(_)
@@ -704,6 +711,7 @@ mod tests {
                 | AppError::NotShared => ErrorClass::Rejected,
                 AppError::UserTool(refusal) => refusal.class(),
                 AppError::Link(refusal) => refusal.class(),
+                AppError::Device(refusal) => refusal.class(),
                 AppError::Account(refusal) => match refusal {
                     AccountRefusal::ConfirmationMismatch => ErrorClass::Invalid,
                     AccountRefusal::Busy { .. } => ErrorClass::Rejected,
