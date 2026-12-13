@@ -40,6 +40,10 @@ pub use app::{
     MIN_PSEUDONYM_KEY_BYTES,
 };
 pub use app::{
+    AddressVault, DeviceRefusal, DeviceRegistration, DeviceSettings, DeviceSubscription,
+    NotificationsPublic, SealedByStore, VaultError, address_digest,
+};
+pub use app::{
     AttachmentRefusal, LinkFlows, LinkSettings, LinkView, MyLinks, PersonFile, StoredAttachment,
 };
 pub use app::{

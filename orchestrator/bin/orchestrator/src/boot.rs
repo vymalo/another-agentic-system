@@ -674,6 +674,16 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
         &store,
     )
     .await?;
+    // The devices a person may register for push (ADR 0077): built only when `push` is configured, and only by
+    // a process that serves routes. A worker builds nothing for them.
+    #[cfg(feature = "push-webpush")]
+    let devices = crate::push::build_for_role(
+        cfg.role,
+        cfg.push.as_ref(),
+        &cfg.database_url,
+        cfg.database_direct_url.as_deref(),
+    )
+    .await?;
     // A person's own agents (ANR-806): built from the file here, so that a bad `provisioner` section
     // stops the process at startup (78) and not at a person's first message, and handed to the
     // application, whose message path makes or resumes the agent before it dispatches.
@@ -683,6 +693,10 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     )]
     let mut app_config = cfg.app_config();
     app_config.links = links;
+    #[cfg(feature = "push-webpush")]
+    {
+        app_config.devices = devices;
+    }
     // A message to an agent that lists `identity/v1` tells it which account the person linked, read now from
     // the link rows (ADR 0064); with no `links.github` no link can exist and none is read.
     if cfg.links.is_some() {

@@ -163,11 +163,11 @@ pub use lookup::{HostLookup, LOOKUP_TIMEOUT, LookupFailure, LookupFuture, judge_
 pub use model::{ChatAnswer, ChatModel, ChatRequest, ModelError, NoModel};
 pub use notes::{MAX_NOTES, MAX_READ_NOTES, MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
 pub use notifications::{
-    BadValue, Channel, Device, DeviceAddress, DeviceId, DeviceKeys, DeviceLabel, DeviceUpdate,
-    LanguageTag, MAX_DEVICE_LABEL_CHARS, MAX_DEVICES, MAX_LANGUAGE_CHARS, NewDevice, Notification,
-    NotificationId, NotificationSettings, NotificationStore, NotificationStoreError, NotifyLevel,
-    Platform, Push, PushError, PushKind, PushSender, Recorded, Registered, ThreadLevel,
-    notify_kind_word, parse_notify_kind,
+    AddressDigest, BadValue, Channel, Device, DeviceAddress, DeviceId, DeviceKeys, DeviceLabel,
+    DeviceUpdate, LanguageTag, MAX_DEVICE_LABEL_CHARS, MAX_DEVICES, MAX_LANGUAGE_CHARS, NewDevice,
+    Notification, NotificationId, NotificationSettings, NotificationStore, NotificationStoreError,
+    NotifyLevel, Platform, Push, PushError, PushKind, PushSender, Recorded, Registered,
+    ThreadLevel, notify_kind_word, parse_notify_kind,
 };
 pub use pending::{
     NoPendingAuthorizations, PendingAuthorization, PendingAuthorizationError,

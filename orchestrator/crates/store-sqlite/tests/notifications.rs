@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use orch_cell::OnceCell;
 use orch_core::UserId;
 use orch_ports::{
-    Channel, DeviceAddress, DeviceId, DeviceLabel, NewDevice, NotificationStore, Platform,
+    AddressDigest, Channel, DeviceId, DeviceLabel, NewDevice, NotificationStore, Platform,
 };
 use orch_store_sqlite::SqliteStore;
 
@@ -59,7 +59,7 @@ async fn a_device_survives_a_restart() {
                     channel: Channel::Ntfy,
                     platform: Platform::Android,
                     label: DeviceLabel::new("Phone").unwrap(),
-                    address: DeviceAddress::new("a-topic", None).unwrap(),
+                    digest: AddressDigest::from_hex(&"b".repeat(64)).unwrap(),
                 },
                 jiff::Timestamp::from_second(1_790_000_000).unwrap(),
             )
@@ -68,7 +68,32 @@ async fn a_device_survives_a_restart() {
     }
     let store = SqliteStore::open(&path).unwrap();
     store.migrate().await.unwrap();
-    let (device, address) = store.device_address(&alice, id).await.unwrap();
+    let device = store.get_device(&alice, id).await.unwrap();
     assert_eq!(device.id, id);
-    assert_eq!(address.primary(), "a-topic");
+}
+
+/// The store has no column for an address: the table of migration 0022 holds a digest and nothing it
+/// could be read back from.
+#[tokio::test]
+async fn the_table_has_a_digest_and_no_address() {
+    let path = directory().join("columns.sqlite");
+    let store = SqliteStore::open(&path).unwrap();
+    store.migrate().await.unwrap();
+    drop(store);
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    let mut statement = conn
+        .prepare("SELECT name FROM pragma_table_info('notification_devices')")
+        .unwrap();
+    let columns: Vec<String> = statement
+        .query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert!(
+        columns.contains(&"address_digest".to_owned()),
+        "{columns:?}"
+    );
+    for gone in ["address", "key_p256dh", "key_auth"] {
+        assert!(!columns.contains(&gone.to_owned()), "{gone} is a column");
+    }
 }

@@ -49,6 +49,7 @@ use orch_core::{BoxError, Classify, ErrorClass, UserId};
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 use crate::links::LinkProvider;
+use crate::notifications::DeviceId;
 use crate::user_tools::{DefinitionError, UserToolServerId};
 
 /// The most bytes of one [`SecretMaterial`]: 16 KiB, more than a token set, a verifier and a client
@@ -154,7 +155,9 @@ impl fmt::Display for SecretVersion {
 /// to an external account is not a tool server and cannot be mistaken for one.
 ///
 /// - the person's **own MCP server** ([`UserToolServerId`]): `u-abcdefghij`;
-/// - the person's **link to an account at a provider** ([`LinkProvider`]): `link:github`.
+/// - the person's **link to an account at a provider** ([`LinkProvider`]): `link:github`;
+/// - the person's **push device** ([`DeviceId`]): `device:<uuid>`, the sealed address of a device that
+///   a push goes to (ADR 0077, the owner's decision of 2026-12-12).
 ///
 /// Each has two slots, the **credential** (the token set, the key or the client secret) and the
 /// **pending flow** (`#flow` after the text: the PKCE verifier of an authorization that has begun and
@@ -175,10 +178,14 @@ pub enum SecretKind {
     Server(UserToolServerId),
     /// A person's link to an external account.
     Link(LinkProvider),
+    /// The address of one of a person's push devices.
+    Device(DeviceId),
 }
 
 /// The prefix of the text of a link's key. A server id begins with `u-`, so the two never collide.
 const LINK_PREFIX: &str = "link:";
+/// The prefix of the text of a push device's key. It has no `#flow` form.
+const DEVICE_PREFIX: &str = "device:";
 /// The suffix of the text of a pending flow's key.
 const FLOW_SUFFIX: &str = "#flow";
 
@@ -215,7 +222,16 @@ impl SecretServer {
         }
     }
 
-    /// Reads the text form: `u-abcdefghij`, `link:github`, and either with `#flow` after it.
+    /// The sealed address of the push device `device`.
+    pub fn device(device: DeviceId) -> Self {
+        SecretServer {
+            kind: SecretKind::Device(device),
+            flow: false,
+        }
+    }
+
+    /// Reads the text form: `u-abcdefghij`, `link:github`, `device:<uuid>`, and the first two with
+    /// `#flow` after them.
     ///
     /// # Errors
     /// [`DefinitionError::BadId`] for anything else.
@@ -224,11 +240,20 @@ impl SecretServer {
             Some(body) => (body, true),
             None => (text, false),
         };
-        let kind = match body.strip_prefix(LINK_PREFIX) {
-            Some(provider) => {
-                SecretKind::Link(LinkProvider::parse(provider).ok_or(DefinitionError::BadId)?)
+        let kind = if let Some(provider) = body.strip_prefix(LINK_PREFIX) {
+            SecretKind::Link(LinkProvider::parse(provider).ok_or(DefinitionError::BadId)?)
+        } else if let Some(device) = body.strip_prefix(DEVICE_PREFIX) {
+            if flow {
+                return Err(DefinitionError::BadId);
             }
-            None => SecretKind::Server(UserToolServerId::parse(body)?),
+            let id = uuid::Uuid::parse_str(device).map_err(|_| DefinitionError::BadId)?;
+            // only the canonical text, so that one key has one name
+            if id.hyphenated().to_string() != device {
+                return Err(DefinitionError::BadId);
+            }
+            SecretKind::Device(DeviceId(id))
+        } else {
+            SecretKind::Server(UserToolServerId::parse(body)?)
         };
         Ok(SecretServer { kind, flow })
     }
@@ -242,7 +267,7 @@ impl SecretServer {
     pub fn server_id(&self) -> Option<&UserToolServerId> {
         match &self.kind {
             SecretKind::Server(id) => Some(id),
-            SecretKind::Link(_) => None,
+            SecretKind::Link(_) | SecretKind::Device(_) => None,
         }
     }
 
@@ -250,7 +275,7 @@ impl SecretServer {
     pub fn link_provider(&self) -> Option<LinkProvider> {
         match &self.kind {
             SecretKind::Link(provider) => Some(*provider),
-            SecretKind::Server(_) => None,
+            SecretKind::Server(_) | SecretKind::Device(_) => None,
         }
     }
 
@@ -265,6 +290,7 @@ impl fmt::Display for SecretServer {
         match &self.kind {
             SecretKind::Server(id) => write!(f, "{id}")?,
             SecretKind::Link(provider) => write!(f, "{LINK_PREFIX}{provider}")?,
+            SecretKind::Device(device) => write!(f, "{DEVICE_PREFIX}{device}")?,
         }
         if self.flow {
             f.write_str(FLOW_SUFFIX)?;

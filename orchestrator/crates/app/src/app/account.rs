@@ -484,6 +484,8 @@ impl<P: Ports> App<P> {
     /// Step 5d: the devices, settings, levels and notifications of the person (ADR 0077). Returns how many
     /// devices there were.
     async fn erase_devices_of(&self, owner: &UserId) -> Result<u64, AppError> {
+        // the sealed addresses go first: the rows are what names them
+        self.erase_sealed_addresses(owner).await?;
         let store = self.ports.store();
         let devices = store
             .list_devices(owner)

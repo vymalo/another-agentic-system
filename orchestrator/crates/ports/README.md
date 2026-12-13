@@ -68,14 +68,16 @@ the edge's stamp, and `FixedTier` is the test double. Nothing uses them yet.
 `MAX_DEVICES`), their settings, a level per thread, and the notifications that `orch_core::fold_notifications` makes. `PushSender`
 hands one `Push` to one channel's service and answers `Ok`, `PushError::Gone` (drop the device), `PushError::Retry` (with the
 service's own wait) or `PushError::Refused`. A device's address is a `DeviceAddress`. It is wiped when dropped and silent in `Debug`.
-It is not a field of `Device`, so only `device_address` returns it, to the dispatcher. Every store call takes the person, and another
-person's device or notification is `NotFound` or `None`. The same channel and endpoint again is the same device. The store keeps one notification per
+It is not a field of `Device`, and **the store never sees it** (slice N3b, the owner's decision of 2026-12-12): the application seals it in the
+`SecretStore` under `SecretServer::device(id)` (`DeviceAddress::to_material`), and the store keeps an `AddressDigest`, a keyed digest of
+`(person, channel, address)` that the application makes. Every store call takes the person, and another
+person's device or notification is `NotFound` or `None`. The same channel and digest again is the same device. The store keeps one notification per
 `(thread, cause, kind)`, and a newer one of the same thread and class supersedes the older ones. A `Push` has ids and
 counts and no word of the thread. `MemoryNotificationStore` and `MemoryPushSender` are the in-memory ones. The sender is also the mock push service.
 `notification_store_conformance!` and `push_sender_conformance!` are the testkits; `tests/notification_kit_catches.rs`
 shows each case failing on a fake that breaks its rule. `NotificationStore` is a supertrait of `ThreadStore` (slice N3):
 `MemoryStore` holds a `MemoryNotificationStore` and delegates to it, and the Postgres and SQLite stores implement it.
-A new implementer of `ThreadStore` must implement it too. The routes and the dispatcher come in a later slice.
+A new implementer of `ThreadStore` must implement it too. The device procedures are in `orch-app` and `orch-api`; the dispatcher comes in a later slice.
 
 **Account links (ADR 0064, slice B1b-1).** `AccountLinks` keeps who linked which external account. It holds no secret.
 Its calls are `get`, `put`, `mark_needs_relink` and `remove`. `put` links an account to a person and replaces the link they had

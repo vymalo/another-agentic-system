@@ -200,6 +200,14 @@ struct Rig {
 }
 
 fn rig(github: Option<&Github>, erase: bool) -> Rig {
+    rig_with(github, erase, None)
+}
+
+fn rig_with(
+    github: Option<&Github>,
+    erase: bool,
+    devices: Option<orch_app::DeviceSettings>,
+) -> Rig {
     let store = MemoryStore::new();
     let files = MemoryArtifacts::new();
     let clock = FixedClock::new(NOW.parse().unwrap());
@@ -224,6 +232,7 @@ fn rig(github: Option<&Github>, erase: bool) -> Rig {
                 policy: policy(),
                 links: github.map(|g| LinkSettings::new(Arc::new(g.clone()))),
                 account_erase: erase.then(settings),
+                devices,
                 ..AppConfig::default()
             },
         )
@@ -746,5 +755,57 @@ async fn no_answer_and_no_error_holds_the_pseudonym_key() {
     assert!(
         !shown.contains("SENTINEL") && !shown.contains(KEY),
         "{shown}"
+    );
+}
+
+/// The sealed address of a device goes with the account, before the rows that name it (ADR 0077).
+#[tokio::test]
+async fn erasing_an_account_erases_the_sealed_addresses_of_its_devices() {
+    use orch_ports::memory::MemorySecretStore;
+    use orch_ports::{Channel, NotificationStore, Platform};
+
+    let secrets = MemorySecretStore::new();
+    let devices = orch_app::DeviceSettings::new(
+        Arc::new(orch_app::SealedByStore(secrets.clone())),
+        b"test-only-address-digest-key-0123456789".to_vec(),
+        orch_app::NotificationsPublic {
+            channels: vec![Channel::WebPush],
+            vapid_public_key: None,
+        },
+    );
+    let rig = rig_with(None, true, Some(devices));
+    let register = |path: &str| orch_app::DeviceRegistration {
+        channel: Channel::WebPush,
+        platform: Platform::Web,
+        label: "Laptop".to_owned(),
+        subscription: Some(orch_app::DeviceSubscription {
+            endpoint: format!("https://push.example.test/{path}"),
+            p256dh: "key".to_owned(),
+            auth: "auth".to_owned(),
+        }),
+        token: None,
+    };
+    rig.app
+        .register_device(&ana(), register("a"))
+        .await
+        .unwrap();
+    rig.app
+        .register_device(&ana(), register("b"))
+        .await
+        .unwrap();
+    rig.app
+        .register_device(&ben(), register("c"))
+        .await
+        .unwrap();
+    assert_eq!(secrets.len(), 3);
+    let erased = rig.app.erase_account(&ana(), ANA, ANA).await.unwrap();
+    let _ = erased;
+    assert_eq!(secrets.len(), 1, "ben's sealed address stays");
+    assert!(
+        rig.store
+            .list_devices(&UserId::new(ANA))
+            .await
+            .unwrap()
+            .is_empty()
     );
 }

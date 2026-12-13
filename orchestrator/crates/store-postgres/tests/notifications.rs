@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use orch_core::{ThreadId, UserId};
 use orch_ports::{
-    Channel, DeviceAddress, DeviceId, DeviceLabel, NewDevice, NotificationStore,
+    AddressDigest, Channel, DeviceId, DeviceLabel, NewDevice, NotificationStore,
     NotificationStoreError, Platform,
 };
 use orch_store_postgres::sql::{query, query_as};
@@ -43,13 +43,19 @@ fn at() -> jiff::Timestamp {
     jiff::Timestamp::from_second(1_790_000_000).expect("a time")
 }
 
+/// A digest for the address named `text`: 64 hexadecimal characters, made from the text.
+fn digest_of(text: &str) -> AddressDigest {
+    let hex: String = text.bytes().map(|b| format!("{b:02x}")).collect();
+    AddressDigest::from_hex(&format!("{hex:0<64}")[..64]).unwrap()
+}
+
 fn device(topic: &str) -> NewDevice {
     NewDevice {
         id: DeviceId(Uuid::now_v7()),
         channel: Channel::Ntfy,
         platform: Platform::Android,
         label: DeviceLabel::new("Phone").unwrap(),
-        address: DeviceAddress::new(topic, None).unwrap(),
+        digest: digest_of(topic),
     }
 }
 
@@ -139,26 +145,18 @@ async fn the_tables_checks_refuse_what_the_rules_refuse() {
     let store = store().await;
     let who = owner();
     let device = "INSERT INTO notification_devices \
-                  (id, owner, channel, platform, label, address, key_p256dh, key_auth, created_at) \
-                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())";
-    /// An owner, a channel, a platform, a label, the two keys and the constraint that refuses it.
-    type Case<'a> = (
-        &'a str,
-        &'a str,
-        &'a str,
-        String,
-        Option<&'a str>,
-        Option<&'a str>,
-        &'a str,
-    );
+                  (id, owner, channel, platform, label, address_digest, created_at) \
+                  VALUES ($1, $2, $3, $4, $5, $6, now())";
+    let digest = "a".repeat(64);
+    /// An owner, a channel, a platform, a label, a digest and the constraint that refuses it.
+    type Case<'a> = (&'a str, &'a str, &'a str, String, &'a str, &'a str);
     let cases: Vec<Case<'_>> = vec![
         (
             "",
             "ntfy",
             "web",
             "label".into(),
-            None,
-            None,
+            &digest,
             "notification_devices_owner_check",
         ),
         (
@@ -166,8 +164,7 @@ async fn the_tables_checks_refuse_what_the_rules_refuse() {
             "firebase",
             "web",
             "label".into(),
-            None,
-            None,
+            &digest,
             "notification_devices_channel_check",
         ),
         (
@@ -175,8 +172,7 @@ async fn the_tables_checks_refuse_what_the_rules_refuse() {
             "ntfy",
             "toaster",
             "label".into(),
-            None,
-            None,
+            &digest,
             "notification_devices_platform_check",
         ),
         (
@@ -184,8 +180,7 @@ async fn the_tables_checks_refuse_what_the_rules_refuse() {
             "ntfy",
             "web",
             "a".repeat(81),
-            None,
-            None,
+            &digest,
             "notification_devices_label_check",
         ),
         (
@@ -193,21 +188,18 @@ async fn the_tables_checks_refuse_what_the_rules_refuse() {
             "ntfy",
             "web",
             "label".into(),
-            Some("p"),
-            None,
-            "notification_devices_keys_together",
+            "an-address",
+            "notification_devices_address_digest_check",
         ),
     ];
-    for (owner, channel, platform, label, p256dh, auth, constraint) in cases {
+    for (owner, channel, platform, label, digest, constraint) in cases {
         let error = query(device)
             .bind(Uuid::now_v7())
             .bind(owner)
             .bind(channel)
             .bind(platform)
             .bind(label)
-            .bind("an-address")
-            .bind(p256dh)
-            .bind(auth)
+            .bind(digest)
             .execute(store.pool())
             .await
             .expect_err(constraint);
@@ -298,6 +290,70 @@ async fn erasing_a_thread_keeps_the_rest_of_the_person() {
         .unwrap();
     store
         .erase_thread_notifications(&alice, ThreadId(Uuid::now_v7()))
+        .await
+        .unwrap();
+    assert_eq!(store.list_devices(&alice).await.unwrap().len(), 1);
+}
+
+/// Migration 0059 on a database that has run 0001 to 0058, with a device in the old table: the
+/// plaintext address is gone with the table, the new table keeps a digest and no address column, and
+/// the store works on it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn migration_0059_drops_the_plaintext_address_of_a_database_at_the_previous_number() {
+    let db = TestDb::new().await.expect("ORCH_TEST_DATABASE_URL");
+    let pool = db.pool("orch-test-upgrade-digest", 4).await;
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("orch-migrations-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    for entry in std::fs::read_dir(&source).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if name.as_str() < "0059" {
+            std::fs::copy(&path, dir.join(&name)).unwrap();
+        }
+    }
+    history::migrate_dir(&pool, &dir).await;
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    query(
+        "INSERT INTO notification_devices \
+           (id, owner, channel, platform, label, address, created_at) \
+         VALUES ($1, 'old@example.test', 'ntfy', 'web', 'Old', 'a-plaintext-topic', now())",
+    )
+    .bind(Uuid::now_v7())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let store = PgStore::from_pool(pool.clone());
+    store.migrate().await.unwrap();
+
+    let columns: Vec<(String,)> = query_as(
+        "SELECT column_name::text FROM information_schema.columns \
+         WHERE table_name = 'notification_devices' ORDER BY column_name",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let columns: Vec<String> = columns.into_iter().map(|(c,)| c).collect();
+    assert!(columns.contains(&"address_digest".to_owned()));
+    for gone in ["address", "key_p256dh", "key_auth"] {
+        assert!(
+            !columns.contains(&gone.to_owned()),
+            "{gone} is still a column"
+        );
+    }
+    let left: i64 =
+        orch_store_postgres::sql::query_scalar("SELECT count(*) FROM notification_devices")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(left, 0, "the old rows are gone with their plaintext");
+
+    let alice = owner();
+    store
+        .register_device(&alice, device("after-the-digest"), at())
         .await
         .unwrap();
     assert_eq!(store.list_devices(&alice).await.unwrap().len(), 1);

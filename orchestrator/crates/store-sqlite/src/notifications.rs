@@ -1,5 +1,5 @@
 //! `NotificationStore` over SQLite: a person's devices, push settings and notifications (ADR 0077,
-//! migration `0015`).
+//! migrations `0015` and `0022`).
 //!
 //! The tables are `notification_devices`, `notification_settings`, `notification_thread_levels` and
 //! `notifications`, **beside the log**: no event records one and there is no foreign key to
@@ -10,17 +10,19 @@
 //!   transaction on the one connection, so the count and the insert have nobody between them.
 //! - **The owner predicate is in every statement.** A device or a notification of another person is
 //!   `NotFound` or `None`, the same as one that never existed.
-//! - **A device's address is read by one statement only**: `device_address`. Every other statement
-//!   names the columns it selects, so a listing cannot carry an endpoint, a token, a topic or a key.
+//! - **The store never holds an address** (migration `0022`, the owner's decision of 2026-12-12): the
+//!   application seals it in the secret store and gives this store a keyed digest of it, which is all
+//!   the once-only registration needs. The table has no column for an endpoint, a token, a topic or a
+//!   key, so a listing cannot carry one.
 //! - **Nothing of a device is logged** and no error holds an address, an owner or a label.
 
 use jiff::Timestamp;
 use orch_core::{NotifyClass, NotifyIntent, NotifyKind, ThreadId, UserId};
 use orch_ports::{
-    Channel, Device, DeviceAddress, DeviceId, DeviceKeys, DeviceLabel, DeviceUpdate, LanguageTag,
-    MAX_DEVICES, NewDevice, Notification, NotificationId, NotificationSettings, NotificationStore,
-    NotificationStoreError, NotifyLevel, Platform, Recorded, Registered, StoreError, ThreadLevel,
-    notify_kind_word, parse_notify_kind,
+    Channel, Device, DeviceId, DeviceLabel, DeviceUpdate, LanguageTag, MAX_DEVICES, NewDevice,
+    Notification, NotificationId, NotificationSettings, NotificationStore, NotificationStoreError,
+    NotifyLevel, Platform, Recorded, Registered, StoreError, ThreadLevel, notify_kind_word,
+    parse_notify_kind,
 };
 use rusqlite::{OptionalExtension, Transaction, params};
 use uuid::Uuid;
@@ -65,13 +67,6 @@ fn notification_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<NotificationRow> 
         r.get(6)?,
         r.get(7)?,
     ))
-}
-
-fn key_columns(keys: Option<&DeviceKeys>) -> (Option<String>, Option<String>) {
-    match keys {
-        Some(keys) => (Some(keys.p256dh().to_owned()), Some(keys.auth().to_owned())),
-        None => (None, None),
-    }
 }
 
 /// The kinds a class collapses, as the column keeps them.
@@ -121,21 +116,20 @@ impl NotificationStore for SqliteStore {
     ) -> Result<Registered, NotificationStoreError> {
         let owner = owner.as_str().to_owned();
         let created_at = to_db(at).map_err(port_err)?;
-        let (p256dh, auth) = key_columns(device.address.keys());
         let id = device.id.0.to_string();
         let channel = device.channel.as_str();
         let platform = device.platform.as_str();
         let label = device.label.as_str().to_owned();
-        let primary = device.address.primary().to_owned();
+        let digest = device.digest.as_str().to_owned();
         let row = self
             .call(move |conn| {
                 write(conn, |tx| -> Out<(DeviceRow, bool)> {
-                    // The address first: a device that holds it is updated, whatever the count.
+                    // The digest first: a device that holds it is updated, whatever the count.
                     let held: Option<String> = tx
                         .query_row(
                             "SELECT id FROM notification_devices \
-                             WHERE owner = ?1 AND channel = ?2 AND address = ?3",
-                            params![owner, channel, primary],
+                             WHERE owner = ?1 AND channel = ?2 AND address_digest = ?3",
+                            params![owner, channel, digest],
                             |r| r.get(0),
                         )
                         .optional()
@@ -143,9 +137,9 @@ impl NotificationStore for SqliteStore {
                     if let Some(held) = held {
                         tx.execute(
                             "UPDATE notification_devices \
-                             SET platform = ?3, label = ?4, key_p256dh = ?5, key_auth = ?6 \
+                             SET platform = ?3, label = ?4 \
                              WHERE id = ?1 AND owner = ?2",
-                            params![held, owner, platform, label, p256dh, auth],
+                            params![held, owner, platform, label],
                         )
                         .map_err(store_err)?;
                         let row = read_device(tx, &owner, &held)?
@@ -173,12 +167,9 @@ impl NotificationStore for SqliteStore {
                     }
                     let inserted = tx.execute(
                         "INSERT INTO notification_devices \
-                           (id, owner, channel, platform, label, address, key_p256dh, key_auth, \
-                            created_at) \
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                        params![
-                            id, owner, channel, platform, label, primary, p256dh, auth, created_at
-                        ],
+                           (id, owner, channel, platform, label, address_digest, created_at) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                        params![id, owner, channel, platform, label, digest, created_at],
                     );
                     match inserted {
                         Ok(_) => {}
@@ -233,10 +224,7 @@ impl NotificationStore for SqliteStore {
         let owner = owner.as_str().to_owned();
         let id = id.0.to_string();
         let label = update.label.as_ref().map(|l| l.as_str().to_owned());
-        let address = update.address.as_ref().map(|a| {
-            let (p, k) = key_columns(a.keys());
-            (a.primary().to_owned(), p, k)
-        });
+        let digest = update.digest.as_ref().map(|d| d.as_str().to_owned());
         let row = self
             .call(move |conn| {
                 write(conn, |tx| -> Out<DeviceRow> {
@@ -250,12 +238,11 @@ impl NotificationStore for SqliteStore {
                         )
                         .map_err(store_err)?;
                     }
-                    if let Some((primary, p256dh, auth)) = &address {
+                    if let Some(digest) = &digest {
                         let updated = tx.execute(
-                            "UPDATE notification_devices \
-                             SET address = ?3, key_p256dh = ?4, key_auth = ?5 \
+                            "UPDATE notification_devices SET address_digest = ?3 \
                              WHERE id = ?1 AND owner = ?2",
-                            params![id, owner, primary, p256dh, auth],
+                            params![id, owner, digest],
                         );
                         match updated {
                             Ok(_) => {}
@@ -297,38 +284,28 @@ impl NotificationStore for SqliteStore {
         Ok(())
     }
 
-    async fn device_address(
+    async fn get_device(
         &self,
         owner: &UserId,
         id: DeviceId,
-    ) -> Result<(Device, DeviceAddress), NotificationStoreError> {
+    ) -> Result<Device, NotificationStoreError> {
         let (owner, id) = (owner.as_str().to_owned(), id.0.to_string());
-        type Full = (DeviceRow, String, Option<String>, Option<String>);
-        let found: Option<Full> = self
+        let found: Option<DeviceRow> = self
             .call(move |conn| {
                 conn.query_row(
                     &format!(
-                        "SELECT {DEVICE_COLUMNS}, address, key_p256dh, key_auth \
-                         FROM notification_devices WHERE id = ?1 AND owner = ?2"
+                        "SELECT {DEVICE_COLUMNS} FROM notification_devices \
+                         WHERE id = ?1 AND owner = ?2"
                     ),
                     params![id, owner],
-                    |r| Ok((device_row(r)?, r.get(6)?, r.get(7)?, r.get(8)?)),
+                    device_row,
                 )
                 .optional()
                 .map_err(store_err)
             })
             .await
             .map_err(port_err)?;
-        let Some((row, primary, p256dh, auth)) = found else {
-            return Err(NotificationStoreError::NotFound);
-        };
-        let keys = match (p256dh, auth) {
-            (Some(p256dh), Some(auth)) => Some(DeviceKeys::new(&p256dh, &auth).map_err(corrupt)?),
-            (None, None) => None,
-            _ => return Err(corrupt_row()),
-        };
-        let address = DeviceAddress::new(&primary, keys).map_err(corrupt)?;
-        Ok((device_of(row)?, address))
+        device_of(found.ok_or(NotificationStoreError::NotFound)?)
     }
 
     async fn mark_device_pushed(

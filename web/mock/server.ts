@@ -30,6 +30,15 @@ import {
 } from "./account";
 import { COMMANDS_URI, readCommands } from "./commands";
 import { conformArgs } from "./cstack-schema";
+import {
+  configure as configureDevices,
+  type Devices,
+  deleteDevice,
+  listMyDevices,
+  newDevices,
+  notificationsConfig,
+  registerDevice,
+} from "./devices";
 import { FILES, fileHeaders } from "./files";
 import {
   AGENTS,
@@ -540,6 +549,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     userTools: UserTools;
     /** The person's link to GitHub and the deployment's rules for it (ADR 0064; `links.ts`, `POST /__mock/links`). */
     links: Links;
+    /** The person's push devices and whether the deployment sends push (ADR 0077; `devices.ts`, `POST /__mock/devices`). */
+    devices: Devices;
     /** Whether the deployment erases accounts, and what it says of the identity provider (ADR 0098; `account.ts`, `POST /__mock/account`). */
     account: AccountConfig;
     /** The person's prompt library, and the shared prompts "of somebody else" a test puts beside it (ADR 0070; `prompts.ts`). */
@@ -588,6 +599,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         myUsageBreakdown: {},
         userTools: newUserTools(),
         links: newLinks(),
+        devices: newDevices(),
         account: newAccount(),
         prompts: newShelf(),
         schedules: newScheduleShelf(),
@@ -2301,6 +2313,14 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       if (refusal) return problem(res, 400, "Bad Request", refusal);
       return void res.writeHead(204).end();
     }
+    if (path === "/__mock/devices" && method === "POST") {
+      const refusal = configureDevices(
+        registryOf(url.searchParams.has("session") ? session : sessionOf(req)).devices,
+        await readJson(req).catch(() => undefined),
+      );
+      if (refusal) return problem(res, 400, "Bad Request", refusal);
+      return void res.writeHead(204).end();
+    }
     if (path === "/__mock/user-tools" && method === "POST") {
       const refusal = configureUserTools(
         registryOf(url.searchParams.has("session") ? session : sessionOf(req)).userTools,
@@ -2474,6 +2494,20 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         return reply(res, deleteGithubLink(links, url.searchParams.get("force") === "true"));
       }
     }
+    // A person's push devices (ADR 0077): `thread.read` for each call.
+    if (path === "/api/me/devices" || path.startsWith("/api/me/devices/")) {
+      const devices = registryOf(sessionOf(req)).devices;
+      const may = holds(meOf(req), "thread.read");
+      if (path === "/api/me/devices" && method === "GET")
+        return reply(res, listMyDevices(devices, may));
+      if (path === "/api/me/devices" && method === "POST") {
+        return reply(res, registerDevice(devices, may, await readBody(req)));
+      }
+      const device = /^\/api\/me\/devices\/([^/]+)$/.exec(path);
+      if (device && method === "DELETE") {
+        return reply(res, deleteDevice(devices, may, decodeURIComponent(device[1] ?? "")));
+      }
+    }
     // People's own MCP servers (ADR 0046): `tools.user.add` for a change, no permission to read or to delete.
     if (path === "/api/user-tool-servers" && (method === "GET" || method === "POST")) {
       const tools = registryOf(sessionOf(req)).userTools;
@@ -2602,6 +2636,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         ...(teams.enabled ? { teams: TEAMS_CONFIG } : {}),
         // whether people's own tool servers are on (ADR 0046): the routes are a 404 when not
         userToolServers: { enabled: registryOf(sessionOf(req)).userTools.config.enabled },
+        // push (ADR 0077): the channels and the VAPID public key; a deployment that sends none leaves it out
+        ...notificationsConfig(registryOf(sessionOf(req)).devices),
         ui: {
           showDescriptions,
           languages,
@@ -3211,6 +3247,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       mine.length > 0 ||
       hadUsage ||
       registry.links.link !== null ||
+      registry.devices.items.some((d) => !d.foreign) ||
       registry.prompts.own.size > 0 ||
       registry.schedules.items.length > 0 ||
       registry.teams.items.length > 0 ||
@@ -3241,6 +3278,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     }
     registry.links.link = null;
     registry.links.flows.clear();
+    // the person's devices go with their sealed addresses; a device of "somebody else" stays
+    registry.devices.items = registry.devices.items.filter((d) => d.foreign);
     // the person's own, and not what "somebody else" shared with them, nor the deployment's rules
     registry.prompts.own.clear();
     registry.schedules.items = [];

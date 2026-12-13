@@ -18,8 +18,8 @@ use orch_core::{Classify, ErrorClass, NotifyClass, NotifyIntent, NotifyKind, Thr
 use uuid::Uuid;
 
 use crate::notifications::{
-    Channel, DeviceAddress, DeviceId, DeviceKeys, DeviceLabel, DeviceUpdate, LanguageTag,
-    MAX_DEVICES, NewDevice, NotificationId, NotificationSettings, NotificationStore,
+    AddressDigest, Channel, DeviceAddress, DeviceId, DeviceKeys, DeviceLabel, DeviceUpdate,
+    LanguageTag, MAX_DEVICES, NewDevice, NotificationId, NotificationSettings, NotificationStore,
     NotificationStoreError, NotifyLevel, Platform, Push, PushError, PushKind, PushSender,
     ThreadLevel,
 };
@@ -77,13 +77,31 @@ fn address(text: &str) -> DeviceAddress {
     .expect("an address")
 }
 
-fn new_device(address: DeviceAddress) -> NewDevice {
+/// The digest a case gives for the address named `text`: what the application's keyed digest is to
+/// the store, a name for an address that the store cannot read back.
+fn digest(text: &str) -> AddressDigest {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write as _;
+
+    let mut hex = String::with_capacity(64);
+    for byte in Sha256::digest(text.as_bytes()) {
+        write!(hex, "{byte:02x}").expect("a string takes text");
+    }
+    AddressDigest::from_hex(&hex).expect("a digest")
+}
+
+/// A digest no other case has.
+fn fresh_digest(tag: &str) -> AddressDigest {
+    digest(&format!("{tag}/{}", Uuid::now_v7()))
+}
+
+fn new_device(digest: AddressDigest) -> NewDevice {
     NewDevice {
         id: device_id(),
         channel: Channel::WebPush,
         platform: Platform::Web,
         label: DeviceLabel::new("Laptop").expect("a label"),
-        address,
+        digest,
     }
 }
 
@@ -99,7 +117,7 @@ fn intent(thread: ThreadId, cause: i64, kind: NotifyKind) -> NotifyIntent {
 }
 
 async fn register<S: NotificationStore>(store: &S, owner: &UserId, secs: i64) -> DeviceId {
-    let device = new_device(address("d"));
+    let device = new_device(fresh_digest("d"));
     let id = device.id;
     store
         .register_device(owner, device, at(secs))
@@ -108,14 +126,12 @@ async fn register<S: NotificationStore>(store: &S, owner: &UserId, secs: i64) ->
     id
 }
 
-/// A device registers, lists without its address, and the address comes back to the dispatcher.
-pub async fn a_device_registers_and_its_address_is_for_the_dispatcher<S: NotificationStore>(
-    store: S,
-) {
+/// A device registers and lists; a read of it is the same view, and nothing of it is an address.
+pub async fn a_device_registers_and_is_read_without_an_address<S: NotificationStore>(store: S) {
     within(async {
         let a = owner();
-        let device = new_device(address("one"));
-        let (id, primary) = (device.id, device.address.primary().to_owned());
+        let device = new_device(fresh_digest("one"));
+        let id = device.id;
         let registered = store
             .register_device(&a, device, at(5))
             .await
@@ -128,21 +144,19 @@ pub async fn a_device_registers_and_its_address_is_for_the_dispatcher<S: Notific
             store.list_devices(&a).await.expect("list"),
             vec![registered.device.clone()]
         );
-        let (seen, held) = store.device_address(&a, id).await.expect("address");
+        let seen = store.get_device(&a, id).await.expect("device");
         assert_eq!(seen, registered.device);
-        assert_eq!(held.primary(), primary);
-        assert_eq!(held.keys().expect("keys").auth(), DEVICE_AUTH_SECRET);
     })
     .await;
 }
 
-/// The same channel and endpoint again is the same device: the id stays, the rest is updated, and
-/// the count does not grow, even at the limit.
-pub async fn the_same_address_is_the_same_device<S: NotificationStore>(store: S) {
+/// The same channel and digest again is the same device: the id stays, the rest is updated, and
+/// the count does not grow, even at the limit. Another channel is another device.
+pub async fn the_same_digest_is_the_same_device<S: NotificationStore>(store: S) {
     within(async {
         let a = owner();
-        let first = new_device(address("same"));
-        let primary = first.address.primary().to_owned();
+        let shared = fresh_digest("same");
+        let first = new_device(shared.clone());
         let id = first.id;
         store
             .register_device(&a, first, at(1))
@@ -156,11 +170,7 @@ pub async fn the_same_address_is_the_same_device<S: NotificationStore>(store: S)
             channel: Channel::WebPush,
             platform: Platform::Desktop,
             label: DeviceLabel::new("Renamed").expect("a label"),
-            address: DeviceAddress::new(
-                &primary,
-                Some(DeviceKeys::new("rotated", "rotated").expect("keys")),
-            )
-            .expect("an address"),
+            digest: shared,
         };
         let registered = store
             .register_device(&a, again, at(99))
@@ -175,8 +185,6 @@ pub async fn the_same_address_is_the_same_device<S: NotificationStore>(store: S)
             store.list_devices(&a).await.expect("list").len(),
             MAX_DEVICES
         );
-        let (_, held) = store.device_address(&a, id).await.expect("address");
-        assert_eq!(held.keys().expect("keys").p256dh(), "rotated");
     })
     .await;
 }
@@ -188,7 +196,7 @@ pub async fn a_person_never_reads_or_changes_anothers_device<S: NotificationStor
         let id = register(&store, &a, 1).await;
         assert!(store.list_devices(&b).await.expect("list").is_empty());
         for result in [
-            store.device_address(&b, id).await.map(|_| ()),
+            store.get_device(&b, id).await.map(|_| ()),
             store
                 .update_device(&b, id, DeviceUpdate::default())
                 .await
@@ -200,19 +208,15 @@ pub async fn a_person_never_reads_or_changes_anothers_device<S: NotificationStor
             assert!(matches!(error, NotificationStoreError::NotFound), "{error}");
             assert_eq!(error.class(), ErrorClass::NotFound);
         }
-        store
-            .device_address(&a, id)
-            .await
-            .expect("still the owner's");
-        // The same endpoint, registered by the other person, is theirs.
-        let shared = address("shared");
-        let theirs = DeviceAddress::new(shared.primary(), None).expect("an address");
+        store.get_device(&a, id).await.expect("still the owner's");
+        // The same digest, registered by the other person, is theirs.
+        let shared = fresh_digest("shared");
         let first = store
-            .register_device(&a, new_device(shared), at(3))
+            .register_device(&a, new_device(shared.clone()), at(3))
             .await
             .expect("a");
         let second = store
-            .register_device(&b, new_device(theirs), at(3))
+            .register_device(&b, new_device(shared), at(3))
             .await
             .expect("b");
         assert!(first.created && second.created);
@@ -230,7 +234,7 @@ pub async fn at_most_ten_devices_per_person<S: NotificationStore>(store: S) {
             ids.push(register(&store, &a, n as i64).await);
         }
         let error = store
-            .register_device(&a, new_device(address("eleventh")), at(50))
+            .register_device(&a, new_device(fresh_digest("eleventh")), at(50))
             .await
             .expect_err("the eleventh");
         assert!(matches!(error, NotificationStoreError::TooManyDevices { limit } if limit == MAX_DEVICES));
@@ -254,7 +258,7 @@ pub async fn concurrent_registrations_never_pass_the_limit<S: NotificationStore>
             let (store, a) = (store.clone(), a.clone());
             tasks.push(tokio::spawn(async move {
                 store
-                    .register_device(&a, new_device(address("race")), at(n as i64))
+                    .register_device(&a, new_device(fresh_digest("race")), at(n as i64))
                     .await
                     .is_ok()
             }));
@@ -274,22 +278,20 @@ pub async fn concurrent_registrations_never_pass_the_limit<S: NotificationStore>
     .await;
 }
 
-/// Racing registrations of one address make one device.
-pub async fn concurrent_registrations_of_one_address_make_one_device<S: NotificationStore>(
+/// Racing registrations of one digest make one device.
+pub async fn concurrent_registrations_of_one_digest_make_one_device<S: NotificationStore>(
     store: S,
 ) {
     within(async {
         let store = Arc::new(store);
         let a = owner();
-        let shared = address("one-address");
-        let primary = shared.primary().to_owned();
+        let shared = fresh_digest("one-digest");
         let mut tasks = Vec::new();
         for n in 0..8 {
-            let (store, a, primary) = (store.clone(), a.clone(), primary.clone());
+            let (store, a, shared) = (store.clone(), a.clone(), shared.clone());
             tasks.push(tokio::spawn(async move {
-                let same = DeviceAddress::new(&primary, None).expect("an address");
                 store
-                    .register_device(&a, new_device(same), at(n))
+                    .register_device(&a, new_device(shared), at(n))
                     .await
                     .expect("register")
                     .created
@@ -323,7 +325,7 @@ pub async fn devices_list_oldest_first<S: NotificationStore>(store: S) {
     .await;
 }
 
-/// A label renames, an address rotates (and an address another device holds is refused), the push
+/// A label renames, a digest rotates (and a digest another device holds is refused), the push
 /// time is kept, and a removed device is gone.
 pub async fn a_device_is_renamed_rotated_marked_and_removed<S: NotificationStore>(store: S) {
     within(async {
@@ -336,39 +338,35 @@ pub async fn a_device_is_renamed_rotated_marked_and_removed<S: NotificationStore
                 id,
                 DeviceUpdate {
                     label: Some(DeviceLabel::new("Phone").expect("a label")),
-                    address: None,
+                    digest: None,
                 },
             )
             .await
             .expect("rename");
         assert_eq!(renamed.label.as_str(), "Phone");
-        let fresh = address("rotated");
-        let primary = fresh.primary().to_owned();
+        let fresh = fresh_digest("rotated");
         store
             .update_device(
                 &a,
                 id,
                 DeviceUpdate {
                     label: None,
-                    address: Some(fresh),
+                    digest: Some(fresh.clone()),
                 },
             )
             .await
             .expect("rotate");
-        let (_, held) = store.device_address(&a, id).await.expect("address");
-        assert_eq!(held.primary(), primary);
-        let clash = DeviceAddress::new(&primary, None).expect("an address");
         let error = store
             .update_device(
                 &a,
                 other,
                 DeviceUpdate {
                     label: None,
-                    address: Some(clash),
+                    digest: Some(fresh),
                 },
             )
             .await
-            .expect_err("an address another device holds");
+            .expect_err("a digest another device holds");
         assert!(matches!(error, NotificationStoreError::Taken));
         store
             .mark_device_pushed(&a, id, at(30))
@@ -379,7 +377,7 @@ pub async fn a_device_is_renamed_rotated_marked_and_removed<S: NotificationStore
         assert_eq!(marked.last_push_at, Some(at(30)));
         store.remove_device(&a, id).await.expect("remove");
         assert!(matches!(
-            store.device_address(&a, id).await,
+            store.get_device(&a, id).await,
             Err(NotificationStoreError::NotFound)
         ));
         assert!(matches!(
@@ -390,37 +388,31 @@ pub async fn a_device_is_renamed_rotated_marked_and_removed<S: NotificationStore
     .await;
 }
 
-/// Nothing printed names an address, a key or the person: not the device, the address, the keys,
-/// nor an error.
-pub async fn nothing_printed_holds_an_address_or_a_key<S: NotificationStore>(store: S) {
+/// The store never holds an address: a device is registered by a digest alone, and nothing it
+/// prints or says names the digest, the person or the label.
+pub async fn nothing_printed_holds_the_digest_or_the_person<S: NotificationStore>(store: S) {
     within(async {
         let a = owner();
-        let secret = DeviceAddress::new(
-            &format!("https://push.example.test/{SENTINEL}"),
-            Some(DeviceKeys::new(SENTINEL, SENTINEL).expect("keys")),
-        )
-        .expect("an address");
-        let device = new_device(secret.clone());
+        let sentinel = digest(SENTINEL);
+        let mut device = new_device(sentinel.clone());
+        device.label = DeviceLabel::new("Laptop").expect("a label");
         let id = device.id;
         let registered = store
             .register_device(&a, device, at(1))
             .await
             .expect("register");
-        let (seen, held) = store.device_address(&a, id).await.expect("address");
+        let seen = store.get_device(&a, id).await.expect("device");
         let error = store
             .remove_device(&owner(), id)
             .await
             .expect_err("stranger");
-        let printed = format!(
-            "{secret:?} {held:?} {:?} {registered:?} {seen:?} {error} {error:?}",
-            held.keys()
-        );
+        let printed = format!("{registered:?} {seen:?} {error} {error:?}");
         assert!(
-            !printed.contains(SENTINEL),
-            "an address was printed: {printed}"
+            !printed.contains(sentinel.as_str()) && !printed.contains(&a.to_string()),
+            "a digest or a person was printed: {printed}"
         );
         let listed = format!("{:?}", store.list_devices(&a).await.expect("list"));
-        assert!(!listed.contains(SENTINEL));
+        assert!(!listed.contains(sentinel.as_str()));
     })
     .await;
 }
@@ -757,13 +749,13 @@ pub async fn a_taken_id_is_refused<S: NotificationStore>(store: S) {
             store.get_notification(&b, id, at(3)).await.expect("get"),
             None
         );
-        let device = new_device(address("taken"));
+        let device = new_device(fresh_digest("taken"));
         let device_id = device.id;
         store
             .register_device(&a, device, at(1))
             .await
             .expect("device");
-        let mut again = new_device(address("taken-too"));
+        let mut again = new_device(fresh_digest("taken-too"));
         again.id = device_id;
         let error = store
             .register_device(&b, again, at(2))
@@ -864,7 +856,7 @@ pub async fn erasing_a_person_erases_everything_of_theirs<S: NotificationStore>(
         store.erase_owner_notifications(&a).await.expect("erase");
         assert!(store.list_devices(&a).await.expect("list").is_empty());
         assert!(matches!(
-            store.device_address(&a, device).await,
+            store.get_device(&a, device).await,
             Err(NotificationStoreError::NotFound)
         ));
         assert_eq!(
@@ -879,7 +871,7 @@ pub async fn erasing_a_person_erases_everything_of_theirs<S: NotificationStore>(
             store.get_notification(&a, mine, at(2)).await.expect("get"),
             None
         );
-        assert!(store.device_address(&b, kept).await.is_ok());
+        assert!(store.get_device(&b, kept).await.is_ok());
         assert!(
             store
                 .get_notification(&b, theirs, at(2))

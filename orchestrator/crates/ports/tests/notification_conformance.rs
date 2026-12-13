@@ -6,7 +6,7 @@ use orch_core::UserId;
 use orch_ports::memory::{MemoryNotificationStore, MemoryPushSender};
 use orch_ports::testkit::notifications::{PushOutcome, PushSenderFixture};
 use orch_ports::{
-    Channel, DeviceAddress, DeviceId, DeviceLabel, NewDevice, NotificationStore,
+    AddressDigest, Channel, DeviceAddress, DeviceId, DeviceLabel, NewDevice, NotificationStore,
     NotificationStoreError, Platform, Push,
 };
 
@@ -53,7 +53,7 @@ async fn clones_share_the_data() {
                 channel: Channel::Ntfy,
                 platform: Platform::Android,
                 label: DeviceLabel::new("Phone").unwrap(),
-                address: DeviceAddress::new("a-topic", None).unwrap(),
+                digest: AddressDigest::from_hex(&"a".repeat(64)).unwrap(),
             },
             jiff::Timestamp::from_second(1_790_000_000).unwrap(),
         )
@@ -129,6 +129,42 @@ fn values_are_short_lines() {
     assert!(DeviceAddress::new("", None).is_err());
     assert!(DeviceAddress::new("x\n", None).is_err());
     assert!(DeviceKeys::new("a", "").is_err());
+}
+
+#[test]
+fn a_digest_is_sixty_four_lowercase_hex_characters() {
+    assert!(AddressDigest::from_hex(&"a".repeat(64)).is_ok());
+    assert!(AddressDigest::from_hex(&"a".repeat(63)).is_err());
+    assert!(AddressDigest::from_hex(&"A".repeat(64)).is_err());
+    assert!(AddressDigest::from_hex(&"g".repeat(64)).is_err());
+}
+
+#[test]
+fn an_address_is_sealed_as_material_and_comes_back() {
+    use orch_ports::DeviceKeys;
+    let keys = DeviceKeys::new("pub", "auth").unwrap();
+    let address = DeviceAddress::new("https://push.example.test/x", Some(keys)).unwrap();
+    let material = address.to_material().unwrap();
+    let back = DeviceAddress::from_material(&material).unwrap();
+    assert_eq!(back.primary(), address.primary());
+    assert_eq!(back.keys().unwrap().auth(), "auth");
+    let bare = DeviceAddress::new("topic", None).unwrap();
+    let back = DeviceAddress::from_material(&bare.to_material().unwrap()).unwrap();
+    assert!(back.keys().is_none());
+    let junk = orch_ports::SecretMaterial::new(b"{}".to_vec()).unwrap();
+    assert!(DeviceAddress::from_material(&junk).is_err());
+}
+
+#[test]
+fn a_device_secret_key_has_one_text_and_no_flow() {
+    use orch_ports::SecretServer;
+    let id = DeviceId(uuid::Uuid::now_v7());
+    let key = SecretServer::device(id);
+    assert_eq!(key.to_string(), format!("device:{id}"));
+    assert_eq!(SecretServer::parse(&key.to_string()).unwrap(), key);
+    assert!(SecretServer::parse(&format!("device:{id}#flow")).is_err());
+    assert!(SecretServer::parse(&format!("device:{}", id.0.simple())).is_err());
+    assert!(SecretServer::parse("device:nope").is_err());
 }
 
 // A `MemoryStore` is a `ThreadStore`, so it is a `NotificationStore` too (slice N3): the same suite

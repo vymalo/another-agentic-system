@@ -250,6 +250,9 @@ pub mod chat_table {
         unary start_github_link = "startGithubLink" Post "/api/me/links/github" query [] headers [] body true;
         unary complete_github_link = "completeGithubLink" Post "/api/me/links/github/complete" query [] headers [] body true;
         unary delete_github_link = "deleteGithubLink" Delete "/api/me/links/github" query ["force"] headers [] body false;
+        unary list_my_devices = "listMyDevices" Get "/api/me/devices" query [] headers [] body false;
+        unary register_device = "registerDevice" Post "/api/me/devices" query [] headers [] body true;
+        unary delete_device = "deleteDevice" Delete "/api/me/devices/{deviceId}" query [] headers [] body false;
         unary list_tool_servers = "listToolServers" Get "/api/tool-servers" query [] headers [] body false;
         unary list_user_tool_servers = "listUserToolServers" Get "/api/user-tool-servers" query [] headers [] body false;
         unary create_user_tool_server = "createUserToolServer" Post "/api/user-tool-servers" query [] headers [] body true;

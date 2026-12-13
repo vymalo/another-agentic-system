@@ -28,8 +28,8 @@ enum Break {
     WithdrawCountsZero,
     /// Everybody shares one set of settings.
     SettingsAreShared,
-    /// A device of another person answers its address.
-    AddressIgnoresTheOwner,
+    /// A device of another person is answered.
+    DeviceIgnoresTheOwner,
 }
 
 struct Fake {
@@ -77,29 +77,26 @@ impl NotificationStore for Fake {
         self.inner.remove_device(owner, id).await
     }
 
-    async fn device_address(
+    async fn get_device(
         &self,
         owner: &UserId,
         id: DeviceId,
-    ) -> Result<(Device, DeviceAddress), NotificationStoreError> {
-        if self.how == Break::AddressIgnoresTheOwner {
-            // Another person's device answers with an address.
-            if let Ok(found) = self.inner.device_address(owner, id).await {
+    ) -> Result<Device, NotificationStoreError> {
+        if self.how == Break::DeviceIgnoresTheOwner {
+            // Another person's device is answered.
+            if let Ok(found) = self.inner.get_device(owner, id).await {
                 return Ok(found);
             }
-            return Ok((
-                Device {
-                    id,
-                    channel: orch_ports::Channel::WebPush,
-                    platform: orch_ports::Platform::Web,
-                    label: orch_ports::DeviceLabel::new("leak").unwrap(),
-                    created_at: Timestamp::UNIX_EPOCH,
-                    last_push_at: None,
-                },
-                DeviceAddress::new("leaked", None).unwrap(),
-            ));
+            return Ok(Device {
+                id,
+                channel: orch_ports::Channel::WebPush,
+                platform: orch_ports::Platform::Web,
+                label: orch_ports::DeviceLabel::new("leak").unwrap(),
+                created_at: Timestamp::UNIX_EPOCH,
+                last_push_at: None,
+            });
         }
-        self.inner.device_address(owner, id).await
+        self.inner.get_device(owner, id).await
     }
 
     async fn mark_device_pushed(
@@ -276,10 +273,10 @@ async fn a_store_that_shares_settings_fails_the_settings_case() {
 }
 
 #[tokio::test]
-async fn a_store_that_answers_another_persons_address_fails_the_owner_case() {
+async fn a_store_that_answers_another_persons_device_fails_the_owner_case() {
     assert!(
         goes_red(kit::a_person_never_reads_or_changes_anothers_device(
-            Fake::new(Break::AddressIgnoresTheOwner)
+            Fake::new(Break::DeviceIgnoresTheOwner)
         ))
         .await
     );

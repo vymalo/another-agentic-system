@@ -7045,3 +7045,195 @@ describe("answering a team's hand-off (ADR 0074, amended 2026-12-12), as the moc
     expect((await answer(who, thread, 1, { decision: "stop" })).status).toBe(200);
   });
 });
+
+describe("a person's push devices (ADR 0077), as the mock does them", () => {
+  type Listing = components["schemas"]["MyDevices"];
+  type Registered = components["schemas"]["RegisteredDevice"];
+
+  const LIST = "/api/me/devices";
+  const ONE = "/api/me/devices/{deviceId}";
+  /** Made-up values that no answer may show. */
+  const ENDPOINT = "sentinel-endpoint-test-only";
+  const P256DH = "sentinel-p256dh-test-only";
+  const AUTH = "sentinel-auth-test-only";
+  const SECRETS = [ENDPOINT, P256DH, AUTH];
+
+  let sessions = 0;
+  /** A session of its own, as the web carries it: who it is, and whether the deployment sends push. */
+  async function session(me = "user", rules: Record<string, unknown> = { enabled: true }) {
+    const name = `devices-${++sessions}`;
+    expect((await post(`/__mock/config?me=${me}&session=${name}`)).status).toBe(204);
+    expect((await post(`/__mock/devices?session=${name}`, rules)).status).toBe(204);
+    return { Cookie: `mock-registry=${name}` };
+  }
+  const send = (method: string, p: string, headers: Record<string, string>, body?: unknown) =>
+    fetch(base + p, {
+      method,
+      headers: { "Content-Type": "application/json", ...headers },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  const subscription = (path: string, over: Record<string, unknown> = {}) => ({
+    channel: "webpush",
+    platform: "web",
+    label: "Laptop",
+    subscription: {
+      endpoint: `https://push.example.test/${path}/${ENDPOINT}`,
+      keys: { p256dh: P256DH, auth: AUTH },
+    },
+    ...over,
+  });
+  /** The answer is documented and never cached, and holds none of the address. */
+  async function ok<T>(template: string, method: string, res: Response): Promise<T> {
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    const text = await res.clone().text();
+    for (const secret of SECRETS) expect(text).not.toContain(secret);
+    return (await expectDocumented(template, method, res)) as T;
+  }
+  const refused = async (
+    template: string,
+    method: string,
+    res: Response,
+    status: number,
+    code?: string,
+  ) => {
+    expect(res.status).toBe(status);
+    const text = await res.clone().text();
+    for (const secret of SECRETS) expect(text).not.toContain(secret);
+    const body = (await expectDocumented(template, method, res)) as { code?: string };
+    expect(body.code).toBe(code);
+  };
+
+  it("registerDevice, listMyDevices and deleteDevice: an id, then the view without an address, then nothing", async () => {
+    const who = await session();
+    const made = await ok<Registered>(
+      LIST,
+      "post",
+      await send("POST", LIST, who, subscription("a")),
+    );
+    expect(Object.keys(made)).toEqual(["id"]);
+    const listed = await ok<Listing>(LIST, "get", await send("GET", LIST, who));
+    expect(listed.devices).toHaveLength(1);
+    expect(listed.devices[0]).toMatchObject({
+      id: made.id,
+      channel: "webpush",
+      platform: "web",
+      label: "Laptop",
+    });
+    await ok(ONE, "delete", await send("DELETE", `${LIST}/${made.id}`, who));
+    expect((await ok<Listing>(LIST, "get", await send("GET", LIST, who))).devices).toEqual([]);
+  });
+
+  it("the same address again is the same device, and another session is another person", async () => {
+    const who = await session();
+    const first = await ok<Registered>(
+      LIST,
+      "post",
+      await send("POST", LIST, who, subscription("a")),
+    );
+    const again = await ok<Registered>(
+      LIST,
+      "post",
+      await send("POST", LIST, who, subscription("a", { label: "Renamed" })),
+    );
+    expect(again.id).toBe(first.id);
+    const listed = await ok<Listing>(LIST, "get", await send("GET", LIST, who));
+    expect(listed.devices).toHaveLength(1);
+    expect(listed.devices[0]?.label).toBe("Renamed");
+    const other = await session();
+    expect((await ok<Listing>(LIST, "get", await send("GET", LIST, other))).devices).toEqual([]);
+  });
+
+  it("a device of another person, one that never was and an id that is not one are the same 404", async () => {
+    const who = await session("user", { enabled: true, foreignDevice: true });
+    expect((await ok<Listing>(LIST, "get", await send("GET", LIST, who))).devices).toEqual([]);
+    for (const id of ["0198c2d4-0000-7000-8000-000000000001", "not-an-id"]) {
+      await refused(ONE, "delete", await send("DELETE", `${LIST}/${id}`, who), 404);
+    }
+  });
+
+  it("a deployment that sends no push says 404 notifications_disabled and getConfig says nothing", async () => {
+    const who = await session("user", { enabled: false });
+    await refused(LIST, "get", await send("GET", LIST, who), 404, "notifications_disabled");
+    await refused(
+      LIST,
+      "post",
+      await send("POST", LIST, who, subscription("a")),
+      404,
+      "notifications_disabled",
+    );
+    const config = (await (await send("GET", "/api/config", who)).json()) as Record<
+      string,
+      unknown
+    >;
+    expect(config.notifications).toBeUndefined();
+  });
+
+  it("getConfig gives the channels and the public key of the VAPID pair", async () => {
+    const who = await session();
+    const config = await ok<components["schemas"]["PublicConfig"]>(
+      "/api/config",
+      "get",
+      await send("GET", "/api/config", who),
+    );
+    expect(config.notifications?.channels).toEqual(["webpush", "unifiedpush"]);
+    expect(config.notifications?.vapidPublicKey).toMatch(/^[A-Za-z0-9_-]{40,}$/);
+  });
+
+  it("a person who may not read threads is refused", async () => {
+    const who = await session("no-access");
+    await refused(LIST, "get", await send("GET", LIST, who), 403, "no_access");
+    await refused(LIST, "post", await send("POST", LIST, who, subscription("a")), 403, "no_access");
+  });
+
+  it("an endpoint that is not public https is a 422 and is not echoed", async () => {
+    const who = await session();
+    for (const endpoint of [
+      "http://push.example.test/a",
+      "https://127.0.0.1/a",
+      "https://10.0.0.5/a",
+      "https://169.254.169.254/a",
+    ]) {
+      const body = subscription("a");
+      body.subscription.endpoint = endpoint;
+      await refused(LIST, "post", await send("POST", LIST, who, body), 422, "invalid_endpoint");
+    }
+    expect((await ok<Listing>(LIST, "get", await send("GET", LIST, who))).devices).toEqual([]);
+  });
+
+  it("a channel this build does not take is a 422, a bad body a 400, the eleventh device a 409 and a store that is down a 503", async () => {
+    const who = await session();
+    await refused(
+      LIST,
+      "post",
+      await send("POST", LIST, who, subscription("a", { channel: "ntfy" })),
+      422,
+      "channel_unavailable",
+    );
+    await refused(
+      LIST,
+      "post",
+      await send("POST", LIST, who, subscription("a", { channel: ENDPOINT })),
+      400,
+    );
+    for (let n = 0; n < 10; n++) {
+      await ok(LIST, "post", await send("POST", LIST, who, subscription(`d${n}`)));
+    }
+    await refused(
+      LIST,
+      "post",
+      await send("POST", LIST, who, subscription("eleventh")),
+      409,
+      "too_many_devices",
+    );
+    const down = await session("user", { enabled: true, sealDown: true });
+    await refused(
+      LIST,
+      "post",
+      await send("POST", LIST, down, subscription("a")),
+      503,
+      "notifications_unavailable",
+    );
+    expect((await ok<Listing>(LIST, "get", await send("GET", LIST, down))).devices).toEqual([]);
+  });
+});

@@ -56,7 +56,7 @@ webhook secrets of a role that serves no routes are not resolved (a worker is no
 Every object has `additionalProperties: false`. The doc comment of a key is its description, so an editor shows it.
 A test compares the generated schema with the file and fails on any difference.
 Regenerate with `UPDATE_SCHEMA=1 cargo test -p orch-config --test schema` and review the diff.
-The same test lists the secret fields of the schema and asserts they are the twenty-five the contract names.
+The same test lists the secret fields of the schema and asserts they are the twenty-seven the contract names.
 They are:
 
 * the eight of ADR 0034, and the two credentials of the S3 store (ADR 0032);

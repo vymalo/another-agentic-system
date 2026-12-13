@@ -10,8 +10,14 @@
 //! A device's address (a Web Push endpoint and its keys, an APNs token, an ntfy topic) lets anybody
 //! who holds it send to that device. It lives in a [`DeviceAddress`], which is wiped when dropped,
 //! shows nothing of itself in `Debug`, and is **not** a field of [`Device`]: a listing or a route
-//! answer cannot carry it. Only [`NotificationStore::device_address`] returns it, to the
-//! dispatcher.
+//! answer cannot carry it.
+//!
+//! **The store never sees an address** (the owner's decision of 2026-12-12, Q42). The application
+//! seals it through the [`SecretStore`](crate::SecretStore), under
+//! [`SecretServer::device`](crate::SecretServer::device), and gives the store only an
+//! [`AddressDigest`]: a keyed digest of `(owner, channel, address)`, which is all the store needs to
+//! tell that an address is already registered. The dispatcher reads the address from the secret
+//! store, by the device's id.
 //!
 //! # Whose is what, decided by the store
 //!
@@ -41,8 +47,10 @@ use std::time::Duration;
 use jiff::Timestamp;
 use orch_core::UserId;
 use orch_core::{BoxError, Classify, ErrorClass, NotifyClass, NotifyIntent, NotifyKind, ThreadId};
+
+use crate::secrets::SecretMaterial;
 use uuid::Uuid;
-use zeroize::{Zeroize, ZeroizeOnDrop};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 /// How many devices a person has: the eleventh registration is
 /// [`TooManyDevices`](NotificationStoreError::TooManyDevices).
@@ -275,14 +283,88 @@ impl DeviceAddress {
     }
 }
 
+/// The members of a sealed address. The names are the format of what the secret store keeps, so they
+/// are never renamed.
+#[derive(serde::Serialize, serde::Deserialize, Zeroize, ZeroizeOnDrop)]
+struct SealedForm {
+    #[serde(rename = "p")]
+    primary: String,
+    #[serde(rename = "k", default, skip_serializing_if = "Option::is_none")]
+    keys: Option<SealedKeys>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Zeroize, ZeroizeOnDrop)]
+struct SealedKeys {
+    p256dh: String,
+    auth: String,
+}
+
+impl DeviceAddress {
+    /// The address as opaque secret material, for the application to seal in the
+    /// [`SecretStore`](crate::SecretStore) under [`SecretServer::device`](crate::SecretServer::device).
+    ///
+    /// # Errors
+    /// [`BadValue::Address`] when the address is larger than a secret may be.
+    pub fn to_material(&self) -> Result<SecretMaterial, BadValue> {
+        let form = SealedForm {
+            primary: self.primary.clone(),
+            keys: self.keys.as_ref().map(|k| SealedKeys {
+                p256dh: k.p256dh.clone(),
+                auth: k.auth.clone(),
+            }),
+        };
+        let bytes = Zeroizing::new(serde_json::to_vec(&form).map_err(|_| BadValue::Address)?);
+        SecretMaterial::new(bytes.to_vec()).map_err(|_| BadValue::Address)
+    }
+
+    /// The address that [`to_material`](Self::to_material) made.
+    ///
+    /// # Errors
+    /// [`BadValue::Address`] for material that is not an address this code sealed.
+    pub fn from_material(material: &SecretMaterial) -> Result<Self, BadValue> {
+        let form: SealedForm =
+            serde_json::from_slice(material.expose()).map_err(|_| BadValue::Address)?;
+        let keys = match &form.keys {
+            Some(k) => Some(DeviceKeys::new(&k.p256dh, &k.auth)?),
+            None => None,
+        };
+        DeviceAddress::new(&form.primary, keys)
+    }
+}
+
 impl fmt::Debug for DeviceAddress {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("DeviceAddress(…)")
     }
 }
 
-/// A device to register. The same channel and [`DeviceAddress::primary`] again, for the same
-/// person, is the same device: its label, platform and keys are updated and its id is kept.
+/// A keyed digest of `(owner, channel, address)`: 64 lowercase hexadecimal characters. The
+/// application makes it (HMAC-SHA-256 under a key of the deployment, never rotated without
+/// re-registering the devices); the store compares it and keeps it, and cannot recover the address
+/// from it. Not a secret itself, but without the key it is no more than a name for the device.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AddressDigest(String);
+
+impl AddressDigest {
+    /// The digest of the hexadecimal text `hex`, or [`BadValue::Address`] when it is not 64
+    /// lowercase hexadecimal characters.
+    pub fn from_hex(hex: &str) -> Result<Self, BadValue> {
+        let ok = hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+        if !ok {
+            return Err(BadValue::Address);
+        }
+        Ok(AddressDigest(hex.to_owned()))
+    }
+
+    /// The digest as hexadecimal text, for a column.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// A device to register. The same channel and [`AddressDigest`] again, for the same person, is the
+/// same device: its label and platform are updated and its id is kept. The address itself is the
+/// application's, sealed in the secret store under the device's id.
 #[derive(Debug, Clone)]
 pub struct NewDevice {
     /// The id to give a device that is new.
@@ -293,8 +375,8 @@ pub struct NewDevice {
     pub platform: Platform,
     /// Its name for the person.
     pub label: DeviceLabel,
-    /// Where a push goes.
-    pub address: DeviceAddress,
+    /// The keyed digest of where a push goes.
+    pub digest: AddressDigest,
 }
 
 /// A device as a read returns it: never its address.
@@ -323,14 +405,14 @@ pub struct Registered {
     pub created: bool,
 }
 
-/// A change to a device: the label, and a rotated address (`pushsubscriptionchange`). The channel
-/// does not change.
+/// A change to a device: the label, and the digest of a rotated address (`pushsubscriptionchange`).
+/// The channel does not change.
 #[derive(Debug, Clone, Default)]
 pub struct DeviceUpdate {
     /// A new label.
     pub label: Option<DeviceLabel>,
-    /// A new address.
-    pub address: Option<DeviceAddress>,
+    /// The digest of a new address.
+    pub digest: Option<AddressDigest>,
 }
 
 /// How much a person wants to hear: closed (ADR 0004).
@@ -577,8 +659,8 @@ impl Classify for NotificationStoreError {
 /// The methods carry `_device`, `_notification` and `_level` because the supertraits of a thread
 /// store share one namespace on the adapters (it is a supertrait of `ThreadStore`, slice N3).
 pub trait NotificationStore: Send + Sync + 'static {
-    /// Registers a device for `owner` at `at`: see [`NewDevice`]. At [`MAX_DEVICES`] a new address
-    /// is [`TooManyDevices`](NotificationStoreError::TooManyDevices); an address already held is
+    /// Registers a device for `owner` at `at`: see [`NewDevice`]. At [`MAX_DEVICES`] a new digest
+    /// is [`TooManyDevices`](NotificationStoreError::TooManyDevices); a digest already held is
     /// updated and answered whatever the count. A `device.id` held by another device is
     /// [`Taken`](NotificationStoreError::Taken).
     fn register_device(
@@ -594,7 +676,7 @@ pub trait NotificationStore: Send + Sync + 'static {
         owner: &UserId,
     ) -> impl Future<Output = Result<Vec<Device>, NotificationStoreError>> + Send;
 
-    /// Changes the owner's device `id`. A rotated address that another device of the owner holds
+    /// Changes the owner's device `id`. A rotated digest that another device of the owner holds
     /// (same channel) is
     /// [`Taken`](NotificationStoreError::Taken).
     fn update_device(
@@ -611,12 +693,13 @@ pub trait NotificationStore: Send + Sync + 'static {
         id: DeviceId,
     ) -> impl Future<Output = Result<(), NotificationStoreError>> + Send;
 
-    /// The device and where a push to it goes. For the dispatcher only: a route never returns it.
-    fn device_address(
+    /// The owner's device `id`, as a listing returns it. Where a push to it goes is not the
+    /// store's: the dispatcher reads the address from the secret store.
+    fn get_device(
         &self,
         owner: &UserId,
         id: DeviceId,
-    ) -> impl Future<Output = Result<(Device, DeviceAddress), NotificationStoreError>> + Send;
+    ) -> impl Future<Output = Result<Device, NotificationStoreError>> + Send;
 
     /// Notes that a push was accepted for the device at `at`.
     fn mark_device_pushed(

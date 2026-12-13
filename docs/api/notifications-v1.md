@@ -1,11 +1,11 @@
 # Push notifications (v1)
 
 - **Status:** contract proposed 2026-11-19 by [ADR 0077](../architecture/09-architecture-decisions.md)
-  (accepted, the owner's decision: in R1, self-hosted delivery). **Built so far:** the intents of the log (slice N1) and the ports with their in-memory stores and
-  testkits (slice N2). The store is built too (slice N3, first part): `NotificationStore` is a supertrait of
-  `ThreadStore`, with Postgres and SQLite implementations. The Web Push sender is built too (slice N4, `orch-push-webpush`, feature `push-webpush`). There is no route or delivery yet. The names, limits and timings
-  below are the ADR's proposals; slice N3 adds the routes to [`chat.cstack`](../../orchestrator/schema/chat.cstack) and this page follows
-  what is built. Epic: [#384](https://github.com/vymalo/another-agentic-system/issues/384).
+  (accepted, the owner's decision: in R1, self-hosted delivery). **Built so far:** the intents of the log (slice N1), the ports with their in-memory stores and
+  testkits (slice N2), the stores (slice N3a: `NotificationStore` is a supertrait of `ThreadStore`, with Postgres and SQLite implementations), the Web Push sender
+  (slice N4, `orch-push-webpush`, feature `push-webpush`) and **the devices of a person** (slice N3b): the procedures `listMyDevices`, `registerDevice` and `deleteDevice`, the
+  [`push`](config/push.md) configuration and `notifications` in `getConfig`. **Not built:** the settings routes, the test push, presence, the dispatcher that sends, ntfy and APNs. The names, limits and timings
+  below are the ADR's proposals; this page follows what is built. Epic: [#384](https://github.com/vymalo/another-agentic-system/issues/384).
 
 A push tells a person's device that a thread of theirs waits for them or ended. It never carries what the thread
 says. The log is the truth; a push is a hint to open the app.
@@ -50,6 +50,10 @@ Never in a push: a message, a thread's title or description, a tool's input or o
 
 ## The routes, in short
 
+The routes are served as [CrateStack procedures](chat-rpc.md), not as REST ([ADR 0133](../architecture/09-architecture-decisions.md)): the paths below are the handlers behind them.
+**Built:** `GET /api/me/devices` (`listMyDevices`), `POST /api/me/devices` (`registerDevice`) and `DELETE /api/me/devices/{id}` (`deleteDevice`). The `PATCH`, test and settings routes and
+`GET /api/me/notifications/{id}` are not built. `GET /api/config` is the procedure `getConfig`, whose answer gains `notifications` ([the configuration](config/push.md)).
+
 Every route needs a signed-in person and `thread.read`. A device, a setting or a notification of another person is
 `404`, whoever asks. A deployment with no channel configured answers every route below `404 notifications_disabled`.
 
@@ -68,6 +72,11 @@ Every route needs a signed-in person and `thread.read`. A device, a setting or a
 An endpoint must be `https` and pass the egress guard of
 [ADR 0046](../architecture/09-architecture-decisions.md) (no private address),
 else `422 invalid_endpoint`. Endpoints, keys, tokens and topics are sealed and never returned.
+
+**Where an address lives (the owner's decision of 2026-12-12).** The application seals the address in the secret store, under the key `device:<id>`, and the
+notification store keeps only a keyed digest of `(person, channel, address)`, which it uses to tell that an address is registered already. The notification store never sees an
+address. A registration writes the device first and seals second, so a device with no sealed address is one the dispatcher drops. A removal erases the sealed address first. Erasing an account erases the sealed addresses
+of its devices, then the rows.
 
 ## The Web Push request
 

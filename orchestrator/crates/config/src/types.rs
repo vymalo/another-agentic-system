@@ -188,6 +188,12 @@ pub struct Config {
     /// other procedures of the links answer 404. It needs the `secrets` section, which seals the tokens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub links: Option<Links>,
+    /// Push notifications (ADR 0077): where a person's devices are told that a thread of theirs waits or
+    /// ended. Absent: no device can be registered, `getConfig` has no `notifications` member and the
+    /// procedures of the devices answer 404 `notifications_disabled`. It needs the `secrets` section,
+    /// which seals the devices' addresses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push: Option<Push>,
     /// What deleting an account does (ADR 0098). Absent: a person cannot delete their account, and
     /// `deleteAccount` answers 404. Present: the permission `account.delete` lets a role do it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2889,6 +2895,44 @@ pub struct AccountErase {
 
 fn default_account_keep_days() -> u64 {
     DEFAULT_ACCOUNT_KEEP_DAYS
+}
+
+/// The most characters of `push.webPush.subject`.
+pub const MAX_VAPID_SUBJECT_CHARS: usize = 256;
+
+/// Push notifications (ADR 0077, the owner's decision of 2026-12-12, Q42 and Q50). **Off unless a channel is
+/// named**; today the one channel is `webPush`, which serves Web Push and UnifiedPush.
+///
+/// A device's address (an endpoint, a token, a topic, the Web Push keys) is a capability to push to that
+/// device. The orchestrator seals it in the store of `secrets` and keeps only a keyed digest of it beside the
+/// device, made with `addressKey`. The section is read by every role that serves routes or sends.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Push {
+    /// The key the digest of a device's address is made with (HMAC-SHA-256), a secret of at least 32 bytes.
+    /// A person registering the same address again is the same device because the digest is the same, so
+    /// **changing the key makes every registered device new**: they must register again. It is not the key
+    /// of another purpose: `threadTools.secret`, `sharing.secret` and `person.subjectKey` are refused here.
+    pub address_key: SecretRef,
+    /// Web Push (RFC 8030, RFC 8291, RFC 8292), which serves the browsers and the UnifiedPush distributors.
+    /// Absent: no Web Push device can be registered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub web_push: Option<PushWebPush>,
+}
+
+/// The identity this orchestrator presents to a push service (VAPID, RFC 8292).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PushWebPush {
+    /// The VAPID private key, a secret by reference: the 32 octets of a P-256 private scalar as base64url
+    /// without padding, which `npx web-push generate-vapid-keys` prints. The public half is derived from it
+    /// and served to the web by `getConfig` as `notifications.vapidPublicKey`. Changing it makes every
+    /// browser subscription refuse the next push, so the web subscribes again.
+    pub vapid_private_key: SecretRef,
+    /// The contact of RFC 8292 section 2.1, which a push service uses to reach the operator: a `mailto:`
+    /// or an `https:` URI of at most 256 characters, none a control character or a double quote.
+    #[schemars(length(min = 8, max = 256))]
+    pub subject: String,
 }
 
 /// The most redirect addresses `links.github.redirectUris` lists.
