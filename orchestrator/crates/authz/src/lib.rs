@@ -474,8 +474,11 @@ impl Policy {
     /// administrators only ([`AgentAudience::AdminsOnly`]) can only when some role of the policy
     /// holds `admin`. Whom it lets in is [`Access::allows`]'s to say, with the person's roles.
     pub fn any_role_may_invoke(&self, agent: &AgentId, audience: &AgentAudience) -> bool {
-        // An owner's agent is not named by a role's `agents`: any role that invokes is enough.
-        let owned = matches!(audience, AgentAudience::Owner(_));
+        // An owner's agent is not named by a role's `agents`: any role that invokes is enough. Before the registry is
+        // read (`Static`, no audience yet) a cloud agent's id is asked the same way, as `check_scope` asks it.
+        let owned = matches!(audience, AgentAudience::Owner(_))
+            || (matches!(audience, AgentAudience::Static)
+                && CloudAgentId::parse(agent.as_str()).is_ok());
         let covered = self.roles.values().any(|grant| {
             grant.holds(Permission::AgentInvoke) && (owned || grant.agents.admits(agent))
         });

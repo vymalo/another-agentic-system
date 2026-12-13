@@ -1706,3 +1706,40 @@ fn check_scope_asks_only_the_permission_of_a_cloud_agents_id() {
         Err(Denied::Permission(Permission::AgentInvoke))
     );
 }
+
+/// An agent asking a person's own cloud agent (ADR 0131, amendment 12): the check made before the registry is read
+/// (`Static`, no audience yet) asks the permission, not a role's `agents`, which never name a cloud agent's id; the
+/// check with the entry's `Owner` audience does the same. The deployment's only role invokes `chat` alone.
+#[test]
+fn an_ask_to_a_cloud_agent_needs_the_permission_and_not_a_role_s_agents() {
+    let (id, audience) = kombi_of("ann@x.io");
+    let chat_only = Policy::new(
+        BTreeMap::from([(
+            Role::new("user"),
+            RoleGrant {
+                agents: AgentScope::from_patterns(["chat"]),
+                ..RoleGrant::user()
+            },
+        )]),
+        None,
+    )
+    .unwrap();
+    assert!(chat_only.any_role_may_invoke(&id, &AgentAudience::Static));
+    assert!(chat_only.any_role_may_invoke(&id, &audience));
+    // an id that is not a cloud agent's is still asked of the roles' `agents`
+    assert!(!chat_only.any_role_may_invoke(&AgentId::new("coder"), &AgentAudience::Static));
+    // a deployment where no role invokes anything refuses it before the registry, as any agent
+    let reader = Policy::new(
+        BTreeMap::from([(
+            Role::new("reader"),
+            RoleGrant {
+                permissions: BTreeSet::from([Permission::AgentRead]),
+                max_tier: None,
+                agents: AgentScope::from_patterns(["*"]),
+            },
+        )]),
+        None,
+    )
+    .unwrap();
+    assert!(!reader.any_role_may_invoke(&id, &AgentAudience::Static));
+}
