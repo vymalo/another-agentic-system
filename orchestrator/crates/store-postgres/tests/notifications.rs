@@ -331,7 +331,8 @@ async fn migration_0059_drops_the_plaintext_address_of_a_database_at_the_previou
 
     let columns: Vec<(String,)> = query_as(
         "SELECT column_name::text FROM information_schema.columns \
-         WHERE table_name = 'notification_devices' ORDER BY column_name",
+         WHERE table_schema = current_schema() AND table_name = 'notification_devices' \
+         ORDER BY column_name",
     )
     .fetch_all(&pool)
     .await
