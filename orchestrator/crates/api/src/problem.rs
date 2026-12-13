@@ -332,6 +332,7 @@ fn cloud_agent_problem(refusal: &orch_app::CloudAgentRefusal) -> (Problem, Optio
 /// | a refusal about a person's own links to external accounts (`AppError::Link`, ADR 0064) | 404 when linking is not configured, and 404 `unknown_flow` for a state that is unknown, used, ended or another person's, 409 `account_taken`, 422 `redirect_not_listed`, `no_refresh_token` or `authorization_refused`, 503 `provider_unavailable` or `links_unavailable` + `Retry-After: 5` |
 /// | a refusal about a person's own push devices (`AppError::Device`, ADR 0077) | 404 `notifications_disabled`, 409 `too_many_devices`, 422 `invalid_endpoint` or `channel_unavailable`, 503 `notifications_unavailable` + `Retry-After: 5` |
 /// | a refusal of the sign-up gate (`AppError::Signup`, issue #295) | 403 `signup_closed` (a person who was not admitted starts a thread or sends a message), 403 `invitation_invalid` (every way a redemption fails), 404 `signup_disabled`, 409 `too_many_invitations`, 503 `signup_unavailable` + `Retry-After: 5` |
+/// | a refusal of the kill switch (`AppError::Block`, issue #295) | 403 `person_blocked` (a person who is blocked starts a thread, sends a message or forks), 404 `kill_switch_disabled`, 409 `already_blocked`, 503 `kill_switch_unavailable` + `Retry-After: 5` |
 /// | a refusal about a person's own API keys (`AppError::ApiKey`, ADR 0083) | 404 `api_keys_disabled`, 409 `too_many_api_keys`, 422 `scope_not_grantable`, 503 `api_keys_unavailable` + `Retry-After: 5` |
 /// | a refusal to erase an account (`AppError::Account`, ADR 0098) | 400 `confirmation_mismatch` (nothing was touched), 409 `account_busy` (a thread of the person works) |
 /// | a limit of the person's role (`AppError::LimitReached`, ADR 0081): a message over `messages_per_minute`, or a job past `runs_at_once` after its `admission_wait` | 429 with `Retry-After` (the seconds until the oldest message leaves the window, or the role's admission wait) and `code: over_limit`, `limit`, `inUse`, `max`; nothing is written and no job fails |
@@ -545,6 +546,10 @@ pub(crate) fn problem_for(err: &AppError) -> (Problem, Option<u64>) {
     // The sign-up gate (issue #295): codes of its own, and sentences that hold no address, person or token.
     if let AppError::Signup(refusal) = err {
         return crate::signup::signup_problem(refusal);
+    }
+    // The kill switch (issue #295): codes of its own, and sentences that hold no person and no reason.
+    if let AppError::Block(refusal) = err {
+        return crate::blocks::block_problem(refusal);
     }
     // Erasing an account (ADR 0098): a confirmation that is not the key, a job that works. The sentences
     // hold no key and no title; a busy account says how many threads work and no more.
@@ -1157,6 +1162,11 @@ mod tests {
                 AppError::Signup(orch_app::SignupRefusal::Closed),
                 403,
                 "signup_closed",
+            ),
+            (
+                AppError::Block(orch_app::BlockRefusal::Blocked),
+                403,
+                "person_blocked",
             ),
             (AppError::NotShared, 409, "not_shared"),
             (AppError::FileErased, 410, "file_erased"),

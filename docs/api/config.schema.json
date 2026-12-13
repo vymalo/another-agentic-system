@@ -1218,6 +1218,11 @@
       ],
       "type": "object"
     },
+    "KillSwitch": {
+      "additionalProperties": false,
+      "description": "The kill switch (issue #295). The section as a whole is off until it is written, and it has no key today: the section's presence is the switch. It is a struct, not a flag, so that a key can be added without changing the file's shape.",
+      "type": "object"
+    },
     "Language": {
       "description": "The language a task writes in: `conversation` is the language the person writes in, found in their messages and checked on the answer; any other is fixed, named in the request and checked against its own script. The set is the core's, closed.",
       "enum": [
@@ -3164,6 +3169,10 @@
         "pollSecs": 2
       },
       "description": "The inbox worker: timers and stored reports."
+    },
+    "killSwitch": {
+      "$ref": "#/$defs/KillSwitch",
+      "description": "The kill switch (issue #295): an operator can stop one person from starting new work. **Off unless the section is written**: absent, no store is read, nobody is stopped and the procedures answer 404 `kill_switch_disabled`. Present, even as `{}`: a person with a standing block gets 403 `person_blocked` before any thread, message or fork is written."
     },
     "leaf": {
       "$ref": "#/$defs/Leaf",

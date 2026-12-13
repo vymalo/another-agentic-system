@@ -177,6 +177,9 @@ impl<P: Ports> App<P> {
             r
         });
         self.validate_target(&access, &target).await?;
+        // a fork is a new thread: a person who is blocked from starting new work makes none, whether or not
+        // it starts an agent (the kill switch, issue #295)
+        self.check_block(&access, who).await?;
         if replacement.is_some() {
             // a fork that starts with a new message starts an agent: the gate and the allowance apply
             self.check_signup(&access, who).await?;

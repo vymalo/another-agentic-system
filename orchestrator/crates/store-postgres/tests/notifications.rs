@@ -394,7 +394,8 @@ async fn migration_0063_adds_the_presence_table_and_the_notify_kind() {
         .fetch_all(&pool)
         .await
         .unwrap();
-    assert_eq!(applied.last().map(|(v,)| *v), Some(63));
+    // version 63 ran, whatever later migrations added after it
+    assert_eq!(applied.get(62).map(|(v,)| *v), Some(63));
 
     let kinds: (String,) = query_as(
         "SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c \

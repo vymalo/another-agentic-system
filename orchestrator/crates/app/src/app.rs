@@ -53,6 +53,7 @@ mod share;
 pub use share::{AGENT_NAME_WAIT, SharedRead};
 mod account;
 mod api_keys;
+mod blocks;
 mod cloud_agents;
 mod devices;
 mod identity;
@@ -68,6 +69,7 @@ pub use api_keys::{
     API_KEY_PREFIX, ApiKeyRefusal, ApiKeyRequest, ApiKeySettings, ApiKeyStore, CreatedApiKey,
     DEFAULT_API_KEY_DAYS, MAX_ACTIVE_API_KEYS, MAX_API_KEY_DAYS,
 };
+pub use blocks::{BlockRefusal, BlockStore, KillSwitchSettings};
 pub use devices::{
     AddressVault, Delivering, DeviceRefusal, DeviceRegistration, DeviceSettings,
     DeviceSubscription, NotificationsPublic, PushDelivery, SealedByStore, VaultError,
@@ -247,6 +249,10 @@ pub struct AppConfig {
     /// long one lasts. `None` (the default) gates nothing, reads no store and changes no answer; the
     /// procedures of the gate then answer 404 `signup_disabled`.
     pub signup: Option<SignupSettings>,
+    /// The kill switch (issue #295: `killSwitch` of the configuration): where the blocks are kept. `None`
+    /// (the default) stops nobody, reads no store and changes no answer; the procedures of the switch then
+    /// answer 404 `kill_switch_disabled`.
+    pub kill_switch: Option<KillSwitchSettings>,
     /// What deleting an account does here (ADR 0098: `account.erase` of the configuration): how long the
     /// counts are kept, the note about the identity provider, the key of the pseudonym. `None` (the
     /// default) erases no account; `deleteAccount` then answers 404.
@@ -350,6 +356,7 @@ impl Default for AppConfig {
             devices: None,
             api_keys: None,
             signup: None,
+            kill_switch: None,
             account_erase: None,
             cloud_agents: None,
             downloads: DownloadMode::Stream,
