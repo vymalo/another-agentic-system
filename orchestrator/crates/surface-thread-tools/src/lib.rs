@@ -45,6 +45,7 @@ mod ask;
 mod guard;
 mod jwks;
 mod provider;
+mod read;
 mod relay;
 mod secret;
 mod server;
@@ -75,6 +76,7 @@ pub use ask::{
 pub use guard::ROUTE;
 pub use jwks::{CACHE_CONTROL as JWKS_CACHE_CONTROL, JWKS_PATH, MEDIA_TYPE as JWKS_MEDIA_TYPE};
 pub use provider::{ProgressSink, ThreadToolProvider, ToolCtx};
+pub use read::{NOTICE as READ_THREAD_NOTICE, ReadTools, TOOL_NAME as READ_THREAD_TOOL_NAME};
 pub use relay::{
     ERRORS as RELAY_ERRORS, MAX_IN_FLIGHT, MAX_OWN_DESCRIPTION_BYTES, MAX_PER_OWNER,
     MAX_TOOL_NAME_BYTES, META_KEY as RELAY_META_KEY, NEEDS_SIGN_IN, PERMIT_WAIT, RelayError,

@@ -127,6 +127,8 @@ older entry, with a pointer to `read_thread`. If that is still over, the oldest 
 half the budget. The live state ends the push, at most 1 KiB (`team_live_state`). `estimate_push_tokens` counts a quarter of the
 UTF-8 bytes, rounded up. That is the repository's `chars / 4`, equal for ASCII and never lower elsewhere.
 
+`read_thread` (slice T5) has its rules in `src/team/read.rs`: `read_scope` (a thread, or its same-person child), `StepsFold` (labelled entries, never a tool's input or output), `ReadInclude` (closed: `steps`), `page_steps` and the cursor (`tests/team_read.rs`).
+
 ## Tool approvals (`approvals/v1`, experimental)
 
 A tool call can wait for the person's yes (ADR 0135). `ToolApprovalAsked` is the ask: the call's id, the tool, the question

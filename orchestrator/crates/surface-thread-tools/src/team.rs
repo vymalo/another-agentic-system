@@ -33,10 +33,10 @@ use crate::{ThreadToolProvider, ToolCtx};
 pub const TOOL_NAME: &str = "checkpoint";
 
 /// What the agent is told when its task is over.
-const TASK_OVER: &str = "this turn is over";
+pub(crate) const TASK_OVER: &str = "this turn is over";
 
 /// What the agent is told when the store cannot say whether the checkpoint may be written.
-const TEMPORARILY_UNAVAILABLE: &str = "temporarily unavailable; try again";
+pub(crate) const TEMPORARILY_UNAVAILABLE: &str = "temporarily unavailable; try again";
 
 /// The provider of `checkpoint`. Built by the composition root; asked for each request, it keeps
 /// nothing between calls.
@@ -57,7 +57,7 @@ impl<P: Ports> TeamTools<P> {
     }
 }
 
-fn invalid(detail: impl fmt::Display) -> ErrorData {
+pub(crate) fn invalid(detail: impl fmt::Display) -> ErrorData {
     ErrorData::invalid_params(format!("invalid arguments: {detail}"), None)
 }
 
@@ -86,7 +86,7 @@ fn parse(arguments: JsonObject) -> Result<String, ErrorData> {
     Ok(reason)
 }
 
-fn object(value: Value) -> Arc<JsonObject> {
+pub(crate) fn object(value: Value) -> Arc<JsonObject> {
     match value {
         Value::Object(map) => Arc::new(map),
         // the schemas below are written as objects; a test of `tools/list` reads each of them
@@ -138,7 +138,7 @@ fn definition() -> Tool {
 }
 
 /// A refusal of the call: nothing was written, and the model reads why.
-fn refused(text: impl Into<String>) -> CallToolResult {
+pub(crate) fn refused(text: impl Into<String>) -> CallToolResult {
     CallToolResult::error(vec![ContentBlock::text(text)])
 }
 

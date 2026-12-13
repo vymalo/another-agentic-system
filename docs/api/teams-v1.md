@@ -115,6 +115,10 @@ Writing, timing and routing a hand-off have their own page: [Hand-offs of a team
 
 A member, or the preset's rule "pause after", can stop the team for the person. The `checkpoint` tool, the procedure `decideCheckpoint(threadId, checkpoint, body)` and the order of the checks have their own page: [Checkpoints of a team](team-checkpoints-v1.md).
 
+## Reading the thread
+
+A member reads what the thread has said with the `read_thread` tool, a page at a time, labelled by author. Who may read what, what a step is and the pages have their own page: [Reading a team's thread](team-reading-v1.md).
+
 ## The push
 
 At the start of a turn the orchestrator tells a member what it missed (`orch_core::build_team_push`, pure). This is a rule of the core, not a route: a client sees it only as the text a member receives.

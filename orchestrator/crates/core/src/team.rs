@@ -77,8 +77,9 @@ pub use push::{
     estimate_tokens, live_state,
 };
 pub use read::{
-    MAX_STEPS_PAGE_BYTES, MAX_TEAM_SUMMARY_BYTES, ReadRefusal, StepsCursor, StepsPage, StepsPiece,
-    SummaryCache, SummaryRange, page_steps, summary_text,
+    MAX_READ_EVENTS, MAX_STEPS_PAGE_BYTES, MAX_TEAM_SUMMARY_BYTES, ReadInclude, ReadRefusal,
+    StepsCursor, StepsFold, StepsPage, StepsPiece, SummaryCache, SummaryRange, page_steps,
+    read_scope, summary_text,
 };
 pub use route::{RoutedTask, RoutedTurn, routed_turns};
 pub use writer::{
