@@ -5605,7 +5605,8 @@ push:
             assert!(!shown.contains(KEY), "{shown}");
         }
 
-        #[cfg(not(feature = "push-webpush"))]
+        // the section's secrets are in `secrets.store: pg`: a build without that store refuses the file for it first
+        #[cfg(all(not(feature = "push-webpush"), feature = "secrets-pg"))]
         #[test]
         fn a_build_without_the_feature_refuses_the_section() {
             let errors = lines(load(SECTION));
