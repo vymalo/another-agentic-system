@@ -19,9 +19,10 @@
 //! refusal could name.
 
 use orch_core::{
-    EventKind, HandoffDecision, Input, MemberName, Pending, TeamEvent, TeamLedger, ThreadId,
+    EventKind, HandoffDecision, Input, MemberName, Pending, TeamEvent, TeamLedger, TeamRefusal,
+    ThreadId, Timer,
 };
-use orch_ports::{Ports, ThreadStore};
+use orch_ports::{InboxLease, Ports, ThreadStore};
 
 use super::{App, ApplyOutcome};
 use crate::{AppError, Requester};
@@ -143,6 +144,72 @@ impl<P: Ports> App<P> {
             to: if capped { Vec::new() } else { to },
             capped,
         })
+    }
+
+    /// A timer of a hand-off fired (`Timer::HandoffAuto`, `Timer::HandoffExpiry`): decides the
+    /// hand-off if the log says it still waits, and does nothing otherwise.
+    ///
+    /// The timer is only a wake-up: it holds a proposal number and no state. The ledger is
+    /// replayed from the log, as the person's answer is, and `TeamLedger::due` says whether that
+    /// proposal still waits. A hand-off the person answered, that expired, that a message of the
+    /// person ended, or that a later proposal replaced is stale: the row is completed and nothing
+    /// is written. Otherwise the system writes `handoff_decided{auto}` or `{expired}` under the key
+    /// `handoff-decided:<n>`, the key of the person's answer, so a timer, a second timer, a
+    /// replica that fires the same row, and a person racing them write once, and the one that
+    /// lost finds its key taken and completes its row. A restart loses nothing: the row is in the
+    /// inbox, and a row that was applied already replays to a stale timer.
+    ///
+    /// Nothing is routed and the thread's state does not change here: a decision of `auto` is
+    /// routed, and an expiry is answered, by the slice that starts the members' turns.
+    pub(crate) async fn fire_handoff_timer(
+        &self,
+        thread: ThreadId,
+        timer: Timer,
+        lease: &InboxLease,
+    ) -> Result<super::ApplyOutcome, AppError> {
+        let log = self.team_log(thread, true).await?;
+        let due = match TeamLedger::replay_for_writing(
+            &log,
+            orch_core::DEFAULT_APPROVAL_EXPIRY_SECONDS,
+        ) {
+            Ok(ledger) => ledger.due(timer).map(|event| (ledger.proposal(), event)),
+            // not a team's thread, or one that was deleted: the timer is stale
+            Err(TeamRefusal::NotFormed) => None,
+            Err(other) => {
+                return Err(AppError::internal(format!(
+                    "a team's log does not replay: {other}"
+                )));
+            }
+        };
+        let Some((proposal, event)) = due else {
+            // stale: the core folds a hand-off timer to nothing, and the row is completed. A
+            // deleted thread is a `NotFound` the inbox worker already handles.
+            return self
+                .apply_from_inbox(thread, Input::TimerFired(timer), lease)
+                .await;
+        };
+        let how = match &event {
+            TeamEvent::HandoffDecided {
+                decision: HandoffDecision::Expired,
+            } => "expired",
+            _ => "auto",
+        };
+        let input = Input::TeamTimed {
+            events: vec![event],
+        };
+        let key = format!("handoff-decided:{proposal}");
+        let outcome = self
+            .apply_from_inbox_keyed(thread, input, key, lease)
+            .await?;
+        // the number and how it ended: never a note, which is the member's or the person's text
+        tracing::info!(
+            thread = %thread,
+            proposal,
+            how,
+            repeat = matches!(outcome, super::ApplyOutcome::Duplicate),
+            "a timer decided a team's hand-off"
+        );
+        Ok(outcome)
     }
 
     /// The team events of `thread`'s log, in order: one indexed read of each kind, merged by `seq`.

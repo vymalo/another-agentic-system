@@ -445,6 +445,24 @@ impl<P: Ports> App<P> {
             .await
     }
 
+    /// [`apply_from_inbox`](Self::apply_from_inbox) under a key of the input's own rather than the
+    /// row's: a hand-off's timer and the person's answer write the same key
+    /// (`handoff-decided:<n>`), so whoever is second is a repeat and its row is still completed.
+    pub(crate) async fn apply_from_inbox_keyed(
+        &self,
+        thread: ThreadId,
+        input: Input,
+        key: String,
+        lease: &InboxLease,
+    ) -> Result<ApplyOutcome, AppError> {
+        let claim = Claim {
+            inbox: Some(lease),
+            ..Claim::default()
+        };
+        self.apply_fenced(thread, input, Some(key), None, claim)
+            .await
+    }
+
     async fn apply_fenced(
         &self,
         thread: ThreadId,
