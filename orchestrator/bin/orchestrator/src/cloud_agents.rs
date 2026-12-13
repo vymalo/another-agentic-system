@@ -6,14 +6,8 @@
 //! | Port | Adapter |
 //! |---|---|
 //! | `CloudAgentStore` (the rows, the lock of one person's writes) | [`PgCloudAgents`](orch_store_postgres::PgCloudAgents), on the thread store's pool |
-//! | `CloudAgents` (the platform) | [`platform`], **the seam**: see below |
+//! | `CloudAgents` (the platform) | `PlatformProvisioner` (`orch-provisioner-platform`), built with the folder form and the models of `cloudAgents` |
 //! | `TierSource` (which tier a person is on) | [`StampTier`](orch_ports::StampTier), the edge's stamp |
-//!
-//! **The platform seam.** [`platform`] is the only place that names the platform's adapter. It answers
-//! [`Unwired`] today: every call that needs the platform fails as unavailable (a create is a 503 and leaves no
-//! row; a list of a person with no rows answers without asking). The platform adapter
-//! (`impl CloudAgents for` the platform provisioner, `orch-provisioner-platform`) replaces the body of
-//! [`platform`] with one line, and nothing else in this file changes.
 //!
 //! **Which roles build it.** Only a process that serves routes (`all`, `control-plane`): the procedures are the
 //! control plane's, and a worker builds nothing for them.
@@ -21,10 +15,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use adam_host::Role;
-use orch_core::{
-    AccountId, CloudAgentForm, CloudAgentId, CloudAgentKind, CloudAgentOffer, Tier, TierLimits,
-};
-use orch_ports::{AgentOwner, CloudAgentRecord, CloudAgents, CloudAgentsError, StampTier};
+#[cfg(not(feature = "provisioner-platform"))]
+use orch_core::{AccountId, CloudAgentForm, CloudAgentId};
+use orch_core::{CloudAgentKind, CloudAgentOffer, Tier, TierLimits};
+use orch_ports::StampTier;
+#[cfg(not(feature = "provisioner-platform"))]
+use orch_ports::{AgentOwner, CloudAgentRecord, CloudAgents, CloudAgentsError};
 
 /// What `cloudAgents` (and the `toolServers` it names) say, in the terms of this process: present only when the
 /// section is. Its `Debug` shows ids and numbers, never a form.
@@ -42,6 +38,13 @@ pub struct CloudAgentsSettings {
     /// authenticator that copies the stamp into the `Principal` reads.
     #[allow(dead_code)]
     pub tier_header: Option<String>,
+    /// `cloudAgents.forms.folder`: the platform's form of a folder agent, to which the person's text is
+    /// merged. `None` when the section names no folder form.
+    #[cfg_attr(not(feature = "provisioner-platform"), allow(dead_code))]
+    pub folder_form: Option<serde_json::Value>,
+    /// `cloudAgents.models`, as the platform wants them: the id, the endpoint and the alias.
+    #[cfg_attr(not(feature = "provisioner-platform"), allow(dead_code))]
+    pub platform_models: Vec<(String, String, String)>,
 }
 
 impl CloudAgentsSettings {
@@ -100,20 +103,34 @@ impl CloudAgentsSettings {
             tool_server_names,
             limits,
             tier_header,
+            folder_form: section
+                .forms
+                .get(&orch_config::CloudAgentKindName::Folder)
+                .map(|form| serde_json::Value::Object(form.clone())),
+            platform_models: section
+                .models
+                .iter()
+                .map(|m| (m.id.clone(), m.endpoint.clone(), m.model.clone()))
+                .collect(),
         }))
     }
 }
 
-/// The platform's cloud agents, before its adapter is wired: every call is the platform being unavailable.
+/// The platform's cloud agents in a build without the platform adapter (the Cargo feature
+/// `provisioner-platform`): every call is the platform being unavailable. A file that has `cloudAgents`
+/// needs `provisioner`, which such a build refuses, so this is not reached in a deployment.
+#[cfg(not(feature = "provisioner-platform"))]
 #[derive(Debug, Clone, Copy)]
 pub struct Unwired;
 
+#[cfg(not(feature = "provisioner-platform"))]
 fn unwired() -> CloudAgentsError {
     CloudAgentsError::unavailable(
-        "the platform adapter for cloud agents is not wired into this build",
+        "this build has no platform adapter (feature provisioner-platform)",
     )
 }
 
+#[cfg(not(feature = "provisioner-platform"))]
 impl CloudAgents for Unwired {
     async fn create(
         &self,
@@ -133,6 +150,7 @@ impl CloudAgents for Unwired {
     async fn update(
         &self,
         _: &AgentOwner,
+        _: &AccountId,
         _: &CloudAgentId,
         _: &CloudAgentForm,
     ) -> Result<CloudAgentRecord, CloudAgentsError> {
@@ -144,27 +162,23 @@ impl CloudAgents for Unwired {
     }
 }
 
-/// **The seam**: the platform adapter the configuration selects. It is [`Unwired`] until
-/// `orch-provisioner-platform` implements [`CloudAgents`]; then this function builds that adapter from
-/// `provisioner` and `cloudAgents.forms`, and the rest of this file is unchanged.
-fn platform(_settings: &CloudAgentsSettings) -> Unwired {
-    Unwired
-}
-
 /// The service for `settings`, or `None` when the section is absent or this process serves no routes.
 pub fn build_for_role(
     role: Role,
     settings: Option<&CloudAgentsSettings>,
+    provisioner: Option<&crate::provisioner::ProvisionerSettings>,
     store: &orch_store_postgres::PgStore,
-) -> Option<orch_app::CloudAgentService> {
-    let settings = settings?;
+) -> Result<Option<orch_app::CloudAgentService>, crate::config::ConfigError> {
+    let Some(settings) = settings else {
+        return Ok(None);
+    };
     if !role.runs_control_plane() {
         tracing::info!(
             role = %role,
             "cloudAgents is configured, and this process serves no routes: the control plane serves them, \
              so it builds nothing for them"
         );
-        return None;
+        return Ok(None);
     }
     let mut service_settings =
         orch_app::CloudAgentSettings::new(settings.offer.clone(), settings.limits.clone());
@@ -177,10 +191,31 @@ pub fn build_for_role(
         limited = settings.limits.is_some(),
         "people may make cloud agents of their own (cloudAgents)"
     );
-    Some(orch_app::CloudAgentService::new(
-        orch_store_postgres::PgCloudAgents::from_pool(store.pool().clone()),
-        platform(settings),
-        StampTier,
-        service_settings,
-    ))
+    let rows = orch_store_postgres::PgCloudAgents::from_pool(store.pool().clone());
+    #[cfg(feature = "provisioner-platform")]
+    {
+        // The platform adapter the configuration selects: the same adapter as the provisioner, built
+        // with the folder form and the models of `cloudAgents`.
+        let provisioner = provisioner.ok_or(crate::config::ConfigError::Invalid {
+            var: "cloudAgents",
+            reason: "needs the provisioner section".to_owned(),
+        })?;
+        let platform = crate::provisioner::build_with_cloud_agents(provisioner, Some(settings))?;
+        Ok(Some(orch_app::CloudAgentService::new(
+            rows,
+            platform,
+            StampTier,
+            service_settings,
+        )))
+    }
+    #[cfg(not(feature = "provisioner-platform"))]
+    {
+        let _ = provisioner;
+        Ok(Some(orch_app::CloudAgentService::new(
+            rows,
+            Unwired,
+            StampTier,
+            service_settings,
+        )))
+    }
 }

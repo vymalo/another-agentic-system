@@ -555,7 +555,11 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
             }])
             .into());
         }
-        let state = match self.platform.update(&owner, &id, form).await {
+        let account = AccountId::of_user(&who.user).map_err(|_| AppError::Provisioning {
+            kind: "cloud agent",
+            source: ProvisionError::AccountNotOpaque,
+        })?;
+        let state = match self.platform.update(&owner, &account, &id, form).await {
             Ok(record) => record.state,
             Err(error) => return Err(platform_error(error)),
         };

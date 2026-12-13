@@ -109,6 +109,7 @@ impl CloudAgents for MemoryCloudAgents {
     async fn update(
         &self,
         owner: &AgentOwner,
+        _account: &AccountId,
         id: &CloudAgentId,
         form: &CloudAgentForm,
     ) -> Result<CloudAgentRecord, CloudAgentsError> {

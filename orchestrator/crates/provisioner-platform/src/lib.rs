@@ -957,8 +957,7 @@ impl PlatformProvisioner {
     /// agent stays asleep. Another owner's id is `NotFound` without a request, and the platform
     /// answers `404` for it anyway.
     ///
-    /// An inherent method until the `CloudAgents` trait has an `update` (it lands with the
-    /// procedures); the trait's impl is then a one-line call to this.
+    /// The `CloudAgents` trait's `update` is a call to this.
     ///
     /// # Errors
     /// [`CloudAgentsError::NotFound`], [`CloudAgentsError::Invalid`] for a form the deployment does
@@ -1008,6 +1007,17 @@ impl PlatformProvisioner {
 }
 
 impl CloudAgents for PlatformProvisioner {
+    async fn update(
+        &self,
+        owner: &AgentOwner,
+        account: &AccountId,
+        id: &CloudAgentId,
+        form: &CloudAgentForm,
+    ) -> Result<CloudAgentRecord, CloudAgentsError> {
+        // the inherent method of the same name and shape
+        PlatformProvisioner::update(self, owner, account, id, form).await
+    }
+
     async fn create(
         &self,
         owner: &AgentOwner,
