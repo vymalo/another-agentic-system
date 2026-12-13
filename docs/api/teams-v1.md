@@ -73,7 +73,7 @@ A `revision` is a number of one sequence, **never given twice**, a delete includ
 
 ## The log and the bindings of a team thread
 
-A team thread's log holds ten event kinds: `team_formed`, `team_member_added`, `team_member_removed`, `turn_started`, `turn_finished`, `handoff_proposed`, `handoff_decided`, `fan_in`, `team_capped` and `team_checkpoint`. The `data` of each is the fields of the core's `TeamEvent` variant of the same meaning, in camelCase and without its tag. `team_formed` holds the lead and the members, a copy of the preset's. It does not hold the cap, the approval mode or the checkpoint rules. `handoff_proposed` also holds the hand-off's `proposal` number and the member's `note`, and `handoff_decided` is what a person's answer writes ([Answering a hand-off](#answering-a-hand-off)). Nothing else writes these events yet.
+A team thread's log holds ten event kinds: `team_formed`, `team_member_added`, `team_member_removed`, `turn_started`, `turn_finished`, `handoff_proposed`, `handoff_decided`, `fan_in`, `team_capped` and `team_checkpoint`. The `data` of each is the fields of the core's `TeamEvent` variant of the same meaning, in camelCase and without its tag. `team_formed` holds the lead and the members, a copy of the preset's, and may hold `maxHandoffs` and `handoffApproval`. Without them a replay uses the default cap and `ask`. It never holds the checkpoint rules. `handoff_proposed` also holds the hand-off's `proposal` number and the member's `note`, and `handoff_decided` is what a person's answer writes ([Answering a hand-off](#answering-a-hand-off)). A fanned-out member's `turn_finished` may also hold its `result` (at most 16 KiB, ending in `…` when cut) and the `handoff` it asked for, `{to, note}`. Every kind is the owner's alone: a reader of a shared thread sees them inert.
 
 The store keeps one A2A binding per member of a thread. It names the agent, the context, the task and the task state. The context is the one the agent assigned, adopted once. Two members of a thread never hold one context.
 
@@ -105,7 +105,21 @@ The answer is 200 with `{proposal, decision, to, capped}`. `to` lists the member
 
 **What a client sees.** The `vymalo.handoff` card and the interrupt with reason `handoff` ([the AG-UI binding](agui/outbound-log-event-ag-ui-continued-2.md)). **The note is the member's text.** A client shows it as plain text, never as markup, a link or something to run, and the buttons are its own. The interrupt's words hold member names only. A hand-off that no longer waits stays a card that says how it ended.
 
-**Not built yet.** Nothing writes `handoff_proposed` yet, and a decision does not start the members' turns: both come with the dispatcher slice. The web draws no card yet.
+**Not built yet.** A decision does not start the members' turns, and no timer is armed. The web draws no card yet.
+
+## Writing a hand-off
+
+When a member's turn ends, the orchestrator writes it in one commit under the key `team-turn:<member>:<turn>` (`App::end_team_turn`). No route serves this: the dispatcher calls it, never a person. Notes and results live in the log, in no other table.
+
+- **A turn in a fan-out** writes `turn_finished` with its `result` and any `handoff` it asked for. That request is told to the member that fans in, as part of the result. It is never proposed.
+- **Any other completed turn** that called `hand_off`, or whose last line begins with `@member`, writes `turn_finished` and then `handoff_proposed`. The event holds the number, the note and the timers' seconds. The tool wins over the line. The thread blocks. Under `auto` the system also writes `handoff_decided{auto}`.
+- **Over `maxHandoffs`** the core writes `team_capped` and no proposal.
+- **No hand-off** is written for a failed or stopped turn. None is written for a name that is no member, for the member itself, or for a note over 8 KiB. The floor is the person's.
+- **A turn that does not run** writes nothing: a turn that ended, or was written already, is 409 `turn_not_running` inside the orchestrator.
+
+The count starts again at each `user_message`. A person's own fan-out is not in the log, so the writer does not know it.
+
+**A hand-off carries no tier.** Neither the event nor the writer's input has a field for one, so the member that receives it runs at the tier the thread has. Nothing here starts a turn, arms a timer or writes `fan_in`: those come in the next two slices.
 
 ## The push
 
