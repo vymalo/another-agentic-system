@@ -14,8 +14,8 @@ use orch_core::{
 use crate::{
     Admission, AgentBinding, ArchivedFilter, Arrangement, BindingUpdate, ChildThread, ClaimOrder,
     Commit, CommitOutcome, ForkOrigin, IdleThread, InboxFinal, InboxId, InboxItem, InboxLease,
-    InboxStatus, Lease, ListOrder, NewInbox, NewThreadRecord, OutboxFinal, OutboxId, OutboxItem,
-    OutboxKind, OutboxStats, OutboxStatus, Parking, Place, Received, SearchBackfill,
+    InboxStatus, Lease, ListOrder, NewInbox, NewOutbox, NewThreadRecord, OutboxFinal, OutboxId,
+    OutboxItem, OutboxKind, OutboxStats, OutboxStatus, Parking, Place, Received, SearchBackfill,
     SearchPosition, SearchRank, SearchRequest, SearchRow, SearchRows, SharingChange, StoreError,
     TIMER_SOURCE, ThreadListing, ThreadSearch, ThreadStore, UsageBackfill, UsageLedger,
 };
@@ -1256,7 +1256,8 @@ fn claimable(inner: &Inner, i: usize, now: Timestamp) -> bool {
         | OutboxKind::Ask
         | OutboxKind::Title
         | OutboxKind::Description
-        | OutboxKind::Suggestions => true,
+        | OutboxKind::Suggestions
+        | OutboxKind::Notify => true,
         // one lane for delegations and one for steers: a steer is for the turn the open
         // delegation is running, so it never waits behind it (ADR 0036)
         OutboxKind::Delegate | OutboxKind::Steer => !inner.outbox[..i].iter().any(|older| {
@@ -1983,6 +1984,43 @@ impl ThreadStore for MemoryStore {
             row.lease_owner = None;
             row.lease_until = None;
             Ok(true)
+        })
+    }
+
+    async fn enqueue_outbox(
+        &self,
+        thread: ThreadId,
+        rows: Vec<NewOutbox>,
+        now: Timestamp,
+    ) -> Result<u32, StoreError> {
+        self.inner.with(|inner| {
+            if !inner.threads.contains_key(&thread) {
+                return Err(StoreError::NotFound);
+            }
+            let mut written = 0;
+            for row in rows {
+                if inner.outbox.iter().any(|held| held.id == row.id) {
+                    continue;
+                }
+                inner.outbox.push(OutboxItem {
+                    id: row.id,
+                    thread_id: thread,
+                    kind: row.payload.kind(),
+                    payload: row.payload,
+                    status: OutboxStatus::Pending,
+                    attempts: 0,
+                    refunded: 0,
+                    sent_at: None,
+                    task_id: None,
+                    next_attempt_at: now,
+                    lease_owner: None,
+                    lease_until: None,
+                    last_error: None,
+                    created_at: now,
+                });
+                written += 1;
+            }
+            Ok(written)
         })
     }
 

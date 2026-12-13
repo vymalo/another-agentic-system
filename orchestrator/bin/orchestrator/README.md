@@ -38,7 +38,7 @@ Running it, the container image, configuration and shutdown are documented in
 
 `links.rs` builds the flow that links a person's GitHub account ([`orch-link-github`](../../crates/link-github/README.md), `LinkFlow`). It runs only when `links.github` is configured. It seals the tokens in the store `secrets` names. It keeps the link rows and the pending authorizations in the thread store's Postgres. Only `all` and `control-plane` build the flow. Every role reads the link rows, so an agent that lists `identity/v1` is told the account a person linked.
 
-`push.rs` builds the sealed vault of push devices (`orch_app::DeviceSettings`) and derives the VAPID public key. It runs only when `push` is configured, and needs the Cargo feature `push-webpush` (off by default; a build without it refuses the section, exit 78). It seals the addresses in the store `secrets` names. Only `all` and `control-plane` build it.
+`push.rs` builds the sealed vault of push devices (`orch_app::DeviceSettings`) and derives the VAPID public key. It runs only when `push` is configured, and needs the Cargo feature `push-webpush` (off by default; a build without it refuses the section, exit 78). It seals the addresses in the store `secrets` names. It also builds the Web Push sender (`orch_app::Delivering` over `orch_push_webpush::WebPushSender`) that the dispatcher sends through. `all`, `control-plane` and `worker` build it: the routes need it for devices and presence, the dispatcher for sending.
 
 The person's files (ADR 0128, amended) sit beside the artifacts. `ConfiguredFiles` builds the `PersonFiles` adapter over the
 same directory or bucket, with the same credentials and prefix, in a `files/` folder. It has no setting of its own. With no

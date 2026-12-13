@@ -16,7 +16,9 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use orch_core::{Classify, ThreadId, ThreadRecord, UserId, deletable, report};
-use orch_ports::{ArtifactError, ArtifactStore, Clock, Ports, StoreError, ThreadStore, Topic};
+use orch_ports::{
+    ArtifactError, ArtifactStore, Clock, NotificationStore, Ports, StoreError, ThreadStore, Topic,
+};
 
 use super::App;
 use crate::{AppError, Denied, Permission, Requester, Resource};
@@ -156,6 +158,21 @@ impl<P: Ports> App<P> {
         // person's: the thread is gone, and the answer says so.
         for thread in &deleted {
             self.purge_files(*thread, Some(user)).await;
+        }
+        // The notifications and the presence of a thread go with it (ADR 0077). A failure is not the
+        // person's: a notification of a thread that is gone sends nothing (its row went with the
+        // thread) and expires by itself.
+        if self.cfg.devices.is_some() {
+            for thread in &deleted {
+                if let Err(error) = self
+                    .ports
+                    .store()
+                    .erase_thread_notifications(user, *thread)
+                    .await
+                {
+                    tracing::warn!(%thread, %error, "the notifications of a deleted thread could not be erased");
+                }
+            }
         }
         self.delete_counters
             .deleted

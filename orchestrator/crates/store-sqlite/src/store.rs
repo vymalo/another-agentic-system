@@ -1542,7 +1542,7 @@ fn commit_in(
 /// `pending` or `inflight`, a steer row likewise waits for an older steer and for no delegate
 /// (ADR 0036); cancel, verify, ask, title, description and suggestions rows are unrestricted
 /// (ADR 0026, ADR 0035).
-const OUTBOX_THREAD_RULE: &str = "(o.kind IN ('cancel', 'verify', 'ask', 'title', 'description', 'suggestions') \
+const OUTBOX_THREAD_RULE: &str = "(o.kind IN ('cancel', 'verify', 'ask', 'title', 'description', 'suggestions', 'notify') \
      OR NOT EXISTS (SELECT 1 FROM outbox p \
        WHERE p.thread_id = o.thread_id AND p.kind = o.kind AND p.ord < o.ord \
          AND p.status IN ('pending', 'inflight')))";
@@ -2473,6 +2473,51 @@ impl ThreadStore for SqliteStore {
                     &[&lease.id.0.to_string(), &delegate, &to_db(now)?],
                 )?;
                 Ok(true)
+            })
+        })
+        .await
+    }
+
+    async fn enqueue_outbox(
+        &self,
+        thread: ThreadId,
+        rows: Vec<NewOutbox>,
+        now: Timestamp,
+    ) -> Result<u32, StoreError> {
+        self.call(move |conn| {
+            write(conn, |tx| {
+                let owner: Option<String> = row_opt(
+                    tx,
+                    "SELECT owner FROM threads WHERE id = ?1",
+                    &[&thread.0.to_string()],
+                    |r| r.get(0).map_err(store_err),
+                )?;
+                let owner = owner.ok_or(StoreError::NotFound)?;
+                let at = to_db(now)?;
+                let mut written = 0_u32;
+                for row in rows {
+                    let payload = serde_json::to_string(&row.payload)
+                        .map_err(|e| StoreError::corrupt_with("cannot serialise", e))?;
+                    let ord = next_ord(tx)?;
+                    let inserted = exec(
+                        tx,
+                        "INSERT INTO outbox (id, ord, thread_id, owner, kind, payload, status, \
+                         next_attempt_at, created_at, updated_at) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending', ?7, ?7, ?7) \
+                         ON CONFLICT (id) DO NOTHING",
+                        &[
+                            &row.id.0.to_string(),
+                            &ord,
+                            &thread.0.to_string(),
+                            &owner,
+                            &enum_str(&row.payload.kind())?,
+                            &payload,
+                            &at,
+                        ],
+                    )?;
+                    written += u32::try_from(inserted).unwrap_or(0);
+                }
+                Ok(written)
             })
         })
         .await

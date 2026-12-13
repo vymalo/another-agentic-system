@@ -4,7 +4,7 @@
   (accepted, the owner's decision: in R1, self-hosted delivery). **Built so far:** the intents of the log (slice N1), and the ports with their in-memory stores and
   testkits (slice N2). The stores are built (slice N3a): `NotificationStore` is a supertrait of `ThreadStore`, with Postgres and SQLite implementations. So is the Web Push sender
   (slice N4, `orch-push-webpush`, feature `push-webpush`). **The devices of a person** are built too (slice N3b). They are the procedures `listMyDevices`, `registerDevice` and `deleteDevice`, the
-  [`push`](config/push.md) configuration and `notifications` in `getConfig`. **Not built:** the settings routes, the test push, presence, the dispatcher that sends, ntfy and APNs. The names, limits and timings
+  [`push`](config/push.md) configuration and `notifications` in `getConfig`. **The dispatcher that sends is built too** (slice N3c). It has the `notify` outbox row, the presence of a stream, the retries and the expiry. It also drops a device that a push service calls gone. **Not built:** the settings routes, the test push, ntfy and APNs. Also not built is the call that makes a notification from the log. `App::tell` is built and tested but has no caller yet. The connect stream reads `X-Vymalo-Device`. The procedure `connectThread` has no argument that carries it, so a client cannot send it yet (an open decision, see *Presence*). The names, limits and timings
   below are the ADR's proposals; this page follows what is built. Epic: [#384](https://github.com/vymalo/another-agentic-system/issues/384).
 
 A push tells a person's device that a thread of theirs waits for them or ended. It never carries what the thread
@@ -98,10 +98,39 @@ guard, at the connection, and sends nothing to a private address.
 ## Presence
 
 A client that shows a thread opens `GET /agui/threads/{id}/connect` with the header `X-Vymalo-Device: <device id>`. While
-the stream is open, that device gets no push for that thread; the person's other devices still do (each device is judged on its own, the
-owner's decision). A device id that is not the caller's is ignored. The web
+the stream is open, that device gets no push for that thread. The person's other devices still get one: each device is judged on its own (the
+owner's decision). A device id that is not the caller's is ignored. The stream holds the lease while it is open and ends it when it closes. The lease lives in the
+notification store, not in a process, so the stream and the dispatcher may be on different replicas. The web
 client closes its stream when the page has been hidden for 30 s, and catches up on return with the history read
 ([`history.md`](history.md)).
+
+**Not decided yet.** The web calls the stream as the procedure `connectThread` ([ADR 0133](../architecture/09-architecture-decisions.md)), which forwards `Last-Event-ID`
+and no other header. For `X-Vymalo-Device` to reach the stream, the procedure needs an optional argument. The table of
+[`orch-rpc`](../../orchestrator/crates/rpc/README.md) would map it to that header, as it maps `lastEventId` to `Last-Event-ID`. Its name and the CORS list of `server.cors` are wire values, so
+they wait for an ADR.
+
+## The dispatcher
+
+One `notify` outbox row is one push of one notification to one device. It holds two ids and nothing else. It is unordered: it waits for no delegation of
+its thread. When the row is worked the dispatcher reads, in this order, and stops at the first that ends it:
+
+| It finds | Logged outcome | The row ends |
+|---|---|---|
+| no sender in this process | `failed` | skipped |
+| the thread, the device or the notification gone, or the notification expired | `expired` | skipped |
+| the notification superseded, or the person's level now says no | `superseded` | skipped |
+| the device has the thread open | `quiet` | skipped |
+| no sealed address for the device: the device is dropped | `gone` | skipped |
+| `404` or `410` from the service: the sealed address and the device are dropped | `gone` | skipped |
+| `201` | `delivered` | delivered |
+| `408`, `429`, `5xx`, a failed connection, or a secret store that is down | `retry` | pending again |
+| any other status, or the eighth try | `failed` | dead |
+
+A row is written for a device in two cases together. The level of the thread (its own, or the person's) must want the class of the notification. The deployment must have a sender for the
+device's channel. The id of the row is a function of the notification and the device, so the same notification told twice writes each row once.
+
+The retries are those of the table of constants. `Retry-After` wins when it is longer. A retry that would fall after the expiry is not made. The `TTL` of a push is what is left of the notification's
+life, at least one second.
 
 ## The client recipe
 
@@ -116,5 +145,5 @@ client closes its stream when the page has been hidden for 30 s, and catches up 
 
 ## What the server logs
 
-The device id, the channel, the class and the outcome of each attempt (`delivered`, `retry`, `gone`, `failed`,
-`expired`, `superseded`). Never an endpoint, a key, a token, a topic or a payload.
+Each attempt logs the device id, the channel, the class and the outcome. The outcomes are `delivered`, `retry`, `gone`, `failed`,
+`expired`, `superseded`, and `quiet` for a device that has the thread open. Never an endpoint, a key, a token, a topic or a payload.

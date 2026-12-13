@@ -97,6 +97,7 @@ macro_rules! thread_store_conformance {
             outbox_rows_keep_their_parts
             ui_catalog_event_by_digest agent_step_roundtrip thread_titled_roundtrip
             title_rows_are_unordered_and_roundtrip thread_described_roundtrip
+            notify_rows_are_enqueued_without_touching_the_thread
             thread_suggested_roundtrip
             a_fork_starts_with_the_description_it_is_given
             inbox_dedupes_by_source_and_key inbox_claims_are_leases_and_lapse
@@ -933,6 +934,9 @@ macro_rules! notification_store_conformance {
             a_taken_id_is_refused
             erasing_a_thread_erases_its_notifications
             erasing_a_person_erases_everything_of_theirs
+            presence_is_a_lease_of_a_device_on_a_thread
+            presence_is_never_of_anothers_device
+            presence_is_erased_with_its_device_thread_and_person
         );
     };
     (@cases $make:path; $($case:ident)*) => {

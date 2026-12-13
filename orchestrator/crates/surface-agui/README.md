@@ -2,9 +2,12 @@
 
 The AG-UI interaction surface. `POST /agui/agents/{agentId}` takes an AG-UI 1.0 `RunAgentInput` and
 answers a stream of AG-UI events, projected from the event log for the requester.
-`GET /agui/threads/{threadId}/connect` is the viewer's stream of a thread: replayed from the start or
-from a `Last-Event-ID` cursor, then followed across runs, until its lifetime ends it and the client
+`GET /agui/threads/{threadId}/connect` is the viewer's stream of a thread. It is replayed from the start
+or from a `Last-Event-ID` cursor, then followed across runs. Its lifetime ends it, and the client
 reopens it from its last `id:` ([ADR 0082](../../../docs/architecture/09-architecture-decisions.md)).
+The stream reads the header `X-Vymalo-Device` (a device id, [`notifications-v1.md`](../../../docs/api/notifications-v1.md)) and holds the presence of that
+device on the thread while it is open (`App::keep_present`). It ignores a device that is not the caller's, or a value that is no id. The procedure
+`connectThread` has no argument for the header yet, so it does not reach the handler through `/rpc`.
 `GET /agui/agents/{agentId}/capabilities` is
 the agent's `AgentCapabilities` document. The binding, with the mapping tables and the refusals, is
 [`docs/api/agui.md`](../../../docs/api/agui.md)

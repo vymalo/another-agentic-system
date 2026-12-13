@@ -270,11 +270,22 @@ impl NotificationStore for SqliteStore {
         let (owner, id) = (owner.as_str().to_owned(), id.0.to_string());
         let gone = self
             .call(move |conn| {
-                conn.execute(
-                    "DELETE FROM notification_devices WHERE id = ?1 AND owner = ?2",
-                    params![id, owner],
-                )
-                .map_err(store_err)
+                write(conn, |tx| {
+                    let gone = tx
+                        .execute(
+                            "DELETE FROM notification_devices WHERE id = ?1 AND owner = ?2",
+                            params![id, owner],
+                        )
+                        .map_err(store_err)?;
+                    if gone > 0 {
+                        tx.execute(
+                            "DELETE FROM notification_presence WHERE device = ?1 AND owner = ?2",
+                            params![id, owner],
+                        )
+                        .map_err(store_err)?;
+                    }
+                    Ok(gone)
+                })
             })
             .await
             .map_err(port_err)?;
@@ -567,6 +578,106 @@ impl NotificationStore for SqliteStore {
         row.map(notification_of).transpose()
     }
 
+    async fn renew_presence(
+        &self,
+        owner: &UserId,
+        device: DeviceId,
+        thread: ThreadId,
+        until: Timestamp,
+        now: Timestamp,
+    ) -> Result<(), NotificationStoreError> {
+        let (owner, device, thread) = (
+            owner.as_str().to_owned(),
+            device.0.to_string(),
+            thread.0.to_string(),
+        );
+        let (until, now) = (
+            to_db(until).map_err(port_err)?,
+            to_db(now).map_err(port_err)?,
+        );
+        let renewed = self
+            .call(move |conn| {
+                write(conn, |tx| -> Result<bool, StoreError> {
+                    if read_device(tx, &owner, &device)?.is_none() {
+                        return Ok(false);
+                    }
+                    tx.execute(
+                        "DELETE FROM notification_presence WHERE owner = ?1 AND lapses_at <= ?2",
+                        params![owner, now],
+                    )
+                    .map_err(store_err)?;
+                    tx.execute(
+                        "INSERT INTO notification_presence (owner, device, thread, lapses_at) \
+                         VALUES (?1, ?2, ?3, ?4) \
+                         ON CONFLICT (device, thread) DO UPDATE SET lapses_at = excluded.lapses_at",
+                        params![owner, device, thread, until],
+                    )
+                    .map_err(store_err)?;
+                    Ok(true)
+                })
+            })
+            .await
+            .map_err(port_err)?;
+        if renewed {
+            Ok(())
+        } else {
+            Err(NotificationStoreError::NotFound)
+        }
+    }
+
+    async fn clear_presence(
+        &self,
+        owner: &UserId,
+        device: DeviceId,
+        thread: ThreadId,
+    ) -> Result<(), NotificationStoreError> {
+        let (owner, device, thread) = (
+            owner.as_str().to_owned(),
+            device.0.to_string(),
+            thread.0.to_string(),
+        );
+        self.call(move |conn| {
+            conn.execute(
+                "DELETE FROM notification_presence \
+                 WHERE owner = ?1 AND device = ?2 AND thread = ?3",
+                params![owner, device, thread],
+            )
+            .map(|_| ())
+            .map_err(store_err)
+        })
+        .await
+        .map_err(port_err)
+    }
+
+    async fn is_present(
+        &self,
+        owner: &UserId,
+        device: DeviceId,
+        thread: ThreadId,
+        now: Timestamp,
+    ) -> Result<bool, NotificationStoreError> {
+        let (owner, device, thread) = (
+            owner.as_str().to_owned(),
+            device.0.to_string(),
+            thread.0.to_string(),
+        );
+        let now = to_db(now).map_err(port_err)?;
+        let held: Option<i64> = self
+            .call(move |conn| {
+                conn.query_row(
+                    "SELECT 1 FROM notification_presence \
+                     WHERE owner = ?1 AND device = ?2 AND thread = ?3 AND lapses_at > ?4",
+                    params![owner, device, thread, now],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(store_err)
+            })
+            .await
+            .map_err(port_err)?;
+        Ok(held.is_some())
+    }
+
     async fn erase_thread_notifications(
         &self,
         owner: &UserId,
@@ -578,6 +689,7 @@ impl NotificationStore for SqliteStore {
                 for sql in [
                     "DELETE FROM notifications WHERE owner = ?1 AND thread = ?2",
                     "DELETE FROM notification_thread_levels WHERE owner = ?1 AND thread = ?2",
+                    "DELETE FROM notification_presence WHERE owner = ?1 AND thread = ?2",
                 ] {
                     tx.execute(sql, params![owner, thread]).map_err(store_err)?;
                 }
@@ -599,6 +711,7 @@ impl NotificationStore for SqliteStore {
                     "DELETE FROM notifications WHERE owner = ?1",
                     "DELETE FROM notification_thread_levels WHERE owner = ?1",
                     "DELETE FROM notification_settings WHERE owner = ?1",
+                    "DELETE FROM notification_presence WHERE owner = ?1",
                     "DELETE FROM notification_devices WHERE owner = ?1",
                 ] {
                     tx.execute(sql, [&owner]).map_err(store_err)?;

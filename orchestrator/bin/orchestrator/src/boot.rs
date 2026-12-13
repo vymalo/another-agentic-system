@@ -675,7 +675,8 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     )
     .await?;
     // The devices a person may register for push (ADR 0077): built only when `push` is configured, and only by
-    // a process that serves routes. A worker builds nothing for them.
+    // a process that serves routes (the devices, the presence of a stream) or runs workers (the dispatcher that
+    // sends).
     #[cfg(feature = "push-webpush")]
     let devices = crate::push::build_for_role(
         cfg.role,

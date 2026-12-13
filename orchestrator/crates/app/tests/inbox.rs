@@ -1111,6 +1111,8 @@ impl ThreadStore for RacyStore {
         complete_outbox(lease: &orch_ports::Lease, outcome: orch_ports::OutboxFinal, now: Timestamp)
             -> Result<bool, StoreError>;
         requeue_as_delegate(lease: &orch_ports::Lease, now: Timestamp) -> Result<bool, StoreError>;
+        enqueue_outbox(thread: ThreadId, rows: Vec<orch_ports::NewOutbox>, now: Timestamp)
+            -> Result<u32, StoreError>;
         skip_unsent_delegates(thread: ThreadId, now: Timestamp) -> Result<u32, StoreError>;
         release_leases(owner: &str, now: Timestamp) -> Result<u32, StoreError>;
         outbox_stats(now: Timestamp) -> Result<orch_ports::OutboxStats, StoreError>;
@@ -1287,6 +1289,24 @@ impl orch_ports::NotificationStore for RacyStore {
             id: orch_ports::NotificationId,
             now: Timestamp
         ) -> Result<Option<orch_ports::Notification>, orch_ports::NotificationStoreError>;
+        renew_presence(
+            owner: &orch_core::UserId,
+            device: orch_ports::DeviceId,
+            thread: ThreadId,
+            until: Timestamp,
+            now: Timestamp
+        ) -> Result<(), orch_ports::NotificationStoreError>;
+        clear_presence(
+            owner: &orch_core::UserId,
+            device: orch_ports::DeviceId,
+            thread: ThreadId
+        ) -> Result<(), orch_ports::NotificationStoreError>;
+        is_present(
+            owner: &orch_core::UserId,
+            device: orch_ports::DeviceId,
+            thread: ThreadId,
+            now: Timestamp
+        ) -> Result<bool, orch_ports::NotificationStoreError>;
         erase_thread_notifications(owner: &orch_core::UserId, thread: ThreadId)
             -> Result<(), orch_ports::NotificationStoreError>;
         erase_owner_notifications(owner: &orch_core::UserId)

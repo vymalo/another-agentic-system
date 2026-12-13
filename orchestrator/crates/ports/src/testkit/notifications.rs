@@ -883,6 +883,118 @@ pub async fn erasing_a_person_erases_everything_of_theirs<S: NotificationStore>(
     .await;
 }
 
+/// A presence is a lease of one device on one thread: held until `until`, moved by asking again,
+/// ended by `clear_presence`, and no other device's and no other thread's.
+pub async fn presence_is_a_lease_of_a_device_on_a_thread<S: NotificationStore>(store: S) {
+    within(async {
+        let a = owner();
+        let (t, other_thread) = (thread(), thread());
+        let device = register(&store, &a, 1).await;
+        let other_device = register(&store, &a, 2).await;
+        assert!(
+            !store.is_present(&a, device, t, at(0)).await.expect("read"),
+            "no lease, no presence"
+        );
+        store
+            .renew_presence(&a, device, t, at(45), at(0))
+            .await
+            .expect("renew");
+        assert!(store.is_present(&a, device, t, at(0)).await.expect("read"));
+        assert!(store.is_present(&a, device, t, at(44)).await.expect("read"));
+        assert!(
+            !store.is_present(&a, device, t, at(45)).await.expect("read"),
+            "the lease is over at its `until`"
+        );
+        assert!(!store.is_present(&a, device, t, at(90)).await.expect("read"));
+        // each device is judged on its own, and each thread
+        assert!(
+            !store
+                .is_present(&a, other_device, t, at(10))
+                .await
+                .expect("read")
+        );
+        assert!(
+            !store
+                .is_present(&a, device, other_thread, at(10))
+                .await
+                .expect("read")
+        );
+        // asking again moves the lease
+        store
+            .renew_presence(&a, device, t, at(65), at(20))
+            .await
+            .expect("renew");
+        assert!(store.is_present(&a, device, t, at(60)).await.expect("read"));
+        assert!(!store.is_present(&a, device, t, at(65)).await.expect("read"));
+        // the stream closed
+        store.clear_presence(&a, device, t).await.expect("clear");
+        assert!(!store.is_present(&a, device, t, at(21)).await.expect("read"));
+        store
+            .clear_presence(&a, device, t)
+            .await
+            .expect("clearing again is nothing");
+    })
+    .await;
+}
+
+/// A device that is not the person's is not a presence: the renewal is `NotFound` and writes
+/// nothing, and nobody reads another person's presence.
+pub async fn presence_is_never_of_anothers_device<S: NotificationStore>(store: S) {
+    within(async {
+        let (a, b) = (owner(), owner());
+        let t = thread();
+        let mine = register(&store, &a, 1).await;
+        let strangers = DeviceId(Uuid::now_v7());
+        for device in [mine, strangers] {
+            let renewed = store.renew_presence(&b, device, t, at(45), at(0)).await;
+            assert!(
+                matches!(renewed, Err(NotificationStoreError::NotFound)),
+                "{renewed:?}"
+            );
+        }
+        assert!(!store.is_present(&b, mine, t, at(1)).await.expect("read"));
+        assert!(!store.is_present(&a, mine, t, at(1)).await.expect("read"));
+        // b's clearing is nothing, and does not end a's lease
+        store
+            .renew_presence(&a, mine, t, at(45), at(0))
+            .await
+            .expect("renew");
+        store.clear_presence(&b, mine, t).await.expect("clear");
+        assert!(store.is_present(&a, mine, t, at(1)).await.expect("read"));
+        assert!(!store.is_present(&b, mine, t, at(1)).await.expect("read"));
+    })
+    .await;
+}
+
+/// A presence goes with its device, its thread and its person, and only with them.
+pub async fn presence_is_erased_with_its_device_thread_and_person<S: NotificationStore>(store: S) {
+    within(async {
+        let a = owner();
+        let (t1, t2) = (thread(), thread());
+        let (d1, d2) = (register(&store, &a, 1).await, register(&store, &a, 2).await);
+        for (device, thread) in [(d1, t1), (d1, t2), (d2, t1), (d2, t2)] {
+            store
+                .renew_presence(&a, device, thread, at(1_000), at(0))
+                .await
+                .expect("renew");
+        }
+        store.remove_device(&a, d1).await.expect("remove");
+        for thread in [t1, t2] {
+            assert!(!store.is_present(&a, d1, thread, at(1)).await.expect("read"));
+            assert!(store.is_present(&a, d2, thread, at(1)).await.expect("read"));
+        }
+        store
+            .erase_thread_notifications(&a, t1)
+            .await
+            .expect("erase");
+        assert!(!store.is_present(&a, d2, t1, at(1)).await.expect("read"));
+        assert!(store.is_present(&a, d2, t2, at(1)).await.expect("read"));
+        store.erase_owner_notifications(&a).await.expect("erase");
+        assert!(!store.is_present(&a, d2, t2, at(1)).await.expect("read"));
+    })
+    .await;
+}
+
 // ---- PushSender -----------------------------------------------------------------------------
 
 /// What a mock push service does with the pushes to an address.

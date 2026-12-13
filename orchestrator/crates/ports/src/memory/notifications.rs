@@ -54,6 +54,8 @@ struct State {
     settings: HashMap<UserId, NotificationSettings>,
     levels: HashMap<(UserId, ThreadId), ThreadLevel>,
     notifications: Vec<NotificationRow>,
+    /// `(owner, device, thread)` and the instant its lease lapses.
+    presence: HashMap<(UserId, DeviceId, ThreadId), Timestamp>,
     down: bool,
 }
 
@@ -201,6 +203,9 @@ impl NotificationStore for MemoryNotificationStore {
             if state.devices.len() == before {
                 return Err(NotificationStoreError::NotFound);
             }
+            state
+                .presence
+                .retain(|(o, d, _), _| !(o == owner && *d == id));
             Ok(())
         })
     }
@@ -371,6 +376,59 @@ impl NotificationStore for MemoryNotificationStore {
         })
     }
 
+    async fn renew_presence(
+        &self,
+        owner: &UserId,
+        device: DeviceId,
+        thread: ThreadId,
+        until: Timestamp,
+        now: Timestamp,
+    ) -> Result<(), NotificationStoreError> {
+        self.run(|state| {
+            if !state
+                .devices
+                .iter()
+                .any(|d| d.id == device && &d.owner == owner)
+            {
+                return Err(NotificationStoreError::NotFound);
+            }
+            state
+                .presence
+                .retain(|(o, _, _), lapses| !(o == owner && *lapses <= now));
+            state
+                .presence
+                .insert((owner.clone(), device, thread), until);
+            Ok(())
+        })
+    }
+
+    async fn clear_presence(
+        &self,
+        owner: &UserId,
+        device: DeviceId,
+        thread: ThreadId,
+    ) -> Result<(), NotificationStoreError> {
+        self.run(|state| {
+            state.presence.remove(&(owner.clone(), device, thread));
+            Ok(())
+        })
+    }
+
+    async fn is_present(
+        &self,
+        owner: &UserId,
+        device: DeviceId,
+        thread: ThreadId,
+        now: Timestamp,
+    ) -> Result<bool, NotificationStoreError> {
+        self.run(|state| {
+            Ok(state
+                .presence
+                .get(&(owner.clone(), device, thread))
+                .is_some_and(|until| *until > now))
+        })
+    }
+
     async fn erase_thread_notifications(
         &self,
         owner: &UserId,
@@ -381,6 +439,9 @@ impl NotificationStore for MemoryNotificationStore {
                 .notifications
                 .retain(|n| !(&n.owner == owner && n.seen.thread == thread));
             state.levels.remove(&(owner.clone(), thread));
+            state
+                .presence
+                .retain(|(o, _, t), _| !(o == owner && *t == thread));
             Ok(())
         })
     }
@@ -391,6 +452,7 @@ impl NotificationStore for MemoryNotificationStore {
     ) -> Result<(), NotificationStoreError> {
         self.run(|state| {
             state.devices.retain(|d| &d.owner != owner);
+            state.presence.retain(|(o, _, _), _| o != owner);
             state.settings.remove(owner);
             state.levels.retain(|(o, _), _| o != owner);
             state.notifications.retain(|n| &n.owner != owner);
@@ -582,6 +644,42 @@ impl NotificationStore for super::MemoryStore {
         now: Timestamp,
     ) -> Result<Option<Notification>, NotificationStoreError> {
         self.notifications.get_notification(owner, id, now).await
+    }
+
+    async fn renew_presence(
+        &self,
+        owner: &UserId,
+        device: DeviceId,
+        thread: ThreadId,
+        until: Timestamp,
+        now: Timestamp,
+    ) -> Result<(), NotificationStoreError> {
+        self.notifications
+            .renew_presence(owner, device, thread, until, now)
+            .await
+    }
+
+    async fn clear_presence(
+        &self,
+        owner: &UserId,
+        device: DeviceId,
+        thread: ThreadId,
+    ) -> Result<(), NotificationStoreError> {
+        self.notifications
+            .clear_presence(owner, device, thread)
+            .await
+    }
+
+    async fn is_present(
+        &self,
+        owner: &UserId,
+        device: DeviceId,
+        thread: ThreadId,
+        now: Timestamp,
+    ) -> Result<bool, NotificationStoreError> {
+        self.notifications
+            .is_present(owner, device, thread, now)
+            .await
     }
 
     async fn erase_thread_notifications(

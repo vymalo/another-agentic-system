@@ -359,3 +359,69 @@ async fn migration_0059_drops_the_plaintext_address_of_a_database_at_the_previou
         .unwrap();
     assert_eq!(store.list_devices(&alice).await.unwrap().len(), 1);
 }
+
+/// Migration 0063 on a database that has run 0001 to 0062: the presence table is not there, `migrate()`
+/// applies 0063 next, the outbox takes the kind `notify` and refuses a kind it does not know, and the
+/// store keeps a lease.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn migration_0063_adds_the_presence_table_and_the_notify_kind() {
+    let db = TestDb::new().await.expect("ORCH_TEST_DATABASE_URL");
+    let pool = db.pool("orch-test-upgrade-presence", 4).await;
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("orch-migrations-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    for entry in std::fs::read_dir(&source).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if name.as_str() < "0063" {
+            std::fs::copy(&path, dir.join(&name)).unwrap();
+        }
+    }
+    history::migrate_dir(&pool, &dir).await;
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    assert!(
+        query("SELECT 1 FROM notification_presence")
+            .execute(&pool)
+            .await
+            .is_err(),
+        "the table exists before its migration"
+    );
+    let store = PgStore::from_pool(pool.clone());
+    store.migrate().await.unwrap();
+    let applied: Vec<(i64,)> = query_as("SELECT version FROM _sqlx_migrations ORDER BY version")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(applied.last().map(|(v,)| *v), Some(63));
+
+    let kinds: (String,) = query_as(
+        "SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c \
+         JOIN pg_class t ON t.oid = c.conrelid \
+         WHERE t.relname = 'outbox' AND c.conname = 'outbox_kind_check' \
+           AND t.relnamespace = current_schema()::regnamespace",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(kinds.0.contains("'notify'"), "{}", kinds.0);
+
+    let alice = owner();
+    let registered = store
+        .register_device(&alice, device("presence"), at())
+        .await
+        .unwrap();
+    let thread = ThreadId(Uuid::now_v7());
+    let until = at() + std::time::Duration::from_secs(45);
+    store
+        .renew_presence(&alice, registered.device.id, thread, until, at())
+        .await
+        .unwrap();
+    assert!(
+        store
+            .is_present(&alice, registered.device.id, thread, at())
+            .await
+            .unwrap()
+    );
+}

@@ -159,7 +159,9 @@ These sections of it are not on this page:
 
 `AppConfig.links` (`LinkSettings`) holds the flow that links a person's accounts (ADR 0064, slice 3) behind the object-safe `LinkFlows`, which every `LinkFlow` is. `App::my_links` lists the caller's own links and says `available: false` for a deployment that links nothing. `App::start_link` needs `account.link` and is refused before the flow is asked. `App::complete_link` and `App::unlink` need no permission: what a person linked, they can always remove. A refusal of the flow is `AppError::Link`, class unchanged. The tests are in `tests/links.rs`, over a double of the flow.
 
-`AppConfig.devices` (`DeviceSettings`) holds what push devices need (ADR 0077, slice N3b). That is the object-safe `AddressVault` (every `SecretStore` is one, as `SealedByStore`), the key of the address digests and what the web is told (`NotificationsPublic`). `App::register_device`, `App::my_devices` and `App::remove_device` need `thread.read`. A registration judges the endpoint with the egress guard and makes the keyed digest (`address_digest`). It writes the device row, then seals the address under `device:<id>`. When the seal fails, the row is taken back. A removal erases the sealed address first. Erasing an account erases the sealed addresses before the rows. The notification store never sees an address. A refusal is `AppError::Device` (`DeviceRefusal`). The tests are in `tests/devices.rs` and `tests/account.rs`.
+## Push devices and notifications (ADR 0077)
+
+`AppConfig.devices` (`DeviceSettings`), the device procedures, presence and the notify dispatcher: [the devices page](devices.md) has them.
 
 ## A person's own cloud agents (ADR 0131)
 

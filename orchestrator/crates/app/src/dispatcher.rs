@@ -36,6 +36,7 @@ mod ask;
 mod description;
 mod files;
 mod live;
+mod notify;
 mod parts;
 mod sessions;
 mod suggestions;
@@ -591,6 +592,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             OutboxKind::Description => Box::pin(self.description(row)).await,
             OutboxKind::Suggestions => Box::pin(self.suggestions(row)).await,
             OutboxKind::Ask => Box::pin(self.ask(row)).await,
+            OutboxKind::Notify => Box::pin(self.notify_push(row)).await,
         }
     }
 
@@ -763,7 +765,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             | OutboxPayload::Title { .. }
             | OutboxPayload::Description { .. }
             | OutboxPayload::Suggestions { .. }
-            | OutboxPayload::Ask { .. } => self.give_up(row, reason, operator, false).await,
+            | OutboxPayload::Ask { .. }
+            | OutboxPayload::Notify { .. } => self.give_up(row, reason, operator, false).await,
         }
     }
 
@@ -1246,7 +1249,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             | OutboxPayload::Title { .. }
             | OutboxPayload::Description { .. }
             | OutboxPayload::Suggestions { .. }
-            | OutboxPayload::Ask { .. } => {
+            | OutboxPayload::Ask { .. }
+            | OutboxPayload::Notify { .. } => {
                 return self
                     .finish(
                         &row,

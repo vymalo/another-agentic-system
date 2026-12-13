@@ -4145,6 +4145,69 @@ pub async fn title_rows_are_unordered_and_roundtrip<S: ThreadStore>(store: S) {
     );
 }
 
+/// A `notify` row (one push of one notification to one device, ADR 0077) gets in without an event,
+/// leaves the thread as it is, is unordered like a title, reads back as written, is idempotent by
+/// id, and is refused for a thread that is not there.
+pub async fn notify_rows_are_enqueued_without_touching_the_thread<S: ThreadStore>(store: S) {
+    seed(&store, &alice(), 1).await;
+    // the delegation is in flight: a notify row waits for nothing
+    assert_eq!(claim(&store, "a", t0()).await.len(), 1);
+    let before = store.get_thread(None, thread_id(1)).await.unwrap().unwrap();
+    let row = |n: u128, notification: u128, device: u128| NewOutbox {
+        id: outbox_id(n),
+        payload: OutboxPayload::Notify {
+            notification: Uuid::from_u128(notification),
+            device: Uuid::from_u128(device),
+        },
+    };
+    let written = store
+        .enqueue_outbox(thread_id(1), vec![row(201, 1, 11), row(202, 1, 12)], t0())
+        .await
+        .unwrap();
+    assert_eq!(written, 2);
+    let after = store.get_thread(None, thread_id(1)).await.unwrap().unwrap();
+    assert_eq!(after.version, before.version, "no version bump");
+    assert_eq!(after.last_seq, before.last_seq, "no event");
+    assert_eq!(after.updated_at, before.updated_at, "no touch");
+    let stored = store.get_outbox(outbox_id(201)).await.unwrap().unwrap();
+    assert_eq!(stored.kind, OutboxKind::Notify);
+    assert_eq!(stored.thread_id, thread_id(1));
+    assert_eq!(
+        stored.payload,
+        OutboxPayload::Notify {
+            notification: Uuid::from_u128(1),
+            device: Uuid::from_u128(11),
+        }
+    );
+    // the same ids again are no new rows; a new id is one
+    let written = store
+        .enqueue_outbox(thread_id(1), vec![row(201, 1, 11), row(203, 2, 11)], t0())
+        .await
+        .unwrap();
+    assert_eq!(written, 1);
+    let got = claim(&store, "n", t0()).await;
+    let mut ids: Vec<_> = got.iter().map(|r| r.id).collect();
+    ids.sort();
+    assert_eq!(
+        ids,
+        vec![outbox_id(201), outbox_id(202), outbox_id(203)],
+        "unordered: claimable beside the delegation in flight, and beside each other"
+    );
+    // and it ends like any row
+    assert!(
+        store
+            .complete_outbox(&lease(201, "n", 1), OutboxFinal::Delivered, t0())
+            .await
+            .unwrap()
+    );
+    // a thread that is not there is refused and writes nothing
+    let refused = store
+        .enqueue_outbox(thread_id(99), vec![row(204, 3, 11)], t0())
+        .await;
+    assert!(matches!(refused, Err(StoreError::NotFound)), "{refused:?}");
+    assert!(store.get_outbox(outbox_id(204)).await.unwrap().is_none());
+}
+
 /// A rename is one transaction: the `thread_titled` event, the thread's title and the ledger that
 /// remembers whose it is. A commit that does not set a title leaves it; one that is refused (a
 /// stale version, a replayed key, a stale claim) writes none.

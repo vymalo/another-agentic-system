@@ -47,8 +47,9 @@ pub use app::{
     MIN_PSEUDONYM_KEY_BYTES,
 };
 pub use app::{
-    AddressVault, DeviceRefusal, DeviceRegistration, DeviceSettings, DeviceSubscription,
-    NotificationsPublic, SealedByStore, VaultError, address_digest,
+    AddressVault, Delivering, DeviceRefusal, DeviceRegistration, DeviceSettings,
+    DeviceSubscription, NotificationsPublic, PushDelivery, SealedByStore, VaultError,
+    address_digest,
 };
 pub use app::{
     AttachmentRefusal, LinkFlows, LinkSettings, LinkView, MyLinks, PersonFile, StoredAttachment,
@@ -61,6 +62,7 @@ pub use app::{
     UploadSettings, UploadSettingsError, UploadSlot, UsageBreakdownView, UsageDrop, UsageSettings,
     UsageStats,
 };
+pub use app::{PresenceGuard, Told, notify_row_id};
 pub use asks::{AskCall, AskHandle};
 pub use catalog::{CatalogSchemaError, THREAD_UI_CATALOG_KEY, check_catalog_schemas};
 pub use cloud_agents::{

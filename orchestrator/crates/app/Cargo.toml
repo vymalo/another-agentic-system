@@ -37,6 +37,8 @@ secrecy.workspace = true
 
 [dev-dependencies]
 orch-ports = { workspace = true, features = ["testkit"] }
+# The payload of a push as the Web Push sender makes it: what a test of the dispatcher reads the wire from.
+orch-push-webpush.workspace = true
 proptest.workspace = true
 # Paused time, for the timing of the live relay.
 tokio = { workspace = true, features = ["test-util"] }
