@@ -47,6 +47,8 @@ type Schemas = {
   AccountErased: Absent<M.AccountErased>;
   HandoffAnswer: Absent<M.HandoffAnswer>;
   HandoffDecided: Absent<M.HandoffDecided>;
+  CheckpointAnswer: Absent<M.CheckpointAnswer>;
+  CheckpointDecided: Absent<M.CheckpointDecided>;
   AccountLinkView: Absent<M.AccountLinkView>;
   DeviceView: Absent<M.DeviceView>;
   MyDevices: Absent<M.MyDevices>;

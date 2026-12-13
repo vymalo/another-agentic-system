@@ -969,6 +969,8 @@ fn extra_routes<P: orch_ports::Ports>(
         }
         // `ask_agent`, as the binary mounts it
         config = config.with_provider(orch_surface_thread_tools::AskTools::new(Arc::clone(app)));
+        // `checkpoint`, as the binary mounts it
+        config = config.with_provider(orch_surface_thread_tools::TeamTools::new(Arc::clone(app)));
         // `request_upload` (ADR 0058), when the deployment offers uploads
         if app.upload_settings().is_some() {
             config =

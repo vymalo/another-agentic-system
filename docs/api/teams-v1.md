@@ -73,7 +73,7 @@ A `revision` is a number of one sequence, **never given twice**, a delete includ
 
 ## The log and the bindings of a team thread
 
-A team thread's log holds ten event kinds: `team_formed`, `team_member_added`, `team_member_removed`, `turn_started`, `turn_finished`, `handoff_proposed`, `handoff_decided`, `fan_in`, `team_capped` and `team_checkpoint`. The `data` of each is the fields of the core's `TeamEvent` variant of the same meaning, in camelCase and without its tag. `team_formed` holds the lead and the members, a copy of the preset's, and may hold `maxHandoffs` and `handoffApproval`. Without them a replay uses the default cap and `ask`. It never holds the checkpoint rules. `handoff_proposed` also holds the hand-off's `proposal` number and the member's `note`, and `handoff_decided` is what a person's answer writes ([Answering a hand-off](#answering-a-hand-off)). A fanned-out member's `turn_finished` may also hold its `result` (at most 16 KiB, ending in `…` when cut) and the `handoff` it asked for, `{to, note}`. Every kind is the owner's alone: a reader of a shared thread sees them inert.
+A team thread's log holds ten event kinds: `team_formed`, `team_member_added`, `team_member_removed`, `turn_started`, `turn_finished`, `handoff_proposed`, `handoff_decided`, `fan_in`, `team_capped` and `team_checkpoint`. The `data` of each is the fields of the core's `TeamEvent` variant of the same meaning, in camelCase and without its tag. `team_formed` holds the lead and the members, a copy of the preset's, and may hold `maxHandoffs`, `handoffApproval` and the checkpoint rules `checkpoints`. Without them a replay uses the default cap, `ask` and no rule. `handoff_proposed` also holds the hand-off's `proposal` number and the member's `note`, and `handoff_decided` is what a person's answer writes ([Answering a hand-off](#answering-a-hand-off)). A fanned-out member's `turn_finished` may also hold its `result` (at most 16 KiB, ending in `…` when cut) and the `handoff` it asked for, `{to, note}`. `team_checkpoint` is a checkpoint (`member`, `reason`, `checkpoint`) or, with a `decision`, the person's answer to one ([Checkpoints](team-checkpoints-v1.md)). Every kind is the owner's alone: a reader of a shared thread sees them inert.
 
 The store keeps one A2A binding per member of a thread. It names the agent, the context, the task and the task state. The context is the one the agent assigned, adopted once. Two members of a thread never hold one context.
 
@@ -110,6 +110,10 @@ A decision that sends the hand-off on also starts the members' turns ([Routing](
 ## Writing, timing and routing a hand-off
 
 Writing, timing and routing a hand-off have their own page: [Hand-offs of a team](team-handoffs-v1.md).
+
+## Checkpoints
+
+A member, or the preset's rule "pause after", can stop the team for the person. The `checkpoint` tool, the procedure `decideCheckpoint(threadId, checkpoint, body)` and the order of the checks have their own page: [Checkpoints of a team](team-checkpoints-v1.md).
 
 ## The push
 

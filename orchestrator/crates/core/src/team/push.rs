@@ -551,7 +551,7 @@ pub fn live_state(ledger: &TeamLedger) -> String {
             let to: Vec<String> = to.iter().map(|n| format!("@{n}")).collect();
             out.push_str(&format!(" Waiting: @{from} hands off to {}.", to.join(" ")));
         }
-        Some(Pending::Checkpoint { member, reason }) => {
+        Some(Pending::Checkpoint { member, reason, .. }) => {
             out.push_str(&format!(
                 " Waiting: @{member} asked for a checkpoint: {}",
                 one_line(reason)

@@ -49,17 +49,17 @@ use orch_agui_proto::{
 use orch_core::{
     Actor, ActorType, AgentMessageData, AgentReasoningData, AgentStatus, AgentStatusData,
     AgentStepData, AgentTarget, AnswerVia, ArtifactData, AskFinishedData, AskOutcome,
-    AskStartedData, Caller, CheckResult, CheckSource, CheckStatus, ChildSessionCloseAskedData,
-    ChildSessionClosedData, ChildSessionOpenedData, ChildSessionReportedData,
-    ChildSessionStartAskedData, ChildSessionStartEndedData, ChildSessionStateData, CiReport,
-    Delivery, ErrorData, Event, EventBody, ForkedFrom, GatePolicy, HandoffDecidedData,
-    HandoffDecision, HandoffProposedData, JobStartedData, JobView, MAX_SURFACE_BYTES,
-    MessagePurpose, ModelUsageData, ModelUsageTotalData, Preview, QuestionsSet, Recognised,
-    ReworkData, SessionBy, SessionOutcome, SessionState, StartOutcomeKind, StepKind, StepPhase,
-    SurfaceOp, ThreadDescribedData, ThreadForkedData, ThreadId, ThreadState, ThreadSuggestedData,
-    ThreadTitledData, ToolApprovalAsked, ToolsData, TrustedRequestData, UiActionData,
-    UiCatalogLedger, UiSurfaceData, UiVersion, UserId, UserMessageData, recognise_artifact,
-    serialized_len, text_set,
+    AskStartedData, Caller, CheckResult, CheckSource, CheckStatus, CheckpointDecision,
+    ChildSessionCloseAskedData, ChildSessionClosedData, ChildSessionOpenedData,
+    ChildSessionReportedData, ChildSessionStartAskedData, ChildSessionStartEndedData,
+    ChildSessionStateData, CiReport, Delivery, ErrorData, Event, EventBody, ForkedFrom, GatePolicy,
+    HandoffDecidedData, HandoffDecision, HandoffProposedData, JobStartedData, JobView,
+    MAX_SURFACE_BYTES, MessagePurpose, ModelUsageData, ModelUsageTotalData, Preview, QuestionsSet,
+    Recognised, ReworkData, SessionBy, SessionOutcome, SessionState, StartOutcomeKind, StepKind,
+    StepPhase, SurfaceOp, TeamCheckpointData, ThreadDescribedData, ThreadForkedData, ThreadId,
+    ThreadState, ThreadSuggestedData, ThreadTitledData, ToolApprovalAsked, ToolsData,
+    TrustedRequestData, UiActionData, UiCatalogLedger, UiSurfaceData, UiVersion, UserId,
+    UserMessageData, recognise_artifact, serialized_len, text_set,
 };
 use serde_json::{Value, json};
 
@@ -69,14 +69,14 @@ use crate::translate::{KnownThread, SurfaceDialect, ThreadView};
 use crate::usage::{UsageFold, ask_number};
 use crate::vocab::{
     A2UI_OPERATIONS_KEY, ACTIVITY_A2UI_SURFACE, ACTIVITY_ACTION, ACTIVITY_ARTIFACT, ACTIVITY_ASK,
-    ACTIVITY_CHECK, ACTIVITY_CI, ACTIVITY_ERROR, ACTIVITY_FORK, ACTIVITY_HANDOFF, ACTIVITY_JOB,
-    ACTIVITY_REWORK, ACTIVITY_SESSION, ACTIVITY_SESSION_START, ACTIVITY_STATUS, ACTIVITY_STEP,
-    ACTIVITY_SUGGESTIONS, ACTIVITY_TOOLS, ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY,
-    CODE_AGENT_FAILED, CODE_ASK_FAILED, CODE_ASK_TIMED_OUT, CODE_CHECKS_FAILED,
-    CODE_DELIVERY_FAILED, CODE_SESSION_FAILED, CODE_STEP_FAILED, CODE_VERIFIER_FAILED,
-    CUSTOM_APPROVAL, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL, INTERRUPT_HANDOFF, SESSION_KEY, WHEN_KEY,
-    actor_metadata, message_metadata, problem_metadata, questions_metadata, response_schema,
-    status_content, user_message_metadata,
+    ACTIVITY_CHECK, ACTIVITY_CHECKPOINT, ACTIVITY_CI, ACTIVITY_ERROR, ACTIVITY_FORK,
+    ACTIVITY_HANDOFF, ACTIVITY_JOB, ACTIVITY_REWORK, ACTIVITY_SESSION, ACTIVITY_SESSION_START,
+    ACTIVITY_STATUS, ACTIVITY_STEP, ACTIVITY_SUGGESTIONS, ACTIVITY_TOOLS, ACTIVITY_TRUSTED_REQUEST,
+    AT_KEY, CHILD_THREAD_KEY, CODE_AGENT_FAILED, CODE_ASK_FAILED, CODE_ASK_TIMED_OUT,
+    CODE_CHECKS_FAILED, CODE_DELIVERY_FAILED, CODE_SESSION_FAILED, CODE_STEP_FAILED,
+    CODE_VERIFIER_FAILED, CUSTOM_APPROVAL, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL, INTERRUPT_CHECKPOINT,
+    INTERRUPT_HANDOFF, SESSION_KEY, WHEN_KEY, actor_metadata, message_metadata, problem_metadata,
+    questions_metadata, response_schema, status_content, user_message_metadata,
 };
 
 /// Characters of a commit hash a card shows (`shortSha`).
@@ -253,6 +253,14 @@ struct OpenHandoff {
     note: Option<String>,
     auto_after: Option<u32>,
     expires_after: Option<u32>,
+}
+
+/// A checkpoint that waits for the person (ADR 0074 decision 11): its card's fields.
+#[derive(Debug, Clone)]
+struct OpenCheckpoint {
+    checkpoint: u32,
+    member: String,
+    reason: String,
 }
 
 /// A wait for the user that no run has answered yet.
@@ -455,6 +463,11 @@ pub struct Projector {
     /// How many `handoff_proposed` events the log has had: the number of a proposal written
     /// before numbers.
     handoffs_seen: u32,
+    /// The checkpoint that waits for the person (ADR 0074): what its card said last, so the answer
+    /// says it again as the same card.
+    checkpoint: Option<OpenCheckpoint>,
+    /// How many checkpoints the log has had: the number of one written before numbers.
+    checkpoints_seen: u32,
     /// The set an agent asked and no status has made an interrupt of yet (`questions_asked`,
     /// ADR 0129): it comes before the `input_required` status of the same message.
     asked: Option<QuestionsSet>,
@@ -646,6 +659,8 @@ impl Projector {
             trusted_cards: BTreeSet::new(),
             handoff: None,
             handoffs_seen: 0,
+            checkpoint: None,
+            checkpoints_seen: 0,
             asked: None,
             catalog: UiCatalogLedger::default(),
             job_number: 1,
@@ -894,20 +909,24 @@ impl Projector {
             // The answer is not projected in this slice: no producer writes one yet, and the frames
             // it will say come with the one that does.
             EventBody::ToolApprovalAnswered(_) => self.pending_error = pending_error,
-            // A hand-off is a card and an interrupt (ADR 0074, `vymalo.handoff`). The rest of a
-            // team's log is not projected yet: its frames (`vymalo.team`, `vymalo.checkpoint`) come
-            // with slice T8, and each kind is named here so that a kind added later cannot pass in
-            // silence. The error before it still explains the `thread_state` that follows.
+            // A hand-off and a checkpoint are each a card and an interrupt (ADR 0074,
+            // `vymalo.handoff`, `vymalo.checkpoint`). The rest of a team's log is not projected
+            // yet: its frame (`vymalo.team`) comes with slice T8, and each kind is named here so
+            // that a kind added later cannot pass in silence. The error before it still explains
+            // the `thread_state` that follows.
             EventBody::HandoffProposed(d) => self.on_handoff_proposed(event, d, &mut out),
             EventBody::HandoffDecided(d) => self.on_handoff_decided(event, d, &mut out),
+            EventBody::TeamCheckpoint(d) if d.decision.is_none() => {
+                self.on_checkpoint_asked(event, d, &mut out);
+            }
+            EventBody::TeamCheckpoint(d) => self.on_checkpoint_answered(event, d, &mut out),
             EventBody::TeamFormed(_)
             | EventBody::TeamMemberAdded(_)
             | EventBody::TeamMemberRemoved(_)
             | EventBody::TurnStarted(_)
             | EventBody::TurnFinished(_)
             | EventBody::FanIn(_)
-            | EventBody::TeamCapped(_)
-            | EventBody::TeamCheckpoint(_) => self.pending_error = pending_error,
+            | EventBody::TeamCapped(_) => self.pending_error = pending_error,
             EventBody::JobStarted(d) => self.on_job_started(event, d, &mut out),
             // The UI's catalog is not part of the transcript: the ledger moves, nothing is said,
             // and an `error` before it still explains the `thread_state` that follows.
@@ -1072,6 +1091,9 @@ impl Projector {
         // A person's message ends a hand-off that waited (ADR 0074 decision 4): its card says so.
         if let Some(open) = self.handoff.take() {
             out.push(Self::handoff_card(&open, "superseded", None, None, ev).into());
+        }
+        if let Some(open) = self.checkpoint.take() {
+            out.push(Self::checkpoint_card(&open, "superseded", None, ev).into());
         }
         self.message_ids.insert(message_id.clone());
         // The log's `user_message` says which run the message opened and what words it carried
@@ -1998,6 +2020,111 @@ impl Projector {
         }
     }
 
+    /// A checkpoint waits for the person (ADR 0074 decision 11, amended 2026-12-13): the
+    /// `vymalo.checkpoint` card, `state: "pending"`, and the interrupt the run ends in, with reason
+    /// `checkpoint`. A member asks while its turn runs, so the card is in the member's run and the
+    /// thread is blocked by the `thread_state` that ends the turn. A later checkpoint, or a hand-off,
+    /// takes the floor from one that waits: the earlier card says `superseded`.
+    fn on_checkpoint_asked(
+        &mut self,
+        ev: &Event,
+        d: &TeamCheckpointData,
+        out: &mut Vec<agui::Event>,
+    ) {
+        self.checkpoints_seen = self.checkpoints_seen.saturating_add(1);
+        let opened = self.ensure_run(ev, out);
+        if let Some(old) = self.checkpoint.take() {
+            out.push(Self::checkpoint_card(&old, "superseded", None, ev).into());
+        }
+        let open = OpenCheckpoint {
+            checkpoint: if d.checkpoint > 0 {
+                d.checkpoint
+            } else {
+                self.checkpoints_seen
+            },
+            member: d.member.as_str().to_owned(),
+            reason: d.reason.clone().unwrap_or_default(),
+        };
+        self.message_ids
+            .insert(format!("checkpoint-{}", open.checkpoint));
+        out.push(Self::checkpoint_card(&open, "pending", None, ev).into());
+        // The words are the core's: a name the core checked, never the reason (untrusted text).
+        self.interrupt = Some(PendingInterrupt {
+            id: format!("int-{}", ev.seq),
+            reason: INTERRUPT_CHECKPOINT,
+            message: Some(format!("@{} asked for a checkpoint", open.member)),
+            subagent: None,
+            questions: None,
+        });
+        self.checkpoint = Some(open);
+        if opened {
+            self.settle(ev, out);
+        }
+    }
+
+    /// The person continued the checkpoint that waited: the same card again, `continued`, and the
+    /// interrupt gone. An answer with no checkpoint waiting says nothing. The thread leaves `blocked`
+    /// as it does when a person answers; the run the answer opens stays open until the `thread_state`
+    /// that follows it (`done`: the answer starts no turn).
+    fn on_checkpoint_answered(
+        &mut self,
+        ev: &Event,
+        d: &TeamCheckpointData,
+        out: &mut Vec<agui::Event>,
+    ) {
+        let pending_error = self.pending_error.take();
+        let (Some(open), Some(decision)) = (self.checkpoint.take(), d.decision) else {
+            self.pending_error = pending_error;
+            return;
+        };
+        if self
+            .interrupt
+            .as_ref()
+            .is_some_and(|i| i.reason == INTERRUPT_CHECKPOINT)
+        {
+            self.interrupt = None;
+        }
+        if self.state == ThreadState::Blocked {
+            self.state = ThreadState::Queued;
+        }
+        let opened = self.ensure_run(ev, out);
+        out.push(Self::checkpoint_card(&open, "continued", Some(&decision), ev).into());
+        self.pending_error = pending_error;
+        if opened {
+            self.settle(ev, out);
+        }
+    }
+
+    /// The `vymalo.checkpoint` card of `open` in `state`: `replace: true`, one id for the
+    /// checkpoint's whole life (`checkpoint-<n>`).
+    fn checkpoint_card(
+        open: &OpenCheckpoint,
+        state: &str,
+        decision: Option<&CheckpointDecision>,
+        ev: &Event,
+    ) -> ActivitySnapshotEvent {
+        let mut content = Metadata::new();
+        content.insert("checkpoint".to_owned(), Value::from(open.checkpoint));
+        content.insert("member".to_owned(), Value::from(open.member.as_str()));
+        content.insert("reason".to_owned(), Value::from(open.reason.as_str()));
+        content.insert("state".to_owned(), Value::from(state));
+        if let Some(decision) = decision {
+            content.insert(
+                "decision".to_owned(),
+                serde_json::to_value(decision).unwrap_or(Value::Null),
+            );
+        }
+        content.insert(AT_KEY.to_owned(), at_of(ev));
+        let mut snapshot = ActivitySnapshotEvent::new(
+            format!("checkpoint-{}", open.checkpoint),
+            ACTIVITY_CHECKPOINT,
+            content,
+        );
+        snapshot.replace = Some(true);
+        snapshot.base.metadata = Some(actor_metadata(&ev.actor));
+        snapshot
+    }
+
     /// A hand-off waits for the person (ADR 0074 decision 10, amended 2026-12-12): the `vymalo.handoff`
     /// card, `state: "pending"`, and the interrupt the run ends in, with reason `handoff`. The thread
     /// is blocked by the `thread_state` the team's writer appends, as for any wait; a proposal that
@@ -2026,6 +2153,10 @@ impl Projector {
         };
         self.message_ids
             .insert(format!("handoff-{}", open.proposal));
+        // a hand-off takes the floor from a checkpoint that waited (the ledger keeps one wait)
+        if let Some(old) = self.checkpoint.take() {
+            out.push(Self::checkpoint_card(&old, "superseded", None, ev).into());
+        }
         out.push(Self::handoff_card(&open, "pending", None, None, ev).into());
         // The words are the core's: names the core checked, never the note (untrusted text).
         let names: Vec<String> = open.to.iter().map(|n| format!("@{n}")).collect();

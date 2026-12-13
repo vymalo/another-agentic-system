@@ -82,7 +82,8 @@ pub use read::{
 };
 pub use route::{RoutedTask, RoutedTurn, routed_turns};
 pub use writer::{
-    HandoffFate, TurnEnd, TurnRefusal, WrittenEvent, WrittenTurn, member_results, routed_note,
+    CheckpointAskRefusal, HandoffFate, TurnEnd, TurnRefusal, WrittenEvent, WrittenTurn,
+    member_results, routed_note,
 };
 
 pub use presets::{
@@ -269,6 +270,8 @@ pub enum Pending {
     },
     /// A checkpoint a member asked for, waiting for the person to continue.
     Checkpoint {
+        /// Its number in the thread, from 1 (`n` of `decideCheckpoint`).
+        checkpoint: u32,
         /// The member that asked.
         member: MemberName,
         /// Why, in the member's words or the preset rule's, at most [`MAX_REASON_BYTES`].
@@ -339,6 +342,41 @@ pub enum TeamEvent {
         /// Why, at most [`MAX_REASON_BYTES`]; blank for a log written before reasons.
         #[serde(default)]
         reason: String,
+    },
+    /// The person continued the checkpoint that waited (ADR 0074 decision 11, amended 2026-12-13).
+    CheckpointDecided {
+        /// The member that had asked for it.
+        member: MemberName,
+        /// What the person answered.
+        decision: CheckpointDecision,
+    },
+}
+
+/// How a pending checkpoint was answered (ADR 0074 decision 11, amended 2026-12-13).
+///
+/// One answer today, `continue`: the pause ends and the floor is the person's. A checkpoint starts
+/// no turn and never changes the access tier, so no answer can raise one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CheckpointDecision {
+    /// The person read the reason and ends the pause.
+    Continue,
+}
+
+/// Why a person's answer to a checkpoint was refused. Nothing was written.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CheckpointRefusal {
+    /// No checkpoint waits: it was answered, a hand-off replaced it, the person wrote, or none was
+    /// asked for.
+    #[error("no checkpoint waits for an answer")]
+    NothingPending,
+    /// The number is not the checkpoint that waits.
+    #[error("checkpoint {asked} is not the one that waits (it is {current})")]
+    Stale {
+        /// The number the person answered.
+        asked: u32,
+        /// The number of the checkpoint that waits.
+        current: u32,
     },
 }
 
@@ -725,6 +763,7 @@ pub struct TeamLedger {
     approval: HandoffApproval,
     expiry_seconds: u32,
     proposal: u32,
+    checkpoint: u32,
     checkpoints: CheckpointRules,
 }
 
@@ -767,6 +806,7 @@ impl TeamLedger {
             approval: HandoffApproval::Ask,
             expiry_seconds: DEFAULT_APPROVAL_EXPIRY_SECONDS,
             proposal: 0,
+            checkpoint: 0,
             checkpoints: CheckpointRules::default(),
         })
     }
@@ -789,8 +829,9 @@ impl TeamLedger {
 
     /// The checkpoint the rule "pause after `<member>`" asks for when `member`'s turn ended with
     /// `outcome`, if it asks for one. Only a completed turn pauses; a failed or stopped one is
-    /// already the person's to read. The caller writes the event, and only when no hand-off or
-    /// fan-in follows the turn.
+    /// already the person's to read. The writer ([`TeamLedger::end_turn`]) writes the event, and a
+    /// checkpoint wins over a hand-off the same turn asked for (amended 2026-12-13): the pause is
+    /// never skipped, and the hand-off is not proposed.
     pub fn checkpoint_after(&self, member: &MemberName, outcome: TurnOutcome) -> Option<TeamEvent> {
         (outcome == TurnOutcome::Completed
             && self.member(member).is_some()
@@ -1099,8 +1140,21 @@ impl TeamLedger {
             }
 
             TeamEvent::Checkpoint { member, reason } => {
-                self.pending = Some(Pending::Checkpoint { member, reason });
+                self.checkpoint = self.checkpoint.saturating_add(1);
+                self.pending = Some(Pending::Checkpoint {
+                    checkpoint: self.checkpoint,
+                    member,
+                    reason,
+                });
                 self.state = TeamState::AtCheckpoint;
+                None
+            }
+
+            TeamEvent::CheckpointDecided { .. } => {
+                if matches!(self.pending, Some(Pending::Checkpoint { .. })) {
+                    self.pending = None;
+                    self.settle();
+                }
                 None
             }
         }
@@ -1167,6 +1221,55 @@ impl TeamLedger {
             events.push(TeamEvent::Capped { refused });
         }
         Ok(events)
+    }
+
+    /// The state when nothing waits for the person: the fan-in, the running turns, else idle.
+    fn settle(&mut self) {
+        self.state = if self.fan_in.is_some() {
+            TeamState::FanningIn
+        } else if self.running.is_empty() {
+            TeamState::Idle
+        } else {
+            TeamState::Working
+        };
+    }
+
+    /// What the log gains when **the person** answers the checkpoint numbered `checkpoint`: one
+    /// `team_checkpoint` event that says the answer. The caller writes it as the person's own.
+    ///
+    /// The ledger is not changed: it folds the event when it is read back. An answer starts no
+    /// turn and carries no tier.
+    ///
+    /// # Errors
+    /// [`CheckpointRefusal`]: no checkpoint waits, or `checkpoint` is not its number.
+    pub fn decide_checkpoint(
+        &self,
+        checkpoint: u32,
+        decision: CheckpointDecision,
+    ) -> Result<Vec<TeamEvent>, CheckpointRefusal> {
+        let Some(Pending::Checkpoint {
+            checkpoint: current,
+            member,
+            ..
+        }) = &self.pending
+        else {
+            return Err(CheckpointRefusal::NothingPending);
+        };
+        if checkpoint != *current {
+            return Err(CheckpointRefusal::Stale {
+                asked: checkpoint,
+                current: *current,
+            });
+        }
+        Ok(vec![TeamEvent::CheckpointDecided {
+            member: member.clone(),
+            decision,
+        }])
+    }
+
+    /// The checkpoints so far; the answer to one names its number.
+    pub fn checkpoint(&self) -> u32 {
+        self.checkpoint
     }
 
     fn remove(&mut self, name: &MemberName) -> Option<TeamCommand> {

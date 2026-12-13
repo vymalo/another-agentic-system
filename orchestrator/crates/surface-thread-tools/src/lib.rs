@@ -48,6 +48,7 @@ mod provider;
 mod relay;
 mod secret;
 mod server;
+mod team;
 mod tools;
 mod uploads;
 mod window;
@@ -80,6 +81,7 @@ pub use relay::{
     RelayTools, TASK_OVER, TIMEOUT_MARGIN, USER_SERVER_TIMEOUT,
 };
 pub use secret::{CALL_TIMEOUT as SECRET_CALL_TIMEOUT, SECRET_COLLECT, SecretCollect};
+pub use team::{TOOL_NAME as CHECKPOINT_TOOL_NAME, TeamTools};
 pub use tools::ThreadTool;
 pub use uploads::{CALL_TIMEOUT as UPLOAD_CALL_TIMEOUT, UPLOAD_TOOL_NAME, UploadTools};
 pub use window::{

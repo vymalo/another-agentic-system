@@ -136,3 +136,30 @@ type HandoffDecided {
 // 400 for an answer a person cannot give. The answer is logged as `handoff_decided`, by the caller.
 mutation procedure decideHandoff(threadId: String, proposal: Int, body: HandoffAnswer): HandoffDecided
   @allow(auth() != null)
+
+// A checkpoint a team's member asks for, or a preset rule makes, waits for the person (ADR 0074 decision 11,
+// amended 2026-12-13). The person is the thread's owner and nobody else. `checkpoint` is the number the card
+// `vymalo.checkpoint` and the interrupt with reason `checkpoint` name; the person answers the one that waits.
+
+enum CheckpointChoice {
+  continue
+}
+
+/// `decision` is `continue`: the pause ends and the floor is the person's. No other member is allowed, and no
+/// answer starts a turn or names an access tier.
+type CheckpointAnswer {
+  decision CheckpointChoice
+}
+
+/// What was written: the number answered and the answer.
+type CheckpointDecided {
+  checkpoint Int
+  decision CheckpointChoice
+}
+
+// POST /api/threads/{threadId}/checkpoints/{checkpoint}. 404 for a thread that is not the caller's; 422
+// `not_team_thread`; 409 `no_pending_checkpoint` (it was answered, a hand-off replaced it, or a message of the
+// person ended it) and `stale_checkpoint` (`checkpoint` is not the one that waits, or somebody answered first);
+// 400 for a body that is not an answer. The answer is logged as a `team_checkpoint` with a `decision`, by the caller.
+mutation procedure decideCheckpoint(threadId: String, checkpoint: Int, body: CheckpointAnswer): CheckpointDecided
+  @allow(auth() != null)

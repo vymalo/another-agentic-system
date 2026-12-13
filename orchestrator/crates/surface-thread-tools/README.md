@@ -5,6 +5,7 @@ at `/thread-tools/{threadId}/mcp`, for the agent that is working on that thread.
 receives `{url, token, expiresAt}` in the metadata of the A2A message and calls this endpoint with the token as a bearer.
 Today it serves two tools, `get_ui_catalog` (the refetch seam of [ADR 0023](../../../docs/architecture/09-architecture-decisions.md)) and `turn_output` (the agent announces its answer for the turn, [ADR 0031](../../../docs/architecture/09-architecture-decisions.md));
 the tools of the MCP servers attached to the thread (the **relay**, slice 8, [below](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/crates/surface-thread-tools/README.md#the-relay)) and `ask_agent` (slice 10, [below](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/crates/surface-thread-tools/README.md#ask_agent)) are added through the provider seam below, and so is `request_upload` ([below](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/crates/surface-thread-tools/README.md#request_upload)).
+`checkpoint` (`src/team.rs`, `TeamTools`, ADR 0074) is a provider too: a running member of a team asks the person to look. It is listed only on a team thread, to the one member of the caller's agent that runs a turn outside a fan-out, and `tests/team_checkpoint.rs` holds it.
 
 ## Where it sits
 

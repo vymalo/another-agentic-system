@@ -674,6 +674,12 @@ async fn threads_belong_to_their_owner_and_not_even_an_administrator_reads_anoth
             format!("/api/threads/{alices}/handoffs/1"),
             Some(r#"{"decision":"approve"}"#),
         ),
+        // so is a team's checkpoint (ADR 0074)
+        (
+            reqwest::Method::POST,
+            format!("/api/threads/{alices}/checkpoints/1"),
+            Some(r#"{"decision":"continue"}"#),
+        ),
         (
             reqwest::Method::POST,
             format!("/api/threads/{alices}/sessions"),
@@ -728,6 +734,12 @@ async fn threads_belong_to_their_owner_and_not_even_an_administrator_reads_anoth
             reqwest::Method::POST,
             format!("/api/threads/{alices}/handoffs/1"),
             Some(r#"{"decision":"approve"}"#),
+        ),
+        // so is a team's checkpoint (ADR 0074)
+        (
+            reqwest::Method::POST,
+            format!("/api/threads/{alices}/checkpoints/1"),
+            Some(r#"{"decision":"continue"}"#),
         ),
         (
             reqwest::Method::POST,

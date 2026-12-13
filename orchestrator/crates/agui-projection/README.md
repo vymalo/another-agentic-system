@@ -76,6 +76,8 @@ its time. The interrupt of the same pause stays as it was. The answer is not pro
 (`ACTIVITY_HANDOFF`, `handoff-<n>`, `replace: true`, `state: "pending"`). It is also a pending interrupt with reason `handoff` (`INTERRUPT_HANDOFF`).
 That interrupt has no response schema, and its message is the core's words, never the note. An answer says the same card again with how it ended
 and takes the interrupt away. A person's message ends a hand-off that waits, and the card says `superseded`. `tests/team_handoff.rs` holds it.
+
+`team_checkpoint` (ADR 0074, amended 2026-12-13) is projected too. A checkpoint that waits is a `vymalo.checkpoint` activity (`ACTIVITY_CHECKPOINT`, `checkpoint-<n>`, `replace: true`, `state: "pending"`) and a pending interrupt with reason `checkpoint` (`INTERRUPT_CHECKPOINT`), with no schema and the core's words, never the reason. The person's answer says the card again as `continued`. A later checkpoint, a hand-off or a message of the person says it `superseded`. `tests/team_checkpoint.rs` holds it.
 The other eight kinds have no frame yet. Each has a match arm of its own, and the web slice adds them.
 
 ## The full description

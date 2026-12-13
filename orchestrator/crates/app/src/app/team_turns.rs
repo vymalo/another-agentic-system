@@ -31,8 +31,10 @@ pub struct TeamTurnWritten {
     pub fate: HandoffFate,
     /// What the fold asks of the caller: arm the timers, route, or fan in.
     pub command: Option<TeamCommand>,
-    /// Whether a hand-off now waits for the person.
+    /// Whether a hand-off or a checkpoint now waits for the person.
     pub waits: bool,
+    /// The number of the checkpoint left waiting, if one is.
+    pub checkpoint: Option<u32>,
 }
 
 impl<P: Ports> App<P> {
@@ -125,6 +127,7 @@ impl<P: Ports> App<P> {
             fate: written.fate,
             command: written.command,
             waits: written.waits,
+            checkpoint: written.checkpoint,
         })
     }
 

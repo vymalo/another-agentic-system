@@ -38,6 +38,7 @@ impl Log {
                 members: vec![member("lead"), member("a"), member("b")],
                 max_handoffs: None,
                 handoff_approval: approval,
+                checkpoints: None,
             }),
         );
         log.start("lead");

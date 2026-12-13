@@ -39,6 +39,8 @@ mod threads;
 mod tools;
 pub use history::{HistorySettings, HistoryStats};
 pub use load::{LoadStats, PoolProbe, PoolReading, SubscriberGuard};
+mod checkpoints;
+pub use checkpoints::{CheckpointAnswered, CheckpointAsked};
 mod handoffs;
 pub use handoffs::HandoffAnswered;
 mod team_turns;

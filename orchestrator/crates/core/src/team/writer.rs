@@ -21,6 +21,11 @@
 //!   the timers' seconds ([`TeamLedger::proposed_body`]); under `auto` it also writes the
 //!   `handoff_decided` the preset's mode means, by the system, so that every reader agrees;
 //! * a hand-off over the cap writes `team_capped` and no proposal;
+//! * a completed turn that asks for a **checkpoint** (the `checkpoint` tool, which wrote it while the
+//!   turn ran, else the trailing `[checkpoint: <reason>]` line, else the preset's "pause after")
+//!   writes `team_checkpoint` after `turn_finished`, and **wins over a hand-off** the same turn
+//!   asked for: nothing is proposed, so nothing routes past the pause (amended 2026-12-13). A
+//!   fanned-out member never pauses the team: its words are part of its result;
 //! * a hand-off to a stranger, to the member itself, or with a note over 8 KiB writes no proposal,
 //!   and the floor is the person's.
 //!
@@ -32,7 +37,7 @@
 use super::{
     HandOff, HandOffRefusal, HandoffApproval, HandoffDecision, MAX_RESULT_BYTES, MemberName,
     Pending, TeamCommand, TeamEvent, TeamLedger, TeamRefusal, TeamState, TurnOutcome, cut_bytes,
-    turn_handoff,
+    cut_reason, trailing_checkpoint, turn_handoff,
 };
 use crate::event::{Actor, Event, EventBody};
 use crate::team::events::{HandoffRequest, TurnFinishedData};
@@ -74,6 +79,9 @@ pub enum HandoffFate {
     NotATeammate,
     /// The hand-off was not read (a note over the bound). The floor is the person's.
     Refused(HandOffRefusal),
+    /// The turn also asked for a checkpoint, which wins: nothing was proposed, and the floor is the
+    /// person's at the checkpoint.
+    PausedByCheckpoint,
 }
 
 /// What [`TeamLedger::end_turn`] answers.
@@ -85,8 +93,28 @@ pub struct WrittenTurn {
     pub command: Option<TeamCommand>,
     /// What became of the hand-off.
     pub fate: HandoffFate,
-    /// Whether a hand-off now waits for the person, which blocks the thread.
+    /// Whether a hand-off or a checkpoint now waits for the person, which blocks the thread.
     pub waits: bool,
+    /// The number of the checkpoint the turn left waiting, if it did (the one the `checkpoint` tool
+    /// wrote while the turn ran, or the one this commit writes).
+    pub checkpoint: Option<u32>,
+}
+
+/// Why a member could not ask for a checkpoint while its turn runs.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CheckpointAskRefusal {
+    /// The name is no member of the team.
+    #[error("no such member in the team")]
+    NotAMember,
+    /// The member's turn is not running: it never started, or it ended already.
+    #[error("the member has no turn running")]
+    NotRunning,
+    /// The member runs inside a fan-out: it does not pause the team, its words are its result.
+    #[error("a member inside a fan-out does not pause the team")]
+    FannedOut,
+    /// The reason has no words in it.
+    #[error("a checkpoint has a reason")]
+    BlankReason,
 }
 
 /// Why the end of a turn was not written. Nothing was written.
@@ -133,7 +161,8 @@ impl TeamLedger {
                 (EventBody::TeamFormed(d), None) => {
                     ledger = Some(
                         TeamLedger::formed(d.lead.clone(), d.members.clone(), d.max_handoffs)?
-                            .with_approval(d.handoff_approval.unwrap_or_default(), expiry_seconds),
+                            .with_approval(d.handoff_approval.unwrap_or_default(), expiry_seconds)
+                            .with_checkpoints(d.checkpoints.clone().unwrap_or_default()),
                     );
                 }
                 (EventBody::UserMessage(_), Some(ledger)) => ledger.person_spoke(),
@@ -146,6 +175,42 @@ impl TeamLedger {
             }
         }
         ledger.ok_or(TeamRefusal::NotFormed)
+    }
+
+    /// The `team_checkpoint` a running member asks for with the `checkpoint` tool (amended
+    /// 2026-12-13): the event to append, as the member's own, and the ledger moves as the log will
+    /// when it is read back. The reason is cut at [`MAX_REASON_BYTES`](super::MAX_REASON_BYTES).
+    ///
+    /// # Errors
+    /// [`CheckpointAskRefusal`]: the member is unknown, has no turn running, runs inside a
+    /// fan-out, or the reason is blank. Nothing changed.
+    pub fn ask_checkpoint(
+        &mut self,
+        member: &MemberName,
+        reason: &str,
+    ) -> Result<WrittenEvent, CheckpointAskRefusal> {
+        let agent = self
+            .member(member)
+            .ok_or(CheckpointAskRefusal::NotAMember)?
+            .agent
+            .clone();
+        if !self.running.contains(member) {
+            return Err(CheckpointAskRefusal::NotRunning);
+        }
+        if self.is_fanned_out(member) {
+            return Err(CheckpointAskRefusal::FannedOut);
+        }
+        if reason.trim().is_empty() {
+            return Err(CheckpointAskRefusal::BlankReason);
+        }
+        self.apply(TeamEvent::Checkpoint {
+            member: member.clone(),
+            reason: cut_reason(reason.trim()),
+        });
+        Ok(WrittenEvent {
+            actor: Actor::agent(&agent, None),
+            body: self.checkpoint_body(member.clone(), reason.trim()),
+        })
     }
 
     /// Folds the end of `turn` and answers the events it writes (see the module's notes). The
@@ -217,12 +282,47 @@ impl TeamLedger {
             });
         }
 
+        // A checkpoint pauses the team (decision 11): the member asked while it ran (the tool wrote
+        // it, and the ledger holds it), or in the last line of its answer, or its preset says
+        // "pause after". Only a completed turn that is not inside a fan-out pauses.
+        let mut paused = false;
+        if !fanned && turn.outcome == TurnOutcome::Completed {
+            let own = matches!(
+                &self.pending,
+                Some(Pending::Checkpoint { member, .. }) if member == &turn.member
+            );
+            let (reason, actor) = match trailing_checkpoint(&turn.final_message) {
+                Some(reason) => (Some(reason), by_member.clone()),
+                None => (
+                    match self.checkpoint_after(&turn.member, turn.outcome) {
+                        Some(TeamEvent::Checkpoint { reason, .. }) => Some(reason),
+                        _ => None,
+                    },
+                    by_system.clone(),
+                ),
+            };
+            paused = own || reason.is_some();
+            if let (false, Some(reason)) = (own, reason) {
+                self.apply(TeamEvent::Checkpoint {
+                    member: turn.member.clone(),
+                    reason: reason.clone(),
+                });
+                events.push(WrittenEvent {
+                    actor,
+                    body: self.checkpoint_body(turn.member.clone(), &reason),
+                });
+            }
+        }
+
         let fate = if fanned {
             if asked.is_some() {
                 HandoffFate::InResult
             } else {
                 HandoffFate::NoneAsked
             }
+        } else if paused && asked.is_some() {
+            // the checkpoint wins: nothing is proposed, so nothing routes past the pause
+            HandoffFate::PausedByCheckpoint
         } else if let Some(refusal) = unread {
             HandoffFate::Refused(refusal)
         } else if let Some(asked) = asked {
@@ -282,12 +382,20 @@ impl TeamLedger {
             HandoffFate::NoneAsked
         };
 
-        let waits = matches!(self.pending, Some(Pending::Handoff { .. }));
+        let waits = matches!(
+            self.pending,
+            Some(Pending::Handoff { .. } | Pending::Checkpoint { .. })
+        );
+        let checkpoint = match &self.pending {
+            Some(Pending::Checkpoint { checkpoint, .. }) => Some(*checkpoint),
+            _ => None,
+        };
         Ok(WrittenTurn {
             events,
             command,
             fate,
             waits,
+            checkpoint,
         })
     }
 }

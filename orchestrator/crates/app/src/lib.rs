@@ -30,11 +30,11 @@ mod workers;
 pub use app::RetentionStats;
 pub use app::{
     AGENT_NAME_WAIT, AgentDescription, AgentList, App, AppConfig, ApplyOutcome, BranchView,
-    Branches, ChildCloseState, ChildSessionDrop, ChildSessionStats, ClientStats, Creation,
-    DEFAULT_MAX_EXPORT_BYTES, DEFAULT_MAX_EXPORT_EVENTS, DEFAULT_RETENTION_DAYS,
-    DEFAULT_THREAD_RETENTION_DAYS, FeedItem, FirstMessage, ForkAt, ForkRequest, Forked,
-    HandoffAnswered, Inbound, NewThread, Received, RetentionSettings, SharedRead, SiblingView,
-    StartChildSession, TeamTurnWritten, ThreadExport,
+    Branches, CheckpointAnswered, CheckpointAsked, ChildCloseState, ChildSessionDrop,
+    ChildSessionStats, ClientStats, Creation, DEFAULT_MAX_EXPORT_BYTES, DEFAULT_MAX_EXPORT_EVENTS,
+    DEFAULT_RETENTION_DAYS, DEFAULT_THREAD_RETENTION_DAYS, FeedItem, FirstMessage, ForkAt,
+    ForkRequest, Forked, HandoffAnswered, Inbound, NewThread, Received, RetentionSettings,
+    SharedRead, SiblingView, StartChildSession, TeamTurnWritten, ThreadExport,
 };
 pub use app::{
     API_KEY_PREFIX, ApiKeyRefusal, ApiKeyRequest, ApiKeySettings, ApiKeyStore, CreatedApiKey,

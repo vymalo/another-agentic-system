@@ -32,6 +32,7 @@ fn formed(max: Option<u32>, approval: Option<HandoffApproval>) -> Event {
             members: vec![member("lead"), member("a"), member("b")],
             max_handoffs: max,
             handoff_approval: approval,
+            checkpoints: None,
         }),
     )
 }
