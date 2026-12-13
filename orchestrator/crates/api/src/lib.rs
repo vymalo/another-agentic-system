@@ -32,6 +32,7 @@ mod auth;
 mod authorize_limit;
 pub mod catalog;
 pub mod client_version;
+mod cloud_agents;
 pub mod cors;
 mod devices;
 mod export;
@@ -591,6 +592,21 @@ pub fn router_with_surfaces<P: Ports>(
                 .route(
                     "/api/schedules/{id}",
                     get(schedules::get::<P>).delete(schedules::delete::<P>),
+                )
+                .with_state(state.clone()),
+        )
+        .merge(
+            // A person's own cloud agents (ADR 0131): 404 `cloud_agents_off` for every route while the
+            // deployment has no `cloudAgents` section, never kept by a cache, and no form is ever logged.
+            Router::new()
+                .route(
+                    "/api/cloud-agents",
+                    get(cloud_agents::list::<P>).post(cloud_agents::create::<P>),
+                )
+                .route("/api/cloud-agents/offer", get(cloud_agents::offer::<P>))
+                .route(
+                    "/api/cloud-agents/{id}",
+                    put(cloud_agents::update::<P>).delete(cloud_agents::delete::<P>),
                 )
                 .with_state(state.clone()),
         )

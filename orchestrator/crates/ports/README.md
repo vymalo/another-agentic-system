@@ -134,3 +134,7 @@ These sections of it are not on this page:
 - Tests
 
 **`SendRequest.identity` (ADR 0064, slice 2; additive).** `Option<IdentityGrant>`: who the person is, for an agent that lists `identity/v1`. The dispatcher sets it for a message of the person's thread; the verifier and a child session's start leave it `None`. A `SendRequest { .. }` literal outside this workspace needs `identity: None`. `SendCall.identity` of the in-memory agent records it.
+
+## A person's own cloud agents (ADR 0131)
+
+`CloudAgents` is the platform's side: `create`, `list`, `update` and `delete` for one owner, never another. The platform keeps the running agent and counts the agents; a create carries the limit when the deployment has one. `update(owner, account, id, form)` changes an agent, keeps its id and refuses another kind (`Invalid`). `CloudAgentStore` is the orchestrator's own row of each agent (`insert`, `update`, `list`, `delete`). It also holds the lock of one person's writes. `lock(owner, wait)` answers a guard that frees the lock when dropped, or `Busy` past `wait` (30 s, `CLOUD_AGENT_LOCK_WAIT`). `TierSource` says which tier a person is on; `StampTier` reads the edge's stamp. The memory adapters are `MemoryCloudAgents`, `MemoryCloudAgentStore` and `FixedTier`. The testkits are `cloud_agents_conformance!` and `cloud_agent_store_conformance!`. `PgCloudAgents` (`orch-store-postgres`) and `SqliteStore` (`orch-store-sqlite`) implement the store and run its testkit.

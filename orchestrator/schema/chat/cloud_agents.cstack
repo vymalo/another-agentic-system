@@ -1,0 +1,99 @@
+part of "../chat.cstack"
+
+// A person's own cloud agents (ADR 0131, with its amendment of 2026-12-12): the person makes, lists, edits and
+// deletes their own agents on the platform through the orchestrator. The app calls a cloud agent a Kombi; the
+// code, the API and the schema say cloud agent. Off unless the deployment has a `cloudAgents` section: every
+// procedure then answers 404 `cloud_agents_off`.
+//
+// The argument convention (ADR 0125) names the JSON body `body`, so the form of the ADR is `body` here.
+//
+// The closed codes of the problems (ADR 0131, decision 6), each in the message as `<code>: <detail>`:
+//   404 cloud_agents_off          the deployment has no `cloudAgents` section
+//   404 cloud_agent_not_found     no such agent of the caller (another person's id included)
+//   422 cloud_agent_invalid       a field breaks its rule: `field` and `rule` (empty, too_long, control_character,
+//                                 line_break, not_offered, too_many) say which
+//   409 cloud_agent_limit         the platform refused at the limit: `limit` and `inUse`
+//   409 cloud_agent_busy          the person's other create, edit or delete held the lock for 30 seconds: ask again
+//   503                           the platform is unavailable: ask again
+
+/// The kinds of cloud agent a person may make. The deployment offers a subset (`getCloudAgentOffer`).
+enum CloudAgentKind {
+  folder
+  coder
+}
+
+/// Where a cloud agent is. `starting` is being made or waking; `sleeping` is scaled to zero and a message wakes
+/// it; `failed` is blocked for a reason that waiting does not fix, or has no agent on the platform, and the
+/// person can delete it.
+enum CloudAgentState {
+  starting
+  ready
+  sleeping
+  failed
+  deleting
+}
+
+/// What a person fills to make or change a cloud agent. `title` is 1 to 80 characters, `description` one line of
+/// 1 to 160, `instructions` Markdown of 1 byte to 32 KiB, `model` the id of one model of the offer, and
+/// `toolServers` at most 8 ids of the offer. The `kind` of an agent never changes: an edit that names another
+/// kind is 422 `cloud_agent_invalid` on `kind`.
+type CloudAgentForm {
+  kind CloudAgentKind
+  title String
+  description String
+  instructions String
+  model String
+  toolServers String[]
+}
+
+/// A cloud agent as its owner's list shows it, with its instructions and its model, so an edit opens from the
+/// entry. The list is the owner's alone. `id` is its name on the platform.
+type CloudAgent {
+  id String
+  kind CloudAgentKind
+  title String
+  description String
+  instructions String
+  model String
+  toolServers String[]
+  state CloudAgentState
+}
+
+type CloudAgentOfferModel {
+  id String
+  label String
+}
+
+type CloudAgentOfferToolServer {
+  id String
+  name String
+}
+
+/// What the deployment offers a form: a read of the configuration, with no call to the platform.
+type CloudAgentOffer {
+  kinds CloudAgentKind[]
+  models CloudAgentOfferModel[]
+  toolServers CloudAgentOfferToolServer[]
+}
+
+// GET /api/cloud-agents
+procedure listMyCloudAgents(): CloudAgent[]
+  @allow(auth() != null)
+
+// GET /api/cloud-agents/offer
+procedure getCloudAgentOffer(): CloudAgentOffer
+  @allow(auth() != null)
+
+// POST /api/cloud-agents (201). Checks the form, makes the agent on the platform and answers it at once, in
+// state `starting`. One create or delete of a person at a time.
+mutation procedure createCloudAgent(body: CloudAgentForm): CloudAgent
+  @allow(auth() != null)
+
+// PUT /api/cloud-agents/{id}. Checks the form as a create does and changes the caller's agent: it keeps its id,
+// its row and its threads.
+mutation procedure updateCloudAgent(id: String, body: CloudAgentForm): CloudAgent
+  @allow(auth() != null)
+
+// DELETE /api/cloud-agents/{id} (204). Another person's id is 404 `cloud_agent_not_found`.
+mutation procedure deleteCloudAgent(id: String): NoContent
+  @allow(auth() != null)

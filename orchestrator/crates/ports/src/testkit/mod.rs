@@ -25,6 +25,7 @@ pub mod artifact_store;
 pub mod authenticator;
 pub mod bearer;
 pub mod chat_model;
+pub mod cloud_agent_store;
 pub mod cloud_agents;
 pub mod credential_broker;
 pub mod entitlement;
@@ -1624,13 +1625,35 @@ macro_rules! cloud_agents_conformance {
         $crate::cloud_agents_conformance!(@cases $make;
             a_created_agent_is_listed_with_its_form an_owner_lists_only_their_own
             an_owner_cannot_delete_another_owners_agent the_limit_refuses_and_a_delete_frees_a_place
-            no_limit_refuses_nothing an_existing_id_is_kept_and_an_absent_one_is_not_found);
+            no_limit_refuses_nothing an_existing_id_is_kept_and_an_absent_one_is_not_found
+            an_update_changes_the_form_and_keeps_the_id);
     };
     (@cases $make:path; $($case:ident)*) => {
         $(
             #[tokio::test]
             async fn $case() {
                 $crate::testkit::cloud_agents::$case($make()).await;
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `CloudAgentStore` conformance case (ADR 0131). `$make` is a
+/// `fn() -> S` that returns a fresh, empty store.
+#[macro_export]
+macro_rules! cloud_agent_store_conformance {
+    ($make:path) => {
+        $crate::cloud_agent_store_conformance!(@cases $make;
+            a_row_reads_back_for_its_owner_alone an_id_that_exists_is_refused
+            a_delete_is_the_owners_alone the_lock_is_one_at_a_time_per_person
+            a_waiting_lock_takes_the_place_when_the_first_ends
+            an_update_replaces_the_form_of_the_owners_row_alone);
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test]
+            async fn $case() {
+                $crate::testkit::cloud_agent_store::$case($make()).await;
             }
         )*
     };

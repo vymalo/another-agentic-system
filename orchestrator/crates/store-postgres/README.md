@@ -88,7 +88,7 @@ link to `threads`: deleting a thread leaves a link alone. The column is named `o
 A write waits two seconds for a lock (`ACCOUNT_LINKS_LOCK_TIMEOUT`). `tests/account_links.rs` has the cases of this adapter, and
 `tests/conformance.rs` runs `account_links_conformance!`. The binary wires no link store yet: that comes with the routes.
 
-Migration `0060_api_keys` adds the table `api_keys` and `PgApiKeys` implements `ApiKeys` over it (`src/api_keys.rs`, ADR 0083). A row holds the SHA-256 digest of a key and its last four characters, never the key. `insert` takes the person's advisory lock, deletes their expired keys, counts the rest and inserts, so the cap holds with many writers. `tests/conformance.rs` runs `api_keys_conformance!`. The binary builds it where it serves routes.
+Migration `0061_api_keys` adds the table `api_keys` and `PgApiKeys` implements `ApiKeys` over it (`src/api_keys.rs`, ADR 0083). A row holds the SHA-256 digest of a key and its last four characters, never the key. `insert` takes the person's advisory lock, deletes their expired keys, counts the rest and inserts, so the cap holds with many writers. `tests/conformance.rs` runs `api_keys_conformance!`. The binary builds it where it serves routes.
 
 ## Push notifications
 
@@ -108,3 +108,7 @@ These sections of it are not on this page:
 - API at a glance
 - What changed with the driver
 - Tests
+
+## Cloud agents
+
+Migration `0060_cloud_agents` adds the table `cloud_agents` and `PgCloudAgents` implements `CloudAgentStore` over it (`src/cloud_agents.rs`, ADR 0131). A row has the agent's id, which is its name on the platform and the key. It also has the person (`owner`), the kind, the form and the time. The form is `jsonb` and holds the person's instructions, so it is never logged. `lock` takes `pg_advisory_xact_lock(CLOUD_AGENT_OWNER_LOCK_CLASS, hashtext(owner))` in a transaction it holds open, with `SET LOCAL lock_timeout` as the wait: a replica that cannot take it in time gets `CloudAgentStoreError::Busy`. Dropping the guard rolls the transaction back and frees the lock. The tests are in `tests/cloud_agents.rs`, and two of them run two pools.

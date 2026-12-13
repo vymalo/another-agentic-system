@@ -151,8 +151,13 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 23,
+        description: "cloud_agents",
+        sql: include_str!("../migrations/0023_cloud_agents.sql"),
+    },
+    Migration {
+        version: 24,
         description: "api_keys",
-        sql: include_str!("../migrations/0023_api_keys.sql"),
+        sql: include_str!("../migrations/0024_api_keys.sql"),
     },
 ];
 

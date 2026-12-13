@@ -8,6 +8,7 @@ use orch_ports::{
 };
 
 use crate::app::{AccountRefusal, AttachmentRefusal};
+use crate::cloud_agents::CloudAgentRefusal;
 use crate::prompts::PromptRefusal;
 use crate::sharing::SharingMode;
 use crate::teams::TeamPresetRefusal;
@@ -128,6 +129,11 @@ pub enum AppError {
     /// id or a login. See [`LinkFlowError`](orch_ports::LinkFlowError).
     #[error(transparent)]
     Link(orch_ports::LinkFlowError),
+    /// A cloud-agent call is refused (ADR 0131): the deployment offers none, the form breaks a rule,
+    /// the platform refused at the limit, another create holds the lock, no such agent. See
+    /// [`CloudAgentRefusal`].
+    #[error(transparent)]
+    CloudAgent(CloudAgentRefusal),
     /// A request about a person's own push devices is refused (ADR 0077): the deployment sends no push, a
     /// channel it does not take, an endpoint the egress guard refuses, ten devices already. None holds an
     /// address, a key or a label. See [`DeviceRefusal`](crate::DeviceRefusal).
@@ -419,6 +425,7 @@ impl Classify for AppError {
                 AccountRefusal::ConfirmationMismatch => ErrorClass::Invalid,
                 AccountRefusal::Busy { .. } => ErrorClass::Rejected,
             },
+            AppError::CloudAgent(refusal) => refusal.class(),
             AppError::Prompt(refusal) => match refusal {
                 PromptRefusal::NotFound => ErrorClass::NotFound,
                 PromptRefusal::Invalid(_) => ErrorClass::Invalid,
@@ -496,6 +503,7 @@ impl Classify for AppError {
             | AppError::Device(_)
             | AppError::ApiKey(_)
             | AppError::Account(_)
+            | AppError::CloudAgent(_)
             | AppError::Prompt(_)
             | AppError::TeamPreset(_)
             | AppError::Schedule(_)
@@ -604,6 +612,16 @@ mod tests {
             AppError::Link(orch_ports::LinkFlowError::ProviderUnavailable),
             AppError::Account(AccountRefusal::ConfirmationMismatch),
             AppError::Account(AccountRefusal::Busy { running: 2 }),
+            AppError::CloudAgent(CloudAgentRefusal::Off),
+            AppError::CloudAgent(CloudAgentRefusal::Invalid(Vec::new())),
+            AppError::CloudAgent(CloudAgentRefusal::Limit {
+                limit: 2,
+                in_use: 2,
+            }),
+            AppError::CloudAgent(CloudAgentRefusal::Busy),
+            AppError::CloudAgent(CloudAgentRefusal::NotFound),
+            AppError::CloudAgent(CloudAgentRefusal::Unavailable),
+            AppError::CloudAgent(CloudAgentRefusal::PlatformRefused),
             AppError::Prompt(PromptRefusal::NotFound),
             AppError::Prompt(PromptRefusal::NameTaken),
             AppError::Prompt(PromptRefusal::TooMany { limit: 100 }),
@@ -705,6 +723,7 @@ mod tests {
                     AccountRefusal::ConfirmationMismatch => ErrorClass::Invalid,
                     AccountRefusal::Busy { .. } => ErrorClass::Rejected,
                 },
+                AppError::CloudAgent(refusal) => refusal.class(),
                 AppError::Prompt(refusal) => match refusal {
                     PromptRefusal::NotFound => ErrorClass::NotFound,
                     PromptRefusal::Invalid(_) => ErrorClass::Invalid,

@@ -246,6 +246,11 @@ pub mod chat_table {
         unary delete_team = "deleteTeam" Delete "/api/teams/{teamId}" query ["revision"] headers [] body false;
         unary decide_handoff = "decideHandoff" Post "/api/threads/{threadId}/handoffs/{proposal}" query [] headers [] body true;
         unary delete_account = "deleteAccount" Delete "/api/accounts/{account}" query ["confirm"] headers [] body false;
+        unary list_my_cloud_agents = "listMyCloudAgents" Get "/api/cloud-agents" query [] headers [] body false;
+        unary get_cloud_agent_offer = "getCloudAgentOffer" Get "/api/cloud-agents/offer" query [] headers [] body false;
+        unary create_cloud_agent = "createCloudAgent" Post "/api/cloud-agents" query [] headers [] body true;
+        unary update_cloud_agent = "updateCloudAgent" Put "/api/cloud-agents/{id}" query [] headers [] body true;
+        unary delete_cloud_agent = "deleteCloudAgent" Delete "/api/cloud-agents/{id}" query [] headers [] body false;
         unary list_my_links = "listMyLinks" Get "/api/me/links" query [] headers [] body false;
         unary start_github_link = "startGithubLink" Post "/api/me/links/github" query [] headers [] body true;
         unary complete_github_link = "completeGithubLink" Post "/api/me/links/github/complete" query [] headers [] body true;

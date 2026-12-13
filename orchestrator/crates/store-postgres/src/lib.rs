@@ -14,6 +14,8 @@
 //!   Its table is made by the same migrations.
 //! - [`PgPendingAuthorizations`]: the OAuth authorizations of those servers that have begun and whose
 //!   callback has not come, by the SHA-256 of the `state`, taken once. Same migrations.
+//! - [`PgCloudAgents`]: the row of each person's own cloud agent (ADR 0131) and the advisory lock that makes
+//!   one person's creates and deletes run one at a time. Same migrations.
 //! - [`PgAccountLinks`]: who linked which external account (ADR 0064), one row per person and
 //!   provider, one person per account. No secret. Same migrations.
 //!
@@ -41,6 +43,7 @@
 
 mod account_links;
 mod api_keys;
+mod cloud_agents;
 mod codec;
 mod error;
 mod memory_notes;
@@ -62,6 +65,7 @@ mod wakeup;
 
 pub use account_links::{ACCOUNT_LINKS_LOCK_TIMEOUT, PgAccountLinks};
 pub use api_keys::{API_KEYS_LOCK_TIMEOUT, PgApiKeys};
+pub use cloud_agents::{CLOUD_AGENT_OWNER_LOCK_CLASS, CloudAgentLock, PgCloudAgents};
 pub use error::DbFailure;
 pub use memory_notes::{LOCK_TIMEOUT as MEMORY_LOCK_TIMEOUT, MEMORY_OWNER_LOCK_CLASS};
 pub use notifications::{LOCK_TIMEOUT as NOTIFY_LOCK_TIMEOUT, NOTIFY_OWNER_LOCK_CLASS};

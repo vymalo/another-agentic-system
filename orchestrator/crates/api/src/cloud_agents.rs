@@ -1,0 +1,218 @@
+//! `/api/cloud-agents`: a person's own cloud agents (ADR 0131, with its amendment of 2026-12-12), over
+//! [`orch_app::App`]. The procedures are the API (`listMyCloudAgents`, `getCloudAgentOffer`,
+//! `createCloudAgent`, `updateCloudAgent`, `deleteCloudAgent`); these routes are the implementation they
+//! forward to, unmounted like every other handler of the chat API.
+//!
+//! | Route | Procedure | Success |
+//! |---|---|---|
+//! | `GET /api/cloud-agents` | `listMyCloudAgents` | 200 `[{id, kind, title, description, instructions, model, toolServers, state}]` |
+//! | `GET /api/cloud-agents/offer` | `getCloudAgentOffer` | 200 `{kinds, models: [{id, label}], toolServers: [{id, name}]}` |
+//! | `POST /api/cloud-agents` | `createCloudAgent` | 201 the agent, in state `starting` |
+//! | `PUT /api/cloud-agents/{id}` | `updateCloudAgent` | 200 the agent |
+//! | `DELETE /api/cloud-agents/{id}` | `deleteCloudAgent` | 204 |
+//!
+//! Any signed-in person may call them; no role is needed. The refusals and their codes are in
+//! [`crate::problem`]. **Nothing of a form is logged**: a body that does not parse is answered in fixed
+//! words. Every answer is `Cache-Control: no-store`.
+//!
+//! **The tier stamp.** The limit of a person's tier is read through `TierSource` from the value of the
+//! edge's tier header. The `Principal` carries no such value yet, so these handlers pass none and the
+//! person gets the `unknown` limit when the deployment configures one (it fails closed). The
+//! edge-stamp authenticator that copies the header into the `Principal` is the seam: pass its value as
+//! `stamp` below.
+
+use std::sync::Arc;
+
+use axum::Extension;
+use axum::extract::{Path, Request, State};
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use orch_app::{CloudAgentOfferView, CloudAgentView};
+use orch_core::CloudAgentForm;
+use orch_ports::{Ports, Principal};
+use serde::Serialize;
+
+use crate::ApiState;
+use crate::links::{no_store, to_the_end};
+use crate::problem::{ApiError, Problem};
+
+type ApiResult<T> = Result<T, ApiError>;
+
+/// The largest request body: 32 KiB of instructions, and a little for the other fields (a character may
+/// take six bytes once escaped in JSON, so the bound is generous and the form's own rules decide).
+const MAX_REQUEST_BYTES: usize = 256 * 1024;
+
+fn bad_request(detail: &str) -> ApiError {
+    Problem::bad_request(detail).with_code("bad_request").into()
+}
+
+fn require_json(request: &Request) -> ApiResult<()> {
+    let json = request
+        .headers()
+        .get(CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .is_some_and(|essence| essence.trim().eq_ignore_ascii_case("application/json"));
+    if json {
+        Ok(())
+    } else {
+        Err(Problem::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "the body is application/json",
+        )
+        .into())
+    }
+}
+
+/// The body as a form, with fixed words for whatever does not parse: serde's messages may quote the text.
+async fn read_form(request: Request) -> ApiResult<CloudAgentForm> {
+    require_json(&request)?;
+    let bytes = axum::body::to_bytes(request.into_body(), MAX_REQUEST_BYTES)
+        .await
+        .map_err(|_| bad_request("the request is too large or could not be read"))?;
+    serde_json::from_slice(&bytes)
+        .map_err(|_| bad_request("the body is not the cloud agent form of this route"))
+}
+
+/// Contract `CloudAgent`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AgentView<'a> {
+    id: &'a str,
+    kind: &'static str,
+    title: &'a str,
+    description: &'a str,
+    instructions: &'a str,
+    model: &'a str,
+    tool_servers: Vec<&'a str>,
+    state: &'static str,
+}
+
+impl<'a> AgentView<'a> {
+    fn of(record: &'a CloudAgentView) -> Self {
+        AgentView {
+            id: record.id.as_str(),
+            kind: record.kind.as_str(),
+            title: &record.title,
+            description: &record.description,
+            instructions: &record.instructions,
+            model: &record.model,
+            tool_servers: record.tool_servers.iter().map(String::as_str).collect(),
+            state: record.state.as_str(),
+        }
+    }
+}
+
+/// Contract `CloudAgentOffer`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OfferView<'a> {
+    kinds: Vec<&'static str>,
+    models: Vec<ModelView<'a>>,
+    tool_servers: Vec<ToolServerView<'a>>,
+}
+
+#[derive(Serialize)]
+struct ModelView<'a> {
+    id: &'a str,
+    label: &'a str,
+}
+
+#[derive(Serialize)]
+struct ToolServerView<'a> {
+    id: &'a str,
+    name: &'a str,
+}
+
+impl<'a> OfferView<'a> {
+    fn of(offer: &'a CloudAgentOfferView) -> Self {
+        OfferView {
+            kinds: offer.kinds.iter().map(|k| k.as_str()).collect(),
+            models: offer
+                .models
+                .iter()
+                .map(|m| ModelView {
+                    id: &m.id,
+                    label: &m.label,
+                })
+                .collect(),
+            tool_servers: offer
+                .tool_servers
+                .iter()
+                .map(|t| ToolServerView {
+                    id: &t.id,
+                    name: &t.name,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// `GET /api/cloud-agents` (`listMyCloudAgents`): the caller's own agents, with the platform's state of
+/// each. 404 `cloud_agents_off`; 503 when the platform cannot be reached.
+pub(crate) async fn list<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+) -> ApiResult<Response> {
+    let agents = state.app.list_my_cloud_agents(&principal).await?;
+    let views: Vec<AgentView<'_>> = agents.iter().map(AgentView::of).collect();
+    Ok(no_store(StatusCode::OK, views))
+}
+
+/// `GET /api/cloud-agents/offer` (`getCloudAgentOffer`): what a form may name. 404 `cloud_agents_off`.
+pub(crate) async fn offer<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(_principal): Extension<Principal>,
+) -> ApiResult<Response> {
+    let offer = state.app.cloud_agent_offer()?;
+    Ok(no_store(StatusCode::OK, OfferView::of(&offer)))
+}
+
+/// `POST /api/cloud-agents` (`createCloudAgent`): checks the form and makes the agent, answering it at
+/// once in state `starting`. 422 `cloud_agent_invalid`, 409 `cloud_agent_limit` or `cloud_agent_busy`.
+///
+/// It runs in a task of its own, so a client that hangs up cannot stop a create between the row and the
+/// platform's agent.
+pub(crate) async fn create<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    request: Request,
+) -> ApiResult<Response> {
+    let form = read_form(request).await?;
+    let app = Arc::clone(&state.app);
+    let agent =
+        to_the_end(async move { app.create_cloud_agent(&principal, None, &form).await }).await?;
+    Ok(no_store(StatusCode::CREATED, AgentView::of(&agent)))
+}
+
+/// `PUT /api/cloud-agents/{id}` (`updateCloudAgent`): the whole form again. 404 for an id that is not the
+/// caller's, 422 `cloud_agent_invalid` (`kind` for another kind than the agent's).
+pub(crate) async fn update<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+    request: Request,
+) -> ApiResult<Response> {
+    let form = read_form(request).await?;
+    let app = Arc::clone(&state.app);
+    let agent =
+        to_the_end(async move { app.update_cloud_agent(&principal, &id, &form).await }).await?;
+    Ok(no_store(StatusCode::OK, AgentView::of(&agent)))
+}
+
+/// `DELETE /api/cloud-agents/{id}` (`deleteCloudAgent`): 404 `cloud_agent_not_found` for an id that is not
+/// the caller's.
+pub(crate) async fn delete<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let app = Arc::clone(&state.app);
+    to_the_end(async move { app.delete_cloud_agent(&principal, &id).await }).await?;
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
+}

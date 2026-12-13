@@ -74,7 +74,7 @@ takes the place of the owner's advisory lock.
   stored as the signed number with the same bits. The table refuses an empty owner, an unknown provider or state, and a login that is
   empty, over 100 characters or has a control character.
 
-- **The API keys** (`src/api_keys.rs`, `migrations/0023_api_keys.sql`) mirror [`store-postgres/src/api_keys.rs`](../store-postgres/src/api_keys.rs). The table holds a digest and the last four characters, never a key. `tests/api_keys.rs` runs `api_keys_conformance!`.
+- **The API keys** (`src/api_keys.rs`, `migrations/0024_api_keys.sql`) mirror [`store-postgres/src/api_keys.rs`](../store-postgres/src/api_keys.rs). The table holds a digest and the last four characters, never a key. `tests/api_keys.rs` runs `api_keys_conformance!`.
 
 `SqliteWakeup` is in-process broadcast channels (`src/wakeup.rs`).
 
@@ -154,3 +154,7 @@ These sections of it are not on this page:
 - The bundled SQLite
 - Tests
 - Environment variables
+
+## Cloud agents
+
+Migration `0023_cloud_agents` adds the table `cloud_agents`, the SQLite form of Postgres `0060`, and `SqliteStore` implements `CloudAgentStore` over it (`src/cloud_agents.rs`, ADR 0131). The person's lock is a mutex of this process, because the lock file lets one process write the file. The tests are `tests/cloud_agents.rs`, on the testkit.

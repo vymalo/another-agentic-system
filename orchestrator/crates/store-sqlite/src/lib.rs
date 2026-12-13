@@ -72,6 +72,7 @@
 
 mod account_links;
 mod api_keys;
+mod cloud_agents;
 mod codec;
 mod error;
 mod notifications;
@@ -114,6 +115,9 @@ struct Inner {
     /// ever waiting for another call to finish.
     conn: Arc<Mutex<Connection>>,
     path: PathBuf,
+    /// One lock per person, for the cloud agents' creates and deletes (one process writes this file, so
+    /// a lock of this process is the lock).
+    owner_locks: orch_cell::Cell<std::collections::HashMap<orch_core::UserId, Arc<Mutex<()>>>>,
     /// The lock file, held open: the operating system drops the lock when this is closed, which is
     /// when the store is.
     _lock: std::fs::File,
@@ -160,6 +164,7 @@ impl SqliteStore {
             inner: Arc::new(Inner {
                 conn: Arc::new(Mutex::new(conn)),
                 path,
+                owner_locks: orch_cell::Cell::default(),
                 _lock: lock,
             }),
         })
