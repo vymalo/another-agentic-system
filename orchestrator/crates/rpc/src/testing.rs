@@ -65,6 +65,7 @@ const INTS: &[(&str, &str)] = &[
     ("listThreads", "limit"),
     ("getMyUsageBreakdown", "limit"),
     ("decideHandoff", "proposal"),
+    ("decideCheckpoint", "checkpoint"),
     ("connectThread", "lastEventId"),
     ("connectSharedThread", "lastEventId"),
     ("connectPublicSharedThread", "lastEventId"),

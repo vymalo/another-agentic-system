@@ -31,7 +31,7 @@ const SESSION_KINDS: readonly string[] = [
 const isSessionKind = (kind: string): boolean => SESSION_KINDS.includes(kind);
 export type Frame = { id?: number; event: Ev };
 
-/** The eight kinds of a team's log (ADR 0074) that say no frame yet: the hand-off's two are the projection's. */
+/** The seven kinds of a team's log (ADR 0074) that say no frame yet: the hand-off's two and the checkpoint's are the projection's. */
 const TEAM_QUIET: ReadonlySet<string> = new Set([
   "team_formed",
   "team_member_added",
@@ -40,7 +40,6 @@ const TEAM_QUIET: ReadonlySet<string> = new Set([
   "turn_finished",
   "fan_in",
   "team_capped",
-  "team_checkpoint",
 ]);
 
 /** What a hand-off's card says, as the last event left it. */
@@ -52,6 +51,9 @@ type HandoffCard = {
   autoAfter?: number;
   expiresAfter?: number;
 };
+
+/** What a checkpoint's card says (ADR 0074 decision 11, amended 2026-12-13). */
+type CheckpointCard = { checkpoint: number; member: string; reason: string };
 
 /** The verification gate a thread's job runs under (ADR 0018): `require` is in the order of the sources. */
 export type GateInfo = {
@@ -451,11 +453,17 @@ export class Projector {
     questions?: QuestionSet;
     /** A hand-off's interrupt (ADR 0074): answered by `decideHandoff`, so it has no questions and no schema. */
     handoff?: true;
+    /** A checkpoint's interrupt (ADR 0074): answered by `decideCheckpoint`, so it too has no questions and no schema. */
+    checkpoint?: true;
   } | null = null;
   /** The team's hand-off that waits for the person (ADR 0074): what its card said last. */
   private handoff: HandoffCard | null = null;
   /** How many `handoff_proposed` events the log has had: the number of a proposal written before numbers. */
   private handoffsSeen = 0;
+  /** The team's checkpoint that waits for the person (ADR 0074): what its card said last. */
+  private checkpoint: CheckpointCard | null = null;
+  /** How many checkpoints the log has had: the number of one written before numbers. */
+  private checkpointsSeen = 0;
   private failure: { message: string; code: string } | null = null;
   private lastWasError = false;
   private openText: { id: string; said: string } | null = null;
@@ -1119,6 +1127,71 @@ export class Projector {
   }
 
   /**
+   * A team's checkpoint waits for the person (ADR 0074 decision 11, `vymalo.checkpoint`): its card, `state: "pending"`, and the
+   * interrupt the run ends in, with reason `checkpoint` and the core's words (a member name, never the reason, which is the
+   * member's text). A later checkpoint, or a hand-off, takes the floor from one that waited: the earlier card says `superseded`.
+   */
+  private onCheckpointAsked(e: Event, out: Ev[]) {
+    this.checkpointsSeen += 1;
+    const opened = this.ensureRun(e, out);
+    const d = e.data as unknown as Record<string, unknown>;
+    if (this.checkpoint) out.push(this.checkpointCard(this.checkpoint, "superseded", e));
+    const open: CheckpointCard = {
+      checkpoint:
+        typeof d.checkpoint === "number" && d.checkpoint > 0 ? d.checkpoint : this.checkpointsSeen,
+      member: String(d.member),
+      reason: typeof d.reason === "string" ? d.reason : "",
+    };
+    out.push(this.checkpointCard(open, "pending", e));
+    this.interrupt = {
+      id: `int-${e.seq}`,
+      reason: "checkpoint",
+      message: `@${open.member} asked for a checkpoint`,
+      sub: "",
+      checkpoint: true,
+    };
+    this.checkpoint = open;
+    if (opened) this.settle(out);
+  }
+
+  /** The person continued the checkpoint that waited: the same card again, and the interrupt gone. */
+  private onCheckpointAnswered(e: Event, out: Ev[]) {
+    const open = this.checkpoint;
+    if (!open) return;
+    this.checkpoint = null;
+    if (this.interrupt?.reason === "checkpoint") this.interrupt = null;
+    // the thread leaves `blocked` as it does when the person answers; the run stays open until the
+    // `thread_state` that follows (`done`: the answer starts no turn)
+    if (this.state === "blocked") this.state = "queued";
+    const opened = this.ensureRun(e, out);
+    out.push(
+      this.checkpointCard(
+        open,
+        "continued",
+        e,
+        e.data.decision as unknown as Record<string, unknown>,
+      ),
+    );
+    if (opened) this.settle(out);
+  }
+
+  /** The `vymalo.checkpoint` card of a checkpoint in a state: one id for its whole life. */
+  private checkpointCard(
+    open: CheckpointCard,
+    state: string,
+    e: Event,
+    decision?: Record<string, unknown>,
+  ): Ev {
+    return this.card(e, `checkpoint-${open.checkpoint}`, "vymalo.checkpoint", {
+      checkpoint: open.checkpoint,
+      member: open.member,
+      reason: open.reason,
+      state,
+      ...(decision !== undefined ? { decision } : {}),
+    });
+  }
+
+  /**
    * A team's hand-off waits for the person (ADR 0074, `vymalo.handoff`): its card, `state: "pending"`, and the interrupt the run
    * ends in, with reason `handoff` and the core's words (member names, never the note, which is the member's text).
    */
@@ -1137,6 +1210,11 @@ export class Projector {
       ...(typeof d.autoAfter === "number" ? { autoAfter: d.autoAfter } : {}),
       ...(typeof d.expiresAfter === "number" ? { expiresAfter: d.expiresAfter } : {}),
     };
+    // a hand-off takes the floor from a checkpoint that waited (the ledger keeps one wait)
+    if (this.checkpoint) {
+      out.push(this.checkpointCard(this.checkpoint, "superseded", e));
+      this.checkpoint = null;
+    }
     out.push(this.handoffCard(open, "pending", e));
     this.interrupt = {
       id: `int-${e.seq}`,
@@ -1618,6 +1696,7 @@ export class Projector {
       e.kind !== "model_usage_total" &&
       e.kind !== "handoff_proposed" &&
       e.kind !== "handoff_decided" &&
+      e.kind !== "team_checkpoint" &&
       !isSessionKind(e.kind)
     ) {
       this.interrupt = null;
@@ -1774,7 +1853,7 @@ export class Projector {
     if (this.state === "blocked" && this.interrupt && !this.lastWasError) {
       const i = this.interrupt;
       // a team's hand-off is answered by a procedure: no questions, no schema (ADR 0074)
-      if (i.handoff) {
+      if (i.handoff || i.checkpoint) {
         return {
           type: "RUN_FINISHED",
           threadId,
@@ -1849,8 +1928,8 @@ export class Projector {
       if (ref) this.catalog.observe(ref);
       return [];
     }
-    // The rest of a team's log (ADR 0074) says no frame yet, and opens no run (`vymalo.team` and
-    // `vymalo.checkpoint` come with the web slice).
+    // The rest of a team's log (ADR 0074) says no frame yet, and opens no run (`vymalo.team` comes
+    // with the web slice).
     if (TEAM_QUIET.has(e.kind)) return [];
     // Who may read the thread is not part of the transcript (ADR 0040): the log moves, nothing is said
     // (no frame, so no resume point). A reader's copy of an event it may not see is such an event.
@@ -1902,6 +1981,7 @@ export class Projector {
       e.kind !== "thread_suggested" &&
       e.kind !== "handoff_proposed" &&
       e.kind !== "handoff_decided" &&
+      e.kind !== "team_checkpoint" &&
       !isSessionKind(e.kind)
     ) {
       this.openRun(e, out);
@@ -1939,6 +2019,10 @@ export class Projector {
         if (this.handoff) {
           out.push(this.handoffCard(this.handoff, "superseded", e));
           this.handoff = null;
+        }
+        if (this.checkpoint) {
+          out.push(this.checkpointCard(this.checkpoint, "superseded", e));
+          this.checkpoint = null;
         }
         const messageId = str(e.data.messageId) ?? `evt-${e.seq}`;
         if (!audience.skipUserMessageIds?.has(messageId)) {
@@ -2315,6 +2399,11 @@ export class Projector {
       }
       case "handoff_decided": {
         this.onHandoffDecided(e, out);
+        break;
+      }
+      case "team_checkpoint": {
+        if (isRecord(e.data.decision)) this.onCheckpointAnswered(e, out);
+        else this.onCheckpointAsked(e, out);
         break;
       }
       case "rework": {

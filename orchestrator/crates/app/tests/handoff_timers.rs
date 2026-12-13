@@ -109,6 +109,7 @@ impl Rig {
                             members: vec![member("lead"), member("a"), member("b")],
                             max_handoffs: None,
                             handoff_approval: Some(approval),
+                            checkpoints: None,
                         })),
                         written(EventBody::TurnStarted(orch_core::TurnStartedData {
                             member: name("lead"),

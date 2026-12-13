@@ -349,6 +349,16 @@ export const ROUTES: readonly Route[] = [
   },
   {
     schema: "chat",
+    name: "decideCheckpoint",
+    stream: false,
+    verb: "POST",
+    path: "/api/threads/{threadId}/checkpoints/{checkpoint}",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
+    schema: "chat",
     name: "deleteAccount",
     stream: false,
     verb: "DELETE",
@@ -990,6 +1000,7 @@ export const BOOL_ARGS: Readonly<Record<string, readonly string[]>> = {
 
 export const INT_ARGS: Readonly<Record<string, readonly string[]>> = {
   decideHandoff: ["proposal"],
+  decideCheckpoint: ["checkpoint"],
   listThreads: ["limit"],
   getMyUsageBreakdown: ["limit"],
   getThreadHistory: ["before", "limit", "since", "after"],

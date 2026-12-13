@@ -115,6 +115,20 @@ pub const ACTIVITY_HANDOFF: &str = "vymalo.handoff";
 /// member names only and never the note.
 pub const INTERRUPT_HANDOFF: &str = "handoff";
 
+/// Activity type of a checkpoint that waits for the person, or was answered (`vymalo.checkpoint`, ADR
+/// 0074 decision 11, amended 2026-12-13). Its id is `checkpoint-<n>` for the checkpoint numbered `n`, and
+/// it `replace`s: the same card says `state: "pending"` and later `continued` or `superseded`. The
+/// content is `{checkpoint, member, reason, state, decision?, at}`. `member` is a member name the core
+/// checked; `reason` is the member's text, at most 512 bytes, and **untrusted**: a client shows it as
+/// plain text and never as markup, a link or an action. The answer is the procedure
+/// `decideCheckpoint`, not a `resume`.
+pub const ACTIVITY_CHECKPOINT: &str = "vymalo.checkpoint";
+
+/// The reason of the interrupt a pending checkpoint makes (`RUN_FINISHED`, `outcome.type: "interrupt"`):
+/// the interrupt has no `responseSchema` and no questions. Its `message` is the core's own words, with
+/// the member's name only and never the reason.
+pub const INTERRUPT_CHECKPOINT: &str = "checkpoint";
+
 /// Metadata member of a session's `SUBAGENT_STARTED`: the id of the child thread that holds its log.
 pub const CHILD_THREAD_KEY: &str = "vymalo.childThread";
 

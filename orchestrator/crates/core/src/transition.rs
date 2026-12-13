@@ -383,12 +383,15 @@ pub enum Input {
         /// The new title.
         title: String,
     },
-    /// The owner answered the hand-off that waits for them (ADR 0074 decision 10, amended
-    /// 2026-12-12). Valid in every state: the answer is the person's, and the team's own ledger,
-    /// not the job's, says whether anything waited. The caller replayed the ledger from the log and
-    /// took the events from [`TeamLedger::decide`](crate::TeamLedger::decide), so each one is
-    /// accepted by it: a `handoff_decided` and, when a redirect went over the cap, a `team_capped`.
-    /// Nothing else moves: routing the hand-off is the dispatcher's, which reads the log.
+    /// The owner answered the hand-off or the checkpoint that waits for them (ADR 0074 decisions
+    /// 10 and 11, amended 2026-12-12 and 2026-12-13). Valid in every state: the answer is the
+    /// person's, and the team's own ledger, not the job's, says whether anything waited. The caller
+    /// replayed the ledger from the log and took the events from
+    /// [`TeamLedger::decide`](crate::TeamLedger::decide) or
+    /// [`TeamLedger::decide_checkpoint`](crate::TeamLedger::decide_checkpoint), so each one is
+    /// accepted by it: a `handoff_decided` and, when a redirect went over the cap, a `team_capped`,
+    /// or a checkpoint's answer. Nothing else moves: routing the hand-off is the dispatcher's, which
+    /// reads the log, and an answer to a checkpoint starts no turn.
     TeamDecided {
         /// Who answered: the thread's owner.
         user: UserId,
@@ -406,6 +409,15 @@ pub enum Input {
         events: Vec<WrittenEvent>,
         /// Whether a hand-off now waits for the person.
         waits: bool,
+    },
+    /// A running team member asked for a checkpoint with the `checkpoint` tool (ADR 0074 decision
+    /// 11, amended 2026-12-13). Valid in every state: the event was taken from
+    /// [`TeamLedger::ask_checkpoint`](crate::TeamLedger::ask_checkpoint), which replayed the log, so
+    /// the ledger accepts it. It is the member's own act. The thread does not move: the member's
+    /// turn goes on, and the end of that turn blocks the thread (`TeamTurnEnded`).
+    TeamCheckpointAsked {
+        /// What the log gains: one `team_checkpoint`, by the member's agent.
+        events: Vec<WrittenEvent>,
     },
     /// A timer of a hand-off fired while the hand-off still waited (ADR 0074, amended 2026-12-13).
     /// Valid in every state. The caller replayed the ledger from the log and took the events from
@@ -765,6 +777,7 @@ impl Input {
             Input::Rename { .. } => "rename",
             Input::TeamDecided { .. } => "team decision",
             Input::TeamTurnEnded { .. } => "team turn",
+            Input::TeamCheckpointAsked { .. } => "team checkpoint",
             Input::TeamTimed { .. } => "team timer",
             Input::Share { .. } => "share",
             Input::Unshare { .. } => "unshare",
@@ -2810,13 +2823,16 @@ fn decide(
                     // the person's own answer is theirs; a cap it ran into, and the turns it
                     // starts, are the core's
                     let actor = match event {
-                        TeamEvent::HandoffDecided { .. } => Actor::user(user),
+                        TeamEvent::HandoffDecided { .. } | TeamEvent::CheckpointDecided { .. } => {
+                            Actor::user(user)
+                        }
                         _ => Actor::system(),
                     };
                     append(actor, event.clone().into_body())
                 })
                 .collect();
             let next = routed_state(state, job, events);
+            let next = checkpoint_answered_state(next, job, events);
             if next != state {
                 cmds.push(entered(next));
             }
@@ -2844,6 +2860,14 @@ fn decide(
             }
             Ok((next, cmds))
         }
+        // Valid in every state: the member asked while its turn ran; nothing else moves.
+        Input::TeamCheckpointAsked { events } => Ok((
+            state,
+            events
+                .iter()
+                .map(|w| append(w.actor.clone(), w.body.clone()))
+                .collect(),
+        )),
         // Valid in every state: the events are the team's own, written by its ledger.
         Input::TeamTurnEnded { events, waits } => {
             let mut cmds: Vec<Command> = events
@@ -2898,6 +2922,25 @@ fn routed_state(state: ThreadState, job: &Job, events: &[TeamEvent]) -> ThreadSt
     if starts && state == ThreadState::Blocked && job.hold.is_none() && job.approval.open.is_none()
     {
         ThreadState::Working
+    } else {
+        state
+    }
+}
+
+/// The state after the person continued a checkpoint (ADR 0074 decision 11, amended 2026-12-13): a
+/// thread that the checkpoint blocked is `done`, and the floor is the person's; the answer starts no
+/// turn, so nothing works. A thread blocked for another reason (a held check, a tool call that waits
+/// for the person), and one in any other state, stays as it is.
+fn checkpoint_answered_state(state: ThreadState, job: &Job, events: &[TeamEvent]) -> ThreadState {
+    let answered = events
+        .iter()
+        .any(|event| matches!(event, TeamEvent::CheckpointDecided { .. }));
+    if answered
+        && state == ThreadState::Blocked
+        && job.hold.is_none()
+        && job.approval.open.is_none()
+    {
+        ThreadState::Done
     } else {
         state
     }

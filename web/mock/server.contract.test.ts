@@ -7046,6 +7046,133 @@ describe("answering a team's hand-off (ADR 0074, amended 2026-12-12), as the moc
   });
 });
 
+describe("answering a team's checkpoint (ADR 0074, amended 2026-12-13), as the mock does it", () => {
+  type Decided = components["schemas"]["CheckpointDecided"];
+  /** A session of its own, so that what one test seeds is not in another's list. */
+  type Who = { Cookie: string; key: string };
+
+  const ONE = "/api/threads/{threadId}/checkpoints/{checkpoint}";
+  let sessions = 0;
+  async function session(me = "user"): Promise<Who> {
+    const name = `checkpoint-${++sessions}`;
+    const key = `checkpoint-${sessions}@example.com`;
+    expect((await post(`/__mock/config?me=${me}&user=${key}&session=${name}`)).status).toBe(204);
+    return { Cookie: `mock-registry=${name}`, key };
+  }
+  const send = (method: string, p: string, who: Who, body?: unknown) =>
+    fetch(base + p, {
+      method,
+      headers: { "Content-Type": "application/json", Cookie: who.Cookie },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  async function seed(who: Who, reason = "review the plan"): Promise<string> {
+    const res = await send("POST", "/__mock/team-thread", who, { checkpoint: reason });
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { threadId: string }).threadId;
+  }
+  const answer = (who: Who, thread: string, n: number | string, body: unknown) =>
+    send("POST", `/api/threads/${thread}/checkpoints/${n}`, who, body);
+  const problemOf = async (res: Response, status: number, code?: string) => {
+    expect(res.status).toBe(status);
+    const body = (await expectDocumented(ONE, "post", res)) as { code?: string };
+    expect(body.code).toBe(code);
+    return body;
+  };
+  const stream = async (who: Who, thread: string, cardsWanted = 1) => {
+    let seen = 0;
+    return frames(
+      await connect(base, thread, { mode: "run", headers: { Cookie: who.Cookie } }),
+      (f) =>
+        f.event.type === "ACTIVITY_SNAPSHOT" &&
+        f.event.activityType === "vymalo.checkpoint" &&
+        ++seen >= cardsWanted,
+    );
+  };
+  const cards = (list: Frame[]) =>
+    list
+      .map((f) => f.event)
+      .filter((e) => e.type === "ACTIVITY_SNAPSHOT" && e.activityType === "vymalo.checkpoint");
+
+  it("shows a checkpoint that waits as a card and an interrupt with reason checkpoint, and no schema", async () => {
+    const who = await session();
+    const thread = await seed(who, "look at <b>this</b>");
+    const list = await validated(await stream(who, thread, 99), "checkpoint");
+    const [card] = cards(list);
+    expect(card).toMatchObject({
+      messageId: "checkpoint-1",
+      replace: true,
+      content: { checkpoint: 1, member: "lead", reason: "look at <b>this</b>", state: "pending" },
+    });
+    const end = list.at(-1)?.event as {
+      type: string;
+      outcome: { type: string; interrupts: Record<string, unknown>[] };
+    };
+    expect(end.type).toBe("RUN_FINISHED");
+    expect(end.outcome.type).toBe("interrupt");
+    const [interrupt] = end.outcome.interrupts;
+    expect(interrupt).toMatchObject({
+      reason: "checkpoint",
+      message: "@lead asked for a checkpoint",
+    });
+    expect(interrupt).not.toHaveProperty("responseSchema");
+    expect(interrupt).not.toHaveProperty("metadata");
+  });
+
+  it("continues, and says the card again with how it ended", async () => {
+    const who = await session();
+    const thread = await seed(who);
+    const res = await answer(who, thread, 1, { decision: "continue" });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    const done = (await expectDocumented(ONE, "post", res)) as Decided;
+    expect(done).toEqual({ checkpoint: 1, decision: "continue" });
+    const said = cards(await validated(await stream(who, thread, 2), "continued"));
+    expect(said).toHaveLength(2);
+    expect(said[1]).toMatchObject({
+      messageId: "checkpoint-1",
+      content: { state: "continued", decision: { kind: "continue" } },
+    });
+  });
+
+  it("is the owner's alone: another person's thread is a 404 that tells nothing", async () => {
+    const owner = await session();
+    const stranger = await session();
+    const thread = await seed(owner);
+    const body = { decision: "continue" };
+    const theirs = await problemOf(await answer(stranger, thread, 1, body), 404);
+    const nowhere = await problemOf(await answer(stranger, newId(), 1, body), 404);
+    expect(theirs).toEqual(nowhere);
+    expect((await answer(owner, thread, 1, body)).status).toBe(200);
+  });
+
+  it("refuses with the codes of the orchestrator, and a repeat finds nothing waiting", async () => {
+    const who = await session();
+    const thread = await seed(who);
+    const body = { decision: "continue" };
+    await problemOf(await answer(who, thread, 2, body), 409, "stale_checkpoint");
+    expect((await answer(who, thread, 1, body)).status).toBe(200);
+    await problemOf(await answer(who, thread, 1, body), 409, "no_pending_checkpoint");
+  });
+
+  it("refuses an answer a person cannot give with a 400 that quotes nothing", async () => {
+    const who = await session();
+    const thread = await seed(who, "SECRET-REASON-WORDS");
+    const secret = "SECRET-ANSWER-WORDS";
+    for (const body of [{ decision: "stop" }, { decision: secret }, { note: secret }, {}]) {
+      const res = await answer(who, thread, 1, body);
+      expect(res.status).toBe(400);
+      const text = await res.clone().text();
+      expect(text).not.toContain(secret);
+      expect(text).not.toContain("SECRET-REASON");
+      await expectDocumented(ONE, "post", res);
+    }
+    const nan = await answer(who, thread, "x", { decision: "continue" });
+    expect(nan.status).toBe(400);
+    // none of them answered it
+    expect((await answer(who, thread, 1, { decision: "continue" })).status).toBe(200);
+  });
+});
+
 describe("a person's API keys (ADR 0083, ApiKeyCreate), as the mock does them", () => {
   type Listing = components["schemas"]["MyApiKeys"];
   type Created = components["schemas"]["CreatedApiKey"];

@@ -16,8 +16,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    HandoffApproval, HandoffDecision, Member, MemberName, TeamEvent, TeamLedger, TeamRefusal,
-    TurnOutcome,
+    CheckpointDecision, CheckpointRules, HandoffApproval, HandoffDecision, Member, MemberName,
+    TeamEvent, TeamLedger, TeamRefusal, TurnOutcome,
 };
 use crate::event::{Event, EventBody};
 
@@ -35,6 +35,10 @@ pub struct TeamFormedData {
     /// The preset's `handoffApproval`, when the writer of the team logged it. Absent: `ask`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handoff_approval: Option<HandoffApproval>,
+    /// The preset's checkpoint rules, when the writer of the team logged them (amended
+    /// 2026-12-13). Absent: no rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkpoints: Option<CheckpointRules>,
 }
 
 /// Data of `team_member_added`.
@@ -145,15 +149,25 @@ pub struct TeamCappedData {
     pub refused: Vec<MemberName>,
 }
 
-/// Data of `team_checkpoint`.
+/// Data of `team_checkpoint`: a checkpoint (`reason`), or the person's answer to one (`decision`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamCheckpointData {
-    /// The member.
+    /// The member that asked for the checkpoint.
     pub member: MemberName,
-    /// Why; blank for a log written before reasons.
-    #[serde(default)]
-    pub reason: String,
+    /// Why, in the member's words; `Some` (blank in a log written before reasons) in a checkpoint,
+    /// `None` in the person's answer, which carries no reason.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// The number of this checkpoint in the thread, from 1: the ledger's own count
+    /// ([`TeamLedger::checkpoint`]) after it took the event, and the `n` of `decideCheckpoint`.
+    /// Absent (0) in a log written before numbers and in an answer; a reader then counts the
+    /// events that carry no `decision`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub checkpoint: u32,
+    /// The person's answer; absent in the checkpoint itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision: Option<CheckpointDecision>,
 }
 
 impl TeamEvent {
@@ -165,6 +179,7 @@ impl TeamEvent {
                 members,
                 max_handoffs: None,
                 handoff_approval: None,
+                checkpoints: None,
             }),
             TeamEvent::MemberAdded { member } => {
                 EventBody::TeamMemberAdded(TeamMemberAddedData { member })
@@ -199,7 +214,22 @@ impl TeamEvent {
             TeamEvent::FanIn { member } => EventBody::FanIn(FanInData { member }),
             TeamEvent::Capped { refused } => EventBody::TeamCapped(TeamCappedData { refused }),
             TeamEvent::Checkpoint { member, reason } => {
-                EventBody::TeamCheckpoint(TeamCheckpointData { member, reason })
+                // The ledger's event holds no number: a writer that has it builds the body with
+                // `TeamLedger::checkpoint_body`.
+                EventBody::TeamCheckpoint(TeamCheckpointData {
+                    member,
+                    reason: Some(reason),
+                    checkpoint: 0,
+                    decision: None,
+                })
+            }
+            TeamEvent::CheckpointDecided { member, decision } => {
+                EventBody::TeamCheckpoint(TeamCheckpointData {
+                    member,
+                    reason: None,
+                    checkpoint: 0,
+                    decision: Some(decision),
+                })
             }
         }
     }
@@ -239,9 +269,15 @@ impl TeamEvent {
             EventBody::TeamCapped(d) => Some(TeamEvent::Capped {
                 refused: d.refused.clone(),
             }),
-            EventBody::TeamCheckpoint(d) => Some(TeamEvent::Checkpoint {
-                member: d.member.clone(),
-                reason: d.reason.clone(),
+            EventBody::TeamCheckpoint(d) => Some(match d.decision {
+                None => TeamEvent::Checkpoint {
+                    member: d.member.clone(),
+                    reason: d.reason.clone().unwrap_or_default(),
+                },
+                Some(decision) => TeamEvent::CheckpointDecided {
+                    member: d.member.clone(),
+                    decision,
+                },
             }),
             EventBody::UserMessage(_)
             | EventBody::AgentMessage(_)
@@ -318,6 +354,18 @@ impl TeamLedger {
             )
             .then_some(self.expiry_seconds),
         }))
+    }
+
+    /// The `team_checkpoint` body of a checkpoint `member` asks for: the number the ledger has
+    /// after it took the event, and the reason cut at [`MAX_REASON_BYTES`](super::MAX_REASON_BYTES).
+    /// Call it after [`TeamLedger::apply`] of the same event.
+    pub fn checkpoint_body(&self, member: MemberName, reason: &str) -> EventBody {
+        EventBody::TeamCheckpoint(TeamCheckpointData {
+            member,
+            reason: Some(super::cut_reason(reason)),
+            checkpoint: self.checkpoint(),
+            decision: None,
+        })
     }
 
     /// Rebuilds a ledger from a thread's log: the team events in it, in order, the first of which
@@ -424,6 +472,14 @@ mod tests {
                 TeamEvent::Checkpoint {
                     member: name("a"),
                     reason: "paused".into(),
+                },
+                EventKind::TeamCheckpoint,
+                "team_checkpoint",
+            ),
+            (
+                TeamEvent::CheckpointDecided {
+                    member: name("a"),
+                    decision: CheckpointDecision::Continue,
                 },
                 EventKind::TeamCheckpoint,
                 "team_checkpoint",
@@ -536,6 +592,28 @@ mod tests {
                 member: name("a"),
                 reason: String::new(),
             })
+        );
+    }
+
+    #[test]
+    fn a_checkpoint_keeps_its_old_shape_and_an_answer_adds_only_its_decision() {
+        // what a log written before numbers and answers holds is what a checkpoint still writes,
+        // blank reason included
+        let blank = TeamEvent::Checkpoint {
+            member: name("a"),
+            reason: String::new(),
+        };
+        assert_eq!(
+            blank.into_body().data_value(),
+            serde_json::json!({"member": "a", "reason": ""})
+        );
+        let answer = TeamEvent::CheckpointDecided {
+            member: name("a"),
+            decision: CheckpointDecision::Continue,
+        };
+        assert_eq!(
+            answer.into_body().data_value(),
+            serde_json::json!({"member": "a", "decision": {"kind": "continue"}})
         );
     }
 

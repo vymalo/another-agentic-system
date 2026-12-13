@@ -272,6 +272,10 @@ fn thread_tools_routes<P: orch_ports::Ports>(
         ask_timeout_secs = cfg.asks.timeout.as_secs(),
         "ask_agent is offered on the thread-tools endpoint"
     );
+    // `checkpoint` (ADR 0074 decision 11): a member of a team asks the person to look. It is part of
+    // the surface and offered only to the one running member of a team thread's agent, so a thread
+    // that is no team's never sees it.
+    let config = config.with_provider(orch_surface_thread_tools::TeamTools::new(Arc::clone(app)));
     // `request_upload` (ADR 0058): a slot for a file too large for the message. Added only where
     // `artifacts.upload` is configured; it is then listed to an agent whose live card lists
     // `uploads/v1`, and only while the store can presign.

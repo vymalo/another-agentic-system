@@ -31,6 +31,7 @@ mod attachments;
 mod auth;
 mod authorize_limit;
 pub mod catalog;
+mod checkpoints;
 pub mod client_version;
 mod cloud_agents;
 pub mod cors;
@@ -544,6 +545,10 @@ pub fn router_with_surfaces<P: Ports>(
         .route(
             "/api/threads/{thread_id}/handoffs/{proposal}",
             post(handoffs::decide::<P>),
+        )
+        .route(
+            "/api/threads/{thread_id}/checkpoints/{checkpoint}",
+            post(checkpoints::decide::<P>),
         )
         .route(
             "/api/threads/{thread_id}/fork",

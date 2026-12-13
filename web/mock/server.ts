@@ -36,6 +36,7 @@ import {
   newApiKeys,
   revokeApiKey,
 } from "./apikeys";
+import { decide as decideCheckpoint, parseAnswer as parseCheckpointAnswer } from "./checkpoints";
 import { COMMANDS_URI, readCommands } from "./commands";
 import { conformArgs } from "./cstack-schema";
 import {
@@ -2050,7 +2051,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     }
     // `POST /__mock/team-thread`: a team's thread of the session's person, with a hand-off that waits for them (ADR 0074): a lead and
     // coders `a` and `b`, the lead's hand-off to both (`proposal` 1, a note, the timers' seconds), and the thread blocked on it. The
-    // body, all optional: `{ note, to: [member], autoAfter, expiresAfter, members: [name] }`. The answer is `{threadId, proposal}`.
+    // body, all optional: `{ note, to: [member], autoAfter, expiresAfter, members: [name], checkpoint: "<reason>" }`. With `checkpoint`
+    // the lead's checkpoint waits instead of the hand-off. The answer is `{threadId, proposal}`, and `checkpoint` (1) for a checkpoint.
     // Nothing of the mock writes these events by itself, as nothing of the orchestrator does yet.
     if (path === "/__mock/team-thread" && method === "POST") {
       const asked = (await readBody(req)) ?? {};
@@ -2811,6 +2813,18 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       );
     }
 
+    // the owner continues a team's checkpoint that waits (ADR 0074, `checkpoints.ts`)
+    const checkpointRoute = /^\/api\/threads\/([^/]+)\/checkpoints\/([^/]+)$/.exec(path);
+    if (checkpointRoute) {
+      if (method !== "POST") return problem(res, 404, "Not found");
+      return answerCheckpoint(
+        req,
+        res,
+        decodeURIComponent(checkpointRoute[1] ?? ""),
+        decodeURIComponent(checkpointRoute[2] ?? ""),
+      );
+    }
+
     // a person starts a helper session of a thread, or closes the one a child thread is (ADR 0072)
     const sessionRoute = /^\/api\/threads\/([^/]+)\/(sessions|session\/close)$/.exec(path);
     if (sessionRoute) {
@@ -3354,7 +3368,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
   function seedTeamThread(
     owner: string,
     asked: Record<string, unknown>,
-  ): { threadId: string; proposal: number } | { error: string } {
+  ): { threadId: string; proposal: number; checkpoint?: number } | { error: string } {
     const members = Array.isArray(asked.members) ? asked.members : ["lead", "a", "b"];
     if (
       members.length < 2 ||
@@ -3402,6 +3416,17 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       })),
     } as unknown as Event["data"]);
     append(created.id, "turn_started", orchestrator, { member: lead });
+    // `{ checkpoint: "<reason>" }` seeds a checkpoint of the lead that waits (ADR 0074 decision 11) in place of the hand-off
+    if (typeof asked.checkpoint === "string") {
+      append(created.id, "team_checkpoint", { type: "agent", name: "adam" }, {
+        member: lead,
+        reason: asked.checkpoint,
+        checkpoint: 1,
+      } as unknown as Event["data"]);
+      setState(created, "blocked");
+      append(created.id, "thread_state", orchestrator, { state: "blocked" });
+      return { threadId: created.id, proposal: 0, checkpoint: 1 };
+    }
     append(created.id, "handoff_proposed", { type: "agent", name: "adam" }, {
       from: lead,
       to,
@@ -3459,6 +3484,48 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       }
       setState(thread, "working");
       append(thread.id, "thread_state", orchestrator, { state: "working" });
+    }
+    return reply(res, { status: 200, body: taken.answer });
+  }
+
+  /**
+   * `POST /api/threads/{id}/checkpoints/{n}` (`decideCheckpoint`, ADR 0074): the owner continues the checkpoint that waits. The body
+   * and the number are read first, as the route does, then the thread (another's is a 404), then the ledger the log gives
+   * (`checkpoints.ts`). The answer is one `team_checkpoint` with a `decision`, by the caller, and it starts no turn: the floor is the
+   * person's, so the thread is `done`.
+   */
+  async function answerCheckpoint(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    id: string,
+    number: string,
+  ) {
+    if (!/^[0-9]{1,10}$/.test(number) || Number(number) > 0xffff_ffff) {
+      return problem(
+        res,
+        400,
+        "Bad Request",
+        "a checkpoint number is a whole number",
+        "bad_request",
+      );
+    }
+    const parsed = parseCheckpointAnswer(await readBody(req));
+    if ("refusal" in parsed) return reply(res, parsed.refusal);
+    const thread = accessible(req, res, id, true);
+    if (!thread) return;
+    const taken = decideCheckpoint(events.get(thread.id) ?? [], Number(number), parsed);
+    if ("refusal" in taken) return reply(res, taken.refusal);
+    for (const e of taken.events) {
+      append(thread.id, e.kind, { type: "user", name: meOf(req).user }, e.data as Event["data"]);
+    }
+    if (thread.state === "blocked") {
+      setState(thread, "done");
+      append(
+        thread.id,
+        "thread_state",
+        { type: "system", name: "orchestrator" },
+        { state: "done" },
+      );
     }
     return reply(res, { status: 200, body: taken.answer });
   }
