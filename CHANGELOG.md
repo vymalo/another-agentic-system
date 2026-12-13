@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.43.0](https://github.com/vymalo/another-agentic-system/compare/v0.42.0...v0.43.0) (2026-12-13)
+
+
+### Features
+
+* **authz:** a person's own cloud agent is a registry agent whose audience is its owner ([#1038](https://github.com/vymalo/another-agentic-system/issues/1038)) ([486f0df](https://github.com/vymalo/another-agentic-system/commit/486f0df3c6587f2dfa8df8ece2cfe36352e006f5))
+* **notifications:** presence and the notify dispatcher ([#384](https://github.com/vymalo/another-agentic-system/issues/384) N3c) ([#1037](https://github.com/vymalo/another-agentic-system/issues/1037)) ([a13385c](https://github.com/vymalo/another-agentic-system/commit/a13385c3c770a5d3a88505e7a9e54c31e423065d))
+
+
+### Tests
+
+* **orchestrator:** stop five e2e files racing a lapsing lease ([#1035](https://github.com/vymalo/another-agentic-system/issues/1035)) ([ef6fac5](https://github.com/vymalo/another-agentic-system/commit/ef6fac597ea4ac12d76e55b028264f98116e010b))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-ef6fac5 ([89d3537](https://github.com/vymalo/another-agentic-system/commit/89d3537238200ec5feae9fb2da41e114d3ea99f9))
+
 ## [0.42.0](https://github.com/vymalo/another-agentic-system/compare/v0.41.0...v0.42.0) (2026-12-13)
 
 
