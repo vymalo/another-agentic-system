@@ -16,11 +16,21 @@ dev-dependencies. It defines no port and no API (`publish = false`).
 
 ## API at a glance
 
-None: there is no public API. `tests/common/mod.rs` is the shared harness (`World`, whose `Setup.gate` is the verification gate its instances start threads under and `Setup.reviewer` the script of an optional third agent, `reviewer`, that plays the verifier (`verified_by_reviewer(script)` is the world of the verifier goldens), `Setup.extra` (more fake agents by id, which a person may mention and an agent may ask: `World::agent(id)`) and `Setup.asks` (the `AskLimits` the instances check an ask against; the owner's defaults without), `World::lapse_leases(owner)` (after `TestInstance::crash`, the tests that kill an instance lapse its claims by hand so another takes them over at once; a lease is 60 s, so a scenario's log is the one of an undisturbed run whatever the machine does), `Setup.titles` and `Setup.descriptions`, which give the instances the title and the description task (`AppConfig.tasks`, at the endpoint `default` that `World.model`, a `ScriptedModel` holding only that endpoint, answers, so a test scripts the titles and the descriptions; without them the stack asks no model, a thread keeps the first words and has no description), and `Node`, an application instance without HTTP or a dispatcher that can run an `InboxWorker` and play a surface or the agent). Each
-scenario runs as two tests, `<name>::memory` and `<name>::postgres`. Threads are created and
-continued over the AG-UI run route (`Chat::create_thread`, `Chat::follow_up`), like a consumer does;
-the log as the core wrote it has no HTTP route, so `Chat::events` reads it in-process (a client from
-`TestInstance::chat`).
+None: there is no public API. `tests/common/mod.rs` is the shared harness. It holds `World` and `Node`.
+
+`World` takes a `Setup`:
+
+- `Setup.gate` is the verification gate the instances start threads under.
+- `Setup.reviewer` is the script of an optional third agent, `reviewer`, that plays the verifier. `verified_by_reviewer(script)` is the world of the verifier goldens.
+- `Setup.extra` adds fake agents by id, which a person may mention and an agent may ask. Read one with `World::agent(id)`.
+- `Setup.asks` is the `AskLimits` the instances check an ask against. Without it, the owner's defaults apply.
+- `Setup.titles` and `Setup.descriptions` give the instances the title and the description task (`AppConfig.tasks`). The endpoint is `default`, which `World.model` answers. `World.model` is a `ScriptedModel` that holds only that endpoint, so a test scripts the titles and the descriptions. Without them, the stack asks no model, a thread keeps the first words, and it has no description.
+
+A test that kills an instance calls `TestInstance::crash`, then `World::lapse_leases(owner)`. That lapses the dead owner's claims by hand, so another instance takes them over at once. A lease is 60 s, so a scenario's log is the one of an undisturbed run, whatever the machine does.
+
+`Node` is an application instance without HTTP or a dispatcher. It can run an `InboxWorker` and play a surface or the agent.
+
+Each scenario runs as two tests, `<name>::memory` and `<name>::postgres`. A test creates and continues threads over the AG-UI run route (`Chat::create_thread`, `Chat::follow_up`), like a consumer does. The log as the core wrote it has no HTTP route, so `Chat::events` reads it in-process (a client from `TestInstance::chat`).
 
 ## Features and environment
 
