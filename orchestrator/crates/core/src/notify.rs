@@ -154,6 +154,25 @@ pub fn fold(
                 waiting = waiting.saturating_add(1);
                 intent(NotifyKind::NeedsYou, waiting, ttl.needs_you);
             }
+            // A team's hand-off waits for the person (ADR 0074): a wait that lasts as long as the
+            // proposal does (`expires_after`, `teams.approvalExpiry`), and never longer than a wait.
+            EventBody::HandoffProposed(h) => {
+                waiting = waiting.saturating_add(1);
+                let lifetime = h.expires_after.map_or(ttl.needs_you, |s| {
+                    SignedDuration::from_secs(i64::from(s)).min(ttl.needs_you)
+                });
+                intent(NotifyKind::NeedsYou, waiting, lifetime);
+            }
+            // The hand-off was decided: by the person, by its timer, or by its expiry.
+            EventBody::HandoffDecided(_) => {
+                if waiting > 0 && fresh {
+                    out.push(Notify::Withdraw {
+                        thread,
+                        class: NotifyClass::NeedsYou,
+                    });
+                }
+                waiting = 0;
+            }
             // The person answered: a surface action, or a message of theirs.
             EventBody::UiAction(_) => {
                 if waiting > 0 && fresh {
@@ -217,4 +236,31 @@ pub fn collapse(notifications: Vec<Notify>) -> Vec<NotifyIntent> {
         }
     }
     kept
+}
+
+/// Whether `event` can make an intent: a wait, an end or a pull request. Pure, so a caller can leave the
+/// log unread when a commit wrote nothing of the kind.
+pub fn may_make_intent(event: &Event) -> bool {
+    match &event.body {
+        EventBody::AgentStatus(s) => matches!(
+            s.status,
+            AgentStatus::InputRequired | AgentStatus::AuthRequired
+        ),
+        EventBody::HandoffProposed(_) => true,
+        EventBody::ThreadState(s) => matches!(s.state, ThreadState::Done | ThreadState::Failed),
+        EventBody::Artifact(a) => {
+            pull_request_url(&a.name, a.uri.as_deref(), a.text.as_deref()).is_some()
+        }
+        _ => false,
+    }
+}
+
+/// Whether `event` is the person's answer to a wait (see [`fold`]): a surface action, a message of theirs
+/// or the decision of a hand-off.
+pub fn may_answer(event: &Event) -> bool {
+    match &event.body {
+        EventBody::UiAction(_) | EventBody::HandoffDecided(_) => true,
+        EventBody::UserMessage(_) => event.actor.r#type == ActorType::User,
+        _ => false,
+    }
 }

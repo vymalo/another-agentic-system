@@ -1551,6 +1551,11 @@ pub trait ThreadStore:
         }
     }
 
+    /// How many threads `owner` has: every thread of theirs, archived and forked ones included. What the `threads`
+    /// limit reads before a thread is made. A person with none reads `0`; another person's threads never count.
+    fn count_threads(&self, owner: &UserId)
+    -> impl Future<Output = Result<u64, StoreError>> + Send;
+
     /// The `at` of every `user_message` event of `owner`'s threads at or after `since`, oldest
     /// first: what a role's `messages_per_minute` counts before a message is written (ADR 0081,
     /// decisions 2 and 3). A query over the log and never an in-memory counter, so every replica

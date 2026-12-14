@@ -376,6 +376,27 @@ pub struct CloudAgents {
     /// limit** is sent, and the platform's own setting applies (none by default).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<CloudAgentLimit>,
+    /// The sizes of a Kombi's skills (ADR 0131, amendment 14). **Absent: the code's defaults**, 256 KiB
+    /// for one skill and 8 MiB for all the skills of one cloud agent. The count, 1000, is not set here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills: Option<CloudAgentSkills>,
+}
+
+/// The sizes of a Kombi's skills. The size of one skill is an open question of ADR 0131
+/// (amendment 14): the default is the recommended 256 KiB, and a deployment may change it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudAgentSkills {
+    /// The most bytes of one skill, its description, text and files together: 1 KiB to 16 MiB.
+    /// Absent: 262144 (256 KiB).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1024, max = 16_777_216))]
+    pub max_skill_bytes: Option<u32>,
+    /// The most bytes of all the skills of one cloud agent: 1 KiB to 64 MiB, not less than
+    /// `maxSkillBytes`. Absent: 8388608 (8 MiB).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1024, max = 67_108_864))]
+    pub max_total_bytes: Option<u32>,
 }
 
 /// A model a person may pick for a cloud agent.
@@ -3003,6 +3024,12 @@ pub enum LimitResource {
     Messages,
     /// The person's tokens in the UTC calendar `window`: `month`. `onExceed`: `refuse` or `pause`.
     Tokens,
+    /// The threads the person owns, archived ones included. No `window`. `max` is a number of threads. `onExceed`:
+    /// `refuse` only.
+    Threads,
+    /// The bytes of the files the person keeps (their uploads). No `window`. `max` is in bytes. `onExceed`:
+    /// `refuse` only.
+    FileStorage,
 }
 
 /// The window a rule counts in.

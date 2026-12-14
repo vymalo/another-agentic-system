@@ -188,7 +188,10 @@ pub use links::{
     LinkState, MAX_LOGIN_CHARS, NoAccountLinks, UnknownProvider,
 };
 pub use lookup::{HostLookup, LOOKUP_TIMEOUT, LookupFailure, LookupFuture, judge_lookup};
-pub use meter::{Enforcement, MessagesMeter, Meter, RunsMeter, TokensMeter, Usage};
+pub use meter::{
+    Enforcement, FileStorageMeter, MessagesMeter, Meter, RunsMeter, ThreadsMeter, TokensMeter,
+    Usage,
+};
 pub use model::{ChatAnswer, ChatModel, ChatRequest, ModelError, NoModel};
 pub use notes::{MAX_NOTES, MAX_READ_NOTES, MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
 pub use notifications::{

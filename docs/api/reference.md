@@ -94,6 +94,7 @@ A person's own push devices. No address is in an answer. Schema: [`chat/devices.
 | `sendTestPush` | mutation | Sends one test push to the person's own device, now, in one try. | `deviceId`: `String` | `NoContent` (`{}`) |
 | `getNotificationSettings` | query | Reads the person's push level and language: all and en until they change them. | none | `NotificationSettings` |
 | `putNotificationSettings` | mutation | Replaces the person's push level and language. | `body`: `NotificationSettingsRequest` | `NotificationSettings` |
+| `getNotification` | query | Reads one of the person's own notifications by id: kind, thread id, count and time, never a word of the thread. | `notificationId`: `String` | `NotificationView` |
 | `getThreadNotifications` | query | Reads the push level of one of the person's threads: inherit until they set one. | `threadId`: `String` | `ThreadNotification` |
 | `putThreadNotifications` | mutation | Sets the push level of one of the person's threads, or inherit to follow the person's. | `threadId`: `String`, `body`: `ThreadNotificationRequest` | `ThreadNotification` |
 
@@ -156,14 +157,14 @@ A person reports a bad answer. The question and the answer text are kept 90 days
 
 ## Cloud agents
 
-A person's own cloud agents. Off unless the deployment sets `cloudAgents`. Schema: [`chat/cloud_agents.cstack`](../../orchestrator/schema/chat/cloud_agents.cstack).
+A person's own cloud agents. Off unless the deployment sets `cloudAgents`. A form carries up to 1000 skills. Each has a `name`, a `description` and a `text`. The offer says the limits, and [the configuration page](config/cloud-agents.md) says the rules. Schema: [`chat/cloud_agents.cstack`](../../orchestrator/schema/chat/cloud_agents.cstack).
 
 | Procedure | Kind | What it does | Arguments | Result |
 |---|---|---|---|---|
-| `listMyCloudAgents` | query | Lists the person's cloud agents. | none | `CloudAgent[]` |
-| `getCloudAgentOffer` | query | Says what a cloud agent's form may name. | none | `CloudAgentOffer` |
-| `createCloudAgent` | mutation | Makes a cloud agent; it starts at once. | `body`: `CloudAgentForm` | `CloudAgent` |
-| `updateCloudAgent` | mutation | Changes a cloud agent; it keeps its id. | `id`: `String`, `body`: `CloudAgentForm` | `CloudAgent` |
+| `listMyCloudAgents` | query | Lists the person's cloud agents, each with its skills and their text. | none | `CloudAgent[]` |
+| `getCloudAgentOffer` | query | Says what a cloud agent's form may name, and the limits of its skills. | none | `CloudAgentOffer` |
+| `createCloudAgent` | mutation | Makes a cloud agent with its skills; it starts at once. | `body`: `CloudAgentForm` | `CloudAgent` |
+| `updateCloudAgent` | mutation | Changes a cloud agent and replaces its skills; it keeps its id. | `id`: `String`, `body`: `CloudAgentForm` | `CloudAgent` |
 | `deleteCloudAgent` | mutation | Deletes a cloud agent. | `id`: `String` | `NoContent` (`{}`) |
 
 ## Schedules

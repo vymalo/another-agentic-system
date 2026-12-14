@@ -74,6 +74,7 @@ fn offer() -> CloudAgentOffer {
         kinds: BTreeSet::from([CloudAgentKind::Folder]),
         models: BTreeSet::from(["m1".to_owned()]),
         tool_servers: BTreeSet::from(["websearch".to_owned()]),
+        skills: orch_core::SkillLimits::default(),
     }
 }
 
@@ -178,6 +179,7 @@ fn form(title: &str) -> Value {
         "instructions": "You help.\n",
         "model": "m1",
         "toolServers": ["websearch"],
+        "skills": [],
     })
 }
 
@@ -333,6 +335,118 @@ async fn the_offer_is_a_read_of_the_configuration() {
         resp.body["toolServers"],
         json!([{"id": "websearch", "name": "Web search"}])
     );
+    // the limits of a form's skills
+    assert_eq!(
+        resp.body["skills"],
+        json!({"maxSkills": 1000, "maxSkillBytes": 262_144, "maxTotalBytes": 8_388_608})
+    );
+}
+
+fn skill(name: &str, text: &str) -> Value {
+    json!({"name": name, "description": format!("Use for {name}."), "text": text})
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_form_with_skills_is_kept_and_only_its_owner_reads_their_text() {
+    let api = start(true, false).await;
+    let mut f = form("One");
+    // two skills of 200 KiB each: a body well over the old 256 KiB bound
+    let mut big = skill("big", &"x".repeat(200 * 1024));
+    big["files"] = json!({"references/a.md": "Reference.\n"});
+    f["skills"] = json!([big, skill("small", &"y".repeat(200 * 1024))]);
+    let made = api.create("ana", f.clone()).await;
+    assert_eq!(made.status, 200, "{:?}", made.body.to_string().len());
+    assert_eq!(made.body["skills"][0]["name"], "big");
+    assert_eq!(
+        made.body["skills"][0]["files"]["references/a.md"],
+        "Reference.\n"
+    );
+    let id = made.body["id"].as_str().unwrap().to_owned();
+    let list = api.call("ana", "GET", "/api/cloud-agents", None).await;
+    assert_eq!(list.body[0]["skills"][1]["text"], "y".repeat(200 * 1024));
+    // another person reads none of it
+    let other = api.call("ben", "GET", "/api/cloud-agents", None).await;
+    assert_eq!(other.body, json!([]));
+    // an update replaces the skills; a form that names none removes them
+    f["skills"] = json!([skill("only", "Just this.")]);
+    let updated = api
+        .call(
+            "ana",
+            "PUT",
+            &format!("/api/cloud-agents/{id}"),
+            Some(f.clone()),
+        )
+        .await;
+    assert_eq!(updated.status, 200, "{:?}", updated.body);
+    assert_eq!(updated.body["skills"].as_array().unwrap().len(), 1);
+    let none = api
+        .call(
+            "ana",
+            "PUT",
+            &format!("/api/cloud-agents/{id}"),
+            Some(form("One")),
+        )
+        .await;
+    assert_eq!(none.body["skills"], json!([]));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_bad_skill_is_422_with_its_field_and_rule() {
+    let api = start(true, false).await;
+    for (skills, field, rule) in [
+        (
+            json!([skill("a", "---\nallowed-tools: Bash\n---\nhi")]),
+            "skills[0].text",
+            "frontmatter",
+        ),
+        (
+            json!([skill("a", "x"), skill("a", "y")]),
+            "skills[1].name",
+            "duplicate",
+        ),
+        (json!([skill("A_b", "x")]), "skills[0].name", "format"),
+        (
+            json!([skill("a", &"x".repeat(262_145))]),
+            "skills[0]",
+            "too_long",
+        ),
+    ] {
+        let mut f = form("One");
+        f["skills"] = skills;
+        let resp = api.create("ana", f).await;
+        assert_eq!(resp.status, 422, "{field}");
+        assert_eq!(resp.body["code"], "cloud_agent_invalid");
+        assert_eq!(resp.body["field"], field);
+        assert_eq!(resp.body["rule"], rule);
+    }
+    // a key of a skill that the form does not have (`tools`, `model`) is not read: the schema's type
+    // drops it, so the agent keeps its form's tools and model and the skill carries neither
+    let mut f = form("One");
+    let mut s = skill("a", "x");
+    s["tools"] = json!(["Bash"]);
+    s["model"] = json!("m1");
+    s["allowed-tools"] = json!("Bash");
+    f["skills"] = json!([s]);
+    let made = api.create("ana", f).await;
+    assert_eq!(made.status, 200, "{:?}", made.body);
+    let kept = made.body["skills"][0].as_object().unwrap();
+    assert_eq!(
+        kept.keys()
+            .map(String::as_str)
+            .collect::<std::collections::BTreeSet<_>>(),
+        ["description", "name", "text"].into()
+    );
+    assert_eq!(made.body["toolServers"], json!(["websearch"]));
+    assert_eq!(made.body["model"], "m1");
+    let many: Vec<Value> = (0..1001).map(|i| skill(&format!("s{i}"), "t")).collect();
+    let mut f = form("One");
+    f["skills"] = json!(many);
+    let resp = api.create("ana", f).await;
+    assert_eq!(
+        (resp.status, resp.body["field"].clone()),
+        (422, json!("skills"))
+    );
+    assert_eq!(resp.body["rule"], "too_many");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

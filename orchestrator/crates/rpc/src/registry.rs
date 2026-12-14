@@ -265,6 +265,7 @@ pub mod chat_table {
         unary send_test_push = "sendTestPush" Post "/api/me/devices/{deviceId}/test" query [] headers [] body false;
         unary get_notification_settings = "getNotificationSettings" Get "/api/me/notification-settings" query [] headers [] body false;
         unary put_notification_settings = "putNotificationSettings" Put "/api/me/notification-settings" query [] headers [] body true;
+        unary get_notification = "getNotification" Get "/api/me/notifications/{notificationId}" query [] headers [] body false;
         unary get_thread_notifications = "getThreadNotifications" Get "/api/threads/{threadId}/notifications" query [] headers [] body false;
         unary put_thread_notifications = "putThreadNotifications" Put "/api/threads/{threadId}/notifications" query [] headers [] body true;
         unary list_my_api_keys = "listMyApiKeys" Get "/api/me/api-keys" query [] headers [] body false;

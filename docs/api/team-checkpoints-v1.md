@@ -49,4 +49,6 @@ The answer is 200 with `{checkpoint, decision}`. It starts no turn. A thread tha
 
 ## What a client sees
 
-The `vymalo.checkpoint` card and the interrupt with reason `checkpoint` ([the AG-UI binding](agui/outbound-log-event-ag-ui-continued-2.md)). The interrupt's words hold a member name only. The web draws no card yet.
+The `vymalo.checkpoint` card and the interrupt with reason `checkpoint` ([the AG-UI binding](agui/outbound-log-event-ag-ui-continued-2.md)). The interrupt's words hold a member name only.
+
+The web draws the card with one button: [The web of a team](team-web-v1.md#the-checkpoint-card).

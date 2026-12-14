@@ -105,7 +105,9 @@ The answer is 200 with `{proposal, decision, to, capped}`. `to` lists the member
 
 **What a client sees.** The `vymalo.handoff` card and the interrupt with reason `handoff` ([the AG-UI binding](agui/outbound-log-event-ag-ui-continued-2.md)). **The note is the member's text.** A client shows it as plain text, never as markup, a link or something to run, and the buttons are its own. The interrupt's words hold member names only. A hand-off that no longer waits stays a card that says how it ended.
 
-A decision that sends the hand-off on also starts the members' turns ([Routing](team-handoffs-v1.md#routing-an-approved-hand-off)). The web draws no card yet.
+A decision that sends the hand-off on also starts the members' turns ([Routing](team-handoffs-v1.md#routing-an-approved-hand-off)).
+
+The web draws this card with four buttons: [The web of a team](team-web-v1.md#the-hand-off-card).
 
 ## Writing, timing and routing a hand-off
 
@@ -136,10 +138,4 @@ At the start of a turn the orchestrator tells a member what it missed (`orch_cor
 
 ## The web
 
-The web's **My teams** page (in the account menu, at `/teams`) lists a person's presets with their title, name, lead and member count. It deletes one after a confirmation, at the revision it read.
-
-It also makes and edits a preset in a form, offered when `getConfig` has `teams`, whose constants the form shows. The form has every field of a preset. Each member has an agent, name, role, release and history. The rest are the lead, charter, approval, pause rules, cap, history budget and summary. It checks only that a number is a whole number. Every other refusal is the server's, shown beside the field its `at` names. A save is `POST`, or `PUT` at the revision the form was opened at. A 409 `stale_revision` keeps what was typed and offers the current version; it is never sent again with a newer revision.
-
-The web's mock server (`web/mock/teams.ts`) holds the same rules and serves `teams` in `getConfig`. A test sets it with `POST /__mock/teams`, and `web/e2e/team.spec.ts` runs the page against it.
-
-The picker at a new chat is not built yet.
+The web's pages, cards and picker, and what its mock does, have their own page: [The web of a team](team-web-v1.md).
