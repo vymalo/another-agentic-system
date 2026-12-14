@@ -82,7 +82,10 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      - name: Install the browser
+        run: |
+          sh ../tools/ci/apt-sources.sh
+          pnpm exec playwright install --with-deps chromium
       - name: Playwright and Lighthouse against the mock
         run: pnpm test:e2e
         env:

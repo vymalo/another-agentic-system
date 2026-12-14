@@ -58,6 +58,10 @@ impl Drop for Api {
 
 /// `olga` is an operator (`admin`); `ana`, `ben` and `bob` are plain users.
 async fn start(on: bool) -> Api {
+    start_with(on, None).await
+}
+
+async fn start_with(on: bool, hook: Option<Arc<dyn orch_signup_hook::SignupHook>>) -> Api {
     let auth = MemoryAuth::new();
     auth.allow("olga", principal("olga@example.com", &["operator"]));
     auth.allow("ana", principal("ana@example.com", &["user"]));
@@ -100,7 +104,13 @@ async fn start(on: bool) -> Api {
             directory,
             AppConfig {
                 policy,
-                signup: on.then(|| SignupSettings::new(invites.clone(), 14)),
+                signup: on.then(|| {
+                    let settings = SignupSettings::new(invites.clone(), 14);
+                    match hook {
+                        Some(hook) => settings.with_hook(hook),
+                        None => settings,
+                    }
+                }),
                 ..AppConfig::default()
             },
         )
@@ -343,4 +353,65 @@ async fn a_store_that_is_down_is_a_503_with_retry_after() {
         .await;
     assert_eq!(r.status, 503);
     assert_eq!(r.body["code"], "signup_unavailable");
+}
+
+struct Says(orch_cell::Cell<Result<orch_signup_hook::Verdict, orch_signup_hook::HookError>>);
+
+impl orch_signup_hook::SignupHook for Says {
+    fn check<'a>(
+        &'a self,
+        _person: &'a orch_signup_hook::Person,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<
+                    Output = Result<orch_signup_hook::Verdict, orch_signup_hook::HookError>,
+                > + Send
+                + 'a,
+        >,
+    > {
+        let answer = self.0.get();
+        Box::pin(async move { answer })
+    }
+}
+
+#[tokio::test]
+async fn the_operators_hook_says_no_with_403_and_a_fixed_sentence_or_cannot_answer_with_503() {
+    let says = Arc::new(Says(orch_cell::Cell::new(Ok(
+        orch_signup_hook::Verdict::Deny {
+            reason: Some("duplicate.phone".into()),
+        },
+    ))));
+    let api = start_with(true, Some(says.clone())).await;
+    let created = api
+        .call(
+            "olga",
+            "POST",
+            "/api/admin/invitations",
+            Some(&create_body("ana@example.com")),
+        )
+        .await;
+    let token = created.body["token"].as_str().unwrap().to_owned();
+    let body = json!({ "token": token });
+
+    let denied = api
+        .call("ana", "POST", "/api/me/invitation", Some(&body))
+        .await;
+    assert_eq!(denied.status, 403, "{}", denied.text);
+    assert_eq!(denied.body["code"], "signup_denied");
+    assert!(!denied.text.contains("duplicate") && !denied.text.contains("ana@"));
+
+    says.0.set(Err(orch_signup_hook::HookError::Timeout));
+    let down = api
+        .call("ana", "POST", "/api/me/invitation", Some(&body))
+        .await;
+    assert_eq!(down.status, 503, "{}", down.text);
+    assert_eq!(down.body["code"], "signup_hook_unavailable");
+    assert!(!down.text.contains("timeout") && !down.text.contains("ana@"));
+
+    // the invitation was never spent: once the hook allows, the same token admits
+    says.0.set(Ok(orch_signup_hook::Verdict::Allow));
+    let allowed = api
+        .call("ana", "POST", "/api/me/invitation", Some(&body))
+        .await;
+    assert!(matches!(allowed.status, 200 | 204), "{}", allowed.text);
 }
