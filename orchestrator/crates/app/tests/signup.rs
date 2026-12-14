@@ -15,6 +15,7 @@ use orch_app::{
 use orch_core::{Classify, ErrorClass, ThreadId, UserId};
 use orch_ports::memory::{Call, MemorySignupInvites};
 use orch_ports::{InvitationId, KeyDigest, Principal, Role};
+use orch_signup_hook::{HookError, Person, SignupHook, Verdict};
 use sha2::{Digest, Sha256};
 use support::*;
 use uuid::Uuid;
@@ -335,4 +336,244 @@ async fn a_revoke_closes_the_door_again_and_is_recorded() {
             .await
             .unwrap_err(),
     );
+}
+
+/// A hook that answers what it was told and keeps what it was asked.
+struct ScriptedHook {
+    answer: orch_cell::Cell<Result<Verdict, HookError>>,
+    asked: orch_cell::Cell<Vec<Person>>,
+}
+
+impl ScriptedHook {
+    fn new(answer: Result<Verdict, HookError>) -> Arc<Self> {
+        Arc::new(ScriptedHook {
+            answer: orch_cell::Cell::new(answer),
+            asked: orch_cell::Cell::default(),
+        })
+    }
+
+    fn say(&self, answer: Result<Verdict, HookError>) {
+        self.answer.set(answer);
+    }
+
+    fn asked(&self) -> Vec<Person> {
+        self.asked.get()
+    }
+}
+
+impl SignupHook for ScriptedHook {
+    fn check<'a>(
+        &'a self,
+        person: &'a Person,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Verdict, HookError>> + Send + 'a>>
+    {
+        self.asked.with(|asked| asked.push(person.clone()));
+        let answer = self.answer.get();
+        Box::pin(async move { answer })
+    }
+}
+
+fn hooked(w: &World, store: &MemorySignupInvites, hook: &Arc<ScriptedHook>) -> Arc<TestApp> {
+    let hook: Arc<dyn SignupHook> = hook.clone();
+    w.app_with(AppConfig {
+        policy: policy(),
+        signup: Some(SignupSettings::new(store.clone(), 14).with_hook(hook)),
+        ..AppConfig::default()
+    })
+}
+
+fn denied(err: &AppError) {
+    assert!(
+        matches!(err, AppError::Signup(SignupRefusal::Denied)),
+        "{err:?}"
+    );
+    assert_eq!(err.class(), ErrorClass::Forbidden);
+    assert_eq!(err.to_string(), "sign-up was not allowed for this account");
+}
+
+fn unavailable(err: &AppError) {
+    assert!(
+        matches!(err, AppError::Signup(SignupRefusal::HookUnavailable)),
+        "{err:?}"
+    );
+    assert_eq!(err.class(), ErrorClass::Transient);
+}
+
+#[tokio::test]
+async fn without_a_hook_nobody_is_asked_and_the_gate_is_as_it_was() {
+    let w = World::new();
+    let store = MemorySignupInvites::new();
+    let gated = app(&w, Some(&store));
+    let created = gated
+        .create_invitation(&operator(), "alice@example.com")
+        .await
+        .unwrap();
+    gated
+        .redeem_invitation(&alice(), created.secret())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn the_hook_is_asked_for_the_address_and_the_subject_and_an_allow_admits() {
+    let w = World::new();
+    let store = MemorySignupInvites::new();
+    let hook = ScriptedHook::new(Ok(Verdict::Allow));
+    let gated = hooked(&w, &store, &hook);
+    let created = gated
+        .create_invitation(&operator(), "alice@example.com")
+        .await
+        .unwrap();
+    let who = Principal {
+        subject: Some("sub-alice".into()),
+        ..Principal::of(alice())
+    };
+    gated
+        .redeem_invitation(&who, created.secret())
+        .await
+        .unwrap();
+    assert_eq!(
+        hook.asked(),
+        vec![Person {
+            email: "alice@example.com".into(),
+            subject: Some("sub-alice".into()),
+        }]
+    );
+    assert!(start(&gated, &alice()).await.is_ok());
+}
+
+#[tokio::test]
+async fn a_requester_with_no_token_is_asked_about_with_no_subject() {
+    let w = World::new();
+    let store = MemorySignupInvites::new();
+    let hook = ScriptedHook::new(Ok(Verdict::Allow));
+    let gated = hooked(&w, &store, &hook);
+    let created = gated
+        .create_invitation(&operator(), "alice@example.com")
+        .await
+        .unwrap();
+    gated
+        .redeem_invitation(&alice(), created.secret())
+        .await
+        .unwrap();
+    assert_eq!(hook.asked()[0].subject, None);
+}
+
+#[tokio::test]
+async fn a_deny_refuses_with_a_fixed_sentence_and_leaves_the_invitation_open() {
+    let w = World::new();
+    let store = MemorySignupInvites::new();
+    let hook = ScriptedHook::new(Ok(Verdict::Deny {
+        reason: Some("duplicate.phone".into()),
+    }));
+    let gated = hooked(&w, &store, &hook);
+    let created = gated
+        .create_invitation(&operator(), "alice@example.com")
+        .await
+        .unwrap();
+    let error = gated
+        .redeem_invitation(&alice(), created.secret())
+        .await
+        .unwrap_err();
+    denied(&error);
+    // the person is told nothing of the reason
+    assert!(!format!("{error} {error:?}").contains("duplicate"));
+    closed(&start(&gated, &alice()).await.unwrap_err());
+    // the invitation was not spent: when the operator changes their mind the same token works
+    hook.say(Ok(Verdict::Allow));
+    gated
+        .redeem_invitation(&alice(), created.secret())
+        .await
+        .unwrap();
+    assert!(start(&gated, &alice()).await.is_ok());
+}
+
+#[tokio::test]
+async fn a_hook_that_fails_refuses_with_503_and_admits_nobody() {
+    let w = World::new();
+    let store = MemorySignupInvites::new();
+    let hook = ScriptedHook::new(Ok(Verdict::Allow));
+    let gated = hooked(&w, &store, &hook);
+    let created = gated
+        .create_invitation(&operator(), "alice@example.com")
+        .await
+        .unwrap();
+    for failure in [
+        HookError::Timeout,
+        HookError::Unreachable,
+        HookError::Status,
+        HookError::BadAnswer,
+    ] {
+        hook.say(Err(failure));
+        unavailable(
+            &gated
+                .redeem_invitation(&alice(), created.secret())
+                .await
+                .unwrap_err(),
+        );
+        closed(&start(&gated, &alice()).await.unwrap_err());
+    }
+    // the invitation is still open, and asking again after the hook is back admits
+    hook.say(Ok(Verdict::Allow));
+    gated
+        .redeem_invitation(&alice(), created.secret())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn the_hook_is_asked_only_once_the_token_is_good_and_never_for_an_operator() {
+    let w = World::new();
+    let store = MemorySignupInvites::new();
+    let hook = ScriptedHook::new(Ok(Verdict::Allow));
+    let gated = hooked(&w, &store, &hook);
+    let created = gated
+        .create_invitation(&operator(), "alice@example.com")
+        .await
+        .unwrap();
+    // a wrong token, another person's token and a spent token never reach the hook
+    for junk in ["", "inv_", "nonsense"] {
+        invalid(&gated.redeem_invitation(&alice(), junk).await.unwrap_err());
+    }
+    invalid(
+        &gated
+            .redeem_invitation(&bob(), created.secret())
+            .await
+            .unwrap_err(),
+    );
+    assert!(hook.asked().is_empty());
+    gated
+        .redeem_invitation(&alice(), created.secret())
+        .await
+        .unwrap();
+    invalid(
+        &gated
+            .redeem_invitation(&alice(), created.secret())
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(hook.asked().len(), 1);
+    // an operator passes the gate with no invitation and is not asked
+    assert!(start(&gated, &operator()).await.is_ok());
+    assert_eq!(hook.asked().len(), 1);
+}
+
+#[tokio::test]
+async fn a_person_who_is_already_admitted_is_not_asked_again() {
+    let w = World::new();
+    let store = MemorySignupInvites::new();
+    let hook = ScriptedHook::new(Ok(Verdict::Allow));
+    let gated = hooked(&w, &store, &hook);
+    let created = gated
+        .create_invitation(&operator(), "alice@example.com")
+        .await
+        .unwrap();
+    gated
+        .redeem_invitation(&alice(), created.secret())
+        .await
+        .unwrap();
+    hook.say(Ok(Verdict::Deny { reason: None }));
+    // a later message does not go back to the hook: the hook is asked at the door, once
+    assert!(start(&gated, &alice()).await.is_ok());
+    assert_eq!(hook.asked().len(), 1);
 }

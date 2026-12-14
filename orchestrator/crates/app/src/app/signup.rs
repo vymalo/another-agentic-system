@@ -34,6 +34,14 @@
 //! `admin`**, so an operator cannot lock themselves out. A store that cannot answer refuses (503, fail
 //! closed): the gate never lets a person through because it could not look.
 //!
+//! # The verification hook
+//!
+//! With `signup.hook` the orchestrator asks the operator's HTTPS hook (signed, see `orch-signup-hook`) when
+//! a person redeems an invitation, after the token is checked and before it is spent. `allow` admits;
+//! `deny` is 403 `signup_denied` with a fixed sentence and leaves the invitation open; a hook that fails,
+//! times out or answers badly is 503 `signup_hook_unavailable`. An operator passes the
+//! gate without an invitation, so is never asked.
+//!
 //! Revoking an invitation takes the admission it gave away. Nothing is deleted: the row records who issued
 //! it, who revoked it and when.
 
@@ -50,6 +58,7 @@ use orch_ports::{
     Clock as _, IdGen, Invitation, InvitationId, KeyDigest, MAX_INVITE_EMAIL_CHARS,
     MAX_OPEN_INVITATIONS, NewInvitation, Ports, SignupError, SignupInvites,
 };
+use orch_signup_hook::{Person, SignupHook, Verdict};
 use secrecy::{ExposeSecret, SecretString};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
@@ -79,6 +88,13 @@ pub trait SignupStore: Send + Sync + 'static {
     ) -> Boxed<'a, Result<Invitation, SignupError>>;
     /// See [`SignupInvites::digest_of`].
     fn digest_of(&self, id: InvitationId) -> Boxed<'_, Result<Option<KeyDigest>, SignupError>>;
+    /// See [`SignupInvites::redeemable`].
+    fn redeemable<'a>(
+        &'a self,
+        id: InvitationId,
+        person: &'a UserId,
+        now: Timestamp,
+    ) -> Boxed<'a, Result<bool, SignupError>>;
     /// See [`SignupInvites::redeem`].
     fn redeem<'a>(
         &'a self,
@@ -111,6 +127,14 @@ impl<S: SignupInvites> SignupStore for S {
     }
     fn digest_of(&self, id: InvitationId) -> Boxed<'_, Result<Option<KeyDigest>, SignupError>> {
         Box::pin(SignupInvites::digest_of(self, id))
+    }
+    fn redeemable<'a>(
+        &'a self,
+        id: InvitationId,
+        person: &'a UserId,
+        now: Timestamp,
+    ) -> Boxed<'a, Result<bool, SignupError>> {
+        Box::pin(SignupInvites::redeemable(self, id, person, now))
     }
     fn redeem<'a>(
         &'a self,
@@ -145,6 +169,7 @@ impl<S: SignupInvites> SignupStore for S {
 pub struct SignupSettings {
     store: Arc<dyn SignupStore>,
     invite_days: u32,
+    hook: Option<Arc<dyn SignupHook>>,
 }
 
 impl SignupSettings {
@@ -159,7 +184,16 @@ impl SignupSettings {
         SignupSettings {
             store,
             invite_days: invite_days.clamp(1, MAX_INVITE_DAYS),
+            hook: None,
         }
+    }
+
+    /// The operator's verification hook (`signup.hook`): asked, when a person redeems a good invitation,
+    /// before the invitation is spent. Without one nobody is asked.
+    #[must_use]
+    pub fn with_hook(mut self, hook: Arc<dyn SignupHook>) -> Self {
+        self.hook = Some(hook);
+        self
     }
 }
 
@@ -167,6 +201,7 @@ impl fmt::Debug for SignupSettings {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("SignupSettings")
             .field("invite_days", &self.invite_days)
+            .field("hook", &self.hook.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -194,15 +229,25 @@ pub enum SignupRefusal {
     /// The store cannot be reached now: 503, and asking again can help.
     #[error("invitations cannot be checked now")]
     Unavailable,
+    /// The operator's verification hook said no: 403 `signup_denied`. The sentence is fixed: the hook's
+    /// reason goes to the log and never to the person.
+    #[error("sign-up was not allowed for this account")]
+    Denied,
+    /// The operator's verification hook gave no answer (a timeout, a failure, an answer that is not valid):
+    /// 503 `signup_hook_unavailable`. The gate fails closed.
+    #[error("sign-up cannot be checked now")]
+    HookUnavailable,
 }
 
 impl Classify for SignupRefusal {
     fn class(&self) -> ErrorClass {
         match self {
             SignupRefusal::Disabled => ErrorClass::NotFound,
-            SignupRefusal::Closed | SignupRefusal::InvalidInvitation => ErrorClass::Forbidden,
+            SignupRefusal::Closed | SignupRefusal::InvalidInvitation | SignupRefusal::Denied => {
+                ErrorClass::Forbidden
+            }
             SignupRefusal::TooMany { .. } => ErrorClass::Rejected,
-            SignupRefusal::Unavailable => ErrorClass::Transient,
+            SignupRefusal::Unavailable | SignupRefusal::HookUnavailable => ErrorClass::Transient,
         }
     }
 }
@@ -501,6 +546,39 @@ impl<P: Ports> App<P> {
         );
         if !(same && known) {
             return Err(invalid);
+        }
+        // The operator's hook, after the token is known good and before it is spent: a `deny` leaves the
+        // invitation open, and a hook that fails leaves it open too.
+        if let Some(hook) = settings.hook.as_ref() {
+            // only for a redemption that can succeed: this person, with an invitation that is for them and
+            // open. A token in the wrong hands never makes the operator's hook say anything about anybody.
+            let now = self.ports().clock().now();
+            if !settings
+                .store
+                .redeemable(id, who.user(), now)
+                .await
+                .map_err(store_error)?
+            {
+                return Err(invalid);
+            }
+            let person = Person {
+                email: who.user().as_str().to_owned(),
+                subject: who.subject().map(str::to_owned),
+            };
+            match hook.check(&person).await {
+                Ok(Verdict::Allow) => {}
+                Ok(Verdict::Deny { reason }) => {
+                    tracing::info!(
+                        reason = reason.as_deref().unwrap_or("none"),
+                        "the sign-up hook denied a sign-up"
+                    );
+                    return Err(AppError::Signup(SignupRefusal::Denied));
+                }
+                Err(error) => {
+                    tracing::warn!(kind = error.kind(), "the sign-up hook gave no verdict");
+                    return Err(AppError::Signup(SignupRefusal::HookUnavailable));
+                }
+            }
         }
         let now = self.ports().clock().now();
         let won = settings

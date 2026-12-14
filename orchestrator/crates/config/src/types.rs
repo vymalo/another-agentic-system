@@ -2936,6 +2936,11 @@ pub struct Signup {
     #[serde(default = "default_signup_invite_days")]
     #[schemars(range(min = 1, max = 90), default = "default_signup_invite_days")]
     pub invite_days: u32,
+    /// The operator's verification hook (issue #295). Absent: no hook is called, and nothing about the gate
+    /// changes. Written: when a person redeems an invitation, the orchestrator asks the hook first and
+    /// admits them only when it says `allow`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hook: Option<SignupHook>,
 }
 
 impl Default for Signup {
@@ -2943,8 +2948,42 @@ impl Default for Signup {
         Signup {
             mode: SignupMode::InviteOnly,
             invite_days: DEFAULT_SIGNUP_INVITE_DAYS,
+            hook: None,
         }
     }
+}
+
+/// The default of [`SignupHook::timeout_ms`], in milliseconds.
+pub const DEFAULT_SIGNUP_HOOK_TIMEOUT_MS: u64 = 3000;
+/// The shortest [`SignupHook::timeout_ms`].
+pub const MIN_SIGNUP_HOOK_TIMEOUT_MS: u64 = 100;
+/// The longest [`SignupHook::timeout_ms`].
+pub const MAX_SIGNUP_HOOK_TIMEOUT_MS: u64 = 10_000;
+
+fn default_signup_hook_timeout_ms() -> u64 {
+    DEFAULT_SIGNUP_HOOK_TIMEOUT_MS
+}
+
+/// `signup.hook` (issue #295): the operator's verification hook, called when the gate admits a person.
+/// The request is signed with HMAC-SHA256 and carries the person's e-mail address and the identity
+/// provider's subject, never a token. A hook that fails, times out or answers badly refuses the sign-up
+/// with 503 (it fails closed).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SignupHook {
+    /// The one URL that is called: `https`, with a host, no user name or password and no fragment. No
+    /// redirect is followed.
+    pub url: String,
+    /// The secret the request is signed with: a reference, never a value, at least 32 bytes
+    /// (`openssl rand -hex 32`).
+    pub secret: SecretRef,
+    /// How long the whole call may take, 100 to 10000 milliseconds (default 3000).
+    #[serde(default = "default_signup_hook_timeout_ms")]
+    #[schemars(
+        range(min = 100, max = 10000),
+        default = "default_signup_hook_timeout_ms"
+    )]
+    pub timeout_ms: u64,
 }
 
 /// The kill switch (issue #295). The section as a whole is off until it is written, and it has no key

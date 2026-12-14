@@ -44,6 +44,7 @@ sh tools/scan-image.sh IMAGE.tar|REF         # (also in CI, before each image is
 sh tools/check-private-names.sh           # (also in CI) no tracked file names a private repository or its org
 sh deploy/chart/tests/render-check.sh     # needs helm: the chart's guarantees on its render and its refusals (also in CI, deploy.yml)
 cargo deny --manifest-path orchestrator/Cargo.toml check   # licences, advisories, bans, sources (orchestrator/deny.toml; also in CI)
+sh tools/ci/apt-sources.sh                    # drops the runner image's packages.microsoft.com apt source; CI calls it before every apt-get and `playwright install --with-deps`
 (cd orchestrator && cargo nextest run --workspace --locked --profile ci)   # what the `test` job of orchestrator.yml runs (cargo install cargo-nextest --locked); needs the services of that job for the database, S3 and OpenBao cases
 (cd orchestrator && cargo test --doc --workspace --locked)                 # doctests: nextest does not run them, so CI has a step for them
 git config core.hooksPath .githooks       # once per clone: local Conventional Commits hook

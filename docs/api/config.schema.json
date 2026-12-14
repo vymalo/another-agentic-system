@@ -2390,6 +2390,10 @@
       "additionalProperties": false,
       "description": "The sign-up gate (issue #295). The section as a whole is off until it is written.",
       "properties": {
+        "hook": {
+          "$ref": "#/$defs/SignupHook",
+          "description": "The operator's verification hook (issue #295). Absent: no hook is called, and nothing about the gate changes. Written: when a person redeems an invitation, the orchestrator asks the hook first and admits them only when it says `allow`."
+        },
         "inviteDays": {
           "default": 14,
           "description": "How many days an invitation can be redeemed after it is issued, 1 to 90 (default 14).",
@@ -2404,6 +2408,33 @@
           "description": "How people are let in. Default `invite_only`, the only value."
         }
       },
+      "type": "object"
+    },
+    "SignupHook": {
+      "additionalProperties": false,
+      "description": "`signup.hook` (issue #295): the operator's verification hook, called when the gate admits a person. The request is signed with HMAC-SHA256 and carries the person's e-mail address and the identity provider's subject, never a token. A hook that fails, times out or answers badly refuses the sign-up with 503 (it fails closed).",
+      "properties": {
+        "secret": {
+          "$ref": "#/$defs/SecretRef",
+          "description": "The secret the request is signed with: a reference, never a value, at least 32 bytes (`openssl rand -hex 32`)."
+        },
+        "timeoutMs": {
+          "default": 3000,
+          "description": "How long the whole call may take, 100 to 10000 milliseconds (default 3000).",
+          "format": "uint64",
+          "maximum": 10000,
+          "minimum": 100,
+          "type": "integer"
+        },
+        "url": {
+          "description": "The one URL that is called: `https`, with a host, no user name or password and no fragment. No redirect is followed.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "secret"
+      ],
       "type": "object"
     },
     "SignupMode": {

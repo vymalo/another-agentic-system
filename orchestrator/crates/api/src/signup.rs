@@ -140,7 +140,8 @@ pub(crate) async fn revoke<P: Ports>(
 }
 
 /// `POST /api/me/invitation` (`redeemInvitation`): 204 when the caller is admitted. 403 `invitation_invalid`
-/// for every way it can fail, 404 `signup_disabled`, 503 `signup_unavailable`.
+/// for every way it can fail, 403 `signup_denied` when the operator's hook says no, 404 `signup_disabled`, 503
+/// `signup_unavailable`, 503 `signup_hook_unavailable` when the hook gives no answer.
 pub(crate) async fn redeem<P: Ports>(
     State(state): State<ApiState<P>>,
     Extension(principal): Extension<Principal>,
@@ -195,6 +196,12 @@ pub(crate) fn signup_problem(refusal: &SignupRefusal) -> (Problem, Option<u64>) 
             (StatusCode::FORBIDDEN, Some("invitation_invalid"), None)
         }
         SignupRefusal::TooMany { .. } => (StatusCode::CONFLICT, Some("too_many_invitations"), None),
+        SignupRefusal::Denied => (StatusCode::FORBIDDEN, Some("signup_denied"), None),
+        SignupRefusal::HookUnavailable => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Some("signup_hook_unavailable"),
+            Some(crate::problem::RETRY_AFTER_UNAVAILABLE),
+        ),
         SignupRefusal::Unavailable => (
             StatusCode::SERVICE_UNAVAILABLE,
             Some("signup_unavailable"),
