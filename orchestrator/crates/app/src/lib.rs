@@ -64,7 +64,7 @@ pub use app::{
     UploadSettings, UploadSettingsError, UploadSlot, UsageBreakdownView, UsageDrop, UsageSettings,
     UsageStats,
 };
-pub use app::{PresenceGuard, Told, notify_row_id};
+pub use app::{PresenceGuard, SUPPORTED_LANGUAGES, TEST_PUSH_TTL, Told, notify_row_id};
 pub use asks::{AskCall, AskHandle};
 pub use catalog::{CatalogSchemaError, THREAD_UI_CATALOG_KEY, check_catalog_schemas};
 pub use cloud_agents::{

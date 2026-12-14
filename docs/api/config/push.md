@@ -10,7 +10,7 @@ This page is part of [The orchestrator's configuration file](../config.md).
 
 A device's address is a capability to push to that device. It is an endpoint, a token or a topic, with the Web Push keys. The orchestrator **seals it in the store that [`secrets`](every-key-continued-2.md) names** and keeps only a keyed digest of it beside the device. The digest tells that an address is registered already. The notification store never sees an address. The section needs `secrets`. A process that serves routes (`all`, `control-plane`) builds the vault. A `worker` builds nothing for it.
 
-The section needs the Cargo feature `push-webpush`, which is **off by default**. A build without it refuses the section when the file is read (exit 78) and never ignores it.
+The section needs the Cargo feature `push-webpush`, which is **on by default**. A build that drops it refuses the section when the file is read (exit 78) and never ignores it.
 
 | Key | Type, default | When |
 |---|---|---|
@@ -47,7 +47,12 @@ The devices are served as [CrateStack procedures](../chat-rpc.md), not as REST (
 | `listMyDevices` | `GET /api/me/devices` | Lists the caller's devices, oldest first. Never an address |
 | `registerDevice` | `POST /api/me/devices` | Takes the channel, the platform, a label and the subscription. Answers `{id}`. The same address again is the same device |
 | `deleteDevice` | `DELETE /api/me/devices/{deviceId}` | Erases the sealed address, then the device. A device of another person is a 404 |
+| `sendTestPush` | `POST /api/me/devices/{deviceId}/test` | Sends one push of kind `test` to the device, now and in one try. It has no thread and lives 60 seconds. At most five in a burst, then one every 12 seconds, per person and per process |
+| `getNotificationSettings` | `GET /api/me/notification-settings` | `{level, language}`. `all` and `en` until the person changes them |
+| `putNotificationSettings` | `PUT /api/me/notification-settings` | Replaces them. `level` is `all`, `needs_you` or `off`. `language` is `en`, and `en` when left out |
+| `getThreadNotifications` | `GET /api/threads/{threadId}/notifications` | `{level}`. `inherit` until the person sets one. A thread that is not theirs is a 404 |
+| `putThreadNotifications` | `PUT /api/threads/{threadId}/notifications` | Sets `all`, `needs_you`, `off` or `inherit`, and answers it |
 
-The refusals have these codes: `notifications_disabled` (404), `too_many_devices` (409, the eleventh), `invalid_endpoint` and `channel_unavailable` (422), and `notifications_unavailable` (503). An endpoint must be `https` and pass the egress guard of [ADR 0046](../../architecture/09-architecture-decisions.md), which refuses a private address.
+The refusals have these codes: `notifications_disabled` (404), `too_many_devices` (409, the eleventh), `invalid_endpoint` and `channel_unavailable` (422), and `notifications_unavailable` (503). The settings add `invalid_level` and `invalid_language` (422). The test push adds `rate_limited` (429, with `Retry-After`), `no_sealed_address`, `device_gone` (the device is removed) and `push_refused` (409), `channel_unavailable` (422) and `push_unavailable` (503). An endpoint must be `https` and pass the egress guard of [ADR 0046](../../architecture/09-architecture-decisions.md), which refuses a private address.
 
 `getConfig` gains `notifications: {channels, vapidPublicKey}` when the section is set. The web gives `vapidPublicKey` to `PushManager.subscribe` as the `applicationServerKey`.

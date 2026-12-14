@@ -216,7 +216,7 @@ pub mod chat_table {
         unary list_agents = "listAgents" Get "/api/agents" query [] headers [] body false;
         unary get_registry = "getRegistry" Get "/api/registry" query [] headers [] body false;
         stream run_agent = "runAgent" Post "/agui/agents/{agentId}" query [] headers ["promptUserSignature" => "Prompt-User-Signature"] body true;
-        stream connect_thread = "connectThread" Get "/agui/threads/{threadId}/connect" query ["mode"] headers ["lastEventId" => "Last-Event-ID"] body false;
+        stream connect_thread = "connectThread" Get "/agui/threads/{threadId}/connect" query ["mode"] headers ["lastEventId" => "Last-Event-ID", "deviceId" => "X-Vymalo-Device"] body false;
         stream connect_shared_thread = "connectSharedThread" Get "/agui/shared/{token}/connect" query ["mode"] headers ["lastEventId" => "Last-Event-ID"] body false;
         unary get_thread_history = "getThreadHistory" Get "/agui/threads/{threadId}/history" query ["before", "limit", "since", "after"] headers [] body false;
         unary get_shared_thread_history = "getSharedThreadHistory" Get "/agui/shared/{token}/history" query ["before", "limit", "since", "after"] headers [] body false;
@@ -259,6 +259,11 @@ pub mod chat_table {
         unary list_my_devices = "listMyDevices" Get "/api/me/devices" query [] headers [] body false;
         unary register_device = "registerDevice" Post "/api/me/devices" query [] headers [] body true;
         unary delete_device = "deleteDevice" Delete "/api/me/devices/{deviceId}" query [] headers [] body false;
+        unary send_test_push = "sendTestPush" Post "/api/me/devices/{deviceId}/test" query [] headers [] body false;
+        unary get_notification_settings = "getNotificationSettings" Get "/api/me/notification-settings" query [] headers [] body false;
+        unary put_notification_settings = "putNotificationSettings" Put "/api/me/notification-settings" query [] headers [] body true;
+        unary get_thread_notifications = "getThreadNotifications" Get "/api/threads/{threadId}/notifications" query [] headers [] body false;
+        unary put_thread_notifications = "putThreadNotifications" Put "/api/threads/{threadId}/notifications" query [] headers [] body true;
         unary list_my_api_keys = "listMyApiKeys" Get "/api/me/api-keys" query [] headers [] body false;
         unary create_api_key = "createApiKey" Post "/api/me/api-keys" query [] headers [] body true;
         unary revoke_api_key = "revokeApiKey" Delete "/api/me/api-keys/{keyId}" query [] headers [] body false;

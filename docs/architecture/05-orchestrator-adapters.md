@@ -76,7 +76,7 @@ flowchart LR
 
 | Crate | What it is | Port |
 |---|---|---|
-| `orch-push-webpush` | Sends one push to a Web Push or UnifiedPush endpoint: VAPID, `aes128gcm`, `TTL`, `Urgency` and `Topic`. Behind the feature `push-webpush`, off by default; no route or dispatcher uses it yet. | Implements `PushSender`. |
+| `orch-push-webpush` | Sends one push to a Web Push or UnifiedPush endpoint: VAPID, `aes128gcm`, `TTL`, `Urgency` and `Topic`. Behind the feature `push-webpush`, on by default; the binary builds it when `push` is configured, and the dispatcher and the test push send through it. | Implements `PushSender`. |
 
 ## Platform adapters
 

@@ -13,7 +13,7 @@ name = "orchestrator"
 path = "src/main.rs"
 
 [features]
-default = ["surface-agui", "surface-mcp", "surface-thread-tools", "tool-relay", "surface-webhook", "registry-platform", "provisioner-platform", "artifacts-fs", "artifacts-s3", "secrets-pg", "secrets-openbao", "auth-header", "auth-jwt", "auth-edge"]
+default = ["surface-agui", "surface-mcp", "surface-thread-tools", "tool-relay", "surface-webhook", "registry-platform", "provisioner-platform", "artifacts-fs", "artifacts-s3", "secrets-pg", "secrets-openbao", "auth-header", "auth-jwt", "auth-edge", "push-webpush"]
 # The AG-UI interaction route (POST /agui/agents/{agentId}), the default user-facing protocol.
 surface-agui = ["dep:orch-surface-agui"]
 # The MCP server (`/mcp`, ADR 0019). Compiled in by default like the AG-UI surface, so the image
@@ -93,8 +93,9 @@ agent-local = ["dep:orch-agent-adam", "orch-agent-adam/server"]
 # says `windows`.
 window-fake = ["surface-thread-tools", "dep:orch-window"]
 # The Web Push sender (`PushSender` over RFC 8030, 8291 and 8292, ADR 0077, slice N4 of issue 384): VAPID, `aes128gcm`, `TTL`, `Urgency`
-# and `Topic`; it serves Web Push and UnifiedPush. **Off by default.** It is linked and not wired: no route, dispatcher or configuration
-# key uses it yet (slice N3b), so turning it on changes nothing the process does.
+# and `Topic`; it serves Web Push and UnifiedPush. **On by default** (the owner's decision of 2026-12-14, Q83.3), so that the image can be
+# configured for push: it is used only when the `push` section is. Without the feature, a file with a `push` section is refused at
+# startup (exit 78), never ignored.
 push-webpush = ["dep:orch-push-webpush"]
 
 [dependencies]

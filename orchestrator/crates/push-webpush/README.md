@@ -10,8 +10,8 @@ An **adapter** of the `PushSender` port in [`orch-ports`](../ports/README.md)
 ([ADR 0077](../../../docs/architecture/09-architecture-decisions.md), slice N4 of
 [issue 384](https://github.com/vymalo/another-agentic-system/issues/384)). The contract is
 [`notifications-v1.md`](../../../docs/api/notifications-v1.md). The binary ([`orchestrator`](../../bin/orchestrator/README.md))
-has the Cargo feature `push-webpush`, **off by default**. It is linked and **not wired**: no route, dispatcher or
-configuration key builds a `WebPushSender` yet (slice N3b).
+has the Cargo feature `push-webpush`, **on by default**. The binary builds a `WebPushSender` when the `push` section of the
+configuration is set, and the dispatcher and the test push send through it.
 
 ## API at a glance
 

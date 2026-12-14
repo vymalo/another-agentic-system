@@ -409,6 +409,10 @@ async fn a_stream_leaves_frame_by_frame_and_never_waits_for_the_end_of_the_body(
             async move {
                 assert_eq!(request.headers()[header::ACCEPT], "application/cbor-seq");
                 assert_eq!(request.headers()["last-event-id"], "6");
+                assert_eq!(
+                    request.headers()["x-vymalo-device"],
+                    "6f1c1d0e-9a43-4a3c-8d0b-0a8f2f6a7d11"
+                );
                 assert_eq!(request.uri().query(), Some("mode=run"));
                 let body = futures::stream::unfold(0, move |step| {
                     let gate = Arc::clone(&gate);
@@ -436,7 +440,7 @@ async fn a_stream_leaves_frame_by_frame_and_never_waits_for_the_end_of_the_body(
     let response = open(
         &router,
         "connectThread",
-        &json!({"threadId": "t1", "lastEventId": 6, "mode": "run"}),
+        &json!({"threadId": "t1", "lastEventId": 6, "mode": "run", "deviceId": "6f1c1d0e-9a43-4a3c-8d0b-0a8f2f6a7d11"}),
     )
     .await;
     assert_eq!(response.status(), 200);

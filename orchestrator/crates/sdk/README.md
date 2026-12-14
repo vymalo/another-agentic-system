@@ -47,7 +47,7 @@ The convention is the same for every operation, so a forwarder can turn the argu
 - a **path parameter** is an argument with its OpenAPI name (`threadId`, `token`, `agentId`);
 - a **query parameter** is an optional argument with its OpenAPI name (`limit`, `cursor`, `before`);
 - the **JSON body** is one argument, `body`;
-- a **header** the operation reads is an optional argument. `promptUserSignature` is `Prompt-User-Signature`: the person's prompt envelope, a `COSE_Sign1` as base64url, of `runAgent`, `forkThread` and `startChildSession`. `lastEventId` is `Last-Event-ID`.
+- a **header** the operation reads is an optional argument. `promptUserSignature` is `Prompt-User-Signature`: the person's prompt envelope, a `COSE_Sign1` as base64url, of `runAgent`, `forkThread` and `startChildSession`. `lastEventId` is `Last-Event-ID`. `deviceId` is `X-Vymalo-Device`: the push device that shows the thread, of `connectThread` only.
 
 The output is the 2xx body. An operation that answers no body (a 202 or a 204) answers `NoContent`, which is `{}`.
 

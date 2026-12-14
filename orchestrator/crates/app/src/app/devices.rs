@@ -8,6 +8,9 @@
 //! | [`register_device`](App::register_device) | `thread.read` | 404 `notifications_disabled` |
 //! | [`my_devices`](App::my_devices) | `thread.read` | 404 `notifications_disabled` |
 //! | [`remove_device`](App::remove_device) | `thread.read` | 404 `notifications_disabled` |
+//! | [`test_device`](App::test_device) | `thread.read` | 404 `notifications_disabled` |
+//!
+//! The settings calls are in `settings.rs`.
 //!
 //! # Where an address lives
 //!
@@ -280,17 +283,44 @@ pub enum DeviceRefusal {
     /// The store or the secret store cannot be reached now: 503, and asking again can help.
     #[error("devices cannot be kept now")]
     Unavailable,
+    /// A level that is not `all`, `needs_you` or `off` (and, for a thread, `inherit`): 422 `invalid_level`.
+    #[error("the level is not one of all, needs_you, off")]
+    InvalidLevel,
+    /// A language that is not in [`crate::SUPPORTED_LANGUAGES`]: 422 `invalid_language`.
+    #[error("the language is not one this deployment has text in")]
+    InvalidLanguage,
+    /// The device has no sealed address to push to (a registration a crash left half made): 409
+    /// `no_sealed_address`. The device is left for its person to remove.
+    #[error("the device has no address to push to; remove it and register it again")]
+    NoSealedAddress,
+    /// The push service says the device is gone (404, 410): the device is dropped. 409 `device_gone`.
+    #[error("the push service says the device is gone; it was removed")]
+    DeviceGone,
+    /// The push service refused the test and a retry will not change it: 409 `push_refused`.
+    #[error("the push service refused the push")]
+    PushRefused,
+    /// The push service is busy or cannot be reached: 503 `push_unavailable`, after `retry_after_secs` when
+    /// the service said when.
+    #[error("the push service is busy")]
+    PushBusy {
+        /// What the service asked for, in whole seconds, if it did.
+        retry_after_secs: Option<u64>,
+    },
 }
 
 impl Classify for DeviceRefusal {
     fn class(&self) -> ErrorClass {
         match self {
             DeviceRefusal::Disabled => ErrorClass::NotFound,
-            DeviceRefusal::ChannelUnavailable | DeviceRefusal::InvalidEndpoint => {
-                ErrorClass::Invalid
-            }
-            DeviceRefusal::TooManyDevices { .. } => ErrorClass::Rejected,
-            DeviceRefusal::Unavailable => ErrorClass::Transient,
+            DeviceRefusal::ChannelUnavailable
+            | DeviceRefusal::InvalidEndpoint
+            | DeviceRefusal::InvalidLevel
+            | DeviceRefusal::InvalidLanguage => ErrorClass::Invalid,
+            DeviceRefusal::TooManyDevices { .. }
+            | DeviceRefusal::NoSealedAddress
+            | DeviceRefusal::DeviceGone
+            | DeviceRefusal::PushRefused => ErrorClass::Rejected,
+            DeviceRefusal::Unavailable | DeviceRefusal::PushBusy { .. } => ErrorClass::Transient,
         }
     }
 }
@@ -331,14 +361,14 @@ impl fmt::Debug for DeviceRegistration {
 }
 
 impl<P: Ports> App<P> {
-    fn device_settings(&self) -> Result<&DeviceSettings, AppError> {
+    pub(super) fn device_settings(&self) -> Result<&DeviceSettings, AppError> {
         self.cfg
             .devices
             .as_ref()
             .ok_or(AppError::Device(DeviceRefusal::Disabled))
     }
 
-    fn require_thread_read(&self, who: &impl Requester) -> Result<(), AppError> {
+    pub(super) fn require_thread_read(&self, who: &impl Requester) -> Result<(), AppError> {
         if self.access(who).has(Permission::ThreadRead) {
             Ok(())
         } else {
@@ -514,7 +544,7 @@ impl<P: Ports> App<P> {
 }
 
 /// A store's refusal, as the person is told it.
-fn device_store_error(error: NotificationStoreError) -> AppError {
+pub(super) fn device_store_error(error: NotificationStoreError) -> AppError {
     match error {
         NotificationStoreError::NotFound => AppError::NotFound,
         NotificationStoreError::TooManyDevices { limit } => {
