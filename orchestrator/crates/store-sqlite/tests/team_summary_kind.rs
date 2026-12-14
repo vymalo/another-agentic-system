@@ -1,4 +1,4 @@
-//! Migration `0026_team_summary.sql` (ADR 0074 amendment): SQLite cannot alter a CHECK constraint, so
+//! Migration `0027_team_summary.sql` (ADR 0074 amendment): SQLite cannot alter a CHECK constraint, so
 //! the migration rebuilds `events` to take the kind `team_summary`. A store opened on a fresh file
 //! runs every migration; the kind is accepted, every row of the rebuild is kept, the idempotency key
 //! is unique again and a kind of no meaning is still refused. Needs no server.

@@ -51,7 +51,7 @@ At most 1000 invitations are open at a time (409 `too_many_invitations`).
 - **A person who signs up again with another e-mail.** An invitation list cannot tell that two addresses are one person. Stopping that needs something that costs an abuser effort and that only the operator's own systems can check. It is an open question for the owner.
 - **Sharing a token.** An invitation is bound to its address, so the token alone admits nobody. An operator who invites an address an abuser controls admits the abuser.
 
-The mining detection and the per-person kill switch of issue #295 are separate changes.
+The per-person [kill switch](kill-switch.md) is a separate section. Mining detection is another change.
 
 ## Problems
 

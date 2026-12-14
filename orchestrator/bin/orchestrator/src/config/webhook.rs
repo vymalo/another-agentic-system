@@ -76,6 +76,8 @@ pub(super) struct Resolved {
     pub(super) account_erase: Option<orch_app::AccountEraseSettings>,
     /// `signup` (issue #295), as the file said it (it has no variable).
     pub(super) signup: Option<orch_config::Signup>,
+    /// `killSwitch` (issue #295), as the file said it (it has no variable).
+    pub(super) kill_switch: Option<orch_config::KillSwitch>,
     /// `cloudAgents`, read as the file said it (it has no variable).
     pub(super) cloud_agents: Option<crate::cloud_agents::CloudAgentsSettings>,
     /// `provisioner`, read as the file said it (it has no variable).

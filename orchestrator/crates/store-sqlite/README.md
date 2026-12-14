@@ -60,7 +60,7 @@ takes the place of the owner's advisory lock.
   `questions/v1` (ADR 0129), the SQLite form of Postgres `0049`.
   `0013_tool_approvals.sql` rebuilds `events` again for the `tool_approval_asked` and
   `tool_approval_answered` kinds of `approvals/v1` (ADR 0135), the SQLite form of Postgres `0050`.
-  `0026_team_summary.sql` rebuilds `events` once more for the kind `team_summary`.
+  `0027_team_summary.sql` rebuilds `events` once more for the kind `team_summary`.
   `0016_team_log.sql` rebuilds `events` for the ten team kinds (ADR 0074) and adds `team_member_bindings`, the SQLite form of
   Postgres `0053`. `SqliteStore` implements `TeamBindingStore` on it (`src/team_bindings.rs`).
 - **The pending authorizations** (`src/pending_authorizations.rs`,
@@ -159,3 +159,5 @@ These sections of it are not on this page:
 ## Cloud agents
 
 Migration `0023_cloud_agents` adds the table `cloud_agents`, the SQLite form of Postgres `0060`, and `SqliteStore` implements `CloudAgentStore` over it (`src/cloud_agents.rs`, ADR 0131). The person's lock is a mutex of this process, because the lock file lets one process write the file. The tests are `tests/cloud_agents.rs`, on the testkit.
+
+Migration `0026_person_blocks` adds the table `person_blocks`, and `SqliteStore` implements `PersonBlocks` over it (`src/blocks.rs`, issue #295), the SQLite form of the Postgres store. `tests/blocks.rs` runs `blocks_conformance!`.

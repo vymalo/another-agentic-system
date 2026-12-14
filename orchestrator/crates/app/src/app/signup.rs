@@ -378,7 +378,7 @@ impl<P: Ports> App<P> {
         }
     }
 
-    fn require_admin(&self, who: &impl Requester) -> Result<(), AppError> {
+    pub(super) fn require_admin(&self, who: &impl Requester) -> Result<(), AppError> {
         if self.access(who).has(Permission::Admin) {
             Ok(())
         } else {

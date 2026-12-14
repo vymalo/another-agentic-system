@@ -78,6 +78,7 @@ impl<P: Ports> App<P> {
             )));
         }
         self.validate_target(&access, &req.target).await?;
+        self.check_block(&access, who).await?;
         self.check_signup(&access, who).await?;
         self.check_allowance(&access, user).await?;
         self.check_mentions(

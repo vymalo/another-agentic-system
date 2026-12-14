@@ -1,5 +1,5 @@
 -- The summary of a range of a thread, kept for a team's members (ADR 0074 amendment, `read_thread` with
--- `include: "summary"`), the SQLite form of Postgres migration 0064.
+-- `include: "summary"`), the SQLite form of Postgres migration 0065.
 --
 -- One more event kind, no row of its own: `team_summary`. SQLite cannot alter a CHECK constraint, so
 -- `events` is rebuilt as 0016 rebuilt it (create the new table, copy, drop, rename, recreate the index).

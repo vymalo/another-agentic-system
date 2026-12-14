@@ -108,3 +108,7 @@ These sections of it are not on this page:
 ## The `signup` section (issue #295)
 
 `Signup` is `{ mode, inviteDays }`. Absent: the gate is off. Written, even as `{}`: `invite_only` for 14 days. The rules refuse `inviteDays` outside 1 to 90. They also refuse a deployment that names people by `sub` or by the edge, because an invitation is for an e-mail address. `tests/signup.rs` has the cases.
+
+## The `killSwitch` section (issue #295)
+
+`KillSwitch` has no key. Absent: the switch is off. Written, even as `{}`: it is on. An unknown key is refused. `tests/kill_switch.rs` has the cases.

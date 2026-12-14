@@ -721,6 +721,14 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
             signup.invite_days,
         ));
     }
+    // The kill switch (issue #295): present only when the file has a `killSwitch` section, kept in the thread
+    // store's own pool, by a process that serves routes. Without the section nothing is read and no answer
+    // changes.
+    if cfg.kill_switch.is_some() && cfg.role.runs_control_plane() {
+        app_config.kill_switch = Some(orch_app::KillSwitchSettings::new(
+            orch_store_postgres::PgPersonBlocks::from_pool(store.pool().clone()),
+        ));
+    }
     #[cfg(feature = "push-webpush")]
     {
         app_config.devices = devices;

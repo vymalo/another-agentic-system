@@ -73,6 +73,7 @@ mod agent_schedules;
 mod api_keys;
 mod artifacts;
 mod auth;
+mod blocks;
 mod bundle;
 mod clock;
 mod cloud_agent_store;
@@ -138,6 +139,10 @@ pub use artifacts::{
 pub use auth::{
     AuthError, Authenticator, ByCredential, CredentialKind, Credentials, DpopCredentials,
     EdgeCredentials, Principal, RefuseAll, Role,
+};
+pub use blocks::{
+    Block, BlockError, BlockId, BlockLift, MAX_BLOCK_PERSON_CHARS, MAX_BLOCK_REASON_CHARS,
+    MAX_LISTED_BLOCKS, NewBlock, PersonBlocks,
 };
 pub use bundle::{NoUserTools, PortSet, Ports, UserToolPorts, UserTools, UserToolsMode};
 pub use clock::{Clock, IdGen, SystemClock, UuidV7Ids};
