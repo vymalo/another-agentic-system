@@ -1774,6 +1774,16 @@ impl ThreadStore for MemoryStore {
         })
     }
 
+    async fn count_threads(&self, owner: &UserId) -> Result<u64, StoreError> {
+        self.inner.with(|inner| {
+            Ok(inner
+                .threads
+                .values()
+                .filter(|e| &e.record.owner == owner)
+                .count() as u64)
+        })
+    }
+
     async fn messages_since(
         &self,
         owner: &UserId,

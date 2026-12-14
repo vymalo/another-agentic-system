@@ -124,6 +124,8 @@ impl<P: Ports> App<P> {
         // The first message is a message: over a `messages` rule of the person it is
         // refused before anything is written (ADR 0081, decision 4).
         self.check_message_limit(&access, user).await?;
+        // A thread is a thread: over a `threads` rule it is refused before anything is written.
+        self.check_thread_limit(&access, user).await?;
         // The person's own agent, made or resumed and ready, before the thread is written
         // (ANR-806). A thread of this person's with this id exists already when the request is
         // a repeat: nothing is written, so the platform is not asked either.
@@ -239,8 +241,8 @@ impl<P: Ports> App<P> {
                             if waited >= limit.wait {
                                 return Err(AppError::LimitReached {
                                     limit: "runs_at_once",
-                                    in_use: running,
-                                    max: limit.runs_at_once,
+                                    in_use: u64::from(running),
+                                    max: u64::from(limit.runs_at_once),
                                     retry_after: super::limits::retry_of(limit.wait),
                                 });
                             }

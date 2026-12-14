@@ -20,7 +20,7 @@ import { agentNamed, effectiveSelection, requestedAgent } from "@/features/agent
 import { type Selection, useChatRuntime } from "@/features/chat/hooks/use-chat-runtime";
 import { useCarried, useEarlier } from "@/features/chat/hooks/use-earlier";
 import { useThreadMeta } from "@/features/chat/hooks/use-thread";
-import { useSearchConfig } from "@/features/chat/hooks/use-ui-config";
+import { useSearchConfig, useUiConfig } from "@/features/chat/hooks/use-ui-config";
 import type { Target } from "@/features/chat/lib/agui/thread-agent";
 import { parseJob } from "@/features/chat/lib/agui/vymalo";
 import { STEER_URI } from "@/features/chat/lib/send";
@@ -55,6 +55,8 @@ import { SessionsProvider } from "@/features/sessions/components/sessions-provid
 import { childOf } from "@/features/sessions/lib/cards";
 import { REFUSAL_CODES, refusalWords } from "@/features/sessions/lib/refusals";
 import { CHILD_PART_OF_PARENT, THREAD_NOT_KNOWN } from "@/features/sessions/lib/words";
+import { TeamPicker } from "@/features/teams/components/team-picker";
+import { useTeamPresets } from "@/features/teams/hooks/use-team-presets";
 import { TemporaryNotice, TemporaryToggle } from "@/features/temporary/components/temporary-toggle";
 import { BranchesProvider } from "@/features/threads/components/branches-provider";
 import { ForkProvider } from "@/features/threads/components/fork-provider";
@@ -182,6 +184,13 @@ function Chat({ threadId }: { threadId: string | null }) {
     });
   }, [offered, chosenAgent]);
 
+  // The team presets a new chat may start with (ADR 0074): offered when the deployment serves teams and the person has one
+  const ui = useUiConfig();
+  const presets = useTeamPresets(threadId === null && ui.loaded && ui.config.teams !== undefined);
+  const [chosenTeam, setNewTeam] = useState<string | null>(null);
+  // a preset that was deleted meanwhile is no longer the choice
+  const newTeam = presets.some((p) => p.id === chosenTeam) ? chosenTeam : null;
+
   // The agent's card, read live: does it list thread-tools/v1, steer/v1, mentions/v1, access-tier/v1?
   // Said before anything is sent. The agent a send goes to: the thread's own, or the picker's for a new chat.
   const toolsAgentId =
@@ -207,6 +216,7 @@ function Chat({ threadId }: { threadId: string | null }) {
             ...effective,
             tools: newTools,
             ...(newTemporary ? { temporary: true } : {}),
+            ...(newTeam ? { team: newTeam } : {}),
             tier: tier.send,
             ...pick.send,
           }
@@ -220,6 +230,7 @@ function Chat({ threadId }: { threadId: string | null }) {
       threadId,
       effective,
       newTools,
+      newTeam,
       newTemporary,
       meta.thread?.target.agentId,
       tier.send,
@@ -410,7 +421,10 @@ function Chat({ threadId }: { threadId: string | null }) {
               />
             )}
             {threadId === null && !child && known ? (
-              <TemporaryToggle on={newTemporary} onChange={setNewTemporary} />
+              <>
+                <TeamPicker presets={presets} chosen={newTeam} onChange={setNewTeam} />
+                <TemporaryToggle on={newTemporary} onChange={setNewTemporary} />
+              </>
             ) : null}
             <TierChip view={tier} capabilities={capabilities} agentName={toolsAgentName} />
             <PickChips view={pick} refresh={retryAgents} agentName={toolsAgentName} />
@@ -501,6 +515,7 @@ function Chat({ threadId }: { threadId: string | null }) {
     },
     [runtime],
   );
+  const mayAnswer = thread != null && me !== null && thread.owner === me.user;
   const view = useMemo(
     () => ({
       state,
@@ -513,6 +528,10 @@ function Chat({ threadId }: { threadId: string | null }) {
       carriedFiles,
       sessions: snapshot.sessions,
       sessionStarts: snapshot.sessionStarts,
+      handoffs: snapshot.handoffs,
+      checkpoints: snapshot.checkpoints,
+      // only the owner answers a hand-off or a checkpoint; a reader of a shared thread sees them inert
+      mayAnswer,
       self: snapshot.self,
       // a thread the person may only read has no box to fill: it offers no chip
       fillComposer: readOnly ? undefined : fillComposer,
@@ -529,6 +548,9 @@ function Chat({ threadId }: { threadId: string | null }) {
       carriedFiles,
       snapshot.sessions,
       snapshot.sessionStarts,
+      snapshot.handoffs,
+      snapshot.checkpoints,
+      mayAnswer,
       snapshot.self,
       fillComposer,
       readOnly,

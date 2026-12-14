@@ -53,4 +53,8 @@ async fn no_person_files_refuses_every_call() {
         class(store.delete_account(&account).await.unwrap_err()),
         ErrorClass::Unsupported
     );
+    assert_eq!(
+        class(store.account_bytes(&account).await.unwrap_err()),
+        ErrorClass::Unsupported
+    );
 }

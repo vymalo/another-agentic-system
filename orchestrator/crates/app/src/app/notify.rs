@@ -15,6 +15,26 @@
 //! notification twice, or after a crash that wrote some of its rows, writes the rows that are missing and no
 //! row twice.
 //!
+//! # Where the notifications come from
+//!
+//! [`App::notify_after_commit`] is the caller. The commit path of the thread's log hands it the events a
+//! commit wrote, once the commit is stored, and it asks the pure fold ([`orch_core::fold_notifications`]) what
+//! they say. The fold does no I/O; the reads and the writes are here. A commit that wrote no wait, no end, no
+//! pull request and no answer costs nothing (no read). A commit that wrote only answers withdraws the
+//! pending waits of the thread directly. A commit that wrote a wait or an end reads the kinds of event the
+//! fold folds, from the start of the log (the count of waits needs what came before), and tells what
+//! the fold says of the events of this commit.
+//!
+//! **Once per event.** The store keeps one notification per `(thread, cause, kind)` and the id of a row is a
+//! function of the notification and the device, so telling the same event again (a crash between the commit
+//! and the telling is repaired by nothing, but a replay of a commit is safe) makes neither a second
+//! notification nor a second row. A failure here never fails the commit: the log is the truth, a push a
+//! hint; the failure is logged and the person finds the wait in the app.
+//!
+//! **Not told here.** That a thread is open on a device is judged by the dispatcher when it sends, because a
+//! stream opens and closes between the commit and the send. The expiry is the fold's: the wait's own
+//! lifetime (a hand-off's `expiresAfter`), else 24 h for a wait and 6 h for an end.
+//!
 //! # Presence
 //!
 //! [`App::keep_present`] is the connect stream's half. It takes the lease of a device on a thread
@@ -28,7 +48,10 @@
 use std::sync::Arc;
 
 use jiff::{SignedDuration, Timestamp};
-use orch_core::{Notify, NotifyIntent, ThreadId, UserId};
+use orch_core::{
+    Event, EventKind, Notify, NotifyIntent, NotifyTtl, ThreadId, ThreadRecord, ThreadRole, UserId,
+    fold_notifications, may_answer_notification, may_make_notification,
+};
 use orch_ports::{
     Clock, DeviceId, IdGen, NewOutbox, NotificationId, NotificationStore, NotificationStoreError,
     OutboxId, OutboxPayload, PRESENCE_LEASE, PRESENCE_RENEW, Ports, ThreadStore, Topic,
@@ -215,6 +238,78 @@ impl<P: Ports> App<P> {
             }
         }
         Ok(rows)
+    }
+
+    /// Tells what the events of one stored commit say: see the module's notes. Never fails the commit: a
+    /// store that fails is logged, with ids and no words of the thread.
+    pub(crate) async fn notify_after_commit(&self, thread: &ThreadRecord, events: &[Event]) {
+        if events.is_empty() || self.device_settings_opt().is_none() {
+            return;
+        }
+        let makes = events.iter().any(may_make_notification);
+        let answers = events.iter().any(may_answer_notification);
+        if !makes && !answers {
+            return;
+        }
+        if let Err(error) = Box::pin(self.tell_from_log(thread, events, makes)).await {
+            tracing::warn!(thread = %thread.id.0, %error, "a notification could not be made from the log");
+        }
+    }
+
+    async fn tell_from_log(
+        &self,
+        thread: &ThreadRecord,
+        events: &[Event],
+        makes: bool,
+    ) -> Result<(), AppError> {
+        let notifies = if makes {
+            let after = events.iter().map(|e| e.seq).min().unwrap_or(0) - 1;
+            let log = self.read_notify_log(thread.id).await?;
+            let role = if thread.child_of.is_some() {
+                ThreadRole::Child
+            } else {
+                ThreadRole::Top
+            };
+            fold_notifications(thread.id, role, &NotifyTtl::default(), after, &log)
+        } else {
+            vec![Notify::Withdraw {
+                thread: thread.id,
+                class: orch_core::NotifyClass::NeedsYou,
+            }]
+        };
+        Box::pin(self.tell_all(&thread.owner, &notifies)).await?;
+        Ok(())
+    }
+
+    /// The events the fold folds, from the start of the log, in order. Read by kind, so that a store with
+    /// an index of `(thread, kind, seq)` reads no more than these.
+    async fn read_notify_log(&self, thread: ThreadId) -> Result<Vec<Event>, AppError> {
+        const KINDS: [EventKind; 7] = [
+            EventKind::AgentStatus,
+            EventKind::UiAction,
+            EventKind::UserMessage,
+            EventKind::ThreadState,
+            EventKind::Artifact,
+            EventKind::HandoffProposed,
+            EventKind::HandoffDecided,
+        ];
+        const PAGE: u32 = 500;
+        let store = self.ports().store();
+        let mut log = Vec::new();
+        for kind in KINDS {
+            let mut after = 0;
+            loop {
+                let page = store.list_events_of_kind(thread, kind, after, PAGE).await?;
+                let full = page.len() >= PAGE as usize;
+                after = page.last().map_or(after, |e| e.seq);
+                log.extend(page);
+                if !full {
+                    break;
+                }
+            }
+        }
+        log.sort_by_key(|e| e.seq);
+        Ok(log)
     }
 
     /// Takes the lease of `device` on `thread` for the caller and keeps it until the guard is dropped.

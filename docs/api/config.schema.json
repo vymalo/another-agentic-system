@@ -1257,7 +1257,9 @@
       "enum": [
         "runsAtOnce",
         "messages",
-        "tokens"
+        "tokens",
+        "threads",
+        "fileStorage"
       ],
       "type": "string"
     },

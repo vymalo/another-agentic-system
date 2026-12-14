@@ -320,6 +320,16 @@ export function putNotificationSettings(devices: Devices, may: boolean, body: un
   return { status: 200, body: { ...devices.settings } };
 }
 
+/**
+ * `getNotification`: the mock makes no notification, so every id is the same 404 the orchestrator answers for a
+ * notification that is not the caller's, never was, or expired.
+ */
+export function getNotification(devices: Devices, may: boolean): Reply {
+  if (!may) return forbidden();
+  if (!devices.config.enabled) return OFF;
+  return problem(404, "Not Found", "no such notification");
+}
+
 /** `getThreadNotifications`: the caller has checked that the thread is theirs. */
 export function getThreadNotifications(devices: Devices, may: boolean, thread: string): Reply {
   if (!may) return forbidden();

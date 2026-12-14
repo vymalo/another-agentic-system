@@ -96,6 +96,12 @@ export const TEMPORARY_PROP = "vymalo.temporary";
  */
 export const SEND_PROP = "vymalo.send";
 
+/**
+ * ADR 0074: `forwardedProps["vymalo.team"]` on the run that creates a thread: the id of one of the person's own team presets
+ * (docs/api/team-dispatch-v1.md). The thread is addressed to the preset's lead. Ignored on a run that continues a thread.
+ */
+export const TEAM_PROP = "vymalo.team";
+
 export type SendMode = "steer" | "interrupt";
 
 /**

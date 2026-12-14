@@ -70,6 +70,7 @@ macro_rules! thread_store_conformance {
             concurrent_writers_keep_seq_contiguous list_events_after_limit
             list_events_of_kind_after_limit latest_events_newest_first
             messages_since_counts_the_owners_in_the_window
+            count_threads_counts_the_owners_threads_and_no_others
             claim_once_and_concurrent_claimers lease_expiry_reclaim delegate_ordering_per_thread
             a_wait_is_refunded_and_a_retry_and_a_lapse_are_counted
             a_fair_claim_serves_the_person_with_fewer_jobs_running_first
@@ -1768,7 +1769,7 @@ macro_rules! meters_conformance {
             the_messages_meter_counts_the_persons_messages_in_the_window
             the_tokens_meter_sums_the_persons_tokens_of_the_month
             the_runs_meter_is_enforced_by_the_store_and_reads_nothing
-            every_meter_knows_one_resource
+            every_meter_knows_one_resource the_threads_meter_counts_the_persons_threads
         );
     };
     (@cases $make:path; $($case:ident)*) => {

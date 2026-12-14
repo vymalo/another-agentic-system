@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::{
     Commit, Enforcement, LimitResource, LimitWindow, MessagesMeter, Meter, NewEvent,
-    NewThreadRecord, RunsMeter, ThreadStore, TokensMeter,
+    NewThreadRecord, RunsMeter, ThreadStore, ThreadsMeter, TokensMeter,
 };
 
 fn t0() -> Timestamp {
@@ -208,6 +208,33 @@ pub async fn the_runs_meter_is_enforced_by_the_store_and_reads_nothing<S: Thread
     );
 }
 
+/// The threads meter counts the person's threads (their own and no other's), reads zero for a person with none,
+/// reads now as the moment room frees (it has none to name), and refuses a window.
+pub async fn the_threads_meter_counts_the_persons_threads<S: ThreadStore>(store: S) {
+    let (alice, bob, nobody) = (person(), person(), person());
+    thread_with(&store, &alice, vec![message(&alice, 0)]).await;
+    thread_with(&store, &alice, vec![]).await;
+    thread_with(&store, &bob, vec![message(&bob, 0)]).await;
+    let read = |who: UserId| {
+        let store = &store;
+        async move {
+            Meter::<S>::usage(&ThreadsMeter, store, &who, None, at(5))
+                .await
+                .unwrap()
+                .unwrap()
+        }
+    };
+    assert_eq!(read(alice.clone()).await.used, 2);
+    assert_eq!(read(bob).await.used, 1);
+    let none = read(nobody).await;
+    assert_eq!((none.used, none.frees_at), (0, at(5)));
+    assert!(
+        Meter::<S>::usage(&ThreadsMeter, &store, &alice, Some(LimitWindow::Day), at(5))
+            .await
+            .is_err()
+    );
+}
+
 /// Each meter names one resource, its own, and the two that read are `Read`.
 pub async fn every_meter_knows_one_resource<S: ThreadStore>(_store: S) {
     assert_eq!(Meter::<S>::resource(&RunsMeter), LimitResource::RunsAtOnce);
@@ -216,6 +243,8 @@ pub async fn every_meter_knows_one_resource<S: ThreadStore>(_store: S) {
         LimitResource::Messages
     );
     assert_eq!(Meter::<S>::resource(&TokensMeter), LimitResource::Tokens);
+    assert_eq!(Meter::<S>::resource(&ThreadsMeter), LimitResource::Threads);
+    assert_eq!(Meter::<S>::enforcement(&ThreadsMeter), Enforcement::Read);
     assert_eq!(Meter::<S>::enforcement(&MessagesMeter), Enforcement::Read);
     assert_eq!(Meter::<S>::enforcement(&TokensMeter), Enforcement::Read);
 }

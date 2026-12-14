@@ -2149,6 +2149,20 @@ impl ThreadStore for SqliteStore {
         .await
     }
 
+    async fn count_threads(&self, owner: &UserId) -> Result<u64, StoreError> {
+        let owner = owner.as_str().to_owned();
+        self.call(move |conn| {
+            conn.query_row(
+                "SELECT COUNT(*) FROM threads WHERE owner = ?1",
+                [&owner],
+                |row| row.get::<_, i64>(0),
+            )
+            .map(|n| u64::try_from(n).unwrap_or(0))
+            .map_err(store_err)
+        })
+        .await
+    }
+
     async fn messages_since(
         &self,
         owner: &UserId,

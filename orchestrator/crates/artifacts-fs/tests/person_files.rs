@@ -68,6 +68,13 @@ impl PersonFiles for Held {
     ) -> Result<u64, orch_ports::ArtifactError> {
         self.store.delete_account(account).await
     }
+
+    async fn account_bytes(
+        &self,
+        account: &AccountSegment,
+    ) -> Result<u64, orch_ports::ArtifactError> {
+        self.store.account_bytes(account).await
+    }
 }
 
 async fn make() -> Option<Held> {

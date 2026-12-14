@@ -267,6 +267,8 @@ impl<P: Ports> App<P> {
         if has_message {
             self.check_message_limit(&access, user).await?;
         }
+        // a fork is a thread of its own: over a `threads` rule it is refused too
+        self.check_thread_limit(&access, user).await?;
         // the fork's own agent (the forker's, a parent's recorded route is its owner's): recorded
         // with the fork, which has a binding of its own and no context at either agent yet
         let mut route = self.own_agent_id(user, &target.agent_id);
