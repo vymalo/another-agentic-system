@@ -32,10 +32,12 @@ pub mod credential_broker;
 pub mod entitlement;
 pub mod key_prover;
 pub mod memory_notes;
+pub mod meters;
 pub mod notifications;
 pub mod pending_authorizations;
 pub mod person_files;
 pub mod platform_client_certificates;
+pub mod profiles;
 pub mod prompt_store;
 pub mod provisioner;
 pub mod registry;
@@ -1719,6 +1721,58 @@ macro_rules! cloud_agent_store_conformance {
             #[tokio::test]
             async fn $case() {
                 $crate::testkit::cloud_agent_store::$case($make()).await;
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `ProfileAssignments` conformance case (issue #282). `$make` is an
+/// `async fn() -> Option<S>` returning a fresh, isolated store (`None` skips the suite).
+#[macro_export]
+macro_rules! profiles_conformance {
+    ($make:path) => {
+        $crate::profiles_conformance!(@cases $make;
+            an_assignment_is_the_persons_only_and_assigning_again_replaces_it
+            concurrent_assigns_of_one_person_leave_one_row
+            unassign_takes_the_profile_away_once
+            the_assignment_list_is_newest_first
+            erase_person_removes_the_row_of_that_person_only
+            nothing_printed_names_the_person
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(store) => $crate::testkit::profiles::$case(store).await,
+                    None => eprintln!("skipped: no store of profile assignments available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `Meter` conformance case (issue #282). `$make` is an
+/// `async fn() -> Option<S>` returning a fresh, isolated store that is a `ThreadStore` (`None` skips the suite).
+#[macro_export]
+macro_rules! meters_conformance {
+    ($make:path) => {
+        $crate::meters_conformance!(@cases $make;
+            the_messages_meter_counts_the_persons_messages_in_the_window
+            the_tokens_meter_sums_the_persons_tokens_of_the_month
+            the_runs_meter_is_enforced_by_the_store_and_reads_nothing
+            every_meter_knows_one_resource
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(store) => $crate::testkit::meters::$case(store).await,
+                    None => eprintln!("skipped: no store available"),
+                }
             }
         )*
     };

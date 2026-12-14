@@ -209,6 +209,13 @@ pub struct Config {
     /// `person_blocked` before any thread, message or fork is written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kill_switch: Option<KillSwitch>,
+    /// What one person may use (issue #282): rules over runs at once, messages and tokens, by role, group or
+    /// person, and named profiles an operator assigns. **Off unless the section is written**: absent, nothing is
+    /// limited, no store is read and the assignment procedures answer 404 `limits_disabled`. Present, even as `{}`
+    /// (which limits nobody until a rule is added), the rules hold. It replaces the former `auth.defaultLimits` and
+    /// `auth.roles.<role>.limits`, which are refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<Limits>,
     /// Sharing a thread by a revocable link (ADR 0040): the cap on what a deployment allows, the
     /// secret the links are made with, what a public reader may see. Absent: nothing can be
     /// shared (`mode: disabled`).
@@ -2917,6 +2924,101 @@ impl Default for Signup {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KillSwitch {}
 
+/// What a rule limits (issue #282). The names are the meters'.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum LimitResource {
+    /// The person's jobs that have not finished. No `window`. `onExceed`: `refuse` (the default) or `queue`.
+    RunsAtOnce,
+    /// The person's messages in a sliding `window`: `minute`, `hour` or `day`. `onExceed`: `refuse` or `pause`.
+    Messages,
+    /// The person's tokens in the UTC calendar `window`: `month`. `onExceed`: `refuse` or `pause`.
+    Tokens,
+}
+
+/// The window a rule counts in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum LimitWindow {
+    /// The last 60 seconds.
+    Minute,
+    /// The last 3600 seconds.
+    Hour,
+    /// The last 86400 seconds.
+    Day,
+    /// The current UTC calendar month.
+    Month,
+}
+
+/// What happens to work that would go over a rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum LimitOnExceed {
+    /// The work is refused now: 429 `over_limit`, or 403 `allowance_spent` for tokens.
+    Refuse,
+    /// The run waits for a slot, up to `waitSecs`, then is refused. Only `runsAtOnce`.
+    Queue,
+    /// The work is held until the window turns: 429 `over_limit` with `Retry-After` set to the turn. Only a
+    /// resource with a window.
+    Pause,
+}
+
+/// Whom a rule is for: exactly one of the three. The most specific rule wins: person, then group, then role, then
+/// the rules that name nobody (the default).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum LimitAppliesTo {
+    /// Every person who carries this role (a name `auth.roles` defines, or `user` or `admin`).
+    Role(String),
+    /// Every member of the group `limits.groups` names.
+    Group(String),
+    /// One person, by their key (normally the e-mail address).
+    Person(String),
+}
+
+/// One limit (issue #282).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LimitRule {
+    /// What it limits.
+    pub resource: LimitResource,
+    /// The window it counts in. Absent exactly for `runsAtOnce`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<LimitWindow>,
+    /// The most the person may use in the window; at least 1.
+    #[schemars(range(min = 1))]
+    pub max: u64,
+    /// Whom it is for. Absent: everybody (the default level), except an administrator. Not allowed inside a
+    /// profile: the person assigned the profile is the target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub applies_to: Option<LimitAppliesTo>,
+    /// What happens to the work that would go over it. Absent: `refuse`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_exceed: Option<LimitOnExceed>,
+    /// With `queue`: seconds a run waits for a slot before it is refused, at least 1. Absent: 5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1))]
+    pub wait_secs: Option<u64>,
+}
+
+/// The `limits` section (issue #282). The section as a whole is off until it is written.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Limits {
+    /// Named groups of people, by key: `{ pilots: [a@example.com] }`. A rule's `appliesTo.group` names one. At most
+    /// 50 groups of 1000 people.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub groups: BTreeMap<String, Vec<String>>,
+    /// Named bundles of rules, such as `free` or `team`. An operator assigns one to a person
+    /// (`assignProfile`); its rules then count at the person's level. A name is 1 to 64 characters of lower-case
+    /// letters, digits, `-` and `_`. At most 50 profiles.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub profiles: BTreeMap<String, Vec<LimitRule>>,
+    /// The rules. A rule is identified by its target, resource and window; one is written once. At most 200.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<LimitRule>,
+}
+
 /// The most characters `account.erase.identityNote` may have.
 pub const MAX_IDENTITY_NOTE_CHARS: usize = 500;
 
@@ -3357,13 +3459,6 @@ pub struct Auth {
     /// replaces both.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roles: Option<BTreeMap<String, AuthRole>>,
-    /// The limits of every role that declares no `limits` block of its own (issue #282): a
-    /// conservative set an operator turns on with one section and changes by key. Absent (the
-    /// default): such a role enforces nothing, as before. Present, even as `{}`: each of its roles
-    /// is held to these limits, a key left out taking the default of [`AuthDefaultLimits`]. A role
-    /// that declares its own `limits` block is not touched by this section.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub default_limits: Option<AuthDefaultLimits>,
 }
 
 /// How DPoP proofs are checked (`auth.dpop`, RFC 9449, ADR 0054).
@@ -3470,149 +3565,6 @@ pub struct AuthRole {
     /// with a role that holds `agent.invoke`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_tier: Option<AuthTier>,
-    /// The limits of a person with this role, checked before a run starts (ADR 0081). Absent: the
-    /// defaults of [`AuthLimits`], and **nothing is enforced** for this role: `runsAtOnce` and
-    /// `admissionWaitSecs` act only when the block is present. `messagesPerMinute`,
-    /// `tokensPerPeriod`, `runsAtOnce` and `admissionWaitSecs` are enforced; the others follow.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub limits: Option<AuthLimits>,
-}
-
-impl AuthRole {
-    /// The limits of this role: what it says, with the defaults of [`AuthLimits`] for what it
-    /// leaves out.
-    #[must_use]
-    pub fn effective_limits(&self) -> AuthLimits {
-        self.limits.clone().unwrap_or_default()
-    }
-}
-
-/// The default of [`AuthLimits::runs_at_once`] and [`AuthLimits::model_calls_in_flight`].
-pub const DEFAULT_RUNS_AT_ONCE: u32 = 4;
-
-/// The default of [`AuthLimits::admission_wait_secs`]: how long a run waits for a slot before it
-/// parks (ADR 0081, decision 4: "a short queue").
-pub const DEFAULT_ADMISSION_WAIT_SECS: u64 = 5;
-
-fn default_runs_at_once() -> u32 {
-    DEFAULT_RUNS_AT_ONCE
-}
-
-/// What one person may use at a time, by role (ADR 0081 decision 2). A key left out is the
-/// default, and a key with no default is no limit.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AuthLimits {
-    /// The person's jobs that have not finished (queued, working or waiting for an ask). Default 4.
-    #[serde(default = "default_runs_at_once")]
-    #[schemars(range(min = 1), default = "default_runs_at_once")]
-    pub runs_at_once: u32,
-    /// The person's messages in the last minute. Absent (the default): no limit.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1))]
-    pub messages_per_minute: Option<u32>,
-    /// The jobs a webhook source starts in the last minute. Absent (the default): no limit.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1))]
-    pub webhook_jobs_per_minute: Option<u32>,
-    /// The person's tokens in the period, from the usage ledger (ADR 0065). Absent (the default):
-    /// no limit; a deployment that wants one sets it here.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1))]
-    pub tokens_per_period: Option<u64>,
-    /// The orchestrator's own model calls in flight for the person (titles, descriptions).
-    /// Default 4.
-    #[serde(default = "default_runs_at_once")]
-    #[schemars(range(min = 1), default = "default_runs_at_once")]
-    pub model_calls_in_flight: u32,
-    /// Seconds a run waits for a slot before it parks. Absent: [`DEFAULT_ADMISSION_WAIT_SECS`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1))]
-    pub admission_wait_secs: Option<u64>,
-}
-
-impl Default for AuthLimits {
-    fn default() -> Self {
-        Self {
-            runs_at_once: DEFAULT_RUNS_AT_ONCE,
-            messages_per_minute: None,
-            webhook_jobs_per_minute: None,
-            tokens_per_period: None,
-            model_calls_in_flight: DEFAULT_RUNS_AT_ONCE,
-            admission_wait_secs: None,
-        }
-    }
-}
-
-/// The default of [`AuthDefaultLimits::runs_at_once`].
-pub const DEFAULT_LIMITS_RUNS_AT_ONCE: u32 = 2;
-
-/// The default of [`AuthDefaultLimits::messages_per_minute`].
-pub const DEFAULT_LIMITS_MESSAGES_PER_MINUTE: u32 = 20;
-
-/// The default of [`AuthDefaultLimits::tokens_per_period`].
-pub const DEFAULT_LIMITS_TOKENS_PER_PERIOD: u64 = 2_000_000;
-
-fn default_limits_runs_at_once() -> u32 {
-    DEFAULT_LIMITS_RUNS_AT_ONCE
-}
-
-fn default_limits_messages_per_minute() -> u32 {
-    DEFAULT_LIMITS_MESSAGES_PER_MINUTE
-}
-
-fn default_limits_tokens_per_period() -> u64 {
-    DEFAULT_LIMITS_TOKENS_PER_PERIOD
-}
-
-/// The conservative limits `auth.defaultLimits` gives a role with no `limits` block of its own
-/// (issue #282). They are the same limits as [`AuthLimits`], enforced the same way and refused with
-/// the same problem codes; only the defaults differ: a key left out here is a number, not "no
-/// limit". The section as a whole is off until it is written.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AuthDefaultLimits {
-    /// The person's jobs that have not finished. Default 2.
-    #[serde(default = "default_limits_runs_at_once")]
-    #[schemars(range(min = 1), default = "default_limits_runs_at_once")]
-    pub runs_at_once: u32,
-    /// The person's messages in the last minute. Default 20.
-    #[serde(default = "default_limits_messages_per_minute")]
-    #[schemars(range(min = 1), default = "default_limits_messages_per_minute")]
-    pub messages_per_minute: u32,
-    /// The person's tokens in the UTC calendar month, from the usage ledger. Default 2000000.
-    #[serde(default = "default_limits_tokens_per_period")]
-    #[schemars(range(min = 1), default = "default_limits_tokens_per_period")]
-    pub tokens_per_period: u64,
-    /// Seconds a run waits for a slot before it parks. Absent: [`DEFAULT_ADMISSION_WAIT_SECS`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1))]
-    pub admission_wait_secs: Option<u64>,
-}
-
-impl Default for AuthDefaultLimits {
-    fn default() -> Self {
-        Self {
-            runs_at_once: DEFAULT_LIMITS_RUNS_AT_ONCE,
-            messages_per_minute: DEFAULT_LIMITS_MESSAGES_PER_MINUTE,
-            tokens_per_period: DEFAULT_LIMITS_TOKENS_PER_PERIOD,
-            admission_wait_secs: None,
-        }
-    }
-}
-
-impl AuthDefaultLimits {
-    /// These limits as the [`AuthLimits`] a role without its own block is held to.
-    #[must_use]
-    pub fn as_limits(&self) -> AuthLimits {
-        AuthLimits {
-            runs_at_once: self.runs_at_once,
-            messages_per_minute: Some(self.messages_per_minute),
-            tokens_per_period: Some(self.tokens_per_period),
-            admission_wait_secs: self.admission_wait_secs,
-            ..AuthLimits::default()
-        }
-    }
 }
 
 /// An access tier, as `auth.roles.<role>.maxTier` writes it (ADR 0061). The names are the

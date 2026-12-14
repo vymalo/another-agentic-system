@@ -2593,6 +2593,20 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         },
       });
     }
+    // The limit profiles (issue #282): the mock models a deployment with no `limits` section, so each of the three
+    // procedures is a 404 `limits_disabled`, as the orchestrator answers it.
+    if (path.startsWith("/api/admin/limit-profiles")) {
+      return reply(res, {
+        status: 404,
+        type: "application/problem+json",
+        body: {
+          title: "Not found",
+          status: 404,
+          detail: "limits are not on in this deployment",
+          code: "limits_disabled",
+        },
+      });
+    }
     // A person's API keys (ADR 0083): `apikey.create` to make one, `thread.read` to list and to revoke.
     if (path === "/api/me/api-keys" || path.startsWith("/api/me/api-keys/")) {
       const keys = registryOf(sessionOf(req)).apiKeys;

@@ -1,22 +1,33 @@
-//! A person's messages per minute (ADR 0081, decisions 2 and 4): a message over the role's
-//! `messages_per_minute` is refused with `429`, `Retry-After` and a problem that **names the limit
+//! A person's messages per minute (ADR 0081, decisions 2 and 4): a message over a
+//! `messages` rule of the person is refused with `429`, `Retry-After` and a problem that **names the limit
 //! and its value**, before anything is written and before any agent is asked. A message under the
 //! limit goes through, and a deployment that sets no limit refuses nothing.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 mod support;
 
-use orch_app::Policy;
 use orch_core::{ThreadRecord, UserId};
-use orch_ports::{Role, ThreadListing, ThreadStore as _};
+use orch_ports::{
+    Applies, LimitResource, LimitRule, LimitTable, LimitWindow, OnExceed, ThreadListing,
+    ThreadStore as _,
+};
 use support::*;
 
-/// The default roles (a person without a role is a `user`), with `max` messages a minute for
-/// `user`.
-fn limited(max: u32) -> Policy {
-    Policy::new(orch_app::built_in_roles(), Some(Role::new("user")))
-        .unwrap()
-        .with_messages_per_minute("user", max)
+/// A deployment whose `limits` hold one default rule: `max` messages a minute for everybody.
+fn limited(max: u64) -> LimitTable {
+    LimitTable::new(
+        vec![LimitRule {
+            resource: LimitResource::Messages,
+            window: Some(LimitWindow::Minute),
+            max,
+            applies_to: Applies::Default,
+            on_exceed: OnExceed::Refuse,
+            wait: None,
+        }],
+        Default::default(),
+        Default::default(),
+    )
+    .unwrap()
 }
 
 /// The messages of one run, as `(id, text)`.
@@ -34,8 +45,8 @@ async fn threads_of(h: &Harness, owner: &UserId) -> Vec<ThreadRecord> {
 
 #[tokio::test]
 async fn refusal_names_the_limit() {
-    const MAX: u32 = 2;
-    let h = Harness::start_with_policy(limited(MAX)).await;
+    const MAX: u64 = 2;
+    let h = Harness::start_with_limits(limited(MAX)).await;
     let alice = UserId::new(ALICE);
 
     // Under the limit: two messages, each on a thread of its own, are accepted and reach the agent.
@@ -101,7 +112,7 @@ async fn refusal_names_the_limit() {
 
 #[tokio::test]
 async fn no_limit_refuses_nothing() {
-    // The default policy sets no `messages_per_minute` (ADR 0081, decision 2): nothing is refused,
+    // A deployment with no `limits` section sets no `messages` rule (ADR 0081, decision 2): nothing is refused,
     // however many messages arrive in the minute.
     let h = Harness::start().await;
     for n in 0..5 {

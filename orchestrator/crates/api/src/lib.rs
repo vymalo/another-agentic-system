@@ -47,6 +47,7 @@ mod links;
 mod metrics;
 mod oauth;
 mod problem;
+mod profiles;
 mod prompt_signature;
 mod prompts;
 mod public_auth;
@@ -729,6 +730,22 @@ pub fn router_with_surfaces<P: Ports>(
                     get(blocks::list::<P>).post(blocks::block::<P>),
                 )
                 .route("/api/admin/blocks/lift", post(blocks::lift::<P>))
+                .with_state(state.clone()),
+        )
+        .merge(
+            // The limit profiles (issue #282): an operator gives a person a named profile of the `limits` section.
+            // Never kept by a cache; the person's key is in a body, never a path. With no `limits` section they
+            // are a 404 `limits_disabled`.
+            Router::new()
+                .route("/api/admin/limit-profiles", get(profiles::list::<P>))
+                .route(
+                    "/api/admin/limit-profiles/assign",
+                    post(profiles::assign::<P>),
+                )
+                .route(
+                    "/api/admin/limit-profiles/unassign",
+                    post(profiles::unassign::<P>),
+                )
                 .with_state(state.clone()),
         )
         .merge(

@@ -1,0 +1,48 @@
+part of "../chat.cstack"
+
+// The limit profiles (issue #282; the `limits` section of the configuration). Served as procedures, not as REST (ADR 0133).
+// OFF unless the section is written: a deployment with no `limits` answers each procedure 404 `limits_disabled`, and nobody is
+// limited. With limits on, an operator (the permission `admin`) gives one person a NAMED PROFILE of the section (for example
+// `free` or `team`); the rules of the profile then count at the person's level, which is the most specific one: person over
+// group over role over default. One profile per person; assigning again replaces it. Erasing the person's account deletes it.
+//
+// The person's key (the owner key: normally the e-mail) is in the body, never in the path.
+
+/// `assignedBy` is the operator's key. Times are RFC 3339 text.
+type ProfileAssignmentView {
+  person String
+  profile String
+  assignedBy String
+  assignedAt String
+}
+
+/// `profiles` are the names the file defines. `assignments` are the newest 500.
+type ProfileAssignments {
+  profiles String[]
+  assignments ProfileAssignmentView[]
+}
+
+/// `person` is a person's key: text, 1 to 254 characters, no control character; it is kept trimmed and lower-cased.
+/// `profile` is a name `limits.profiles` defines.
+type AssignProfileRequest {
+  person String
+  profile String
+}
+
+type UnassignProfileRequest {
+  person String
+}
+
+// POST /api/admin/limit-profiles/assign (204). The permission `admin`. 400 for a bad key or a profile the file does not
+// define; 404 `limits_disabled`; 503 `limits_unavailable`.
+mutation procedure assignProfile(body: AssignProfileRequest): NoContent
+  @allow(auth() != null)
+
+// POST /api/admin/limit-profiles/unassign (204). The permission `admin`. 404 for a person with no profile, and
+// `limits_disabled`.
+mutation procedure unassignProfile(body: UnassignProfileRequest): NoContent
+  @allow(auth() != null)
+
+// GET /api/admin/limit-profiles. The permission `admin`. 404 `limits_disabled`.
+procedure listProfileAssignments(): ProfileAssignments
+  @allow(auth() != null)

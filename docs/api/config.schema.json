@@ -279,10 +279,6 @@
           "$ref": "#/$defs/AuthBrowser",
           "description": "How the web signs a person in by itself (ADR 0054): its public client of the issuer, served at `GET /api/public/auth` so that the web needs no configuration of its own. Absent (the default), that route is a 404 and the web keeps the edge's cookie. Needs a mode that reads tokens and `dpop`, since the web's tokens are bound to its key."
         },
-        "defaultLimits": {
-          "$ref": "#/$defs/AuthDefaultLimits",
-          "description": "The limits of every role that declares no `limits` block of its own (issue #282): a conservative set an operator turns on with one section and changes by key. Absent (the default): such a role enforces nothing, as before. Present, even as `{}`: each of its roles is held to these limits, a key left out taking the default of [`AuthDefaultLimits`]. A role that declares its own `limits` block is not touched by this section."
-        },
         "defaultRole": {
           "description": "The role of a person none of whose roles is one of `roles`: a valid token whose roles claim holds none that is defined here, or no roles claim at all, and every request of the proxy header, which carries none. It must be one of `roles`. Written `null`, nobody gets a role by default: such a person is refused (403) by everything but `GET /api/me`. Absent, it is `user` when `roles` is absent too (so that a deployment that configures nothing is as it was), and `null` when `roles` is given (a deployment that defines its roles names the default, or has none).",
           "minLength": 1,
@@ -349,40 +345,6 @@
       ],
       "type": "object"
     },
-    "AuthDefaultLimits": {
-      "additionalProperties": false,
-      "description": "The conservative limits `auth.defaultLimits` gives a role with no `limits` block of its own (issue #282). They are the same limits as [`AuthLimits`], enforced the same way and refused with the same problem codes; only the defaults differ: a key left out here is a number, not \"no limit\". The section as a whole is off until it is written.",
-      "properties": {
-        "admissionWaitSecs": {
-          "description": "Seconds a run waits for a slot before it parks. Absent: [`DEFAULT_ADMISSION_WAIT_SECS`].",
-          "format": "uint64",
-          "minimum": 1,
-          "type": "integer"
-        },
-        "messagesPerMinute": {
-          "default": 20,
-          "description": "The person's messages in the last minute. Default 20.",
-          "format": "uint32",
-          "minimum": 1,
-          "type": "integer"
-        },
-        "runsAtOnce": {
-          "default": 2,
-          "description": "The person's jobs that have not finished. Default 2.",
-          "format": "uint32",
-          "minimum": 1,
-          "type": "integer"
-        },
-        "tokensPerPeriod": {
-          "default": 2000000,
-          "description": "The person's tokens in the UTC calendar month, from the usage ledger. Default 2000000.",
-          "format": "uint64",
-          "minimum": 1,
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
     "AuthDpop": {
       "additionalProperties": false,
       "description": "How DPoP proofs are checked (`auth.dpop`, RFC 9449, ADR 0054).",
@@ -415,51 +377,6 @@
       "required": [
         "publicOrigins"
       ],
-      "type": "object"
-    },
-    "AuthLimits": {
-      "additionalProperties": false,
-      "description": "What one person may use at a time, by role (ADR 0081 decision 2). A key left out is the default, and a key with no default is no limit.",
-      "properties": {
-        "admissionWaitSecs": {
-          "description": "Seconds a run waits for a slot before it parks. Absent: [`DEFAULT_ADMISSION_WAIT_SECS`].",
-          "format": "uint64",
-          "minimum": 1,
-          "type": "integer"
-        },
-        "messagesPerMinute": {
-          "description": "The person's messages in the last minute. Absent (the default): no limit.",
-          "format": "uint32",
-          "minimum": 1,
-          "type": "integer"
-        },
-        "modelCallsInFlight": {
-          "default": 4,
-          "description": "The orchestrator's own model calls in flight for the person (titles, descriptions). Default 4.",
-          "format": "uint32",
-          "minimum": 1,
-          "type": "integer"
-        },
-        "runsAtOnce": {
-          "default": 4,
-          "description": "The person's jobs that have not finished (queued, working or waiting for an ask). Default 4.",
-          "format": "uint32",
-          "minimum": 1,
-          "type": "integer"
-        },
-        "tokensPerPeriod": {
-          "description": "The person's tokens in the period, from the usage ledger (ADR 0065). Absent (the default): no limit; a deployment that wants one sets it here.",
-          "format": "uint64",
-          "minimum": 1,
-          "type": "integer"
-        },
-        "webhookJobsPerMinute": {
-          "description": "The jobs a webhook source starts in the last minute. Absent (the default): no limit.",
-          "format": "uint32",
-          "minimum": 1,
-          "type": "integer"
-        }
-      },
       "type": "object"
     },
     "AuthMode": {
@@ -503,10 +420,6 @@
             "type": "string"
           },
           "type": "array"
-        },
-        "limits": {
-          "$ref": "#/$defs/AuthLimits",
-          "description": "The limits of a person with this role, checked before a run starts (ADR 0081). Absent: the defaults of [`AuthLimits`], and **nothing is enforced** for this role: `runsAtOnce` and `admissionWaitSecs` act only when the block is present. `messagesPerMinute`, `tokensPerPeriod`, `runsAtOnce` and `admissionWaitSecs` are enforced; the others follow."
         },
         "maxTier": {
           "$ref": "#/$defs/AuthTier",
@@ -1285,6 +1198,151 @@
         "files"
       ],
       "type": "string"
+    },
+    "LimitAppliesTo": {
+      "description": "Whom a rule is for: exactly one of the three. The most specific rule wins: person, then group, then role, then the rules that name nobody (the default).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Every person who carries this role (a name `auth.roles` defines, or `user` or `admin`).",
+          "properties": {
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "role"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Every member of the group `limits.groups` names.",
+          "properties": {
+            "group": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "group"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "One person, by their key (normally the e-mail address).",
+          "properties": {
+            "person": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "person"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "LimitOnExceed": {
+      "description": "What happens to work that would go over a rule.",
+      "enum": [
+        "refuse",
+        "queue",
+        "pause"
+      ],
+      "type": "string"
+    },
+    "LimitResource": {
+      "description": "What a rule limits (issue #282). The names are the meters'.",
+      "enum": [
+        "runsAtOnce",
+        "messages",
+        "tokens"
+      ],
+      "type": "string"
+    },
+    "LimitRule": {
+      "additionalProperties": false,
+      "description": "One limit (issue #282).",
+      "properties": {
+        "appliesTo": {
+          "$ref": "#/$defs/LimitAppliesTo",
+          "description": "Whom it is for. Absent: everybody (the default level), except an administrator. Not allowed inside a profile: the person assigned the profile is the target."
+        },
+        "max": {
+          "description": "The most the person may use in the window; at least 1.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "onExceed": {
+          "$ref": "#/$defs/LimitOnExceed",
+          "description": "What happens to the work that would go over it. Absent: `refuse`."
+        },
+        "resource": {
+          "$ref": "#/$defs/LimitResource",
+          "description": "What it limits."
+        },
+        "waitSecs": {
+          "description": "With `queue`: seconds a run waits for a slot before it is refused, at least 1. Absent: 5.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "window": {
+          "$ref": "#/$defs/LimitWindow",
+          "description": "The window it counts in. Absent exactly for `runsAtOnce`."
+        }
+      },
+      "required": [
+        "resource",
+        "max"
+      ],
+      "type": "object"
+    },
+    "LimitWindow": {
+      "description": "The window a rule counts in.",
+      "enum": [
+        "minute",
+        "hour",
+        "day",
+        "month"
+      ],
+      "type": "string"
+    },
+    "Limits": {
+      "additionalProperties": false,
+      "description": "The `limits` section (issue #282). The section as a whole is off until it is written.",
+      "properties": {
+        "groups": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Named groups of people, by key: `{ pilots: [a@example.com] }`. A rule's `appliesTo.group` names one. At most 50 groups of 1000 people.",
+          "type": "object"
+        },
+        "profiles": {
+          "additionalProperties": {
+            "items": {
+              "$ref": "#/$defs/LimitRule"
+            },
+            "type": "array"
+          },
+          "description": "Named bundles of rules, such as `free` or `team`. An operator assigns one to a person (`assignProfile`); its rules then count at the person's level. A name is 1 to 64 characters of lower-case letters, digits, `-` and `_`. At most 50 profiles.",
+          "type": "object"
+        },
+        "rules": {
+          "description": "The rules. A rule is identified by its target, resource and window; one is written once. At most 200.",
+          "items": {
+            "$ref": "#/$defs/LimitRule"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
     },
     "Links": {
       "additionalProperties": false,
@@ -3180,6 +3238,10 @@
         "source": "none"
       },
       "description": "The orchestrator's own signing leaf (ADR 0126): where its certificate comes from, so that it can sign the calls it makes in its own name. Absent: no leaf, nothing is signed, and readiness depends on none."
+    },
+    "limits": {
+      "$ref": "#/$defs/Limits",
+      "description": "What one person may use (issue #282): rules over runs at once, messages and tokens, by role, group or person, and named profiles an operator assigns. **Off unless the section is written**: absent, nothing is limited, no store is read and the assignment procedures answer 404 `limits_disabled`. Present, even as `{}` (which limits nobody until a rule is added), the rules hold. It replaces the former `auth.defaultLimits` and `auth.roles.<role>.limits`, which are refused."
     },
     "links": {
       "$ref": "#/$defs/Links",

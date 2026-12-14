@@ -1377,61 +1377,6 @@ fn somebody_could_invoke_an_agent_when_a_role_may_and_its_audience_can_let_someb
     assert!(only_chat.any_role_may_invoke(&AgentId::new("chat"), &none));
 }
 
-#[test]
-fn admission_is_the_lowest_runs_at_once_and_the_shortest_wait_of_the_roles() {
-    let policy = Policy::new(
-        BTreeMap::from([
-            (Role::new("a"), RoleGrant::user()),
-            (Role::new("b"), RoleGrant::user()),
-            (Role::new("c"), RoleGrant::user()),
-        ]),
-        None,
-    )
-    .unwrap()
-    .with_admission(
-        "a",
-        AdmissionLimit {
-            runs_at_once: 4,
-            wait: Duration::from_secs(10),
-        },
-    )
-    .with_admission(
-        "b",
-        AdmissionLimit {
-            runs_at_once: 2,
-            wait: Duration::from_secs(1),
-        },
-    );
-    // a role that sets none does not lift the others' (a ceiling, decision 7)
-    let both = policy.access(&principal("p@x.io", &["a", "b", "c"]));
-    assert_eq!(
-        both.admission(),
-        Some(AdmissionLimit {
-            runs_at_once: 2,
-            wait: Duration::from_secs(1),
-        })
-    );
-    let one = policy.access(&principal("p@x.io", &["a"]));
-    assert_eq!(
-        one.admission(),
-        Some(AdmissionLimit {
-            runs_at_once: 4,
-            wait: Duration::from_secs(10),
-        })
-    );
-    // a person no role of whom sets one, and a deployment that sets none, admit everything
-    assert_eq!(
-        policy.access(&principal("p@x.io", &["c"])).admission(),
-        None
-    );
-    assert_eq!(
-        Policy::default()
-            .access(&principal("p@x.io", &["user"]))
-            .admission(),
-        None
-    );
-}
-
 mod audience_properties {
     use proptest::prelude::*;
 

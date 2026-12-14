@@ -140,3 +140,7 @@ The handlers pass no tier stamp yet (the `Principal` carries none), so a deploym
 ## The kill switch (issue #295)
 
 `src/blocks.rs` holds the handlers behind `blockPerson` (`POST /api/admin/blocks`), `unblockPerson` (`POST /api/admin/blocks/lift`) and `listBlocks` (`GET /api/admin/blocks`). All three need `admin`. The person's key is in the body, never in the path. Every answer is `no-store`. The codes are `kill_switch_disabled` (404), `person_blocked` (403, from the check when a person starts a run), `already_blocked` (409) and `kill_switch_unavailable` (503). `tests/blocks.rs` runs them over HTTP. The contract is [`docs/api/kill-switch.md`](../../../docs/api/kill-switch.md).
+
+## The limit profiles (issue #282)
+
+`src/profiles.rs` holds the handlers behind `assignProfile` (`POST /api/admin/limit-profiles/assign`), `unassignProfile` (`POST /api/admin/limit-profiles/unassign`) and `listProfileAssignments` (`GET /api/admin/limit-profiles`). All three need `admin`; the person's key is in the body. Without a `limits` section each answers 404 `limits_disabled`.

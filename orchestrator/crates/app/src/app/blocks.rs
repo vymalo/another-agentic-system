@@ -152,7 +152,7 @@ fn store_error(_: BlockError) -> AppError {
 
 /// The key an operator named, as the store keeps it: trimmed and lower-cased (what [`UserId::new`] makes of
 /// it), 1 to [`MAX_BLOCK_PERSON_CHARS`] characters, no control character.
-fn normalise_person(raw: &str) -> Result<UserId, AppError> {
+pub(super) fn normalise_person(raw: &str) -> Result<UserId, AppError> {
     let person = UserId::new(raw);
     let chars = person.as_str().chars().count();
     if chars == 0 || chars > MAX_BLOCK_PERSON_CHARS || person.as_str().chars().any(char::is_control)

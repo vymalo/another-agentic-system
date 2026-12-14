@@ -274,6 +274,9 @@ pub mod chat_table {
         unary block_person = "blockPerson" Post "/api/admin/blocks" query [] headers [] body true;
         unary unblock_person = "unblockPerson" Post "/api/admin/blocks/lift" query [] headers [] body true;
         unary list_blocks = "listBlocks" Get "/api/admin/blocks" query [] headers [] body false;
+        unary assign_profile = "assignProfile" Post "/api/admin/limit-profiles/assign" query [] headers [] body true;
+        unary unassign_profile = "unassignProfile" Post "/api/admin/limit-profiles/unassign" query [] headers [] body true;
+        unary list_profile_assignments = "listProfileAssignments" Get "/api/admin/limit-profiles" query [] headers [] body false;
         unary list_tool_servers = "listToolServers" Get "/api/tool-servers" query [] headers [] body false;
         unary list_user_tool_servers = "listUserToolServers" Get "/api/user-tool-servers" query [] headers [] body false;
         unary create_user_tool_server = "createUserToolServer" Post "/api/user-tool-servers" query [] headers [] body true;

@@ -333,9 +333,10 @@ fn cloud_agent_problem(refusal: &orch_app::CloudAgentRefusal) -> (Problem, Optio
 /// | a refusal about a person's own push devices (`AppError::Device`, ADR 0077) | 404 `notifications_disabled`, 409 `too_many_devices`, 422 `invalid_endpoint` or `channel_unavailable`, 503 `notifications_unavailable` + `Retry-After: 5` |
 /// | a refusal of the sign-up gate (`AppError::Signup`, issue #295) | 403 `signup_closed` (a person who was not admitted starts a thread or sends a message), 403 `invitation_invalid` (every way a redemption fails), 404 `signup_disabled`, 409 `too_many_invitations`, 503 `signup_unavailable` + `Retry-After: 5` |
 /// | a refusal of the kill switch (`AppError::Block`, issue #295) | 403 `person_blocked` (a person who is blocked starts a thread, sends a message or forks), 404 `kill_switch_disabled`, 409 `already_blocked`, 503 `kill_switch_unavailable` + `Retry-After: 5` |
+/// | a refusal about limits (`AppError::Limits`, issue #282) | 404 `limits_disabled`, 503 `limits_unavailable` + `Retry-After: 5` |
 /// | a refusal about a person's own API keys (`AppError::ApiKey`, ADR 0083) | 404 `api_keys_disabled`, 409 `too_many_api_keys`, 422 `scope_not_grantable`, 503 `api_keys_unavailable` + `Retry-After: 5` |
 /// | a refusal to erase an account (`AppError::Account`, ADR 0098) | 400 `confirmation_mismatch` (nothing was touched), 409 `account_busy` (a thread of the person works) |
-/// | a limit of the person's role (`AppError::LimitReached`, ADR 0081): a message over `messages_per_minute`, or a job past `runs_at_once` after its `admission_wait` | 429 with `Retry-After` (the seconds until the oldest message leaves the window, or the role's admission wait) and `code: over_limit`, `limit`, `inUse`, `max`; nothing is written and no job fails |
+/// | a rule of the `limits` section (`AppError::LimitReached`, ADR 0081, issue #282): a message over `messages_per_minute`, `messages_per_hour` or `messages_per_day`, a job past `runs_at_once` after its wait, or tokens held with `onExceed: pause` (`tokens_per_month` until the month turns) | 429 with `Retry-After` (the seconds until the oldest message leaves the window, the rule's wait, or the turn of the month) and `code: over_limit`, `limit`, `inUse`, `max`; nothing is written and no job fails |
 /// | a cloud-agent call refused (`AppError::CloudAgent`, ADR 0131) | 404 `cloud_agents_off` (no `cloudAgents` section) or `cloud_agent_not_found` (another person's id included), 422 `cloud_agent_invalid` with `field` and `rule`, 409 `cloud_agent_limit` with `limit` and `inUse` or `cloud_agent_busy` (the person's other create or delete held the lock for 30 s), 503 + `Retry-After: 5` when the platform is unavailable, 500 when it refused the orchestrator |
 /// | `Conflict` | 503 + `Retry-After: 1` |
 /// | `Transient` (the store) | 503 + `Retry-After: 5` |
@@ -550,6 +551,10 @@ pub(crate) fn problem_for(err: &AppError) -> (Problem, Option<u64>) {
     // The kill switch (issue #295): codes of its own, and sentences that hold no person and no reason.
     if let AppError::Block(refusal) = err {
         return crate::blocks::block_problem(refusal);
+    }
+    // The limits (issue #282): codes of their own, and sentences that hold no person.
+    if let AppError::Limits(refusal) = err {
+        return crate::profiles::limits_problem(refusal);
     }
     // Erasing an account (ADR 0098): a confirmation that is not the key, a job that works. The sentences
     // hold no key and no title; a busy account says how many threads work and no more.
@@ -1168,6 +1173,11 @@ mod tests {
                 403,
                 "person_blocked",
             ),
+            (
+                AppError::Limits(orch_app::LimitsRefusal::Disabled),
+                404,
+                "limits_disabled",
+            ),
             (AppError::NotShared, 409, "not_shared"),
             (AppError::FileErased, 410, "file_erased"),
             (
@@ -1188,6 +1198,12 @@ mod tests {
             );
             assert_eq!(retry, None);
         }
+        // a store of profile assignments that cannot answer is 503 and asks the client to retry
+        let (problem, retry) = problem_for(&AppError::Limits(orch_app::LimitsRefusal::Unavailable));
+        assert_eq!(
+            (problem.status, problem.code.as_deref(), retry),
+            (503, Some("limits_unavailable"), Some(5))
+        );
         // the cap is named, a secret never is
         let (problem, _) = problem_for(&AppError::OverCap {
             cap: SharingMode::Internal,

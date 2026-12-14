@@ -10,26 +10,39 @@ mod support;
 use std::sync::Arc;
 use std::time::Duration;
 
-use orch_app::{
-    AdmissionLimit, AppConfig, AppError, ApplyOutcome, Inbound, NewThread, Policy, built_in_roles,
-};
+use orch_app::{AppConfig, AppError, ApplyOutcome, Inbound, LimitsSettings, NewThread};
 use orch_core::{Classify, ErrorClass, Input, Origin, ThreadId, ThreadRecord, ThreadState, UserId};
 use orch_ports::memory::Call;
-use orch_ports::{ClaimOrder, Clock, OutboxFinal, Role, SystemClock, ThreadStore as _};
+use orch_ports::memory::MemoryProfileAssignments;
+use orch_ports::{
+    Applies, ClaimOrder, Clock, LimitResource, LimitRule, LimitTable, OnExceed, OutboxFinal,
+    SystemClock, ThreadStore as _,
+};
 use support::*;
 
-/// The default roles (a person without a role is a `user`), with `runs_at_once` jobs and `wait`
-/// for a slot.
-fn admission(runs_at_once: u32, wait: Duration) -> Policy {
-    Policy::new(built_in_roles(), Some(Role::new("user")))
-        .unwrap()
-        .with_admission("user", AdmissionLimit { runs_at_once, wait })
+/// A deployment whose `limits` hold one default rule: `runs_at_once` jobs, and a job with no room waits `wait`
+/// for a slot (`queue`).
+fn admission(runs_at_once: u32, wait: Duration) -> LimitsSettings {
+    let table = LimitTable::new(
+        vec![LimitRule {
+            resource: LimitResource::RunsAtOnce,
+            window: None,
+            max: u64::from(runs_at_once),
+            applies_to: Applies::Default,
+            on_exceed: OnExceed::Queue,
+            wait: Some(wait),
+        }],
+        Default::default(),
+        Default::default(),
+    )
+    .unwrap();
+    LimitsSettings::new(table, MemoryProfileAssignments::new())
 }
 
 fn app_with_admission(w: &World, runs_at_once: u32, wait: Duration) -> Arc<TestApp> {
     w.app_with(AppConfig {
         stream_poll: Duration::from_millis(100),
-        policy: admission(runs_at_once, wait),
+        limits: Some(admission(runs_at_once, wait)),
         ..AppConfig::default()
     })
 }
