@@ -2497,6 +2497,16 @@ impl ThreadStore for PgStore {
         .collect()
     }
 
+    async fn count_threads(&self, owner: &UserId) -> Result<u64, StoreError> {
+        let row = query("SELECT COUNT(*) AS n FROM threads WHERE owner = $1")
+            .bind(owner.as_str())
+            .fetch_one(&self.pool)
+            .await
+            .map_err(store_err)?;
+        let n: i64 = row.try_get("n").map_err(store_err)?;
+        Ok(u64::try_from(n).unwrap_or(0))
+    }
+
     async fn messages_since(
         &self,
         owner: &UserId,

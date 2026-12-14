@@ -440,6 +440,43 @@ pub async fn concurrent_puts_of_one_key_leave_one_whole_file<S: PersonFiles>(sto
     .await;
 }
 
+/// `account_bytes` sums the sizes of the account's files in every thread, counts a copy in the thread it was copied
+/// to, reads `0` for an account with no file, never counts another account's files, and falls when a file goes.
+pub async fn account_bytes_sums_the_accounts_files_and_no_others<S: PersonFiles>(store: S) {
+    within(async {
+        let (alice, bob, nobody) = (account(), account(), account());
+        assert_eq!(store.account_bytes(&nobody).await.expect("none"), 0);
+        let (one, meta_one, bytes_one) =
+            file(&alice, thread(), noise(1_000, 90), "text/plain", None);
+        let (two, meta_two, bytes_two) = file(&alice, thread(), noise(250, 91), "text/plain", None);
+        let (other, meta_other, bytes_other) =
+            file(&bob, thread(), noise(9_000, 92), "text/plain", None);
+        store.put(&one, bytes_one, &meta_one).await.expect("put");
+        store
+            .put(&two, bytes_two.clone(), &meta_two)
+            .await
+            .expect("put");
+        store
+            .put(&other, bytes_other, &meta_other)
+            .await
+            .expect("put");
+        // the same bytes put twice are one file
+        store.put(&two, bytes_two, &meta_two).await.expect("again");
+        assert_eq!(store.account_bytes(&alice).await.expect("alice"), 1_250);
+        assert_eq!(store.account_bytes(&bob).await.expect("bob"), 9_000);
+        assert_eq!(store.account_bytes(&nobody).await.expect("none"), 0);
+        // a copy is a file of its own in the thread it was copied to
+        store.copy(&one, thread()).await.expect("copy");
+        assert_eq!(store.account_bytes(&alice).await.expect("alice"), 2_250);
+        store.delete(&two).await.expect("delete");
+        assert_eq!(store.account_bytes(&alice).await.expect("alice"), 2_000);
+        store.delete_account(&alice).await.expect("erase");
+        assert_eq!(store.account_bytes(&alice).await.expect("alice"), 0);
+        assert_eq!(store.account_bytes(&bob).await.expect("bob"), 9_000);
+    })
+    .await;
+}
+
 /// Generates one `#[tokio::test]` per `PersonFiles` conformance case. `$make` is an
 /// `async fn() -> Option<S>` returning a fresh, isolated store (`None` skips the suite). Each case
 /// gives up after 60 s. The calling crate needs `tokio` (with `macros` and `rt-multi-thread`) as a
@@ -457,6 +494,7 @@ macro_rules! person_files_conformance {
             a_copy_is_a_file_of_its_own copying_twice_is_the_same_as_once
             copying_a_missing_file_is_not_found
             concurrent_puts_of_one_key_leave_one_whole_file
+            account_bytes_sums_the_accounts_files_and_no_others
         );
     };
     (@cases $make:path; $($case:ident)*) => {
