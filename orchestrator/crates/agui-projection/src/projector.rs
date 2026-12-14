@@ -53,13 +53,14 @@ use orch_core::{
     ChildSessionCloseAskedData, ChildSessionClosedData, ChildSessionOpenedData,
     ChildSessionReportedData, ChildSessionStartAskedData, ChildSessionStartEndedData,
     ChildSessionStateData, CiReport, Delivery, ErrorData, Event, EventBody, ForkedFrom, GatePolicy,
-    HandoffDecidedData, HandoffDecision, HandoffProposedData, JobStartedData, JobView,
-    MAX_SURFACE_BYTES, MessagePurpose, ModelUsageData, ModelUsageTotalData, Preview, QuestionsSet,
-    Recognised, ReworkData, SessionBy, SessionOutcome, SessionState, StartOutcomeKind, StepKind,
-    StepPhase, SurfaceOp, TeamCheckpointData, ThreadDescribedData, ThreadForkedData, ThreadId,
-    ThreadState, ThreadSuggestedData, ThreadTitledData, ToolApprovalAsked, ToolsData,
-    TrustedRequestData, UiActionData, UiCatalogLedger, UiSurfaceData, UiVersion, UserId,
-    UserMessageData, recognise_artifact, serialized_len, text_set,
+    HandoffDecidedData, HandoffDecision, HandoffProposedData, ImportedRole, JobStartedData,
+    JobView, MAX_SURFACE_BYTES, MessagePurpose, ModelUsageData, ModelUsageTotalData, Preview,
+    QuestionsSet, Recognised, ReworkData, SessionBy, SessionOutcome, SessionState,
+    StartOutcomeKind, StepKind, StepPhase, SurfaceOp, TeamCheckpointData, ThreadDescribedData,
+    ThreadForkedData, ThreadId, ThreadImportedData, ThreadState, ThreadSuggestedData,
+    ThreadTitledData, ToolApprovalAsked, ToolsData, TrustedRequestData, UiActionData,
+    UiCatalogLedger, UiSurfaceData, UiVersion, UserId, UserMessageData, recognise_artifact,
+    serialized_len, text_set,
 };
 use serde_json::{Value, json};
 
@@ -955,6 +956,7 @@ impl Projector {
                 self.pending_error = pending_error;
             }
             EventBody::ThreadForked(d) => self.on_thread_forked(event, d, &mut out),
+            EventBody::ThreadImported(d) => self.on_thread_imported(event, d, &mut out),
             // The set of tools is the thread's, in every snapshot, and the change is a card.
             EventBody::ToolsAttached(d) => {
                 self.on_tools(event, d, ToolsChange::Attached, &mut out);
@@ -1719,6 +1721,48 @@ impl Projector {
         for mut view in cards {
             view.state = "closed";
             out.push(self.session_card(&view, ev));
+        }
+        self.settle(ev, out);
+    }
+
+    /// An imported conversation (`thread-import/v1`): a producer-initiated run of its own that says each
+    /// turn as a text message (a person's as `user`, an agent's as `assistant`), with the metadata
+    /// `{"imported": true}` on each, then `STATE_SNAPSHOT{done}` and `RUN_FINISHED`. The words are
+    /// plain text, as every message's are. The ids are `imported-<seq>-<n>`: no id of the file is used.
+    /// The thread is `done` and has no job of its own: the next message of the person starts the first.
+    fn on_thread_imported(
+        &mut self,
+        ev: &Event,
+        d: &ThreadImportedData,
+        out: &mut Vec<agui::Event>,
+    ) {
+        self.state = ThreadState::Done;
+        self.meta.title.clone_from(&d.title);
+        if self.run.is_some() {
+            self.close_run(RunClose::Cancelled, ev.seq, out);
+        }
+        self.forget_job();
+        self.last_final = None;
+        self.open_run(format!("run-{}", ev.seq), false, out);
+        for (n, turn) in d.turns.iter().enumerate() {
+            let id = format!("imported-{}-{n}", ev.seq);
+            let role = match turn.role {
+                ImportedRole::Person => TextMessageRole::User,
+                ImportedRole::Agent => TextMessageRole::Assistant,
+            };
+            let mut start = TextMessageStartEvent::new(id.clone(), role);
+            let mut metadata = Metadata::new();
+            metadata.insert("imported".to_owned(), Value::Bool(true));
+            if let Some(name) = &turn.name {
+                metadata.insert("name".to_owned(), Value::from(name.clone()));
+            }
+            if let Some(at) = &turn.at {
+                metadata.insert("at".to_owned(), Value::from(at.clone()));
+            }
+            start.base.metadata = Some(metadata);
+            out.push(start.into());
+            out.push(TextMessageContentEvent::new(id.clone(), turn.text.clone()).into());
+            out.push(TextMessageEndEvent::new(id).into());
         }
         self.settle(ev, out);
     }

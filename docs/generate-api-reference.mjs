@@ -89,6 +89,7 @@ const WHAT = {
   startChildSession: "Starts a helper session from a thread.",
   forkThread: "Makes a new thread from a point of an existing one.",
   listBranches: "Lists the forks of a thread.",
+  importThread: "Makes a new thread of an export file the person brings, addressed to an agent. The file is the body, at most 4 MiB.",
   searchThreads: "Searches the person's threads. It reads: nothing is written.",
   shareThread: "Sets who may read a thread through its link.",
   unshareThread: "Stops sharing a thread.",

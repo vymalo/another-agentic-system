@@ -52,6 +52,24 @@ procedure readSharedArtifact(token: String, sha256: String, download: Boolean?):
 mutation procedure uploadAttachment(threadId: String, data: Bytes, mediaType: String?, filename: String?): Attachment
   @allow(auth() != null)
 
+/// What an import made: the new thread, how many turns it holds, how many older turns were left out
+/// (`omitted`), how many were cut to the bound of one turn (`cut`), and whether the file said its log was
+/// cut short when it was exported.
+type ImportedThread {
+  threadId String
+  turns Int
+  omitted Int
+  cut Int
+  truncated Boolean
+}
+
+// POST /api/thread-imports?agentId=&title=: the raw body is `data`, the person's own export file (`exportThread`),
+// at most 4 MiB, else `too_large`. It becomes a new thread of `agentId` that is `done`; the person's next message
+// is its first job and the agent is told the conversation as a record, not as instructions. `mediaType` and
+// `filename` are hints and are not read.
+mutation procedure importThread(agentId: String, title: String?, data: Bytes, mediaType: String?, filename: String?): ImportedThread
+  @allow(auth() != null)
+
 // POST /api/files/{threadId}
 mutation procedure uploadFile(threadId: String, data: Bytes, mediaType: String?, filename: String?): PersonFile
   @allow(auth() != null)

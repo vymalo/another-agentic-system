@@ -153,3 +153,7 @@ These sections of it are not on this page:
 **Identity (ADR 0064, slice 2; additive).** `identity` holds the part of `identity/v1` that is not a secret. `IdentityGrant` names the thread, job, agent, caller (`main` or `ask:n`), depth and owner, and may carry the person's GitHub link (`LinkClaim`). Its `Debug` hides the owner and the link. `IdentityPolicy` says which agent may be told which claim (`IdentityClaim`, closed). An agent it does not name is told the pseudonym only. `IDENTITY_EXTENSION` is the URI.
 
 **Small jobs in the usage ledger (ADR 0065, amended 2026-12-12, additive).** `Input::UtilityUsage { kind, task, totals }` belongs to the dispatcher alone: a person never submits it. In every state it logs one `model_usage_total` of the agent `orchestrator` (`SMALL_JOB_AGENT`) with `ModelUsageTotalData.kind` set. The job is then a row of its own of that kind in the usage of the thread's owner. It moves no state. The input logs nothing when the kind is not a small job, or the id or counts fail the door. `ModelUsageTotalData` gains `kind: Option<UsageKind>`. Only a small job writes it, and it is omitted otherwise. It reads leniently: a word this build does not know is none. `TokenCounts::saturating_add` sums the calls of one job. A struct literal of `ModelUsageTotalData` outside this workspace needs `kind: None`; a `match` on `Input` needs the new variant. The tests are `tests/usage_small_jobs.rs`.
+
+## Importing a conversation
+
+[The import page](import.md) has it.

@@ -146,3 +146,5 @@ The handlers pass no tier stamp yet (the `Principal` carries none), so a deploym
 ## The limit profiles (issue #282)
 
 `src/profiles.rs` holds the handlers behind `assignProfile` (`POST /api/admin/limit-profiles/assign`), `unassignProfile` (`POST /api/admin/limit-profiles/unassign`) and `listProfileAssignments` (`GET /api/admin/limit-profiles`). All three need `admin`; the person's key is in the body. Without a `limits` section each answers 404 `limits_disabled`.
+
+`importThread` (`POST /api/thread-imports`, `imports::import_thread`) reads the file as the body, stops at `MAX_IMPORT_BYTES` (`413`, `too_large`) and calls `App::import_thread`. The tests are in `tests/thread_import.rs`.

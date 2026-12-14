@@ -174,3 +174,7 @@ These sections of it are not on this page:
 ## The kill switch
 
 [The page](kill-switch.md).
+
+## Importing a conversation
+
+[The import page](import.md) has it.

@@ -810,6 +810,51 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
     await expectDocumented("/api/threads/{threadId}/artifacts/{sha256}", "get", bad);
   });
 
+  it("import: an export file becomes a done thread with one thread_imported event (importThread)", async () => {
+    const file = {
+      format: "another-agentic-system/thread-export",
+      version: 1,
+      thread: { title: "Old chat" },
+      events: [
+        { kind: "user_message", data: { text: "hi" } },
+        { kind: "agent_message", actor: { name: "coder" }, data: { text: "yo", isFinal: true } },
+      ],
+    };
+    const res = await fetch(`${base}/api/thread-imports?agentId=reviewer`, {
+      method: "POST",
+      body: JSON.stringify(file),
+    });
+    const made = (await expectDocumented("/api/thread-imports", "post", res)) as {
+      threadId: string;
+      turns: number;
+    };
+    expect(made.turns).toBe(2);
+    const exported = (await (
+      await fetch(`${base}/api/threads/${made.threadId}/export`)
+    ).json()) as {
+      thread: Thread;
+      events: { kind: string }[];
+    };
+    expect(exported.thread.state).toBe("done");
+    expect(exported.thread.title).toBe("Old chat");
+    expect(exported.events.map((e) => e.kind)).toEqual(["thread_imported"]);
+    // the screen's stream says each turn as a message that is marked imported, and the words as plain text
+    const seen = await frames(
+      await connect(base, made.threadId),
+      (f) => f.event.type === "RUN_FINISHED",
+    );
+    const starts = seen.filter((f) => f.event.type === "TEXT_MESSAGE_START").map((f) => f.event);
+    expect(starts.map((e) => e.role)).toEqual(["user", "assistant"]);
+    expect(starts.every((e) => (e.metadata as { imported?: boolean }).imported === true)).toBe(
+      true,
+    );
+    const bad = await fetch(`${base}/api/thread-imports?agentId=reviewer`, {
+      method: "POST",
+      body: "not json",
+    });
+    expect(bad.status).toBe(400);
+  });
+
   it("artifact: a file the age sweep erased is `file_erased`, a not-found error whose code tells it from a file that never was (ADR 0094)", async () => {
     const { threadId } = await startThread("file make a chart", "reviewer");
     await waitForState(threadId, ["done"]);
