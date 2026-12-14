@@ -32,8 +32,9 @@ if [ ! -d "$workspace" ]; then
   exit 1
 fi
 
-# The pinned toolchain's own file decides the version; only the target is added.
-rustup target add "$target" >/dev/null
+# The pinned toolchain's own file (orchestrator/rust-toolchain.toml) decides the version, so the target is added
+# from inside the workspace: added from the repository root it would go to another toolchain than cargo's.
+(cd "$workspace" && rustup target add "$target" >/dev/null)
 
 if [ "$target" = aarch64-linux-android ]; then
   ndk=${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}
