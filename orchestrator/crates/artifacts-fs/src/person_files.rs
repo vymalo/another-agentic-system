@@ -74,6 +74,28 @@ impl FsPersonFiles {
         Ok(files)
     }
 
+    /// The bytes of the hash-named files of `dir`; a directory that is not there holds none.
+    async fn sum_files(dir: &std::path::Path) -> Result<u64, ArtifactError> {
+        let fail = |source| io_error("the files could not be measured", source);
+        let mut entries = match tokio::fs::read_dir(dir).await {
+            Ok(entries) => entries,
+            Err(e) if not_found(&e) => return Ok(0),
+            Err(e) => return Err(fail(e)),
+        };
+        let mut bytes = 0_u64;
+        while let Some(entry) = entries.next_entry().await.map_err(fail)? {
+            if is_hash_name(&entry.file_name().to_string_lossy()) {
+                match entry.metadata().await {
+                    Ok(meta) => bytes = bytes.saturating_add(meta.len()),
+                    // removed between the listing and the read: it is no longer kept
+                    Err(e) if not_found(&e) => {}
+                    Err(e) => return Err(fail(e)),
+                }
+            }
+        }
+        Ok(bytes)
+    }
+
     /// Removes `dir` and everything under it, and makes that durable. Absent is removed.
     async fn remove_dir(dir: &std::path::Path) -> Result<(), ArtifactError> {
         let fail = |source| io_error("the files could not be removed", source);
@@ -288,5 +310,20 @@ impl PersonFiles for FsPersonFiles {
         }
         Self::remove_dir(&dir).await?;
         Ok(files)
+    }
+
+    async fn account_bytes(&self, account: &AccountSegment) -> Result<u64, ArtifactError> {
+        let dir = self.account_dir(account);
+        let fail = |source| io_error("the files could not be measured", source);
+        let mut threads = match tokio::fs::read_dir(&dir).await {
+            Ok(entries) => entries,
+            Err(e) if not_found(&e) => return Ok(0),
+            Err(e) => return Err(fail(e)),
+        };
+        let mut bytes = 0_u64;
+        while let Some(entry) = threads.next_entry().await.map_err(fail)? {
+            bytes = bytes.saturating_add(Self::sum_files(&entry.path()).await?);
+        }
+        Ok(bytes)
     }
 }

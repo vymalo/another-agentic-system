@@ -10,6 +10,8 @@
 //! | `runsAtOnce` | [`RunsMeter`](orch_ports::RunsMeter) | in the commit that starts the job, under the person's lock | 429 `over_limit` now | waits `waitSecs` for a slot, then 429 | not offered |
 //! | `messages` | [`MessagesMeter`](orch_ports::MessagesMeter) | before a message is written | 429 `over_limit`, `Retry-After` until the oldest leaves the window | not offered | as `refuse` |
 //! | `tokens` | [`TokensMeter`](orch_ports::TokensMeter) | before work that starts an agent | 403 `allowance_spent` | not offered | 429 `over_limit`, `Retry-After` until the UTC month turns |
+//! | `threads` | [`ThreadsMeter`](orch_ports::ThreadsMeter) | before a thread (a new one or a fork) is written | 429 `over_limit`, `Retry-After` a fixed minute | not offered | not offered |
+//! | `fileStorage` | [`FileStorageMeter`](orch_ports::FileStorageMeter) | before an uploaded file is kept | 429 `over_limit`, `Retry-After` a fixed minute | not offered | not offered |
 //!
 //! Every check runs before anything is written and before any agent is asked. A person's profile is read from the
 //! store the checks share; a store that cannot answer refuses (503 `limits_unavailable`): a person is never let
@@ -30,9 +32,9 @@ use std::time::Duration;
 use jiff::Timestamp;
 use orch_core::{Classify, ErrorClass, UserId};
 use orch_ports::{
-    Assignment, Clock as _, LimitResource, LimitRule, LimitTable, LimitWindow,
+    Assignment, Clock as _, FileStorageMeter, LimitResource, LimitRule, LimitTable, LimitWindow,
     MAX_PROFILE_NAME_CHARS, MessagesMeter, Meter, NewAssignment, OnExceed, Ports,
-    ProfileAssignments, ProfileError, RunsMeter, Subject, TokensMeter, Usage,
+    ProfileAssignments, ProfileError, RunsMeter, Subject, ThreadsMeter, TokensMeter, Usage,
 };
 
 use super::App;
@@ -133,8 +135,12 @@ pub(super) struct RunsLimit {
     pub wait: Duration,
 }
 
+/// What `Retry-After` says for a resource that has no window and falls only when the person erases something
+/// (`threads`, `fileStorage`): a fixed minute, because no moment is known.
+const STOCK_RETRY_AFTER: Duration = Duration::from_secs(60);
+
 /// The name of a limit in the problem body (`over_limit`, `limit`): `runs_at_once`, `messages_per_minute`,
-/// `messages_per_hour`, `messages_per_day`, `tokens_per_month`.
+/// `messages_per_hour`, `messages_per_day`, `tokens_per_month`, `threads`, `file_storage_bytes`.
 pub(super) fn limit_name(resource: LimitResource, window: Option<LimitWindow>) -> &'static str {
     match (resource, window) {
         (LimitResource::RunsAtOnce, _) => "runs_at_once",
@@ -142,6 +148,8 @@ pub(super) fn limit_name(resource: LimitResource, window: Option<LimitWindow>) -
         (LimitResource::Messages, Some(LimitWindow::Day)) => "messages_per_day",
         (LimitResource::Messages, _) => "messages_per_minute",
         (LimitResource::Tokens, _) => "tokens_per_month",
+        (LimitResource::Threads, _) => "threads",
+        (LimitResource::FileStorage, _) => "file_storage_bytes",
     }
 }
 
@@ -223,18 +231,33 @@ impl<P: Ports> App<P> {
             LimitResource::Tokens => {
                 Meter::<P::Store>::usage(&TokensMeter, store, user, rule.window, now).await?
             }
+            LimitResource::Threads => {
+                Meter::<P::Store>::usage(&ThreadsMeter, store, user, rule.window, now).await?
+            }
+            LimitResource::FileStorage => {
+                Meter::<P::Files>::usage(
+                    &FileStorageMeter,
+                    self.ports.files(),
+                    user,
+                    rule.window,
+                    now,
+                )
+                .await?
+            }
         };
         Ok(usage)
     }
 
     /// Refuses, before anything is written, a person over a rule of `resource` that a meter reads (issue #282): the
     /// first such rule they are over, in resource and window order. The answer is the rule's `onExceed`; see the
-    /// module's table.
+    /// module's table. The work adds `adding` units (one message, one thread, the bytes of a file): the person is
+    /// over a rule when what they used and `adding` come to more than `max`.
     async fn check_read_rules(
         &self,
         access: &Access<'_>,
         user: &UserId,
         resource: LimitResource,
+        adding: u64,
     ) -> Result<(), AppError> {
         let rules = Box::pin(self.limit_rules(access, user)).await?;
         let now = self.ports.clock().now();
@@ -242,7 +265,7 @@ impl<P: Ports> App<P> {
             let Some(usage) = Box::pin(self.read_usage(rule, user, now)).await? else {
                 continue;
             };
-            if usage.used < rule.max {
+            if usage.used.saturating_add(adding) <= rule.max {
                 continue;
             }
             return Err(match (rule.resource, rule.on_exceed) {
@@ -250,6 +273,14 @@ impl<P: Ports> App<P> {
                     limit: rule.max,
                     used: usage.used,
                 },
+                (LimitResource::Threads | LimitResource::FileStorage, _) => {
+                    AppError::LimitReached {
+                        limit: limit_name(rule.resource, rule.window),
+                        in_use: usage.used,
+                        max: rule.max,
+                        retry_after: STOCK_RETRY_AFTER,
+                    }
+                }
                 _ => {
                     // The oldest counted unit leaves the window in whole seconds, rounded up, at least one.
                     let millis = usage.frees_at.duration_since(now).as_millis().max(0);
@@ -259,8 +290,8 @@ impl<P: Ports> App<P> {
                         .max(1);
                     AppError::LimitReached {
                         limit: limit_name(rule.resource, rule.window),
-                        in_use: clamp32(usage.used),
-                        max: clamp32(rule.max),
+                        in_use: usage.used,
+                        max: rule.max,
                         retry_after: Duration::from_secs(seconds),
                     }
                 }
@@ -278,7 +309,7 @@ impl<P: Ports> App<P> {
         user: &UserId,
     ) -> Result<(), AppError> {
         // boxed: the future of a store's read is large in a debug build, and this sits under every send
-        Box::pin(self.check_read_rules(access, user, LimitResource::Tokens)).await
+        Box::pin(self.check_read_rules(access, user, LimitResource::Tokens, 1)).await
     }
 
     /// Refuses a message when the person is at a `messages` rule (ADR 0081, decision 4): 429, `Retry-After` until
@@ -289,7 +320,30 @@ impl<P: Ports> App<P> {
         access: &Access<'_>,
         user: &UserId,
     ) -> Result<(), AppError> {
-        Box::pin(self.check_read_rules(access, user, LimitResource::Messages)).await
+        Box::pin(self.check_read_rules(access, user, LimitResource::Messages, 1)).await
+    }
+
+    /// Refuses a new thread when the person owns as many as a `threads` rule allows: 429 `over_limit`, before the
+    /// thread is written or any agent is asked. The count is a query over the store, so every replica counts the
+    /// same; two requests at once may both pass by one thread, the one place this check is a read and not an
+    /// admission.
+    pub(super) async fn check_thread_limit(
+        &self,
+        access: &Access<'_>,
+        user: &UserId,
+    ) -> Result<(), AppError> {
+        Box::pin(self.check_read_rules(access, user, LimitResource::Threads, 1)).await
+    }
+
+    /// Refuses a file of `bytes` bytes when it would take the person past a `fileStorage` rule: 429 `over_limit`,
+    /// before anything is kept.
+    pub(super) async fn check_file_storage(
+        &self,
+        access: &Access<'_>,
+        user: &UserId,
+        bytes: u64,
+    ) -> Result<(), AppError> {
+        Box::pin(self.check_read_rules(access, user, LimitResource::FileStorage, bytes)).await
     }
 
     /// The admission the commit of a job of `user` is held to: their `runsAtOnce` rule. `None` when no rule holds,

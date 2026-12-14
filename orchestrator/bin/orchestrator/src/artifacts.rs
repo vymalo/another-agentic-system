@@ -548,6 +548,16 @@ impl PersonFiles for ConfiguredFiles {
             ConfiguredFiles::S3(s3) => s3.delete_account(account).await,
         }
     }
+
+    async fn account_bytes(&self, account: &AccountSegment) -> Result<u64, ArtifactError> {
+        match self {
+            ConfiguredFiles::Off(off) => off.account_bytes(account).await,
+            #[cfg(feature = "artifacts-fs")]
+            ConfiguredFiles::Fs(fs) => fs.account_bytes(account).await,
+            #[cfg(feature = "artifacts-s3")]
+            ConfiguredFiles::S3(s3) => s3.account_bytes(account).await,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -743,6 +753,10 @@ mod tests {
         ));
         assert!(matches!(
             files.delete_account(&AccountSegment::of("alice")).await,
+            Err(ArtifactError::NotConfigured)
+        ));
+        assert!(matches!(
+            files.account_bytes(&AccountSegment::of("alice")).await,
             Err(ArtifactError::NotConfigured)
         ));
     }
