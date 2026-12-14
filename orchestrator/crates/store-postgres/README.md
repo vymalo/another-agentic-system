@@ -64,7 +64,7 @@ A row an older build wrote without a day, or moved to another month, is read as 
 
 ## Team log
 
-Migration `0053_team_log` adds the ten team event kinds to the check on `events.kind` (ADR 0074). It also adds `team_member_bindings`,
+Migration `0065_team_summary` adds the event kind `team_summary` to the same check. Migration `0053_team_log` adds the ten team event kinds to the check on `events.kind` (ADR 0074). It also adds `team_member_bindings`,
 one row per `(thread_id, member)` with a foreign key to `threads`. A unique index keeps a context to one member of a thread.
 `PgStore` implements `TeamBindingStore` on it (`src/team_bindings.rs`).
 
