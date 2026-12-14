@@ -144,6 +144,15 @@ impl LinkFlow for Github {
             })
         })
     }
+    async fn lease(
+        &self,
+        _: &UserId,
+        _: LinkProvider,
+        _: jiff::SignedDuration,
+        _: Timestamp,
+    ) -> Result<orch_ports::TokenLease, LinkFlowError> {
+        Err(LinkFlowError::NotConfigured)
+    }
 }
 
 // ---- the deployment -------------------------------------------------------------------------------

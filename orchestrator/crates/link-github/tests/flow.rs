@@ -590,6 +590,137 @@ async fn a_link_that_needs_the_person_is_unlinked_without_asking_github() {
     assert!(w.links.is_empty() && w.secrets.is_empty());
 }
 
+const TEN_MINUTES: SignedDuration = SignedDuration::from_mins(10);
+
+#[tokio::test]
+async fn a_lease_hands_out_the_token_for_its_time_and_never_longer() {
+    let w = world().await;
+    let ana = person("ana");
+    link(&w, &ana, 583_231, "c", at(0)).await.unwrap();
+    let before = w.mock.lock().await.calls.len();
+    let lease = w.flow.lease(&ana, TEN_MINUTES, at(60)).await.unwrap();
+    assert_eq!(lease.expires_at(), at(60 + 600));
+    assert!(lease.token().expose().starts_with(SENTINEL));
+    // the token is the one sealed at the link, and a fresh one is not asked for
+    assert_eq!(w.mock.lock().await.calls.len(), before);
+    // the lease's Debug says nothing of the token
+    assert!(!format!("{lease:?}").contains(SENTINEL));
+}
+
+#[tokio::test]
+async fn a_token_that_would_end_within_the_lease_is_refreshed_first() {
+    let w = world().await;
+    let ana = person("ana");
+    link(&w, &ana, 583_231, "c", at(0)).await.unwrap();
+    // 8 hours = 28800 s: 5 minutes before its end, with a lease of 10 minutes (and more than the
+    // refresh margin of 2), the token would end within the lease
+    let now = at(28_800 - 300);
+    let lease = w.flow.lease(&ana, TEN_MINUTES, now).await.unwrap();
+    assert_eq!(lease.expires_at(), now.checked_add(TEN_MINUTES).unwrap());
+    assert!(
+        lease.token().expose().ends_with("-access-2"),
+        "a refreshed token"
+    );
+    assert_eq!(
+        w.mock
+            .lock()
+            .await
+            .calls
+            .iter()
+            .filter(|c| *c == "token")
+            .count(),
+        2
+    );
+}
+
+#[tokio::test]
+async fn nobody_who_never_linked_has_a_lease() {
+    let w = world().await;
+    let error = w
+        .flow
+        .lease(&person("nobody"), TEN_MINUTES, at(0))
+        .await
+        .unwrap_err();
+    assert!(matches!(error, LinkError::NotLinked), "{error:?}");
+}
+
+#[tokio::test]
+async fn a_link_that_needs_the_person_has_no_lease_and_github_is_not_asked() {
+    let w = world().await;
+    let ana = person("ana");
+    link(&w, &ana, 583_231, "c", at(0)).await.unwrap();
+    w.links
+        .mark_needs_relink(
+            &ana,
+            LinkProvider::GitHub,
+            orch_ports::ExternalId::new(583_231),
+            at(5),
+        )
+        .await
+        .unwrap();
+    let before = w.mock.lock().await.calls.len();
+    let error = w.flow.lease(&ana, TEN_MINUTES, at(6)).await.unwrap_err();
+    assert!(matches!(error, LinkError::NeedsRelink), "{error:?}");
+    assert_eq!(w.mock.lock().await.calls.len(), before);
+}
+
+#[tokio::test]
+async fn a_refresh_github_refuses_ends_the_lease_and_marks_the_link() {
+    let w = world().await;
+    let ana = person("ana");
+    link(&w, &ana, 583_231, "c", at(0)).await.unwrap();
+    // the person revoked the App at GitHub
+    w.mock.lock().await.refresh.clear();
+    let error = w
+        .flow
+        .lease(&ana, TEN_MINUTES, at(9 * 3600))
+        .await
+        .unwrap_err();
+    assert!(matches!(error, LinkError::NeedsRelink), "{error:?}");
+    let link = w
+        .links
+        .get(&ana, LinkProvider::GitHub)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(link.state(), LinkState::NeedsRelink);
+}
+
+#[tokio::test]
+async fn github_being_down_for_a_refresh_is_unavailable_and_keeps_the_link() {
+    let w = world().await;
+    let ana = person("ana");
+    link(&w, &ana, 583_231, "c", at(0)).await.unwrap();
+    w.mock.lock().await.down = Some(503);
+    let error = w
+        .flow
+        .lease(&ana, TEN_MINUTES, at(9 * 3600))
+        .await
+        .unwrap_err();
+    assert!(matches!(error, LinkError::ProviderUnavailable), "{error:?}");
+    let link = w
+        .links
+        .get(&ana, LinkProvider::GitHub)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(link.state(), LinkState::Linked);
+}
+
+#[tokio::test]
+async fn a_person_leases_only_their_own_token() {
+    let w = world().await;
+    let (ana, bob) = (person("ana"), person("bob"));
+    link(&w, &ana, 583_231, "c1", at(0)).await.unwrap();
+    link(&w, &bob, 9_001, "c2", at(0)).await.unwrap();
+    let a = w.flow.lease(&ana, TEN_MINUTES, at(1)).await.unwrap();
+    let b = w.flow.lease(&bob, TEN_MINUTES, at(1)).await.unwrap();
+    assert_ne!(a.token().expose(), b.token().expose());
+    let mock = w.mock.lock().await;
+    assert_eq!(mock.access[a.token().expose()], 583_231);
+    assert_eq!(mock.access[b.token().expose()], 9_001);
+}
+
 #[tokio::test]
 async fn no_secret_is_in_an_error_a_debug_or_a_log() {
     use std::io::Write;
@@ -632,7 +763,16 @@ async fn no_secret_is_in_an_error_a_debug_or_a_log() {
     shown.push_str(&format!("{:?}", w.flow.unlink(&ana, false, at(2)).await));
     shown.push_str(&format!("{:?}", link(&w, &ana, 9_001, "c9", at(3)).await));
     w.mock.lock().await.down = None;
+    // a lease, and every refusal of one: the token is in the answer and in nothing that is shown or logged
+    let lease = w.flow.lease(&ana, TEN_MINUTES, at(4)).await.unwrap();
+    shown.push_str(&format!("{lease:?}"));
+    shown.push_str(&format!(
+        "{:?}",
+        w.flow.lease(&person("nobody"), TEN_MINUTES, at(4)).await
+    ));
     for error in [
+        LinkError::NotLinked,
+        LinkError::NeedsRelink,
         LinkError::UnknownFlow,
         LinkError::AccountTaken,
         LinkError::NoRefreshToken,

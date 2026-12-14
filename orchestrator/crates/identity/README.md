@@ -27,6 +27,7 @@ prints neither the owner nor the link. The keys print only their `kid`.
 | `IdentityIssuer::new(keys, subject, issuer, ttl)` | `issuer` is `iss` (http or https, a host, no credentials, query, fragment or trailing slash); `ttl` is whole seconds from `MIN_TTL_SECS` 60 to `MAX_TTL_SECS` 3,600 (`DEFAULT_TTL_SECS` is 300) |
 | `issuer.assertion(&grant, audience, message_id, with_links, now)` | the `Assertion { token, expires_at }` of a message. `links` is written only when `with_links` and the grant carries a link. A grant whose fields disagree is never minted |
 | `mint(&key, &claims)`, `Claims`, `Links`, `GithubLink` | the lower level: the claims in the contract's order, `Claims::is_well_formed` |
+| `issuer.verify_own(token, now)`, `verify_as_issuer(&keys, token, issuer, now)` | the verifier for the orchestrator itself, which signed the assertion and does not know the card URL of the agent that presents it: the same checks in the same order, **but `aud`**. The lease route binds the assertion to the agent by the pseudonym `issuer.subject(agent, owner)` |
 | `PublicKeys::from_jwks(json)`, `verify(&keys, token, Expect { issuer, audience }, now)` | the reference verifier. Ed25519 keys only (any other type is left out of the set); the checks in the contract's order; `AssertionError` names the first that fails. It does not look at `jti` or `thr`: the agent compares them with the message |
 
 ## The assertion

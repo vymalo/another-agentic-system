@@ -18,11 +18,12 @@ The App is the same one the coder uses. The orchestrator holds its client secret
 | `links.github.clientSecret` | **secret**. The App's client secret, sent to GitHub in the token exchange and in the revocations | now |
 | `links.github.webUrl` | `https://github.com`. An `http` or `https` URL with a host, no credentials, query, fragment or trailing slash. Set it for GitHub Enterprise Server or a test mock | now |
 | `links.github.apiUrl` | `https://api.github.com`. The same shape | now |
+| `links.github.leaseTtlSecs` | 60 to 3600, `600`. Seconds a lease of the person's access token lasts. Used when an agent has a `person.agents.<id>.leaseKey` | now |
 | `links.github.redirectUris` | 1 to 8 pages the browser may come back to. Each is `https`, or `http` on `127.0.0.1` or `[::1]` with a port (a desktop app's listener). A request names one of them exactly. List each one as a callback URL of the App | now |
 
-`links.github.clientSecret` is one more of the secrets of the contract, which `the_secrets_are_the_twenty_seven_the_contract_names` in `crates/config/tests/schema.rs` lists. A secret that does not resolve stops the process at startup with an error that names the key and never its text.
+`links.github.clientSecret` is one more of the secrets of the contract, which `the_secrets_are_the_twenty_eight_the_contract_names` in `crates/config/tests/schema.rs` lists. A secret that does not resolve stops the process at startup with an error that names the key and never its text.
 
-Not built yet, in the later slices of [ADR 0064](../../architecture/09-architecture-decisions.md): `links.github.leaseTtlSecs` and the lease route that hands a token to a coder for one job.
+*Built 2026-12-14, the last slice of [ADR 0064](../../architecture/09-architecture-decisions.md).* The lease route hands the token to a coder for one job. It is `POST /thread-tools/{threadId}/person/lease` on the thread-tools surface, and an agent that holds a [lease key](person.md) may call it. The token is refreshed first when it would end within the lease, so a lease is never longer than the token. See [the lease](../person-v1/the-lease.md).
 
 A person needs the permission [`account.link`](roles-and-permissions.md#roles-and-permissions) to start a link. The chart gives it to its `user` and `admin` roles. Completing a link and unlinking need no permission.
 

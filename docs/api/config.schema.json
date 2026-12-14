@@ -1374,6 +1374,14 @@
           "$ref": "#/$defs/SecretRef",
           "description": "The App's client secret, a secret by reference. It is sent to GitHub in the token exchange and the revocation, and is in no response, log or table."
         },
+        "leaseTtlSecs": {
+          "default": 600,
+          "description": "Seconds a lease of the person's access token lasts, 60 to 3600 (default 600; ADR 0064, the last slice). A coder that redeems a lease may use the token until then and asks again after. The token is refreshed first when it would end sooner. It is used only when an agent has a `person.agents.<id>.leaseKey`.",
+          "format": "uint64",
+          "maximum": 3600,
+          "minimum": 60,
+          "type": "integer"
+        },
         "redirectUris": {
           "description": "The pages of the client the browser may come back to, 1 to 8: `https`, or `http` on a loopback IP literal (a desktop app's listener). A request to start a link names one of them, exactly. Each is also a callback URL of the GitHub App.",
           "items": {
@@ -1534,6 +1542,10 @@
             "$ref": "#/$defs/PersonClaim"
           },
           "type": "array"
+        },
+        "leaseKey": {
+          "$ref": "#/$defs/SecretRef",
+          "description": "The key this agent redeems the lease of a person's GitHub token with (ADR 0064, the last slice): a secret of at least 32 bytes, sent as `Authorization: Bearer` to `POST /thread-tools/{threadId}/person/lease` with the person's assertion. **Never the same as another key of the file.** Absent: the agent cannot lease a token. It needs `links.github`."
         }
       },
       "type": "object"

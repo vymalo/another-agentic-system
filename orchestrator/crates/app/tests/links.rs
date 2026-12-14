@@ -112,6 +112,21 @@ impl LinkFlow for Double {
             },
         )
     }
+    async fn lease(
+        &self,
+        _: &UserId,
+        _: LinkProvider,
+        ttl: jiff::SignedDuration,
+        now: jiff::Timestamp,
+    ) -> Result<orch_ports::TokenLease, LinkFlowError> {
+        self.answer(
+            "lease",
+            orch_ports::TokenLease::new(
+                orch_ports::ToolSecret::new("a-token-that-is-not-logged"),
+                now + ttl,
+            ),
+        )
+    }
 }
 
 fn policy() -> Policy {

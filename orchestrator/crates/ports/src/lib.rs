@@ -177,7 +177,7 @@ pub use limits::{
     Applies, DEFAULT_QUEUE_WAIT, Level, LimitResource, LimitRule, LimitTable, LimitWindow,
     MAX_GROUP_MEMBERS, MAX_GROUPS, MAX_PROFILES, MAX_RULES, OnExceed, Subject, TableError,
 };
-pub use link_flow::{LinkFlow, LinkFlowError, LinkRemoved, LinkStart};
+pub use link_flow::{LinkFlow, LinkFlowError, LinkRemoved, LinkStart, TokenLease};
 pub use links::{
     AccountLink, AccountLinkError, AccountLinks, BadLogin, ExternalId, ExternalLogin, LinkProvider,
     LinkState, MAX_LOGIN_CHARS, NoAccountLinks, UnknownProvider,
