@@ -23,6 +23,7 @@ async fn a_taken_down_store_is_unavailable_and_keeps_the_digest_only() {
         id: ApiKeyId(uuid::Uuid::now_v7()),
         name: "n".into(),
         scopes: vec!["agent.read".into()],
+        roles: vec![],
         digest: digest.clone(),
         last4: "abcd".into(),
         created_at: now,

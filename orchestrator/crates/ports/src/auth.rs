@@ -211,6 +211,13 @@ pub struct Principal {
     /// carried. Each part is absent when the stamp did not say it in a shape
     /// [`EdgeClient`](orch_core::EdgeClient) reads. The device is personal data: its `Debug` hides it.
     pub edge_client: Option<orch_core::EdgeClient>,
+    /// Set **only** by the API-key authenticator (ADR 0083): the permissions, by name, the key may use. The
+    /// person's `roles` are the ones the key's maker carried when it was made, and the key acts as those roles
+    /// **cut to these**: a permission not named here is not held, whatever the roles grant. `None` is every
+    /// other credential, which is not cut. Names that are no permission, and the ones no key may hold, are
+    /// dropped by the policy, so a stored scope cannot widen a key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_scopes: Option<BTreeSet<String>>,
 }
 
 impl Principal {
@@ -226,6 +233,7 @@ impl Principal {
             client_id: None,
             subject: None,
             edge_client: None,
+            key_scopes: None,
         }
     }
 }
@@ -561,6 +569,25 @@ mod tests {
                 Some(_) => Err(AuthError::invalid_bearer("no")),
             }
         }
+    }
+
+    #[test]
+    fn the_key_scopes_of_a_principal_travel_and_only_a_key_has_them() {
+        let person = Principal::of(UserId::new("ada@example.org"));
+        let json = serde_json::to_value(&person).unwrap();
+        assert!(
+            json.get("key_scopes").is_none(),
+            "a person's principal has no such member"
+        );
+        // a principal written before the member existed reads as a person
+        let back: Principal = serde_json::from_value(json).unwrap();
+        assert_eq!(back.key_scopes, None);
+        let key = Principal {
+            key_scopes: Some(["thread.read".to_owned()].into()),
+            ..person
+        };
+        let back: Principal = serde_json::from_value(serde_json::to_value(&key).unwrap()).unwrap();
+        assert_eq!(back, key);
     }
 
     #[tokio::test]

@@ -16,6 +16,7 @@ use support::*;
 fn stamped(kind: &str, device: &str) -> Principal {
     Principal {
         edge_client: Some(EdgeClient::from_stamp(Some(kind), Some(device))),
+        key_scopes: None,
         ..Principal::of(alice())
     }
 }

@@ -1093,6 +1093,8 @@ macro_rules! api_keys_conformance {
             concurrent_inserts_keep_no_more_than_the_cap
             erase_owner_removes_only_that_owners_keys
             nothing_printed_names_the_owner_or_the_digest
+            find_reads_a_good_key_by_its_digest_and_nothing_else
+            touch_writes_only_when_the_last_use_is_stale
         );
     };
     (@cases $make:path; $($case:ident)*) => {
