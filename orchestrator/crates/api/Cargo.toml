@@ -43,6 +43,7 @@ orch-leaf = { workspace = true, features = ["testkit"] }
 # ANR-758); `orch-testsupport` cannot be a dev-dependency here, since it depends on this crate.
 orch-surface-agui.workspace = true
 orch-chat-kit.workspace = true
+orch-signup-hook.workspace = true
 orch-log-filter.workspace = true
 # The generated client, against the real router over a loopback listener (`tests/sdk_parity.rs`,
 # `tests/sdk_files.rs`).
