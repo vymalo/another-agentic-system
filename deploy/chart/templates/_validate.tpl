@@ -1007,6 +1007,13 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if not (has "agui" .Values.orchestrator.surfaces) -}}
 {{- fail "orchestrator.surfaces must include agui: it is what the web speaks" -}}
 {{- end -}}
+{{- /* The wait of a hand-off (ADR 0074): a whole number of seconds the orchestrator would refuse at startup (exit 78) if it were out of range. */ -}}
+{{- $expiry := .Values.orchestrator.teams.approvalExpiry -}}
+{{- if not (kindIs "invalid" $expiry) -}}
+{{- if or (not (or (kindIs "float64" $expiry) (kindIs "int64" $expiry) (kindIs "int" $expiry))) (lt (float64 $expiry) 60.0) (gt (float64 $expiry) 86400.0) (ne (float64 (int64 $expiry)) (float64 $expiry)) -}}
+{{- fail (printf "orchestrator.teams.approvalExpiry is a whole number of seconds from 60 to 86400, or null (the orchestrator's default), got %v" $expiry) -}}
+{{- end -}}
+{{- end -}}
 {{- /* The history read (ADR 0059): a switch, and counts the orchestrator would refuse at startup (exit 78) if they were out of range. */ -}}
 {{- $history := .Values.orchestrator.history -}}
 {{- if not (kindIs "bool" $history.windowed) -}}

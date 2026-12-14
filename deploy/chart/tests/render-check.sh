@@ -246,6 +246,14 @@ check "and it is named MODEL_CONTEXT_WINDOW" dhas Deployment another-agentic-cha
 for bad in 0 -1 1.5 9007199254740992 '"a lot"'; do
   check "chat.contextWindow=$bad is refused" fails renders --set-json "chat.contextWindow=$bad"
 done
+# ADR 0074: the wait of a hand-off is written only when set, and only in range
+check "the default render writes no teams key: the pinned image need not know it (ADR 0074)" cfg_lacks 'approvalExpiry'
+render --set orchestrator.teams.approvalExpiry=600
+config_of config.yaml "$cfg"
+check "teams.approvalExpiry is written as an integer" cfg_all '^teams:$' '^  approvalExpiry: 600$'
+for bad in 59 86401 1.5 '"soon"'; do
+  check "orchestrator.teams.approvalExpiry=$bad is refused" fails renders --set-json "orchestrator.teams.approvalExpiry=$bad"
+done
 # ADR 0059: the history read has a kill switch and bounds, written only when they are not the orchestrator's defaults
 render --set orchestrator.history.windowed=false
 config_of config.yaml "$cfg"

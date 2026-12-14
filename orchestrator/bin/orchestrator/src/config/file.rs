@@ -1705,6 +1705,10 @@ fn project(
             max_turns: c.server.history.max_turns as usize,
             max_page_bytes: usize::try_from(c.server.history.max_page_bytes).unwrap_or(usize::MAX),
         },
+        // 60 to 86400, checked by the shape pass
+        teams: orch_app::TeamSettings {
+            approval_expiry_seconds: c.teams.approval_expiry,
+        },
         dispatcher_order: match c.dispatcher.order {
             orch_config::DispatcherOrder::Fair => orch_ports::ClaimOrder::Fair,
             orch_config::DispatcherOrder::Fifo => orch_ports::ClaimOrder::Fifo,

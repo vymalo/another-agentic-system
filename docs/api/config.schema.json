@@ -2450,6 +2450,21 @@
       },
       "type": "object"
     },
+    "Teams": {
+      "additionalProperties": false,
+      "description": "What a team thread's hand-offs wait for (`teams`, ADR 0074, the owner's decision of 2026-12-13).",
+      "properties": {
+        "approvalExpiry": {
+          "default": 1800,
+          "description": "Seconds a hand-off waits for the person's answer before it expires and the floor goes back to them, 60 to 86400 (default 1800, thirty minutes).",
+          "format": "uint32",
+          "maximum": 86400,
+          "minimum": 60,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "ThreadRetention": {
       "additionalProperties": false,
       "description": "The retention of threads: a thread with no active job whose last event is older than `days` is erased by the sweep, through the same path as the person's own delete.",
@@ -3276,6 +3291,13 @@
       "$ref": "#/$defs/Tasks",
       "default": {},
       "description": "The utility tasks that use a model: a task that is absent is off (ADR 0035)."
+    },
+    "teams": {
+      "$ref": "#/$defs/Teams",
+      "default": {
+        "approvalExpiry": 1800
+      },
+      "description": "Teams of agents in one chat (ADR 0074): what a hand-off waits for."
     },
     "threadTools": {
       "$ref": "#/$defs/ThreadTools",

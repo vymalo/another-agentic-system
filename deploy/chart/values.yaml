@@ -502,6 +502,11 @@ orchestrator:
     # 67108864), the frames of a page as JSON, the newest chain returned whole. null: the orchestrator's default.
     maxTurns: null
     maxPageBytes: null
+  # Teams of agents in one chat (ADR 0074). `approvalExpiry` is `teams.approvalExpiry`: the seconds a hand-off waits for the person
+  # before it expires and the floor goes back to them (60 to 86400; the orchestrator's default is 1800). null: not written, so a pinned
+  # image that does not know the key still reads the file; set it only once `orchestrator.image.tag` is at or after its merge.
+  teams:
+    approvalExpiry: null
   # The orchestrator's own ServiceAccount (ADR 0126): the pods run as it, never as `default`, so that the identity provider's allow-list
   # names exactly one account for the orchestrator: `<namespace>/<name>` (e.g. `aas-orchestrator/orchestrator`). The pod never
   # automounts the API token (`automountServiceAccountToken: false`): the only tokens it holds are the projected ones below and, with
