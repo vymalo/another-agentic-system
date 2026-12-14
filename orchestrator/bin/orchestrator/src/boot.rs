@@ -82,6 +82,10 @@ pub enum Fatal {
         #[source]
         source: io::Error,
     },
+    /// The bucket's lifecycle rule could not be read because the bucket failed (ADR 0094,
+    /// decision 2). Transient: exit 69. "No rule" is a configuration error, 78.
+    #[error("{0}")]
+    LifecycleRule(#[source] crate::artifacts::LifecycleRuleError),
 }
 
 /// The routes of one surface, built from its adapter crate.
@@ -656,7 +660,14 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     if cfg.role.runs_workers() && cfg.app_config().retention.files_in_bucket {
         crate::artifacts::require_lifecycle_rule(&artifacts)
             .await
-            .map_err(ConfigError::Artifacts)?;
+            .map_err(|e| match e {
+                // no rule, or a store that cannot say: the operator's fix, exit 78
+                crate::artifacts::LifecycleRuleError::Refused(words) => {
+                    anyhow::Error::from(ConfigError::Artifacts(words))
+                }
+                // the bucket was down when asked: exit 69, a restart may succeed
+                unreadable => anyhow::Error::from(Fatal::LifecycleRule(unreadable)),
+            })?;
     }
     // A person's files sit beside them, in the same store (ADR 0128, amended).
     let files = ConfiguredFiles::beside(&artifacts);
@@ -1353,7 +1364,11 @@ fn orphan_sweep_worker(app: &Arc<App<Stack>>) -> Arc<OrphanSweepWorker<App<Stack
 }
 
 fn thread_sweep_worker(app: &Arc<App<Stack>>) -> Arc<ThreadSweepWorker<App<Stack>>> {
-    ThreadSweepWorker::new(Arc::clone(app), ThreadSweepConfig::default())
+    let cfg = ThreadSweepConfig {
+        interval: app.retention().sweep_interval,
+        ..ThreadSweepConfig::default()
+    };
+    ThreadSweepWorker::new(Arc::clone(app), cfg)
 }
 
 /// Marks the process as stopping: `/healthz` and `/readyz` turn 503 and open event streams end

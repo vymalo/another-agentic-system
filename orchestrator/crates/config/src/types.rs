@@ -1544,6 +1544,9 @@ pub const MAX_SWEEP_INTERVAL_SECS: u64 = 86_400;
 /// built-in bound, in days, for the redelivery window of `webhook-github` and `webhook-generic`.
 /// The window of GitHub is not verified yet, so the bound is a deliberately safe one.
 pub const INBOX_REDELIVERY_FLOOR_DAYS: u64 = 7;
+/// The floor of `retention.orphanFilesDays`: a presigned upload URL can live seven days, and an
+/// object it writes is named by no artifact until the run that asked for it says so.
+pub const ORPHAN_FILES_FLOOR_DAYS: u64 = 7;
 
 /// How long a class of data is kept (ADR 0094): a number of days, 1 to 36500, or `forever`. `0` is
 /// not a value, and an absent key is [`DEFAULT_RETENTION_DAYS`] days.
@@ -1658,7 +1661,8 @@ pub struct Retention {
     /// redelivery would look new.
     #[serde(default)]
     pub inbox_days: RetentionAge,
-    /// Objects of the artifact store that no artifact names, older than this.
+    /// Objects of the artifact store that no artifact names, older than this. Below 7 days it is
+    /// refused: a presigned upload URL can live that long.
     #[serde(default)]
     pub orphan_files_days: RetentionAge,
     /// The files of a thread whose last activity is older than this.

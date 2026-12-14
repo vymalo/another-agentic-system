@@ -49,8 +49,8 @@ pub trait IdleSweep: Send + Sync + 'static {
     async fn erase_idle(&self, owner: &UserId, id: ThreadId) -> Result<usize, IdleRefusal>;
 }
 
-/// Default of [`ThreadSweepConfig::interval`], seconds: an hour.
-pub const DEFAULT_THREAD_SWEEP_INTERVAL_SECS: u64 = 3600;
+/// Default of [`ThreadSweepConfig::interval`], seconds: ten minutes (`retention.sweepIntervalSecs`).
+pub const DEFAULT_THREAD_SWEEP_INTERVAL_SECS: u64 = 600;
 /// Default of [`ThreadSweepConfig::batch`]: threads read and erased at a time.
 pub const DEFAULT_THREAD_SWEEP_BATCH: u32 = 100;
 /// The most batches one pass takes; a pass that has not caught up leaves the rest for the next.
