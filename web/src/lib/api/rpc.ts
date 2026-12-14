@@ -264,6 +264,43 @@ async function asRpcError(res: Response, codec: chatApi.CratestackRpcCodec): Pro
 const announce = new WeakMap<AbortSignal, () => void>();
 
 /**
+ * `res` with its body let go of when `signal` aborts, whatever `send` does with the signal. A `Request` follows the signal it
+ * is made with through a weak reference, so a request nothing else holds can lose the abort (and a `send` of the app's own
+ * may not pass it on): the read waiting for the next item would then wait for ever. The abort cancels the source, which ends
+ * the read as the end of the body.
+ */
+function endsWith(res: Response, signal: AbortSignal): Response {
+  if (res.body === null) return res;
+  const reader = res.body.getReader();
+  const letGo = () => void reader.cancel().catch(() => {});
+  if (signal.aborted) letGo();
+  else signal.addEventListener("abort", letGo, { once: true });
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const next = await reader.read();
+        if (next.done) {
+          signal.removeEventListener("abort", letGo);
+          controller.close();
+        } else controller.enqueue(next.value);
+      } catch (e) {
+        signal.removeEventListener("abort", letGo);
+        controller.error(e);
+      }
+    },
+    cancel(reason) {
+      signal.removeEventListener("abort", letGo);
+      return reader.cancel(reason);
+    },
+  });
+  return new Response(body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers: res.headers,
+  });
+}
+
+/**
  * `fetch` for the generated runtime: the request it describes, with the path only (after `baseUrl`, which a test gives),
  * sent through `send`.
  */
@@ -272,7 +309,7 @@ function viaRequests(send: Send, codec: chatApi.CratestackRpcCodec, baseUrl: str
     const target = new URL(input instanceof Request ? input.url : String(input));
     const res = await send(new Request(`${baseUrl}${target.pathname}${target.search}`, init));
     if (res.ok && init?.signal) announce.get(init.signal)?.();
-    return asRpcError(res, codec);
+    return asRpcError(res.ok && init?.signal ? endsWith(res, init.signal) : res, codec);
   };
 }
 
