@@ -1,5 +1,5 @@
 -- The profile assignments of the `limits` section (issue #282): the SQLite form of
--- `store-postgres/migrations/0065_person_profiles.sql`, which has the reasons for each column.
+-- `store-postgres/migrations/0066_person_profiles.sql`, which has the reasons for each column.
 --
 -- One row per person; the primary key holds "at most one profile per person". Times are microseconds since the
 -- epoch, as in the other tables.

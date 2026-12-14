@@ -1,7 +1,7 @@
 //! `ProfileAssignments` over SQLite: the profiles an operator gave people (issue #282), the SQLite form of
 //! `store-postgres/src/profiles.rs`.
 //!
-//! The table is `person_profiles` (migration `0027`), **beside the log**. [`assign`](ProfileAssignments::assign) is
+//! The table is `person_profiles` (migration `0028`), **beside the log**. [`assign`](ProfileAssignments::assign) is
 //! one upsert in a `BEGIN IMMEDIATE` transaction; the primary key holds "one profile per person". Every statement
 //! binds every value as a parameter. Nothing of an error names a person.
 

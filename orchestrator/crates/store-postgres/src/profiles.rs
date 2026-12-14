@@ -13,7 +13,7 @@ use orch_ports::{
 type Row = (String, String, String, Timestamp);
 
 /// [`ProfileAssignments`] in the orchestrator's own Postgres: one row per person in `person_profiles`, created by
-/// [`PgStore::migrate`](crate::PgStore::migrate) (migration `0065`).
+/// [`PgStore::migrate`](crate::PgStore::migrate) (migration `0066`).
 ///
 /// Cheap to clone: clones share the pool.
 ///

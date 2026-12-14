@@ -24,7 +24,8 @@ use crate::share::{ThreadSharedData, ThreadUnsharedData};
 use crate::step::AgentStepData;
 use crate::team::{
     FanInData, HandoffDecidedData, HandoffProposedData, TeamCappedData, TeamCheckpointData,
-    TeamFormedData, TeamMemberAddedData, TeamMemberRemovedData, TurnFinishedData, TurnStartedData,
+    TeamFormedData, TeamMemberAddedData, TeamMemberRemovedData, TeamSummaryData, TurnFinishedData,
+    TurnStartedData,
 };
 use crate::thread::ThreadState;
 use crate::title::ThreadTitledData;
@@ -149,6 +150,8 @@ pub enum EventKind {
     TeamCapped,
     /// A member asked for a checkpoint, or a preset rule paused the team (ADR 0074).
     TeamCheckpoint,
+    /// A model's summary of a range of a thread's events, kept for the team's members (ADR 0074).
+    TeamSummary,
 }
 
 impl EventKind {
@@ -204,6 +207,7 @@ impl EventKind {
             EventKind::FanIn => "fan_in",
             EventKind::TeamCapped => "team_capped",
             EventKind::TeamCheckpoint => "team_checkpoint",
+            EventKind::TeamSummary => "team_summary",
         }
     }
 }
@@ -773,6 +777,8 @@ pub enum EventBody {
     TeamCapped(TeamCappedData),
     /// See [`TeamCheckpointData`].
     TeamCheckpoint(TeamCheckpointData),
+    /// See [`TeamSummaryData`].
+    TeamSummary(TeamSummaryData),
 }
 
 impl EventBody {
@@ -828,6 +834,7 @@ impl EventBody {
             EventBody::FanIn(_) => EventKind::FanIn,
             EventBody::TeamCapped(_) => EventKind::TeamCapped,
             EventBody::TeamCheckpoint(_) => EventKind::TeamCheckpoint,
+            EventBody::TeamSummary(_) => EventKind::TeamSummary,
         }
     }
 
@@ -883,6 +890,7 @@ impl EventBody {
             EventBody::FanIn(d) => serde_json::to_value(d),
             EventBody::TeamCapped(d) => serde_json::to_value(d),
             EventBody::TeamCheckpoint(d) => serde_json::to_value(d),
+            EventBody::TeamSummary(d) => serde_json::to_value(d),
         };
         // Plain structs of strings/bools/enums always serialise.
         value.unwrap_or(Value::Null)
@@ -962,6 +970,7 @@ impl EventBody {
             EventKind::FanIn => EventBody::FanIn(serde_json::from_value(data)?),
             EventKind::TeamCapped => EventBody::TeamCapped(serde_json::from_value(data)?),
             EventKind::TeamCheckpoint => EventBody::TeamCheckpoint(serde_json::from_value(data)?),
+            EventKind::TeamSummary => EventBody::TeamSummary(serde_json::from_value(data)?),
         })
     }
 }

@@ -64,7 +64,7 @@ A row an older build wrote without a day, or moved to another month, is read as 
 
 ## Team log
 
-Migration `0053_team_log` adds the ten team event kinds to the check on `events.kind` (ADR 0074). It also adds `team_member_bindings`,
+Migration `0065_team_summary` adds the event kind `team_summary` to the same check. Migration `0053_team_log` adds the ten team event kinds to the check on `events.kind` (ADR 0074). It also adds `team_member_bindings`,
 one row per `(thread_id, member)` with a foreign key to `threads`. A unique index keeps a context to one member of a thread.
 `PgStore` implements `TeamBindingStore` on it (`src/team_bindings.rs`).
 
@@ -119,4 +119,4 @@ Migration `0060_cloud_agents` adds the table `cloud_agents` and `PgCloudAgents` 
 
 Migration `0064_person_blocks` adds the table `person_blocks`, and `PgPersonBlocks` implements `PersonBlocks` over it (`src/blocks.rs`, issue #295). A partial unique index holds one standing block per person, so `block` is one `INSERT ... ON CONFLICT DO NOTHING`. `person_blocks.owner` is named `owner`, so the owner-key migration moves it. `tests/conformance.rs` runs `blocks_conformance!`. The binary builds it when the file has a `killSwitch` section.
 
-Migration `0065_person_profiles` adds the table `person_profiles`, and `PgProfileAssignments` implements `ProfileAssignments` over it (`src/profiles.rs`, issue #282). The primary key on `owner` holds one profile per person, so `assign` is one upsert. `tests/conformance.rs` runs `profiles_conformance!`. The binary builds it when the file has a `limits` section.
+Migration `0066_person_profiles` adds the table `person_profiles`, and `PgProfileAssignments` implements `ProfileAssignments` over it (`src/profiles.rs`, issue #282). The primary key on `owner` holds one profile per person, so `assign` is one upsert. `tests/conformance.rs` runs `profiles_conformance!`. The binary builds it when the file has a `limits` section.

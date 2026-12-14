@@ -170,6 +170,23 @@ pub struct TeamCheckpointData {
     pub decision: Option<CheckpointDecision>,
 }
 
+/// Data of `team_summary`: the summary a model wrote of a range of one thread's events, kept so that
+/// the same range is never written twice (ADR 0074 amendment, `read_thread` with `include:
+/// "summary"`). The text is the model's, cut at [`MAX_TEAM_SUMMARY_BYTES`](crate::MAX_TEAM_SUMMARY_BYTES)
+/// and **untrusted**: it is shown to a member framed as data ([`summary_text`](crate::summary_text)).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamSummaryData {
+    /// The thread the range is of: the one whose log holds this event, or a child thread of it.
+    pub thread: crate::ids::ThreadId,
+    /// The first event of the range, a `seq`.
+    pub from: u64,
+    /// The last event of the range, a `seq`.
+    pub to: u64,
+    /// The summary, as the model wrote it, cut.
+    pub text: String,
+}
+
 impl TeamEvent {
     /// The log body of this event: the event kind and payload that store it.
     pub fn into_body(self) -> EventBody {
@@ -317,7 +334,8 @@ impl TeamEvent {
             | EventBody::QuestionsAsked(_)
             | EventBody::QuestionsAnswered(_)
             | EventBody::ToolApprovalAsked(_)
-            | EventBody::ToolApprovalAnswered(_) => None,
+            | EventBody::ToolApprovalAnswered(_)
+            | EventBody::TeamSummary(_) => None,
         }
     }
 }
