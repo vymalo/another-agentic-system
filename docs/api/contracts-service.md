@@ -1,3 +1,7 @@
+---
+sidebarTitle: "Contracts: service and operation"
+---
+
 # API contracts: the service and its operation
 
 The chat API schemas, the AG-UI binding, the endpoints' wire, the sign-up gate, limits and configuration. The icons of the Status column are the legend under [Status icons](README.md#status-icons) in the [API index](README.md).

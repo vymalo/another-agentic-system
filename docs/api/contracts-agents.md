@@ -1,3 +1,7 @@
+---
+sidebarTitle: "Contracts: agents"
+---
+
 # API contracts: what an agent sends and receives
 
 The A2A extensions that shape what an agent shows, asks and is told. The icons of the Status column are the legend under [Status icons](README.md#status-icons) in the [API index](README.md).
