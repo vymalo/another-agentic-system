@@ -5,8 +5,8 @@
 //!
 //! | Route | Procedure | Success |
 //! |---|---|---|
-//! | `GET /api/cloud-agents` | `listMyCloudAgents` | 200 `[{id, kind, title, description, instructions, model, toolServers, state}]` |
-//! | `GET /api/cloud-agents/offer` | `getCloudAgentOffer` | 200 `{kinds, models: [{id, label}], toolServers: [{id, name}]}` |
+//! | `GET /api/cloud-agents` | `listMyCloudAgents` | 200 `[{id, kind, title, description, instructions, model, toolServers, skills, state}]` |
+//! | `GET /api/cloud-agents/offer` | `getCloudAgentOffer` | 200 `{kinds, models: [{id, label}], toolServers: [{id, name}], skills: {maxSkills, maxSkillBytes, maxTotalBytes}}` |
 //! | `POST /api/cloud-agents` | `createCloudAgent` | 201 the agent, in state `starting` |
 //! | `PUT /api/cloud-agents/{id}` | `updateCloudAgent` | 200 the agent |
 //! | `DELETE /api/cloud-agents/{id}` | `deleteCloudAgent` | 204 |
@@ -29,7 +29,7 @@ use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use orch_app::{CloudAgentOfferView, CloudAgentView};
-use orch_core::CloudAgentForm;
+use orch_core::{CloudAgentForm, CloudAgentSkill};
 use orch_ports::{Ports, Principal};
 use serde::Serialize;
 
@@ -39,9 +39,16 @@ use crate::problem::{ApiError, Problem};
 
 type ApiResult<T> = Result<T, ApiError>;
 
-/// The largest request body: 32 KiB of instructions, and a little for the other fields (a character may
-/// take six bytes once escaped in JSON, so the bound is generous and the form's own rules decide).
-const MAX_REQUEST_BYTES: usize = 256 * 1024;
+/// The room of a request body beside its skills: 32 KiB of instructions, and a little for the other
+/// fields (a character may take six bytes once escaped in JSON, so the bound is generous and the form's
+/// own rules decide).
+const FORM_ROOM_BYTES: usize = 256 * 1024;
+
+/// The largest request body: the room of the form, and twice the most bytes of all the skills of one
+/// agent (the deployment's limit), since JSON escapes a quote or a line break in two bytes.
+fn max_request_bytes(offer: &CloudAgentOfferView) -> usize {
+    FORM_ROOM_BYTES.saturating_add(offer.skills.max_total_bytes.saturating_mul(2))
+}
 
 fn bad_request(detail: &str) -> ApiError {
     Problem::bad_request(detail).with_code("bad_request").into()
@@ -66,9 +73,9 @@ fn require_json(request: &Request) -> ApiResult<()> {
 }
 
 /// The body as a form, with fixed words for whatever does not parse: serde's messages may quote the text.
-async fn read_form(request: Request) -> ApiResult<CloudAgentForm> {
+async fn read_form(request: Request, max_bytes: usize) -> ApiResult<CloudAgentForm> {
     require_json(&request)?;
-    let bytes = axum::body::to_bytes(request.into_body(), MAX_REQUEST_BYTES)
+    let bytes = axum::body::to_bytes(request.into_body(), max_bytes)
         .await
         .map_err(|_| bad_request("the request is too large or could not be read"))?;
     serde_json::from_slice(&bytes)
@@ -86,6 +93,7 @@ struct AgentView<'a> {
     instructions: &'a str,
     model: &'a str,
     tool_servers: Vec<&'a str>,
+    skills: &'a [CloudAgentSkill],
     state: &'static str,
 }
 
@@ -99,6 +107,7 @@ impl<'a> AgentView<'a> {
             instructions: &record.instructions,
             model: &record.model,
             tool_servers: record.tool_servers.iter().map(String::as_str).collect(),
+            skills: &record.skills,
             state: record.state.as_str(),
         }
     }
@@ -111,6 +120,16 @@ struct OfferView<'a> {
     kinds: Vec<&'static str>,
     models: Vec<ModelView<'a>>,
     tool_servers: Vec<ToolServerView<'a>>,
+    skills: SkillLimitsView,
+}
+
+/// What a form's skills may weigh.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SkillLimitsView {
+    max_skills: usize,
+    max_skill_bytes: usize,
+    max_total_bytes: usize,
 }
 
 #[derive(Serialize)]
@@ -145,6 +164,11 @@ impl<'a> OfferView<'a> {
                     name: &t.name,
                 })
                 .collect(),
+            skills: SkillLimitsView {
+                max_skills: offer.skills.max_skills,
+                max_skill_bytes: offer.skills.max_skill_bytes,
+                max_total_bytes: offer.skills.max_total_bytes,
+            },
         }
     }
 }
@@ -179,7 +203,7 @@ pub(crate) async fn create<P: Ports>(
     Extension(principal): Extension<Principal>,
     request: Request,
 ) -> ApiResult<Response> {
-    let form = read_form(request).await?;
+    let form = read_form(request, max_request_bytes(&state.app.cloud_agent_offer()?)).await?;
     let app = Arc::clone(&state.app);
     let agent =
         to_the_end(async move { app.create_cloud_agent(&principal, None, &form).await }).await?;
@@ -194,7 +218,7 @@ pub(crate) async fn update<P: Ports>(
     Path(id): Path<String>,
     request: Request,
 ) -> ApiResult<Response> {
-    let form = read_form(request).await?;
+    let form = read_form(request, max_request_bytes(&state.app.cloud_agent_offer()?)).await?;
     let app = Arc::clone(&state.app);
     let agent =
         to_the_end(async move { app.update_cloud_agent(&principal, &id, &form).await }).await?;

@@ -96,8 +96,10 @@ pub use child_sessions::{
 };
 pub use cloud_agent::{
     BadCloudAgentId, BadTier, CloudAgentErrorCode, CloudAgentForm, CloudAgentId, CloudAgentKind,
-    CloudAgentOffer, CloudAgentState, FormIssue, FormRule, ID_OWNER_CHARS, ID_SUFFIX_CHARS, Tier,
-    TierLimits, ZeroLimit, check_form,
+    CloudAgentOffer, CloudAgentSkill, CloudAgentState, DEFAULT_MAX_SKILL_BYTES,
+    DEFAULT_MAX_SKILLS_TOTAL_BYTES, FormIssue, FormRule, ID_OWNER_CHARS, ID_SUFFIX_CHARS,
+    MAX_SKILL_DESCRIPTION_CHARS, MAX_SKILL_FILES, MAX_SKILL_NAME_CHARS, MAX_SKILLS, SkillLimits,
+    SkillSummary, Tier, TierLimits, ZeroLimit, check_form,
 };
 pub use commands::{COMMANDS_EXTENSION, CommandSpec, CommandsListing, CommandsOffer};
 pub use delete::{NotDeletable, deletable};

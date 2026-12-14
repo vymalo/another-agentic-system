@@ -885,6 +885,26 @@ impl PlatformProvisioner {
             .as_object_mut()
             .ok_or(CloudAgentsError::Invalid)?;
         files.insert("instructions.md".into(), json!(form.instructions));
+        // The person's skills (ADR 0131, amendment 14): `skills/<name>/SKILL.md` and the skill's own
+        // files. A skill is text and sets no tag, no tool and no setting. The adapter asks again whether
+        // each is plain, so a form that skipped the core's check writes nothing outside its folder, and
+        // a skill never replaces a file the deployment's form already holds.
+        for skill in &form.skills {
+            if !skill.is_writable() {
+                return Err(CloudAgentsError::Invalid);
+            }
+            let mut put = |path: String, text: &str| {
+                if files.contains_key(&path) {
+                    return Err(CloudAgentsError::Invalid);
+                }
+                files.insert(path, json!(text));
+                Ok(())
+            };
+            put(skill.path(), &skill.skill_md())?;
+            for (file, text) in &skill.files {
+                put(skill.file_path(file), text)?;
+            }
+        }
         Ok(body)
     }
 

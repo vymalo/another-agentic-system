@@ -54,6 +54,7 @@ case!(a_delete_is_the_owners_alone);
 case!(the_lock_is_one_at_a_time_per_person);
 case!(a_waiting_lock_takes_the_place_when_the_first_ends);
 case!(an_update_replaces_the_form_of_the_owners_row_alone);
+case!(a_forms_skills_are_kept_whole_and_replaced_by_an_update);
 
 /// Two replicas (two pools of one database): the lock of one is the lock of the other, and a person
 /// who holds it in one is `Busy` in the other.
