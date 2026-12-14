@@ -3,6 +3,7 @@
 import { createContext, type ReactNode, useContext } from "react";
 import type { KeptFile } from "@/features/chat/lib/files";
 import type { SessionCard, SessionStartCard } from "@/features/sessions/lib/cards";
+import type { CheckpointCard, HandoffCard } from "@/features/teams/lib/cards";
 import type { ApiThread, ThreadState } from "@/lib/api/types";
 
 /** What the transcript needs to know about the thread beyond its messages. */
@@ -36,6 +37,11 @@ export type ThreadView = {
   /** The helper sessions' cards by card id and the starts by request, as the stream said them last (child-sessions/v1). */
   sessions?: ReadonlyMap<string, SessionCard> | undefined;
   sessionStarts?: ReadonlyMap<string, SessionStartCard> | undefined;
+  /** A team's hand-off and checkpoint cards by card id, as the stream said them last (ADR 0074). */
+  handoffs?: ReadonlyMap<string, HandoffCard> | undefined;
+  checkpoints?: ReadonlyMap<string, CheckpointCard> | undefined;
+  /** The thread is the person's own to answer in: a reader of a shared thread sees a team's cards inert. */
+  mayAnswer?: boolean | undefined;
   /** In a subagent's own thread: the live `session-self` card, its state as the stream said it last. */
   self?: SessionCard | null | undefined;
   /**

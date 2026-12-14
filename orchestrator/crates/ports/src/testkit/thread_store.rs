@@ -984,6 +984,36 @@ pub async fn latest_events_newest_first<S: ThreadStore>(store: S) {
     );
 }
 
+/// The `threads` limit: `count_threads` counts every thread of the owner (finished, queued or archived alike),
+/// reads `0` for a person with none, never counts another person's, and falls when a thread is erased.
+pub async fn count_threads_counts_the_owners_threads_and_no_others<S: ThreadStore>(store: S) {
+    assert_eq!(store.count_threads(&alice()).await.unwrap(), 0);
+    seed(&store, &alice(), 1).await;
+    seed(&store, &alice(), 2).await;
+    seed(&store, &bob(), 3).await;
+    assert_eq!(store.count_threads(&alice()).await.unwrap(), 2);
+    assert_eq!(store.count_threads(&bob()).await.unwrap(), 1);
+    assert_eq!(
+        store
+            .count_threads(&UserId::new("nobody@example.com"))
+            .await
+            .unwrap(),
+        0
+    );
+    let version = store
+        .get_thread(Some(&alice()), thread_id(1))
+        .await
+        .unwrap()
+        .unwrap()
+        .version;
+    store
+        .delete_threads(&alice(), &[(thread_id(1), version)], at(10))
+        .await
+        .unwrap();
+    assert_eq!(store.count_threads(&alice()).await.unwrap(), 1);
+    assert_eq!(store.count_threads(&bob()).await.unwrap(), 1);
+}
+
 /// ADR 0081: the person's messages in a window, oldest first. Only `user_message` events, only
 /// their own threads, and nothing before `since`.
 pub async fn messages_since_counts_the_owners_in_the_window<S: ThreadStore>(store: S) {

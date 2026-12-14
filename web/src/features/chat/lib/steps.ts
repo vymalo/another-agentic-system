@@ -15,6 +15,12 @@ import {
 } from "@/features/chat/lib/agui/vymalo";
 import { parseSession } from "@/features/sessions/lib/cards";
 import { isHomeCard } from "@/features/sessions/lib/words";
+import {
+  ACTIVITY_CHECKPOINT,
+  ACTIVITY_HANDOFF,
+  parseCheckpoint,
+  parseHandoff,
+} from "@/features/teams/lib/cards";
 import { detectPullRequest, locatePullRequest } from "./artifact";
 import { sourceLabel, truncate } from "./findings";
 
@@ -113,6 +119,13 @@ export function drawsPart(part: PartLike): boolean {
   // the card of a subagent: drawn in its home run only, from the stream's latest word of it
   if (part.name === activityPartName(ACTIVITY.session)) {
     return isHomeCard(part.data) && parseSession(part.data) !== null;
+  }
+  // a team's hand-off or checkpoint (ADR 0074): drawn in the run that first said it, from the stream's latest word of it
+  if (part.name === activityPartName(ACTIVITY_HANDOFF)) {
+    return isHomeCard(part.data) && parseHandoff(part.data) !== null;
+  }
+  if (part.name === activityPartName(ACTIVITY_CHECKPOINT)) {
+    return isHomeCard(part.data) && parseCheckpoint(part.data) !== null;
   }
   // a trusted component the agent asked the client to draw (ADR 0083): the client's own card, drawn
   // for a component this build knows and for one it does not (then as words and a link)

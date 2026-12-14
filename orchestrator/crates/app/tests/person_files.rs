@@ -8,8 +8,8 @@ mod support;
 use std::sync::Arc;
 
 use orch_app::{
-    App, AppConfig, AppError, AttachmentRefusal, FileLimits, ForkAt, ForkRequest, NewThread,
-    Policy, RoleGrant,
+    App, AppConfig, AppError, AttachmentRefusal, FileLimits, ForkAt, ForkRequest, LimitsSettings,
+    NewThread, Policy, RoleGrant,
 };
 use orch_core::{Actor, EventBody, MessagePart, ThreadId, ThreadState, UserId, UserMessageData};
 use orch_ports::memory::{
@@ -541,6 +541,124 @@ async fn quiet_thread(w: &World, id: ThreadId) {
                 skip_unsent_delegates: false,
             },
         )
+        .await
+        .unwrap();
+}
+
+fn storage_rule(max: u64, to: orch_ports::Applies) -> orch_ports::LimitRule {
+    orch_ports::LimitRule {
+        resource: orch_ports::LimitResource::FileStorage,
+        window: None,
+        max,
+        applies_to: to,
+        on_exceed: orch_ports::OnExceed::Refuse,
+        wait: None,
+    }
+}
+
+fn limited(
+    w: &World,
+    files: MemoryPersonFiles,
+    rules: Vec<orch_ports::LimitRule>,
+) -> Arc<App<Ports>> {
+    let table = orch_ports::LimitTable::new(
+        rules,
+        std::collections::BTreeMap::new(),
+        std::collections::BTreeMap::new(),
+    )
+    .unwrap();
+    app_with(
+        w,
+        files,
+        AppConfig {
+            limits: Some(LimitsSettings::new(
+                table,
+                orch_ports::memory::MemoryProfileAssignments::new(),
+            )),
+            ..AppConfig::default()
+        },
+    )
+}
+
+#[tokio::test]
+async fn the_file_storage_meter_refuses_the_file_that_would_pass_the_rule_and_keeps_nothing() {
+    let w = World::new();
+    let files = MemoryPersonFiles::new();
+    let max = (PNG.len() * 2 + 3) as u64;
+    let app = limited(
+        &w,
+        files.clone(),
+        vec![storage_rule(max, orch_ports::Applies::Default)],
+    );
+    let alice = person("alice@example.com");
+    let t = app.create_thread(&alice, new_thread()).await.unwrap();
+
+    app.store_person_file(&alice, t.id, None, Some("image/png"), PNG)
+        .await
+        .unwrap();
+    let mut second = PNG.to_vec();
+    second.push(1);
+    app.store_person_file(&alice, t.id, None, Some("image/png"), &second)
+        .await
+        .unwrap();
+    // the same bytes again are one file: they add nothing and are never refused for size
+    app.store_person_file(&alice, t.id, None, Some("image/png"), PNG)
+        .await
+        .unwrap();
+    // two bytes more than the room left
+    let mut third = PNG.to_vec();
+    third.extend_from_slice(&[2, 2, 2, 2]);
+    let error = app
+        .store_person_file(&alice, t.id, None, Some("image/png"), &third)
+        .await
+        .unwrap_err();
+    let AppError::LimitReached {
+        limit,
+        in_use,
+        max: rule_max,
+        retry_after,
+    } = error
+    else {
+        panic!("{error:?}");
+    };
+    assert_eq!(limit, "file_storage_bytes");
+    assert_eq!(in_use, (PNG.len() * 2 + 1) as u64);
+    assert_eq!(rule_max, max);
+    assert!(retry_after.as_secs() >= 1);
+    assert!(!files.contains(&key("alice@example.com", t.id, &sha(&third))));
+    // another person has their own room
+    let bob = person("bob@example.com");
+    let tb = app.create_thread(&bob, new_thread()).await.unwrap();
+    app.store_person_file(&bob, tb.id, None, Some("image/png"), &third)
+        .await
+        .unwrap();
+    // erasing a file gives the room back
+    app.delete_person_files(&alice, t.id).await.unwrap();
+    app.store_person_file(&alice, t.id, None, Some("image/png"), &third)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn without_a_file_storage_rule_nothing_is_counted() {
+    let w = World::new();
+    let files = MemoryPersonFiles::new();
+    // limits are on, with a rule for another resource only
+    let app = limited(
+        &w,
+        files,
+        vec![orch_ports::LimitRule {
+            resource: orch_ports::LimitResource::Threads,
+            window: None,
+            max: 100,
+            applies_to: orch_ports::Applies::Default,
+            on_exceed: orch_ports::OnExceed::Refuse,
+            wait: None,
+        }],
+    );
+    let alice = person("alice@example.com");
+    let t = app.create_thread(&alice, new_thread()).await.unwrap();
+    app.store_person_file(&alice, t.id, None, Some("image/png"), PNG)
         .await
         .unwrap();
 }

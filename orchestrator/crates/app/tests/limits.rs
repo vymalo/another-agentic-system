@@ -467,3 +467,189 @@ async fn erasing_an_account_deletes_the_assignment_of_the_person() {
     assert_eq!(left.len(), 1);
     assert_eq!(left[0].person.as_str(), "ben@example.test");
 }
+
+fn stock(resource: LimitResource, max: u64, to: Applies) -> LimitRule {
+    LimitRule {
+        resource,
+        window: None,
+        max,
+        applies_to: to,
+        on_exceed: OnExceed::Refuse,
+        wait: None,
+    }
+}
+
+/// How many threads the person can start before the first refusal by a `threads` rule (at most `cap`).
+async fn threads_allowed(app: &TestApp, user: &impl Requester, cap: usize) -> usize {
+    for n in 0..cap {
+        match start(app, user).await {
+            Ok(_) => {}
+            Err(AppError::LimitReached {
+                limit,
+                in_use,
+                max,
+                retry_after,
+            }) => {
+                assert_eq!(limit, "threads");
+                assert_eq!(in_use, max, "at the rule, not past it");
+                assert!(max > 0 && retry_after.as_secs() >= 1);
+                return n;
+            }
+            Err(other) => panic!("{other:?}"),
+        }
+    }
+    cap
+}
+
+#[tokio::test]
+async fn the_thread_meter_refuses_the_thread_past_the_rule_and_counts_each_person_alone() {
+    let w = World::new();
+    let store = MemoryProfileAssignments::new();
+    let table = LimitTable::new(
+        vec![
+            stock(LimitResource::Threads, 2, Applies::Default),
+            stock(LimitResource::Threads, 3, Applies::Person(bob())),
+            stock(
+                LimitResource::Threads,
+                4,
+                Applies::Group("pilots".to_owned()),
+            ),
+        ],
+        BTreeMap::from([(
+            "big".to_owned(),
+            vec![stock(LimitResource::Threads, 5, Applies::Default)],
+        )]),
+        BTreeMap::from([("pilots".to_owned(), BTreeSet::from([carol()]))]),
+    )
+    .unwrap();
+    let on = app(&w, Some(table), &store);
+    assert_eq!(threads_allowed(&on, &alice(), 8).await, 2, "the default");
+    assert_eq!(
+        threads_allowed(&on, &bob(), 8).await,
+        3,
+        "the person's own rule"
+    );
+    assert_eq!(
+        threads_allowed(&on, &carol(), 8).await,
+        4,
+        "the group's rule"
+    );
+    // a refused request wrote nothing: alice still has two, and a profile lifts her to five
+    assert_eq!(w.store.count_threads(&alice()).await.unwrap(), 2);
+    on.assign_profile(&operator(), "alice@example.com", "big")
+        .await
+        .unwrap();
+    assert_eq!(
+        threads_allowed(&on, &alice(), 8).await,
+        3,
+        "two held, three more"
+    );
+    // an administrator is exempt from the default rule
+    assert_eq!(threads_allowed(&on, &operator(), 6).await, 6);
+}
+
+#[tokio::test]
+async fn threads_that_were_there_before_the_rule_count_and_a_fork_is_a_thread() {
+    let w = World::new();
+    let store = MemoryProfileAssignments::new();
+    let table = LimitTable::new(
+        vec![stock(LimitResource::Threads, 2, Applies::Default)],
+        BTreeMap::new(),
+        BTreeMap::new(),
+    )
+    .unwrap();
+    let on = app(&w, Some(table), &store);
+    // one finished thread, made before any rule: it counts
+    spend(&w, &alice(), 1).await;
+    assert_eq!(w.store.count_threads(&alice()).await.unwrap(), 1);
+    start(&on, &alice()).await.unwrap();
+    let error = start(&on, &alice()).await.unwrap_err();
+    assert!(
+        matches!(
+            error,
+            AppError::LimitReached {
+                limit: "threads",
+                in_use: 2,
+                max: 2,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+    assert_eq!(error.class(), ErrorClass::RateLimited);
+    assert_eq!(w.store.count_threads(&alice()).await.unwrap(), 2);
+}
+
+#[tokio::test]
+async fn a_fork_is_a_thread_of_its_own_and_is_refused_over_a_threads_rule() {
+    let w = World::new();
+    let store = MemoryProfileAssignments::new();
+    let table = LimitTable::new(
+        vec![stock(LimitResource::Threads, 1, Applies::Default)],
+        BTreeMap::new(),
+        BTreeMap::new(),
+    )
+    .unwrap();
+    let on = app(&w, Some(table), &store);
+    let run = spawn_dispatcher(&on, fast(), "d1");
+    let parent = create(&on, &alice(), "plain", "echo one").await;
+    wait_state(&on, &alice(), parent.id, ThreadState::Done).await;
+    run.shutdown().await;
+    let error = on
+        .fork_thread(
+            &alice(),
+            parent.id,
+            orch_app::ForkRequest {
+                at: orch_app::ForkAt::AfterTurn {
+                    seq: 1,
+                    first: None,
+                },
+                target: None,
+                id: None,
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            error,
+            AppError::LimitReached {
+                limit: "threads",
+                in_use: 1,
+                max: 1,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+    assert_eq!(
+        w.store.count_threads(&alice()).await.unwrap(),
+        1,
+        "nothing was written"
+    );
+}
+
+#[tokio::test]
+async fn the_thread_meter_is_off_without_a_rule_and_a_failing_count_refuses() {
+    let w = World::new();
+    let store = MemoryProfileAssignments::new();
+    // limits on, but no `threads` rule: nothing is counted and nobody is refused
+    let on = app(&w, Some(table()), &store);
+    assert_eq!(
+        w.store
+            .count_threads(&UserId::new("nobody@example.com"))
+            .await
+            .unwrap(),
+        0
+    );
+    let other = LimitTable::new(
+        vec![messages(LimitWindow::Day, 1000, Applies::Default)],
+        BTreeMap::new(),
+        BTreeMap::new(),
+    )
+    .unwrap();
+    let w2 = World::new();
+    let on2 = app(&w2, Some(other), &store);
+    assert_eq!(threads_allowed(&on2, &alice(), 5).await, 5);
+    drop(on);
+}
