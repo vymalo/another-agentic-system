@@ -731,3 +731,130 @@ async fn the_new_procedures_say_not_enabled_without_push_and_forbid_a_person_wit
         assert_eq!(resp.status, 403, "{method} {path}");
     }
 }
+
+// ---------------------------------------------------------------------------- a notification read back by id
+
+/// Records a notification of `owner` for `thread` in the store, as the application does when it tells.
+async fn record(
+    api: &Api,
+    owner: &str,
+    thread: ThreadId,
+    expires: Option<jiff::Timestamp>,
+) -> orch_ports::NotificationId {
+    use orch_core::{NotifyClass, NotifyIntent, NotifyKind};
+    let id = orch_ports::NotificationId(uuid::Uuid::now_v7());
+    let intent = NotifyIntent {
+        class: NotifyClass::NeedsYou,
+        kind: NotifyKind::NeedsYou,
+        thread,
+        count: 2,
+        cause: 5,
+        expires,
+    };
+    api.store
+        .record_notification(&UserId::new(owner), id, &intent, jiff::Timestamp::now())
+        .await
+        .unwrap();
+    id
+}
+
+#[tokio::test]
+async fn a_person_reads_their_own_notification_and_it_holds_ids_and_a_count_and_no_word() {
+    let api = start(true).await;
+    let thread = api.thread("ana@example.com").await;
+    let soon = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(1);
+    let id = record(&api, "ana@example.com", thread, Some(soon)).await;
+    let got = api
+        .call("ana", "GET", &format!("/api/me/notifications/{id}"), None)
+        .await;
+    assert_eq!(got.status, 200, "{}", got.text);
+    assert!(got.no_store);
+    let mut members: Vec<&str> = got
+        .body
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    members.sort_unstable();
+    assert_eq!(members, ["at", "count", "id", "kind", "thread"]);
+    assert_eq!(got.body["id"], id.to_string());
+    assert_eq!(got.body["kind"], "needs_you");
+    assert_eq!(got.body["thread"], thread.to_string());
+    assert_eq!(got.body["count"], 2);
+    assert!(
+        got.body["at"]
+            .as_str()
+            .unwrap()
+            .parse::<jiff::Timestamp>()
+            .is_ok()
+    );
+    // the thread's own title is "t": nothing of the thread is in the answer but its id
+    assert!(!got.text.contains("title"), "{}", got.text);
+}
+
+#[tokio::test]
+async fn another_persons_notification_a_missing_one_and_a_bad_id_are_the_same_404() {
+    let api = start(true).await;
+    let thread = api.thread("ana@example.com").await;
+    let id = record(&api, "ana@example.com", thread, None).await;
+    let theirs = api
+        .call("bob", "GET", &format!("/api/me/notifications/{id}"), None)
+        .await;
+    let never = api
+        .call(
+            "ana",
+            "GET",
+            "/api/me/notifications/0198c2d4-0000-7000-8000-000000000001",
+            None,
+        )
+        .await;
+    let junk = api
+        .call("ana", "GET", "/api/me/notifications/not-an-id", None)
+        .await;
+    for resp in [&theirs, &never, &junk] {
+        assert_eq!(resp.status, 404, "{}", resp.text);
+    }
+    assert_eq!(
+        theirs.body, never.body,
+        "a 404 that tells them apart is a leak"
+    );
+    assert!(!theirs.text.contains(&id.to_string()));
+}
+
+#[tokio::test]
+async fn an_expired_notification_is_a_404() {
+    let api = start(true).await;
+    let thread = api.thread("ana@example.com").await;
+    let gone = jiff::Timestamp::now() - jiff::SignedDuration::from_secs(60);
+    let id = record(&api, "ana@example.com", thread, Some(gone)).await;
+    let got = api
+        .call("ana", "GET", &format!("/api/me/notifications/{id}"), None)
+        .await;
+    assert_eq!(got.status, 404, "{}", got.text);
+}
+
+#[tokio::test]
+async fn reading_a_notification_needs_push_and_thread_read() {
+    let off = start(false).await;
+    let resp = off
+        .call(
+            "ana",
+            "GET",
+            "/api/me/notifications/0198c2d4-0000-7000-8000-000000000001",
+            None,
+        )
+        .await;
+    assert_eq!(resp.status, 404);
+    assert_eq!(resp.body["code"], "notifications_disabled");
+    let on = start(true).await;
+    let resp = on
+        .call(
+            "eve",
+            "GET",
+            "/api/me/notifications/0198c2d4-0000-7000-8000-000000000001",
+            None,
+        )
+        .await;
+    assert_eq!(resp.status, 403);
+}

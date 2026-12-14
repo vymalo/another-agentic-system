@@ -3426,14 +3426,14 @@ impl Checker<'_> {
     /// One rule of `limits`: the window, the `onExceed` and the `waitSecs` fit the resource.
     fn limit_rule(&mut self, key: &str, rule: &LimitRule) {
         let windows: &[LimitWindow] = match rule.resource {
-            LimitResource::RunsAtOnce => &[],
+            LimitResource::RunsAtOnce | LimitResource::Threads | LimitResource::FileStorage => &[],
             LimitResource::Messages => &[LimitWindow::Minute, LimitWindow::Hour, LimitWindow::Day],
             LimitResource::Tokens => &[LimitWindow::Month],
         };
         match (windows, rule.window) {
             ([], Some(_)) => self.invalid(
                 format!("{key}.window"),
-                "runsAtOnce has no window: it counts the jobs not finished now",
+                "runsAtOnce, threads and fileStorage have no window: each counts what the person holds now",
             ),
             (allowed, None) if !allowed.is_empty() => self.invalid(
                 format!("{key}.window"),
@@ -3456,11 +3456,13 @@ impl Checker<'_> {
             LimitResource::Messages | LimitResource::Tokens => {
                 &[LimitOnExceed::Refuse, LimitOnExceed::Pause]
             }
+            LimitResource::Threads | LimitResource::FileStorage => &[LimitOnExceed::Refuse],
         };
         if !allowed.contains(&on_exceed) {
             self.invalid(
                 format!("{key}.onExceed"),
-                "runsAtOnce takes refuse or queue; messages and tokens take refuse or pause",
+                "runsAtOnce takes refuse or queue; messages and tokens take refuse or pause; threads and \
+                 fileStorage take refuse",
             );
         }
         match (on_exceed, rule.wait_secs) {
