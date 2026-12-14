@@ -82,6 +82,7 @@ impl fmt::Debug for Person {
 }
 
 /// The body of the request, `version` 1.
+#[cfg(feature = "http")]
 #[derive(Serialize)]
 struct Body<'a> {
     version: u32,
@@ -162,6 +163,7 @@ pub enum SettingsError {
 
 /// Where the hook is, how to sign for it and how long to wait. `Debug` shows none of it.
 #[derive(Clone)]
+#[cfg_attr(not(feature = "http"), allow(dead_code))]
 pub struct HookSettings {
     url: Url,
     secret: SecretString,
@@ -233,11 +235,13 @@ impl HookSettings {
 }
 
 /// The hook over HTTPS.
+#[cfg(feature = "http")]
 pub struct HttpHook {
     client: reqwest::Client,
     settings: HookSettings,
 }
 
+#[cfg(feature = "http")]
 impl fmt::Debug for HttpHook {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("HttpHook")
@@ -284,6 +288,7 @@ pub fn sign(secret: &SecretString, timestamp: &str, nonce: &str, body: &[u8]) ->
     text
 }
 
+#[cfg(feature = "http")]
 /// 16 random bytes as 32 lowercase hexadecimal characters; `None` when the system has no randomness.
 fn new_nonce() -> Option<String> {
     let mut bytes = [0_u8; 16];
@@ -339,6 +344,7 @@ pub fn parse_answer(body: &[u8]) -> Result<Verdict, HookError> {
     })
 }
 
+#[cfg(feature = "http")]
 impl HttpHook {
     /// A hook over `settings`: no redirect is followed, no proxy of the environment is used, and a
     /// connection is not kept.
@@ -406,6 +412,7 @@ impl HttpHook {
     }
 }
 
+#[cfg(feature = "http")]
 fn failure(error: reqwest::Error) -> HookError {
     if error.is_timeout() {
         HookError::Timeout
@@ -414,6 +421,7 @@ fn failure(error: reqwest::Error) -> HookError {
     }
 }
 
+#[cfg(feature = "http")]
 impl SignupHook for HttpHook {
     fn check<'a>(&'a self, person: &'a Person) -> Boxed<'a, Result<Verdict, HookError>> {
         Box::pin(async move {

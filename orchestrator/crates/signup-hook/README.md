@@ -10,7 +10,7 @@ answer that is too long or has the wrong shape is a `HookError`. The caller refu
 | Item | What |
 |---|---|
 | `SignupHook` | The object-safe trait the application holds: `check(&Person) -> Result<Verdict, HookError>`. |
-| `HttpHook::new(HookSettings)` | The adapter. No redirect, no proxy from the environment, `https` only, no kept connection, a timeout over the whole exchange. |
+| `HttpHook::new(HookSettings)` | The adapter, behind the feature `http` (the binary turns it on; the application holds the trait only, so `orch-embed` has no HTTP client). No redirect, no proxy from the environment, `https` only, no kept connection, a timeout over the whole exchange. |
 | `HookSettings::new(url, secret, timeout_ms)` | Refuses a URL that is not `https` with a host, or has credentials or a fragment, and a timeout outside 100 to 10000 ms. `Debug` shows neither the URL nor the secret. |
 | `Person { email, subject }` | All the hook is told. `Debug` shows neither field. |
 | `sign(secret, timestamp, nonce, body)` | `v1=` and the lowercase hexadecimal HMAC-SHA256 of `v1\n<timestamp>\n<nonce>\n` and the body. |

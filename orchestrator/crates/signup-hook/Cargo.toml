@@ -9,26 +9,29 @@ description = "The operator's sign-up verification hook (issue #295): one signed
 readme = "README.md"
 
 [features]
+# `HttpHook`, the adapter that calls the network. Off for the application, which holds the trait only (ADR 0076:
+# `orch-embed`'s tree has no HTTP client); the binary turns it on.
+http = ["dep:reqwest", "dep:tokio", "dep:getrandom", "dep:jiff"]
 # `HookSettings::plain_http_for_tests`: lets a test point the hook at a local port. The orchestrator never turns it on.
-testing = []
+testing = ["http"]
 
 [dependencies]
-getrandom.workspace = true
+getrandom = { workspace = true, optional = true }
 hmac.workspace = true
-jiff.workspace = true
-reqwest.workspace = true
+jiff = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true }
 secrecy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["time"], optional = true }
 tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
 orch-cell.workspace = true
-orch-signup-hook = { workspace = true, features = ["testing"] }
+orch-signup-hook = { workspace = true, features = ["testing", "http"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "time", "io-util"] }
 
 [lints]
