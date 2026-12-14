@@ -59,7 +59,7 @@ A thread's title, description and suggestions are asked of the model with the si
 
 ## A person's files
 
-`App::store_person_file`, `read_person_file`, `delete_person_file` and `delete_person_files` serve `/api/files/...` (ADR 0128, amended) over the `PersonFiles` port: [the person's files page](person-files.md) has the rules, the limits and the code that reaches them.
+Four methods serve `/api/files/...` over the `PersonFiles` port (ADR 0128, amended). [The person's files page](person-files.md) has them, the rules and the limits.
 
 ## The parts of a message
 
