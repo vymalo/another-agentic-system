@@ -71,6 +71,76 @@ pub(crate) struct DownloadQuery {
 /// not served again from the reader's browser. Every other safeguard of a file response applies.
 pub(crate) const SHARED_CACHE_CONTROL: &str = "no-store";
 
+/// One version of an artifact (`ThreadArtifactVersion` of the contract).
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct VersionView {
+    version: u32,
+    seq: i64,
+    at: String,
+    sha256: String,
+    size: u64,
+    media_type: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    filename: Option<String>,
+}
+
+/// One artifact and its versions, oldest first (`ThreadArtifact`).
+#[derive(serde::Serialize)]
+pub(crate) struct ArtifactView {
+    name: String,
+    versions: Vec<VersionView>,
+}
+
+/// `ThreadArtifacts` of the contract.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ArtifactsView {
+    artifacts: Vec<ArtifactView>,
+    truncated: bool,
+    files_erased: bool,
+}
+
+/// `GET /api/threads/{threadId}/artifacts` (`listThreadArtifacts`): the files the thread's log names,
+/// by name, with their versions. 403 without `artifact.read`, 404 for a thread that is not the caller's.
+pub(crate) async fn list_artifacts<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(thread): Path<String>,
+) -> Result<axum::Json<ArtifactsView>, ApiError> {
+    // boxed: the future of a request path, kept off the stack of a debug build
+    let listed = Box::pin(
+        state
+            .app
+            .thread_artifacts(&principal, parse_thread_id(&thread)?),
+    )
+    .await?;
+    Ok(axum::Json(ArtifactsView {
+        artifacts: listed
+            .artifacts
+            .into_iter()
+            .map(|a| ArtifactView {
+                name: a.name,
+                versions: a
+                    .versions
+                    .into_iter()
+                    .map(|v| VersionView {
+                        version: v.version,
+                        seq: v.seq,
+                        at: v.at,
+                        sha256: v.sha256,
+                        size: v.size,
+                        media_type: v.media_type,
+                        filename: v.filename,
+                    })
+                    .collect(),
+            })
+            .collect(),
+        truncated: listed.truncated,
+        files_erased: listed.files_erased,
+    }))
+}
+
 /// `GET /api/threads/{threadId}/artifacts/{sha256}[?download=1]`.
 pub(crate) async fn get_artifact<P: Ports>(
     State(state): State<ApiState<P>>,
