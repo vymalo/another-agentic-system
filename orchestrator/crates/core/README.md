@@ -77,11 +77,12 @@ parser is ours, with property tests, so no dependency is added.
 
 ## Cloud agents (`cloud_agent`)
 
-A person's own cloud agents (ADR 0131). `CloudAgentForm` is what a person fills: the kind, a title, a one-line description,
+Cloud agents (ADR 0131). `CloudAgentForm` is what a person fills: kind, title, one-line description,
 instructions, a model id and tool server ids. `check_form` checks it against a `CloudAgentOffer` and returns every
-`FormIssue` at once, each a field and a closed `FormRule`. `CloudAgentId` is `k-<owner>-<6 random>`, 33 characters.
-`CloudAgentState` and `CloudAgentErrorCode` are closed; each code has its wire spelling and its class. `TierLimits` maps a
-`Tier` to a limit and gives an unknown tier, or none, the `unknown` limit. Nothing here names a tier or a number.
+`FormIssue` at once, each a field and a closed `FormRule`. `CloudAgentForm.skills` holds up to 1000 `CloudAgentSkill`s; `skill_md()` writes a `SKILL.md`, `summary()` is what a member sees.
+`CloudAgentId` is `k-<owner>-<6 random>`, 33 characters.
+Both enums are closed. `TierLimits` maps a
+`Tier` to a limit and gives an unknown tier, or none, the `unknown` limit. No tier or number is named here.
 
 ## Questions (`questions/v1`)
 

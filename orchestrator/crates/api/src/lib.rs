@@ -688,6 +688,10 @@ pub fn router_with_surfaces<P: Ports>(
                     get(devices::get_settings::<P>).put(devices::put_settings::<P>),
                 )
                 .route(
+                    "/api/me/notifications/{notificationId}",
+                    get(devices::get_notification::<P>),
+                )
+                .route(
                     "/api/threads/{threadId}/notifications",
                     get(devices::get_thread::<P>).put(devices::put_thread::<P>),
                 )

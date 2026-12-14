@@ -2655,6 +2655,31 @@ impl Checker<'_> {
                 self.invalid(&at, "is listed more than once");
             }
         }
+        if let Some(skills) = &section.skills {
+            let skill = skills.max_skill_bytes;
+            let total = skills.max_total_bytes;
+            for (key, value, max) in [
+                ("maxSkillBytes", skill, 16_777_216u32),
+                ("maxTotalBytes", total, 67_108_864u32),
+            ] {
+                let at = format!("cloudAgents.skills.{key}");
+                if let Some(n) = value {
+                    if n < 1024 {
+                        self.invalid(&at, "at least 1024 bytes");
+                    } else if n > max {
+                        self.invalid(&at, format!("at most {max} bytes"));
+                    }
+                }
+            }
+            let skill = skill.unwrap_or(262_144);
+            let total = total.unwrap_or(8_388_608);
+            if skill > total {
+                self.invalid(
+                    "cloudAgents.skills.maxSkillBytes",
+                    "is more than maxTotalBytes: one skill must fit in all of them",
+                );
+            }
+        }
         if let Some(limit) = &section.limit {
             let header = limit.tier_header.as_str();
             let header_ok = header.len() <= 64
@@ -3426,14 +3451,14 @@ impl Checker<'_> {
     /// One rule of `limits`: the window, the `onExceed` and the `waitSecs` fit the resource.
     fn limit_rule(&mut self, key: &str, rule: &LimitRule) {
         let windows: &[LimitWindow] = match rule.resource {
-            LimitResource::RunsAtOnce => &[],
+            LimitResource::RunsAtOnce | LimitResource::Threads | LimitResource::FileStorage => &[],
             LimitResource::Messages => &[LimitWindow::Minute, LimitWindow::Hour, LimitWindow::Day],
             LimitResource::Tokens => &[LimitWindow::Month],
         };
         match (windows, rule.window) {
             ([], Some(_)) => self.invalid(
                 format!("{key}.window"),
-                "runsAtOnce has no window: it counts the jobs not finished now",
+                "runsAtOnce, threads and fileStorage have no window: each counts what the person holds now",
             ),
             (allowed, None) if !allowed.is_empty() => self.invalid(
                 format!("{key}.window"),
@@ -3456,11 +3481,13 @@ impl Checker<'_> {
             LimitResource::Messages | LimitResource::Tokens => {
                 &[LimitOnExceed::Refuse, LimitOnExceed::Pause]
             }
+            LimitResource::Threads | LimitResource::FileStorage => &[LimitOnExceed::Refuse],
         };
         if !allowed.contains(&on_exceed) {
             self.invalid(
                 format!("{key}.onExceed"),
-                "runsAtOnce takes refuse or queue; messages and tokens take refuse or pause",
+                "runsAtOnce takes refuse or queue; messages and tokens take refuse or pause; threads and \
+                 fileStorage take refuse",
             );
         }
         match (on_exceed, rule.wait_secs) {

@@ -39,7 +39,7 @@ pub const MAX_GROUP_MEMBERS: usize = 1000;
 /// What a rule limits. A closed set: a new resource is a new [`Meter`](crate::Meter) and a new variant here, and
 /// every `match` on it fails to compile until it says what the new one does. The meters do not know one another.
 ///
-/// Later meters, not built: sandbox CPU, sandbox memory, thread count, file storage.
+/// Later meters, not built: sandbox CPU and sandbox memory (they wait for the run pod's size class in `usage/v1`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum LimitResource {
     /// The person's jobs that have not finished (queued, working or waiting for an ask). No window.
@@ -48,14 +48,21 @@ pub enum LimitResource {
     Messages,
     /// The tokens the person used in a calendar window, from the usage ledger (ADR 0065).
     Tokens,
+    /// The threads the person owns, archived ones included. No window: a count that falls when a thread is erased.
+    Threads,
+    /// The bytes of the files the person keeps (their uploads, ADR 0128). No window: a stock that falls when a file,
+    /// a thread or the account is erased.
+    FileStorage,
 }
 
 impl LimitResource {
     /// Every resource.
-    pub const ALL: [LimitResource; 3] = [
+    pub const ALL: [LimitResource; 5] = [
         LimitResource::RunsAtOnce,
         LimitResource::Messages,
         LimitResource::Tokens,
+        LimitResource::Threads,
+        LimitResource::FileStorage,
     ];
 
     /// The name the file and the wire use.
@@ -64,13 +71,15 @@ impl LimitResource {
             LimitResource::RunsAtOnce => "runsAtOnce",
             LimitResource::Messages => "messages",
             LimitResource::Tokens => "tokens",
+            LimitResource::Threads => "threads",
+            LimitResource::FileStorage => "fileStorage",
         }
     }
 
     /// The windows this resource can be counted in. Empty: the resource has none and a rule must not name one.
     pub const fn windows(self) -> &'static [LimitWindow] {
         match self {
-            LimitResource::RunsAtOnce => &[],
+            LimitResource::RunsAtOnce | LimitResource::Threads | LimitResource::FileStorage => &[],
             LimitResource::Messages => &[LimitWindow::Minute, LimitWindow::Hour, LimitWindow::Day],
             LimitResource::Tokens => &[LimitWindow::Month],
         }
@@ -81,6 +90,7 @@ impl LimitResource {
         match self {
             LimitResource::RunsAtOnce => &[OnExceed::Refuse, OnExceed::Queue],
             LimitResource::Messages | LimitResource::Tokens => &[OnExceed::Refuse, OnExceed::Pause],
+            LimitResource::Threads | LimitResource::FileStorage => &[OnExceed::Refuse],
         }
     }
 }
@@ -582,6 +592,34 @@ mod tests {
         };
         assert!(queued.check().is_ok());
         assert_eq!(queued.queue_wait(), Duration::from_secs(3));
+    }
+
+    #[test]
+    fn the_stock_resources_have_no_window_and_only_refuse() {
+        for resource in [LimitResource::Threads, LimitResource::FileStorage] {
+            assert!(resource.windows().is_empty(), "{resource:?}");
+            assert_eq!(resource.exceed_modes(), [OnExceed::Refuse]);
+            assert!(LimitResource::ALL.contains(&resource));
+            assert!(rule(resource, None, 1, Applies::Default).check().is_ok());
+            for bad in [
+                LimitRule {
+                    window: Some(LimitWindow::Day),
+                    ..rule(resource, None, 1, Applies::Default)
+                },
+                LimitRule {
+                    on_exceed: OnExceed::Pause,
+                    ..rule(resource, None, 1, Applies::Default)
+                },
+                LimitRule {
+                    on_exceed: OnExceed::Queue,
+                    ..rule(resource, None, 1, Applies::Default)
+                },
+            ] {
+                assert!(bad.check().is_err(), "{bad:?}");
+            }
+        }
+        assert_eq!(LimitResource::Threads.name(), "threads");
+        assert_eq!(LimitResource::FileStorage.name(), "fileStorage");
     }
 
     #[test]

@@ -100,6 +100,17 @@ fn a_rule_must_fit_its_resource() {
             "onExceed",
         ),
         ("{ resource: runsAtOnce, max: 1, waitSecs: 3 }", "waitSecs"),
+        ("{ resource: threads, window: day, max: 1 }", "window"),
+        ("{ resource: threads, max: 0 }", "max"),
+        ("{ resource: threads, max: 1, onExceed: pause }", "onExceed"),
+        ("{ resource: threads, max: 1, onExceed: queue }", "onExceed"),
+        ("{ resource: fileStorage, window: month, max: 1 }", "window"),
+        ("{ resource: fileStorage, max: 0 }", "max"),
+        (
+            "{ resource: fileStorage, max: 1, onExceed: pause }",
+            "onExceed",
+        ),
+        ("{ resource: fileStorage, max: 1, waitSecs: 3 }", "waitSecs"),
         (
             "{ resource: runsAtOnce, max: 1, onExceed: queue, waitSecs: 0 }",
             "waitSecs",
@@ -113,6 +124,39 @@ fn a_rule_must_fit_its_resource() {
             "{body} should be refused naming {needle}: {errors:?}"
         );
     }
+}
+
+#[test]
+fn the_thread_and_file_storage_meters_are_read() {
+    let limits = accepted(
+        "\
+limits:
+  profiles:
+    small:
+      - { resource: threads, max: 20 }
+      - { resource: fileStorage, max: 104857600, onExceed: refuse }
+  rules:
+    - { resource: threads, max: 500 }
+    - { resource: threads, max: 50, appliesTo: { role: user } }
+    - { resource: fileStorage, max: 1073741824 }
+",
+    );
+    assert_eq!(limits.rules[0].resource, LimitResource::Threads);
+    assert_eq!(limits.rules[0].window, None);
+    assert_eq!(limits.rules[2].resource, LimitResource::FileStorage);
+    assert_eq!(limits.rules[2].max, 1_073_741_824);
+    assert_eq!(
+        limits.profiles["small"][1].on_exceed,
+        Some(LimitOnExceed::Refuse)
+    );
+    // a second rule for one target and resource is the same rule written twice
+    let errors = refused(
+        "limits:\n  rules:\n    - { resource: threads, max: 1 }\n    - { resource: threads, max: 2 }\n",
+    );
+    assert!(
+        errors.iter().any(|l| l.contains("second rule")),
+        "{errors:?}"
+    );
 }
 
 #[test]

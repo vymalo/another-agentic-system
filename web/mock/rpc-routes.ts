@@ -522,6 +522,16 @@ export const ROUTES: readonly Route[] = [
   },
   {
     schema: "chat",
+    name: "getNotification",
+    stream: false,
+    verb: "GET",
+    path: "/api/me/notifications/{notificationId}",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
     name: "getThreadNotifications",
     stream: false,
     verb: "GET",

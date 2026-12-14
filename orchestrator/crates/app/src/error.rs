@@ -234,9 +234,9 @@ pub enum AppError {
         /// The limit's name (`messages_per_minute` or `runs_at_once`).
         limit: &'static str,
         /// What the person uses of it: the messages in the window, or the unfinished jobs.
-        in_use: u32,
+        in_use: u64,
         /// The role's limit.
-        max: u32,
+        max: u64,
         /// When to try again: until the oldest message leaves the window, or the role's admission
         /// wait.
         retry_after: Duration,
