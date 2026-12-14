@@ -6,8 +6,8 @@ mod support;
 
 use orch_app::AppError;
 use orch_core::{
-    AgentId, EventKind, Input, MAX_STEPS_PAGE_BYTES, Member, MemberName, ReadInclude, SessionBy,
-    SessionNews, SessionReport, SessionState, TeamEvent, ThreadId,
+    AgentId, Input, MAX_STEPS_PAGE_BYTES, Member, MemberName, SessionBy, SessionNews,
+    SessionReport, SessionState, TeamEvent, ThreadId,
 };
 use orch_ports::ThreadStore;
 use support::*;
@@ -92,8 +92,7 @@ async fn read(
     target: Option<ThreadId>,
     cursor: Option<&str>,
 ) -> Result<orch_app::ThreadRead, AppError> {
-    app.read_thread(thread, &agent(who), target, ReadInclude::Steps, cursor)
-        .await
+    app.read_thread(thread, &agent(who), target, cursor).await
 }
 
 #[tokio::test]
@@ -233,18 +232,4 @@ async fn a_cursor_pages_and_a_cursor_that_points_nowhere_is_refused() {
             .unwrap_err();
         assert!(matches!(err, AppError::Invalid(_)), "{bad}: {err:?}");
     }
-}
-
-#[tokio::test]
-async fn a_thread_over_the_bound_is_refused_whole_and_never_read_in_part() {
-    let w = World::new();
-    let app = w.app();
-    let thread = team(&app, "build it").await;
-    let events = events(&app, &alice(), thread).await;
-    assert!(events.iter().any(|e| e.kind() == EventKind::TeamFormed));
-    let err = app
-        .read_thread_within(thread, &agent("lead"), None, ReadInclude::Steps, None, 1)
-        .await
-        .unwrap_err();
-    assert_eq!(blocked(&err), "thread_too_long");
 }

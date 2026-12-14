@@ -44,7 +44,7 @@ pub use checkpoints::{CheckpointAnswered, CheckpointAsked};
 mod handoffs;
 mod read_thread;
 pub use handoffs::HandoffAnswered;
-pub use read_thread::ThreadRead;
+pub use read_thread::{ThreadRead, ThreadSummary};
 mod team_turns;
 pub use team_turns::TeamTurnWritten;
 mod sessions;

@@ -419,6 +419,14 @@ pub enum Input {
         /// What the log gains: one `team_checkpoint`, by the member's agent.
         events: Vec<WrittenEvent>,
     },
+    /// A summary of a range of a thread's events was written for a team's members (`read_thread`
+    /// with `include: "summary"`, ADR 0074 amendment). Valid in every state: it is a note of the
+    /// log, the orchestrator's own act, and nothing moves. The application checks the range and
+    /// the thread before it asks; the text is the model's, cut.
+    TeamSummaryWritten {
+        /// What the log gains: one `team_summary`.
+        summary: crate::team::TeamSummaryData,
+    },
     /// A timer of a hand-off fired while the hand-off still waited (ADR 0074, amended 2026-12-13).
     /// Valid in every state. The caller replayed the ledger from the log and took the events from
     /// [`TeamLedger::due`](crate::TeamLedger::due), so a timer that is stale never gets here: the
@@ -778,6 +786,7 @@ impl Input {
             Input::TeamDecided { .. } => "team decision",
             Input::TeamTurnEnded { .. } => "team turn",
             Input::TeamCheckpointAsked { .. } => "team checkpoint",
+            Input::TeamSummaryWritten { .. } => "team summary",
             Input::TeamTimed { .. } => "team timer",
             Input::Share { .. } => "share",
             Input::Unshare { .. } => "unshare",
@@ -2867,6 +2876,14 @@ fn decide(
                 .iter()
                 .map(|w| append(w.actor.clone(), w.body.clone()))
                 .collect(),
+        )),
+        // Valid in every state: the orchestrator's own note of a range it summarised.
+        Input::TeamSummaryWritten { summary } => Ok((
+            state,
+            vec![append(
+                Actor::system(),
+                EventBody::TeamSummary(summary.clone()),
+            )],
         )),
         // Valid in every state: the events are the team's own, written by its ledger.
         Input::TeamTurnEnded { events, waits } => {

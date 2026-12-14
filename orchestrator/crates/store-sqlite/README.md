@@ -60,6 +60,7 @@ takes the place of the owner's advisory lock.
   `questions/v1` (ADR 0129), the SQLite form of Postgres `0049`.
   `0013_tool_approvals.sql` rebuilds `events` again for the `tool_approval_asked` and
   `tool_approval_answered` kinds of `approvals/v1` (ADR 0135), the SQLite form of Postgres `0050`.
+  `0026_team_summary.sql` rebuilds `events` once more for the kind `team_summary`.
   `0016_team_log.sql` rebuilds `events` for the ten team kinds (ADR 0074) and adds `team_member_bindings`, the SQLite form of
   Postgres `0053`. `SqliteStore` implements `TeamBindingStore` on it (`src/team_bindings.rs`).
 - **The pending authorizations** (`src/pending_authorizations.rs`,

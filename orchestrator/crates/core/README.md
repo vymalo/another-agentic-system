@@ -120,14 +120,14 @@ accepted, and what it shortened or left out.
 
 An agent that keeps its history gets only entries after the cursor, none of its own. `orchestrator-sends` gets the history each
 turn. The core writes each label from the author and the kind. Every line of an entry after its first gets two spaces of indent, as
-in a fork's history. The other line breaks (a lone carriage return, NEL, the Unicode separators) become newlines first.
+in a fork's history. Other line breaks become newlines first.
 
 The budget is never exceeded. Over it come the notes and results whole, the 8 newest whole, and one 400-character line for each
 older entry, with a pointer to `read_thread`. If that is still over, the oldest go. `PushBudget::halved` gives the one retry at
 half the budget. The live state ends the push, at most 1 KiB (`team_live_state`). `estimate_push_tokens` counts a quarter of the
-UTF-8 bytes, rounded up. That is the repository's `chars / 4`, equal for ASCII and never lower elsewhere.
+UTF-8 bytes, rounded up. That is `chars / 4` for ASCII and never lower elsewhere.
 
-`read_thread` (slice T5) keeps its rules in `src/team/read.rs`. `read_scope` allows a thread, or its same-person child. `StepsFold` builds labelled entries, never a tool's input or output. `ReadInclude` is closed (`steps`). `page_steps` and the cursor cut the pages (`tests/team_read.rs`).
+`read_thread` (T5) has its rules in `src/team/read.rs`: `read_scope` (a thread, or its same-person child), `StepsFold` (labelled entries, never tool input or output), `ReadInclude` (`steps`, `summary`), `page_steps`, `window_start` (a long thread from its newest end), `summary_range`, `summary_prompt`, `SummaryCache`, and `TeamSummaryData`, the `team_summary` event (`tests/team_read.rs`).
 
 ## Tool approvals (`approvals/v1`, experimental)
 

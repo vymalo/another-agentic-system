@@ -926,7 +926,9 @@ impl Projector {
             | EventBody::TurnStarted(_)
             | EventBody::TurnFinished(_)
             | EventBody::FanIn(_)
-            | EventBody::TeamCapped(_) => self.pending_error = pending_error,
+            | EventBody::TeamCapped(_)
+            // the summary of a range is for a member to read, not a frame
+            | EventBody::TeamSummary(_) => self.pending_error = pending_error,
             EventBody::JobStarted(d) => self.on_job_started(event, d, &mut out),
             // The UI's catalog is not part of the transcript: the ledger moves, nothing is said,
             // and an `error` before it still explains the `thread_state` that follows.

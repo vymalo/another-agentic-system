@@ -101,6 +101,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0061_api_keys.sql",
         "0062_signup_invitations.sql",
         "0063_notification_presence.sql",
+        "0064_team_summary.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
