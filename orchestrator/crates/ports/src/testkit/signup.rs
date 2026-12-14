@@ -72,6 +72,16 @@ pub async fn an_invitation_admits_only_its_person_and_only_once<S: SignupInvites
         );
         let now = t0() + SignedDuration::from_secs(60);
         assert!(!store.is_admitted(&alice).await.unwrap());
+        // `redeemable` says what `redeem` will do, and spends nothing
+        assert!(store.redeemable(new.id, &alice, now).await.unwrap());
+        assert!(store.redeemable(new.id, &alice, now).await.unwrap());
+        assert!(!store.redeemable(new.id, &mallory, now).await.unwrap());
+        assert!(
+            !store
+                .redeemable(InvitationId(Uuid::now_v7()), &alice, now)
+                .await
+                .unwrap()
+        );
         // somebody else holding the token is not admitted, and does not spend it
         assert!(!store.redeem(new.id, &mallory, now).await.unwrap());
         assert!(!store.is_admitted(&mallory).await.unwrap());
@@ -79,6 +89,7 @@ pub async fn an_invitation_admits_only_its_person_and_only_once<S: SignupInvites
         assert!(store.is_admitted(&alice).await.unwrap());
         // single use: the second time, by anyone, is refused
         assert!(!store.redeem(new.id, &alice, now).await.unwrap());
+        assert!(!store.redeemable(new.id, &alice, now).await.unwrap());
         let listed = store.list().await.unwrap();
         let read = listed.iter().find(|i| i.id == new.id).unwrap();
         assert_eq!(read.redeemed.as_ref(), Some(&(now, alice.clone())));
@@ -122,12 +133,15 @@ pub async fn expired_revoked_and_unknown_invitations_admit_nobody<S: SignupInvit
         let short = invite(&alice, t0(), 1);
         store.insert(&short, 100).await.unwrap();
         let two_days = t0() + SignedDuration::from_hours(48);
+        assert!(store.redeemable(short.id, &alice, t0()).await.unwrap());
+        assert!(!store.redeemable(short.id, &alice, two_days).await.unwrap());
         assert!(!store.redeem(short.id, &alice, two_days).await.unwrap());
         assert!(!store.is_admitted(&alice).await.unwrap());
 
         let revoked = invite(&bob, t0(), 14);
         store.insert(&revoked, 100).await.unwrap();
         assert!(store.revoke(revoked.id, &operator, t0()).await.unwrap());
+        assert!(!store.redeemable(revoked.id, &bob, t0()).await.unwrap());
         assert!(!store.redeem(revoked.id, &bob, t0()).await.unwrap());
         assert!(!store.is_admitted(&bob).await.unwrap());
 
