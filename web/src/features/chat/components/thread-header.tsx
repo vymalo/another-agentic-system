@@ -164,6 +164,7 @@ export function ThreadHeader({
               renamer={renamer}
               {...(showDescription ? { describer, hasDescription: !!thread?.description } : {})}
               disabled={thread === null}
+              {...(thread ? { threadId: thread.id } : {})}
               {...(fork.readOnly ? { readOnly: fork.readOnly } : {})}
               {...(menuOffersShare(cap, thread?.share) && !fork.childReason
                 ? { share: { sharer, cap } }

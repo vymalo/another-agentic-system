@@ -405,6 +405,12 @@ export type ThreadAgentOptions = {
    * the thread opens at its end and says so (`HistoryView.anchorMissed`).
    */
   anchor?: () => number | undefined;
+  /**
+   * The id of this device as the person's push device (ADR 0077, docs/api/notifications-v1.md "Presence"), asked for each time the
+   * owner's connect stream is opened: sent as `deviceId` (the header `X-Vymalo-Device`), so that device gets no push for a
+   * thread it shows. Absent, or returning undefined: the device is not registered and sends none. Not sent on a share link.
+   */
+  deviceId?: () => string | undefined;
   /** Delay before reconnect attempt `attempt` (0-based), in ms. */
   backoff?: (attempt: number) => number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
@@ -700,7 +706,12 @@ export class ThreadAgent extends AbstractAgent {
     const resume = cursor > 0 ? { lastEventId: cursor } : {};
     const source = this.options.source;
     if (!source) {
-      return this.rpc.frames("connectThread", { threadId: this.threadId, ...resume }, options);
+      const deviceId = this.options.deviceId?.();
+      return this.rpc.frames(
+        "connectThread",
+        { threadId: this.threadId, ...(deviceId ? { deviceId } : {}), ...resume },
+        options,
+      );
     }
     const args = { token: source.token, ...resume };
     return source.audience === "public"

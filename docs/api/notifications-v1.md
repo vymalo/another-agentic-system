@@ -4,7 +4,7 @@
   (accepted, the owner's decision: in R1, self-hosted delivery). **Built so far:** the intents of the log (slice N1), and the ports with their in-memory stores and
   testkits (slice N2). The stores are built (slice N3a): `NotificationStore` is a supertrait of `ThreadStore`, with Postgres and SQLite implementations. So is the Web Push sender
   (slice N4, `orch-push-webpush`, feature `push-webpush`). **The devices of a person** are built too (slice N3b). They are the procedures `listMyDevices`, `registerDevice` and `deleteDevice`, the
-  [`push`](config/push.md) configuration and `notifications` in `getConfig`. **The dispatcher that sends is built too** (slice N3c). It has the `notify` outbox row, the presence of a stream, the retries and the expiry. It also drops a device that a push service calls gone. **The settings and the test push are built** (slice N3d): `getNotificationSettings`, `putNotificationSettings`, `getThreadNotifications`, `putThreadNotifications` and `sendTestPush`. **Not built:** ntfy and APNs, the rotation of `push.addressKey` and `PATCH` of a device. Also not built is the call that makes a notification from the log. `App::tell` is built and tested but has no caller yet. The connect stream reads `X-Vymalo-Device`, and the procedure `connectThread` carries it as the optional argument `deviceId`. The names, limits and timings
+  [`push`](config/push.md) configuration and `notifications` in `getConfig`. **The dispatcher that sends is built too** (slice N3c). It has the `notify` outbox row, the presence of a stream, the retries and the expiry. It also drops a device that a push service calls gone. **The settings and the test push are built** (slice N3d): `getNotificationSettings`, `putNotificationSettings`, `getThreadNotifications`, `putThreadNotifications` and `sendTestPush`. **The web client is built** (slice N9, below). **Not built:** ntfy and APNs, the rotation of `push.addressKey` and `PATCH` of a device. Also not built is the call that makes a notification from the log. `App::tell` is built and tested but has no caller yet. The connect stream reads `X-Vymalo-Device`, and the procedure `connectThread` carries it as the optional argument `deviceId`. The names, limits and timings
   below are the ADR's proposals; this page follows what is built. Epic: [#384](https://github.com/vymalo/another-agentic-system/issues/384).
 
 A push tells a person's device that a thread of theirs waits for them or ended. It never carries what the thread
@@ -141,6 +141,15 @@ life, at least one second.
    open the thread on a tap. With the id alone, read `GET /api/me/notifications/{id}` first.
 4. A push may arrive twice: key on `id`.
 5. A setting changed or a device removed takes effect for the next push.
+
+### The web client
+
+The web follows the recipe with these choices:
+
+- **The prompt.** A banner above the thread offers "Turn on notifications" while a thread waits for the person (an interrupt is open). It never shows on first load. "Not now" is kept in the browser. The page `/notifications` offers the same button, a test push and the person's level. The thread's own level is in the thread's menu.
+- **The worker.** `push-sw.js` is a module worker at the root of the site. It shows one notification per push, with a fixed sentence for the `kind`, the `count` and no word of the thread. It reads the payload as untrusted: a `kind` outside the table, a thread id that is not a plain id, or a count that is not a whole number is dropped, and a push it cannot read still shows a generic notification. It keys on `id`, tags the notification with the thread and the class, and opens `/threads/<id>` on a tap. It does not read `GET /api/me/notifications/{id}`, so a payload with the `id` alone shows the generic notification.
+- **The device.** The browser keeps the id that `registerDevice` gave it and a digest of its endpoint, never the endpoint. The id is the `deviceId` that `connectThread` sends as `X-Vymalo-Device`. When the app opens, and when the worker reports `pushsubscriptionchange`, the page registers the new endpoint and deletes the old device, because `PATCH` is not built. A device that the orchestrator no longer lists is registered again.
+- **The stream.** The page closes the connect stream after 30 s hidden and follows again from its last event on return.
 
 ## What the server logs
 

@@ -39,6 +39,7 @@ import { MentionsProvider } from "@/features/mentions/components/mentioned-text"
 import { MentionsWarning } from "@/features/mentions/components/mentions-warning";
 import { useBoxMentions } from "@/features/mentions/hooks/use-mentions";
 import { MentionsStore } from "@/features/mentions/lib/store";
+import { PushPrompt } from "@/features/notifications/components/push-prompt";
 import { ThreadPanel } from "@/features/panel/components/thread-panel";
 import { PanelProvider } from "@/features/panel/hooks/use-panel";
 import { PickChips } from "@/features/pick/components/pick-chip";
@@ -595,6 +596,8 @@ function Chat({ threadId }: { threadId: string | null }) {
                                       leading={leading}
                                       onRenamed={meta.apply}
                                     />
+                                    {/* asked only while a thread waits for the person (ADR 0077), never on load */}
+                                    <PushPrompt waiting={snapshot.waiting && !readOnly} />
                                     <ChildBanner
                                       thread={thread}
                                       threadId={threadId}

@@ -14,6 +14,8 @@ import {
   type TiersSink,
 } from "@/features/chat/lib/agui/thread-agent";
 import { isSettled } from "@/features/chat/lib/reveal";
+import { storedDeviceId } from "@/features/notifications/lib/device";
+import { closeWhenHidden } from "@/features/notifications/lib/hidden-close";
 import type { ShareSource } from "@/features/sharing/lib/sharing";
 import type { ThreadsView } from "@/features/threads/hooks/use-threads";
 import { linkedMessage } from "@/features/threads/lib/linked-message";
@@ -122,6 +124,7 @@ export function useChatRuntime({
         target: () => targetRef.current,
         history: () => historyRef.current,
         anchor: linkedMessage,
+        deviceId: storedDeviceId,
         ...(mentions ? { mentions } : {}),
         ...(tiers ? { tiers } : {}),
         ...(source ? { source } : {}),
@@ -172,7 +175,12 @@ export function useChatRuntime({
   useEffect(() => {
     if (threadId === null || paused || !ui.loaded) return;
     agent.start();
-    return () => agent.stop();
+    // a page hidden for 30 s lets go of the stream, so this device gets the pushes of the thread; it follows again on return
+    const watching = closeWhenHidden({ close: () => agent.stop(), open: () => agent.start() });
+    return () => {
+      watching();
+      agent.stop();
+    };
   }, [agent, threadId, paused, ui.loaded]);
 
   const [loaded, setLoaded] = useState(threadId === null);
