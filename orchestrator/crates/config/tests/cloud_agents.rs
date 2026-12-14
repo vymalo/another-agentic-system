@@ -92,6 +92,59 @@ fn a_limit_by_tier_is_read_beside_the_edges_stamp() {
 }
 
 #[test]
+fn the_skill_sizes_default_to_the_codes_and_a_deployment_may_set_them() {
+    let valid = load(&with(JWT_SUB, GOOD), &env()).unwrap();
+    assert!(valid.config.cloud_agents.unwrap().skills.is_none());
+    let section = format!("{GOOD}  skills: {{ maxSkillBytes: 524288, maxTotalBytes: 16777216 }}\n");
+    let valid = load(&with(JWT_SUB, &section), &env()).unwrap();
+    let skills = valid.config.cloud_agents.unwrap().skills.unwrap();
+    assert_eq!(skills.max_skill_bytes, Some(524_288));
+    assert_eq!(skills.max_total_bytes, Some(16_777_216));
+    let only = format!("{GOOD}  skills: {{ maxSkillBytes: 1048576 }}\n");
+    assert!(load(&with(JWT_SUB, &only), &env()).is_ok());
+}
+
+#[test]
+fn each_skill_size_mistake_is_named_by_its_key() {
+    let cases = [
+        (
+            "{ maxSkillBytes: 0 }",
+            "cloudAgents.skills.maxSkillBytes",
+            "at least 1024",
+        ),
+        (
+            "{ maxSkillBytes: 16777217 }",
+            "cloudAgents.skills.maxSkillBytes",
+            "at most",
+        ),
+        (
+            "{ maxTotalBytes: 100 }",
+            "cloudAgents.skills.maxTotalBytes",
+            "at least 1024",
+        ),
+        (
+            "{ maxTotalBytes: 67108865 }",
+            "cloudAgents.skills.maxTotalBytes",
+            "at most",
+        ),
+        (
+            "{ maxSkillBytes: 2097152, maxTotalBytes: 1048576 }",
+            "cloudAgents.skills.maxSkillBytes",
+            "more than maxTotalBytes",
+        ),
+        ("{ maxSkills: 5 }", "cloudAgents.skills", "maxSkills"),
+    ];
+    for (skills, key, words) in cases {
+        let section = format!("{GOOD}  skills: {skills}\n");
+        let got = lines(load(&with(JWT_SUB, &section), &env()));
+        assert!(
+            got.iter().any(|l| l.contains(key) && l.contains(words)),
+            "{key} / {words} in {got:#?}"
+        );
+    }
+}
+
+#[test]
 fn each_mistake_is_named_by_its_key() {
     let cases: Vec<(String, &str, &str)> = vec![
         (with(JWT_SUB, GOOD).replace(PROVISIONER, ""), "cloudAgents", "provisioner"),

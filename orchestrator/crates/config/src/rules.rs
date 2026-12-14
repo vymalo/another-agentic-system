@@ -2655,6 +2655,31 @@ impl Checker<'_> {
                 self.invalid(&at, "is listed more than once");
             }
         }
+        if let Some(skills) = &section.skills {
+            let skill = skills.max_skill_bytes;
+            let total = skills.max_total_bytes;
+            for (key, value, max) in [
+                ("maxSkillBytes", skill, 16_777_216u32),
+                ("maxTotalBytes", total, 67_108_864u32),
+            ] {
+                let at = format!("cloudAgents.skills.{key}");
+                if let Some(n) = value {
+                    if n < 1024 {
+                        self.invalid(&at, "at least 1024 bytes");
+                    } else if n > max {
+                        self.invalid(&at, format!("at most {max} bytes"));
+                    }
+                }
+            }
+            let skill = skill.unwrap_or(262_144);
+            let total = total.unwrap_or(8_388_608);
+            if skill > total {
+                self.invalid(
+                    "cloudAgents.skills.maxSkillBytes",
+                    "is more than maxTotalBytes: one skill must fit in all of them",
+                );
+            }
+        }
         if let Some(limit) = &section.limit {
             let header = limit.tier_header.as_str();
             let header_ok = header.len() <= 64
