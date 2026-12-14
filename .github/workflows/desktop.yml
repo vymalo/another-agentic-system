@@ -28,6 +28,7 @@ jobs:
       # Tauri 2's Linux prerequisites (https://v2.tauri.app/start/prerequisites/#linux, read 2026-10-09)
       - name: System libraries
         run: |
+          sh tools/ci/apt-sources.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libssl-dev \
             libayatana-appindicator3-dev file

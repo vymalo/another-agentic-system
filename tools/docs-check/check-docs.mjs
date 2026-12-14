@@ -9,7 +9,7 @@
 //   6. every Rust crate (a directory with a Cargo.toml under orchestrator/crates/ or
 //      orchestrator/bin/) has a README.md next to it, and
 //   7. every extension contract page of docs/api says the status that its row of extensions.md says, both ways, and so
-//      does the page's row in the contract table of docs/api/README.md,
+//      does the page's row in the contract tables of the docs/api/contracts-*.md pages,
 //   8. a page under docs/ that is not a dated record carries no `path:line` (the evidence belongs to .agents/docs/,
 //      ADR 0113), and a page still mixed with one is named in MIXED_PAGES until it is split — then it must leave the
 //      list, which is what keeps the list shrinking — and
@@ -335,10 +335,10 @@ if (fs.existsSync(path.join(root, indexRel))) {
     if (!says) failures.push(`${rel}:${found[0] + 1} status line does not start with an icon and word of the legend; ${at} says ${row.status}`);
     else if (row.status && says !== row.status) failures.push(`${rel}:${found[0] + 1} status is ${says}, but ${at} says ${row.status}`);
   }
-  // The third copy: the contract table of api/README.md. A row of the index that links a section (A2UI) is not compared:
+  // The third copy: the contract tables of docs/api/contracts-*.md. A row of the index that links a section (A2UI) is not compared:
   // the README's row for that file is the whole page's, which is not the extension.
-  const readmeRel = path.join('docs', 'api', 'README.md');
-  // The contract table is cut in two pages too (CONTRACT_TABLE_PAGES); each row keeps the page it is on.
+  const readmeRel = path.join('docs', 'api', CONTRACT_TABLE_PAGES[0]);
+  // The contract table is cut in topic pages too (CONTRACT_TABLE_PAGES); each row keeps the page it is on.
   const readme = CONTRACT_TABLE_PAGES.flatMap((page) => {
     const rel = path.join('docs', 'api', page);
     return fs.existsSync(path.join(root, rel)) ? readContractTable(fs.readFileSync(path.join(root, rel), 'utf8')).map((c) => ({ ...c, rel })) : [];
