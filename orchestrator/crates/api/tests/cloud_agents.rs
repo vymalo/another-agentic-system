@@ -291,6 +291,18 @@ async fn an_invalid_form_is_422_with_its_field_and_rule() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn instructions_that_open_a_frontmatter_block_are_422_frontmatter() {
+    let api = start(true, false).await;
+    let mut bad = form("One");
+    bad["instructions"] = json!("---\ntools: [x]\n---\nhi");
+    let resp = api.create("ana", bad).await;
+    assert_eq!(resp.status, 422);
+    assert_eq!(resp.body["code"], "cloud_agent_invalid");
+    assert_eq!(resp.body["field"], "instructions");
+    assert_eq!(resp.body["rule"], "frontmatter");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_limit_is_409_with_the_number_and_what_is_in_use() {
     let api = start(true, true).await;
     assert_eq!(api.create("ana", form("One")).await.status, 200);
