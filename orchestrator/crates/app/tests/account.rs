@@ -558,6 +558,32 @@ async fn everything_of_the_person_goes_and_nothing_of_anybody_else() {
 }
 
 #[tokio::test]
+async fn a_very_large_account_is_erased_in_batches_and_the_answer_is_the_same() {
+    let rig = rig(None, true);
+    let (me, other) = (UserId::new(ANA), UserId::new("ben@example.test"));
+    // more than two batches, in every state a thread may be erased in
+    let mut mine = Vec::new();
+    for n in 0..205 {
+        let state = [ThreadState::Done, ThreadState::Failed, ThreadState::Blocked][n % 3];
+        mine.push(thread(&rig.store, &me, state, vec![]).await);
+    }
+    let theirs = thread(&rig.store, &other, ThreadState::Done, vec![]).await;
+
+    let done = rig.app.erase_account(&ana(), ANA, ANA).await.unwrap();
+
+    assert_eq!(done.threads_erased, 205);
+    assert_eq!(done.files_pending, 0);
+    for id in mine {
+        assert!(!alive(&rig.store, id).await);
+    }
+    assert!(alive(&rig.store, theirs).await);
+    assert_eq!(rig.app.delete_stats().threads_deleted, 205);
+    // the second call finds nothing: a 404, as ever
+    let again = rig.app.erase_account(&ana(), ANA, ANA).await.unwrap_err();
+    assert!(matches!(again, AppError::NotFound), "{again:?}");
+}
+
+#[tokio::test]
 async fn the_pseudonym_is_a_keyed_hash_that_is_not_the_key_and_differs_between_people() {
     let me = UserId::new(ANA);
     let a = settings().pseudonym(&me);

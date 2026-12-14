@@ -361,6 +361,25 @@ describe("a stream", () => {
     expect(live.cancelled()).toBe(true);
   });
 
+  it("lets go of the connection on an abort even when the send never passes the signal on", async () => {
+    const live = body();
+    const ctl = new AbortController();
+    // no listener on the request's signal: only the client can end the read
+    const { frames } = chatClient(async () => sequence(live.stream), "http://x");
+    const got: Frame[] = [];
+    const done = (async () => {
+      for await (const f of frames("connectThread", { threadId: "t" }, { signal: ctl.signal })) {
+        got.push(f);
+      }
+    })();
+    live.send(item(event(1, "RUN_STARTED")));
+    await vi.waitFor(() => expect(got).toHaveLength(1));
+    ctl.abort();
+    await done;
+    expect(got).toHaveLength(1);
+    expect(live.cancelled()).toBe(true);
+  });
+
   it("is refused before it opens as a 200 whose one item is the error: an RpcRefusal with the code and the words", async () => {
     const live = body();
     const { frames } = chatClient(serving(live), "http://x");
