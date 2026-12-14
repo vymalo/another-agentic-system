@@ -25,6 +25,11 @@ platform has none by default either.
 | `limit.tiers` | The limit of each tier, at least 1 each. A tier is 1 to 64 of `a-z`, `0-9`, `.`, `_` and `-`. |
 | `limit.unknown` | The limit of a person whose tier is not in `tiers`, or who has none, at least 1. A person whose tier cannot be read gets it (fail closed). |
 
+**Instructions that open a frontmatter block are refused.** The agent engine reads a file whose first line is `---` as
+settings for the agent (its tools, model and limits). A create or an update whose `instructions` start with such a line is refused. The line may follow
+a byte order mark and end in whitespace. The answer is `422` `cloud_agent_invalid` with `field`
+`instructions` and `rule` `frontmatter`. A `---` line later in the text is a Markdown rule and is accepted.
+
 A `limit` needs `auth.mode` `edge` or `jwt_or_edge`, because the tier comes from the edge's stamp. The orchestrator reads
 the header only on a request the edge authenticated, and sends the limit to the platform as `Owner-Agent-Limit`. The
 header lowers the platform's own limit and never raises it.

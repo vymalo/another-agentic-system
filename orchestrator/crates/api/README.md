@@ -126,7 +126,7 @@ These sections of it are not on this page:
 `src/cloud_agents.rs` holds the handlers behind the procedures `listMyCloudAgents` (`GET /api/cloud-agents`), `getCloudAgentOffer` (`GET /api/cloud-agents/offer`), `createCloudAgent` (`POST /api/cloud-agents`), `updateCloudAgent` (`PUT /api/cloud-agents/{id}`) and `deleteCloudAgent` (`DELETE /api/cloud-agents/{id}`). The handlers stay unmounted, like every other handler of the chat API. A create, an update and a delete run in a task of their own. Every answer is `no-store`. `AppError::CloudAgent` answers one of these:
 
 - 404 `cloud_agents_off` or `cloud_agent_not_found`.
-- 422 `cloud_agent_invalid`, with `field` and `rule`.
+- 422 `cloud_agent_invalid`, with `field` and `rule` (`empty`, `too_long`, `control_character`, `line_break`, `not_offered`, `too_many`, or `frontmatter`: the instructions open a `---` frontmatter block).
 - 409 `cloud_agent_limit`, with `limit` and `inUse`, or 409 `cloud_agent_busy`.
 - 503 with `Retry-After` when the platform is unavailable.
 - 500 for anything else.
