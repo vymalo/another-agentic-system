@@ -219,10 +219,11 @@ impl UserToolServerStore for Faulty {
         &self,
         owner: &UserId,
         id: &UserToolServerId,
+        expected: Option<ServerRevision>,
     ) -> Result<(), UserToolServerStoreError> {
         self.up()?;
         self.held(Hold::BeforeDelete).await;
-        self.inner.delete(owner, id).await
+        self.inner.delete(owner, id, expected).await
     }
 }
 

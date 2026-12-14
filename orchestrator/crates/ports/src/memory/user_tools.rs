@@ -168,9 +168,21 @@ impl UserToolServerStore for MemoryUserToolServers {
         &self,
         owner: &UserId,
         id: &UserToolServerId,
+        expected: Option<ServerRevision>,
     ) -> Result<(), UserToolServerStoreError> {
-        self.up()?
-            .with(|state| state.servers.remove(&(owner.clone(), id.clone())));
-        Ok(())
+        self.up()?.with(|state| {
+            let key = (owner.clone(), id.clone());
+            if let Some(expected) = expected {
+                match state.servers.get(&key) {
+                    None => return Err(UserToolServerStoreError::NotFound),
+                    Some(kept) if kept.revision() != expected => {
+                        return Err(UserToolServerStoreError::Conflict);
+                    }
+                    Some(_) => {}
+                }
+            }
+            state.servers.remove(&key);
+            Ok(())
+        })
     }
 }

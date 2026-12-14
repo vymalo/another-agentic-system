@@ -979,8 +979,16 @@ pub trait UserToolServerStore: Send + Sync + 'static {
         expected: ServerRevision,
     ) -> impl Future<Output = Result<ServerRevision, UserToolServerStoreError>> + Send;
 
-    /// Removes the owner's definition `id`, whatever its revision. **Idempotent**: removing what is
-    /// not there succeeds. It does not touch the credential.
+    /// Removes the owner's definition `id`. It does not touch the credential.
+    ///
+    /// **Compare and delete**: with `expected`, the definition goes only when its stored revision is
+    /// `expected`, in one step with the check (an edit that lands between a read and this call is not
+    /// deleted over). It is [`Conflict`](UserToolServerStoreError::Conflict) when the definition is
+    /// at another revision, and [`NotFound`](UserToolServerStoreError::NotFound) when it is not there,
+    /// since a revision cannot be compared with nothing. Nothing is removed in either case. Without
+    /// `expected` the delete is **idempotent** and takes whatever the revision is: removing what is
+    /// not there succeeds. A definition that does not read back has no revision to name, so it is
+    /// deleted without one.
     ///
     /// **Deleting a server is "revoke, then delete"**: the caller first asks the broker to
     /// [`revoke`](crate::CredentialBroker::revoke) the credential, which reads this definition (its
@@ -990,11 +998,13 @@ pub trait UserToolServerStore: Send + Sync + 'static {
     /// [`Unavailable`](crate::CredentialError::Unavailable) aborts the delete; the person tries again.
     ///
     /// # Errors
-    /// [`UserToolServerStoreError`] when the store fails.
+    /// [`UserToolServerStoreError`] when the store fails; [`Conflict`](UserToolServerStoreError::Conflict)
+    /// and [`NotFound`](UserToolServerStoreError::NotFound) only with `expected`.
     fn delete(
         &self,
         owner: &UserId,
         id: &UserToolServerId,
+        expected: Option<ServerRevision>,
     ) -> impl Future<Output = Result<(), UserToolServerStoreError>> + Send;
 }
 
@@ -1066,6 +1076,7 @@ impl UserToolServerStore for NoUserToolServers {
         &self,
         _owner: &UserId,
         _id: &UserToolServerId,
+        _expected: Option<ServerRevision>,
     ) -> Result<(), UserToolServerStoreError> {
         Self::refuse()
     }

@@ -74,7 +74,11 @@ export function apiKeyReceiptOf(made: {
 }
 
 /** The permissions a key may never hold, whoever asks (`orchestrator/crates/app/src/app/api_keys.rs`). */
-export const NEVER_FOR_A_KEY: readonly string[] = ["apikey.create", "account.delete"];
+export const NEVER_FOR_A_KEY: readonly string[] = [
+  "apikey.create",
+  "account.delete",
+  "tools.user.add",
+];
 
 /** The most days a key lasts, and the days it lasts when the agent suggests none. */
 export const MAX_KEY_DAYS = 90;

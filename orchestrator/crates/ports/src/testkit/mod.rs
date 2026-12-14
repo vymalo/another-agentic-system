@@ -779,6 +779,9 @@ macro_rules! user_tool_server_store_conformance {
             concurrent_replaces_from_one_revision_have_one_winner
             a_replace_racing_a_delete_never_brings_the_server_back
             set_state_changes_the_state_only delete_removes_the_server_and_is_idempotent
+            a_delete_by_revision_is_compare_and_delete
+            a_delete_by_revision_never_reaches_another_owner
+            a_delete_by_revision_racing_an_edit_has_one_winner
             the_last_four_characters_of_a_key_are_stored_with_the_definition
         );
     };
@@ -1090,6 +1093,8 @@ macro_rules! api_keys_conformance {
             concurrent_inserts_keep_no_more_than_the_cap
             erase_owner_removes_only_that_owners_keys
             nothing_printed_names_the_owner_or_the_digest
+            find_reads_a_good_key_by_its_digest_and_nothing_else
+            touch_writes_only_when_the_last_use_is_stale
         );
     };
     (@cases $make:path; $($case:ident)*) => {

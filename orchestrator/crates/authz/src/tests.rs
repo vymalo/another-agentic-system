@@ -7,6 +7,7 @@ fn user(email: &str) -> UserId {
 fn principal(email: &str, roles: &[&str]) -> Principal {
     Principal {
         edge_client: None,
+        key_scopes: None,
         subject: None,
         user: user(email),
         email: Some(email.to_owned()),
@@ -1687,4 +1688,141 @@ fn an_ask_to_a_cloud_agent_needs_the_permission_and_not_a_role_s_agents() {
     )
     .unwrap();
     assert!(!reader.any_role_may_invoke(&id, &AgentAudience::Static));
+}
+
+/// ADR 0083: an API key acts as its maker's roles cut to its scopes, and never holds the three permissions no key
+/// may hold, whatever its scopes or the roles say.
+mod api_keys {
+    use super::*;
+
+    fn maker_policy() -> Policy {
+        let all: BTreeSet<Permission> = Permission::ALL.into_iter().collect();
+        Policy::new(
+            BTreeMap::from([(
+                Role::new("maker"),
+                RoleGrant {
+                    permissions: all,
+                    agents: AgentScope::from_patterns(["coder"]),
+                    ..RoleGrant::none()
+                },
+            )]),
+            None,
+        )
+        .unwrap()
+    }
+
+    fn key(scopes: &[&str]) -> Principal {
+        Principal {
+            key_scopes: Some(scopes.iter().map(|s| (*s).to_owned()).collect()),
+            ..principal("ana@example.test", &["maker"])
+        }
+    }
+
+    #[test]
+    fn a_person_is_not_cut_and_a_key_is() {
+        let policy = maker_policy();
+        let person = policy.access(&principal("ana@example.test", &["maker"]));
+        assert!(!person.is_api_key());
+        assert_eq!(person.permissions().len(), Permission::ALL.len());
+        let access = policy.access(&key(&["thread.read", "agent.invoke"]));
+        assert!(access.is_api_key());
+        let held: Vec<Permission> = access.permissions().into_iter().map(|(p, _)| p).collect();
+        assert_eq!(held, [Permission::AgentInvoke, Permission::ThreadRead]);
+        assert!(!access.is_empty());
+    }
+
+    #[test]
+    fn every_question_is_cut_not_only_has() {
+        let policy = maker_policy();
+        let access = policy.access(&key(&["thread.read", "agent.invoke"]));
+        let id = AgentId::new("coder");
+        let owner = user("ana@example.test");
+        // inside the scopes, as the maker's roles grant it
+        assert!(access.allows(Permission::ThreadRead, &thread_of(&owner)));
+        assert!(access.check_scope(Permission::AgentInvoke, &id).is_ok());
+        assert_eq!(access.roles_holding(Permission::ThreadRead).count(), 1);
+        assert_eq!(
+            access.agents(Permission::AgentInvoke),
+            AgentScope::from_patterns(["coder"])
+        );
+        // outside them: refused, as a person who lacks the permission is
+        assert!(!access.allows(Permission::ThreadWrite, &thread_of(&owner)));
+        assert_eq!(
+            access.check(Permission::ThreadWrite, &Resource::Anything),
+            Err(Denied::Permission(Permission::ThreadWrite))
+        );
+        assert_eq!(access.roles_holding(Permission::ThreadWrite).count(), 0);
+        assert_eq!(
+            access.agents(Permission::AgentRead),
+            AgentScope::Only(BTreeSet::new())
+        );
+        assert!(access.check_scope(Permission::AgentRead, &id).is_err());
+        assert!(!access.has(Permission::Admin));
+        assert_eq!(access.scope(Permission::ThreadWrite), None);
+    }
+
+    #[test]
+    fn no_key_holds_the_three_permissions_even_when_a_scope_names_them() {
+        let policy = maker_policy();
+        let barred = [
+            Permission::ApiKeyCreate,
+            Permission::AccountDelete,
+            Permission::ToolsUserAdd,
+        ];
+        for p in Permission::ALL {
+            assert_eq!(p.barred_for_a_key(), barred.contains(&p), "{p}");
+        }
+        let access = policy.access(&key(&[
+            "apikey.create",
+            "account.delete",
+            "tools.user.add",
+            "thread.read",
+        ]));
+        for p in barred {
+            assert!(!access.has(p), "{p}");
+            assert!(access.check(p, &Resource::Anything).is_err(), "{p}");
+        }
+        assert!(access.has(Permission::ThreadRead));
+    }
+
+    #[test]
+    fn a_scope_that_is_no_permission_counts_for_nothing_and_no_scope_is_no_access() {
+        let policy = maker_policy();
+        let access = policy.access(&key(&["nonsense", "thread.*", "*", ""]));
+        assert!(access.permissions().is_empty());
+        assert!(
+            access.is_empty(),
+            "a key that holds nothing is 403 no_access"
+        );
+        let none = policy.access(&Principal {
+            key_scopes: Some(BTreeSet::new()),
+            ..principal("ana@example.test", &["maker"])
+        });
+        assert!(none.is_empty());
+    }
+
+    #[test]
+    fn a_key_is_no_wider_than_the_roles_it_kept() {
+        let policy = maker_policy();
+        // the maker's roles were not kept (an old key): a person with no known role holds nothing
+        let no_roles = Principal {
+            key_scopes: Some(["thread.read".to_owned()].into()),
+            ..principal("ana@example.test", &[])
+        };
+        assert!(policy.access(&no_roles).is_empty());
+        // a scope names a permission the roles do not grant: still not held
+        let narrow = Policy::new(
+            BTreeMap::from([(
+                Role::new("maker"),
+                RoleGrant {
+                    permissions: [Permission::ThreadRead].into(),
+                    ..RoleGrant::none()
+                },
+            )]),
+            None,
+        )
+        .unwrap();
+        let access = narrow.access(&key(&["thread.read", "thread.write"]));
+        assert!(access.has(Permission::ThreadRead) && !access.has(Permission::ThreadWrite));
+    }
 }

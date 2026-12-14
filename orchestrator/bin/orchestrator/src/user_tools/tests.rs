@@ -549,7 +549,7 @@ async fn a_deployment_without_secrets_says_how_many_servers_hold_a_credential_an
     // and a person can delete one: the definition goes, the broker is not asked (it would refuse)
     let id = UserToolServerId::parse("u-0123456789").unwrap();
     assert!(tools.broker().revoke(&alice, &id).await.is_err());
-    tools.servers().delete(&alice, &id).await.unwrap();
+    tools.servers().delete(&alice, &id, None).await.unwrap();
     assert!(tools.servers().get(&alice, &id).await.unwrap().is_none());
     assert_eq!(tools.servers().list(&alice).await.unwrap().len(), 1);
     // bob's, under the same id, is still there

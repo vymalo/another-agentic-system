@@ -116,6 +116,7 @@ fn check(stamp: &EdgeCredentials<'_>) -> Result<Principal, AuthError> {
         // The client of the request, for the thread, the job and their usage: a kind outside the
         // closed set, or a device id of another shape, is absent and never the text that came.
         edge_client: Some(EdgeClient::from_stamp(stamp.kind, stamp.device)),
+        key_scopes: None,
         ..Principal::of(UserId::new(sub))
     })
 }

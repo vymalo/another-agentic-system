@@ -12,6 +12,8 @@
 //! | [`list`](ApiKeys::list) | The person's keys, newest first; never a digest. |
 //! | [`revoke`](ApiKeys::revoke) | Deletes one of the person's keys. A key that is gone cannot be told from one that never was. |
 //! | [`erase_owner`](ApiKeys::erase_owner) | Deletes every key of a person (the erasure of an account, ADR 0098). Idempotent. |
+//! | [`find`](ApiKeys::find) | The key a presented digest names, when it is still good: what the authenticator reads. |
+//! | [`touch`](ApiKeys::touch) | Records a use of a key, at most once in a while. |
 //!
 //! # What an implementation owes
 //!
@@ -20,8 +22,11 @@
 //! - **The cap is one atomic decision.** [`insert`](ApiKeys::insert) counts the keys that are still good
 //!   (not expired at the new key's `created_at`) and refuses with [`ApiKeyError::TooMany`] when the
 //!   person already has `max_active`; of any number of calls at once, no more than `max_active` are kept.
-//! - **Revoking deletes.** A revoked key leaves no row to read, so a later check that looks a key up by its
-//!   digest finds nothing. (That check is a later slice: no authenticator reads this store yet.)
+//! - **Revoking deletes.** A revoked key leaves no row to read, so [`find`](ApiKeys::find), which looks a
+//!   key up by its digest, finds nothing. An expired key is not found either, and is told apart from a
+//!   key that never was by nothing: the caller cannot say which it was.
+//! - **A use is recorded cheaply.** [`touch`](ApiKeys::touch) writes only when the last recorded use is
+//!   older than the caller says, so a busy key costs one write in a while and not one per request.
 //! - **Nothing in an error, a log line or a `Debug` names an owner, a digest or a key.**
 
 use std::fmt;
@@ -37,6 +42,11 @@ pub const MAX_API_KEY_NAME_CHARS: usize = 80;
 pub const MAX_API_KEY_SCOPES: usize = 32;
 /// The most bytes of one scope (the bound of an OAuth scope here, ADR 0046).
 pub const MAX_API_KEY_SCOPE_BYTES: usize = 128;
+
+/// The most roles a key keeps of its maker's.
+pub const MAX_API_KEY_ROLES: usize = 64;
+/// The most bytes of one role a key keeps (the bound of a role name in a token here).
+pub const MAX_API_KEY_ROLE_BYTES: usize = 256;
 
 /// The id of a key: not secret, and what a person revokes it by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -94,6 +104,10 @@ pub struct NewApiKey {
     /// What it may do: at most [`MAX_API_KEY_SCOPES`] scopes of visible ASCII with no space, quote or
     /// backslash, each at most [`MAX_API_KEY_SCOPE_BYTES`] bytes. Never empty.
     pub scopes: Vec<String>,
+    /// The roles the maker's credential carried when the key was made, as the identity provider spelled
+    /// them (at most [`MAX_API_KEY_ROLES`], each at most [`MAX_API_KEY_ROLE_BYTES`] bytes). The key acts
+    /// as these roles cut to its scopes (ADR 0083), so a key is no wider than its maker was.
+    pub roles: Vec<String>,
     /// The digest of the key.
     pub digest: KeyDigest,
     /// The key's last four characters, shown in the list so a person can tell their keys apart.
@@ -119,6 +133,32 @@ pub struct ApiKey {
     pub created_at: Timestamp,
     /// When it stops being good.
     pub expires_at: Timestamp,
+}
+
+/// A good key as the authenticator reads it: who made it, the roles it acts as and what it may do. Never the
+/// key and never its digest. `Debug` shows neither the owner nor the roles.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ApiKeyGrant {
+    /// The key's id.
+    pub id: ApiKeyId,
+    /// The person who made it, and whom it acts as.
+    pub owner: UserId,
+    /// The roles its maker's credential carried when it was made.
+    pub roles: Vec<String>,
+    /// The permissions it may use, by name.
+    pub scopes: Vec<String>,
+    /// When it stops being good.
+    pub expires_at: Timestamp,
+    /// When a use was last recorded, if one was.
+    pub last_used_at: Option<Timestamp>,
+}
+
+impl fmt::Debug for ApiKeyGrant {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ApiKeyGrant")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Why a call of the store failed.
@@ -211,4 +251,27 @@ pub trait ApiKeys: Send + Sync + 'static {
     /// # Errors
     /// [`ApiKeyError::Unavailable`] when the store fails.
     fn erase_owner(&self, owner: &UserId) -> impl Future<Output = Result<u64, ApiKeyError>> + Send;
+
+    /// The key whose digest is `digest`, when it is still good at `now` (`expires_at > now`). A key that was
+    /// revoked, that expired or that never was is the same `None`.
+    ///
+    /// # Errors
+    /// [`ApiKeyError::Unavailable`] when the store fails.
+    fn find(
+        &self,
+        digest: &KeyDigest,
+        now: Timestamp,
+    ) -> impl Future<Output = Result<Option<ApiKeyGrant>, ApiKeyError>> + Send;
+
+    /// Records that the key `id` was used at `now`, **only** when no use is recorded or the recorded one
+    /// is at or before `stale_before`. `true` when it wrote. A key that is gone is `false`.
+    ///
+    /// # Errors
+    /// [`ApiKeyError::Unavailable`] when the store fails.
+    fn touch(
+        &self,
+        id: ApiKeyId,
+        now: Timestamp,
+        stale_before: Timestamp,
+    ) -> impl Future<Output = Result<bool, ApiKeyError>> + Send;
 }

@@ -146,6 +146,17 @@ impl Permission {
         Permission::ALL.into_iter().find(|p| p.as_str() == name)
     }
 
+    /// Whether no API key may hold the permission (ADR 0083): a key does not make keys (`apikey.create`), does
+    /// not erase an account (`account.delete`) and does not add a tool server of its maker's (`tools.user.add`).
+    /// The application refuses these scopes when a key is made, and the policy cuts them from a key that holds
+    /// them all the same.
+    pub const fn barred_for_a_key(self) -> bool {
+        matches!(
+            self,
+            Permission::ApiKeyCreate | Permission::AccountDelete | Permission::ToolsUserAdd
+        )
+    }
+
     /// Whether the permission is over threads and so has a scope.
     pub const fn is_scoped(self) -> bool {
         matches!(
@@ -449,10 +460,20 @@ impl Policy {
         }
         roles.sort_by(|a, b| a.0.cmp(b.0));
         roles.dedup_by(|a, b| a.0 == b.0);
+        // An API key acts as its maker's roles cut to its scopes (ADR 0083): a scope that is no permission
+        // counts for nothing, and the permissions no key may hold are never in the cut.
+        let cap = who.key_scopes().map(|scopes| {
+            scopes
+                .iter()
+                .filter_map(|name| Permission::parse(name))
+                .filter(|permission| !permission.barred_for_a_key())
+                .collect::<BTreeSet<Permission>>()
+        });
         Access {
             user: who.user().clone(),
             claims: who.roles().into_iter().cloned().collect(),
             roles,
+            cap,
         }
     }
 
@@ -502,6 +523,12 @@ pub trait Requester {
     fn subject(&self) -> Option<&str> {
         None
     }
+
+    /// The permissions an API key may use, by name, when the request is made with one ([`Principal::key_scopes`]):
+    /// `None` for every other credential. The policy cuts the roles' grants to these.
+    fn key_scopes(&self) -> Option<&BTreeSet<String>> {
+        None
+    }
 }
 
 impl Requester for Principal {
@@ -519,6 +546,10 @@ impl Requester for Principal {
 
     fn subject(&self) -> Option<&str> {
         self.subject.as_deref()
+    }
+
+    fn key_scopes(&self) -> Option<&BTreeSet<String>> {
+        self.key_scopes.as_ref()
     }
 }
 
@@ -587,9 +618,25 @@ pub struct Access<'p> {
     /// holds only the roles the policy maps to permissions.
     claims: Vec<Role>,
     roles: Vec<(&'p Role, &'p RoleGrant)>,
+    /// What an API key may use: `Some` only for a request made with a key (ADR 0083). Every question the
+    /// roles answer is asked through [`Access::holds`], which is `false` for a permission outside this set.
+    cap: Option<BTreeSet<Permission>>,
 }
 
 impl<'p> Access<'p> {
+    /// Whether `grant` holds `permission` **and** the credential may use it: a key is cut to its scopes.
+    fn holds(&self, grant: &RoleGrant, permission: Permission) -> bool {
+        self.cap
+            .as_ref()
+            .is_none_or(|cap| cap.contains(&permission))
+            && grant.holds(permission)
+    }
+
+    /// Whether the credential is an API key (ADR 0083): one the policy cut to its scopes.
+    pub fn is_api_key(&self) -> bool {
+        self.cap.is_some()
+    }
+
     /// The person's id: the e-mail the identity layer authenticated.
     pub fn user(&self) -> &UserId {
         &self.user
@@ -600,7 +647,7 @@ impl<'p> Access<'p> {
     pub fn roles_holding(&self, permission: Permission) -> impl Iterator<Item = &'p Role> + '_ {
         self.roles
             .iter()
-            .filter(move |(_, grant)| grant.holds(permission))
+            .filter(move |(_, grant)| self.holds(grant, permission))
             .map(|(role, _)| *role)
     }
 
@@ -612,12 +659,16 @@ impl<'p> Access<'p> {
     /// Whether nothing at all is granted: no role of the person is known and there is no default
     /// role (or the roles that count hold no permission).
     pub fn is_empty(&self) -> bool {
-        self.roles.iter().all(|(_, g)| g.permissions.is_empty())
+        self.roles.iter().all(|(_, g)| {
+            g.permissions
+                .iter()
+                .all(|permission| !self.holds(g, *permission))
+        })
     }
 
     /// Whether any role holds `permission`, over anything.
     pub fn has(&self, permission: Permission) -> bool {
-        self.roles.iter().any(|(_, g)| g.holds(permission))
+        self.roles.iter().any(|(_, g)| self.holds(g, permission))
     }
 
     /// The highest access tier the person may pick for a message to **any** agent (ADR 0061): over
@@ -628,7 +679,7 @@ impl<'p> Access<'p> {
         Self::highest(
             self.roles
                 .iter()
-                .filter(|(_, grant)| grant.holds(Permission::AgentInvoke))
+                .filter(|(_, grant)| self.holds(grant, Permission::AgentInvoke))
                 .map(|(_, grant)| grant.max_tier),
         )
     }
@@ -641,7 +692,7 @@ impl<'p> Access<'p> {
             self.roles
                 .iter()
                 .filter(|(_, grant)| {
-                    grant.holds(Permission::AgentInvoke) && grant.agents.admits(agent)
+                    self.holds(grant, Permission::AgentInvoke) && grant.agents.admits(agent)
                 })
                 .map(|(_, grant)| grant.max_tier),
         )
@@ -668,7 +719,7 @@ impl<'p> Access<'p> {
     pub fn agents(&self, permission: Permission) -> AgentScope {
         self.roles
             .iter()
-            .filter(|(_, g)| g.holds(permission))
+            .filter(|(_, g)| self.holds(g, permission))
             .fold(AgentScope::Only(BTreeSet::new()), |all, (_, g)| {
                 all.union(g.agents.clone())
             })
@@ -777,7 +828,7 @@ impl<'p> Access<'p> {
         permission: Permission,
         resource: &Resource<'_>,
     ) -> bool {
-        if !grant.holds(permission) {
+        if !self.holds(grant, permission) {
             return false;
         }
         match (permission, resource) {

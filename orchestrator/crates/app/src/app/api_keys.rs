@@ -18,15 +18,33 @@
 //! # What a key may hold, and for how long
 //!
 //! - **Scopes are permissions, capped by the maker's own** (ADR 0083, decision 4): each scope must be a
-//!   permission the person holds *now*, and never `apikey.create` (a key does not make keys) or
+//!   permission the person holds *now*, and never `apikey.create` (a key does not make keys), `tools.user.add` or
 //!   `account.delete` (a key does not erase an account). A request with no scope is refused: a key holds
 //!   what it is given and never everything.
 //! - **Expiry is required and bounded**: 1 to [`MAX_API_KEY_DAYS`] days, [`DEFAULT_API_KEY_DAYS`] when the
 //!   request names none.
 //! - **At most [`MAX_ACTIVE_API_KEYS`] keys that are still good** per person.
 //!
-//! No authenticator reads these keys yet: a key is issued, listed and revoked, and accepting one as a
-//! credential is a later slice.
+//! # A key is a credential (ADR 0083, issue #430)
+//!
+//! [`authenticate_api_key`](App::authenticate_api_key) is what the identity layer asks when the request carries
+//! `Authorization: Bearer ak_…`. It reads the key's digest in the store and answers a [`Principal`] that:
+//!
+//! - **is the key's maker**, with **the roles the maker carried when the key was made** (kept with the key),
+//!   and **cut to the key's scopes** (`Principal::key_scopes`; the policy does the cutting, see
+//!   `orch_authz::Access`). A key holds no permission its scopes do not name, and never `apikey.create`,
+//!   `account.delete` or `tools.user.add`;
+//! - **ends when the key does** (`expires_at`), so a stream opened with it ends no later;
+//! - needs **no DPoP proof**: a key is a bearer secret of 256 random bits, and a proof binds a token to a
+//!   key pair a client does not have.
+//!
+//! A key that was revoked, that expired, that never was and one that is not shaped like a key are all the
+//! same [`ApiKeyAuthError::Invalid`], so the answer says nothing of which. A key that cannot be looked up
+//! because the store fails is [`ApiKeyAuthError::Unavailable`] (503), never a refusal and never a pass. The
+//! shape is checked first, so a request that cannot hold a key never reaches the store.
+//!
+//! A key's last use is recorded at most once an hour ([`LAST_USED_GRANULARITY`]), best effort: a store that
+//! fails to write it does not fail the request.
 
 use std::fmt;
 use std::future::Future;
@@ -38,8 +56,9 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::SignedDuration;
 use orch_core::{Classify, ErrorClass, UserId};
 use orch_ports::{
-    ApiKey, ApiKeyError, ApiKeyId, ApiKeys, Clock as _, IdGen, KeyDigest, MAX_API_KEY_NAME_CHARS,
-    MAX_API_KEY_SCOPE_BYTES, MAX_API_KEY_SCOPES, NewApiKey, Ports,
+    ApiKey, ApiKeyError, ApiKeyGrant, ApiKeyId, ApiKeys, Clock as _, IdGen, KeyDigest,
+    MAX_API_KEY_NAME_CHARS, MAX_API_KEY_ROLE_BYTES, MAX_API_KEY_ROLES, MAX_API_KEY_SCOPE_BYTES,
+    MAX_API_KEY_SCOPES, NewApiKey, Ports, Principal, Role,
 };
 use secrecy::{ExposeSecret, SecretString};
 use sha2::{Digest, Sha256};
@@ -57,6 +76,10 @@ pub const MAX_API_KEY_DAYS: u32 = 90;
 pub const MAX_ACTIVE_API_KEYS: usize = 10;
 /// The prefix of a key, so a leaked one can be recognised by a scanner.
 pub const API_KEY_PREFIX: &str = "ak_";
+/// The characters of a key: the prefix and 43 of base64url (256 bits).
+pub const API_KEY_LEN: usize = 46;
+/// How often a key's last use is written: at most once in this long, however often it is used.
+pub const LAST_USED_GRANULARITY: SignedDuration = SignedDuration::from_hours(1);
 
 /// The store of keys, object safe, so that the application does not carry the adapter's type. Every
 /// [`ApiKeys`] is one.
@@ -68,6 +91,19 @@ pub trait ApiKeyStore: Send + Sync + 'static {
         key: &'a NewApiKey,
         max_active: usize,
     ) -> Boxed<'a, Result<ApiKey, ApiKeyError>>;
+    /// See [`ApiKeys::find`].
+    fn find<'a>(
+        &'a self,
+        digest: &'a KeyDigest,
+        now: jiff::Timestamp,
+    ) -> Boxed<'a, Result<Option<ApiKeyGrant>, ApiKeyError>>;
+    /// See [`ApiKeys::touch`].
+    fn touch<'a>(
+        &'a self,
+        id: ApiKeyId,
+        now: jiff::Timestamp,
+        stale_before: jiff::Timestamp,
+    ) -> Boxed<'a, Result<bool, ApiKeyError>>;
     /// See [`ApiKeys::list`].
     fn list<'a>(&'a self, owner: &'a UserId) -> Boxed<'a, Result<Vec<ApiKey>, ApiKeyError>>;
     /// See [`ApiKeys::revoke`].
@@ -88,6 +124,21 @@ impl<S: ApiKeys> ApiKeyStore for S {
         max_active: usize,
     ) -> Boxed<'a, Result<ApiKey, ApiKeyError>> {
         Box::pin(ApiKeys::insert(self, owner, key, max_active))
+    }
+    fn find<'a>(
+        &'a self,
+        digest: &'a KeyDigest,
+        now: jiff::Timestamp,
+    ) -> Boxed<'a, Result<Option<ApiKeyGrant>, ApiKeyError>> {
+        Box::pin(ApiKeys::find(self, digest, now))
+    }
+    fn touch<'a>(
+        &'a self,
+        id: ApiKeyId,
+        now: jiff::Timestamp,
+        stale_before: jiff::Timestamp,
+    ) -> Boxed<'a, Result<bool, ApiKeyError>> {
+        Box::pin(ApiKeys::touch(self, id, now, stale_before))
     }
     fn list<'a>(&'a self, owner: &'a UserId) -> Boxed<'a, Result<Vec<ApiKey>, ApiKeyError>> {
         Box::pin(ApiKeys::list(self, owner))
@@ -223,12 +274,57 @@ fn store_error(error: ApiKeyError) -> AppError {
     }
 }
 
-/// A permission no key may hold, whoever asks.
+/// A permission no key may hold, whoever asks: `apikey.create`, `account.delete` and `tools.user.add`.
 fn never_for_a_key(permission: Permission) -> bool {
-    matches!(
-        permission,
-        Permission::ApiKeyCreate | Permission::AccountDelete
-    )
+    permission.barred_for_a_key()
+}
+
+/// Why a key was not accepted as a credential. Neither holds a key, a digest or a person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum ApiKeyAuthError {
+    /// Not a key this deployment accepts: not shaped like one, never made, revoked or expired. The caller cannot
+    /// tell which, and neither can anybody who holds only the answer: 401 `invalid_token`.
+    #[error("the API key is not valid")]
+    Invalid,
+    /// The store of keys cannot be reached: 503, and asking again can help.
+    #[error("API keys cannot be checked now")]
+    Unavailable,
+}
+
+/// Whether `token` is shaped like a key: `ak_` and 43 characters of base64url. Nothing but a key is: the
+/// store is never asked about anything else.
+fn is_shaped_like_a_key(token: &str) -> bool {
+    token.len() == API_KEY_LEN
+        && token.starts_with(API_KEY_PREFIX)
+        && token.as_bytes()[API_KEY_PREFIX.len()..]
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || *b == b'-' || *b == b'_')
+}
+
+/// Whether a bearer token is **meant as** an API key: it starts with the prefix. A token that starts with it
+/// and is not shaped like a key is refused as a key, never tried as a JWT.
+pub fn is_api_key_bearer(token: &str) -> bool {
+    token.starts_with(API_KEY_PREFIX)
+}
+
+/// The roles of the maker's credential a key keeps: at most [`MAX_API_KEY_ROLES`], those the policy knows
+/// first, none longer than [`MAX_API_KEY_ROLE_BYTES`] bytes. Fewer roles is never wider.
+fn roles_to_keep(known: &[&Role], claims: &[&Role]) -> Vec<String> {
+    let mut kept: Vec<String> = Vec::new();
+    for role in known.iter().chain(claims.iter()) {
+        let name = role.as_str();
+        if !name.is_empty()
+            && name.len() <= MAX_API_KEY_ROLE_BYTES
+            && !kept.iter().any(|k| k == name)
+        {
+            kept.push(name.to_owned());
+        }
+        if kept.len() == MAX_API_KEY_ROLES {
+            break;
+        }
+    }
+    kept
 }
 
 impl<P: Ports> App<P> {
@@ -238,6 +334,22 @@ impl<P: Ports> App<P> {
             .as_ref()
             .map(|settings| &settings.store)
             .ok_or(AppError::ApiKey(ApiKeyRefusal::Disabled))
+    }
+
+    /// The caller must hold `thread.read` and must not be an API key: a key does not list or revoke keys, so a
+    /// leaked read-only key cannot take away its maker's other keys.
+    fn person_only(&self, who: &impl Requester) -> Result<(), AppError> {
+        let access = self.access(who);
+        if access.is_api_key() {
+            return Err(AppError::Forbidden {
+                permission: Permission::ThreadRead,
+                detail: "an API key does not list or revoke API keys".to_owned(),
+            });
+        }
+        if !access.has(Permission::ThreadRead) {
+            return Err(AppError::missing_permission(Permission::ThreadRead));
+        }
+        Ok(())
     }
 
     /// Whether this deployment keeps API keys: what the web is told, so that it offers the component.
@@ -315,10 +427,15 @@ impl<P: Ports> App<P> {
             let text = secret.expose_secret();
             text[text.len() - 4..].to_owned()
         };
+        let roles = {
+            let known: Vec<&Role> = access.roles().collect();
+            roles_to_keep(&known, &who.roles())
+        };
         let new = NewApiKey {
             id: ApiKeyId(self.ports().ids().new_id()),
             name: name.to_owned(),
             scopes,
+            roles,
             digest: digest_of(secret.expose_secret())?,
             last4,
             created_at: now,
@@ -336,9 +453,7 @@ impl<P: Ports> App<P> {
     /// # Errors
     /// [`AppError::Forbidden`] without `thread.read`; [`AppError::ApiKey`].
     pub async fn my_api_keys(&self, who: &impl Requester) -> Result<Vec<ApiKey>, AppError> {
-        if !self.access(who).has(Permission::ThreadRead) {
-            return Err(AppError::missing_permission(Permission::ThreadRead));
-        }
+        self.person_only(who)?;
         self.api_key_store()?
             .list(who.user())
             .await
@@ -351,9 +466,7 @@ impl<P: Ports> App<P> {
     /// # Errors
     /// [`AppError::NotFound`]; [`AppError::Forbidden`] without `thread.read`; [`AppError::ApiKey`].
     pub async fn revoke_api_key(&self, who: &impl Requester, id: ApiKeyId) -> Result<(), AppError> {
-        if !self.access(who).has(Permission::ThreadRead) {
-            return Err(AppError::missing_permission(Permission::ThreadRead));
-        }
+        self.person_only(who)?;
         let gone = self
             .api_key_store()?
             .revoke(who.user(), id)
@@ -364,6 +477,55 @@ impl<P: Ports> App<P> {
         } else {
             Err(AppError::NotFound)
         }
+    }
+
+    /// Accepts `token`, a bearer that starts with `ak_`, as a credential (ADR 0083): who made the key, as the
+    /// roles it kept cut to its scopes. See the module's docs.
+    ///
+    /// A deployment that keeps no keys has none to accept: [`ApiKeyAuthError::Invalid`], the same as a key that
+    /// was never made.
+    ///
+    /// # Errors
+    /// [`ApiKeyAuthError::Invalid`] for a token that is no good key; [`ApiKeyAuthError::Unavailable`] when the
+    /// store fails.
+    pub async fn authenticate_api_key(&self, token: &str) -> Result<Principal, ApiKeyAuthError> {
+        let Some(settings) = self.cfg.api_keys.as_ref() else {
+            return Err(ApiKeyAuthError::Invalid);
+        };
+        if !is_shaped_like_a_key(token) {
+            return Err(ApiKeyAuthError::Invalid);
+        }
+        let digest = digest_of(token).map_err(|_| ApiKeyAuthError::Unavailable)?;
+        let now = self.ports().clock().now();
+        let grant = settings
+            .store
+            .find(&digest, now)
+            .await
+            .map_err(|_| ApiKeyAuthError::Unavailable)?
+            .ok_or(ApiKeyAuthError::Invalid)?;
+        // Best effort, and rarely: the last use is written when none is recorded or it is an hour old.
+        let stale_before = now
+            .checked_sub(LAST_USED_GRANULARITY)
+            .unwrap_or(jiff::Timestamp::MIN);
+        if grant.last_used_at.is_none_or(|at| at <= stale_before)
+            && settings
+                .store
+                .touch(grant.id, now, stale_before)
+                .await
+                .is_err()
+        {
+            tracing::debug!("the last use of an API key could not be recorded");
+        }
+        let mut principal = Principal::of(grant.owner.clone());
+        principal.email = grant
+            .owner
+            .as_str()
+            .contains('@')
+            .then(|| grant.owner.to_string());
+        principal.roles = grant.roles.iter().map(|r| Role::new(r.as_str())).collect();
+        principal.expires_at = Some(grant.expires_at);
+        principal.key_scopes = Some(grant.scopes.iter().cloned().collect());
+        Ok(principal)
     }
 
     /// Deletes every key of `owner`, for the erasure of an account. How many there were.

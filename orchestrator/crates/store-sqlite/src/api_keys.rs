@@ -1,15 +1,18 @@
 //! `ApiKeys` over SQLite: the keys people made for themselves, kept as digests (ADR 0083,
 //! `ApiKeyCreate`), the SQLite form of `store-postgres/src/api_keys.rs`.
 //!
-//! The table is `api_keys` (migration `0023`), **beside the log**. It holds no key: the SHA-256 digest
+//! The table is `api_keys` (migrations `0024` and `0029`), **beside the log**. It holds no key: the SHA-256 digest
 //! and the last four characters only. [`insert`](ApiKeys::insert) is one `BEGIN IMMEDIATE` transaction
 //! that deletes the owner's expired keys, counts the rest and inserts, so the cap holds with one writer
 //! or many. Every statement names the owner and binds every value as a parameter. Nothing of an error
 //! names an owner, a digest or a key.
 
+use jiff::Timestamp;
 use orch_core::UserId;
-use orch_ports::{ApiKey, ApiKeyError, ApiKeyId, ApiKeys, NewApiKey, StoreError};
-use rusqlite::params;
+use orch_ports::{
+    ApiKey, ApiKeyError, ApiKeyGrant, ApiKeyId, ApiKeys, KeyDigest, NewApiKey, StoreError,
+};
+use rusqlite::{OptionalExtension as _, params};
 use uuid::Uuid;
 
 use crate::SqliteStore;
@@ -31,6 +34,8 @@ impl ApiKeys for SqliteStore {
             .call(move |conn| {
                 write(conn, |tx| {
                     let created = to_db(key.created_at)?;
+                    let roles = serde_json::to_string(&key.roles)
+                        .map_err(|_| StoreError::internal("roles do not encode"))?;
                     tx.execute(
                         "DELETE FROM api_keys WHERE owner = ?1 AND expires_at <= ?2",
                         params![owner, created],
@@ -48,8 +53,8 @@ impl ApiKeys for SqliteStore {
                     }
                     tx.execute(
                         "INSERT INTO api_keys \
-                           (id, owner, name, scopes, digest, last4, created_at, expires_at) \
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                           (id, owner, name, scopes, digest, last4, created_at, expires_at, roles) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                         params![
                             key.id.0.to_string(),
                             owner,
@@ -59,6 +64,7 @@ impl ApiKeys for SqliteStore {
                             key.last4,
                             created,
                             to_db(key.expires_at)?,
+                            roles,
                         ],
                     )
                     .map_err(store_err)?;
@@ -146,6 +152,70 @@ impl ApiKeys for SqliteStore {
                     .execute("DELETE FROM api_keys WHERE owner = ?1", params![owner])
                     .map_err(store_err)?;
                 Ok(removed as u64)
+            })
+        })
+        .await
+        .map_err(port_err)
+    }
+
+    async fn find(
+        &self,
+        digest: &KeyDigest,
+        now: Timestamp,
+    ) -> Result<Option<ApiKeyGrant>, ApiKeyError> {
+        let digest = digest.as_str().to_owned();
+        self.call(move |conn| {
+            let row = conn
+                .query_row(
+                    "SELECT id, owner, roles, scopes, expires_at, last_used_at FROM api_keys \
+                     WHERE digest = ?1 AND expires_at > ?2",
+                    params![digest, to_db(now)?],
+                    |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, String>(2)?,
+                            r.get::<_, String>(3)?,
+                            r.get::<_, i64>(4)?,
+                            r.get::<_, Option<i64>>(5)?,
+                        ))
+                    },
+                )
+                .optional()
+                .map_err(store_err)?;
+            let Some((id, owner, roles, scopes, expires, used)) = row else {
+                return Ok(None);
+            };
+            let corrupt = || StoreError::corrupt("a row of the API keys does not decode");
+            Ok(Some(ApiKeyGrant {
+                id: ApiKeyId(Uuid::parse_str(&id).map_err(|_| corrupt())?),
+                owner: UserId::new(&owner),
+                roles: serde_json::from_str(&roles).map_err(|_| corrupt())?,
+                scopes: scopes.split(' ').map(str::to_owned).collect(),
+                expires_at: from_db(expires)?,
+                last_used_at: used.map(from_db).transpose()?,
+            }))
+        })
+        .await
+        .map_err(port_err)
+    }
+
+    async fn touch(
+        &self,
+        id: ApiKeyId,
+        now: Timestamp,
+        stale_before: Timestamp,
+    ) -> Result<bool, ApiKeyError> {
+        self.call(move |conn| {
+            write(conn, |tx| {
+                let changed = tx
+                    .execute(
+                        "UPDATE api_keys SET last_used_at = ?2 \
+                         WHERE id = ?1 AND (last_used_at IS NULL OR last_used_at <= ?3)",
+                        params![id.0.to_string(), to_db(now)?, to_db(stale_before)?],
+                    )
+                    .map_err(store_err)?;
+                Ok(changed > 0)
             })
         })
         .await

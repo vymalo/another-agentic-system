@@ -7245,9 +7245,15 @@ describe("a person's API keys (ADR 0083, ApiKeyCreate), as the mock does them", 
     await refused(LIST, "get", await send("GET", LIST, nobody), 403, "no_access");
   });
 
-  it("scopes are capped at what the person holds, and never apikey.create or account.delete", async () => {
+  it("scopes are capped at what the person holds, and never apikey.create, account.delete or tools.user.add", async () => {
     const who = await session();
-    for (const scope of ["admin", "nonsense", "apikey.create", "account.delete"]) {
+    for (const scope of [
+      "admin",
+      "nonsense",
+      "apikey.create",
+      "account.delete",
+      "tools.user.add",
+    ]) {
       await refused(
         LIST,
         "post",

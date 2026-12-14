@@ -322,15 +322,47 @@ impl UserToolServerStore for PgUserToolServers {
         &self,
         owner: &UserId,
         id: &UserToolServerId,
+        expected: Option<ServerRevision>,
     ) -> Result<(), UserToolServerStoreError> {
         let mut tx = self.begin().await?;
-        query("DELETE FROM user_tool_servers WHERE owner = $1 AND id = $2")
-            .bind(owner.as_str())
-            .bind(id.as_str())
-            .execute(&mut *tx)
-            .await
-            .map_err(db_err)?;
-        tx.commit().await.map_err(db_err)
+        let Some(expected) = expected else {
+            query("DELETE FROM user_tool_servers WHERE owner = $1 AND id = $2")
+                .bind(owner.as_str())
+                .bind(id.as_str())
+                .execute(&mut *tx)
+                .await
+                .map_err(db_err)?;
+            return tx.commit().await.map_err(db_err);
+        };
+        // one statement checks the revision and deletes: an edit cannot land between the two
+        let gone: Option<i64> = query_scalar(
+            "DELETE FROM user_tool_servers WHERE owner = $1 AND id = $2 AND revision = $3 \
+             RETURNING revision",
+        )
+        .bind(owner.as_str())
+        .bind(id.as_str())
+        .bind(stored_revision(expected))
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_err)?;
+        if gone.is_some() {
+            return tx.commit().await.map_err(db_err);
+        }
+        // nothing matched: gone, or at another revision
+        let present: bool = query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM user_tool_servers WHERE owner = $1 AND id = $2)",
+        )
+        .bind(owner.as_str())
+        .bind(id.as_str())
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(db_err)?;
+        abandon(tx).await;
+        Err(if present {
+            UserToolServerStoreError::Conflict
+        } else {
+            UserToolServerStoreError::NotFound
+        })
     }
 }
 

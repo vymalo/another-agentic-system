@@ -3,9 +3,9 @@ part of "../chat.cstack"
 // A person's own API keys (ADR 0083, `ApiKeyCreate`, `docs/api/trusted-components-v1.md`). Served as procedures, not as REST (ADR 0133).
 // The orchestrator makes the key and shows it ONCE, in the answer of `createApiKey`; it keeps only a digest and the last four
 // characters, so no other answer carries it. A deployment that keeps no keys answers each procedure 404 `api_keys_disabled`.
-// No authenticator accepts these keys yet: they are issued, listed and revoked.
+// A key is a credential: `Authorization: Bearer ak_…` (`docs/api/api-keys.md`). A key itself never makes, lists or revokes keys.
 
-/// `scopes` are permission names, each one the person holds now, none of `apikey.create` or `account.delete` (422
+/// `scopes` are permission names, each one the person holds now, none of `apikey.create`, `account.delete` or `tools.user.add` (422
 /// `scope_not_grantable`), 1 to 32 of them. `name` is 1 to 80 characters. `expiresInDays` is 1 to 90 (default 30).
 type CreateApiKeyRequest {
   name String

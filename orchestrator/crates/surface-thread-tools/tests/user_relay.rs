@@ -409,9 +409,10 @@ impl UserToolServerStore for Servers {
         &self,
         owner: &UserId,
         id: &UserToolServerId,
+        expected: Option<ServerRevision>,
     ) -> Result<(), UserToolServerStoreError> {
         self.up()?;
-        self.inner.delete(owner, id).await
+        self.inner.delete(owner, id, expected).await
     }
 }
 
@@ -1665,7 +1666,7 @@ async fn a_server_deleted_after_the_list_is_not_on_the_endpoint_at_the_call() {
     let thread = r.working_thread(&[&id]).await;
     let client = r.client(thread).await;
     assert!(tool_names(&client).await.contains(&format!("{id}__echo")));
-    r.servers.delete(&Rig::alice(), &id).await.unwrap();
+    r.servers.delete(&Rig::alice(), &id, None).await.unwrap();
     let leases = r.broker.leases();
 
     let err = try_call(&client, &format!("{id}__echo"), json!({}))
@@ -1692,7 +1693,7 @@ async fn a_server_that_is_not_the_owners_is_not_served_even_when_its_id_is_attac
     let r = Rig::start().await;
     let id = r.bearer("Tracker", TRACKER).await;
     let thread = r.working_thread(&[&id]).await;
-    r.servers.delete(&Rig::alice(), &id).await.unwrap();
+    r.servers.delete(&Rig::alice(), &id, None).await.unwrap();
     let bob = UserId::new("bob@example.com");
     let target = EgressPolicy::new().check_url(TRACKER).unwrap();
     let bobs = UserToolServer::new(id.clone(), "Bob's", &target, UserAuth::Bearer)

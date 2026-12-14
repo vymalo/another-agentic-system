@@ -409,10 +409,11 @@ impl UserToolServerStore for ConfiguredServers {
         &self,
         owner: &UserId,
         id: &UserToolServerId,
+        expected: Option<ServerRevision>,
     ) -> Result<(), UserToolServerStoreError> {
         match self {
-            ConfiguredServers::Off(store) => store.delete(owner, id).await,
-            ConfiguredServers::Pg(store) => store.delete(owner, id).await,
+            ConfiguredServers::Off(store) => store.delete(owner, id, expected).await,
+            ConfiguredServers::Pg(store) => store.delete(owner, id, expected).await,
         }
     }
 }

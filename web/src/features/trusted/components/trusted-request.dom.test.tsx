@@ -317,7 +317,14 @@ describe("ApiKeyCreate, the key the orchestrator makes", () => {
   beforeEach(() => {
     person.current = {
       status: "ready",
-      me: me(["thread.read", "thread.write", "agent.read", "apikey.create", "account.delete"]),
+      me: me([
+        "thread.read",
+        "thread.write",
+        "agent.read",
+        "apikey.create",
+        "account.delete",
+        "tools.user.add",
+      ]),
     };
   });
 
@@ -325,7 +332,7 @@ describe("ApiKeyCreate, the key the orchestrator makes", () => {
     await draw(REQUEST);
     expect(card().textContent).toMatch(/This app makes the key and shows it to you once/);
     expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("CI pipeline");
-    // the person holds thread.read and agent.read (apikey.create and account.delete are never offered; admin is not held)
+    // the person holds thread.read and agent.read (apikey.create, account.delete and tools.user.add are never offered; admin is not held)
     const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
     expect(boxes.map((b) => b.id.split("-scope-")[1])).toEqual([
       "thread.read",
