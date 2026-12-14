@@ -50,6 +50,7 @@ The devices are served as [CrateStack procedures](../chat-rpc.md), not as REST (
 | `sendTestPush` | `POST /api/me/devices/{deviceId}/test` | Sends one push of kind `test` to the device, now and in one try. It has no thread and lives 60 seconds. At most five in a burst, then one every 12 seconds, per person and per process |
 | `getNotificationSettings` | `GET /api/me/notification-settings` | `{level, language}`. `all` and `en` until the person changes them |
 | `putNotificationSettings` | `PUT /api/me/notification-settings` | Replaces them. `level` is `all`, `needs_you` or `off`. `language` is `en`, and `en` when left out |
+| `getNotification` | `GET /api/me/notifications/{notificationId}` | `{id, kind, thread, count, at}`: the caller's own notification, never a word of the thread. Another person's, one that never was and one that expired are the same 404 |
 | `getThreadNotifications` | `GET /api/threads/{threadId}/notifications` | `{level}`. `inherit` until the person sets one. A thread that is not theirs is a 404 |
 | `putThreadNotifications` | `PUT /api/threads/{threadId}/notifications` | Sets `all`, `needs_you`, `off` or `inherit`, and answers it |
 

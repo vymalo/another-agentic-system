@@ -35,6 +35,7 @@ const WHAT = {
   sendTestPush: "Sends one test push to the person's own device, now, in one try.",
   getNotificationSettings: "Reads the person's push level and language: all and en until they change them.",
   putNotificationSettings: "Replaces the person's push level and language.",
+  getNotification: "Reads one of the person's own notifications by id: kind, thread id, count and time, never a word of the thread.",
   getThreadNotifications: "Reads the push level of one of the person's threads: inherit until they set one.",
   putThreadNotifications: "Sets the push level of one of the person's threads, or inherit to follow the person's.",
   listMyApiKeys: "Lists the person's keys.",

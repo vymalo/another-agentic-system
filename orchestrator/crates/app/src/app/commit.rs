@@ -689,6 +689,7 @@ impl<P: Ports> App<P> {
                         self.notify(Topic::Inbox).await;
                     }
                     self.count_clients(None, &events);
+                    self.notify_after_commit(&t, &events).await;
                     return Ok(ApplyOutcome::Applied { thread: t, events });
                 }
                 Ok(CommitOutcome::Duplicate) => {
