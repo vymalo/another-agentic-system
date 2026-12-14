@@ -395,7 +395,7 @@ fn the_end_of_a_turn_that_checkpoints_blocks_a_thread_that_works_and_starts_no_t
 }
 
 #[test]
-fn the_tool_moves_no_state_and_an_answer_leaves_a_blocked_thread_done_and_nothing_else() {
+fn the_tool_moves_no_state_and_an_answer_moves_none_either_the_application_settles_the_thread() {
     use ThreadState::*;
     let log = vec![formed(None, None), started(2, "a")];
     let mut team = ledger(&log);
@@ -426,13 +426,14 @@ fn the_tool_moves_no_state_and_an_answer_leaves_a_blocked_thread_done_and_nothin
             },
         )
         .unwrap();
-        let done = state == Blocked;
-        assert_eq!(after.state, if done { Done } else { state }, "{state:?}");
-        let mut want = vec![EventKind::TeamCheckpoint];
-        if done {
-            want.push(EventKind::ThreadState);
-        }
-        assert_eq!(appended(&cmds), want, "{state:?}");
+        // ADR 0074 (amended 2026-12-13): a `continue` starts no turn and moves no state; once
+        // the ledger says nothing runs, `App::settle_team` moves the thread (to `done`, with a note)
+        assert_eq!(after.state, state, "{state:?}");
+        assert_eq!(
+            appended(&cmds),
+            vec![EventKind::TeamCheckpoint],
+            "{state:?}"
+        );
         // the answer is the person's own, and no turn starts
         let Command::Append(first) = &cmds[0] else {
             panic!("an append")

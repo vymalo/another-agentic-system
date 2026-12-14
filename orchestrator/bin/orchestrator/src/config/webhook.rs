@@ -120,6 +120,8 @@ pub(super) struct Resolved {
     pub(super) catalog: Option<orch_config::Catalog>,
     /// `server.history`.
     pub(super) history: orch_app::HistorySettings,
+    /// `teams` (ADR 0074): what a hand-off waits for.
+    pub(super) teams: orch_app::TeamSettings,
     /// `server.internal` (ADR 0084 decision 5): the listener, its tokens and the agents' read.
     pub(super) internal: Option<InternalSettings>,
     /// `server.agentListener.listen` (ADR 0122).

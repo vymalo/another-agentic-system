@@ -26,6 +26,7 @@ use orch_core::{
 };
 use orch_ports::{Ports, ThreadStore};
 
+use super::team_turns::Settle;
 use super::{App, ApplyOutcome};
 use crate::{AppError, Requester};
 
@@ -76,7 +77,7 @@ impl<P: Ports> App<P> {
             let seen = record.version;
             let log = self.team_log(thread, true).await?;
             let ledger =
-                TeamLedger::replay_for_writing(&log, orch_core::DEFAULT_APPROVAL_EXPIRY_SECONDS)
+                TeamLedger::replay_for_writing(&log, self.cfg.teams.approval_expiry_seconds)
                     .map_err(|e| match e {
                         TeamRefusal::NotFormed => AppError::arrangement("not_team_thread"),
                         other => {
@@ -109,6 +110,14 @@ impl<P: Ports> App<P> {
             }
             // the number only: never the reason, which is the member's text
             tracing::info!(thread = %thread, checkpoint, "a person continued a team's checkpoint");
+            // the pause ended and starts no turn: the floor is the person's, and the thread is
+            // settled with a note (the owner's decision of 2026-12-13)
+            self.settle_after(
+                thread,
+                Settle::Continued,
+                format!("checkpoint:{checkpoint}"),
+            )
+            .await;
             return Ok(CheckpointAnswered {
                 checkpoint,
                 decision,
@@ -138,7 +147,7 @@ impl<P: Ports> App<P> {
         }
         let log = self.team_log(thread, true).await?;
         let Ok(ledger) =
-            TeamLedger::replay_for_writing(&log, orch_core::DEFAULT_APPROVAL_EXPIRY_SECONDS)
+            TeamLedger::replay_for_writing(&log, self.cfg.teams.approval_expiry_seconds)
         else {
             return Ok(false);
         };
@@ -196,7 +205,7 @@ impl<P: Ports> App<P> {
             let seen = record.version;
             let log = self.team_log(thread, true).await?;
             let mut ledger =
-                TeamLedger::replay_for_writing(&log, orch_core::DEFAULT_APPROVAL_EXPIRY_SECONDS)
+                TeamLedger::replay_for_writing(&log, self.cfg.teams.approval_expiry_seconds)
                     .map_err(|e| match e {
                         TeamRefusal::NotFormed => AppError::arrangement("not_team_thread"),
                         other => {

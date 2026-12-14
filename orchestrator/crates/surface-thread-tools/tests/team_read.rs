@@ -329,22 +329,27 @@ async fn an_asked_agent_is_offered_nothing_and_a_call_by_name_reads_nothing() {
 }
 
 #[tokio::test]
-async fn a_member_of_another_agent_has_no_token_the_endpoint_takes_yet() {
-    // The guard of the endpoint accepts a `main` token only for the thread's addressed agent
-    // (`docs/api/thread-tools-v1.md`), so a member that runs another agent cannot read, however
-    // the team is formed. The dispatcher slice extends the guard; this keeps it closed until then.
+async fn a_member_that_runs_another_agent_than_the_threads_is_let_in_with_the_tools_of_a_member_only()
+ {
     let h = start().await;
     let thread = team(&h).await;
-    let url = h.url(thread);
-    let bearer = format!("Bearer {}", token(&keys(), &claims(thread, "coder")));
-    let response = h
-        .post(
-            &url,
-            &[("Authorization", bearer.as_str())],
-            &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
-        )
-        .await;
-    assert_eq!(response.status(), 401);
+    // the token the dispatcher mints for the coder member: its own agent, the thread's job
+    let client = connect(&h.url(thread), &token(&keys(), &claims(thread, "coder"))).await;
+    assert_eq!(tool_names(&client).await, ["read_thread"]);
+    // the tools of the thread's addressed agent are not its own
+    assert!(
+        try_call(&client, "get_ui_catalog", json!({}))
+            .await
+            .is_err()
+    );
+    assert!(
+        try_call(&client, "turn_output", json!({"text": "x"}))
+            .await
+            .is_err()
+    );
+    // read_thread keeps its own checks: the member is on the team, so it reads
+    let out = call(&client, "read_thread", json!({"include": "steps"})).await;
+    assert!(!out.is_error, "{out:?}");
 }
 
 #[tokio::test]

@@ -40,6 +40,7 @@ mod notify;
 mod parts;
 mod sessions;
 mod suggestions;
+mod team;
 mod title;
 mod utility;
 mod verify;
@@ -591,6 +592,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             OutboxKind::Title => Box::pin(self.title(row)).await,
             OutboxKind::Description => Box::pin(self.description(row)).await,
             OutboxKind::Suggestions => Box::pin(self.suggestions(row)).await,
+            // A team member's turn, which the log routed, is on the ask lane (unordered) with a
+            // payload of its own (ADR 0074): the members of a fan-out run at the same time
+            OutboxKind::Ask if matches!(row.payload, OutboxPayload::TeamTurn { .. }) => {
+                Box::pin(self.team_turn(row)).await
+            }
             OutboxKind::Ask => Box::pin(self.ask(row)).await,
             OutboxKind::Notify => Box::pin(self.notify_push(row)).await,
         }
@@ -766,6 +772,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             | OutboxPayload::Description { .. }
             | OutboxPayload::Suggestions { .. }
             | OutboxPayload::Ask { .. }
+            | OutboxPayload::TeamTurn { .. }
             | OutboxPayload::Notify { .. } => self.give_up(row, reason, operator, false).await,
         }
     }
@@ -1141,6 +1148,16 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
 
     /// The body of [`Self::delegate`], boxed by it (see [`Self::process`]).
     async fn delegate_body(&self, row: OutboxItem) -> Done {
+        // A person's message to a team thread is the lead's turn, not a delegation to the thread's
+        // one agent (ADR 0074): the members have bindings of their own. A thread that is over takes
+        // the path below, which hands the message to the next job.
+        if matches!(row.payload, OutboxPayload::Delegate { .. })
+            && let Some(thread) = self.store().get_thread(None, row.thread_id).await?
+            && !thread.state.is_terminal()
+            && self.app.is_team_thread(row.thread_id).await?
+        {
+            return self.team_person_turn(row).await;
+        }
         let (
             content,
             release,
@@ -1250,6 +1267,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             | OutboxPayload::Description { .. }
             | OutboxPayload::Suggestions { .. }
             | OutboxPayload::Ask { .. }
+            | OutboxPayload::TeamTurn { .. }
             | OutboxPayload::Notify { .. } => {
                 return self
                     .finish(

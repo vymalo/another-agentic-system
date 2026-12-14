@@ -264,6 +264,9 @@ pub struct Config {
     /// `server.history` (ADR 0059): what one page of a thread's history may hold. The defaults from
     /// the environment alone (the section has no variable).
     pub history: orch_app::HistorySettings,
+    /// `teams` (ADR 0074): what a hand-off waits for. The default from the environment alone (the
+    /// section has no variable).
+    pub teams: orch_app::TeamSettings,
     /// `server.internal` (ADR 0084 decision 5): the internal listener of the broker's run routes,
     /// with its tokens read. `None` without the section (and always from the environment alone:
     /// the section has no variable), and then no second listener is bound. Its `Debug` never
@@ -907,6 +910,7 @@ impl Config {
             chat_parts: resolved.chat_parts.0,
             catalog: resolved.catalog,
             history: resolved.history,
+            teams: resolved.teams,
             internal: resolved.internal,
             agent_listen: resolved.agent_listen,
             agent_tls: resolved.agent_tls,
@@ -988,6 +992,7 @@ impl Config {
             tasks: self.models.tasks.clone(),
             public: self.public_config(),
             history: self.history,
+            teams: self.teams,
             policy: self.auth.policy.clone(),
             tool_servers: self.tool_servers.clone(),
             sharing: self.sharing.clone(),

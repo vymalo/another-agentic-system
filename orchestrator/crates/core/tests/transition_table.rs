@@ -78,6 +78,7 @@ fn bodies(cmds: &[Command]) -> Vec<&EventBody> {
             | Command::Observe { .. }
             | Command::StartSession { .. }
             | Command::CloseSession { .. }
+            | Command::StartTeamTurn { .. }
             | Command::RequestVerification { .. } => None,
         })
         .collect()
@@ -1636,6 +1637,7 @@ fn delivery(cmds: &[Command]) -> Option<&UiDelivery> {
         | Command::Observe { .. }
         | Command::StartSession { .. }
         | Command::CloseSession { .. }
+        | Command::StartTeamTurn { .. }
         | Command::RequestVerification { .. } => None,
     });
     let only = found.next().expect("a delegation");

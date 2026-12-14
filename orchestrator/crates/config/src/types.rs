@@ -125,6 +125,9 @@ pub struct Config {
     /// mentioned (ADR 0026, the thread tool `ask_agent`).
     #[serde(default)]
     pub asks: Asks,
+    /// Teams of agents in one chat (ADR 0074): what a hand-off waits for.
+    #[serde(default)]
+    pub teams: Teams,
     /// The usage ledger of the people (ADR 0065): how many months it keeps and, optionally, the
     /// prices `GET /api/me/usage` puts on a month. Absent: 24 months kept and nothing priced.
     #[serde(default)]
@@ -1496,6 +1499,29 @@ impl Default for Asks {
             max_per_job: default_ask_per_job(),
             max_running: default_ask_running(),
             timeout_secs: default_ask_timeout_secs(),
+        }
+    }
+}
+
+/// What a team thread's hand-offs wait for (`teams`, ADR 0074, the owner's decision of 2026-12-13).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Teams {
+    /// Seconds a hand-off waits for the person's answer before it expires and the floor goes back
+    /// to them, 60 to 86400 (default 1800, thirty minutes).
+    #[serde(default = "default_approval_expiry")]
+    #[schemars(range(min = 60, max = 86_400))]
+    pub approval_expiry: u32,
+}
+
+fn default_approval_expiry() -> u32 {
+    1800
+}
+
+impl Default for Teams {
+    fn default() -> Self {
+        Teams {
+            approval_expiry: default_approval_expiry(),
         }
     }
 }
