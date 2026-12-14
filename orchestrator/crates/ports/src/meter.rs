@@ -7,7 +7,10 @@
 //! | [`MessagesMeter`] | [`LimitResource::Messages`] | the `user_message` events of the person's threads in the window | [`Enforcement::Read`] |
 //! | [`TokensMeter`] | [`LimitResource::Tokens`] | the usage ledger of the UTC month (ADR 0065) | [`Enforcement::Read`] |
 //!
-//! Not built, named in the decision: sandbox CPU, sandbox memory, thread count, file storage.
+//! | [`ThreadsMeter`] | [`LimitResource::Threads`] | the count of the person's threads | [`Enforcement::Read`] |
+//! | [`FileStorageMeter`] | [`LimitResource::FileStorage`] | the bytes of the person's files, from the person-files port | [`Enforcement::Read`] |
+//!
+//! Not built, named in the decision: sandbox CPU and sandbox memory (they wait for the run pod's size class).
 //!
 //! # What an implementation owes
 //!
@@ -21,7 +24,7 @@ use std::future::Future;
 use jiff::{SignedDuration, Timestamp, civil, tz::TimeZone};
 use orch_core::{UsageMonth, UserId};
 
-use crate::{LimitResource, LimitWindow, StoreError, ThreadStore};
+use crate::{AccountSegment, LimitResource, LimitWindow, PersonFiles, StoreError, ThreadStore};
 
 /// How a resource is kept to its limit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,6 +166,76 @@ impl<S: ThreadStore> Meter<S> for TokensMeter {
     }
 }
 
+/// The meter of [`LimitResource::Threads`]: how many threads the person owns, from the store
+/// ([`ThreadStore::count_threads`]). A stock with no window: it falls when a thread is erased, so `frees_at` is `now`.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ThreadsMeter;
+
+impl<S: ThreadStore> Meter<S> for ThreadsMeter {
+    fn resource(&self) -> LimitResource {
+        LimitResource::Threads
+    }
+
+    fn enforcement(&self) -> Enforcement {
+        Enforcement::Read
+    }
+
+    async fn usage(
+        &self,
+        store: &S,
+        person: &UserId,
+        window: Option<LimitWindow>,
+        now: Timestamp,
+    ) -> Result<Option<Usage>, StoreError> {
+        if window.is_some() {
+            return Err(StoreError::corrupt(
+                "the threads meter has no window".to_owned(),
+            ));
+        }
+        Ok(Some(Usage {
+            used: store.count_threads(person).await?,
+            frees_at: now,
+        }))
+    }
+}
+
+/// The meter of [`LimitResource::FileStorage`]: the bytes of the person's files, read from the person-files port
+/// ([`PersonFiles::account_bytes`]) under the account the person's files are keyed by. A stock with no window.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FileStorageMeter;
+
+impl<F: PersonFiles> Meter<F> for FileStorageMeter {
+    fn resource(&self) -> LimitResource {
+        LimitResource::FileStorage
+    }
+
+    fn enforcement(&self) -> Enforcement {
+        Enforcement::Read
+    }
+
+    async fn usage(
+        &self,
+        files: &F,
+        person: &UserId,
+        window: Option<LimitWindow>,
+        now: Timestamp,
+    ) -> Result<Option<Usage>, StoreError> {
+        if window.is_some() {
+            return Err(StoreError::corrupt(
+                "the file storage meter has no window".to_owned(),
+            ));
+        }
+        let used = files
+            .account_bytes(&AccountSegment::of(person.as_str()))
+            .await
+            .map_err(|e| StoreError::unavailable(e.to_string()))?;
+        Ok(Some(Usage {
+            used,
+            frees_at: now,
+        }))
+    }
+}
+
 /// The first instant after `month`, in UTC; `now` should the calendar fail.
 fn month_end(month: UsageMonth, now: Timestamp) -> Timestamp {
     let (year, next) = if month.month() >= 12 {
@@ -180,6 +253,76 @@ fn month_end(month: UsageMonth, now: Timestamp) -> Timestamp {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn the_file_storage_meter_reads_the_bytes_of_the_persons_files_and_no_other_persons() {
+        use crate::memory::MemoryPersonFiles;
+        use crate::{ArtifactMeta, FileId, PersonFileKey, PersonFiles};
+        use bytes::Bytes;
+
+        let files = MemoryPersonFiles::new();
+        let (alice, bob) = (
+            UserId::new("alice@example.com"),
+            UserId::new("bob@example.com"),
+        );
+        let thread = orch_core::ThreadId(uuid::Uuid::from_u128(7));
+        for (who, body) in [
+            (&alice, &b"hello"[..]),
+            (&alice, &b"hello again"[..]),
+            (&bob, &b"bob"[..]),
+        ] {
+            let meta = ArtifactMeta::of("text/plain", None, body);
+            let key = PersonFileKey::new(
+                AccountSegment::of(who.as_str()),
+                FileId::new(thread, meta.sha256),
+            );
+            files
+                .put(&key, Bytes::copy_from_slice(body), &meta)
+                .await
+                .unwrap();
+        }
+        let now: Timestamp = "2026-12-13T10:00:00Z".parse().unwrap();
+        let read = |who: &UserId| {
+            let files = &files;
+            let who = who.clone();
+            async move {
+                Meter::<MemoryPersonFiles>::usage(&FileStorageMeter, files, &who, None, now)
+                    .await
+                    .unwrap()
+                    .unwrap()
+            }
+        };
+        assert_eq!(read(&alice).await.used, 16);
+        assert_eq!(read(&bob).await.used, 3);
+        let none = read(&UserId::new("nobody@example.com")).await;
+        assert_eq!((none.used, none.frees_at), (0, now));
+        assert_eq!(
+            Meter::<MemoryPersonFiles>::resource(&FileStorageMeter),
+            LimitResource::FileStorage
+        );
+        assert_eq!(
+            Meter::<MemoryPersonFiles>::enforcement(&FileStorageMeter),
+            Enforcement::Read
+        );
+        assert!(
+            Meter::<MemoryPersonFiles>::usage(
+                &FileStorageMeter,
+                &files,
+                &alice,
+                Some(LimitWindow::Day),
+                now
+            )
+            .await
+            .is_err()
+        );
+        // a deployment with no store cannot be read: the meter fails and never answers zero
+        let off = crate::NoPersonFiles;
+        assert!(
+            Meter::<crate::NoPersonFiles>::usage(&FileStorageMeter, &off, &alice, None, now)
+                .await
+                .is_err()
+        );
+    }
 
     #[test]
     fn the_month_ends_at_the_first_of_the_next() {

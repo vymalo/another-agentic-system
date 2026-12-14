@@ -37,6 +37,7 @@ pub fn form(title: &str) -> CloudAgentForm {
         instructions: "You help.\n".to_owned(),
         model: "m1".to_owned(),
         tool_servers: BTreeSet::from(["websearch".to_owned()]),
+        skills: Vec::new(),
     }
 }
 
@@ -149,4 +150,33 @@ pub async fn an_update_replaces_the_form_of_the_owners_row_alone<S: CloudAgentSt
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].form.title, "Two");
     assert_eq!(rows[0].created_at, at(1));
+}
+
+/// A form's skills, with their text and files, are kept whole by an insert and replaced whole by an
+/// update (ADR 0131, amendment 14).
+pub async fn a_forms_skills_are_kept_whole_and_replaced_by_an_update<S: CloudAgentStore>(s: S) {
+    let skill = |name: &str, text: &str| orch_core::CloudAgentSkill {
+        name: name.to_owned(),
+        description: format!("Use for {name}."),
+        text: text.to_owned(),
+        files: std::collections::BTreeMap::from([(
+            "references/a.md".to_owned(),
+            "Line one\nLine \"two\"\n".to_owned(),
+        )]),
+    };
+    let mut f = form("One");
+    f.skills = vec![
+        skill("trip", "# Steps\n\nTab\there.\n"),
+        skill("budget", "ü ✓\n"),
+    ];
+    s.insert(&person(1), &id(1, "aaaaaa"), &f, at(1))
+        .await
+        .unwrap();
+    assert_eq!(s.list(&person(1)).await.unwrap()[0].form, f);
+    f.skills = vec![skill("trip", "Changed.\n")];
+    assert!(s.update(&person(1), &id(1, "aaaaaa"), &f).await.unwrap());
+    assert_eq!(s.list(&person(1)).await.unwrap()[0].form, f);
+    f.skills.clear();
+    assert!(s.update(&person(1), &id(1, "aaaaaa"), &f).await.unwrap());
+    assert!(s.list(&person(1)).await.unwrap()[0].form.skills.is_empty());
 }

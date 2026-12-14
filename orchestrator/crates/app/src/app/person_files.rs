@@ -248,6 +248,16 @@ impl<P: Ports> App<P> {
         let meta = ArtifactMeta::of(media_type.clone(), filename.clone(), bytes);
         let id = FileId::new(thread, meta.sha256);
         let key = PersonFileKey::new(account_of(user), id);
+        // Over a `fileStorage` rule the file is refused before it is kept. The same bytes again are one file
+        // (the port is idempotent by content): they add nothing, so they are never refused for size.
+        if self.limits_on()
+            && Box::pin(self.ports.files().head(&key))
+                .await
+                .map_err(port_error)?
+                .is_none()
+        {
+            Box::pin(self.check_file_storage(&access, user, bytes.len() as u64)).await?;
+        }
         self.ports
             .files()
             .put(&key, Bytes::copy_from_slice(bytes), &meta)

@@ -52,7 +52,7 @@ pub use types::{
     Account, AccountErase, Agents, ArtifactDownloads, ArtifactStoreKind, Artifacts, ArtifactsFs,
     ArtifactsS3, ArtifactsUpload, Asks, Auth, AuthBrowser, AuthDpop, AuthMode, AuthPermission,
     AuthRole, AuthScope, AuthScopes, AuthTier, Catalog, CatalogApi, CatalogLink, Chat,
-    CloudAgentKindName, CloudAgentLimit, CloudAgentModel, CloudAgents, Config,
+    CloudAgentKindName, CloudAgentLimit, CloudAgentModel, CloudAgentSkills, CloudAgents, Config,
     DEFAULT_ACCOUNT_KEEP_DAYS, DEFAULT_AGENT_LISTEN, DEFAULT_BROWSER_SCOPE,
     DEFAULT_DPOP_FUTURE_SKEW_SECONDS, DEFAULT_DPOP_MAX_AGE_SECONDS, DEFAULT_GITHUB_API_URL,
     DEFAULT_GITHUB_LEASE_TTL_SECS, DEFAULT_GITHUB_WEB_URL, DEFAULT_INTERNAL_LISTEN,

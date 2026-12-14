@@ -370,6 +370,17 @@ pub trait PersonFiles: Send + Sync + 'static {
         &self,
         account: &AccountSegment,
     ) -> impl Future<Output = Result<u64, ArtifactError>> + Send;
+
+    /// The bytes `account` keeps in all its threads: the sizes of the files' contents, a file copied into a
+    /// fork counted in each thread that holds it, the meta beside a file not counted. What the `fileStorage`
+    /// limit reads. `0` for an account with no file; another account's files never count.
+    ///
+    /// # Errors
+    /// [`ArtifactError`] when the store cannot be reached. Never `0` for a failure: the caller refuses.
+    fn account_bytes(
+        &self,
+        account: &AccountSegment,
+    ) -> impl Future<Output = Result<u64, ArtifactError>> + Send;
 }
 
 /// The files of a deployment that has no store for them: every call is
@@ -416,6 +427,10 @@ impl PersonFiles for NoPersonFiles {
     }
 
     async fn delete_account(&self, _account: &AccountSegment) -> Result<u64, ArtifactError> {
+        Err(ArtifactError::NotConfigured)
+    }
+
+    async fn account_bytes(&self, _account: &AccountSegment) -> Result<u64, ArtifactError> {
         Err(ArtifactError::NotConfigured)
     }
 }

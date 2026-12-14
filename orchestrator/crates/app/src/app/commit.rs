@@ -662,8 +662,8 @@ impl<P: Ports> App<P> {
                             if waited >= admit.wait {
                                 return Err(AppError::LimitReached {
                                     limit: "runs_at_once",
-                                    in_use: running,
-                                    max: admit.limit,
+                                    in_use: u64::from(running),
+                                    max: u64::from(admit.limit),
                                     retry_after: super::limits::retry_of(admit.wait),
                                 });
                             }
@@ -689,6 +689,7 @@ impl<P: Ports> App<P> {
                         self.notify(Topic::Inbox).await;
                     }
                     self.count_clients(None, &events);
+                    self.notify_after_commit(&t, &events).await;
                     return Ok(ApplyOutcome::Applied { thread: t, events });
                 }
                 Ok(CommitOutcome::Duplicate) => {
