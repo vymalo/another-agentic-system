@@ -208,6 +208,7 @@ impl<P: Ports> App<P> {
             context_id: None,
             rail_parent: None,
             child_of: None,
+            temporary: inbound.temporary,
             now,
         };
         // A brand-new thread's first message is a job like any other (ADR 0081, decision 3): the

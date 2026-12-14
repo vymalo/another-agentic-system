@@ -292,6 +292,7 @@ impl Harness {
                     rail_parent: None,
                     child_of: None,
                     now: NOW.parse().unwrap(),
+                    temporary: false,
                 },
                 Commit {
                     new_state: state,

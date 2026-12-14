@@ -71,6 +71,7 @@ fn new_thread(owner: &UserId, n: u128) -> NewThreadRecord {
         rail_parent: None,
         child_of: None,
         now: t0(),
+        temporary: false,
     }
 }
 
@@ -6193,6 +6194,119 @@ pub async fn file_age_sweep_marks_idle_threads_and_only_while_they_stand<S: Thre
         .await
         .unwrap();
     assert!(!store.files_erased(thread_id(1)).await.unwrap());
+}
+
+/// A temporary chat (issue #335): the flag is kept as given, read back on the thread, and the sweep's
+/// read offers only the idle, top-level temporary threads, oldest first after a cursor, never one
+/// that works. The retention read offers them with the rest, and a deleted one is offered no more.
+pub async fn temporary_chats_keep_their_flag_and_are_offered_when_idle<S: ThreadStore>(store: S) {
+    let make = |n: u128, temporary: bool| {
+        let mut new = new_thread(&alice(), n);
+        new.temporary = temporary;
+        new
+    };
+    for (n, temporary) in [(1, true), (2, false), (3, true), (4, true), (5, true)] {
+        let (record, _) = store
+            .create_thread(
+                make(n, temporary),
+                commit(ThreadState::Queued, vec![], vec![]),
+            )
+            .await
+            .unwrap();
+        assert_eq!(record.temporary, temporary);
+        let read = store.get_thread(None, thread_id(n)).await.unwrap().unwrap();
+        assert_eq!(read.temporary, temporary);
+    }
+    let touched = |state, secs| {
+        let mut c = commit(state, vec![], vec![]);
+        c.now = at(secs);
+        c
+    };
+    // 1 and 4 are idle (done at 10 and 30), 2 is idle but not temporary, 3 works, 5 changed late
+    for (n, state, secs) in [
+        (1, ThreadState::Done, 10),
+        (2, ThreadState::Done, 20),
+        (3, ThreadState::Working, 5),
+        (4, ThreadState::Failed, 30),
+        (5, ThreadState::Done, 1000),
+    ] {
+        let (record, _) = applied(
+            store
+                .commit(thread_id(n), 1, touched(state, secs))
+                .await
+                .unwrap(),
+        );
+        // a commit never changes the flag
+        assert_eq!(record.temporary, n != 2);
+    }
+    let ids = |v: Vec<crate::IdleThread>| v.into_iter().map(|t| t.id).collect::<Vec<_>>();
+    let offered = |after, limit| {
+        let store = &store;
+        async move {
+            store
+                .idle_temporary_threads(at(100), after, limit)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(
+        ids(offered(None, 10).await),
+        vec![thread_id(1), thread_id(4)]
+    );
+    // a batch at a time after a cursor
+    let first = offered(None, 1).await;
+    assert_eq!(ids(first.clone()), vec![thread_id(1)]);
+    let cursor = first.last().map(|t| (t.updated_at, t.id));
+    assert_eq!(ids(offered(cursor, 10).await), vec![thread_id(4)]);
+    // the retention read does not tell them apart
+    assert_eq!(
+        ids(store.idle_threads(at(100), None, 10).await.unwrap()),
+        vec![thread_id(1), thread_id(2), thread_id(4)]
+    );
+    // a fork of a temporary thread is temporary when it is made so
+    let mut fork = make(6, true);
+    fork.now = at(40);
+    store
+        .fork_thread(
+            fork,
+            crate::ForkOrigin {
+                parent: thread_id(1),
+                cut: 0,
+                kind: orch_core::ForkKind::Fork,
+            },
+            {
+                let mut first = commit(
+                    ThreadState::Done,
+                    vec![forked_event(1, 0, orch_core::ForkKind::Fork)],
+                    vec![],
+                );
+                first.now = at(40);
+                first
+            },
+        )
+        .await
+        .unwrap();
+    assert!(
+        store
+            .get_thread(None, thread_id(6))
+            .await
+            .unwrap()
+            .unwrap()
+            .temporary
+    );
+    assert_eq!(
+        ids(offered(None, 10).await),
+        vec![thread_id(1), thread_id(4), thread_id(6)]
+    );
+    // a deleted thread is offered no more
+    store
+        .delete_threads(&alice(), &[(thread_id(1), 2)], at(200))
+        .await
+        .unwrap();
+    assert_eq!(
+        ids(offered(None, 10).await),
+        vec![thread_id(4), thread_id(6)]
+    );
 }
 
 /// A timer is an inbox row due `after` the commit's time; it is not claimed before that, and is

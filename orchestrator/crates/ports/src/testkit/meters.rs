@@ -82,6 +82,7 @@ async fn thread_with<S: ThreadStore>(store: &S, owner: &UserId, events: Vec<NewE
                 rail_parent: None,
                 child_of: None,
                 now: t0(),
+                temporary: false,
             },
             Commit {
                 new_state: ThreadState::Working,

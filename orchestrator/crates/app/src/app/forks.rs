@@ -330,6 +330,8 @@ impl<P: Ports> App<P> {
             context_id: None,
             rail_parent: self.fork_rail_parent(user, &parent, kind).await?,
             child_of: None,
+            // what was said in a temporary chat does not outlive it in an edit or a fork of it
+            temporary: parent.temporary,
             now,
         };
         let origin = ForkOrigin {

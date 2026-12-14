@@ -338,6 +338,7 @@ async fn spend(w: &World, owner: &UserId, total: u64) {
                 rail_parent: None,
                 child_of: None,
                 now,
+                temporary: false,
             },
             Commit {
                 new_state: ThreadState::Done,

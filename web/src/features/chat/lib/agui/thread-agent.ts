@@ -73,6 +73,7 @@ import {
   RELEASE_CHANNELS_URI,
   SEND_PROP,
   type SendMode,
+  TEMPORARY_PROP,
   TOOLS_PROP,
   WHEN_KEY,
 } from "./vymalo";
@@ -333,6 +334,11 @@ export type Target = {
    * with `PUT /api/threads/{id}/tools` (`features/tools`).
    */
   tools?: readonly string[] | undefined;
+  /**
+   * A new chat is temporary (docs/api/temporary-chat-v1.md): sent as `forwardedProps["vymalo.temporary"]` on the run
+   * that creates the thread, and only then. Absent for an open thread: a thread's flag is fixed when it is made.
+   */
+  temporary?: boolean | undefined;
   /**
    * The access tier the person picked for the messages of the thread (ADR 0061): sent as
    * `forwardedProps["vymalo.tier"]` with each message, and with nothing else. Absent until they pick
@@ -1603,7 +1609,7 @@ export class ThreadAgent extends AbstractAgent {
     send: SendMode | undefined,
     signal: AbortSignal,
   ): Promise<BaseEvent> {
-    const { agentId, release, tools, tier, model, effort } = this.options.target();
+    const { agentId, release, tools, temporary, tier, model, effort } = this.options.target();
     if (!agentId) throw new SendError("Choose an agent first.", undefined, !!action);
     const resume = input.resume?.length ? input.resume : undefined;
     // The orchestrator owns the history: it wants the one new user message, or the `resume`
@@ -1663,6 +1669,8 @@ export class ThreadAgent extends AbstractAgent {
                   : {}),
               // the servers of a new chat ride the run that creates it; an action carries nothing else
               ...(tools?.length && !action ? { [TOOLS_PROP]: [...tools] } : {}),
+              // a temporary chat is made so by the run that creates it (docs/api/temporary-chat-v1.md); no member otherwise
+              ...(temporary && !action ? { [TEMPORARY_PROP]: true } : {}),
               // how a message sent while a run is open is delivered (ADR 0036); no member otherwise
               ...(send ? { [SEND_PROP]: send } : {}),
               // who the message mentions (ADR 0026), in UTF-16 code units of its text; no member when nobody

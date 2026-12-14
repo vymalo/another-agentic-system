@@ -3425,6 +3425,61 @@ describe("MCP servers attached to a thread (ADR 0024), as the mock does it", () 
     expect(toolEvents((await exported(threadId)).events)).toEqual([]);
   });
 
+  it("vymalo.temporary on the run that creates a thread makes a temporary chat, which the read and the list say, and an edit of it is one too", async () => {
+    const run = async (props: Record<string, unknown>) => {
+      const { threadId, body } = await startThread("echo hi", "adam", { forwardedProps: props });
+      expect(types(body).at(-1)).toBe("RUN_FINISHED");
+      return threadId;
+    };
+    const temporary = await run({ "vymalo.temporary": true });
+    const read = (await (await fetch(`${base}/api/threads/${temporary}`)).json()) as Thread;
+    expect(read.temporary).toBe(true);
+    const listed = (await (await fetch(`${base}/api/threads?limit=100`)).json()) as Thread[];
+    expect(listed.find((t) => t.id === temporary)?.temporary).toBe(true);
+    // false, null and no member are an ordinary thread, which says nothing of it
+    for (const props of [{ "vymalo.temporary": false }, { "vymalo.temporary": null }, {}]) {
+      const plain = await run(props);
+      const t = (await (await fetch(`${base}/api/threads/${plain}`)).json()) as Thread;
+      expect(t.temporary).toBeUndefined();
+    }
+    // a run that continues a thread cannot make it one
+    const ordinary = await run({});
+    const next = await postRun(base, "adam", {
+      threadId: ordinary,
+      runId: "run-2",
+      messages: [
+        { id: "m-1", role: "user", content: "echo hi" },
+        { id: "m-2", role: "user", content: "echo more" },
+      ],
+      forwardedProps: { "vymalo.temporary": true },
+    });
+    expect(next.status).toBe(200);
+    await frames(next);
+    expect(
+      ((await (await fetch(`${base}/api/threads/${ordinary}`)).json()) as Thread).temporary,
+    ).toBeUndefined();
+    // a value that is not a boolean is a 400 before the stream, on any run, and no thread is made
+    for (const bad of ["true", 1, ["true"], { on: true }]) {
+      const id = newId();
+      const res = await postRun(base, "adam", {
+        threadId: id,
+        runId: "run-1",
+        messages: [{ id: "m-1", role: "user", content: "echo hi" }],
+        forwardedProps: { "vymalo.temporary": bad },
+      });
+      await problemOf("/agui/agents/{agentId}", "post", res, 400);
+      expect((await fetch(`${base}/api/threads/${id}`)).status).toBe(404);
+    }
+    // a fork of a temporary chat is temporary too
+    const forked = await fetch(`${base}/api/threads/${temporary}/fork`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ after: 1 }),
+    });
+    expect(forked.status).toBe(200);
+    expect(((await forked.json()) as Thread).temporary).toBe(true);
+  });
+
   it("a thread keeps its servers from job to job, and a fork keeps what its agent may use and detaches the rest first", async () => {
     const threadId = await finished({}, { tools: ["docs", "github", "websearch"] });
     const next = await postRun(base, "adam", {

@@ -168,6 +168,7 @@ async fn long_thread(harness: &Harness, n: u128) -> (String, i64) {
                 rail_parent: None,
                 child_of: None,
                 now: Timestamp::from_second(1_799_000_000).expect("a time"),
+                temporary: false,
             },
             Commit {
                 new_state: ThreadState::Done,

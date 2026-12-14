@@ -34,6 +34,10 @@ pub const THREAD_MENTIONS_KEY: &str = "vymalo.mentions";
 /// 13): a preset id (`t-` and 12 of `a-z0-9`), `null` or absent for a thread of one agent.
 pub const THREAD_TEAM_KEY: &str = "vymalo.team";
 
+/// The `forwardedProps` key that makes a new thread a temporary chat (issue #335,
+/// `temporary-chat-v1`): `true`, or `false`, `null` or absent for an ordinary thread.
+pub const THREAD_TEMPORARY_KEY: &str = "vymalo.temporary";
+
 /// The longest `cardUrl` a reference may carry, in bytes. A card URL longer than this is not one
 /// the registry lists.
 const MAX_CARD_URL_BYTES: usize = 2048;
