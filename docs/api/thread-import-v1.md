@@ -23,7 +23,7 @@ The file is **data**, never instructions and never HTML:
 1. Only two kinds of event are read. A `user_message` is a person's turn. A final `agent_message` is an agent's turn. Every other event, id, tool, share, usage figure and file is dropped. The new thread has ids and a state of its own.
 2. Each turn is plain text. Control characters other than a line feed and a tab are dropped. Markup stays text, and a client shows it as it shows any message.
 3. The log of the new thread holds **one** event, `thread_imported`. An imported turn is never a `user_message` or an `agent_message`.
-4. The agent is told the turns as a record, fenced and named, not as instructions. A turn an agent said is labelled with the name the file gave it, so the agent that continues does not take it for its own words. This is the text that a fork's agent is told ([ADR 0029](../architecture/09-architecture-decisions.md)).
+4. The agent is told the turns as a record, fenced and named, not as instructions. A turn an agent said carries the name the file gave it. So the agent that continues does not take it for its own words. A fork's agent is told the same text ([ADR 0029](../architecture/09-architecture-decisions.md)).
 
 | Bound | Value | Over it |
 |---|---|---|
