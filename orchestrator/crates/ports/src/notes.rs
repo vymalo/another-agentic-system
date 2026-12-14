@@ -24,8 +24,10 @@
 //! **The owner is an argument of every method and is in every statement of an adapter**: a note
 //! that is not the caller's is not found, and the answer is the same as for an id that never
 //! existed (`forget_note` answers `false`, never "not yours"). An id is unique **per person**, so
-//! saving an id that another person holds is allowed and touches nothing of theirs. There is no edit:
-//! `memory-v1` has `memory_save` and `memory_forget` only, and a save never replaces a note.
+//! saving an id that another person holds is allowed and touches nothing of theirs. The agent tools have no
+//! edit (`memory_save` and `memory_forget` only, and a save never replaces a note); **the person's own
+//! page has one**, [`edit_note`](MemoryNoteStore::edit_note), which replaces the words of one note and
+//! nothing else.
 //!
 //! # Off by default
 //!
@@ -181,6 +183,19 @@ pub trait MemoryNoteStore: Send + Sync + 'static {
         owner: &UserId,
         input: &ReadInput,
     ) -> impl Future<Output = Result<ReadResult, MemoryNoteStoreError>> + Send;
+
+    /// Replaces the words of `owner`'s note `id` with `text`, **for the person's own page** (an agent has
+    /// no edit). The note keeps its id, its place in the order and its `saved_at`; `written_by` becomes
+    /// `person`, because the words are theirs now. Answers the note as a read returns it, or `None` for
+    /// an id that is not there **or is another person's** (the same answer, so nothing is revealed).
+    /// Nothing is ever written under an id the person does not hold, and no note of anybody else
+    /// changes.
+    fn edit_note(
+        &self,
+        owner: &UserId,
+        id: &ForgetInput,
+        text: &SaveInput,
+    ) -> impl Future<Output = Result<Option<Note>, MemoryNoteStoreError>> + Send;
 
     /// Every note of `owner`, newest first, at most [`MAX_NOTES`]: the person's own page.
     fn list_notes(

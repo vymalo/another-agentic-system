@@ -163,6 +163,10 @@ These sections of it are not on this page:
 
 [The page](signup.md).
 
+## A person's memory
+
+`PersonMemorySettings` holds the store of notes; `AppConfig::memory` is `None` by default, and the procedures answer `MemoryRefusal::Disabled`. A person writes, edits, lists and deletes their own notes and grants each agent a read and a write flag. Erasing an account removes both. [The page](../../../docs/api/memory-v1.md). `tests/memory.rs` has the cases.
+
 ## The kill switch
 
 [The page](kill-switch.md).

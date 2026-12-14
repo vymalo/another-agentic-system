@@ -50,6 +50,8 @@ pub use crate::route::strip_nulls;
 /// The arguments that are integers, which a path, a query string or a header writes as text:
 /// `(procedure, argument)`.
 const INTS: &[(&str, &str)] = &[
+    ("listMyMemories", "limit"),
+    ("listMyMemories", "offset"),
     ("getThreadHistory", "before"),
     ("getThreadHistory", "limit"),
     ("getThreadHistory", "since"),

@@ -62,6 +62,10 @@ pub use app::{
     BlockRefusal, BlockStore, KillSwitchSettings, LimitsRefusal, LimitsSettings, ProfileStore,
 };
 pub use app::{
+    DEFAULT_MEMORY_PAGE, MAX_MEMORY_AGENT_BYTES, MAX_MEMORY_AGENTS, MAX_MEMORY_PAGE, MemoryPage,
+    MemoryRefusal, PersonMemorySettings, PersonMemoryStore,
+};
+pub use app::{
     DEFAULT_USAGE_BREAKDOWN_LIMIT, DEFAULT_USAGE_RETENTION_MONTHS, DeleteStats, DownloadMode,
     DownloadModeError, HistorySettings, HistoryStats, IdentitySettings, JobFiles, LateSource,
     LeafProbe, LinkSource, LoadStats, MAX_USAGE_BREAKDOWN_LIMIT, PoolProbe, PoolReading,

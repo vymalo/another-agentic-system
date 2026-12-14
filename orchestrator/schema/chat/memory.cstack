@@ -1,0 +1,75 @@
+part of "../chat.cstack"
+
+// A person's memory (ADR 0091, `docs/api/memory-v1.md`, slice M1): short notes the person writes, and which agents may
+// read and write them. Served as procedures, not as REST (ADR 0133). OFF unless the deployment writes the `memory` section:
+// without it each procedure answers 404 `memory_disabled`. Every one is the caller's own data (no permission, ADR 0039), and
+// another person's note is never found: an edit answers 404 and a delete answers success, as for an id that never existed.
+// A note is words somebody else may have written: a client shows them as text, never as markup or an instruction.
+
+/// One note. `writtenBy` is the agent id that saved it, or `person` for a note the person wrote or edited. `savedAt` is RFC 3339
+/// text.
+type Memory {
+  id String
+  text String
+  savedAt String
+  writtenBy String
+}
+
+/// The caller's notes, newest first. `total` is how many the person holds; `nextOffset` is absent on the last page.
+type MemoryList {
+  notes Memory[]
+  total Int
+  nextOffset Int?
+}
+
+/// `text` is trimmed, then 1 to 1,024 bytes, with no NUL character.
+type MemoryTextRequest {
+  text String
+}
+
+/// What one agent may do: read the notes, save and forget them.
+type MemoryGrant {
+  read Boolean
+  write Boolean
+}
+
+/// `default` is `{read: false, write: false}` for every agent the person never touched. `agents` is one entry per agent the person
+/// touched, by agent id.
+type MemorySettings {
+  default MemoryGrant
+  agents Json
+}
+
+/// The three members are all required. The grant of `agent` is replaced, and turning it back off is the same call.
+type MemoryGrantRequest {
+  agent String
+  read Boolean
+  write Boolean
+}
+
+// GET /api/me/memories. `limit` is 1 to 100 (default 50), `offset` from 0. 404 `memory_disabled`; 503 `memory_unavailable`.
+procedure listMyMemories(limit: Int?, offset: Int?): MemoryList
+  @allow(auth() != null)
+
+// POST /api/me/memories (201): stored at once, written by `person`. 400 `invalid` (empty after trimming, or a NUL) or `too_long`
+// (over 1,024 bytes); 404 `memory_disabled`; 409 `too_many` (the person holds 200: nothing is evicted); 503 `memory_unavailable`.
+mutation procedure createMyMemory(body: MemoryTextRequest): Memory
+  @allow(auth() != null)
+
+// PATCH /api/me/memories/{memoryId}: replaces the words of one note. It keeps its id, its place and its `savedAt`, and is
+// `writtenBy: person` now. 404 for an id that is not the caller's, and for one that never existed. 400 `invalid` or `too_long`.
+mutation procedure editMyMemory(memoryId: String, body: MemoryTextRequest): Memory
+  @allow(auth() != null)
+
+// DELETE /api/me/memories/{memoryId} (204), idempotent: the same answer for a note that is gone and for another person's.
+mutation procedure deleteMyMemory(memoryId: String): NoContent
+  @allow(auth() != null)
+
+// GET /api/me/memory-settings.
+procedure getMyMemorySettings(): MemorySettings
+  @allow(auth() != null)
+
+// PUT /api/me/memory-settings: sets one agent's grant and answers the settings. 400 for an agent id that is not 1 to 128 bytes with
+// no control character; 409 `too_many_agents` (grants for 100 agents are held).
+mutation procedure putMyMemorySettings(body: MemoryGrantRequest): MemorySettings
+  @allow(auth() != null)

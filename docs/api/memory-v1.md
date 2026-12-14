@@ -10,8 +10,7 @@ Memory is **tools, not context**: nothing in this page is ever put into a prompt
 note only through the three built-in tools of [`thread-tools/v1`](thread-tools-v1.md), and every call is a step of the
 thread with its input and output.
 
-**Status:** contract accepted 2026-11-24 with the decision; **the store is built** (2026-11-28: the port, its testkit, the in-memory and Postgres adapters; no route and no tool yet), and it **erases a person's notes and grants when their account is deleted** (2026-11-29, ANR-314: `MemoryNoteStore::delete_all_for`, on both adapters; the `AccountErase` Postgres adapter and the account route that call it are still to come, so nothing triggers it in a deployment yet). Slice **M1** (the person's own notes
-and settings) comes first, then slice **M2** (the agent tools below).
+**Status:** contract accepted 2026-11-24 with the decision. **Built:** the store (2026-11-28: the port, its testkit, the in-memory and Postgres adapters); the erase with the account (`MemoryNoteStore::delete_all_for`, called by `AccountErase` since slice M1); and **slice M1, the person's own notes and settings** (the routes below, behind the `memory` section, **off unless written**). **Not built:** slice **M2**, the three agent tools, the `memory_switched` event, the thread's switch and the web page. M1 has no way for an agent to reach a note, so the grants it stores change nothing yet.
 
 ## Constants
 
@@ -111,16 +110,60 @@ the two must not differ in what they reveal.
 
 ## The routes, in short
 
-| Route | Method | What |
+The API is the procedures (ADR 0133); each stands for one route. The six below are built (slice M1).
+
+| Procedure | Route | What |
 |---|---|---|
-| `/api/me/memories` | `GET` | The person's notes, newest first, paged |
-| `/api/me/memories` | `POST` | Write a note of their own (`{text}`) |
-| `/api/me/memories/{id}` | `DELETE` | Delete one (idempotent) |
-| `/api/me/memory-settings` | `GET` | The grants, per agent, and the default |
-| `/api/me/memory-settings` | `PUT` | Change one agent's `read`/`write` |
+| `listMyMemories` | `GET /api/me/memories?limit=&offset=` | The person's notes, newest first, paged |
+| `createMyMemory` | `POST /api/me/memories` | Write a note of their own (`{text}`), written by `person` |
+| `editMyMemory` | `PATCH /api/me/memories/{memoryId}` | Replace the words of one note (`{text}`) |
+| `deleteMyMemory` | `DELETE /api/me/memories/{memoryId}` | Delete one (idempotent) |
+| `getMyMemorySettings` | `GET /api/me/memory-settings` | The grants, per agent, and the default |
+| `putMyMemorySettings` | `PUT /api/me/memory-settings` | Change one agent's `read`/`write` (`{agent, read, write}`) |
 
 No permission is needed for any of them: they are the person's own data ([ADR 0039](../architecture/09-architecture-decisions.md)),
-the same rule as `/api/me/prompts`.
+the same rule as `/api/me/prompts`. The owner is the signed-in caller, never a member of a request.
+
+## What M1 does
+
+**Off unless written.** Without a `memory` section in the configuration (`memory: {}` turns it on; it has no key) every
+procedure answers 404 `memory_disabled` and nothing is kept. With it on, every agent still has no grant until the person
+gives one, and no agent can reach a note in M1 at all.
+
+- **A list** is the person's own notes, newest first. `limit` is 1 to 100 (default 50), `offset` from 0. The answer is
+  `{notes, total, nextOffset?}`; `nextOffset` is absent on the last page.
+- **A write** stores the note at once. Empty after trimming, or with a NUL character, is 400 `invalid`; over `MAX_NOTE_BYTES`
+  is 400 `too_long`; the person's 201st is 409 `too_many` and nothing is evicted.
+- **An edit** replaces the words and keeps the note's id, place and `savedAt`; `writtenBy` becomes `person`, because the words
+  are theirs now. It has the same bounds as a write.
+- **Another person's note** is never found. An edit answers the 404 of an id that never existed; a delete answers the success
+  of one that is gone. Nothing says whose an id is.
+- **A grant** names an agent id (1 to 128 bytes, no control character) and both flags. Turning a grant off is the same call.
+  A person holds grants for at most 100 agents (409 `too_many_agents`). The id is not checked against the registry: an agent
+  that leaves the list keeps its row, which grants it nothing.
+- **A store that cannot be reached** is 503 `memory_unavailable` with `Retry-After: 5`. Every answer is `no-store`.
+- **Erasing the account** removes every note and every grant of that person, and nobody else's. A person who holds nothing
+  else is still erased. A deployment without the section holds none to remove.
+
+**A note is untrusted data.** It may have been written by an agent the person enabled, or by an injection into one. The
+orchestrator only trims and bounds it, answers it as text, and never writes it to a log line, an error or a metric label. A
+client shows it as text, never as markup or an instruction.
+
+### Drafted for the owner
+
+Where the contract was silent, M1 chose the following. These are drafts, not decisions: the owner reconciles them with the ADR.
+
+| Choice | Value |
+|---|---|
+| Procedures `listMyMemories`, `createMyMemory`, `editMyMemory`, `deleteMyMemory`, `getMyMemorySettings`, `putMyMemorySettings` | the table above |
+| The edit, `PATCH /api/me/memories/{memoryId}` | the contract's table had no edit; the slice's brief asks for one |
+| Paging by `limit` and `offset`; `nextOffset` | the contract said "paged" |
+| Codes `memory_disabled`, `memory_unavailable`, `too_many_agents`; `invalid`, `too_long`, `too_many` as the tools' codes | new on the route |
+| Configuration section `memory` (no key) | a deployment switch beside each person's grants |
+| `MAX_MEMORY_AGENTS` 100, agent id 128 bytes | bounds a grant row |
+| The settings answer has `agents` as an object by agent id | as the vectors show |
+
+`memory_switched` is not emitted in M1: it belongs with the tools (M2), and the vectors that name it are read by the tools' cases.
 
 ## Vectors
 
@@ -140,4 +183,4 @@ the same rule as `/api/me/prompts`.
   account.
 - **Not context.** Nothing here is ever prepended to a message; an agent that wants a note must call `memory_read`.
 - **Not approval-gated.** A person who does not want an agent to write does not enable it; they are not asked per note.
-  What protects them is the switch, the visible step of every call, and their own page (slice M1).
+  What protects them is the switch, the visible step of every call, and their own page (slice M1 for the notes and grants, M2 for the web page).

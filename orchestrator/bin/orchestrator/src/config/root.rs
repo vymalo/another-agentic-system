@@ -206,6 +206,10 @@ pub struct Config {
     /// composition root builds the kill switch from it, with the store of blocks. `None` without it (it has
     /// no variable): nobody can be stopped and nothing changes.
     pub kill_switch: Option<orch_config::KillSwitch>,
+    /// `memory` of the configuration file (ADR 0091): `Some` only when the section is there. The composition
+    /// root builds a person's memory from it, over the thread store's own pool. `None` without it (it has no
+    /// variable): no note is kept and nothing changes.
+    pub memory: Option<orch_config::PersonMemory>,
     /// `limits` of the configuration file (issue #282): `Some` only when the section is there. The composition
     /// root builds the rules from it, with the store of profile assignments. `None` without it (it has no
     /// variable): nobody is limited and nothing changes.
@@ -367,6 +371,7 @@ impl fmt::Debug for Config {
             .field("account_erase", &self.account_erase)
             .field("signup", &self.signup)
             .field("kill_switch", &self.kill_switch)
+            .field("memory", &self.memory)
             .field("limits", &self.limits)
             .field("cloud_agents", &self.cloud_agents)
             .field("provisioner", &self.provisioner);
@@ -892,6 +897,7 @@ impl Config {
             account_erase: resolved.account_erase,
             signup: resolved.signup,
             kill_switch: resolved.kill_switch,
+            memory: resolved.memory,
             limits: resolved.limits,
             cloud_agents: resolved.cloud_agents,
             provisioner: resolved.provisioner,

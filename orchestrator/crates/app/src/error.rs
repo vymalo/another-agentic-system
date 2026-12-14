@@ -152,6 +152,10 @@ pub enum AppError {
     /// blocked, a block stands already. None holds a person or a reason.
     #[error(transparent)]
     Block(crate::BlockRefusal),
+    /// A request about a person's memory is refused (ADR 0091): the deployment has none, the words or the
+    /// count are over the bounds, the store cannot be reached. None holds a note's words.
+    #[error(transparent)]
+    Memory(crate::MemoryRefusal),
     /// A request about limits is refused (issue #282): the deployment has none, or the store of profile
     /// assignments cannot answer. None holds a person.
     #[error(transparent)]
@@ -436,6 +440,7 @@ impl Classify for AppError {
             AppError::ApiKey(refusal) => refusal.class(),
             AppError::Signup(refusal) => refusal.class(),
             AppError::Block(refusal) => refusal.class(),
+            AppError::Memory(refusal) => refusal.class(),
             AppError::Limits(refusal) => refusal.class(),
             AppError::Account(refusal) => match refusal {
                 AccountRefusal::ConfirmationMismatch => ErrorClass::Invalid,
@@ -520,6 +525,7 @@ impl Classify for AppError {
             | AppError::ApiKey(_)
             | AppError::Signup(_)
             | AppError::Block(_)
+            | AppError::Memory(_)
             | AppError::Limits(_)
             | AppError::Account(_)
             | AppError::CloudAgent(_)
@@ -740,6 +746,7 @@ mod tests {
                 AppError::ApiKey(refusal) => refusal.class(),
                 AppError::Signup(refusal) => refusal.class(),
                 AppError::Block(refusal) => refusal.class(),
+                AppError::Memory(refusal) => refusal.class(),
                 AppError::Limits(refusal) => refusal.class(),
                 AppError::Account(refusal) => match refusal {
                     AccountRefusal::ConfirmationMismatch => ErrorClass::Invalid,

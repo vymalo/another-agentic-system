@@ -113,6 +113,10 @@ These sections of it are not on this page:
 
 `KillSwitch` has no key. Absent: the switch is off. Written, even as `{}`: it is on. An unknown key is refused. `tests/kill_switch.rs` has the cases.
 
+## The `memory` section (ADR 0091)
+
+`PersonMemory` has no key. Absent: memory is off and no note is kept. Written, even as `{}`: it is on. An unknown key is refused. `tests/memory.rs` has the cases.
+
 ## The `limits` section (issue #282)
 
 `Limits` holds `groups`, `profiles` and `rules`; a `LimitRule` is `{resource, window, max, appliesTo, onExceed, waitSecs}`. Absent: nobody is limited. It replaces `auth.defaultLimits` and `auth.roles.<role>.limits`, which are unknown keys now. `rules.rs` checks that each rule fits its resource and names a role, group or person that exists. `tests/limits.rs` has the cases.

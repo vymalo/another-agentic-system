@@ -66,4 +66,4 @@ The web offers **Delete my account** in the account menu, only to a person whose
 
 `dev/account-e2e.sh` runs the whole erase against the stack on its mocks. It checks the volume, the database, the other person's data, the refusals and the log. The stack has no GitHub authorisation server, so the revoke of the link is covered by the tests of `orchestrator/crates/app/tests/account.rs` and not by that script.
 
-Not built yet: the erase of a person's memory notes. Nothing writes those notes yet.
+A person's memory notes and grants ([memory](../memory-v1.md)) are erased with the account, when the deployment keeps memory (`memory` is configured). The other person's notes are never touched.

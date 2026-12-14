@@ -88,6 +88,17 @@ import {
   startGithubLink,
 } from "./links";
 import { LiveOverlay, type LivePiece } from "./live";
+import {
+  configureMemory,
+  createMyMemory,
+  deleteMyMemory,
+  editMyMemory,
+  getMyMemorySettings,
+  listMyMemories,
+  type MemoryShelf,
+  newMemoryShelf,
+  putMyMemorySettings,
+} from "./memory-notes";
 import { checkAgainstText, checkAgents, type MentionRef, readMentions } from "./mentions";
 import {
   answerFor,
@@ -567,6 +578,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     devices: Devices;
     /** The person's API keys and whether the deployment keeps any (ADR 0083; `apikeys.ts`, `POST /__mock/api-keys`). */
     apiKeys: ApiKeys;
+    /** The person's own memory notes and grants, off unless a test turns it on (ADR 0091; `memory-notes.ts`, `POST /__mock/memory`). */
+    memory: MemoryShelf;
     /** Whether the deployment erases accounts, and what it says of the identity provider (ADR 0098; `account.ts`, `POST /__mock/account`). */
     account: AccountConfig;
     /** The person's prompt library, and the shared prompts "of somebody else" a test puts beside it (ADR 0070; `prompts.ts`). */
@@ -617,6 +630,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         links: newLinks(),
         devices: newDevices(),
         apiKeys: newApiKeys(),
+        memory: newMemoryShelf(),
         account: newAccount(),
         prompts: newShelf(),
         schedules: newScheduleShelf(),
@@ -2339,6 +2353,16 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       if (refusal) return problem(res, 400, "Bad Request", refusal);
       return void res.writeHead(204).end();
     }
+    // The session's memory (ADR 0091, slice M1), off by default as the orchestrator is without a `memory` section: `{ enabled?,
+    // down?, others? }`. `others` is how many notes of somebody else exist: never listed, a 404 to edit, a 204 to delete.
+    if (path === "/__mock/memory" && method === "POST") {
+      const refusal = configureMemory(
+        registryOf(url.searchParams.has("session") ? session : sessionOf(req)).memory,
+        await readJson(req).catch(() => undefined),
+      );
+      if (refusal) return problem(res, 400, "Bad Request", refusal);
+      return void res.writeHead(204).end();
+    }
     if (path === "/__mock/api-keys" && method === "POST") {
       const refusal = configureApiKeys(
         registryOf(url.searchParams.has("session") ? session : sessionOf(req)).apiKeys,
@@ -2606,6 +2630,34 @@ export function createMockServer(options: MockOptions = {}): http.Server {
           code: "limits_disabled",
         },
       });
+    }
+    // A person's own memory (ADR 0091, slice M1): the caller's data, so no permission; a 404 `memory_disabled` until a test turns it on.
+    if (path === "/api/me/memories" || path.startsWith("/api/me/memories/")) {
+      const shelf = registryOf(sessionOf(req)).memory;
+      if (path === "/api/me/memories" && method === "GET") {
+        return reply(
+          res,
+          listMyMemories(shelf, url.searchParams.get("limit"), url.searchParams.get("offset")),
+        );
+      }
+      if (path === "/api/me/memories" && method === "POST") {
+        return reply(res, createMyMemory(shelf, await readBody(req)));
+      }
+      const note = /^\/api\/me\/memories\/([^/]+)$/.exec(path);
+      if (note && method === "PATCH") {
+        return reply(
+          res,
+          editMyMemory(shelf, decodeURIComponent(note[1] ?? ""), await readBody(req)),
+        );
+      }
+      if (note && method === "DELETE") {
+        return reply(res, deleteMyMemory(shelf, decodeURIComponent(note[1] ?? "")));
+      }
+    }
+    if (path === "/api/me/memory-settings") {
+      const shelf = registryOf(sessionOf(req)).memory;
+      if (method === "GET") return reply(res, getMyMemorySettings(shelf));
+      if (method === "PUT") return reply(res, putMyMemorySettings(shelf, await readBody(req)));
     }
     // A person's API keys (ADR 0083): `apikey.create` to make one, `thread.read` to list and to revoke.
     if (path === "/api/me/api-keys" || path.startsWith("/api/me/api-keys/")) {

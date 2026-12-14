@@ -1034,6 +1034,7 @@ macro_rules! memory_note_store_conformance {
             concurrent_saves_never_pass_the_limit
             concurrent_saves_of_one_id_have_one_winner
             deleting_an_account_erases_its_memory_and_nobody_elses
+            an_edit_replaces_the_words_and_keeps_the_rest another_person_never_edits_a_note
         );
     };
     (@cases $make:path; $($case:ident)*) => {
