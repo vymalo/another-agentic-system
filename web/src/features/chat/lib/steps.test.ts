@@ -360,3 +360,24 @@ describe("the card of a subagent (child-sessions/v1)", () => {
     expect(drawsPart(data(ACTIVITY.sessionStart, { home: true }))).toBe(false);
   });
 });
+
+describe("a team's hand-off and checkpoint cards (ADR 0074)", () => {
+  const handoff = { proposal: 1, from: "lead", to: ["a"], state: "pending" };
+  const checkpoint = { checkpoint: 1, member: "lead", reason: "look", state: "pending" };
+
+  it("draws in the run that first said it and in no other", () => {
+    expect(drawsPart(data("vymalo.handoff", { ...handoff, home: true }))).toBe(true);
+    expect(drawsPart(data("vymalo.handoff", { ...handoff, home: false }))).toBe(false);
+    expect(drawsPart(data("vymalo.handoff", handoff))).toBe(false);
+    expect(drawsPart(data("vymalo.checkpoint", { ...checkpoint, home: true }))).toBe(true);
+    expect(drawsPart(data("vymalo.checkpoint", { ...checkpoint, home: false }))).toBe(false);
+  });
+
+  it("draws nothing for a card of a bad shape, and is no step of the panel's tree", () => {
+    expect(drawsPart(data("vymalo.handoff", { ...handoff, home: true, state: "weird" }))).toBe(
+      false,
+    );
+    expect(drawsPart(data("vymalo.checkpoint", { home: true }))).toBe(false);
+    expect(isStepPart(data("vymalo.handoff", { ...handoff, home: true }))).toBe(false);
+  });
+});
