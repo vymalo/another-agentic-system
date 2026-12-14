@@ -736,11 +736,10 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
         // The operator's verification hook (`signup.hook`): built here so that a client that cannot be made
         // stops the process at startup (78), and not at a person's first redemption.
         if let Some(hook) = cfg.signup_hook.clone() {
-            let hook = orch_signup_hook::HttpHook::new(hook)
-                .map_err(|e| ConfigError::Invalid {
-                    var: "signup.hook",
-                    reason: e.to_string(),
-                })?;
+            let hook = orch_signup_hook::HttpHook::new(hook).map_err(|e| ConfigError::Invalid {
+                var: "signup.hook",
+                reason: e.to_string(),
+            })?;
             settings = settings.with_hook(Arc::new(hook));
             tracing::info!("the sign-up gate asks the operator's hook (signup.hook)");
         }

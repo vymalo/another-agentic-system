@@ -20,7 +20,7 @@ signup:
 | `signup.hook.secret` | A reference to the signing secret, at least 32 bytes. Never the value | required |
 | `signup.hook.timeoutMs` | How long the whole call may take, connect to last byte | `3000` |
 
-The file is refused (exit 78) for a URL that is not `https`, a timeout out of range, a secret that is missing or short, or one that equals another purpose's secret. The hook needs the `signup` section, so people must be named by e-mail.
+The orchestrator refuses the file (exit 78) for a URL that is not `https` or a timeout out of range. It also refuses a secret that is missing, short or equal to another purpose's secret. The hook needs the `signup` section, so people must be named by e-mail.
 
 ## When it is called
 

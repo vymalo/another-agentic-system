@@ -26,9 +26,12 @@ fn person() -> Person {
     }
 }
 
-/// What a mock hook saw: the raw request head and the body.
+/// One request a mock hook saw: the raw head and the body.
+type Exchange = (String, Vec<u8>);
+
+/// What a mock hook saw.
 #[derive(Clone, Default)]
-struct Seen(Arc<orch_cell::Cell<Vec<(String, Vec<u8>)>>>);
+struct Seen(Arc<orch_cell::Cell<Vec<Exchange>>>);
 
 /// A mock hook that answers every request with `response` (a whole HTTP response) after `delay`.
 async fn mock(response: String, delay: Duration) -> (String, Seen) {

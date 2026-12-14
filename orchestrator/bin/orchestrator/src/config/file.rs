@@ -2969,17 +2969,18 @@ auth:
 
     #[test]
     fn a_signup_hook_is_read_with_its_secret_and_shows_neither() {
+        const HOOK_KEY: &str = "fedcba9876543210fedcba9876543210fedcba9876543210";
         let file = format!(
             "{FILE}signup:\n  hook:\n    url: https://verify.example.test/signup\n    secret: {{ env: HOOK_SECRET }}\n    timeoutMs: 750\n"
         );
         let mut pairs = base();
-        pairs.push(("HOOK_SECRET", KEY));
+        pairs.push(("HOOK_SECRET", HOOK_KEY));
         let loaded = load_file_only(&pairs, &file).unwrap();
         assert!(loaded.config.signup.as_ref().unwrap().hook.is_some());
         let settings = loaded.config.signup_hook.as_ref().unwrap();
         let shown = format!("{settings:?} {:?}", loaded.config);
-        assert!(!shown.contains(KEY), "{shown}");
-        assert!(!shown.contains("verify.example.test/signup?"), "{shown}");
+        assert!(!shown.contains(HOOK_KEY), "{shown}");
+        assert!(!format!("{settings:?}").contains("verify.example.test"));
         // without the hook there is none, and the gate is as it was
         let without = load_file_only(&base(), &format!("{FILE}signup: {{}}\n")).unwrap();
         assert!(without.config.signup_hook.is_none());
