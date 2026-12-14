@@ -496,6 +496,12 @@ pub trait Requester {
     fn edge_client(&self) -> Option<&orch_core::EdgeClient> {
         None
     }
+
+    /// The identity provider's subject ([`Principal::subject`]): `None` for a requester that has no token
+    /// (a bare [`UserId`], the proxy). Told to the operator's sign-up hook and to nothing else.
+    fn subject(&self) -> Option<&str> {
+        None
+    }
 }
 
 impl Requester for Principal {
@@ -509,6 +515,10 @@ impl Requester for Principal {
 
     fn edge_client(&self) -> Option<&orch_core::EdgeClient> {
         self.edge_client.as_ref()
+    }
+
+    fn subject(&self) -> Option<&str> {
+        self.subject.as_deref()
     }
 }
 

@@ -232,6 +232,29 @@ fn document(line: impl Into<String>) -> ConfigError {
     ConfigError::Document(vec![line.into()])
 }
 
+/// What `signup.hook` says (issue #295), in the terms of the hook: `None` without it. The rules of the file have
+/// checked the URL, the timeout and the secret's length, so a refusal here is not a path a valid file takes; it is
+/// refused, never ignored. It names no URL and no secret.
+fn signup_hook_settings(
+    valid: &orch_config::Validated,
+) -> Result<Option<orch_signup_hook::HookSettings>, String> {
+    let Some(hook) = valid.config.signup.as_ref().and_then(|s| s.hook.as_ref()) else {
+        return Ok(None);
+    };
+    let secret = valid
+        .secrets
+        .signup_hook_secret
+        .as_ref()
+        .ok_or_else(|| "signup.hook.secret: required".to_owned())?;
+    orch_signup_hook::HookSettings::new(
+        &hook.url,
+        secrecy::SecretString::from(secret.expose().to_owned()),
+        hook.timeout_ms,
+    )
+    .map(Some)
+    .map_err(|e| format!("signup.hook: {e}"))
+}
+
 /// What `account.erase` says (ADR 0098), in the terms of the application: `None` without the section. The
 /// rules of the file have checked the period, the note and the key, so a refusal here is not a path a valid
 /// file takes; it is refused, never ignored. It names no key.
@@ -1661,6 +1684,7 @@ fn project(
         push: crate::push::PushSettings::from_file(valid).map_err(document)?,
         account_erase: account_erase_settings(valid).map_err(document)?,
         signup: valid.config.signup.clone(),
+        signup_hook: signup_hook_settings(valid).map_err(document)?,
         kill_switch: valid.config.kill_switch.clone(),
         limits: valid.config.limits.clone(),
         cloud_agents: crate::cloud_agents::CloudAgentsSettings::from_file(valid)
@@ -2941,6 +2965,27 @@ auth:
             "{merged}"
         );
         assert!(merged.contains("userClaim: preferred_username"), "{merged}");
+    }
+
+    #[test]
+    fn a_signup_hook_is_read_with_its_secret_and_shows_neither() {
+        let file = format!(
+            "{FILE}signup:\n  hook:\n    url: https://verify.example.test/signup\n    secret: {{ env: HOOK_SECRET }}\n    timeoutMs: 750\n"
+        );
+        let mut pairs = base();
+        pairs.push(("HOOK_SECRET", KEY));
+        let loaded = load_file_only(&pairs, &file).unwrap();
+        assert!(loaded.config.signup.as_ref().unwrap().hook.is_some());
+        let settings = loaded.config.signup_hook.as_ref().unwrap();
+        let shown = format!("{settings:?} {:?}", loaded.config);
+        assert!(!shown.contains(KEY), "{shown}");
+        assert!(!shown.contains("verify.example.test/signup?"), "{shown}");
+        // without the hook there is none, and the gate is as it was
+        let without = load_file_only(&base(), &format!("{FILE}signup: {{}}\n")).unwrap();
+        assert!(without.config.signup_hook.is_none());
+        // a bad one stops the load
+        let bad = file.replace("https://", "http://");
+        assert!(load_file_only(&pairs, &bad).is_err());
     }
 
     #[test]
