@@ -41,6 +41,26 @@ pub struct TeamFormedData {
     pub checkpoints: Option<CheckpointRules>,
 }
 
+impl TeamFormedData {
+    /// The `team_formed` of a team a preset starts: the lead, a copy of the members, and the
+    /// settings the writer of the team needs later (the cap, the approval mode, the checkpoint
+    /// rules). A copy, never a reference: deleting the preset changes no conversation.
+    ///
+    /// The settings are always written, so a replay never falls back to the defaults for a team a
+    /// preset formed.
+    pub fn from_preset(preset: &super::TeamPreset) -> Self {
+        let rules = preset.checkpoints();
+        TeamFormedData {
+            lead: preset.lead().clone(),
+            members: preset.ledger_members(),
+            max_handoffs: Some(preset.max_handoffs()),
+            handoff_approval: Some(preset.handoff_approval()),
+            checkpoints: (!rules.after.is_empty() || rules.before_pull_request)
+                .then(|| rules.clone()),
+        }
+    }
+}
+
 /// Data of `team_member_added`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -18,8 +18,9 @@ use orch_api::{
 use orch_app::{
     App, AppError, ApplyOutcome, AttachmentRefusal, Creation, FirstMessage, GateLayer, Inbound,
     NewThread, PartRequest, THREAD_GATE_KEY, THREAD_LOCALE_KEY, THREAD_MENTIONS_KEY,
-    THREAD_MODEL_KEY, THREAD_PARTS_KEY, THREAD_REASONING_KEY, THREAD_TIER_KEY, THREAD_TOOLS_KEY,
-    THREAD_UI_CATALOG_KEY, check_catalog_schemas, locale, mentions, parts, pick, tier,
+    THREAD_MODEL_KEY, THREAD_PARTS_KEY, THREAD_REASONING_KEY, THREAD_TEAM_KEY, THREAD_TIER_KEY,
+    THREAD_TOOLS_KEY, THREAD_UI_CATALOG_KEY, check_catalog_schemas, locale, mentions, parts, pick,
+    tier,
 };
 use orch_core::{
     AccessTier, AgentId, AgentTarget, Event, Input, LocaleHint, Mention, MessagePart, ModelPick,
@@ -218,6 +219,28 @@ fn tools_request(input: &RunAgentInput) -> Result<Vec<String>, Problem> {
         .iter()
         .map(|id| id.as_str().map(str::to_owned).ok_or_else(malformed))
         .collect()
+}
+
+/// The team preset the run starts its thread as a team of, `forwardedProps["vymalo.team"]` (ADR
+/// 0074 decision 13): a preset id, `null` or absent for none. Read on every run, so a value that
+/// is not an id is a **400** every time. It applies only to a run that creates the thread (a
+/// thread's team is fixed when it is formed); on a run that continues one it is ignored with a
+/// warning. Whether the preset is the person's own and its agents ones they may use is decided by
+/// [`App::create_thread_as`] (404, 422).
+fn team_request(input: &RunAgentInput) -> Result<Option<orch_core::TeamPresetId>, Problem> {
+    let Some(value) = input
+        .forwarded_props
+        .as_ref()
+        .and_then(|props| props.get(THREAD_TEAM_KEY))
+        .filter(|value| !value.is_null())
+    else {
+        return Ok(None);
+    };
+    value
+        .as_str()
+        .and_then(|id| orch_core::TeamPresetId::parse(id).ok())
+        .map(Some)
+        .ok_or_else(|| Problem::bad_request(format!("{THREAD_TEAM_KEY} must be a team preset id")))
 }
 
 /// The agents the run's message mentions, `forwardedProps["vymalo.mentions"]` (ADR 0026,
@@ -482,6 +505,7 @@ fn carrying(mut input: Input, catalog: &mut Option<UiCatalogData>) -> Input {
         | Input::TeamTurnEnded { .. }
         | Input::TeamCheckpointAsked { .. }
         | Input::TeamTimed { .. }
+        | Input::TeamTurnBegan { .. }
         | Input::ScheduleFired { .. } => {}
     }
     input
@@ -582,6 +606,7 @@ fn key_of(thread: ThreadId, input: &Input) -> Option<String> {
         | Input::TeamTurnEnded { .. }
         | Input::TeamCheckpointAsked { .. }
         | Input::TeamTimed { .. }
+        | Input::TeamTurnBegan { .. }
         | Input::ScheduleFired { .. } => None,
     }
 }
@@ -963,6 +988,7 @@ async fn attempt<P: Ports>(
                 agent_firing: None,
                 // read from the person's own files above (ADR 0128)
                 parts: std::mem::take(&mut parted),
+                team: team_request(input)?,
             };
             match app
                 .create_thread_as(principal, thread, new, inbound)
@@ -985,6 +1011,9 @@ async fn attempt<P: Ports>(
             }
         }
         Some((_, folded)) => {
+            if team_request(input)?.is_some() {
+                tracing::warn!(%thread, "{THREAD_TEAM_KEY} on a run that continues a thread was ignored: a thread's team is formed when it is created");
+            }
             if !tools.is_empty() {
                 tracing::warn!(%thread, "{THREAD_TOOLS_KEY} on a run that continues a thread was ignored; use PUT /api/threads/{{id}}/tools");
             }

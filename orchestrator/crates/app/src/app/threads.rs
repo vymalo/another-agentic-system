@@ -2,8 +2,9 @@
 //! read of the log.
 
 use orch_core::{
-    AgentId, DescriptionSource, GatePolicy, Input, Job, ModelPick, ThreadId, ThreadRecord,
-    TitleSource, check_description, check_title, start_thread, transition,
+    Actor, AgentId, Command, DescriptionSource, EventBody, EventDraft, GatePolicy, Input, Job,
+    ModelPick, ThreadId, ThreadRecord, TitleSource, check_description, check_title, start_thread,
+    transition,
 };
 use orch_ports::{
     Admission, Arrangement, Clock, CommitOutcome, IdGen, NewThreadRecord, Ports, StoreError,
@@ -61,6 +62,12 @@ impl<P: Ports> App<P> {
         // A new thread is created under the canonical id, whatever name the caller used for the
         // agent (ADR 0049); so is each agent it mentions.
         let mut req = req;
+        // A thread that starts as a team is addressed to its lead: the lead's target replaces the
+        // one the request named, before anything below reads it. The preset is the person's own.
+        let team = match inbound.team.take() {
+            Some(preset) => Some(self.team_to_form(who, &preset, &mut req.target).await?),
+            None => None,
+        };
         req.target.agent_id = self.agents.canonical(&req.target.agent_id);
         inbound.mentions = self.canonical_mentions(std::mem::take(&mut inbound.mentions));
         validate_text(&req.text)?;
@@ -154,6 +161,14 @@ impl<P: Ports> App<P> {
             },
         };
         let (mut next, mut cmds) = start_thread(gate, &first)?;
+        // The team exists in the commit of its first message, so the dispatcher, which reads the
+        // log when it takes the message, never sees a team's message as a thread of one agent.
+        if let Some(formed) = team {
+            cmds.push(Command::Append(EventDraft {
+                actor: Actor::system(),
+                body: EventBody::TeamFormed(formed),
+            }));
+        }
         // the route is recorded with the thread: where every message of it is sent from now on
         next.job.route = route;
         // The servers are attached in the commit that holds the first message, after it, so that

@@ -321,6 +321,7 @@ impl<P: Ports> App<P> {
             | Input::TeamTurnEnded { .. }
             | Input::TeamCheckpointAsked { .. }
             | Input::TeamTimed { .. }
+            | Input::TeamTurnBegan { .. }
             // What an agent said of its sessions is the dispatcher's to apply (ADR 0072)
             | Input::ChildSession { .. }
             | Input::ChildSessionSaid(_)

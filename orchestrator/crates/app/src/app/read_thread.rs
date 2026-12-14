@@ -70,12 +70,11 @@ impl<P: Ports> App<P> {
     /// The team of `thread` has a member run by `agent`.
     async fn team_member_of(&self, thread: ThreadId, agent: &AgentId) -> Result<(), AppError> {
         let log = self.team_log(thread, false).await?;
-        let ledger =
-            TeamLedger::replay_for_writing(&log, orch_core::DEFAULT_APPROVAL_EXPIRY_SECONDS)
-                .map_err(|e| match e {
-                    TeamRefusal::NotFormed => AppError::arrangement("not_team_thread"),
-                    other => AppError::internal(format!("a team's log does not replay: {other}")),
-                })?;
+        let ledger = TeamLedger::replay_for_writing(&log, self.cfg.teams.approval_expiry_seconds)
+            .map_err(|e| match e {
+            TeamRefusal::NotFormed => AppError::arrangement("not_team_thread"),
+            other => AppError::internal(format!("a team's log does not replay: {other}")),
+        })?;
         if ledger.members().iter().any(|m| &m.agent == agent) {
             Ok(())
         } else {

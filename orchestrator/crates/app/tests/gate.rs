@@ -96,6 +96,7 @@ async fn delegated_texts(w: &World, id: ThreadId) -> Vec<String> {
             | OutboxPayload::Suggestions { .. }
             | OutboxPayload::Ask { .. }
             | OutboxPayload::Observe { .. }
+            | OutboxPayload::TeamTurn { .. }
             | OutboxPayload::Steer { .. }
             | OutboxPayload::SessionStart { .. }
             | OutboxPayload::SessionClose { .. }

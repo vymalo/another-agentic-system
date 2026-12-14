@@ -24,6 +24,7 @@ use orch_core::{
 };
 use orch_ports::{InboxLease, Ports, ThreadStore};
 
+use super::team_turns::Settle;
 use super::{App, ApplyOutcome};
 use crate::{AppError, Requester};
 
@@ -89,7 +90,7 @@ impl<P: Ports> App<P> {
             // A person's message ends a hand-off that waits (decision 4); the replay folds each
             // `user_message` so, and says `no_pending_handoff` for it.
             let ledger =
-                TeamLedger::replay_for_writing(&log, orch_core::DEFAULT_APPROVAL_EXPIRY_SECONDS)
+                TeamLedger::replay_for_writing(&log, self.cfg.teams.approval_expiry_seconds)
                     .map_err(|e| match e {
                         TeamRefusal::NotFormed => AppError::arrangement("not_team_thread"),
                         other => {
@@ -139,6 +140,18 @@ impl<P: Ports> App<P> {
                 capped,
                 "a person answered a team's hand-off"
             );
+            // a hand-off that went nowhere gives the floor back: the thread is settled, with a note
+            // (the owner's decision of 2026-12-13); one that went on starts turns, and nothing is
+            // settled while they run
+            let how = match (&decision, capped) {
+                (_, true) => Some(Settle::Capped),
+                (HandoffDecision::Stop, false) => Some(Settle::Stopped),
+                _ => None,
+            };
+            if let Some(how) = how {
+                self.settle_after(thread, how, format!("hand-off:{proposal}"))
+                    .await;
+            }
             return Ok(HandoffAnswered {
                 proposal,
                 decision,
@@ -183,7 +196,7 @@ impl<P: Ports> App<P> {
             let log = self.team_log(thread, true).await?;
             let due = match TeamLedger::replay_for_writing(
                 &log,
-                orch_core::DEFAULT_APPROVAL_EXPIRY_SECONDS,
+                self.cfg.teams.approval_expiry_seconds,
             ) {
                 Ok(ledger) => ledger
                     .due_and_route(timer)
@@ -225,6 +238,11 @@ impl<P: Ports> App<P> {
                 repeat = matches!(outcome, super::ApplyOutcome::Duplicate),
                 "a timer decided a team's hand-off"
             );
+            // an expiry gives the floor back to the person: the thread is settled, with a note
+            if how == "expired" {
+                self.settle_after(thread, Settle::Expired, format!("hand-off:{proposal}"))
+                    .await;
+            }
             return Ok(outcome);
         }
         Err(AppError::Contended)

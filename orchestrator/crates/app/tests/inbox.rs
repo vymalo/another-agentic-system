@@ -1235,6 +1235,31 @@ impl orch_ports::TeamPresetStore for RacyStore {
     }
 }
 
+/// The members' bindings of a [`ThreadStore`] are the store's own (ADR 0074): this one delegates to
+/// its inner store's.
+impl orch_ports::TeamBindingStore for RacyStore {
+    delegate! {
+        bind_member(
+            thread: ThreadId,
+            member: &orch_core::MemberName,
+            agent: &orch_core::AgentId,
+            at: Timestamp
+        ) -> Result<orch_ports::MemberBinding, StoreError>;
+        get_member_binding(thread: ThreadId, member: &orch_core::MemberName)
+            -> Result<Option<orch_ports::MemberBinding>, StoreError>;
+        list_member_bindings(thread: ThreadId)
+            -> Result<Vec<orch_ports::MemberBinding>, StoreError>;
+        update_member_binding(
+            thread: ThreadId,
+            member: &orch_core::MemberName,
+            update: &orch_ports::BindingUpdate,
+            at: Timestamp
+        ) -> Result<orch_ports::MemberBinding, StoreError>;
+        unbind_member(thread: ThreadId, member: &orch_core::MemberName)
+            -> Result<bool, StoreError>;
+    }
+}
+
 /// The notifications of a [`ThreadStore`] are the store's own (ADR 0077): this one delegates to its
 /// inner store's.
 impl orch_ports::NotificationStore for RacyStore {

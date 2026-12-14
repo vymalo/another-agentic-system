@@ -312,6 +312,14 @@ impl<P: Ports> App<P> {
                         tier_cap,
                     },
                 }),
+                // The turn of a member the log says was routed (ADR 0074): an outbox row in the
+                // commit of the `turn_started` or `fan_in` that routed it, so the event cannot be
+                // had without the turn that runs it, or the turn without the event. The row names
+                // the member only; what it is told is read from the log when the turn runs.
+                Command::StartTeamTurn { member } => outbox.push(NewOutbox {
+                    id: orch_ports::OutboxId(self.ports.ids().new_id()),
+                    payload: OutboxPayload::TeamTurn { member },
+                }),
                 // The request is an outbox row in this commit, so it cannot be lost or made
                 // twice; the dispatcher asks the verifier and feeds the verdict back.
                 Command::RequestVerification {

@@ -164,7 +164,7 @@ struct Asking {
 
 /// What the asked agent has said so far. Read, never applied to the thread.
 #[derive(Default)]
-struct Answer {
+pub(super) struct Answer {
     /// The words of the status that ended the turn: the answer of a completed task, the question
     /// of one that waits, the reason of one that failed.
     ending: Option<String>,
@@ -184,7 +184,7 @@ struct Answer {
 }
 
 impl Answer {
-    fn note(&mut self, env: &AgentEnvelope) {
+    pub(super) fn note(&mut self, env: &AgentEnvelope) {
         if env.revision.is_some() {
             self.revision.clone_from(&env.revision);
         }
@@ -290,7 +290,7 @@ impl Answer {
 
     /// What the agent answered: the words it stated as its answer, else those of the status that
     /// ended its turn, else its last message, else the text of what it handed back.
-    fn text(&self) -> Option<String> {
+    pub(super) fn text(&self) -> Option<String> {
         self.stated
             .clone()
             .or_else(|| self.ending.clone())

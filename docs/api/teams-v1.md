@@ -111,6 +111,10 @@ A decision that sends the hand-off on also starts the members' turns ([Routing](
 
 Writing, timing and routing a hand-off have their own page: [Hand-offs of a team](team-handoffs-v1.md).
 
+## Running the turns
+
+Forming a team and the rows that run a member's turn have their own page. So do a member's tools, settling the thread and `teams.approvalExpiry`: [Running a team's turns](team-dispatch-v1.md).
+
 ## Checkpoints
 
 A member, or the preset's rule "pause after", can stop the team for the person. The `checkpoint` tool, the procedure `decideCheckpoint(threadId, checkpoint, body)` and the order of the checks have their own page: [Checkpoints of a team](team-checkpoints-v1.md).

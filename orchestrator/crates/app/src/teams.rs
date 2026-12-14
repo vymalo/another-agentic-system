@@ -166,6 +166,32 @@ impl<P: Ports> App<P> {
         Ok(())
     }
 
+    /// The team a new thread starts as, from the preset `id` of the person's own: the lead's target
+    /// replaces `target`, and the `team_formed` the first commit holds is returned, a copy of the
+    /// preset (a later change or delete of the preset changes no conversation).
+    ///
+    /// # Errors
+    /// [`TeamPresetRefusal::NotFound`] for a preset that is not the person's,
+    /// [`TeamPresetRefusal::AgentRefused`] for a member's agent they may not use now (a preset
+    /// outlives the roles it was saved under), and the store's.
+    pub(crate) async fn team_to_form(
+        &self,
+        who: &impl Requester,
+        id: &TeamPresetId,
+        target: &mut orch_core::AgentTarget,
+    ) -> Result<orch_core::TeamFormedData, AppError> {
+        let stored = self.get_team_preset(who, id).await?;
+        let preset = stored.preset();
+        self.check_member_agents(who, preset).await?;
+        let lead = preset
+            .member(preset.lead().as_str())
+            .ok_or_else(|| AppError::internal("a team preset's lead is not one of its members"))?;
+        let mut lead_target = lead.target().clone();
+        lead_target.agent_id = self.canonical_agent(&lead_target.agent_id);
+        *target = lead_target;
+        Ok(orch_core::TeamFormedData::from_preset(preset))
+    }
+
     /// Saves a preset of the person's own.
     ///
     /// # Errors
