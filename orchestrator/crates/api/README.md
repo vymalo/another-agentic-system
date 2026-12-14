@@ -152,4 +152,4 @@ The handlers pass no tier stamp yet (the `Principal` carries none), so a deploym
 
 ## Answer reports
 
-`src/answer_reports.rs` holds the handler behind `reportAnswer` (`POST /api/answer-reports`). It answers 201 `{id}` with `thread.read`, and 404 for a cloud thread that is not the caller's. It answers 422 for a note over 500 characters, a missing or oversized text, an unknown `home` or `kind`, or a thread id that does not match the home. `/metrics` adds `answer_reports_total{home,kind}`. [The page](../../../docs/api/answer-reports.md).
+`src/answer_reports.rs` holds the handler behind `reportAnswer` (`POST /api/answer-reports`). It answers 201 `{id}` with `thread.read`, and 404 for a cloud thread that is not the caller's. It answers 422 for a note over 500 characters or a missing or oversized text. It also answers 422 for an unknown `home` or `kind`, and for a thread id that does not match the home. `/metrics` adds `answer_reports_total{home,kind}`. [The page](../../../docs/api/answer-reports.md).
