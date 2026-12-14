@@ -661,6 +661,27 @@
       ],
       "type": "object"
     },
+    "CloudAgentSkills": {
+      "additionalProperties": false,
+      "description": "The sizes of a Kombi's skills. The size of one skill is an open question of ADR 0131 (amendment 14): the default is the recommended 256 KiB, and a deployment may change it.",
+      "properties": {
+        "maxSkillBytes": {
+          "description": "The most bytes of one skill, its description, text and files together: 1 KiB to 16 MiB. Absent: 262144 (256 KiB).",
+          "format": "uint32",
+          "maximum": 16777216,
+          "minimum": 1024,
+          "type": "integer"
+        },
+        "maxTotalBytes": {
+          "description": "The most bytes of all the skills of one cloud agent: 1 KiB to 64 MiB, not less than `maxSkillBytes`. Absent: 8388608 (8 MiB).",
+          "format": "uint32",
+          "maximum": 67108864,
+          "minimum": 1024,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "CloudAgents": {
       "additionalProperties": false,
       "description": "A person's own cloud agents (ADR 0131). **Off unless the section is present.**",
@@ -685,6 +706,10 @@
           "maxItems": 32,
           "minItems": 1,
           "type": "array"
+        },
+        "skills": {
+          "$ref": "#/$defs/CloudAgentSkills",
+          "description": "The sizes of a Kombi's skills (ADR 0131, amendment 14). **Absent: the code's defaults**, 256 KiB for one skill and 8 MiB for all the skills of one cloud agent. The count, 1000, is not set here."
         },
         "toolServers": {
           "description": "The ids of the `toolServers` a form may name, at most 64. Absent: none.",

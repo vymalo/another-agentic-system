@@ -609,3 +609,86 @@ async fn an_update_replaces_the_form_of_the_same_agent_and_never_another_owners(
         .unwrap_err();
     assert!(matches!(err, CloudAgentsError::NotFound), "{err:?}");
 }
+
+fn skill(name: &str, text: &str) -> orch_core::CloudAgentSkill {
+    orch_core::CloudAgentSkill {
+        name: name.to_owned(),
+        description: format!("Use for {name}."),
+        text: text.to_owned(),
+        files: std::collections::BTreeMap::new(),
+    }
+}
+
+#[tokio::test]
+async fn a_create_writes_each_skill_to_the_agents_folder_as_skill_md() {
+    let (p, platform) = rig();
+    let mut f = form("One");
+    let mut with_files = skill("trip-planner", "# Steps\n\nAsk where.\n");
+    with_files
+        .files
+        .insert("references/cities.md".into(), "Paris\n".into());
+    f.skills = vec![with_files, skill("budget", "Add it up.\n")];
+    p.create(&owner(1), &account(1), &id(1, "aaaaaa"), &f, None)
+        .await
+        .unwrap();
+    let sent = platform.bodies.with(|b| b[0].clone());
+    let files = sent["agent"]["files"].as_object().unwrap();
+    assert_eq!(
+        files["skills/trip-planner/SKILL.md"],
+        "---\nname: trip-planner\ndescription: \"Use for trip-planner.\"\n---\n\n# Steps\n\nAsk where.\n"
+    );
+    assert_eq!(files["skills/trip-planner/references/cities.md"], "Paris\n");
+    assert_eq!(
+        files["skills/budget/SKILL.md"],
+        "---\nname: budget\ndescription: \"Use for budget.\"\n---\n\nAdd it up.\n"
+    );
+    // the deployment's own files and the instructions stay
+    assert_eq!(files["instructions.md"], "You help.\n");
+    assert_eq!(files["skills/base.md"], "Be brief.\n");
+    // and a skill grants no tool: the tags are the form's tool servers alone
+    assert_eq!(sent["tags"], json!(["tool-websearch"]));
+    assert!(!files.keys().any(|k| k.contains("tools")));
+}
+
+#[tokio::test]
+async fn an_update_replaces_the_skills_and_one_removed_is_gone_from_the_folder() {
+    let (p, platform) = rig();
+    let mut f = form("One");
+    f.skills = vec![skill("a", "A.\n"), skill("b", "B.\n")];
+    p.create(&owner(1), &account(1), &id(1, "aaaaaa"), &f, None)
+        .await
+        .unwrap();
+    f.skills = vec![skill("b", "B changed.\n")];
+    p.update(&owner(1), &account(1), &id(1, "aaaaaa"), &f)
+        .await
+        .unwrap();
+    let sent = platform.bodies.with(|b| b.last().unwrap().clone());
+    let files = sent["agent"]["files"].as_object().unwrap();
+    assert!(!files.contains_key("skills/a/SKILL.md"));
+    assert!(
+        files["skills/b/SKILL.md"]
+            .as_str()
+            .unwrap()
+            .ends_with("B changed.\n")
+    );
+}
+
+#[tokio::test]
+async fn a_skill_that_would_write_outside_its_folder_is_invalid() {
+    let (p, platform) = rig();
+    let mut bad_name = form("One");
+    bad_name.skills = vec![skill("../x", "t")];
+    let mut bad_path = form("One");
+    let mut s = skill("a", "t");
+    s.files
+        .insert("references/../../instructions.md".into(), "x".into());
+    bad_path.skills = vec![s];
+    for f in [bad_name, bad_path] {
+        let err = p
+            .create(&owner(1), &account(1), &id(1, "aaaaaa"), &f, None)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, CloudAgentsError::Invalid), "{err:?}");
+    }
+    assert!(platform.bodies.with(|b| b.is_empty()));
+}

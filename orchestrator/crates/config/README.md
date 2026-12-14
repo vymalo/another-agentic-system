@@ -87,6 +87,8 @@ fragment) are `orch-api`'s, which the binary runs at start.
 
 ## The `cloudAgents` section
 
+`cloudAgents.skills.maxSkillBytes` and `maxTotalBytes` set the sizes of a cloud agent's skills (default 256 KiB and 8 MiB; ADR 0131, amendment 14). `tests/cloud_agents.rs` pins the bounds.
+
 A person's own cloud agents (ADR 0131), off when absent. It needs `provisioner`. Its optional `limit` sets a limit by the tier
 the edge stamps, and needs an edge `auth.mode`. **No limit when `limit` is absent**: `tests/cloud_agents.rs` pins it. The
 Every form carries `idleTimeout` (ADR 0132): `^[1-9][0-9]*[smh]$`, from `1m` to `24h`. A missing or out-of-range one is a config error (exit 78) naming `cloudAgents.forms.<kind>.idleTimeout`. `tests/cloud_agents.rs` pins the bounds. The

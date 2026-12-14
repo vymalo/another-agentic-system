@@ -97,7 +97,7 @@ folder agents named `k-<owner>-<suffix>`, through the same owner routes. `AgentK
   * The body starts from the deployment's `with_form(AgentKind::Folder, ..)`, the `cloudAgents.forms.folder` defaults.
   * The person's parts are merged in: `name`, `owner`, `account`, `suspend: false`, `title` and `description`.
   * `model` is the form's model id, looked up in `with_cloud_agent_models` for the platform's endpoint and alias.
-  * `tags` holds one `tool-<id>` per tool server, which a list reads back; `agent.files["instructions.md"]` holds the
+  * `tags` holds one `tool-<id>` per tool server, which a list reads back; `agent.files["skills/<name>/SKILL.md"]` holds each of the person's skills (a frontmatter of the name and the description, then the text) with the skill's own files beside it, and never a tag or a tool; a skill name or path that is not plain, or a path the deployment's form already holds, is `Invalid`. `agent.files["instructions.md"]` holds the
     instructions.
   * **The adapter never sends `audience`**, even when the deployment's defaults carry one. The platform then lists the
     agent to administrators alone. A person sees their own agents through the orchestrator.

@@ -148,14 +148,14 @@ Erasing a person's own account. Only counts are kept, without a name, for a set 
 
 ## Cloud agents
 
-A person's own cloud agents. Off unless the deployment sets `cloudAgents`. Schema: [`chat/cloud_agents.cstack`](../../orchestrator/schema/chat/cloud_agents.cstack).
+A person's own cloud agents. Off unless the deployment sets `cloudAgents`. A form carries up to 1000 skills, each a `name`, a `description` and a `text`; the offer says the limits, and [the configuration page](config/cloud-agents.md) says the rules. Schema: [`chat/cloud_agents.cstack`](../../orchestrator/schema/chat/cloud_agents.cstack).
 
 | Procedure | Kind | What it does | Arguments | Result |
 |---|---|---|---|---|
-| `listMyCloudAgents` | query | Lists the person's cloud agents. | none | `CloudAgent[]` |
-| `getCloudAgentOffer` | query | Says what a cloud agent's form may name. | none | `CloudAgentOffer` |
-| `createCloudAgent` | mutation | Makes a cloud agent; it starts at once. | `body`: `CloudAgentForm` | `CloudAgent` |
-| `updateCloudAgent` | mutation | Changes a cloud agent; it keeps its id. | `id`: `String`, `body`: `CloudAgentForm` | `CloudAgent` |
+| `listMyCloudAgents` | query | Lists the person's cloud agents, each with its skills and their text. | none | `CloudAgent[]` |
+| `getCloudAgentOffer` | query | Says what a cloud agent's form may name, and the limits of its skills. | none | `CloudAgentOffer` |
+| `createCloudAgent` | mutation | Makes a cloud agent with its skills; it starts at once. | `body`: `CloudAgentForm` | `CloudAgent` |
+| `updateCloudAgent` | mutation | Changes a cloud agent and replaces its skills; it keeps its id. | `id`: `String`, `body`: `CloudAgentForm` | `CloudAgent` |
 | `deleteCloudAgent` | mutation | Deletes a cloud agent. | `id`: `String` | `NoContent` (`{}`) |
 
 ## Schedules
