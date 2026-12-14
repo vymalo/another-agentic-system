@@ -1178,11 +1178,6 @@ mod tests {
                 404,
                 "limits_disabled",
             ),
-            (
-                AppError::Limits(orch_app::LimitsRefusal::Unavailable),
-                503,
-                "limits_unavailable",
-            ),
             (AppError::NotShared, 409, "not_shared"),
             (AppError::FileErased, 410, "file_erased"),
             (
@@ -1203,6 +1198,12 @@ mod tests {
             );
             assert_eq!(retry, None);
         }
+        // a store of profile assignments that cannot answer is 503 and asks the client to retry
+        let (problem, retry) = problem_for(&AppError::Limits(orch_app::LimitsRefusal::Unavailable));
+        assert_eq!(
+            (problem.status, problem.code.as_deref(), retry),
+            (503, Some("limits_unavailable"), Some(5))
+        );
         // the cap is named, a secret never is
         let (problem, _) = problem_for(&AppError::OverCap {
             cap: SharingMode::Internal,
