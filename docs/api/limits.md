@@ -84,7 +84,7 @@ Each resource sits behind a meter that reads one kind of use and knows no other.
 
 A thread and a file have no window and no moment when room frees: they fall only when the person erases something. `Retry-After` on these two is a fixed 60 seconds.
 
-Two things the meters do not count. The files an agent hands over (artifacts) belong to a thread, not to a person's upload, and are not counted. A fork copies the files its messages name: the copy counts, but a fork is never refused for it. The same upload twice is one file and adds nothing. Two requests at once may both pass a `threads` or `fileStorage` rule by one item, because these two are read before the write and not admitted inside it.
+Two things the meters do not count. The files an agent hands over (artifacts) belong to a thread, not to a person's upload, and are not counted. A fork copies the files its messages name: the copy counts, but a fork is never refused for it. The same upload twice is one file and adds nothing. Two requests at once may both pass a `threads` or `fileStorage` rule by one item. These two are read before the write, not admitted inside it.
 
 Sandbox CPU and sandbox memory are later meters and are not built: they wait for the run pod to report its size class.
 
