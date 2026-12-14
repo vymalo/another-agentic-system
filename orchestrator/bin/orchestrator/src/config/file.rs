@@ -1662,6 +1662,7 @@ fn project(
         account_erase: account_erase_settings(valid).map_err(document)?,
         signup: valid.config.signup.clone(),
         kill_switch: valid.config.kill_switch.clone(),
+        limits: valid.config.limits.clone(),
         cloud_agents: crate::cloud_agents::CloudAgentsSettings::from_file(valid)
             .map_err(document)?,
         provisioner: crate::provisioner::ProvisionerSettings::from_file(valid),

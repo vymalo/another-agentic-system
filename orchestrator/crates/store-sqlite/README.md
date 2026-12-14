@@ -161,3 +161,5 @@ These sections of it are not on this page:
 Migration `0023_cloud_agents` adds the table `cloud_agents`, the SQLite form of Postgres `0060`, and `SqliteStore` implements `CloudAgentStore` over it (`src/cloud_agents.rs`, ADR 0131). The person's lock is a mutex of this process, because the lock file lets one process write the file. The tests are `tests/cloud_agents.rs`, on the testkit.
 
 Migration `0026_person_blocks` adds the table `person_blocks`, and `SqliteStore` implements `PersonBlocks` over it (`src/blocks.rs`, issue #295), the SQLite form of the Postgres store. `tests/blocks.rs` runs `blocks_conformance!`.
+
+Migration `0028_person_profiles` adds the table `person_profiles`, and `SqliteStore` implements `ProfileAssignments` over it (`src/profiles.rs`, issue #282). `tests/profiles.rs` runs `profiles_conformance!`.

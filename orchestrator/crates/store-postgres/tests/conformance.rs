@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use orch_store_postgres::sql::query;
 use orch_store_postgres::{
-    PgAccountLinks, PgApiKeys, PgPendingAuthorizations, PgPersonBlocks, PgSignupInvites, PgStore,
-    PgUserToolServers, PgWakeup,
+    PgAccountLinks, PgApiKeys, PgPendingAuthorizations, PgPersonBlocks, PgProfileAssignments,
+    PgSignupInvites, PgStore, PgUserToolServers, PgWakeup,
 };
 use support::TestDb;
 
@@ -132,3 +132,12 @@ async fn make_person_blocks() -> Option<PgPersonBlocks> {
 }
 
 orch_ports::blocks_conformance!(make_person_blocks);
+
+/// The profile assignments of the `limits` section: the table is created by the store's migrations, the adapter
+/// shares the store's pool.
+async fn make_person_profiles() -> Option<PgProfileAssignments> {
+    let store = TestDb::new().await?.store().await;
+    Some(PgProfileAssignments::from_pool(store.pool().clone()))
+}
+
+orch_ports::profiles_conformance!(make_person_profiles);

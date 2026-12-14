@@ -262,10 +262,10 @@ impl<P: Ports> App<P> {
         )?;
         let now = self.ports.clock().now();
         // The first message of a fork is a message (an edit replaces one and appends a user
-        // message): over the person's role's `messages_per_minute` it is refused before anything
+        // message): over a `messages` rule of the person it is refused before anything
         // is written (ADR 0081, decision 4).
         if has_message {
-            self.check_message_limit(&access, now).await?;
+            self.check_message_limit(&access, user).await?;
         }
         // the fork's own agent (the forker's, a parent's recorded route is its owner's): recorded
         // with the fork, which has a binding of its own and no context at either agent yet

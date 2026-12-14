@@ -21,7 +21,8 @@ use crate::tree::child;
 use crate::types::{
     AccountErase, ArtifactDownloads, ArtifactStoreKind, Artifacts, Auth, AuthMode, AuthPermission,
     AuthScope, AuthScopes, CloudAgentKindName, CloudAgents, Config, Database, Environment,
-    INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, Links, LogFormat, MAX_ACCOUNT_KEEP_DAYS,
+    INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, LimitAppliesTo, LimitOnExceed, LimitResource,
+    LimitRule, LimitWindow, Limits, Links, LogFormat, MAX_ACCOUNT_KEEP_DAYS,
     MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS, MAX_PERSON_ASSERTION_TTL_SECS,
     MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS, MAX_SIGNUP_INVITE_DAYS, MAX_UPLOAD_BYTES_LIMIT,
     MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS, MIN_PERSON_ASSERTION_TTL_SECS,
@@ -792,6 +793,9 @@ impl Checker<'_> {
         }
         if let Some(signup) = &cfg.signup {
             self.signup(cfg, signup);
+        }
+        if let Some(limits) = &cfg.limits {
+            self.limits(cfg, limits);
         }
 
         // sharing (ADR 0040): a key that does nothing is an error, as ADR 0034 asks
@@ -3229,6 +3233,178 @@ impl Checker<'_> {
         }
     }
 
+    /// `limits` (issue #282): every rule fits its resource (window, `onExceed`, `waitSecs`), names a role, group
+    /// or person that exists, and is written once; the profiles hold rules for nobody in particular; names and
+    /// sizes are bounded.
+    fn limits(&mut self, cfg: &Config, limits: &Limits) {
+        const MAX_RULES: usize = 200;
+        const MAX_NAMED: usize = 50;
+        const MAX_MEMBERS: usize = 1000;
+        let name_ok = |name: &str| {
+            (1..=64).contains(&name.len())
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+        };
+        let person_ok = |key: &str| {
+            let chars = key.trim().chars().count();
+            (1..=254).contains(&chars) && !key.chars().any(char::is_control)
+        };
+        let roles: Vec<&str> = match &cfg.auth.roles {
+            None => vec!["user", "admin"],
+            Some(roles) => roles.keys().map(String::as_str).collect(),
+        };
+        if limits.groups.len() > MAX_NAMED {
+            self.invalid("limits.groups", format!("at most {MAX_NAMED} groups"));
+        }
+        for (name, members) in &limits.groups {
+            let at = child("limits.groups", name);
+            if !name_ok(name) {
+                self.invalid(&at, NAME_RULE);
+            }
+            if members.len() > MAX_MEMBERS {
+                self.invalid(&at, format!("at most {MAX_MEMBERS} people"));
+            }
+            let mut seen = std::collections::BTreeSet::new();
+            for (i, key) in members.iter().enumerate() {
+                if !person_ok(key) {
+                    self.invalid(
+                        format!("{at}[{i}]"),
+                        "a person's key is 1 to 254 characters, with no control character",
+                    );
+                } else if !seen.insert(key.trim().to_lowercase()) {
+                    self.invalid(
+                        format!("{at}[{i}]"),
+                        "a person is listed twice in the group",
+                    );
+                }
+            }
+        }
+        if limits.profiles.len() > MAX_NAMED {
+            self.invalid("limits.profiles", format!("at most {MAX_NAMED} profiles"));
+        }
+        for (name, rules) in &limits.profiles {
+            let at = child("limits.profiles", name);
+            if !name_ok(name) {
+                self.invalid(&at, NAME_RULE);
+            }
+            if rules.len() > MAX_RULES {
+                self.invalid(&at, format!("at most {MAX_RULES} rules"));
+            }
+            let mut seen = std::collections::BTreeSet::new();
+            for (i, rule) in rules.iter().enumerate() {
+                let key = format!("{at}[{i}]");
+                if rule.applies_to.is_some() {
+                    self.invalid(
+                        format!("{key}.appliesTo"),
+                        "not allowed in a profile: the person assigned the profile is the target",
+                    );
+                }
+                self.limit_rule(&key, rule);
+                if !seen.insert((format!("{:?}", rule.resource), format!("{:?}", rule.window))) {
+                    self.invalid(
+                        &key,
+                        "a second rule for this resource and window in the profile",
+                    );
+                }
+            }
+        }
+        if limits.rules.len() > MAX_RULES {
+            self.invalid("limits.rules", format!("at most {MAX_RULES} rules"));
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for (i, rule) in limits.rules.iter().enumerate() {
+            let key = format!("limits.rules[{i}]");
+            match &rule.applies_to {
+                Some(LimitAppliesTo::Role(role)) if !roles.contains(&role.as_str()) => {
+                    self.invalid(
+                        format!("{key}.appliesTo.role"),
+                        format!("not one of the roles ({})", roles.join(", ")),
+                    );
+                }
+                Some(LimitAppliesTo::Group(group)) if !limits.groups.contains_key(group) => {
+                    self.invalid(format!("{key}.appliesTo.group"), "not one of limits.groups");
+                }
+                Some(LimitAppliesTo::Person(person)) if !person_ok(person) => {
+                    self.invalid(
+                        format!("{key}.appliesTo.person"),
+                        "a person's key is 1 to 254 characters, with no control character",
+                    );
+                }
+                _ => {}
+            }
+            self.limit_rule(&key, rule);
+            let target = match &rule.applies_to {
+                None => String::new(),
+                Some(LimitAppliesTo::Person(p)) => format!("person:{}", p.trim().to_lowercase()),
+                Some(other) => format!("{other:?}"),
+            };
+            if !seen.insert((
+                target,
+                format!("{:?}", rule.resource),
+                format!("{:?}", rule.window),
+            )) {
+                self.invalid(
+                    &key,
+                    "a second rule for this target, resource and window: write one, or give them \
+                     different windows",
+                );
+            }
+        }
+    }
+
+    /// One rule of `limits`: the window, the `onExceed` and the `waitSecs` fit the resource.
+    fn limit_rule(&mut self, key: &str, rule: &LimitRule) {
+        let windows: &[LimitWindow] = match rule.resource {
+            LimitResource::RunsAtOnce => &[],
+            LimitResource::Messages => &[LimitWindow::Minute, LimitWindow::Hour, LimitWindow::Day],
+            LimitResource::Tokens => &[LimitWindow::Month],
+        };
+        match (windows, rule.window) {
+            ([], Some(_)) => self.invalid(
+                format!("{key}.window"),
+                "runsAtOnce has no window: it counts the jobs not finished now",
+            ),
+            (allowed, None) if !allowed.is_empty() => self.invalid(
+                format!("{key}.window"),
+                "this resource needs a window: messages takes minute, hour or day; tokens takes month",
+            ),
+            (allowed, Some(window)) if !allowed.is_empty() && !allowed.contains(&window) => {
+                self.invalid(
+                    format!("{key}.window"),
+                    "messages takes minute, hour or day; tokens takes month",
+                );
+            }
+            _ => {}
+        }
+        if rule.max == 0 {
+            self.invalid(format!("{key}.max"), "at least 1");
+        }
+        let on_exceed = rule.on_exceed.unwrap_or(LimitOnExceed::Refuse);
+        let allowed: &[LimitOnExceed] = match rule.resource {
+            LimitResource::RunsAtOnce => &[LimitOnExceed::Refuse, LimitOnExceed::Queue],
+            LimitResource::Messages | LimitResource::Tokens => {
+                &[LimitOnExceed::Refuse, LimitOnExceed::Pause]
+            }
+        };
+        if !allowed.contains(&on_exceed) {
+            self.invalid(
+                format!("{key}.onExceed"),
+                "runsAtOnce takes refuse or queue; messages and tokens take refuse or pause",
+            );
+        }
+        match (on_exceed, rule.wait_secs) {
+            (LimitOnExceed::Queue, Some(0)) => {
+                self.invalid(format!("{key}.waitSecs"), "at least 1")
+            }
+            (LimitOnExceed::Queue, _) | (_, None) => {}
+            (_, Some(_)) => self.invalid(
+                format!("{key}.waitSecs"),
+                "only with onExceed: queue: it would silently do nothing",
+            ),
+        }
+    }
+
     fn account_erase(&mut self, erase: &AccountErase) {
         if !(1..=MAX_ACCOUNT_KEEP_DAYS).contains(&erase.keep_days) {
             self.invalid(
@@ -3917,6 +4093,8 @@ fn is_slug(name: &str) -> bool {
 /// Whether every person's id is the identity provider's `sub` (ADR 0108): a mode that reads tokens
 /// only, and `auth.jwt.userClaim: sub`. A mode that also reads the identity header gives some
 /// people an e-mail for an id. What the meter and a `provisioner` section are held to.
+const NAME_RULE: &str = "a name is 1 to 64 characters: lower-case letters, digits, `-` and `_`";
+
 fn reads_sub(auth: &Auth) -> bool {
     !auth.mode.reads_header()
         && (auth.mode == AuthMode::Edge

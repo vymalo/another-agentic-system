@@ -9,6 +9,7 @@ mod boot;
 mod cloud_agents;
 mod config;
 mod credentials;
+mod limits;
 mod links;
 mod local;
 mod logging;

@@ -397,7 +397,8 @@ impl<P: Ports> App<P> {
         input: Input,
         key: Option<String>,
     ) -> Result<ApplyOutcome, AppError> {
-        let admission = self.access(who).admission();
+        let access = self.access(who);
+        let admission = Box::pin(self.runs_limit(&access, who.user())).await?;
         let claim = Claim {
             detach_own_tools: !self.may_add_own(who),
             admit: admission.map(|a| Admit {
@@ -663,7 +664,7 @@ impl<P: Ports> App<P> {
                                     limit: "runs_at_once",
                                     in_use: running,
                                     max: admit.limit,
-                                    retry_after: admit.wait,
+                                    retry_after: super::limits::retry_of(admit.wait),
                                 });
                             }
                             tokio::time::sleep(ADMISSION_POLL.min(admit.wait - waited)).await;

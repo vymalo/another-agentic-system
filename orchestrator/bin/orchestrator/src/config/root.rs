@@ -206,6 +206,10 @@ pub struct Config {
     /// composition root builds the kill switch from it, with the store of blocks. `None` without it (it has
     /// no variable): nobody can be stopped and nothing changes.
     pub kill_switch: Option<orch_config::KillSwitch>,
+    /// `limits` of the configuration file (issue #282): `Some` only when the section is there. The composition
+    /// root builds the rules from it, with the store of profile assignments. `None` without it (it has no
+    /// variable): nobody is limited and nothing changes.
+    pub limits: Option<orch_config::Limits>,
     /// `cloudAgents` of the configuration file (ADR 0131): the offer of the forms, the labels and the
     /// optional limit by tier. `None` without the section: every procedure answers `cloud_agents_off`.
     pub cloud_agents: Option<crate::cloud_agents::CloudAgentsSettings>,
@@ -363,6 +367,7 @@ impl fmt::Debug for Config {
             .field("account_erase", &self.account_erase)
             .field("signup", &self.signup)
             .field("kill_switch", &self.kill_switch)
+            .field("limits", &self.limits)
             .field("cloud_agents", &self.cloud_agents)
             .field("provisioner", &self.provisioner);
         #[cfg(feature = "agent-local")]
@@ -887,6 +892,7 @@ impl Config {
             account_erase: resolved.account_erase,
             signup: resolved.signup,
             kill_switch: resolved.kill_switch,
+            limits: resolved.limits,
             cloud_agents: resolved.cloud_agents,
             provisioner: resolved.provisioner,
             #[cfg(feature = "provisioner-dac-plane")]
