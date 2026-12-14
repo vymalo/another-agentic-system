@@ -10,6 +10,9 @@ import {
   parseStatus,
 } from "@/features/chat/lib/agui/vymalo";
 import { SessionCard } from "@/features/sessions/components/session-card";
+import { CheckpointCardView } from "@/features/teams/components/checkpoint-card";
+import { HandoffCardView } from "@/features/teams/components/handoff-card";
+import { ACTIVITY_CHECKPOINT, ACTIVITY_HANDOFF } from "@/features/teams/lib/cards";
 import { TrustedRequestCard } from "@/features/trusted/components/trusted-request";
 import { ErrorCallout, FailedCallout } from "./parts/error-callout";
 import { SurfaceActivity } from "./surface/surface-activity";
@@ -94,6 +97,21 @@ const TrustedRequestDataUI = makeAssistantDataUI<unknown>({
   render: ({ data }) => <TrustedRequestCard data={data} />,
 });
 
+/**
+ * `vymalo.handoff` and `vymalo.checkpoint`: a team's member asked the person for a yes (ADR 0074). The cards are the web's
+ * own, with its own buttons; what the member wrote is text. Said again at each change of state, a card is drawn in the run
+ * that first said it (`ThreadAgent.foldTeamCard`) and reads its live state from the thread.
+ */
+const HandoffDataUI = makeAssistantDataUI<unknown>({
+  name: activityPartName(ACTIVITY_HANDOFF),
+  render: ({ data }) => <HandoffCardView data={data} />,
+});
+
+const CheckpointDataUI = makeAssistantDataUI<unknown>({
+  name: activityPartName(ACTIVITY_CHECKPOINT),
+  render: ({ data }) => <CheckpointCardView data={data} />,
+});
+
 /** Mounted once inside the runtime provider (chat-shell.tsx). */
 export function DataUIs() {
   return (
@@ -106,6 +124,8 @@ export function DataUIs() {
       <SurfaceDataUI />
       <SessionDataUI />
       <TrustedRequestDataUI />
+      <HandoffDataUI />
+      <CheckpointDataUI />
     </>
   );
 }
