@@ -127,7 +127,7 @@ older entry, with a pointer to `read_thread`. If that is still over, the oldest 
 half the budget. The live state ends the push, at most 1 KiB (`team_live_state`). `estimate_push_tokens` counts a quarter of the
 UTF-8 bytes, rounded up. That is `chars / 4` for ASCII and never lower elsewhere.
 
-`read_thread` (T5) has its rules in `src/team/read.rs`: `read_scope` (a thread, or its same-person child), `StepsFold` (labelled entries, never tool input or output), `ReadInclude` (`steps`, `summary`), `page_steps`, `window_start` (a long thread from its newest end), `summary_range`, `summary_prompt`, `SummaryCache`, and `TeamSummaryData`, the `team_summary` event (`tests/team_read.rs`).
+`read_thread` (T5) has its rules in `src/team/read.rs`. `read_scope` allows a thread or its same-person child. `StepsFold` builds labelled entries. `ReadInclude` is `steps` or `summary`. `page_steps` cuts pages; `window_start` reads a long thread from its newest end. `summary_range`, `summary_prompt` and `SummaryCache` are the summary's rules. `TeamSummaryData` is the `team_summary` event (`tests/team_read.rs`).
 
 ## Tool approvals (`approvals/v1`, experimental)
 
